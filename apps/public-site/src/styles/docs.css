@@ -1504,3 +1504,241 @@ a {
 [data-theme="dark"] .note.warn {
   border-left-color: hsl(8 55% 55%);
 }
+
+/* ---------- CHANNEL DOCS ----------
+   Pages written as a Threa conversation (components/ChannelHead.astro +
+   components/Exchange.astro): the side nav reads as a channel list, the page
+   as one stream pane, each section as a question and Ariadne's answer. The
+   question row's text is the section heading, so it is set large enough to
+   scan by. */
+.docs-side-group a.ch-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 1px 0;
+  padding: 5px 12px;
+  border-left: 0;
+  border-radius: 6px;
+}
+.ch-hash {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: hsl(var(--muted));
+}
+.docs-side-group a.ch-link.current {
+  background: hsl(var(--gold) / 0.13);
+  color: hsl(var(--ink));
+  font-weight: 600;
+}
+.docs-side-group a.ch-link.current .ch-hash {
+  color: hsl(var(--gold));
+}
+.docs-side-group a.ch-link + .docs-side-sub {
+  margin: 4px 0 10px 19px;
+}
+
+.channel {
+  --pane-x: 24px;
+  margin: 36px 0 0;
+  padding-bottom: 18px;
+  background: hsl(var(--paper));
+  border: 1px solid hsl(var(--line));
+  border-radius: 10px;
+}
+.ch-bar {
+  position: sticky;
+  top: 58px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px var(--pane-x);
+  background: hsl(var(--paper) / 0.94);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid hsl(var(--line));
+  border-radius: 10px 10px 0 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: hsl(var(--ink));
+}
+.ch-bar svg {
+  width: 16px;
+  height: 16px;
+  color: hsl(var(--muted));
+}
+.ch-bar-count {
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: hsl(var(--muted));
+}
+.ch-intro {
+  padding: 40px var(--pane-x) 30px;
+  border-bottom: 1px solid hsl(var(--line));
+}
+.docs-article .ch-intro .lead {
+  margin: 0;
+}
+.ch-index {
+  display: none;
+}
+
+.ex {
+  padding-top: 22px;
+}
+.ex + .ex {
+  margin-top: 18px;
+}
+.ex.ex-follow {
+  margin-top: 4px;
+  padding-top: 8px;
+}
+.ex .tl-row {
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 14px;
+  padding: 12px var(--pane-x) 6px;
+}
+/* Long answers: the stripe carries the persona, a wash would tint the page. */
+.ex .tl-row.persona,
+.ex .tl-row.bot {
+  background-image: none;
+}
+.ex .tl-row.persona {
+  padding-bottom: 14px;
+}
+.docs-article .ex-question {
+  margin: 2px 0 2px;
+  max-width: 28em;
+  font-family: var(--font-display);
+  font-size: clamp(21px, 2vw, 25px);
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: hsl(var(--ink));
+}
+.docs-article h3.ex-question {
+  font-size: 19px;
+  letter-spacing: -0.01em;
+}
+.docs-article .ex-question[id] {
+  scroll-margin-top: 120px;
+}
+.ex .tl-avatar.av-ariadne {
+  background: hsl(var(--gold) / 0.2);
+}
+.ex .tl-avatar.av-ariadne svg {
+  width: 24px;
+  height: 24px;
+}
+.ex-answer {
+  margin-top: 4px;
+}
+.ex-answer > :first-child {
+  margin-top: 0;
+}
+.ex-answer > :last-child {
+  margin-bottom: 0;
+}
+.ex-answer .pg-block {
+  margin: 16px 0;
+}
+.ex-answer .steps {
+  margin: 20px 0 8px;
+}
+.docs-article .ex-answer h3,
+.docs-article .ex-answer h4 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  color: hsl(var(--ink));
+}
+.channel .note {
+  background: hsl(var(--paper-warm));
+}
+.ex-answer .facts {
+  margin-top: 6px;
+}
+.ex-result {
+  margin-top: 2px;
+}
+.ex-result .tl-row {
+  padding-bottom: 8px;
+}
+
+@media (max-width: 880px) {
+  .docs-main {
+    padding: 0 16px 64px;
+  }
+  .channel {
+    --pane-x: 14px;
+    margin-top: 20px;
+  }
+  .ch-bar {
+    position: static;
+  }
+  .ch-intro {
+    padding: 28px var(--pane-x) 18px;
+  }
+  .ch-index {
+    display: block;
+    margin-top: 22px;
+  }
+  .ch-index ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .docs-article .ch-index li {
+    margin: 0;
+    border-top: 1px solid hsl(var(--line));
+  }
+  .ch-index a {
+    display: block;
+    padding: 10px 0;
+    font-size: 15px;
+    font-weight: 500;
+    color: hsl(var(--ink));
+    text-decoration: none;
+  }
+  .ex .tl-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ex .tl-avatar {
+    position: absolute;
+    top: 12px;
+    left: var(--pane-x);
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    font-size: 9px;
+  }
+  .ex .tl-avatar svg {
+    width: 14px;
+    height: 14px;
+  }
+  .ex .tl-head-line {
+    align-items: center;
+    min-height: 22px;
+    padding-left: 30px;
+  }
+  .docs-article .ex-question {
+    margin-top: 6px;
+    font-size: 21px;
+  }
+  .docs-article h3.ex-question {
+    font-size: 18px;
+  }
+  .docs-article .ex-question[id] {
+    scroll-margin-top: 64px;
+  }
+  .ex-answer .steps > li {
+    margin-left: 12px;
+    padding-left: 26px;
+  }
+}
+.docs-article .ex-answer .steps > li {
+  max-width: none;
+}

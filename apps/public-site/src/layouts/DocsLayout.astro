@@ -25,30 +25,30 @@ const nav = [
   {
     group: "Get started",
     items: [
-      { slug: "overview", label: "Overview", href: "/developers" },
-      { slug: "authentication", label: "Authentication", href: "/developers/authentication" },
+      { slug: "overview", label: "Overview", channel: "overview", href: "/developers" },
+      { slug: "authentication", label: "Authentication", channel: "authentication", href: "/developers/authentication" },
     ],
   },
   {
     group: "Reference",
     items: [
-      { slug: "reference", label: "API reference", href: "/developers/reference" },
-      { slug: "markdown", label: "Markdown", href: "/developers/markdown" },
-      { slug: "versioning", label: "Versioning", href: "/developers/versioning" },
-      { slug: "operations", label: "Operations", href: "/developers/operations" },
+      { slug: "reference", label: "API reference", channel: "api-reference", href: "/developers/reference" },
+      { slug: "markdown", label: "Markdown", channel: "markdown", href: "/developers/markdown" },
+      { slug: "versioning", label: "Versioning", channel: "versioning", href: "/developers/versioning" },
+      { slug: "operations", label: "Operations", channel: "operations", href: "/developers/operations" },
     ],
   },
   {
     group: "Guides",
     items: [
-      { slug: "cli", label: "CLI & MCP server", href: "/developers/cli" },
-      { slug: "incoming-webhooks", label: "Incoming webhooks", href: "/developers/incoming-webhooks" },
-      { slug: "recipes", label: "Recipes", href: "/developers/recipes" },
+      { slug: "cli", label: "CLI & MCP server", channel: "cli-and-mcp", href: "/developers/cli" },
+      { slug: "incoming-webhooks", label: "Incoming webhooks", channel: "incoming-webhooks", href: "/developers/incoming-webhooks" },
+      { slug: "recipes", label: "Recipes", channel: "recipes", href: "/developers/recipes" },
     ],
   },
   {
     group: "Community",
-    items: [{ slug: "feature-requests", label: "Feature requests", href: "/developers/feature-requests" }],
+    items: [{ slug: "feature-requests", label: "Feature requests", channel: "feature-requests", href: "/developers/feature-requests" }],
   },
 ]
 
@@ -186,7 +186,10 @@ const schema: Record<string, unknown>[] = [
             <h4>{g.group}</h4>
             {g.items.map((it) => (
               <>
-                <a href={it.href} class={it.slug === current ? "current" : ""}>{it.label}</a>
+                <a href={it.href} class:list={["ch-link", it.slug === current && "current"]} aria-label={it.label}>
+                  <svg class="ch-hash" aria-hidden="true"><use href="#icon-hash" /></svg>
+                  <span>{it.channel}</span>
+                </a>
                 {it.slug === current && sections.length > 0 && (
                   subnavHasGroups ? (
                     <div class="docs-side-sub" data-collapsible>

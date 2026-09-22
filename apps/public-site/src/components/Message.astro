@@ -28,11 +28,11 @@ const avatarClass = a.kind === "bot" ? "av-bot" : `av-${author}`
 ---
 
 <div class:list={["tl-row", a.kind !== "user" && a.kind, className]}>
-  <div class:list={["tl-avatar", avatarClass]}>
+  <div class:list={["tl-avatar", avatarClass]} aria-hidden="true" data-decorative>
     {"icon" in a ? <svg><use href={`#${a.icon}`} /></svg> : a.initials}
   </div>
   <div class="tl-body">
-    <div class="tl-head-line">
+    <div class="tl-head-line" data-decorative>
       <span class="tl-name">{a.name}</span>
       {a.kind === "bot" && <span class="tl-badge">BOT</span>}
       <span class="tl-time" data-ago={ago}>{time}</span>

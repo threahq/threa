@@ -1,0 +1,35 @@
+---
+/*
+ * Top of a docs page read as a Threa channel: the stream bar, the page title
+ * and lead, and on phones a list of the questions below (the side nav that
+ * lists them is a drawer there). Bar and list are chrome, so the markdown
+ * mirror skips them.
+ */
+interface Props {
+  channel: string
+  title: string
+  questions: { id: string; label: string }[]
+}
+const { channel, title, questions } = Astro.props
+---
+
+<div class="ch-bar" data-decorative aria-hidden="true">
+  <svg><use href="#icon-hash" /></svg>
+  <span class="ch-bar-name">{channel}</span>
+  <span class="ch-bar-count">{questions.length} questions</span>
+</div>
+<header class="ch-intro">
+  <h1>{title}</h1>
+  <p class="lead"><slot /></p>
+  <nav class="ch-index" aria-label="Questions on this page" data-decorative>
+    <ul>
+      {
+        questions.map((q) => (
+          <li>
+            <a href={`#${q.id}`}>{q.label}</a>
+          </li>
+        ))
+      }
+    </ul>
+  </nav>
+</header>

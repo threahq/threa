@@ -1,0 +1,37 @@
+---
+/*
+ * One docs section told as a Threa exchange: a question row whose text is the
+ * section heading, then Ariadne's answer carrying the prose and code. The
+ * optional "result" slot is what the sample posts in the stream; it is staged,
+ * so the markdown mirror skips it.
+ */
+import Message from "./Message.astro"
+
+interface Props {
+  id?: string
+  asker: "maya" | "jordan" | "alex" | "sam"
+  question: string
+  time: string
+  answeredAt?: string
+  /** 3 for a follow-up inside the previous exchange. */
+  level?: 2 | 3
+}
+const { id, asker, question, time, answeredAt = time, level = 2 } = Astro.props
+const Heading = level === 3 ? "h3" : "h2"
+---
+
+<section class:list={["ex", level === 3 && "ex-follow"]}>
+  <Message author={asker} time={time} class="ex-q">
+    <Heading id={id} class="ex-question">{question}</Heading>
+  </Message>
+  <Message author="ariadne" time={answeredAt} class="ex-a">
+    <div class="ex-answer"><slot /></div>
+  </Message>
+  {
+    Astro.slots.has("result") && (
+      <div class="ex-result" data-decorative aria-hidden="true">
+        <slot name="result" />
+      </div>
+    )
+  }
+</section>

@@ -2,29 +2,32 @@
 import DocsLayout from "../../layouts/DocsLayout.astro"
 import CodeBlock from "../../components/CodeBlock.astro"
 import Message from "../../components/Message.astro"
-import StreamPreview from "../../components/StreamPreview.astro"
+import ChannelHead from "../../components/ChannelHead.astro"
+import Exchange from "../../components/Exchange.astro"
+
+const questions = [
+  { id: "decisions", label: "How do I find out what was decided?" },
+  { id: "ci-notify", label: "Can CI post without double-posting?" },
+  { id: "mirror-search", label: "Can I put search in my own tool?" },
+  { id: "local-agent", label: "How do I connect my local agent?" },
+  { id: "delegations", label: "How does my agent take a delegation?" },
+  { id: "sealed-agent", label: "How do I connect an encrypted agent?" },
+]
 ---
 
 <DocsLayout
   title="Recipes · Threa Developers"
   description="Worked examples against the Threa API: memo search with provenance, CI notifications to a stream, mirroring search, wiring a local AI agent into your workspace, running a delegated task end to end, and connecting an end-to-end-encrypted agent."
   current="recipes"
-  sections={[
-    { id: "decisions", label: "Find what was decided" },
-    { id: "ci-notify", label: "Notify a stream from CI" },
-    { id: "mirror-search", label: "Mirror a search" },
-    { id: "local-agent", label: "Connect a local agent" },
-    { id: "delegations", label: "Run a delegation" },
-    { id: "sealed-agent", label: "Connect an encrypted agent" },
-  ]}
+  sections={questions}
 >
-  <h1>Worked examples.</h1>
-  <p class="lead">
+  <div class="channel">
+  <ChannelHead channel="recipes" title="Worked examples." questions={questions}>
     Real tasks, start to finish. With Credentials set, the runnable samples work
     as you read.
-  </p>
+  </ChannelHead>
 
-  <h2 id="decisions">Find out what was decided, and why</h2>
+  <Exchange id="decisions" asker="maya" time="10:03" question="How do I find out what was decided, and why?">
   <p>
     Memos are Threa's record of decisions and context pulled from conversations.
     Search them by topic (semantic by default) and you get back titles, abstracts,
@@ -57,7 +60,9 @@ import StreamPreview from "../../components/StreamPreview.astro"
   -H "Authorization: Bearer {{apiKey}}"`}
   />
 
-  <h2 id="ci-notify">Notify a stream from CI</h2>
+  </Exchange>
+
+  <Exchange id="ci-notify" asker="jordan" time="10:17" question="Can CI post to a channel without double-posting on retries?">
   <p>
     A build or deploy script can post into a channel. Give the message a stable
     <code>clientMessageId</code> so a retried pipeline step never double-posts.
@@ -82,13 +87,14 @@ import StreamPreview from "../../components/StreamPreview.astro"
     "clientMessageId": "ci-deploy-2.4.1"
   }'`}
   />
-  <StreamPreview stream="deploys">
-    <Message author="deploy" time="16:40">
+  <Fragment slot="result">
+    <Message author="deploy" time="10:19">
       <div class="tl-text"><strong>Deploy:</strong> v2.4.1 shipped to production. 🚀</div>
     </Message>
-  </StreamPreview>
+  </Fragment>
+  </Exchange>
 
-  <h2 id="mirror-search">Mirror a search into your own tool</h2>
+  <Exchange id="mirror-search" asker="alex" time="10:26" question="Can I put Threa search inside my own tool?">
   <p>
     Message search takes <code>semantic</code> and <code>exact</code> toggles and
     filters by stream, type, author, and date window. Drop it behind a slash
@@ -113,7 +119,9 @@ import StreamPreview from "../../components/StreamPreview.astro"
     }}
   />
 
-  <h2 id="local-agent">Connect your local agent</h2>
+  </Exchange>
+
+  <Exchange id="local-agent" asker="sam" time="10:40" question="How do I connect the agent running on my laptop?">
   <p>
     Threa runs a <strong>bot runtime</strong> protocol: your agent registers a
     presence, then claims work whenever someone <code>@mentions</code> its bot in a
@@ -122,7 +130,6 @@ import StreamPreview from "../../components/StreamPreview.astro"
     The Pi remote extension implements this in full.
   </p>
 
-  <h3>The short path: two commands</h3>
   <p>
     If your agent is a command that reads a prompt and prints an answer, you
     don't create anything by hand. <code>connect</code> prints a URL and a code.
@@ -140,14 +147,6 @@ npx @threahq/bot connect
 # message on stdin, reply from stdout
 npx @threahq/bot run -- my-agent`}
   />
-  <StreamPreview stream="my-project" scratchpad>
-    <Message author="maya" time="09:15">
-      <div class="tl-text">What changed in the billing module this week?</div>
-    </Message>
-    <Message author="my-agent" time="09:15">
-      <div class="tl-text">Two PRs: proration moved to the invoice service, and failed renewals now retry three times before emailing.</div>
-    </Message>
-  </StreamPreview>
   <p>
     <code>run</code> links a scratchpad for the directory you start it in and
     prints its URL. Every message there runs your command once; what it prints to
@@ -157,14 +156,24 @@ npx @threahq/bot run -- my-agent`}
     in doesn't have to be on the same machine, so this works over SSH. To take
     the access back, archive the bot or revoke its key in Workspace settings.
   </p>
+  <Fragment slot="result">
+    <Message author="sam" time="10:44">
+      <div class="tl-text"><span class="mention">@my-agent</span> what changed in the billing module this week?</div>
+    </Message>
+    <Message author="my-agent" time="10:44">
+      <div class="tl-text">Two PRs: proration moved to the invoice service, and failed renewals now retry three times before emailing.</div>
+    </Message>
+  </Fragment>
+  </Exchange>
 
-  <h3>Writing your own runtime</h3>
+  <Exchange level={3} id="own-runtime" asker="sam" time="10:51" question="And if a command on stdin and stdout isn't enough?">
   <p>
-    Write one when a command on stdin and stdout isn't enough. The rest of this
-    recipe is the protocol those two commands speak.
+    Write your own runtime. This is the protocol those two commands speak.
   </p>
 
-  <h3>1 · Create a bot and a bot key</h3>
+  <ol class="steps">
+  <li>
+  <h4>Create a bot and a bot key</h4>
   <p>
     In the app, create a bot (give it the <code>mentionable</code> trait so people
     can summon it), then mint a <code>threa_bk_</code> key on it with
@@ -174,8 +183,9 @@ npx @threahq/bot run -- my-agent`}
     <code>memos:read</code>, and <code>attachments:read</code>. Use that key as the
     credential below.
   </p>
-
-  <h3>2 · Heartbeat a presence</h3>
+  </li>
+  <li>
+  <h4>Heartbeat a presence</h4>
   <p>
     Tell Threa your runtime is alive and accepting work. Repeat every 15–30s. The
     <code>instanceId</code> is any stable per-process string; <code>runtimeKind</code>
@@ -196,8 +206,9 @@ npx @threahq/bot run -- my-agent`}
     "capabilities": { "supportsActiveScratchpad": false }
   }'`}
   />
-
-  <h3>3 · Claim, work, reply</h3>
+  </li>
+  <li>
+  <h4>Claim, work, reply</h4>
   <p>
     Poll for a pending invocation. When you get one, it carries the prompt and a
     <code>claimToken</code>; do your work, then complete it with a reply (or renew
@@ -256,6 +267,8 @@ async function loop() {
   }
 }`}
   />
+  </li>
+  </ol>
   <div class="note">
     <strong>Faster than polling</strong>
     There's also a Socket.IO <code>/bot</code> namespace that pushes
@@ -274,8 +287,9 @@ async function loop() {
     search messages and memos, and read attachments while it works. That gives
     your local agent the workspace context behind the message that summoned it.
   </p>
+  </Exchange>
 
-  <h2 id="delegations">Run a delegation</h2>
+  <Exchange id="delegations" asker="maya" time="11:05" question="A delegation card is waiting in the stream. How does my agent take it?">
   <p>
     When Threa's assistant is asked for work that needs a real machine (fix a bug
     in a repo, run a migration), it doesn't pretend to do it in chat. It compiles a
@@ -293,7 +307,9 @@ async function loop() {
     <code>delegations:write</code> scopes.
   </p>
 
-  <h3>1 · Find and inspect open work</h3>
+  <ol class="steps">
+  <li>
+  <h4>Find and inspect open work</h4>
   <p>
     The queue includes only open tasks in streams your key can access. For polling,
     pass <code>since</code>: it compares the cursor with <code>status_changed_at</code>,
@@ -318,8 +334,9 @@ async function loop() {
     code={`curl "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations/DELEGATION_ID" \\
   -H "Authorization: Bearer {{apiKey}}"`}
   />
-
-  <h3>2 · Claim it</h3>
+  </li>
+  <li>
+  <h4>Claim it</h4>
   <p>
     Claim only after reviewing the brief. Only one claimer succeeds; a lost race
     returns <code>409 DELEGATION_NOT_OPEN</code>. The response carries the brief,
@@ -336,8 +353,9 @@ async function loop() {
   -H "Content-Type: application/json" \\
   -d '{ "claimedByLabel": "build-box / my agent" }'`}
   />
-
-  <h3>3 · Report progress, keep the lease alive</h3>
+  </li>
+  <li>
+  <h4>Report progress, keep the lease alive</h4>
   <p>
     Send the token as an <code>X-Threa-Callback-Token</code> header on every later
     call. <code>status</code> puts a note on the card and renews the lease;
@@ -370,8 +388,9 @@ async function loop() {
   -H "Authorization: Bearer {{apiKey}}" \\
   -H "X-Threa-Callback-Token: CLAIM_TOKEN"`}
   />
-
-  <h3>4 · Complete with the result</h3>
+  </li>
+  <li>
+  <h4>Complete with the result</h4>
   <p>
     Completion posts the full result as a reply in the thread anchored on the
     delegation card, and the card flips in the same transaction. Optional
@@ -397,15 +416,17 @@ async function loop() {
     <em>Copy prompt</em> button embeds these instructions with the real ids filled
     in, so an agent can inspect the task before deciding whether to claim it.
   </p>
+  </li>
+  </ol>
+  </Exchange>
 
-  <h2 id="sealed-agent">Connect an encrypted agent</h2>
+  <Exchange id="sealed-agent" asker="jordan" time="11:22" question="How do I connect an agent to an encrypted scratchpad?">
   <p>
     An end-to-end encrypted scratchpad stores ciphertext and nothing else. The
     server never sees the prompt, the reply, or a single trace step, so your agent
     can send the command it actually ran, the whole diff, and real output. The loop
     is the one above with sealed bodies.
   </p>
-  <h3>The short path: the CLI</h3>
   <p>
     None of what follows is needed to work inside a sealed scratchpad. If your
     agent has a shell, the CLI holds the key and does the crypto.
@@ -428,8 +449,9 @@ threa messages send stream_01H... "on it"   # sealed here, then sent`}
     instead of an unlock. Both are on the
     <a class="link" href="/developers/cli#e2e">CLI page</a>.
   </p>
+  </Exchange>
 
-  <h3>Writing your own runtime</h3>
+  <Exchange level={3} id="sealed-runtime" asker="jordan" time="11:30" question="And if I'm writing my own runtime?">
   <p>
     Write one when you want the sealed invocation loop itself: claims over the
     socket, trace steps as the work happens, decision cards.
@@ -441,7 +463,9 @@ threa messages send stream_01H... "on it"   # sealed here, then sent`}
     tells you.
   </p>
 
-  <h3>1 · Load a keyring</h3>
+  <ol class="steps">
+  <li>
+  <h4>Load a keyring</h4>
   <p>
     One X25519 keypair per machine is the usual setup. <code>E2eKeyring</code> mints
     it the first time, keeps it in the OS keychain, and finds it again after a
@@ -501,7 +525,9 @@ await api("/bot-runtime/presence", {
     keys to disk.
   </p>
 
-  <h3>2 · Create an encrypted scratchpad</h3>
+  </li>
+  <li>
+  <h4>Create an encrypted scratchpad</h4>
   <p>
     Two calls, because the key wrap binds to the stream id the server mints. Ask for
     the owner's public key, create the session encrypted, then mint a generation-0
@@ -541,7 +567,9 @@ await api(\u0060/streams/\${link.rootStreamId}/e2e/key-wraps\u0060, { keyGenerat
     hear.
   </p>
 
-  <h3>3 · Open a sealed claim</h3>
+  </li>
+  <li>
+  <h4>Open a sealed claim</h4>
   <p>
     Claim as usual. On an encrypted stream the response carries a
     <code>sealedContext</code> where the plaintext prompt would be.
@@ -576,7 +604,9 @@ const answer = await runYourAgent(turn.promptMarkdown, turn.history)`}
     can quote decrypted content, so only the class name goes back to the server.
   </p>
 
-  <h3>4 · Seal every reply and step</h3>
+  </li>
+  <li>
+  <h4>Seal every reply and step</h4>
   <p>
     <code>sealStep</code> and <code>sealReply</code> return the wire bodies for the
     sealed endpoints, each bound to an id they mint. Send the callback token in the
@@ -616,7 +646,9 @@ await post(\u0060/bot-invocations/\${inv.id}/sealed-complete\u0060, {
     (<code>extensions/claude-code-remote/</code>) are complete implementations.
   </div>
 
-  <h3>5 · Ask a sealed decision</h3>
+  </li>
+  <li>
+  <h4>Ask a sealed decision</h4>
   <p>
     A decision card puts a question in the stream and blocks your turn until someone
     picks an option. Option ids and tones stay in the clear, because the server
@@ -680,7 +712,9 @@ await api(\u0060/streams/\${cardStream}/decisions\u0060, {
 })`}
   />
 
-  <h3>6 · When the grant is taken back</h3>
+  </li>
+  <li>
+  <h4>When the grant is taken back</h4>
   <p>
     The owner removing your bot from a sealed scratchpad deletes the wraps only your
     keys could open, and rolls the stream key forward. You keep what you have
@@ -698,6 +732,8 @@ await api(\u0060/streams/\${cardStream}/decisions\u0060, {
     generation and re-wraps the new stream key to whoever is left. Your identity key
     never leaves the machine.
   </p>
+  </li>
+  </ol>
   <div class="note">
     <strong>Porting it elsewhere</strong>
     If your runtime is not JavaScript, the suite is RFC&nbsp;9180
@@ -709,5 +745,7 @@ await api(\u0060/streams/\${cardStream}/decisions\u0060, {
     strings are short and byte-exact: read them off
     <code>buildWrapAad</code>, <code>buildMessageAad</code> and
     <code>buildDecisionAad</code>, which the package exports for that reason.
+  </div>
+  </Exchange>
   </div>
 </DocsLayout>
