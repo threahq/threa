@@ -6,14 +6,17 @@
 interface Props {
   stream: string
   scratchpad?: boolean
+  /** Marks an end-to-end encrypted scratchpad in the header. */
+  sealed?: boolean
 }
-const { stream, scratchpad = false } = Astro.props
+const { stream, scratchpad = false, sealed = false } = Astro.props
 ---
 
 <figure class="stream-preview" data-decorative aria-hidden="true">
   <div class="sp-head">
     {!scratchpad && <svg><use href="#icon-hash" /></svg>}
     <span>{stream}</span>
+    {sealed && <span class="sp-sealed">End-to-end encrypted</span>}
   </div>
   <div class="sp-body"><slot /></div>
 </figure>

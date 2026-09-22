@@ -1,0 +1,16 @@
+---
+/* One step on a recipe's rail. The number comes from the parent <ol class="rail">. */
+interface Props {
+  title: string
+  id?: string
+}
+const { title, id } = Astro.props
+---
+
+<li class="rail-step">
+  <span class="rail-node" data-decorative aria-hidden="true"></span>
+  <div class="rail-main">
+    <h3 id={id}>{title}</h3>
+    <slot />
+  </div>
+</li>
