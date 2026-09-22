@@ -1,0 +1,161 @@
+---
+/*
+ * What each developer outcome looks like once it works, drawn in Threa's own
+ * message rows. The hub gallery, the recipes index and each recipe's opener
+ * all render from here. `compact` keeps only the row that carries the result.
+ * Decorative, so the markdown mirrors skip it.
+ */
+import Message from "./Message.astro"
+import StreamPreview from "./StreamPreview.astro"
+import type { OutcomeId } from "./outcomes"
+
+interface Props {
+  id: OutcomeId
+  compact?: boolean
+}
+const { id, compact = false } = Astro.props
+const full = !compact
+---
+
+<div class:list={["oc", `oc-${id}`, compact && "oc-compact"]} data-decorative aria-hidden="true">
+  {id === "agent" && (
+    <StreamPreview stream="platform">
+      {full && (
+        <Message author="maya" time="14:02">
+          <div class="tl-text"><span class="mention">@my-agent</span> why did we pause the auth refactor?</div>
+        </Message>
+      )}
+      <Message author="my-agent" time="14:02">
+        <div class="tl-text">It's on hold until Jordan's review of the token-rotation model.</div>
+        <div class="recall-memo-card">
+          <div class="rmc-icon"><svg><use href="#icon-compass" /></svg></div>
+          <div class="rmc-body">
+            <div class="rmc-kicker"><span class="k-type">decision</span><span class="k-tag">#product</span></div>
+            <div class="rmc-title">Auth refactor held pending token-rotation review</div>
+          </div>
+          <div class="rmc-meta">Mar 12</div>
+        </div>
+      </Message>
+    </StreamPreview>
+  )}
+
+  {id === "deploy" && (
+    <StreamPreview stream="deploys">
+      {full && (
+        <Message author="deploy" time="11:08">
+          <div class="tl-text"><strong>Deploy:</strong> v2.4.0 shipped to production. 🚀</div>
+        </Message>
+      )}
+      <Message author="deploy" time="16:40">
+        <div class="tl-text"><strong>Deploy:</strong> v2.4.1 shipped to production. 🚀</div>
+      </Message>
+    </StreamPreview>
+  )}
+
+  {id === "alert" && (
+    <StreamPreview stream="alerts">
+      <Message author="alerts" time="03:12">
+        <div class="tl-text"><strong class="oc-linkish">[FIRING:1] High error rate</strong></div>
+        <div class="tl-text">5xx on checkout-api above 2% for 5 minutes.</div>
+        {full && (
+          <dl class="oc-fields">
+            <div><dt>Severity</dt><dd>critical</dd></div>
+            <div><dt>Service</dt><dd>checkout-api</dd></div>
+          </dl>
+        )}
+      </Message>
+      {full && (
+        <Message author="sam" time="03:14">
+          <div class="tl-text">On it, rolling back.</div>
+        </Message>
+      )}
+    </StreamPreview>
+  )}
+
+  {id === "memo" && (
+    <>
+      <div class="recall-memo-card oc-memo-result">
+        <div class="rmc-icon"><svg><use href="#icon-compass" /></svg></div>
+        <div class="rmc-body">
+          <div class="rmc-kicker"><span class="k-type">decision</span><span class="k-tag">#product</span></div>
+          <div class="rmc-title">Auth refactor held pending token-rotation review</div>
+        </div>
+        <div class="rmc-meta">Mar 12</div>
+      </div>
+      <StreamPreview stream="product">
+        <Message author="jordan" time="11:20" class="oc-source">
+          <div class="tl-text">Let's hold the auth refactor until I've reviewed the token-rotation model.</div>
+        </Message>
+        {full && (
+          <Message author="maya" time="11:24" class="oc-source">
+            <div class="tl-text">Agreed, pausing it. I'll pick it back up after your review.</div>
+          </Message>
+        )}
+      </StreamPreview>
+    </>
+  )}
+
+  {id === "search" && (
+    <figure class="stream-preview oc-tool" aria-hidden="true">
+      <div class="oc-query">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+          <path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+        <span>rotation flow</span>
+      </div>
+      <div class="sp-body">
+        <Message author="jordan" time="Mar 11">
+          <div class="tl-text">The <mark>rotation flow</mark> should issue the new token before revoking the old one.</div>
+          <div class="oc-where">#platform</div>
+        </Message>
+        {full && (
+          <Message author="alex" time="Mar 9">
+            <div class="tl-text">Draft of the key <mark>rotation</mark> steps is up, comments welcome.</div>
+            <div class="oc-where">thread in #security</div>
+          </Message>
+        )}
+      </div>
+    </figure>
+  )}
+
+  {id === "delegation" && (
+    <StreamPreview stream="billing">
+      <Message author="ariadne" time="10:31">
+        {full && <div class="tl-text">This needs a real machine, so I've written a brief for your agent.</div>}
+        <div class="oc-card">
+          <div class="oc-card-head">
+            <span class="oc-card-title">Fix the flaky renewal retry test</span>
+            <span class="oc-status">running</span>
+          </div>
+          <div class="oc-card-note">Tests passing, writing the migration</div>
+          <div class="oc-card-by">build-box / my agent</div>
+        </div>
+      </Message>
+    </StreamPreview>
+  )}
+
+  {id === "sealed" && (
+    <figure class="stream-preview" aria-hidden="true">
+      <div class="sp-head">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+          <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5" />
+        </svg>
+        <span>my-project</span>
+        <span class="oc-e2e">end-to-end encrypted</span>
+      </div>
+      <div class="sp-body">
+        {full && (
+          <Message author="maya" time="09:40">
+            <div class="tl-text">Clean the build and run the tests again.</div>
+          </Message>
+        )}
+        <Message author="my-agent" time="09:41">
+          <div class="oc-step"><span>$ rm -rf ./build</span></div>
+          <div class="tl-text">Rebuilt from clean. All tests pass.</div>
+        </Message>
+      </div>
+    </figure>
+  )}
+</div>

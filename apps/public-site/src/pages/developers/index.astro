@@ -1,106 +1,130 @@
 ---
 import DocsLayout from "../../layouts/DocsLayout.astro"
 import CodeBlock from "../../components/CodeBlock.astro"
-import Message from "../../components/Message.astro"
-import StreamPreview from "../../components/StreamPreview.astro"
+import OutcomePreview from "../../components/OutcomePreview.astro"
+import { OUTCOMES, type OutcomeId } from "../../components/outcomes"
+import { currentApiVersion, listApiVersions } from "../../lib/api-versions"
+
+const currentVersion = currentApiVersion()
+const supported = listApiVersions()
+  .reverse()
+  .map((v) => `        "${v}"`)
+  .join(",\n")
+
+// Gallery order and weight: one lead, then pairs that alternate which side is
+// wide, so the page reads as a sequence rather than a grid of equal tiles.
+const gallery: { id: OutcomeId; size: "lead" | "wide" | "narrow" }[] = [
+  { id: "agent", size: "lead" },
+  { id: "deploy", size: "narrow" },
+  { id: "alert", size: "wide" },
+  { id: "memo", size: "wide" },
+  { id: "search", size: "narrow" },
+  { id: "sealed", size: "narrow" },
+  { id: "delegation", size: "wide" },
+]
 ---
 
 <DocsLayout
   title="Overview · Threa Developers"
-  description="The Threa public REST API: what it covers, the base URL, and a quickstart that goes from creating an API key to your first memo search."
+  description="The Threa public REST API: make your first call, then pick what you want working, from a deploy bot to your own agent answering mentions."
   current="overview"
+  wide
 >
-  <h1>Your workspace, over HTTP.</h1>
-  <p class="lead">
-    Messages, streams, members, attachments, and the memos Threa builds from
-    your conversations. Your own agent reads the same memory Ariadne does.
-  </p>
+  <div class="hub-head">
+    <h1>Build on your workspace.</h1>
+    <p class="lead">
+      Messages, streams, search, and the memos Threa builds from your
+      conversations, over one REST API.
+    </p>
+  </div>
 
-  <StreamPreview stream="platform">
-    <Message author="maya" time="14:02">
-      <div class="tl-text"><span class="mention">@my-agent</span> why did we pause the auth refactor?</div>
-    </Message>
-    <Message author="my-agent" time="14:02">
-      <div class="tl-text">It's on hold until Jordan's review of the token-rotation model.</div>
-      <div class="recall-memo-card">
-        <div class="rmc-icon"><svg><use href="#icon-compass" /></svg></div>
-        <div class="rmc-body">
-          <div class="rmc-kicker"><span class="k-type">decision</span><span class="k-tag">#product</span></div>
-          <div class="rmc-title">Auth refactor held pending token-rotation review</div>
-        </div>
-        <div class="rmc-meta">Mar 12</div>
-      </div>
-    </Message>
-  </StreamPreview>
-
-  <h2>Quickstart</h2>
-  <ol class="steps">
-    <li>
-      <h3>Create an API key</h3>
-      <p>
-        In the app, open <strong>Settings → API keys</strong>, create a
-        user key, pick the scopes you need, and copy it once. Full walkthrough in
-        <a class="link" href="/developers/authentication">Authentication</a>.
-      </p>
-    </li>
-    <li>
-      <h3>Add it to Credentials</h3>
-      <p>
-        Open <strong>Credentials</strong> (top right) and enter your workspace ID
-        and key. Every sample on these pages then uses your values, and
-        <strong>Run</strong> calls the API. They stay in your browser and go out
-        only on requests you run.
-      </p>
-    </li>
-    <li>
-      <h3>Confirm who you are</h3>
-      <p><code>GET /me</code> needs no scope and returns the identity behind the key.</p>
-      <CodeBlock
-        lang="bash"
-        label="Who am I"
-        code={`curl {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/me \\
+  <section class="first-call" aria-labelledby="first-call">
+    <div class="fc-pair">
+      <div class="fc-ask">
+        <h2 id="first-call">Your first call</h2>
+        <ol class="fc-setup">
+          <li>Create a key in <strong>Settings → API keys</strong>.</li>
+          <li>Paste it and your workspace ID into <strong>Credentials</strong>, top right.</li>
+          <li>Press <strong>Run</strong>.</li>
+        </ol>
+        <CodeBlock
+          lang="bash"
+          label="GET /me"
+          code={`curl {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/me \\
   -H "Authorization: Bearer {{apiKey}}"`}
-        run={{ method: "GET", path: "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/me" }}
-      />
-    </li>
-    <li>
-      <h3>Search what Threa remembers</h3>
-      <p>
-        With <code>memos:read</code>, search memos the way Ariadne does. Results
-        link back to their source messages.
-      </p>
-      <CodeBlock
-        lang="bash"
-        label="Search memos"
-        code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/memos/search \\
-  -H "Authorization: Bearer {{apiKey}}" \\
-  -H "Content-Type: application/json" \\
-  -d '{ "query": "auth", "limit": 5 }'`}
-        run={{
-          method: "POST",
-          path: "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/memos/search",
-          body: `{ "query": "auth", "limit": 5 }`,
-        }}
-      />
-    </li>
-  </ol>
+          run={{ method: "GET", path: "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/me" }}
+        />
+        <p class="fc-foot">
+          No scope needed. Keys, scopes and key types are in
+          <a class="link" href="/developers/authentication">Authentication</a>.
+        </p>
+        <h3 class="fc-base">Base URL</h3>
+        <dl class="facts">
+          <dt>API</dt>
+          <dd><code>https://app.threa.io/api/v1</code></dd>
+          <dt>Workspace routes</dt>
+          <dd><code>/workspaces/&#123;workspaceId&#125;/…</code></dd>
+          <dt>Workspace ID</dt>
+          <dd>In the app URL, after <code>/w/</code></dd>
+        </dl>
+      </div>
+      <div class="fc-back">
+        <CodeBlock
+          lang="json"
+          label="What comes back"
+          code={`{
+  "data": {
+    "kind": "user",
+    "workspaceId": "ws_...",
+    "userId": "usr_...",
+    "apiVersion": {
+      "pinned": "${currentVersion}",
+      "resolved": "${currentVersion}",
+      "current": "${currentVersion}",
+      "supported": [
+${supported}
+      ]
+    }
+  }
+}`}
+        />
+        <p class="fc-foot">
+          A bot key answers with <code>"kind": "bot"</code> and its
+          <code>botId</code> instead.
+        </p>
+      </div>
+    </div>
+  </section>
 
-  <h2>Base URL</h2>
-  <dl class="facts">
-    <dt>API</dt>
-    <dd><code>https://app.threa.io/api/v1</code></dd>
-    <dt>Workspace routes</dt>
-    <dd><code>/workspaces/&#123;workspaceId&#125;/…</code></dd>
-    <dt>Workspace ID</dt>
-    <dd>In the app URL, after <code>/w/</code></dd>
-  </dl>
+  <section class="outcomes" aria-labelledby="outcomes">
+    <h2 id="outcomes">What you can have working</h2>
+    <div class="og">
+      {gallery.map(({ id, size }) => {
+        const o = OUTCOMES[id]
+        return (
+          <article class={`og-item og-${size}`}>
+            <OutcomePreview id={id} />
+            <div class="og-text">
+              <h3><a href={o.href}>{o.title}</a></h3>
+              <p>{o.note}</p>
+            </div>
+          </article>
+        )
+      })}
+    </div>
+    <p class="og-more">
+      Also in the API: attachment uploads with the text Threa extracts, labels,
+      conversations and stream membership. All of it is in the
+      <a class="link" href="/developers/reference">API reference</a>.
+    </p>
+  </section>
 
-  <h2>Working with an AI agent</h2>
+  <h2>Hand it to your agent</h2>
   <p>
-    Every page has a markdown mirror at its URL plus <code>.md</code>.
-    <a class="link" href="/llms-full.txt">/llms-full.txt</a> is the whole set in
-    one fetch, and the <a class="link" href="/openapi.json">OpenAPI spec</a> is
-    the contract. Hand your agent this:
+    Every page has a markdown mirror at its URL plus <code>.md</code>,
+    <a class="link" href="/llms-full.txt">/llms-full.txt</a> is the whole set,
+    and the <a class="link" href="/openapi.json">OpenAPI spec</a> is the
+    contract. Paste this:
   </p>
   <CodeBlock
     lang="text"
@@ -116,14 +140,4 @@ Verify the key with GET /api/v1/workspaces/{{workspaceId}}/me before anything el
     speak MCP can use <code>threa mcp serve</code> instead; see
     <a class="link" href="/developers/cli">CLI &amp; MCP server</a>.
   </p>
-
-  <h2>What you can build</h2>
-  <ul>
-    <li><strong>Post and read messages</strong> in any stream you can access, with idempotent sends.</li>
-    <li><strong>Search</strong> messages and memos, semantic or exact, by stream, type, and date.</li>
-    <li><strong>Pull memos with their sources</strong>, so your agent works from what Ariadne knows.</li>
-    <li><strong>Run your own agent as a bot</strong> that answers when it's mentioned. See <a class="link" href="/developers/recipes#local-agent">the recipe</a>.</li>
-    <li><strong>Upload attachments</strong> and read the text Threa extracts from them.</li>
-    <li><strong>Take alerts</strong> from tools you already run, over an <a class="link" href="/developers/incoming-webhooks">incoming webhook</a>.</li>
-  </ul>
 </DocsLayout>
