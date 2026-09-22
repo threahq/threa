@@ -1,103 +1,133 @@
 ---
 import DocsLayout from "../../layouts/DocsLayout.astro"
 import CodeBlock from "../../components/CodeBlock.astro"
+import DocRow from "../../components/DocRow.astro"
 import Message from "../../components/Message.astro"
 import StreamPreview from "../../components/StreamPreview.astro"
+
+const recipes = [
+  { id: "decisions", label: "Find what was decided", call: "POST /memos/search" },
+  { id: "ci-notify", label: "Notify a stream from CI", call: "POST /streams/:id/messages" },
+  { id: "mirror-search", label: "Mirror a search", call: "POST /messages/search" },
+  { id: "local-agent", label: "Connect a local agent", call: "npx @threahq/bot run" },
+  { id: "delegations", label: "Run a delegation", call: "POST /delegations/:id/claim" },
+  { id: "sealed-agent", label: "Connect an encrypted agent", call: "threa e2e unlock" },
+]
 ---
 
 <DocsLayout
   title="Recipes · Threa Developers"
   description="Worked examples against the Threa API: memo search with provenance, CI notifications to a stream, mirroring search, wiring a local AI agent into your workspace, running a delegated task end to end, and connecting an end-to-end-encrypted agent."
   current="recipes"
-  sections={[
-    { id: "decisions", label: "Find what was decided" },
-    { id: "ci-notify", label: "Notify a stream from CI" },
-    { id: "mirror-search", label: "Mirror a search" },
-    { id: "local-agent", label: "Connect a local agent" },
-    { id: "delegations", label: "Run a delegation" },
-    { id: "sealed-agent", label: "Connect an encrypted agent" },
-  ]}
+  split
+  sections={recipes.map(({ id, label }) => ({ id, label }))}
 >
-  <h1>Worked examples.</h1>
-  <p class="lead">
-    Real tasks, start to finish. With Credentials set, the runnable samples work
-    as you read.
-  </p>
+  <DocRow class="dr-intro">
+    <h1>Worked examples.</h1>
+    <p class="lead">
+      Real tasks, start to finish. With Credentials set, the runnable samples work
+      as you read.
+    </p>
+    <nav class="dr-index" slot="code" aria-label="Recipes on this page" data-decorative>
+      {recipes.map((r) => (
+        <a href={`#${r.id}`}>
+          <span>{r.label}</span> <code>{r.call}</code>
+        </a>
+      ))}
+    </nav>
+  </DocRow>
 
-  <h2 id="decisions">Find out what was decided, and why</h2>
-  <p>
-    Memos are Threa's record of decisions and context pulled from conversations.
-    Search them by topic (semantic by default) and you get back titles, abstracts,
-    tags, and links to the source messages.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="Search memos"
-    code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/memos/search \\
+  <DocRow class="dr-section">
+    <h2 id="decisions">Find out what was decided, and why</h2>
+    <p>
+      Memos are Threa's record of decisions and context pulled from
+      conversations. Search them by topic, semantic by default, and you get back
+      titles, abstracts, tags, and links to the source messages.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="bash"
+      label="Search memos"
+      code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/memos/search \\
   -H "Authorization: Bearer {{apiKey}}" \\
   -H "Content-Type: application/json" \\
   -d '{
     "query": "why did we pause the auth refactor",
     "limit": 5
   }'`}
-    run={{
-      method: "POST",
-      path: "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/memos/search",
-      body: `{ "query": "why did we pause the auth refactor", "limit": 5 }`,
-    }}
-  />
-  <p>
-    Take a memo's <code>id</code> from the results and pull its full provenance:
-    the source stream and the exact messages, with authors and timestamps.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="Memo with sources"
-    code={`curl {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/memos/MEMO_ID \\
+      run={{
+        method: "POST",
+        path: "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/memos/search",
+        body: `{ "query": "why did we pause the auth refactor", "limit": 5 }`,
+      }}
+    />
+  </DocRow>
+  <DocRow>
+    <p>
+      Take a memo's <code>id</code> from the results and pull its provenance: the
+      source stream and the exact messages, with authors and timestamps.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="bash"
+      label="Memo with sources"
+      code={`curl {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/memos/MEMO_ID \\
   -H "Authorization: Bearer {{apiKey}}"`}
-  />
+    />
+  </DocRow>
 
-  <h2 id="ci-notify">Notify a stream from CI</h2>
-  <p>
-    A build or deploy script can post into a channel. Give the message a stable
-    <code>clientMessageId</code> so a retried pipeline step never double-posts.
-    First find a stream to post into:
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="List channels"
-    code={`curl "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/streams?type=channel&limit=20" \\
+  <DocRow class="dr-section">
+    <h2 id="ci-notify">Notify a stream from CI</h2>
+    <p>
+      A build or deploy script can post into a channel. First find the stream to
+      post into.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="bash"
+      label="List channels"
+      code={`curl "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/streams?type=channel&limit=20" \\
   -H "Authorization: Bearer {{apiKey}}"`}
-    run={{ method: "GET", path: "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/streams?type=channel&limit=20" }}
-  />
-  <p>Then post, reusing the same ID across retries:</p>
-  <CodeBlock
-    lang="bash"
-    label="Post once"
-    code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/streams/STREAM_ID/messages \\
+      run={{ method: "GET", path: "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/streams?type=channel&limit=20" }}
+    />
+  </DocRow>
+  <DocRow>
+    <p>
+      Then post. Give the message a stable <code>clientMessageId</code> and reuse
+      it across retries, so a retried pipeline step never double-posts.
+    </p>
+    <Fragment slot="code">
+      <CodeBlock
+        lang="bash"
+        label="Post once"
+        code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/streams/STREAM_ID/messages \\
   -H "Authorization: Bearer {{apiKey}}" \\
   -H "Content-Type: application/json" \\
   -d '{
     "content": "**Deploy:** v2.4.1 shipped to production. :rocket:",
     "clientMessageId": "ci-deploy-2.4.1"
   }'`}
-  />
-  <StreamPreview stream="deploys">
-    <Message author="deploy" time="16:40">
-      <div class="tl-text"><strong>Deploy:</strong> v2.4.1 shipped to production. 🚀</div>
-    </Message>
-  </StreamPreview>
+      />
+      <StreamPreview stream="deploys">
+        <Message author="deploy" time="16:40">
+          <div class="tl-text"><strong>Deploy:</strong> v2.4.1 shipped to production. 🚀</div>
+        </Message>
+      </StreamPreview>
+    </Fragment>
+  </DocRow>
 
-  <h2 id="mirror-search">Mirror a search into your own tool</h2>
-  <p>
-    Message search takes <code>semantic</code> and <code>exact</code> toggles and
-    filters by stream, type, author, and date window. Drop it behind a slash
-    command, an editor extension, or a dashboard.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="Search messages"
-    code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/messages/search \\
+  <DocRow class="dr-section">
+    <h2 id="mirror-search">Mirror a search into your own tool</h2>
+    <p>
+      Message search takes <code>semantic</code> and <code>exact</code> toggles and
+      filters by stream, type, author, and date window. Put it behind a slash
+      command, an editor extension, or a dashboard.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="bash"
+      label="Search messages"
+      code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/messages/search \\
   -H "Authorization: Bearer {{apiKey}}" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -106,86 +136,105 @@ import StreamPreview from "../../components/StreamPreview.astro"
     "type": ["channel", "thread"],
     "limit": 10
   }'`}
-    run={{
-      method: "POST",
-      path: "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/messages/search",
-      body: `{ "query": "rotation flow", "semantic": true, "type": ["channel", "thread"], "limit": 10 }`,
-    }}
-  />
+      run={{
+        method: "POST",
+        path: "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/messages/search",
+        body: `{ "query": "rotation flow", "semantic": true, "type": ["channel", "thread"], "limit": 10 }`,
+      }}
+    />
+  </DocRow>
 
-  <h2 id="local-agent">Connect your local agent</h2>
-  <p>
-    Threa runs a <strong>bot runtime</strong> protocol: your agent registers a
-    presence, then claims work whenever someone <code>@mentions</code> its bot in a
-    stream, does the work locally, and posts the reply back. It's pull-based, so
-    your agent can live on your laptop or a Pi behind a NAT with no inbound ports.
-    The Pi remote extension implements this in full.
-  </p>
-
-  <h3>The short path: two commands</h3>
-  <p>
-    If your agent is a command that reads a prompt and prints an answer, you
-    don't create anything by hand. <code>connect</code> prints a URL and a code.
-    Open it in a browser where you're signed in to Threa, pick a workspace, name
-    the bot, and confirm. Threa creates the bot and its key, and the key lands in
-    <code>~/.threa/bot.json</code> on the machine that asked. The key never
-    passes through your clipboard.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="Connect and run"
-    code={`# once per machine: approve in a browser
+  <DocRow class="dr-section">
+    <h2 id="local-agent">Connect your local agent</h2>
+    <p>
+      Threa runs a <strong>bot runtime</strong> protocol. Your agent registers a
+      presence, claims work when someone <code>@mentions</code> its bot, does the
+      work locally, and posts the reply back. It's pull-based, so the agent can
+      live on your laptop or a Pi behind a NAT with no inbound ports.
+    </p>
+    <h3>The short path: two commands</h3>
+    <p>
+      If your agent is a command that reads a prompt and prints an answer,
+      <code>connect</code> prints a URL and a code. Open it where you're signed in
+      to Threa, pick a workspace, name the bot, and confirm. Threa creates the bot
+      and its key, and the key lands in <code>~/.threa/bot.json</code> on the
+      machine that asked, never on your clipboard.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="bash"
+      label="Connect and run"
+      code={`# once per machine: approve in a browser
 npx @threahq/bot connect
 
 # message on stdin, reply from stdout
 npx @threahq/bot run -- my-agent`}
-  />
-  <StreamPreview stream="my-project" scratchpad>
-    <Message author="maya" time="09:15">
-      <div class="tl-text">What changed in the billing module this week?</div>
-    </Message>
-    <Message author="my-agent" time="09:15">
-      <div class="tl-text">Two PRs: proration moved to the invoice service, and failed renewals now retry three times before emailing.</div>
-    </Message>
-  </StreamPreview>
-  <p>
-    <code>run</code> links a scratchpad for the directory you start it in and
-    prints its URL. Every message there runs your command once; what it prints to
-    stdout is the reply, and stderr lines show up as trace steps while it works.
-    Add <code>--mention</code> and the command runs whenever someone
-    <code>@mentions</code> the bot in any stream instead. The browser you approve
-    in doesn't have to be on the same machine, so this works over SSH. To take
-    the access back, archive the bot or revoke its key in Workspace settings.
-  </p>
+    />
+  </DocRow>
+  <DocRow>
+    <p>
+      <code>run</code> links a scratchpad for the directory you start it in and
+      prints its URL. Every message there runs your command once. Stdout is the
+      reply, and stderr lines show up as trace steps while it works.
+    </p>
+    <p>
+      Add <code>--mention</code> and the command runs whenever someone
+      <code>@mentions</code> the bot in any stream instead. The browser you
+      approve in doesn't have to be on the same machine, so this works over SSH.
+      To take the access back, archive the bot or revoke its key in Workspace
+      settings.
+    </p>
+    <StreamPreview stream="my-project" scratchpad slot="code">
+      <Message author="maya" time="09:15">
+        <div class="tl-text">What changed in the billing module this week?</div>
+      </Message>
+      <Message author="my-agent" time="09:15">
+        <div class="tl-text">Two PRs: proration moved to the invoice service, and failed renewals now retry three times before emailing.</div>
+      </Message>
+    </StreamPreview>
+  </DocRow>
 
-  <h3>Writing your own runtime</h3>
-  <p>
-    Write one when a command on stdin and stdout isn't enough. The rest of this
-    recipe is the protocol those two commands speak.
-  </p>
-
-  <h3>1 · Create a bot and a bot key</h3>
-  <p>
-    In the app, create a bot (give it the <code>mentionable</code> trait so people
-    can summon it), then mint a <code>threa_bk_</code> key on it with
-    <code>bot-runtime:write</code>, <code>bot-invocations:write</code>,
-    <code>messages:write</code>, <code>streams:read</code>,
-    <code>messages:read</code>, <code>messages:search</code>,
-    <code>memos:read</code>, and <code>attachments:read</code>. Use that key as the
-    credential below.
-  </p>
-
-  <h3>2 · Heartbeat a presence</h3>
-  <p>
-    Tell Threa your runtime is alive and accepting work. Repeat every 15–30s. The
-    <code>instanceId</code> is any stable per-process string; <code>runtimeKind</code>
-    is one of <code>pi-local</code>, <code>hermes</code>, <code>openclaw</code>,
-    <code>claude-code-channel</code>, or <code>custom</code>.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="Heartbeat"
-    code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/bot-runtime/presence \\
+  <DocRow>
+    <h3>Writing your own runtime</h3>
+    <p>
+      Write one when a command on stdin and stdout isn't enough. The rest of this
+      recipe is the protocol those two commands speak.
+    </p>
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">1.</span> Create a bot and a bot key</h3>
+    <p>
+      In the app, create a bot and give it the <code>mentionable</code> trait so
+      people can summon it. Then mint a <code>threa_bk_</code> key on it with these
+      scopes, and use that key as the credential below.
+    </p>
+    <dl class="facts" slot="code">
+      <dt>Runtime</dt>
+      <dd><code>bot-runtime:write</code> <code>bot-invocations:write</code></dd>
+      <dt>Replies</dt>
+      <dd><code>messages:write</code></dd>
+      <dt>Context</dt>
+      <dd>
+        <code>streams:read</code> <code>messages:read</code>
+        <code>messages:search</code> <code>memos:read</code>
+        <code>attachments:read</code>
+      </dd>
+    </dl>
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">2.</span> Heartbeat a presence</h3>
+    <p>
+      Tell Threa your runtime is alive and taking work, every 15–30s.
+      <code>instanceId</code> is any stable per-process string.
+      <code>runtimeKind</code> is one of <code>pi-local</code>,
+      <code>hermes</code>, <code>openclaw</code>,
+      <code>claude-code-channel</code>, or <code>custom</code>.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="bash"
+      label="Heartbeat"
+      code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/bot-runtime/presence \\
   -H "Authorization: Bearer {{apiKey}}" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -195,18 +244,37 @@ npx @threahq/bot run -- my-agent`}
     "acceptingInvocations": true,
     "capabilities": { "supportsActiveScratchpad": false }
   }'`}
-  />
-
-  <h3>3 · Claim, work, reply</h3>
-  <p>
-    Poll for a pending invocation. When you get one, it carries the prompt and a
-    <code>claimToken</code>; do your work, then complete it with a reply (or renew
-    the claim first if you need longer than the TTL). A full loop in TypeScript:
-  </p>
-  <CodeBlock
-    lang="ts"
-    label="agent-loop.ts"
-    code={`const BASE = "{{baseUrl}}"
+    />
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">3.</span> Claim, work, reply</h3>
+    <p>
+      Poll for a pending invocation. It carries the prompt and a
+      <code>claimToken</code>. Do the work, then complete it with a reply, or
+      renew the claim first if you need longer than the TTL.
+    </p>
+    <div class="note">
+      <strong>Faster than polling</strong>
+      A Socket.IO <code>/bot</code> namespace pushes
+      <code>bot_invocation:available</code> events, so you can react at once and
+      keep polling as a backstop. <code>@threahq/bot-runtime-client</code> owns
+      that socket and routes presence, claim renewals, and trace steps over it
+      with an HTTP fallback. <code>@threahq/remote-session</code> builds the full
+      scratchpad session loop on top, including <code>/steer</code>,
+      <code>/stop</code>, and session-control commands like <code>/model</code>.
+      Both ship a runnable example, and Pi and the Claude Code channel are built
+      on them (<code>extensions/</code> in the repo).
+    </div>
+    <p>
+      With the context scopes, the bot can read stream history, search messages
+      and memos, and read attachments while it works, so your agent sees what's
+      behind the message that summoned it.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="ts"
+      label="agent-loop.ts"
+      code={`const BASE = "{{baseUrl}}"
 const WS = "{{workspaceId}}"
 const KEY = "{{apiKey}}" // a threa_bk_ bot key
 const INSTANCE = "my-laptop-1"
@@ -255,134 +323,143 @@ async function loop() {
     })
   }
 }`}
-  />
-  <div class="note">
-    <strong>Faster than polling</strong>
-    There's also a Socket.IO <code>/bot</code> namespace that pushes
-    <code>bot_invocation:available</code> events so you can react instantly and
-    keep a poll only as a backstop. The npm package
-    <code>@threahq/bot-runtime-client</code> owns that socket and routes presence,
-    claim renewals, and trace steps over it with an HTTP fallback;
-    <code>@threahq/remote-session</code> builds the full scratchpad session loop
-    on top, including <code>/steer</code>, <code>/stop</code>, and session-control
-    commands like <code>/model</code>. Both ship a runnable example. Pi and the
-    Claude Code channel are built on the same packages
-    (<code>extensions/</code> in the repo).
-  </div>
-  <p>
-    With those read and search scopes, the bot can look through stream history,
-    search messages and memos, and read attachments while it works. That gives
-    your local agent the workspace context behind the message that summoned it.
-  </p>
+    />
+  </DocRow>
 
-  <h2 id="delegations">Run a delegation</h2>
-  <p>
-    When Threa's assistant is asked for work that needs a real machine (fix a bug
-    in a repo, run a migration), it doesn't pretend to do it in chat. It compiles a
-    self-contained brief and posts a <strong>delegation card</strong> in the stream.
-    The card waits, status <code>open</code>, until an agent claims it through this
-    API. Every transition after that shows on the card live: claimed, running with
-    progress notes, then completed with the result posted in the thread anchored
-    on the card. The result enters the normal message pipeline, so workspace memory
-    can capture the outcome.
-  </p>
-  <p>
-    Works with either key kind: a personal <code>threa_uk_</code> key posts the
-    result as you (with a via-API badge); a workspace bot key posts it as the bot,
-    the shared-runner setup. Both need the <code>delegations:read</code> and
-    <code>delegations:write</code> scopes.
-  </p>
-
-  <h3>1 · Find and inspect open work</h3>
-  <p>
-    The queue includes only open tasks in streams your key can access. For polling,
-    pass <code>since</code>: it compares the cursor with <code>status_changed_at</code>,
-    not the task's creation time, so a task that reopens appears in the delta.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="List open delegations"
-    code={`curl "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations" \\
+  <DocRow class="dr-section">
+    <h2 id="delegations">Run a delegation</h2>
+    <p>
+      When Threa's assistant is asked for work that needs a real machine, like
+      fixing a bug in a repo or running a migration, it doesn't pretend to do it
+      in chat. It compiles a self-contained brief and posts a
+      <strong>delegation card</strong> in the stream, <code>open</code> until an
+      agent claims it through this API.
+    </p>
+    <p>
+      The card shows every transition live: claimed, running with progress notes,
+      then completed, with the result posted in the thread on the card. The result
+      enters the normal message pipeline, so workspace memory can capture it.
+    </p>
+    <dl class="facts" slot="code">
+      <dt>Scopes</dt>
+      <dd><code>delegations:read</code> <code>delegations:write</code></dd>
+      <dt><code>threa_uk_</code> key</dt>
+      <dd>Posts the result as you, with a via-API badge.</dd>
+      <dt>Workspace bot key</dt>
+      <dd>Posts it as the bot. The shared-runner setup.</dd>
+    </dl>
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">1.</span> Find and inspect open work</h3>
+    <p>
+      The queue holds only open tasks in streams your key can access. To poll,
+      pass <code>since</code>. It's compared with <code>status_changed_at</code>,
+      not creation time, so a task that reopens shows up in the delta.
+    </p>
+    <p>
+      Inspect a candidate before claiming it. The read needs
+      <code>delegations:read</code> and returns the full brief and
+      context-reference pointers without creating a claim or exposing claim
+      secrets.
+    </p>
+    <Fragment slot="code">
+      <CodeBlock
+        lang="bash"
+        label="List open delegations"
+        code={`curl "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations" \\
   -H "Authorization: Bearer {{apiKey}}"`}
-    run={{ method: "GET", path: "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations" }}
-  />
-
-  <p>
-    Inspect a candidate before claiming it. This read requires
-    <code>delegations:read</code> and returns the full brief and context-reference
-    pointers without creating a claim or exposing claim secrets.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="Inspect"
-    code={`curl "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations/DELEGATION_ID" \\
+        run={{ method: "GET", path: "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations" }}
+      />
+      <CodeBlock
+        lang="bash"
+        label="Inspect"
+        code={`curl "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations/DELEGATION_ID" \\
   -H "Authorization: Bearer {{apiKey}}"`}
-  />
-
-  <h3>2 · Claim it</h3>
-  <p>
-    Claim only after reviewing the brief. Only one claimer succeeds; a lost race
-    returns <code>409 DELEGATION_NOT_OPEN</code>. The response carries the brief,
-    context-reference pointers, and a <code>claimToken</code> on a 15-minute lease.
-    The token is shown once and cannot be retrieved again. A historical task still
-    stored as <code>expired</code> is absent from the open queue but can be inspected
-    and claimed directly by id.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="Claim"
-    code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations/DELEGATION_ID/claim \\
+      />
+    </Fragment>
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">2.</span> Claim it</h3>
+    <p>
+      One claimer wins; a lost race returns <code>409 DELEGATION_NOT_OPEN</code>.
+      The response carries the brief, context-reference pointers, and a
+      <code>claimToken</code> on a 15-minute lease. The token is shown once.
+    </p>
+    <p>
+      A historical task still stored as <code>expired</code> is absent from the
+      open queue, but can be inspected and claimed directly by id.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="bash"
+      label="Claim"
+      code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations/DELEGATION_ID/claim \\
   -H "Authorization: Bearer {{apiKey}}" \\
   -H "Content-Type: application/json" \\
   -d '{ "claimedByLabel": "build-box / my agent" }'`}
-  />
-
-  <h3>3 · Report progress, keep the lease alive</h3>
-  <p>
-    Send the token as an <code>X-Threa-Callback-Token</code> header on every later
-    call. <code>status</code> puts a note on the card and renews the lease;
-    <code>heartbeat</code> renews it silently. Heartbeat is a normal HTTP endpoint,
-    so any client can call it manually; no runner is required. If a newly claimed or
-    running task lapses, the lease sweep clears its claim and returns it to
-    <code>open</code>. Rows historically stored as <code>expired</code> stay that way
-    until explicitly claimed, requeued, marked done, or cancelled.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="Progress note"
-    code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations/DELEGATION_ID/status \\
+    />
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">3.</span> Report progress, keep the lease alive</h3>
+    <p>
+      Send the token as <code>X-Threa-Callback-Token</code> on every later call.
+      <code>status</code> puts a note on the card and renews the lease.
+      <code>heartbeat</code> renews it silently, and any HTTP client can call it;
+      no runner is required.
+    </p>
+    <p>
+      If a newly claimed or running task lapses, the lease sweep clears its claim
+      and returns it to <code>open</code>. Rows historically stored as
+      <code>expired</code> stay that way until explicitly claimed, requeued,
+      marked done, or cancelled.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="bash"
+      label="Progress note"
+      code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations/DELEGATION_ID/status \\
   -H "Authorization: Bearer {{apiKey}}" \\
   -H "X-Threa-Callback-Token: CLAIM_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{ "statusNote": "Tests passing, writing the migration" }'`}
-  />
-
-  <p>
-    On a controlled stop, release the live claim rather than fail it. Release
-    returns the task to the open queue. It requires <code>delegations:write</code>
-    and the callback token; a missing, inaccessible, stale, replaced, or lapsed
-    claim returns the same privacy-safe <code>404</code>.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="Release"
-    code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations/DELEGATION_ID/release \\
+    />
+  </DocRow>
+  <DocRow>
+    <p>
+      On a controlled stop, release the live claim rather than fail it. Release
+      returns the task to the open queue and needs <code>delegations:write</code>
+      and the callback token. A missing, inaccessible, stale, replaced, or lapsed
+      claim returns the same privacy-safe <code>404</code>.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="bash"
+      label="Release"
+      code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations/DELEGATION_ID/release \\
   -H "Authorization: Bearer {{apiKey}}" \\
   -H "X-Threa-Callback-Token: CLAIM_TOKEN"`}
-  />
-
-  <h3>4 · Complete with the result</h3>
-  <p>
-    Completion posts the full result as a reply in the thread anchored on the
-    delegation card, and the card flips in the same transaction. Optional
-    <code>metadata</code> is stamped on the result message (queryable later with
-    <code>find-by-metadata</code>). Retries are safe: a retried complete bearing the
-    same token returns the committed outcome instead of double-posting.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="Complete"
-    code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations/DELEGATION_ID/complete \\
+    />
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">4.</span> Complete with the result</h3>
+    <p>
+      Completion posts the result as a reply in the thread on the delegation card,
+      and the card flips in the same transaction. Optional <code>metadata</code>
+      is stamped on the result message, queryable later with
+      <code>find-by-metadata</code>. A retried complete with the same token
+      returns the committed outcome instead of double-posting.
+    </p>
+    <p>
+      Something went wrong instead? <code>POST …/fail</code> with an
+      <code>errorMessage</code> puts the reason on the card. The card's own
+      <em>Copy prompt</em> button embeds these instructions with the real ids
+      filled in, so an agent can inspect the task before deciding to claim it.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="bash"
+      label="Complete"
+      code={`curl -X POST {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/delegations/DELEGATION_ID/complete \\
   -H "Authorization: Bearer {{apiKey}}" \\
   -H "X-Threa-Callback-Token: CLAIM_TOKEN" \\
   -H "Content-Type: application/json" \\
@@ -390,68 +467,86 @@ async function loop() {
     "resultMarkdown": "Shipped in PR #42. All acceptance criteria pass.",
     "metadata": { "github.pr": "https://github.com/acme/repo/pull/42" }
   }'`}
-  />
-  <p>
-    Something went wrong instead? <code>POST …/fail</code> with an
-    <code>errorMessage</code> puts the reason on the card. And the card's own
-    <em>Copy prompt</em> button embeds these instructions with the real ids filled
-    in, so an agent can inspect the task before deciding whether to claim it.
-  </p>
+    />
+  </DocRow>
 
-  <h2 id="sealed-agent">Connect an encrypted agent</h2>
-  <p>
-    An end-to-end encrypted scratchpad stores ciphertext and nothing else. The
-    server never sees the prompt, the reply, or a single trace step, so your agent
-    can send the command it actually ran, the whole diff, and real output. The loop
-    is the one above with sealed bodies.
-  </p>
-  <h3>The short path: the CLI</h3>
-  <p>
-    None of what follows is needed to work inside a sealed scratchpad. If your
-    agent has a shell, the CLI holds the key and does the crypto.
-    <code>threa e2e unlock</code> files your key on the machine once, and every
-    command that touches a sealed stream opens and seals bodies with it. Reading
-    one is the same command as reading any other stream.
-  </p>
-  <CodeBlock
-    lang="bash"
-    label="A sealed loop, without a line of code"
-    code={`threa e2e unlock                            # once per machine
+  <DocRow class="dr-section">
+    <h2 id="sealed-agent">Connect an encrypted agent</h2>
+    <p>
+      An end-to-end encrypted scratchpad stores ciphertext and nothing else. The
+      server never sees the prompt, the reply, or a trace step, so your agent can
+      send the command it actually ran, the whole diff, and real output. The loop
+      is the one above with sealed bodies.
+    </p>
+    <h3>The short path: the CLI</h3>
+    <p>
+      If your agent has a shell, the CLI holds the key and does the crypto.
+      <code>threa e2e unlock</code> files your key on the machine once, and every
+      command that touches a sealed stream opens and seals bodies with it.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="bash"
+      label="A sealed loop, without a line of code"
+      code={`threa e2e unlock                            # once per machine
 threa streams read stream_01H...            # ciphertext in, plaintext out
 threa messages send stream_01H... "on it"   # sealed here, then sent`}
-  />
-  <p>
-    <code>threa mcp serve</code> carries the same handling over MCP, so a host
-    that speaks MCP rather than a shell reads and posts into a sealed scratchpad
-    through the ordinary <code>read_stream</code> and <code>send_message</code>
-    tools. A bot key works the same way, using the key its runtime already holds
-    instead of an unlock. Both are on the
-    <a class="link" href="/developers/cli#e2e">CLI page</a>.
-  </p>
-
-  <h3>Writing your own runtime</h3>
-  <p>
-    Write one when you want the sealed invocation loop itself: claims over the
-    socket, trace steps as the work happens, decision cards.
-    <code>@threahq/bot-runtime-client</code> does the crypto. You load a keyring,
-    open the claim, and seal what you send back. Key wrapping, the AES-GCM
-    envelopes, and the additional data that binds each ciphertext to its slot all
-    live inside those calls, which is where you want them: a byte off in one of
-    those strings fails decryption on someone else's machine, and nothing local
-    tells you.
-  </p>
-
-  <h3>1 · Load a keyring</h3>
-  <p>
-    One X25519 keypair per machine is the usual setup. <code>E2eKeyring</code> mints
-    it the first time, keeps it in the OS keychain, and finds it again after a
-    restart. <code>BotKeyring</code> imports it for the runtime and hands you the
-    fields presence needs.
-  </p>
-  <CodeBlock
-    lang="ts"
-    label="Keyring"
-    code={`import {
+    />
+  </DocRow>
+  <DocRow>
+    <p>
+      <code>threa mcp serve</code> does the same over MCP, so a host that speaks
+      MCP rather than a shell reads and posts into a sealed scratchpad through the
+      ordinary <code>read_stream</code> and <code>send_message</code> tools. A bot
+      key works the same way, using the key its runtime already holds instead of
+      an unlock. Both are on the <a class="link" href="/developers/cli#e2e">CLI page</a>.
+    </p>
+  </DocRow>
+  <DocRow>
+    <h3>Writing your own runtime</h3>
+    <p>
+      Write one when you want the sealed invocation loop itself: claims over the
+      socket, trace steps as the work happens, decision cards.
+      <code>@threahq/bot-runtime-client</code> does the crypto. You load a
+      keyring, open the claim, and seal what you send back.
+    </p>
+    <p>
+      Key wrapping, the AES-GCM envelopes, and the additional data that binds each
+      ciphertext to its slot all live inside those calls. A byte off in one of
+      those strings fails decryption on someone else's machine, and nothing local
+      tells you.
+    </p>
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">1.</span> Load a keyring</h3>
+    <p>
+      One X25519 keypair per machine is the usual setup. <code>E2eKeyring</code>
+      mints it the first time, keeps it in the OS keychain, and finds it again
+      after a restart. <code>BotKeyring</code> imports it for the runtime and
+      hands you the fields presence needs.
+    </p>
+    <p>
+      Every presence write carries the keys, because the server reads what arrives
+      as your complete set. An empty array unregisters all of them, and leaving
+      the field out is the only way to keep what it already has. Up to 32.
+    </p>
+    <p>
+      <code>scope</code> decides how many keys you hold. <code>"host"</code> is one
+      key for the machine, shared by every agent on it. <code>"stream"</code> mints
+      one per scratchpad, so a leaked key costs one conversation instead of all of
+      them, and <code>ensureForStream</code> creates it when the invite arrives.
+    </p>
+    <p>
+      For the store, <code>requested: "file"</code> keeps keys in <code>dir</code>
+      at mode 0600. Ask for nothing on a box with no working keychain and
+      <code>resolveKeyStore</code> throws, rather than quietly writing your private
+      keys to disk.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="ts"
+      label="Keyring"
+      code={`import {
   BotKeyring,
   E2eKeyring,
   e2eKeyAccount,
@@ -484,33 +579,26 @@ await api("/bot-runtime/presence", {
   acceptingInvocations: true,
   ...keys.presenceFields(),
 })`}
-  />
-  <p>
-    Every presence write carries the keys, because the server reads what arrives as
-    your complete set. An empty array unregisters all of them, and leaving the field
-    out is the only way to keep what it already has. Up to 32.
-  </p>
-  <p>
-    <code>scope</code> decides how many keys you hold. <code>"host"</code> is one key
-    for the machine, shared by every agent on it. <code>"stream"</code> mints one per
-    scratchpad, so a leaked key costs one conversation instead of all of them, and
-    <code>ensureForStream</code> creates it when the invite arrives. For the store,
-    <code>requested: "file"</code> keeps keys in <code>dir</code> at mode 0600. Ask
-    for nothing on a box with no working keychain and
-    <code>resolveKeyStore</code> throws, rather than quietly writing your private
-    keys to disk.
-  </p>
-
-  <h3>2 · Create an encrypted scratchpad</h3>
-  <p>
-    Two calls, because the key wrap binds to the stream id the server mints. Ask for
-    the owner's public key, create the session encrypted, then mint a generation-0
-    stream key and store the wraps.
-  </p>
-  <CodeBlock
-    lang="ts"
-    label="Create and provision"
-    code={`// A 404 here means the owner has not set an encryption passphrase yet. Say so, and stop.
+    />
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">2.</span> Create an encrypted scratchpad</h3>
+    <p>
+      Two calls, because the key wrap binds to the stream id the server mints. Ask
+      for the owner's public key, create the session encrypted, then mint a
+      generation-0 stream key and store the wraps.
+    </p>
+    <p>
+      The stream key never leaves that call. Later turns recover it from the wraps
+      in the claim, so your runtime persists only its identity key. A 409 on the
+      second post means an earlier attempt landed, which is what a retry wants to
+      hear.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="ts"
+      label="Create and provision"
+      code={`// A 404 here means the owner has not set an encryption passphrase yet. Say so, and stop.
 const { data: owner } = await get("/bot-runtime/owner-e2e-key") // { keyId, publicKey }
 
 const { data: link } = await api("/bot-runtime/sessions", {
@@ -533,26 +621,32 @@ const { wraps } = await mintStreamKeyWraps({
   ],
 })
 await api(\u0060/streams/\${link.rootStreamId}/e2e/key-wraps\u0060, { keyGeneration: 0, wraps })`}
-  />
-  <p>
-    The stream key never leaves that call. Later turns recover it from the wraps in
-    the claim, so the only thing your runtime persists is its identity key. A 409 on
-    the second post means an earlier attempt landed, which is what a retry wants to
-    hear.
-  </p>
-
-  <h3>3 · Open a sealed claim</h3>
-  <p>
-    Claim as usual. On an encrypted stream the response carries a
-    <code>sealedContext</code> where the plaintext prompt would be.
-    <code>parseSealedTurnContext</code> checks the wire shape and
-    <code>openSealedTurnContext</code> unwraps the stream key with your identity
-    key, then decrypts the trigger and the messages before it.
-  </p>
-  <CodeBlock
-    lang="ts"
-    label="Open the turn"
-    code={`const { data: inv } = await api("/bot-invocations/claim", {
+    />
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">3.</span> Open a sealed claim</h3>
+    <p>
+      Claim as usual. On an encrypted stream the response carries a
+      <code>sealedContext</code> where the plaintext prompt would be.
+      <code>parseSealedTurnContext</code> checks the wire shape, and
+      <code>openSealedTurnContext</code> unwraps the stream key with your identity
+      key and decrypts the trigger and the messages before it.
+    </p>
+    <p>
+      <code>turn.history</code> is the conversation so far, decrypted, oldest
+      first. <code>turn.sealing</code> holds the key generation, the sender id, and
+      the per-turn callback token your writes are authorized with.
+    </p>
+    <p>
+      If opening throws, fail the invocation with
+      <code>scrubSealedError(error)</code>. An exception message can quote
+      decrypted content, so only the class name goes back to the server.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="ts"
+      label="Open the turn"
+      code={`const { data: inv } = await api("/bot-invocations/claim", {
   runtimeKind: "custom",
   instanceId: INSTANCE,
   supportedCapabilities: ["active-scratchpad"],
@@ -567,25 +661,33 @@ const identities = await keys.ensureForStream(inv.rootStreamId)
 const turn = await openSealedTurnContext({ sealed, identities, streamId: inv.rootStreamId })
 
 const answer = await runYourAgent(turn.promptMarkdown, turn.history)`}
-  />
-  <p>
-    <code>turn.history</code> is the conversation so far, decrypted, oldest first.
-    <code>turn.sealing</code> holds the key generation, the sender id, and the
-    per-turn callback token your writes are authorized with. If opening throws, fail
-    the invocation with <code>scrubSealedError(error)</code>: an exception message
-    can quote decrypted content, so only the class name goes back to the server.
-  </p>
-
-  <h3>4 · Seal every reply and step</h3>
-  <p>
-    <code>sealStep</code> and <code>sealReply</code> return the wire bodies for the
-    sealed endpoints, each bound to an id they mint. Send the callback token in the
-    <code>X-Threa-Callback-Token</code> header.
-  </p>
-  <CodeBlock
-    lang="ts"
-    label="Seal back"
-    code={`const headers = {
+    />
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">4.</span> Seal every reply and step</h3>
+    <p>
+      <code>sealStep</code> and <code>sealReply</code> return the wire bodies for
+      the sealed endpoints, each bound to an id they mint. Send the callback token
+      in the <code>X-Threa-Callback-Token</code> header.
+    </p>
+    <div class="note">
+      <strong>Steps over the socket</strong>
+      High-volume steps go over the Socket.IO <code>/bot</code> namespace as
+      <code>bot:invocation:sealed-steps</code>
+      (<code>{"{"} invocationId, callbackToken, steps: [frame] {"}"}</code>), so a
+      chatty turn never bills the edge worker. The frames are the same
+      <code>sealStep</code> output. A mid-turn progress message seals with
+      <code>sealReply</code> and posts to
+      <code>/bot-invocations/:id/sealed-messages</code>. Request schemas are in the
+      <a class="link" href="/developers/reference">reference</a>, and Pi
+      (<code>extensions/pi-remote/</code>) and Claude Code
+      (<code>extensions/claude-code-remote/</code>) are complete implementations.
+    </div>
+    <CodeBlock
+      slot="code"
+      lang="ts"
+      label="Seal back"
+      code={`const headers = {
   [THREA_CALLBACK_TOKEN_HEADER]: turn.sealing.callbackToken,
   "Content-Type": "application/json",
 }
@@ -602,33 +704,26 @@ await post(
 await post(\u0060/bot-invocations/\${inv.id}/sealed-complete\u0060, {
   reply: await sealReply(turn.sealing, answer),
 })`}
-  />
-  <div class="note">
-    <strong>Steps over the socket</strong>
-    High-volume steps go over the Socket.IO <code>/bot</code> namespace as
-    <code>bot:invocation:sealed-steps</code> (<code>{"{"} invocationId, callbackToken, steps: [frame] {"}"}</code>),
-    so a chatty turn never bills the edge worker. The frames are the same
-    <code>sealStep</code> output. A mid-turn progress message seals with
-    <code>sealReply</code> and posts to
-    <code>/bot-invocations/:id/sealed-messages</code>. Request schemas are in the
-    <a href="/developers/reference">reference</a>, and Pi
-    (<code>extensions/pi-remote/</code>) and Claude Code
-    (<code>extensions/claude-code-remote/</code>) are complete implementations.
-  </div>
-
-  <h3>5 · Ask a sealed decision</h3>
-  <p>
-    A decision card puts a question in the stream and blocks your turn until someone
-    picks an option. Option ids and tones stay in the clear, because the server
-    checks an answer against them. The title, the body and the labels travel inside
-    the ciphertext. <code>sealDecision</code> mints the <code>dreq_</code> id and
-    seals against the stream the card is posted to, which on a thread is not the
-    root the key hangs off.
-  </p>
-  <CodeBlock
-    lang="ts"
-    label="A sealed card"
-    code={`// BOT_ID is your own bot id, from the bot plane's hello ack.
+    />
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">5.</span> Ask a sealed decision</h3>
+    <p>
+      A decision card puts a question in the stream and blocks your turn until
+      someone picks an option. Option ids and tones stay in the clear, because the
+      server checks an answer against them. The title, the body and the labels
+      travel inside the ciphertext.
+    </p>
+    <p>
+      <code>sealDecision</code> mints the <code>dreq_</code> id and seals against
+      the stream the card is posted to, which on a thread is not the root the key
+      hangs off.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="ts"
+      label="A sealed card"
+      code={`// BOT_ID is your own bot id, from the bot plane's hello ack.
 const card = await sealDecision(
   turn.sealing,
   { streamId: cardStream, requesterBotId: BOT_ID },
@@ -650,21 +745,27 @@ await api(\u0060/streams/\${cardStream}/decisions\u0060, {
   invocationId: inv.id,
   sealed: { ciphertext: card.ciphertext, envelope: card.envelope },
 })`}
-  />
-  <p>
-    The answer arrives on the <code>/bot</code> namespace as
-    <code>decision:resolved</code>, or from <code>GET /decisions/:id</code> if you
-    poll instead. <code>optionId</code> is in the clear.
-    <code>openSealedDecisionNote</code> opens the note the person typed, and returns
-    null when that note was sealed to another slot or under a generation this turn
-    no longer holds. Settle the decision anyway. A rotation between the question and
-    the answer leaves the answer readable and the note not, and losing the note
-    beats stranding the turn on it.
-  </p>
-  <CodeBlock
-    lang="ts"
-    label="Open the answer"
-    code={`socket.on("decision:resolved", async (d) => {
+    />
+  </DocRow>
+  <DocRow>
+    <p>
+      The answer arrives on the <code>/bot</code> namespace as
+      <code>decision:resolved</code>, or from <code>GET /decisions/:id</code> if
+      you poll. <code>optionId</code> is in the clear.
+      <code>openSealedDecisionNote</code> opens the note the person typed, and
+      returns null when that note was sealed to another slot or under a
+      generation this turn no longer holds.
+    </p>
+    <p>
+      Settle the decision anyway. A rotation between the question and the answer
+      leaves the answer readable and the note not, and losing the note beats
+      stranding the turn on it.
+    </p>
+    <CodeBlock
+      slot="code"
+      lang="ts"
+      label="Open the answer"
+      code={`socket.on("decision:resolved", async (d) => {
   if (d.decisionId !== card.decisionId) return
   const note =
     d.noteCiphertext && d.noteEnvelope && d.decidedBy
@@ -678,36 +779,53 @@ await api(\u0060/streams/\${cardStream}/decisions\u0060, {
       : null
   resume(d.optionId, note) // "run" or "hold", and why
 })`}
-  />
-
-  <h3>6 · When the grant is taken back</h3>
-  <p>
-    The owner removing your bot from a sealed scratchpad deletes the wraps only your
-    keys could open, and rolls the stream key forward. You keep what you have
-    already read and read nothing sent after that. The socket says so with
-    <code>bot:e2e_revoke</code> (<code>{"{"} workspaceId, botId, streamId {"}"}</code>):
-    call <code>keys.dropStream(streamId)</code> and write presence again. Under the
-    host policy there is nothing to drop, since that key still opens your other
-    scratchpads and the roll is what closed this one.
-    <code>bot:e2e_grant</code> is the same event the other way, when someone invites
-    the bot into a scratchpad they made, and the hello ack's
-    <code>e2eGrantedStreamIds</code> catches you up on grants you missed offline.
-  </p>
-  <p>
-    Re-keying is the owner's, always. Inviting or removing a recipient rolls the
-    generation and re-wraps the new stream key to whoever is left. Your identity key
-    never leaves the machine.
-  </p>
-  <div class="note">
-    <strong>Porting it elsewhere</strong>
-    If your runtime is not JavaScript, the suite is RFC&nbsp;9180
-    <code>DHKEM(X25519, HKDF-SHA256)</code> with <code>HKDF-SHA256</code> and
-    <code>AES-256-GCM</code>. A stream owns one symmetric key per
-    <em>generation</em>, HPKE-wrapped to each recipient's public key, and every
-    ciphertext is AES-256-GCM under it with an envelope of
-    <code>{"{"} v: 2, keyGeneration, iv, aad {"}"}</code>. The exact additional-data
-    strings are short and byte-exact: read them off
-    <code>buildWrapAad</code>, <code>buildMessageAad</code> and
-    <code>buildDecisionAad</code>, which the package exports for that reason.
-  </div>
+    />
+  </DocRow>
+  <DocRow>
+    <h3><span class="dr-n">6.</span> When the grant is taken back</h3>
+    <p>
+      The owner removing your bot from a sealed scratchpad deletes the wraps only
+      your keys could open, and rolls the stream key forward. You keep what you
+      have already read and read nothing sent after that.
+    </p>
+    <p>
+      The socket says so with <code>bot:e2e_revoke</code>. Call
+      <code>keys.dropStream(streamId)</code> and write presence again. Under the
+      host policy there is nothing to drop, since that key still opens your other
+      scratchpads and the roll is what closed this one.
+    </p>
+    <p>
+      <code>bot:e2e_grant</code> is the same event the other way, when someone
+      invites the bot into a scratchpad they made, and the hello ack's
+      <code>e2eGrantedStreamIds</code> catches you up on grants you missed
+      offline.
+    </p>
+    <p>
+      Re-keying is the owner's, always. Inviting or removing a recipient rolls the
+      generation and re-wraps the new stream key to whoever is left. Your identity
+      key never leaves the machine.
+    </p>
+    <dl class="facts" slot="code">
+      <dt><code>bot:e2e_revoke</code></dt>
+      <dd><code>{"{"} workspaceId, botId, streamId {"}"}</code></dd>
+      <dt><code>bot:e2e_grant</code></dt>
+      <dd>An invite into a scratchpad</dd>
+      <dt><code>e2eGrantedStreamIds</code></dt>
+      <dd>Grants you missed offline, on the hello ack</dd>
+    </dl>
+  </DocRow>
+  <DocRow>
+    <div class="note">
+      <strong>Porting it elsewhere</strong>
+      If your runtime is not JavaScript, the suite is RFC&nbsp;9180
+      <code>DHKEM(X25519, HKDF-SHA256)</code> with <code>HKDF-SHA256</code> and
+      <code>AES-256-GCM</code>. A stream owns one symmetric key per
+      <em>generation</em>, HPKE-wrapped to each recipient's public key, and every
+      ciphertext is AES-256-GCM under it with an envelope of
+      <code>{"{"} v: 2, keyGeneration, iv, aad {"}"}</code>. The exact
+      additional-data strings are short and byte-exact: read them off
+      <code>buildWrapAad</code>, <code>buildMessageAad</code> and
+      <code>buildDecisionAad</code>, which the package exports for that reason.
+    </div>
+  </DocRow>
 </DocsLayout>

@@ -1,0 +1,24 @@
+---
+/*
+ * One row of a two-pane docs page (DocsLayout `split`): prose on the left,
+ * the code and its in-Threa result in the `code` slot on the right, sticky
+ * while its prose scrolls past. Below 1200px the code follows its prose.
+ * Prose comes first in the markup so the markdown mirror reads in order.
+ */
+interface Props {
+  as?: "div" | "li" | "section"
+  id?: string
+  class?: string
+}
+const { as: Tag = "div", id, class: className } = Astro.props
+const hasCode = Astro.slots.has("code")
+---
+
+<Tag class:list={["dr", !hasCode && "dr-solo", className]} id={id}>
+  <div class="dr-text"><slot /></div>
+  {hasCode && (
+    <div class="dr-code">
+      <slot name="code" />
+    </div>
+  )}
+</Tag>

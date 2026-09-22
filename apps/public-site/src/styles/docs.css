@@ -1470,6 +1470,299 @@ a {
   }
 }
 
+/* ---------- TWO-PANE ROWS (DocsLayout `split`, components/DocRow.astro) ----------
+   Below 1200px a row is plain flow: prose, then its code. From 1200px each row
+   is prose beside a pane that runs the article's full height, with the row's
+   code sticky inside it. */
+.docs-article.is-split {
+  --pane: 26 16% 11%;
+  --pane-block: 26 14% 14.5%;
+  --pane-head: 26 13% 17%;
+  --pane-line: 30 10% 22%;
+  --pane-ink: 38 16% 90%;
+  --pane-ink-soft: 35 10% 74%;
+  --pane-muted: 32 8% 60%;
+}
+:root[data-theme="dark"] .docs-article.is-split {
+  --pane: 26 16% 6%;
+  --pane-block: 26 13% 10.5%;
+  --pane-head: 26 12% 13%;
+  --pane-line: 26 8% 19%;
+}
+.dr-n {
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  font-weight: 500;
+  color: hsl(var(--gold-dim));
+  margin-right: 2px;
+}
+.dr-intro .lead {
+  margin-bottom: 28px;
+}
+.dr-index {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 8px;
+  border-top: 1px solid hsl(var(--line));
+}
+.dr-index a {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid hsl(var(--line));
+  font-size: 15px;
+  font-weight: 500;
+  color: hsl(var(--ink));
+  text-decoration: none;
+}
+.dr-index a:hover span {
+  color: hsl(var(--gold-dim));
+}
+.docs-article .dr-index code {
+  background: none;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: hsl(var(--muted));
+}
+
+@media (min-width: 1200px) {
+  body.docs-split .docs-shell {
+    max-width: 1560px;
+    grid-template-columns: 220px minmax(0, 1fr);
+    overflow-x: clip;
+  }
+  body.docs-split .docs-main {
+    padding-left: 44px;
+    padding-right: 0;
+  }
+
+  .docs-article.is-split {
+    --split: 44%;
+    --gut: 52px;
+    --pane-x: 32px;
+    --row-y: 22px;
+    max-width: none;
+    position: relative;
+    isolation: isolate;
+    padding-bottom: 64px;
+  }
+  .docs-article.is-split::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    left: var(--split);
+    right: -100vw;
+    background: hsl(var(--pane));
+  }
+
+  /* Loose headings between rows (the overview's "Quickstart") hold the prose
+     column like row text does. */
+  .docs-article.is-split > :not(.dr, .steps) {
+    box-sizing: border-box;
+    width: var(--split);
+    padding-right: var(--gut);
+  }
+  .docs-article.is-split > h2 {
+    position: relative;
+    margin: 0;
+    padding-top: 80px;
+    padding-bottom: 6px;
+  }
+
+  .is-split .dr {
+    display: grid;
+    grid-template-columns: var(--split) minmax(0, 1fr);
+    padding: var(--row-y) 0;
+  }
+  .is-split .dr-intro {
+    padding-top: 60px;
+  }
+  .is-split .dr-section {
+    position: relative;
+    padding-top: 80px;
+  }
+  .is-split .dr-section::before,
+  .docs-article.is-split > h2::before {
+    content: "";
+    position: absolute;
+    top: 40px;
+    left: 0;
+    width: calc(100% - var(--gut));
+    border-top: 1px solid hsl(var(--line));
+  }
+  .is-split .dr-section::before {
+    width: calc(var(--split) - var(--gut));
+  }
+  .is-split .dr-text {
+    min-width: 0;
+    padding-right: var(--gut);
+  }
+  .is-split .dr-text > :first-child {
+    margin-top: 0;
+  }
+  .is-split .dr-text > :last-child {
+    margin-bottom: 0;
+  }
+  .is-split .dr-text h2 {
+    margin-bottom: 14px;
+  }
+  .is-split .dr-text p,
+  .is-split .dr-text li {
+    font-size: 15px;
+  }
+
+  .is-split .dr-code {
+    position: sticky;
+    top: 72px;
+    align-self: start;
+    min-width: 0;
+    padding: 2px var(--pane-x) 0;
+    color: hsl(var(--pane-ink));
+  }
+  .is-split .dr-code > * + * {
+    margin-top: 14px;
+  }
+
+  /* Code on the pane: the block steps up one shade from the pane instead of
+     carrying the paper header it has in flow. */
+  .is-split .dr-code .pg-block {
+    margin: 0;
+    background: hsl(var(--pane-block));
+    border-color: hsl(var(--pane-line));
+  }
+  .is-split .dr-code .pg-block-head {
+    background: hsl(var(--pane-head));
+    border-bottom-color: hsl(var(--pane-line));
+  }
+  .is-split .dr-code .pg-lang {
+    color: hsl(var(--pane-muted));
+  }
+  .is-split .dr-code .pg-btn {
+    background: transparent;
+    border-color: hsl(var(--pane-line));
+    color: hsl(var(--pane-ink-soft));
+  }
+  .is-split .dr-code .pg-btn:hover {
+    color: hsl(var(--pane-ink));
+    border-color: hsl(var(--pane-muted));
+  }
+  .is-split .dr-code .pg-run {
+    background: hsl(var(--gold) / 0.16);
+    border-color: hsl(var(--gold) / 0.55);
+    color: hsl(var(--gold-soft));
+  }
+  .is-split .dr-code .pg-run:hover {
+    background: hsl(var(--gold) / 0.26);
+    border-color: hsl(var(--gold));
+    color: hsl(var(--gold-soft));
+  }
+  .is-split .dr-code .pg-pre {
+    background: hsl(var(--pane-block));
+    font-size: 12.5px;
+  }
+  .is-split .dr-code .pg-pre.lang-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .is-split .dr-code .pg-output {
+    background: hsl(var(--pane));
+    border-top-color: hsl(var(--pane-line));
+    color: hsl(var(--pane-ink-soft));
+  }
+
+  /* The in-Threa result stays paper: a window onto the app beside its code. */
+  .is-split .dr-code .stream-preview {
+    margin: 0;
+    border-color: transparent;
+  }
+  .is-split .dr-code .pg-block + .stream-preview {
+    margin-top: 14px;
+    border-radius: 8px;
+  }
+  .is-split .dr-code .pg-block:has(+ .stream-preview) {
+    border-radius: 6px;
+  }
+  .is-split .dr-code .pg-block:has(+ .stream-preview) .pg-pre:last-child {
+    border-radius: 0 0 5px 5px;
+  }
+
+  .is-split .dr-code .facts {
+    margin: 0;
+    padding: 16px 18px;
+    border: 1px solid hsl(var(--pane-line));
+    border-radius: 6px;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .is-split .dr-code .facts dt {
+    color: hsl(var(--pane-muted));
+  }
+  .is-split .dr-code .facts dd {
+    color: hsl(var(--pane-ink));
+  }
+  .is-split .dr-code code:not(.pg-pre code) {
+    background: hsl(38 20% 90% / 0.08);
+    color: hsl(var(--pane-ink));
+  }
+
+  .is-split .dr-code .dr-index {
+    margin: 0;
+    border-top-color: hsl(var(--pane-line));
+  }
+  .is-split .dr-code .dr-index a {
+    padding: 12px 0;
+    border-bottom-color: hsl(var(--pane-line));
+    color: hsl(var(--pane-ink));
+  }
+  .is-split .dr-code .dr-index a:hover span {
+    color: hsl(var(--gold-soft));
+  }
+  .is-split .dr-code .dr-index code {
+    background: none;
+    color: hsl(var(--pane-muted));
+  }
+
+  /* Quickstart steps: each step is a row; the counter and its rail move onto
+     the prose column so the pane edge stays straight. */
+  .is-split .steps {
+    margin: 0;
+    padding: 0;
+  }
+  .is-split .steps > li.dr {
+    max-width: none;
+    margin: 0;
+    padding: var(--row-y) 0;
+    border-left: 0;
+  }
+  .is-split .steps > li.dr > .dr-text {
+    padding-left: 44px;
+  }
+  .is-split .steps > li.dr::before {
+    left: 0;
+    top: calc(var(--row-y) - 2px);
+    z-index: 1;
+  }
+  .is-split .steps > li.dr::after {
+    content: "";
+    position: absolute;
+    left: 14px;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid hsl(var(--line));
+  }
+  .is-split .steps > li.dr:first-child::after {
+    top: var(--row-y);
+  }
+  .is-split .steps > li.dr:last-child::after {
+    bottom: calc(100% - var(--row-y));
+  }
+}
+
 /* ---------- DARK MODE OVERRIDES ----------
    Tokens flip in global.css; these are the docs-local hardcoded values.
    The code surfaces (.pg-pre) are always dark and need nothing here. */
