@@ -113,7 +113,7 @@ ${supported}
         const o = OUTCOMES[id]
         return (
           <li class="og-item ot-item" style={`--row: ${i + 1}`}>
-            <span class="ot-node" data-decorative aria-hidden="true"><svg><use href={`#${icon}`} /></svg></span>
+            <a class="ot-node" href={o.href} tabindex="-1" aria-hidden="true" data-decorative><svg><use href={`#${icon}`} /></svg></a>
             <div class="og-text">
               <h3><a href={o.href}>{o.title}</a></h3>
               <p>{o.note}</p>

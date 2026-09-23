@@ -32,17 +32,15 @@
 .gm-seg[data-state="done"] {
   background: hsl(var(--gold));
 }
-@media (min-width: 881px) {
-  .guide-bar {
-    position: sticky;
-    top: 59px;
-    z-index: 5;
-    background: hsl(var(--paper-sunk) / 0.94);
-    backdrop-filter: blur(8px);
-  }
-  .docs-article .rail.is-guided h3[id] {
-    scroll-margin-top: 150px;
-  }
+.guide-bar {
+  position: sticky;
+  top: var(--docs-nav-h);
+  z-index: 5;
+  background: hsl(var(--paper-sunk) / 0.94);
+  backdrop-filter: blur(8px);
+}
+.docs-article .rail.is-guided h3[id] {
+  scroll-margin-top: calc(var(--docs-nav-h) + 92px);
 }
 
 .docs-article .rail {
@@ -196,8 +194,10 @@
   border-radius: 10px;
   cursor: pointer;
 }
-.guide-btn:hover {
-  background: hsl(var(--gold-soft));
+@media (hover: hover) {
+  .guide-btn:hover {
+    background: hsl(var(--gold-soft));
+  }
 }
 .rail-step:not([data-state="current"]) .guide-btn {
   color: hsl(var(--gold-dim));

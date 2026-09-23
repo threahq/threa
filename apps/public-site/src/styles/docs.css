@@ -16,6 +16,14 @@ a {
 }
 
 /* ---------- TOP NAV ---------- */
+:root {
+  --docs-nav-h: 59px;
+}
+@media (max-width: 880px) {
+  :root {
+    --docs-nav-h: 63px;
+  }
+}
 .docs-nav {
   position: sticky;
   top: 0;
@@ -1935,9 +1943,8 @@ a {
   width: 17px;
   height: 17px;
 }
-.og-item:hover .ot-node {
-  background: hsl(var(--gold));
-  color: hsl(var(--paper));
+a.ot-node {
+  text-decoration: none;
 }
 [data-theme="dark"] .ot-node {
   color: hsl(var(--gold-soft));
@@ -1974,6 +1981,9 @@ a {
   }
   .ot-item:nth-child(even)::before {
     left: calc(var(--ot-gutter) / -2);
+  }
+  .docs-article .ot-item:nth-child(odd) .og-text {
+    text-align: right;
   }
   .ot-item:nth-child(odd) .ot-node {
     right: calc((var(--ot-gutter) + var(--ot-node)) / -2);
@@ -2012,7 +2022,6 @@ a {
   position: absolute;
   inset: 0;
 }
-.og-item:hover .og-text h3 a,
 .og-text h3 a:focus-visible {
   text-decoration: underline;
   text-decoration-color: hsl(var(--gold));
@@ -2028,9 +2037,20 @@ a {
 .og-item .oc-memo-result {
   transition: border-color 0.15s;
 }
-.og-item:hover .stream-preview,
-.og-item:hover .oc-memo-result {
-  border-color: hsl(var(--gold) / 0.6);
+@media (hover: hover) {
+  .og-item:hover .ot-node {
+    background: hsl(var(--gold));
+    color: hsl(var(--paper));
+  }
+  .og-item:hover .og-text h3 a {
+    text-decoration: underline;
+    text-decoration-color: hsl(var(--gold));
+    text-underline-offset: 3px;
+  }
+  .og-item:hover .stream-preview,
+  .og-item:hover .oc-memo-result {
+    border-color: hsl(var(--gold) / 0.6);
+  }
 }
 .docs-article .og-more {
   margin-top: 56px;
