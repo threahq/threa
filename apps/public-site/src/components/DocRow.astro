@@ -9,12 +9,13 @@ interface Props {
   as?: "div" | "li" | "section"
   id?: string
   class?: string
+  style?: string
 }
-const { as: Tag = "div", id, class: className } = Astro.props
+const { as: Tag = "div", id, class: className, style } = Astro.props
 const hasCode = Astro.slots.has("code")
 ---
 
-<Tag class:list={["dr", !hasCode && "dr-solo", className]} id={id}>
+<Tag class:list={["dr", !hasCode && "dr-solo", className]} id={id} style={style}>
   <div class="dr-text"><slot /></div>
   {hasCode && (
     <div class="dr-code">

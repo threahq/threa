@@ -1041,50 +1041,24 @@ a {
 }
 
 /* ---------- API REFERENCE (hand-rendered from the spec) ---------- */
-/* The reference runs full width: each operation is a two-column band — the
-   contract (params, body, response shape) on the left, the wire (example
-   request + example response) sticky on the right. Lead prose stays at
-   reading width. */
+/* Each operation is a DocRow on the split layout: the contract (params, body,
+   response shape) in the prose column, the wire (example request + example
+   response) on the pane. Below 1200px the wire follows its contract. */
 .docs-article.is-wide {
   max-width: none;
 }
 .docs-article.is-wide > p {
   max-width: 760px;
 }
-.api-op-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
-  gap: 36px;
-  align-items: start;
-  margin-top: 6px;
-}
-.api-op-main {
-  min-width: 0;
-}
-.api-op-side {
-  min-width: 0;
-  position: sticky;
-  top: 64px;
-}
-.api-op-side .pg-block {
-  margin: 0 0 14px;
-}
-/* The side column is narrow; wrap long request lines instead of clipping
-   them behind a scrollbar (copy still uses the raw template, so display
-   wrapping is safe), and cap very long response examples. */
-.api-op-side .pg-pre {
+/* Request lines and example strings wrap instead of hiding behind a sideways
+   scrollbar; Copy still uses the raw template, so display wrapping is safe. */
+.api-op-code .pg-pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 520px;
-  overflow-y: auto;
 }
-@media (max-width: 1120px) {
-  .api-op-cols {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .api-op-side {
-    position: static;
+@media (max-width: 1199px) {
+  .api-op-code .pg-block {
+    margin: 14px 0 0;
   }
 }
 
@@ -1552,10 +1526,17 @@ a {
 }
 
 @media (min-width: 1200px) {
+  /* The shell spans the viewport and centres its 1560px of content in its
+     padding, so the pane can bleed to the right edge and clip there. */
   body.docs-split .docs-shell {
-    max-width: 1560px;
+    max-width: none;
+    padding-inline: max(0px, calc((100% - 1560px) / 2));
     grid-template-columns: 220px minmax(0, 1fr);
     overflow-x: clip;
+  }
+  /* Reference entries are method + path; they need the standard nav width. */
+  body.docs-split:has(.api-group) .docs-shell {
+    grid-template-columns: 248px minmax(0, 1fr);
   }
   body.docs-split .docs-main {
     padding-top: 0;
@@ -1586,12 +1567,18 @@ a {
 
   /* Loose headings between rows (the overview's "Quickstart") hold the prose
      column like row text does. */
-  .docs-article.is-split > :not(.dr, .steps) {
+  .docs-article.is-split > :not(.dr, .steps, .api-group),
+  .is-split .api-group > :not(.dr) {
     box-sizing: border-box;
     width: var(--split);
     padding-right: var(--gut);
   }
-  .docs-article.is-split > h2 {
+  .docs-article.is-split > .note {
+    width: calc(var(--split) - var(--gut));
+    padding-right: 18px;
+  }
+  .docs-article.is-split > h2,
+  .is-split .api-group > h2 {
     position: relative;
     margin: 0;
     padding-top: 80px;
@@ -1611,7 +1598,8 @@ a {
     padding-top: 80px;
   }
   .is-split .dr-section::before,
-  .docs-article.is-split > h2::before {
+  .docs-article.is-split > h2::before,
+  .is-split .api-group > h2::before {
     content: "";
     position: absolute;
     top: 40px;
@@ -1784,6 +1772,50 @@ a {
   }
   .is-split .steps > li.dr:last-child::after {
     bottom: calc(100% - var(--row-y));
+  }
+
+  /* API reference: schema rows are compact, request lines and JSON are not,
+     so the code gets more of the width here than on the prose pages. */
+  .docs-article.is-split:has(> .api-group) {
+    --split: max(40%, 430px);
+  }
+  .is-split .api-op {
+    position: relative;
+    padding: 34px 0;
+    border-bottom: 0;
+  }
+  .is-split .api-op + .api-op::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--split) - var(--gut));
+    border-top: 1px solid hsl(var(--line));
+  }
+  /* The operation's height comes from its contract: size containment keeps
+     the code out of the row's height, the cell stretches to the row, and the
+     code rides sticky inside it at full length. Only code taller than the
+     whole operation scrolls, in a box the operation's height. A short
+     contract still gives the code up to 360px, sized from the build-time
+     line and block counts ApiEndpoint sets (12.5px x 1.6 lines, ~84px of
+     block chrome and gap each), so a short DELETE gets no empty band. */
+  .is-split .api-op > .dr-code {
+    position: relative;
+    top: auto;
+    align-self: stretch;
+    contain: size;
+    min-height: min(360px, calc(var(--code-lines) * 20px + var(--code-blocks) * 84px));
+    padding-bottom: 2px;
+  }
+  .api-op-code {
+    position: sticky;
+    top: 72px;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+  .is-split .api-op-code .pg-block + .pg-block {
+    margin-top: 14px;
   }
 }
 

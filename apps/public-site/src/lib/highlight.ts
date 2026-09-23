@@ -160,12 +160,15 @@ export async function highlightCode(code: string, lang: CodeLang): Promise<strin
     defaultColor: false,
   })
 
+  // <wbr> after each slash lets a block that wraps (the API reference) break a
+  // long URL at a path segment rather than mid-word. Copy and the markdown
+  // mirror read the raw template, so it never reaches copied text.
   const html = tokens
     .map((line) =>
       line
         .map((t) => {
           const style = t.htmlStyle ?? {}
-          return `<span style="--shiki-light:${style["--shiki-light"]};--shiki-dark:${style["--shiki-dark"]}">${escapeHtml(t.content)}</span>`
+          return `<span style="--shiki-light:${style["--shiki-light"]};--shiki-dark:${style["--shiki-dark"]}">${escapeHtml(t.content).replaceAll("/", "/<wbr>")}</span>`
         })
         .join("")
     )
