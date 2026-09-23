@@ -11,16 +11,16 @@ const supported = listApiVersions()
   .map((v) => `        "${v}"`)
   .join(",\n")
 
-// Gallery order and weight: one lead, then pairs that alternate which side is
-// wide, so the page reads as a sequence rather than a grid of equal tiles.
-const gallery: { id: OutcomeId; size: "lead" | "wide" | "narrow" }[] = [
-  { id: "agent", size: "lead" },
-  { id: "deploy", size: "narrow" },
-  { id: "alert", size: "wide" },
-  { id: "memo", size: "wide" },
-  { id: "search", size: "narrow" },
-  { id: "sealed", size: "narrow" },
-  { id: "delegation", size: "wide" },
+// Outcomes hang off one thread, alternating sides; each spans two rows so the
+// sides interleave and uneven heights never line up.
+const gallery: { id: OutcomeId; icon: string }[] = [
+  { id: "agent", icon: "icon-bot" },
+  { id: "deploy", icon: "icon-hash" },
+  { id: "alert", icon: "icon-swap" },
+  { id: "memo", icon: "icon-bookopen" },
+  { id: "search", icon: "icon-compass" },
+  { id: "delegation", icon: "icon-layers" },
+  { id: "sealed", icon: "icon-lock" },
 ]
 ---
 
@@ -47,6 +47,11 @@ const gallery: { id: OutcomeId; size: "lead" | "wide" | "narrow" }[] = [
           <li>Paste it and your workspace ID into <strong>Credentials</strong>, top right.</li>
           <li>Press <strong>Run</strong>.</li>
         </ol>
+        <p class="fc-guide">
+          Rather go one step at a time? The
+          <a class="link" href="/developers/quickstart">quickstart</a> checks
+          each step off as you do it.
+        </p>
         <CodeBlock
           lang="bash"
           label="GET /me"
@@ -98,20 +103,26 @@ ${supported}
 
   <section class="outcomes" aria-labelledby="outcomes">
     <h2 id="outcomes">What you can have working</h2>
-    <div class="og">
-      {gallery.map(({ id, size }) => {
+    <svg class="ot-defs" aria-hidden="true">
+      <symbol id="icon-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
+      </symbol>
+    </svg>
+    <ol class="ot">
+      {gallery.map(({ id, icon }, i) => {
         const o = OUTCOMES[id]
         return (
-          <article class={`og-item og-${size}`}>
-            <OutcomePreview id={id} />
+          <li class="og-item ot-item" style={`--row: ${i + 1}`}>
+            <span class="ot-node" data-decorative aria-hidden="true"><svg><use href={`#${icon}`} /></svg></span>
             <div class="og-text">
               <h3><a href={o.href}>{o.title}</a></h3>
               <p>{o.note}</p>
             </div>
-          </article>
+            <OutcomePreview id={id} />
+          </li>
         )
       })}
-    </div>
+    </ol>
     <p class="og-more">
       Also in the API: attachment uploads with the text Threa extracts, labels,
       conversations and stream membership. All of it is in the

@@ -1,0 +1,38 @@
+---
+/*
+ * One step on a rail. The number comes from the parent <ol class="rail">.
+ * With `step`, it is a guided step: scripts/guide.ts sets its state, fills the
+ * done note, and compacts the body once the reader has finished it.
+ */
+interface Props {
+  title: string
+  id?: string
+  step?: string
+  state?: "todo" | "current"
+}
+const { title, id, step, state = "todo" } = Astro.props
+---
+
+{step ? (
+  <li class="rail-step" data-step={step} data-state={state}>
+    <span class="rail-node" data-decorative aria-hidden="true"></span>
+    <div class="rail-main">
+      <div class="rail-head">
+        <h3 id={id}>{title}</h3>
+        <span class="rail-done-note" data-done-note></span>
+        <button type="button" class="rail-toggle" data-step-toggle hidden>Show</button>
+      </div>
+      <div class="rail-body" data-step-body>
+        <slot />
+      </div>
+    </div>
+  </li>
+) : (
+  <li class="rail-step">
+    <span class="rail-node" data-decorative aria-hidden="true"></span>
+    <div class="rail-main">
+      <h3 id={id}>{title}</h3>
+      <slot />
+    </div>
+  </li>
+)}

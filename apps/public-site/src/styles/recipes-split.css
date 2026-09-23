@@ -1,0 +1,69 @@
+/* Recipes on the two-pane rows: each recipe opens with its outcome beside a
+   preview of the result on the pane, and its steps are numbered rows. */
+
+/* A step's second row (a follow-up call) keeps the rail but takes no number. */
+.docs-article .steps > li.rc-more {
+  counter-increment: none;
+}
+.docs-article .steps > li.dr.rc-more::before {
+  content: none;
+}
+
+/* Stacked flow: give the preview and the index room under their prose. */
+@media (max-width: 1199px) {
+  .docs-article .dr-section {
+    margin-top: 56px;
+  }
+  .rc-open .dr-code,
+  .dr-intro .dr-code {
+    margin-top: 18px;
+  }
+  .rc-open .oc {
+    margin-bottom: 30px;
+  }
+  .rc-sub {
+    margin-top: 30px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .is-split .dr-text p.rr-outcome {
+    font-size: 17px;
+  }
+  .is-split .dr-text p.rr-needs {
+    font-size: 13.5px;
+    margin-bottom: 14px;
+  }
+  .is-split .dr-text p.rr-needs:last-child {
+    margin-bottom: 0;
+  }
+  .is-split .rc-sub {
+    padding-top: 40px;
+  }
+
+  /* The pane's flat stream-preview margin would undo the memo card's overlap. */
+  .is-split .dr-code .oc-memo .stream-preview {
+    margin: -6px 0 0 22px;
+  }
+}
+
+.docs-article .rc-toc {
+  margin: 28px 0 0;
+  padding-left: 20px;
+}
+.docs-article .rc-toc li {
+  margin: 6px 0;
+  font-size: 16px;
+}
+.docs-article .rc-toc li::marker {
+  color: hsl(var(--gold));
+}
+.rc-toc a {
+  color: hsl(var(--ink));
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--gold) / 0.5);
+  text-underline-offset: 3px;
+}
+.rc-toc a:hover {
+  text-decoration-color: hsl(var(--gold));
+}

@@ -49,8 +49,15 @@ const PAGES: Page[] = [
     route: "/developers",
     html: "developers/index.html",
     md: "developers/index.md",
-    title: "Overview & quickstart",
-    blurb: "What the API covers, base URL, and a quickstart from key to first search.",
+    title: "Overview",
+    blurb: "What the API covers, base URL, your first call, and what you can build.",
+  },
+  {
+    route: "/developers/quickstart",
+    html: "developers/quickstart/index.html",
+    md: "developers/quickstart.md",
+    title: "Quickstart",
+    blurb: "From an API key to your first memo search, one step at a time.",
   },
   {
     route: "/developers/authentication",

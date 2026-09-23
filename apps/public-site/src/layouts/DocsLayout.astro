@@ -12,6 +12,8 @@ interface Props {
   sections?: { id: string; label: string; group?: string }[]
   /** Full-width article (the API reference's two-column endpoint layout). */
   wide?: boolean
+  /** Two-pane rows (components/DocRow.astro): prose left, code on a panel right. */
+  split?: boolean
 }
 const {
   title = "Threa Developers",
@@ -19,6 +21,7 @@ const {
   current = "",
   sections = [],
   wide = false,
+  split = false,
 } = Astro.props
 
 const nav = [
@@ -26,6 +29,7 @@ const nav = [
     group: "Get started",
     items: [
       { slug: "overview", label: "Overview", href: "/developers" },
+      { slug: "quickstart", label: "Quickstart", href: "/developers/quickstart" },
       { slug: "authentication", label: "Authentication", href: "/developers/authentication" },
     ],
   },
@@ -98,7 +102,7 @@ const schema: Record<string, unknown>[] = [
     <BaseHead title={title} description={description} ogType="article" schema={schema} />
     {markdownHref && <link rel="alternate" type="text/markdown" href={markdownHref} title="Markdown version of this page" />}
   </head>
-  <body class="docs">
+  <body class:list={["docs", split && "docs-split"]}>
     <SvgDefs />
 
     <header class="docs-nav">
@@ -229,7 +233,7 @@ const schema: Record<string, unknown>[] = [
       </aside>
 
       <main class="docs-main">
-        <article class={`docs-article${wide ? " is-wide" : ""}`}>
+        <article class:list={["docs-article", wide && "is-wide", split && "is-split"]}>
           <slot />
         </article>
 
