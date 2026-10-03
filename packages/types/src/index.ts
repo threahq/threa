@@ -1426,3 +1426,23 @@ export {
   type PushTestDeviceProgress,
   type PushTestProgress,
 } from "./push"
+
+// Stream connections (Threa Connect: a channel shared with other workspaces)
+export {
+  StreamConnectionStates,
+  StreamConnectionErrorCodes,
+  STREAM_CONNECTION_INVITE_TTL_MS,
+  streamConnectionSnapshotSchema,
+  streamConnectionTokenSchema,
+  acceptStreamConnectionSchema,
+  type StreamConnectionState,
+  type StreamConnectionRole,
+  type StreamConnectionErrorCode,
+  type StreamConnectionSnapshot,
+  type StreamConnection,
+  type CreateStreamConnectionInviteResponse,
+  type ListStreamConnectionsResponse,
+  type StreamConnectionResponse,
+  type AcceptStreamConnectionInput,
+  type StreamConnectionLookupResponse,
+} from "./stream-connections"
