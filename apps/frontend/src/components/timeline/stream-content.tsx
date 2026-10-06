@@ -2181,6 +2181,7 @@ export function StreamContent({
   })
   useAutoMarkAsRead(workspaceId, streamId, lastSeenEventId, {
     enabled: autoMarkEnabled,
+    covered: paneCovered,
     partial: !atLastRow,
     // Raw watermark, not the thread-remapped frontier seed: the heal's anchor
     // must be the id the server already stores so the advance stays a no-op.
@@ -2213,7 +2214,7 @@ export function StreamContent({
     lastReadEventId,
     readOverlay,
     // Away arrivals get the divider (blur re-latch below), not the flash.
-    canAutoRead
+    canAutoRead && !paneCovered
   )
 
   // Unread divider state — a bookmark line at the first unread message. The
@@ -2246,7 +2247,7 @@ export function StreamContent({
     // Same signal that gates auto-read: while the viewer is away the divider may
     // re-latch forward at the first away-arrival (messages that came in while
     // blurred get the persistent red→grey strip, as if the stream were re-opened).
-    isAttentive: canAutoRead,
+    isAttentive: canAutoRead && !paneCovered,
   })
 
   // The divider is red while unread still sits at/after it, and turns muted-gray
@@ -2296,7 +2297,7 @@ export function StreamContent({
   // never swallows Escape elsewhere; the composer/editor keep their own Escape
   // via the isInput guard, and search owns Escape while open.
   useEffect(() => {
-    if (isMobile || isDraft || isSearchOpen || (!dividerEventId && !canSettleOnEscape)) return
+    if (isMobile || isDraft || isSearchOpen || paneCovered || (!dividerEventId && !canSettleOnEscape)) return
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.repeat || event.defaultPrevented) return
       const target = event.target as HTMLElement | null
@@ -2340,6 +2341,7 @@ export function StreamContent({
   }, [
     isMobile,
     isDraft,
+    paneCovered,
     dividerEventId,
     canSettleOnEscape,
     isSearchOpen,
