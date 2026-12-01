@@ -159,6 +159,21 @@ describe("WorkosEventPollerLock", () => {
     expect(state!.last_event_id).toBeNull()
   })
 
+  test("markHealthy clears a stale exhausted retry count for the current lease holder", async () => {
+    const lock = makeLock()
+    await lock.ensureRow()
+    await lock.tryAcquire()
+    await pool.query(
+      "UPDATE workos_event_poller_state SET retry_count = 4, last_error = 'Error: Request timeout' WHERE name = $1",
+      [lockName]
+    )
+
+    await lock.markHealthy()
+
+    const state = await getState()
+    expect(state).toMatchObject({ retry_count: 0, retry_after: null, last_error: null })
+  })
+
   test("recordError applies exponential backoff and stops retrying after maxRetries", async () => {
     const lock = makeLock({ maxRetries: 2, baseBackoffMs: 100 })
     await lock.ensureRow()

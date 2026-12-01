@@ -50,6 +50,14 @@ describe("WorkosAuthzPoller", () => {
     }
   }
 
+  async function retryState() {
+    const result = await pool.query<{ retry_count: number; retry_after: Date | null; last_error: string | null }>(
+      "SELECT retry_count, retry_after, last_error FROM workos_event_poller_state WHERE name = $1",
+      [lockName]
+    )
+    return result.rows[0]
+  }
+
   function makeStack({
     pollIntervalMs = 50,
     batchSize = 10,
@@ -182,6 +190,40 @@ describe("WorkosAuthzPoller", () => {
       locked_until: null,
     })
     expect(state.rows[0].retry_after).not.toBeNull()
+  })
+
+  test("a successful empty tick clears a stale retry count so the next blip backs off instead of escalating", async () => {
+    const { stub, lock, poller } = makeStack()
+    await lock.ensureRow()
+    // An earlier outage exhausted retries; no event arrived since, so only a healthy tick can clear it.
+    await pool.query(
+      `UPDATE workos_event_poller_state
+       SET retry_count = 4, retry_after = NULL, last_error = 'Error: Request timeout'
+       WHERE name = $1`,
+      [lockName]
+    )
+
+    const healthyListMirrorEvents = stub.listMirrorEvents.bind(stub)
+    stub.listMirrorEvents = mock(async () => {
+      throw new Error("Error: Request timeout")
+    }) as typeof stub.listMirrorEvents
+
+    await poller.tick()
+    expect((await retryState()).retry_count).toBe(5)
+
+    stub.listMirrorEvents = healthyListMirrorEvents
+    await poller.tick()
+
+    expect(await retryState()).toMatchObject({ retry_count: 0, retry_after: null, last_error: null })
+
+    stub.listMirrorEvents = mock(async () => {
+      throw new Error("Error: Request timeout")
+    }) as typeof stub.listMirrorEvents
+    await poller.tick()
+
+    const afterNextBlip = await retryState()
+    expect(afterNextBlip).toMatchObject({ retry_count: 1, last_error: "Error: Request timeout" })
+    expect(afterNextBlip.retry_after).not.toBeNull()
   })
 
   test("lock contention: a second poller's tick is a no-op while the first holds", async () => {
