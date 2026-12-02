@@ -6,7 +6,7 @@
 
 import type { Pool } from "pg"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
-import { getDocumentProxy } from "unpdf"
+import { getDocumentProxy, renderPageAsImage } from "unpdf"
 import { createWorker, type Worker as TesseractWorker } from "tesseract.js"
 import { withClient, withTransaction } from "../../../db"
 import { pdfPageId, pdfJobId, extractionId, attachmentId as genAttachmentId } from "../../../lib/id"
@@ -36,6 +36,21 @@ import {
   documentSummarySchema,
 } from "./config"
 import type { PdfProcessingServiceDeps, PdfProcessingServiceLike } from "./types"
+
+/**
+ * Bun has no `OffscreenCanvas`, so pdfjs rasterizes through `@napi-rs/canvas`
+ * instead of a browser canvas. Scale 2.0 trades memory for OCR/layout accuracy.
+ */
+export async function renderPdfPageToPng(
+  pdf: Awaited<ReturnType<typeof getDocumentProxy>>,
+  pageNumber: number
+): Promise<Buffer> {
+  const png = await renderPageAsImage(pdf, pageNumber, {
+    canvasImport: () => import("@napi-rs/canvas"),
+    scale: 2.0,
+  })
+  return Buffer.from(png)
+}
 
 export class PdfProcessingService implements PdfProcessingServiceLike {
   private readonly pool: Pool
@@ -477,20 +492,11 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
       const pdfBuffer = await this.storage.getObject(storagePath)
       const pdfData = new Uint8Array(pdfBuffer)
       const pdf = await getDocumentProxy(pdfData)
-      const page = await pdf.getPage(pageNumber)
-
-      const viewport = page.getViewport({ scale: 2.0 }) // Higher scale for better OCR accuracy.
-      const canvas = new OffscreenCanvas(viewport.width, viewport.height)
-      const context = canvas.getContext("2d")!
-
-      await page.render({ canvasContext: context as unknown as CanvasRenderingContext2D, viewport }).promise
-
-      const blob = await canvas.convertToBlob({ type: "image/png" })
-      const arrayBuffer = await blob.arrayBuffer()
+      const arrayBuffer = await renderPdfPageToPng(pdf, pageNumber)
 
       // Tesseract accepts a Buffer as an ImageLike input.
       const worker = await createWorker("eng")
-      const { data } = await worker.recognize(Buffer.from(arrayBuffer))
+      const { data } = await worker.recognize(arrayBuffer)
       await worker.terminate()
 
       log.info({ textLength: data.text.length }, "OCR complete")
@@ -511,17 +517,7 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
       const pdfBuffer = await this.storage.getObject(attachment.storagePath)
       const pdfData = new Uint8Array(pdfBuffer)
       const pdf = await getDocumentProxy(pdfData)
-      const page = await pdf.getPage(pageNumber)
-
-      const viewport = page.getViewport({ scale: 2.0 })
-      const canvas = new OffscreenCanvas(viewport.width, viewport.height)
-      const context = canvas.getContext("2d")!
-
-      await page.render({ canvasContext: context as unknown as CanvasRenderingContext2D, viewport }).promise
-
-      const blob = await canvas.convertToBlob({ type: "image/png" })
-      const arrayBuffer = await blob.arrayBuffer()
-      const base64 = Buffer.from(arrayBuffer).toString("base64")
+      const base64 = (await renderPdfPageToPng(pdf, pageNumber)).toString("base64")
 
       const { value } = await this.ai.generateObject({
         model: PDF_LAYOUT_MODEL_ID,

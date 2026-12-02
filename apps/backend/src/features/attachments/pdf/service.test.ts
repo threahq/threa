@@ -6,7 +6,8 @@ import * as dbModule from "../../../db"
 import { AttachmentRepository } from "../repository"
 import { PdfPageExtractionRepository } from "./page-extraction-repository"
 import { PdfProcessingJobRepository } from "./job-repository"
-import { PdfProcessingService } from "./service"
+import { getDocumentProxy } from "unpdf"
+import { PdfProcessingService, renderPdfPageToPng } from "./service"
 
 describe("PdfProcessingService.processPage", () => {
   afterEach(() => mock.restore())
@@ -158,3 +159,40 @@ describe("PdfProcessingService.processPage", () => {
     })
   })
 })
+
+describe("renderPdfPageToPng", () => {
+  it("rasterizes a page in Bun, which has no OffscreenCanvas", async () => {
+    expect((globalThis as Record<string, unknown>).OffscreenCanvas).toBeUndefined()
+
+    const pdf = await getDocumentProxy(new Uint8Array(buildSinglePagePdf()))
+    const png = await renderPdfPageToPng(pdf, 1)
+
+    expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    expect(png.byteLength).toBeGreaterThan(1_000)
+  })
+})
+
+/** One 200x200 page with a filled rectangle, big enough for pdfjs to render a real bitmap. */
+function buildSinglePagePdf(): Buffer {
+  const content = "0 0 1 rg 20 20 160 160 re f\n"
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>",
+    `<< /Length ${content.length} >>\nstream\n${content}endstream`,
+  ]
+
+  let pdf = "%PDF-1.4\n"
+  const offsets: number[] = []
+  objects.forEach((body, index) => {
+    offsets.push(pdf.length)
+    pdf += `${index + 1} 0 obj\n${body}\nendobj\n`
+  })
+
+  const xrefOffset = pdf.length
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  for (const offset of offsets) pdf += `${offset.toString().padStart(10, "0")} 00000 n \n`
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
+
+  return Buffer.from(pdf, "latin1")
+}
