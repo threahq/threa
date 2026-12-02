@@ -6,7 +6,7 @@
 
 import type { Pool } from "pg"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
-import { getDocumentProxy } from "unpdf"
+import { getDocumentProxy, renderPageAsImage } from "unpdf"
 import { createWorker, type Worker as TesseractWorker } from "tesseract.js"
 import { withClient, withTransaction } from "../../../db"
 import { pdfPageId, pdfJobId, extractionId, attachmentId as genAttachmentId } from "../../../lib/id"
@@ -36,6 +36,19 @@ import {
   documentSummarySchema,
 } from "./config"
 import type { PdfProcessingServiceDeps, PdfProcessingServiceLike } from "./types"
+
+/**
+ * Takes the PDF bytes, never a document proxy: unpdf installs its canvas factory
+ * only while creating the document, so a `getDocumentProxy` proxy throws on image
+ * XObjects. Throws on failure; callers let processPage mark the page FAILED.
+ */
+export async function renderPdfPageToPng(pdfData: Uint8Array, pageNumber: number): Promise<Buffer> {
+  const png = await renderPageAsImage(pdfData, pageNumber, {
+    canvasImport: () => import("@napi-rs/canvas"),
+    scale: 2.0,
+  })
+  return Buffer.from(png)
+}
 
 export class PdfProcessingService implements PdfProcessingServiceLike {
   private readonly pool: Pool
@@ -473,31 +486,20 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
   private async processScannedPage(storagePath: string, pageNumber: number): Promise<{ ocrText: string | null }> {
     const log = logger.child({ storagePath, pageNumber, method: "processScannedPage" })
 
+    const pdfBuffer = await this.storage.getObject(storagePath)
+    const image = await renderPdfPageToPng(new Uint8Array(pdfBuffer), pageNumber)
+
+    const worker = await createWorker("eng")
     try {
-      const pdfBuffer = await this.storage.getObject(storagePath)
-      const pdfData = new Uint8Array(pdfBuffer)
-      const pdf = await getDocumentProxy(pdfData)
-      const page = await pdf.getPage(pageNumber)
-
-      const viewport = page.getViewport({ scale: 2.0 }) // Higher scale for better OCR accuracy.
-      const canvas = new OffscreenCanvas(viewport.width, viewport.height)
-      const context = canvas.getContext("2d")!
-
-      await page.render({ canvasContext: context as unknown as CanvasRenderingContext2D, viewport }).promise
-
-      const blob = await canvas.convertToBlob({ type: "image/png" })
-      const arrayBuffer = await blob.arrayBuffer()
-
       // Tesseract accepts a Buffer as an ImageLike input.
-      const worker = await createWorker("eng")
-      const { data } = await worker.recognize(Buffer.from(arrayBuffer))
-      await worker.terminate()
-
+      const { data } = await worker.recognize(image)
       log.info({ textLength: data.text.length }, "OCR complete")
       return { ocrText: data.text || null }
     } catch (error) {
       log.error({ error }, "OCR failed")
       return { ocrText: null }
+    } finally {
+      await worker.terminate()
     }
   }
 
@@ -507,22 +509,10 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
   ): Promise<{ markdownContent: string | null }> {
     const log = logger.child({ attachmentId: attachment.id, pageNumber, method: "processComplexPage" })
 
+    const pdfBuffer = await this.storage.getObject(attachment.storagePath)
+    const base64 = (await renderPdfPageToPng(new Uint8Array(pdfBuffer), pageNumber)).toString("base64")
+
     try {
-      const pdfBuffer = await this.storage.getObject(attachment.storagePath)
-      const pdfData = new Uint8Array(pdfBuffer)
-      const pdf = await getDocumentProxy(pdfData)
-      const page = await pdf.getPage(pageNumber)
-
-      const viewport = page.getViewport({ scale: 2.0 })
-      const canvas = new OffscreenCanvas(viewport.width, viewport.height)
-      const context = canvas.getContext("2d")!
-
-      await page.render({ canvasContext: context as unknown as CanvasRenderingContext2D, viewport }).promise
-
-      const blob = await canvas.convertToBlob({ type: "image/png" })
-      const arrayBuffer = await blob.arrayBuffer()
-      const base64 = Buffer.from(arrayBuffer).toString("base64")
-
       const { value } = await this.ai.generateObject({
         model: PDF_LAYOUT_MODEL_ID,
         schema: layoutExtractionSchema,
