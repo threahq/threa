@@ -6,7 +6,6 @@ import * as dbModule from "../../../db"
 import { AttachmentRepository } from "../repository"
 import { PdfPageExtractionRepository } from "./page-extraction-repository"
 import { PdfProcessingJobRepository } from "./job-repository"
-import { getDocumentProxy } from "unpdf"
 import sharp from "sharp"
 import { PdfProcessingService, renderPdfPageToPng } from "./service"
 
@@ -211,11 +210,13 @@ describe("PdfProcessingService.processPage", () => {
 })
 
 describe("renderPdfPageToPng", () => {
-  it("rasterizes a page in Bun, which has no OffscreenCanvas", async () => {
+  it("rasterizes an image-bearing page, the scanned-page shape, without OffscreenCanvas", async () => {
     expect((globalThis as Record<string, unknown>).OffscreenCanvas).toBeUndefined()
 
-    const pdf = await getDocumentProxy(new Uint8Array(buildSinglePagePdf()))
-    const png = await renderPdfPageToPng(pdf, 1)
+    const jpeg = await sharp({ create: { width: 16, height: 16, channels: 3, background: { r: 0, g: 0, b: 255 } } })
+      .jpeg()
+      .toBuffer()
+    const png = await renderPdfPageToPng(new Uint8Array(buildImagePagePdf(jpeg)), 1)
 
     const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true })
     expect({ width: info.width, height: info.height }).toEqual({ width: 400, height: 400 })
@@ -226,27 +227,43 @@ describe("renderPdfPageToPng", () => {
   })
 })
 
-/** One 200x200 page with a filled rectangle, big enough for pdfjs to render a real bitmap. */
-function buildSinglePagePdf(): Buffer {
-  const content = "0 0 1 rg 20 20 160 160 re f\n"
-  const objects = [
+/**
+ * One 200x200 page painting an embedded JPEG, the shape the classifier sends to the
+ * scanned/mixed paths. Image XObjects are what the proxy-without-factory bug broke.
+ */
+function buildImagePagePdf(jpeg: Buffer): Buffer {
+  const content = "q 200 0 0 200 0 0 cm /Im1 Do Q\n"
+  const header = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>",
-    `<< /Length ${content.length} >>\nstream\n${content}endstream`,
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>",
   ]
+  const imageDict = Buffer.from(
+    `<< /Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`,
+    "latin1"
+  )
+  const contentDict = Buffer.from(`<< /Length ${content.length} >>\nstream\n${content}endstream`, "latin1")
 
-  let pdf = "%PDF-1.4\n"
+  const parts: Buffer[] = [Buffer.from("%PDF-1.4\n", "latin1")]
   const offsets: number[] = []
-  objects.forEach((body, index) => {
-    offsets.push(pdf.length)
-    pdf += `${index + 1} 0 obj\n${body}\nendobj\n`
-  })
+  let length = parts[0].length
+  const push = (body: Buffer) => {
+    offsets.push(length)
+    parts.push(body)
+    length += body.length
+  }
 
-  const xrefOffset = pdf.length
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
-  for (const offset of offsets) pdf += `${offset.toString().padStart(10, "0")} 00000 n \n`
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
+  header.forEach((body, index) => push(Buffer.from(`${index + 1} 0 obj\n${body}\nendobj\n`, "latin1")))
+  push(
+    Buffer.concat([Buffer.from("4 0 obj\n", "latin1"), imageDict, jpeg, Buffer.from("\nendstream\nendobj\n", "latin1")])
+  )
+  push(Buffer.concat([Buffer.from("5 0 obj\n", "latin1"), contentDict, Buffer.from("\nendobj\n", "latin1")]))
 
-  return Buffer.from(pdf, "latin1")
+  const xrefOffset = length
+  let xref = `xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n`
+  for (const offset of offsets) xref += `${offset.toString().padStart(10, "0")} 00000 n \n`
+  xref += `trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
+  parts.push(Buffer.from(xref, "latin1"))
+
+  return Buffer.concat(parts)
 }

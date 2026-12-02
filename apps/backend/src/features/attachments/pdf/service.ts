@@ -40,12 +40,13 @@ import type { PdfProcessingServiceDeps, PdfProcessingServiceLike } from "./types
 /**
  * Bun has no `OffscreenCanvas`, so pdfjs rasterizes through `@napi-rs/canvas`
  * instead of a browser canvas. Scale 2.0 trades memory for OCR/layout accuracy.
+ *
+ * Takes the PDF bytes, never a document proxy: unpdf installs its canvas factory
+ * only while creating the document, and image XObjects throw on a proxy built
+ * by `getDocumentProxy` without one.
  */
-export async function renderPdfPageToPng(
-  pdf: Awaited<ReturnType<typeof getDocumentProxy>>,
-  pageNumber: number
-): Promise<Buffer> {
-  const png = await renderPageAsImage(pdf, pageNumber, {
+export async function renderPdfPageToPng(pdfData: Uint8Array, pageNumber: number): Promise<Buffer> {
+  const png = await renderPageAsImage(pdfData, pageNumber, {
     canvasImport: () => import("@napi-rs/canvas"),
     scale: 2.0,
   })
@@ -491,9 +492,7 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
     // Storage, PDF parsing and rasterisation failures escape to processPage, which marks the page FAILED.
     // Only the OCR step keeps a fallback, so a broken renderer can no longer pass as an empty page.
     const pdfBuffer = await this.storage.getObject(storagePath)
-    const pdfData = new Uint8Array(pdfBuffer)
-    const pdf = await getDocumentProxy(pdfData)
-    const image = await renderPdfPageToPng(pdf, pageNumber)
+    const image = await renderPdfPageToPng(new Uint8Array(pdfBuffer), pageNumber)
 
     const worker = await createWorker("eng")
     try {
@@ -517,9 +516,7 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
 
     // Storage, PDF parsing and rasterisation failures escape to processPage, which marks the page FAILED.
     const pdfBuffer = await this.storage.getObject(attachment.storagePath)
-    const pdfData = new Uint8Array(pdfBuffer)
-    const pdf = await getDocumentProxy(pdfData)
-    const base64 = (await renderPdfPageToPng(pdf, pageNumber)).toString("base64")
+    const base64 = (await renderPdfPageToPng(new Uint8Array(pdfBuffer), pageNumber)).toString("base64")
 
     try {
       const { value } = await this.ai.generateObject({
