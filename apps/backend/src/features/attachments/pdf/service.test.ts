@@ -7,6 +7,7 @@ import { AttachmentRepository } from "../repository"
 import { PdfPageExtractionRepository } from "./page-extraction-repository"
 import { PdfProcessingJobRepository } from "./job-repository"
 import { getDocumentProxy } from "unpdf"
+import sharp from "sharp"
 import { PdfProcessingService, renderPdfPageToPng } from "./service"
 
 describe("PdfProcessingService.processPage", () => {
@@ -115,6 +116,55 @@ describe("PdfProcessingService.processPage", () => {
     })
   })
 
+  it("should fail a page whose raster step throws instead of completing it with no text", async () => {
+    const fakeClient = {} as PoolClient
+    spyOn(dbModule, "withClient").mockImplementation((async (_pool: unknown, fn: (c: PoolClient) => unknown) =>
+      fn(fakeClient)) as typeof dbModule.withClient)
+    spyOn(dbModule, "withTransaction").mockImplementation((async (_pool: unknown, fn: (c: PoolClient) => unknown) =>
+      fn(fakeClient)) as typeof dbModule.withTransaction)
+    spyOn(AttachmentRepository, "findById").mockResolvedValue({
+      id: "attach_1",
+      workspaceId: "ws_1",
+      storagePath: "ws_1/attach_1.pdf",
+    } as never)
+    spyOn(PdfPageExtractionRepository, "findByAttachmentAndPage").mockResolvedValue({
+      id: "pdfpage_1",
+      classification: PdfPageClassifications.COMPLEX_LAYOUT,
+      processingStatus: ProcessingStatuses.PENDING,
+    } as never)
+    const updateStatus = spyOn(PdfPageExtractionRepository, "updateProcessingStatus").mockResolvedValue(true as never)
+    spyOn(PdfPageExtractionRepository, "update").mockResolvedValue(undefined as never)
+    const incrementFailed = spyOn(PdfProcessingJobRepository, "incrementPagesFailed").mockResolvedValue(
+      undefined as never
+    )
+    const incrementCompleted = spyOn(PdfProcessingJobRepository, "incrementPagesCompleted").mockResolvedValue(
+      undefined as never
+    )
+    spyOn(PdfProcessingJobRepository, "isAllPagesProcessed").mockResolvedValue(true)
+
+    const service = new PdfProcessingService({
+      pool: {} as never,
+      ai: {} as never,
+      storage: { getObject: mock(async () => Promise.reject(new Error("renderer unavailable"))) } as never,
+      jobQueue: { send: mock(async () => "job_1") } as never,
+    })
+
+    await service.processPage("ws_1", "attach_1", 1, "pdfjob_1")
+
+    expect({
+      statusWrites: updateStatus.mock.calls.map((call) => call.slice(1, 4)),
+      pagesFailed: incrementFailed.mock.calls.map((call) => call.slice(1)),
+      pagesCompleted: incrementCompleted.mock.calls.length,
+    }).toEqual({
+      statusWrites: [
+        ["ws_1", "pdfpage_1", ProcessingStatuses.PROCESSING],
+        ["ws_1", "pdfpage_1", ProcessingStatuses.FAILED],
+      ],
+      pagesFailed: [["ws_1", "pdfjob_1"]],
+      pagesCompleted: 0,
+    })
+  })
+
   it("should queue the assemble job with the workspace when the last page completes without a model call", async () => {
     const fakeClient = {} as PoolClient
     spyOn(dbModule, "withClient").mockImplementation((async (_pool: unknown, fn: (c: PoolClient) => unknown) =>
@@ -167,8 +217,12 @@ describe("renderPdfPageToPng", () => {
     const pdf = await getDocumentProxy(new Uint8Array(buildSinglePagePdf()))
     const png = await renderPdfPageToPng(pdf, 1)
 
-    expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-    expect(png.byteLength).toBeGreaterThan(1_000)
+    const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true })
+    expect({ width: info.width, height: info.height }).toEqual({ width: 400, height: 400 })
+
+    const centerOffset = (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2)) * info.channels
+    const [red, green, blue] = data.subarray(centerOffset, centerOffset + 3)
+    expect({ red: red < 60, green: green < 60, blue: blue > 200 }).toEqual({ red: true, green: true, blue: true })
   })
 })
 

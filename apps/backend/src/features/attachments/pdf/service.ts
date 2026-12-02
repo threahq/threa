@@ -488,22 +488,24 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
   private async processScannedPage(storagePath: string, pageNumber: number): Promise<{ ocrText: string | null }> {
     const log = logger.child({ storagePath, pageNumber, method: "processScannedPage" })
 
+    // Storage, PDF parsing and rasterisation failures escape to processPage, which marks the page FAILED.
+    // Only the OCR step keeps a fallback, so a broken renderer can no longer pass as an empty page.
+    const pdfBuffer = await this.storage.getObject(storagePath)
+    const pdfData = new Uint8Array(pdfBuffer)
+    const pdf = await getDocumentProxy(pdfData)
+    const image = await renderPdfPageToPng(pdf, pageNumber)
+
+    const worker = await createWorker("eng")
     try {
-      const pdfBuffer = await this.storage.getObject(storagePath)
-      const pdfData = new Uint8Array(pdfBuffer)
-      const pdf = await getDocumentProxy(pdfData)
-      const arrayBuffer = await renderPdfPageToPng(pdf, pageNumber)
-
       // Tesseract accepts a Buffer as an ImageLike input.
-      const worker = await createWorker("eng")
-      const { data } = await worker.recognize(arrayBuffer)
-      await worker.terminate()
-
+      const { data } = await worker.recognize(image)
       log.info({ textLength: data.text.length }, "OCR complete")
       return { ocrText: data.text || null }
     } catch (error) {
       log.error({ error }, "OCR failed")
       return { ocrText: null }
+    } finally {
+      await worker.terminate()
     }
   }
 
@@ -513,12 +515,13 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
   ): Promise<{ markdownContent: string | null }> {
     const log = logger.child({ attachmentId: attachment.id, pageNumber, method: "processComplexPage" })
 
-    try {
-      const pdfBuffer = await this.storage.getObject(attachment.storagePath)
-      const pdfData = new Uint8Array(pdfBuffer)
-      const pdf = await getDocumentProxy(pdfData)
-      const base64 = (await renderPdfPageToPng(pdf, pageNumber)).toString("base64")
+    // Storage, PDF parsing and rasterisation failures escape to processPage, which marks the page FAILED.
+    const pdfBuffer = await this.storage.getObject(attachment.storagePath)
+    const pdfData = new Uint8Array(pdfBuffer)
+    const pdf = await getDocumentProxy(pdfData)
+    const base64 = (await renderPdfPageToPng(pdf, pageNumber)).toString("base64")
 
+    try {
       const { value } = await this.ai.generateObject({
         model: PDF_LAYOUT_MODEL_ID,
         schema: layoutExtractionSchema,
