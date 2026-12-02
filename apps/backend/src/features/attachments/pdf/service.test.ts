@@ -115,7 +115,7 @@ describe("PdfProcessingService.processPage", () => {
     })
   })
 
-  it("should fail a page whose raster step throws instead of completing it with no text", async () => {
+  it("should fail a page when the storage read throws instead of completing it with no text", async () => {
     const fakeClient = {} as PoolClient
     spyOn(dbModule, "withClient").mockImplementation((async (_pool: unknown, fn: (c: PoolClient) => unknown) =>
       fn(fakeClient)) as typeof dbModule.withClient)
@@ -151,13 +151,20 @@ describe("PdfProcessingService.processPage", () => {
     await service.processPage("ws_1", "attach_1", 1, "pdfjob_1")
 
     expect({
-      statusWrites: updateStatus.mock.calls.map((call) => call.slice(1, 4)),
+      statusWrites: updateStatus.mock.calls.map((call) => call.slice(1)),
       pagesFailed: incrementFailed.mock.calls.map((call) => call.slice(1)),
       pagesCompleted: incrementCompleted.mock.calls.length,
     }).toEqual({
       statusWrites: [
-        ["ws_1", "pdfpage_1", ProcessingStatuses.PROCESSING],
-        ["ws_1", "pdfpage_1", ProcessingStatuses.FAILED],
+        [
+          "ws_1",
+          "pdfpage_1",
+          ProcessingStatuses.PROCESSING,
+          {
+            onlyIfStatusIn: [ProcessingStatuses.PENDING, ProcessingStatuses.PROCESSING, ProcessingStatuses.FAILED],
+          },
+        ],
+        ["ws_1", "pdfpage_1", ProcessingStatuses.FAILED, { errorMessage: "renderer unavailable" }],
       ],
       pagesFailed: [["ws_1", "pdfjob_1"]],
       pagesCompleted: 0,

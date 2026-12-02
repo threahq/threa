@@ -38,12 +38,9 @@ import {
 import type { PdfProcessingServiceDeps, PdfProcessingServiceLike } from "./types"
 
 /**
- * Bun has no `OffscreenCanvas`, so pdfjs rasterizes through `@napi-rs/canvas`
- * instead of a browser canvas. Scale 2.0 trades memory for OCR/layout accuracy.
- *
  * Takes the PDF bytes, never a document proxy: unpdf installs its canvas factory
- * only while creating the document, and image XObjects throw on a proxy built
- * by `getDocumentProxy` without one.
+ * only while creating the document, so a `getDocumentProxy` proxy throws on image
+ * XObjects. Throws on failure; callers let processPage mark the page FAILED.
  */
 export async function renderPdfPageToPng(pdfData: Uint8Array, pageNumber: number): Promise<Buffer> {
   const png = await renderPageAsImage(pdfData, pageNumber, {
@@ -489,8 +486,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
   private async processScannedPage(storagePath: string, pageNumber: number): Promise<{ ocrText: string | null }> {
     const log = logger.child({ storagePath, pageNumber, method: "processScannedPage" })
 
-    // Storage, PDF parsing and rasterisation failures escape to processPage, which marks the page FAILED.
-    // Only the OCR step keeps a fallback, so a broken renderer can no longer pass as an empty page.
     const pdfBuffer = await this.storage.getObject(storagePath)
     const image = await renderPdfPageToPng(new Uint8Array(pdfBuffer), pageNumber)
 
@@ -514,7 +509,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
   ): Promise<{ markdownContent: string | null }> {
     const log = logger.child({ attachmentId: attachment.id, pageNumber, method: "processComplexPage" })
 
-    // Storage, PDF parsing and rasterisation failures escape to processPage, which marks the page FAILED.
     const pdfBuffer = await this.storage.getObject(attachment.storagePath)
     const base64 = (await renderPdfPageToPng(new Uint8Array(pdfBuffer), pageNumber)).toString("base64")
 
