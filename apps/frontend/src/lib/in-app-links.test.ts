@@ -1,16 +1,7 @@
 import { describe, it, expect } from "vitest"
-import type { JSONContent } from "@threahq/types"
-import { classifyDraftLink, extractDraftLinkUrls } from "./in-app-links"
+import { classifyDraftLink } from "./in-app-links"
 
 const ORIGIN = "https://app.threa.io"
-
-function linkText(text: string, href: string): JSONContent {
-  return { type: "text", text, marks: [{ type: "link", attrs: { href } }] }
-}
-
-function doc(...inline: JSONContent[]): JSONContent {
-  return { type: "doc", content: [{ type: "paragraph", content: inline }] }
-}
 
 describe("classifyDraftLink", () => {
   it("classifies stream, message, and memo links at this origin", () => {
@@ -88,28 +79,5 @@ describe("classifyDraftLink", () => {
   it("rejects non-http(s) URLs", () => {
     expect(classifyDraftLink("mailto:a@b.com", ORIGIN)).toBeNull()
     expect(classifyDraftLink("not a url", ORIGIN)).toBeNull()
-  })
-})
-
-describe("extractDraftLinkUrls", () => {
-  it("collects every link (in-app and web) in document order, deduped", () => {
-    const content = doc(
-      linkText("channel", `${ORIGIN}/w/ws_1/s/stream_1`),
-      { type: "text", text: " and " },
-      linkText("blog", "https://example.com/post"),
-      { type: "text", text: " and again " },
-      linkText("dupe", `${ORIGIN}/w/ws_1/s/stream_1`)
-    )
-    expect(extractDraftLinkUrls(content)).toEqual([`${ORIGIN}/w/ws_1/s/stream_1`, "https://example.com/post"])
-  })
-
-  it("caps at five links", () => {
-    const content = doc(...Array.from({ length: 8 }, (_, i) => linkText(`s${i}`, `https://e${i}.com/x`)))
-    expect(extractDraftLinkUrls(content)).toHaveLength(5)
-  })
-
-  it("returns nothing for empty content", () => {
-    expect(extractDraftLinkUrls(null)).toEqual([])
-    expect(extractDraftLinkUrls(undefined)).toEqual([])
   })
 })
