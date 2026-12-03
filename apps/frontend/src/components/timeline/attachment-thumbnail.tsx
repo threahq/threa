@@ -46,8 +46,13 @@ export function imageTileStyle(width: number | undefined, height: number | undef
   const boxWidth = Math.max(Math.round(width * scale), SINGLE_IMAGE_MIN_SIDE)
   const boxHeight = Math.max(Math.round(height * scale), SINGLE_IMAGE_MIN_SIDE)
   // aspect-ratio + max-width lets a narrow column shrink the box without
-  // distorting it.
-  return { width: boxWidth, maxWidth: "100%", aspectRatio: `${boxWidth} / ${boxHeight}` }
+  // distorting it; min-height keeps a shrunk sliver tappable.
+  return {
+    width: boxWidth,
+    maxWidth: "100%",
+    minHeight: SINGLE_IMAGE_MIN_SIDE,
+    aspectRatio: `${boxWidth} / ${boxHeight}`,
+  }
 }
 
 function ImageActionDrawer({

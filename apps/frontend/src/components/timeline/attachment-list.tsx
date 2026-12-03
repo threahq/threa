@@ -137,7 +137,7 @@ function ImageAttachment({
             src={thumbnailUrl}
             alt={attachment.filename}
             load={load}
-            className={single ? "object-contain" : undefined}
+            className={single ? "object-scale-down" : undefined}
           />
         )}
       </div>
@@ -375,9 +375,10 @@ export function PendingAttachmentChip({ attachment, state, progress, canRetry }:
 }
 
 /**
- * In-flight image upload rendered at the size its settled tile will occupy
- * (same `imageTileStyle` box), so the uploading→settled transition swaps
- * content in place instead of reshaping the message (INV-21).
+ * In-flight image upload rendered with the settled tile's `imageTileStyle` box,
+ * so the uploading→settled transition swaps content in place (INV-21). A
+ * reservation carries no dimensions, so the box still resizes when the
+ * thumbnail worker reports them.
  */
 function PendingImagePlaceholder({ attachment, state, progress, single }: PendingChipInfo & { single: boolean }) {
   return (

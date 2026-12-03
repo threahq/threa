@@ -109,16 +109,25 @@ describe("AttachmentList", () => {
         width: 500,
         height: 500,
       })
-      const tile = () => screen.getByRole("button", { name: "banner.png" })
+      const tileBox = () => {
+        const { width, height, maxWidth, minHeight, aspectRatio } = screen.getByRole("button", {
+          name: "banner.png",
+        }).style
+        return { width, height, maxWidth, minHeight, aspectRatio }
+      }
+      const fit = () => screen.getByAltText("banner.png").classList.contains("object-scale-down")
 
       const { rerender } = render(<AttachmentList attachments={[wide]} workspaceId={workspaceId} />, renderOpts)
-      expect({
-        style: tile().style.cssText,
-        fit: screen.getByAltText("banner.png").className.includes("object-contain"),
-      }).toEqual({ style: "width: 400px; max-width: 100%; aspect-ratio: 400 / 48;", fit: true })
+      expect({ box: tileBox(), wholeImage: fit() }).toEqual({
+        box: { width: "400px", height: "", maxWidth: "100%", minHeight: "48px", aspectRatio: "400 / 48" },
+        wholeImage: true,
+      })
 
       rerender(<AttachmentList attachments={[wide, square]} workspaceId={workspaceId} />)
-      expect(tile().style.cssText).toBe("width: 320px; height: 128px;")
+      expect({ box: tileBox(), wholeImage: fit() }).toEqual({
+        box: { width: "320px", height: "128px", maxWidth: "", minHeight: "", aspectRatio: "" },
+        wholeImage: false,
+      })
     })
 
     it("should defer image hydration when requested", () => {
