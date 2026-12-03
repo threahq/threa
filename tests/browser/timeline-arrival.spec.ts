@@ -79,7 +79,7 @@ function sampleArrival({ anchorText, arrivalText }: { anchorText: string; arriva
   const gap = () => {
     if (!arrival?.isConnected) arrival = rowWith(arrivalText)
     if (!arrival) return null
-    return Math.round(scroller.getBoundingClientRect().bottom - arrival.getBoundingClientRect().bottom)
+    return scroller.getBoundingClientRect().bottom - arrival.getBoundingClientRect().bottom
   }
   // A growing row's inner box never resizes, so the frames after the first need a read of their own. An rAF read
   // runs before the frame's layout and the app's pin; resizing a probe each frame puts the read in a ResizeObserver.
@@ -136,7 +136,7 @@ async function arrivalGapNow(page: Page, text: string): Promise<number> {
     )!
     let scroller = row.parentElement!
     while (getComputedStyle(scroller).overflowY !== "auto") scroller = scroller.parentElement!
-    return Math.round(scroller.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom)
+    return scroller.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom
   }, text)
 }
 
@@ -149,7 +149,9 @@ async function expectAppearedPinned(page: Page, text: string) {
   ]
   expect(frames.length, "the arrival never laid out").toBeGreaterThan(0)
   const offBottom = frames.filter((f) => f.distance > AT_BOTTOM_PX)
-  const misplaced = [frames[0].arrivalGap, ...laterGaps].filter((g) => g !== finalGap)
+  // scrollTop is whole pixels and row heights aren't, so a pinned row's gap drifts under 1px whenever rows above
+  // regroup (conversation membership lands after the send). A move of a pixel or more is a real one.
+  const misplaced = [frames[0].arrivalGap, ...laterGaps].filter((g) => g === null || Math.abs(g - finalGap) >= 1)
   expect({ misplaced, offBottom }, `Final arrival gap: ${finalGap}px`).toEqual({ misplaced: [], offBottom: [] })
 }
 
