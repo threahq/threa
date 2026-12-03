@@ -964,7 +964,6 @@ function MessageInputComponent({
   // Shared composer props used by both inline and expanded layouts
   const composerProps = {
     content: composer.content,
-    jumboEmojiPreview: true,
     sendWarning,
     audienceByStreamId,
     awaitSendWarning,

@@ -1,6 +1,5 @@
 import { useMemo } from "react"
-import { serializeToMarkdown } from "@threahq/prosemirror"
-import { DEFAULT_USER_PREFERENCES, type JSONContent } from "@threahq/types"
+import { DEFAULT_USER_PREFERENCES } from "@threahq/types"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
 import { useEmojiLookup } from "@/lib/markdown/emoji-context"
 import { EMOJI_PATTERN } from "@/lib/markdown/mention-renderer"
@@ -13,16 +12,37 @@ const FLAG = /^\p{Regional_Indicator}{2}$/u
 const KEYCAP = /^[0-9#*]️?⃣$/
 const WHITESPACE = /^\s+$/
 
-function countNativeEmoji(text: string): number | null {
+function segmentGraphemes(text: string): Intl.Segments | null {
   graphemes ??= "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null
-  if (!graphemes) return null
+  return graphemes?.segment(text) ?? null
+}
+
+function isEmojiGrapheme(segment: string): boolean {
+  return PICTOGRAPHIC.test(segment) || FLAG.test(segment) || KEYCAP.test(segment)
+}
+
+function countNativeEmoji(text: string): number | null {
+  const segments = segmentGraphemes(text)
+  if (!segments) return null
   let count = 0
-  for (const { segment } of graphemes.segment(text)) {
+  for (const { segment } of segments) {
     if (WHITESPACE.test(segment)) continue
-    if (!PICTOGRAPHIC.test(segment) && !FLAG.test(segment) && !KEYCAP.test(segment)) return null
+    if (!isEmojiGrapheme(segment)) return null
     count++
   }
   return count
+}
+
+/** Offsets of each run of adjacent emoji in the text. */
+export function emojiRuns(text: string): Array<{ from: number; to: number }> {
+  const runs: Array<{ from: number; to: number }> = []
+  for (const { segment, index } of segmentGraphemes(text) ?? []) {
+    if (!isEmojiGrapheme(segment)) continue
+    const last = runs.at(-1)
+    if (last?.to === index) last.to = index + segment.length
+    else runs.push({ from: index, to: index + segment.length })
+  }
+  return runs
 }
 
 /** Emoji count when the markdown is only emoji and whitespace, else null. */
@@ -53,9 +73,4 @@ export function useJumboEmoji(contentMarkdown: string): boolean {
     [enabled, contentMarkdown, toEmoji]
   )
   return count !== null && count <= max
-}
-
-/** Judges an editor draft by the markdown it sends as, so the composer and timeline agree. */
-export function useJumboEmojiContent(doc: JSONContent | null): boolean {
-  return useJumboEmoji(useMemo(() => (doc ? serializeToMarkdown(doc) : ""), [doc]))
 }
