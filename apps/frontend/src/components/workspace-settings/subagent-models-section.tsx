@@ -1,19 +1,12 @@
 import { DEFAULT_SUBAGENT_MODELS, SUBAGENT_MODEL_CATALOG, type SubagentModelCatalogEntry } from "@threahq/types"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
-import { modelDisplayName } from "@/lib/model-display"
+import { modelDisplayName, subagentModelPrice } from "@/lib/model-display"
 import { badgeVariants } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { SettingsDisclosure, settingIds } from "@/components/settings/setting-primitives"
 import { SettingCheckboxList } from "@/components/settings/setting-lists"
 import { accessDescription, useWorkspaceAccess } from "./workspace-permission"
-
-/** "$2.50 in · $15.00 out per 1M tokens" — the two rates a delegation is billed at, plus the region limit when there is one. */
-function formatPrice(entry: SubagentModelCatalogEntry): string {
-  const rate = (value: number) => `$${value.toFixed(2)}`
-  const price = `${rate(entry.inputPricePerMTok)} in · ${rate(entry.outputPricePerMTok)} out per 1M tokens`
-  return entry.singleRegion ? `${price} · can only run in one region` : price
-}
 
 /**
  * A row the picker offers. Catalog entries come first in catalog order; a model
@@ -86,7 +79,7 @@ export function SubagentModelsSection({ workspaceId }: { workspaceId: string }) 
               )}
             </>
           ),
-          description: entry ? formatPrice(entry) : "No longer offered. Untick to drop it.",
+          description: entry ? subagentModelPrice(entry) : "No longer offered. Untick to drop it.",
         }))}
       />
     </SettingsDisclosure>

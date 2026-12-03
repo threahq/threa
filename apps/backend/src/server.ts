@@ -216,6 +216,7 @@ import {
   EPISODE_SUMMARY_TEMPERATURE,
   EPISODE_SUMMARY_MAX_TOKENS,
   buildAgentMessageContent,
+  loadModelOffer,
 } from "./features/agents"
 import { EmojiUsageHandler } from "./features/emoji"
 import { AnalyticsCostRecorder, AnalyticsOutboxHandler } from "./features/analytics"
@@ -734,15 +735,20 @@ export async function startServer(): Promise<ServerInstance> {
   })
   const scheduledMessagesService = new ScheduledMessagesService({ pool, eventService })
   const agentFollowUpService = new AgentFollowUpService({ pool, workspaceSettingsService })
+  const modelPlacement = { modelRegistry, aiResidency, canRunModel: (model: string) => ai.canRunModel(model) }
+  const loadWorkspaceModelOffer = (workspaceId: string) => loadModelOffer(modelPlacement, workspaceId)
   const personaConfigService = new PersonaConfigService({
     pool,
     streamService,
-    modelRegistry,
     attachmentService,
-    loadGovernedModels: async (id: string) =>
-      resolveSubagentModels({ workspaceSettings: await workspaceSettingsService.getSettings(id), modelRegistry }),
-    aiResidency,
-    canRunModel: (model) => ai.canRunModel(model),
+    loadGovernedModels: async (id: string) => {
+      const [workspaceSettings, isOffered] = await Promise.all([
+        workspaceSettingsService.getSettings(id),
+        loadWorkspaceModelOffer(id),
+      ])
+      return resolveSubagentModels({ workspaceSettings, isOffered })
+    },
+    ...modelPlacement,
   })
   const streamBriefService = new StreamBriefService({ pool })
   const docService = new DocService({ pool })
@@ -770,7 +776,7 @@ export async function startServer(): Promise<ServerInstance> {
   })
   const subagentDelegationDeps = {
     subagentService,
-    modelRegistry,
+    loadModelOffer: loadWorkspaceModelOffer,
     loadWorkspaceSettings: (id: string) => workspaceSettingsService.getSettings(id),
     loadUserPreferences: ({ workspaceId, userId }: { workspaceId: string; userId: string }) =>
       userPreferencesService.getPreferences(workspaceId, userId),
@@ -1406,11 +1412,12 @@ export async function startServer(): Promise<ServerInstance> {
     loadActiveSubagentRun: ({ workspaceId, threadStreamId }) =>
       subagentService.findActiveByThreadStream({ workspaceId, threadStreamId }),
     loadSubagentModels: async ({ workspaceId, userId }) => {
-      const [workspaceSettings, userPreferences] = await Promise.all([
+      const [workspaceSettings, userPreferences, isOffered] = await Promise.all([
         workspaceSettingsService.getSettings(workspaceId),
         userPreferencesService.getPreferences(workspaceId, userId),
+        loadWorkspaceModelOffer(workspaceId),
       ])
-      return resolveSubagentModels({ workspaceSettings, userPreferences, modelRegistry })
+      return resolveSubagentModels({ workspaceSettings, userPreferences, isOffered })
     },
     delegateToModel: ({ invokingUserId, ...params }) =>
       startSubagent(subagentDelegationDeps, { ...params, createdBy: invokingUserId }),

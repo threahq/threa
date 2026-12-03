@@ -1,3 +1,5 @@
+import type { SubagentModelCatalogEntry } from "@threahq/types"
+
 /**
  * Model ids → the name a reader recognises: `openrouter:anthropic/claude-opus-5`
  * → "Claude Opus 5". One helper, every surface (subagent card, model badge,
@@ -38,4 +40,11 @@ export function modelDisplayName(modelId: string): string {
     if (index === 0) return token
     return HYPHENATED.has(tokens[index - 1]) ? `${name}-${token}` : `${name} ${token}`
   }, "")
+}
+
+/** "$2.50 in · $15.00 out per 1M tokens": the two rates a delegation is billed at, plus the region limit when there is one. */
+export function subagentModelPrice(entry: SubagentModelCatalogEntry): string {
+  const rate = (value: number) => `$${value.toFixed(2)}`
+  const price = `${rate(entry.inputPricePerMTok)} in · ${rate(entry.outputPricePerMTok)} out per 1M tokens`
+  return entry.singleRegion ? `${price} · can only run in one region` : price
 }

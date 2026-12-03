@@ -16,11 +16,15 @@ const SONNET = "openrouter:anthropic/claude-sonnet-5"
 const OPUS = "openrouter:anthropic/claude-opus-5"
 const UNKNOWN = "openrouter:nobody/never-shipped"
 
-function resolve(workspace: string[], user?: string[]) {
+function resolve(
+  workspace: string[],
+  user?: string[],
+  isOffered: (model: string) => boolean = (model) => registry.isChatModel(model)
+) {
   return resolveSubagentModels({
     workspaceSettings: { subagentModels: workspace },
     userPreferences: user ? { subagentModels: user } : null,
-    modelRegistry: registry,
+    isOffered,
   })
 }
 
@@ -44,6 +48,10 @@ describe("resolveSubagentModels", () => {
 
   test("a model the registry does not serve drops out before either policy layer sees it", () => {
     expect(resolve([UNKNOWN, TERRA], [UNKNOWN, TERRA])).toEqual([TERRA])
+  })
+
+  test("a model the workspace ticked but may not run is not delegable", () => {
+    expect(resolve([SONNET, TERRA], undefined, (model) => model !== SONNET)).toEqual([TERRA])
   })
 })
 

@@ -1,7 +1,7 @@
 import { DEFAULT_SUBAGENT_MODELS, SUBAGENT_MODEL_CATALOG } from "@threahq/types"
 import { usePreferences } from "@/contexts"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
-import { modelDisplayName } from "@/lib/model-display"
+import { modelDisplayName, subagentModelPrice } from "@/lib/model-display"
 import { CircleAlert } from "lucide-react"
 import { SettingNotice, SettingsDisclosure, settingIds } from "./setting-primitives"
 import { SettingCheckboxList } from "./setting-lists"
@@ -13,10 +13,7 @@ const LAST_MODEL_NOTE_ID = "personal-subagent-models-last"
 function describe(modelId: string): { label: string; price: string | null } {
   const entry = SUBAGENT_MODEL_CATALOG.find((candidate) => candidate.id === modelId)
   if (!entry) return { label: modelDisplayName(modelId), price: null }
-  return {
-    label: entry.label,
-    price: `$${entry.inputPricePerMTok.toFixed(2)} in · $${entry.outputPricePerMTok.toFixed(2)} out per 1M tokens`,
-  }
+  return { label: entry.label, price: subagentModelPrice(entry) }
 }
 
 interface SubagentModelsState {

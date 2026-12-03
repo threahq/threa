@@ -49,7 +49,7 @@ import { AgentConfigOverrideRepository, type AgentConfigOverrideDetail } from ".
 import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
 import { PersonaConfigRevisionRepository } from "./persona-config-revision-repository"
 import { PersonaRepository, type EditablePersona, type Persona } from "./persona-repository"
-import { modelBlockCause } from "./turn-model"
+import { loadModelOffer } from "./turn-model"
 import { COMPANION_MODEL_ID, resolvePersonaStyleSlots } from "./companion/config"
 import {
   applyBuiltInAgentPatch,
@@ -343,22 +343,8 @@ export class PersonaConfigService {
     return this.deps.attachmentService
   }
 
-  /**
-   * The workspace's offer rule (INV-16): a registry chat model this deployment
-   * can run, and single-region only while the workspace leaves AI residency
-   * unpinned.
-   */
-  private async loadModelOffer(workspaceId: string): Promise<(model: string) => boolean> {
-    const placement = {
-      residencyPinned: await this.deps.aiResidency.isPinned(workspaceId),
-      isSingleRegion: (model: string) => this.modelRegistry.isSingleRegion(model),
-      canRunModel: this.deps.canRunModel,
-    }
-    return (model) => this.modelRegistry.isChatModel(model) && modelBlockCause(model, placement) === null
-  }
-
   private async listAvailableModels(workspaceId: string): Promise<PersonaModelOption[]> {
-    const isOffered = await this.loadModelOffer(workspaceId)
+    const isOffered = await loadModelOffer(this.deps, workspaceId)
     return this.modelRegistry
       .getModelIds()
       .filter(isOffered)
@@ -398,7 +384,7 @@ export class PersonaConfigService {
     patch: PersonaConfigPatch,
     base: BuiltInAgentConfig
   ): Promise<void> {
-    const isOffered = await this.loadModelOffer(workspaceId)
+    const isOffered = await loadModelOffer(this.deps, workspaceId)
     if (
       patch.model !== undefined &&
       !this.isModelAssignable(patch.model, base, isOffered) &&
@@ -459,7 +445,7 @@ export class PersonaConfigService {
     config: PersonaCustomConfig,
     current: Persona
   ): Promise<void> {
-    const isOffered = await this.loadModelOffer(workspaceId)
+    const isOffered = await loadModelOffer(this.deps, workspaceId)
     if (!this.isCustomModelLegal(config.model, current, isOffered)) {
       throw new HttpError(`Model "${config.model}" is not an assignable persona model`, {
         status: 400,
@@ -511,7 +497,7 @@ export class PersonaConfigService {
         code: "PERSONA_FIELD_LOCKED",
       })
     }
-    const isOffered = await this.loadModelOffer(workspaceId)
+    const isOffered = await loadModelOffer(this.deps, workspaceId)
     if (patch.model !== undefined && !this.isCustomModelLegal(patch.model, current, isOffered)) {
       throw new HttpError(`Model "${patch.model}" is not an assignable persona model`, {
         status: 400,
