@@ -206,7 +206,7 @@ function buildExtensions(config: Partial<CreateEditorExtensionsOptions>, surface
       ? EmojiExtension.configure({ suggestion: config.emojiSuggestion, toEmoji: config.toEmoji })
       : EmojiExtension,
     config.emoticonToEmoji ? EmoticonExtension.configure({ toEmoji: config.emoticonToEmoji }) : EmoticonExtension,
-    ...composerOnly(EmojiGlyphExtension),
+    ...composerOnly(EmojiGlyphExtension.configure({ toEmoji: config.toEmoji ?? (() => null) })),
     ...composerOnly(
       config.memoSearchSuggestion
         ? MemoSearchExtension.configure({ suggestion: config.memoSearchSuggestion })
