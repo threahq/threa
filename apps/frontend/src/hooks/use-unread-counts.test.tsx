@@ -133,6 +133,8 @@ function makeBootstrap(): WorkspaceBootstrap {
       codeBlockCollapseThreshold: 10,
       blockquoteCollapseEnabled: true,
       blockquoteCollapseThreshold: 6,
+      jumboEmojiEnabled: true,
+      jumboEmojiMax: 23,
       codeBlockWrap: "scroll",
       codeBlockWrapOverrides: {},
       messageCollapseEnabled: false,

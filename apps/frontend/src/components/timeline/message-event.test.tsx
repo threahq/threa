@@ -33,6 +33,7 @@ import * as hooksModule from "@/hooks"
 import * as prosemirrorModule from "@threahq/prosemirror"
 import * as syncEngineModule from "@/sync/sync-engine"
 import * as contextsModule from "@/contexts"
+import * as preferencesContextModule from "@/contexts/preferences-context"
 import * as authModule from "@/auth"
 import * as userProfileModule from "@/components/user-profile"
 import * as connectionStatusModule from "@/components/layout/connection-status"
@@ -205,6 +206,43 @@ describe("MessageEvent", () => {
 
       const messageContainer = container.querySelector(".message-item")
       expect(messageContainer).not.toHaveClass("animate-highlight-flash")
+    })
+  })
+
+  describe("jumbo emoji", () => {
+    const bodyClasses = (contentMarkdown: string, preferences?: Record<string, unknown>) => {
+      if (preferences) {
+        vi.spyOn(preferencesContextModule, "usePreferencesOptional").mockReturnValue({
+          preferences,
+        } as unknown as ReturnType<typeof preferencesContextModule.usePreferencesOptional>)
+      }
+      const { container, unmount } = render(
+        <MessageEvent
+          event={createMessageEvent("msg_123", contentMarkdown)}
+          workspaceId={workspaceId}
+          streamId={streamId}
+        />,
+        { wrapper: Wrapper }
+      )
+      const classes = container.querySelector(".markdown-content")?.className
+      unmount()
+      return classes
+    }
+
+    it("renders an emoji-only body large, and anything else at normal size", () => {
+      expect({
+        emojiOnly: bodyClasses("🎉 👍🏽"),
+        withText: bodyClasses("🎉 shipped"),
+        disabled: bodyClasses("🎉", { jumboEmojiEnabled: false, jumboEmojiMax: 23 }),
+        overMax: bodyClasses("🎉🎉🎉", { jumboEmojiEnabled: true, jumboEmojiMax: 2 }),
+        atMax: bodyClasses("🎉🎉", { jumboEmojiEnabled: true, jumboEmojiMax: 2 }),
+      }).toEqual({
+        emojiOnly: expect.stringContaining("text-[2rem]"),
+        withText: expect.stringContaining("text-sm"),
+        disabled: expect.stringContaining("text-sm"),
+        overMax: expect.stringContaining("text-sm"),
+        atMax: expect.stringContaining("text-[2rem]"),
+      })
     })
   })
 

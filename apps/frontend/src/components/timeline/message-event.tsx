@@ -75,6 +75,7 @@ import { MemoPreviewList } from "./memo-preview-list"
 import { GiphyPreviewList } from "./giphy-preview-list"
 import { LinkPreviewProvider, useLinkPreviewContext } from "@/lib/markdown/link-preview-context"
 import { CollapsibleBody, useCollapsibleProbe, useMessageCollapseSettings } from "@/lib/markdown/collapsible-body"
+import { useJumboEmoji } from "@/lib/jumbo-emoji"
 import { useRunFoldBody } from "./run-fold-context"
 import { MarkdownBlockProvider } from "@/lib/markdown/markdown-block-context"
 import { MessageContextMenu } from "./message-context-menu"
@@ -610,6 +611,7 @@ function MessageLayout({
   // anyway.
   const copyRef = useMessageMarkdownCopy(payload.contentMarkdown)
   const messageCollapse = useMessageCollapseSettings()
+  const jumboEmoji = useJumboEmoji(payload.contentMarkdown)
   const runFold = useRunFoldBody(payload.messageId)
   const messageBody = children ?? (
     <LinkPreviewProvider previews={payload.linkPreviews}>
@@ -667,7 +669,10 @@ function MessageLayout({
             }
           >
             <div ref={copyRef}>
-              <MarkdownContent content={payload.contentMarkdown} className="text-sm leading-relaxed" />
+              <MarkdownContent
+                content={payload.contentMarkdown}
+                className={jumboEmoji ? "text-[2rem] leading-tight" : "text-sm leading-relaxed"}
+              />
             </div>
           </CollapsibleBody>
         </MarkdownBlockProvider>

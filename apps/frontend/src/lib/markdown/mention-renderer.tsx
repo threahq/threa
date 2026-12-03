@@ -167,7 +167,7 @@ export function PointerMentionChip({ pointer, slug }: { pointer: ActorHrefPointe
 // 3 the separator, 4 the value.
 const COMMAND_PATTERN = new RegExp(`^(\\s*)${COMMAND_TOKEN}`)
 
-const EMOJI_PATTERN = /:([a-z0-9_+-]+):/g
+export const EMOJI_PATTERN = /:([a-z0-9_+-]+):/g
 
 type ToEmoji = (shortcode: string) => string | null
 type IsKnownCommand = (name: string) => boolean

@@ -92,6 +92,8 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
     "codeBlockCollapseThreshold",
     "blockquoteCollapseEnabled",
     "blockquoteCollapseThreshold",
+    "jumboEmojiEnabled",
+    "jumboEmojiMax",
     "codeBlockWrap",
     "codeBlockWrapOverrides",
     "messageCollapseEnabled",
