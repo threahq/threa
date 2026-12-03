@@ -271,6 +271,8 @@ interface InlineAttachmentImageProps {
   filename: string
   width?: number
   height?: number
+  /** Alone on its row, so it shows whole at its own shape rather than as a strip tile. */
+  single: boolean
   onOpen: (attachmentId: string, metaKey: boolean) => void
 }
 
@@ -284,12 +286,13 @@ export function InlineAttachmentImage({
   filename,
   width,
   height,
+  single,
   onOpen,
 }: InlineAttachmentImageProps) {
   const thumbnailUrl = attachmentContentUrl(workspaceId, attachmentId, { variant: "thumbnail" })
   const load = useThumbnailLoadState()
   const longPress = useImageLongPressDrawer({ workspaceId, attachmentId, filename, enabled: true })
-  const box = thumbnailBox(width, height)
+  const tileStyle = imageTileStyle(width, height, single)
   const boxClass = cn(
     "relative inline-block align-top overflow-hidden rounded-lg border bg-muted/30 my-1",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -301,7 +304,7 @@ export function InlineAttachmentImage({
         type="button"
         onClick={load.retryLoad}
         aria-label={`${filename} — failed to load, retry`}
-        style={{ width: box.width, height: box.height }}
+        style={tileStyle}
         className={cn(boxClass, "p-2 text-xs text-muted-foreground hover:border-primary")}
       >
         Failed to load image — tap to retry
@@ -316,7 +319,7 @@ export function InlineAttachmentImage({
         aria-label={filename}
         onClick={(e) => onOpen(attachmentId, e.metaKey || e.ctrlKey)}
         {...longPress.handlers}
-        style={{ width: box.width, height: box.height }}
+        style={tileStyle}
         className={cn(
           boxClass,
           "cursor-pointer transition-all hover:border-primary hover:shadow-sm",
@@ -324,7 +327,12 @@ export function InlineAttachmentImage({
         )}
       >
         {!load.decoded && <span className="absolute inset-0 animate-pulse bg-muted" />}
-        <ThumbnailImg src={thumbnailUrl} alt={filename} load={load} />
+        <ThumbnailImg
+          src={thumbnailUrl}
+          alt={filename}
+          load={load}
+          className={single ? "object-scale-down" : undefined}
+        />
       </button>
       {longPress.drawer}
     </>

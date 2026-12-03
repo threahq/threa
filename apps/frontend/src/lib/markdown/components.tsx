@@ -31,6 +31,7 @@ import { GifChip } from "@/components/giphy/gif-chip"
 import { AppLink, appLinkDestinationLabel, appLinkHrefFromGoPath } from "@/components/in-app-link/app-link"
 import { AttachmentChip } from "@/components/timeline/attachment-chip"
 import { InlineAttachmentImage } from "@/components/timeline/attachment-thumbnail"
+import { isSingleImage } from "./rehype-media-rows"
 import { PointerMentionChip, ProcessedChildren } from "./mention-renderer"
 import { useAttachmentContext } from "./attachment-context"
 import { PENDING_STATE_LABELS } from "@/lib/attachments/pending-state"
@@ -179,7 +180,18 @@ const BARE_MESSAGE_ID = /^msg_[0-9A-HJKMNP-TV-Z]{26}$/i
 // navigation, so a junk href can't become a navigable chip.
 const isIdShaped = (value: string, prefix: string) => value.startsWith(prefix) && value.length > prefix.length
 
-function MarkdownLink({ href, title, children }: { href?: string; title?: string; children: ReactNode }) {
+function MarkdownLink({
+  href,
+  title,
+  singleImage,
+  children,
+}: {
+  href?: string
+  title?: string
+  /** An inline image alone on its row (`rehypeMediaRows`). */
+  singleImage?: boolean
+  children: ReactNode
+}) {
   const attachmentContext = useAttachmentContext()
   const linkPreviewContext = useLinkPreviewContext()
   const navigate = useNavigate()
@@ -319,6 +331,7 @@ function MarkdownLink({ href, title, children }: { href?: string; title?: string
           filename={inlineImage.filename}
           width={inlineImage.width}
           height={inlineImage.height}
+          single={!!singleImage}
           onOpen={attachmentContext.openAttachment}
         />
       )
@@ -512,8 +525,8 @@ export const markdownComponents: Components = {
 
   // Links - handles both regular links and attachment:// URLs
   // [&_span] ensures inline-flex elements like TriggerChips inherit underline decoration
-  a: ({ href, title, children }) => (
-    <MarkdownLink href={href} title={title}>
+  a: ({ href, title, children, node }) => (
+    <MarkdownLink href={href} title={title} singleImage={isSingleImage(node)}>
       {children}
     </MarkdownLink>
   ),

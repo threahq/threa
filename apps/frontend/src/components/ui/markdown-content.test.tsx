@@ -872,15 +872,15 @@ Some **bold** and *italic* text with \`code\`.
           text: paragraph?.textContent,
           buttonInParagraph: paragraph?.contains(button),
           blockDescendants: paragraph?.querySelectorAll("div, p").length,
-          reservedBox: { width: button.style.width, height: button.style.height },
+          reservedBox: { width: button.style.width, aspectRatio: button.style.aspectRatio },
           nestingWarnings: consoleError.mock.calls.filter((call) =>
             /validateDOMNesting|cannot be a descendant|cannot contain a nested/.test(String(call[0]))
           ),
         }).toEqual({
-          text: "before  after",
+          text: "beforeafter",
           buttonInParagraph: true,
           blockDescendants: 0,
-          reservedBox: { width: "256px", height: "128px" },
+          reservedBox: { width: "400px", aspectRatio: "400 / 200" },
           nestingWarnings: [],
         })
       } finally {
