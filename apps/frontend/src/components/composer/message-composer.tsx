@@ -66,6 +66,7 @@ import {
 } from "@threahq/types"
 import type { MentionStreamContext } from "@/hooks/use-mentionables"
 import type { Editor } from "@tiptap/react"
+import { useJumboEmojiMax } from "@/lib/jumbo-emoji"
 
 const MOBILE_COMPOSER_DEFAULT_MAX_PX = 380
 const MOBILE_COMPOSER_KEYBOARD_MAX_RATIO = 0.5
@@ -196,6 +197,9 @@ export interface MessageComposerProps {
   /** Auto-focus the editor when mounted */
   autoFocus?: boolean
 
+  /** Show an emoji-only draft at the large size the timeline sends it at; off where sent messages never show large. */
+  jumboEmojiPreview?: boolean
+
   /**
    * Mount with the mobile chrome (action bar + full editor) already open rather
    * than the compacted single-line resting state. For tap-to-open inline
@@ -301,6 +305,7 @@ export function MessageComposer({
   className,
   messageSendMode = "enter",
   autoFocus = false,
+  jumboEmojiPreview = false,
   initialMobileChromeOpen = false,
   onMobileChromeOpenChange,
   onMobileTypingChange,
@@ -330,6 +335,8 @@ export function MessageComposer({
   const stashedDraftsTriggerFab = stashedDrafts ? <StashedDraftsPicker {...stashedDrafts} size="fab" /> : undefined
 
   const richEditorRef = useRef<RichEditorHandle>(null)
+  const userJumboEmojiMax = useJumboEmojiMax()
+  const jumboEmojiMax = jumboEmojiPreview ? userJumboEmojiMax : null
 
   const hasCapturedComposerOpenRef = useRef(false)
   const handleComposerFocus = useCallback(() => {
@@ -1188,6 +1195,7 @@ export function MessageComposer({
       messageSendMode={effectiveSendMode}
       autoFocus={autoFocus}
       scopeId={scopeId}
+      jumboEmojiMax={jumboEmojiMax}
       staticToolbarOpen={!isMobile && formatOpen}
       toolbarTrailingContent={COMPOSER_SETTINGS_BUTTON}
       className={isMobile ? undefined : "flex min-h-0 flex-col"}
@@ -1394,6 +1402,7 @@ export function MessageComposer({
                 messageSendMode="cmdEnter"
                 autoFocus
                 scopeId={scopeId}
+                jumboEmojiMax={jumboEmojiMax}
                 staticToolbarOpen={!isMobile}
                 toolbarTrailingContent={COMPOSER_SETTINGS_BUTTON}
                 disableSelectionToolbar

@@ -1,18 +1,56 @@
 import { Extension } from "@tiptap/core"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
-import { Plugin, PluginKey } from "@tiptap/pm/state"
+import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
-import { emojiRuns } from "@/lib/jumbo-emoji"
+import { countEmojiOnly, emojiRuns } from "@/lib/jumbo-emoji"
+import { EmojiPluginKey } from "./triggers/emoji-extension"
 
-// Zero line height keeps the larger glyph from growing its line, so typing an
-// emoji next to text, or text next to an emoji, never changes the composer's height.
-export const EMOJI_GLYPH_CLASS = "text-[1.5em] leading-[0] align-[-0.1em]"
+export const EMOJI_GLYPH_CLASS = "text-[2rem] leading-tight"
 
-function emojiDecorations(doc: ProseMirrorNode): DecorationSet {
+/** Set with `tr.setMeta(EmojiGlyphPluginKey, max)`: the most emoji a draft may hold and still show large, or null for never. */
+export const EmojiGlyphPluginKey = new PluginKey<number | null>("emojiGlyph")
+
+type ToEmoji = (shortcode: string) => string | null
+type Range = { from: number; to: number }
+
+function activeShortcode(state: EditorState): Range | null {
+  const suggestion = EmojiPluginKey.getState(state) as { active?: boolean; range?: Range } | undefined
+  return suggestion?.active && suggestion.range ? suggestion.range : null
+}
+
+// Mirrors how the sent message is judged (countEmojiOnly on its markdown), except that a
+// shortcode still being typed is not text yet, so the emoji beside it stay large.
+function isEmojiOnlyDraft(doc: ProseMirrorNode, shortcode: Range | null, max: number, toEmoji: ToEmoji): boolean {
+  let text = ""
+  let plain = true
+  doc.descendants((node, pos, parent, index) => {
+    if (!plain) return false
+    if (node.type.name === "paragraph") {
+      text += "\n"
+      return
+    }
+    // A line break sends as `\` + newline, which is text, unless it ends the paragraph and is dropped.
+    if (node.type.name === "hardBreak" && parent && index === parent.childCount - 1) return
+    if (!node.isText || node.marks.length > 0) {
+      plain = false
+      return false
+    }
+    const value = node.text ?? ""
+    if (!shortcode || shortcode.to <= pos || shortcode.from >= pos + value.length) {
+      text += value
+      return
+    }
+    text += value.slice(0, Math.max(0, shortcode.from - pos)) + value.slice(shortcode.to - pos)
+  })
+  if (!plain) return false
+  const count = countEmojiOnly(text, toEmoji)
+  return count !== null && count <= max
+}
+
+function jumboDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = []
   doc.descendants((node, pos) => {
-    if (node.type.name === "codeBlock") return false
-    if (!node.isText || node.marks.some((mark) => mark.type.name === "code")) return
+    if (!node.isText) return
     for (const { from, to } of emojiRuns(node.text ?? "")) {
       decorations.push(Decoration.inline(pos + from, pos + to, { class: EMOJI_GLYPH_CLASS }))
     }
@@ -20,21 +58,45 @@ function emojiDecorations(doc: ProseMirrorNode): DecorationSet {
   return DecorationSet.create(doc, decorations)
 }
 
-/** Draws emoji in the composer a size up from the text around them, like Slack, without changing the line height. */
-export const EmojiGlyphExtension = Extension.create({
+/** Shows an emoji-only draft at the size it sends at; the text beside it never changes size. */
+export const EmojiGlyphExtension = Extension.create<{ toEmoji: ToEmoji }>({
   name: "emojiGlyph",
 
+  addOptions() {
+    return { toEmoji: () => null }
+  },
+
   addProseMirrorPlugins() {
+    const { toEmoji } = this.options
+    let last: { doc: ProseMirrorNode; from?: number; to?: number; max: number | null; set: DecorationSet } | null = null
     return [
-      new Plugin<DecorationSet>({
-        key: new PluginKey("emojiGlyph"),
+      new Plugin<number | null>({
+        key: EmojiGlyphPluginKey,
         state: {
-          init: (_, state) => emojiDecorations(state.doc),
-          apply: (tr, decorations) => (tr.docChanged ? emojiDecorations(tr.doc) : decorations),
+          init: () => null,
+          apply: (tr, max) => {
+            const next = tr.getMeta(EmojiGlyphPluginKey) as number | null | undefined
+            return next === undefined ? max : next
+          },
         },
         props: {
           decorations(state) {
-            return this.getState(state)
+            const max = EmojiGlyphPluginKey.getState(state) ?? null
+            const shortcode = activeShortcode(state)
+            if (
+              last?.doc === state.doc &&
+              last.max === max &&
+              last.from === shortcode?.from &&
+              last.to === shortcode?.to
+            ) {
+              return last.set
+            }
+            const set =
+              max !== null && isEmojiOnlyDraft(state.doc, shortcode, max, toEmoji)
+                ? jumboDecorations(state.doc)
+                : DecorationSet.empty
+            last = { doc: state.doc, from: shortcode?.from, to: shortcode?.to, max, set }
+            return set
           },
         },
       }),

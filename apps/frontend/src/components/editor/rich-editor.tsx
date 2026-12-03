@@ -1,4 +1,14 @@
-import { useRef, useState, useEffect, useCallback, useContext, useMemo, forwardRef, useImperativeHandle } from "react"
+import {
+  useRef,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useContext,
+  useMemo,
+  forwardRef,
+  useImperativeHandle,
+} from "react"
 import { isAndroid, isiOS } from "@tiptap/core"
 import { flushSync } from "react-dom"
 import { useEditor, EditorContent, type Editor } from "@tiptap/react"
@@ -44,6 +54,7 @@ import { readDroppedUrl } from "@/lib/stream-drag"
 import { MentionPluginKey } from "./triggers/mention-extension"
 import { CommandPluginKey } from "./triggers/command-extension"
 import { EmojiPluginKey } from "./triggers/emoji-extension"
+import { EmojiGlyphPluginKey } from "./emoji-glyph-extension"
 import { shouldRemoveTriggerOnToggle, type SuggestionPluginState } from "./trigger-toggle"
 import {
   handleBeforeInputAtomDelete,
@@ -214,6 +225,8 @@ interface RichEditorProps {
   enableCommands?: boolean
   /** Whether emoji shortcodes should be parsed and autocompleted. */
   enableEmoji?: boolean
+  /** The most emoji a draft may hold and still show at the large size it sends at; null never shows them large. */
+  jumboEmojiMax?: number | null
   /** Whether `/memos` inline search and pasted memo links embed memo cards. */
   enableMemoEmbed?: boolean
   /** Whether `/docs`, `/doc` and pasted doc links embed doc chips. Defaults to `enableMemoEmbed`. */
@@ -337,6 +350,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     enableChannels = true,
     enableCommands = true,
     enableEmoji = true,
+    jumboEmojiMax = null,
     enableMemoEmbed = true,
     enableDocEmbed = enableMemoEmbed,
     trayAttachments,
@@ -1253,6 +1267,11 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       return () => clearTimeout(timer)
     }
   }, [scopeId, autoFocus, focus])
+
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    editor.view.dispatch(editor.state.tr.setMeta(EmojiGlyphPluginKey, jumboEmojiMax))
+  }, [editor, jumboEmojiMax])
 
   // Re-focus after external disabled transitions (e.g., stream un-archived).
   // Only fires on true→false transitions — mount is excluded so we don't

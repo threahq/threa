@@ -63,14 +63,19 @@ export function countEmojiOnly(markdown: string, toEmoji: ToEmoji): number | nul
   return rest === null ? null : count + rest
 }
 
-export function useJumboEmoji(contentMarkdown: string): boolean {
+/** The most emoji a message may hold and still show large, or null when the user turned large emoji off. */
+export function useJumboEmojiMax(): number | null {
   const preferences = usePreferencesOptional()?.preferences
   const enabled = preferences?.jumboEmojiEnabled ?? DEFAULT_USER_PREFERENCES.jumboEmojiEnabled
-  const max = preferences?.jumboEmojiMax ?? DEFAULT_USER_PREFERENCES.jumboEmojiMax
+  return enabled ? (preferences?.jumboEmojiMax ?? DEFAULT_USER_PREFERENCES.jumboEmojiMax) : null
+}
+
+export function useJumboEmoji(contentMarkdown: string): boolean {
+  const max = useJumboEmojiMax()
   const toEmoji = useEmojiLookup()
   const count = useMemo(
-    () => (enabled ? countEmojiOnly(contentMarkdown, toEmoji) : null),
-    [enabled, contentMarkdown, toEmoji]
+    () => (max === null ? null : countEmojiOnly(contentMarkdown, toEmoji)),
+    [max, contentMarkdown, toEmoji]
   )
-  return count !== null && count <= max
+  return count !== null && max !== null && count <= max
 }
