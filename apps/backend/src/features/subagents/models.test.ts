@@ -53,6 +53,13 @@ describe("SUBAGENT_MODEL_CATALOG", () => {
     expect(notServed).toEqual([])
   })
 
+  test("an entry is marked single-region exactly when the registry says the model is", () => {
+    const mismarked = SUBAGENT_MODEL_CATALOG.filter(
+      (entry) => (entry.singleRegion === true) !== registry.isSingleRegion(entry.id)
+    )
+    expect(mismarked).toEqual([])
+  })
+
   test("the shipped default set is exactly the catalog's default-enabled entries", () => {
     expect(DEFAULT_SUBAGENT_MODELS).toEqual([TERRA, SONNET])
   })

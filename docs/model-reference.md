@@ -379,7 +379,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Typical cost:** $0.10 input, $0.01 cached input, $0.50 output per 1M tokens, at any prompt length. Reasoning tokens bill as output. SubQ returns token counts without a dollar amount, so `createAI` prices usage from `SUBQ_PRICES` (`packages/agent-runtime/src/ai/ai.ts`).
 
-**When to use:** explicit selection only, as a persona's main model. No production component defaults to it, and it is not in the subagent catalog. Evaluated 2026-11-21 to 2026-11-22 on GroupMemBench Technology (213 questions, Sonnet 5.5 as judge). Re-asking with identical settings flipped about 20% of individual verdicts, so a gap under about 13 of 213 is not established.
+**When to use:** explicit selection only, as a persona's main model. No production component defaults to it. Offered in the subagent catalog, off by default, so a workspace can allow it for delegation and escalation. Evaluated 2026-11-21 to 2026-11-22 on GroupMemBench Technology (213 questions, Sonnet 5.5 as judge). Re-asking with identical settings flipped about 20% of individual verdicts, so a gap under about 13 of 213 is not established.
 
 - Planner, researcher and companion on one model: Savant 118 and 115 across two passes, Sonnet 5.5 106, Haiku 5.5 95. Answer cost for the 213 questions was $1.19, $28.23 and $1.42.
 - Only Ariadne's model swapped, the shape production runs: Savant 107, Haiku 5.5 100 (p ≈ 0.44). Savant lost 11 sessions to a quoting bug fixed since (#2999) and 1 to a timeout; on the 201 questions it answered, Haiku 5.5 scored 93.

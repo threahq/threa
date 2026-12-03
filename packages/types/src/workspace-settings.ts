@@ -47,6 +47,8 @@ export interface SubagentModelCatalogEntry {
   outputPricePerMTok: number
   /** Whether a workspace that never touched the setting delegates to this model. */
   defaultEnabled: boolean
+  /** Mirrors the registry's flag: the model runs in one region, so a workspace that pins AI residency never routes to it. */
+  singleRegion?: true
 }
 
 /**
@@ -105,6 +107,15 @@ export const SUBAGENT_MODEL_CATALOG: readonly SubagentModelCatalogEntry[] = [
     inputPricePerMTok: 0.2,
     outputPricePerMTok: 1.2,
     defaultEnabled: false,
+  },
+  {
+    id: "subq:subq-savant-1.4",
+    label: "SubQ Savant 1.4",
+    tier: "standard",
+    inputPricePerMTok: 0.1,
+    outputPricePerMTok: 0.5,
+    defaultEnabled: false,
+    singleRegion: true,
   },
   {
     id: "openrouter:anthropic/claude-opus-5",

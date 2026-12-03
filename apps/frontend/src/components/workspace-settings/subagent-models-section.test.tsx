@@ -67,6 +67,9 @@ describe("SubagentModelsSection", () => {
       expect(screen.getByLabelText(new RegExp(entry.label))).toBeInTheDocument()
     }
     expect(screen.getByText(/\$2\.50 in · \$15\.00 out per 1M tokens/)).toBeInTheDocument()
+    expect(screen.getAllByText(/can only run in one region/).map((row) => row.textContent)).toEqual([
+      "$0.10 in · $0.50 out per 1M tokens · can only run in one region",
+    ])
     expect(screen.getAllByText("Premium").length).toBe(
       SUBAGENT_MODEL_CATALOG.filter((entry) => entry.tier === "premium").length
     )

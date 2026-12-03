@@ -8,10 +8,11 @@ import { SettingsDisclosure, settingIds } from "@/components/settings/setting-pr
 import { SettingCheckboxList } from "@/components/settings/setting-lists"
 import { accessDescription, useWorkspaceAccess } from "./workspace-permission"
 
-/** "$2.50 in · $15.00 out per 1M tokens" — the two rates a delegation is billed at. */
+/** "$2.50 in · $15.00 out per 1M tokens" — the two rates a delegation is billed at, plus the region limit when there is one. */
 function formatPrice(entry: SubagentModelCatalogEntry): string {
   const rate = (value: number) => `$${value.toFixed(2)}`
-  return `${rate(entry.inputPricePerMTok)} in · ${rate(entry.outputPricePerMTok)} out per 1M tokens`
+  const price = `${rate(entry.inputPricePerMTok)} in · ${rate(entry.outputPricePerMTok)} out per 1M tokens`
+  return entry.singleRegion ? `${price} · can only run in one region` : price
 }
 
 /**
