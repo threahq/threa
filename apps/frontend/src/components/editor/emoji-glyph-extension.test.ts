@@ -37,8 +37,18 @@ describe("EmojiGlyphExtension", () => {
       withText: large(mount("<p>🎉 shipped</p>")),
       overLimit: large(mount("<p>🎉🎉🎉🎉</p>")),
       inCode: large(mount("<p><code>🎉</code></p>")),
+      lineBreak: large(mount("<p>🎉<br>🎉</p>")),
+      trailingBreak: large(mount("<p>🎉<br></p>")),
       turnedOff: large(mount("<p>🎉</p>", null)),
-    }).toEqual({ emojiOnly: ["🎉", "👍🏽", "🇸🇪"], withText: [], overLimit: [], inCode: [], turnedOff: [] })
+    }).toEqual({
+      emojiOnly: ["🎉", "👍🏽", "🇸🇪"],
+      withText: [],
+      overLimit: [],
+      inCode: [],
+      lineBreak: [],
+      trailingBreak: ["🎉"],
+      turnedOff: [],
+    })
   })
 
   it("keeps the emoji large while a shortcode is typed after them, and drops them once real text follows", () => {

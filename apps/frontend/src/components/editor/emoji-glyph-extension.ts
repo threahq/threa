@@ -23,12 +23,14 @@ function activeShortcode(state: EditorState): Range | null {
 function isEmojiOnlyDraft(doc: ProseMirrorNode, shortcode: Range | null, max: number, toEmoji: ToEmoji): boolean {
   let text = ""
   let plain = true
-  doc.descendants((node, pos) => {
+  doc.descendants((node, pos, parent, index) => {
     if (!plain) return false
-    if (node.type.name === "paragraph" || node.type.name === "hardBreak") {
+    if (node.type.name === "paragraph") {
       text += "\n"
       return
     }
+    // A line break sends as `\` + newline, which is text, unless it ends the paragraph and is dropped.
+    if (node.type.name === "hardBreak" && parent && index === parent.childCount - 1) return
     if (!node.isText || node.marks.length > 0) {
       plain = false
       return false

@@ -1,4 +1,14 @@
-import { useRef, useState, useEffect, useCallback, useContext, useMemo, forwardRef, useImperativeHandle } from "react"
+import {
+  useRef,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useContext,
+  useMemo,
+  forwardRef,
+  useImperativeHandle,
+} from "react"
 import { isAndroid, isiOS } from "@tiptap/core"
 import { flushSync } from "react-dom"
 import { useEditor, EditorContent, type Editor } from "@tiptap/react"
@@ -1258,7 +1268,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     }
   }, [scopeId, autoFocus, focus])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return
     editor.view.dispatch(editor.state.tr.setMeta(EmojiGlyphPluginKey, jumboEmojiMax))
   }, [editor, jumboEmojiMax])
