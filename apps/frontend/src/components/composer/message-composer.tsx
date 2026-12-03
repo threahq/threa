@@ -335,7 +335,10 @@ export function MessageComposer({
   const stashedDraftsTriggerFab = stashedDrafts ? <StashedDraftsPicker {...stashedDrafts} size="fab" /> : undefined
 
   const richEditorRef = useRef<RichEditorHandle>(null)
-  const jumboEmoji = useJumboEmojiContent(content) && jumboEmojiPreview
+  const jumboEmojiClass =
+    useJumboEmojiContent(content) && jumboEmojiPreview
+      ? "[&_.ProseMirror]:text-[2rem] [&_.ProseMirror]:leading-tight"
+      : undefined
 
   const hasCapturedComposerOpenRef = useRef(false)
   const handleComposerFocus = useCallback(() => {
@@ -1196,10 +1199,7 @@ export function MessageComposer({
       scopeId={scopeId}
       staticToolbarOpen={!isMobile && formatOpen}
       toolbarTrailingContent={COMPOSER_SETTINGS_BUTTON}
-      className={cn(
-        !isMobile && "flex min-h-0 flex-col",
-        jumboEmoji && "[&_.ProseMirror]:text-[2rem] [&_.ProseMirror]:leading-tight"
-      )}
+      className={cn(!isMobile && "flex min-h-0 flex-col", jumboEmojiClass)}
       disableSelectionToolbar={disableSelectionToolbar}
       onEditLastMessage={onEditLastMessage}
       onHistoryStep={stepBrowserHistory}
@@ -1409,6 +1409,7 @@ export function MessageComposer({
                 onEditLastMessage={onEditLastMessage}
                 onHistoryStep={stepBrowserHistory}
                 onFocus={handleEditorFocus}
+                className={jumboEmojiClass}
                 ariaLabel="Expanded message editor"
                 ariaDescribedBy={instructionsId}
                 blurOnEscape

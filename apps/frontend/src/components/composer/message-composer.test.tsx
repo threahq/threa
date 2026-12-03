@@ -371,12 +371,17 @@ describe("MessageComposer", () => {
         type: "doc",
         content: [{ type: "paragraph", content }],
       })
-      const isLarge = (content: JSONContent, jumboEmojiPreview = true) => {
+      const isLarge = (content: JSONContent, jumboEmojiPreview = true, expanded = false) => {
         const { unmount } = render(
           <EmojiProvider
             emojis={[{ shortcode: "tada", emoji: "🎉", type: "native", group: "", order: 0, aliases: [] }]}
           >
-            <MessageComposer {...defaultProps} content={content} jumboEmojiPreview={jumboEmojiPreview} />
+            <MessageComposer
+              {...defaultProps}
+              content={content}
+              jumboEmojiPreview={jumboEmojiPreview}
+              expanded={expanded}
+            />
           </EmojiProvider>
         )
         const large = screen.getByTestId("rich-editor-wrapper").className.includes("text-[2rem]")
@@ -390,7 +395,8 @@ describe("MessageComposer", () => {
         withText: isLarge(doc({ type: "text", text: "🎉 shipped" })),
         empty: isLarge(EMPTY_DOC),
         notOptedIn: isLarge(doc({ type: "text", text: "🎉" }), false),
-      }).toEqual({ picked: true, withText: false, empty: false, notOptedIn: false })
+        expanded: isLarge(doc({ type: "text", text: "🎉" }), true, true),
+      }).toEqual({ picked: true, withText: false, empty: false, notOptedIn: false, expanded: true })
     })
 
     it("should render the editor", () => {
