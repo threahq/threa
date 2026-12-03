@@ -16,11 +16,15 @@ const SONNET = "openrouter:anthropic/claude-sonnet-5"
 const OPUS = "openrouter:anthropic/claude-opus-5"
 const UNKNOWN = "openrouter:nobody/never-shipped"
 
-function resolve(workspace: string[], user?: string[]) {
+function resolve(
+  workspace: string[],
+  user?: string[],
+  isOffered: (model: string) => boolean = (model) => registry.isChatModel(model)
+) {
   return resolveSubagentModels({
     workspaceSettings: { subagentModels: workspace },
     userPreferences: user ? { subagentModels: user } : null,
-    modelRegistry: registry,
+    isOffered,
   })
 }
 
@@ -45,12 +49,23 @@ describe("resolveSubagentModels", () => {
   test("a model the registry does not serve drops out before either policy layer sees it", () => {
     expect(resolve([UNKNOWN, TERRA], [UNKNOWN, TERRA])).toEqual([TERRA])
   })
+
+  test("a model the workspace ticked but may not run is not delegable", () => {
+    expect(resolve([SONNET, TERRA], undefined, (model) => model !== SONNET)).toEqual([TERRA])
+  })
 })
 
 describe("SUBAGENT_MODEL_CATALOG", () => {
   test("every offered model is a chat model the registry actually serves", () => {
     const notServed = SUBAGENT_MODEL_CATALOG.filter((entry) => !registry.isChatModel(entry.id))
     expect(notServed).toEqual([])
+  })
+
+  test("an entry is marked single-region exactly when the registry says the model is", () => {
+    const mismarked = SUBAGENT_MODEL_CATALOG.filter(
+      (entry) => (entry.singleRegion === true) !== registry.isSingleRegion(entry.id)
+    )
+    expect(mismarked).toEqual([])
   })
 
   test("the shipped default set is exactly the catalog's default-enabled entries", () => {

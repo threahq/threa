@@ -1,3 +1,5 @@
+import type { ModelRegistry } from "@threahq/agent-runtime"
+import type { AIResidencyPolicy } from "../ai-usage"
 import type { TurnPurpose } from "./turn-purpose"
 
 /**
@@ -104,6 +106,28 @@ export function modelBlockCause(
   if (placement.residencyPinned && placement.isSingleRegion(model)) return "residency_pinned"
   if (!placement.canRunModel(model)) return "model_unavailable"
   return null
+}
+
+/**
+ * The workspace's offer rule (INV-16): a registry chat model this deployment
+ * can run, and single-region only while the workspace leaves AI residency
+ * unpinned. Every list a model can be picked from applies it, so nothing is
+ * offered that `resolveTurnModel` would then replace.
+ */
+export async function loadModelOffer(
+  deps: {
+    modelRegistry: Pick<ModelRegistry, "isChatModel" | "isSingleRegion">
+    aiResidency: AIResidencyPolicy
+    canRunModel: (model: string) => boolean
+  },
+  workspaceId: string
+): Promise<(model: string) => boolean> {
+  const placement = {
+    residencyPinned: await deps.aiResidency.isPinned(workspaceId),
+    isSingleRegion: (model: string) => deps.modelRegistry.isSingleRegion(model),
+    canRunModel: deps.canRunModel,
+  }
+  return (model) => deps.modelRegistry.isChatModel(model) && modelBlockCause(model, placement) === null
 }
 
 function unblockedModelFor(model: string, persona: { model: string }, turnContext: TurnModelContext): string {

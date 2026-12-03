@@ -1,4 +1,3 @@
-import type { ModelRegistry } from "@threahq/agent-runtime"
 import type { UserPreferences, WorkspaceSettings } from "@threahq/types"
 import { resolveSubagentModels } from "./models"
 import { SubagentAlreadyActiveError } from "./repository"
@@ -20,7 +19,7 @@ export type ReportBackOutcome = { ok: true; subagentId: string } | { ok: false; 
 
 export interface SubagentDelegationDeps {
   subagentService: SubagentService
-  modelRegistry: ModelRegistry
+  loadModelOffer: (workspaceId: string) => Promise<(model: string) => boolean>
   loadWorkspaceSettings: (workspaceId: string) => Promise<Pick<WorkspaceSettings, "subagentModels">>
   /** The run's `createdBy` user — the authority the run is anchored to, so their subset is the one that binds. */
   loadUserPreferences: (params: {
@@ -41,15 +40,12 @@ export async function startSubagent(
   deps: SubagentDelegationDeps,
   params: CreateSubagentParams
 ): Promise<StartSubagentOutcome> {
-  const [workspaceSettings, userPreferences] = await Promise.all([
+  const [workspaceSettings, userPreferences, isOffered] = await Promise.all([
     deps.loadWorkspaceSettings(params.workspaceId),
     deps.loadUserPreferences({ workspaceId: params.workspaceId, userId: params.createdBy }),
+    deps.loadModelOffer(params.workspaceId),
   ])
-  const allowedModels = resolveSubagentModels({
-    workspaceSettings,
-    userPreferences,
-    modelRegistry: deps.modelRegistry,
-  })
+  const allowedModels = resolveSubagentModels({ workspaceSettings, userPreferences, isOffered })
   if (!allowedModels.includes(params.model)) {
     return { ok: false, reason: "model_not_allowed", allowedModels }
   }

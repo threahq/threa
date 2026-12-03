@@ -1,6 +1,6 @@
 # AI Model Reference
 
-**Last updated:** 2026-11-22
+**Last updated:** 2026-12-03
 
 This document provides a comprehensive reference for AI models including capabilities, pricing, and usage guidelines. Always verify against this file when working with AI integration.
 
@@ -375,9 +375,15 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Name:** SubQ Savant 1.4
 
-**Description:** SubQ's long-context model, called direct through SubQ's OpenAI-compatible API at `https://api.subq.ai/v1`. 4M context. Single-region: offered only to workspaces that have not pinned AI residency, and only when `SUBQ_API_KEY` is set. Early access, enabled per organization; until then requests return 403.
+**Description:** SubQ's long-context model, called direct through SubQ's OpenAI-compatible API at `https://api.subq.ai/v1`. 4M context. Single-region: offered only to workspaces that have not pinned AI residency, and only when `SUBQ_API_KEY` is set. Public since 2026-12-02; SubQ's docs still label it a preview.
 
 **Typical cost:** $0.10 input, $0.01 cached input, $0.50 output per 1M tokens, at any prompt length. Reasoning tokens bill as output. SubQ returns token counts without a dollar amount, so `createAI` prices usage from `SUBQ_PRICES` (`packages/agent-runtime/src/ai/ai.ts`).
+
+**When to use:** explicit selection only, as a persona's main model. No production component defaults to it. Offered in the subagent catalog, off by default, so a workspace can allow it for delegation and escalation. Evaluated 2026-11-21 to 2026-11-22 on GroupMemBench Technology (213 questions, Sonnet 5.5 as judge). Re-asking with identical settings flipped about 20% of individual verdicts, so a gap under about 13 of 213 is not established.
+
+- Planner, researcher and companion on one model: Savant 118 and 115 across two passes, Sonnet 5.5 106, Haiku 5.5 95. Answer cost for the 213 questions was $1.19, $28.23 and $1.42.
+- Only Ariadne's model swapped, the shape production runs: Savant 107, Haiku 5.5 100 (p ≈ 0.44). Savant lost 11 sessions to a quoting bug fixed since (#2999) and 1 to a timeout; on the 201 questions it answered, Haiku 5.5 scored 93.
+- More context did not raise accuracy. On a 36-question sample, the whole corpus in one 3.69M-token prompt scored 16, against 16, 19 and 18 for three passes on Threa's retrieval. Expanding search hits to whole conversations under a 50K-token budget scored 108 of 213.
 
 **Notes:** temperature is fixed by the provider, so `createAI` omits it. Reasoning is always on.
 
