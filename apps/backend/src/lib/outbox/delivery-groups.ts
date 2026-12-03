@@ -418,7 +418,7 @@ export function resolveDeliveryGroups(event: OutboxEvent): string[] | null {
     return groups
   }
 
-  if (isOutboxEventType(event, "doc:updated")) {
+  if (isOneOfOutboxEventType(event, ["doc:updated", "link_favicon:ready"])) {
     const { streamId } = event.payload
     return [streamGroup(streamId), docReadersGroup(streamId)]
   }

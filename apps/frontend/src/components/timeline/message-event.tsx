@@ -559,6 +559,8 @@ const MessageAuthorStatus = memo(function MessageAuthorStatus({
   )
 })
 
+const pickEncryption = (row: CachedStream) => ({ e2eEnabled: row.e2eEnabled === true })
+
 function MessageLayout({
   event,
   payload,
@@ -610,11 +612,12 @@ function MessageLayout({
   // behave normally and the AttachmentList isn't part of `contentMarkdown`
   // anyway.
   const copyRef = useMessageMarkdownCopy(payload.contentMarkdown)
+  const encryption = useStreamFromStore(workspaceId, streamId, pickEncryption)
   const messageCollapse = useMessageCollapseSettings()
   const jumboEmoji = useJumboEmoji(payload.contentMarkdown)
   const runFold = useRunFoldBody(payload.messageId)
   const messageBody = children ?? (
-    <LinkPreviewProvider previews={payload.linkPreviews}>
+    <LinkPreviewProvider siteIcons={encryption !== undefined && !encryption.e2eEnabled}>
       <AttachmentProvider
         workspaceId={workspaceId}
         attachments={payload.attachments ?? NO_ATTACHMENTS}

@@ -433,7 +433,7 @@ function MarkdownLink({
   // inside an <a href> (via deferToNativeLinks: true), so long-press here gets
   // the native browser menu (e.g. "Open in Firefox", "Copy link") instead of
   // the message drawer.
-  // Only inside a message: the provider is what knows which hosts have a cached icon.
+  // Only inside a message: site icons mark the links people post, not the links in other rendered markdown.
   const external = href && linkPreviewContext ? describeExternalLink(href) : null
   if (href && external) {
     return (

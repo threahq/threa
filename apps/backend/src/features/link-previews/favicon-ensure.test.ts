@@ -36,10 +36,10 @@ describe("enqueueDocLinkFaviconEnsures", () => {
     await enqueue(["blk_1"])
 
     const job = (host: string, pageUrl: string) => ({
-      id: linkFaviconEnsureQueueId("ws_test", host, NOW.getTime()),
+      id: linkFaviconEnsureQueueId("ws_test", "stream_doc", host, NOW.getTime()),
       queueName: JobQueues.LINK_FAVICON_ENSURE,
       workspaceId: "ws_test",
-      payload: { workspaceId: "ws_test", pageUrl },
+      payload: { workspaceId: "ws_test", docId: "stream_doc", pageUrl },
       processAfter: NOW,
       insertedAt: NOW,
     })
@@ -69,19 +69,21 @@ describe("enqueueDocLinkFaviconEnsures", () => {
     expect({ lists: list.mock.calls, queued: queued() }).toEqual({ lists: [], queued: [] })
   })
 
-  test("should collapse ids for one host within a window and split them across windows", () => {
+  test("should collapse ids for one doc and host within a window and split them across windows and docs", () => {
     const start = Math.floor(NOW.getTime() / WINDOW_MS) * WINDOW_MS
+    const id = (docId: string, nowMs: number) => linkFaviconEnsureQueueId("ws", docId, "h", nowMs)
     expect({
-      same: linkFaviconEnsureQueueId("ws", "h", start) === linkFaviconEnsureQueueId("ws", "h", start + WINDOW_MS - 1),
-      next: linkFaviconEnsureQueueId("ws", "h", start) === linkFaviconEnsureQueueId("ws", "h", start + WINDOW_MS),
-    }).toEqual({ same: true, next: false })
+      same: id("d1", start) === id("d1", start + WINDOW_MS - 1),
+      next: id("d1", start) === id("d1", start + WINDOW_MS),
+      otherDoc: id("d1", start) === id("d2", start),
+    }).toEqual({ same: true, next: false, otherDoc: false })
   })
 })
 
 describe("createLinkFaviconEnsureWorker", () => {
   const job = {
     id: "job_1",
-    data: { workspaceId: "ws_1", pageUrl: "https://example.com/" },
+    data: { workspaceId: "ws_1", docId: "stream_doc", pageUrl: "https://example.com/" },
   } as Job<LinkFaviconEnsureJobData>
 
   function htmlResponse(html: string): Response {
@@ -92,27 +94,29 @@ describe("createLinkFaviconEnsureWorker", () => {
 
   function setup() {
     const linkFaviconService = new LinkFaviconService({ pool: {} as any })
-    const ensureForPage = spyOn(linkFaviconService, "ensureForPage").mockResolvedValue()
-    return { worker: createLinkFaviconEnsureWorker({ linkFaviconService }), ensureForPage }
+    const ensureForDoc = spyOn(linkFaviconService, "ensureForDoc").mockResolvedValue()
+    return { worker: createLinkFaviconEnsureWorker({ linkFaviconService }), ensureForDoc }
   }
 
   test("should ensure the page's declared icon when the page declares one", async () => {
     spyOn(globalThis, "fetch").mockResolvedValue(
       htmlResponse('<html><head><link rel="icon" href="https://cdn.example.com/icon.png"></head></html>')
     )
-    const { worker, ensureForPage } = setup()
+    const { worker, ensureForDoc } = setup()
 
     await worker(job)
 
-    expect(ensureForPage.mock.calls).toEqual([["ws_1", "https://example.com/", "https://cdn.example.com/icon.png"]])
+    expect(ensureForDoc.mock.calls).toEqual([
+      ["ws_1", "stream_doc", "https://example.com/", "https://cdn.example.com/icon.png"],
+    ])
   })
 
   test("should ensure with no declared icon when the page fetch fails", async () => {
     spyOn(globalThis, "fetch").mockRejectedValue(new Error("network down"))
-    const { worker, ensureForPage } = setup()
+    const { worker, ensureForDoc } = setup()
 
     await worker(job)
 
-    expect(ensureForPage.mock.calls).toEqual([["ws_1", "https://example.com/", null]])
+    expect(ensureForDoc.mock.calls).toEqual([["ws_1", "stream_doc", "https://example.com/", null]])
   })
 })

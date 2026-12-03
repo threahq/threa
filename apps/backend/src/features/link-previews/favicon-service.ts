@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
 import { logger } from "@threahq/backend-common"
 import { linkFaviconHost, resolveFetchUserAgent } from "@threahq/types"
+import { OutboxRepository } from "../../lib/outbox"
 import { LinkFaviconRepository } from "./favicon-repository"
 import { isBlockedUrl } from "./url-utils"
 import { FAVICON_FETCH_TIMEOUT_MS, FAVICON_RETRY_TTL_MS, FAVICON_TTL_MS, MAX_FAVICON_BYTES } from "./config"
@@ -84,16 +85,19 @@ async function fetchIcon(url: string, signal: AbortSignal): Promise<LinkFaviconI
 
 export class LinkFaviconService {
   private readonly pool: Pool
-  private readonly refreshes = new Map<string, Promise<void>>()
+  private readonly refreshes = new Map<string, Promise<boolean>>()
 
   constructor(deps: LinkFaviconServiceDeps) {
     this.pool = deps.pool
   }
 
-  /** Concurrent calls for one host share a single refresh: links in a message hydrate in parallel. */
-  async ensureForPage(workspaceId: string, pageUrl: string, declaredIconUrl: string | null): Promise<void> {
+  /**
+   * Resolves whether the host has an icon. Concurrent calls for one host share a single refresh: links in a message
+   * hydrate in parallel.
+   */
+  async ensureForPage(workspaceId: string, pageUrl: string, declaredIconUrl: string | null): Promise<boolean> {
     const host = linkFaviconHost(pageUrl)
-    if (!host) return
+    if (!host) return false
 
     const key = `${workspaceId} ${host}`
     let refresh = this.refreshes.get(key)
@@ -101,7 +105,19 @@ export class LinkFaviconService {
       refresh = this.refresh(workspaceId, host, pageUrl, declaredIconUrl).finally(() => this.refreshes.delete(key))
       this.refreshes.set(key, refresh)
     }
-    await refresh
+    return refresh
+  }
+
+  /** Announces a stored icon to the doc's readers, so editors showing the doc redraw its links without a reload. */
+  async ensureForDoc(
+    workspaceId: string,
+    docId: string | undefined,
+    pageUrl: string,
+    declaredIconUrl: string | null
+  ): Promise<void> {
+    const host = linkFaviconHost(pageUrl)
+    if (!(await this.ensureForPage(workspaceId, pageUrl, declaredIconUrl)) || !docId || !host) return
+    await OutboxRepository.insert(this.pool, "link_favicon:ready", { workspaceId, streamId: docId, host })
   }
 
   private async refresh(
@@ -109,9 +125,9 @@ export class LinkFaviconService {
     host: string,
     pageUrl: string,
     declaredIconUrl: string | null
-  ): Promise<void> {
+  ): Promise<boolean> {
     const existing = await LinkFaviconRepository.find(this.pool, workspaceId, host)
-    if (existing && existing.expiresAt.getTime() > Date.now()) return
+    if (existing && existing.expiresAt.getTime() > Date.now()) return existing.bytes !== null
 
     const signal = AbortSignal.timeout(FAVICON_FETCH_TIMEOUT_MS)
     // The host's own icon first: a redirecting host (a link shortener) hands us its destination's
@@ -128,7 +144,7 @@ export class LinkFaviconService {
           bytes: icon.bytes,
           expiresAt: new Date(Date.now() + FAVICON_TTL_MS),
         })
-        return
+        return true
       }
     }
 
@@ -137,6 +153,8 @@ export class LinkFaviconService {
       host,
       expiresAt: new Date(Date.now() + FAVICON_RETRY_TTL_MS),
     })
+    // A miss keeps an expired icon's bytes, which are still served.
+    return existing?.bytes != null
   }
 
   /**

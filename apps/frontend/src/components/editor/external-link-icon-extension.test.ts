@@ -4,6 +4,7 @@ import { linkFaviconUrl } from "@/api"
 import { createDocumentExtensions, createEditorExtensions } from "./editor-extensions"
 import { serializeToMarkdown } from "./editor-markdown"
 import { ExternalLinkIconDecoration } from "./external-link-icon-extension"
+import { refreshLinkFavicons, resetLinkFaviconsForTests } from "@/lib/link-favicons"
 import * as Y from "yjs"
 
 const editors: Editor[] = []
@@ -11,6 +12,7 @@ let faviconRequests: HTMLImageElement[] = []
 
 beforeEach(() => {
   vi.useFakeTimers()
+  resetLinkFaviconsForTests()
   faviconRequests = []
   // jsdom never loads images, so the test settles each favicon request itself.
   vi.stubGlobal("Image", function () {
@@ -149,62 +151,71 @@ describe("ExternalLinkIconDecoration", () => {
     })
   })
 
-  it("should not ask again for a failed favicon while its link stays in the text", () => {
-    const editor = openEditor(paragraph(docsLink))
+  it("should ask once for a favicon several editors draw and redraw them all when it loads", () => {
+    const first = openEditor(paragraph(docsLink))
+    const second = openEditor(paragraph(link("again", "https://docs.example.com/b")))
 
-    settle(0, "error")
-    vi.advanceTimersByTime(29_000)
-    editor.commands.insertContentAt(1, "typing ")
-    const requestedBeforeRetry = requestedFavicons()
-    vi.advanceTimersByTime(1_000)
-    settle(1, "error")
-    vi.advanceTimersByTime(120_000)
-    editor.commands.insertContentAt(1, "more typing ")
+    settle(0, "load")
+    vi.advanceTimersToNextFrame()
 
     expect({
-      icons: icons(editor).map((icon) => icon.icon),
-      requestedBeforeRetry,
       requested: requestedFavicons(),
+      icons: [...icons(first), ...icons(second)].map((icon) => icon.favicon),
     }).toEqual({
-      icons: ["globe"],
-      requestedBeforeRetry: [docsFavicon],
-      requested: [docsFavicon, docsFavicon],
+      requested: [docsFavicon],
+      icons: [`url("${docsFavicon}")`, `url("${docsFavicon}")`],
     })
   })
 
-  it("should ask again for a failed favicon when its link returns after thirty seconds", () => {
-    const editor = openEditor(paragraph(docsLink))
-    const retype = () => {
-      editor.commands.clearContent()
-      editor.commands.setContent(paragraph(docsLink))
-    }
+  it("should ask for a missed favicon once more after five seconds and then only when its host is announced", () => {
+    const editor = openEditor(paragraph(docsLink, { type: "text", text: " " }, link("b", "https://b.example.com/")))
 
     settle(0, "error")
-    vi.advanceTimersByTime(29_000)
-    retype()
-    const requestedWithinWindow = requestedFavicons()
-    vi.advanceTimersByTime(1_000)
     settle(1, "error")
-    vi.advanceTimersByTime(30_000)
-    retype()
+    vi.advanceTimersByTime(5_000)
+    settle(2, "error")
+    settle(3, "error")
+    vi.advanceTimersByTime(120_000)
+    editor.commands.insertContentAt(1, "typing ")
+    const requestedBeforeAnnouncement = requestedFavicons().length
+    refreshLinkFavicons("ws_1", ["docs.example.com"])
+    settle(4, "load")
+    vi.advanceTimersToNextFrame()
 
-    expect({ requestedWithinWindow, requested: requestedFavicons() }).toEqual({
-      requestedWithinWindow: [docsFavicon],
-      requested: [docsFavicon, docsFavicon, docsFavicon],
+    expect({
+      requestedBeforeAnnouncement,
+      requested: requestedFavicons().slice(4),
+      icons: icons(editor).map((icon) => icon.favicon ?? icon.icon),
+    }).toEqual({
+      requestedBeforeAnnouncement: 4,
+      requested: [docsFavicon],
+      icons: [`url("${docsFavicon}")`, "globe"],
     })
   })
 
-  it("should drop the timed retry when the link left the text or the editor closed", () => {
-    const removed = openEditor(paragraph(docsLink))
-    const closed = openEditor(paragraph(link("b", "https://b.example.com/")))
+  it("should keep the timed ask for a favicon refreshed while its first ask is pending", () => {
+    openEditor(paragraph(docsLink))
+
+    refreshLinkFavicons("ws_1", null)
+    settle(1, "error")
+    vi.advanceTimersByTime(5_000)
+
+    expect(requestedFavicons()).toEqual([docsFavicon, docsFavicon, docsFavicon])
+  })
+
+  it("should ask again for every missed favicon in the workspace when refreshed without hosts", () => {
+    openEditor(paragraph(docsLink, { type: "text", text: " " }, link("b", "https://b.example.com/")))
 
     settle(0, "error")
-    settle(1, "error")
-    removed.commands.clearContent()
-    closed.destroy()
-    vi.advanceTimersByTime(60_000)
+    settle(1, "load")
+    refreshLinkFavicons("ws_2", null)
+    const otherWorkspace = requestedFavicons().length
+    refreshLinkFavicons("ws_1", null)
 
-    expect(requestedFavicons()).toEqual([docsFavicon, linkFaviconUrl("ws_1", "b.example.com")])
+    expect({ otherWorkspace, requested: requestedFavicons().slice(2) }).toEqual({
+      otherWorkspace: 2,
+      requested: [docsFavicon],
+    })
   })
 
   it("should request no favicon without a workspace", () => {

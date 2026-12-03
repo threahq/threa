@@ -125,7 +125,7 @@ describe("resolveDeliveryGroups — docs", () => {
     })
   }
 
-  it("routes the host's doc:created row to the host and a doc update to the doc", () => {
+  it("routes the host's doc:created row to the host and a doc update or favicon announcement to the doc", () => {
     expect({
       created: resolveDeliveryGroups(
         event("stream:doc_created", { workspaceId: "ws_1", streamId: "stream_host", event: {} })
@@ -133,9 +133,13 @@ describe("resolveDeliveryGroups — docs", () => {
       updated: resolveDeliveryGroups(
         event("doc:updated", { workspaceId: "ws_1", streamId: "stream_doc", seq: 1, update: "AA==" })
       ),
+      favicon: resolveDeliveryGroups(
+        event("link_favicon:ready", { workspaceId: "ws_1", streamId: "stream_doc", host: "example.com" })
+      ),
     }).toEqual({
       created: [streamGroup("stream_host")],
       updated: [streamGroup("stream_doc"), docReadersGroup("stream_doc")],
+      favicon: [streamGroup("stream_doc"), docReadersGroup("stream_doc")],
     })
   })
 

@@ -497,6 +497,8 @@ export interface LinkPreviewVisibleRefreshJobData {
 export interface LinkFaviconEnsureJobData {
   workspaceId: string
   pageUrl: string
+  /** The doc whose link asked for the icon; absent on jobs queued before docs announced their icons. */
+  docId?: string
 }
 
 /**
