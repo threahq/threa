@@ -56,6 +56,6 @@ export function useJumboEmoji(contentMarkdown: string): boolean {
 }
 
 /** Judges an editor draft by the markdown it sends as, so the composer and timeline agree. */
-export function useJumboEmojiContent(doc: JSONContent): boolean {
-  return useJumboEmoji(useMemo(() => serializeToMarkdown(doc), [doc]))
+export function useJumboEmojiContent(doc: JSONContent | null): boolean {
+  return useJumboEmoji(useMemo(() => (doc ? serializeToMarkdown(doc) : ""), [doc]))
 }

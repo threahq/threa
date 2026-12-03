@@ -335,10 +335,9 @@ export function MessageComposer({
   const stashedDraftsTriggerFab = stashedDrafts ? <StashedDraftsPicker {...stashedDrafts} size="fab" /> : undefined
 
   const richEditorRef = useRef<RichEditorHandle>(null)
-  const jumboEmojiClass =
-    useJumboEmojiContent(content) && jumboEmojiPreview
-      ? "[&_.ProseMirror]:text-[2rem] [&_.ProseMirror]:leading-tight"
-      : undefined
+  const jumboEmojiClass = useJumboEmojiContent(jumboEmojiPreview ? content : null)
+    ? "[&_.ProseMirror]:text-[2rem] [&_.ProseMirror]:leading-tight"
+    : undefined
 
   const hasCapturedComposerOpenRef = useRef(false)
   const handleComposerFocus = useCallback(() => {
