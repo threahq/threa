@@ -94,6 +94,33 @@ describe("AttachmentList", () => {
       expect(mockGetDownloadUrl).not.toHaveBeenCalled()
     })
 
+    it("should show a lone wide image whole, and crop only when it shares the strip", () => {
+      const wide = createAttachment({
+        id: "img_wide",
+        filename: "banner.png",
+        mimeType: "image/png",
+        width: 2000,
+        height: 190,
+      })
+      const square = createAttachment({
+        id: "img_sq",
+        filename: "sq.png",
+        mimeType: "image/png",
+        width: 500,
+        height: 500,
+      })
+      const tile = () => screen.getByRole("button", { name: "banner.png" })
+
+      const { rerender } = render(<AttachmentList attachments={[wide]} workspaceId={workspaceId} />, renderOpts)
+      expect({
+        style: tile().style.cssText,
+        fit: screen.getByAltText("banner.png").className.includes("object-contain"),
+      }).toEqual({ style: "width: 400px; max-width: 100%; aspect-ratio: 400 / 48;", fit: true })
+
+      rerender(<AttachmentList attachments={[wide, square]} workspaceId={workspaceId} />)
+      expect(tile().style.cssText).toBe("width: 320px; height: 128px;")
+    })
+
     it("should defer image hydration when requested", () => {
       const attachment = createAttachment({
         id: "img_1",
