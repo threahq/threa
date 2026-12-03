@@ -1,5 +1,6 @@
 import { useMemo } from "react"
-import { DEFAULT_USER_PREFERENCES } from "@threahq/types"
+import { serializeToMarkdown } from "@threahq/prosemirror"
+import { DEFAULT_USER_PREFERENCES, type JSONContent } from "@threahq/types"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
 import { useEmojiLookup } from "@/lib/markdown/emoji-context"
 import { EMOJI_PATTERN } from "@/lib/markdown/mention-renderer"
@@ -52,4 +53,9 @@ export function useJumboEmoji(contentMarkdown: string): boolean {
     [enabled, contentMarkdown, toEmoji]
   )
   return count !== null && count <= max
+}
+
+/** Judges an editor draft by the markdown it sends as, so the composer and timeline agree. */
+export function useJumboEmojiContent(doc: JSONContent | null): boolean {
+  return useJumboEmoji(useMemo(() => (doc ? serializeToMarkdown(doc) : ""), [doc]))
 }

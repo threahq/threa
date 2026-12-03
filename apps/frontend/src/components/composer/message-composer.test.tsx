@@ -8,6 +8,7 @@ import { MessageComposer } from "./message-composer"
 import type { CachedDraft } from "@/hooks"
 import type { PendingAttachment } from "@/hooks/use-attachments"
 import type { JSONContent } from "@threahq/types"
+import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import * as useMobileModule from "@/hooks/use-mobile"
 import * as usePointerModule from "@/hooks/use-pointer"
 import * as contextsModule from "@/contexts"
@@ -66,9 +67,21 @@ const MockRichEditor = forwardRef<
     ariaDescribedBy?: string
     onRequestFileUpload?: () => void
     onFocus?: () => void
+    className?: string
   }
 >(function MockRichEditor(
-  { value, onChange, onSubmit, placeholder, disabled, ariaLabel, ariaDescribedBy, onRequestFileUpload, onFocus },
+  {
+    value,
+    onChange,
+    onSubmit,
+    placeholder,
+    disabled,
+    ariaLabel,
+    ariaDescribedBy,
+    onRequestFileUpload,
+    onFocus,
+    className,
+  },
   ref
 ) {
   capturedRequestFileUpload = onRequestFileUpload
@@ -110,7 +123,7 @@ const MockRichEditor = forwardRef<
   )
 
   return (
-    <div data-testid="rich-editor-wrapper">
+    <div data-testid="rich-editor-wrapper" className={className}>
       <textarea
         data-testid="rich-editor"
         data-content-type="json"
@@ -353,6 +366,39 @@ describe("MessageComposer", () => {
   })
 
   describe("rendering", () => {
+    it("shows an emoji-only draft at the large size it will send at", () => {
+      const doc = (...content: JSONContent[]): JSONContent => ({
+        type: "doc",
+        content: [{ type: "paragraph", content }],
+      })
+      const isLarge = (content: JSONContent, jumboEmojiPreview = true, expanded = false) => {
+        const { unmount } = render(
+          <EmojiProvider
+            emojis={[{ shortcode: "tada", emoji: "🎉", type: "native", group: "", order: 0, aliases: [] }]}
+          >
+            <MessageComposer
+              {...defaultProps}
+              content={content}
+              jumboEmojiPreview={jumboEmojiPreview}
+              expanded={expanded}
+            />
+          </EmojiProvider>
+        )
+        const large = screen.getByTestId("rich-editor-wrapper").className.includes("text-[2rem]")
+        unmount()
+        return large
+      }
+      expect({
+        picked: isLarge(
+          doc({ type: "emoji", attrs: { shortcode: "tada", emoji: "🎉" } }, { type: "text", text: " 👍🏽" })
+        ),
+        withText: isLarge(doc({ type: "text", text: "🎉 shipped" })),
+        empty: isLarge(EMPTY_DOC),
+        notOptedIn: isLarge(doc({ type: "text", text: "🎉" }), false),
+        expanded: isLarge(doc({ type: "text", text: "🎉" }), true, true),
+      }).toEqual({ picked: true, withText: false, empty: false, notOptedIn: false, expanded: true })
+    })
+
     it("should render the editor", () => {
       render(<MessageComposer {...defaultProps} />)
 
