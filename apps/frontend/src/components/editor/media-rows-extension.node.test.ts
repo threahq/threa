@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { getThreaSchema } from "@threahq/prosemirror/schema"
 import type { JSONContent } from "@threahq/types"
-import { mediaRowColumns, mediaRowDecorations } from "./media-rows-extension"
+import { mediaLineBreakDecorations, mediaRowColumns, mediaRowDecorations } from "./media-rows-extension"
 
 function reference(id: string, mimeType: string, display: "inline" | "pill" = "inline"): JSONContent {
   return {
@@ -32,6 +32,22 @@ function columnsById(content: JSONContent[]): Record<string, number | null> {
   })
   return result
 }
+
+/** The sides on which a line break separates each attachment from text, keyed by attachment id. */
+function breaksById(content: JSONContent[]): Record<string, { before: boolean; after: boolean }> {
+  const doc = getThreaSchema().nodeFromJSON({ type: "doc", content })
+  const breaks = mediaLineBreakDecorations(doc).find()
+  const result: Record<string, { before: boolean; after: boolean }> = {}
+  doc.descendants((node, pos) => {
+    if (node.type.name !== "attachmentReference") return
+    const sides = breaks.filter((b) => b.from === pos).map((b) => b.spec.mediaBreak)
+    result[node.attrs.id as string] = { before: sides.includes("before"), after: sides.includes("after") }
+  })
+  return result
+}
+
+const text = (value: string): JSONContent => ({ type: "text", text: value })
+const paragraph = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content })
 
 describe("mediaRowDecorations", () => {
   it("should share a row between media separated by spaces and end it at text or a chip", () => {
@@ -78,5 +94,46 @@ describe("mediaRowDecorations", () => {
         },
       ])
     ).toEqual({ a: 1, b: 1 })
+  })
+})
+
+describe("mediaLineBreakDecorations", () => {
+  it("should break the line where text meets a run of images, and nowhere inside the run", () => {
+    expect(
+      breaksById([
+        paragraph(
+          text("before "),
+          reference("a", "image/png"),
+          space,
+          reference("b", "image/png"),
+          text(" after"),
+          { type: "hardBreak" },
+          reference("c", "image/png")
+        ),
+        paragraph(reference("d", "image/png")),
+      ])
+    ).toEqual({
+      a: { before: true, after: false },
+      b: { before: false, after: true },
+      c: { before: false, after: false },
+      d: { before: false, after: false },
+    })
+  })
+
+  it("should leave pills, files and images in table cells inline with text", () => {
+    const cell: JSONContent = {
+      type: "tableCell",
+      content: [paragraph(text("see "), reference("c", "image/png"), text(" here"))],
+    }
+    expect(
+      breaksById([
+        paragraph(text("a "), reference("a", "image/png", "pill"), text(" b "), reference("b", "application/pdf")),
+        { type: "table", content: [{ type: "tableRow", content: [cell] }] },
+      ])
+    ).toEqual({
+      a: { before: false, after: false },
+      b: { before: false, after: false },
+      c: { before: false, after: false },
+    })
   })
 })

@@ -12,6 +12,7 @@ import { markdownComponents } from "@/lib/markdown/components"
 import { remarkThreaMath } from "@/lib/markdown/remark-math"
 import { remarkQuoteBreaks } from "@/lib/markdown/remark-quote-breaks"
 import { rehypeLinkedImages } from "@/lib/markdown/rehype-linked-images"
+import { rehypeMediaRows } from "@/lib/markdown/rehype-media-rows"
 import { KATEX_OPTIONS } from "@/lib/markdown/katex-options"
 import { MentionProvider, type MentionType } from "@/lib/markdown/mention-context"
 import { AttachmentProvider } from "@/lib/markdown/attachment-context"
@@ -21,7 +22,7 @@ import type { Mentionable } from "@/components/editor/triggers/types"
 export { AttachmentProvider }
 
 const remarkPlugins = [remarkGfm, remarkQuoteBreaks, remarkThreaMath]
-const rehypePlugins: Options["rehypePlugins"] = [rehypeLinkedImages, [rehypeKatex, KATEX_OPTIONS]]
+const rehypePlugins: Options["rehypePlugins"] = [rehypeLinkedImages, rehypeMediaRows, [rehypeKatex, KATEX_OPTIONS]]
 
 // GitHub's own sanitize rules (the default schema), plus the math markers
 // rehype-katex reads. `<source>` goes because its srcset would load a remote
@@ -40,6 +41,7 @@ const htmlRehypePlugins: Options["rehypePlugins"] = [
   rehypeRaw,
   [rehypeSanitize, htmlSanitizeSchema],
   rehypeLinkedImages,
+  rehypeMediaRows,
   [rehypeKatex, KATEX_OPTIONS],
 ]
 
