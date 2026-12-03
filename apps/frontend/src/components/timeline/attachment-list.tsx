@@ -12,7 +12,7 @@ import { downloadAttachment } from "@/lib/image-utils"
 import { formatFileSize } from "@/lib/file-size"
 import { useAttachmentContext } from "@/lib/markdown/attachment-context"
 import { useMediaGallery } from "@/contexts"
-import { ThumbnailImg, thumbnailBox, useImageLongPressDrawer, useThumbnailLoadState } from "./attachment-thumbnail"
+import { ThumbnailImg, imageTileStyle, useImageLongPressDrawer, useThumbnailLoadState } from "./attachment-thumbnail"
 import {
   isHtmlAttachment,
   isMarkdownAttachment,
@@ -66,7 +66,8 @@ function ImageAttachment({
   onImageClick,
   isHighlighted,
   deferHydration = false,
-}: AttachmentItemProps) {
+  single,
+}: AttachmentItemProps & { single: boolean }) {
   // Deterministic content URL — no presign round trip before the <img> has a
   // src, and the browser HTTP cache keys on it across sessions, so a warm
   // open paints from disk cache without re-downloading.
@@ -80,8 +81,6 @@ function ImageAttachment({
     filename: attachment.filename,
     enabled: !!thumbnailUrl,
   })
-
-  const box = thumbnailBox(attachment.width, attachment.height)
 
   // The box is interactable as soon as it mounts — the gallery fetches the
   // full-resolution image itself, so opening it never depends on the inline
@@ -123,7 +122,7 @@ function ImageAttachment({
         onKeyDown={handleKeyDown}
         data-highlighted={isHighlighted || undefined}
         {...longPress.handlers}
-        style={{ width: box.width, height: box.height }}
+        style={imageTileStyle(attachment.width, attachment.height, single)}
         className={cn(
           "group/image relative overflow-hidden rounded-lg border bg-muted/30 transition-all cursor-pointer",
           "hover:border-primary hover:shadow-sm",
@@ -133,7 +132,14 @@ function ImageAttachment({
         )}
       >
         {!load.decoded && <Skeleton className="absolute inset-0 rounded-none" />}
-        {thumbnailUrl && <ThumbnailImg src={thumbnailUrl} alt={attachment.filename} load={load} />}
+        {thumbnailUrl && (
+          <ThumbnailImg
+            src={thumbnailUrl}
+            alt={attachment.filename}
+            load={load}
+            className={single ? "object-scale-down" : undefined}
+          />
+        )}
       </div>
       {longPress.drawer}
     </>
@@ -369,17 +375,16 @@ export function PendingAttachmentChip({ attachment, state, progress, canRetry }:
 }
 
 /**
- * In-flight image upload rendered at the size its settled thumbnail will
- * occupy (intrinsic aspect when the summary carries dimensions, square
- * fallback like `thumbnailBox`), so the uploading→settled transition swaps
- * content in place instead of reshaping the message (INV-21).
+ * In-flight image upload rendered with the settled tile's `imageTileStyle` box,
+ * so the uploading→settled transition swaps content in place (INV-21). A
+ * reservation carries no dimensions, so the box still resizes when the
+ * thumbnail worker reports them.
  */
-function PendingImagePlaceholder({ attachment, state, progress }: PendingChipInfo) {
-  const box = thumbnailBox(attachment.width, attachment.height)
+function PendingImagePlaceholder({ attachment, state, progress, single }: PendingChipInfo & { single: boolean }) {
   return (
     <div
       className="relative flex items-center justify-center overflow-hidden rounded-lg border bg-muted/40"
-      style={{ width: box.width, height: box.height }}
+      style={imageTileStyle(attachment.width, attachment.height, single)}
     >
       <div className="flex flex-col items-center gap-1 px-2 text-center">
         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
@@ -711,6 +716,7 @@ export function AttachmentList({
   const allFileAttachments = [...fileAttachments, ...failedVideoAttachments]
   const hiddenInlineCount = imageAttachments.length - visibleImages.length
   const hasVisibleStrip = (attachments?.length ?? 0) > hiddenInlineCount
+  const singleImage = visibleImages.length + pendingImagePlaceholders.length === 1 && videoAttachments.length === 0
 
   return (
     <>
@@ -726,7 +732,7 @@ export function AttachmentList({
           {(visibleImages.length > 0 || videoAttachments.length > 0 || pendingImagePlaceholders.length > 0) && (
             <div className="flex flex-wrap gap-2">
               {pendingImagePlaceholders.map((chip) => (
-                <PendingImagePlaceholder key={chip.attachment.id} {...chip} />
+                <PendingImagePlaceholder key={chip.attachment.id} {...chip} single={singleImage} />
               ))}
               {visibleImages.map((attachment) => (
                 <ImageAttachment
@@ -736,6 +742,7 @@ export function AttachmentList({
                   onImageClick={handleImageClick}
                   isHighlighted={attachment.id === hoveredAttachmentId}
                   deferHydration={deferHydration}
+                  single={singleImage}
                 />
               ))}
               {videoAttachments.map((attachment) => (

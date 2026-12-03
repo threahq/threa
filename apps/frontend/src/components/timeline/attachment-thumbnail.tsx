@@ -1,4 +1,13 @@
-import { useState, useCallback, useEffect, useRef, type MouseEvent, type ReactNode, type TouchEvent } from "react"
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  type TouchEvent,
+} from "react"
 import { Check, Copy, Download } from "lucide-react"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { attachmentsApi, attachmentContentUrl } from "@/api"
@@ -20,6 +29,30 @@ export function thumbnailBox(width?: number, height?: number): { width: number; 
   }
   const scaled = Math.round((THUMBNAIL_HEIGHT * width) / height)
   return { width: Math.min(Math.max(scaled, 1), THUMBNAIL_MAX_WIDTH), height: THUMBNAIL_HEIGHT }
+}
+
+// A lone image has the row to itself, so it shows whole at its own aspect
+// instead of being cropped into the strip's fixed-height tile. Never upscaled
+// past its intrinsic size; a side below the minimum is letterboxed so a sliver
+// stays a usable tap target.
+const SINGLE_IMAGE_MAX_WIDTH = 400
+const SINGLE_IMAGE_MAX_HEIGHT = 320
+const SINGLE_IMAGE_MIN_SIDE = 48
+
+/** Reserved box for a strip image tile, sized before any bytes load (INV-21). */
+export function imageTileStyle(width: number | undefined, height: number | undefined, single: boolean): CSSProperties {
+  if (!single || !width || !height) return thumbnailBox(width, height)
+  const scale = Math.min(1, SINGLE_IMAGE_MAX_WIDTH / width, SINGLE_IMAGE_MAX_HEIGHT / height)
+  const boxWidth = Math.max(Math.round(width * scale), SINGLE_IMAGE_MIN_SIDE)
+  const boxHeight = Math.max(Math.round(height * scale), SINGLE_IMAGE_MIN_SIDE)
+  // aspect-ratio + max-width lets a narrow column shrink the box without
+  // distorting it; min-height keeps a shrunk sliver tappable.
+  return {
+    width: boxWidth,
+    maxWidth: "100%",
+    minHeight: SINGLE_IMAGE_MIN_SIDE,
+    aspectRatio: `${boxWidth} / ${boxHeight}`,
+  }
 }
 
 function ImageActionDrawer({

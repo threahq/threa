@@ -94,6 +94,42 @@ describe("AttachmentList", () => {
       expect(mockGetDownloadUrl).not.toHaveBeenCalled()
     })
 
+    it("should show a lone wide image whole, and crop only when it shares the strip", () => {
+      const wide = createAttachment({
+        id: "img_wide",
+        filename: "banner.png",
+        mimeType: "image/png",
+        width: 2000,
+        height: 190,
+      })
+      const square = createAttachment({
+        id: "img_sq",
+        filename: "sq.png",
+        mimeType: "image/png",
+        width: 500,
+        height: 500,
+      })
+      const tileBox = () => {
+        const { width, height, maxWidth, minHeight, aspectRatio } = screen.getByRole("button", {
+          name: "banner.png",
+        }).style
+        return { width, height, maxWidth, minHeight, aspectRatio }
+      }
+      const fit = () => screen.getByAltText("banner.png").classList.contains("object-scale-down")
+
+      const { rerender } = render(<AttachmentList attachments={[wide]} workspaceId={workspaceId} />, renderOpts)
+      expect({ box: tileBox(), wholeImage: fit() }).toEqual({
+        box: { width: "400px", height: "", maxWidth: "100%", minHeight: "48px", aspectRatio: "400 / 48" },
+        wholeImage: true,
+      })
+
+      rerender(<AttachmentList attachments={[wide, square]} workspaceId={workspaceId} />)
+      expect({ box: tileBox(), wholeImage: fit() }).toEqual({
+        box: { width: "320px", height: "128px", maxWidth: "", minHeight: "", aspectRatio: "" },
+        wholeImage: false,
+      })
+    })
+
     it("should defer image hydration when requested", () => {
       const attachment = createAttachment({
         id: "img_1",
