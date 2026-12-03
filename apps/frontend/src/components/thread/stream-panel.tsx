@@ -448,7 +448,6 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
 
   const draftComposerProps = {
     content: composer.content,
-    jumboEmojiPreview: true,
     sendWarning,
     audienceByStreamId,
     awaitSendWarning,
