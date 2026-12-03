@@ -1,4 +1,12 @@
-import { expect, type Page, type Browser, type BrowserContext, type APIResponse, type Locator } from "@playwright/test"
+import {
+  expect,
+  test,
+  type Page,
+  type Browser,
+  type BrowserContext,
+  type APIResponse,
+  type Locator,
+} from "@playwright/test"
 
 /**
  * Shared helpers for browser E2E tests.
@@ -123,9 +131,17 @@ export async function loginAndCreateWorkspace(
   page: Page,
   prefix: string
 ): Promise<{ testId: string; email: string; name: string; workspaceName: string }> {
+  const startedAt = Date.now()
   const { workspaceId, ...metadata } = await loginAndCreateWorkspaceViaApi(page, prefix)
   await page.goto(`/w/${workspaceId}`)
-  await expect(page.getByRole("button", { name: "+ New Scratchpad" })).toBeVisible({ timeout: 10000 })
+  // Ready means the empty-state action rendered, which needs the workspace's stream list; the
+  // budget is capped by the time this setup has left, minus a reserve for the body, so a slow
+  // bootstrap can never consume the spec's whole budget.
+  const limit = test.info().timeout
+  // 0 is Playwright's "no limit" (--debug), where there is no budget to reserve from.
+  const remaining = limit > 0 ? limit - (Date.now() - startedAt) - 5_000 : 20_000
+  const readyBudget = Math.max(1_000, Math.min(20_000, remaining))
+  await expect(page.getByRole("button", { name: "+ New Scratchpad" })).toBeVisible({ timeout: readyBudget })
   return metadata
 }
 

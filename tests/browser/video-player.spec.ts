@@ -92,7 +92,10 @@ async function seedVideos(page: Page, prefix: string): Promise<{ workspaceId: st
   const send = root.getByRole("button", { name: "Send", exact: true })
   await expect(send).toBeEnabled({ timeout: 30_000 })
   await send.click()
+  // Both attachments must be on screen before a gallery opens: the position label
+  // ("1 / 2") only exists for a multi-item gallery, so a one-item open never grows it.
   await expect(page.getByRole("button", { name: PORTRAIT, exact: true })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole("button", { name: LANDSCAPE, exact: true })).toBeVisible({ timeout: 30_000 })
   return { workspaceId, streamId }
 }
 
