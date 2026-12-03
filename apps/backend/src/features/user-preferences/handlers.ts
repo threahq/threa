@@ -28,6 +28,8 @@ import {
   CODE_BLOCK_COLLAPSE_THRESHOLD_MAX,
   BLOCKQUOTE_COLLAPSE_THRESHOLD_MIN,
   BLOCKQUOTE_COLLAPSE_THRESHOLD_MAX,
+  JUMBO_EMOJI_MAX_MIN,
+  JUMBO_EMOJI_MAX_MAX,
   CODE_BLOCK_WRAP_OPTIONS,
   CODE_LANGUAGE_IDS,
   MESSAGE_COLLAPSE_AT_HEIGHT_MIN,
@@ -102,6 +104,8 @@ const updatePreferencesSchema = z.object({
     .min(BLOCKQUOTE_COLLAPSE_THRESHOLD_MIN)
     .max(BLOCKQUOTE_COLLAPSE_THRESHOLD_MAX)
     .optional(),
+  jumboEmojiEnabled: z.boolean().optional(),
+  jumboEmojiMax: z.number().int().min(JUMBO_EMOJI_MAX_MIN).max(JUMBO_EMOJI_MAX_MAX).optional(),
   codeBlockWrap: z.enum(CODE_BLOCK_WRAP_OPTIONS).optional(),
   // Keys outside the registry are dropped, not rejected: the client always
   // re-sends the whole map, so a language retired from the registry must not

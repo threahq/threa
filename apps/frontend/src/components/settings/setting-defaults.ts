@@ -88,6 +88,8 @@ const SETTING_DEFAULTS: Partial<Record<SettingId, SettingDefault>> = {
   "code-wrap": preference("codeBlockWrap"),
   "code-wrap-languages": preference("codeBlockWrapOverrides"),
   "quote-collapse": preference("blockquoteCollapseEnabled", "blockquoteCollapseThreshold"),
+  "jumbo-emoji": preference("jumboEmojiEnabled"),
+  "jumbo-emoji-max": preference("jumboEmojiMax"),
   settling: preference("inboxClearMode"),
   "label-move": preference("labelRemoveOnMove"),
   "board-home": preference("boardDefaultLens", "boardDefaultViewId"),

@@ -9,11 +9,14 @@ import {
   DEFAULT_CODE_BLOCK_COLLAPSE_THRESHOLD,
   DEFAULT_CODE_BLOCK_WRAP,
   DEFAULT_MESSAGE_COLLAPSE_AT_HEIGHT,
+  DEFAULT_USER_PREFERENCES,
   DEFAULT_MESSAGE_COLLAPSE_TO_HEIGHT,
   MESSAGE_COLLAPSE_AT_HEIGHT_MAX,
   MESSAGE_COLLAPSE_AT_HEIGHT_MIN,
   MESSAGE_COLLAPSE_TO_HEIGHT_MAX,
   MESSAGE_COLLAPSE_TO_HEIGHT_MIN,
+  JUMBO_EMOJI_MAX_MAX,
+  JUMBO_EMOJI_MAX_MIN,
   formatCodeLanguage,
   type CodeBlockWrap,
 } from "@threahq/types"
@@ -29,6 +32,7 @@ import {
   SettingDependents,
   SettingsDisclosure,
   SettingsSection,
+  SwitchSetting,
   settingIds,
 } from "./setting-primitives"
 
@@ -112,6 +116,8 @@ export function MessagesSettings() {
   const messageCollapseAtHeight = preferences?.messageCollapseAtHeight ?? DEFAULT_MESSAGE_COLLAPSE_AT_HEIGHT
   const messageCollapseToHeight = preferences?.messageCollapseToHeight ?? DEFAULT_MESSAGE_COLLAPSE_TO_HEIGHT
   const [draftTo, setDraftTo] = useState<number | null>(null)
+  const jumboEmojiEnabled = preferences?.jumboEmojiEnabled ?? DEFAULT_USER_PREFERENCES.jumboEmojiEnabled
+  const jumboEmojiMax = preferences?.jumboEmojiMax ?? DEFAULT_USER_PREFERENCES.jumboEmojiMax
 
   const setCodeBlockWrapOverride = (languageId: string, mode: CodeBlockWrap | null) => {
     const next = { ...codeBlockWrapOverrides }
@@ -228,6 +234,24 @@ export function MessagesSettings() {
             void updatePreferences({ blockquoteCollapseEnabled: enabled, blockquoteCollapseThreshold: threshold })
           }
         />
+      </SettingsSection>
+
+      <SettingsSection section="emoji">
+        <SwitchSetting
+          setting="jumbo-emoji"
+          checked={jumboEmojiEnabled}
+          onCheckedChange={(checked) => void updatePreference("jumboEmojiEnabled", checked)}
+        />
+        <SettingDependents parent="jumbo-emoji">
+          <NumberSetting
+            setting="jumbo-emoji-max"
+            value={jumboEmojiMax}
+            min={JUMBO_EMOJI_MAX_MIN}
+            max={JUMBO_EMOJI_MAX_MAX}
+            unit="emoji"
+            onCommit={(max) => void updatePreference("jumboEmojiMax", max)}
+          />
+        </SettingDependents>
       </SettingsSection>
     </div>
   )

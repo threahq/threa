@@ -225,6 +225,7 @@ export const SETTINGS_SECTIONS = {
   "long-messages": { tab: "messages", title: "Long messages" },
   "code-blocks": { tab: "messages", title: "Code blocks" },
   "block-quotes": { tab: "messages", title: "Quotes" },
+  emoji: { tab: "messages", title: "Emoji" },
   "inbox-settling": { tab: "inbox", title: "Inbox" },
   labels: { tab: "inbox", title: "Labels" },
   board: { tab: "inbox", title: "Board" },
@@ -451,6 +452,18 @@ export const SETTINGS = {
     section: "block-quotes",
     label: "Collapse quotes longer than",
     keywords: ["blockquote", "quote reply", "lines", "length", "fold"],
+  },
+  "jumbo-emoji": {
+    section: "emoji",
+    label: "Large emoji-only messages",
+    description: "Messages with only emoji show them bigger.",
+    keywords: ["jumbomoji", "jumbo", "big emoji", "emoji size", "large emoji"],
+  },
+  "jumbo-emoji-max": {
+    section: "emoji",
+    label: "Most emoji to show large",
+    description: "Messages with more emoji show at normal size.",
+    keywords: ["jumbomoji", "jumbo", "big emoji", "emoji count", "how many emoji"],
   },
 
   "unread-landing": {

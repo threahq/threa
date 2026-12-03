@@ -1,0 +1,64 @@
+import { describe, it, expect } from "vitest"
+import { countEmojiOnly } from "./jumbo-emoji"
+
+const SHORTCODES: Record<string, string> = { smile: "😄", "+1": "👍", tada: "🎉" }
+const toEmoji = (shortcode: string) => SHORTCODES[shortcode] ?? null
+
+describe("countEmojiOnly", () => {
+  it("counts emoji-only bodies and rejects everything else", () => {
+    const cases = [
+      ":smile:",
+      ":smile::+1: :tada:",
+      "😄",
+      "😄 👍🎉",
+      ":smile: 😄",
+      "👨‍👩‍👧‍👦",
+      "👍🏽",
+      "🇸🇪",
+      "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+      "1️⃣",
+      "❤️",
+      "©",
+      "‼",
+      "  😄\n\n👍  ",
+      "😄 nice",
+      "nice :smile:",
+      "@kris 😄",
+      "**😄**",
+      "`😄`",
+      "123",
+      "#",
+      ":unknown:",
+      "😄 :unknown:",
+      "",
+      "   \n",
+    ]
+    expect(cases.map((markdown) => [markdown, countEmojiOnly(markdown, toEmoji)])).toEqual([
+      [":smile:", 1],
+      [":smile::+1: :tada:", 3],
+      ["😄", 1],
+      ["😄 👍🎉", 3],
+      [":smile: 😄", 2],
+      ["👨‍👩‍👧‍👦", 1],
+      ["👍🏽", 1],
+      ["🇸🇪", 1],
+      ["🏴󠁧󠁢󠁥󠁮󠁧󠁿", 1],
+      ["1️⃣", 1],
+      ["❤️", 1],
+      ["©", 1],
+      ["‼", 1],
+      ["  😄\n\n👍  ", 2],
+      ["😄 nice", null],
+      ["nice :smile:", null],
+      ["@kris 😄", null],
+      ["**😄**", null],
+      ["`😄`", null],
+      ["123", null],
+      ["#", null],
+      [":unknown:", null],
+      ["😄 :unknown:", null],
+      ["", null],
+      ["   \n", null],
+    ])
+  })
+})

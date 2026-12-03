@@ -184,6 +184,10 @@ export const BLOCKQUOTE_COLLAPSE_THRESHOLD_MIN = 0
 export const BLOCKQUOTE_COLLAPSE_THRESHOLD_MAX = 500
 export const DEFAULT_BLOCKQUOTE_COLLAPSE_THRESHOLD = 6
 
+export const JUMBO_EMOJI_MAX_MIN = 1
+export const JUMBO_EMOJI_MAX_MAX = 50
+const DEFAULT_JUMBO_EMOJI_MAX = 23
+
 // Code block line wrapping: scroll long lines horizontally (the historical
 // behavior) or wrap them. Per-language overrides are keyed by registry id
 // (`CODE_LANGUAGES`) and win over the global choice.
@@ -419,6 +423,10 @@ export interface UserPreferences {
   /** Whether long quotes start collapsed at all; the threshold applies only when on. */
   blockquoteCollapseEnabled: boolean
   blockquoteCollapseThreshold: number
+  /** Whether messages made only of emoji render them large; the max applies only when on. */
+  jumboEmojiEnabled: boolean
+  /** Most emoji a message can hold and still render large. */
+  jumboEmojiMax: number
   codeBlockWrap: CodeBlockWrap
   codeBlockWrapOverrides: Record<string, CodeBlockWrap>
   /** Whether long message bodies start collapsed automatically. */
@@ -573,6 +581,8 @@ export const DEFAULT_USER_PREFERENCES: Omit<UserPreferences, "workspaceId" | "us
   codeBlockCollapseThreshold: DEFAULT_CODE_BLOCK_COLLAPSE_THRESHOLD,
   blockquoteCollapseEnabled: true,
   blockquoteCollapseThreshold: DEFAULT_BLOCKQUOTE_COLLAPSE_THRESHOLD,
+  jumboEmojiEnabled: true,
+  jumboEmojiMax: DEFAULT_JUMBO_EMOJI_MAX,
   codeBlockWrap: DEFAULT_CODE_BLOCK_WRAP,
   codeBlockWrapOverrides: {},
   messageCollapseEnabled: false,
@@ -635,6 +645,8 @@ export interface UpdateUserPreferencesInput {
   codeBlockCollapseThreshold?: number
   blockquoteCollapseEnabled?: boolean
   blockquoteCollapseThreshold?: number
+  jumboEmojiEnabled?: boolean
+  jumboEmojiMax?: number
   codeBlockWrap?: CodeBlockWrap
   codeBlockWrapOverrides?: Record<string, CodeBlockWrap>
   messageCollapseEnabled?: boolean

@@ -242,6 +242,10 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
     const wrapOverrides = Object.keys(p.codeBlockWrapOverrides ?? {}).length
     values["code-wrap-languages"] = wrapOverrides === 0 ? "None" : count(wrapOverrides, "language", "languages")
     values["quote-collapse"] = lineFoldSummary(p.blockquoteCollapseEnabled, p.blockquoteCollapseThreshold)
+    const jumboEmojiMax = p.jumboEmojiMax ?? DEFAULT_USER_PREFERENCES.jumboEmojiMax
+    values["jumbo-emoji"] =
+      (p.jumboEmojiEnabled ?? DEFAULT_USER_PREFERENCES.jumboEmojiEnabled) ? `Up to ${jumboEmojiMax} emoji` : "Off"
+    values["jumbo-emoji-max"] = `${jumboEmojiMax} emoji`
     values["unread-landing"] = SETTING_CHOICE_LABELS["unread-landing"][p.unreadOpenPosition]
     pages.messages = `${linkPreviewsPhrase(previews)} · long messages ${p.messageCollapseEnabled ? "collapse" : "in full"}`
 
