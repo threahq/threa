@@ -237,16 +237,13 @@ describe("uploadFileInParts", () => {
     const server = fakeServer({
       sizeBytes: 30,
       put: (put) => {
-        if (put.partNumber === 1) truncateSync(path, 5)
+        if (put.partNumber !== 1) return undefined
+        truncateSync(path, 5)
         return new Response("expired", { status: 403 })
       },
     })
-    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
-      if (String(input) !== "https://storage.test/1") await new Promise((resolve) => setTimeout(resolve, 20))
-      return server.fetchImpl(input, init)
-    }) as typeof fetch
 
-    const error = await rejection(uploadFileInParts(target(fetchImpl), fileFor(path, 30)))
+    const error = await rejection(uploadFileInParts(target(server.fetchImpl), fileFor(path, 30)))
 
     expect({ code: error.code, completes: server.completes() }).toEqual({ code: "FILE_CHANGED", completes: 0 })
   })

@@ -4,10 +4,14 @@ import { randomBytes } from "crypto"
 import { createChannel, enrollUserFlag, loginAndCreateWorkspace } from "./helpers"
 
 const MIB = 1024 * 1024
-const STORAGE_ORIGIN = "http://localhost:9002"
 const PHONE = { width: 390, height: 800 }
 
 test.describe.configure({ timeout: 180_000 })
+
+/** A presigned part upload, whichever port the storage service listens on. */
+function isPartUrl(url: URL | string): boolean {
+  return new URL(url).searchParams.has("partNumber")
+}
 
 function tempPath(...segments: string[]): string {
   const file = test.info().outputPath(...segments)
@@ -99,13 +103,13 @@ async function attachWithPartsHeld(page: Page, attach: () => Promise<void>): Pro
     if (route.request().method() !== "PUT") return route.continue()
     if (passed++ === 0) return route.continue()
   }
-  await page.route(`${STORAGE_ORIGIN}/**`, holdParts)
-  const firstPart = page.waitForResponse((r) => r.url().startsWith(STORAGE_ORIGIN) && r.request().method() === "PUT")
+  await page.route(isPartUrl, holdParts)
+  const firstPart = page.waitForResponse((r) => isPartUrl(r.url()) && r.request().method() === "PUT")
   const draftSaved = draftSavedWithAttachment(page)
   await attach()
   expect((await firstPart).ok()).toBe(true)
   await draftSaved
-  await page.unroute(`${STORAGE_ORIGIN}/**`, holdParts)
+  await page.unroute(isPartUrl, holdParts)
 }
 
 async function expectContinuesByItselfAfterReload(page: Page): Promise<void> {
@@ -133,7 +137,7 @@ test("a large file uploads to storage in parts and settles as a normal attachmen
   const partPuts: string[] = []
   const contentPosts: string[] = []
   page.on("request", (request) => {
-    if (request.method() === "PUT" && request.url().startsWith(STORAGE_ORIGIN)) partPuts.push(request.url())
+    if (request.method() === "PUT" && isPartUrl(request.url())) partPuts.push(request.url())
     if (request.method() === "POST" && request.url().includes("/content")) contentPosts.push(request.url())
   })
 
@@ -224,7 +228,7 @@ test("a file over the limit with large uploads off is refused before any bytes m
   const transfers: string[] = []
   page.on("request", (request) => {
     const url = request.url()
-    if (url.startsWith(STORAGE_ORIGIN) || /\/attachments\/[^/]+\/(content|parts)/.test(url)) transfers.push(url)
+    if (isPartUrl(url) || /\/attachments\/[^/]+\/(content|parts)/.test(url)) transfers.push(url)
   })
 
   const reserved = page.waitForResponse(
