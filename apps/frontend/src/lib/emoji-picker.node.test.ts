@@ -39,6 +39,41 @@ const flag = make("flag_us", "flags", 1)
 
 const all = [rocket, flag, pizza, dog, cat, smile, grin]
 
+function custom(name: string): EmojiEntry {
+  return {
+    shortcode: name,
+    emoji: `:${name}:`,
+    type: "custom",
+    group: "custom",
+    order: 0,
+    aliases: [name],
+    keywords: [],
+    imageUrl: `https://cdn.example/${name}.png`,
+  }
+}
+
+describe("custom emoji in the picker", () => {
+  const parrot = custom("party_parrot")
+  const blob = custom("blob_wave")
+
+  it("sorts custom emoji first, alphabetically, whatever order they arrive in", () => {
+    expect(sortByDefaultOrder([smile, parrot, dog, blob]).map((e) => e.shortcode)).toEqual([
+      "blob_wave",
+      "party_parrot",
+      "smile",
+      "dog",
+    ])
+  })
+
+  it("finds a custom emoji by name in search and the colon trigger", () => {
+    const list = [...all, parrot, blob]
+    expect({
+      search: filterBySearch(list, "parrot").map((e) => e.shortcode),
+      colon: filterForColonTrigger(list, "party").map((e) => e.shortcode),
+    }).toEqual({ search: ["party_parrot"], colon: ["party_parrot"] })
+  })
+})
+
 describe("sortByDefaultOrder", () => {
   it("orders by group first, then in-group order", () => {
     const sorted = sortByDefaultOrder(all)

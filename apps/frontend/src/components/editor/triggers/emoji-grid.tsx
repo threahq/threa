@@ -13,6 +13,7 @@ import {
 } from "@/lib/emoji-picker"
 import { useEmojiListFit } from "@/hooks/use-emoji-list-fit"
 import type { EmojiEntry } from "@threahq/types"
+import { EmojiGlyph } from "@/components/workspace-emoji"
 import type { SuggestionListRef } from "./suggestion-list"
 
 const VirtuosoPadding = () => <div className="h-2" />
@@ -50,7 +51,7 @@ const EmojiButton = memo(function EmojiButton({ item, isSelected, onClick, onMou
       onClick={onClick}
       onMouseEnter={onMouseEnter}
     >
-      {item.emoji}
+      <EmojiGlyph entry={item} />
     </button>
   )
 })
@@ -319,7 +320,9 @@ function EmojiGridInner(
       </div>
       {selectedEmoji && (
         <div ref={footerRef} className="shrink-0 border-t px-2 py-1.5 text-xs text-muted-foreground truncate">
-          <span className="mr-1.5">{selectedEmoji.emoji}</span>
+          <span className="mr-1.5">
+            <EmojiGlyph entry={selectedEmoji} />
+          </span>
           <span className="font-mono">:{selectedEmoji.shortcode}:</span>
         </div>
       )}

@@ -348,7 +348,11 @@ export const EmojiNode = Node.create({
   },
 
   renderHTML({ node, HTMLAttributes }) {
-    return ["span", mergeAttributes(HTMLAttributes, { "data-type": "emoji" }), node.attrs.emoji]
+    return [
+      "span",
+      mergeAttributes(HTMLAttributes, { "data-type": "emoji" }),
+      node.attrs.emoji ?? `:${node.attrs.shortcode}:`,
+    ]
   },
 
   renderText({ node }) {

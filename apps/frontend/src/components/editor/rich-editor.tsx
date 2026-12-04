@@ -75,7 +75,7 @@ import {
   snippetMimeForFilename,
   SNIPPET_FALLBACK_FILENAME,
 } from "./snippet-paste"
-import type { GiphyGif, ReferenceAudience } from "@threahq/types"
+import type { EmojiEntry, GiphyGif, ReferenceAudience } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { PaneFocusContext } from "@/components/panes/pane-focus"
 import { usePreferences } from "@/contexts"
@@ -295,10 +295,17 @@ function submitFromKeyboard(editor: Editor | null, onSubmitRef: { current: () =>
   onSubmitRef.current()
 }
 
-function emojiAtomToEditableText(node: JSONContent, toEmoji?: (shortcode: string) => string | null): JSONContent {
+function emojiAtomToEditableText(
+  node: JSONContent,
+  toEmoji?: (shortcode: string) => string | null,
+  getEmoji?: (shortcode: string) => EmojiEntry | undefined
+): JSONContent {
   if (node.type === "emoji") {
     const shortcode = typeof node.attrs?.shortcode === "string" ? node.attrs.shortcode : ""
+    if (shortcode && getEmoji?.(shortcode)?.type === "custom") return node
     const emoji = typeof node.attrs?.emoji === "string" ? node.attrs.emoji : toEmoji?.(shortcode)
+    // Unresolved may mean the emoji list hasn't loaded; flattening now would lose a custom atom for good.
+    if (!emoji && shortcode && toEmoji) return node
     return {
       type: "text",
       text: emoji ?? (shortcode ? `:${shortcode}:` : "\uFFFC"),
@@ -312,7 +319,7 @@ function emojiAtomToEditableText(node: JSONContent, toEmoji?: (shortcode: string
 
   return {
     ...node,
-    content: node.content.map((child) => emojiAtomToEditableText(child, toEmoji)),
+    content: node.content.map((child) => emojiAtomToEditableText(child, toEmoji, getEmoji)),
   }
 }
 
@@ -468,7 +475,9 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       tryInsertInAppLinkChip(editor, text, at)
   )
 
-  const { emojis, emojiWeights, toEmoji, fromEmoticon } = useWorkspaceEmoji(workspaceId ?? "")
+  const { emojis, emojiWeights, toEmoji, getEmoji, fromEmoticon } = useWorkspaceEmoji(workspaceId ?? "")
+  const toEmojiStable = useStableCallback(toEmoji)
+  const getEmojiStable = useStableCallback(getEmoji)
   const emoticonToEmoji = useEmoticonConversion(fromEmoticon)
   const { suggestionConfig: emojiConfig, renderEmojiGrid } = useEmojiSuggestion({ emojis, emojiWeights })
 
@@ -497,8 +506,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   const markdownParseOptionsRef = useRef(markdownParseOptions)
   markdownParseOptionsRef.current = markdownParseOptions
   const editableValue = useMemo(
-    () => emojiAtomToEditableText(value, enableEmoji ? toEmoji : undefined),
-    [value, enableEmoji, toEmoji]
+    () => (enableEmoji ? emojiAtomToEditableText(value, toEmoji, getEmoji) : emojiAtomToEditableText(value)),
+    [value, enableEmoji, toEmoji, getEmoji]
   )
 
   // Ref to avoid stale closure for file upload callback
@@ -594,7 +603,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         memoSearchSuggestion: enableMemoEmbed ? memoConfig : undefined,
         docSearchSuggestion: enableDocEmbed ? docConfig : undefined,
         docCreate: enableDocEmbed ? docCreateOptions : undefined,
-        toEmoji: enableEmoji ? toEmoji : undefined,
+        toEmoji: enableEmoji ? toEmojiStable : undefined,
+        getEmoji: enableEmoji ? getEmojiStable : undefined,
         emoticonToEmoji: enableEmoji ? emoticonToEmoji : undefined,
         workspaceId,
       }),
@@ -614,7 +624,6 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       memoConfig,
       docConfig,
       docCreateOptions,
-      toEmoji,
       emoticonToEmoji,
       enableMentions,
       enableChannels,

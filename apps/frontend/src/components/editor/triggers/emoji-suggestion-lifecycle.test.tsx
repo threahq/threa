@@ -12,7 +12,18 @@ function make(shortcode: string, order: number): EmojiEntry {
   return { shortcode, emoji: `E${order}`, type: "native", group: "smileys", order, aliases: [shortcode], keywords: [] }
 }
 
-const EMOJIS = [make("smile", 0), make("smiley", 1), make("smirk", 2)]
+const PARROT: EmojiEntry = {
+  shortcode: "party_parrot",
+  emoji: ":party_parrot:",
+  type: "custom",
+  group: "custom",
+  order: 0,
+  aliases: ["party_parrot"],
+  keywords: [],
+  imageUrl: "https://cdn.example/party_parrot.png",
+}
+
+const EMOJIS = [make("smile", 0), make("smiley", 1), make("smirk", 2), PARROT]
 
 let editor: Editor | null = null
 let active = false
@@ -176,5 +187,34 @@ describe("emoji suggestion lifecycle", () => {
     await settle()
 
     expect(active).toBe(true)
+  })
+
+  it("inserts a picked custom emoji as an atom, its image in the grid, and a built-in as text", async () => {
+    render(<Harness />)
+    await act(async () => {
+      editor!.commands.insertContent(":party")
+    })
+    await settle()
+    const gridImage = document.querySelector("[data-emoji-grid] img")?.getAttribute("src")
+    await act(async () => {
+      pickHighlighted()
+    })
+    await settle()
+    await act(async () => {
+      editor!.commands.insertContent(":smi")
+    })
+    await settle()
+    await act(async () => {
+      pickHighlighted()
+    })
+    await settle()
+
+    expect({ gridImage, content: editor!.getJSON().content?.[0].content }).toEqual({
+      gridImage: PARROT.imageUrl,
+      content: [
+        { type: "emoji", attrs: { shortcode: "party_parrot", emoji: null } },
+        { type: "text", text: " E0 " },
+      ],
+    })
   })
 })

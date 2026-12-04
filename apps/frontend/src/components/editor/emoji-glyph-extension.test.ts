@@ -19,7 +19,7 @@ function mount(html: string, max: number | null = 3): Editor {
     extensions: createEditorExtensions({
       placeholder: "",
       emojiSuggestion: { items: () => [], render: () => NO_POPUP },
-      toEmoji: (shortcode) => (shortcode === "tada" ? "🎉" : null),
+      toEmoji: (shortcode) => ({ tada: "🎉", party_parrot: ":party_parrot:" })[shortcode] ?? null,
     }),
     content: html,
   })
@@ -58,6 +58,26 @@ describe("EmojiGlyphExtension", () => {
     const whileTyping = large(target)
     target.commands.insertContent("y there")
     expect({ whileTyping, afterText: large(target) }).toEqual({ whileTyping: ["🎉"], afterText: [] })
+  })
+
+  it("shows a draft holding custom emoji atoms large, until a word joins it", () => {
+    const parrot = '<span data-type="emoji" data-shortcode="party_parrot"></span>'
+    const largeAtoms = (target: Editor) =>
+      Array.from(
+        target.view.dom.querySelectorAll(`[data-type="emoji"]`),
+        (el) => el.className.includes(EMOJI_GLYPH_CLASS) && el.getAttribute("data-shortcode")
+      )
+    const alone = largeAtoms(mount(`<p>${parrot}</p>`))
+    const mixed = mount(`<p>${parrot}🎉</p>`)
+    const withBuiltIn = { atoms: largeAtoms(mixed), text: large(mixed) }
+    const withWord = mount(`<p>${parrot}</p>`)
+    withWord.commands.setTextSelection(withWord.state.doc.content.size - 1)
+    withWord.commands.insertContent(" shipped")
+    expect({ alone, withBuiltIn, withWord: largeAtoms(withWord) }).toEqual({
+      alone: ["party_parrot"],
+      withBuiltIn: { atoms: ["party_parrot"], text: ["🎉"] },
+      withWord: [false],
+    })
   })
 
   it("follows the limit when it changes", () => {

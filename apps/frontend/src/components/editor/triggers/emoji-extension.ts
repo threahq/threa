@@ -1,4 +1,5 @@
 import { InputRule } from "@tiptap/core"
+import { ReactNodeViewRenderer } from "@tiptap/react"
 import Suggestion from "@tiptap/suggestion"
 import { PluginKey } from "@tiptap/pm/state"
 import type { SuggestionProps, SuggestionKeyDownProps } from "@tiptap/suggestion"
@@ -8,6 +9,8 @@ import { currentWordContainsBacktick, isInBacktickWord } from "../markdown-guard
 import { showOnTypingOnly, withKeyboardCorrectionTolerance } from "./keyboard-correction-match"
 import { currentSuggestionRange } from "./suggestion-range"
 import { withClassName } from "./with-class-name"
+import { definedAttributes } from "./create-trigger-extension"
+import { EmojiAtomView } from "./emoji-atom-view"
 
 export const EmojiPluginKey = new PluginKey("emoji")
 
@@ -23,6 +26,16 @@ export interface EmojiExtensionOptions {
   }
   /** Look up emoji by shortcode - used for input rule auto-convert */
   toEmoji: (shortcode: string) => string | null
+  /** Full entry by shortcode — a custom emoji inserts as an atom, having no character */
+  getEmoji: (shortcode: string) => EmojiEntry | undefined
+}
+
+type MarkJSON = { type: string; attrs: Record<string, unknown> }
+
+function emojiContent(entry: EmojiEntry | undefined, emoji: string, marks: MarkJSON[]) {
+  return entry?.type === "custom"
+    ? { type: "emoji", attrs: { shortcode: entry.shortcode }, marks }
+    : { type: "text", text: emoji, marks }
 }
 
 /**
@@ -50,6 +63,7 @@ export const EmojiExtension = EmojiNode.extend<EmojiExtensionOptions>({
         }),
       },
       toEmoji: () => null,
+      getEmoji: () => undefined,
     }
   },
 
@@ -59,12 +73,20 @@ export const EmojiExtension = EmojiNode.extend<EmojiExtensionOptions>({
     return withClassName(this.parent!(props), "inline")
   },
 
-  addInputRules() {
-    const { toEmoji } = this.options
+  addNodeView() {
+    return ReactNodeViewRenderer(EmojiAtomView, {
+      as: "span",
+      className: "inline",
+      attrs: ({ HTMLAttributes }) => ({ ...definedAttributes(HTMLAttributes), "data-type": "emoji" }),
+    })
+  },
 
-    // Auto-convert :shortcode: to emoji text when closing colon is typed.
-    // Legacy emoji atom rendering remains above for old content, but new
-    // composer input uses text so mobile browsers delete it natively.
+  addInputRules() {
+    const { toEmoji, getEmoji } = this.options
+
+    // Auto-convert :shortcode: when the closing colon is typed: built-in emoji
+    // become text so mobile browsers delete them natively; a custom emoji has
+    // no character, so it becomes an atom.
     return [
       new InputRule({
         find: /:([a-z0-9_+-]+):$/,
@@ -75,6 +97,14 @@ export const EmojiExtension = EmojiNode.extend<EmojiExtensionOptions>({
 
           // Suppress inside an unclosed inline-code word (see markdown-guards).
           if (isInBacktickWord(state, range.from)) return null
+
+          // A custom emoji atom reads as `:name:` to the rule, so `word:` typed after it
+          // borrows its closing colon and the range would swallow the atom.
+          let spansAtom = false
+          state.doc.nodesBetween(range.from, range.to, (node) => {
+            if (node.isLeaf && !node.isText) spansAtom = true
+          })
+          if (spansAtom) return null
 
           // Preserve marks at the caret so the converted emoji keeps surrounding styling.
           const $from = state.doc.resolve(range.from)
@@ -87,7 +117,7 @@ export const EmojiExtension = EmojiNode.extend<EmojiExtensionOptions>({
 
           chain()
             .deleteRange(range)
-            .insertContent([{ type: "text", text: emoji, marks }])
+            .insertContent([emojiContent(getEmoji(shortcode), emoji, marks)])
             .run()
         },
       }),
@@ -150,10 +180,7 @@ export const EmojiExtension = EmojiNode.extend<EmojiExtensionOptions>({
             .chain()
             .focus()
             .deleteRange(liveRange)
-            .insertContent([
-              { type: "text", text: item.emoji, marks },
-              { type: "text", text: " ", marks },
-            ])
+            .insertContent([emojiContent(item, item.emoji, marks), { type: "text", text: " ", marks }])
             .run()
         },
       }),

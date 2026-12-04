@@ -1,6 +1,7 @@
 import { SmilePlus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { EmojiEntry } from "@threahq/types"
+import { EmojiGlyph } from "@/components/workspace-emoji"
 
 interface EmojiQuickBarProps {
   /** Emojis the current user has already reacted with — shown with ring highlight */
@@ -42,7 +43,7 @@ export function EmojiQuickBar({
       title={`:${entry.shortcode}:`}
       onClick={() => onReact(entry.shortcode)}
     >
-      {entry.emoji}
+      <EmojiGlyph entry={entry} />
     </button>
   ))
 
@@ -54,7 +55,7 @@ export function EmojiQuickBar({
       title={`:${entry.shortcode}:`}
       onClick={() => onReact(entry.shortcode)}
     >
-      {entry.emoji}
+      <EmojiGlyph entry={entry} />
     </button>
   ))
 
@@ -80,7 +81,7 @@ export function EmojiQuickBar({
       title={`:${entry.shortcode}:`}
       onClick={() => onReact(entry.shortcode)}
     >
-      {entry.emoji}
+      <EmojiGlyph entry={entry} />
     </button>
   ))
 

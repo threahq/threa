@@ -78,7 +78,7 @@ export const pillBaseClassName = "inline rounded px-1 py-0.5"
  * `setAttribute` stringifies, so an unset attribute would land on the element as
  * the literal text "null".
  */
-function definedAttributes(attrs: Record<string, unknown>): Record<string, string> {
+export function definedAttributes(attrs: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(
     Object.entries(attrs)
       .filter(([, value]) => value !== null && value !== undefined)

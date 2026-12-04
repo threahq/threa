@@ -31,6 +31,10 @@ function isEmojiOnlyDraft(doc: ProseMirrorNode, shortcode: Range | null, max: nu
     }
     // A line break sends as `\` + newline, which is text, unless it ends the paragraph and is dropped.
     if (node.type.name === "hardBreak" && parent && index === parent.childCount - 1) return
+    if (node.type.name === "emoji" && node.marks.length === 0) {
+      text += `:${node.attrs.shortcode}:`
+      return
+    }
     if (!node.isText || node.marks.length > 0) {
       plain = false
       return false
@@ -50,6 +54,10 @@ function isEmojiOnlyDraft(doc: ProseMirrorNode, shortcode: Range | null, max: nu
 function jumboDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = []
   doc.descendants((node, pos) => {
+    if (node.type.name === "emoji") {
+      decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: EMOJI_GLYPH_CLASS }))
+      return
+    }
     if (!node.isText) return
     for (const { from, to } of emojiRuns(node.text ?? "")) {
       decorations.push(Decoration.inline(pos + from, pos + to, { class: EMOJI_GLYPH_CLASS }))

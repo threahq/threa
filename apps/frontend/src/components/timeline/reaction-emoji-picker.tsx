@@ -25,6 +25,7 @@ import {
   type GridGeometry,
 } from "@/lib/emoji-picker"
 import type { EmojiEntry } from "@threahq/types"
+import { EmojiGlyph } from "@/components/workspace-emoji"
 
 const MOBILE_EMOJI_SIZE = 44
 const MOBILE_ROW_HEIGHT = 46
@@ -47,6 +48,8 @@ interface ReactionEmojiPickerProps {
   open?: boolean
   /** Controlled open change handler */
   onOpenChange?: (open: boolean) => void
+  /** Leave workspace custom emoji out, for values that must be a unicode character. */
+  builtInOnly?: boolean
 }
 
 interface EmojiButtonProps {
@@ -85,7 +88,7 @@ const EmojiButton = memo(function EmojiButton({
       onClick={onClick}
       onMouseEnter={onMouseEnter}
     >
-      {item.emoji}
+      <EmojiGlyph entry={item} />
     </button>
   )
 })
@@ -522,7 +525,9 @@ function EmojiGridContent({
 
       {selectedEmoji && (
         <div className="shrink-0 border-t px-2 py-1.5 text-xs text-muted-foreground truncate">
-          <span className="mr-1.5">{selectedEmoji.emoji}</span>
+          <span className="mr-1.5">
+            <EmojiGlyph entry={selectedEmoji} />
+          </span>
           <span className="font-mono">:{selectedEmoji.shortcode}:</span>
         </div>
       )}
@@ -541,6 +546,7 @@ export const ReactionEmojiPicker = memo(function ReactionEmojiPicker({
   allReactionShortcodes = EMPTY_SET,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
+  builtInOnly = false,
 }: ReactionEmojiPickerProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const isControlled = controlledOpen !== undefined
@@ -549,7 +555,11 @@ export const ReactionEmojiPicker = memo(function ReactionEmojiPicker({
   const [search, setSearch] = useState("")
   const [selectedIndex, setSelectedIndex] = useState(0)
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const { emojis, emojiWeights } = useWorkspaceEmoji(workspaceId)
+  const { emojis: workspaceEmojis, emojiWeights } = useWorkspaceEmoji(workspaceId)
+  const emojis = useMemo(
+    () => (builtInOnly ? workspaceEmojis.filter((e) => e.type !== "custom") : workspaceEmojis),
+    [builtInOnly, workspaceEmojis]
+  )
   // The live input mode drives the surface: an active mouse gets the popover, an
   // active finger gets the drawer (so a mouse on a touch-capable desktop still
   // gets the popover). Grid geometry follows the surface (not raw viewport
