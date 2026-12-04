@@ -41,6 +41,7 @@ import { useRevealReady } from "@/contexts/coordinated-loading-context"
 import { useMentionables, useMarkdownTriggerLookups } from "@/hooks/use-mentionables"
 import { useEmoticonConversion, useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import type { EffectiveArchived } from "@/hooks/use-effective-archived"
+import { usePrefersFileInput } from "@/hooks/use-prefers-file-input"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { useAttachments } from "@/hooks/use-attachments"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -55,6 +56,7 @@ import { DocBlockGutter } from "./doc-block-gutter"
 import { DocTitle } from "./doc-title"
 import { DocBacklinks } from "./doc-backlinks"
 import { useDocBlockLanding } from "./use-doc-block-landing"
+import { droppedFilesWithHandles, openFilesFor } from "@/lib/uploads/file-handles"
 
 const COLUMN_CLASS = "mx-auto w-full max-w-3xl px-4 sm:px-6"
 
@@ -151,6 +153,7 @@ function DocEditor({
 }: DocEditorProps) {
   const isMobile = useIsMobile()
   const isTouch = useInputMode() === "touch"
+  const prefersFileInput = usePrefersFileInput(workspaceId, isMobile || isTouch)
   const { openMedia } = useMediaGallery()
   const mediaViewer = useMemo<MediaViewer>(() => ({ open: openMedia, readOnly: !canWrite }), [openMedia, canWrite])
   const threads = useDocBlockThreads(workspaceId, docId, joinCount)
@@ -285,9 +288,9 @@ function DocEditor({
       },
       handleDrop: (_view, event, _slice, moved) => {
         if (moved) return false
-        const files = event.dataTransfer?.files
-        if (!files || files.length === 0) return false
-        const handled = insertFiles(Array.from(files))
+        const files = droppedFilesWithHandles(event.dataTransfer)
+        if (files.length === 0) return false
+        const handled = insertFiles(files)
         if (handled) event.preventDefault()
         return handled
       },
@@ -349,8 +352,9 @@ function DocEditor({
   const onDrop = (event: DragEvent) => {
     if (event.defaultPrevented || !carriesAttachment(event.dataTransfer)) return
     if (canWrite && editor) {
+      const files = droppedFilesWithHandles(event.dataTransfer)
       editor.commands.focus("end")
-      if (insertFiles(Array.from(event.dataTransfer.files))) {
+      if (insertFiles(files)) {
         event.preventDefault()
         return
       }
@@ -381,7 +385,14 @@ function DocEditor({
                 onLinkPopoverOpenChange={setLinkPopoverOpen}
                 showSpecialInputControls={isMobile}
                 touch={isTouch}
-                trailingContent={<AttachButton touch={isTouch} onAttach={() => fileInputRef.current?.click()} />}
+                trailingContent={
+                  <AttachButton
+                    touch={isTouch}
+                    onAttach={() =>
+                      openFilesFor(fileInputRef.current, { onChange: onFilesPicked, preferInput: prefersFileInput })
+                    }
+                  />
+                }
               />
               <input ref={fileInputRef} type="file" multiple className="hidden" onChange={onFilesPicked} />
             </div>

@@ -1,5 +1,40 @@
-import { describe, expect, it } from "vitest"
-import { paneDropZoneAt } from "./pane-drop"
+import { describe, expect, it, vi } from "vitest"
+import type { DragEvent } from "react"
+import { fileHandleFor } from "@/lib/uploads/file-handles"
+import { paneDropZone, paneDropZoneAt } from "./pane-drop"
+
+type PaneDropState = NonNullable<Parameters<typeof paneDropZone>[0]>
+
+describe("paneDropZone", () => {
+  it("should remember the handle of a file dropped on the pane", async () => {
+    const file = new File(["a"], "a.txt")
+    const handle = { kind: "file", name: "a.txt" } as unknown as FileSystemFileHandle
+    const attach = vi.fn()
+    const drops = {
+      hover: () => {},
+      attachTargetIn: () => ({ id: "composer", root: () => null, attach }),
+    } as unknown as PaneDropState
+    const pane = {}
+    const event = {
+      defaultPrevented: false,
+      preventDefault: () => {},
+      target: { closest: () => null },
+      currentTarget: pane,
+      dataTransfer: {
+        types: ["Files"],
+        files: [file],
+        items: [{ kind: "file", getAsFileSystemHandle: async () => handle }],
+      },
+    } as unknown as DragEvent<HTMLElement>
+
+    paneDropZone(drops, "stream_1", [])!.onDrop(event)
+
+    expect({ attached: attach.mock.calls, handle: await fileHandleFor(file) }).toEqual({
+      attached: [[[file]]],
+      handle,
+    })
+  })
+})
 
 const box = { left: 100, top: 0, width: 400, height: 800 }
 const ALL = ["left", "right", "top", "bottom"] as const

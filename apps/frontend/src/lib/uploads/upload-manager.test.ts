@@ -4,7 +4,7 @@ import { ATTACHMENT_SINGLE_REQUEST_MAX_BYTES, AuthErrorCodes } from "@threahq/ty
 import { attachmentsApi } from "@/api"
 import { ApiError } from "@/api/client"
 import { subscribeAccountMismatch } from "@/api/account-assertion"
-import { ThreaDatabase, accountDbName, db, getActiveDb } from "@/db"
+import { ThreaDatabase, accountDbName, db, getActiveDb, type CachedUploadJob } from "@/db"
 import { setActiveDb } from "@/db/database"
 import { getAttachmentRef, clearAttachmentRefCache } from "@/lib/crypto/attachment-crypto"
 import * as xhrTransport from "./xhr-upload"
@@ -21,7 +21,9 @@ import {
   getUploadJobByAttachmentId,
   subscribeUploads,
   resumeUploadWithFile,
+  resumeUploadFromHandle,
 } from "./upload-manager"
+import { rememberFileHandle } from "./file-handles"
 
 const WS = "ws_test"
 
@@ -847,7 +849,7 @@ describe("upload-manager multipart", () => {
   })
 
   /** First session lands parts 1 and 3, part 2 hangs; then the page reloads. */
-  async function uploadHalfThenReload(id: string, file: File) {
+  async function uploadHalfThenReload(id: string, file: File, handle?: FileSystemFileHandle) {
     mockMultipartReserve(id)
     const server = fakeMultipartServer()
     server.put.mockImplementation(({ url, signal }) => {
@@ -860,13 +862,280 @@ describe("upload-manager multipart", () => {
     await vi.waitFor(() => expect(server.put).toHaveBeenCalledTimes(3))
     resetUploadManager()
     vi.restoreAllMocks()
+    if (handle) {
+      // fake-indexeddb cannot clone a handle with methods, so the stored row is read back with one.
+      const row = { ...(await db.uploadJobs.get(id))!, handle }
+      const realGet = db.uploadJobs.get.bind(db.uploadJobs)
+      const realWhere = db.uploadJobs.where.bind(db.uploadJobs)
+      vi.spyOn(db.uploadJobs, "where").mockImplementation(((index: string) =>
+        index === "workspaceId" ? { equals: () => ({ toArray: async () => [row] }) } : realWhere(index)) as never)
+      vi.spyOn(db.uploadJobs, "get").mockImplementation((async (key: string) =>
+        key === id ? row : realGet(key)) as never)
+    }
+    const update = vi.spyOn(db.uploadJobs, "update")
     const resumed = fakeMultipartServer({ landed: [1, 3] })
     await resumeWorkspaceUploads(WS)
-    return resumed
+    return { ...resumed, update }
   }
+
+  function fakeHandle(
+    file: File | Error,
+    permission: { query: PermissionState; request?: PermissionState }
+  ): FileSystemFileHandle {
+    return {
+      kind: "file",
+      name: "big.bin",
+      getFile: async () => {
+        if (file instanceof Error) throw file
+        return file
+      },
+      queryPermission: async () => permission.query,
+      requestPermission: async () => permission.request ?? "denied",
+    } as unknown as FileSystemFileHandle
+  }
+
+  it("should continue without user action after a reload when the stored handle still has permission", async () => {
+    const handle = fakeHandle(makeDatedFile("abcdefghij"), { query: "granted" })
+    const { put } = await uploadHalfThenReload("attach_handle", makeDatedFile("abcdefghij"), handle)
+
+    await waitForJobStatus("attach_handle", null)
+    expect(put.mock.calls.map(([params]) => params.url)).toEqual(["https://storage.test/part-2?sig=2"])
+  })
+
+  it("should stay needs_file and keep the handle when permission needs a prompt", async () => {
+    const handle = fakeHandle(makeDatedFile("abcdefghij"), { query: "prompt" })
+    const { put, update } = await uploadHalfThenReload("attach_prompt", makeDatedFile("abcdefghij"), handle)
+
+    await waitForJobStatus("attach_prompt", "needs_file")
+    expect({
+      job: getUploadJobByAttachmentId("attach_prompt"),
+      puts: put.mock.calls.length,
+      updates: update.mock.calls,
+    }).toMatchObject({
+      job: { status: "needs_file", hasFileHandle: true },
+      puts: 0,
+      updates: [],
+    })
+  })
+
+  it("should resume when the user grants permission", async () => {
+    const handle = fakeHandle(makeDatedFile("abcdefghij"), { query: "prompt", request: "granted" })
+    const { put } = await uploadHalfThenReload("attach_grant", makeDatedFile("abcdefghij"), handle)
+    await waitForJobStatus("attach_grant", "needs_file")
+
+    const result = await resumeUploadFromHandle("attach_grant")
+    await waitForJobStatus("attach_grant", null)
+    expect({ result, puts: put.mock.calls.map(([params]) => params.url) }).toEqual({
+      result: "resumed",
+      puts: ["https://storage.test/part-2?sig=2"],
+    })
+  })
+
+  it.each([
+    ["the file behind the handle changed", makeDatedFile("Xbcdefghij")],
+    ["the file behind the handle is gone", new DOMException("gone", "NotFoundError")],
+  ])("should fall back to needs_file and forget the stored handle when %s", async (_case, behind) => {
+    const handle = fakeHandle(behind, { query: "granted", request: "granted" })
+    const { put, update } = await uploadHalfThenReload("attach_moved", makeDatedFile("abcdefghij"), handle)
+    await waitForJobStatus("attach_moved", "needs_file")
+
+    expect({
+      job: getUploadJobByAttachmentId("attach_moved"),
+      fromHandle: await resumeUploadFromHandle("attach_moved"),
+      puts: put.mock.calls.length,
+      updates: update.mock.calls,
+    }).toMatchObject({
+      job: { status: "needs_file", hasFileHandle: false },
+      fromHandle: "unavailable",
+      puts: 0,
+      updates: [["attach_moved", { handle: undefined }]],
+    })
+  })
+
+  it("should forget the stored handle when the user denies permission", async () => {
+    const handle = fakeHandle(makeDatedFile("abcdefghij"), { query: "prompt", request: "denied" })
+    const { update } = await uploadHalfThenReload("attach_denied", makeDatedFile("abcdefghij"), handle)
+    await waitForJobStatus("attach_denied", "needs_file")
+
+    expect({
+      fromHandle: await resumeUploadFromHandle("attach_denied"),
+      job: getUploadJobByAttachmentId("attach_denied"),
+      updates: update.mock.calls,
+    }).toMatchObject({
+      fromHandle: "unavailable",
+      job: { status: "needs_file", hasFileHandle: false },
+      updates: [["attach_denied", { handle: undefined }]],
+    })
+  })
+
+  it("should store the upload without a handle when the handle cannot be saved", async () => {
+    mockMultipartReserve("attach_unclonable")
+    const { complete } = fakeMultipartServer()
+    const put = vi.spyOn(db.uploadJobs, "put")
+    const file = makeDatedFile("abcdefghij")
+    rememberFileHandle(file, fakeHandle(file, { query: "granted" }))
+
+    const job = startUpload(WS, file)
+    await waitForJobStatus(job.jobId, "uploaded")
+    expect({
+      attempts: put.mock.calls.map(([row]) => "handle" in row),
+      completed: complete.mock.calls.length,
+    }).toEqual({ attempts: [true, false], completed: 1 })
+  })
 
   function makeDatedFile(content: string, lastModified = 1_700_000_000_000): File {
     return new File([content], "big.bin", { type: "application/octet-stream", lastModified })
+  }
+
+  describe("device copy", () => {
+    const FREE = { quota: 1_000_000, usage: 0 }
+
+    function stubEstimate(estimate: () => Promise<StorageEstimate>) {
+      Object.defineProperty(navigator, "storage", { value: { estimate }, configurable: true })
+    }
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, "storage")
+    })
+
+    function holdParts(put: ReturnType<typeof fakeMultipartServer>["put"]) {
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      put.mockImplementation(async () => {
+        await gate
+        return { status: 200, body: null }
+      })
+      return release
+    }
+
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+    it("should keep a device copy when the file fits the budget and there is no handle", async () => {
+      stubEstimate(async () => FREE)
+      mockMultipartReserve("attach_copy")
+      const { put } = fakeMultipartServer()
+      const release = holdParts(put)
+
+      const job = startUpload(WS, makeBigFile())
+      // fake-indexeddb stores a Blob as a plain object, so presence is what can be checked.
+      await vi.waitFor(async () => expect((await db.uploadJobs.get("attach_copy"))?.blob).toBeDefined())
+      release()
+      await waitForJobStatus(job.jobId, "uploaded")
+      expect(await db.uploadJobs.get("attach_copy")).toBeUndefined()
+    })
+
+    it.each([
+      ["a handle is stored", FREE, makeBigFile(), true],
+      ["free space is short", { quota: 30, usage: 0 }, makeBigFile(), false],
+      ["the file is over the cap", { quota: 64 * 1024 ** 3, usage: 0 }, oversizedFile(), false],
+      ["estimate is missing", null, makeBigFile(), false],
+      ["estimate reports no usage", { quota: 1_000_000 }, makeBigFile(), false],
+    ] as const)("should not copy when %s", async (_case, estimate, file, withHandle) => {
+      if (estimate) stubEstimate(async () => estimate)
+      if (withHandle) rememberFileHandle(file, { kind: "file", name: "big.bin" } as unknown as FileSystemFileHandle)
+      vi.spyOn(attachmentsApi, "reserve").mockImplementation(async (_ws, input) => ({
+        attachment: { id: "attach_nocopy", filename: input.filename, sizeBytes: input.sizeBytes } as never,
+        upload: { method: "POST" as const, url: "/unused", field: "file" as const },
+        multipart: { partSizeBytes: 1024 ** 3, partCount: Math.ceil(input.sizeBytes / 1024 ** 3) },
+      }))
+      const { put } = fakeMultipartServer()
+      holdParts(put)
+
+      startUpload(WS, file)
+      await vi.waitFor(() => expect(put).toHaveBeenCalled())
+      await settle()
+      const row = await db.uploadJobs.get("attach_nocopy")
+      expect({ blob: row?.blob, handle: "handle" in (row ?? {}) }).toEqual({ blob: undefined, handle: withHandle })
+    })
+
+    it("should finish the upload when the copy fails", async () => {
+      stubEstimate(async () => {
+        throw new DOMException("no storage", "SecurityError")
+      })
+      mockMultipartReserve("attach_copyfail")
+      fakeMultipartServer()
+
+      const job = startUpload(WS, makeBigFile())
+      await waitForJobStatus(job.jobId, "uploaded")
+    })
+
+    it("should not bring back a removed upload's row when the copy finishes late", async () => {
+      let answer!: (estimate: StorageEstimate) => void
+      stubEstimate(() => new Promise((resolve) => (answer = resolve)))
+      vi.spyOn(attachmentsApi, "delete").mockResolvedValue(undefined)
+      mockMultipartReserve("attach_late")
+      const { put } = fakeMultipartServer()
+      holdParts(put)
+
+      const job = startUpload(WS, makeBigFile())
+      await vi.waitFor(() => expect(answer).toBeDefined())
+      removeUpload(job.jobId)
+      await vi.waitFor(async () => expect(await db.uploadJobs.get("attach_late")).toBeUndefined())
+      answer(FREE)
+      await settle()
+      expect(await db.uploadJobs.get("attach_late")).toBeUndefined()
+    })
+
+    it("should resume a copied multipart upload through the part transfer after a reload", async () => {
+      const row = {
+        attachmentId: "attach_copied",
+        workspaceId: WS,
+        filename: "big.bin",
+        mimeType: "application/octet-stream",
+        sizeBytes: 10,
+        e2e: false,
+        multipart: { partSizeBytes: PART, partCount: 3 },
+        blob: makeBigFile(),
+        status: "pending" as const,
+        createdAt: Date.now(),
+      }
+      // fake-indexeddb cannot round-trip a Blob, so the row is read back with real bytes.
+      vi.spyOn(db.uploadJobs, "where").mockReturnValue({
+        equals: () => ({ toArray: async () => [row] }),
+      } as never)
+      const { putParts } = fakeMultipartServer({ landed: [1, 3] })
+      const single = vi.spyOn(xhrTransport, "xhrUpload")
+
+      await resumeWorkspaceUploads(WS)
+      await waitForJobStatus("attach_copied", null)
+      expect({ puts: putParts(), singleRequests: single.mock.calls.length }).toEqual({ puts: [2], singleRequests: 0 })
+    })
+
+    it("should keep a device copy after the user re-picks the file", async () => {
+      const { put } = await uploadHalfThenReload("attach_recopy", makeDatedFile("abcdefghij"))
+      stubEstimate(async () => FREE)
+      holdParts(put)
+
+      expect(await resumeUploadWithFile("attach_recopy", makeDatedFile("abcdefghij"))).toBe("resumed")
+      await vi.waitFor(async () => expect((await db.uploadJobs.get("attach_recopy"))?.blob).toBeDefined())
+    })
+
+    it("should drop the copy when the upload is rejected for good", async () => {
+      stubEstimate(async () => FREE)
+      vi.spyOn(attachmentsApi, "reportUploadFailure").mockResolvedValue(undefined)
+      mockMultipartReserve("attach_dropcopy")
+      const { put } = fakeMultipartServer()
+      let reject!: () => void
+      const gate = new Promise<void>((resolve) => (reject = resolve))
+      put.mockImplementation(async () => {
+        await gate
+        return { status: 400, body: null }
+      })
+
+      const job = startUpload(WS, makeBigFile())
+      await vi.waitFor(async () => expect((await db.uploadJobs.get("attach_dropcopy"))?.blob).toBeDefined())
+      reject()
+      await waitForJobStatus(job.jobId, "error")
+      await vi.waitFor(async () => expect((await db.uploadJobs.get("attach_dropcopy"))?.status).toBe("failed"))
+      const row = await db.uploadJobs.get("attach_dropcopy")
+      expect({ blob: row?.blob, retryable: row?.retryable }).toEqual({ blob: undefined, retryable: false })
+    })
+  })
+
+  function oversizedFile(): File {
+    const file = makeBigFile()
+    Object.defineProperty(file, "size", { value: 1024 ** 3 + 1 })
+    return file
   }
 
   it("should delete the reservation when hashing the file fails", async () => {
@@ -940,6 +1209,140 @@ describe("upload-manager multipart", () => {
     })
   })
 
+  describe("while another tab sends the upload", () => {
+    type LockCallback = (lock: Lock | null) => unknown
+
+    /** A per-origin Web Locks stand-in: `holdElsewhere` plays a second tab mid-transfer. */
+    function installLocks() {
+      const tails = new Map<string, Promise<unknown>>()
+      const queued = new Map<string, number>()
+      const request = (name: string, optionsOrCallback: LockOptions | LockCallback, maybeCallback?: LockCallback) => {
+        const options = typeof optionsOrCallback === "function" ? {} : optionsOrCallback
+        const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback!
+        if (options.ifAvailable && (queued.get(name) ?? 0) > 0) return Promise.resolve().then(() => callback(null))
+        queued.set(name, (queued.get(name) ?? 0) + 1)
+        const run = (tails.get(name) ?? Promise.resolve()).then(() => callback({ name, mode: "exclusive" } as Lock))
+        tails.set(
+          name,
+          run.finally(() => queued.set(name, queued.get(name)! - 1)).catch(() => {})
+        )
+        return run
+      }
+      Object.defineProperty(navigator, "locks", { value: { request }, configurable: true })
+      return {
+        holdElsewhere(attachmentId: string): () => void {
+          let release!: () => void
+          const gate = new Promise<void>((resolve) => (release = resolve))
+          void request(`threa-upload-${attachmentId}`, () => gate)
+          return release
+        },
+      }
+    }
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, "locks")
+    })
+
+    function pausedRow(attachmentId: string): CachedUploadJob {
+      return {
+        attachmentId,
+        workspaceId: WS,
+        filename: "big.bin",
+        mimeType: "application/octet-stream",
+        sizeBytes: 10,
+        e2e: false,
+        multipart: { partSizeBytes: PART, partCount: 3 },
+        fingerprint: { sizeBytes: 10, lastModified: 1_700_000_000_000, headSha256: "unused" },
+        status: "pending",
+        createdAt: Date.now(),
+      }
+    }
+
+    /** fake-indexeddb cannot round-trip a Blob or a handle, so the row is read back as given until deleted. */
+    function serveRow(row: CachedUploadJob) {
+      let current: CachedUploadJob | undefined = row
+      const realGet = db.uploadJobs.get.bind(db.uploadJobs)
+      vi.spyOn(db.uploadJobs, "where").mockReturnValue({
+        equals: () => ({ toArray: async () => (current ? [current] : []) }),
+      } as never)
+      vi.spyOn(db.uploadJobs, "get").mockImplementation((async (key: string) =>
+        key === row.attachmentId ? current : realGet(key)) as never)
+      return { finishElsewhere: () => (current = undefined) }
+    }
+
+    it("should not show an upload as paused while another tab is sending it", async () => {
+      const locks = installLocks()
+      serveRow(pausedRow("attach_busy"))
+      locks.holdElsewhere("attach_busy")
+
+      await resumeWorkspaceUploads(WS)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(getUploadJobByAttachmentId("attach_busy")).toBeUndefined()
+    })
+
+    it("should not hold a transfer slot while waiting on another tab", async () => {
+      const locks = installLocks()
+      serveRow({ ...pausedRow("attach_busy"), blob: makeBigFile() })
+      locks.holdElsewhere("attach_busy")
+      fakeMultipartServer()
+      let reserved = 0
+      vi.spyOn(attachmentsApi, "reserve").mockImplementation(async (_ws, input) => ({
+        attachment: { id: `attach_new_${++reserved}`, filename: input.filename, sizeBytes: input.sizeBytes } as never,
+        upload: { method: "POST" as const, url: "/unused", field: "file" as const },
+      }))
+      const single = vi.spyOn(xhrTransport, "xhrUpload").mockImplementation(() => new Promise(() => {}))
+
+      await resumeWorkspaceUploads(WS)
+      for (let i = 0; i < 3; i++) startUpload(WS, makeFile(`new-${i}.txt`))
+      await vi.waitFor(() => expect(single).toHaveBeenCalledTimes(3))
+    })
+
+    it("should settle when the other tab finishes", async () => {
+      const locks = installLocks()
+      const row = serveRow(pausedRow("attach_done"))
+      const release = locks.holdElsewhere("attach_done")
+      const { sign } = fakeMultipartServer()
+
+      await resumeWorkspaceUploads(WS)
+      row.finishElsewhere()
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect({ job: getUploadJobByAttachmentId("attach_done"), signs: sign.mock.calls.length }).toEqual({
+        job: undefined,
+        signs: 0,
+      })
+    })
+
+    it("should take over when the other tab goes away", async () => {
+      const locks = installLocks()
+      serveRow({ ...pausedRow("attach_orphan"), blob: makeBigFile() })
+      const release = locks.holdElsewhere("attach_orphan")
+      const { putParts } = fakeMultipartServer({ landed: [1, 3] })
+
+      await resumeWorkspaceUploads(WS)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      const whileHeld = getUploadJobByAttachmentId("attach_orphan")
+      release()
+      await vi.waitFor(() => expect(putParts()).toEqual([2]))
+      await waitForJobStatus("attach_orphan", null)
+      expect(whileHeld).toBeUndefined()
+    })
+
+    it("should not report a different file when the upload finished elsewhere", async () => {
+      const row = serveRow(pausedRow("attach_elsewhere"))
+      await resumeWorkspaceUploads(WS)
+      await waitForJobStatus("attach_elsewhere", "needs_file")
+      row.finishElsewhere()
+      vi.spyOn(attachmentsApi, "getDownloadUrl").mockResolvedValue("https://storage.test/done" as never)
+
+      const result = await resumeUploadWithFile("attach_elsewhere", makeDatedFile("abcdefghij"))
+      expect({ result, job: getUploadJobByAttachmentId("attach_elsewhere") }).toEqual({
+        result: "resumed",
+        job: undefined,
+      })
+    })
+  })
+
   it("should refuse a different file and leave the job in needs_file", async () => {
     const { put, sign } = await uploadHalfThenReload("attach_other", makeDatedFile("abcdefghij"))
 
@@ -996,10 +1399,14 @@ describe("upload-manager size limits", () => {
       "fetch",
       vi.fn(
         async () =>
-          new Response(JSON.stringify({ error: "Invalid request body", details: {}, maxSizeBytes }), {
-            status: 400,
-            headers: { "Content-Type": "application/json" },
-          })
+          new Response(
+            JSON.stringify({
+              error: `Files over ${maxSizeBytes} bytes cannot be uploaded`,
+              code: "ATTACHMENT_TOO_LARGE",
+              details: { maxSizeBytes },
+            }),
+            { status: 400, headers: { "Content-Type": "application/json" } }
+          )
       )
     )
 

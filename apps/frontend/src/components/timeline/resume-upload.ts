@@ -1,5 +1,5 @@
 import { toast } from "sonner"
-import { resumeUploadWithFile } from "@/lib/uploads/upload-manager"
+import { getUploadJobByAttachmentId, resumeUploadFromHandle, resumeUploadWithFile } from "@/lib/uploads/upload-manager"
 
 let picker: HTMLInputElement | null = null
 let pickHandler: ((file: File) => void) | null = null
@@ -21,8 +21,7 @@ function sharedPicker(): HTMLInputElement {
   return input
 }
 
-/** Opens the system file picker; the picked file continues a paused upload only if it is the same file. */
-export function pickFileToResume(attachmentId: string, filename: string): void {
+function openPicker(attachmentId: string, filename: string): void {
   const input = sharedPicker()
   pickHandler = (file) => {
     void resumeUploadWithFile(attachmentId, file).then((result) => {
@@ -31,6 +30,23 @@ export function pickFileToResume(attachmentId: string, filename: string): void {
     })
   }
   input.click()
+}
+
+/**
+ * Continues a paused upload from its remembered file handle, or opens the system file picker; the
+ * picked file continues it only if it is the same file. Without a handle the picker opens in the
+ * same tick, which iOS Safari requires.
+ */
+export function pickFileToResume(attachmentId: string, filename: string): void {
+  if (!getUploadJobByAttachmentId(attachmentId)?.hasFileHandle) {
+    openPicker(attachmentId, filename)
+    return
+  }
+  void resumeUploadFromHandle(attachmentId).then((result) => {
+    if (result === "unavailable" && getUploadJobByAttachmentId(attachmentId)?.status === "needs_file") {
+      openPicker(attachmentId, filename)
+    }
+  })
 }
 
 export const RESUME_TOOLTIP = "Upload paused. Pick the same file to continue."

@@ -463,6 +463,8 @@ export interface CachedUploadJob {
   multipart?: { partSizeBytes: number; partCount: number }
   /** Identifies the picked file so a reload can resume only with the same bytes. Unindexed. */
   fingerprint?: UploadFileFingerprint
+  /** Where the browser can reopen a multipart upload's file after a reload. Unindexed. */
+  handle?: FileSystemFileHandle
   status: "pending" | "failed"
   error?: string
   /** Network-class failure — the online auto-heal may retry it. Unindexed. */

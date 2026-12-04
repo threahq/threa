@@ -10,6 +10,7 @@ import type { PendingAttachment } from "@/hooks/use-attachments"
 import type { JSONContent } from "@threahq/types"
 import * as useMobileModule from "@/hooks/use-mobile"
 import * as usePointerModule from "@/hooks/use-pointer"
+import * as prefersFileInputModule from "@/hooks/use-prefers-file-input"
 import * as contextsModule from "@/contexts"
 import * as editorModule from "@/components/editor"
 import * as micButtonModule from "./mic-button"
@@ -206,6 +207,7 @@ describe("MessageComposer", () => {
     vi.useRealTimers()
     vi.spyOn(useMobileModule, "useIsMobile").mockImplementation(() => isMobileMockValue)
     vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockImplementation(() => isMobileMockValue)
+    vi.spyOn(prefersFileInputModule, "usePrefersFileInput").mockReturnValue(true)
     spyOnExport(editorModule, "RichEditor").mockReturnValue(MockRichEditor as unknown as typeof editorModule.RichEditor)
     spyOnExport(editorModule, "EditorToolbar").mockReturnValue(
       MockEditorToolbar as unknown as typeof editorModule.EditorToolbar

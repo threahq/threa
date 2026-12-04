@@ -11,6 +11,7 @@ import * as useAttachmentsModule from "@/hooks/use-attachments"
 import * as useInputModeModule from "@/hooks/use-input-mode"
 import * as useMentionablesModule from "@/hooks/use-mentionables"
 import * as useMobileModule from "@/hooks/use-mobile"
+import * as prefersFileInputModule from "@/hooks/use-prefers-file-input"
 import * as referenceAudienceModule from "@/hooks/use-reference-audience"
 import type { ComposerSendWarning } from "@/lib/reference-audience"
 import * as workspaceStoreModule from "@/stores/workspace-store"
@@ -84,6 +85,7 @@ function mockDialogDeps({
     preferences: { mobileInlineAttachments: false },
   } as ReturnType<typeof contextsModule.usePreferences>)
   vi.spyOn(useAttachmentsModule, "useAttachments").mockReturnValue(attachmentsHook)
+  vi.spyOn(prefersFileInputModule, "usePrefersFileInput").mockReturnValue(true)
   vi.spyOn(useMentionablesModule, "useMentionStreamContext").mockReturnValue(undefined)
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([])
   vi.spyOn(hooksModule, "useUpdateScheduled").mockReturnValue({ ...mutation, mutateAsync: update } as never)
