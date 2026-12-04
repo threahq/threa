@@ -1,4 +1,5 @@
 import type { ChangeEvent } from "react"
+import { toast } from "sonner"
 
 interface FilePickerWindow {
   showOpenFilePicker?: (options: { multiple?: boolean }) => Promise<FileSystemFileHandle[]>
@@ -40,6 +41,7 @@ function pickerOf(): FilePickerWindow["showOpenFilePicker"] {
 /**
  * Opens the File System Access picker so each picked file keeps a handle a reload can reopen.
  * `null`: the API is missing or refused to open — use the file input instead. Cancel → `[]`.
+ * A picked file that cannot be read is reported and left out.
  */
 export async function pickFilesWithHandles(options: { multiple: boolean }): Promise<File[] | null> {
   const showOpenFilePicker = pickerOf()
@@ -51,13 +53,19 @@ export async function pickFilesWithHandles(options: { multiple: boolean }): Prom
     if (err instanceof DOMException && err.name === "AbortError") return []
     return null
   }
-  return Promise.all(
+  const files = await Promise.all(
     picked.map(async (handle) => {
-      const file = await handle.getFile()
-      rememberFileHandle(file, handle)
-      return file
+      try {
+        const file = await handle.getFile()
+        rememberFileHandle(file, handle)
+        return file
+      } catch {
+        toast.error(`Failed to read ${handle.name}`)
+        return null
+      }
     })
   )
+  return files.filter((file) => file !== null)
 }
 
 function filesChangeEvent(files: File[]): ChangeEvent<HTMLInputElement> {

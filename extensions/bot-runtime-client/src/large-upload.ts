@@ -116,18 +116,27 @@ async function withTimeout<T>(
   run: (signal: AbortSignal) => Promise<T>,
   cancel?: AbortSignal
 ): Promise<T> {
+  // One controller for both reasons to stop: `AbortSignal.any` needs Node 20.3, the package supports 20.0.
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+  const stop = () => controller.abort()
+  if (cancel?.aborted) stop()
+  cancel?.addEventListener("abort", stop, { once: true })
   try {
-    return await run(cancel ? AbortSignal.any([controller.signal, cancel]) : controller.signal)
+    return await run(controller.signal)
   } catch (error) {
     if (error instanceof LargeUploadError) throw error
-    if (controller.signal.aborted) {
+    if (timedOut) {
       throw new LargeUploadError({ status: 0, code: "TIMEOUT", message: `Timed out ${step} after ${timeoutMs}ms` })
     }
     throw networkError(step, error)
   } finally {
     clearTimeout(timer)
+    cancel?.removeEventListener("abort", stop)
   }
 }
 

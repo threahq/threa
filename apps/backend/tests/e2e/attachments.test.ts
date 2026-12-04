@@ -845,7 +845,7 @@ describe("File Attachments E2E", () => {
       })
     })
 
-    test("should settle when the upload was already assembled before complete ran", async () => {
+    test("should ask for no parts and settle when the upload was already assembled before complete ran", async () => {
       const { client, workspace } = await setup("multipart-assembled", "on")
       const { attachment } = await reserveAttachment(client, workspace.id, large)
       const signed = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [1, 2, 3] })
@@ -855,8 +855,26 @@ describe("File Attachments E2E", () => {
       const parts = await storage.listUploadedParts(attachment.storagePath, uploadId)
       await storage.completeMultipartUpload(attachment.storagePath, uploadId, parts!)
 
+      const resigned = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), {
+        partNumbers: [1, 2, 3],
+      })
       const completed = await client.post<{ attachment: Attachment }>(completePath(workspace.id, attachment.id))
-      expect({ status: completed.status, id: completed.data.attachment.id }).toEqual({ status: 201, id: attachment.id })
+
+      expect({
+        resigned: { status: resigned.status, uploaded: resigned.data.uploaded, parts: resigned.data.parts },
+        completed: { status: completed.status, id: completed.data.attachment.id },
+      }).toEqual({
+        resigned: {
+          status: 200,
+          uploaded: [
+            { partNumber: 1, sizeBytes: 16 * MIB },
+            { partNumber: 2, sizeBytes: 16 * MIB },
+            { partNumber: 3, sizeBytes: MIB },
+          ],
+          parts: [],
+        },
+        completed: { status: 201, id: attachment.id },
+      })
     })
 
     test("should answer the same refusal when a blocked upload is completed twice", async () => {

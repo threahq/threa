@@ -461,7 +461,10 @@ export interface CachedUploadJob {
   blob?: Blob
   /** Unindexed. */
   multipart?: { partSizeBytes: number; partCount: number }
-  /** Identifies the picked file so a reload can resume only with the same bytes. Unindexed. */
+  /**
+   * What a reload compares a reopened or re-picked file against: size, modification time and a
+   * hash of the first part. Later parts are not hashed. Unindexed.
+   */
   fingerprint?: UploadFileFingerprint
   /** Where the browser can reopen a multipart upload's file after a reload. Unindexed. */
   handle?: FileSystemFileHandle

@@ -38,6 +38,7 @@ describe("AttachmentUploadedHandler", () => {
     await processEvent(uploadedEvent("attach_pdf_big", "big.pdf", "application/pdf", OVERSIZED))
     await processEvent(uploadedEvent("attach_txt_big", "big.txt", "text/plain", OVERSIZED))
     await processEvent(uploadedEvent("attach_img_big", "big.png", "image/png", OVERSIZED))
+    await processEvent(uploadedEvent("attach_img_named_video", "picture.mp4", "image/png", OVERSIZED))
     await processEvent(uploadedEvent("attach_vid_big", "big.mp4", "video/mp4", OVERSIZED))
     await processEvent(uploadedEvent("attach_aud_big", "big.mp3", "audio/mpeg", OVERSIZED))
     await processEvent(uploadedEvent("attach_pdf_ok", "ok.pdf", "application/pdf", ATTACHMENT_PROCESSING_MAX_BYTES))
@@ -53,6 +54,7 @@ describe("AttachmentUploadedHandler", () => {
         ["ws_1", "attach_pdf_big", ProcessingStatuses.SKIPPED],
         ["ws_1", "attach_txt_big", ProcessingStatuses.SKIPPED],
         ["ws_1", "attach_img_big", ProcessingStatuses.SKIPPED],
+        ["ws_1", "attach_img_named_video", ProcessingStatuses.SKIPPED],
       ],
       jobs: [
         [JobQueues.VIDEO_TRANSCODE_SUBMIT, "attach_vid_big"],

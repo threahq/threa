@@ -37,8 +37,15 @@ export class AttachmentUploadedHandler extends DebouncedOutboxHandler {
 
     const { attachmentId, workspaceId, filename, mimeType, storagePath, sizeBytes } = event.payload
 
-    const streamsFromStorage = isAudioAttachment(mimeType, filename) || isVideoAttachment(mimeType, filename)
-    if (!streamsFromStorage && exceedsExtractionCeiling(sizeBytes)) {
+    // Only what the switch below sends to audio or video processing streams from storage. A
+    // document named like a video still goes to its document processor, which reads it whole.
+    const readsWholeFile =
+      isImageAttachment(mimeType, filename) ||
+      isPdfAttachment(mimeType, filename) ||
+      isWordAttachment(mimeType, filename) ||
+      isExcelAttachment(mimeType, filename) ||
+      !(isAudioAttachment(mimeType, filename) || isVideoAttachment(mimeType, filename))
+    if (readsWholeFile && exceedsExtractionCeiling(sizeBytes)) {
       await AttachmentRepository.updateProcessingStatus(this.db, workspaceId, attachmentId, ProcessingStatuses.SKIPPED)
       logger.info({ attachmentId, filename, mimeType, sizeBytes }, "Attachment above extraction ceiling, skipped")
       return

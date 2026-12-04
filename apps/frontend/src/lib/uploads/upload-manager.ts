@@ -1082,13 +1082,18 @@ export async function resumeWorkspaceUploads(workspaceId: string): Promise<void>
     return
   }
   const heldElsewhere = await Promise.all(rows.map((row) => isUploadHeldElsewhere(row.attachmentId)))
+  // A free lock can mean another tab finished the upload after the rows were read: only a row
+  // that is still stored is adopted.
+  const stored = await Promise.all(
+    rows.map((row, i) => (heldElsewhere[i] ? undefined : db.uploadJobs.get(row.attachmentId).catch(() => undefined)))
+  )
   // An account switch/reset happened while the reads were in flight: these rows
   // belong to state that was just torn down.
   if (epoch !== resumeEpoch) return
 
   rows.forEach((row, i) => {
     if (heldElsewhere[i]) void adoptWhenReleased(row.attachmentId, epoch)
-    else adoptRow(row)
+    else if (stored[i]) adoptRow(stored[i])
   })
   if (rows.length > 0) emit()
 }

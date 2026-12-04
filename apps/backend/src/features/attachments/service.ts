@@ -444,10 +444,23 @@ export class AttachmentService {
     const invalidPartNumbers = partNumbers.filter((n) => n < 1 || n > partCount)
     if (invalidPartNumbers.length > 0) return { status: "invalid_part_numbers", invalidPartNumbers }
 
-    const { uploadId, parts: uploaded } = await this.ensureMultipartUpload(attachment, upload)
+    const expectedPart = (partNumber: number) => ({
+      partNumber,
+      sizeBytes: multipartPartLength(upload.expectedSizeBytes, partSizeBytes, partNumber),
+    })
+    const ensured = await this.ensureMultipartUpload(attachment, upload)
+    if (ensured === "assembled") {
+      return {
+        status: "signed",
+        parts: [],
+        uploaded: Array.from({ length: partCount }, (_, i) => expectedPart(i + 1)),
+        expiresIn: MULTIPART_URL_EXPIRES_SECONDS,
+      }
+    }
+    const { uploadId, parts: uploaded } = ensured
     const parts = await Promise.all(
       partNumbers.map(async (partNumber) => {
-        const sizeBytes = multipartPartLength(upload.expectedSizeBytes, partSizeBytes, partNumber)
+        const { sizeBytes } = expectedPart(partNumber)
         const url = await this.storage.getSignedUploadPartUrl(
           attachment.storagePath,
           uploadId,
@@ -463,7 +476,7 @@ export class AttachmentService {
       parts,
       // A wrong-size part fails completion, so it must be re-uploaded, not skipped.
       uploaded: uploaded
-        .filter((p) => p.sizeBytes === multipartPartLength(upload.expectedSizeBytes, partSizeBytes, p.partNumber))
+        .filter((p) => p.sizeBytes === expectedPart(p.partNumber).sizeBytes)
         .map(({ partNumber, sizeBytes }) => ({ partNumber, sizeBytes })),
       expiresIn: MULTIPART_URL_EXPIRES_SECONDS,
     }
@@ -539,11 +552,14 @@ export class AttachmentService {
   private async ensureMultipartUpload(
     attachment: Attachment,
     upload: AttachmentUpload
-  ): Promise<{ uploadId: string; parts: UploadedPart[] }> {
+  ): Promise<{ uploadId: string; parts: UploadedPart[] } | "assembled"> {
     const { workspaceId, id, storagePath } = attachment
     if (upload.multipartUploadId) {
       const parts = await this.storage.listUploadedParts(storagePath, upload.multipartUploadId)
       if (parts) return { uploadId: upload.multipartUploadId, parts }
+      // Storage forgets an upload once it is assembled. The object is then what completion
+      // settles, and a fresh upload would make the client send every part again.
+      if (await this.storage.objectExists(storagePath)) return "assembled"
       await AttachmentUploadRepository.clearMultipartUploadId(this.pool, workspaceId, id, upload.multipartUploadId)
     }
 

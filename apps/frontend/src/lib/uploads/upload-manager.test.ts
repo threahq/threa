@@ -1093,6 +1093,7 @@ describe("upload-manager multipart", () => {
       vi.spyOn(db.uploadJobs, "where").mockReturnValue({
         equals: () => ({ toArray: async () => [row] }),
       } as never)
+      vi.spyOn(db.uploadJobs, "get").mockResolvedValue(row as never)
       const { putParts } = fakeMultipartServer({ landed: [1, 3] })
       const single = vi.spyOn(xhrTransport, "xhrUpload")
 
@@ -1278,6 +1279,19 @@ describe("upload-manager multipart", () => {
       await resumeWorkspaceUploads(WS)
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(getUploadJobByAttachmentId("attach_busy")).toBeUndefined()
+    })
+
+    it("should not show an upload as paused when another tab finished it during the resume scan", async () => {
+      installLocks()
+      const row = serveRow(pausedRow("attach_raced"))
+      const request = navigator.locks.request.bind(navigator.locks)
+      vi.spyOn(navigator.locks, "request").mockImplementation(((...args: Parameters<typeof request>) => {
+        row.finishElsewhere()
+        return request(...args)
+      }) as never)
+
+      await resumeWorkspaceUploads(WS)
+      expect(getUploadJobByAttachmentId("attach_raced")).toBeUndefined()
     })
 
     it("should not hold a transfer slot while waiting on another tab", async () => {

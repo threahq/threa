@@ -1193,7 +1193,7 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     operationId: "startAttachmentUpload",
     summary: "Start a large attachment upload",
     description:
-      "Reserve an attachment for a file larger than 100 MB, to be uploaded in parts. Smaller files use the single-request upload. Files over the caller's limit are refused with 400 `ATTACHMENT_TOO_LARGE` and `details.maxSizeBytes`. Upload each part with `signAttachmentUploadParts`, then call `completeAttachmentUpload`. The returned id can be linked in a message as `attachment:<id>` once the upload completes.",
+      "Reserve an attachment for a file larger than 104,857,600 bytes (100 MiB), to be uploaded in parts. Files of that size or smaller use the single-request upload and are refused here with 400 `USE_SINGLE_REQUEST_UPLOAD`. Files over the caller's limit are refused with 400 `ATTACHMENT_TOO_LARGE` and `details.maxSizeBytes`. Upload each part with `signAttachmentUploadParts`, then call `completeAttachmentUpload`. The returned id can be linked in a message as `attachment:<id>` once the upload completes.",
     tags: ["Attachments"],
     scopes: [WORKSPACE_PERMISSION_SCOPES.ATTACHMENTS_WRITE],
     parameters: [workspaceIdParam],

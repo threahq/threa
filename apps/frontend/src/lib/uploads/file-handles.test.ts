@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest"
+import { toast } from "sonner"
 import { droppedFilesWithHandles, fileHandleFor, pickFilesWithHandles } from "./file-handles"
 
 function handleFor(file: File): FileSystemFileHandle {
@@ -14,6 +15,7 @@ function stubPicker(impl: () => Promise<FileSystemFileHandle[]>) {
 describe("pickFilesWithHandles", () => {
   afterEach(() => {
     delete (window as { showOpenFilePicker?: unknown }).showOpenFilePicker
+    vi.restoreAllMocks()
   })
 
   it("should return null when the browser has no file picker", async () => {
@@ -31,6 +33,25 @@ describe("pickFilesWithHandles", () => {
       handles: await Promise.all(picked!.map(fileHandleFor)),
       options: picker.mock.calls[0],
     }).toEqual({ picked: files, handles, options: [{ multiple: true }] })
+  })
+
+  it("should keep the readable files and report the one that cannot be read", async () => {
+    const readable = new File(["a"], "a.txt")
+    const gone = {
+      kind: "file",
+      name: "gone.txt",
+      getFile: async () => {
+        throw new DOMException("gone", "NotFoundError")
+      },
+    } as unknown as FileSystemFileHandle
+    stubPicker(async () => [handleFor(readable), gone])
+    const reported = vi.spyOn(toast, "error").mockImplementation(() => "")
+
+    const picked = await pickFilesWithHandles({ multiple: true })
+    expect({ picked, reported: reported.mock.calls }).toEqual({
+      picked: [readable],
+      reported: [["Failed to read gone.txt"]],
+    })
   })
 
   it("should return no files when the user cancels", async () => {
