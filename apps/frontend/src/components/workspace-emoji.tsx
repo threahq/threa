@@ -29,7 +29,7 @@ function CustomEmojiImage({ shortcode, imageUrl }: { shortcode: string; imageUrl
 /** One emoji: a custom emoji's image or the unicode character. */
 export function EmojiGlyph({ entry }: EmojiGlyphProps) {
   if (entry.type === "custom" && entry.imageUrl) {
-    return <CustomEmojiImage shortcode={entry.shortcode} imageUrl={entry.imageUrl} />
+    return <CustomEmojiImage key={entry.imageUrl} shortcode={entry.shortcode} imageUrl={entry.imageUrl} />
   }
   return <>{entry.emoji}</>
 }

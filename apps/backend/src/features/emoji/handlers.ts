@@ -56,7 +56,7 @@ export function createEmojiHandlers({ customEmojiService }: { customEmojiService
         res.set("Cache-Control", "public, max-age=31536000, immutable")
         stream.on("error", () => {
           if (!res.headersSent) {
-            res.status(500).end()
+            res.set("Cache-Control", "no-store").status(500).end()
           } else {
             // Aborting keeps a truncated body from reading as a complete, immutably cached file.
             res.destroy()

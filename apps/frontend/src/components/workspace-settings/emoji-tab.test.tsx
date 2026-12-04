@@ -77,7 +77,7 @@ async function openDialogWith(user: ReturnType<typeof userEvent.setup>, files: F
 }
 
 function nameInputs(dialog: HTMLElement) {
-  return within(dialog).getAllByLabelText("Name") as HTMLInputElement[]
+  return within(dialog).getAllByRole("textbox", { name: /^Name for / }) as HTMLInputElement[]
 }
 
 beforeEach(() => {
@@ -203,6 +203,27 @@ describe("EmojiTab", () => {
       reason: document.getElementById(left.getAttribute("aria-describedby")!)?.textContent,
       open: screen.queryByRole("dialog", { name: "New emoji" }) !== null,
     }).toEqual({ calls: ["party_parrot", "taken_late"], left: "taken_late", reason: "This name is taken.", open: true })
+  })
+
+  it("lets a row the server refused be sent again as it is", async () => {
+    viewer("member")
+    let refuse = true
+    const create = vi.spyOn(customEmojisApi, "create").mockImplementation(async (_ws, { name }) => {
+      if (refuse) {
+        refuse = false
+        throw new ApiError(500, "INTERNAL_ERROR", "Storage unavailable")
+      }
+      return custom(name, "usr_me")
+    })
+    const user = userEvent.setup()
+    renderTab()
+    const dialog = await openDialogWith(user, [png("party_parrot.png")])
+    await user.click(within(dialog).getByRole("button", { name: "Add" }))
+    await within(dialog).findByText("Couldn't add this one. Try again.")
+    await user.click(within(dialog).getByRole("button", { name: "Add" }))
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New emoji" })).toBeNull())
+    expect(create.mock.calls.map((call) => call[1].name)).toEqual(["party_parrot", "party_parrot"])
   })
 
   it("closes the dialog once every row is added", async () => {

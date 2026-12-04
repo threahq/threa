@@ -29,7 +29,7 @@ Hover a reaction pill to see who used it. The card has an **All** tab with the t
 
 A custom emoji is an image the workspace can use by name, like `:party_parrot:`. It works in messages, reactions, and statuses, and shows first in the picker.
 
-Add them on the [Emoji](app:settings/workspace-emoji) page of the workspace settings, or with **Add emoji** at the bottom of the picker. Click **New emoji**, then choose one or more images or drop them on **Choose images**. Each image gets a name from its filename, which you can change before adding.
+Add them on the [Emoji](app:settings/workspace-emoji) page of the workspace settings, or with **Add emoji** at the bottom of the picker. Click **New emoji**, then choose one or more images or drop them anywhere on the dialog. Each image gets a name from its filename, which you can change before adding.
 
 - Any member can add emoji. Guests can use them but not add them.
 - Names use lowercase letters, digits, `_`, `+` and `-`, up to 32 characters. A name can't match a built-in emoji or one the workspace already has. A name can't be changed later.

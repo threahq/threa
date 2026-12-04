@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react"
-import { ImagePlus } from "lucide-react"
+import { ImageOff, ImagePlus, Plus } from "lucide-react"
 import { toast } from "sonner"
 import {
   CUSTOM_EMOJI_ACCEPTED_MIME_TYPES,
@@ -18,7 +18,6 @@ import { useCreateCustomEmoji, useCustomEmojiViewer, useDeleteCustomEmoji } from
 import { EmojiGlyph } from "@/components/workspace-emoji"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   ResponsiveDialog,
   ResponsiveDialogBody,
@@ -38,6 +37,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
+import { formatFileSize } from "@/lib/file-size"
 import {
   INACTIVE_CONTROL_CLASS,
   SETTING_CONTROL_HEIGHT,
@@ -103,7 +103,8 @@ interface NameContext {
   takenNames: ReadonlySet<string>
 }
 
-function pendingError(row: PendingEmoji, rows: PendingEmoji[], context: NameContext): string | null {
+/** Why a row can't be sent as it stands. A server refusal is shown too, but never blocks trying again. */
+function validationError(row: PendingEmoji, rows: PendingEmoji[], context: NameContext): string | null {
   if (!ACCEPTED_TYPES.includes(row.file.type)) return TYPE_ERROR
   if (row.file.size > CUSTOM_EMOJI_MAX_FILE_BYTES) return SIZE_ERROR
   if (!row.name) return "Give it a name."
@@ -113,7 +114,7 @@ function pendingError(row: PendingEmoji, rows: PendingEmoji[], context: NameCont
   if (context.isBuiltIn(row.name)) return `:${row.name}: is a built-in emoji.`
   if (context.takenNames.has(row.name)) return "This name is taken."
   if (rows.some((other) => other.key !== row.key && other.name === row.name)) return "Another image here has this name."
-  return row.serverError
+  return null
 }
 
 export function EmojiTab({ workspaceId }: { workspaceId: string }) {
@@ -181,7 +182,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
             )
           }
         >
-          {custom.length > FILTER_THRESHOLD && (
+          {(custom.length > FILTER_THRESHOLD || filter !== "") && (
             <div className="pb-1 pt-2">
               <label htmlFor={filterId} className="sr-only">
                 Filter emoji
@@ -338,9 +339,9 @@ function AddEmojiForm({
   const rename = (key: string, name: string) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, name, serverError: null } : r)))
 
-  const errors = new Map(rows.map((row) => [row.key, pendingError(row, rows, nameContext)]))
+  const invalid = new Map(rows.map((row) => [row.key, validationError(row, rows, nameContext)]))
   const overCap = existingCount + rows.length > CUSTOM_EMOJI_MAX_PER_WORKSPACE
-  const blocked = rows.length === 0 || overCap || [...errors.values()].some((error) => error !== null)
+  const blocked = rows.length === 0 || overCap || [...invalid.values()].some((error) => error !== null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -369,8 +370,26 @@ function AddEmojiForm({
   }
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit} noValidate>
-      <ResponsiveDialogBody className="min-h-0 space-y-4 overflow-y-auto pt-1.5">
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={submit}
+      noValidate
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return
+        event.preventDefault()
+        if (!submitting) setDragging(true)
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+      }}
+      onDrop={onDrop}
+    >
+      <ResponsiveDialogBody
+        className={cn(
+          "min-h-0 space-y-1 overflow-y-auto pb-4 pt-1.5 transition-colors",
+          dragging && rows.length > 0 && "bg-primary/5"
+        )}
+      >
         <input
           ref={fileInput}
           type="file"
@@ -384,32 +403,13 @@ function AddEmojiForm({
             event.target.value = ""
           }}
         />
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={() => fileInput.current?.click()}
-          onDragOver={(event) => {
-            event.preventDefault()
-            setDragging(true)
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={onDrop}
-          className={cn(
-            "flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-input px-4 text-sm text-muted-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            rows.length === 0 ? "min-h-28" : "min-h-11",
-            dragging && "border-primary bg-muted/50 text-foreground"
-          )}
-        >
-          <ImagePlus className="h-4 w-4" aria-hidden />
-          Choose images
-        </button>
         {rows.length > 0 && (
-          <ul className={SETTING_ITEM_DIVIDERS}>
+          <ul>
             {rows.map((row) => (
               <PendingEmojiItem
                 key={row.key}
                 row={row}
-                error={errors.get(row.key) ?? null}
+                error={invalid.get(row.key) ?? row.serverError}
                 disabled={submitting}
                 onRename={(name) => rename(row.key, name)}
                 onRemove={() => dropRow(row.key)}
@@ -417,6 +417,12 @@ function AddEmojiForm({
             ))}
           </ul>
         )}
+        <ChooseImagesButton
+          tail={rows.length > 0}
+          dragging={dragging}
+          disabled={submitting}
+          onClick={() => fileInput.current?.click()}
+        />
         {overCap && (
           <SettingFieldError id={capId}>
             {`A workspace holds up to ${MAX_COUNT_TEXT} emoji. There's room for ${Math.max(0, CUSTOM_EMOJI_MAX_PER_WORKSPACE - existingCount)} more.`}
@@ -453,20 +459,25 @@ function PendingEmojiItem({
   onRename: (name: string) => void
   onRemove: () => void
 }) {
-  const inputId = useId()
   const errorId = useId()
   return (
-    <li data-slot="pending-emoji" className="flex items-start gap-3 py-3">
-      <img
-        src={row.previewUrl}
-        alt=""
-        className="mt-6 size-10 shrink-0 rounded-md bg-muted object-contain"
-        draggable={false}
-      />
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <Label htmlFor={inputId}>Name</Label>
+    <li
+      data-slot="pending-emoji"
+      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2"
+    >
+      <span className={cn(PENDING_TILE, "row-span-2 bg-muted/60")}>
+        {ACCEPTED_TYPES.includes(row.file.type) ? (
+          <img src={row.previewUrl} alt="" className="size-9 object-contain" draggable={false} />
+        ) : (
+          <ImageOff className="size-5 text-muted-foreground" aria-hidden />
+        )}
+      </span>
+      <div className="relative">
+        <span aria-hidden className={cn(NAME_COLON, "left-3")}>
+          :
+        </span>
         <Input
-          id={inputId}
+          aria-label={`Name for ${row.file.name}`}
           value={row.name}
           onChange={(event) => onRename(event.target.value)}
           maxLength={CUSTOM_EMOJI_NAME_MAX_LENGTH}
@@ -476,11 +487,88 @@ function PendingEmojiItem({
           disabled={disabled}
           aria-invalid={error !== null || undefined}
           aria-describedby={error ? errorId : undefined}
-          className={SETTING_CONTROL_HEIGHT}
+          className={cn("px-[1.125rem] font-medium", SETTING_CONTROL_HEIGHT)}
         />
-        {error && <SettingFieldError id={errorId}>{error}</SettingFieldError>}
+        <span aria-hidden className={cn(NAME_COLON, "right-3")}>
+          :
+        </span>
       </div>
-      <SettingRemoveButton label={`Remove ${row.file.name}`} className="mt-6" disabled={disabled} onClick={onRemove} />
+      <SettingRemoveButton label={`Remove ${row.file.name}`} disabled={disabled} onClick={onRemove} />
+      <div className="col-span-2 col-start-2 min-w-0">
+        {error ? (
+          <SettingFieldError id={errorId}>{error}</SettingFieldError>
+        ) : (
+          <span className={cn("block truncate", SETTING_MUTED_NOTE_TEXT)}>
+            {row.file.name} · {formatFileSize(row.file.size)}
+          </span>
+        )}
+      </div>
     </li>
+  )
+}
+
+const PENDING_TILE = "flex size-12 shrink-0 items-center justify-center rounded-lg"
+const NAME_COLON = "pointer-events-none absolute inset-y-0 flex items-center text-muted-foreground"
+
+/**
+ * The one way to pick files: the whole dialog body before any are chosen, then
+ * the list's last row, its tile in the previews' column.
+ */
+function ChooseImagesButton({
+  tail,
+  dragging,
+  disabled,
+  onClick,
+}: {
+  tail: boolean
+  dragging: boolean
+  disabled: boolean
+  onClick: () => void
+}) {
+  const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  if (tail) {
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onClick}
+        className={cn(
+          "group flex w-full items-center gap-3 rounded-lg py-2 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
+          focus
+        )}
+      >
+        <span
+          className={cn(
+            PENDING_TILE,
+            "border border-dashed border-input transition-colors group-hover:bg-muted/60",
+            dragging && "border-primary bg-primary/10 text-primary"
+          )}
+        >
+          <Plus className="size-5" aria-hidden />
+        </span>
+        Choose images
+      </button>
+    )
+  }
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "group flex min-h-48 w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-input bg-muted/30 px-6 py-8 transition-colors hover:bg-muted/60",
+        focus,
+        dragging && "border-primary bg-primary/5"
+      )}
+    >
+      <span
+        aria-hidden
+        className="mb-2 flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform group-hover:scale-105 motion-reduce:transition-none"
+      >
+        <ImagePlus className="size-6" />
+      </span>
+      <span className="text-sm font-medium">Choose images</span>
+      <span className={SETTING_MUTED_NOTE_TEXT}>PNG, JPEG, GIF or WebP, up to {MAX_FILE_TEXT}</span>
+    </button>
   )
 }

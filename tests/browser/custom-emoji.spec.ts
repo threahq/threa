@@ -89,7 +89,7 @@ test.describe("Custom emoji", () => {
       mimeType: "image/png",
       buffer: makePng(),
     })
-    await expect(dialog.getByLabel("Name")).toHaveValue(NAME)
+    await expect(dialog.getByRole("textbox", { name: `Name for ${NAME}.png` })).toHaveValue(NAME)
     await dialog.getByRole("button", { name: "Add" }).click()
     await expect(dialog).toBeHidden({ timeout: 15_000 })
     const row = section.locator("li").filter({ hasText: TOKEN })
