@@ -287,9 +287,11 @@ export function paneDropZone(drops: PaneDropState | null, of: string, edges: rea
       if (carriesAttachment(event.dataTransfer)) {
         const pane = paneUnder(event)
         const composer = attachTargetIn(pane, event.target)
-        // A field that took the files itself is theirs to show, unless it is the composer's own text.
+        // A field that took the files itself is theirs to show, unless it is the composer's own text or it
+        // took them only so they can't open in place of the app.
         if (event.defaultPrevented && !composer?.root()?.contains(event.target as Node)) {
-          hover(null)
+          const refused = (event.target as Element).closest("[data-refuses-files]") !== null
+          hover(refused ? { drop: REFUSED, via: "pane", of: pane.dataset.panelTab ?? of } : null)
           return
         }
         const drop = composer ? { kind: "attach" as const, composer: composer.id } : REFUSED

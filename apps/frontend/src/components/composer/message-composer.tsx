@@ -1003,6 +1003,23 @@ export function MessageComposer({
     }
   }, [disabled, onFileUpload, expanded])
 
+  const onDragOverBesideText = (e: DragEvent<HTMLElement>) => {
+    const drop = disabled ? null : dropBesideText(e)
+    if (!drop || (drop === "files" && !attachDroppedFiles)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = drop === "files" ? "copy" : "link"
+  }
+  const onDropBesideText = (e: DragEvent<HTMLElement>) => {
+    const drop = disabled ? null : dropBesideText(e)
+    if (drop === "link") {
+      e.preventDefault()
+      richEditorRef.current?.insertDroppedLink(e.dataTransfer)
+    } else if (drop === "files" && attachDroppedFiles) {
+      e.preventDefault()
+      attachDroppedFiles(Array.from(e.dataTransfer.files))
+    }
+  }
+
   // Stable wrappers that read the editor handle at call time (not render time),
   // so they stay fresh whether invoked from an inline toolbar button or a
   // folded "+" overflow menu item.
@@ -1366,6 +1383,8 @@ export function MessageComposer({
             ref={expandedShellRef}
             className={cn("relative flex flex-col h-full bg-background", className)}
             tabIndex={-1}
+            onDragOver={onDragOverBesideText}
+            onDrop={onDropBesideText}
             onKeyDown={handleExpandedShellKeyDown}
             onKeyDownCapture={handleComposerKeyDownCapture}
           >
@@ -1724,22 +1743,8 @@ export function MessageComposer({
                   // mobile, including before the first drag.
                   isMobile && mobileChromeOpen && "[&_.tiptap]:max-h-none"
                 )}
-                onDragOver={(e) => {
-                  const drop = disabled ? null : dropBesideText(e)
-                  if (!drop || (drop === "files" && !attachDroppedFiles)) return
-                  e.preventDefault()
-                  e.dataTransfer.dropEffect = drop === "files" ? "copy" : "link"
-                }}
-                onDrop={(e) => {
-                  const drop = disabled ? null : dropBesideText(e)
-                  if (drop === "link") {
-                    e.preventDefault()
-                    richEditorRef.current?.insertDroppedLink(e.dataTransfer)
-                  } else if (drop === "files" && attachDroppedFiles) {
-                    e.preventDefault()
-                    attachDroppedFiles(Array.from(e.dataTransfer.files))
-                  }
-                }}
+                onDragOver={onDragOverBesideText}
+                onDrop={onDropBesideText}
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest("button,a,input,textarea,[contenteditable],[role='button']"))
                     return

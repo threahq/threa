@@ -489,10 +489,15 @@ test("should attach a file dropped beside the text of a draft opened in its own 
   const compose = `compose:${streamA}`
 
   await mainPane(page).getByRole("link", { name: "Expand editor into a pane" }).click()
+  await expect.poll(() => panelParam(page)).toBe(`${compose}**`)
+  const send = tabPane(page, compose).getByRole("button", { name: "Send", exact: true })
+  // Floating, the page's panes take no drops, so the draft takes them beside its text itself.
+  await dropFile(page, await settledAt(send, 0.5, 0.5), "floating.txt")
+  await expect(attachment(tabPane(page, compose), "floating.txt")).toBeVisible()
+
   await tabPane(page, compose).getByRole("button", { name: "Restore to layout" }).click()
   await expect.poll(() => panelParam(page)).toBe(compose)
   // The draft is portaled into its pane, so its own controls bubble through the stream's pane.
-  const send = tabPane(page, compose).getByRole("button", { name: "Send", exact: true })
   await dropFile(page, await settledAt(send, 0.5, 0.5), "draft.txt", {
     hovering: async () => {
       await expect(page.getByTestId("pane-drop-indicator")).toHaveAttribute("data-drop", "attach")

@@ -332,7 +332,9 @@ function DocEditor({
 
   // Files dropped beside the editor (the spacer, a read-only doc) would otherwise open in place of the app.
   const onDragOver = (event: DragEvent) => {
-    if (event.dataTransfer.types.includes("Files")) event.preventDefault()
+    if (!event.dataTransfer.types.includes("Files")) return
+    event.preventDefault()
+    if (!canWrite) event.dataTransfer.dropEffect = "none"
   }
   const fileInputRef = useRef<HTMLInputElement>(null)
   const onFilesPicked = (event: ChangeEvent<HTMLInputElement>) => {
@@ -358,7 +360,13 @@ function DocEditor({
   return (
     <MediaViewerContext.Provider value={mediaViewer}>
       <ComposerPillDndProvider editor={editor}>
-        <div className="flex h-full flex-col" data-suppress-pull-refresh="true" onDragOver={onDragOver} onDrop={onDrop}>
+        <div
+          className="flex h-full flex-col"
+          data-suppress-pull-refresh="true"
+          data-refuses-files={canWrite ? undefined : ""}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
+        >
           {/* Back drops the caret before it leaves the doc; while the keyboard is up, Android spends that Back closing it. */}
           {isMobile && <HistoryBackClose open={focused} onClose={() => editor?.commands.blur()} />}
           {canWrite && (
