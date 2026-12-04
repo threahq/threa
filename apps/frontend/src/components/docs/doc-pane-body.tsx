@@ -8,6 +8,7 @@ import { Archive, Paperclip } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Skeleton } from "@/components/ui/skeleton"
+import { carriesAttachment } from "@/components/panes/pane-drop"
 import { createDocumentExtensions } from "@/components/editor/editor-extensions"
 import { EDITOR_CONTENT_CLASS } from "@/components/editor/editor-content-class"
 import { EditorBehaviors, handleBeforeInput } from "@/components/editor/editor-behaviors"
@@ -332,7 +333,7 @@ function DocEditor({
 
   // Files dropped beside the editor (the spacer, a read-only doc) would otherwise open in place of the app.
   const onDragOver = (event: DragEvent) => {
-    if (!event.dataTransfer.types.includes("Files")) return
+    if (!carriesAttachment(event.dataTransfer)) return
     event.preventDefault()
     if (!canWrite) event.dataTransfer.dropEffect = "none"
   }
@@ -346,7 +347,7 @@ function DocEditor({
   }
 
   const onDrop = (event: DragEvent) => {
-    if (event.defaultPrevented || event.dataTransfer.files.length === 0) return
+    if (event.defaultPrevented || !carriesAttachment(event.dataTransfer)) return
     if (canWrite && editor) {
       editor.commands.focus("end")
       if (insertFiles(Array.from(event.dataTransfer.files))) {
