@@ -57,7 +57,9 @@ beforeEach(() => {
   vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
     preferences: { keyboardShortcuts: {} },
   } as unknown as ReturnType<typeof contextsModule.usePreferences>)
-  vi.spyOn(authModule, "useUser").mockReturnValue({ id: "workos_viewer" } as ReturnType<typeof authModule.useUser>)
+  const signedIn = { id: "workos_viewer" } as ReturnType<typeof authModule.useUser>
+  vi.spyOn(authModule, "useUser").mockReturnValue(signedIn)
+  vi.spyOn(authModule, "useOptionalUser").mockReturnValue(signedIn)
   vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue([viewer, guest] as StoreUsers)
   vi.spyOn(workspaceStoreModule, "useWorkspaceDmPeers").mockReturnValue([
     { userId: guest.id, streamId: DM_STREAM.id },

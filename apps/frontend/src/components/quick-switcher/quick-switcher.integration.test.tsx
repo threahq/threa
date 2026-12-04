@@ -204,6 +204,12 @@ const mentionablesFilterFn = (items: unknown[], query: string) => {
   )
 }
 
+function signInAs(user: { id: string; name?: string; slug?: string }) {
+  const value = user as unknown as ReturnType<typeof authModule.useUser>
+  vi.spyOn(authModule, "useUser").mockReturnValue(value)
+  vi.spyOn(authModule, "useOptionalUser").mockReturnValue(value)
+}
+
 function installSpies() {
   vi.spyOn(hooksModule, "useWorkspaceBootstrap").mockReturnValue({
     data: mockWorkspaceBootstrap.data,
@@ -291,11 +297,7 @@ function installSpies() {
     return mentionablesFilterFn(usersOnly, query)
   }) as unknown as typeof mentionablesModule.filterUsersOnly)
 
-  vi.spyOn(authModule, "useUser").mockReturnValue({
-    id: "workos_user_1",
-    name: "Martin",
-    slug: "martin",
-  } as unknown as ReturnType<typeof authModule.useUser>)
+  signInAs({ id: "workos_user_1", name: "Martin", slug: "martin" })
 
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockImplementation(
     () => (mockWorkspaceBootstrap.data.streams ?? []) as ReturnType<typeof workspaceStoreModule.useWorkspaceStreams>
@@ -1368,11 +1370,7 @@ describe("QuickSwitcher Integration Tests", () => {
     const draftLink = (userId: string) => `a[href="/w/workspace_1/s/draft_dm_${userId}"]`
 
     async function openUsersFor(policy: GuestDmPolicy | undefined) {
-      vi.spyOn(authModule, "useUser").mockReturnValue({
-        id: "workos_user_2",
-        name: "Kate",
-        slug: "kate",
-      } as unknown as ReturnType<typeof authModule.useUser>)
+      signInAs({ id: "workos_user_2", name: "Kate", slug: "kate" })
       mockWorkspaceBootstrap.data.users = [...mockUsersList, guest]
       renderWithProviders(<QuickSwitcher {...defaultProps} />, createTestQueryClient(policy))
       await userEvent.setup().type(screen.getByLabelText("Quick switcher input"), "al")
@@ -1399,9 +1397,7 @@ describe("QuickSwitcher Integration Tests", () => {
     const draftLink = (userId: string) => `a[href="/w/workspace_1/s/draft_dm_${userId}"]`
 
     it("should list only admins in the Users group of a guest when only admins may DM guests", async () => {
-      vi.spyOn(authModule, "useUser").mockReturnValue({ id: "workos_guest" } as unknown as ReturnType<
-        typeof authModule.useUser
-      >)
+      signInAs({ id: "workos_guest" })
       mockWorkspaceBootstrap.data.users = [...mockUsersList, guestViewer]
       renderWithProviders(<QuickSwitcher {...defaultProps} />, createTestQueryClient("admins"))
       await userEvent.setup().type(screen.getByLabelText("Quick switcher input"), "a")
