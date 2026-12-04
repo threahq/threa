@@ -251,6 +251,9 @@ async function runBriefCorrectionTask(input: BriefCorrectionInput, ctx: EvalCont
       abortMultipartUpload: async () => {
         throw new Error("Not implemented in stub")
       },
+      putObjectStream: async () => {
+        throw new Error("Not implemented in stub")
+      },
     }
     const attachmentService = new AttachmentService(
       ctx.pool,

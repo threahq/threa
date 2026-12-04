@@ -709,6 +709,39 @@ describe("File Attachments E2E", () => {
       expect(results).toEqual({ flagOff: null, small: null, e2e: null })
     })
 
+    test("should cap reservations at 5 GiB with the flag on and 100 MiB otherwise", async () => {
+      const GIB = 1024 * MIB
+      const on = await setup("multipart-cap-on", "on")
+      const off = await setup("multipart-cap-off", "off")
+      const reserve = async (
+        target: { client: TestClient; workspace: { id: string } },
+        sizeBytes: number,
+        e2e = false
+      ) => {
+        const { status, data } = await target.client.post(
+          `/api/workspaces/${target.workspace.id}/attachments/reservations`,
+          { ...large, sizeBytes, e2e }
+        )
+        return { status, data }
+      }
+      const tooLarge = (maxSizeBytes: number) => ({
+        status: 400,
+        data: {
+          error: `Files over ${maxSizeBytes} bytes cannot be uploaded`,
+          code: "ATTACHMENT_TOO_LARGE",
+          details: { maxSizeBytes },
+        },
+      })
+
+      const max = await reserveAttachment(on.client, on.workspace.id, { ...large, sizeBytes: 5 * GIB })
+      expect(max.multipart).toEqual({ partSizeBytes: 16 * MIB, partCount: 320 })
+      expect({
+        overMax: await reserve(on, 5 * GIB + 1),
+        flagOff: await reserve(off, 100 * MIB + 1),
+        e2e: await reserve(on, 100 * MIB + 1, true),
+      }).toEqual({ overMax: tooLarge(5 * GIB), flagOff: tooLarge(100 * MIB), e2e: tooLarge(100 * MIB) })
+    })
+
     interface SignedParts {
       parts: { partNumber: number; url: string; sizeBytes: number }[]
       uploaded: { partNumber: number; sizeBytes: number }[]
@@ -824,6 +857,31 @@ describe("File Attachments E2E", () => {
 
       const completed = await client.post<{ attachment: Attachment }>(completePath(workspace.id, attachment.id))
       expect({ status: completed.status, id: completed.data.attachment.id }).toEqual({ status: 201, id: attachment.id })
+    })
+
+    test("should answer the same refusal when a blocked upload is completed twice", async () => {
+      const { client, workspace } = await setup("multipart-blocked", "on")
+      const stream = await createScratchpad(client, workspace.id)
+      const { attachment } = await reserveAttachment(client, workspace.id, large)
+      await sendMessageWithAttachments(client, workspace.id, stream.id, "file incoming", [attachment.id])
+      const signed = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [1, 2, 3] })
+      for (const part of signed.data.parts) {
+        const body = partBody(part.partNumber, part.sizeBytes)
+        if (part.partNumber === 1) body.write("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
+        expect((await fetch(part.url, { method: "PUT", body })).status).toBe(200)
+      }
+
+      const first = await client.post(completePath(workspace.id, attachment.id))
+      const repeated = await client.post(completePath(workspace.id, attachment.id))
+
+      const blocked = {
+        status: 400,
+        data: { error: "Attachment is quarantined due to malware scan", code: "attachment_blocked" },
+      }
+      expect({
+        first: { status: first.status, data: first.data },
+        repeated: { status: repeated.status, data: repeated.data },
+      }).toEqual({ first: blocked, repeated: blocked })
     })
 
     test("should abort the multipart upload in storage when the reservation is deleted", async () => {

@@ -349,6 +349,9 @@ async function runDocEditTask(input: DocEditInput, ctx: EvalContext): Promise<Do
       abortMultipartUpload: async () => {
         throw new Error("Not implemented in stub")
       },
+      putObjectStream: async () => {
+        throw new Error("Not implemented in stub")
+      },
     }
     const attachmentService = new AttachmentService(
       ctx.pool,

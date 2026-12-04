@@ -568,6 +568,9 @@ export async function runCompanionTask(
       abortMultipartUpload: async () => {
         throw new Error("Not implemented in stub")
       },
+      putObjectStream: async () => {
+        throw new Error("Not implemented in stub")
+      },
     }
 
     // Create PersonaAgent with real dependencies

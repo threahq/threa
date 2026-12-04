@@ -9,7 +9,9 @@ import { isPdfAttachment } from "./pdf"
 import { isWordAttachment } from "./word"
 import { isExcelAttachment } from "./excel"
 import { isVideoAttachment } from "./video"
-import { isAudioAttachment } from "@threahq/types"
+import { isAudioAttachment, ProcessingStatuses } from "@threahq/types"
+import { AttachmentRepository } from "./repository"
+import { exceedsExtractionCeiling } from "./extraction-config"
 
 export type AttachmentUploadedHandlerConfig = DebouncedOutboxHandlerConfig
 
@@ -33,7 +35,14 @@ export class AttachmentUploadedHandler extends DebouncedOutboxHandler {
       return
     }
 
-    const { attachmentId, workspaceId, filename, mimeType, storagePath } = event.payload
+    const { attachmentId, workspaceId, filename, mimeType, storagePath, sizeBytes } = event.payload
+
+    const streamsFromStorage = isAudioAttachment(mimeType, filename) || isVideoAttachment(mimeType, filename)
+    if (!streamsFromStorage && exceedsExtractionCeiling(sizeBytes)) {
+      await AttachmentRepository.updateProcessingStatus(this.db, workspaceId, attachmentId, ProcessingStatuses.SKIPPED)
+      logger.info({ attachmentId, filename, mimeType, sizeBytes }, "Attachment above extraction ceiling, skipped")
+      return
+    }
 
     switch (true) {
       case isImageAttachment(mimeType, filename):

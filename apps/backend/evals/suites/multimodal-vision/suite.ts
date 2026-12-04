@@ -164,6 +164,9 @@ function createMockStorage(images: Map<string, Buffer>): StorageProvider {
     async abortMultipartUpload(): Promise<void> {
       throw new Error("Not implemented in mock")
     },
+    async putObjectStream(): Promise<void> {
+      throw new Error("Not implemented in mock")
+    },
   }
 }
 

@@ -13,6 +13,7 @@ export { AttachmentUploadRepository } from "./upload-repository"
 export type { AttachmentUpload, InsertAttachmentUploadParams } from "./upload-repository"
 
 export { createAttachmentUploadSweepWorker } from "./upload-sweep-worker"
+export { LARGE_UPLOAD_MAX_SIZE_BYTES } from "./multipart"
 
 // Fallback access helper — `getDownloadUrl` and create-message validation
 // both walk share-grant + inline-reference after their stream-access fast
@@ -22,6 +23,7 @@ export { isAttachmentReadableViaShareOrReference, unboundAttachmentBlockedForCal
 export { toAttachmentSummary, fetchUploadStatuses, hydrateAttachmentSummaries } from "./summary"
 
 export { AttachmentExtractionRepository } from "./extraction-repository"
+export { EXTRACTION_MAX_SIZE_BYTES, exceedsExtractionCeiling } from "./extraction-config"
 export {
   registerAttachmentExtractionSearchConfigBackfill,
   ATTACHMENT_EXTRACTION_SEARCH_CONFIG_BACKFILL_NAME,

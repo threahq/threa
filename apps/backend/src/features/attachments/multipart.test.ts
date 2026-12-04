@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test"
+import { MAX_FILE_SIZE } from "../../middleware/upload"
 import {
+  LARGE_UPLOAD_MAX_SIZE_BYTES,
+  maxReservableSizeBytes,
   MULTIPART_PART_SIZE_BYTES as PART,
   MULTIPART_THRESHOLD_BYTES,
   multipartPartCount,
@@ -32,5 +35,13 @@ describe("multipart plan", () => {
       e2e: shouldOfferMultipart({ sizeBytes: MULTIPART_THRESHOLD_BYTES + 1, e2e: true, flagOn: true }),
     }).toEqual({ atThreshold: false, oneByteOver: true, flagOff: false, e2e: false })
     expect(multipartPartCount(MULTIPART_THRESHOLD_BYTES + 1, PART)).toBe(3)
+  })
+
+  test("should allow the large limit only when flagged on and not e2e", () => {
+    expect({
+      on: maxReservableSizeBytes({ e2e: false, flagOn: true }),
+      flagOff: maxReservableSizeBytes({ e2e: false, flagOn: false }),
+      e2e: maxReservableSizeBytes({ e2e: true, flagOn: true }),
+    }).toEqual({ on: LARGE_UPLOAD_MAX_SIZE_BYTES, flagOff: MAX_FILE_SIZE, e2e: MAX_FILE_SIZE })
   })
 })

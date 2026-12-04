@@ -6,6 +6,7 @@ import {
   AttachmentExtractionRepository,
   PdfPageExtractionRepository,
   EXCEL_MAX_ROWS_PER_REQUEST,
+  exceedsExtractionCeiling,
   type Attachment,
 } from "../../attachments"
 import type { StorageProvider } from "../../../lib/storage/s3-client"
@@ -132,6 +133,9 @@ async function readWhole(
   // can SEE the image, not just read its caption. Non-vision models still get
   // the extraction text above — the read never hard-fails on missing vision.
   if (attachment.mimeType.startsWith("image/") && supportsVision) {
+    if (exceedsExtractionCeiling(attachment.sizeBytes)) {
+      return errorOutput("This image is too large to view", attachment.id)
+    }
     const buffer = await storage.getObject(attachment.storagePath)
     const dataUrl = `data:${attachment.mimeType};base64,${buffer.toString("base64")}`
     return { output, multimodal: [{ type: "image", url: dataUrl }] }

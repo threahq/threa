@@ -8,7 +8,7 @@ import { OutboxRepository } from "../../../lib/outbox"
 import type { ThreaMediaConvertClient } from "./mediaconvert-client"
 import type { S3Config } from "../../../lib/env"
 import { ProcessingStatuses } from "@threahq/types"
-import { VIDEO_TRANSCODE_MAX_AGE_MS } from "./config"
+import { videoTranscodeMaxAgeMs } from "./config"
 
 export interface VideoTranscodingServiceDeps {
   pool: Pool
@@ -134,10 +134,13 @@ export class VideoTranscodingService implements VideoTranscodingServiceLike {
 
     // Safety check: fail if job is too old
     const ageMs = Date.now() - job.createdAt.getTime()
-    if (ageMs > VIDEO_TRANSCODE_MAX_AGE_MS) {
-      log.warn({ ageMs }, "Transcode job exceeded max age, marking as failed")
-      await this.markFailed(workspaceId, job.id, attachmentId, "Transcoding timed out")
-      return true
+    if (ageMs > videoTranscodeMaxAgeMs(0)) {
+      const attachment = await AttachmentRepository.findById(this.pool, workspaceId, attachmentId)
+      if (ageMs > videoTranscodeMaxAgeMs(attachment?.sizeBytes ?? 0)) {
+        log.warn({ ageMs }, "Transcode job exceeded max age, marking as failed")
+        await this.markFailed(workspaceId, job.id, attachmentId, "Transcoding timed out")
+        return true
+      }
     }
 
     // Phase 2: Poll MediaConvert (no DB connection held — INV-41)

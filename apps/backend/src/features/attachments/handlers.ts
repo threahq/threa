@@ -9,7 +9,7 @@ import {
   type AttachmentService,
   type CompleteReservedUploadResult,
 } from "./service"
-import { MULTIPART_SIGN_BATCH_MAX } from "./multipart"
+import { MULTIPART_SIGN_BATCH_MAX, maxReservableSizeBytes } from "./multipart"
 import { isAttachmentReadableViaShareOrReference, unboundAttachmentBlockedForCaller } from "./access"
 import {
   AttachmentRepository,
@@ -28,7 +28,6 @@ import { isImageAttachment } from "./image-caption"
 import { STORYBOARD_MIME_TYPE, type VideoStoryboardService } from "./storyboard"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import { attachmentId as generateAttachmentId } from "../../lib/id"
-import { MAX_FILE_SIZE } from "../../middleware/upload"
 import { HttpError } from "../../lib/errors"
 import { setUntrustedContentHeaders } from "../../lib/untrusted-content"
 import {
@@ -65,7 +64,7 @@ const shareEndedError = () =>
 const reserveAttachmentSchema = z.object({
   filename: z.string().min(1).max(255),
   mimeType: z.string().min(1).max(255).default("application/octet-stream"),
-  sizeBytes: z.number().int().positive().max(MAX_FILE_SIZE),
+  sizeBytes: z.number().int().positive(),
   e2e: z.boolean().optional(),
 })
 
@@ -196,6 +195,7 @@ export function createAttachmentHandlers({
         res.destroy(err)
       }
     })
+    res.on("close", () => content.stream.destroy())
     content.stream.pipe(res)
   }
 
@@ -273,6 +273,11 @@ export function createAttachmentHandlers({
       const workspaceId = req.workspaceId!
       const id = generateAttachmentId()
       const largeUploads = await featureFlagService.getFlag(workspaceId, req.user!.workosUserId, "largeUploads")
+      const maxSizeBytes = maxReservableSizeBytes({ e2e: parsed.data.e2e === true, flagOn: largeUploads === "on" })
+      const sizeCheck = z.object({ sizeBytes: z.number().max(maxSizeBytes) }).safeParse(parsed.data)
+      if (!sizeCheck.success) {
+        return res.status(400).json({ error: "Invalid request body", details: sizeCheck.error.format(), maxSizeBytes })
+      }
       const { attachment, multipart } = await attachmentService.reserve({
         id,
         workspaceId,

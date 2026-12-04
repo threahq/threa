@@ -1,5 +1,6 @@
 import { describe, it, expect, spyOn } from "bun:test"
 import * as XLSX from "xlsx"
+import { ATTACHMENT_PROCESSING_MAX_BYTES } from "@threahq/types"
 import {
   AttachmentExtractionRepository,
   EXCEL_MAX_ROWS_PER_REQUEST,
@@ -134,6 +135,33 @@ describe("read_attachment — whole-file read", () => {
     expect(result.multimodal).toBeUndefined()
     expect(fetched).toBe(false)
     expect(JSON.parse(result.output).extraction.summary).toBe("a chart")
+
+    extractionSpy.mockRestore()
+  })
+
+  it("should return an error without reading storage when an image exceeds the extraction ceiling", async () => {
+    let fetched = false
+    const deps = makeDeps({
+      attachmentService: makeAttachmentService(
+        async () => ({ ...imageAttachment, sizeBytes: ATTACHMENT_PROCESSING_MAX_BYTES + 1 }) as any
+      ),
+      storage: {
+        getObject: async () => {
+          fetched = true
+          return Buffer.from("x")
+        },
+      } as unknown as WorkspaceToolDeps["storage"],
+    })
+    const extractionSpy = spyOn(AttachmentExtractionRepository, "findByAttachmentId").mockResolvedValue(null as any)
+
+    const tool = createReadAttachmentTool(deps, { supportsVision: true })
+    const result = await tool.config.execute({ attachmentId: "attach_img" }, toolOpts)
+
+    expect({ fetched, multimodal: result.multimodal, output: JSON.parse(result.output) }).toEqual({
+      fetched: false,
+      multimodal: undefined,
+      output: { error: "This image is too large to view", attachmentId: "attach_img" },
+    })
 
     extractionSpy.mockRestore()
   })

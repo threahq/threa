@@ -1,5 +1,9 @@
+import { MAX_FILE_SIZE } from "../../middleware/upload"
+
 const MIB = 1024 * 1024
 
+/** S3's single PutObject and CopyObject both stop at 5 GiB, and the persona copy uses CopyObject. */
+export const LARGE_UPLOAD_MAX_SIZE_BYTES = 5 * 1024 * MIB
 export const MULTIPART_PART_SIZE_BYTES = 16 * MIB
 export const MULTIPART_THRESHOLD_BYTES = 32 * MIB
 export const MULTIPART_SIGN_BATCH_MAX = 40
@@ -15,6 +19,14 @@ export function multipartPartLength(sizeBytes: number, partSizeBytes: number, pa
   return Math.min(partSizeBytes, sizeBytes - start)
 }
 
+function allowsLargeUpload(params: { e2e: boolean; flagOn: boolean }): boolean {
+  return params.flagOn && !params.e2e
+}
+
+export function maxReservableSizeBytes(params: { e2e: boolean; flagOn: boolean }): number {
+  return allowsLargeUpload(params) ? LARGE_UPLOAD_MAX_SIZE_BYTES : MAX_FILE_SIZE
+}
+
 export function shouldOfferMultipart(params: { sizeBytes: number; e2e: boolean; flagOn: boolean }): boolean {
-  return params.flagOn && !params.e2e && params.sizeBytes > MULTIPART_THRESHOLD_BYTES
+  return allowsLargeUpload(params) && params.sizeBytes > MULTIPART_THRESHOLD_BYTES
 }
