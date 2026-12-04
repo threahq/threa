@@ -358,7 +358,7 @@ function DocEditor({
   return (
     <MediaViewerContext.Provider value={mediaViewer}>
       <ComposerPillDndProvider editor={editor}>
-        <div className="flex h-full flex-col" data-suppress-pull-refresh="true">
+        <div className="flex h-full flex-col" data-suppress-pull-refresh="true" onDragOver={onDragOver} onDrop={onDrop}>
           {/* Back drops the caret before it leaves the doc; while the keyboard is up, Android spends that Back closing it. */}
           {isMobile && <HistoryBackClose open={focused} onClose={() => editor?.commands.blur()} />}
           {canWrite && (
@@ -384,7 +384,7 @@ function DocEditor({
               onUnarchive={onUnarchive}
             />
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain" onDragOver={onDragOver} onDrop={onDrop}>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
             <div
               ref={setColumn}
               className={cn(

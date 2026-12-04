@@ -31,6 +31,7 @@ import { VOICE_DRAFT_CONTEXT_MAX_CHARS, type ReferenceAudience } from "@threahq/
 import type { RichEditorHandle } from "@/components/editor"
 import { handleMobileInlineAttachmentPicker } from "@/components/editor/mobile-inline-attachment-picker"
 import { Button } from "@/components/ui/button"
+import { PaneAttachTarget, carriesAttachment } from "@/components/panes"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { PendingAttachments } from "@/components/timeline/pending-attachments"
 import { countAttachmentReferences } from "@/components/editor/attachment-reference-counts"
@@ -105,11 +106,12 @@ function stepBrowserHistory(delta: -1 | 1): void {
   window.history.go(delta)
 }
 
-/** A link, not a file, dragged over the card's padding or toolbar; the text itself takes its own drops at the pointer. */
-const dropsBesideText = (event: DragEvent<HTMLElement>) =>
-  event.dataTransfer.types.includes("text/uri-list") &&
-  !event.dataTransfer.types.includes("Files") &&
-  !(event.target as Element).closest('[contenteditable="true"]')
+/** What a drag over the card's padding or toolbar brings; the text itself takes its own drops at the pointer. */
+function dropBesideText(event: DragEvent<HTMLElement>): "files" | "link" | null {
+  if ((event.target as Element).closest('[contenteditable="true"]')) return null
+  if (carriesAttachment(event.dataTransfer)) return "files"
+  return event.dataTransfer.types.includes("text/uri-list") ? "link" : null
+}
 
 /** Platform-appropriate modifier key symbol (⌘ on Mac, Ctrl+ elsewhere) */
 const MOD_SYMBOL = navigator.platform?.toLowerCase().includes("mac") ? "⌘" : "Ctrl+"
@@ -991,6 +993,16 @@ export function MessageComposer({
     [isMobile, onFileSelect, preferencesCtx?.preferences?.mobileInlineAttachments]
   )
 
+  // Files dropped beside the text land at the caret if the composer is being typed in, else at the end.
+  const attachDroppedFiles = useMemo(() => {
+    if (disabled || !onFileUpload) return null
+    return (files: File[]) => {
+      const root = expanded ? expandedShellRef.current : mobileRootRef.current
+      if (!root?.contains(document.activeElement)) richEditorRef.current?.focus()
+      richEditorRef.current?.insertFiles(files)
+    }
+  }, [disabled, onFileUpload, expanded])
+
   // Stable wrappers that read the editor handle at call time (not render time),
   // so they stay fresh whether invoked from an inline toolbar button or a
   // folded "+" overflow menu item.
@@ -1360,6 +1372,7 @@ export function MessageComposer({
             <p id={instructionsId} className="sr-only">
               {screenReaderInstructions}
             </p>
+            <PaneAttachTarget root={expandedShellRef} attach={attachDroppedFiles} />
             <input
               ref={bindFileInput}
               type="file"
@@ -1712,14 +1725,20 @@ export function MessageComposer({
                   isMobile && mobileChromeOpen && "[&_.tiptap]:max-h-none"
                 )}
                 onDragOver={(e) => {
-                  if (disabled || !dropsBesideText(e)) return
+                  const drop = disabled ? null : dropBesideText(e)
+                  if (!drop || (drop === "files" && !attachDroppedFiles)) return
                   e.preventDefault()
-                  e.dataTransfer.dropEffect = "link"
+                  e.dataTransfer.dropEffect = drop === "files" ? "copy" : "link"
                 }}
                 onDrop={(e) => {
-                  if (disabled || !dropsBesideText(e)) return
-                  e.preventDefault()
-                  richEditorRef.current?.insertDroppedLink(e.dataTransfer)
+                  const drop = disabled ? null : dropBesideText(e)
+                  if (drop === "link") {
+                    e.preventDefault()
+                    richEditorRef.current?.insertDroppedLink(e.dataTransfer)
+                  } else if (drop === "files" && attachDroppedFiles) {
+                    e.preventDefault()
+                    attachDroppedFiles(Array.from(e.dataTransfer.files))
+                  }
                 }}
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest("button,a,input,textarea,[contenteditable],[role='button']"))
@@ -1735,6 +1754,7 @@ export function MessageComposer({
                   richEditorRef.current?.focus()
                 }}
               >
+                <PaneAttachTarget root={mobileRootRef} attach={attachDroppedFiles} />
                 {/* Drag handle: resize the open composer by its top edge. A
                     pointer control only (no keyboard path) — the expand toggle
                     in the action bar remains the accessible size control. */}

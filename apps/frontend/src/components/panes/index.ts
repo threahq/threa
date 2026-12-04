@@ -4,8 +4,10 @@ export { PanelTabTitle } from "./panel-tab-strip"
 export { PaneFocusContext, usePaneFocusEscape, type PaneFocus, type PaneMapCell } from "./pane-focus"
 export { ComposeSlotsProvider, useComposeSlot, useProvideComposeSlot, type ComposeSlot } from "./compose-slots"
 export {
+  PaneAttachTarget,
   PaneDropContext,
   PaneDropIndicator,
+  carriesAttachment,
   draggedTab,
   paneDropZone,
   usePaneDrop,

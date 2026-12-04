@@ -1,5 +1,16 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent } from "react"
-import { Ban } from "lucide-react"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type RefObject,
+} from "react"
+import { Ban, Paperclip } from "lucide-react"
 import { useCurrentPane, usePanel } from "@/contexts"
 import {
   STREAM_DRAG_TYPE,
@@ -30,10 +41,17 @@ const EDGE_BAND = 0.25
 const carriesTab = (data: DataTransfer) => data.types.includes(PANE_DRAG_TYPE) || data.types.includes(STREAM_DRAG_TYPE)
 
 /**
+ * Files to attach, even with the `file://` links Linux file managers add beside them. A tab or a sidebar row
+ * stays a pane though it carries a file too: grabbed by its avatar, the browser adds the image.
+ */
+export const carriesAttachment = (data: DataTransfer) => data.types.includes("Files") && !carriesTab(data)
+
+/**
  * A tab, a sidebar row, or any link, which opens the pane it brings up. Only the types are readable until the
  * drop, so a link dragged in from another window lights a zone whatever it names.
  */
-const carriesPane = (data: DataTransfer) => carriesTab(data) || data.types.includes("text/uri-list")
+const carriesPane = (data: DataTransfer) =>
+  carriesTab(data) || (!carriesAttachment(data) && data.types.includes("text/uri-list"))
 
 /** A dragged link allows only copy and link, so a move would refuse it. */
 const dropEffectOf = (data: DataTransfer) => (carriesTab(data) ? "move" : "link")
@@ -117,8 +135,20 @@ export function paneDropZoneAt(
 /** A link this page knows brings up no pane, which no pane takes. */
 const REFUSED = "refused"
 
+/** Files dropped anywhere in a pane go to one of its composers, named by its {@link AttachTarget} id. */
+interface AttachDrop {
+  kind: "attach"
+  composer: string
+}
+
+interface AttachTarget {
+  id: string
+  root: () => Element | null
+  attach: (files: File[]) => void
+}
+
 interface PaneDropTarget {
-  drop: PaneDrop | typeof REFUSED
+  drop: PaneDrop | AttachDrop | typeof REFUSED
   /** A strip draws its own caret; a pane's zone is drawn over the pane. */
   via: "pane" | "strip"
   /** The pane, or the strip's section, by the tab it shows. */
@@ -131,6 +161,10 @@ interface PaneDropState {
   /** Whether the drag is of a link begun on this page that brings up no pane. */
   refuses: (data: DataTransfer) => boolean
   land: (data: DataTransfer, drop: PaneDrop) => void
+  /** Offers a composer to the files dropped on the pane holding it; returns its withdrawal. */
+  offerAttach: (target: AttachTarget) => () => void
+  /** The composer files dropped in `pane` go to: the one under the pointer, else the one being typed in, else the last mounted. */
+  attachTargetIn: (pane: Element, over: EventTarget | null) => AttachTarget | null
 }
 
 /** Null where drops are off: a phone, a floating tab, a panel held by the aside. */
@@ -188,6 +222,19 @@ export function usePaneDropState(
     [workspaceId, dropTab, dropLink, onLand]
   )
 
+  const attachTargets = useRef<AttachTarget[]>([])
+  const offerAttach = useCallback((target: AttachTarget) => {
+    attachTargets.current = [...attachTargets.current, target]
+    return () => {
+      attachTargets.current = attachTargets.current.filter((offered) => offered !== target)
+    }
+  }, [])
+  const attachTargetIn = useCallback((pane: Element, over: EventTarget | null) => {
+    const inPane = attachTargets.current.filter((target) => pane.contains(target.root()))
+    const holding = (node: Node | null) => inPane.find((target) => node !== null && target.root()?.contains(node))
+    return holding(over instanceof Node ? over : null) ?? holding(document.activeElement) ?? inPane.at(-1) ?? null
+  }, [])
+
   // A drag cancelled, or dropped where no zone claimed it, never leaves the zone it last crossed.
   useEffect(() => {
     if (target === null) return
@@ -200,7 +247,10 @@ export function usePaneDropState(
     }
   }, [target])
 
-  return useMemo(() => ({ target, hover, refuses, land }), [target, hover, refuses, land])
+  return useMemo(
+    () => ({ target, hover, refuses, land, offerAttach, attachTargetIn }),
+    [target, hover, refuses, land, offerAttach, attachTargetIn]
+  )
 }
 
 export function usePaneDrop(): PaneDropState | null {
@@ -218,7 +268,7 @@ const overTextField = (event: DragEvent<HTMLElement>) =>
 export function paneDropZone(drops: PaneDropState | null, of: string, edges: readonly PaneEdge[]) {
   // A route's page holds its column alone.
   if (!drops || isPinnedPagePane(of)) return undefined
-  const { hover, refuses, land } = drops
+  const { hover, refuses, land, attachTargetIn } = drops
   const dropAt = (event: DragEvent<HTMLElement>): PaneDrop | typeof REFUSED | null => {
     // A strip inside the pane has already claimed it.
     if (event.defaultPrevented || !carriesPane(event.dataTransfer) || overTextField(event)) return null
@@ -229,8 +279,26 @@ export function paneDropZone(drops: PaneDropState | null, of: string, edges: rea
     if (zone !== "centre") return { kind: "edge", of, side: zone }
     return { kind: "tab", of, before: null }
   }
+  // A composer portaled into its draft's pane bubbles through the pane it is mounted in, so files go by the DOM.
+  const paneUnder = (event: DragEvent<HTMLElement>) =>
+    (event.target as Element).closest<HTMLElement>("[data-panel-tab]") ?? event.currentTarget
   return {
     onDragOver: (event: DragEvent<HTMLElement>) => {
+      if (carriesAttachment(event.dataTransfer)) {
+        const pane = paneUnder(event)
+        const composer = attachTargetIn(pane, event.target)
+        // A field that took the files itself is theirs to show, unless it is the composer's own text.
+        if (event.defaultPrevented && !composer?.root()?.contains(event.target as Node)) {
+          hover(null)
+          return
+        }
+        const drop = composer ? { kind: "attach" as const, composer: composer.id } : REFUSED
+        hover({ drop, via: "pane", of: pane.dataset.panelTab ?? of })
+        if (event.defaultPrevented) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = composer ? "copy" : "none"
+        return
+      }
       if (event.defaultPrevented) {
         // The editor or the composer's card claimed it, not a strip, so the zone the drag crossed on the way in clears.
         if ((event.target as Element).closest('[contenteditable="true"], [data-composer-card]')) hover(null)
@@ -248,12 +316,52 @@ export function paneDropZone(drops: PaneDropState | null, of: string, edges: rea
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) hover(null)
     },
     onDrop: (event: DragEvent<HTMLElement>) => {
+      if (carriesAttachment(event.dataTransfer)) {
+        // The composer's text or card took them where they fell.
+        if (event.defaultPrevented) return
+        event.preventDefault()
+        hover(null)
+        attachTargetIn(paneUnder(event), event.target)?.attach(Array.from(event.dataTransfer.files))
+        return
+      }
       const drop = dropAt(event)
       if (!drop || drop === REFUSED) return
       event.preventDefault()
       land(event.dataTransfer, drop)
     },
   }
+}
+
+interface PaneAttachTargetProps {
+  root: RefObject<Element | null>
+  /** Null while the composer takes no files. */
+  attach: ((files: File[]) => void) | null
+}
+
+/**
+ * Offers the composer under `root` to files dropped anywhere in its pane, and rings it while a drag would
+ * land there. Its own component, so a drag crossing zones re-renders this ring and not the composer.
+ */
+export function PaneAttachTarget({ root, attach }: PaneAttachTargetProps) {
+  const drops = usePaneDrop()
+  const id = useId()
+  const attachRef = useRef(attach)
+  attachRef.current = attach
+  const offerAttach = drops?.offerAttach
+  const takes = attach !== null
+  useEffect(() => {
+    if (!offerAttach || !takes) return
+    return offerAttach({ id, root: () => root.current, attach: (files) => attachRef.current?.(files) })
+  }, [offerAttach, takes, id, root])
+  const drop = drops?.target?.drop
+  if (typeof drop !== "object" || drop.kind !== "attach" || drop.composer !== id) return null
+  return (
+    <div
+      aria-hidden
+      data-testid="composer-attach-indicator"
+      className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] ring-2 ring-primary ring-inset"
+    />
+  )
 }
 
 /**
@@ -323,30 +431,47 @@ interface PaneDropIndicatorProps {
 export function PaneDropIndicator({ of, area, width }: PaneDropIndicatorProps) {
   const target = usePaneDrop()?.target
   if (target?.via !== "pane" || target.of !== of) return null
-  const { drop } = target
-  const beside = drop !== REFUSED && drop.kind === "edge" && (drop.side === "left" || drop.side === "right")
   return (
     <div aria-hidden className="pointer-events-none relative z-20 min-h-0 min-w-0" style={{ gridArea: area }}>
-      {drop === REFUSED ? (
-        <div
-          data-testid="pane-drop-indicator"
-          data-drop={REFUSED}
-          className="absolute inset-0 flex items-center justify-center bg-background/70 text-muted-foreground"
-        >
-          <Ban className="size-8" />
-        </div>
-      ) : (
-        <div
-          data-testid="pane-drop-indicator"
-          data-drop={drop.kind === "edge" ? drop.side : "centre"}
-          className={cn(
-            "absolute rounded-md bg-primary/10 ring-2 ring-primary/40 ring-inset",
-            drop.kind === "edge" ? EDGE_SHAPES[drop.side] : "inset-0",
-            beside && (width === null ? "w-1/2" : "max-w-full")
-          )}
-          style={beside && width !== null ? { width } : undefined}
-        />
-      )}
+      <PaneDropShape drop={target.drop} width={width} />
     </div>
+  )
+}
+
+function PaneDropShape({ drop, width }: { drop: PaneDropTarget["drop"]; width: number | null }) {
+  if (drop === REFUSED) {
+    return (
+      <div
+        data-testid="pane-drop-indicator"
+        data-drop={REFUSED}
+        className="absolute inset-0 flex items-center justify-center bg-background/70 text-muted-foreground"
+      >
+        <Ban className="size-8" />
+      </div>
+    )
+  }
+  if (drop.kind === "attach") {
+    return (
+      <div
+        data-testid="pane-drop-indicator"
+        data-drop="attach"
+        className="absolute inset-0 flex items-center justify-center rounded-md bg-primary/10 text-primary ring-2 ring-primary/40 ring-inset"
+      >
+        <Paperclip className="size-8" />
+      </div>
+    )
+  }
+  const beside = drop.kind === "edge" && (drop.side === "left" || drop.side === "right")
+  return (
+    <div
+      data-testid="pane-drop-indicator"
+      data-drop={drop.kind === "edge" ? drop.side : "centre"}
+      className={cn(
+        "absolute rounded-md bg-primary/10 ring-2 ring-primary/40 ring-inset",
+        drop.kind === "edge" ? EDGE_SHAPES[drop.side] : "inset-0",
+        beside && (width === null ? "w-1/2" : "max-w-full")
+      )}
+      style={beside && width !== null ? { width } : undefined}
+    />
   )
 }
