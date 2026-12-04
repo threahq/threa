@@ -108,6 +108,10 @@ export interface EmojiEntry {
   aliases: string[]
   keywords: string[]
   emoticons?: string[]
+  id?: string
+  imageUrl?: string
+  createdBy?: string
+  createdAt?: string
 }
 
 const emojiList: EmojiEntry[] = emojiData.emojis.map(({ emoji, shortcodes, group, order, keywords, emoticons }) => ({

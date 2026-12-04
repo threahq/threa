@@ -6,6 +6,10 @@ export type { EmojiUsage, InsertEmojiUsageParams } from "./usage-repository"
 export { EmojiUsageHandler } from "./usage-outbox-handler"
 export type { EmojiUsageHandlerConfig } from "./usage-outbox-handler"
 
+export { CustomEmojiService } from "./custom-emoji-service"
+export { CustomEmojiRepository } from "./custom-emoji-repository"
+export { listCustomEmojiEntries, resolveShortcode } from "./custom-emoji"
+
 export { toShortcode, toEmoji, isValidShortcode, getShortcodeNames, normalizeMessage, getEmojiList } from "./emoji"
 export type { EmojiEntry } from "./emoji"
-export { requireShortcode } from "./require-shortcode"
+export { requireShortcode, requireWorkspaceShortcode, requireRemovableShortcode } from "./require-shortcode"

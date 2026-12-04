@@ -94,7 +94,7 @@ import {
 import { HttpError, isUniqueViolation } from "@threahq/backend-common"
 import { invocationClaimNotFound, invocationInputStale } from "./errors"
 import { validateRequest } from "../../lib/validation"
-import { normalizeMessage, requireShortcode, toEmoji } from "../emoji"
+import { normalizeMessage, requireRemovableShortcode, requireWorkspaceShortcode, toEmoji } from "../emoji"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
 import { randomUUID } from "crypto"
 import { botId, eventId } from "../../lib/id"
@@ -1314,9 +1314,12 @@ export function createPublicApiHandlers({
   }
 
   /** The emoji is validated before the actor lookup so a malformed request never reveals whether the message exists. */
-  async function resolveMessageReaction(req: Request) {
+  async function resolveMessageReaction(req: Request, intent: "add" | "remove") {
     const { messageId, emoji } = validateRequest(messageReactionParamsSchema, req.params)
-    const shortcode = requireShortcode(emoji)
+    const shortcode =
+      intent === "add"
+        ? await requireWorkspaceShortcode(pool, req.workspaceId!, emoji)
+        : requireRemovableShortcode(emoji)
     const { message: existing, actorId, actorType } = await resolveMessageMutation(messageId, req)
     return {
       workspaceId: req.workspaceId!,
@@ -3776,7 +3779,7 @@ export function createPublicApiHandlers({
     async addMessageReaction(req: Request, res: Response) {
       const message = await eventService.addReactionForPrincipal(
         apiKeyPrincipal(req),
-        await resolveMessageReaction(req)
+        await resolveMessageReaction(req, "add")
       )
       if (!message) throw new HttpError("Message not found or was deleted", { status: 404, code: "NOT_FOUND" })
       res.status(204).send()
@@ -3785,7 +3788,7 @@ export function createPublicApiHandlers({
     async removeMessageReaction(req: Request, res: Response) {
       const message = await eventService.removeReactionForPrincipal(
         apiKeyPrincipal(req),
-        await resolveMessageReaction(req)
+        await resolveMessageReaction(req, "remove")
       )
       if (!message) throw new HttpError("Message not found or was deleted", { status: 404, code: "NOT_FOUND" })
       res.status(204).send()

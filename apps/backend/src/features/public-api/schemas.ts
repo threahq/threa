@@ -108,7 +108,7 @@ const LABEL_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 export const createLabelSchema = z.object({
   name: z.string().min(1).max(100),
   color: z.string().regex(LABEL_COLOR_PATTERN, "color must be a #RRGGBB hex string").optional(),
-  emoji: z.string().max(32).nullable().optional(),
+  emoji: z.string().max(64).nullable().optional(),
   description: z.string().max(500).nullable().optional(),
 })
 
@@ -116,7 +116,7 @@ export const updateLabelSchema = z
   .object({
     name: z.string().min(1).max(100).optional(),
     color: z.string().regex(LABEL_COLOR_PATTERN, "color must be a #RRGGBB hex string").optional(),
-    emoji: z.string().max(32).nullable().optional(),
+    emoji: z.string().max(64).nullable().optional(),
     description: z.string().max(500).nullable().optional(),
   })
   .refine(
@@ -141,7 +141,7 @@ export const labelIdParamSchema = z.object({
 export const assignLabelByNameSchema = z.object({
   name: z.string().min(1).max(100),
   color: z.string().regex(LABEL_COLOR_PATTERN, "color must be a #RRGGBB hex string").optional(),
-  emoji: z.string().max(32).nullable().optional(),
+  emoji: z.string().max(64).nullable().optional(),
   description: z.string().max(500).nullable().optional(),
   resourceType: z.enum(LABELABLE_RESOURCE_TYPES),
   resourceId: z.string().min(1).max(64),

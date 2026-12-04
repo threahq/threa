@@ -3,7 +3,7 @@ import express, { type Express, type RequestHandler } from "express"
 import type { Server } from "socket.io"
 import { createAuthMiddleware } from "@threahq/backend-common"
 import { createWorkspaceUserMiddleware } from "./middleware/workspace"
-import { createUploadMiddleware, createAvatarUploadMiddleware } from "./middleware/upload"
+import { createUploadMiddleware, createAvatarUploadMiddleware, createEmojiUploadMiddleware } from "./middleware/upload"
 import { createRateLimiters, type RateLimiterConfig } from "./middleware/rate-limit"
 import { createOpsAccessMiddleware } from "./middleware/ops-access"
 import { createRequireBotManagement } from "./middleware/bot-management"
@@ -30,7 +30,7 @@ import { createMessageHandlers, EnqueuedMessageService } from "./features/messag
 import { createAttachmentHandlers } from "./features/attachments"
 import { createSearchHandlers } from "./features/search"
 import { createMemoHandlers } from "./features/memos"
-import { createEmojiHandlers } from "./features/emoji"
+import { createEmojiHandlers, CustomEmojiService } from "./features/emoji"
 import { createConversationHandlers, BoardExclusionService, BoundaryExtractionService } from "./features/conversations"
 import { CommandAvailabilityService, createCommandHandlers } from "./features/commands"
 import { createUserPreferencesHandlers } from "./features/user-preferences"
@@ -431,7 +431,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   })
   const search = createSearchHandlers({ pool, searchService, searchQueryLogService, featureFlagService })
   const memo = createMemoHandlers({ pool, memoExplorerService })
-  const emoji = createEmojiHandlers()
+  const emoji = createEmojiHandlers({ customEmojiService: new CustomEmojiService({ pool, storage }) })
   const boardExclusionService = new BoardExclusionService(pool)
   const conversation = createConversationHandlers({
     conversationService,
@@ -706,6 +706,19 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   )
   app.get("/api/workspaces/:workspaceId/users", ...authed, audit("workspace.list_users", "read"), workspace.getUsers)
   app.get("/api/workspaces/:workspaceId/emojis", ...authed, audit("emoji.list", "read"), emoji.list)
+  app.post(
+    "/api/workspaces/:workspaceId/emojis",
+    ...authed,
+    audit("emoji.create", "write"),
+    createEmojiUploadMiddleware(),
+    emoji.create
+  )
+  app.delete("/api/workspaces/:workspaceId/emojis/:emojiId", ...authed, audit("emoji.delete", "write"), emoji.delete)
+  app.get(
+    "/api/workspaces/:workspaceId/emojis/custom/:file",
+    audit.none("unauthenticated custom emoji serve; keys carry unguessable ULIDs"),
+    emoji.serve
+  )
 
   app.get("/api/workspaces/:workspaceId/preferences", ...authed, audit("preferences.get", "read"), preferences.get)
   app.patch(

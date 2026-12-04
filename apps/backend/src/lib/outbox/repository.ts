@@ -39,6 +39,8 @@ import type {
   StreamConnectionUpdatedPayload,
   DocUpdatedPayload,
   CompanionMode,
+  EmojiCreatedPayload,
+  EmojiDeletedPayload,
 } from "@threahq/types"
 
 export type OutboxEventType =
@@ -171,6 +173,8 @@ export type OutboxEventType =
   | "call:participants_changed"
   | "call:transport_transfer_changed"
   | "stream_connection:updated"
+  | "emoji:created"
+  | "emoji:deleted"
 
 /** Events that are scoped to a stream (have streamId) */
 export type StreamScopedEventType =
@@ -1617,6 +1621,8 @@ export interface OutboxEventPayloadMap {
   "call:participants_changed": CallParticipantsChangedOutboxPayload
   "call:transport_transfer_changed": CallTransportTransferChangedOutboxPayload
   "stream_connection:updated": StreamConnectionUpdatedOutboxPayload
+  "emoji:created": EmojiCreatedPayload
+  "emoji:deleted": EmojiDeletedPayload
 }
 
 export type OutboxEventPayload<T extends OutboxEventType> = OutboxEventPayloadMap[T]

@@ -71,6 +71,7 @@ export {
   pendingItemId,
   commandId,
   emojiUsageId,
+  customEmojiId,
   aiUsageId,
   aiBudgetId,
   aiQuotaId,

@@ -2,6 +2,7 @@ import multer, { MulterError } from "multer"
 import multerS3 from "multer-s3"
 import { S3Client } from "@aws-sdk/client-s3"
 import { HttpError } from "@threahq/backend-common"
+import { CUSTOM_EMOJI_ACCEPTED_MIME_TYPES, CUSTOM_EMOJI_MAX_FILE_BYTES } from "@threahq/types"
 import type { Request, RequestHandler } from "express"
 import type { S3Config } from "../lib/env"
 import { attachmentId } from "../lib/id"
@@ -134,6 +135,33 @@ export function createAvatarUploadMiddleware(): RequestHandler {
   })
 
   return asClientError(upload.single("avatar"))
+}
+
+const CUSTOM_EMOJI_MIME_TYPES = new Set<string>(CUSTOM_EMOJI_ACCEPTED_MIME_TYPES)
+
+/** Memory storage for the same reason as avatars: sharp needs the buffer, and the 1 MB cap bounds it. */
+export function createEmojiUploadMiddleware(): RequestHandler {
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: CUSTOM_EMOJI_MAX_FILE_BYTES,
+      files: 1,
+    },
+    fileFilter: (_req, file, cb) => {
+      if (CUSTOM_EMOJI_MIME_TYPES.has(file.mimetype)) {
+        cb(null, true)
+      } else {
+        cb(
+          new HttpError(`Invalid file type: ${file.mimetype}. Allowed: JPEG, PNG, GIF, WebP`, {
+            status: 400,
+            code: "INVALID_FILE_TYPE",
+          })
+        )
+      }
+    },
+  })
+
+  return asClientError(upload.single("image"))
 }
 
 export { MAX_FILE_SIZE }

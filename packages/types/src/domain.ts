@@ -145,6 +145,10 @@ export function getAvatarUrl(
   return `/api/workspaces/${workspaceId}/users/${userId}/avatar/${timestamp}.${size}.webp`
 }
 
+export function getCustomEmojiUrl(workspaceId: string, emojiId: string): string {
+  return `/api/workspaces/${workspaceId}/emojis/custom/${emojiId}.webp`
+}
+
 /**
  * Shared parse for a prefixed (bot/persona) avatar base path. The key format is
  * `avatars/{workspaceId}/{kind}/{subjectId}/{timestamp}` and the served URL is

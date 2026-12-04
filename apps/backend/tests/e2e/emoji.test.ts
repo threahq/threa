@@ -8,6 +8,7 @@
  */
 
 import { describe, test, expect } from "bun:test"
+import sharp from "sharp"
 import {
   TestClient,
   loginAs,
@@ -15,9 +16,12 @@ import {
   createScratchpad,
   sendMessage,
   addReaction,
+  removeReaction,
   getEmojis,
   getWorkspaceBootstrap,
   listEvents,
+  uploadCustomEmoji,
+  deleteCustomEmoji,
 } from "../client"
 
 const testRunId = Math.random().toString(36).substring(7)
@@ -290,6 +294,51 @@ describe("Emoji E2E Tests", () => {
       const updated = await addReaction(client, workspace.id, message.id, ":fire:")
 
       expect(updated.reactions).toEqual({ ":fire:": [expect.stringMatching(/^usr_/)] })
+    })
+  })
+
+  describe("Custom Emoji", () => {
+    test("upload, list, serve, react, weigh, delete and still un-react", async () => {
+      const client = new TestClient()
+      await loginAs(client, testEmail("custom-emoji"), "Custom Emoji Test")
+      const workspace = await createWorkspace(client, `Custom Emoji WS ${testRunId}`)
+      const scratchpad = await createScratchpad(client, workspace.id, "off")
+      const image = await sharp({
+        create: { width: 64, height: 64, channels: 4, background: { r: 20, g: 120, b: 220, alpha: 1 } },
+      })
+        .png()
+        .toBuffer()
+
+      const emoji = await uploadCustomEmoji(client, workspace.id, "shipit", image)
+      expect(emoji).toMatchObject({ shortcode: "shipit", emoji: ":shipit:", type: "custom" })
+
+      const [listed, bootstrap] = await Promise.all([
+        getEmojis(client, workspace.id),
+        getWorkspaceBootstrap(client, workspace.id),
+      ])
+      expect(listed.filter((e) => e.type === "custom")).toEqual([emoji])
+      expect(bootstrap.emojis.filter((e) => e.type === "custom")).toEqual([emoji])
+
+      const served = await new TestClient().request("GET", emoji.imageUrl!)
+      expect({
+        status: served.status,
+        contentType: served.headers.get("content-type"),
+        cacheControl: served.headers.get("cache-control"),
+      }).toEqual({ status: 200, contentType: "image/webp", cacheControl: "public, max-age=31536000, immutable" })
+
+      const message = await sendMessage(client, workspace.id, scratchpad.id, "Ready to go")
+      const reacted = await addReaction(client, workspace.id, message.id, ":shipit:")
+      expect(reacted.reactions).toEqual({ ":shipit:": [expect.stringMatching(/^usr_/)] })
+
+      const weighted = await waitForEmojiWeights(client, workspace.id, (weights) => (weights["shipit"] ?? 0) >= 1)
+      expect(weighted.emojiWeights["shipit"]).toBeGreaterThanOrEqual(1)
+
+      await deleteCustomEmoji(client, workspace.id, emoji.id!)
+      const afterDelete = await getWorkspaceBootstrap(client, workspace.id)
+      expect(afterDelete.emojis.filter((e) => e.type === "custom")).toEqual([])
+
+      const unreacted = await removeReaction(client, workspace.id, message.id, ":shipit:")
+      expect(unreacted.reactions).toEqual({})
     })
   })
 

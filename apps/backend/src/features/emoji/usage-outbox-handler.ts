@@ -6,6 +6,8 @@ import { AuthorTypes } from "@threahq/types"
 import { logger } from "../../lib/logger"
 import { emojiUsageId } from "../../lib/id"
 import { isValidShortcode } from "./emoji"
+import { stripColons } from "./custom-emoji"
+import { CustomEmojiRepository } from "./custom-emoji-repository"
 import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"
@@ -16,26 +18,26 @@ export type EmojiUsageHandlerConfig = DebouncedOutboxHandlerConfig
  * Count shortcodes in already-normalized content (raw emoji already converted
  * to :shortcode:), keyed by shortcode without colons.
  */
-function extractEmojiFromContent(content: string): Map<string, number> {
+function extractShortcodeCandidates(content: string): Map<string, number> {
   const counts = new Map<string, number>()
   const regex = /:([a-z0-9_+-]+):/g
   let match
 
   while ((match = regex.exec(content)) !== null) {
     const shortcode = match[1]
-    if (isValidShortcode(shortcode)) {
-      counts.set(shortcode, (counts.get(shortcode) ?? 0) + 1)
-    }
+    counts.set(shortcode, (counts.get(shortcode) ?? 0) + 1)
   }
 
   return counts
 }
 
-function stripColons(shortcode: string): string {
-  if (shortcode.startsWith(":") && shortcode.endsWith(":")) {
-    return shortcode.slice(1, -1)
-  }
-  return shortcode
+/** Keeps built-in shortcodes and the ones naming this workspace's custom emoji, in one lookup. */
+async function keepKnownShortcodes(db: Pool, workspaceId: string, shortcodes: string[]): Promise<Set<string>> {
+  const known = new Set(shortcodes.filter((shortcode) => isValidShortcode(shortcode)))
+  const unknown = shortcodes.filter((shortcode) => !known.has(shortcode))
+  const custom = await CustomEmojiRepository.findByNames(db, workspaceId, unknown)
+  for (const emoji of custom) known.add(emoji.name)
+  return known
 }
 
 /** Tracks emoji usage from message/reaction outbox events for personalized ordering. */
@@ -77,15 +79,19 @@ export class EmojiUsageHandler extends DebouncedOutboxHandler {
     }
 
     const content = payload.event.payload.contentMarkdown
-    const emojiCounts = extractEmojiFromContent(content)
+    const candidates = extractShortcodeCandidates(content)
 
-    if (emojiCounts.size === 0) {
+    if (candidates.size === 0) {
       return
     }
     // A shared copy mirrors another workspace's channel; its automation runs there.
     if (await StreamRepository.isSharedCopy(this.db, payload.workspaceId, payload.streamId)) return
 
-    const items = Array.from(emojiCounts.entries()).map(([shortcode, count]) => ({
+    const known = await keepKnownShortcodes(this.db, payload.workspaceId, [...candidates.keys()])
+    const emojiCounts = [...candidates.entries()].filter(([shortcode]) => known.has(shortcode))
+    if (emojiCounts.length === 0) return
+
+    const items = emojiCounts.map(([shortcode, count]) => ({
       id: emojiUsageId(),
       workspaceId: payload.workspaceId,
       userId,
@@ -102,7 +108,7 @@ export class EmojiUsageHandler extends DebouncedOutboxHandler {
       {
         eventId: outboxEvent.id.toString(),
         messageId: payload.event.payload.messageId,
-        emojiCount: emojiCounts.size,
+        emojiCount: emojiCounts.length,
       },
       "Emoji usage tracked for message"
     )
@@ -132,15 +138,10 @@ export class EmojiUsageHandler extends DebouncedOutboxHandler {
 
     const shortcode = stripColons(payload.emoji)
 
-    if (!isValidShortcode(shortcode)) {
-      logger.debug(
-        { eventId: outboxEvent.id.toString(), emoji: payload.emoji },
-        "EmojiUsageHandler: invalid shortcode in reaction, skipping"
-      )
-      return
-    }
-
     if (await StreamRepository.isSharedCopy(this.db, payload.workspaceId, payload.streamId)) return
+
+    const known = await keepKnownShortcodes(this.db, payload.workspaceId, [shortcode])
+    if (!known.has(shortcode)) return
 
     // Single insert query, INV-30
     await EmojiUsageRepository.insert(this.db, {
