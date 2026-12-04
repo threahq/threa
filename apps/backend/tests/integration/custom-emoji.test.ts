@@ -26,6 +26,53 @@ async function animatedGif(): Promise<Buffer> {
     .toBuffer()
 }
 
+const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 }
+const BLACK = { r: 0, g: 0, b: 0, alpha: 1 }
+const RED = { r: 220, g: 40, b: 40, alpha: 1 }
+
+/** A 200×100 PNG of `background` with one red patch on it. */
+async function patchOn(background: typeof CLEAR, patch: sharp.Region): Promise<Buffer> {
+  const red = await sharp({ create: { width: patch.width, height: patch.height, channels: 4, background: RED } })
+    .png()
+    .toBuffer()
+  return sharp({ create: { width: 200, height: 100, channels: 4, background } })
+    .composite([{ input: red, left: patch.left, top: patch.top }])
+    .png()
+    .toBuffer()
+}
+
+async function animationOf(frames: Buffer[]): Promise<Buffer> {
+  return sharp(frames, { join: { animated: true } })
+    .gif({ delay: frames.map(() => 100), loop: 0 })
+    .toBuffer()
+}
+
+/** A one-frame GIF that declares a `side`×`side` canvas in a few dozen bytes. */
+function hugeCanvasGif(side: number): Buffer {
+  const gif = Buffer.from(
+    "474946383961" + "00000000" + "800000" + "000000ffffff" + "2c00000000" + "00000000" + "00" + "02024c0100" + "3b",
+    "hex"
+  )
+  for (const offset of [6, 8, 24, 26]) gif.writeUInt16LE(side, offset)
+  return gif
+}
+
+/** Frames of noise share nothing, so the animation stays heavy however hard it is compressed. */
+function noiseAnimation(frameCount: number): Promise<Buffer> {
+  return sharp({
+    create: {
+      width: 128,
+      height: 128 * frameCount,
+      channels: 3,
+      background: "#000",
+      noise: { type: "gaussian", mean: 128, sigma: 60 },
+      pageHeight: 128,
+    },
+  })
+    .webp({ quality: 90 })
+    .toBuffer()
+}
+
 async function errorOf(promise: Promise<unknown>): Promise<{ status?: number; code?: string }> {
   try {
     await promise
@@ -146,6 +193,51 @@ describe("CustomEmojiService", () => {
     })
     const meta = await sharp(await storage.getObject(`emojis/${ws}/${emoji.id}.webp`)).metadata()
     expect({ width: meta.width, height: meta.height }).toEqual({ width: 20, height: 40 })
+  })
+
+  async function storedShape(buffer: Buffer) {
+    const ws = workspaceId()
+    const emoji = await service.create({ workspaceId: ws, userId: "usr_a", role: MEMBER, name: "shape", buffer })
+    const meta = await sharp(await storage.getObject(`emojis/${ws}/${emoji.id}.webp`), { animated: true }).metadata()
+    return { width: meta.width, height: meta.pageHeight ?? meta.height, frames: meta.pages ?? 1 }
+  }
+
+  test("a transparent margin is trimmed, and a solid colour around the picture stays", async () => {
+    const patch = { left: 90, top: 20, width: 60, height: 40 }
+    expect({
+      transparent: await storedShape(await patchOn(CLEAR, patch)),
+      solid: await storedShape(await patchOn(BLACK, patch)),
+    }).toEqual({
+      transparent: { width: 60, height: 40, frames: 1 },
+      solid: { width: 128, height: 64, frames: 1 },
+    })
+  })
+
+  test("an animation keeps what any of its frames shows", async () => {
+    const gif = await animationOf([
+      await patchOn(CLEAR, { left: 10, top: 30, width: 40, height: 40 }),
+      await patchOn(CLEAR, { left: 80, top: 50, width: 40, height: 40 }),
+    ])
+    expect(await storedShape(gif)).toEqual({ width: 110, height: 60, frames: 2 })
+  })
+
+  test("a sideways image is trimmed after it is turned upright", async () => {
+    const sideways = await sharp(await patchOn(CLEAR, { left: 90, top: 20, width: 60, height: 40 }))
+      .withMetadata({ orientation: 6 })
+      .png()
+      .toBuffer()
+    expect(await storedShape(sideways)).toEqual({ width: 40, height: 60, frames: 1 })
+  })
+
+  test("refuses an image with more pixels than it will decode, and an animation too long to store small", async () => {
+    const base = { workspaceId: workspaceId(), userId: "usr_a", role: MEMBER }
+    expect({
+      hugeCanvas: await errorOf(service.create({ ...base, name: "huge", buffer: hugeCanvasGif(20_000) })),
+      longAnimation: await errorOf(service.create({ ...base, name: "long", buffer: await noiseAnimation(200) })),
+    }).toEqual({
+      hugeCanvas: { status: 400, code: "EMOJI_IMAGE_TOO_LARGE" },
+      longAnimation: { status: 400, code: "EMOJI_ANIMATION_TOO_LONG" },
+    })
   })
 
   test("refuses taken, built-in, invalid names, guests and undecodable images", async () => {

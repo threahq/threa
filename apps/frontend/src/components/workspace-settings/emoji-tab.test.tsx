@@ -176,7 +176,7 @@ describe("EmojiTab", () => {
         "This name is taken.",
         "Another image here has this name.",
         "Another image here has this name.",
-        "Images can be up to 1 MB.",
+        "Images can be up to 50 MB.",
         "Use a PNG, JPEG, GIF or WebP image.",
         "Use lowercase letters, digits, _, + or -.",
       ],
