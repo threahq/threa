@@ -405,3 +405,103 @@ test("should leave a stream dropped on the composer's card beside its text to th
   await expect(card.locator("[data-type='in-app-link-chip']")).toContainText(names.c)
   expect(panelParam(page)).toBeNull()
 })
+
+/**
+ * Drags a file named `name` in from the desktop over `to` and drops it there. `fileLink` adds the `file://`
+ * link a Linux file manager carries beside the file. The OS drag can't be driven, so its events are dispatched.
+ */
+async function dropFile(
+  page: Page,
+  to: { x: number; y: number },
+  name: string,
+  { fileLink = false, hovering }: { fileLink?: boolean; hovering?: () => Promise<void> } = {}
+) {
+  const data = await page.evaluateHandle(
+    ({ name, fileLink }) => {
+      const data = new DataTransfer()
+      data.items.add(new File(["hello"], name, { type: "text/plain" }))
+      if (fileLink) data.setData("text/uri-list", `file:///home/someone/${name}`)
+      return data
+    },
+    { name, fileLink }
+  )
+  const fire = (type: string) =>
+    page.evaluate(
+      ({ data, type, x, y }) => {
+        const init = { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: data }
+        document.elementFromPoint(x, y)!.dispatchEvent(new DragEvent(type, init))
+      },
+      { data, type, x: to.x, y: to.y }
+    )
+  await fire("dragenter")
+  await fire("dragover")
+  await hovering?.()
+  await fire("drop")
+}
+
+const attachment = (scope: Locator, name: string) =>
+  scope.locator("[data-type='attachment-reference']").filter({ hasText: name })
+
+test("should attach a file dropped anywhere in a pane to that pane's composer, never opening it as a pane", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1200 })
+  const { names, streamA, streamB } = await seed(page)
+  const composer = (pane: Locator) => pane.locator("[data-message-composer-root]").first()
+
+  await dropFile(page, await at(mainPane(page), 0.5, 0.3), "timeline.txt", {
+    hovering: async () => {
+      await expect(page.getByTestId("pane-drop-indicator")).toHaveAttribute("data-drop", "attach")
+      await expect(composer(mainPane(page)).getByTestId("composer-attach-indicator")).toBeVisible()
+    },
+  })
+  await expect(attachment(composer(mainPane(page)), "timeline.txt")).toBeVisible()
+  await expect(page.getByTestId("pane-drop-indicator")).toHaveCount(0)
+
+  // The card's top padding, beside the text rather than on it.
+  const card = composer(mainPane(page)).locator("[data-composer-card]")
+  const box = (await card.boundingBox())!
+  await dropFile(page, { x: box.x + box.width / 2, y: box.y + 4 }, "card.txt")
+  await expect(attachment(card, "card.txt")).toBeVisible()
+
+  await dropFile(page, await at(mainPane(page), 0.5, 0.3), "linked.txt", {
+    fileLink: true,
+    hovering: async () => {
+      await expect(page.getByTestId("pane-drop-indicator")).toHaveAttribute("data-drop", "attach")
+    },
+  })
+  await expect(attachment(card, "linked.txt")).toBeVisible()
+  expect(panelParam(page)).toBeNull()
+
+  // Each pane's drops go to its own composer.
+  await drag(page, sidebarRow(page, names.b), await at(mainPane(page), 0.95, 0.4))
+  await expect.poll(() => panelParam(page)).toBe(`${streamA}-${streamB}`)
+  await dropFile(page, await settledAt(tabPane(page, streamB), 0.5, 0.3), "beside.txt")
+  await expect(attachment(composer(tabPane(page, streamB)), "beside.txt")).toBeVisible()
+  await expect(attachment(composer(mainPane(page)), "beside.txt")).toHaveCount(0)
+})
+
+test("should attach a file dropped beside the text of a draft opened in its own pane to that draft", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1200 })
+  const { streamA } = await seed(page)
+  const compose = `compose:${streamA}`
+
+  await mainPane(page).getByRole("link", { name: "Expand editor into a pane" }).click()
+  await expect.poll(() => panelParam(page)).toBe(`${compose}**`)
+  const send = tabPane(page, compose).getByRole("button", { name: "Send", exact: true })
+  // Floating, the page's panes take no drops, so the draft takes them beside its text itself.
+  await dropFile(page, await settledAt(send, 0.5, 0.5), "floating.txt")
+  await expect(attachment(tabPane(page, compose), "floating.txt")).toBeVisible()
+
+  await tabPane(page, compose).getByRole("button", { name: "Restore to layout" }).click()
+  await expect.poll(() => panelParam(page)).toBe(compose)
+  // The draft is portaled into its pane, so its own controls bubble through the stream's pane.
+  await dropFile(page, await settledAt(send, 0.5, 0.5), "draft.txt", {
+    hovering: async () => {
+      await expect(page.getByTestId("pane-drop-indicator")).toHaveAttribute("data-drop", "attach")
+    },
+  })
+  await expect(attachment(tabPane(page, compose), "draft.txt")).toBeVisible()
+})

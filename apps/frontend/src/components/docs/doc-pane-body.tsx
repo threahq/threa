@@ -8,6 +8,7 @@ import { Archive, Paperclip } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Skeleton } from "@/components/ui/skeleton"
+import { carriesAttachment } from "@/components/panes/pane-drop"
 import { createDocumentExtensions } from "@/components/editor/editor-extensions"
 import { EDITOR_CONTENT_CLASS } from "@/components/editor/editor-content-class"
 import { EditorBehaviors, handleBeforeInput } from "@/components/editor/editor-behaviors"
@@ -332,7 +333,9 @@ function DocEditor({
 
   // Files dropped beside the editor (the spacer, a read-only doc) would otherwise open in place of the app.
   const onDragOver = (event: DragEvent) => {
-    if (event.dataTransfer.types.includes("Files")) event.preventDefault()
+    if (!carriesAttachment(event.dataTransfer)) return
+    event.preventDefault()
+    if (!canWrite) event.dataTransfer.dropEffect = "none"
   }
   const fileInputRef = useRef<HTMLInputElement>(null)
   const onFilesPicked = (event: ChangeEvent<HTMLInputElement>) => {
@@ -344,7 +347,7 @@ function DocEditor({
   }
 
   const onDrop = (event: DragEvent) => {
-    if (event.defaultPrevented || event.dataTransfer.files.length === 0) return
+    if (event.defaultPrevented || !carriesAttachment(event.dataTransfer)) return
     if (canWrite && editor) {
       editor.commands.focus("end")
       if (insertFiles(Array.from(event.dataTransfer.files))) {
@@ -358,7 +361,13 @@ function DocEditor({
   return (
     <MediaViewerContext.Provider value={mediaViewer}>
       <ComposerPillDndProvider editor={editor}>
-        <div className="flex h-full flex-col" data-suppress-pull-refresh="true">
+        <div
+          className="flex h-full flex-col"
+          data-suppress-pull-refresh="true"
+          data-refuses-files={canWrite ? undefined : ""}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
+        >
           {/* Back drops the caret before it leaves the doc; while the keyboard is up, Android spends that Back closing it. */}
           {isMobile && <HistoryBackClose open={focused} onClose={() => editor?.commands.blur()} />}
           {canWrite && (
@@ -384,7 +393,7 @@ function DocEditor({
               onUnarchive={onUnarchive}
             />
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain" onDragOver={onDragOver} onDrop={onDrop}>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
             <div
               ref={setColumn}
               className={cn(
