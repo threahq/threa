@@ -427,6 +427,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     videoStoryboardService,
     streamService,
     storage,
+    featureFlagService,
     pool,
   })
   const search = createSearchHandlers({ pool, searchService, searchQueryLogService, featureFlagService })
@@ -1324,6 +1325,20 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     attachment.validateReservedUpload,
     upload,
     attachment.completeReservedContent
+  )
+  app.post(
+    "/api/workspaces/:workspaceId/attachments/:attachmentId/parts",
+    ...authed,
+    audit("attachments.sign_parts", "write"),
+    rateLimits.upload,
+    attachment.signUploadParts
+  )
+  app.post(
+    "/api/workspaces/:workspaceId/attachments/:attachmentId/complete",
+    ...authed,
+    audit("attachments.complete_multipart", "write"),
+    rateLimits.upload,
+    attachment.completeMultipartUpload
   )
   app.post(
     "/api/workspaces/:workspaceId/attachments/:attachmentId/upload-failure",

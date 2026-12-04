@@ -106,6 +106,9 @@ function createMockStorage(images: Map<string, Buffer>): StorageProvider {
       const image = images.get(key)
       return { sizeBytes: image ? image.byteLength : 0, etag: "stub-etag" }
     },
+    async objectExists(key: string): Promise<boolean> {
+      return images.has(key)
+    },
     async getObjectSize(key: string): Promise<number> {
       const buffer = images.get(key)
       if (!buffer) {
@@ -145,6 +148,21 @@ function createMockStorage(images: Map<string, Buffer>): StorageProvider {
     },
     async copyObject(): Promise<void> {
       // No-op for mock
+    },
+    async createMultipartUpload(): Promise<string> {
+      throw new Error("Not implemented in mock")
+    },
+    async getSignedUploadPartUrl(): Promise<string> {
+      throw new Error("Not implemented in mock")
+    },
+    async listUploadedParts(): Promise<null> {
+      throw new Error("Not implemented in mock")
+    },
+    async completeMultipartUpload(): Promise<boolean> {
+      throw new Error("Not implemented in mock")
+    },
+    async abortMultipartUpload(): Promise<void> {
+      throw new Error("Not implemented in mock")
     },
   }
 }

@@ -26,7 +26,9 @@ import {
   reportAttachmentUploadFailure,
   getBootstrap,
   listEvents,
+  type Attachment,
 } from "../client"
+import { createTestStorage } from "../integration/setup"
 
 const testRunId = Math.random().toString(36).substring(7)
 const testEmail = (name: string) => `${name}-${testRunId}@test.com`
@@ -669,6 +671,211 @@ describe("File Attachments E2E", () => {
       expect(attachment.filename).toBe("encrypted")
       expect(attachment.mimeType).toBe("application/octet-stream")
       expect(attachment.e2eOnly).toBe(true)
+    })
+  })
+
+  describe("Multipart reservations", () => {
+    const MIB = 1024 * 1024
+    const large = { filename: "large.bin", mimeType: "application/octet-stream", sizeBytes: 33 * MIB }
+
+    async function setup(name: string, largeUploads: "on" | "off") {
+      const client = new TestClient()
+      const login = await loginAs(client, testEmail(name), `${name} Test`)
+      const workspace = await createWorkspace(client, `${name} WS ${testRunId}`)
+      const { status } = await client.internalRequest("POST", "/internal/feature-flags", {
+        workspaceId: workspace.id,
+        subjectType: "user",
+        subjectId: login.id,
+        overrides: { largeUploads },
+      })
+      expect(status).toBe(204)
+      return { client, workspace }
+    }
+
+    test("should offer multipart when the flag is on and the file is over the threshold", async () => {
+      const { client, workspace } = await setup("multipart-on", "on")
+      const { multipart } = await reserveAttachment(client, workspace.id, large)
+      expect(multipart).toEqual({ partSizeBytes: 16 * MIB, partCount: 3 })
+    })
+
+    test("should not offer multipart when the flag is off, the file is small, or the reservation is E2E", async () => {
+      const off = await setup("multipart-off", "off")
+      const on = await setup("multipart-small-e2e", "on")
+      const results = {
+        flagOff: (await reserveAttachment(off.client, off.workspace.id, large)).multipart,
+        small: (await reserveAttachment(on.client, on.workspace.id, { ...large, sizeBytes: 1024 })).multipart,
+        e2e: (await reserveAttachment(on.client, on.workspace.id, { ...large, e2e: true })).multipart,
+      }
+      expect(results).toEqual({ flagOff: null, small: null, e2e: null })
+    })
+
+    interface SignedParts {
+      parts: { partNumber: number; url: string; sizeBytes: number }[]
+      uploaded: { partNumber: number; sizeBytes: number }[]
+      expiresIn: number
+    }
+
+    const partBody = (partNumber: number, sizeBytes: number) => Buffer.alloc(sizeBytes, partNumber)
+    const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+
+    async function putPart(part: { partNumber: number; url: string; sizeBytes: number }) {
+      const response = await fetch(part.url, { method: "PUT", body: partBody(part.partNumber, part.sizeBytes) })
+      expect(response.status).toBe(200)
+    }
+
+    const partsPath = (workspaceId: string, attachmentId: string) =>
+      `/api/workspaces/${workspaceId}/attachments/${attachmentId}/parts`
+    const completePath = (workspaceId: string, attachmentId: string) =>
+      `/api/workspaces/${workspaceId}/attachments/${attachmentId}/complete`
+
+    test("should resume, report missing parts, and settle a clean attachment with the uploaded bytes", async () => {
+      const { client, workspace } = await setup("multipart-roundtrip", "on")
+      const { attachment } = await reserveAttachment(client, workspace.id, large)
+
+      const first = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [1, 2, 3] })
+      expect(first.status).toBe(200)
+      const [part1, part2, part3] = first.data.parts
+      await putPart(part1)
+      await putPart(part3)
+
+      const resumed = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [] })
+      const incomplete = await client.post(completePath(workspace.id, attachment.id))
+
+      await putPart(part2)
+      const completed = await client.post<{ attachment: Attachment }>(completePath(workspace.id, attachment.id))
+      const repeated = await client.post<{ attachment: Attachment }>(completePath(workspace.id, attachment.id))
+
+      expect({
+        firstSign: { parts: first.data.parts.map(({ partNumber, sizeBytes }) => ({ partNumber, sizeBytes })) },
+        resumed: { status: resumed.status, uploaded: resumed.data.uploaded, parts: resumed.data.parts },
+        incomplete: { status: incomplete.status, data: incomplete.data },
+        completed: { status: completed.status, id: completed.data.attachment.id },
+        repeated: { status: repeated.status, id: repeated.data.attachment.id },
+      }).toEqual({
+        firstSign: {
+          parts: [
+            { partNumber: 1, sizeBytes: 16 * MIB },
+            { partNumber: 2, sizeBytes: 16 * MIB },
+            { partNumber: 3, sizeBytes: MIB },
+          ],
+        },
+        resumed: {
+          status: 200,
+          uploaded: [
+            { partNumber: 1, sizeBytes: 16 * MIB },
+            { partNumber: 3, sizeBytes: MIB },
+          ],
+          parts: [],
+        },
+        incomplete: {
+          status: 409,
+          data: { error: expect.any(String), code: "parts_missing", missingPartNumbers: [2] },
+        },
+        completed: { status: 201, id: attachment.id },
+        repeated: { status: 201, id: attachment.id },
+      })
+      expect(completed.data.attachment.safetyStatus).toBe("clean")
+
+      const url = await getAttachmentDownloadUrl(client, workspace.id, attachment.id)
+      const downloaded = new Uint8Array(await (await fetch(url)).arrayBuffer())
+      const expected = Buffer.concat([partBody(1, 16 * MIB), partBody(2, 16 * MIB), partBody(3, MIB)])
+      expect(sha256(downloaded)).toBe(sha256(expected))
+    })
+
+    const uploadIdOf = (signedUrl: string) => new URL(signedUrl).searchParams.get("uploadId")!
+
+    test("should restart an upload that storage aborted out from under the reservation", async () => {
+      const { client, workspace } = await setup("multipart-aborted", "on")
+      const { attachment } = await reserveAttachment(client, workspace.id, large)
+      const first = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [1, 2, 3] })
+      await putPart(first.data.parts[0])
+      await createTestStorage().abortMultipartUpload(attachment.storagePath, uploadIdOf(first.data.parts[0].url))
+
+      const aborted = await client.post(completePath(workspace.id, attachment.id))
+      const fresh = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [1, 2, 3] })
+      for (const part of fresh.data.parts) await putPart(part)
+      const completed = await client.post<{ attachment: Attachment }>(completePath(workspace.id, attachment.id))
+
+      expect({
+        aborted: { status: aborted.status, data: aborted.data },
+        freshUploaded: fresh.data.uploaded,
+        newUploadId: uploadIdOf(fresh.data.parts[0].url) !== uploadIdOf(first.data.parts[0].url),
+        completed: { status: completed.status, id: completed.data.attachment.id },
+      }).toEqual({
+        aborted: {
+          status: 409,
+          data: { error: expect.any(String), code: "parts_missing", missingPartNumbers: [1, 2, 3] },
+        },
+        freshUploaded: [],
+        newUploadId: true,
+        completed: { status: 201, id: attachment.id },
+      })
+    })
+
+    test("should settle when the upload was already assembled before complete ran", async () => {
+      const { client, workspace } = await setup("multipart-assembled", "on")
+      const { attachment } = await reserveAttachment(client, workspace.id, large)
+      const signed = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [1, 2, 3] })
+      for (const part of signed.data.parts) await putPart(part)
+      const storage = createTestStorage()
+      const uploadId = uploadIdOf(signed.data.parts[0].url)
+      const parts = await storage.listUploadedParts(attachment.storagePath, uploadId)
+      await storage.completeMultipartUpload(attachment.storagePath, uploadId, parts!)
+
+      const completed = await client.post<{ attachment: Attachment }>(completePath(workspace.id, attachment.id))
+      expect({ status: completed.status, id: completed.data.attachment.id }).toEqual({ status: 201, id: attachment.id })
+    })
+
+    test("should abort the multipart upload in storage when the reservation is deleted", async () => {
+      const { client, workspace } = await setup("multipart-delete", "on")
+      const { attachment } = await reserveAttachment(client, workspace.id, large)
+      const signed = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [1] })
+      await putPart(signed.data.parts[0])
+      const storage = createTestStorage()
+      const uploadId = uploadIdOf(signed.data.parts[0].url)
+      const before = await storage.listUploadedParts(attachment.storagePath, uploadId)
+
+      await deleteAttachment(client, workspace.id, attachment.id)
+
+      expect({
+        before: before?.map((p) => p.partNumber),
+        after: await storage.listUploadedParts(attachment.storagePath, uploadId),
+      }).toEqual({ before: [1], after: null })
+    })
+
+    test("should reject part numbers outside the reservation", async () => {
+      const { client, workspace } = await setup("multipart-range", "on")
+      const { attachment } = await reserveAttachment(client, workspace.id, large)
+      const { status, data } = await client.post(partsPath(workspace.id, attachment.id), { partNumbers: [0, 3, 4] })
+      expect({ status, data }).toEqual({
+        status: 400,
+        data: { error: expect.any(String), code: "invalid_part_numbers", invalidPartNumbers: [0, 4] },
+      })
+    })
+
+    test("should refuse another user's multipart reservation", async () => {
+      const { client, workspace } = await setup("multipart-owner", "on")
+      const { attachment } = await reserveAttachment(client, workspace.id, large)
+      const other = new TestClient()
+      await loginAs(other, testEmail("multipart-intruder"), "Multipart Intruder Test")
+      await joinWorkspace(other, workspace.id)
+
+      const sign = await other.post(partsPath(workspace.id, attachment.id), { partNumbers: [1] })
+      const complete = await other.post(completePath(workspace.id, attachment.id))
+      expect({ sign: sign.status, complete: complete.status }).toEqual({ sign: 403, complete: 403 })
+    })
+
+    test("should refuse the multipart routes for a reservation without a part size", async () => {
+      const { client, workspace } = await setup("multipart-single", "on")
+      const { attachment } = await reserveAttachment(client, workspace.id, { ...large, sizeBytes: 1024 })
+
+      const sign = await client.post(partsPath(workspace.id, attachment.id), { partNumbers: [1] })
+      const complete = await client.post(completePath(workspace.id, attachment.id))
+      const notMultipart = { status: 409, data: { error: expect.any(String), code: "not_multipart" } }
+      expect({
+        sign: { status: sign.status, data: sign.data },
+        complete: { status: complete.status, data: complete.data },
+      }).toEqual({ sign: notMultipart, complete: notMultipart })
     })
   })
 })

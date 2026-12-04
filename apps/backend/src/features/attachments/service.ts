@@ -3,11 +3,18 @@ import { Pool, type PoolClient } from "pg"
 import { withTransaction, type Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { AttachmentRepository, type Attachment } from "./repository"
-import { AttachmentUploadRepository } from "./upload-repository"
+import {
+  MULTIPART_PART_SIZE_BYTES,
+  MULTIPART_URL_EXPIRES_SECONDS,
+  multipartPartCount,
+  multipartPartLength,
+  shouldOfferMultipart,
+} from "./multipart"
+import { AttachmentUploadRepository, type AttachmentUpload } from "./upload-repository"
 import { AttachmentReferenceRepository } from "./reference-repository"
 import { AttachmentExtractionRepository } from "./extraction-repository"
 import { VideoStoryboardRepository } from "./storyboard"
-import type { ObjectContent, StorageProvider } from "../../lib/storage/s3-client"
+import type { ObjectContent, StorageProvider, UploadedPart } from "../../lib/storage/s3-client"
 import {
   AttachmentSafetyStatuses,
   AttachmentUploadStatuses,
@@ -109,6 +116,12 @@ export interface ReserveAttachmentParams {
   mimeType: string
   sizeBytes: number
   e2e: boolean
+  largeUploadsEnabled: boolean
+}
+
+export interface ReserveAttachmentResult {
+  attachment: Attachment
+  multipart: { partSizeBytes: number; partCount: number } | null
 }
 
 export type CompleteReservedUploadResult =
@@ -116,6 +129,19 @@ export type CompleteReservedUploadResult =
   | { status: "blocked"; reason: string }
   | { status: "size_mismatch"; expectedSizeBytes: number; receivedSizeBytes: number }
   | { status: "conflict"; reason: string }
+
+export type CompleteMultipartUploadResult =
+  | CompleteReservedUploadResult
+  | { status: "parts_missing"; missingPartNumbers: number[] }
+
+export type SignUploadPartsResult =
+  | {
+      status: "signed"
+      parts: { partNumber: number; url: string; sizeBytes: number }[]
+      uploaded: { partNumber: number; sizeBytes: number }[]
+      expiresIn: number
+    }
+  | { status: "invalid_part_numbers"; invalidPartNumbers: number[] }
 
 export type CopyOutcome = "clean" | "quarantined" | "failed"
 
@@ -126,6 +152,13 @@ const STALE_UPLOAD_FAIL_AFTER_MS = 4 * 60 * 60 * 1000
 /** Failed rows idle this long flip to `abandoned`; unbound ones are deleted. */
 const STALE_UPLOAD_ABANDON_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 const STALE_UPLOAD_SWEEP_BATCH_SIZE = 200
+
+function requireMultipartPartSize(upload: AttachmentUpload): number {
+  if (upload.multipartPartSizeBytes === null) {
+    throw new Error(`Upload reservation for attachment ${upload.attachmentId} is not multipart`)
+  }
+  return upload.multipartPartSizeBytes
+}
 
 export class AttachmentService {
   constructor(
@@ -141,9 +174,19 @@ export class AttachmentService {
    * `attachment_uploads` tracking row (INV-57) carries the transient workflow
    * state until the upload settles.
    */
-  async reserve(params: ReserveAttachmentParams): Promise<Attachment> {
+  async reserve(params: ReserveAttachmentParams): Promise<ReserveAttachmentResult> {
     const filename = params.e2e ? E2E_PLACEHOLDER_FILENAME : params.filename
     const storagePath = `${params.workspaceId}/${params.id}/${filename}`
+    const multipart = shouldOfferMultipart({
+      sizeBytes: params.sizeBytes,
+      e2e: params.e2e,
+      flagOn: params.largeUploadsEnabled,
+    })
+      ? {
+          partSizeBytes: MULTIPART_PART_SIZE_BYTES,
+          partCount: multipartPartCount(params.sizeBytes, MULTIPART_PART_SIZE_BYTES),
+        }
+      : null
     return withTransaction(this.pool, async (client) => {
       const attachment = await AttachmentRepository.insert(client, {
         id: params.id,
@@ -162,8 +205,9 @@ export class AttachmentService {
         attachmentId: params.id,
         uploadedBy: params.uploadedBy,
         expectedSizeBytes: params.sizeBytes,
+        multipartPartSizeBytes: multipart?.partSizeBytes ?? null,
       })
-      return attachment
+      return { attachment, multipart }
     })
   }
 
@@ -350,6 +394,116 @@ export class AttachmentService {
   }
 
   /**
+   * Presign the requested parts of a multipart reservation, creating the S3
+   * multipart upload on first use. Also reports the parts S3 already holds so
+   * a resuming client skips them.
+   */
+  async signUploadParts(params: {
+    attachment: Attachment
+    upload: AttachmentUpload
+    partNumbers: number[]
+  }): Promise<SignUploadPartsResult> {
+    const { attachment, upload, partNumbers } = params
+    const partSizeBytes = requireMultipartPartSize(upload)
+    const partCount = multipartPartCount(upload.expectedSizeBytes, partSizeBytes)
+    const invalidPartNumbers = partNumbers.filter((n) => n < 1 || n > partCount)
+    if (invalidPartNumbers.length > 0) return { status: "invalid_part_numbers", invalidPartNumbers }
+
+    const { uploadId, parts: uploaded } = await this.ensureMultipartUpload(attachment, upload)
+    const parts = await Promise.all(
+      partNumbers.map(async (partNumber) => {
+        const sizeBytes = multipartPartLength(upload.expectedSizeBytes, partSizeBytes, partNumber)
+        const url = await this.storage.getSignedUploadPartUrl(
+          attachment.storagePath,
+          uploadId,
+          partNumber,
+          sizeBytes,
+          MULTIPART_URL_EXPIRES_SECONDS
+        )
+        return { partNumber, url, sizeBytes }
+      })
+    )
+    return {
+      status: "signed",
+      parts,
+      // A wrong-size part fails completion, so it must be re-uploaded, not skipped.
+      uploaded: uploaded
+        .filter((p) => p.sizeBytes === multipartPartLength(upload.expectedSizeBytes, partSizeBytes, p.partNumber))
+        .map(({ partNumber, sizeBytes }) => ({ partNumber, sizeBytes })),
+      expiresIn: MULTIPART_URL_EXPIRES_SECONDS,
+    }
+  }
+
+  /**
+   * Assemble the uploaded parts into the reserved object, then settle it
+   * through `completeReservedUpload`. An upload S3 no longer knows falls
+   * through to the settle: a retry after a successful assemble finds the
+   * object already in place.
+   */
+  async completeMultipartUpload(params: {
+    attachment: Attachment
+    upload: AttachmentUpload
+  }): Promise<CompleteMultipartUploadResult> {
+    const { attachment, upload } = params
+    const partSizeBytes = requireMultipartPartSize(upload)
+    const partCount = multipartPartCount(upload.expectedSizeBytes, partSizeBytes)
+    const expected = Array.from({ length: partCount }, (_, i) => ({
+      partNumber: i + 1,
+      sizeBytes: multipartPartLength(upload.expectedSizeBytes, partSizeBytes, i + 1),
+    }))
+    if (!upload.multipartUploadId) {
+      return { status: "parts_missing", missingPartNumbers: expected.map((p) => p.partNumber) }
+    }
+
+    const listed = await this.storage.listUploadedParts(attachment.storagePath, upload.multipartUploadId)
+    let uploadGone = listed === null
+    if (listed) {
+      const byNumber = new Map(listed.map((part) => [part.partNumber, part]))
+      const missingPartNumbers = expected
+        .filter((p) => byNumber.get(p.partNumber)?.sizeBytes !== p.sizeBytes)
+        .map((p) => p.partNumber)
+      if (missingPartNumbers.length > 0) return { status: "parts_missing", missingPartNumbers }
+      uploadGone = !(await this.storage.completeMultipartUpload(
+        attachment.storagePath,
+        upload.multipartUploadId,
+        expected.map((p) => byNumber.get(p.partNumber)!)
+      ))
+    }
+    // Gone with no object: aborted out from under us (lifecycle rule, sweep).
+    // Forget it so the next sign starts a fresh upload.
+    if (uploadGone && !(await this.storage.objectExists(attachment.storagePath))) {
+      await AttachmentUploadRepository.clearMultipartUploadId(
+        this.pool,
+        attachment.workspaceId,
+        attachment.id,
+        upload.multipartUploadId
+      )
+      return { status: "parts_missing", missingPartNumbers: expected.map((p) => p.partNumber) }
+    }
+    return this.completeReservedUpload({ attachment })
+  }
+
+  private async ensureMultipartUpload(
+    attachment: Attachment,
+    upload: AttachmentUpload
+  ): Promise<{ uploadId: string; parts: UploadedPart[] }> {
+    const { workspaceId, id, storagePath } = attachment
+    if (upload.multipartUploadId) {
+      const parts = await this.storage.listUploadedParts(storagePath, upload.multipartUploadId)
+      if (parts) return { uploadId: upload.multipartUploadId, parts }
+      await AttachmentUploadRepository.clearMultipartUploadId(this.pool, workspaceId, id, upload.multipartUploadId)
+    }
+
+    const created = await this.storage.createMultipartUpload(storagePath, attachment.mimeType)
+    const stored = await AttachmentUploadRepository.setMultipartUploadId(this.pool, workspaceId, id, created)
+    if (stored === created) return { uploadId: created, parts: [] }
+
+    await this.storage.abortMultipartUpload(storagePath, created)
+    if (!stored) throw new Error(`Upload reservation for attachment ${id} disappeared while starting multipart`)
+    return { uploadId: stored, parts: (await this.storage.listUploadedParts(storagePath, stored)) ?? [] }
+  }
+
+  /**
    * Client-reported terminal upload failure (retries exhausted, tab closing).
    * Without this, a dead upload keeps every viewer's chip on "Uploading…"
    * until the staleness sweep catches it hours later.
@@ -439,92 +593,108 @@ export class AttachmentService {
     const abandonAfterMs = options?.abandonAfterMs ?? STALE_UPLOAD_ABANDON_AFTER_MS
     const batchSize = options?.batchSize ?? STALE_UPLOAD_SWEEP_BATCH_SIZE
 
-    const { failed, abandoned, orphanStoragePaths } = await withTransaction(this.pool, async (client) => {
-      const failed = await AttachmentUploadRepository.failStale(client, {
-        olderThan: new Date(Date.now() - failAfterMs),
-        limit: batchSize,
-      })
-      const abandoned = await AttachmentUploadRepository.abandonStaleFailed(client, {
-        olderThan: new Date(Date.now() - abandonAfterMs),
-        limit: batchSize,
-      })
+    const { failed, abandoned, orphanStoragePaths, abandonedMultipartUploads } = await withTransaction(
+      this.pool,
+      async (client) => {
+        const failed = await AttachmentUploadRepository.failStale(client, {
+          olderThan: new Date(Date.now() - failAfterMs),
+          limit: batchSize,
+        })
+        const abandoned = await AttachmentUploadRepository.abandonStaleFailed(client, {
+          olderThan: new Date(Date.now() - abandonAfterMs),
+          limit: batchSize,
+        })
 
-      // Scan-window orphans (settle crashed after markUploaded): drop the
-      // tracking row and quarantine any attachment still stuck pending_scan —
-      // the boot-time stale-scan recovery deliberately skips rows this sweep
-      // owns, so nothing else would ever settle them.
-      const scanOrphans = await AttachmentUploadRepository.deleteStaleUploaded(client, {
-        olderThan: new Date(Date.now() - failAfterMs),
-        limit: batchSize,
-      })
-      const quarantined = await AttachmentRepository.quarantineStuckPendingScans(client, scanOrphans)
-      const scanOrphanEvents = scanOrphans
-        .filter(
-          (u) =>
-            u.messageId &&
-            u.streamId &&
-            quarantined.some((q) => q.workspaceId === u.workspaceId && q.attachmentId === u.attachmentId)
-        )
-        .map((u) => ({
-          eventType: "attachment:upload_status_changed" as const,
-          payload: {
-            workspaceId: u.workspaceId,
-            attachmentId: u.attachmentId,
-            uploadStatus: AttachmentUploadStatuses.FAILED,
-            safetyStatus: AttachmentSafetyStatuses.QUARANTINED,
-            streamId: u.streamId!,
-            messageId: u.messageId!,
-          },
-        }))
-      if (scanOrphanEvents.length > 0) {
-        await OutboxRepository.insertMany(client, scanOrphanEvents)
-      }
-
-      const bound = [...failed, ...abandoned].filter((u) => u.messageId && u.streamId)
-      if (bound.length > 0) {
-        await OutboxRepository.insertMany(
-          client,
-          bound.map((u) => ({
+        // Scan-window orphans (settle crashed after markUploaded): drop the
+        // tracking row and quarantine any attachment still stuck pending_scan —
+        // the boot-time stale-scan recovery deliberately skips rows this sweep
+        // owns, so nothing else would ever settle them.
+        const scanOrphans = await AttachmentUploadRepository.deleteStaleUploaded(client, {
+          olderThan: new Date(Date.now() - failAfterMs),
+          limit: batchSize,
+        })
+        const quarantined = await AttachmentRepository.quarantineStuckPendingScans(client, scanOrphans)
+        const scanOrphanEvents = scanOrphans
+          .filter(
+            (u) =>
+              u.messageId &&
+              u.streamId &&
+              quarantined.some((q) => q.workspaceId === u.workspaceId && q.attachmentId === u.attachmentId)
+          )
+          .map((u) => ({
             eventType: "attachment:upload_status_changed" as const,
             payload: {
               workspaceId: u.workspaceId,
               attachmentId: u.attachmentId,
-              uploadStatus: u.status,
-              safetyStatus: AttachmentSafetyStatuses.PENDING_UPLOAD,
+              uploadStatus: AttachmentUploadStatuses.FAILED,
+              safetyStatus: AttachmentSafetyStatuses.QUARANTINED,
               streamId: u.streamId!,
               messageId: u.messageId!,
             },
           }))
-        )
-      }
-
-      // Abandoned and never bound: nothing references the row — delete it (and
-      // its tracking row) so zombies don't accumulate; S3 objects go after
-      // commit (partial uploads may have left bytes at the reserved key).
-      const orphans = abandoned.filter((u) => !u.messageId)
-      if (orphans.length > 0) {
-        const orphanIdsByWorkspace = new Map<string, string[]>()
-        for (const u of orphans) {
-          orphanIdsByWorkspace.set(u.workspaceId, [...(orphanIdsByWorkspace.get(u.workspaceId) ?? []), u.attachmentId])
+        if (scanOrphanEvents.length > 0) {
+          await OutboxRepository.insertMany(client, scanOrphanEvents)
         }
-        for (const [workspaceId, orphanIds] of orphanIdsByWorkspace) {
-          await AttachmentRepository.deleteUnattachedByIds(client, workspaceId, orphanIds)
-          await AttachmentUploadRepository.deleteByAttachmentIds(client, workspaceId, orphanIds)
+
+        const bound = [...failed, ...abandoned].filter((u) => u.messageId && u.streamId)
+        if (bound.length > 0) {
+          await OutboxRepository.insertMany(
+            client,
+            bound.map((u) => ({
+              eventType: "attachment:upload_status_changed" as const,
+              payload: {
+                workspaceId: u.workspaceId,
+                attachmentId: u.attachmentId,
+                uploadStatus: u.status,
+                safetyStatus: AttachmentSafetyStatuses.PENDING_UPLOAD,
+                streamId: u.streamId!,
+                messageId: u.messageId!,
+              },
+            }))
+          )
+        }
+
+        // Abandoned and never bound: nothing references the row — delete it (and
+        // its tracking row) so zombies don't accumulate; S3 objects go after
+        // commit (partial uploads may have left bytes at the reserved key).
+        const orphans = abandoned.filter((u) => !u.messageId)
+        if (orphans.length > 0) {
+          const orphanIdsByWorkspace = new Map<string, string[]>()
+          for (const u of orphans) {
+            orphanIdsByWorkspace.set(u.workspaceId, [
+              ...(orphanIdsByWorkspace.get(u.workspaceId) ?? []),
+              u.attachmentId,
+            ])
+          }
+          for (const [workspaceId, orphanIds] of orphanIdsByWorkspace) {
+            await AttachmentRepository.deleteUnattachedByIds(client, workspaceId, orphanIds)
+            await AttachmentUploadRepository.deleteByAttachmentIds(client, workspaceId, orphanIds)
+          }
+        }
+
+        return {
+          failed: failed.length,
+          abandoned: abandoned.length,
+          orphanStoragePaths: orphans.flatMap((u) => (u.storagePath ? [u.storagePath] : [])),
+          abandonedMultipartUploads: abandoned.flatMap((u) =>
+            u.storagePath && u.multipartUploadId ? [{ storagePath: u.storagePath, uploadId: u.multipartUploadId }] : []
+          ),
         }
       }
-
-      return {
-        failed: failed.length,
-        abandoned: abandoned.length,
-        orphanStoragePaths: orphans.flatMap((u) => (u.storagePath ? [u.storagePath] : [])),
-      }
-    })
+    )
 
     for (const storagePath of orphanStoragePaths) {
       try {
         await this.storage.delete(storagePath)
       } catch (err) {
         logger.warn({ err, storagePath }, "Failed to delete abandoned upload bytes")
+      }
+    }
+    for (const { storagePath, uploadId } of abandonedMultipartUploads) {
+      try {
+        await this.storage.abortMultipartUpload(storagePath, uploadId)
+      } catch (err) {
+        logger.warn({ err, storagePath }, "Failed to abort abandoned multipart upload")
       }
     }
 
@@ -910,36 +1080,47 @@ export class AttachmentService {
    * child rows — extraction, upload tracking, and any persona context-attachment
    * binding (else a dangling row eats a persona cap slot forever). One helper for
    * every row-delete path so a new child table can't get cascaded in one deleter
-   * but not the other.
+   * but not the other. Returns the deleted tracking row's multipart upload id
+   * for the caller to abort after commit.
    */
-  private async cascadeChildRows(client: PoolClient, workspaceId: string, id: string): Promise<void> {
+  private async cascadeChildRows(client: PoolClient, workspaceId: string, id: string): Promise<string | null> {
     await AttachmentExtractionRepository.deleteByAttachmentId(client, workspaceId, id)
-    await AttachmentUploadRepository.deleteByAttachmentId(client, workspaceId, id)
+    const multipartUploadId = await AttachmentUploadRepository.deleteByAttachmentId(client, workspaceId, id)
     await AttachmentRepository.deletePersonaBindings(client, workspaceId, id)
     await VideoStoryboardRepository.deleteByAttachmentId(client, workspaceId, id)
+    return multipartUploadId
+  }
+
+  private async deleteStoredBytes(storagePath: string, multipartUploadId: string | null): Promise<void> {
+    const results = await Promise.allSettled([
+      this.storage.delete(storagePath),
+      multipartUploadId ? this.storage.abortMultipartUpload(storagePath, multipartUploadId) : undefined,
+    ])
+    const failure = results.find((r) => r.status === "rejected")
+    if (failure) throw failure.reason
   }
 
   async delete(workspaceId: string, id: string): Promise<boolean> {
-    const storagePath = await withTransaction(this.pool, async (client) => {
+    const removed = await withTransaction(this.pool, async (client) => {
       const attachment = await AttachmentRepository.findByIdForUpdate(client, workspaceId, id)
       if (!attachment) {
         return null
       }
 
-      await this.cascadeChildRows(client, workspaceId, id)
+      const multipartUploadId = await this.cascadeChildRows(client, workspaceId, id)
       const deleted = await AttachmentRepository.delete(client, workspaceId, id)
       if (!deleted) {
         throw new Error(`Attachment ${id} could not be deleted after row lock`)
       }
 
-      return attachment.storagePath
+      return { storagePath: attachment.storagePath, multipartUploadId }
     })
 
-    if (!storagePath) {
+    if (!removed) {
       return false
     }
 
-    await this.storage.delete(storagePath)
+    await this.deleteStoredBytes(removed.storagePath, removed.multipartUploadId)
     return true
   }
 
@@ -952,20 +1133,20 @@ export class AttachmentService {
    * rows and the S3 object left intact) when the row was already claimed or gone.
    */
   async deleteIfUnbound(workspaceId: string, id: string): Promise<{ deleted: boolean }> {
-    const storagePath = await withTransaction(this.pool, async (client) => {
-      const path = await AttachmentRepository.deleteIfUnbound(client, workspaceId, id)
-      if (path == null) {
+    const removed = await withTransaction(this.pool, async (client) => {
+      const storagePath = await AttachmentRepository.deleteIfUnbound(client, workspaceId, id)
+      if (storagePath == null) {
         return null
       }
-      await this.cascadeChildRows(client, workspaceId, id)
-      return path
+      const multipartUploadId = await this.cascadeChildRows(client, workspaceId, id)
+      return { storagePath, multipartUploadId }
     })
 
-    if (storagePath == null) {
+    if (removed == null) {
       return { deleted: false }
     }
 
-    await this.storage.delete(storagePath)
+    await this.deleteStoredBytes(removed.storagePath, removed.multipartUploadId)
     return { deleted: true }
   }
 

@@ -77,6 +77,8 @@ export const FEATURE_FLAGS = {
   // Sharing a channel with another workspace (Threa Connect). Gates share,
   // accept, and the Connect tab on each side.
   streamConnections: defineFlag({ values: ["off", "on"], scopes: ["workspace"], default: "off" }),
+  // "on" offers large reserved uploads a multipart transport straight to S3.
+  largeUploads: defineFlag({ values: ["off", "on"], scopes: ["workspace", "user"], default: "off" }),
 } as const satisfies FeatureFlagRegistry
 
 export type FeatureFlagKey = keyof typeof FEATURE_FLAGS
@@ -110,6 +112,7 @@ export const FEATURE_FLAG_COPY: { [K in FeatureFlagKey]: { label: string; descri
     description: "Keeps your searches and what you opened, to improve search.",
   },
   streamConnections: { label: "Threa Connect", description: "Share channels with other workspaces." },
+  largeUploads: { label: "Large uploads", description: "Uploads big files in parts, straight to storage." },
 }
 
 export const FEATURE_FLAG_VALUE_LABELS: Record<FeatureFlagValue, string> = {

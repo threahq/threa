@@ -781,6 +781,7 @@ describe("Copying a shared channel's files", () => {
         videoStoryboardService: new VideoStoryboardService({ pool, storage, tools: null }),
         streamService: new StreamService(pool),
         storage,
+        featureFlagService,
         pool,
       })
       const answer: { status: number; body: unknown } = { status: 200, body: undefined }

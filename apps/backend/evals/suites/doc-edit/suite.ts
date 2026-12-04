@@ -319,6 +319,7 @@ async function runDocEditTask(input: DocEditInput, ctx: EvalContext): Promise<Do
 
     const stubStorage: StorageProvider = {
       getObjectSize: async () => 0,
+      objectExists: async () => false,
       getObjectStat: async () => ({ sizeBytes: 0, etag: "stub-etag" }),
       getSignedDownloadUrl: async () => "",
       getObject: async () => Buffer.alloc(0),
@@ -333,6 +334,21 @@ async function runDocEditTask(input: DocEditInput, ctx: EvalContext): Promise<Do
       putObjectFile: async () => {},
       delete: async () => {},
       copyObject: async () => {},
+      createMultipartUpload: async () => {
+        throw new Error("Not implemented in stub")
+      },
+      getSignedUploadPartUrl: async () => {
+        throw new Error("Not implemented in stub")
+      },
+      listUploadedParts: async () => {
+        throw new Error("Not implemented in stub")
+      },
+      completeMultipartUpload: async () => {
+        throw new Error("Not implemented in stub")
+      },
+      abortMultipartUpload: async () => {
+        throw new Error("Not implemented in stub")
+      },
     }
     const attachmentService = new AttachmentService(
       ctx.pool,

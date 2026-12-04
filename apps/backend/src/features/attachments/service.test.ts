@@ -99,6 +99,7 @@ describe("AttachmentService", () => {
     })
     spyOn(AttachmentUploadRepository, "deleteByAttachmentId").mockImplementation(async () => {
       steps.push("upload:delete")
+      return null
     })
     spyOn(AttachmentRepository, "deletePersonaBindings").mockImplementation(async () => {
       steps.push("persona:unbind")

@@ -2,7 +2,14 @@ import { createHash } from "node:crypto"
 import type { NextFunction, Request, Response } from "express"
 import { z } from "zod"
 import type { Pool } from "pg"
-import { buildContentDisposition, buildUploadParams, parseE2eUploadFlag, type AttachmentService } from "./service"
+import {
+  buildContentDisposition,
+  buildUploadParams,
+  parseE2eUploadFlag,
+  type AttachmentService,
+  type CompleteReservedUploadResult,
+} from "./service"
+import { MULTIPART_SIGN_BATCH_MAX } from "./multipart"
 import { isAttachmentReadableViaShareOrReference, unboundAttachmentBlockedForCaller } from "./access"
 import {
   AttachmentRepository,
@@ -10,9 +17,10 @@ import {
   type AttachmentSearchCursor,
   type AttachmentSearchRow,
 } from "./repository"
-import { AttachmentUploadRepository } from "./upload-repository"
+import { AttachmentUploadRepository, type AttachmentUpload } from "./upload-repository"
 import { AttachmentExtractionRepository } from "./extraction-repository"
 import type { StreamService } from "../streams"
+import type { FeatureFlagService } from "../feature-flags"
 import { setAuditSubjects } from "../access-log"
 import { VideoTranscodeJobRepository } from "./video"
 import { AUDIO_NORMALIZED_EXTENSION, AUDIO_NORMALIZED_MIME_TYPE } from "./audio"
@@ -44,6 +52,7 @@ interface Dependencies {
   videoStoryboardService: VideoStoryboardService
   streamService: StreamService
   storage: StorageProvider
+  featureFlagService: FeatureFlagService
   pool: Pool
 }
 
@@ -64,11 +73,37 @@ const reportUploadFailureSchema = z.object({
   errorMessage: z.string().max(500).optional(),
 })
 
+const signUploadPartsSchema = z.object({
+  partNumbers: z
+    .array(z.number().int())
+    .max(MULTIPART_SIGN_BATCH_MAX)
+    .refine((numbers) => new Set(numbers).size === numbers.length, "Part numbers must be unique"),
+})
+
+function sendCompleteReservedUploadResult(res: Response, result: CompleteReservedUploadResult) {
+  if (result.status === "size_mismatch") {
+    return res.status(400).json({
+      error: `Uploaded size ${result.receivedSizeBytes} does not match reserved size ${result.expectedSizeBytes}`,
+    })
+  }
+  if (result.status === "conflict") {
+    return res.status(409).json({ error: result.reason })
+  }
+  if (result.status === "blocked") {
+    // Machine-readable code: the uploader's device drops its local job on
+    // this so its chip converges with what every other viewer sees
+    // ("Blocked by malware scan"), instead of a retryable-looking failure.
+    return res.status(400).json({ error: result.reason, code: "attachment_blocked" })
+  }
+  res.status(201).json({ attachment: result.attachment })
+}
+
 export function createAttachmentHandlers({
   attachmentService,
   videoStoryboardService,
   streamService,
   storage,
+  featureFlagService,
   pool,
 }: Dependencies) {
   /**
@@ -164,6 +199,66 @@ export function createAttachmentHandlers({
     content.stream.pipe(res)
   }
 
+  /**
+   * Ownership/state gate for every route that writes a reservation's bytes.
+   * Marks the tracking row `uploading` (also what lets a retry restart a
+   * failed or swept-abandoned transfer and keeps a long upload from being
+   * swept as idle), and rejects settled uploads. With `allowSettled`, a
+   * missing tracking row yields `upload: null` for the caller's own
+   * attachment so a repeated completion can resolve idempotently.
+   */
+  async function claimReservedUpload(
+    req: Request,
+    res: Response,
+    options: { multipart: boolean; allowSettled: true }
+  ): Promise<{ attachment: Attachment; upload: AttachmentUpload | null } | null>
+  async function claimReservedUpload(
+    req: Request,
+    res: Response,
+    options: { multipart: boolean }
+  ): Promise<{ attachment: Attachment; upload: AttachmentUpload } | null>
+  async function claimReservedUpload(
+    req: Request,
+    res: Response,
+    options: { multipart: boolean; allowSettled?: boolean }
+  ): Promise<{ attachment: Attachment; upload: AttachmentUpload | null } | null> {
+    const workspaceId = req.workspaceId!
+    const userId = req.user!.id
+    const { attachmentId } = req.params
+
+    const upload = await AttachmentUploadRepository.findByAttachmentId(pool, workspaceId, attachmentId)
+    if (!upload && !options.allowSettled) {
+      res.status(404).json({ error: "Attachment upload reservation not found" })
+      return null
+    }
+    if (upload && upload.uploadedBy !== userId) {
+      res.status(403).json({ error: "Attachment upload reservation belongs to another user" })
+      return null
+    }
+    const attachment = await AttachmentRepository.findById(pool, workspaceId, attachmentId)
+    if (!attachment) {
+      res.status(404).json({ error: "Attachment not found" })
+      return null
+    }
+    if (!upload) {
+      if (attachment.uploadedBy !== userId) {
+        res.status(403).json({ error: "Attachment upload reservation belongs to another user" })
+        return null
+      }
+      return { attachment, upload: null }
+    }
+    if (options.multipart && upload.multipartPartSizeBytes === null) {
+      res.status(409).json({ error: "Attachment upload reservation is not multipart", code: "not_multipart" })
+      return null
+    }
+    const marked = await AttachmentUploadRepository.markUploading(pool, workspaceId, attachmentId)
+    if (!marked) {
+      res.status(409).json({ error: "Attachment upload is already complete" })
+      return null
+    }
+    return { attachment, upload: marked }
+  }
+
   return {
     /**
      * Reserve an attachment id before its bytes exist. The returned id is
@@ -177,7 +272,8 @@ export function createAttachmentHandlers({
       }
       const workspaceId = req.workspaceId!
       const id = generateAttachmentId()
-      const attachment = await attachmentService.reserve({
+      const largeUploads = await featureFlagService.getFlag(workspaceId, req.user!.workosUserId, "largeUploads")
+      const { attachment, multipart } = await attachmentService.reserve({
         id,
         workspaceId,
         uploadedBy: req.user!.id,
@@ -185,9 +281,11 @@ export function createAttachmentHandlers({
         mimeType: parsed.data.mimeType,
         sizeBytes: parsed.data.sizeBytes,
         e2e: parsed.data.e2e === true,
+        largeUploadsEnabled: largeUploads === "on",
       })
       res.status(201).json({
         attachment,
+        multipart,
         upload: { method: "POST", url: `/api/workspaces/${workspaceId}/attachments/${id}/content`, field: "file" },
       })
     },
@@ -196,32 +294,51 @@ export function createAttachmentHandlers({
      * Gate for the reserved-content route, mounted BEFORE the S3 upload
      * middleware: multer-s3 streams bytes to the reserved key as they arrive,
      * so ownership/state must be rejected here — after the middleware runs, a
-     * hostile POST would already have overwritten the object. Marks the
-     * tracking row `uploading` (also what lets a retry restart a failed or
-     * swept-abandoned transfer), and rejects settled uploads so nobody can
-     * swap bytes under an already-scanned attachment.
+     * hostile POST would already have overwritten the object. Rejecting
+     * settled uploads means nobody can swap bytes under an already-scanned
+     * attachment.
      */
     async validateReservedUpload(req: Request, res: Response, next: NextFunction) {
-      const workspaceId = req.workspaceId!
-      const { attachmentId } = req.params
-
-      const upload = await AttachmentUploadRepository.findByAttachmentId(pool, workspaceId, attachmentId)
-      if (!upload) {
-        return res.status(404).json({ error: "Attachment upload reservation not found" })
-      }
-      if (upload.uploadedBy !== req.user!.id) {
-        return res.status(403).json({ error: "Attachment upload reservation belongs to another user" })
-      }
-      const attachment = await AttachmentRepository.findById(pool, workspaceId, attachmentId)
-      if (!attachment) {
-        return res.status(404).json({ error: "Attachment not found" })
-      }
-      const marked = await AttachmentUploadRepository.markUploading(pool, workspaceId, attachmentId)
-      if (!marked) {
-        return res.status(409).json({ error: "Attachment upload is already complete" })
-      }
-      req.reservedAttachment = attachment
+      const claim = await claimReservedUpload(req, res, { multipart: false })
+      if (!claim) return
+      req.reservedAttachment = claim.attachment
       next()
+    },
+
+    /** Presign parts of a multipart reservation; also reports the parts already uploaded. */
+    async signUploadParts(req: Request, res: Response) {
+      const parsed = signUploadPartsSchema.safeParse(req.body)
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid request body", details: parsed.error.format() })
+      }
+      const claim = await claimReservedUpload(req, res, { multipart: true })
+      if (!claim) return
+      const result = await attachmentService.signUploadParts({ ...claim, partNumbers: parsed.data.partNumbers })
+      if (result.status === "invalid_part_numbers") {
+        return res.status(400).json({
+          error: "Part numbers out of range",
+          code: "invalid_part_numbers",
+          invalidPartNumbers: result.invalidPartNumbers,
+        })
+      }
+      res.json({ parts: result.parts, uploaded: result.uploaded, expiresIn: result.expiresIn })
+    },
+
+    /** Assemble a multipart reservation's parts and settle it like a reserved-content upload. */
+    async completeMultipartUpload(req: Request, res: Response) {
+      const claim = await claimReservedUpload(req, res, { multipart: true, allowSettled: true })
+      if (!claim) return
+      const result = claim.upload
+        ? await attachmentService.completeMultipartUpload({ attachment: claim.attachment, upload: claim.upload })
+        : await attachmentService.completeReservedUpload({ attachment: claim.attachment })
+      if (result.status === "parts_missing") {
+        return res.status(409).json({
+          error: "Upload is missing parts",
+          code: "parts_missing",
+          missingPartNumbers: result.missingPartNumbers,
+        })
+      }
+      sendCompleteReservedUploadResult(res, result)
     },
 
     /**
@@ -244,22 +361,7 @@ export function createAttachmentHandlers({
       // reported size is 0 for multipart-sized bodies) — the file object here
       // only proves multer ran and streamed to the reserved key.
       const result = await attachmentService.completeReservedUpload({ attachment: reserved })
-
-      if (result.status === "size_mismatch") {
-        return res.status(400).json({
-          error: `Uploaded size ${result.receivedSizeBytes} does not match reserved size ${result.expectedSizeBytes}`,
-        })
-      }
-      if (result.status === "conflict") {
-        return res.status(409).json({ error: result.reason })
-      }
-      if (result.status === "blocked") {
-        // Machine-readable code: the uploader's device drops its local job on
-        // this so its chip converges with what every other viewer sees
-        // ("Blocked by malware scan"), instead of a retryable-looking failure.
-        return res.status(400).json({ error: result.reason, code: "attachment_blocked" })
-      }
-      res.status(201).json({ attachment: result.attachment })
+      sendCompleteReservedUploadResult(res, result)
     },
 
     /**
