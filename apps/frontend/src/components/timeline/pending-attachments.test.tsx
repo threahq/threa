@@ -125,13 +125,17 @@ describe("PendingAttachments", () => {
     fireEvent.change(picker, { target: { files: [wrong] } })
     await waitFor(() => expect(toastError).toHaveBeenCalled())
 
-    expect({ resumed: resume.mock.calls, picked: clickPicker.mock.calls.length, toast: toastError.mock.calls }).toEqual(
-      {
-        resumed: [["attach_big", wrong]],
-        picked: 1,
-        toast: [["That's a different file", { description: "Pick big.bin to continue this upload." }]],
-      }
-    )
+    expect({
+      resumed: resume.mock.calls,
+      picked: clickPicker.mock.calls.length,
+      toast: toastError.mock.calls,
+      pickerLeftInDocument: document.body.contains(picker),
+    }).toEqual({
+      resumed: [["attach_big", wrong]],
+      picked: 1,
+      toast: [["That's a different file", { description: "Pick big.bin to continue this upload." }]],
+      pickerLeftInDocument: false,
+    })
     clickPicker.mockRestore()
     resume.mockRestore()
     toastError.mockRestore()

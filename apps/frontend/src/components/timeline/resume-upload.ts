@@ -4,21 +4,29 @@ import { getUploadJobByAttachmentId, resumeUploadFromHandle, resumeUploadWithFil
 let picker: HTMLInputElement | null = null
 let pickHandler: ((file: File) => void) | null = null
 
+// In the document only while the system picker is open: a file input left on the page is the first
+// one any `input[type="file"]` lookup finds.
 function sharedPicker(): HTMLInputElement {
-  if (picker) return picker
-  const input = document.createElement("input")
-  input.type = "file"
-  input.hidden = true
-  input.addEventListener("change", () => {
-    const file = input.files?.[0]
-    input.value = ""
-    const handle = pickHandler
-    pickHandler = null
-    if (file && handle) handle(file)
-  })
-  document.body.appendChild(input)
-  picker = input
-  return input
+  if (!picker) {
+    const input = document.createElement("input")
+    input.type = "file"
+    input.hidden = true
+    input.addEventListener("change", () => {
+      const file = input.files?.[0]
+      input.value = ""
+      input.remove()
+      const handle = pickHandler
+      pickHandler = null
+      if (file && handle) handle(file)
+    })
+    input.addEventListener("cancel", () => {
+      input.remove()
+      pickHandler = null
+    })
+    picker = input
+  }
+  document.body.appendChild(picker)
+  return picker
 }
 
 function openPicker(attachmentId: string, filename: string): void {
