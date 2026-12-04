@@ -14,7 +14,7 @@ import {
 import { serializeBigInt, HttpError } from "@threahq/backend-common"
 import { MessageNotFoundError } from "../../lib/errors"
 import { validateRequest } from "../../lib/validation"
-import { requireShortcode, normalizeMessage, toEmoji } from "../emoji"
+import { requireWorkspaceShortcode, requireRemovableShortcode, normalizeMessage, toEmoji } from "../emoji"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
 import { deriveContentMarkdown } from "./content"
 import { contentJsonSchema } from "./content-json-schema"
@@ -603,7 +603,7 @@ export function createMessageHandlers({
 
       const data = validateRequest(addReactionSchema, req.body)
 
-      const shortcode = requireShortcode(data.emoji)
+      const shortcode = await requireWorkspaceShortcode(pool, workspaceId, data.emoji)
 
       const existing = await eventService.getMessageById(workspaceId, messageId)
       if (!existing) {
@@ -654,7 +654,7 @@ export function createMessageHandlers({
       const workspaceId = req.workspaceId!
       const { messageId, emoji } = req.params
 
-      const shortcode = requireShortcode(emoji)
+      const shortcode = requireRemovableShortcode(emoji)
 
       const existing = await eventService.getMessageById(workspaceId, messageId)
       if (!existing) {

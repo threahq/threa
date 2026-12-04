@@ -448,7 +448,7 @@ export { matchesBoardLens, degradeBoardLens } from "./board-lens"
 export { summarizeSdpMSections } from "./sdp"
 
 // Domain entities (wire format)
-export { getAvatarUrl, getBotAvatarUrl, getPersonaAvatarUrl } from "./domain"
+export { getAvatarUrl, getBotAvatarUrl, getPersonaAvatarUrl, getCustomEmojiUrl } from "./domain"
 export type {
   Workspace,
   User,
@@ -809,6 +809,8 @@ export type {
   LabelUnassignedPayload,
   // Emojis
   EmojiEntry,
+  EmojiCreatedPayload,
+  EmojiDeletedPayload,
   // Giphy
   GiphyGif,
   GiphySearchResponse,
@@ -896,6 +898,15 @@ export {
 
 // Command kind constants
 export { CommandKinds, CommandScopes } from "./api"
+
+export {
+  CUSTOM_EMOJI_NAME_PATTERN,
+  CUSTOM_EMOJI_NAME_MAX_LENGTH,
+  CUSTOM_EMOJI_MAX_PER_WORKSPACE,
+  CUSTOM_EMOJI_MAX_FILE_BYTES,
+  CUSTOM_EMOJI_ACCEPTED_MIME_TYPES,
+  CUSTOM_EMOJI_SIZE,
+} from "./api"
 
 // Draft scope builders (single source of truth for the scope string format)
 // and the shared bootstrap cap (the client must know when a snapshot is truncated)

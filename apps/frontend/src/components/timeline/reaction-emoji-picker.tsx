@@ -25,6 +25,9 @@ import {
   type GridGeometry,
 } from "@/lib/emoji-picker"
 import type { EmojiEntry } from "@threahq/types"
+import { EmojiGlyph } from "@/components/workspace-emoji"
+import { AddCustomEmojiLink } from "@/components/add-custom-emoji-link"
+import { useAddCustomEmojiHref } from "@/hooks/use-custom-emoji"
 
 const MOBILE_EMOJI_SIZE = 44
 const MOBILE_ROW_HEIGHT = 46
@@ -47,6 +50,8 @@ interface ReactionEmojiPickerProps {
   open?: boolean
   /** Controlled open change handler */
   onOpenChange?: (open: boolean) => void
+  /** Leave workspace custom emoji out, for values that must be a unicode character. */
+  builtInOnly?: boolean
 }
 
 interface EmojiButtonProps {
@@ -85,7 +90,7 @@ const EmojiButton = memo(function EmojiButton({
       onClick={onClick}
       onMouseEnter={onMouseEnter}
     >
-      {item.emoji}
+      <EmojiGlyph entry={item} />
     </button>
   )
 })
@@ -105,6 +110,7 @@ function EmojiGridContent({
   searchInputRef,
   open,
   isMobile,
+  addEmojiFor,
 }: {
   emojis: EmojiEntry[]
   emojiWeights: Record<string, number>
@@ -119,8 +125,12 @@ function EmojiGridContent({
   searchInputRef: React.RefObject<HTMLInputElement | null>
   open: boolean
   isMobile: boolean
+  /** The workspace an "Add emoji" link adds to; null leaves the link out. */
+  addEmojiFor: string | null
 }) {
   const [columns, setColumns] = useState(isMobile ? MAX_MOBILE_COLUMNS : DESKTOP_GRID_COLUMNS)
+  const addHref = useAddCustomEmojiHref(addEmojiFor ?? "")
+  const addEmojiHref = addEmojiFor === null ? null : addHref
   const rowHeight = isMobile ? MOBILE_ROW_HEIGHT : EMOJI_ROW_HEIGHT
   const virtuosoRef = useRef<VirtuosoHandle>(null)
   const rangeRef = useRef<{ startIndex: number; endIndex: number } | null>(null)
@@ -423,6 +433,11 @@ function EmojiGridContent({
             />
           )}
         </div>
+        {addEmojiHref && (
+          <div className="flex justify-end border-t px-4">
+            <AddCustomEmojiLink href={addEmojiHref} onClick={onClose} className="flex min-h-11 items-center text-sm" />
+          </div>
+        )}
       </>
     )
   }
@@ -520,10 +535,19 @@ function EmojiGridContent({
         </div>
       )}
 
-      {selectedEmoji && (
-        <div className="shrink-0 border-t px-2 py-1.5 text-xs text-muted-foreground truncate">
-          <span className="mr-1.5">{selectedEmoji.emoji}</span>
-          <span className="font-mono">:{selectedEmoji.shortcode}:</span>
+      {(selectedEmoji || addEmojiHref) && (
+        <div className="flex shrink-0 items-center gap-2 border-t px-2 py-1.5 text-xs text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate">
+            {selectedEmoji && (
+              <>
+                <span className="mr-1.5">
+                  <EmojiGlyph entry={selectedEmoji} />
+                </span>
+                <span className="font-mono">:{selectedEmoji.shortcode}:</span>
+              </>
+            )}
+          </span>
+          {addEmojiHref && <AddCustomEmojiLink href={addEmojiHref} onClick={onClose} />}
         </div>
       )}
     </>
@@ -541,6 +565,7 @@ export const ReactionEmojiPicker = memo(function ReactionEmojiPicker({
   allReactionShortcodes = EMPTY_SET,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
+  builtInOnly = false,
 }: ReactionEmojiPickerProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const isControlled = controlledOpen !== undefined
@@ -549,7 +574,11 @@ export const ReactionEmojiPicker = memo(function ReactionEmojiPicker({
   const [search, setSearch] = useState("")
   const [selectedIndex, setSelectedIndex] = useState(0)
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const { emojis, emojiWeights } = useWorkspaceEmoji(workspaceId)
+  const { emojis: workspaceEmojis, emojiWeights } = useWorkspaceEmoji(workspaceId)
+  const emojis = useMemo(
+    () => (builtInOnly ? workspaceEmojis.filter((e) => e.type !== "custom") : workspaceEmojis),
+    [builtInOnly, workspaceEmojis]
+  )
   // The live input mode drives the surface: an active mouse gets the popover, an
   // active finger gets the drawer (so a mouse on a touch-capable desktop still
   // gets the popover). Grid geometry follows the surface (not raw viewport
@@ -617,6 +646,7 @@ export const ReactionEmojiPicker = memo(function ReactionEmojiPicker({
       searchInputRef={searchInputRef}
       open={open}
       isMobile={useDrawer}
+      addEmojiFor={builtInOnly ? null : workspaceId}
     />
   )
 

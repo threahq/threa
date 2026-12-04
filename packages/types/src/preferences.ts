@@ -338,6 +338,7 @@ export const SETTINGS_TABS = [
   "members",
   "workspace",
   "workspace-defaults",
+  "workspace-emoji",
   "workspace-ai",
   "integrations",
   "bots",

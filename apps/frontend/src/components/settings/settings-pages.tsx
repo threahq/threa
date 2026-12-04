@@ -20,6 +20,7 @@ import { GeneralTab } from "@/components/workspace-settings/general-tab"
 import { UsersTab } from "@/components/workspace-settings/users-tab"
 import { ScheduleTab } from "@/components/workspace-settings/schedule-tab"
 import { StatusesTab } from "@/components/workspace-settings/statuses-tab"
+import { EmojiTab } from "@/components/workspace-settings/emoji-tab"
 import { DictationTab } from "@/components/workspace-settings/dictation-tab"
 import { PersonasTab } from "@/components/workspace-settings/personas-tab"
 import { IntegrationsTab } from "@/components/workspace-settings/integrations-tab"
@@ -104,6 +105,8 @@ export function SettingsPage({ tab, workspaceId, onShortcutCaptureChange }: Sett
           <DictationTab workspaceId={workspaceId} />
         </div>
       )
+    case "workspace-emoji":
+      return <EmojiTab workspaceId={workspaceId} />
     case "workspace-ai":
       return (
         <div className="space-y-8">

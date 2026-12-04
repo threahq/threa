@@ -5,6 +5,7 @@ import { SyncLogRepository } from "../sync"
 import { BotRepository } from "../public-api"
 import { AgentSessionRepository } from "../agents"
 import { ActorCopyRepository } from "./actor-copy-repository"
+import { CustomEmojiRepository } from "../emoji"
 
 // Bootstrap pulls from ~17 injected services plus three module-static repos.
 // Following INV-48 the statics are stubbed via `spyOn` against the namespace
@@ -104,6 +105,7 @@ describe("workspace bootstrap handler", () => {
     spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
     spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
     spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
+    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
 
     const archivedAt = new Date()
     const archivedChannel = { id: "stream_arch", workspaceId: "ws_1", type: "channel", archivedAt }
@@ -127,6 +129,7 @@ describe("workspace bootstrap handler", () => {
     spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({ head: 0n, retainedFrom: 0n } as never)
     spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
     spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
+    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
 
     const handlers = createWorkspaceHandlers(makeDeps([], null, "stream_onboarding"))
     const { req, res, getJson } = makeReqRes()
@@ -140,6 +143,7 @@ describe("workspace bootstrap handler", () => {
     spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
     spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
     spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
+    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
 
     const deps = makeDeps([])
     const streamService = (deps as any).streamService
@@ -236,6 +240,7 @@ describe("workspace bootstrap handler", () => {
     spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
     spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
     spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
+    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
 
     const deps = makeDeps([])
     // Override the default empty-layers mock so the assertion has something to bite on.
@@ -256,6 +261,7 @@ describe("workspace bootstrap handler", () => {
     spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
     spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
     spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
+    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
 
     const handlers = createWorkspaceHandlers(makeDeps([], null))
     const { req, res, getJson } = makeReqRes()
@@ -270,6 +276,7 @@ describe("workspace bootstrap handler", () => {
     spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
     spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
     spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
+    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
 
     const handlers = createWorkspaceHandlers(
       makeDeps([], { posthogToken: "phc_test", posthogHost: "https://eu.i.posthog.com" })

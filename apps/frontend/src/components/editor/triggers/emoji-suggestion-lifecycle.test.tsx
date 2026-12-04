@@ -1,5 +1,10 @@
 import { describe, it, expect, afterEach } from "vitest"
-import { act, render } from "@testing-library/react"
+import type { ContextType } from "react"
+import { act, render, screen } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { SettingsProvider } from "@/contexts"
+import { AuthContext } from "@/auth"
+import { resetWorkspaceStoreCache, seedWorkspaceCache } from "@/stores/workspace-store"
 import { Editor } from "@tiptap/core"
 import Document from "@tiptap/extension-document"
 import Paragraph from "@tiptap/extension-paragraph"
@@ -12,7 +17,18 @@ function make(shortcode: string, order: number): EmojiEntry {
   return { shortcode, emoji: `E${order}`, type: "native", group: "smileys", order, aliases: [shortcode], keywords: [] }
 }
 
-const EMOJIS = [make("smile", 0), make("smiley", 1), make("smirk", 2)]
+const PARROT: EmojiEntry = {
+  shortcode: "party_parrot",
+  emoji: ":party_parrot:",
+  type: "custom",
+  group: "custom",
+  order: 0,
+  aliases: ["party_parrot"],
+  keywords: [],
+  imageUrl: "https://cdn.example/party_parrot.png",
+}
+
+const EMOJIS = [make("smile", 0), make("smiley", 1), make("smirk", 2), PARROT]
 
 let editor: Editor | null = null
 let active = false
@@ -176,5 +192,79 @@ describe("emoji suggestion lifecycle", () => {
     await settle()
 
     expect(active).toBe(true)
+  })
+
+  it("inserts a picked custom emoji as an atom, its image in the grid, and a built-in as text", async () => {
+    render(<Harness />)
+    await act(async () => {
+      editor!.commands.insertContent(":party")
+    })
+    await settle()
+    const gridImage = document.querySelector("[data-emoji-grid] img")?.getAttribute("src")
+    await act(async () => {
+      pickHighlighted()
+    })
+    await settle()
+    await act(async () => {
+      editor!.commands.insertContent(":smi")
+    })
+    await settle()
+    await act(async () => {
+      pickHighlighted()
+    })
+    await settle()
+
+    expect({ gridImage, content: editor!.getJSON().content?.[0].content }).toEqual({
+      gridImage: PARROT.imageUrl,
+      content: [
+        { type: "emoji", attrs: { shortcode: "party_parrot", emoji: null } },
+        { type: "text", text: " E0 " },
+      ],
+    })
+  })
+
+  it("links a member to the Emoji settings page, and Enter still picks", async () => {
+    seedWorkspaceCache("ws_1", {
+      workspace: { id: "ws_1" } as Parameters<typeof seedWorkspaceCache>[1]["workspace"],
+      users: [{ id: "usr_1", workspaceId: "ws_1", workosUserId: "workos_1", role: "member" }] as Parameters<
+        typeof seedWorkspaceCache
+      >[1]["users"],
+      streams: [],
+      memberships: [],
+      dmPeers: [],
+      personas: [],
+      bots: [],
+    })
+    render(
+      <AuthContext.Provider value={{ user: { id: "workos_1" } } as unknown as ContextType<typeof AuthContext>}>
+        <MemoryRouter initialEntries={["/w/ws_1"]}>
+          <Routes>
+            <Route
+              path="/w/:workspaceId"
+              element={
+                <SettingsProvider>
+                  <Harness />
+                </SettingsProvider>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+    await act(async () => {
+      editor!.commands.insertContent(":smi")
+    })
+    await settle()
+    const href = screen.getByRole("link", { name: "Add emoji" }).getAttribute("href")
+    await act(async () => {
+      pickHighlighted()
+    })
+    await settle()
+    resetWorkspaceStoreCache()
+
+    expect({
+      settings: new URLSearchParams(href!.split("?")[1]).get("settings"),
+      content: editor!.getJSON().content?.[0].content,
+    }).toEqual({ settings: "workspace-emoji", content: [{ type: "text", text: "E0 " }] })
   })
 })

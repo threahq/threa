@@ -64,6 +64,8 @@ interface ContentExtensionsOptions {
   docCreate?: DocCreateOptions
   /** Look up emoji by shortcode - used for input rule auto-convert */
   toEmoji?: (shortcode: string) => string | null
+  /** Full entry by shortcode - a custom emoji inserts as an atom */
+  getEmoji?: EmojiExtensionOptions["getEmoji"]
   /** Look up the emoji a typed emoticon converts to (`useEmoticonConversion`). */
   emoticonToEmoji?: (emoticon: string) => string | null
   /** The workspace whose cached favicons external links show; without one they show bundled marks and the globe. */
@@ -207,7 +209,11 @@ function buildExtensions(config: Partial<CreateEditorExtensionsOptions>, surface
         : CommandArgDecoration
     ),
     config.emojiSuggestion && config.toEmoji
-      ? EmojiExtension.configure({ suggestion: config.emojiSuggestion, toEmoji: config.toEmoji })
+      ? EmojiExtension.configure({
+          suggestion: config.emojiSuggestion,
+          toEmoji: config.toEmoji,
+          getEmoji: config.getEmoji ?? (() => undefined),
+        })
       : EmojiExtension,
     config.emoticonToEmoji ? EmoticonExtension.configure({ toEmoji: config.emoticonToEmoji }) : EmoticonExtension,
     ...composerOnly(EmojiGlyphExtension.configure({ toEmoji: config.toEmoji ?? (() => null) })),

@@ -47,6 +47,8 @@ export const ACCESS_LOG_OPERATIONS = [
   "workspace.upload_avatar",
   "workspace.remove_avatar",
   "emoji.list",
+  "emoji.create",
+  "emoji.delete",
   "preferences.get",
   "preferences.update",
   "workspace_settings.get",

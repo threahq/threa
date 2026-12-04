@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 import { RelativeTime } from "@/components/relative-time"
 import { stripMarkdownToInline } from "@/lib/markdown"
 
@@ -46,7 +47,7 @@ export function ActivityPreview({ contentPreview, toEmoji, isUnread }: ActivityP
   if (!previewText) return null
   return (
     <p className={cn("mt-1 text-sm leading-snug line-clamp-3", isUnread ? "text-foreground" : "text-foreground/80")}>
-      {previewText}
+      <EmojiText>{previewText}</EmojiText>
     </p>
   )
 }

@@ -142,7 +142,7 @@ export { useMovedTombstone } from "./use-moved-tombstone"
 
 export { useWorkspaceEmoji } from "./use-workspace-emoji"
 
-export { useMessageReactions, stripColons, reactionShortcodes } from "./use-message-reactions"
+export { useMessageReactions, reactionShortcodes } from "./use-message-reactions"
 
 export { useConversations, conversationKeys } from "./use-conversations"
 

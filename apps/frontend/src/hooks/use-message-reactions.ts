@@ -6,16 +6,12 @@ import { useWorkspaceEmoji } from "./use-workspace-emoji"
 import { enqueueOperation } from "@/sync/operation-queue"
 import { useSyncEngine } from "@/sync/sync-engine"
 import { db } from "@/db"
-
-/** Strip surrounding colons from a shortcode (":laughing:" → "laughing") */
-export function stripColons(shortcode: string): string {
-  return shortcode.startsWith(":") && shortcode.endsWith(":") ? shortcode.slice(1, -1) : shortcode
-}
+import { stripShortcodeColons } from "@/lib/emoji-picker"
 
 /** Derive the set of all reacted shortcodes (stripped) from a reactions dict. */
 export function reactionShortcodes(reactions: Record<string, string[]> | null | undefined): Set<string> {
   if (!reactions) return new Set()
-  return new Set(Object.keys(reactions).map(stripColons))
+  return new Set(Object.keys(reactions).map(stripShortcodeColons))
 }
 
 interface UseMessageReactionsResult {
@@ -87,16 +83,14 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
     async (shortcode: string, reactions: Record<string, string[]>, currentUserId: string | null) => {
       if (!currentUserId) return
       const emoji = toEmoji(shortcode)
-      if (!emoji) {
-        toast.error("Could not resolve emoji")
-        return
-      }
       // Reactions dict keys are colon-wrapped (":laughing:"), check both formats
-      const colonWrapped = `:${shortcode}:`
+      const colonWrapped = `:${stripShortcodeColons(shortcode)}:`
       const userIds = reactions[colonWrapped] ?? reactions[shortcode] ?? []
       const hasReacted = userIds.includes(currentUserId)
       if (hasReacted) {
-        await removeReaction(emoji)
+        await removeReaction(emoji ?? colonWrapped)
+      } else if (!emoji) {
+        toast.error("Could not resolve emoji")
       } else {
         await addReaction(emoji)
       }

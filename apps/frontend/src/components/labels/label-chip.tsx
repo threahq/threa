@@ -3,6 +3,7 @@ import { Tag } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { badgeVariants } from "@/components/ui/badge"
 import { hexToRgba } from "@/lib/labels"
+import { EmojiText } from "@/components/workspace-emoji"
 
 /**
  * Minimal shape a chip needs to render a label. `CachedLabel` / `Label` satisfy
@@ -34,13 +35,13 @@ export function LabelGlyph({
   // One tinted-disc box for every case (emoji / tag / dot) so marks share a
   // footprint and shape — matching the label swatch language elsewhere. The
   // no-emoji case centers a small solid dot in the authored color.
-  const mark =
-    label.emoji ??
-    (fallback === "tag" ? (
+  const emptyMark =
+    fallback === "tag" ? (
       <Tag className="h-3 w-3" />
     ) : (
       <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: label.color }} />
-    ))
+    )
+  const mark = label.emoji ? <EmojiText>{label.emoji}</EmojiText> : emptyMark
   return (
     <span
       className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded text-[11px] leading-none", className)}

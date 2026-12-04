@@ -11,6 +11,7 @@ import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { truncateContent } from "@/components/layout/sidebar/utils"
 import { draftEmptyBodyLabel } from "@/lib/drafts/decryption"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 
 export interface ThreadCardDraft {
   /** One-line plain text of the viewer's unsent reply. "" when there is nothing
@@ -186,7 +187,7 @@ export function ThreadCard({
                 {getActorName(summary.latestReply.actorId, summary.latestReply.actorType)}
               </span>
               <span className="text-muted-foreground/60">: </span>
-              {truncateContent(summary.latestReply.contentMarkdown, 120, toEmoji)}
+              <EmojiText>{truncateContent(summary.latestReply.contentMarkdown, 120, toEmoji)}</EmojiText>
             </p>
           )}
     </Link>

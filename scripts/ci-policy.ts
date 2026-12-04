@@ -201,6 +201,18 @@ export const areas: Area[] = [
     specs: ["api-key-"],
   },
   {
+    name: "emoji",
+    sources: [
+      `${be}emoji/`,
+      `${fe}components/workspace-emoji`,
+      `${fe}components/workspace-settings/emoji-tab`,
+      `${fe}hooks/use-custom-emoji`,
+      `${fe}api/custom-emojis`,
+      `${fe}lib/emoji-picker`,
+    ],
+    specs: ["custom-emoji"],
+  },
+  {
     name: "personas",
     sources: [`${fe}components/persona-editor/`, `${fe}components/bot-profile/`, `${be}bot-runtimes/`],
     specs: ["bot-"],

@@ -7,7 +7,7 @@ order: 4
 
 # Emoji and reactions
 
-You can react to any message with an emoji. Reactions appear as small pills under the message, each with a count. Threa uses the standard Unicode emoji set. There is no setting for adding your own emoji to a workspace.
+You can react to any message with an emoji. Reactions appear as small pills under the message, each with a count. Threa has the standard Unicode emoji set, plus any custom emoji your workspace adds.
 
 ## Reacting
 
@@ -24,6 +24,19 @@ Use the arrow keys to move through the grid, Enter to pick, and Escape to close.
 ## Who reacted
 
 Hover a reaction pill to see who used it. The card has an **All** tab with the total count and one tab per emoji, and each row names a person and the emoji they used. On a touch screen, long-press a pill for the same list. Tapping a pill still toggles your reaction. The row shows the five most-used emoji. When a message has more than five different emoji, a **+N** button opens the rest.
+
+## Custom emoji
+
+A custom emoji is an image the workspace can use by name, like `:party_parrot:`. It works in messages, reactions, and statuses, and shows first in the picker.
+
+Add them on the [Emoji](app:settings/workspace-emoji) page of the workspace settings, or with **Add emoji** at the bottom of the picker. Click **New emoji**, then choose one or more images or drop them anywhere on the dialog. Each image gets a name from its filename, which you can change before adding.
+
+- Any member can add emoji. Guests can use them but not add them.
+- Names use lowercase letters, digits, `_`, `+` and `-`, up to 32 characters. A name can't match a built-in emoji or one the workspace already has. A name can't be changed later.
+- Images can be PNG, JPEG, GIF or WebP, up to 1 MB. Animated images stay animated.
+- A workspace holds up to 2,000 custom emoji.
+
+The person who added an emoji and workspace admins can remove it. Removing is permanent: messages and reactions that used it show its name as text, like `:party_parrot:`.
 
 ## Emoji in the composer
 

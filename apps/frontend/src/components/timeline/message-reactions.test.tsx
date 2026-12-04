@@ -7,6 +7,8 @@ import * as reactionPickerModule from "./reaction-emoji-picker"
 import * as allReactionsPopoverModule from "./all-reactions-popover"
 import * as reactionDetailsModule from "./reaction-details"
 import { MessageReactions } from "./message-reactions"
+import type { EmojiEntry } from "@threahq/types"
+import { EmojiProvider } from "@/lib/markdown/emoji-context"
 
 const mockToggleReaction = vi.fn()
 const mockToggleByEmoji = vi.fn()
@@ -19,7 +21,6 @@ beforeEach(() => {
     toggleReaction: mockToggleReaction,
     toggleByEmoji: mockToggleByEmoji,
   } as unknown as ReturnType<typeof hooksModule.useMessageReactions>)
-  vi.spyOn(hooksModule, "stripColons").mockImplementation((s: string) => s.replace(/:/g, ""))
   vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue({
     toEmoji: (s: string) => s,
   } as ReturnType<typeof workspaceEmojiModule.useWorkspaceEmoji>)
@@ -225,5 +226,48 @@ describe("MessageReactions motion", () => {
     act(() => vi.advanceTimersByTime(300))
     update({ ":fire:": ["user_b"] })
     expect(motion(container)).toEqual({ row: "growing", pills: [":fire:1"] })
+  })
+})
+
+describe("MessageReactions custom emoji", () => {
+  const PARTY_PARROT: EmojiEntry = {
+    shortcode: "party_parrot",
+    emoji: ":party_parrot:",
+    type: "custom",
+    group: "custom",
+    order: 0,
+    aliases: ["party_parrot"],
+    keywords: [],
+    id: "custom_emoji_test1",
+    imageUrl: "/api/workspaces/ws_1/emojis/custom/custom_emoji_test1.webp",
+  }
+
+  function renderPill(emojis: EmojiEntry[]) {
+    vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue({
+      toEmoji: (s: string) => (emojis.some((e) => e.shortcode === s) ? `:${s}:` : null),
+    } as ReturnType<typeof workspaceEmojiModule.useWorkspaceEmoji>)
+    const { container } = render(
+      <EmojiProvider emojis={emojis}>
+        <MessageReactions
+          reactions={{ ":party_parrot:": ["user_a"] }}
+          workspaceId="ws_1"
+          messageId="msg_1"
+          currentUserId="user_me"
+        />
+      </EmojiProvider>
+    )
+    const pill = container.querySelector("button.min-h-\\[26px\\]")!
+    return {
+      images: Array.from(pill.querySelectorAll("img")).map((img) => img.getAttribute("src")),
+      text: pill.textContent,
+    }
+  }
+
+  it("shows a custom reaction's image", () => {
+    expect(renderPill([PARTY_PARROT]).images).toEqual([PARTY_PARROT.imageUrl])
+  })
+
+  it("shows a deleted custom reaction as its :name: text", () => {
+    expect(renderPill([])).toEqual({ images: [], text: ":party_parrot:1" })
   })
 })

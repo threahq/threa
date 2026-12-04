@@ -1,5 +1,5 @@
 export { AuthProvider, AuthContext } from "./context"
-export { useAuth, useUser, useRequireAuth } from "./hooks"
+export { useAuth, useUser, useOptionalUser, useRequireAuth } from "./hooks"
 export {
   AccountScopeProvider,
   useAccountScope,

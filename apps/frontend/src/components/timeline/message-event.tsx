@@ -51,7 +51,6 @@ import {
   useMovedTombstone,
   useWorkspaceUserId,
   useMessageReactions,
-  stripColons,
   reactionShortcodes,
   focusAtEnd,
   findVisibleZoneEditor,
@@ -60,6 +59,7 @@ import {
 import { Quote, MessageSquareReply, Check, Layers } from "lucide-react"
 import { Link } from "react-router-dom"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useConversationTitle } from "@/hooks/use-conversation-title"
@@ -123,6 +123,7 @@ import { ConversationPickerDrawer } from "./conversation-overlay/conversation-ov
 import { useConversationOverlayRow } from "./conversation-overlay/row-context"
 import { useMessageConversationId } from "./conversation-overlay/message-conversation-context"
 import type { ConversationRevival } from "./conversation-overlay/model"
+import { stripShortcodeColons } from "@/lib/emoji-picker"
 
 const SLOW_SEND_THRESHOLD_MS = 5000
 const NO_REACTIONS: Record<string, string[]> = {}
@@ -545,7 +546,7 @@ const MessageAuthorStatus = memo(function MessageAuthorStatus({
       className="text-sm leading-none cursor-default"
       aria-label={status.text ? `Status: ${status.text}` : "Status"}
     >
-      {status.emoji}
+      <EmojiText>{status.emoji}</EmojiText>
     </span>
   )
   if (!status.text && !clears) return glyph
@@ -1239,7 +1240,7 @@ function SentMessageEvent({
     const active = new Set<string>()
     for (const [shortcode, userIds] of Object.entries(payload.reactions)) {
       if (userIds.includes(currentUserId)) {
-        active.add(stripColons(shortcode))
+        active.add(stripShortcodeColons(shortcode))
       }
     }
     return active

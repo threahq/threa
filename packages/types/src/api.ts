@@ -1772,6 +1772,31 @@ export interface EmojiEntry {
    * every entry of a list cached before emoticons shipped.
    */
   emoticons?: string[]
+  /** Custom emoji only. */
+  id?: string
+  imageUrl?: string
+  createdBy?: string
+  createdAt?: string
+}
+
+export const CUSTOM_EMOJI_NAME_PATTERN = /^[a-z0-9_+-]+$/
+export const CUSTOM_EMOJI_NAME_MAX_LENGTH = 32
+export const CUSTOM_EMOJI_MAX_PER_WORKSPACE = 2000
+export const CUSTOM_EMOJI_MAX_FILE_BYTES = 1024 * 1024
+export const CUSTOM_EMOJI_ACCEPTED_MIME_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const
+export const CUSTOM_EMOJI_SIZE = 128
+
+/** Socket payload of `emoji:created`. */
+export interface EmojiCreatedPayload {
+  workspaceId: string
+  emoji: EmojiEntry
+}
+
+/** Socket payload of `emoji:deleted`. */
+export interface EmojiDeletedPayload {
+  workspaceId: string
+  emojiId: string
+  shortcode: string
 }
 
 export const CommandKinds = {

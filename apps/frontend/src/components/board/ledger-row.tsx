@@ -20,7 +20,8 @@ import { useLongPress } from "@/hooks/use-long-press"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { useMessageReactions, stripColons, reactionShortcodes } from "@/hooks/use-message-reactions"
+import { useMessageReactions, reactionShortcodes } from "@/hooks/use-message-reactions"
+import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { useSavedForMessage, useSaveMessage, useDeleteSaved } from "@/hooks/use-saved"
 import { useSettleConversationMessage } from "@/hooks/use-conversations"
 import { useBoardScopeDraftIndex, useBoardSubtopicDraftIndex } from "@/hooks"
@@ -30,6 +31,7 @@ import { resolveInternalAppPath } from "@/lib/internal-url"
 import { classifyDraftLink } from "@/lib/in-app-links"
 import { MemoPreviewDialog } from "@/components/memo/memo-preview-dialog"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 
 const TOMBSTONE_LEAD = "This message was deleted"
 const EMPTY_LEAD = "(no text)"
@@ -148,7 +150,7 @@ export function LedgerRow({
     if (!currentUserId) return new Set<string>()
     const active = new Set<string>()
     for (const [shortcode, userIds] of Object.entries(message.reactions)) {
-      if (userIds.includes(currentUserId)) active.add(stripColons(shortcode))
+      if (userIds.includes(currentUserId)) active.add(stripShortcodeColons(shortcode))
     }
     return active
   }, [currentUserId, message.reactions])
@@ -384,7 +386,9 @@ export function LedgerRow({
       {tombstone ? (
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {glyph}
-          <span className="min-w-0 flex-1 truncate text-xs italic text-muted-foreground">{lead}</span>
+          <span className="min-w-0 flex-1 truncate text-xs italic text-muted-foreground">
+            <EmojiText>{lead}</EmojiText>
+          </span>
         </div>
       ) : (
         // Text only — the chips beside it are their own controls, so the row's
@@ -397,7 +401,9 @@ export function LedgerRow({
         >
           {glyph}
           <span className="sr-only">{authorName}: </span>
-          <span className="min-w-0 flex-1 truncate text-xs text-foreground/85">{lead}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-foreground/85">
+            <EmojiText>{lead}</EmojiText>
+          </span>
         </button>
       )}
       {!tombstone && artifacts.attachmentCount > 0 && firstAttachment && (
@@ -520,7 +526,11 @@ export function LedgerBranchRow({
         <CornerDownRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="max-w-[45%] shrink truncate text-xs font-medium text-foreground/75">{title}</span>
         <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground/70">{messageCount}</span>
-        {lead && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{lead}</span>}
+        {lead && (
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            <EmojiText>{lead}</EmojiText>
+          </span>
+        )}
         {hasDraft && (
           <span
             aria-hidden

@@ -2,7 +2,7 @@ import { useMemo } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useSocket, useWorkspaceService } from "@/contexts"
-import { useAccountScope, useUser } from "@/auth"
+import { useAccountScope, useOptionalUser, useUser } from "@/auth"
 import { debugBootstrap } from "@/lib/bootstrap-debug"
 import { getQueryLoadState, isTerminalBootstrapError } from "@/lib/query-load-state"
 import { db, getActiveDb } from "@/db"
@@ -354,7 +354,7 @@ export function useWorkspaceUserId(workspaceId: string): string | null {
 
 /** Returns the full workspace-scoped User for the current WorkOS user, or null if not found. */
 export function useCurrentWorkspaceUser(workspaceId: string): User | null {
-  const user = useUser()
+  const user = useOptionalUser()
   const users = useWorkspaceUsers(workspaceId)
   return useMemo(() => (users.find((u) => u.workosUserId === user?.id) as User | undefined) ?? null, [users, user?.id])
 }

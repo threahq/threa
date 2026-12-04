@@ -1,7 +1,9 @@
 import type { EmojiEntry } from "@threahq/types"
 import { rankMatches } from "@/lib/match-score"
 
+// Custom leads: the grids have no group tabs, so a group after the built-ins is out of scroll reach.
 export const EMOJI_GROUP_ORDER = [
+  "custom",
   "smileys",
   "people",
   "animals",
@@ -69,7 +71,9 @@ export function compareByDefaultOrder(a: EmojiEntry, b: EmojiEntry): number {
   const ga = groupIndex(a.group)
   const gb = groupIndex(b.group)
   if (ga !== gb) return ga - gb
-  return a.order - b.order
+  if (a.order !== b.order) return a.order - b.order
+  if (a.shortcode === b.shortcode) return 0
+  return a.shortcode < b.shortcode ? -1 : 1
 }
 
 /** All emojis sorted by group then in-group order, no weight influence. */

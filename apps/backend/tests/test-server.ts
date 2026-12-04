@@ -94,6 +94,7 @@ const MUTABLE_TABLES = [
   "agent_sessions",
   "agent_session_steps",
   "emoji_usage",
+  "custom_emojis",
   "ai_usage_records",
   "ai_budgets",
   "queue_messages",

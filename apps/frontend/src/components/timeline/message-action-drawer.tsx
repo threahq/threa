@@ -6,12 +6,13 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { RelativeTime } from "@/components/relative-time"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
-import { useMessageReactions, stripColons, reactionShortcodes } from "@/hooks/use-message-reactions"
+import { EmojiText } from "@/components/workspace-emoji"
+import { useMessageReactions, reactionShortcodes } from "@/hooks/use-message-reactions"
 import { useActors } from "@/hooks"
 import { getInitials } from "@/lib/initials"
 import type { QuoteSelection } from "@/lib/quote-selection"
 import { cn } from "@/lib/utils"
-import { buildQuickEmojis } from "@/lib/emoji-picker"
+import { buildQuickEmojis, stripShortcodeColons } from "@/lib/emoji-picker"
 import { ActionDrawerList } from "@/components/actions/action-drawer-list"
 import {
   type MessageActionContext,
@@ -204,7 +205,7 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
     const active = new Set<string>()
     for (const [shortcode, userIds] of Object.entries(context.reactions)) {
       if (userIds.includes(context.currentUserId)) {
-        active.add(stripColons(shortcode))
+        active.add(stripShortcodeColons(shortcode))
       }
     }
     return active
@@ -286,7 +287,7 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
                   <RelativeTime date={sentAt} className="shrink-0 text-xs font-normal text-muted-foreground" />
                   {authorStatus?.emoji && (
                     <span aria-hidden className="text-sm leading-none">
-                      {authorStatus.emoji}
+                      <EmojiText>{authorStatus.emoji}</EmojiText>
                     </span>
                   )}
                   {authorStatus?.text && (
@@ -476,7 +477,7 @@ function ExpandedQuoteView({
               <RelativeTime date={sentAt} className="shrink-0 text-xs font-normal text-muted-foreground" />
               {statusEmoji && (
                 <span aria-hidden className="text-sm leading-none">
-                  {statusEmoji}
+                  <EmojiText>{statusEmoji}</EmojiText>
                 </span>
               )}
               {statusText && (

@@ -1,8 +1,7 @@
 import { useMemo } from "react"
 import { DEFAULT_USER_PREFERENCES } from "@threahq/types"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
-import { useEmojiLookup } from "@/lib/markdown/emoji-context"
-import { EMOJI_PATTERN } from "@/lib/markdown/mention-renderer"
+import { EMOJI_PATTERN, useEmojiLookup } from "@/lib/markdown/emoji-context"
 
 type ToEmoji = (shortcode: string) => string | null
 

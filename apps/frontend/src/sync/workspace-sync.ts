@@ -95,6 +95,9 @@ import type {
   BoardPost,
   LabelUpsertedPayload,
   LabelDeletedPayload,
+  EmojiEntry,
+  EmojiCreatedPayload,
+  EmojiDeletedPayload,
   LabelAssignedPayload,
   LabelUnassignedPayload,
   DraftUpsertedPayload,
@@ -417,6 +420,29 @@ export async function applyWorkspaceName(queryClient: QueryClient, workspaceId: 
       : old
   )
   await db.workspaces.update(workspaceId, { name })
+}
+
+async function patchCachedEmojis(
+  queryClient: QueryClient,
+  workspaceId: string,
+  patch: (emojis: EmojiEntry[]) => EmojiEntry[]
+): Promise<void> {
+  updateBootstrapOrInvalidate(queryClient, workspaceId, (old) => ({ ...old, emojis: patch(old.emojis) }))
+  await db.transaction("rw", db.workspaceMetadata, async () => {
+    const row = await db.workspaceMetadata.get(workspaceId)
+    if (!row) return
+    await db.workspaceMetadata.update(workspaceId, { emojis: patch(row.emojis as EmojiEntry[]) })
+  })
+}
+
+/** Adds or replaces (by id) a custom emoji in the cached bootstrap and workspace metadata. */
+export function addCachedCustomEmoji(queryClient: QueryClient, workspaceId: string, emoji: EmojiEntry): Promise<void> {
+  return patchCachedEmojis(queryClient, workspaceId, (emojis) => [...emojis.filter((e) => e.id !== emoji.id), emoji])
+}
+
+/** Removes a custom emoji (by id) from the cached bootstrap and workspace metadata. */
+export function removeCachedCustomEmoji(queryClient: QueryClient, workspaceId: string, emojiId: string): Promise<void> {
+  return patchCachedEmojis(queryClient, workspaceId, (emojis) => emojis.filter((e) => e.id !== emojiId))
 }
 
 function getWorkspaceUsers(bootstrap: WorkspaceBootstrap): User[] {
@@ -2542,6 +2568,16 @@ export function registerWorkspaceSocketHandlers(
     queryClient.invalidateQueries({ queryKey: scheduledKeys.all })
   }
 
+  const handleEmojiCreated = async (payload: EmojiCreatedPayload) => {
+    if (payload.workspaceId !== workspaceId) return
+    await addCachedCustomEmoji(queryClient, workspaceId, payload.emoji)
+  }
+
+  const handleEmojiDeleted = async (payload: EmojiDeletedPayload) => {
+    if (payload.workspaceId !== workspaceId) return
+    await removeCachedCustomEmoji(queryClient, workspaceId, payload.emojiId)
+  }
+
   // Labels — every label is owner-scoped, so these arrive only in the owning
   // actor's user room. The receiving client just writes the row.
   const handleLabelUpserted = async (payload: LabelUpsertedPayload) => {
@@ -2830,6 +2866,8 @@ export function registerWorkspaceSocketHandlers(
   socket.on("attachment:upload_status_changed", handleAttachmentUploadStatusChanged)
   socket.on("attachment:thumbnailed", handleAttachmentThumbnailed)
   socket.on("attachment:audio_processed", handleAttachmentAudioProcessed)
+  socket.on("emoji:created", handleEmojiCreated)
+  socket.on("emoji:deleted", handleEmojiDeleted)
   socket.on("label:created", handleLabelUpserted)
   socket.on("label:updated", handleLabelUpserted)
   socket.on("label:deleted", handleLabelDeleted)
@@ -2909,6 +2947,8 @@ export function registerWorkspaceSocketHandlers(
     socket.off("attachment:upload_status_changed", handleAttachmentUploadStatusChanged)
     socket.off("attachment:thumbnailed", handleAttachmentThumbnailed)
     socket.off("attachment:audio_processed", handleAttachmentAudioProcessed)
+    socket.off("emoji:created", handleEmojiCreated)
+    socket.off("emoji:deleted", handleEmojiDeleted)
     socket.off("label:created", handleLabelUpserted)
     socket.off("label:updated", handleLabelUpserted)
     socket.off("label:deleted", handleLabelDeleted)

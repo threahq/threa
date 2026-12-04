@@ -1,5 +1,6 @@
 import { getBotAvatarUrl } from "@threahq/types"
 import { BotIcon } from "lucide-react"
+import { EmojiText } from "@/components/workspace-emoji"
 
 interface BotAvatarProps {
   bot: { avatarUrl?: string | null; avatarEmoji?: string | null; name: string }
@@ -16,7 +17,11 @@ export function BotAvatar({ bot, workspaceId, size = 36 }: BotAvatarProps) {
       style={{ width: size, height: size }}
     >
       {avatarUrl && <img src={avatarUrl} alt={bot.name} className="w-full h-full object-cover" />}
-      {!avatarUrl && bot.avatarEmoji && <span style={{ fontSize: size * 0.5 }}>{bot.avatarEmoji}</span>}
+      {!avatarUrl && bot.avatarEmoji && (
+        <span style={{ fontSize: size * 0.5 }}>
+          <EmojiText>{bot.avatarEmoji}</EmojiText>
+        </span>
+      )}
       {!avatarUrl && !bot.avatarEmoji && (
         <BotIcon className="text-emerald-600" style={{ width: size * 0.45, height: size * 0.45 }} />
       )}

@@ -2,10 +2,14 @@ import { createContext, useContext, useMemo, type ReactNode } from "react"
 import type { EmojiEntry } from "@threahq/types"
 import { buildShortcodeIndex, stripShortcodeColons } from "@/lib/emoji-picker"
 
+export const EMOJI_PATTERN = /:([a-z0-9_+-]+):/g
+
 type ToEmoji = (shortcode: string) => string | null
+type GetEmoji = (shortcode: string) => EmojiEntry | undefined
 
 interface EmojiContextValue {
   toEmoji: ToEmoji
+  getEmoji: GetEmoji
 }
 
 const EmojiContext = createContext<EmojiContextValue | null>(null)
@@ -22,8 +26,10 @@ interface EmojiProviderProps {
 export function EmojiProvider({ emojis, children }: EmojiProviderProps) {
   const value = useMemo<EmojiContextValue>(() => {
     const index = buildShortcodeIndex(emojis)
+    const getEmoji = (shortcode: string) => index.get(stripShortcodeColons(shortcode))
     return {
-      toEmoji: (shortcode: string) => index.get(stripShortcodeColons(shortcode))?.emoji ?? null,
+      toEmoji: (shortcode: string) => getEmoji(shortcode)?.emoji ?? null,
+      getEmoji,
     }
   }, [emojis])
 
@@ -40,4 +46,11 @@ export function useEmojiLookup(): ToEmoji {
     return () => null
   }
   return context.toEmoji
+}
+
+const NO_ENTRY: GetEmoji = () => undefined
+
+/** Full emoji entry by shortcode; resolves nothing outside an EmojiProvider. */
+export function useEmojiEntryLookup(): GetEmoji {
+  return useContext(EmojiContext)?.getEmoji ?? NO_ENTRY
 }

@@ -97,13 +97,14 @@ export class TestClient {
     path: string,
     file: { content: string | Buffer; filename: string; mimeType: string },
     extraHeaders?: Record<string, string>,
-    fields?: Record<string, string>
+    fields?: Record<string, string>,
+    fileField = "file"
   ): Promise<{ status: number; data: T; headers: Headers }> {
     const formData = new FormData()
     for (const [name, value] of Object.entries(fields ?? {})) formData.append(name, value)
     const blobPart: BlobPart = typeof file.content === "string" ? file.content : Uint8Array.from(file.content)
     const blob = new Blob([blobPart], { type: file.mimeType })
-    formData.append("file", blob, file.filename)
+    formData.append(fileField, blob, file.filename)
 
     const headers: Record<string, string> = { ...extraHeaders }
     if (this.cookies.size > 0) {
@@ -724,6 +725,10 @@ export interface EmojiEntry {
   group: string
   order: number
   aliases: string[]
+  id?: string
+  imageUrl?: string
+  createdBy?: string
+  createdAt?: string
 }
 
 export interface WorkspaceBootstrapData {
@@ -965,6 +970,32 @@ export async function getEmojis(client: TestClient, workspaceId: string): Promis
     throw new Error(`Get emojis failed: ${JSON.stringify(data)}`)
   }
   return data.emojis
+}
+
+export async function uploadCustomEmoji(
+  client: TestClient,
+  workspaceId: string,
+  name: string,
+  image: Buffer
+): Promise<EmojiEntry> {
+  const { status, data } = await client.uploadFile<{ emoji: EmojiEntry }>(
+    `/api/workspaces/${workspaceId}/emojis`,
+    { content: image, filename: `${name}.png`, mimeType: "image/png" },
+    undefined,
+    { name },
+    "image"
+  )
+  if (status !== 201) {
+    throw new Error(`Upload custom emoji failed: ${JSON.stringify(data)}`)
+  }
+  return data.emoji
+}
+
+export async function deleteCustomEmoji(client: TestClient, workspaceId: string, emojiId: string): Promise<void> {
+  const { status, data } = await client.delete(`/api/workspaces/${workspaceId}/emojis/${emojiId}`)
+  if (status !== 204) {
+    throw new Error(`Delete custom emoji failed: ${JSON.stringify(data)}`)
+  }
 }
 
 // Raw helpers that return { status, data } for asserting on errors

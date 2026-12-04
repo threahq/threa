@@ -43,7 +43,8 @@ import { ShareMessageModal } from "@/components/share/share-message-modal"
 import { containsCodeBlock, type MessageActionContext } from "@/components/timeline/message-actions"
 import { useConversationRowRead } from "@/components/message/conversation-read-context"
 import { useQuoteReply } from "@/components/timeline/quote-reply-context"
-import { useMessageReactions, stripColons, reactionShortcodes } from "@/hooks/use-message-reactions"
+import { useMessageReactions, reactionShortcodes } from "@/hooks/use-message-reactions"
+import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { LabelStack } from "@/components/labels/label-stack"
 import { LabelPicker } from "@/components/labels/label-picker"
 import { useUserProfile } from "@/components/user-profile"
@@ -431,7 +432,7 @@ export function MessageItem({
     if (!currentUserId) return new Set<string>()
     const active = new Set<string>()
     for (const [shortcode, userIds] of Object.entries(message.reactions)) {
-      if (userIds.includes(currentUserId)) active.add(stripColons(shortcode))
+      if (userIds.includes(currentUserId)) active.add(stripShortcodeColons(shortcode))
     }
     return active
   }, [currentUserId, message.reactions])

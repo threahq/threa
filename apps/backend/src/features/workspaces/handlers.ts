@@ -18,7 +18,7 @@ import type { OnboardingService } from "../onboarding"
 import type { CommandAvailabilityService } from "../commands"
 import type { AvatarService } from "./avatar-service"
 import type { LabelService, LabelAssignmentService } from "../labels"
-import { getEmojiList } from "../emoji"
+import { getEmojiList, listCustomEmojiEntries } from "../emoji"
 import { SyncLogRepository } from "../sync"
 import { BotRepository, serializeBot } from "../public-api"
 import { AgentSessionRepository } from "../agents"
@@ -212,6 +212,7 @@ export function createWorkspaceHandlers({
         archivedStreams,
         inboxHeldStreamIds,
         onboardingStreamId,
+        customEmojis,
       ] = await Promise.all([
         workspaceService.getWorkspaceById(workspaceId),
         workspaceService.getUsers(workspaceId, { kind: "user", userId }),
@@ -240,6 +241,7 @@ export function createWorkspaceHandlers({
         streamService.listArchivedStreams(workspaceId, userId),
         streamService.listInboxHeldStreamIds(workspaceId, userId),
         onboardingService.findMeetAriadneStreamId(workspaceId, userId),
+        listCustomEmojiEntries(pool, workspaceId),
       ])
 
       if (!workspace) {
@@ -392,7 +394,7 @@ export function createWorkspaceHandlers({
         personas,
         bots: bots.map(serializeBot),
         actorCopies,
-        emojis: getEmojiList(),
+        emojis: [...getEmojiList(), ...customEmojis],
         emojiWeights,
         commands,
         unreadCounts,

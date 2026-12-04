@@ -227,6 +227,7 @@ export function PushActionsSection({
             <SettingListItem label={<span id="push-quick-reaction-label">Quick reaction</span>}>
               <ReactionEmojiPicker
                 workspaceId={workspaceId}
+                builtInOnly
                 onSelect={(emoji) => updatePreference("pushQuickReaction", emoji)}
                 trigger={
                   <button

@@ -16,7 +16,8 @@ import { actorRowTheme } from "@/components/message/actor-row-theme"
 import { ReactionPill } from "@/components/timeline/message-reactions"
 import { ReactionEmojiPicker } from "@/components/timeline/reaction-emoji-picker"
 import { useHoverCardMessages, type HoverCardMessage } from "@/hooks/use-hover-card-messages"
-import { reactionShortcodes, stripColons, useActors, useMessageReactions, useUnreadCounts } from "@/hooks"
+import { reactionShortcodes, useActors, useMessageReactions, useUnreadCounts } from "@/hooks"
+import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
 import { useDecryptedMessageContent } from "@/hooks/use-decrypted-message-content"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
@@ -28,6 +29,7 @@ import { stripMarkdownToInline } from "@/lib/markdown"
 import { streamLabel } from "@/lib/streams"
 import { streamThreadsHref } from "@/components/stream-directory/directory"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 
 const OPEN_DELAY_MS = 450
 const CLOSE_DELAY_MS = 150
@@ -513,7 +515,7 @@ function HoverCardMessageRow({ workspaceId, message, authorName, head, href, onN
                 (content.status === "locked" || content.status === "failed") && "text-muted-foreground"
               )}
             >
-              {text || " "}
+              <EmojiText>{text || " "}</EmojiText>
             </p>
           )}
         </div>
@@ -556,7 +558,7 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
       new Set(
         Object.entries(reactions)
           .filter(([, userIds]) => currentUserId !== null && userIds.includes(currentUserId))
-          .map(([key]) => stripColons(key))
+          .map(([key]) => stripShortcodeColons(key))
       ),
     [reactions, currentUserId]
   )
@@ -575,14 +577,19 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
   const toggle = async (shortcode: string) => {
     if (!currentUserId) return
     const emoji = toEmoji(shortcode)
+    const key = `:${shortcode}:`
+    const reacted = reactions[key]?.includes(currentUserId) ?? false
+    if (reacted) {
+      pendingReveal.current = { key, reacted: false }
+      await removeReaction(emoji ?? key)
+      return
+    }
     if (!emoji) {
       toast.error("Could not resolve emoji")
       return
     }
-    const key = `:${shortcode}:`
-    const reacted = reactions[key]?.includes(currentUserId) ?? false
-    pendingReveal.current = { key, reacted: !reacted }
-    await (reacted ? removeReaction(emoji) : addReaction(emoji))
+    pendingReveal.current = { key, reacted: true }
+    await addReaction(emoji)
   }
 
   const onPick = (emoji: string) => {
@@ -601,10 +608,10 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
           {entries.map(([key, userIds]) => (
             <ReactionPill
               key={key}
-              emoji={toEmoji(stripColons(key)) ?? key}
+              emoji={toEmoji(stripShortcodeColons(key)) ?? key}
               userIds={userIds}
               currentUserId={currentUserId}
-              onToggle={() => void toggle(stripColons(key))}
+              onToggle={() => void toggle(stripShortcodeColons(key))}
             />
           ))}
         </div>
