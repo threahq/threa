@@ -76,6 +76,8 @@ const SERVER_ERRORS: Record<string, string> = {
   EMOJI_NAME_TAKEN: "This name is taken.",
   EMOJI_LIMIT_REACHED: `The workspace has ${MAX_COUNT_TEXT} emoji, the most it can hold.`,
   EMOJI_IMAGE_INVALID: "This image couldn't be read.",
+  EMOJI_IMAGE_TOO_LARGE: "This image has too many pixels. Use a smaller or shorter one.",
+  EMOJI_ANIMATION_TOO_LONG: "This animation is too long for an emoji. Use a shorter one.",
   LIMIT_FILE_SIZE: SIZE_ERROR,
   INVALID_FILE_TYPE: TYPE_ERROR,
   FORBIDDEN: "Guests can't add emoji.",
