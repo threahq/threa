@@ -1,6 +1,22 @@
 import { type CSSProperties, type ReactElement, type ReactNode, useRef } from "react"
-import { Virtualizer, type VirtualizerHandle } from "virtua"
+import { Virtualizer, type CustomItemComponentProps, type VirtualizerHandle } from "virtua"
 import { cn } from "@/lib/utils"
+
+/**
+ * virtua's default item carries `contain: layout style`, and layout containment
+ * makes every row its own paint-offset root: Chrome snaps each row's fractional
+ * `top` on its own, so neighbours meet with a device-pixel overlap or gap.
+ * Translucent rows (the persona/bot accent tint) show that as a thin line
+ * between consecutive messages. Rows keep the stacking context containment gave
+ * them through `isolation`, which doesn't split paint offsets.
+ */
+function TimelineRowSlot({ style, children, ref }: CustomItemComponentProps) {
+  return (
+    <div ref={ref} style={{ ...style, contain: "none", isolation: "isolate" }}>
+      {children}
+    </div>
+  )
+}
 
 interface VirtualizedScrollerItem {
   /** Stable across renders — this is the virtualizer's identity for the row. */
@@ -158,6 +174,7 @@ export function VirtualizedScroller({
             <Virtualizer
               ref={listRef}
               scrollRef={scrollerRef}
+              item={TimelineRowSlot}
               startMargin={startMargin?.heightPx}
               // Maintain scroll from the end when an older page is prepended so the
               // viewport doesn't move — the core reverse-infinite-scroll fix.
