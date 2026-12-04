@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test"
+import { OutboxRepository } from "../../lib/outbox"
 import { LinkFaviconService, sniffFaviconType } from "./favicon-service"
 import { LinkFaviconRepository, type LinkFavicon } from "./favicon-repository"
 import { FAVICON_RETRY_TTL_MS, FAVICON_TTL_MS, MAX_FAVICON_BYTES } from "./config"
@@ -212,6 +213,67 @@ describe("LinkFaviconService.ensureForPage", () => {
       fetched: fetchSpy.mock.calls.map((c) => String(c[0])),
       stores: repo.storeIcon.mock.calls.length,
     }).toEqual({ fetched: ["https://example.com/favicon.ico"], stores: 1 })
+  })
+})
+
+describe("LinkFaviconService.ensureForDoc", () => {
+  afterEach(() => {
+    mock.restore()
+  })
+
+  function announcements() {
+    return spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
+  }
+
+  function announced(insert: ReturnType<typeof announcements>) {
+    return insert.mock.calls.map(([, type, payload]) => ({ type, payload }))
+  }
+
+  test("should announce a stored icon to the doc's room", async () => {
+    spyRepo(null)
+    spyOn(globalThis, "fetch").mockImplementation(fetchImpl(async (input) => imageResponse(PNG, String(input))))
+    const insert = announcements()
+
+    await new LinkFaviconService({ pool }).ensureForDoc("ws_1", "stream_doc", "https://example.com/", null)
+
+    expect(announced(insert)).toEqual([
+      { type: "link_favicon:ready", payload: { workspaceId: "ws_1", streamId: "stream_doc", host: "example.com" } },
+    ])
+  })
+
+  test("should announce an expired icon that is still served when its refetch fails", async () => {
+    spyRepo(row(new Date(Date.now() - 1000)))
+    spyOn(globalThis, "fetch").mockImplementation(fetchImpl(async () => new Response(null, { status: 404 })))
+    const insert = announcements()
+
+    await new LinkFaviconService({ pool }).ensureForDoc("ws_1", "stream_doc", "https://example.com/", null)
+
+    expect(announced(insert)).toEqual([
+      { type: "link_favicon:ready", payload: { workspaceId: "ws_1", streamId: "stream_doc", host: "example.com" } },
+    ])
+  })
+
+  test("should store the icon without announcing it for a job queued without a doc", async () => {
+    const repo = spyRepo(null)
+    spyOn(globalThis, "fetch").mockImplementation(fetchImpl(async (input) => imageResponse(PNG, String(input))))
+    const insert = announcements()
+
+    await new LinkFaviconService({ pool }).ensureForDoc("ws_1", undefined, "https://example.com/", null)
+
+    expect({ stored: repo.storeIcon.mock.calls.length, announced: announced(insert) }).toEqual({
+      stored: 1,
+      announced: [],
+    })
+  })
+
+  test("should announce nothing when the host has no icon", async () => {
+    spyRepo(null)
+    spyOn(globalThis, "fetch").mockImplementation(fetchImpl(async () => new Response(null, { status: 404 })))
+    const insert = announcements()
+
+    await new LinkFaviconService({ pool }).ensureForDoc("ws_1", "stream_doc", "https://example.com/", null)
+
+    expect(announced(insert)).toEqual([])
   })
 })
 

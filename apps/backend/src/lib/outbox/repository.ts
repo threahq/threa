@@ -139,6 +139,7 @@ export type OutboxEventType =
   | "actor_copy:upserted"
   | "link_preview:ready"
   | "link_preview:dismissed"
+  | "link_favicon:ready"
   | "attachment:transcoded"
   | "attachment:thumbnailed"
   | "attachment:audio_processed"
@@ -220,6 +221,7 @@ export type StreamScopedEventType =
   | "agent_session:interrupted"
   | "agent_session:deleted"
   | "link_preview:ready"
+  | "link_favicon:ready"
   | "command:dispatched"
   | "command:completed"
   | "command:failed"
@@ -1455,6 +1457,10 @@ export interface LinkPreviewReadyOutboxPayload extends StreamScopedPayload {
   previews: import("@threahq/types").LinkPreviewSummary[]
 }
 
+export interface LinkFaviconReadyOutboxPayload extends StreamScopedPayload {
+  host: string
+}
+
 export interface LinkPreviewDismissedOutboxPayload extends WorkspaceScopedPayload {
   authorId: string
   messageId: string
@@ -1578,6 +1584,7 @@ export interface OutboxEventPayloadMap {
   "actor_copy:upserted": ActorCopyUpsertedOutboxPayload
   "link_preview:ready": LinkPreviewReadyOutboxPayload
   "link_preview:dismissed": LinkPreviewDismissedOutboxPayload
+  "link_favicon:ready": LinkFaviconReadyOutboxPayload
   "attachment:transcoded": AttachmentTranscodedOutboxPayload
   "attachment:thumbnailed": AttachmentThumbnailedOutboxPayload
   "attachment:audio_processed": AttachmentAudioProcessedOutboxPayload
@@ -1693,6 +1700,7 @@ const STREAM_SCOPED_EVENTS: StreamScopedEventType[] = [
   "agent_session:interrupted",
   "agent_session:deleted",
   "link_preview:ready",
+  "link_favicon:ready",
   "command:dispatched",
   "command:completed",
   "command:failed",
@@ -1700,11 +1708,15 @@ const STREAM_SCOPED_EVENTS: StreamScopedEventType[] = [
 ]
 
 /**
- * Routed to their rooms but never appended to `sync_log`: doc clients catch up
+ * Routed to their rooms but never appended to `sync_log`. Doc clients catch up
  * through `GET /docs/:id/updates`, and logging every Yjs update would replay
- * doc bytes to every reader of the host root.
+ * doc bytes to every reader of the host root. A favicon announcement only
+ * redraws open editors, which ask again for every missed icon on reconnect.
  */
-export const SYNC_LOG_EXCLUDED_EVENT_TYPES: ReadonlySet<OutboxEventType> = new Set<OutboxEventType>(["doc:updated"])
+export const SYNC_LOG_EXCLUDED_EVENT_TYPES: ReadonlySet<OutboxEventType> = new Set<OutboxEventType>([
+  "doc:updated",
+  "link_favicon:ready",
+])
 
 /**
  * Type guard to check if an event is stream-scoped (has streamId in payload).

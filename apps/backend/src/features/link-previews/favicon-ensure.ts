@@ -12,9 +12,12 @@ const FAVICON_ENSURE_WINDOW_MS = 10 * 60_000
 // cap are picked up when their blocks are next edited.
 const MAX_ENSURES_PER_DOC_UPDATE = 20
 
-/** Collapses ensure jobs per workspace+host within one window; completed rows persist, so the id carries the bucket. */
-export function linkFaviconEnsureQueueId(workspaceId: string, host: string, nowMs: number): string {
-  return `queue_lfav_${workspaceId}_${host}_b${Math.floor(nowMs / FAVICON_ENSURE_WINDOW_MS)}`
+/**
+ * Collapses ensure jobs per doc+host within one window; completed rows persist, so the id carries the bucket. Per doc,
+ * so each doc linking a host hears its icon announced; the icon itself is fetched once.
+ */
+export function linkFaviconEnsureQueueId(workspaceId: string, docId: string, host: string, nowMs: number): string {
+  return `queue_lfav_${workspaceId}_${docId}_${host}_b${Math.floor(nowMs / FAVICON_ENSURE_WINDOW_MS)}`
 }
 
 export async function enqueueDocLinkFaviconEnsures(
@@ -32,9 +35,9 @@ export async function enqueueDocLinkFaviconEnsures(
   await QueueRepository.batchInsert(
     db,
     external.map(({ host, origin }) => {
-      const payload: LinkFaviconEnsureJobData = { workspaceId, pageUrl: `${origin}/` }
+      const payload: LinkFaviconEnsureJobData = { workspaceId, docId, pageUrl: `${origin}/` }
       return {
-        id: linkFaviconEnsureQueueId(workspaceId, host, now),
+        id: linkFaviconEnsureQueueId(workspaceId, docId, host, now),
         queueName: JobQueues.LINK_FAVICON_ENSURE,
         workspaceId,
         payload,
@@ -49,8 +52,8 @@ export function createLinkFaviconEnsureWorker(deps: {
   linkFaviconService: LinkFaviconService
 }): JobHandler<LinkFaviconEnsureJobData> {
   return async (job: Job<LinkFaviconEnsureJobData>) => {
-    const { workspaceId, pageUrl } = job.data
+    const { workspaceId, docId, pageUrl } = job.data
     const { faviconUrl } = await fetchGenericMetadata(pageUrl)
-    await deps.linkFaviconService.ensureForPage(workspaceId, pageUrl, faviconUrl ?? null)
+    await deps.linkFaviconService.ensureForDoc(workspaceId, docId, pageUrl, faviconUrl ?? null)
   }
 }

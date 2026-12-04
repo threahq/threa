@@ -1090,7 +1090,7 @@ interface DescriptionSetPayload {
   event: StreamEvent
 }
 
-interface LinkPreviewReadyPayload {
+export interface LinkPreviewReadyPayload {
   workspaceId: string
   streamId: string
   messageId: string

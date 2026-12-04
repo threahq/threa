@@ -1,10 +1,10 @@
 import { createContext, useContext, useState, useCallback, useMemo, type ReactNode } from "react"
-import { linkFaviconHost, type LinkPreviewSummary } from "@threahq/types"
 
 interface LinkPreviewContextValue {
   hoveredLinkUrl: string | null
   setHoveredLinkUrl: (url: string | null) => void
-  faviconHosts: ReadonlySet<string>
+  /** False in end-to-end encrypted streams: asking the server for a link's icon would reveal its host. */
+  siteIcons: boolean
 }
 
 const LinkPreviewContext = createContext<LinkPreviewContextValue | null>(null)
@@ -13,32 +13,16 @@ export function useLinkPreviewContext() {
   return useContext(LinkPreviewContext)
 }
 
-export function LinkPreviewProvider({
-  previews,
-  children,
-}: {
-  previews?: readonly LinkPreviewSummary[]
-  children: ReactNode
-}) {
+export function LinkPreviewProvider({ siteIcons, children }: { siteIcons: boolean; children: ReactNode }) {
   const [hoveredLinkUrl, setHoveredLinkUrl] = useState<string | null>(null)
 
   const handleSetHoveredUrl = useCallback((url: string | null) => {
     setHoveredLinkUrl(url)
   }, [])
 
-  const faviconHosts = useMemo(() => {
-    const hosts = new Set<string>()
-    for (const preview of previews ?? []) {
-      if (!preview.faviconUrl) continue
-      const host = linkFaviconHost(preview.url)
-      if (host) hosts.add(host)
-    }
-    return hosts
-  }, [previews])
-
   const value = useMemo(
-    () => ({ hoveredLinkUrl, setHoveredLinkUrl: handleSetHoveredUrl, faviconHosts }),
-    [hoveredLinkUrl, handleSetHoveredUrl, faviconHosts]
+    () => ({ hoveredLinkUrl, setHoveredLinkUrl: handleSetHoveredUrl, siteIcons }),
+    [hoveredLinkUrl, handleSetHoveredUrl, siteIcons]
   )
 
   return <LinkPreviewContext.Provider value={value}>{children}</LinkPreviewContext.Provider>

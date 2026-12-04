@@ -53,6 +53,8 @@ import { YjsCollaboration } from "./yjs-extension"
 import type * as Y from "yjs"
 import type { Awareness } from "y-protocols/awareness"
 
+const EXPLICIT_URL = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.|mailto:)|^[^\s@/:]+@[^\s@/:]+$/i
+
 interface ContentExtensionsOptions {
   placeholder?: string
   mentionSuggestion?: MentionOptions["suggestion"]
@@ -156,6 +158,8 @@ function buildExtensions(config: Partial<CreateEditorExtensionsOptions>, surface
       openOnClick: false,
       autolink: true,
       linkOnPaste: true,
+      // Only text written as a URL autolinks: any dotted word passes linkify (`CLAUDE.md` is a Moldovan domain).
+      shouldAutoLink: (text) => EXPLICIT_URL.test(text),
       HTMLAttributes: {
         class: "text-primary underline underline-offset-2 hover:text-primary/80",
       },

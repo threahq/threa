@@ -39,7 +39,6 @@ import { MicButton, type MicButtonHandle } from "./mic-button"
 import { StashedDraftsComposerBridgeContext, type StashedDraftsComposerBridge } from "./stashed-drafts-open-context"
 import { ComposerActionBar } from "./composer-action-bar"
 import { ComposerSendHint, ComposerSettingsButton } from "./composer-settings-link"
-import { ComposerLinkPreviews } from "./composer-link-previews"
 import { StashedDraftsPicker, type StashedDraftsPickerProps } from "./stashed-drafts-picker"
 import { ContextRefStrip } from "./context-ref-strip"
 import { AskOverlay, SendAskRow, SendWarningBadge } from "./send-ask"
@@ -1682,14 +1681,6 @@ export function MessageComposer({
             Wrapping it renders no DOM node, so the layout is unchanged. */}
           <ComposerPillDndHost>
             {attachmentTray(isMobile && !mobileChromeOpen)}
-
-            {/* Live in-app link previews for the draft. Above the card (like
-            attachments) so they read as attached to this message and stay clear
-            of the keyboard on mobile. Hidden in the mobile resting state to keep
-            the single-line bar minimal. */}
-            {workspaceId && (!isMobile || mobileChromeOpen) && (
-              <ComposerLinkPreviews content={content} workspaceId={workspaceId} className="mb-2" />
-            )}
 
             <input
               ref={bindFileInput}

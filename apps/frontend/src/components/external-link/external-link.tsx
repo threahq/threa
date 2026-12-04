@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { useParams } from "react-router-dom"
 import { linkFaviconUrl } from "@/api"
 import type { ExternalLinkDescription } from "@/lib/external-links"
+import { useLinkFavicon } from "@/lib/link-favicons"
 import { useLinkPreviewContext } from "@/lib/markdown/link-preview-context"
 import { ExternalLinkIcon } from "./external-link-icon"
 
@@ -17,9 +18,10 @@ interface ExternalLinkProps {
 
 export function ExternalLink({ href, link, bare, onMouseEnter, onMouseLeave, children }: ExternalLinkProps) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
-  const faviconHosts = useLinkPreviewContext()?.faviconHosts
-  const faviconSrc =
-    workspaceId && faviconHosts?.has(link.faviconHost) ? linkFaviconUrl(workspaceId, link.faviconHost) : null
+  const siteIcons = useLinkPreviewContext()?.siteIcons === true
+  const faviconSrc = useLinkFavicon(
+    workspaceId && siteIcons && !link.provider ? linkFaviconUrl(workspaceId, link.faviconHost) : null
+  )
 
   return (
     <a

@@ -104,6 +104,7 @@ import { useResolveOrBounce } from "./use-resolve-or-bounce"
 import { useNotificationAccountSwitch } from "./use-notification-account-switch"
 import { useNotificationActionFailure } from "./use-notification-action-failure"
 import { PANEL_PARAM, panelIdsOf, parsePanelLayout } from "@/lib/panel-tabs"
+import { useLinkFaviconAnnouncements } from "@/hooks/use-link-favicon-announcements"
 
 /**
  * How long the tab must be backgrounded before a resume triggers the engine's
@@ -430,6 +431,11 @@ function StreamNameDecryptor({ workspaceId }: { workspaceId: string }) {
   return null
 }
 
+function LinkFaviconAnnouncements({ workspaceId }: { workspaceId: string }) {
+  useLinkFaviconAnnouncements(workspaceId)
+  return null
+}
+
 function UnreadTabIndicator({ workspaceId }: { workspaceId: string }) {
   useUnreadTabIndicator(workspaceId)
   return null
@@ -632,6 +638,7 @@ function WorkspaceLayoutContent() {
         <SocketProvider workspaceId={workspaceId}>
           <WorkspaceSyncHandler workspaceId={workspaceId} visibleStreamIds={streamIds}>
             <UnreadTabIndicator workspaceId={workspaceId} />
+            <LinkFaviconAnnouncements workspaceId={workspaceId} />
             <NotificationSweeper workspaceId={workspaceId} />
             <VisibleStreamPresence workspaceId={workspaceId} streamIds={mainStreamIds} />
             <AppUpdateChecker />
