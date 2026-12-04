@@ -1,7 +1,7 @@
 import { AttachmentReferenceNode } from "@threahq/prosemirror/schema"
 import { ReactNodeViewRenderer } from "@tiptap/react"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
-import { isImageAttachment, isVideoAttachment } from "@/lib/attachment-kind"
+import { isRenderableImageAttachment, isVideoAttachment } from "@/lib/attachment-kind"
 import { AttachmentReferenceView } from "./attachment-reference-view"
 
 export type AttachmentStatus = "uploading" | "uploaded" | "error"
@@ -37,7 +37,7 @@ export function mediaReferenceDisplay(
 ): AttachmentDisplay | null {
   if (node.type.name !== "attachmentReference") return null
   const attrs = node.attrs as AttachmentReferenceAttrs
-  if (!isImageAttachment(attrs) && !(videos && isVideoAttachment(attrs))) return null
+  if (!isRenderableImageAttachment(attrs) && !(videos && isVideoAttachment(attrs))) return null
   return attrs.display === "inline" ? "inline" : "pill"
 }
 

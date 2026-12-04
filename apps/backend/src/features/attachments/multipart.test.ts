@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { MAX_FILE_SIZE } from "../../middleware/upload"
+import { ATTACHMENT_SINGLE_REQUEST_MAX_BYTES } from "@threahq/types"
 import {
   LARGE_UPLOAD_MAX_SIZE_BYTES,
   maxReservableSizeBytes,
@@ -42,6 +42,10 @@ describe("multipart plan", () => {
       on: maxReservableSizeBytes({ e2e: false, flagOn: true }),
       flagOff: maxReservableSizeBytes({ e2e: false, flagOn: false }),
       e2e: maxReservableSizeBytes({ e2e: true, flagOn: true }),
-    }).toEqual({ on: LARGE_UPLOAD_MAX_SIZE_BYTES, flagOff: MAX_FILE_SIZE, e2e: MAX_FILE_SIZE })
+    }).toEqual({
+      on: LARGE_UPLOAD_MAX_SIZE_BYTES,
+      flagOff: ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
+      e2e: ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
+    })
   })
 })

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { render, screen, fireEvent, within } from "@testing-library/react"
+import { render, screen, fireEvent, within, waitFor } from "@testing-library/react"
+import { toast } from "sonner"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { attachmentsApi } from "@/api"
 import { PendingAttachments } from "./pending-attachments"
@@ -95,6 +96,45 @@ describe("PendingAttachments", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry upload of screenshot.png" }))
     expect(retrySpy).toHaveBeenCalledWith("attach_img")
     retrySpy.mockRestore()
+  })
+
+  it("resumes a paused chip from the file picker and toasts only when the picked file differs", async () => {
+    const resume = vi.spyOn(uploadManager, "resumeUploadWithFile").mockResolvedValue("mismatch")
+    const toastError = vi.spyOn(toast, "error").mockReturnValue("" as ReturnType<typeof toast.error>)
+    render(
+      <PendingAttachments
+        attachments={[
+          attachment({
+            id: "attach_big",
+            filename: "big.bin",
+            mimeType: "application/zip",
+            status: "paused",
+            previewUrl: undefined,
+          }),
+        ]}
+        onRemove={vi.fn()}
+        workspaceId="ws_1"
+      />
+    )
+
+    expect(screen.getByText("Resume")).toBeInTheDocument()
+    const clickPicker = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {})
+    fireEvent.click(screen.getByRole("button", { name: "Resume upload of big.bin" }))
+    const picker = document.body.querySelector<HTMLInputElement>('input[type="file"]')!
+    const wrong = new File(["x"], "big.bin")
+    fireEvent.change(picker, { target: { files: [wrong] } })
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+
+    expect({ resumed: resume.mock.calls, picked: clickPicker.mock.calls.length, toast: toastError.mock.calls }).toEqual(
+      {
+        resumed: [["attach_big", wrong]],
+        picked: 1,
+        toast: [["That's a different file", { description: "Pick big.bin to continue this upload." }]],
+      }
+    )
+    clickPicker.mockRestore()
+    resume.mockRestore()
+    toastError.mockRestore()
   })
 
   it("keeps remove-only recovery for a reservation failure (nothing to retry against)", () => {

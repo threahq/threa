@@ -1,4 +1,4 @@
-import { MAX_FILE_SIZE } from "../../middleware/upload"
+import { ATTACHMENT_SINGLE_REQUEST_MAX_BYTES } from "@threahq/types"
 
 const MIB = 1024 * 1024
 
@@ -24,7 +24,7 @@ function allowsLargeUpload(params: { e2e: boolean; flagOn: boolean }): boolean {
 }
 
 export function maxReservableSizeBytes(params: { e2e: boolean; flagOn: boolean }): number {
-  return allowsLargeUpload(params) ? LARGE_UPLOAD_MAX_SIZE_BYTES : MAX_FILE_SIZE
+  return allowsLargeUpload(params) ? LARGE_UPLOAD_MAX_SIZE_BYTES : ATTACHMENT_SINGLE_REQUEST_MAX_BYTES
 }
 
 export function shouldOfferMultipart(params: { sizeBytes: number; e2e: boolean; flagOn: boolean }): boolean {

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import Dexie from "dexie"
-import { AuthErrorCodes } from "@threahq/types"
+import { ATTACHMENT_SINGLE_REQUEST_MAX_BYTES, AuthErrorCodes } from "@threahq/types"
 import { attachmentsApi } from "@/api"
 import { ApiError } from "@/api/client"
 import { subscribeAccountMismatch } from "@/api/account-assertion"
@@ -20,6 +20,7 @@ import {
   findUploadJob,
   getUploadJobByAttachmentId,
   subscribeUploads,
+  resumeUploadWithFile,
 } from "./upload-manager"
 
 const WS = "ws_test"
@@ -579,5 +580,431 @@ describe("upload-manager across an account switch", () => {
       attachmentId: "attach_switch",
       filename: "half-sent.txt",
     })
+  })
+})
+
+const PART = 4
+
+function mockMultipartReserve(id: string) {
+  return vi.spyOn(attachmentsApi, "reserve").mockImplementation(async (_ws, input) => ({
+    attachment: { id, filename: input.filename, sizeBytes: input.sizeBytes } as never,
+    upload: { method: "POST" as const, url: `/api/workspaces/${WS}/attachments/${id}/content`, field: "file" as const },
+    multipart: { partSizeBytes: PART, partCount: Math.ceil(input.sizeBytes / PART) },
+  }))
+}
+
+/** Sign/PUT/complete seams over an in-memory set of landed parts. */
+function fakeMultipartServer(
+  options: {
+    landed?: number[]
+    partStatus?: (partNumber: number, attempt: number, url: string) => number | Error
+  } = {}
+) {
+  const landed = new Set(options.landed ?? [])
+  const attempts = new Map<number, number>()
+  let signCalls = 0
+  const sign = vi.spyOn(attachmentsApi, "signUploadParts").mockImplementation(async (_ws, _id, partNumbers) => {
+    signCalls++
+    return {
+      status: 200,
+      body: {
+        parts: partNumbers.map((n) => ({
+          partNumber: n,
+          url: `https://storage.test/part-${n}?sig=${signCalls}`,
+          sizeBytes: PART,
+        })),
+        uploaded: [...landed].map((n) => ({ partNumber: n, sizeBytes: PART })),
+        expiresIn: 3600,
+      },
+    }
+  })
+  const put = vi.spyOn(xhrTransport, "xhrPut").mockImplementation(async ({ url }) => {
+    const partNumber = Number(/part-(\d+)/.exec(url)![1])
+    const attempt = (attempts.get(partNumber) ?? 0) + 1
+    attempts.set(partNumber, attempt)
+    const outcome = options.partStatus?.(partNumber, attempt, url) ?? 200
+    if (outcome instanceof Error) throw outcome
+    if (outcome === 200) landed.add(partNumber)
+    return { status: outcome, body: null }
+  })
+  const complete = vi
+    .spyOn(attachmentsApi, "completeMultipartUpload")
+    .mockResolvedValue({ status: 201, body: { attachment: {} } })
+  const putParts = () => put.mock.calls.map(([params]) => Number(/part-(\d+)/.exec(params.url)![1]))
+  return { sign, put, complete, putParts }
+}
+
+function makeBigFile(size = 10): File {
+  return new File(["x".repeat(size)], "big.bin", { type: "application/octet-stream" })
+}
+
+describe("upload-manager multipart", () => {
+  beforeEach(async () => {
+    resetUploadManager()
+    await db.uploadJobs.clear()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it("should upload every part and complete when the reservation offers multipart", async () => {
+    mockMultipartReserve("attach_mp")
+    const { sign, put, complete } = fakeMultipartServer()
+    const single = vi.spyOn(xhrTransport, "xhrUpload")
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    put.mockImplementation(async () => {
+      await gate
+      return { status: 200, body: null }
+    })
+
+    const job = startUpload(WS, makeBigFile())
+    await waitForReservation(job.jobId)
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(3))
+    const row = await db.uploadJobs.get("attach_mp")
+    expect({ blob: row?.blob, multipart: row?.multipart }).toEqual({
+      blob: undefined,
+      multipart: { partSizeBytes: PART, partCount: 3 },
+    })
+
+    release()
+    await waitForJobStatus(job.jobId, "uploaded")
+    expect({
+      puts: put.mock.calls.map(([params]) => ({ url: params.url, size: params.blob.size })),
+      signed: sign.mock.calls.map((call) => call[2]),
+      completes: complete.mock.calls.length,
+      singleRequests: single.mock.calls.length,
+      row: await db.uploadJobs.get("attach_mp"),
+    }).toEqual({
+      puts: [
+        { url: "https://storage.test/part-1?sig=2", size: 4 },
+        { url: "https://storage.test/part-2?sig=2", size: 4 },
+        { url: "https://storage.test/part-3?sig=2", size: 2 },
+      ],
+      signed: [[], [1, 2, 3]],
+      completes: 1,
+      singleRequests: 0,
+      row: undefined,
+    })
+  })
+
+  it("should skip parts the server already holds", async () => {
+    mockMultipartReserve("attach_skip")
+    const { sign, putParts } = fakeMultipartServer({ landed: [1, 3] })
+
+    const job = startUpload(WS, makeBigFile())
+    await waitForJobStatus(job.jobId, "uploaded")
+    expect({ puts: putParts(), signed: sign.mock.calls.map((call) => call[2]) }).toEqual({
+      puts: [2],
+      signed: [[], [2]],
+    })
+  })
+
+  it("should request a fresh URL when a part PUT answers 403, then finish", async () => {
+    vi.useFakeTimers()
+    mockMultipartReserve("attach_403")
+    const { put, putParts } = fakeMultipartServer({
+      partStatus: (n, attempt) => (n === 2 && attempt === 1 ? 403 : 200),
+    })
+
+    const job = startUpload(WS, makeBigFile())
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(3))
+    await vi.advanceTimersByTimeAsync(2_000)
+    await vi.waitFor(() => expect(findUploadJob(job.jobId)?.status).toBe("uploaded"))
+    expect({ puts: putParts(), retriedUrl: put.mock.calls[3]![0].url }).toEqual({
+      puts: [1, 2, 3, 2],
+      retriedUrl: "https://storage.test/part-2?sig=4",
+    })
+  })
+
+  it("should upload the missing parts and complete again when complete answers 409 with missing parts", async () => {
+    mockMultipartReserve("attach_409")
+    const { complete, putParts } = fakeMultipartServer()
+    complete.mockResolvedValueOnce({
+      status: 409,
+      body: { error: "Upload is missing parts", code: "parts_missing", missingPartNumbers: [2] },
+    })
+
+    const job = startUpload(WS, makeBigFile())
+    await waitForJobStatus(job.jobId, "uploaded")
+    expect({ puts: putParts(), completes: complete.mock.calls.length }).toEqual({ puts: [1, 2, 3, 2], completes: 2 })
+  })
+
+  it("should retry a part after a network error and finish", async () => {
+    vi.useFakeTimers()
+    mockMultipartReserve("attach_net")
+    const { put, putParts } = fakeMultipartServer({
+      partStatus: (n, attempt) => (n === 2 && attempt === 1 ? new XhrNetworkError() : 200),
+    })
+
+    const job = startUpload(WS, makeBigFile())
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(3))
+    await vi.advanceTimersByTimeAsync(2_000)
+    await vi.waitFor(() => expect(findUploadJob(job.jobId)?.status).toBe("uploaded"))
+    expect(putParts()).toEqual([1, 2, 3, 2])
+  })
+
+  it("should finish when more network errors than the retry budget hit attempts that each land a part", async () => {
+    vi.useFakeTimers()
+    mockMultipartReserve("attach_progress")
+    const signingsThatLanded = new Set<string>()
+    const { put, putParts } = fakeMultipartServer({
+      partStatus: (_n, _attempt, url) => {
+        const signing = new URL(url).searchParams.get("sig")!
+        if (signingsThatLanded.has(signing)) return new XhrNetworkError()
+        signingsThatLanded.add(signing)
+        return 200
+      },
+    })
+
+    const job = startUpload(WS, makeBigFile(20))
+    await vi.waitFor(() => expect(put).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(4 * 2_000)
+    await vi.waitFor(() => expect(findUploadJob(job.jobId)?.status).toBe("uploaded"))
+    expect(putParts()).toEqual([1, 2, 3, 4, 5, 2, 3, 4, 5, 3, 4, 5, 4, 5, 5])
+  })
+
+  it("should end in a retryable error when the budget is spent, and retryUpload resumes by skipping landed parts", async () => {
+    vi.useFakeTimers()
+    mockMultipartReserve("attach_spent")
+    const report = vi.spyOn(attachmentsApi, "reportUploadFailure").mockResolvedValue(undefined)
+    let linkDown = true
+    const { put, putParts } = fakeMultipartServer({
+      partStatus: (n) => (n === 2 && linkDown ? new XhrNetworkError() : 200),
+    })
+
+    const job = startUpload(WS, makeBigFile())
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(3))
+    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.waitFor(() => expect(findUploadJob(job.jobId)?.status).toBe("error"))
+    expect({
+      job: findUploadJob(job.jobId),
+      reports: report.mock.calls,
+    }).toMatchObject({
+      job: { error: "Network error during upload", retryable: true },
+      reports: [[WS, "attach_spent", "Network error during upload"]],
+    })
+
+    vi.useRealTimers()
+    linkDown = false
+    const before = put.mock.calls.length
+    await retryUpload(job.jobId)
+    await vi.waitFor(() => expect(findUploadJob(job.jobId)?.status).toBe("uploaded"))
+    expect(putParts().slice(before)).toEqual([2])
+  })
+
+  it("should abort all in-flight parts when the upload is removed", async () => {
+    mockMultipartReserve("attach_rm")
+    const del = vi.spyOn(attachmentsApi, "delete").mockResolvedValue(undefined)
+    const { put } = fakeMultipartServer()
+    let aborted = 0
+    put.mockImplementation(
+      ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            aborted++
+            reject(new DOMException("Aborted", "AbortError"))
+          })
+        })
+    )
+
+    const job = startUpload(WS, makeBigFile())
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(3))
+    removeUpload(job.jobId)
+    expect(aborted).toBe(3)
+    await vi.waitFor(() => expect(del).toHaveBeenCalledWith(WS, "attach_rm"))
+    expect(findUploadJob(job.jobId)).toBeUndefined()
+  })
+
+  it("should never hold more than 4 parts in flight for one file", async () => {
+    mockMultipartReserve("attach_cap")
+    const { put } = fakeMultipartServer()
+    const settlers: Array<() => void> = []
+    let inFlight = 0
+    let maxInFlight = 0
+    put.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          inFlight++
+          maxInFlight = Math.max(maxInFlight, inFlight)
+          settlers.push(() => {
+            inFlight--
+            resolve({ status: 200, body: null })
+          })
+        })
+    )
+
+    const job = startUpload(WS, makeBigFile(40))
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(4))
+    while (findUploadJob(job.jobId)?.status !== "uploaded") {
+      await vi.waitFor(() => expect(settlers.length > 0 || findUploadJob(job.jobId)?.status === "uploaded").toBe(true))
+      settlers.shift()?.()
+      await Promise.resolve()
+    }
+    expect({ maxInFlight, puts: put.mock.calls.length }).toEqual({ maxInFlight: 4, puts: 10 })
+  })
+
+  /** First session lands parts 1 and 3, part 2 hangs; then the page reloads. */
+  async function uploadHalfThenReload(id: string, file: File) {
+    mockMultipartReserve(id)
+    const server = fakeMultipartServer()
+    server.put.mockImplementation(({ url, signal }) => {
+      if (!url.includes("part-2")) return Promise.resolve({ status: 200, body: null })
+      return new Promise((_resolve, reject) =>
+        signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")))
+      )
+    })
+    startUpload(WS, file)
+    await vi.waitFor(() => expect(server.put).toHaveBeenCalledTimes(3))
+    resetUploadManager()
+    vi.restoreAllMocks()
+    const resumed = fakeMultipartServer({ landed: [1, 3] })
+    await resumeWorkspaceUploads(WS)
+    return resumed
+  }
+
+  function makeDatedFile(content: string, lastModified = 1_700_000_000_000): File {
+    return new File([content], "big.bin", { type: "application/octet-stream", lastModified })
+  }
+
+  it("should delete the reservation when hashing the file fails", async () => {
+    mockMultipartReserve("attach_hashfail")
+    const { put } = fakeMultipartServer()
+    const del = vi.spyOn(attachmentsApi, "delete").mockResolvedValue(undefined)
+    vi.spyOn(crypto.subtle, "digest").mockRejectedValue(new Error("digest failed"))
+
+    const job = startUpload(WS, makeBigFile())
+    await waitForJobStatus(job.jobId, "error")
+    expect({
+      deleted: del.mock.calls,
+      row: await db.uploadJobs.get("attach_hashfail"),
+      puts: put.mock.calls.length,
+      job: findUploadJob(job.jobId),
+    }).toMatchObject({
+      deleted: [[WS, "attach_hashfail"]],
+      row: undefined,
+      puts: 0,
+      job: { status: "error", attachmentId: null, error: "digest failed" },
+    })
+  })
+
+  it("should surface a multipart upload as needs_file after a reload", async () => {
+    await db.uploadJobs.put({
+      attachmentId: "attach_rejected",
+      workspaceId: WS,
+      filename: "rejected.bin",
+      mimeType: "application/octet-stream",
+      sizeBytes: 10,
+      e2e: false,
+      multipart: { partSizeBytes: PART, partCount: 3 },
+      status: "failed",
+      error: "Upload rejected (400)",
+      retryable: false,
+      createdAt: Date.now(),
+    })
+    const { put, sign } = await uploadHalfThenReload("attach_paused", makeDatedFile("abcdefghij"))
+
+    expect({
+      paused: getUploadJobByAttachmentId("attach_paused"),
+      rejected: getUploadJobByAttachmentId("attach_rejected"),
+      puts: put.mock.calls.length,
+      signs: sign.mock.calls.length,
+    }).toMatchObject({
+      paused: { status: "needs_file", error: undefined, progress: 0 },
+      rejected: { status: "error", error: "Upload rejected (400)", retryable: false },
+      puts: 0,
+      signs: 0,
+    })
+  })
+
+  it("should continue from the parts the server holds when the same file is picked again", async () => {
+    const { put, sign } = await uploadHalfThenReload("attach_repick", makeDatedFile("abcdefghij"))
+
+    const results = await Promise.all([
+      resumeUploadWithFile("attach_repick", makeDatedFile("abcdefghij")),
+      resumeUploadWithFile("attach_repick", makeDatedFile("abcdefghij")),
+    ])
+    await waitForJobStatus("attach_repick", null)
+    expect({
+      results,
+      puts: put.mock.calls.map(([params]) => ({ url: params.url, size: params.blob.size })),
+      signed: sign.mock.calls.map((call) => call[2]),
+      row: await db.uploadJobs.get("attach_repick"),
+    }).toEqual({
+      results: ["resumed", "resumed"],
+      puts: [{ url: "https://storage.test/part-2?sig=2", size: 4 }],
+      signed: [[], [2]],
+      row: undefined,
+    })
+  })
+
+  it("should refuse a different file and leave the job in needs_file", async () => {
+    const { put, sign } = await uploadHalfThenReload("attach_other", makeDatedFile("abcdefghij"))
+
+    const results = [
+      await resumeUploadWithFile("attach_other", makeDatedFile("Xbcdefghij")),
+      await resumeUploadWithFile("attach_other", makeDatedFile("abcdefghijk")),
+      await resumeUploadWithFile("attach_other", makeDatedFile("abcdefghij", 1_700_000_000_001)),
+    ]
+    expect({
+      results,
+      job: getUploadJobByAttachmentId("attach_other")?.status,
+      puts: put.mock.calls.length,
+      signs: sign.mock.calls.length,
+    }).toEqual({ results: ["mismatch", "mismatch", "mismatch"], job: "needs_file", puts: 0, signs: 0 })
+  })
+})
+
+describe("upload-manager size limits", () => {
+  beforeEach(async () => {
+    resetUploadManager()
+    await db.uploadJobs.clear()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it("should reject an encrypted upload over the single-request cap without reading the file or calling reserve", async () => {
+    const reserve = vi.spyOn(attachmentsApi, "reserve")
+    const file = makeFile("huge.bin", "x")
+    Object.defineProperty(file, "size", { value: ATTACHMENT_SINGLE_REQUEST_MAX_BYTES + 1 })
+    const read = vi.spyOn(FileReader.prototype, "readAsArrayBuffer")
+    const slice = vi.spyOn(file, "slice")
+
+    const job = startUpload(WS, file, { e2e: true })
+    await waitForJobStatus(job.jobId, "error")
+    expect({
+      job: findUploadJob(job.jobId),
+      reserves: reserve.mock.calls.length,
+      reads: read.mock.calls.length + slice.mock.calls.length,
+    }).toMatchObject({
+      job: { error: "Over the 100 MB limit", retryable: false },
+      reserves: 0,
+      reads: 0,
+    })
+  })
+
+  it.each([
+    [104857600, "Over the 100 MB limit"],
+    [5368709120, "Over the 5 GB limit"],
+  ])("should show the server's limit when reserve answers 400 with maxSizeBytes %i", async (maxSizeBytes, error) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: "Invalid request body", details: {}, maxSizeBytes }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" },
+          })
+      )
+    )
+
+    const job = startUpload(WS, makeFile("too-big.bin"))
+    await waitForJobStatus(job.jobId, "error")
+    expect(findUploadJob(job.jobId)).toMatchObject({ error, retryable: false })
   })
 })

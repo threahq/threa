@@ -23,5 +23,6 @@ export const PENDING_STATE_LABELS = {
   uploading: "Uploading…",
   scanning: "Scanning…",
   failed: "Upload failed",
+  paused: "Upload paused",
   blocked: "Blocked by malware scan",
 } as const
