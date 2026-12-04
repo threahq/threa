@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs"
 import { basename, resolve } from "node:path"
 import { encryptAttachmentBytes, type AttachmentRef } from "./crypto"
+import { formatSizeLimit, SINGLE_REQUEST_UPLOAD_MAX_BYTES, type LargeUploadFile } from "./large-upload"
 import {
   findLocalFileLinks,
   fileAttachmentLink,
@@ -16,9 +17,11 @@ export interface UploadedAttachment {
   sizeBytes: number
 }
 
-/** POSTs a multipart form to the workspace's attachments endpoint. */
 export interface AttachmentUploader {
+  /** POSTs a multipart form to the workspace's attachments endpoint. */
   uploadAttachment(form: FormData): Promise<UploadedAttachment>
+  /** Uploads a file over the single-request limit from disk in parts. */
+  uploadLargeAttachment?(file: LargeUploadFile): Promise<UploadedAttachment>
 }
 
 /** A reply line `THREA_ATTACH: ./out.png` tells the runtime to upload that file and attach it to the reply. */
@@ -68,10 +71,11 @@ function guessMimeType(path: string): string {
   return "application/octet-stream"
 }
 
-function readLocalFile(path: string, cwd: string): { absolute: string; bytes: Uint8Array<ArrayBuffer> } {
+function statLocalFile(path: string, cwd: string): { absolute: string; sizeBytes: number } {
   const absolute = resolve(cwd, path)
-  if (!statSync(absolute).isFile()) throw new Error(`${path} is not a file`)
-  return { absolute, bytes: new Uint8Array(readFileSync(absolute)) }
+  const stats = statSync(absolute)
+  if (!stats.isFile()) throw new Error(`${path} is not a file`)
+  return { absolute, sizeBytes: stats.size }
 }
 
 function failureNote(failed: string[]): string {
@@ -91,9 +95,17 @@ export async function uploadReplyAttachments(
   cwd: string
 ): Promise<{ markdown: string; uploaded: UploadedAttachment[]; failed: string[] }> {
   const uploadFile = (path: string): Promise<UploadedAttachment> => {
-    const { absolute, bytes } = readLocalFile(path, cwd)
+    const { absolute, sizeBytes } = statLocalFile(path, cwd)
+    const filename = basename(absolute)
+    const mimeType = guessMimeType(absolute)
+    if (sizeBytes > SINGLE_REQUEST_UPLOAD_MAX_BYTES) {
+      if (!uploader.uploadLargeAttachment) {
+        throw new Error(`over the ${formatSizeLimit(SINGLE_REQUEST_UPLOAD_MAX_BYTES)} limit for this runtime version`)
+      }
+      return uploader.uploadLargeAttachment({ path: absolute, filename, mimeType, sizeBytes })
+    }
     const form = new FormData()
-    form.append("file", new Blob([bytes], { type: guessMimeType(absolute) }), basename(absolute))
+    form.append("file", new Blob([new Uint8Array(readFileSync(absolute))], { type: mimeType }), filename)
     return uploader.uploadAttachment(form)
   }
   const { markdown: stripped, paths } = extractAttachmentDirectives(markdown)
@@ -135,7 +147,11 @@ export async function uploadSealedReplyAttachments(
     if (refs.length >= MAX_SEALED_ATTACHMENTS_PER_MESSAGE) {
       throw new Error(`over the ${MAX_SEALED_ATTACHMENTS_PER_MESSAGE}-attachment limit for one message`)
     }
-    const { absolute, bytes } = readLocalFile(path, cwd)
+    const { absolute, sizeBytes } = statLocalFile(path, cwd)
+    if (sizeBytes > SINGLE_REQUEST_UPLOAD_MAX_BYTES) {
+      throw new Error(`over the ${formatSizeLimit(SINGLE_REQUEST_UPLOAD_MAX_BYTES)} limit for encrypted conversations`)
+    }
+    const bytes = new Uint8Array(readFileSync(absolute))
     const encrypted = await encryptAttachmentBytes(bytes)
     const form = new FormData()
     form.append("e2e", "true")

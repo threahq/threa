@@ -2481,6 +2481,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     conversationService,
     labelService,
     labelAssignmentService,
+    featureFlagService,
     pool,
     io: deps.io,
   })
@@ -2517,6 +2518,9 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     recallMemos: publicApi.recallMemos,
     getMemo: publicApi.getMemo,
     uploadAttachment: [rateLimits.upload, upload, publicApi.uploadAttachment],
+    startAttachmentUpload: [rateLimits.upload, publicApi.startAttachmentUpload],
+    signAttachmentUploadParts: [rateLimits.upload, publicApi.signAttachmentUploadParts],
+    completeAttachmentUpload: [rateLimits.upload, publicApi.completeAttachmentUpload],
     searchAttachments: publicApi.searchAttachments,
     getAttachment: publicApi.getAttachment,
     getAttachmentDownloadUrl: publicApi.getAttachmentDownloadUrl,

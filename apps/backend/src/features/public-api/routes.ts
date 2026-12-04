@@ -51,6 +51,7 @@ import {
   searchMemosSchema,
   recallMemosSchema,
   searchAttachmentsSchema,
+  startAttachmentUploadSchema,
   findMessagesByMetadataSchema,
   upsertPresenceSchema,
   createRuntimeSessionSchema,
@@ -88,6 +89,7 @@ import {
   commentOnDocSectionSchema,
   moveDocSchema,
 } from "./schemas"
+import { signUploadPartsSchema } from "../attachments"
 
 // Response schemas — the single source of truth for public API wire shapes.
 // Serializer return types are derived from these schemas (see WireStream etc.)
@@ -547,6 +549,18 @@ const attachmentUploadSchema = z.object({
   createdAt: z.string().datetime(),
 })
 
+const attachmentUploadStartSchema = z.object({
+  attachment: attachmentUploadSchema,
+  partSizeBytes: z.number().int(),
+  partCount: z.number().int(),
+})
+
+const attachmentUploadPartsSchema = z.object({
+  parts: z.array(z.object({ partNumber: z.number().int(), url: z.string(), sizeBytes: z.number().int() })),
+  uploaded: z.array(z.object({ partNumber: z.number().int(), sizeBytes: z.number().int() })),
+  expiresIn: z.number().int(),
+})
+
 const attachmentDetailsSchema = z.object({
   id: z.string(),
   filename: z.string(),
@@ -839,7 +853,7 @@ const invocationMessageSchema = z.object({ invocationId: z.string(), sessionId: 
 const errorSchema = z.object({
   error: z.string(),
   code: z.string().optional().describe("Machine-readable error code, e.g. INVALID_API_VERSION"),
-  details: z.record(z.string(), z.array(z.string())).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 })
 
 function paginated(itemSchema: z.ZodType) {
@@ -1001,6 +1015,9 @@ export type OperationId =
   | "recallMemos"
   | "getMemo"
   | "uploadAttachment"
+  | "startAttachmentUpload"
+  | "signAttachmentUploadParts"
+  | "completeAttachmentUpload"
   | "searchAttachments"
   | "getAttachment"
   | "getAttachmentDownloadUrl"
@@ -1169,6 +1186,52 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     requestIn: "multipart",
     responseSchema: dataEnvelope(attachmentUploadSchema),
     successStatus: 201,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/attachments/uploads",
+    operationId: "startAttachmentUpload",
+    summary: "Start a large attachment upload",
+    description:
+      "Reserve an attachment for a file larger than 100 MB, to be uploaded in parts. Smaller files use the single-request upload. Files over the caller's limit are refused with 400 `ATTACHMENT_TOO_LARGE` and `details.maxSizeBytes`. Upload each part with `signAttachmentUploadParts`, then call `completeAttachmentUpload`. The returned id can be linked in a message as `attachment:<id>` once the upload completes.",
+    tags: ["Attachments"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.ATTACHMENTS_WRITE],
+    parameters: [workspaceIdParam],
+    requestSchema: startAttachmentUploadSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(attachmentUploadStartSchema),
+    successStatus: 201,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/attachments/{attachmentId}/parts",
+    operationId: "signAttachmentUploadParts",
+    summary: "Sign attachment upload parts",
+    description:
+      "Return presigned URLs for the given part numbers of a started upload. PUT each part's bytes to its URL with no Authorization header. `uploaded` lists the parts storage already holds, so a resumed upload can skip them; pass an empty list to only read it. Part numbers outside the upload are refused with 400 `INVALID_PART_NUMBERS` and `details.invalidPartNumbers`.",
+    tags: ["Attachments"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.ATTACHMENTS_WRITE],
+    parameters: [workspaceIdParam, attachmentIdParam],
+    requestSchema: signUploadPartsSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(attachmentUploadPartsSchema),
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/attachments/{attachmentId}/complete",
+    operationId: "completeAttachmentUpload",
+    summary: "Complete an attachment upload",
+    description:
+      "Assemble the uploaded parts and scan the file. Repeating a completed call returns the same attachment. Missing parts are refused with 409 `PARTS_MISSING` and `details.missingPartNumbers`; upload those and complete again.",
+    tags: ["Attachments"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.ATTACHMENTS_WRITE],
+    parameters: [workspaceIdParam, attachmentIdParam],
+    responseSchema: dataEnvelope(attachmentUploadSchema),
+    successStatus: 201,
+    canReturn404: true,
+    canReturn409: true,
   },
   {
     method: "post",

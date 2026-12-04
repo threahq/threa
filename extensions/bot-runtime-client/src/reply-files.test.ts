@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { decryptAttachmentBytes } from "./crypto"
@@ -11,6 +11,7 @@ import {
   uploadSealedReplyAttachments,
   type UploadedAttachment,
 } from "./reply-files"
+import type { LargeUploadFile } from "./large-upload"
 
 function summary(partial: Partial<UploadedAttachment> & { id: string }): UploadedAttachment {
   return { filename: "f.txt", mimeType: "text/plain", sizeBytes: 1, ...partial }
@@ -28,6 +29,9 @@ afterEach(() => {
 
 const noUploads = {
   async uploadAttachment(): Promise<UploadedAttachment> {
+    throw new Error("should not be called")
+  },
+  async uploadLargeAttachment(): Promise<UploadedAttachment> {
     throw new Error("should not be called")
   },
 }
@@ -71,6 +75,7 @@ describe("uploadReplyAttachments", () => {
     writeFileSync(filePath, new Uint8Array([1, 2, 3]))
     const uploads: Array<{ filename: string; type: string }> = []
     const client = {
+      ...noUploads,
       async uploadAttachment(form: FormData): Promise<UploadedAttachment> {
         const file = form.get("file") as Blob & { name?: string }
         uploads.push({ filename: file.name ?? "", type: file.type })
@@ -104,6 +109,7 @@ describe("uploadReplyAttachments", () => {
     writeFileSync(join(dir, "shot.png"), new Uint8Array([1, 2, 3]))
     const uploads: string[] = []
     const client = {
+      ...noUploads,
       async uploadAttachment(form: FormData): Promise<UploadedAttachment> {
         uploads.push((form.get("file") as Blob & { name?: string }).name ?? "")
         return summary({ id: "att_img", filename: "shot.png", mimeType: "image/png" })
@@ -143,6 +149,7 @@ describe("uploadSealedReplyAttachments", () => {
     writeFileSync(filePath, plaintext)
     const uploads: Array<{ filename: string; type: string; e2e: unknown; bytes: Uint8Array }> = []
     const client = {
+      ...noUploads,
       async uploadAttachment(form: FormData): Promise<UploadedAttachment> {
         const file = form.get("file") as Blob & { name?: string }
         uploads.push({
@@ -199,6 +206,7 @@ describe("uploadSealedReplyAttachments", () => {
     writeFileSync(join(dir, "shot.png"), new Uint8Array([9, 9]))
     const e2eFlags: unknown[] = []
     const client = {
+      ...noUploads,
       async uploadAttachment(form: FormData): Promise<UploadedAttachment> {
         e2eFlags.push(form.get("e2e"))
         return summary({ id: "att_e2e_img", filename: "encrypted" })
@@ -229,6 +237,7 @@ describe("uploadSealedReplyAttachments", () => {
     lines.push("THREA_ATTACH: extra.txt")
     let uploadCount = 0
     const client = {
+      ...noUploads,
       async uploadAttachment(): Promise<UploadedAttachment> {
         uploadCount += 1
         return summary({ id: `att_${uploadCount}` })
@@ -252,6 +261,7 @@ describe("uploadSealedReplyAttachments", () => {
     }
     let uploadCount = 0
     const client = {
+      ...noUploads,
       async uploadAttachment(): Promise<UploadedAttachment> {
         uploadCount += 1
         return summary({ id: `att_${uploadCount}` })
@@ -276,6 +286,7 @@ test("should upload explicit report and video links with their actual bytes", as
   for (const name of ["report.md", "walkthrough.webm"]) writeFileSync(join(dir, name), `synthetic ${name}`)
   const result = await uploadReplyAttachments(
     {
+      ...noUploads,
       async uploadAttachment(form) {
         const file = form.get("file") as File
         uploads.push({ name: file.name, type: file.type, bytes: await file.text() })
@@ -302,6 +313,7 @@ test("should encrypt explicit video links into decryptable sealed refs", async (
   let ciphertext = new Uint8Array()
   const result = await uploadSealedReplyAttachments(
     {
+      ...noUploads,
       async uploadAttachment(form) {
         ciphertext = new Uint8Array(await (form.get("file") as Blob).arrayBuffer())
         return summary({ id: "att_video" })
@@ -348,6 +360,7 @@ test("should upload escaped and encoded deliverable paths with decoded labels", 
   const markdown = `[Report \\[one\\]](${dir}/a\\(1\\).md) [Report two](${dir}/my%20report.md)`
   const result = await uploadReplyAttachments(
     {
+      ...noUploads,
       async uploadAttachment(form) {
         const file = form.get("file") as File
         uploads.push({ name: file.name, bytes: await file.text() })
@@ -377,6 +390,7 @@ test("should upload and redact a deliverable with a multiline label without anot
   let bytes = ""
   const result = await uploadReplyAttachments(
     {
+      ...noUploads,
       async uploadAttachment(form) {
         const file = form.get("file") as File
         bytes = await file.text()
@@ -394,4 +408,87 @@ test("should upload and redact a deliverable with a multiline label without anot
     has: true,
   })
   expect(redactAttachDirectives(markdown)).toBe("[file: local path omitted]")
+})
+
+describe("files over the single-request limit", () => {
+  const OVER_LIMIT = 101 * 1024 * 1024
+
+  function unreadableLargeFile(dir: string, name: string): string {
+    const filePath = join(dir, name)
+    writeFileSync(filePath, "")
+    truncateSync(filePath, OVER_LIMIT)
+    chmodSync(filePath, 0o200)
+    return filePath
+  }
+
+  test("should hand a file over the limit to the large-file method without reading it", async () => {
+    const dir = tempDir()
+    const filePath = unreadableLargeFile(dir, "capture.mp4")
+    const large: LargeUploadFile[] = []
+    const result = await uploadReplyAttachments(
+      {
+        ...noUploads,
+        async uploadLargeAttachment(file) {
+          large.push(file)
+          return summary({ id: "att_big", filename: file.filename, mimeType: file.mimeType, sizeBytes: file.sizeBytes })
+        },
+      },
+      `Recorded\nTHREA_ATTACH: ${filePath}`,
+      dir
+    )
+    expect({ large, markdown: result.markdown, failed: result.failed }).toEqual({
+      large: [{ path: filePath, filename: "capture.mp4", mimeType: "video/mp4", sizeBytes: OVER_LIMIT }],
+      markdown: "Recorded\n\nAttachments:\n- [capture.mp4](attachment:att_big)",
+      failed: [],
+    })
+  })
+
+  test("should fail a file over the limit with a note when the uploader cannot upload large files", async () => {
+    const dir = tempDir()
+    const filePath = unreadableLargeFile(dir, "capture.mp4")
+    const result = await uploadReplyAttachments(
+      {
+        async uploadAttachment() {
+          throw new Error("should not be called")
+        },
+      },
+      `Recorded\nTHREA_ATTACH: ${filePath}`,
+      dir
+    )
+    expect({ markdown: result.markdown, failed: result.failed }).toEqual({
+      markdown: `Recorded\n\nAttachment upload failed:\n- ${filePath}: over the 100 MB limit for this runtime version`,
+      failed: [`${filePath}: over the 100 MB limit for this runtime version`],
+    })
+  })
+
+  test("should keep the form upload for a small file", async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, "notes.txt"), "small")
+    const forms: string[] = []
+    const result = await uploadReplyAttachments(
+      {
+        async uploadAttachment(form) {
+          forms.push(await (form.get("file") as File).text())
+          return summary({ id: "att_small", filename: "notes.txt" })
+        },
+        async uploadLargeAttachment() {
+          throw new Error("should not be called")
+        },
+      },
+      "THREA_ATTACH: notes.txt",
+      dir
+    )
+    expect({ forms, failed: result.failed }).toEqual({ forms: ["small"], failed: [] })
+  })
+
+  test("should fail a sealed upload over the limit with the limit in the note and upload nothing", async () => {
+    const dir = tempDir()
+    const filePath = unreadableLargeFile(dir, "capture.mp4")
+    const result = await uploadSealedReplyAttachments(noUploads, `Recorded\nTHREA_ATTACH: ${filePath}`, dir)
+    expect(result).toEqual({
+      markdown: `Recorded\n\nAttachment upload failed:\n- ${filePath}: over the 100 MB limit for encrypted conversations`,
+      refs: [],
+      attachmentIds: [],
+    })
+  })
 })

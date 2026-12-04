@@ -143,6 +143,17 @@ export type SignUploadPartsResult =
     }
   | { status: "invalid_part_numbers"; invalidPartNumbers: number[] }
 
+export type ClaimReservedUploadResult =
+  | { status: "claimed"; attachment: Attachment; upload: AttachmentUpload }
+  | ClaimRefusal
+
+export type ClaimRefusal =
+  | { status: "reservation_not_found" }
+  | { status: "attachment_not_found" }
+  | { status: "forbidden" }
+  | { status: "not_multipart" }
+  | { status: "already_complete" }
+
 export type CopyOutcome = "clean" | "quarantined" | "failed"
 
 export type ReportUploadFailureResult = "reported" | "already_settled" | "not_found" | "forbidden"
@@ -229,7 +240,7 @@ export class AttachmentService {
     const upload = await AttachmentUploadRepository.findByAttachmentId(this.pool, attachment.workspaceId, attachment.id)
     if (!upload) {
       const settled = await this.settledDuplicate(attachment.workspaceId, attachment.id)
-      if (settled) return { status: "created", attachment: settled }
+      if (settled) return settled
       throw new Error(`No upload reservation found for attachment ${attachment.id}`)
     }
 
@@ -284,7 +295,7 @@ export class AttachmentService {
       })
       if (!settled) {
         const duplicate = await this.settledDuplicate(attachment.workspaceId, attachment.id)
-        if (duplicate) return { status: "created", attachment: duplicate }
+        if (duplicate) return duplicate
         throw new Error(`Attachment upload ${attachment.id} is not in a completable state`)
       }
       return { status: "created", attachment: settled }
@@ -302,7 +313,7 @@ export class AttachmentService {
     })
     if (!enteredScan) {
       const duplicate = await this.settledDuplicate(attachment.workspaceId, attachment.id)
-      if (duplicate) return { status: "created", attachment: duplicate }
+      if (duplicate) return duplicate
       throw new Error(`Attachment upload ${attachment.id} is not in a completable state`)
     }
 
@@ -394,6 +405,30 @@ export class AttachmentService {
   }
 
   /**
+   * Ownership/state gate for every route that writes a reservation's bytes.
+   * Marks the tracking row `uploading` (also what lets a retry restart a
+   * failed or swept-abandoned transfer and keeps a long upload from being
+   * swept as idle), and rejects settled uploads.
+   */
+  async claimReservedUpload(params: {
+    workspaceId: string
+    attachmentId: string
+    uploadedBy: string
+    multipart: boolean
+  }): Promise<ClaimReservedUploadResult> {
+    const { workspaceId, attachmentId, uploadedBy } = params
+    const upload = await AttachmentUploadRepository.findByAttachmentId(this.pool, workspaceId, attachmentId)
+    if (!upload) return { status: "reservation_not_found" }
+    if (upload.uploadedBy !== uploadedBy) return { status: "forbidden" }
+    const attachment = await AttachmentRepository.findById(this.pool, workspaceId, attachmentId)
+    if (!attachment) return { status: "attachment_not_found" }
+    if (params.multipart && upload.multipartPartSizeBytes === null) return { status: "not_multipart" }
+    const marked = await AttachmentUploadRepository.markUploading(this.pool, workspaceId, attachmentId)
+    if (!marked) return { status: "already_complete" }
+    return { status: "claimed", attachment, upload: marked }
+  }
+
+  /**
    * Presign the requested parts of a multipart reservation, creating the S3
    * multipart upload on first use. Also reports the parts S3 already holds so
    * a resuming client skips them.
@@ -480,6 +515,24 @@ export class AttachmentService {
       )
       return { status: "parts_missing", missingPartNumbers: expected.map((p) => p.partNumber) }
     }
+    return this.completeReservedUpload({ attachment })
+  }
+
+  /**
+   * Claim and complete a multipart reservation for its uploader. A repeated
+   * completion finds no tracking row and resolves to the first one's result.
+   */
+  async completeMultipartReservation(params: {
+    workspaceId: string
+    attachmentId: string
+    uploadedBy: string
+  }): Promise<ClaimRefusal | CompleteMultipartUploadResult> {
+    const claim = await this.claimReservedUpload({ ...params, multipart: true })
+    if (claim.status === "claimed") return this.completeMultipartUpload(claim)
+    if (claim.status !== "reservation_not_found") return claim
+    const attachment = await AttachmentRepository.findById(this.pool, params.workspaceId, params.attachmentId)
+    if (!attachment) return { status: "attachment_not_found" }
+    if (attachment.uploadedBy !== params.uploadedBy) return { status: "forbidden" }
     return this.completeReservedUpload({ attachment })
   }
 
@@ -707,12 +760,19 @@ export class AttachmentService {
   /**
    * A duplicate completion lost its CAS (or found no tracking row) because a
    * concurrent request already settled the upload — two tabs resuming the same
-   * persisted job both stream the same bytes, so the loser is a success too.
-   * Returns the settled attachment, or null when the state is genuinely wrong.
+   * persisted job both stream the same bytes, so the loser gets the winner's
+   * result. Returns null when the state is genuinely wrong.
    */
-  private async settledDuplicate(workspaceId: string, attachmentId: string): Promise<Attachment | null> {
+  private async settledDuplicate(
+    workspaceId: string,
+    attachmentId: string
+  ): Promise<CompleteReservedUploadResult | null> {
     const current = await AttachmentRepository.findById(this.pool, workspaceId, attachmentId)
-    if (current && isAttachmentSafeForSharing(current.safetyStatus)) return current
+    if (!current) return null
+    if (isAttachmentSafeForSharing(current.safetyStatus)) return { status: "created", attachment: current }
+    if (current.safetyStatus === AttachmentSafetyStatuses.QUARANTINED) {
+      return { status: "blocked", reason: safetyStatusBlockReason(current.safetyStatus) }
+    }
     return null
   }
 

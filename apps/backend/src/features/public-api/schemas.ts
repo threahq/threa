@@ -62,6 +62,12 @@ export const publicSearchSchema = z.object({
   limit: z.coerce.number().int().min(1).max(PUBLIC_SEARCH_MAX_LIMIT).optional().default(20),
 })
 
+export const startAttachmentUploadSchema = z.object({
+  filename: z.string().min(1).max(255),
+  mimeType: z.string().min(1).max(255).default("application/octet-stream"),
+  sizeBytes: z.number().int().positive(),
+})
+
 export const searchMemosSchema = z.object({
   query: z.string().optional().default(""),
   exact: z.boolean().optional(),
