@@ -16,7 +16,8 @@ import { actorRowTheme } from "@/components/message/actor-row-theme"
 import { ReactionPill } from "@/components/timeline/message-reactions"
 import { ReactionEmojiPicker } from "@/components/timeline/reaction-emoji-picker"
 import { useHoverCardMessages, type HoverCardMessage } from "@/hooks/use-hover-card-messages"
-import { reactionShortcodes, stripColons, useActors, useMessageReactions, useUnreadCounts } from "@/hooks"
+import { reactionShortcodes, useActors, useMessageReactions, useUnreadCounts } from "@/hooks"
+import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
 import { useDecryptedMessageContent } from "@/hooks/use-decrypted-message-content"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
@@ -557,7 +558,7 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
       new Set(
         Object.entries(reactions)
           .filter(([, userIds]) => currentUserId !== null && userIds.includes(currentUserId))
-          .map(([key]) => stripColons(key))
+          .map(([key]) => stripShortcodeColons(key))
       ),
     [reactions, currentUserId]
   )
@@ -607,10 +608,10 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
           {entries.map(([key, userIds]) => (
             <ReactionPill
               key={key}
-              emoji={toEmoji(stripColons(key)) ?? key}
+              emoji={toEmoji(stripShortcodeColons(key)) ?? key}
               userIds={userIds}
               currentUserId={currentUserId}
-              onToggle={() => void toggle(stripColons(key))}
+              onToggle={() => void toggle(stripShortcodeColons(key))}
             />
           ))}
         </div>

@@ -1,9 +1,13 @@
-import type { ReactNode } from "react"
+import type { ContextType, ReactNode } from "react"
 import { it, expect, vi, beforeEach, afterEach } from "vitest"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { EmojiEntry } from "@threahq/types"
 import { spyOnExport } from "@/test/spy"
 import * as emojiModule from "@/hooks/use-workspace-emoji"
+import { MemoryRouter } from "react-router-dom"
+import { SettingsProvider } from "@/contexts"
+import { AuthContext } from "@/auth"
+import { resetWorkspaceStoreCache, seedWorkspaceCache } from "@/stores/workspace-store"
 import { VirtuosoMockContext } from "react-virtuoso"
 import { ReactionEmojiPicker } from "./reaction-emoji-picker"
 import { EmojiQuickBar } from "./emoji-quick-bar"
@@ -44,6 +48,7 @@ function VirtuosoWrapper({ children }: { children: ReactNode }) {
 }
 
 afterEach(() => {
+  resetWorkspaceStoreCache()
   cleanup()
   vi.restoreAllMocks()
 })
@@ -72,6 +77,70 @@ it("leaves custom emoji out when built-in only", async () => {
   )
   await screen.findByRole("option", { name: ":tada:" })
   expect(screen.queryByRole("option", { name: ":party_parrot:" })).toBeNull()
+})
+
+const SIGNED_IN = { user: { id: "workos_1" } } as unknown as ContextType<typeof AuthContext>
+
+function SettingsWrapper({ children }: { children: ReactNode }) {
+  return (
+    <AuthContext.Provider value={SIGNED_IN}>
+      <MemoryRouter initialEntries={["/w/ws_1/s/stream_1"]}>
+        <SettingsProvider>
+          <VirtuosoWrapper>{children}</VirtuosoWrapper>
+        </SettingsProvider>
+      </MemoryRouter>
+    </AuthContext.Provider>
+  )
+}
+
+function viewerCanAdd(canAdd: boolean) {
+  seedWorkspaceCache("ws_1", {
+    workspace: { id: "ws_1" } as Parameters<typeof seedWorkspaceCache>[1]["workspace"],
+    users: [
+      { id: "usr_1", workspaceId: "ws_1", workosUserId: "workos_1", role: canAdd ? "member" : "guest" },
+    ] as Parameters<typeof seedWorkspaceCache>[1]["users"],
+    streams: [],
+    memberships: [],
+    dmPeers: [],
+    personas: [],
+    bots: [],
+  })
+}
+
+function renderOpenPicker(props: { builtInOnly?: boolean } = {}) {
+  render(
+    <ReactionEmojiPicker
+      workspaceId="ws_1"
+      onSelect={() => undefined}
+      open
+      onOpenChange={() => undefined}
+      {...props}
+    />,
+    {
+      wrapper: SettingsWrapper,
+    }
+  )
+}
+
+it("links a member to the Emoji settings page", async () => {
+  viewerCanAdd(true)
+  renderOpenPicker()
+  const link = await screen.findByRole("link", { name: "Add emoji" })
+  expect(new URLSearchParams(link.getAttribute("href")!.split("?")[1]).get("settings")).toBe("workspace-emoji")
+})
+
+it("offers a guest no link to add emoji", async () => {
+  viewerCanAdd(false)
+  renderOpenPicker()
+  await screen.findByRole("option", { name: ":tada:" })
+  expect(screen.queryByRole("link", { name: "Add emoji" })).toBeNull()
+})
+
+it("offers no link to add emoji when built-in only", async () => {
+  viewerCanAdd(true)
+  renderOpenPicker({ builtInOnly: true })
+  await screen.findByRole("option", { name: ":tada:" })
+  expect(screen.queryByRole("link", { name: "Add emoji" })).toBeNull()
 })
 
 it("draws a custom emoji in the quick bar as its image", () => {

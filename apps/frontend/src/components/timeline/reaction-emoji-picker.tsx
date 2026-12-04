@@ -26,6 +26,8 @@ import {
 } from "@/lib/emoji-picker"
 import type { EmojiEntry } from "@threahq/types"
 import { EmojiGlyph } from "@/components/workspace-emoji"
+import { AddCustomEmojiLink } from "@/components/add-custom-emoji-link"
+import { useAddCustomEmojiHref } from "@/hooks/use-custom-emoji"
 
 const MOBILE_EMOJI_SIZE = 44
 const MOBILE_ROW_HEIGHT = 46
@@ -108,6 +110,7 @@ function EmojiGridContent({
   searchInputRef,
   open,
   isMobile,
+  addEmojiFor,
 }: {
   emojis: EmojiEntry[]
   emojiWeights: Record<string, number>
@@ -122,8 +125,12 @@ function EmojiGridContent({
   searchInputRef: React.RefObject<HTMLInputElement | null>
   open: boolean
   isMobile: boolean
+  /** The workspace an "Add emoji" link adds to; null leaves the link out. */
+  addEmojiFor: string | null
 }) {
   const [columns, setColumns] = useState(isMobile ? MAX_MOBILE_COLUMNS : DESKTOP_GRID_COLUMNS)
+  const addHref = useAddCustomEmojiHref(addEmojiFor ?? "")
+  const addEmojiHref = addEmojiFor === null ? null : addHref
   const rowHeight = isMobile ? MOBILE_ROW_HEIGHT : EMOJI_ROW_HEIGHT
   const virtuosoRef = useRef<VirtuosoHandle>(null)
   const rangeRef = useRef<{ startIndex: number; endIndex: number } | null>(null)
@@ -426,6 +433,11 @@ function EmojiGridContent({
             />
           )}
         </div>
+        {addEmojiHref && (
+          <div className="flex justify-end border-t px-4">
+            <AddCustomEmojiLink href={addEmojiHref} onClick={onClose} className="flex min-h-11 items-center text-sm" />
+          </div>
+        )}
       </>
     )
   }
@@ -523,12 +535,19 @@ function EmojiGridContent({
         </div>
       )}
 
-      {selectedEmoji && (
-        <div className="shrink-0 border-t px-2 py-1.5 text-xs text-muted-foreground truncate">
-          <span className="mr-1.5">
-            <EmojiGlyph entry={selectedEmoji} />
+      {(selectedEmoji || addEmojiHref) && (
+        <div className="flex shrink-0 items-center gap-2 border-t px-2 py-1.5 text-xs text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate">
+            {selectedEmoji && (
+              <>
+                <span className="mr-1.5">
+                  <EmojiGlyph entry={selectedEmoji} />
+                </span>
+                <span className="font-mono">:{selectedEmoji.shortcode}:</span>
+              </>
+            )}
           </span>
-          <span className="font-mono">:{selectedEmoji.shortcode}:</span>
+          {addEmojiHref && <AddCustomEmojiLink href={addEmojiHref} onClick={onClose} />}
         </div>
       )}
     </>
@@ -627,6 +646,7 @@ export const ReactionEmojiPicker = memo(function ReactionEmojiPicker({
       searchInputRef={searchInputRef}
       open={open}
       isMobile={useDrawer}
+      addEmojiFor={builtInOnly ? null : workspaceId}
     />
   )
 

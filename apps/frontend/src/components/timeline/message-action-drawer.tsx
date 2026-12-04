@@ -7,12 +7,12 @@ import { MarkdownContent } from "@/components/ui/markdown-content"
 import { RelativeTime } from "@/components/relative-time"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { EmojiText } from "@/components/workspace-emoji"
-import { useMessageReactions, stripColons, reactionShortcodes } from "@/hooks/use-message-reactions"
+import { useMessageReactions, reactionShortcodes } from "@/hooks/use-message-reactions"
 import { useActors } from "@/hooks"
 import { getInitials } from "@/lib/initials"
 import type { QuoteSelection } from "@/lib/quote-selection"
 import { cn } from "@/lib/utils"
-import { buildQuickEmojis } from "@/lib/emoji-picker"
+import { buildQuickEmojis, stripShortcodeColons } from "@/lib/emoji-picker"
 import { ActionDrawerList } from "@/components/actions/action-drawer-list"
 import {
   type MessageActionContext,
@@ -205,7 +205,7 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
     const active = new Set<string>()
     for (const [shortcode, userIds] of Object.entries(context.reactions)) {
       if (userIds.includes(context.currentUserId)) {
-        active.add(stripColons(shortcode))
+        active.add(stripShortcodeColons(shortcode))
       }
     }
     return active

@@ -13,7 +13,10 @@ import {
 } from "@/lib/emoji-picker"
 import { useEmojiListFit } from "@/hooks/use-emoji-list-fit"
 import type { EmojiEntry } from "@threahq/types"
+import { useParams } from "react-router-dom"
 import { EmojiGlyph } from "@/components/workspace-emoji"
+import { AddCustomEmojiLink } from "@/components/add-custom-emoji-link"
+import { useAddCustomEmojiHref } from "@/hooks/use-custom-emoji"
 import type { SuggestionListRef } from "./suggestion-list"
 
 const VirtuosoPadding = () => <div className="h-2" />
@@ -69,6 +72,8 @@ function EmojiGridInner(
   ref: React.ForwardedRef<SuggestionListRef>
 ) {
   const [selectedIndex, setSelectedIndex] = useState(0)
+  const { workspaceId } = useParams<{ workspaceId: string }>()
+  const addEmojiHref = useAddCustomEmojiHref(workspaceId ?? "")
   // Horizontal keys (Left/Right/Home/End) keep moving the caret until a vertical
   // one commits to the grid. Grid mode is pinned to the result set it was entered
   // on, so every suggestion update (typing or a caret move) hands them back.
@@ -319,11 +324,17 @@ function EmojiGridInner(
         )}
       </div>
       {selectedEmoji && (
-        <div ref={footerRef} className="shrink-0 border-t px-2 py-1.5 text-xs text-muted-foreground truncate">
-          <span className="mr-1.5">
-            <EmojiGlyph entry={selectedEmoji} />
+        <div
+          ref={footerRef}
+          className="flex shrink-0 items-center gap-2 border-t px-2 py-1.5 text-xs text-muted-foreground"
+        >
+          <span className="min-w-0 flex-1 truncate">
+            <span className="mr-1.5">
+              <EmojiGlyph entry={selectedEmoji} />
+            </span>
+            <span className="font-mono">:{selectedEmoji.shortcode}:</span>
           </span>
-          <span className="font-mono">:{selectedEmoji.shortcode}:</span>
+          {addEmojiHref && <AddCustomEmojiLink href={addEmojiHref} />}
         </div>
       )}
     </div>

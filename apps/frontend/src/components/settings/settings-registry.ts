@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Sparkles,
   SlidersHorizontal,
+  Smile,
   UserRound,
   Users,
 } from "lucide-react"
@@ -174,6 +175,13 @@ export const SETTINGS_PAGE_CONFIG: Record<SettingsTab, SettingsPageConfig> = {
     keywords: ["defaults", "member defaults", "workspace defaults", "shared with members", "presets", "fallback"],
     editableWith: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
   },
+  "workspace-emoji": {
+    label: "Emoji",
+    group: "workspace",
+    icon: Smile,
+    covers: "Custom emoji",
+    keywords: ["emoji", "custom emoji", "upload emoji", "reactions"],
+  },
   "workspace-ai": {
     label: "Workspace AI",
     group: "workspace",
@@ -253,6 +261,7 @@ export const SETTINGS_SECTIONS = {
   "defaults-time": { tab: "workspace-defaults", title: "Working hours" },
   "defaults-status": { tab: "workspace-defaults", title: "Statuses" },
   "defaults-voice": { tab: "workspace-defaults", title: "Dictation words" },
+  "custom-emoji": { tab: "workspace-emoji", title: "Custom emoji" },
   "workspace-agents": { tab: "workspace-ai", title: "Agents" },
   "workspace-assistant": { tab: "workspace-ai", title: "Agent behavior" },
   "ai-spend": { tab: "workspace-ai", title: "Spend" },
@@ -808,6 +817,12 @@ export const SETTINGS = {
     label: "Workspace dictation words",
     description: "Dictation knows these for everyone, on top of each member's own words.",
     keywords: ["vocabulary", "jargon", "steering words", "names"],
+  },
+  "custom-emoji-set": {
+    section: "custom-emoji",
+    label: "Workspace emoji",
+    description: "Images everyone here can use as :name: in messages and reactions.",
+    keywords: ["emoji", "custom emoji", "upload emoji", "add emoji", "emoticons", "stickers", "reactions"],
   },
   "workspace-personas": {
     section: "workspace-agents",

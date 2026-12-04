@@ -1,7 +1,8 @@
 import { RollingNumber } from "@/components/rolling-number"
 import { memo, forwardRef, useMemo, useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react"
 import { SmilePlus, X } from "lucide-react"
-import { useMessageReactions, stripColons, reactionShortcodes } from "@/hooks"
+import { useMessageReactions, reactionShortcodes } from "@/hooks"
+import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { cn } from "@/lib/utils"
 import { EmojiText } from "@/components/workspace-emoji"
@@ -167,7 +168,7 @@ function ReactionRow({
     const active = new Set<string>()
     for (const [shortcode, userIds] of Object.entries(reactions)) {
       if (userIds.includes(currentUserId)) {
-        active.add(stripColons(shortcode))
+        active.add(stripShortcodeColons(shortcode))
       }
     }
     return active
@@ -186,7 +187,7 @@ function ReactionRow({
         <PopIn key={shortcode} axis="x" arrivedAt={arrivedAt} leaving={leaving}>
           <ReactionPillDetails emoji={shortcode} reactions={reactions} workspaceId={workspaceId}>
             <ReactionPill
-              emoji={toEmoji(shortcode) ?? `:${shortcode}:`}
+              emoji={toEmoji(shortcode) ?? `:${stripShortcodeColons(shortcode)}:`}
               userIds={userIds}
               currentUserId={currentUserId}
               onToggle={() => handleToggleReaction(shortcode)}
@@ -257,7 +258,7 @@ export const ReactionPill = forwardRef<
     >
       {/* Remove affordance: a mouse hover reveals the X over the emoji; touch
             taps the pill to toggle, so the X stays hidden there. */}
-      <span className="relative text-sm leading-none w-4 h-4 flex items-center justify-center">
+      <span className="relative text-sm leading-none min-w-4 h-4 flex items-center justify-center">
         <span>
           <EmojiText>{emoji}</EmojiText>
         </span>

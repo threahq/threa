@@ -21,7 +21,6 @@ beforeEach(() => {
     toggleReaction: mockToggleReaction,
     toggleByEmoji: mockToggleByEmoji,
   } as unknown as ReturnType<typeof hooksModule.useMessageReactions>)
-  vi.spyOn(hooksModule, "stripColons").mockImplementation((s: string) => s.replace(/:/g, ""))
   vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue({
     toEmoji: (s: string) => s,
   } as ReturnType<typeof workspaceEmojiModule.useWorkspaceEmoji>)
@@ -269,6 +268,6 @@ describe("MessageReactions custom emoji", () => {
   })
 
   it("shows a deleted custom reaction as its :name: text", () => {
-    expect(renderPill([])).toEqual({ images: [], text: expect.stringContaining(":party_parrot:") })
+    expect(renderPill([])).toEqual({ images: [], text: ":party_parrot:1" })
   })
 })

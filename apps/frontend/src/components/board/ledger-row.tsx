@@ -20,7 +20,8 @@ import { useLongPress } from "@/hooks/use-long-press"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { useMessageReactions, stripColons, reactionShortcodes } from "@/hooks/use-message-reactions"
+import { useMessageReactions, reactionShortcodes } from "@/hooks/use-message-reactions"
+import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { useSavedForMessage, useSaveMessage, useDeleteSaved } from "@/hooks/use-saved"
 import { useSettleConversationMessage } from "@/hooks/use-conversations"
 import { useBoardScopeDraftIndex, useBoardSubtopicDraftIndex } from "@/hooks"
@@ -149,7 +150,7 @@ export function LedgerRow({
     if (!currentUserId) return new Set<string>()
     const active = new Set<string>()
     for (const [shortcode, userIds] of Object.entries(message.reactions)) {
-      if (userIds.includes(currentUserId)) active.add(stripColons(shortcode))
+      if (userIds.includes(currentUserId)) active.add(stripShortcodeColons(shortcode))
     }
     return active
   }, [currentUserId, message.reactions])

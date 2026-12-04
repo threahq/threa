@@ -51,7 +51,6 @@ import {
   useMovedTombstone,
   useWorkspaceUserId,
   useMessageReactions,
-  stripColons,
   reactionShortcodes,
   focusAtEnd,
   findVisibleZoneEditor,
@@ -124,6 +123,7 @@ import { ConversationPickerDrawer } from "./conversation-overlay/conversation-ov
 import { useConversationOverlayRow } from "./conversation-overlay/row-context"
 import { useMessageConversationId } from "./conversation-overlay/message-conversation-context"
 import type { ConversationRevival } from "./conversation-overlay/model"
+import { stripShortcodeColons } from "@/lib/emoji-picker"
 
 const SLOW_SEND_THRESHOLD_MS = 5000
 const NO_REACTIONS: Record<string, string[]> = {}
@@ -1240,7 +1240,7 @@ function SentMessageEvent({
     const active = new Set<string>()
     for (const [shortcode, userIds] of Object.entries(payload.reactions)) {
       if (userIds.includes(currentUserId)) {
-        active.add(stripColons(shortcode))
+        active.add(stripShortcodeColons(shortcode))
       }
     }
     return active

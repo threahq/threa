@@ -1,5 +1,10 @@
 import { describe, it, expect, afterEach } from "vitest"
-import { act, render } from "@testing-library/react"
+import type { ContextType } from "react"
+import { act, render, screen } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { SettingsProvider } from "@/contexts"
+import { AuthContext } from "@/auth"
+import { resetWorkspaceStoreCache, seedWorkspaceCache } from "@/stores/workspace-store"
 import { Editor } from "@tiptap/core"
 import Document from "@tiptap/extension-document"
 import Paragraph from "@tiptap/extension-paragraph"
@@ -216,5 +221,50 @@ describe("emoji suggestion lifecycle", () => {
         { type: "text", text: " E0 " },
       ],
     })
+  })
+
+  it("links a member to the Emoji settings page, and Enter still picks", async () => {
+    seedWorkspaceCache("ws_1", {
+      workspace: { id: "ws_1" } as Parameters<typeof seedWorkspaceCache>[1]["workspace"],
+      users: [{ id: "usr_1", workspaceId: "ws_1", workosUserId: "workos_1", role: "member" }] as Parameters<
+        typeof seedWorkspaceCache
+      >[1]["users"],
+      streams: [],
+      memberships: [],
+      dmPeers: [],
+      personas: [],
+      bots: [],
+    })
+    render(
+      <AuthContext.Provider value={{ user: { id: "workos_1" } } as unknown as ContextType<typeof AuthContext>}>
+        <MemoryRouter initialEntries={["/w/ws_1"]}>
+          <Routes>
+            <Route
+              path="/w/:workspaceId"
+              element={
+                <SettingsProvider>
+                  <Harness />
+                </SettingsProvider>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+    await act(async () => {
+      editor!.commands.insertContent(":smi")
+    })
+    await settle()
+    const href = screen.getByRole("link", { name: "Add emoji" }).getAttribute("href")
+    await act(async () => {
+      pickHighlighted()
+    })
+    await settle()
+    resetWorkspaceStoreCache()
+
+    expect({
+      settings: new URLSearchParams(href!.split("?")[1]).get("settings"),
+      content: editor!.getJSON().content?.[0].content,
+    }).toEqual({ settings: "workspace-emoji", content: [{ type: "text", text: "E0 " }] })
   })
 })

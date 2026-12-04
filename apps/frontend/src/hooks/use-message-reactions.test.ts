@@ -89,11 +89,15 @@ describe("useMessageReactions", () => {
 
     await act(async () => {
       await reactions.current.toggleReaction("party_parrot", { ":party_parrot:": ["usr_me"] }, "usr_me")
+      await reactions.current.toggleReaction(":party_parrot:", { ":party_parrot:": ["usr_me"] }, "usr_me")
     })
 
     expect({ errors: errorToast.mock.calls, removed: remove.mock.calls }).toEqual({
       errors: [],
-      removed: [["ws_1", "msg_1", ":party_parrot:"]],
+      removed: [
+        ["ws_1", "msg_1", ":party_parrot:"],
+        ["ws_1", "msg_1", ":party_parrot:"],
+      ],
     })
   })
 })
