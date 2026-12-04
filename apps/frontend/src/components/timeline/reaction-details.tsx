@@ -7,6 +7,7 @@ import { useInputMode } from "@/hooks/use-input-mode"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 
 interface ReactionDetailsContentProps {
   reactions: Record<string, string[]>
@@ -78,7 +79,9 @@ export function ReactionDetailsContent({ reactions, workspaceId, defaultEmoji = 
               )}
               onClick={() => setSelectedEmoji(shortcode)}
             >
-              <span>{emoji ?? shortcode}</span>
+              <span>
+                <EmojiText>{emoji ?? shortcode}</EmojiText>
+              </span>
               <span className="tabular-nums">{users.length}</span>
             </button>
           )
@@ -101,7 +104,9 @@ export function ReactionDetailsContent({ reactions, workspaceId, defaultEmoji = 
               </span>
               <span className="shrink-0 text-base flex items-center gap-0.5">
                 {visibleEmojis.map((shortcode) => (
-                  <span key={shortcode}>{toEmoji(shortcode) ?? shortcode}</span>
+                  <span key={shortcode}>
+                    <EmojiText>{toEmoji(shortcode) ?? shortcode}</EmojiText>
+                  </span>
                 ))}
                 {extraCount > 0 && (
                   <span className="text-[11px] text-muted-foreground tabular-nums">+{extraCount}</span>

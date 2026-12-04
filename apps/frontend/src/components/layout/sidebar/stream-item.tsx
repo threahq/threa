@@ -35,6 +35,7 @@ import { useActiveCallsForStream } from "@/stores/active-calls-store"
 import { streamHasMembers } from "@/components/stream-settings/use-stream-members"
 import { useSidebarRowOpeners } from "./sidebar-row-openers"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 import { streamLabel } from "@/lib/streams"
 import { GuestPublicIcon, streamTypeVisual, VISIBILITY_LABELS } from "@/lib/stream-visuals"
 import { copyStreamLink } from "@/lib/stream-links"
@@ -444,9 +445,11 @@ export function StreamItemPreview({
       aria-hidden={hoverPreview ? "true" : undefined}
     >
       <span className="truncate flex-1">
-        {e2eEnabled
-          ? `${getActorName(preview.authorId, preview.authorType)}: ${ENCRYPTED_MESSAGE_PREVIEW_LABEL}`
-          : `${getActorName(preview.authorId, preview.authorType)}: ${truncateContent(preview.content, 50, toEmoji)}`}
+        <EmojiText>
+          {e2eEnabled
+            ? `${getActorName(preview.authorId, preview.authorType)}: ${ENCRYPTED_MESSAGE_PREVIEW_LABEL}`
+            : `${getActorName(preview.authorId, preview.authorType)}: ${truncateContent(preview.content, 50, toEmoji)}`}
+        </EmojiText>
       </span>
       <RelativeTime date={preview.createdAt} className="flex-shrink-0" />
     </div>

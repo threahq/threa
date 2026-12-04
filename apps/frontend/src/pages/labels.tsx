@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router-dom"
 import { Tag, Plus, Trash2, Pencil } from "lucide-react"
+import { EmojiText } from "@/components/workspace-emoji"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -303,7 +304,7 @@ function LabelSwatchCard({
               style={{ backgroundColor: hexToRgba(label.color, 0.12), color: label.color }}
               aria-hidden
             >
-              {label.emoji ?? <Tag className="h-4 w-4" />}
+              {label.emoji ? <EmojiText>{label.emoji}</EmojiText> : <Tag className="h-4 w-4" />}
             </div>
             <div className="min-w-0 flex-1">
               <h3 className="truncate text-sm font-semibold leading-tight group-hover:underline">{label.name}</h3>

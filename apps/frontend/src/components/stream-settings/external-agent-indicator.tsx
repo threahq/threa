@@ -1,5 +1,6 @@
 import { BotRuntimeStatuses } from "@threahq/types"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 import { SettingLinkRow } from "@/components/settings/setting-primitives"
 import type { ActiveBotPresence } from "@/hooks/use-active-bot-presence"
 
@@ -31,7 +32,11 @@ export function ExternalAgentIndicator({ agent, compact = false }: ExternalAgent
             aria-hidden
             className={cn("size-2 shrink-0 rounded-full", connected ? "bg-emerald-500" : "bg-muted-foreground/40")}
           />
-          {agent.bot.avatarEmoji ? `${agent.bot.avatarEmoji} ` : ""}
+          {agent.bot.avatarEmoji && (
+            <>
+              <EmojiText>{agent.bot.avatarEmoji}</EmojiText>{" "}
+            </>
+          )}
           {agent.bot.name}
         </span>
       }

@@ -16,7 +16,7 @@ const assignmentSchema = z.object({
 const createSchema = z.object({
   name: z.string().min(1).max(100),
   color: z.string().regex(COLOR_PATTERN, "color must be a #RRGGBB hex string"),
-  emoji: z.string().max(32).nullable().optional(),
+  emoji: z.string().max(64).nullable().optional(),
   description: z.string().max(500).nullable().optional(),
 })
 
@@ -24,7 +24,7 @@ const updateSchema = z
   .object({
     name: z.string().min(1).max(100).optional(),
     color: z.string().regex(COLOR_PATTERN).optional(),
-    emoji: z.string().max(32).nullable().optional(),
+    emoji: z.string().max(64).nullable().optional(),
     description: z.string().max(500).nullable().optional(),
   })
   .refine(

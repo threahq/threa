@@ -996,6 +996,10 @@ export interface CachedWorkspaceMetadata {
     /** Absent on rows cached before search keywords shipped. */
     keywords?: string[]
     emoticons?: string[]
+    id?: string
+    imageUrl?: string
+    createdBy?: string
+    createdAt?: string
   }>
   emojiWeights: Record<string, number>
   /**

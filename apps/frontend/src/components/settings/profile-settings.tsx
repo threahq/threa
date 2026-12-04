@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/auth"
 import { useUpdateProfile } from "@/hooks"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useWorkspaceUsers } from "@/stores/workspace-store"
 import { StatusPicker } from "@/components/status/status-picker"
 import { formatStatusClearLabel } from "@/lib/status"
@@ -151,7 +152,9 @@ function StatusSetting({
             onClick={() => setOpen(true)}
           >
             {glyph ? (
-              <span className="text-base leading-none">{glyph}</span>
+              <span className="text-base leading-none">
+                <EmojiText>{glyph}</EmojiText>
+              </span>
             ) : (
               <Smile aria-hidden className="h-4 w-4 text-muted-foreground" />
             )}

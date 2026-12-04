@@ -17,6 +17,7 @@ import { createDmDraftId } from "@/hooks"
 import { useCallLaunch } from "@/components/call"
 import { isPickableUser, useWorkspaceUsers, useWorkspaceDmPeers } from "@/stores/workspace-store"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useAuth } from "@/auth"
 import { getAvatarUrl, resolveActiveStatus, type User } from "@threahq/types"
 import { getInitials } from "@/lib/initials"
@@ -142,7 +143,11 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
               {activeStatus && (statusGlyph || activeStatus.text) && (
                 <>
                   <p className="mt-1 flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-                    {statusGlyph && <span className="leading-none">{statusGlyph}</span>}
+                    {statusGlyph && (
+                      <span className="leading-none">
+                        <EmojiText>{statusGlyph}</EmojiText>
+                      </span>
+                    )}
                     {activeStatus.text && <span>{activeStatus.text}</span>}
                   </p>
                   {formatStatusClearLabel(activeStatus.expiresAt) && (

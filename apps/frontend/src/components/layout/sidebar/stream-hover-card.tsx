@@ -28,6 +28,7 @@ import { stripMarkdownToInline } from "@/lib/markdown"
 import { streamLabel } from "@/lib/streams"
 import { streamThreadsHref } from "@/components/stream-directory/directory"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 
 const OPEN_DELAY_MS = 450
 const CLOSE_DELAY_MS = 150
@@ -513,7 +514,7 @@ function HoverCardMessageRow({ workspaceId, message, authorName, head, href, onN
                 (content.status === "locked" || content.status === "failed") && "text-muted-foreground"
               )}
             >
-              {text || " "}
+              <EmojiText>{text || " "}</EmojiText>
             </p>
           )}
         </div>
@@ -575,14 +576,19 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
   const toggle = async (shortcode: string) => {
     if (!currentUserId) return
     const emoji = toEmoji(shortcode)
+    const key = `:${shortcode}:`
+    const reacted = reactions[key]?.includes(currentUserId) ?? false
+    if (reacted) {
+      pendingReveal.current = { key, reacted: false }
+      await removeReaction(emoji ?? key)
+      return
+    }
     if (!emoji) {
       toast.error("Could not resolve emoji")
       return
     }
-    const key = `:${shortcode}:`
-    const reacted = reactions[key]?.includes(currentUserId) ?? false
-    pendingReveal.current = { key, reacted: !reacted }
-    await (reacted ? removeReaction(emoji) : addReaction(emoji))
+    pendingReveal.current = { key, reacted: true }
+    await addReaction(emoji)
   }
 
   const onPick = (emoji: string) => {

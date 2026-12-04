@@ -6,7 +6,8 @@ import { InAppLinkChip } from "@/components/in-app-link/in-app-link-chip"
 import { chipBase, commandValueStyle, triggerStyles } from "./chip-styles"
 import { useMentionType, useMentionClick, useIsMentionOnlyBot, useIsCurrentUser } from "./mention-context"
 import { useChannelUrl, useChannelUrlById } from "./channel-link-context"
-import { useEmojiLookup } from "./emoji-context"
+import { EMOJI_PATTERN, useEmojiLookup } from "./emoji-context"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useIsKnownCommand, useCommandArgs, NO_ARGS, type CommandArgNames } from "./command-list-context"
 import { StreamChip } from "./stream-chip"
 import { CHANNEL_PATTERN, MENTION_PATTERN, isValidSlug } from "@threahq/types"
@@ -167,8 +168,6 @@ export function PointerMentionChip({ pointer, slug }: { pointer: ActorHrefPointe
 // 3 the separator, 4 the value.
 const COMMAND_PATTERN = new RegExp(`^(\\s*)${COMMAND_TOKEN}`)
 
-export const EMOJI_PATTERN = /:([a-z0-9_+-]+):/g
-
 type ToEmoji = (shortcode: string) => string | null
 type IsKnownCommand = (name: string) => boolean
 type CommandArgs = (name: string) => CommandArgNames
@@ -268,7 +267,7 @@ export function renderMentions(
     if (trigger.type === "emoji") {
       result.push(
         <span key={`${keyIndex++}-emoji-${trigger.shortcode}`} title={`:${trigger.shortcode}:`}>
-          {trigger.emoji}
+          <EmojiText>{trigger.emoji}</EmojiText>
         </span>
       )
     } else {

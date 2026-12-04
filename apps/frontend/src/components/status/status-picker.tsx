@@ -32,6 +32,7 @@ import {
 import { ReactionEmojiPicker } from "@/components/timeline/reaction-emoji-picker"
 import { useSetStatus, useClearStatus, workspaceKeys } from "@/hooks"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
 import { usePreferencesOptional } from "@/contexts"
 import { useWorkspaceUsers } from "@/stores/workspace-store"
@@ -290,7 +291,11 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
                   aria-label="Pick a status emoji"
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-input text-lg hover:bg-muted/50"
                 >
-                  {emojiGlyph ?? <Smile className="h-5 w-5 text-muted-foreground" />}
+                  {emojiGlyph ? (
+                    <EmojiText>{emojiGlyph}</EmojiText>
+                  ) : (
+                    <Smile className="h-5 w-5 text-muted-foreground" />
+                  )}
                 </button>
               }
             />
@@ -327,7 +332,9 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
                       className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm"
                     >
                       {glyph ? (
-                        <span className="w-5 shrink-0 text-center leading-none">{glyph}</span>
+                        <span className="w-5 shrink-0 text-center leading-none">
+                          <EmojiText>{glyph}</EmojiText>
+                        </span>
                       ) : (
                         <span className="w-5 shrink-0" />
                       )}

@@ -4,6 +4,7 @@ import { SmilePlus, X } from "lucide-react"
 import { useMessageReactions, stripColons, reactionShortcodes } from "@/hooks"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 import { ReactionEmojiPicker } from "./reaction-emoji-picker"
 import { AllReactionsPopover } from "./all-reactions-popover"
 import { ReactionPillDetails } from "./reaction-details"
@@ -185,7 +186,7 @@ function ReactionRow({
         <PopIn key={shortcode} axis="x" arrivedAt={arrivedAt} leaving={leaving}>
           <ReactionPillDetails emoji={shortcode} reactions={reactions} workspaceId={workspaceId}>
             <ReactionPill
-              emoji={toEmoji(shortcode) ?? shortcode}
+              emoji={toEmoji(shortcode) ?? `:${shortcode}:`}
               userIds={userIds}
               currentUserId={currentUserId}
               onToggle={() => handleToggleReaction(shortcode)}
@@ -257,7 +258,9 @@ export const ReactionPill = forwardRef<
       {/* Remove affordance: a mouse hover reveals the X over the emoji; touch
             taps the pill to toggle, so the X stays hidden there. */}
       <span className="relative text-sm leading-none w-4 h-4 flex items-center justify-center">
-        <span>{emoji}</span>
+        <span>
+          <EmojiText>{emoji}</EmojiText>
+        </span>
         {hasReacted && onToggle && <X className="reveal-actions-hover-only absolute inset-0 h-4 w-4 text-primary/70" />}
       </span>
       <span className={cn("tabular-nums", hasReacted && "font-medium")}>

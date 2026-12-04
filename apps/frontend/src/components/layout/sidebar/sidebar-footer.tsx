@@ -44,6 +44,7 @@ import {
   type WorkspaceBootstrap,
 } from "@threahq/types"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useStatusAutoExpiry } from "@/hooks/use-status-auto-expiry"
 import { useNotificationPauseAutoExpiry } from "@/hooks/use-notification-pause-auto-expiry"
 import { useResumeNotifications } from "@/hooks"
@@ -122,7 +123,7 @@ function FooterAvatar({
             badgeClassName
           )}
         >
-          {status.glyph}
+          <EmojiText>{status.glyph}</EmojiText>
         </span>
       )}
     </span>
@@ -211,7 +212,11 @@ function SidebarStatusHeader({
             <p className="truncate text-sm font-medium text-foreground">{currentUser.name}</p>
             {status?.text || status?.glyph ? (
               <p className="truncate text-xs text-muted-foreground">
-                {status.glyph && <span className="mr-1">{status.glyph}</span>}
+                {status.glyph && (
+                  <span className="mr-1">
+                    <EmojiText>{status.glyph}</EmojiText>
+                  </span>
+                )}
                 {status.text}
               </p>
             ) : (

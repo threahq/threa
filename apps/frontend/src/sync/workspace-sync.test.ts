@@ -35,6 +35,7 @@ import {
   type ScheduledMessageView,
   type Stream,
   type DocListResponse,
+  type EmojiEntry,
   type StreamBootstrap,
   type StreamConnection,
   type StreamMember,
@@ -3725,6 +3726,65 @@ describe("registerWorkspaceSocketHandlers", () => {
     await vi.waitFor(async () => {
       const persisted = await db.workspaceMetadata.get("ws_1")
       expect(persisted?.featureFlags).toEqual({ workspace: { calls: "off" }, user: {} })
+    })
+
+    cleanup()
+    await db.workspaceMetadata.clear()
+  })
+
+  it("adds a created custom emoji once, ignores another workspace's, and removes it on delete", async () => {
+    const parrot: EmojiEntry = {
+      shortcode: "party_parrot",
+      emoji: ":party_parrot:",
+      type: "custom",
+      group: "custom",
+      order: 0,
+      aliases: ["party_parrot"],
+      keywords: [],
+      id: "custom_emoji_test1",
+      imageUrl: "/api/workspaces/ws_1/emojis/custom/custom_emoji_test1.webp",
+    }
+    const smile: EmojiEntry = {
+      shortcode: "smile",
+      emoji: "😄",
+      type: "native",
+      group: "smileys",
+      order: 0,
+      aliases: ["smile"],
+    }
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap({ emojis: [smile] }))
+    await db.workspaceMetadata.put({
+      id: "ws_1",
+      workspaceId: "ws_1",
+      emojis: [smile],
+      emojiWeights: {},
+      commands: [],
+      _cachedAt: 1,
+    })
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, {
+      getCurrentStreamId: () => undefined,
+      getCurrentUser: () => ({ id: "workos_1" }),
+      subscribeStream: vi.fn(),
+      refreshWorkspace: vi.fn(),
+    })
+    const cached = async () => ({
+      bootstrap: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.emojis,
+      metadata: (await db.workspaceMetadata.get("ws_1"))?.emojis,
+    })
+
+    emit("emoji:created", { workspaceId: "ws_1", emoji: parrot })
+    emit("emoji:created", { workspaceId: "ws_1", emoji: parrot })
+    emit("emoji:created", { workspaceId: "ws_other", emoji: { ...parrot, id: "custom_emoji_other" } })
+    await vi.waitFor(async () => {
+      expect(await cached()).toEqual({ bootstrap: [smile, parrot], metadata: [smile, parrot] })
+    })
+
+    emit("emoji:deleted", { workspaceId: "ws_other", emojiId: parrot.id, shortcode: parrot.shortcode })
+    emit("emoji:deleted", { workspaceId: "ws_1", emojiId: parrot.id, shortcode: parrot.shortcode })
+    await vi.waitFor(async () => {
+      expect(await cached()).toEqual({ bootstrap: [smile], metadata: [smile] })
     })
 
     cleanup()

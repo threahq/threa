@@ -3,6 +3,7 @@ import type { Placement } from "@floating-ui/react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { PersonaAvatar } from "@/components/persona-avatar"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 import { SuggestionList, type SuggestionListRef } from "./suggestion-list"
 import type { Mentionable } from "./types"
 
@@ -47,7 +48,9 @@ function MentionItem({ item }: { item: Mentionable }) {
         <PersonaAvatar slug={item.slug} avatarUrl={item.avatarUrl} fallback={fallback} size="sm" />
       ) : (
         <Avatar className="h-7 w-7 shrink-0">
-          <AvatarFallback className={cn("text-xs font-semibold", avatarStyles[item.type])}>{fallback}</AvatarFallback>
+          <AvatarFallback className={cn("text-xs font-semibold", avatarStyles[item.type])}>
+            <EmojiText>{fallback}</EmojiText>
+          </AvatarFallback>
         </Avatar>
       )}
       <div className="flex flex-1 flex-col items-start min-w-0">

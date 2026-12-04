@@ -36,6 +36,7 @@ import {
 } from "@/stores/workspace-store"
 import { STREAM_ICONS, getStreamTypeLabel, resolveDmDisplayName, streamLabel } from "@/lib/streams"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 import {
   DIRECTORY_MEMBERSHIPS,
   DIRECTORY_ROOT_PARAM,
@@ -465,7 +466,11 @@ function DirectoryItem({
               <UnreadBadge count={unreadCount} className="h-4 min-w-4 px-1 text-[10px]" />
             </div>
             <div className="truncate text-xs text-muted-foreground">{meta.join(" · ")}</div>
-            {previewText && <div className="mt-0.5 truncate text-xs text-foreground/80">{previewText}</div>}
+            {previewText && (
+              <div className="mt-0.5 truncate text-xs text-foreground/80">
+                <EmojiText>{previewText}</EmojiText>
+              </div>
+            )}
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
             <span className="text-xs tabular-nums text-muted-foreground">{lastActive}</span>

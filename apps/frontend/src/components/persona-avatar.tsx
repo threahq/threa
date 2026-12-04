@@ -3,6 +3,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { AriadneIcon } from "@/components/ariadne-icon"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 
 /** System persona slug for Ariadne - uses SVG icon instead of emoji */
 const ARIADNE_SLUG = "ariadne"
@@ -68,7 +69,7 @@ export function PersonaAvatar({ slug, avatarUrl, fallback, size = "md", classNam
     <Avatar className={cn(config.avatar, "shrink-0", className)}>
       {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
       <AvatarFallback className={cn("bg-card text-primary", config.text, config.border)}>
-        {isAriadne ? <AriadneIcon size={config.icon} /> : fallback}
+        {isAriadne ? <AriadneIcon size={config.icon} /> : <EmojiText>{fallback}</EmojiText>}
       </AvatarFallback>
     </Avatar>
   )

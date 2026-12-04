@@ -20,6 +20,7 @@ import { STREAM_ICONS } from "@/lib/streams"
 import { toggleExclude, toggleInclude } from "@/components/board/board-filter-params"
 import { BOARD_STREAM_TYPE_LABELS as TYPE_LABELS } from "@/lib/board/stream-type-labels"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 
 /** Stream types offered in the pickers: the board's root-stream grains (shared
  *  with the backend validator). */
@@ -464,7 +465,12 @@ export function BoardLabelPicker({
                     aria-hidden
                   />
                   <span className={cn("flex-1 truncate", vetoed && "text-muted-foreground line-through")}>
-                    {label.emoji ? `${label.emoji} ${label.name}` : label.name}
+                    {label.emoji && (
+                      <>
+                        <EmojiText>{label.emoji}</EmojiText>{" "}
+                      </>
+                    )}
+                    {label.name}
                   </span>
                 </button>
                 <ExcludeToggle excluded={vetoed} onToggle={() => toggleVeto(label.id)} subject={label.name} />

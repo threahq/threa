@@ -60,6 +60,7 @@ import {
 import { Quote, MessageSquareReply, Check, Layers } from "lucide-react"
 import { Link } from "react-router-dom"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useConversationTitle } from "@/hooks/use-conversation-title"
@@ -545,7 +546,7 @@ const MessageAuthorStatus = memo(function MessageAuthorStatus({
       className="text-sm leading-none cursor-default"
       aria-label={status.text ? `Status: ${status.text}` : "Status"}
     >
-      {status.emoji}
+      <EmojiText>{status.emoji}</EmojiText>
     </span>
   )
   if (!status.text && !clears) return glyph

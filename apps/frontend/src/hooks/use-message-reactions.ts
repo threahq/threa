@@ -87,16 +87,14 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
     async (shortcode: string, reactions: Record<string, string[]>, currentUserId: string | null) => {
       if (!currentUserId) return
       const emoji = toEmoji(shortcode)
-      if (!emoji) {
-        toast.error("Could not resolve emoji")
-        return
-      }
       // Reactions dict keys are colon-wrapped (":laughing:"), check both formats
       const colonWrapped = `:${shortcode}:`
       const userIds = reactions[colonWrapped] ?? reactions[shortcode] ?? []
       const hasReacted = userIds.includes(currentUserId)
       if (hasReacted) {
-        await removeReaction(emoji)
+        await removeReaction(emoji ?? colonWrapped)
+      } else if (!emoji) {
+        toast.error("Could not resolve emoji")
       } else {
         await addReaction(emoji)
       }

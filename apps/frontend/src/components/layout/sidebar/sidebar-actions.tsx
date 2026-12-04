@@ -36,6 +36,7 @@ import { Separator } from "@/components/ui/separator"
 import { useOptionalSidebarControls } from "@/contexts"
 import { groupVisibleActions } from "@/components/actions/action-model"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useContextMenuHoldGuard } from "@/hooks/use-context-menu-hold-guard"
 import { streamThreadsHref } from "@/components/stream-directory/directory"
 
@@ -493,7 +494,9 @@ export function SidebarActionDrawer({
               {preview.createdAt && <RelativeTime date={preview.createdAt} className="shrink-0" />}
             </div>
           )}
-          <p className="line-clamp-3 text-sm leading-snug text-foreground/80">{preview.content}</p>
+          <p className="line-clamp-3 text-sm leading-snug text-foreground/80">
+            <EmojiText>{preview.content}</EmojiText>
+          </p>
         </div>
       </div>
     ) : null)

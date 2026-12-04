@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom"
 import { AtSign, Bell } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { EmojiText } from "@/components/workspace-emoji"
 import { buildConversationPanelPath } from "@/lib/stream-links"
 import { resolveEmojiShortcodes } from "@/lib/markdown"
 import { isActivityUnread } from "@/hooks/use-activity-sections"
@@ -149,7 +150,11 @@ function renderTypeGlyph(activityType: string, reactionEmoji: string | null) {
     if (!reactionEmoji) return null
     // Not `aria-hidden`: which emoji it was is the row's payload, and the verb
     // line ("reacted to a message in …") can't carry it.
-    return <span className={cn(badge, "bg-background text-[10px] leading-none")}>{reactionEmoji}</span>
+    return (
+      <span className={cn(badge, "bg-background text-[10px] leading-none")}>
+        <EmojiText>{reactionEmoji}</EmojiText>
+      </span>
+    )
   }
   if (isMentionActivityType(activityType)) {
     return (
