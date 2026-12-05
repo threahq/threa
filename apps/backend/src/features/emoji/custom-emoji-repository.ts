@@ -84,6 +84,27 @@ export const CustomEmojiRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
+  /** Rows whose name was free; the rest are skipped, not raised. */
+  async insertMany(
+    db: Querier,
+    workspaceId: string,
+    emojis: Omit<InsertCustomEmojiParams, "workspaceId">[]
+  ): Promise<CustomEmoji[]> {
+    if (emojis.length === 0) return []
+    const result = await db.query<CustomEmojiRow>(sql`
+      INSERT INTO custom_emojis (id, workspace_id, name, created_by)
+      SELECT id, ${workspaceId}, name, created_by
+      FROM unnest(
+        ${emojis.map((e) => e.id)}::text[],
+        ${emojis.map((e) => e.name)}::text[],
+        ${emojis.map((e) => e.createdBy)}::text[]
+      ) AS input(id, name, created_by)
+      ON CONFLICT (workspace_id, name) DO NOTHING
+      RETURNING ${sql.raw(SELECT_FIELDS)}
+    `)
+    return result.rows.map(mapRow)
+  },
+
   async delete(db: Querier, workspaceId: string, id: string): Promise<CustomEmoji | null> {
     const result = await db.query<CustomEmojiRow>(sql`
       DELETE FROM custom_emojis

@@ -1799,6 +1799,59 @@ export interface EmojiDeletedPayload {
   shortcode: string
 }
 
+/** The custom emoji name a file suggests: its base name, lowercased, with every other character as `_`. */
+export function emojiNameFromFilename(filename: string): string {
+  return filename
+    .replace(/\.[^.]*$/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_+-]/g, "_")
+    .slice(0, CUSTOM_EMOJI_NAME_MAX_LENGTH)
+}
+
+export const EMOJI_IMPORT_MAX_ITEMS = 500
+export const EMOJI_IMPORT_STATUSES = ["reading", "review", "failed"] as const
+export type EmojiImportStatus = (typeof EMOJI_IMPORT_STATUSES)[number]
+export const EMOJI_IMPORT_ITEM_STATUSES = ["pending", "staged", "failed", "imported"] as const
+export type EmojiImportItemStatus = (typeof EMOJI_IMPORT_ITEM_STATUSES)[number]
+
+export interface EmojiImport {
+  id: string
+  workspaceId: string
+  sourceUrl: string
+  status: EmojiImportStatus
+  failureCode: string | null
+  /** How many images the source holds; only the first `EMOJI_IMPORT_MAX_ITEMS` become items. */
+  foundCount: number | null
+  createdAt: string
+}
+
+export interface EmojiImportItem {
+  /** The id the custom emoji will have once confirmed. */
+  emojiId: string
+  importId: string
+  position: number
+  sourceRef: string
+  name: string
+  status: EmojiImportItemStatus
+  failureCode: string | null
+  /** Set once the image is staged or imported. */
+  imageUrl: string | null
+}
+
+/** Socket payload of `emoji_import:updated`, delivered to the importer only. `items` holds the items that changed. */
+export interface EmojiImportUpdatedPayload {
+  workspaceId: string
+  authorId: string
+  import: EmojiImport
+  items: EmojiImportItem[]
+}
+
+/** Socket payload of `emoji:imported`: every emoji one confirm created. */
+export interface EmojiImportedPayload {
+  workspaceId: string
+  emojis: EmojiEntry[]
+}
+
 export const CommandKinds = {
   /** Server-executed: dispatched through POST /commands. */
   SERVER: "server",

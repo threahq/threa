@@ -8,6 +8,7 @@ import { withTransaction } from "../../db"
 import type { Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { UserRepository } from "../workspaces"
+import { getGithubErrorStatus } from "./github-errors"
 import {
   permissionsForRole,
   WORKSPACE_PERMISSION_SCOPES,
@@ -149,7 +150,7 @@ export class GitHubClient {
       const etag = response.headers["etag"]
       return { status: 200, data: response.data as T, etag: typeof etag === "string" ? etag : null }
     } catch (error) {
-      if (getErrorStatus(error) === 304) return { status: 304 }
+      if (getGithubErrorStatus(error) === 304) return { status: 304 }
       throw error
     }
   }
@@ -165,7 +166,7 @@ export class GitHubClient {
       await this.captureRateLimit(headers)
       return { data: response.data, headers }
     } catch (error) {
-      const status = getErrorStatus(error)
+      const status = getGithubErrorStatus(error)
       const headers = getErrorHeaders(error)
       await this.captureRateLimit(headers)
 
@@ -609,7 +610,7 @@ export class WorkspaceIntegrationService {
       tokenPermissions = normalizePermissions(tokenResponse.data.permissions)
       snapshot = await this.fetchGithubInstallationSnapshot(credentials.installationId)
     } catch (error) {
-      const status = getErrorStatus(error)
+      const status = getGithubErrorStatus(error)
       // A 404/410 against a valid app JWT is definitive: the app is not installed
       // there any more. Park the row in `error` (not inactive) so settings offers
       // Reconnect and the CP routes survive a reinstall on the same id. Only these
@@ -1741,12 +1742,6 @@ function parseIntegerHeader(value: string | number | string[] | undefined): numb
   }
   const parsed = Number.parseInt(String(raw), 10)
   return Number.isFinite(parsed) ? parsed : null
-}
-
-function getErrorStatus(error: unknown): number | null {
-  if (!error || typeof error !== "object") return null
-  const status = (error as { status?: unknown }).status
-  return typeof status === "number" ? status : null
 }
 
 function getErrorHeaders(error: unknown): GitHubApiHeaders | undefined {

@@ -8,6 +8,7 @@ import {
   CUSTOM_EMOJI_NAME_MAX_LENGTH,
   CUSTOM_EMOJI_NAME_PATTERN,
   WORKSPACE_PERMISSION_SCOPES,
+  emojiNameFromFilename,
   type EmojiEntry,
 } from "@threahq/types"
 import { ApiError } from "@/api"
@@ -83,14 +84,6 @@ const SERVER_ERRORS: Record<string, string> = {
   FORBIDDEN: "Guests can't add emoji.",
 }
 const UNKNOWN_SERVER_ERROR = "Couldn't add this one. Try again."
-
-function emojiNameFromFilename(filename: string): string {
-  return filename
-    .replace(/\.[^.]*$/, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9_+-]/g, "_")
-    .slice(0, CUSTOM_EMOJI_NAME_MAX_LENGTH)
-}
 
 interface PendingEmoji {
   key: string

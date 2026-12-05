@@ -30,7 +30,12 @@ import { createMessageHandlers, EnqueuedMessageService } from "./features/messag
 import { createAttachmentHandlers } from "./features/attachments"
 import { createSearchHandlers } from "./features/search"
 import { createMemoHandlers } from "./features/memos"
-import { createEmojiHandlers, CustomEmojiService } from "./features/emoji"
+import {
+  createEmojiHandlers,
+  createEmojiImportHandlers,
+  CustomEmojiService,
+  type EmojiImportService,
+} from "./features/emoji"
 import { createConversationHandlers, BoardExclusionService, BoundaryExtractionService } from "./features/conversations"
 import { CommandAvailabilityService, createCommandHandlers } from "./features/commands"
 import { createUserPreferencesHandlers } from "./features/user-preferences"
@@ -252,6 +257,7 @@ interface Dependencies {
   botRuntimeService: BotRuntimeService
   botRuntimeWriteOps: BotRuntimeWriteOps
   storage: StorageProvider
+  emojiImportService: EmojiImportService
   ai: AI
   controlPlaneClient: ControlPlaneClient | null
   /** This backend's region; null in single-region dev. */
@@ -342,6 +348,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     botRuntimeService,
     botRuntimeWriteOps,
     storage,
+    emojiImportService,
     ai,
     controlPlaneClient,
     region,
@@ -432,6 +439,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   const search = createSearchHandlers({ pool, searchService, searchQueryLogService, featureFlagService })
   const memo = createMemoHandlers({ pool, memoExplorerService })
   const emoji = createEmojiHandlers({ customEmojiService: new CustomEmojiService({ pool, storage }) })
+  const emojiImport = createEmojiImportHandlers({ emojiImportService })
   const boardExclusionService = new BoardExclusionService(pool)
   const conversation = createConversationHandlers({
     conversationService,
@@ -714,6 +722,24 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     emoji.create
   )
   app.delete("/api/workspaces/:workspaceId/emojis/:emojiId", ...authed, audit("emoji.delete", "write"), emoji.delete)
+  app.post(
+    "/api/workspaces/:workspaceId/emoji-imports",
+    ...authed,
+    audit("emoji_import.create", "write"),
+    emojiImport.create
+  )
+  app.get(
+    "/api/workspaces/:workspaceId/emoji-imports/:importId",
+    ...authed,
+    audit("emoji_import.get", "read"),
+    emojiImport.get
+  )
+  app.post(
+    "/api/workspaces/:workspaceId/emoji-imports/:importId/confirm",
+    ...authed,
+    audit("emoji_import.confirm", "write"),
+    emojiImport.confirm
+  )
   app.get(
     "/api/workspaces/:workspaceId/emojis/custom/:file",
     audit.none("unauthenticated custom emoji serve; keys carry unguessable ULIDs"),
