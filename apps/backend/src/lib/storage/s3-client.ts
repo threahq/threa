@@ -21,6 +21,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 import type { S3Config } from "../env"
 import { logger } from "../logger"
+import { readInWindows, resolveByteRange } from "./windowed-read"
 
 export interface SignedDownloadUrlOptions {
   expiresIn?: number
@@ -30,7 +31,7 @@ export interface SignedDownloadUrlOptions {
 export interface ObjectContent {
   stream: Readable
   contentLength?: number
-  /** Set when the request carried a Range header — the S3 Content-Range of the partial response. */
+  /** Set when the request's Range header selected a slice of the object. */
   contentRange?: string
 }
 
@@ -219,21 +220,20 @@ export function createS3Storage(config: S3Config): StorageProvider {
     },
 
     async getObjectContent(key: string, options?: { range?: string }): Promise<ObjectContent> {
-      const command = new GetObjectCommand({
-        Bucket: config.bucket,
-        Key: key,
-        ...(options?.range && { Range: options.range }),
+      const sizeBytes = await storage.getObjectSize(key)
+      const range = options?.range ? resolveByteRange(options.range, sizeBytes) : undefined
+      const { start, end } = range ?? { start: 0, end: sizeBytes - 1 }
+      const windows = readInWindows(start, end, async (from, to) => {
+        const response = await client.send(
+          new GetObjectCommand({ Bucket: config.bucket, Key: key, Range: `bytes=${from}-${to}` })
+        )
+        if (!response.Body) throw new Error(`No body in S3 response for key: ${key}`)
+        return response.Body as Readable
       })
-      const response = await client.send(command)
-
-      if (!response.Body) {
-        throw new Error(`No body in S3 response for key: ${key}`)
-      }
-
       return {
-        stream: response.Body as Readable,
-        contentLength: response.ContentLength,
-        contentRange: response.ContentRange,
+        stream: Readable.from(windows, { objectMode: false }),
+        contentLength: end - start + 1,
+        contentRange: range && `bytes ${start}-${end}/${sizeBytes}`,
       }
     },
 

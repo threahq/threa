@@ -843,7 +843,7 @@ describe("Copying a shared channel's files", () => {
       })
     })
 
-    test("should stop reading and leave the row waiting when the host streams more bytes than declared without a Content-Length", async () => {
+    test("should stop reading and leave the row waiting when the host ignores the range and streams more bytes than declared", async () => {
       const world = await seedWorld()
       const file = await hostFile(world, { safetyStatus: AttachmentSafetyStatuses.CLEAN, sizeBytes: 8 })
       await sendWithFiles(world, world.channel.id, [file.id])
@@ -866,7 +866,7 @@ describe("Copying a shared channel's files", () => {
       world.bridgeClient.getAttachment = async () => ({ status: "ready", url: `http://localhost:${host.port}/` })
 
       try {
-        await expect(world.runJob(file.id)).rejects.toThrow("larger than the 8 bytes")
+        await expect(world.runJob(file.id)).rejects.toThrow("Remote storage answered 200 to a range request")
       } finally {
         host.stop(true)
       }

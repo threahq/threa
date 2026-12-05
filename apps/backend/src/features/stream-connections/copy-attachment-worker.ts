@@ -3,6 +3,7 @@ import { AttachmentSafetyStatuses, StreamConnectionStates } from "@threahq/types
 import type { JobHandler, OnDLQHook, StreamConnectionCopyAttachmentJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import type { StorageProvider } from "../../lib/storage/s3-client"
+import { readInWindows } from "../../lib/storage/windowed-read"
 import { AttachmentRepository, maxReservableSizeBytes, storedContentType, type AttachmentService } from "../attachments"
 import type { FeatureFlagService } from "../feature-flags"
 import type { BridgeClient } from "./bridge-client"
@@ -67,7 +68,7 @@ export function createStreamConnectionCopyAttachmentWorker(
         await deps.attachmentService.settleCopy(workspaceId, attachmentId, "failed")
         return
       case "ready": {
-        const body = await openDownload(answer.url, attachment.sizeBytes)
+        const body = openDownload(answer.url, attachment.sizeBytes)
         const contentType = storedContentType(attachment.mimeType)
         if (attachment.sizeBytes === 0) {
           await Array.fromAsync(body)
@@ -91,30 +92,49 @@ export function createStreamConnectionCopyAttachmentOnDLQ(deps: {
   }
 }
 
-/** Throws before the stream ends on any length but the declared one, so a wrong-size source never completes an upload. */
-async function openDownload(url: string, sizeBytes: number): Promise<AsyncIterable<Uint8Array>> {
-  const timeoutMs = DOWNLOAD_TIMEOUT_FLOOR_MS + Math.ceil(sizeBytes / MIN_DOWNLOAD_BYTES_PER_MS)
-  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
-  if (!res.ok) throw new Error(`Remote storage answered ${res.status}`)
-  const tooLarge = new Error(`Remote file is larger than the ${sizeBytes} bytes its message declares`)
-  if (Number(res.headers.get("content-length") ?? 0) > sizeBytes) throw tooLarge
-  // Not `for await` over the body: Bun's ReadableStream async iterator intermittently throws while the consumer awaits a part upload.
-  const reader = res.body?.getReader()
+/** Throws on any length but the declared one, so a wrong-size source never completes an upload. */
+function openDownload(url: string, sizeBytes: number): AsyncIterable<Uint8Array> {
+  const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_FLOOR_MS + Math.ceil(sizeBytes / MIN_DOWNLOAD_BYTES_PER_MS))
+  const wrongSize = (found: number) =>
+    new Error(
+      found > sizeBytes
+        ? `Remote file is larger than the ${sizeBytes} bytes its message declares`
+        : `Remote file is ${found} bytes, not the ${sizeBytes} its message declares`
+    )
+  const request = async (range?: string) => {
+    const res = await fetch(url, { signal, headers: range ? { Range: range } : {} })
+    const found = Number(range ? res.headers.get("content-range")?.split("/")[1] : res.headers.get("content-length"))
+    if (res.status === (range ? 206 : 200) && found === sizeBytes) return readBody(res)
+    await res.body?.cancel()
+    if (res.status === 206) throw wrongSize(found)
+    throw new Error(`Remote storage answered ${res.status}${range ? " to a range request" : ""}`)
+  }
   return (async function* () {
+    // An empty file has no byte range to ask for.
+    const chunks =
+      sizeBytes === 0
+        ? await request()
+        : readInWindows(0, sizeBytes - 1, (start, end) => request(`bytes=${start}-${end}`))
     let received = 0
-    try {
-      while (reader) {
-        const { done, value } = await reader.read()
-        if (done) break
-        received += value.byteLength
-        if (received > sizeBytes) throw tooLarge
-        yield value
-      }
-    } finally {
-      await reader?.cancel()
-      reader?.releaseLock()
+    for await (const chunk of chunks) {
+      received += chunk.byteLength
+      yield chunk
     }
-    if (received !== sizeBytes)
-      throw new Error(`Remote file is ${received} bytes, not the ${sizeBytes} its message declares`)
+    if (received !== sizeBytes) throw wrongSize(received)
   })()
+}
+
+// Not `for await` over the body: Bun's ReadableStream async iterator intermittently throws while the consumer awaits a part upload.
+async function* readBody(res: Response): AsyncGenerator<Uint8Array> {
+  const reader = res.body?.getReader()
+  try {
+    while (reader) {
+      const { done, value } = await reader.read()
+      if (done) break
+      yield value
+    }
+  } finally {
+    await reader?.cancel()
+    reader?.releaseLock()
+  }
 }
