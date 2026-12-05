@@ -156,7 +156,13 @@ export function useConfirmEmojiImport(workspaceId: string, importId: string) {
   return useMutation({
     mutationFn: (items: { emojiId: string; name: string }[]) =>
       customEmojisApi.confirmImport(workspaceId, importId, items),
-    onSuccess: (state) => queryClient.setQueryData(emojiImportKeys.detail(workspaceId, importId), state),
+    // The answer is the whole import as the confirm left it. A read begun before it holds the rows as they were,
+    // and its cancellation restores the cache as that read found it, so the answer is written once that is done.
+    onSuccess: async (state) => {
+      const key = emojiImportKeys.detail(workspaceId, importId)
+      await queryClient.cancelQueries({ queryKey: key, exact: true })
+      queryClient.setQueryData(key, state)
+    },
     // A refusal means this view is behind the server, whatever put it there; read the import again.
     onError: () => {
       void queryClient.invalidateQueries({ queryKey: emojiImportKeys.detail(workspaceId, importId), exact: true })

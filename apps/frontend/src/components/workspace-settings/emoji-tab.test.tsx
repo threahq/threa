@@ -633,4 +633,39 @@ describe("EmojiTab pack import", () => {
     await user.type(left, "_2")
     expect(left.getAttribute("aria-describedby")).toBeNull()
   })
+
+  it("should keep the reason on a row whose name was taken when a read from before the confirm lands after it", async () => {
+    viewer("member")
+    fakeSocket()
+    vi.spyOn(customEmojisApi, "confirmImport").mockResolvedValue({
+      import: IMPORT,
+      items: [importItem(0, "party_parrot", "imported"), importItem(1, "cat_jam", "staged", "EMOJI_NAME_TAKEN")],
+    })
+    const user = userEvent.setup()
+    const before = {
+      import: IMPORT,
+      items: [importItem(0, "party_parrot", "staged"), importItem(1, "cat_jam", "staged")],
+    }
+    let answerEarlierRead!: (state: typeof before) => void
+    const getImport = vi
+      .spyOn(customEmojisApi, "getImport")
+      .mockResolvedValueOnce(before)
+      .mockImplementationOnce(() => new Promise((resolve) => (answerEarlierRead = resolve)))
+    const { queryClient } = renderTab([], `/?settings=workspace-emoji&emoji-import=${IMPORT_ID}`)
+    const dialog = await screen.findByRole("dialog", { name: "Import pack" })
+    await within(dialog).findAllByRole("textbox", { name: /^Name for / })
+    void queryClient.invalidateQueries({ queryKey: customEmojiModule.emojiImportKeys.detail("ws_1", IMPORT_ID) })
+    await waitFor(() => expect(getImport).toHaveBeenCalledTimes(2))
+
+    await user.click(within(dialog).getByRole("button", { name: "Add 2" }))
+    await waitFor(() => expect(nameInputs(dialog)).toHaveLength(1))
+    await act(async () => answerEarlierRead(before))
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+    const [left] = nameInputs(dialog)
+    expect({
+      left: left.value,
+      reason: document.getElementById(left.getAttribute("aria-describedby") ?? "")?.textContent,
+    }).toEqual({ left: "cat_jam", reason: "This name is taken." })
+  })
 })
