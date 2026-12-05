@@ -21,6 +21,7 @@ import {
   isHtmlAttachment,
   isMarkdownAttachment,
   isPdfAttachment,
+  isPreviewableDocumentAttachment,
   isRenderableImageAttachment,
 } from "@/lib/attachment-kind"
 import { downloadAttachment } from "@/lib/image-utils"
@@ -185,9 +186,10 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
   const source = attachmentSource(workspaceId, selected)
   // Browsers handle iPhone .mov source poorly; prefer the transcoded mp4 when ready.
   const playbackUrl = category === "video" ? (processedUrl ?? rawUrl) : rawUrl
-  const isMarkdown = isMarkdownAttachment(selected)
-  const isHtml = isHtmlAttachment(selected)
-  const isPdf = isPdfAttachment(selected)
+  const previewableDocument = isPreviewableDocumentAttachment(selected)
+  const isMarkdown = previewableDocument && isMarkdownAttachment(selected)
+  const isHtml = previewableDocument && isHtmlAttachment(selected)
+  const isPdf = previewableDocument && isPdfAttachment(selected)
   const canToggleRaw = isMarkdown || isHtml
 
   function renderMedia() {

@@ -4,13 +4,7 @@ import { collectInlineAttachmentIds, parseMarkdown } from "@threahq/prosemirror"
 import { attachmentsApi } from "@/api"
 import { triggerDownload } from "@/lib/image-utils"
 import { useMediaGallery } from "@/contexts"
-import {
-  isHtmlAttachment,
-  isMarkdownAttachment,
-  isPdfAttachment,
-  isRenderableImageAttachment,
-  isTextPreviewableAttachment,
-} from "@/lib/attachment-kind"
+import { isPreviewableDocumentAttachment, isRenderableImageAttachment } from "@/lib/attachment-kind"
 import { attachmentPendingState, PENDING_STATE_LABELS } from "@/lib/attachments/pending-state"
 
 interface Attachment {
@@ -122,12 +116,7 @@ export function AttachmentProvider({ workspaceId, attachments, contentMarkdown, 
       // an inline link to one should open the preview — matches what the chip
       // below the message does. Without this, links from the same file would
       // download while the sibling chip previews, which felt inconsistent.
-      const isPreviewableDocument =
-        !attachment.processingStatus &&
-        (isMarkdownAttachment(attachment) ||
-          isHtmlAttachment(attachment) ||
-          isPdfAttachment(attachment) ||
-          isTextPreviewableAttachment(attachment))
+      const isPreviewableDocument = !attachment.processingStatus && isPreviewableDocumentAttachment(attachment)
 
       try {
         if (metaKey) {

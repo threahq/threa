@@ -301,7 +301,7 @@ export function StreamContextRow({
       secondaryText = formatFileSize(item.sizeBytes)
       // Gallery-previewable documents (pdf/markdown/html/text) open in place;
       // everything else jumps to the message that posted it.
-      const previewable = galleryDocType({ mimeType: item.mimeType, filename: item.filename }) != null
+      const previewable = galleryDocType(item) != null
       galleryKey = previewable ? item.attachmentId : null
       const fileKey = galleryKey
       primaryAction = fileKey ? (

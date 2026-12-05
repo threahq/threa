@@ -37,6 +37,17 @@ describe("uploadGalleryType", () => {
     expect(classify({ mimeType: "image/png", filename: "shot.png", sizeBytes })).toBe(type)
   })
 
+  it.each([
+    ["pdf", 1 * MIB],
+    [null, 150 * MIB],
+  ] as const)("should classify a pdf as %s when it is %i bytes", (type, sizeBytes) => {
+    expect(classify({ mimeType: "application/pdf", filename: "report.pdf", sizeBytes })).toBe(type)
+  })
+
+  it("should keep a video over the processing cap previewable when it is 150 MiB", () => {
+    expect(classify({ mimeType: "video/mp4", filename: "clip.mp4", sizeBytes: 150 * MIB })).toBe("video")
+  })
+
   for (const type of ALL_TYPES) {
     const fixture = FIXTURE_BY_TYPE[type]
     if (fixture) {

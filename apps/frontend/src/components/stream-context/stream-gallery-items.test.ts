@@ -92,6 +92,14 @@ describe("buildStreamGalleryItems", () => {
     expect(out.map((i) => i.attachmentId)).toEqual(expected)
   })
 
+  it.each([
+    [["att_pdf"], 1024 * 1024],
+    [[], 150 * 1024 * 1024],
+  ] as const)("should include documents %j when the document is %i bytes", (expected, sizeBytes) => {
+    const out = buildStreamGalleryItems("ws_1", [{ ...filePdf, sizeBytes } as ContextItem])
+    expect(out.map((i) => i.attachmentId)).toEqual(expected)
+  })
+
   it("leaves video/document urls empty for lazy presigning, with a video thumbnail", () => {
     const [vid, pdf] = buildStreamGalleryItems("ws_1", [mediaVideo, filePdf])
     expect(vid.url).toBe("")

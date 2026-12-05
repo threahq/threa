@@ -73,4 +73,20 @@ describe("explorer over the processing cap", () => {
       openOriginal: !!screen.queryByText("Open original"),
     }).toEqual({ thumbnailRequested: renderable, pictures: renderable, openOriginal: !renderable })
   })
+
+  it.each([
+    ["in the viewer", MIB, true],
+    ["as a file with Open original", 150 * MIB, false],
+  ] as const)("should show a markdown file %s when it is %i bytes", async (_case, sizeBytes, previewed) => {
+    vi.spyOn(attachmentsApiModule.attachmentsApi, "getDownloadUrl").mockResolvedValue("https://example.test/notes.md")
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("# Notes"))
+    renderBoth(makeItem({ id: "attach_doc", filename: "notes.md", mimeType: "text/markdown", sizeBytes }))
+
+    if (previewed) await waitFor(() => expect(fetchSpy).toHaveBeenCalled())
+    else await screen.findByText("Open original")
+    expect({
+      fetchedWhole: fetchSpy.mock.calls.length > 0,
+      openOriginal: !!screen.queryByText("Open original"),
+    }).toEqual({ fetchedWhole: previewed, openOriginal: !previewed })
+  })
 })

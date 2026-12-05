@@ -20,6 +20,7 @@ import {
   isImageAttachment,
   isMarkdownAttachment,
   isPdfAttachment,
+  isPreviewableDocumentAttachment,
   isRenderableImageAttachment,
   isTextPreviewableAttachment,
 } from "@/lib/attachment-kind"
@@ -493,7 +494,7 @@ function AudioAttachment({
 export function isGalleryPreviewableAttachment(a: AttachmentSummary): boolean {
   if (isImageAttachment(a)) return isRenderableImageAttachment(a)
   if (a.processingStatus) return a.processingStatus === "completed" || a.processingStatus === "skipped"
-  return isMarkdownAttachment(a) || isHtmlAttachment(a) || isPdfAttachment(a) || isTextPreviewableAttachment(a)
+  return isPreviewableDocumentAttachment(a)
 }
 
 export function AttachmentList({
@@ -569,22 +570,14 @@ export function AttachmentList({
     () => settledAttachments.filter((a) => !a.mimeType.startsWith("image/") && a.processingStatus === "failed"),
     [settledAttachments]
   )
-  const markdownAttachments = useMemo(
-    () => settledAttachments.filter((a) => !a.processingStatus && isMarkdownAttachment(a)),
+  const documentAttachments = useMemo(
+    () => settledAttachments.filter((a) => !a.processingStatus && isPreviewableDocumentAttachment(a)),
     [settledAttachments]
   )
-  const htmlAttachments = useMemo(
-    () => settledAttachments.filter((a) => !a.processingStatus && isHtmlAttachment(a)),
-    [settledAttachments]
-  )
-  const pdfAttachments = useMemo(
-    () => settledAttachments.filter((a) => !a.processingStatus && isPdfAttachment(a)),
-    [settledAttachments]
-  )
-  const textAttachments = useMemo(
-    () => settledAttachments.filter((a) => !a.processingStatus && isTextPreviewableAttachment(a)),
-    [settledAttachments]
-  )
+  const markdownAttachments = useMemo(() => documentAttachments.filter(isMarkdownAttachment), [documentAttachments])
+  const htmlAttachments = useMemo(() => documentAttachments.filter(isHtmlAttachment), [documentAttachments])
+  const pdfAttachments = useMemo(() => documentAttachments.filter(isPdfAttachment), [documentAttachments])
+  const textAttachments = useMemo(() => documentAttachments.filter(isTextPreviewableAttachment), [documentAttachments])
   const audioAttachments = useMemo(
     () => settledAttachments.filter((a) => !a.processingStatus && isAudioAttachment(a.mimeType, a.filename)),
     [settledAttachments]
@@ -596,10 +589,7 @@ export function AttachmentList({
           !isRenderableImageAttachment(a) &&
           (isImageAttachment(a) || !a.processingStatus) &&
           !isAudioAttachment(a.mimeType, a.filename) &&
-          !isMarkdownAttachment(a) &&
-          !isHtmlAttachment(a) &&
-          !isPdfAttachment(a) &&
-          !isTextPreviewableAttachment(a)
+          !isPreviewableDocumentAttachment(a)
       ),
     [settledAttachments]
   )

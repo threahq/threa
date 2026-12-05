@@ -100,3 +100,13 @@ export function isTextPreviewableAttachment(a: AttachmentTypeShape): boolean {
   if (TEXT_APPLICATION_MIMES.has(mime)) return true
   return TEXT_PREVIEW_EXTENSIONS.test(a.filename)
 }
+
+/**
+ * Documents (pdf, markdown, html, text) that open in the in-app viewers. The viewers read the whole file into
+ * the page, so above the processing cap a document stays a file tile that downloads.
+ */
+export function isPreviewableDocumentAttachment(a: AttachmentTypeShape & { sizeBytes: number | null }): boolean {
+  const document =
+    isMarkdownAttachment(a) || isHtmlAttachment(a) || isPdfAttachment(a) || isTextPreviewableAttachment(a)
+  return document && isWithinProcessingCeiling(a.sizeBytes)
+}

@@ -588,6 +588,33 @@ describe("AttachmentList", () => {
     })
   })
 
+  describe("documents over the processing cap", () => {
+    it.each([
+      ["application/pdf", "report.pdf", 1024 * 1024, true],
+      ["application/pdf", "report.pdf", 150 * 1024 * 1024, false],
+      ["text/plain", "server.log", 1024 * 1024, true],
+      ["text/plain", "server.log", 150 * 1024 * 1024, false],
+    ] as const)(
+      "should open %s %s in the gallery only when it is %i bytes",
+      async (mimeType, filename, sizeBytes, opens) => {
+        const user = userEvent.setup()
+        render(
+          <AttachmentList
+            attachments={[createAttachment({ mimeType, filename, sizeBytes })]}
+            workspaceId={workspaceId}
+          />,
+          renderOpts
+        )
+
+        await user.click(screen.getByRole("button", { name: new RegExp(filename.replace(".", "\\.")) }))
+
+        if (opens) await screen.findByRole("dialog")
+        else await waitFor(() => expect(mockGetDownloadUrl).toHaveBeenCalled())
+        expect({ gallery: !!screen.queryByRole("dialog") }).toEqual({ gallery: opens })
+      }
+    )
+  })
+
   describe("images over the processing cap", () => {
     it("renders as a downloadable file tile, never a thumbnail", () => {
       const attachment = createAttachment({

@@ -6,6 +6,7 @@ import {
   isHtmlAttachment,
   isMarkdownAttachment,
   isPdfAttachment,
+  isPreviewableDocumentAttachment,
   isTextPreviewableAttachment,
   isWithinProcessingCeiling,
 } from "@/lib/attachment-kind"
@@ -60,8 +61,7 @@ export function buildStreamGalleryItems(workspaceId: string, items: readonly Con
     }
 
     if (item.category === "file") {
-      const shape = { mimeType: item.mimeType, filename: item.filename }
-      const type = galleryDocType(shape)
+      const type = galleryDocType(item)
       if (!type) continue
       out.push({ type, url: "", filename: item.filename, attachmentId: item.attachmentId })
     }
@@ -78,7 +78,9 @@ export function isRenderableMediaItem(item: MediaContextItem): boolean {
 export function galleryDocType(shape: {
   mimeType: string
   filename: string
+  sizeBytes: number | null
 }): "pdf" | "markdown" | "html" | "text" | null {
+  if (!isPreviewableDocumentAttachment(shape)) return null
   if (isPdfAttachment(shape)) return "pdf"
   if (isMarkdownAttachment(shape)) return "markdown"
   if (isHtmlAttachment(shape)) return "html"
