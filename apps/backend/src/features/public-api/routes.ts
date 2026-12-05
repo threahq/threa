@@ -2014,6 +2014,7 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     requestSchema: listEmojisSchema,
     requestIn: "query",
     responseSchema: paginated(emojiSchema),
+    canReturn404: true,
   },
 
   {

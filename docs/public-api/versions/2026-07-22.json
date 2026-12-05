@@ -8121,7 +8121,8 @@
             }
           },
           "401": { "description": "Missing or invalid API key" },
-          "403": { "description": "Insufficient permissions or inaccessible resource" }
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" }
         }
       }
     },
