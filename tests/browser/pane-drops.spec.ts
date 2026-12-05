@@ -452,7 +452,6 @@ test("should attach a file dropped anywhere in a pane to that pane's composer, n
   await dropFile(page, await at(mainPane(page), 0.5, 0.3), "timeline.txt", {
     hovering: async () => {
       await expect(page.getByTestId("pane-drop-indicator")).toHaveAttribute("data-drop", "attach")
-      await expect(composer(mainPane(page)).getByTestId("composer-attach-indicator")).toBeVisible()
     },
   })
   await expect(attachment(composer(mainPane(page)), "timeline.txt")).toBeVisible()

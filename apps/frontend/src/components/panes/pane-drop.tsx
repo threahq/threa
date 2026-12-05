@@ -135,10 +135,9 @@ export function paneDropZoneAt(
 /** A link this page knows brings up no pane, which no pane takes. */
 const REFUSED = "refused"
 
-/** Files dropped anywhere in a pane go to one of its composers, named by its {@link AttachTarget} id. */
+/** Files dropped anywhere in a pane go to one of its composers, picked by {@link PaneDropState.attachTargetIn} on drop. */
 interface AttachDrop {
   kind: "attach"
-  composer: string
 }
 
 interface AttachTarget {
@@ -294,7 +293,7 @@ export function paneDropZone(drops: PaneDropState | null, of: string, edges: rea
           hover(refused ? { drop: REFUSED, via: "pane", of: pane.dataset.panelTab ?? of } : null)
           return
         }
-        const drop = composer ? { kind: "attach" as const, composer: composer.id } : REFUSED
+        const drop = composer ? { kind: "attach" as const } : REFUSED
         hover({ drop, via: "pane", of: pane.dataset.panelTab ?? of })
         if (event.defaultPrevented) return
         event.preventDefault()
@@ -341,29 +340,20 @@ interface PaneAttachTargetProps {
 }
 
 /**
- * Offers the composer under `root` to files dropped anywhere in its pane, and rings it while a drag would
- * land there. Its own component, so a drag crossing zones re-renders this ring and not the composer.
+ * Offers the composer under `root` to files dropped anywhere in its pane. Its own component, so a drag
+ * crossing zones re-renders this and not the composer.
  */
 export function PaneAttachTarget({ root, attach }: PaneAttachTargetProps) {
-  const drops = usePaneDrop()
+  const offerAttach = usePaneDrop()?.offerAttach
   const id = useId()
   const attachRef = useRef(attach)
   attachRef.current = attach
-  const offerAttach = drops?.offerAttach
   const takes = attach !== null
   useEffect(() => {
     if (!offerAttach || !takes) return
     return offerAttach({ id, root: () => root.current, attach: (files) => attachRef.current?.(files) })
   }, [offerAttach, takes, id, root])
-  const drop = drops?.target?.drop
-  if (typeof drop !== "object" || drop.kind !== "attach" || drop.composer !== id) return null
-  return (
-    <div
-      aria-hidden
-      data-testid="composer-attach-indicator"
-      className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] ring-2 ring-primary ring-inset"
-    />
-  )
+  return null
 }
 
 /**
