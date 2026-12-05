@@ -122,7 +122,7 @@ describe("EmojiTab", () => {
     })
   })
 
-  it("should list imported emoji under a link to their pack, and the rest under Uploaded", () => {
+  it("should list imported emoji under their pack with a link to it, and hide a pack's emoji while it is collapsed", async () => {
     viewer("member")
     const cats = {
       url: "https://github.com/acme/emoji-pack/tree/main/packs/cats",
@@ -143,26 +143,34 @@ describe("EmojiTab", () => {
     })) as never)
     renderTab()
 
-    const groups = screen.getAllByRole("group").map((group) => ({
-      heading: within(group).getByRole("heading").textContent,
-      link: within(group).queryByRole("link")?.getAttribute("href") ?? null,
-      emoji: within(group)
-        .getAllByRole("listitem")
-        .map((row) => row.textContent),
-    }))
-    expect(groups).toEqual([
-      { heading: "Uploaded1", link: null, emoji: [":blob_wave:Ada Example · 2026-11-02"] },
-      {
-        heading: "acme/emoji-pack/packs/cats2",
-        link: cats.url,
-        emoji: [":kitty:Ada Example · 2026-11-02", ":kitty_nod:Lin Sample · 2026-11-02"],
-      },
-      {
-        heading: "packs.example.com/blobs/pack.json1",
-        link: elsewhere.url,
-        emoji: [":blob_nod:Lin Sample · 2026-11-02"],
-      },
-    ])
+    const groups = () =>
+      screen.getAllByRole("group").map((group) => ({
+        heading: within(group).getByRole("heading").textContent,
+        link: within(group).queryByRole("link")?.getAttribute("href") ?? null,
+        emoji: within(group)
+          .queryAllByRole("listitem")
+          .map((row) => row.textContent),
+      }))
+    const uploaded = { heading: "Uploaded1", link: null, emoji: [":blob_wave:Ada Example · 2026-11-02"] }
+    const catsGroup = {
+      heading: "acme/emoji-pack/packs/cats2",
+      link: cats.url,
+      emoji: [":kitty:Ada Example · 2026-11-02", ":kitty_nod:Lin Sample · 2026-11-02"],
+    }
+    const elsewhereGroup = {
+      heading: "packs.example.com/blobs/pack.json1",
+      link: elsewhere.url,
+      emoji: [":blob_nod:Lin Sample · 2026-11-02"],
+    }
+    expect(groups()).toEqual([uploaded, catsGroup, elsewhereGroup])
+
+    const user = userEvent.setup()
+    const catsHeading = screen.getByRole("button", { name: /packs\/cats/ })
+    await user.click(catsHeading)
+    expect(groups()).toEqual([uploaded, { ...catsGroup, emoji: [] }, elsewhereGroup])
+
+    await user.click(catsHeading)
+    expect(groups()).toEqual([uploaded, catsGroup, elsewhereGroup])
   })
 
   it("lets an admin remove anyone's emoji", () => {

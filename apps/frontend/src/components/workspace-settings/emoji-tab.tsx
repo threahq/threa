@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { FolderDown, ImagePlus, Plus } from "lucide-react"
+import { ChevronRight, ExternalLink, FolderDown, ImagePlus, Plus } from "lucide-react"
 import { toast } from "sonner"
 import {
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
@@ -28,6 +28,7 @@ import { useCreateCustomEmoji, useCustomEmojiViewer, useDeleteCustomEmoji } from
 import { EmojiGlyph } from "@/components/workspace-emoji"
 import { ExternalLinkIcon } from "@/components/external-link/external-link-icon"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import {
   ResponsiveDialog,
@@ -63,7 +64,7 @@ import {
   settingIds,
   useSettingDescribedBy,
 } from "@/components/settings/setting-primitives"
-import { SETTING_MUTED_NOTE_TEXT, SETTING_NOTE_TEXT } from "@/components/settings/setting-text"
+import { SETTING_ICON_BUTTON, SETTING_MUTED_NOTE_TEXT, SETTING_NOTE_TEXT } from "@/components/settings/setting-text"
 import {
   FOCUS_FALLBACK,
   FOCUS_ITEM,
@@ -293,33 +294,51 @@ function groupByPack(emojis: EmojiEntry[]): PackGroup[] {
 
 function EmojiGroup({ pack, count, children }: { pack: EmojiPack | null; count: number; children: ReactNode }) {
   const headingId = useId()
+  const repository = pack?.repository
+  let name = "Uploaded"
+  if (repository) name = `${repository.owner}/${repository.name}`
+  else if (pack) name = pack.url.replace(/^https?:\/\//, "")
   return (
-    <div role="group" aria-labelledby={headingId}>
-      <h4 id={headingId} className={cn("flex items-baseline gap-2 pb-1 pt-4", SETTING_MUTED_NOTE_TEXT)}>
-        {pack ? (
-          <a
-            href={pack.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex min-w-0 items-baseline rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    <Collapsible defaultOpen role="group" aria-labelledby={headingId} className="pt-2">
+      <div className="flex items-center gap-1">
+        <h4 id={headingId} className="min-w-0 flex-1">
+          <CollapsibleTrigger
+            className={cn(
+              "group flex min-h-9 w-full items-center gap-1.5 rounded-sm text-left transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11",
+              SETTING_MUTED_NOTE_TEXT
+            )}
           >
-            <ExternalLinkIcon provider={pack.repository ? "github" : null} faviconSrc={null} />
-            <span className="truncate font-medium text-foreground">
-              {pack.repository
-                ? `${pack.repository.owner}/${pack.repository.name}`
-                : pack.url.replace(/^https?:\/\//, "")}
+            <ChevronRight
+              aria-hidden
+              className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+            />
+            <span className="flex min-w-0 items-baseline">
+              {pack && <ExternalLinkIcon provider={repository ? "github" : null} faviconSrc={null} />}
+              <span className="truncate font-medium text-foreground">{name}</span>
+              {repository?.path && <span className="truncate">/{repository.path}</span>}
             </span>
-            {pack.repository?.path && <span className="truncate">/{pack.repository.path}</span>}
-          </a>
-        ) : (
-          <span className="font-medium text-foreground">Uploaded</span>
+            <span className="shrink-0 tabular-nums">{count}</span>
+          </CollapsibleTrigger>
+        </h4>
+        {pack && (
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
+          >
+            <a href={pack.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${name}`}>
+              <ExternalLink aria-hidden />
+            </a>
+          </Button>
         )}
-        <span className="shrink-0 tabular-nums">{count}</span>
-      </h4>
-      <ul aria-labelledby={headingId} className={SETTING_ITEM_DIVIDERS}>
-        {children}
-      </ul>
-    </div>
+      </div>
+      <CollapsibleContent asChild>
+        <ul aria-labelledby={headingId} className={SETTING_ITEM_DIVIDERS}>
+          {children}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
