@@ -1751,10 +1751,12 @@ export interface CreateWorkspaceInput {
   timezone?: string
 }
 
+export const EMOJI_TYPES = ["native", "custom"] as const
+
 export interface EmojiEntry {
   shortcode: string
   emoji: string
-  type: "native" | "custom"
+  type: (typeof EMOJI_TYPES)[number]
   group: string
   order: number
   /** All shortcodes including aliases (for search matching) */
@@ -1782,7 +1784,7 @@ export interface EmojiEntry {
 export const CUSTOM_EMOJI_NAME_PATTERN = /^[a-z0-9_+-]+$/
 export const CUSTOM_EMOJI_NAME_MAX_LENGTH = 32
 export const CUSTOM_EMOJI_MAX_PER_WORKSPACE = 2000
-export const CUSTOM_EMOJI_MAX_FILE_BYTES = 1024 * 1024
+export const CUSTOM_EMOJI_MAX_FILE_BYTES = 50 * 1024 * 1024
 export const CUSTOM_EMOJI_ACCEPTED_MIME_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const
 export const CUSTOM_EMOJI_SIZE = 128
 
@@ -1797,6 +1799,81 @@ export interface EmojiDeletedPayload {
   workspaceId: string
   emojiId: string
   shortcode: string
+}
+
+/** The custom emoji name a text suggests: lowercased, with every character a name cannot hold as `_`. */
+export function emojiNameFromText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9_+-]/g, "_")
+    .slice(0, CUSTOM_EMOJI_NAME_MAX_LENGTH)
+}
+
+/** The custom emoji name a file suggests: `emojiNameFromText` of its name without the extension. */
+export function emojiNameFromFilename(filename: string): string {
+  return emojiNameFromText(filename.replace(/\.[^.]*$/, ""))
+}
+
+export const EMOJI_IMPORT_MAX_ITEMS = 500
+export const EMOJI_IMPORT_STATUSES = ["reading", "review", "failed"] as const
+export type EmojiImportStatus = (typeof EMOJI_IMPORT_STATUSES)[number]
+export const EMOJI_IMPORT_ITEM_STATUSES = ["pending", "staged", "failed", "imported"] as const
+export type EmojiImportItemStatus = (typeof EMOJI_IMPORT_ITEM_STATUSES)[number]
+
+/** Why an import or an item failed. An item's `failureCode` may also be a code of the single-emoji upload. */
+export const EMOJI_IMPORT_FAILURES = {
+  SOURCE_NOT_FOUND: "EMOJI_IMPORT_SOURCE_NOT_FOUND",
+  SOURCE_FORBIDDEN: "EMOJI_IMPORT_SOURCE_FORBIDDEN",
+  SOURCE_BLOCKED: "EMOJI_IMPORT_SOURCE_BLOCKED",
+  RATE_LIMITED: "EMOJI_IMPORT_RATE_LIMITED",
+  SOURCE_TOO_LARGE: "EMOJI_IMPORT_SOURCE_TOO_LARGE",
+  MANIFEST_INVALID: "EMOJI_IMPORT_MANIFEST_INVALID",
+  EMPTY: "EMOJI_IMPORT_EMPTY",
+  FAILED: "EMOJI_IMPORT_FAILED",
+  FETCH_FAILED: "EMOJI_IMPORT_FETCH_FAILED",
+  FETCH_BLOCKED: "EMOJI_IMPORT_FETCH_BLOCKED",
+} as const
+export type EmojiImportFailureCode = (typeof EMOJI_IMPORT_FAILURES)[keyof typeof EMOJI_IMPORT_FAILURES]
+
+/** The upload's refusal code, and the `failureCode` of a staged item whose name went to another emoji first. */
+export const EMOJI_NAME_TAKEN_CODE = "EMOJI_NAME_TAKEN"
+
+export interface EmojiImport {
+  id: string
+  workspaceId: string
+  sourceUrl: string
+  status: EmojiImportStatus
+  failureCode: string | null
+  /** How many images the source holds; only the first `EMOJI_IMPORT_MAX_ITEMS` become items. */
+  foundCount: number | null
+  createdAt: string
+}
+
+export interface EmojiImportItem {
+  /** The id the custom emoji will have once confirmed. */
+  emojiId: string
+  importId: string
+  position: number
+  sourceRef: string
+  name: string
+  status: EmojiImportItemStatus
+  failureCode: string | null
+  /** Set once the image is staged or imported. */
+  imageUrl: string | null
+}
+
+/** Socket payload of `emoji_import:updated`, delivered to the importer only. `items` holds the items that changed. */
+export interface EmojiImportUpdatedPayload {
+  workspaceId: string
+  authorId: string
+  import: EmojiImport
+  items: EmojiImportItem[]
+}
+
+/** Socket payload of `emoji:imported`: every emoji one confirm created. */
+export interface EmojiImportedPayload {
+  workspaceId: string
+  emojis: EmojiEntry[]
 }
 
 export const CommandKinds = {

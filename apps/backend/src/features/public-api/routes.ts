@@ -34,6 +34,7 @@ import {
   DECISION_REQUEST_STATUSES,
   DELEGATION_STATUSES,
   E2E_KEY_WRAP_RECIPIENT_KINDS,
+  EMOJI_TYPES,
 } from "@threahq/types"
 import type { WorkspacePermissionSlug } from "@threahq/types"
 import {
@@ -48,6 +49,8 @@ import {
   updateStreamSchema,
   listMembersSchema,
   listUsersSchema,
+  listEmojisSchema,
+  listMyMostUsedEmojisSchema,
   searchMemosSchema,
   recallMemosSchema,
   searchAttachmentsSchema,
@@ -324,6 +327,14 @@ const userSchema = z.object({
   email: z.string().optional(),
   avatarUrl: z.string().optional(),
   role: z.string(),
+})
+
+const emojiSchema = z.object({
+  shortcode: z.string().describe("What to write in a message or pass as a reaction, colon-wrapped: `:+1:`."),
+  type: z.enum(EMOJI_TYPES),
+  emoji: z.string().optional().describe("The Unicode character. Native emoji only."),
+  aliases: z.array(z.string()).describe("Other shortcodes for the same emoji, colon-wrapped. Often empty."),
+  imageUrl: z.string().optional().describe("Path of the image, relative to the API host. Custom emoji only."),
 })
 
 // A label and its owning actor. `creatorActorType` + `creatorActorId` (and
@@ -1072,6 +1083,8 @@ export type OperationId =
   | "addMessageReaction"
   | "removeMessageReaction"
   | "listUsers"
+  | "listEmojis"
+  | "listMyMostUsedEmojis"
   | "listLabels"
   | "createLabel"
   | "assignLabel"
@@ -2053,6 +2066,43 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
 
   {
     method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/emojis",
+    operationId: "listEmojis",
+    summary: "List emoji",
+    description:
+      "The emoji this workspace offers, native and custom, ordered by shortcode with cursor pagination. `type` " +
+      "narrows to `native` or `custom`. `query` matches shortcodes, aliases and search keywords, case-insensitively " +
+      "and with or without colons. Use an entry's `shortcode` in message markdown or as a reaction.",
+    tags: ["Emoji"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ],
+    parameters: [workspaceIdParam],
+    requestSchema: listEmojisSchema,
+    requestIn: "query",
+    responseSchema: paginated(emojiSchema),
+    canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/me/most-used-emojis",
+    operationId: "listMyMostUsedEmojis",
+    summary: "List my most-used emoji",
+    description:
+      "The emoji the key's owner uses most in their recent messages and reactions, most-used first. Usage under " +
+      "any of an emoji's shortcodes counts towards it; ties go by shortcode. Only emoji the owner has used appear, and " +
+      "only the owner's own usage counts. `type` and `query` filter as in `listEmojis`. One page of at most `limit` " +
+      "entries: there is no cursor, and `after` is a validation error. User-scoped keys only: a bot-scoped key gets " +
+      "403 `USER_KEY_REQUIRED`.",
+    tags: ["Emoji"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ],
+    parameters: [workspaceIdParam],
+    requestSchema: listMyMostUsedEmojisSchema,
+    requestIn: "query",
+    responseSchema: dataArrayEnvelope(emojiSchema),
+    canReturn404: true,
+  },
+
+  {
+    method: "get",
     path: "/api/v1/workspaces/{workspaceId}/docs",
     operationId: "listDocs",
     summary: "List docs",
@@ -2345,6 +2395,7 @@ export type WireConversation = z.infer<typeof conversationSchema>
 export type WireSearchResult = z.infer<typeof searchResultSchema>
 export type WireMember = z.infer<typeof memberSchema>
 export type WireUser = z.infer<typeof userSchema>
+export type WireEmoji = z.infer<typeof emojiSchema>
 export type WireBot = z.infer<typeof botSchema>
 export type WirePrincipal = z.infer<typeof principalSchema>
 export type WireMemoSearchResult = z.infer<typeof memoSearchResultSchema>

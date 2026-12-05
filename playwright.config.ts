@@ -77,6 +77,7 @@ const routerInspectorPort = getOrAllocatePort("PLAYWRIGHT_ROUTER_INSPECTOR_PORT"
 const frontendPort = getOrAllocatePort("PLAYWRIGHT_FRONTEND_PORT")
 // Fake CF exercises SFU signaling only; direct P2P tests carry native browser media.
 const fakeCfPort = getOrAllocatePort("FAKE_CF_PORT")
+const fakeGithubPort = getOrAllocatePort("FAKE_GITHUB_PORT")
 const internalApiKey = "test-internal-key"
 process.env.PLAYWRIGHT_INTERNAL_API_KEY = internalApiKey
 const dbName = deriveTestDatabaseName()
@@ -137,6 +138,8 @@ const sharedBackendEnv = {
   CLOUDFLARE_TURN_API_BASE: `http://localhost:${fakeCfPort}/v1`,
   CALL_EMPTY_GRACE_MS: "2000",
   CALL_SWEEP_INTERVAL_MS: "1000",
+  // GitHub reads (emoji pack imports) go to the stand-in API in fake-github.ts.
+  GITHUB_API_URL: `http://localhost:${fakeGithubPort}`,
   // MinIO S3-compatible storage for file uploads
   S3_BUCKET: "threa-browser-test",
   S3_REGION: "us-east-1",
@@ -247,6 +250,13 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: webServerTimeout,
       env: { FAKE_CF_PORT: String(fakeCfPort) },
+    },
+    {
+      command: "bun tests/browser/fake-github-runner.ts",
+      url: `http://localhost:${fakeGithubPort}/healthz`,
+      reuseExistingServer: !process.env.CI,
+      timeout: webServerTimeout,
+      env: { FAKE_GITHUB_PORT: String(fakeGithubPort) },
     },
     regionalBackendServer("local", backendPort, dbName),
     {

@@ -1,11 +1,10 @@
 import { z } from "zod"
-import * as dns from "dns/promises"
-import * as ipaddr from "ipaddr.js"
 import { NodeHtmlMarkdown } from "node-html-markdown"
-import { AgentStepTypes, AgentToolNames, TOOL_CATEGORIES_BY_NAME, resolveFetchUserAgent } from "@threahq/types"
+import { AgentStepTypes, AgentToolNames, TOOL_CATEGORIES_BY_NAME } from "@threahq/types"
 import { logger } from "../logger"
 import { defineAgentTool, type AgentTool, type AgentToolResult } from "../runtime/agent-tool"
 import { composeAbortSignal } from "../research/research-support"
+import { fetchWithRedirectValidation, readTextUpTo, staticInternalHostReason } from "../url-guard"
 import { applySelect, describeShape, structuralPreview } from "./json-inspect"
 import type { PageBrowser } from "./page-browser"
 
@@ -41,7 +40,6 @@ export interface ReadUrlResult {
 
 const MAX_CONTENT_LENGTH = 50000
 const FETCH_TIMEOUT_MS = 30000
-const MAX_REDIRECTS = 5
 const MARKDOWN_COPY_TIMEOUT_MS = 3000
 // A markdown copy or llms.txt index is read no further than this. The model sees
 // MAX_CONTENT_LENGTH of a copy anyway, and an index this long is a full-text dump.
@@ -82,195 +80,8 @@ export interface CreateReadUrlToolParams {
 
 const nhm = new NodeHtmlMarkdown()
 
-/**
- * Check if an IP address is private, reserved, or otherwise unsafe.
- * Uses ipaddr.js to handle all IP formats (IPv4, IPv6, mapped, various encodings).
- */
-function isPrivateOrReservedIP(ip: string): boolean {
-  try {
-    const addr = ipaddr.parse(ip)
-    const range = addr.range()
-
-    // Block all non-unicast ranges
-    const blockedRanges = [
-      "unspecified", // 0.0.0.0, ::
-      "loopback", // 127.0.0.0/8, ::1
-      "private", // 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
-      "linkLocal", // 169.254.0.0/16, fe80::/10
-      "multicast", // 224.0.0.0/4, ff00::/8
-      "reserved", // Various reserved ranges
-      "uniqueLocal", // fc00::/7 (IPv6 private)
-      "ipv4Mapped", // ::ffff:0:0/96 - check the mapped IPv4
-      "rfc6052", // 64:ff9b::/96 (NAT64)
-      "rfc6145", // ::ffff:0:0:0/96
-      "benchmarking", // 198.18.0.0/15
-      "amt", // 192.52.193.0/24
-      "as112", // 192.175.48.0/24
-      "deprecated", // Various
-      "orchid", // 2001:10::/28
-      "6to4", // 2002::/16
-      "teredo", // 2001::/32
-    ]
-
-    if (blockedRanges.includes(range)) {
-      return true
-    }
-
-    // For IPv4-mapped IPv6 addresses, also check the embedded IPv4
-    if (addr.kind() === "ipv6") {
-      const ipv6 = addr as ipaddr.IPv6
-      if (ipv6.isIPv4MappedAddress()) {
-        const ipv4 = ipv6.toIPv4Address()
-        return isPrivateOrReservedIP(ipv4.toString())
-      }
-    }
-
-    return false
-  } catch {
-    // If we can't parse it, block it
-    return true
-  }
-}
-
-/**
- * Synchronous host checks shared by the SSRF validator and the image-URL lister:
- * literal internal hostnames and bare private/reserved IPs. Returns a block
- * reason, or null when nothing obviously internal is detected (a DNS-based check
- * still runs in validateUrlWithDns). Takes the raw URL hostname.
- */
-function staticInternalHostReason(rawHostname: string): string | null {
-  // Normalize trailing dot for FQDN.
-  const hostname = rawHostname.toLowerCase().replace(/\.$/, "")
-  if (hostname === "localhost") {
-    return "Access to private or reserved IP addresses is not allowed."
-  }
-  if (
-    hostname.endsWith(".local") ||
-    hostname.endsWith(".internal") ||
-    hostname.endsWith(".localhost") ||
-    hostname.endsWith(".corp") ||
-    hostname.endsWith(".lan")
-  ) {
-    return "Access to internal hostnames is not allowed."
-  }
-
-  // Remove IPv6 brackets if present, then block bare private/reserved IPs.
-  const cleanHostname = hostname.replace(/^\[|\]$/g, "")
-  if (ipaddr.isValid(cleanHostname) && isPrivateOrReservedIP(cleanHostname)) {
-    return "Access to private or reserved IP addresses is not allowed."
-  }
-
-  return null
-}
-
-/**
- * Validate a URL for SSRF protection.
- * Returns error message if blocked, null if allowed.
- */
-async function validateUrlWithDns(urlString: string): Promise<string | null> {
-  let url: URL
-  try {
-    url = new URL(urlString)
-  } catch {
-    return "Invalid URL format."
-  }
-
-  // Only allow HTTP(S)
-  if (!["http:", "https:"].includes(url.protocol)) {
-    return `Unsupported protocol: ${url.protocol}. Only HTTP and HTTPS are allowed.`
-  }
-
-  // Literal internal hostnames and bare private/reserved IPs (synchronous).
-  const staticReason = staticInternalHostReason(url.hostname)
-  if (staticReason) return staticReason
-
-  // A bare public IP needs no DNS resolution (and resolve4 would fail on it).
-  const cleanHostname = url.hostname
-    .toLowerCase()
-    .replace(/\.$/, "")
-    .replace(/^\[|\]$/g, "")
-  if (ipaddr.isValid(cleanHostname)) {
-    return null
-  }
-
-  // Resolve DNS (both A and AAAA records) and validate ALL resolved IPs
-  try {
-    const [ipv4Result, ipv6Result] = await Promise.allSettled([
-      dns.resolve4(cleanHostname),
-      dns.resolve6(cleanHostname),
-    ])
-
-    const allAddresses: string[] = []
-    if (ipv4Result.status === "fulfilled") allAddresses.push(...ipv4Result.value)
-    if (ipv6Result.status === "fulfilled") allAddresses.push(...ipv6Result.value)
-
-    // If no records found at all, fail closed
-    if (allAddresses.length === 0) {
-      logger.warn({ hostname: cleanHostname }, "DNS resolution returned no records")
-      return "Unable to validate URL - no DNS records found."
-    }
-
-    for (const ip of allAddresses) {
-      if (isPrivateOrReservedIP(ip)) {
-        return "URL resolves to a private or reserved IP address."
-      }
-    }
-  } catch (err) {
-    // DNS resolution failed - fail closed for security
-    logger.warn({ hostname: cleanHostname, error: err }, "DNS resolution failed, blocking request")
-    return "Unable to validate URL - DNS resolution failed."
-  }
-
-  return null
-}
-
-/**
- * Fetch a URL with redirect validation.
- * Each redirect is validated for SSRF before following.
- */
-async function fetchWithRedirectValidation(
-  url: string,
-  signal: AbortSignal,
-  accept: string,
-  redirectCount = 0
-): Promise<{ response: Response; url: string } | { error: string }> {
-  if (redirectCount > MAX_REDIRECTS) {
-    return { error: `Too many redirects (max ${MAX_REDIRECTS})` }
-  }
-
-  const response = await fetch(url, {
-    signal,
-    headers: {
-      // Reddit gates the polite Threa UA behind its anti-bot wall; resolveFetchUserAgent swaps in a
-      // recognized crawler token for Reddit hosts. Resolved per-request so a redirect into Reddit
-      // (e.g. redd.it → reddit.com) is covered too.
-      "User-Agent": resolveFetchUserAgent("Agent Reader", url),
-      Accept: accept,
-    },
-    redirect: "manual", // Don't follow redirects automatically
-  })
-
-  // Handle redirects manually
-  if (response.status >= 300 && response.status < 400) {
-    const location = response.headers.get("location")
-    if (!location) {
-      return { error: `Redirect response missing Location header` }
-    }
-
-    // Resolve relative URLs
-    const redirectUrl = new URL(location, url).toString()
-
-    // Validate redirect destination for SSRF
-    const validationError = await validateUrlWithDns(redirectUrl)
-    if (validationError) {
-      return { error: `Redirect blocked: ${validationError}` }
-    }
-
-    // Follow the redirect
-    return fetchWithRedirectValidation(redirectUrl, signal, accept, redirectCount + 1)
-  }
-
-  return { response, url }
+function fetchPage(url: string, signal: AbortSignal, accept: string) {
+  return fetchWithRedirectValidation(url, { signal, accept, component: "Agent Reader" })
 }
 
 export function createReadUrlTool(params: CreateReadUrlToolParams = {}) {
@@ -304,13 +115,6 @@ When to use read_url:
     inputSchema: ReadUrlSchema,
 
     execute: async (input, { signal }): Promise<AgentToolResult> => {
-      // Validate URL before fetching
-      const validationError = await validateUrlWithDns(input.url)
-      if (validationError) {
-        logger.warn({ url: input.url, reason: validationError }, "URL blocked by SSRF protection")
-        return { output: JSON.stringify({ error: validationError, url: input.url }) }
-      }
-
       // Compose the per-request timeout with the session Stop signal so a user
       // abort cuts the fetch immediately instead of waiting out the timeout.
       const { signal: fetchSignal, cleanup } = composeAbortSignal({
@@ -320,10 +124,10 @@ When to use read_url:
       })
 
       try {
-        const result = await fetchWithRedirectValidation(input.url, fetchSignal, PAGE_ACCEPT)
+        const result = await fetchPage(input.url, fetchSignal, PAGE_ACCEPT)
 
         if ("error" in result) {
-          logger.warn({ url: input.url, error: result.error }, "Fetch failed")
+          logger.warn({ url: input.url, error: result.error, blocked: result.refusal !== null }, "Fetch failed")
           return { output: JSON.stringify({ error: result.error, url: input.url }) }
         }
 
@@ -565,14 +369,13 @@ function barePath(path: string): string {
 
 /** Markdown at `url`, or null when it is missing, HTML, empty, or unsafe to fetch. */
 async function readMarkdownCopy(url: string, parent: AbortSignal): Promise<string | null> {
-  if (await validateUrlWithDns(url)) return null
   const { signal, cleanup } = composeAbortSignal({
     parent,
     timeoutMs: MARKDOWN_COPY_TIMEOUT_MS,
     timeoutReason: "read_url markdown copy timeout",
   })
   try {
-    const result = await fetchWithRedirectValidation(url, signal, MARKDOWN_ACCEPT)
+    const result = await fetchPage(url, signal, MARKDOWN_ACCEPT)
     if ("error" in result || !result.response.ok) return null
     const contentType = (result.response.headers.get("content-type") || "").toLowerCase()
     if (!MARKDOWN_TYPE.test(contentType) && !contentType.includes("text/plain")) return null
@@ -585,21 +388,6 @@ async function readMarkdownCopy(url: string, parent: AbortSignal): Promise<strin
   } finally {
     cleanup()
   }
-}
-
-async function readTextUpTo(response: Response, maxBytes: number): Promise<string> {
-  const reader = response.body?.getReader()
-  if (!reader) return ""
-  const chunks: Uint8Array[] = []
-  let total = 0
-  while (total < maxBytes) {
-    const { done, value } = await reader.read()
-    if (done) break
-    chunks.push(value)
-    total += value.byteLength
-  }
-  await reader.cancel()
-  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, maxBytes))
 }
 
 function markdownAlternate(html: string, baseUrl: string): string | null {

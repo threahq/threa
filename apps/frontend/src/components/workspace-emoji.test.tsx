@@ -42,7 +42,7 @@ describe("WorkspaceEmoji", () => {
       { shortcode: "thumbsup", emoji: "👍", type: "native", group: "people", order: 0, aliases: ["thumbsup", "+1"] },
     ])
 
-    render(<WorkspaceEmoji workspaceId={workspaceId} shortcode=":thumbsup:" />, {
+    render(<WorkspaceEmoji workspaceId={workspaceId} emoji=":thumbsup:" />, {
       wrapper: createTestWrapper(queryClient),
     })
     expect(screen.getByText("👍")).toBeInTheDocument()
@@ -53,28 +53,19 @@ describe("WorkspaceEmoji", () => {
       { shortcode: "fire", emoji: "🔥", type: "native", group: "smileys", order: 0, aliases: ["fire"] },
     ])
 
-    render(<WorkspaceEmoji workspaceId={workspaceId} shortcode="fire" />, {
+    render(<WorkspaceEmoji workspaceId={workspaceId} emoji="fire" />, {
       wrapper: createTestWrapper(queryClient),
     })
     expect(screen.getByText("🔥")).toBeInTheDocument()
   })
 
-  it("should render shortcode when emoji not found", () => {
+  it("should render a stored unicode glyph as itself", () => {
     mockMetadata = makeMetadata([])
 
-    render(<WorkspaceEmoji workspaceId={workspaceId} shortcode=":unknown:" />, {
+    render(<WorkspaceEmoji workspaceId={workspaceId} emoji="🔥" />, {
       wrapper: createTestWrapper(queryClient),
     })
-    expect(screen.getByText(":unknown:")).toBeInTheDocument()
-  })
-
-  it("should render fallback when emoji not found and fallback provided", () => {
-    mockMetadata = makeMetadata([])
-
-    render(<WorkspaceEmoji workspaceId={workspaceId} shortcode=":unknown:" fallback="❓" />, {
-      wrapper: createTestWrapper(queryClient),
-    })
-    expect(screen.getByText("❓")).toBeInTheDocument()
+    expect(screen.getByText("🔥")).toBeInTheDocument()
   })
 
   it("should render thread emoji correctly", () => {
@@ -82,7 +73,7 @@ describe("WorkspaceEmoji", () => {
       { shortcode: "thread", emoji: "🧵", type: "native", group: "objects", order: 0, aliases: ["thread"] },
     ])
 
-    render(<WorkspaceEmoji workspaceId={workspaceId} shortcode=":thread:" />, {
+    render(<WorkspaceEmoji workspaceId={workspaceId} emoji=":thread:" />, {
       wrapper: createTestWrapper(queryClient),
     })
     expect(screen.getByText("🧵")).toBeInTheDocument()
@@ -91,22 +82,24 @@ describe("WorkspaceEmoji", () => {
   it("renders a custom emoji as its image", () => {
     mockMetadata = makeMetadata([PARTY_PARROT])
 
-    const { container } = render(<WorkspaceEmoji workspaceId={workspaceId} shortcode=":party_parrot:" />, {
+    const { container } = render(<WorkspaceEmoji workspaceId={workspaceId} emoji=":party_parrot:" />, {
       wrapper: createTestWrapper(queryClient),
     })
     expect(describeImages(container)).toEqual([{ src: PARTY_PARROT.imageUrl, alt: ":party_parrot:" }])
   })
 
-  it("renders a deleted custom emoji as its :name: text", () => {
+  it("should draw a placeholder named by its :name: when the custom emoji was deleted", () => {
     mockMetadata = makeMetadata([])
 
-    const { container } = render(<WorkspaceEmoji workspaceId={workspaceId} shortcode=":party_parrot:" />, {
+    const { container } = render(<WorkspaceEmoji workspaceId={workspaceId} emoji="party_parrot" />, {
       wrapper: createTestWrapper(queryClient),
     })
-    expect({ text: container.textContent, images: describeImages(container) }).toEqual({
-      text: ":party_parrot:",
-      images: [],
-    })
+    const placeholder = screen.getByRole("img", { name: ":party_parrot:" })
+    expect({
+      text: container.textContent,
+      images: describeImages(container),
+      title: placeholder.getAttribute("title"),
+    }).toEqual({ text: "", images: [], title: ":party_parrot:" })
   })
 })
 

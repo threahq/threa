@@ -5,6 +5,7 @@ import {
   resolveActiveStatus,
   resolveNotificationPause,
   type ActiveNotificationPause,
+  type ActiveStatus,
   type AuthorType,
   type Bot,
   type EmojiEntry,
@@ -16,13 +17,7 @@ import * as emojiPicker from "@/lib/emoji-picker"
 import * as perfCapture from "@/lib/perf/capture"
 
 /** Resolved, expiry-masked status for an actor (users only today). */
-export interface ActorStatus {
-  /** Emoji glyph for the avatar badge, or null when the status has only text. */
-  emoji: string | null
-  text: string | null
-  /** ISO instant the status auto-clears at, or null for indefinite. */
-  expiresAt: string | null
-}
+export type ActorStatus = ActiveStatus
 
 interface ActorAvatarInfo {
   fallback: string
@@ -271,7 +266,7 @@ export function getActorLookup(
 
     if (actorId) {
       const workspaceUser = userMap.get(actorId)
-      const status = resolveUserStatus(workspaceUser, toEmoji)
+      const status = resolveUserStatus(workspaceUser)
       const dnd = resolveUserDnd(workspaceUser)
       const avatarUrl = getAvatarUrl(workspaceId, workspaceUser?.avatarUrl, 64)
       const info: ActorAvatarInfo = { fallback }
@@ -301,26 +296,19 @@ export function getActorLookup(
 
 /**
  * Resolve a workspace user's stored status fields into a display status,
- * masking expired/empty ones and converting the emoji shortcode to a glyph.
- * Returns undefined when there is nothing to show. `User` carries the status
- * fields on the wire; cached rows predating the feature simply lack them.
+ * masking expired/empty ones. Returns undefined when there is nothing to show.
+ * `User` carries the status fields on the wire; cached rows predating the
+ * feature simply lack them.
  */
-function resolveUserStatus(
-  user: User | undefined,
-  toEmoji: (shortcode: string) => string | null
-): ActorStatus | undefined {
+function resolveUserStatus(user: User | undefined): ActorStatus | undefined {
   if (!user) return undefined
-  const active = resolveActiveStatus({
-    statusEmoji: user.statusEmoji ?? null,
-    statusText: user.statusText ?? null,
-    statusExpiresAt: user.statusExpiresAt ?? null,
-  })
-  if (!active) return undefined
-  return {
-    emoji: active.emoji ? toEmoji(active.emoji) : null,
-    text: active.text,
-    expiresAt: active.expiresAt,
-  }
+  return (
+    resolveActiveStatus({
+      statusEmoji: user.statusEmoji ?? null,
+      statusText: user.statusText ?? null,
+      statusExpiresAt: user.statusExpiresAt ?? null,
+    }) ?? undefined
+  )
 }
 
 /**

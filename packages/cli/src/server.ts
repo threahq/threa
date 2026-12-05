@@ -9,6 +9,7 @@ import { registerConversationTools } from "./tools/conversations"
 import { registerDelegationTools } from "./tools/delegations"
 import { registerIdentityTools } from "./tools/identity"
 import { registerDocTools } from "./tools/docs"
+import { registerEmojiTools } from "./tools/emoji"
 import { registerLabelTools } from "./tools/labels"
 import { registerMemoTools } from "./tools/memos"
 import { registerMessageTools } from "./tools/messages"
@@ -82,6 +83,7 @@ export function createThreaMcpServer(config: ThreaConfig, deps: ThreaMcpServerDe
   registerIdentityTools(server, client, config)
   registerStreamTools(server, client, resolver, sealed)
   registerUserTools(server, client)
+  registerEmojiTools(server, client)
   registerMessageTools(server, client, resolver, sealed)
   registerSearchTools(server, client, resolver)
   registerConversationTools(server, client, resolver)

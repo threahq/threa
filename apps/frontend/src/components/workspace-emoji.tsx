@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react"
 import type { EmojiEntry } from "@threahq/types"
+import { CircleDashed } from "lucide-react"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
+import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { EMOJI_PATTERN, EmojiProvider, useEmojiEntryLookup } from "@/lib/markdown/emoji-context"
 
 interface EmojiGlyphProps {
@@ -34,21 +36,39 @@ export function EmojiGlyph({ entry }: EmojiGlyphProps) {
   return <>{entry.emoji}</>
 }
 
+const SHORTCODE_TOKEN = /^:?[a-z0-9_+-]+:?$/
+
+/** Greyed stand-in for a shortcode that no longer resolves, the footprint of a custom emoji image. */
+function EmojiPlaceholder({ shortcode }: { shortcode: string }) {
+  const token = `:${stripShortcodeColons(shortcode)}:`
+  return (
+    <span
+      role="img"
+      aria-label={token}
+      title={token}
+      className="inline-flex h-[1.2em] w-[1.2em] items-center justify-center align-text-bottom text-muted-foreground/60"
+    >
+      <CircleDashed aria-hidden className="h-full w-full" />
+    </span>
+  )
+}
+
 interface WorkspaceEmojiProps {
   workspaceId: string
-  shortcode: string
-  fallback?: string
+  /** A stored emoji: a shortcode, with or without colons, or a unicode glyph. */
+  emoji: string
 }
 
 /**
- * Renders an emoji from a shortcode, resolving from the workspace emoji cache.
- * Falls back to the shortcode itself if not found.
+ * One emoji in a slot sized for a glyph. A shortcode that no longer resolves,
+ * such as a deleted custom emoji, draws a placeholder named by its `:name:`.
+ * Running text keeps the `:name:` instead (`EmojiText`).
  */
-export function WorkspaceEmoji({ workspaceId, shortcode, fallback }: WorkspaceEmojiProps) {
-  const { getEmoji } = useWorkspaceEmoji(workspaceId)
-  const entry = getEmoji(shortcode)
+export function WorkspaceEmoji({ workspaceId, emoji }: WorkspaceEmojiProps) {
+  const entry = useWorkspaceEmoji(workspaceId).getEmoji(emoji)
   if (entry) return <EmojiGlyph entry={entry} />
-  return <>{fallback ?? shortcode}</>
+  if (SHORTCODE_TOKEN.test(emoji)) return <EmojiPlaceholder shortcode={emoji} />
+  return <>{emoji}</>
 }
 
 interface EmojiTextProps {

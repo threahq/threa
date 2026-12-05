@@ -9,6 +9,7 @@ import * as reactionDetailsModule from "./reaction-details"
 import { MessageReactions } from "./message-reactions"
 import type { EmojiEntry } from "@threahq/types"
 import { EmojiProvider } from "@/lib/markdown/emoji-context"
+import { getWorkspaceEmojiIndexes } from "@/stores/actor-lookup"
 
 const mockToggleReaction = vi.fn()
 const mockToggleByEmoji = vi.fn()
@@ -22,8 +23,8 @@ beforeEach(() => {
     toggleByEmoji: mockToggleByEmoji,
   } as unknown as ReturnType<typeof hooksModule.useMessageReactions>)
   vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue({
-    toEmoji: (s: string) => s,
-  } as ReturnType<typeof workspaceEmojiModule.useWorkspaceEmoji>)
+    getEmoji: (s: string) => ({ shortcode: s, emoji: s, type: "native", group: "", order: 0, aliases: [] }),
+  } as unknown as ReturnType<typeof workspaceEmojiModule.useWorkspaceEmoji>)
   // Pickers/popovers use portals + Radix; render their triggers only so we can
   // assert on the structural chrome (pills, overflow button).
   spyOnExport(reactionPickerModule, "ReactionEmojiPicker").mockReturnValue((({
@@ -242,22 +243,21 @@ describe("MessageReactions custom emoji", () => {
     imageUrl: "/api/workspaces/ws_1/emojis/custom/custom_emoji_test1.webp",
   }
 
-  function renderPill(emojis: EmojiEntry[]) {
-    vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue({
-      toEmoji: (s: string) => (emojis.some((e) => e.shortcode === s) ? `:${s}:` : null),
-    } as ReturnType<typeof workspaceEmojiModule.useWorkspaceEmoji>)
+  function renderPill(emojis: EmojiEntry[], reactors: string[] = ["user_a"]) {
+    vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue(getWorkspaceEmojiIndexes("ws_1", emojis, {}))
     const { container } = render(
       <EmojiProvider emojis={emojis}>
         <MessageReactions
-          reactions={{ ":party_parrot:": ["user_a"] }}
+          reactions={{ ":party_parrot:": reactors }}
           workspaceId="ws_1"
           messageId="msg_1"
           currentUserId="user_me"
         />
       </EmojiProvider>
     )
-    const pill = container.querySelector("button.min-h-\\[26px\\]")!
+    const pill = container.querySelector<HTMLButtonElement>("button.min-h-\\[26px\\]")!
     return {
+      pill,
       images: Array.from(pill.querySelectorAll("img")).map((img) => img.getAttribute("src")),
       text: pill.textContent,
     }
@@ -267,7 +267,30 @@ describe("MessageReactions custom emoji", () => {
     expect(renderPill([PARTY_PARROT]).images).toEqual([PARTY_PARROT.imageUrl])
   })
 
-  it("shows a deleted custom reaction as its :name: text", () => {
-    expect(renderPill([])).toEqual({ images: [], text: ":party_parrot:1" })
+  it("should show a deleted custom reaction as a placeholder named :party_parrot: beside its count", () => {
+    const { pill, images, text } = renderPill([])
+    expect({
+      images,
+      text,
+      placeholder: screen.getByRole("img", { name: ":party_parrot:" }).closest("button") === pill,
+    }).toEqual({ images: [], text: "1", placeholder: true })
+  })
+
+  it("should not offer adding to a deleted custom reaction the viewer has not made", () => {
+    const { pill } = renderPill([])
+    pill.click()
+    expect({ disabled: pill.getAttribute("aria-disabled"), toggled: mockToggleReaction.mock.calls }).toEqual({
+      disabled: "true",
+      toggled: [],
+    })
+  })
+
+  it("should let the viewer remove their own deleted custom reaction", () => {
+    const { pill } = renderPill([], ["user_me"])
+    pill.click()
+    expect({ disabled: pill.getAttribute("aria-disabled"), toggled: mockToggleReaction.mock.calls }).toEqual({
+      disabled: null,
+      toggled: [[":party_parrot:", { ":party_parrot:": ["user_me"] }, "user_me"]],
+    })
   })
 })

@@ -141,7 +141,7 @@ export function createAvatarUploadMiddleware(): RequestHandler {
 
 const CUSTOM_EMOJI_MIME_TYPES = new Set<string>(CUSTOM_EMOJI_ACCEPTED_MIME_TYPES)
 
-/** Memory storage for the same reason as avatars: sharp needs the buffer, and the 1 MB cap bounds it. */
+/** Memory storage for the same reason as avatars: sharp needs the buffer, and the size cap bounds it. */
 export function createEmojiUploadMiddleware(): RequestHandler {
   const upload = multer({
     storage: multer.memoryStorage(),

@@ -193,6 +193,8 @@ export interface Config {
   push: PushConfig
   giphy: GiphyConfig
   github: GitHubAppConfig
+  /** GitHub REST API origin (GITHUB_API_URL); unset means api.github.com. Browser tests point it at a stand-in. */
+  githubApiBaseUrl?: string
   linear: LinearOAuthConfig
   mediaConvert: MediaConvertConfig
   cloudflareRealtime: CloudflareRealtimeConfig
@@ -328,6 +330,7 @@ export function loadConfig(): Config {
       privateKey: (process.env.GITHUB_APP_PRIVATE_KEY || "").replace(/\\n/g, "\n"),
       integrationSecret: process.env.WORKSPACE_INTEGRATIONS_SECRET || "",
     },
+    githubApiBaseUrl: process.env.GITHUB_API_URL || undefined,
     linear: {
       enabled: !!(
         process.env.LINEAR_OAUTH_CLIENT_ID &&

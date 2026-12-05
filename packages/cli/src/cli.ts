@@ -9,6 +9,7 @@ import { delegationsNoun } from "./commands/delegations"
 import { e2eNoun } from "./commands/e2e"
 import { whoamiCommand } from "./commands/identity"
 import { docsNoun } from "./commands/docs"
+import { emojiNoun } from "./commands/emoji"
 import { labelsNoun } from "./commands/labels"
 import { mcpCommand, serveMcp } from "./commands/mcp"
 import { messagesNoun } from "./commands/messages"
@@ -41,6 +42,7 @@ const NOUNS: NounSpec[] = [
   streamsNoun,
   conversationsNoun,
   usersNoun,
+  emojiNoun,
   memosNoun,
   attachmentsNoun,
   labelsNoun,

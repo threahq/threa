@@ -13,7 +13,8 @@ import {
 import { useCachedWorkspaceBootstrap, workspaceKeys } from "@/hooks/use-workspaces"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
-import { EmojiText } from "@/components/workspace-emoji"
+import { WorkspaceEmoji } from "@/components/workspace-emoji"
+import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { STATUS_DURATION_OPTIONS, durationsEqual } from "@/lib/status"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -272,12 +273,11 @@ function StatusPresetItem({
   onEdit?: () => void
   onRemove?: (button: HTMLElement) => void
 }) {
-  const { toEmoji } = useWorkspaceEmoji(workspaceId)
   const hasText = Boolean(preset.text?.trim())
   return (
     <li data-slot="status-preset" className="flex min-h-11 items-center gap-3 py-2">
       <span aria-hidden className="w-6 shrink-0 text-center text-base">
-        <EmojiText>{(preset.emoji && toEmoji(preset.emoji)) || ""}</EmojiText>
+        {preset.emoji && <WorkspaceEmoji workspaceId={workspaceId} emoji={preset.emoji} />}
       </span>
       <div className="min-w-0 flex-1">
         <span
@@ -336,7 +336,7 @@ function StatusPresetForm({
   const [duration, setDuration] = useState(preset.defaultDuration)
   const [pauses, setPauses] = useState(presetPausesNotifications(preset))
   const [empty, setEmpty] = useState(false)
-  const glyph = emoji ? toEmoji(emoji) : null
+  const glyph = emoji ? (toEmoji(emoji) ?? `:${stripShortcodeColons(emoji)}:`) : null
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -378,8 +378,8 @@ function StatusPresetForm({
                   disabled={isPending}
                   className="flex size-11 shrink-0 items-center justify-center rounded-md border border-input text-base hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-9 [@media(pointer:coarse)]:size-11"
                 >
-                  {glyph ? (
-                    <EmojiText>{glyph}</EmojiText>
+                  {emoji ? (
+                    <WorkspaceEmoji workspaceId={workspaceId} emoji={emoji} />
                   ) : (
                     <Smile className="h-4 w-4 text-muted-foreground" aria-hidden />
                   )}

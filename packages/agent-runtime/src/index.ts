@@ -102,6 +102,7 @@ export {
   type ReadUrlVia,
 } from "./tools/read-url-tool"
 export { createBrowserbasePageBrowser, type PageBrowser } from "./tools/page-browser"
+export { createGuardedReader, type GuardedRead, type GuardedReader } from "./url-guard"
 
 // Bounded research sub-agent (shared by backend personas + the enclave)
 export {

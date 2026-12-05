@@ -1,33 +1,27 @@
 import type { Readable } from "node:stream"
 import type { Pool } from "pg"
-import { CUSTOM_EMOJI_MAX_PER_WORKSPACE, WORKSPACE_ROLE_SLUGS } from "@threahq/types"
+import { CUSTOM_EMOJI_MAX_PER_WORKSPACE } from "@threahq/types"
 import { withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { customEmojiId } from "../../lib/id"
-import { logger } from "../../lib/logger"
 import { OutboxRepository } from "../../lib/outbox"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import { CustomEmojiRepository } from "./custom-emoji-repository"
-import { isCustomEmojiName, listCustomEmojiEntries, toCustomEmojiEntry } from "./custom-emoji"
+import {
+  assertCanAddEmoji,
+  customEmojiStorageKey,
+  deleteCustomEmojiImage,
+  isCustomEmojiName,
+  limitReached,
+  listCustomEmojiEntries,
+  nameInvalid,
+  nameTaken,
+  toCustomEmojiEntry,
+} from "./custom-emoji"
 import { processCustomEmojiImage } from "./custom-emoji-image"
 import { isValidShortcode, type EmojiEntry } from "./emoji"
 
 const SERVE_FILE_PATTERN = /^(custom_emoji_[0-9a-z]+)\.webp$/i
-
-function storageKey(workspaceId: string, emojiId: string): string {
-  return `emojis/${workspaceId}/${emojiId}.webp`
-}
-
-function nameTaken(): HttpError {
-  return new HttpError("That emoji name is already taken", { status: 409, code: "EMOJI_NAME_TAKEN" })
-}
-
-function limitReached(): HttpError {
-  return new HttpError("This workspace has reached its custom emoji limit", {
-    status: 409,
-    code: "EMOJI_LIMIT_REACHED",
-  })
-}
 
 function notFound(): HttpError {
   return new HttpError("Emoji not found", { status: 404, code: "NOT_FOUND" })
@@ -54,12 +48,8 @@ export class CustomEmojiService {
     buffer: Buffer
   }): Promise<EmojiEntry> {
     const { workspaceId, userId, role, name, buffer } = params
-    if (role === WORKSPACE_ROLE_SLUGS.GUEST) {
-      throw new HttpError("Guests cannot add custom emoji", { status: 403, code: "FORBIDDEN" })
-    }
-    if (!isCustomEmojiName(name)) {
-      throw new HttpError("Invalid emoji name", { status: 400, code: "EMOJI_NAME_INVALID" })
-    }
+    assertCanAddEmoji(role)
+    if (!isCustomEmojiName(name)) throw nameInvalid()
     if (isValidShortcode(name)) throw nameTaken()
 
     const [existing, count] = await Promise.all([
@@ -71,7 +61,7 @@ export class CustomEmojiService {
 
     const id = customEmojiId()
     const image = await processCustomEmojiImage(buffer)
-    const key = storageKey(workspaceId, id)
+    const key = customEmojiStorageKey(workspaceId, id)
     await this.storage.putObject(key, image, "image/webp")
 
     let entry: EmojiEntry | null
@@ -89,11 +79,11 @@ export class CustomEmojiService {
         return emoji
       })
     } catch (error) {
-      await this.deleteObject(key)
+      await deleteCustomEmojiImage(this.storage, key)
       throw error
     }
     if (!entry) {
-      await this.deleteObject(key)
+      await deleteCustomEmojiImage(this.storage, key)
       throw nameTaken()
     }
     return entry
@@ -114,20 +104,12 @@ export class CustomEmojiService {
       return row
     })
     if (!deleted) throw notFound()
-    await this.deleteObject(storageKey(workspaceId, emojiId))
+    await deleteCustomEmojiImage(this.storage, customEmojiStorageKey(workspaceId, emojiId))
   }
 
   async stream(workspaceId: string, file: string): Promise<Readable | null> {
     const emojiId = SERVE_FILE_PATTERN.exec(file)?.[1]
     if (!emojiId) return null
-    return this.storage.getObjectStream(storageKey(workspaceId, emojiId))
-  }
-
-  private async deleteObject(key: string): Promise<void> {
-    try {
-      await this.storage.delete(key)
-    } catch (error) {
-      logger.warn({ error, key }, "Failed to delete custom emoji image from storage")
-    }
+    return this.storage.getObjectStream(customEmojiStorageKey(workspaceId, emojiId))
   }
 }

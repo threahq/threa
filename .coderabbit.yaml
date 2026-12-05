@@ -134,6 +134,10 @@ reviews:
         errors, warnings the user must resolve, and deferred/offline state; confirm
         clipboard/download in place (icon to checkmark). A toast.success(...) is allowed
         only with an "INV-63-allow:" justification on the same or preceding line. (INV-63)
+        An action shows its result from its own answer: when the user who triggered a
+        mutation can see its result, onSuccess writes the response into the query cache.
+        Flag a mutation whose visible result reaches the actor's screen only through a
+        socket event; the event is for other sessions. (INV-71)
     - path: "apps/backoffice/src/**/*.tsx"
       instructions: |
         Do not define React components inside other React components. Extract to separate

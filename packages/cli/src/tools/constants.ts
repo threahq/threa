@@ -17,3 +17,5 @@ export const EXTRACTION_CONTENT_TYPES = [
   "document",
   "other",
 ] as const
+export const EMOJI_TYPE_FILTERS = ["all", "native", "custom"] as const
+export type EmojiTypeFilter = (typeof EMOJI_TYPE_FILTERS)[number]

@@ -608,7 +608,8 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
           {entries.map(([key, userIds]) => (
             <ReactionPill
               key={key}
-              emoji={toEmoji(stripShortcodeColons(key)) ?? key}
+              workspaceId={workspaceId}
+              shortcode={key}
               userIds={userIds}
               currentUserId={currentUserId}
               onToggle={() => void toggle(stripShortcodeColons(key))}
