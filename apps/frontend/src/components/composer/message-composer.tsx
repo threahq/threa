@@ -66,6 +66,7 @@ import {
 } from "@threahq/types"
 import type { MentionStreamContext } from "@/hooks/use-mentionables"
 import type { Editor } from "@tiptap/react"
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { useJumboEmojiMax } from "@/lib/jumbo-emoji"
 
 const MOBILE_COMPOSER_DEFAULT_MAX_PX = 380
@@ -1059,16 +1060,35 @@ export function MessageComposer({
     onSubmit(editor?.getJSON() as JSONContent | undefined, options)
   })
 
+  // A host that clears the editor as its send starts lets the next message be
+  // typed before that send finishes; submitting it then queues it. Content the
+  // send left in place is that send's own, so pressing again stays a no-op.
+  const [submittedContent, setSubmittedContent] = useState<JSONContent | null>(null)
+  const canQueueSubmit = isSubmitting && content !== submittedContent && !isEmptyContent(content)
+  const queuedSubmitDocRef = useRef<ProseMirrorNode | null>(null)
   const handleSubmit = useCallback(() => {
-    if (!canSubmit) return
     const editor = richEditorRef.current?.getEditor()
+    if (!canSubmit) {
+      if (canQueueSubmit && editor) queuedSubmitDocRef.current = editor.state.doc
+      return
+    }
     if (editor && isDocCreatePending(editor)) return
+    setSubmittedContent(content)
     if (question) {
       answerQuestion()
       return
     }
     void submitAsking(send)
-  }, [canSubmit, question, answerQuestion, submitAsking, send])
+  }, [canSubmit, canQueueSubmit, content, question, answerQuestion, submitAsking, send])
+
+  // A failed send restores its content into the editor and further typing edits
+  // it; either way the queued doc no longer matches and the text stays put.
+  useEffect(() => {
+    const queued = queuedSubmitDocRef.current
+    if (isSubmitting || !queued) return
+    queuedSubmitDocRef.current = null
+    if (richEditorRef.current?.getEditor()?.state.doc.eq(queued)) handleSubmit()
+  }, [isSubmitting, handleSubmit])
 
   const handleEditorFocus = useCallback(() => {
     dismissQuestion()
@@ -1245,6 +1265,7 @@ export function MessageComposer({
     />
   )
 
+  const sendDisabled = !canSubmit && !canQueueSubmit
   const sendAriaLabel = labelWithWarning(isSubmitting ? submittingLabel : submitLabel)
   const sendBadge = sendWarning ? <SendWarningBadge tone={sendWarning.warning.tone} /> : null
   const askRow = question ? (
@@ -1281,7 +1302,7 @@ export function MessageComposer({
     <Button
       type="button"
       onClick={handleSubmit}
-      disabled={!canSubmit}
+      disabled={sendDisabled}
       aria-label={sendAriaLabel}
       className="relative h-[30px] w-[30px] shrink-0 p-0 rounded-md"
     >
@@ -1626,7 +1647,7 @@ export function MessageComposer({
                         type="button"
                         onPointerDown={(e) => e.preventDefault()}
                         onClick={handleSubmit}
-                        disabled={!canSubmit}
+                        disabled={sendDisabled}
                         aria-label={sendAriaLabel}
                         className="relative h-[30px] w-[30px] shrink-0 p-0 rounded-md shadow-md"
                       >
