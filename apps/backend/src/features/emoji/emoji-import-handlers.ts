@@ -1,20 +1,24 @@
 import type { Request, Response } from "express"
 import { z } from "zod"
-import { EMOJI_IMPORT_MAX_ITEMS } from "@threahq/types"
+import { CUSTOM_EMOJI_MAX_PER_WORKSPACE, EMOJI_IMPORT_MAX_ITEMS, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { validateRequest } from "../../lib/validation"
+import { sessionHasPermission } from "../../middleware/workspace-permission"
 import type { EmojiImportService } from "./emoji-import-service"
 
 const createImportSchema = z.object({ url: z.string().min(1) })
 const importParamsSchema = z.object({ importId: z.string().min(1) })
-const confirmSchema = z.object({
-  items: z
-    .array(z.object({ emojiId: z.string().min(1), name: z.string() }))
-    .min(1)
-    .max(EMOJI_IMPORT_MAX_ITEMS)
-    .refine((items) => new Set(items.map((item) => item.emojiId)).size === items.length, {
-      message: "Each item can be confirmed once",
-    }),
-})
+const confirmSchema = z
+  .object({
+    items: z
+      .array(z.object({ emojiId: z.string().min(1), name: z.string() }))
+      .max(EMOJI_IMPORT_MAX_ITEMS)
+      .refine((items) => new Set(items.map((item) => item.emojiId)).size === items.length, {
+        message: "Each item can be confirmed once",
+      }),
+    /** Emoji the import listed as gone from the pack. */
+    remove: z.array(z.string().min(1)).max(CUSTOM_EMOJI_MAX_PER_WORKSPACE).default([]),
+  })
+  .refine((body) => body.items.length + body.remove.length > 0, { message: "Nothing to confirm" })
 
 export function createEmojiImportHandlers({ emojiImportService }: { emojiImportService: EmojiImportService }) {
   return {
@@ -36,14 +40,16 @@ export function createEmojiImportHandlers({ emojiImportService }: { emojiImportS
 
     async confirm(req: Request, res: Response) {
       const { importId } = validateRequest(importParamsSchema, req.params)
-      const { items } = validateRequest(confirmSchema, req.body)
+      const { items, remove } = validateRequest(confirmSchema, req.body)
       res.json(
         await emojiImportService.confirm({
           workspaceId: req.workspaceId!,
           userId: req.user!.id,
           role: req.user!.role,
+          isAdmin: sessionHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
           importId,
           items,
+          remove,
         })
       )
     },
