@@ -36,18 +36,20 @@ provider "aws" {
 module "eu_north_1" {
   source = "./modules/region"
 
-  aws_region     = "eu-north-1"
-  account_suffix = var.account_suffix
-  environment    = var.environment
+  aws_region             = "eu-north-1"
+  account_suffix         = var.account_suffix
+  environment            = var.environment
+  upload_allowed_origins = var.app_origins
 }
 
 # module "us_east_1" {
 #   source    = "./modules/region"
 #   providers = { aws = aws.us_east_1 }
 #
-#   aws_region     = "us-east-1"
-#   account_suffix = var.account_suffix
-#   environment    = var.environment
+#   aws_region             = "us-east-1"
+#   account_suffix         = var.account_suffix
+#   environment            = var.environment
+#   upload_allowed_origins = var.app_origins
 # }
 
 # --- IAM User for Backend Access (global) ---
@@ -75,6 +77,8 @@ resource "aws_iam_user_policy" "backend_s3" {
           "s3:GetObject",
           "s3:PutObject",
           "s3:DeleteObject",
+          "s3:AbortMultipartUpload",
+          "s3:ListMultipartUploadParts",
         ]
         Resource = "arn:aws:s3:::threa-uploads-*-${var.account_suffix}/*"
       },

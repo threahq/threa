@@ -45,6 +45,7 @@ import {
   redactAttachDirectives,
   uploadReplyAttachments,
   uploadSealedReplyAttachments,
+  uploadFileInParts,
   type AttachmentRef,
   type AttachmentUploader,
   type UploadedAttachment,
@@ -4981,6 +4982,11 @@ const attachmentUploader: AttachmentUploader = {
     })
     return body.data
   },
+  async uploadLargeAttachment(file) {
+    if (!config) throw new Error("Threa remote config not loaded")
+    const workspaceUrl = `${config.baseUrl.replace(/\/$/, "")}/api/v1/workspaces/${config.workspaceId}`
+    return uploadFileInParts({ workspaceUrl, apiKey: config.apiKey }, file)
+  },
 }
 
 function isAuthoritativeInvocationTerminalError(error: unknown): boolean {
@@ -5337,6 +5343,7 @@ export const __testing = {
   shouldEmitFullTrace,
   traceModeForInvocation,
   completeSealedWithMarkdown,
+  attachmentUploader,
   sanitizeTraceText,
   downloadSealedContextAttachments,
   setConfigForTesting: (value: unknown) => {

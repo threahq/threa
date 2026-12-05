@@ -538,6 +538,7 @@ export async function runCompanionTask(
     // Stub storage and attachment service — evals don't upload or load attachments from S3
     const stubStorage: StorageProvider = {
       getObjectSize: async () => 0,
+      objectExists: async () => false,
       getObjectStat: async () => ({ sizeBytes: 0, etag: "stub-etag" }),
       getSignedDownloadUrl: async () => "",
       getObject: async () => Buffer.alloc(0),
@@ -552,6 +553,24 @@ export async function runCompanionTask(
       putObjectFile: async () => {},
       delete: async () => {},
       copyObject: async () => {},
+      createMultipartUpload: async () => {
+        throw new Error("Not implemented in stub")
+      },
+      getSignedUploadPartUrl: async () => {
+        throw new Error("Not implemented in stub")
+      },
+      listUploadedParts: async () => {
+        throw new Error("Not implemented in stub")
+      },
+      completeMultipartUpload: async () => {
+        throw new Error("Not implemented in stub")
+      },
+      abortMultipartUpload: async () => {
+        throw new Error("Not implemented in stub")
+      },
+      putObjectStream: async () => {
+        throw new Error("Not implemented in stub")
+      },
     }
 
     // Create PersonaAgent with real dependencies

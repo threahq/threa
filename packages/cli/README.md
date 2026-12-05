@@ -78,7 +78,7 @@ threa memos get memo_123
 threa attachments list --stream #eng                # browse recent attachments, newest first
 threa attachments get att_123 --url                 # --url returns a short-lived signed download URL
 threa attachments download att_123 ./               # download bytes; dir dest names it after the file
-threa attachments upload ./report.csv               # upload a file; reference it as [report.csv](attachment:<id>)
+threa attachments upload ./report.csv               # upload a file; reference it as [report.csv](attachment:<id>); files over 100 MB upload in parts and need about 1 Mbit/s of upload speed or more; slower links time out
 threa docs list --query roadmap                     # docs across the workspace by title: id, title, seq, host
 threa docs list #eng                                # only the docs one stream hosts
 threa docs read stream_abc                            # whole doc as markdown with <!-- blk_… --> markers

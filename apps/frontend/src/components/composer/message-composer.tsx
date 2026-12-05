@@ -15,6 +15,7 @@ import {
 import { flushSync } from "react-dom"
 import { ArrowUp, AtSign, Slash, Paperclip } from "lucide-react"
 import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
+import { usePrefersFileInput } from "@/hooks/use-prefers-file-input"
 import {
   isEditableFocused,
   KEYBOARD_VIEWPORT_THRESHOLD_PX,
@@ -30,6 +31,7 @@ import { getDictationMarkdownContext } from "@/components/editor/dictation-markd
 import { VOICE_DRAFT_CONTEXT_MAX_CHARS, type ReferenceAudience } from "@threahq/types"
 import type { RichEditorHandle } from "@/components/editor"
 import { handleMobileInlineAttachmentPicker } from "@/components/editor/mobile-inline-attachment-picker"
+import { droppedFilesWithHandles, openFilesFor } from "@/lib/uploads/file-handles"
 import { Button } from "@/components/ui/button"
 import { PaneAttachTarget, carriesAttachment } from "@/components/panes"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
@@ -480,6 +482,7 @@ export function MessageComposer({
   // isn't torn down mid-take.
   const [voiceActive, setVoiceActive] = useState(false)
   const isMobile = useIsMobileOrCoarse()
+  const prefersFileInput = usePrefersFileInput(workspaceId, isMobile)
   // The expanded shell opens its format toolbar from the start on a pointer
   // device: it is a writing surface, and there is no selection bubble to reach
   // formatting from. On touch it starts closed like every other composer in the
@@ -966,16 +969,6 @@ export function MessageComposer({
     [disarmInlineUpload, fileInputRef]
   )
 
-  const handleAttachClick = useCallback(() => {
-    disarmInlineUpload()
-    fileInputRef.current?.click()
-  }, [disarmInlineUpload, fileInputRef])
-
-  const handleRequestInlineUpload = useCallback(() => {
-    inlineUploadRequestRef.current = true
-    fileInputRef.current?.click()
-  }, [fileInputRef])
-
   const handleFileInputChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
       const forceInline = inlineUploadRequestRef.current
@@ -1016,9 +1009,27 @@ export function MessageComposer({
       richEditorRef.current?.insertDroppedLink(e.dataTransfer)
     } else if (drop === "files" && attachDroppedFiles) {
       e.preventDefault()
-      attachDroppedFiles(Array.from(e.dataTransfer.files))
+      attachDroppedFiles(droppedFilesWithHandles(e.dataTransfer))
     }
   }
+
+  const openFiles = useCallback(() => {
+    openFilesFor(fileInputRef.current, {
+      onChange: handleFileInputChange,
+      onCancel: disarmInlineUpload,
+      preferInput: prefersFileInput,
+    })
+  }, [disarmInlineUpload, fileInputRef, handleFileInputChange, prefersFileInput])
+
+  const handleAttachClick = useCallback(() => {
+    disarmInlineUpload()
+    openFiles()
+  }, [disarmInlineUpload, openFiles])
+
+  const handleRequestInlineUpload = useCallback(() => {
+    inlineUploadRequestRef.current = true
+    openFiles()
+  }, [openFiles])
 
   // Stable wrappers that read the editor handle at call time (not render time),
   // so they stay fresh whether invoked from an inline toolbar button or a

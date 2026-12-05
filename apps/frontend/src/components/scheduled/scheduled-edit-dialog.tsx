@@ -8,12 +8,15 @@ import { Button } from "@/components/ui/button"
 import { RichEditor, EditorActionBar, EditorToolbar } from "@/components/editor"
 import type { RichEditorHandle } from "@/components/editor"
 import { handleMobileInlineAttachmentPicker } from "@/components/editor/mobile-inline-attachment-picker"
+import { openFilesFor } from "@/lib/uploads/file-handles"
 import { keepEmoticonOnEscape } from "@/components/editor/triggers/emoticon-extension"
 import { PendingAttachments } from "@/components/timeline/pending-attachments"
 import { countAttachmentReferences } from "@/components/editor/attachment-reference-counts"
 import { DateTimeField } from "@/components/forms/date-time-field"
 import { parseLocalDateTime, toDateInputValue, toTimeInputValue } from "@/lib/dates"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
+import { usePrefersFileInput } from "@/hooks/use-prefers-file-input"
 import { useInputMode } from "@/hooks/use-input-mode"
 import {
   useUpdateScheduled,
@@ -64,6 +67,8 @@ interface ScheduledEditDialogProps {
  */
 export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: ScheduledEditDialogProps) {
   const isMobile = useIsMobile()
+  const isMobileOrCoarse = useIsMobileOrCoarse()
+  const prefersFileInput = usePrefersFileInput(workspaceId, isMobileOrCoarse)
   const { preferences } = usePreferences()
   // Selection toolbar is a hover/mouse affordance, so it keys off the active
   // input mode (a finger suppresses it) rather than viewport width — a mouse on
@@ -238,6 +243,12 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     },
     [attachmentsHook.handleFileSelect, isMobile, preferences?.mobileInlineAttachments]
   )
+
+  const openFiles = () =>
+    openFilesFor(attachmentsHook.fileInputRef.current, {
+      onChange: handleFileInputChange,
+      preferInput: prefersFileInput,
+    })
 
   // Snapshot the live editor content + materialized attachments — shared by
   // Save and Send now so both ship exactly what the user currently sees.
@@ -525,7 +536,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
                 mobileExpanded={mobileExpanded}
                 onMobileExpandedChange={setMobileExpanded}
                 showAttach
-                onAttachClick={() => attachmentsHook.fileInputRef.current?.click()}
+                onAttachClick={openFiles}
                 showExpand={false}
                 trailingContent={trailingActions}
               />
@@ -592,7 +603,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
                   formatOpen={formatOpen}
                   onFormatOpenChange={setFormatOpen}
                   showAttach
-                  onAttachClick={() => attachmentsHook.fileInputRef.current?.click()}
+                  onAttachClick={openFiles}
                   showExpand={false}
                   trailingContent={trailingActions}
                 />

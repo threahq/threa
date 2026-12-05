@@ -9,9 +9,18 @@ import {
   HeadObjectCommand,
   PutObjectCommand,
   CopyObjectCommand,
+  CreateMultipartUploadCommand,
+  UploadPartCommand,
+  ListPartsCommand,
+  CompleteMultipartUploadCommand,
+  AbortMultipartUploadCommand,
+  NoSuchUpload,
+  NotFound,
+  type S3ClientConfig,
 } from "@aws-sdk/client-s3"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 import type { S3Config } from "../env"
+import { logger } from "../logger"
 
 export interface SignedDownloadUrlOptions {
   expiresIn?: number
@@ -27,6 +36,7 @@ export interface ObjectContent {
 
 export interface StorageProvider {
   getObjectSize(key: string): Promise<number>
+  objectExists(key: string): Promise<boolean>
   /**
    * Size + ETag of the stored object in one HeadObject (quotes stripped from
    * the ETag). The authoritative source for "what actually landed" — multer's
@@ -53,6 +63,32 @@ export interface StorageProvider {
    */
   copyObject(srcKey: string, destKey: string): Promise<void>
   delete(key: string): Promise<void>
+  createMultipartUpload(key: string, contentType: string): Promise<string>
+  /** The URL signs `content-length`, so S3 refuses a part of any other size. */
+  getSignedUploadPartUrl(
+    key: string,
+    uploadId: string,
+    partNumber: number,
+    contentLength: number,
+    expiresIn: number
+  ): Promise<string>
+  /** Deduped by part number (last wins), ascending; `null` once the upload no longer exists. */
+  listUploadedParts(key: string, uploadId: string): Promise<UploadedPart[] | null>
+  /** `false` once the upload no longer exists (already completed or aborted). */
+  completeMultipartUpload(key: string, uploadId: string, parts: UploadedPart[]): Promise<boolean>
+  /** A missing upload counts as aborted. */
+  abortMultipartUpload(key: string, uploadId: string): Promise<void>
+  /** Multipart upload of a stream of unknown length; any error, including one from `body`, aborts it. */
+  putObjectStream(key: string, body: AsyncIterable<Uint8Array>, contentType: string): Promise<void>
+}
+
+/** Buffer bodies keep the checksum a plain header (no aws-chunked); S3 needs every part but the last ≥ 5 MiB. */
+const STREAM_PART_SIZE_BYTES = 16 * 1024 * 1024
+
+export interface UploadedPart {
+  partNumber: number
+  sizeBytes: number
+  etag: string
 }
 
 /**
@@ -60,7 +96,7 @@ export interface StorageProvider {
  * Uploads are handled by multer-s3 middleware (streaming, no temp files).
  */
 export function createS3Storage(config: S3Config): StorageProvider {
-  const client = new S3Client({
+  const clientConfig: S3ClientConfig = {
     region: config.region,
     credentials: {
       accessKeyId: config.accessKeyId,
@@ -70,9 +106,12 @@ export function createS3Storage(config: S3Config): StorageProvider {
       endpoint: config.endpoint,
       forcePathStyle: true,
     }),
-  })
+  }
+  const client = new S3Client(clientConfig)
+  // The default checksum mode bakes an empty-body CRC32 into presigned upload URLs, so every PUT fails BadDigest.
+  const uploadPresignClient = new S3Client({ ...clientConfig, requestChecksumCalculation: "WHEN_REQUIRED" })
 
-  return {
+  const storage: StorageProvider = {
     async getObjectSize(key: string): Promise<number> {
       const response = await client.send(
         new HeadObjectCommand({
@@ -88,6 +127,16 @@ export function createS3Storage(config: S3Config): StorageProvider {
       }
 
       return contentLength
+    },
+
+    async objectExists(key: string): Promise<boolean> {
+      try {
+        await client.send(new HeadObjectCommand({ Bucket: config.bucket, Key: key }))
+        return true
+      } catch (error) {
+        if (error instanceof NotFound) return false
+        throw error
+      }
     },
 
     async getObjectStat(key: string): Promise<{ sizeBytes: number; etag: string }> {
@@ -237,5 +286,128 @@ export function createS3Storage(config: S3Config): StorageProvider {
         })
       )
     },
+
+    async createMultipartUpload(key: string, contentType: string): Promise<string> {
+      const response = await client.send(
+        new CreateMultipartUploadCommand({ Bucket: config.bucket, Key: key, ContentType: contentType })
+      )
+      if (!response.UploadId) {
+        throw new Error(`S3 CreateMultipartUpload returned no UploadId for key: ${key}`)
+      }
+      return response.UploadId
+    },
+
+    async getSignedUploadPartUrl(
+      key: string,
+      uploadId: string,
+      partNumber: number,
+      contentLength: number,
+      expiresIn: number
+    ): Promise<string> {
+      const command = new UploadPartCommand({
+        Bucket: config.bucket,
+        Key: key,
+        UploadId: uploadId,
+        PartNumber: partNumber,
+        ContentLength: contentLength,
+      })
+      return getSignedUrl(uploadPresignClient, command, { expiresIn, signableHeaders: new Set(["content-length"]) })
+    },
+
+    async listUploadedParts(key: string, uploadId: string): Promise<UploadedPart[] | null> {
+      let response
+      try {
+        response = await client.send(new ListPartsCommand({ Bucket: config.bucket, Key: key, UploadId: uploadId }))
+      } catch (error) {
+        if (error instanceof NoSuchUpload) return null
+        throw error
+      }
+      if (response.IsTruncated) {
+        throw new Error(`S3 ListParts truncated for key: ${key}`)
+      }
+      // SeaweedFS lists a re-uploaded part number once per upload, in no fixed order; clients only re-send identical bytes.
+      const byNumber = new Map<number, UploadedPart>()
+      for (const part of response.Parts ?? []) {
+        if (part.PartNumber === undefined || part.Size === undefined || !part.ETag) {
+          throw new Error(`S3 ListParts returned an incomplete part for key: ${key}`)
+        }
+        byNumber.set(part.PartNumber, { partNumber: part.PartNumber, sizeBytes: part.Size, etag: part.ETag })
+      }
+      return [...byNumber.values()].sort((a, b) => a.partNumber - b.partNumber)
+    },
+
+    async completeMultipartUpload(key: string, uploadId: string, parts: UploadedPart[]): Promise<boolean> {
+      try {
+        await client.send(
+          new CompleteMultipartUploadCommand({
+            Bucket: config.bucket,
+            Key: key,
+            UploadId: uploadId,
+            MultipartUpload: { Parts: parts.map((part) => ({ PartNumber: part.partNumber, ETag: part.etag })) },
+          })
+        )
+        return true
+      } catch (error) {
+        if (error instanceof NoSuchUpload) return false
+        throw error
+      }
+    },
+
+    async abortMultipartUpload(key: string, uploadId: string): Promise<void> {
+      try {
+        await client.send(new AbortMultipartUploadCommand({ Bucket: config.bucket, Key: key, UploadId: uploadId }))
+      } catch (error) {
+        if (error instanceof NoSuchUpload) return
+        throw error
+      }
+    },
+
+    async putObjectStream(key: string, body: AsyncIterable<Uint8Array>, contentType: string): Promise<void> {
+      const uploadId = await storage.createMultipartUpload(key, contentType)
+      const parts: UploadedPart[] = []
+      const sendPart = async (part: Buffer) => {
+        const partNumber = parts.length + 1
+        const response = await client.send(
+          new UploadPartCommand({
+            Bucket: config.bucket,
+            Key: key,
+            UploadId: uploadId,
+            PartNumber: partNumber,
+            Body: part,
+          })
+        )
+        if (!response.ETag) throw new Error(`S3 UploadPart returned no ETag for key: ${key}`)
+        parts.push({ partNumber, sizeBytes: part.byteLength, etag: response.ETag })
+      }
+      try {
+        let pending: Buffer[] = []
+        let pendingBytes = 0
+        for await (const chunk of body) {
+          let rest = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
+          while (pendingBytes + rest.byteLength >= STREAM_PART_SIZE_BYTES) {
+            const take = STREAM_PART_SIZE_BYTES - pendingBytes
+            await sendPart(Buffer.concat([...pending, rest.subarray(0, take)]))
+            rest = rest.subarray(take)
+            pending = []
+            pendingBytes = 0
+          }
+          if (rest.byteLength > 0) {
+            pending.push(rest)
+            pendingBytes += rest.byteLength
+          }
+        }
+        if (pendingBytes > 0) await sendPart(Buffer.concat(pending))
+        if (parts.length === 0) throw new Error(`Refused to store an empty stream for key: ${key}`)
+        if (!(await storage.completeMultipartUpload(key, uploadId, parts))) {
+          throw new Error(`S3 multipart upload vanished before completion for key: ${key}`)
+        }
+      } catch (error) {
+        await storage.abortMultipartUpload(key, uploadId).catch((abortError) => {
+          logger.warn({ err: abortError, key, uploadId }, "Failed to abort a multipart upload after a stream error")
+        })
+        throw error
+      }
+    },
   }
+  return storage
 }

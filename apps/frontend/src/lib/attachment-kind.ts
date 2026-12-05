@@ -3,6 +3,8 @@
  *  markdown-link openAttachment dispatcher so a single source of truth decides
  *  whether a file opens in the gallery or downloads. */
 
+import { ATTACHMENT_PROCESSING_MAX_BYTES } from "@threahq/types"
+
 interface AttachmentTypeShape {
   mimeType: string
   filename: string
@@ -10,6 +12,14 @@ interface AttachmentTypeShape {
 
 export function isImageAttachment(a: AttachmentTypeShape): boolean {
   return a.mimeType.split(";")[0].trim().toLowerCase().startsWith("image/")
+}
+
+/**
+ * Images drawn as pictures (thumbnail tile, inline body image, gallery). Above the processing cap the backend
+ * makes no thumbnail, and the thumbnail URL would stream the whole original on every view, so those stay file tiles.
+ */
+export function isRenderableImageAttachment(a: AttachmentTypeShape & { sizeBytes: number | null }): boolean {
+  return isImageAttachment(a) && (a.sizeBytes === null || a.sizeBytes <= ATTACHMENT_PROCESSING_MAX_BYTES)
 }
 
 // Video extensions we can play from raw bytes in a <video> element. Excludes the

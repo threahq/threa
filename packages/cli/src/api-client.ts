@@ -1,10 +1,19 @@
+import {
+  LargeUploadError,
+  uploadFileInParts,
+  type LargeUploadFile,
+  type LargeUploadedAttachment,
+} from "../../../extensions/bot-runtime-client/src/large-upload"
+
 const FETCH_TIMEOUT_MS = 30_000
 // An upload's deadline grows with its size: the server stores and scans the file
 // before answering, so a flat deadline fails large files it has already kept.
 const UPLOAD_MIN_BYTES_PER_MS = 256
 const RETRY_DELAYS_MS = [2_000, 4_000, 8_000] as const
 
-function deriveHint(status: number): string | undefined {
+function deriveHint(status: number, code: string | undefined): string | undefined {
+  // Object storage, not the Threa API, answered: neither hint applies.
+  if (code === "STORAGE") return undefined
   if (status === 404) {
     return "A 404 can mean the resource does not exist OR that this API key lacks the scope required to see it."
   }
@@ -26,7 +35,7 @@ export class ThreaApiError extends Error {
     this.status = args.status
     this.code = args.code
     this.details = args.details
-    this.hint = deriveHint(args.status)
+    this.hint = deriveHint(args.status, args.code)
   }
 }
 
@@ -70,6 +79,23 @@ export class ThreaApiClient {
     return this.request<T>("POST", path, { form }, undefined, {
       timeoutMs: this.timeoutMs + Math.ceil(bodyBytes / UPLOAD_MIN_BYTES_PER_MS),
     })
+  }
+
+  async uploadFileInParts(file: LargeUploadFile): Promise<LargeUploadedAttachment> {
+    try {
+      return await uploadFileInParts(
+        { workspaceUrl: this.workspacePath(""), apiKey: this.apiKey, sleep: this.sleep },
+        file
+      )
+    } catch (error) {
+      if (!(error instanceof LargeUploadError)) throw error
+      throw new ThreaApiError({
+        status: error.status,
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      })
+    }
   }
 
   patch<T>(path: string, body?: unknown): Promise<T> {

@@ -108,7 +108,8 @@ For the turn's trace, `StepBatcher` buffers frames into ordered
 The reply uploads both: each `THREA_ATTACH:` file, and each markdown image
 outside code that points at a local png, jpg, gif, webp or svg. On plaintext
 scratchpads that image becomes an attachment link where it was written; on
-encrypted ones it is attached to the reply. Tell your agent to reply
+encrypted ones it is attached to the reply. Files over 100 MB upload in parts
+on plaintext scratchpads; encrypted ones keep a 100 MB limit. Tell your agent to reply
 exactly `THREA_NO_RESPONSE` (exported as `NO_RESPONSE_SENTINEL`) to stay silent, and close a turn whose output
 `isNoResponse` with an empty reply.
 

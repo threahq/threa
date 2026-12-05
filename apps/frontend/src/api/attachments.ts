@@ -1,5 +1,6 @@
 import { api, API_BASE, ApiError, requestMultipart } from "./client"
 import type { Attachment, AttachmentCategory, VideoStoryboard } from "@threahq/types"
+import { xhrPostJson, type XhrUploadResponse } from "@/lib/uploads/xhr-upload"
 
 export interface AttachmentSearchExtractionExcerpt {
   contentType: string
@@ -81,6 +82,22 @@ export interface AttachmentReservationInput {
 export interface AttachmentReservationResponse {
   attachment: Attachment
   upload: { method: "POST"; url: string; field: "file" }
+  multipart?: AttachmentMultipartPlan | null
+}
+
+export interface AttachmentMultipartPlan {
+  partSizeBytes: number
+  partCount: number
+}
+
+export interface SignedUploadPartsBody {
+  parts: Array<{ partNumber: number; url: string; sizeBytes: number }>
+  uploaded: Array<{ partNumber: number; sizeBytes: number }>
+  expiresIn: number
+}
+
+function attachmentUrl(workspaceId: string, attachmentId: string, action: string): string {
+  return `${API_BASE}/api/workspaces/${workspaceId}/attachments/${attachmentId}/${action}`
 }
 
 export const attachmentsApi = {
@@ -99,6 +116,36 @@ export const attachmentsApi = {
       input,
       options?.signal ? { signal: options.signal } : undefined
     )
+  },
+
+  /**
+   * Presign parts of a multipart reservation. `uploaded` lists every part
+   * storage already holds, not only the requested ones; an empty request just
+   * asks for that list. Resolves `{ status, body }` like `xhrUpload`.
+   */
+  signUploadParts(
+    workspaceId: string,
+    attachmentId: string,
+    partNumbers: number[],
+    options?: { signal?: AbortSignal }
+  ): Promise<XhrUploadResponse> {
+    return xhrPostJson({
+      url: attachmentUrl(workspaceId, attachmentId, "parts"),
+      body: { partNumbers },
+      signal: options?.signal,
+    })
+  },
+
+  /**
+   * Assemble the uploaded parts; answers like the single-request content
+   * upload, or 409 `parts_missing` with `missingPartNumbers`.
+   */
+  completeMultipartUpload(
+    workspaceId: string,
+    attachmentId: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<XhrUploadResponse> {
+    return xhrPostJson({ url: attachmentUrl(workspaceId, attachmentId, "complete"), body: {}, signal: options?.signal })
   },
 
   /**

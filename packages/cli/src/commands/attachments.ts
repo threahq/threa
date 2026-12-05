@@ -1,9 +1,17 @@
 import { createWriteStream, existsSync, rmSync, statSync } from "node:fs"
-import { readFile } from "node:fs/promises"
+import { readFile, stat } from "node:fs/promises"
 import { once } from "node:events"
 import { finished } from "node:stream/promises"
 import { basename, extname, join } from "node:path"
-import { getAttachment, getAttachmentContent, getAttachmentDownloadUrl, search, uploadAttachment } from "../ops"
+import {
+  getAttachment,
+  getAttachmentContent,
+  getAttachmentDownloadUrl,
+  search,
+  uploadAttachment,
+  uploadAttachmentInParts,
+} from "../ops"
+import { SINGLE_REQUEST_UPLOAD_MAX_BYTES } from "../../../../extensions/bot-runtime-client/src/large-upload"
 import { arrayFlag, boolFlag, intFlag, stringFlag, UsageError, type NounSpec, type VerbSpec } from "../output"
 import { renderSearchResult } from "./search"
 
@@ -173,6 +181,10 @@ const uploadVerb: VerbSpec = {
     const filename = stringFlag(values, "name") ?? basename(path)
     const type =
       stringFlag(values, "type") ?? MIME_BY_EXTENSION[extname(filename).toLowerCase()] ?? "application/octet-stream"
+    const { size } = await stat(path)
+    if (size > SINGLE_REQUEST_UPLOAD_MAX_BYTES) {
+      return uploadAttachmentInParts(ctx.client, { path, filename, mimeType: type, sizeBytes: size })
+    }
     return uploadAttachment(ctx.client, new Blob([await readFile(path)], { type }), filename)
   },
   render: (payload) => {

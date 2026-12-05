@@ -10,7 +10,7 @@
 
 import { describe, test, expect, beforeAll, afterAll, mock } from "bun:test"
 import { Pool } from "pg"
-import { withTransaction, addTestMember, setupTestDatabase } from "./setup"
+import { withTransaction, addTestMember, setupTestDatabase, createTestStorage } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { AttachmentRepository, AttachmentUploadRepository, AttachmentService } from "../../src/features/attachments"
@@ -71,6 +71,7 @@ describe("Attachment upload sweep", () => {
       mimeType: "application/octet-stream",
       sizeBytes: 10,
       e2e: false,
+      largeUploadsEnabled: false,
     })
     if (opts?.bindToMessage) {
       const msgId = messageId()
@@ -149,6 +150,112 @@ describe("Attachment upload sweep", () => {
     expect(await AttachmentRepository.findById(pool, testWorkspaceId, unboundId)).toBeNull()
     const deletedPaths = storageDelete.mock.calls.map((c: unknown[]) => c[0])
     expect(deletedPaths).toEqual([`${testWorkspaceId}/${unboundId}/stale.bin`])
+  })
+
+  describe("multipart uploads against real storage", () => {
+    const MIB = 1024 * 1024
+    const SIZE_BYTES = 33 * MIB
+
+    function createStorageService() {
+      const malwareScanner = { scan: mock(async () => ({ status: AttachmentSafetyStatuses.CLEAN })) } as any
+      return new AttachmentService(pool, createTestStorage(), malwareScanner)
+    }
+
+    async function reserveMultipart(service: AttachmentService, opts?: { bindToMessage?: boolean }) {
+      const id = attachmentId()
+      await service.reserve({
+        id,
+        workspaceId: testWorkspaceId,
+        uploadedBy: testUserId,
+        filename: "large.bin",
+        mimeType: "application/octet-stream",
+        sizeBytes: SIZE_BYTES,
+        e2e: false,
+        largeUploadsEnabled: true,
+      })
+      if (opts?.bindToMessage) {
+        await pool.query(sql`
+          UPDATE attachments SET message_id = ${messageId()}, stream_id = ${testStreamId} WHERE id = ${id}
+        `)
+      }
+      return id
+    }
+
+    async function load(id: string) {
+      const attachment = (await AttachmentRepository.findById(pool, testWorkspaceId, id))!
+      const upload = (await AttachmentUploadRepository.findByAttachmentId(pool, testWorkspaceId, id))!
+      return { attachment, upload }
+    }
+
+    async function signAndPut(service: AttachmentService, id: string, partNumbers: number[]) {
+      const signed = await service.signUploadParts({ ...(await load(id)), partNumbers })
+      if (signed.status !== "signed") throw new Error(`sign failed: ${signed.status}`)
+      for (const part of signed.parts) {
+        const response = await fetch(part.url, { method: "PUT", body: Buffer.alloc(part.sizeBytes, part.partNumber) })
+        await response.arrayBuffer()
+        expect(response.status).toBe(200)
+      }
+      return signed
+    }
+
+    test("abandoning aborts every multipart upload and clears a bound tombstone's stored id", async () => {
+      const service = createStorageService()
+      const storage = createTestStorage()
+      const boundId = await reserveMultipart(service, { bindToMessage: true })
+      const unboundId = await reserveMultipart(service)
+      await signAndPut(service, boundId, [3])
+      await signAndPut(service, unboundId, [3])
+      const bound = await load(boundId)
+      const unbound = await load(unboundId)
+      await ageUploadRow(boundId, 8 * 24 * HOUR_MS, AttachmentUploadStatuses.FAILED)
+      await ageUploadRow(unboundId, 8 * 24 * HOUR_MS, AttachmentUploadStatuses.FAILED)
+
+      await service.sweepStaleUploads()
+
+      expect({
+        boundParts: await storage.listUploadedParts(bound.attachment.storagePath, bound.upload.multipartUploadId!),
+        unboundParts: await storage.listUploadedParts(
+          unbound.attachment.storagePath,
+          unbound.upload.multipartUploadId!
+        ),
+        boundRow: await AttachmentUploadRepository.findByAttachmentId(pool, testWorkspaceId, boundId),
+      }).toEqual({
+        boundParts: null,
+        unboundParts: null,
+        boundRow: expect.objectContaining({ status: AttachmentUploadStatuses.ABANDONED, multipartUploadId: null }),
+      })
+    })
+
+    test("a fail-swept multipart upload stays resumable and completes to a clean attachment", async () => {
+      const service = createStorageService()
+      const id = await reserveMultipart(service)
+      const first = await signAndPut(service, id, [1, 3])
+      await ageUploadRow(id, 5 * HOUR_MS)
+
+      await service.sweepStaleUploads()
+      const failed = await load(id)
+
+      const resumed = await signAndPut(service, id, [2])
+      const completed = await service.completeMultipartUpload(await load(id))
+
+      expect({
+        failedStatus: failed.upload.status,
+        sameUploadId: failed.upload.multipartUploadId === new URL(first.parts[0].url).searchParams.get("uploadId"),
+        resumedUploaded: resumed.uploaded,
+        completed: completed.status,
+        safety: (await AttachmentRepository.findById(pool, testWorkspaceId, id))?.safetyStatus,
+      }).toEqual({
+        failedStatus: AttachmentUploadStatuses.FAILED,
+        sameUploadId: true,
+        resumedUploaded: [
+          { partNumber: 1, sizeBytes: 16 * MIB },
+          { partNumber: 3, sizeBytes: MIB },
+        ],
+        completed: "created",
+        safety: AttachmentSafetyStatuses.CLEAN,
+      })
+      await createTestStorage().delete(failed.attachment.storagePath)
+    })
   })
 
   test("orphaned scan-window rows are dropped and a stuck pending_scan is quarantined (with a viewer event when bound)", async () => {

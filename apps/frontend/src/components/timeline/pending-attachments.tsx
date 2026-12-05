@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Pause,
   X,
 } from "lucide-react"
 import { AttachmentPill, type AttachmentPillStatus } from "@/components/composer/attachment-pill"
@@ -28,7 +29,9 @@ import { attachmentContentUrl } from "@/api"
 import type { PendingAttachment } from "@/hooks/use-attachments"
 import { retryUpload } from "@/lib/uploads/upload-manager"
 import { formatFileSize } from "@/lib/file-size"
+import { PENDING_STATE_LABELS } from "@/lib/attachments/pending-state"
 import { buildImageIndexByAttachment } from "./attachment-image-index"
+import { pickFileToResume, RESUME_TOOLTIP } from "./resume-upload"
 import { cn } from "@/lib/utils"
 
 // Leading-slot icon for a previewable type, matching the gallery's own glyphs
@@ -130,6 +133,7 @@ const STATUS_MAP: Record<PendingAttachment["status"], AttachmentPillStatus> = {
   uploading: "pending",
   uploaded: "default",
   error: "error",
+  paused: "pending",
 }
 
 /** Stable identity across the temp→server id flip: the object URL never changes. */
@@ -257,6 +261,7 @@ function ChipView({
   const status = STATUS_MAP[attachment.status]
   const isUploading = attachment.status === "uploading"
   const isError = attachment.status === "error"
+  const isPaused = attachment.status === "paused"
   // The × stays available while uploading so a file stuck on a flaky link can
   // be abandoned instead of holding the message hostage: it aborts the
   // transfer, drops the chip, and deletes the reservation.
@@ -269,6 +274,7 @@ function ChipView({
   // state keeps its word — it's the tap affordance, not decoration.
   let secondary: string | undefined = compact ? undefined : formatFileSize(attachment.sizeBytes)
   if (isError) secondary = canRetry ? "Retry" : "Failed"
+  else if (isPaused) secondary = "Resume"
 
   const isGenericError =
     isError &&
@@ -279,12 +285,14 @@ function ChipView({
       ? "We couldn't upload this file. Tap to retry."
       : "We couldn't upload this file. Please remove it and try again."
   else if (isError) tooltip = attachment.error
+  else if (isPaused) tooltip = RESUME_TOOLTIP
 
   let Icon = iconForType(source.type)
   if (isUploading || source.decrypting) Icon = Loader2
   else if (isError) Icon = AlertCircle
+  else if (isPaused) Icon = Pause
 
-  const canPreview = source.full !== null && !isError
+  const canPreview = source.full !== null && !isError && !isPaused
   // A drag out of the tray ends in a click on the chip; it must not also open
   // the lightbox or retry the upload.
   const guard = (run: () => void) => () => {
@@ -292,8 +300,14 @@ function ChipView({
     run()
   }
   let onActivate: (() => void) | undefined
-  if (canRetry) onActivate = guard(() => retryUpload(attachment.id))
-  else if (canPreview) onActivate = guard(() => onOpen(key))
+  let activateLabel = `Preview ${attachment.filename}`
+  if (canRetry) {
+    onActivate = guard(() => retryUpload(attachment.id))
+    activateLabel = `Retry upload of ${attachment.filename}`
+  } else if (isPaused) {
+    onActivate = guard(() => pickFileToResume(attachment.id, attachment.filename))
+    activateLabel = `Resume upload of ${attachment.filename}`
+  } else if (canPreview) onActivate = guard(() => onOpen(key))
 
   return (
     <TrayPillDraggable host={dragHost} attachment={attachment} imageIndex={imageIndex}>
@@ -309,7 +323,7 @@ function ChipView({
         removeLabel={removeLabel}
         progress={isUploading ? attachment.progress : undefined}
         onActivate={onActivate}
-        activateLabel={canRetry ? `Retry upload of ${attachment.filename}` : `Preview ${attachment.filename}`}
+        activateLabel={activateLabel}
         labelMaxWidth={compact ? "max-w-[72px]" : "max-w-[120px]"}
         referenceCount={referenceCount}
       />
@@ -358,13 +372,16 @@ function AttachmentListDrawer({
           {entries.map(({ attachment, key, source }) => {
             const isUploading = attachment.status === "uploading"
             const isError = attachment.status === "error"
+            const isPaused = attachment.status === "paused"
             let Icon = iconForType(source.type)
             if (isUploading || source.decrypting) Icon = Loader2
             else if (isError) Icon = AlertCircle
+            else if (isPaused) Icon = Pause
             let statusText: ReactNode = formatFileSize(attachment.sizeBytes)
             if (isUploading) statusText = `Uploading — ${Math.round((attachment.progress ?? 0) * 100)}%`
             else if (isError) statusText = attachment.error || "Upload failed"
-            const canPreview = source.full !== null && !isError
+            else if (isPaused) statusText = PENDING_STATE_LABELS.paused
+            const canPreview = source.full !== null && !isError && !isPaused
             const leading =
               source.thumb && !isError ? (
                 <img src={source.thumb} alt="" className="h-8 w-8 shrink-0 rounded-md object-cover" draggable={false} />
@@ -412,6 +429,16 @@ function AttachmentListDrawer({
                     aria-label={`Retry upload of ${attachment.filename}`}
                   >
                     Retry
+                  </button>
+                )}
+                {isPaused && (
+                  <button
+                    type="button"
+                    className="px-2 py-1.5 text-xs font-medium text-primary"
+                    onClick={() => pickFileToResume(attachment.id, attachment.filename)}
+                    aria-label={`Resume upload of ${attachment.filename}`}
+                  >
+                    Resume
                   </button>
                 )}
                 <button

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { createHash, randomBytes } from "node:crypto"
 import type { Pool } from "pg"
 import type { Request, Response } from "express"
 import {
@@ -29,6 +30,7 @@ import {
   AttachmentService,
   AttachmentUploadRepository,
   createAttachmentHandlers,
+  LARGE_UPLOAD_MAX_SIZE_BYTES,
   VideoStoryboardService,
 } from "../../src/features/attachments"
 import { EventService } from "../../src/features/messaging"
@@ -51,7 +53,6 @@ import {
   userId,
   workspaceId,
 } from "../../src/lib/id"
-import { MAX_FILE_SIZE } from "../../src/middleware/upload"
 
 /** Answers the partner's bridge calls from the host's export service in-process, parsing each answer as the wire does. */
 class DirectBridgeClient extends BridgeClient {
@@ -180,7 +181,13 @@ describe("Copying a shared channel's files", () => {
       data: { workspaceId: partner.id, connectionId, attachmentId: id },
     })
     const runJob = (id: string) =>
-      createStreamConnectionCopyAttachmentWorker({ pool, bridgeClient, attachmentService, storage })(job(id))
+      createStreamConnectionCopyAttachmentWorker({
+        pool,
+        bridgeClient,
+        attachmentService,
+        storage,
+        featureFlagService,
+      })(job(id))
     const giveUp = (id: string) =>
       createStreamConnectionCopyAttachmentOnDLQ({ attachmentService })(pool, job(id), new Error("host unreachable"), {
         failedCount: 20,
@@ -515,6 +522,7 @@ describe("Copying a shared channel's files", () => {
         bridgeClient: world.bridgeClient,
         attachmentService,
         storage,
+        featureFlagService,
       })({
         id: `scfile_${world.host.id}_${file.id}`,
         name: "stream_connection.copy_attachment",
@@ -659,7 +667,10 @@ describe("Copying a shared channel's files", () => {
 
     test("should mark the copy failed without asking the host when the file is over this region's size cap", async () => {
       const world = await seedWorld()
-      const file = await hostFile(world, { safetyStatus: AttachmentSafetyStatuses.CLEAN, sizeBytes: MAX_FILE_SIZE + 1 })
+      const file = await hostFile(world, {
+        safetyStatus: AttachmentSafetyStatuses.CLEAN,
+        sizeBytes: LARGE_UPLOAD_MAX_SIZE_BYTES + 1,
+      })
       await sendWithFiles(world, world.channel.id, [file.id])
       await world.pull()
       const callsBefore = world.bridgeClient.attachmentCalls.length
@@ -672,6 +683,56 @@ describe("Copying a shared channel's files", () => {
       }).toEqual({
         calls: 0,
         state: { safetyStatus: "pending_upload", upload: { status: "failed", errorCode: "copy_failed" } },
+      })
+    })
+
+    test("should mark the copy failed without asking the host when the file is over the single-request cap and large uploads are off", async () => {
+      const world = await seedWorld()
+      const file = await hostFile(world, { safetyStatus: AttachmentSafetyStatuses.CLEAN, sizeBytes: 101 * 1024 * 1024 })
+      await sendWithFiles(world, world.channel.id, [file.id])
+      await world.pull()
+      const callsBefore = world.bridgeClient.attachmentCalls.length
+
+      await world.runJob(file.id)
+
+      expect({
+        calls: world.bridgeClient.attachmentCalls.length - callsBefore,
+        state: await partnerState(world, file.id),
+      }).toEqual({
+        calls: 0,
+        state: { safetyStatus: "pending_upload", upload: { status: "failed", errorCode: "copy_failed" } },
+      })
+    })
+
+    test("should download a file over the single-request cap when large uploads are on for the receiving workspace", async () => {
+      const world = await seedWorld()
+      await FeatureFlagOverrideRepository.replaceForSubject(pool, world.partner.id, "workspace", world.partner.id, {
+        streamConnections: "on",
+        largeUploads: "on",
+      })
+      const sizeBytes = 101 * 1024 * 1024
+      const file = await hostFile(world, {
+        safetyStatus: AttachmentSafetyStatuses.CLEAN,
+        bytes: Buffer.from("half"),
+        sizeBytes,
+      })
+      await sendWithFiles(world, world.channel.id, [file.id])
+      await world.pull()
+
+      await expect(world.runJob(file.id)).rejects.toThrow(
+        `Remote file is 4 bytes, not the ${sizeBytes} its message declares`
+      )
+    })
+
+    test("should copy an empty file", async () => {
+      const world = await seedWorld()
+      const file = await sentCleanFile(world, Buffer.alloc(0))
+
+      await world.runJob(file.id)
+
+      expect({ copied: await objectAt(file.partnerPath), state: await partnerState(world, file.id) }).toEqual({
+        copied: "",
+        state: { safetyStatus: "clean", upload: null },
       })
     })
 
@@ -692,6 +753,48 @@ describe("Copying a shared channel's files", () => {
         state: await partnerState(world, file.id),
       }).toEqual({
         copied: null,
+        state: { safetyStatus: "pending_upload", upload: { status: "reserved", errorCode: null } },
+      })
+    })
+
+    test("should copy every byte when the file spans several storage parts", async () => {
+      const world = await seedWorld()
+      const bytes = randomBytes(17 * 1024 * 1024 + 321)
+      const file = await sentCleanFile(world, bytes)
+
+      await world.runJob(file.id)
+
+      const copied = await storage.getObject(file.partnerPath)
+      expect({
+        sizeBytes: copied.length,
+        sha256: createHash("sha256").update(copied).digest("hex"),
+        state: await partnerState(world, file.id),
+      }).toEqual({
+        sizeBytes: bytes.length,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        state: { safetyStatus: "clean", upload: null },
+      })
+    })
+
+    test("should store nothing when the host object ends short after a full storage part was sent", async () => {
+      const world = await seedWorld()
+      const file = await hostFile(world, {
+        safetyStatus: AttachmentSafetyStatuses.CLEAN,
+        bytes: randomBytes(17 * 1024 * 1024),
+        sizeBytes: 20 * 1024 * 1024,
+      })
+      await sendWithFiles(world, world.channel.id, [file.id])
+      await world.pull()
+
+      await expect(world.runJob(file.id)).rejects.toThrow(
+        `Remote file is ${17 * 1024 * 1024} bytes, not the ${20 * 1024 * 1024} its message declares`
+      )
+
+      expect({
+        stored: await storage.objectExists(`${world.partner.id}/${file.id}/notes.txt`),
+        state: await partnerState(world, file.id),
+      }).toEqual({
+        stored: false,
         state: { safetyStatus: "pending_upload", upload: { status: "reserved", errorCode: null } },
       })
     })
@@ -781,6 +884,7 @@ describe("Copying a shared channel's files", () => {
         videoStoryboardService: new VideoStoryboardService({ pool, storage, tools: null }),
         streamService: new StreamService(pool),
         storage,
+        featureFlagService,
         pool,
       })
       const answer: { status: number; body: unknown } = { status: 200, body: undefined }

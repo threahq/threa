@@ -16,8 +16,10 @@ import {
   releaseUploads,
   claimUpload,
   findUploadJob,
+  getUploadJobByAttachmentId,
   subscribeUploads,
   getUploadsVersion,
+  canRetryUpload,
   type UploadJob,
 } from "@/lib/uploads/upload-manager"
 
@@ -35,7 +37,8 @@ export interface PendingAttachment {
   filename: string
   mimeType: string
   sizeBytes: number
-  status: "uploading" | "uploaded" | "error"
+  /** `paused`: the bytes are gone after a reload; picking the same file resumes. Not a failure — it may be sent. */
+  status: "uploading" | "uploaded" | "error" | "paused"
   error?: string
   /** Bytes-on-the-wire fraction (0..1) while uploading. */
   progress?: number
@@ -119,6 +122,7 @@ const CHIP_STATUS_BY_JOB_STATUS: Record<UploadJob["status"], PendingAttachment["
   uploading: "uploading",
   uploaded: "uploaded",
   error: "error",
+  needs_file: "paused",
 }
 
 function jobToPending(job: UploadJob): PendingAttachment {
@@ -131,15 +135,16 @@ function jobToPending(job: UploadJob): PendingAttachment {
     error: job.error,
     progress: job.status === "uploaded" ? undefined : job.progress,
     previewUrl: job.previewUrl,
-    // A terminal rejection (4xx, swept reservation) fails identically on every
-    // retry — only network-class failures earn the affordance.
-    canRetry: job.status === "error" && !!job.attachmentId && job.retryable !== false,
+    canRetry: canRetryUpload(job),
   }
 }
 
 function computePending(entries: HeldEntry[]): PendingAttachment[] {
   return entries.flatMap((entry) => {
     if (entry.kind === "restored") {
+      // The draft restores before the upload manager re-creates jobs from IndexedDB after a reload.
+      const resumed = getUploadJobByAttachmentId(entry.id)
+      if (resumed) return [jobToPending(resumed)]
       const { kind: _kind, ...facts } = entry
       return [{ ...facts, status: "uploaded" as const }]
     }
@@ -269,11 +274,13 @@ export function useAttachments(workspaceId: string, options?: UploadOptions): Us
 
       updateEntries((prev) => prev.filter((e) => e !== entry))
 
-      if (entry.kind === "job") {
+      const jobId = entry.kind === "job" ? entry.jobId : getUploadJobByAttachmentId(entry.id)?.jobId
+      if (jobId) {
         // Aborts an in-flight transfer and best-effort deletes the reservation.
-        removeUpload(entry.jobId)
+        removeUpload(jobId)
         return
       }
+      if (entry.kind === "job") return
       attachmentsApi.delete(workspaceId, entry.id).catch((err) => {
         console.warn("Failed to delete attachment from server:", err)
       })

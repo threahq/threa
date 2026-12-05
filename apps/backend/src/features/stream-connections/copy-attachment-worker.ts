@@ -3,8 +3,8 @@ import { AttachmentSafetyStatuses, StreamConnectionStates } from "@threahq/types
 import type { JobHandler, OnDLQHook, StreamConnectionCopyAttachmentJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import type { StorageProvider } from "../../lib/storage/s3-client"
-import { MAX_FILE_SIZE } from "../../middleware/upload"
-import { AttachmentRepository, type AttachmentService } from "../attachments"
+import { AttachmentRepository, maxReservableSizeBytes, type AttachmentService } from "../attachments"
+import type { FeatureFlagService } from "../feature-flags"
 import type { BridgeClient } from "./bridge-client"
 import { StreamConnectionRepository } from "./repository"
 
@@ -17,6 +17,7 @@ interface Dependencies {
   bridgeClient: BridgeClient
   attachmentService: AttachmentService
   storage: StorageProvider
+  featureFlagService: FeatureFlagService
 }
 
 /**
@@ -42,7 +43,8 @@ export function createStreamConnectionCopyAttachmentWorker(
       await deps.attachmentService.settleCopy(workspaceId, attachmentId, "failed")
       return
     }
-    if (attachment.sizeBytes > MAX_FILE_SIZE) {
+    const largeUploads = await deps.featureFlagService.getWorkspaceFlag(workspaceId, "largeUploads")
+    if (attachment.sizeBytes > maxReservableSizeBytes({ e2e: false, flagOn: largeUploads === "on" })) {
       logger.warn(
         { ...job.data, sizeBytes: attachment.sizeBytes },
         "Gave up a shared channel file copy: it is over this region's size cap"
@@ -65,8 +67,13 @@ export function createStreamConnectionCopyAttachmentWorker(
         await deps.attachmentService.settleCopy(workspaceId, attachmentId, "failed")
         return
       case "ready": {
-        const bytes = await download(answer.url, attachment.sizeBytes)
-        await deps.storage.putObject(attachment.storagePath, bytes, attachment.mimeType)
+        const body = await openDownload(answer.url, attachment.sizeBytes)
+        if (attachment.sizeBytes === 0) {
+          await Array.fromAsync(body)
+          await deps.storage.putObject(attachment.storagePath, Buffer.alloc(0), attachment.mimeType)
+        } else {
+          await deps.storage.putObjectStream(attachment.storagePath, body, attachment.mimeType)
+        }
         await deps.attachmentService.settleCopy(workspaceId, attachmentId, "clean")
         return
       }
@@ -83,22 +90,30 @@ export function createStreamConnectionCopyAttachmentOnDLQ(deps: {
   }
 }
 
-/** Reads the body, holding no more than the size the message declares and refusing any other length. */
-async function download(url: string, sizeBytes: number): Promise<Buffer> {
+/** Throws before the stream ends on any length but the declared one, so a wrong-size source never completes an upload. */
+async function openDownload(url: string, sizeBytes: number): Promise<AsyncIterable<Uint8Array>> {
   const timeoutMs = DOWNLOAD_TIMEOUT_FLOOR_MS + Math.ceil(sizeBytes / MIN_DOWNLOAD_BYTES_PER_MS)
   const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
   if (!res.ok) throw new Error(`Remote storage answered ${res.status}`)
   const tooLarge = new Error(`Remote file is larger than the ${sizeBytes} bytes its message declares`)
   if (Number(res.headers.get("content-length") ?? 0) > sizeBytes) throw tooLarge
-  const body = res.body as unknown as AsyncIterable<Uint8Array> | null
-  const chunks: Uint8Array[] = []
-  let received = 0
-  for await (const chunk of body ?? []) {
-    received += chunk.byteLength
-    if (received > sizeBytes) throw tooLarge
-    chunks.push(chunk)
-  }
-  if (received !== sizeBytes)
-    throw new Error(`Remote file is ${received} bytes, not the ${sizeBytes} its message declares`)
-  return Buffer.concat(chunks)
+  // Not `for await` over the body: Bun's ReadableStream async iterator intermittently throws while the consumer awaits a part upload.
+  const reader = res.body?.getReader()
+  return (async function* () {
+    let received = 0
+    try {
+      while (reader) {
+        const { done, value } = await reader.read()
+        if (done) break
+        received += value.byteLength
+        if (received > sizeBytes) throw tooLarge
+        yield value
+      }
+    } finally {
+      await reader?.cancel()
+      reader?.releaseLock()
+    }
+    if (received !== sizeBytes)
+      throw new Error(`Remote file is ${received} bytes, not the ${sizeBytes} its message declares`)
+  })()
 }

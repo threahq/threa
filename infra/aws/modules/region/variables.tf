@@ -12,3 +12,8 @@ variable "environment" {
   description = "Deployment environment"
   type        = string
 }
+
+variable "upload_allowed_origins" {
+  description = "Web app origins allowed to PUT upload parts to the bucket"
+  type        = list(string)
+}

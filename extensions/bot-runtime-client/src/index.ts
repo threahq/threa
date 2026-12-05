@@ -23,6 +23,14 @@ export {
   type AttachmentUploader,
   type UploadedAttachment,
 } from "./reply-files"
+export {
+  LargeUploadError,
+  SINGLE_REQUEST_UPLOAD_MAX_BYTES,
+  uploadFileInParts,
+  type LargeUploadFile,
+  type LargeUploadTarget,
+  type LargeUploadedAttachment,
+} from "./large-upload"
 export { parseReactDirectives, type ReactDirective } from "./react-directives"
 export { reactionTurnPrompt } from "./reaction-turn"
 export { NO_RESPONSE_SENTINEL } from "./no-response"

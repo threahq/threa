@@ -5,7 +5,7 @@ import { useAttachments } from "./use-attachments"
 import { attachmentsApi } from "@/api"
 import { db } from "@/db"
 import * as xhrTransport from "@/lib/uploads/xhr-upload"
-import { resetUploadManager, findUploadJob } from "@/lib/uploads/upload-manager"
+import { resetUploadManager, findUploadJob, resumeWorkspaceUploads } from "@/lib/uploads/upload-manager"
 
 const workspaceId = "ws_123"
 
@@ -149,6 +149,43 @@ describe("useAttachments", () => {
       await waitFor(() => {
         expect(result.current.isReserving).toBe(false)
         expect(result.current.uploadedIds).toEqual(["attach_123"])
+      })
+    })
+  })
+
+  describe("paused uploads", () => {
+    it("shows a draft's multipart upload as paused once the manager resumes it after a reload: sendable, not failed", async () => {
+      await db.uploadJobs.put({
+        attachmentId: "attach_paused",
+        workspaceId,
+        filename: "big.bin",
+        mimeType: "application/octet-stream",
+        sizeBytes: 40 * 1024 * 1024,
+        e2e: false,
+        multipart: { partSizeBytes: 8 * 1024 * 1024, partCount: 5 },
+        status: "pending",
+        createdAt: Date.now(),
+      })
+      const { result } = renderHook(() => useAttachments(workspaceId))
+      act(() => {
+        result.current.restore([
+          { id: "attach_paused", filename: "big.bin", mimeType: "application/octet-stream", sizeBytes: 1 },
+        ])
+      })
+      await act(() => resumeWorkspaceUploads(workspaceId))
+
+      expect({
+        status: result.current.pendingAttachments[0]?.status,
+        canRetry: result.current.pendingAttachments[0]?.canRetry,
+        hasFailed: result.current.hasFailed,
+        isUploading: result.current.isUploading,
+        uploadedIds: result.current.uploadedIds,
+      }).toEqual({
+        status: "paused",
+        canRetry: false,
+        hasFailed: false,
+        isUploading: false,
+        uploadedIds: ["attach_paused"],
       })
     })
   })

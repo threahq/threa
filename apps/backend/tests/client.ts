@@ -498,6 +498,7 @@ export async function uploadAttachment(
 export interface AttachmentReservation {
   attachment: Attachment
   upload: { method: string; url: string; field: string }
+  multipart: { partSizeBytes: number; partCount: number } | null
 }
 
 export async function reserveAttachment(

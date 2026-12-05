@@ -1590,7 +1590,13 @@ export async function startServer(): Promise<ServerInstance> {
     )
     jobQueue.registerHandler(
       JobQueues.STREAM_CONNECTION_COPY_ATTACHMENT,
-      createStreamConnectionCopyAttachmentWorker({ pool, bridgeClient, attachmentService, storage }),
+      createStreamConnectionCopyAttachmentWorker({
+        pool,
+        bridgeClient,
+        attachmentService,
+        storage,
+        featureFlagService,
+      }),
       {
         tier: QueueTiers.HEAVY,
         fairness: QueueFairness.WORKSPACE,

@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { fetchAttachmentBytes } from "./attachments"
 import { ThreaApiError, ThreaClient } from "./client"
 import { DelegationClient } from "./delegation-client"
@@ -181,6 +184,50 @@ describe("setReaction", () => {
       ])
     })
   }
+
+  it("uploads a large file in parts through the workspace's upload routes with its key", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "client-large-"))
+    const path = join(dir, "big.bin")
+    writeFileSync(path, "abcd")
+    const seen: Array<{ url: string; auth: string | null }> = []
+    fetchSpy.mockImplementation((async (url: string, init?: RequestInit) => {
+      seen.push({ url, auth: new Headers(init?.headers).get("authorization") })
+      const attachment = { id: "attach_1", filename: "big.bin", mimeType: "application/octet-stream", sizeBytes: 4 }
+      if (url.endsWith("/attachments/uploads")) {
+        return Response.json({ data: { attachment, partSizeBytes: 4, partCount: 1 } }, { status: 201 })
+      }
+      if (url.endsWith("/parts")) {
+        return Response.json({
+          data: {
+            parts: [{ partNumber: 1, url: "https://storage.test/1", sizeBytes: 4 }],
+            uploaded: [],
+            expiresIn: 60,
+          },
+        })
+      }
+      if (url.endsWith("/complete")) return Response.json({ data: attachment }, { status: 201 })
+      return new Response(null, { status: 200 })
+    }) as unknown as typeof fetch)
+    try {
+      const uploaded = await client.uploadLargeAttachment({
+        path,
+        filename: "big.bin",
+        mimeType: "application/octet-stream",
+        sizeBytes: 4,
+      })
+      expect({ id: uploaded.id, seen }).toEqual({
+        id: "attach_1",
+        seen: [
+          { url: "https://example.test/api/v1/workspaces/ws_1/attachments/uploads", auth: "Bearer key" },
+          { url: "https://example.test/api/v1/workspaces/ws_1/attachments/attach_1/parts", auth: "Bearer key" },
+          { url: "https://storage.test/1", auth: null },
+          { url: "https://example.test/api/v1/workspaces/ws_1/attachments/attach_1/complete", auth: "Bearer key" },
+        ],
+      })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 
   it("surfaces API errors as ThreaApiError", async () => {
     fetchSpy.mockImplementation((async () => new Response("nope", { status: 404 })) as unknown as typeof fetch)

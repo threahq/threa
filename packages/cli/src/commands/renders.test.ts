@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test"
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, truncateSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { run } from "../cli"
@@ -388,6 +388,75 @@ test("attachments upload posts the file as multipart with a type guessed from th
     name: "out.csv",
     type: "text/csv",
     body: "x,y\n1,2\n",
+  })
+})
+
+test("should upload a file over 100 MiB in parts and print the same output shape", async () => {
+  const sizeBytes = 101 * 1024 * 1024
+  const path = join(mkdtempSync(join(tmpdir(), "threa-ul-large-")), "big.bin")
+  writeFileSync(path, "")
+  truncateSync(path, sizeBytes)
+  const paths: string[] = []
+  fetchSpy.mockImplementation(
+    fetchByPath((path) => {
+      paths.push(path)
+      if (path.endsWith("/attachments/uploads")) {
+        return jsonResponse(201, {
+          data: { attachment: { id: "att_big" }, partSizeBytes: 64 * 1024 * 1024, partCount: 2 },
+        })
+      }
+      if (path.endsWith("/attachments/att_big/parts")) {
+        return jsonResponse(200, {
+          data: {
+            parts: [],
+            uploaded: [
+              { partNumber: 1, sizeBytes: 64 * 1024 * 1024 },
+              { partNumber: 2, sizeBytes: sizeBytes - 64 * 1024 * 1024 },
+            ],
+            expiresIn: 3600,
+          },
+        })
+      }
+      return jsonResponse(201, { data: { id: "att_big", filename: "big.bin", sizeBytes } })
+    })
+  )
+
+  const result = await run(["attachments", "upload", path], { config: TEST_CONFIG })
+
+  expect({ exitCode: result.exitCode, stdout: result.stdout.trim(), paths }).toEqual({
+    exitCode: 0,
+    stdout: `uploaded big.bin → att_big (${sizeBytes} bytes)`,
+    paths: [
+      "/api/v1/workspaces/ws_1/attachments/uploads",
+      "/api/v1/workspaces/ws_1/attachments/att_big/parts",
+      "/api/v1/workspaces/ws_1/attachments/att_big/complete",
+    ],
+  })
+})
+
+test("should report a rejected large upload through the CLI error contract", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "threa-ul-large-")), "big.bin")
+  writeFileSync(path, "")
+  truncateSync(path, 101 * 1024 * 1024)
+  fetchSpy.mockImplementation(
+    fetchByPath(() =>
+      jsonResponse(400, {
+        error: "File too large",
+        code: "ATTACHMENT_TOO_LARGE",
+        details: { maxSizeBytes: 100 * 1024 * 1024 },
+      })
+    )
+  )
+
+  const result = await run(["attachments", "upload", path], { config: TEST_CONFIG })
+
+  expect({ exitCode: result.exitCode, stderr: JSON.parse(result.stderr) }).toEqual({
+    exitCode: 1,
+    stderr: {
+      code: "ATTACHMENT_TOO_LARGE",
+      message: "Over the 100 MB limit",
+      details: { maxSizeBytes: 100 * 1024 * 1024 },
+    },
   })
 })
 

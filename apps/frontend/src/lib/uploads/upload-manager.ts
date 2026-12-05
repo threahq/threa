@@ -10,6 +10,8 @@
  *      (send-while-uploading).
  *   2. persist — the file bytes + metadata land in IDB (`uploadJobs`), so a
  *      reload or PWA reopen resumes the transfer (`resumeWorkspaceUploads`).
+ *      Multipart uploads persist metadata only; their parts go straight to
+ *      storage and the server reports which parts already landed.
  *   3. upload — XHR streams the bytes with real progress, retrying transient
  *      failures with backoff and pausing while offline.
  *   4. settle — success deletes the IDB row; terminal failure marks the job
@@ -26,15 +28,19 @@
  */
 
 import { attachmentsApi } from "@/api"
-import { AuthErrorCodes } from "@threahq/types"
+import type { AttachmentMultipartPlan, SignedUploadPartsBody } from "@/api/attachments"
+import { ATTACHMENT_SINGLE_REQUEST_MAX_BYTES, AuthErrorCodes } from "@threahq/types"
 import { API_BASE, ApiError, isAccountMismatchError } from "@/api/client"
 import { reportAccountMismatch } from "@/api/account-assertion"
 import { db, type CachedUploadJob } from "@/db"
+import type { UploadFileFingerprint } from "@/db/database"
+import { formatSizeLimit } from "@/lib/file-size"
 import { encryptAttachmentBytes, rememberAttachmentRef } from "@/lib/crypto/attachment-crypto"
 import { uploadGalleryType } from "@/components/gallery/upload-preview"
 // Namespace import so tests can spy the transport seam (INV-48).
 import * as xhrTransport from "./xhr-upload"
-import { XhrNetworkError } from "./xhr-upload"
+import { fileHandleFor, fileHandlePermission } from "./file-handles"
+import { XhrNetworkError, type XhrUploadResponse } from "./xhr-upload"
 
 /** The placeholder name/mime the server forces for E2E ciphertext uploads. */
 const E2E_CIPHERTEXT_FILENAME = "encrypted"
@@ -51,6 +57,21 @@ const RETRY_DELAYS_MS = [2_000, 5_000, 15_000]
  * actually reach the next window instead of burning the network budget in 22s.
  */
 const RATE_LIMIT_RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 60_000]
+
+const MULTIPART_PART_CONCURRENCY = 4
+/**
+ * Part URLs expire an hour after signing, so each batch is signed just before
+ * it is sent and kept small enough for a slow link to finish in time, and
+ * never larger than one sign request accepts.
+ */
+const MULTIPART_PARTS_PER_SIGN = 2 * MULTIPART_PART_CONCURRENCY
+/** Re-upload rounds after complete reports missing parts, before giving up. */
+const MULTIPART_MISSING_PART_ROUNDS = 2
+
+/** Above this a device copy costs more disk than re-picking the file costs the user. */
+const DEVICE_COPY_MAX_BYTES = 1024 * 1024 * 1024
+/** Leaves most of the origin's free quota to the app's own caches. */
+const DEVICE_COPY_FREE_SPACE_SHARE = 0.25
 
 /**
  * At most this many byte streams in flight; the rest queue FIFO. Reservations
@@ -96,7 +117,8 @@ function releaseTransferSlot(generation: number): void {
   transferQueue.shift()?.()
 }
 
-export type UploadJobStatus = "reserving" | "uploading" | "uploaded" | "error"
+/** `needs_file`: a multipart upload outlived the page that held its File; picking the same file resumes it. */
+export type UploadJobStatus = "reserving" | "uploading" | "uploaded" | "error" | "needs_file"
 
 export interface UploadJob {
   /**
@@ -129,6 +151,10 @@ export interface UploadJob {
    * `online` event; 4xx rejections and blocked verdicts stay terminal.
    */
   retryable?: boolean
+  /** Set when the server asked for the bytes in parts straight to storage. */
+  multipart?: AttachmentMultipartPlan
+  /** A `needs_file` job whose stored file handle may resume it after a permission prompt. */
+  hasFileHandle?: boolean
 }
 
 interface ManagerState {
@@ -280,7 +306,17 @@ function ensureOnlineAutoRetry(): void {
  */
 function withUploadLock<T>(attachmentId: string, fn: () => Promise<T>): Promise<T> {
   if (typeof navigator === "undefined" || !navigator.locks) return fn()
-  return navigator.locks.request(`threa-upload-${attachmentId}`, fn) as Promise<T>
+  return navigator.locks.request(uploadLockName(attachmentId), fn) as Promise<T>
+}
+
+function uploadLockName(attachmentId: string): string {
+  return `threa-upload-${attachmentId}`
+}
+
+/** Another tab is running this upload right now. */
+async function isUploadHeldElsewhere(attachmentId: string): Promise<boolean> {
+  if (typeof navigator === "undefined" || !navigator.locks) return false
+  return navigator.locks.request(uploadLockName(attachmentId), { ifAvailable: true }, (lock) => lock === null)
 }
 
 /**
@@ -378,6 +414,16 @@ async function runReserveAndUpload(jobId: string, file: File, signal: AbortSigna
     let uploadBlob: Blob = file
     let e2eKeyMaterial: { key: string; iv: string } | null = null
     if (job.e2e) {
+      // Encryption reads the whole file into memory, and E2E uploads never go
+      // multipart, so an oversized one is refused before any byte is read.
+      if (file.size > ATTACHMENT_SINGLE_REQUEST_MAX_BYTES) {
+        patchJob(jobId, {
+          status: "error",
+          error: overLimitError(ATTACHMENT_SINGLE_REQUEST_MAX_BYTES),
+          retryable: false,
+        })
+        return
+      }
       const plaintext = await blobBytes(file)
       const { ciphertext, key, iv } = await encryptAttachmentBytes(plaintext)
       uploadBlob = new Blob([ciphertext as BlobPart], { type: E2E_CIPHERTEXT_MIME })
@@ -407,6 +453,7 @@ async function runReserveAndUpload(jobId: string, file: File, signal: AbortSigna
     }
     const attachmentId = reservation.attachment?.id
     if (!attachmentId) throw new Error("Invalid response: missing attachment data")
+    const multipart = reservation.multipart ?? undefined
 
     if (e2eKeyMaterial) {
       rememberAttachmentRef({
@@ -425,17 +472,27 @@ async function runReserveAndUpload(jobId: string, file: File, signal: AbortSigna
     // persist failure orphans nothing — the reservation is released so the
     // server isn't left holding a row no client can ever complete.
     try {
-      await db.uploadJobs.put({
+      const fingerprint = multipart ? await fingerprintFile(file, multipart) : undefined
+      const handle = multipart ? await fileHandleFor(file) : null
+      const row: CachedUploadJob = {
         attachmentId,
         workspaceId: job.workspaceId,
         filename: job.filename,
         mimeType: job.mimeType,
         sizeBytes: job.sizeBytes,
         e2e: job.e2e,
-        blob: uploadBlob,
+        ...(multipart ? { multipart, fingerprint } : { blob: uploadBlob }),
         status: "pending",
         createdAt: Date.now(),
-      })
+      }
+      const handleStored = handle
+        ? await db.uploadJobs.put({ ...row, handle }).then(
+            () => true,
+            () => false
+          )
+        : false
+      if (!handleStored) await db.uploadJobs.put(row)
+      if (multipart && !handleStored) copyFileToDevice(attachmentId, file)
     } catch (err) {
       jobIdByAttachmentId.delete(attachmentId)
       blobs.delete(jobId)
@@ -454,7 +511,7 @@ async function runReserveAndUpload(jobId: string, file: File, signal: AbortSigna
       attachmentsApi.delete(job.workspaceId, attachmentId).catch(() => {})
       return
     }
-    patchJob(jobId, { attachmentId, status: "uploading" })
+    patchJob(jobId, { attachmentId, status: "uploading", multipart })
 
     await uploadBytes(jobId, signal)
   } catch (err) {
@@ -463,8 +520,40 @@ async function runReserveAndUpload(jobId: string, file: File, signal: AbortSigna
     // that picked it — the switch tears the in-memory state down and its bytes
     // stay in that account's database, so don't mark it failed.
     if (isAccountMismatchError(err)) return
+    const maxSizeBytes = ApiError.isApiError(err) && err.status === 400 ? err.details?.maxSizeBytes : undefined
+    if (typeof maxSizeBytes === "number") {
+      patchJob(jobId, { status: "error", error: overLimitError(maxSizeBytes), retryable: false })
+      return
+    }
     patchJob(jobId, { status: "error", error: err instanceof Error ? err.message : "Upload failed" })
   }
+}
+
+function overLimitError(maxSizeBytes: number): string {
+  return `Over the ${formatSizeLimit(maxSizeBytes)} limit`
+}
+
+/**
+ * Keep the bytes of a handle-less multipart upload in its row so a reload resumes it without a
+ * re-pick. Detached from the transfer; `update` (never `put`) so a row deleted meanwhile stays gone.
+ */
+function copyFileToDevice(attachmentId: string, file: File): void {
+  void (async () => {
+    if (file.size > DEVICE_COPY_MAX_BYTES) return
+    const { quota, usage } = await navigator.storage.estimate()
+    if (quota === undefined || usage === undefined) return
+    if (file.size > DEVICE_COPY_FREE_SPACE_SHARE * (quota - usage)) return
+    await db.uploadJobs.update(attachmentId, (row) => {
+      if (row.status !== "failed" || row.retryable !== false) row.blob = file
+    })
+  })().catch((err: unknown) => console.debug("Upload device copy skipped", err))
+}
+
+async function fingerprintFile(file: File, plan: AttachmentMultipartPlan): Promise<UploadFileFingerprint> {
+  const head = await blobBytes(file.slice(0, Math.min(plan.partSizeBytes, file.size)))
+  const digest = await crypto.subtle.digest("SHA-256", head as BufferSource)
+  const headSha256 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")
+  return { sizeBytes: file.size, lastModified: file.lastModified, headSha256 }
 }
 
 /**
@@ -476,18 +565,21 @@ async function uploadBytes(jobId: string, signal: AbortSignal): Promise<void> {
   const job = state.jobs.get(jobId)
   if (!job?.attachmentId) return
   const { workspaceId, attachmentId } = job
-  let slotGeneration: number
-  try {
-    slotGeneration = await acquireTransferSlot(signal)
-  } catch (err) {
-    if (isAbortError(err)) return
-    throw err
-  }
-  try {
-    await withUploadLock(attachmentId, () => uploadBytesLocked(jobId, workspaceId, attachmentId, signal))
-  } finally {
-    releaseTransferSlot(slotGeneration)
-  }
+  // Lock before slot: waiting out another tab's transfer must not hold one of this tab's slots.
+  await withUploadLock(attachmentId, async () => {
+    let slotGeneration: number
+    try {
+      slotGeneration = await acquireTransferSlot(signal)
+    } catch (err) {
+      if (isAbortError(err)) return
+      throw err
+    }
+    try {
+      await uploadBytesLocked(jobId, workspaceId, attachmentId, signal)
+    } finally {
+      releaseTransferSlot(slotGeneration)
+    }
+  })
 }
 
 /** Settle the job locally as successfully uploaded. */
@@ -499,6 +591,144 @@ async function settleJobUploaded(jobId: string, attachmentId: string): Promise<v
   // Nothing references a settled, released job — the timeline renders
   // from server state (socket patch / bootstrap overlay) from here on.
   if (settled?.released) freeJob(jobId)
+}
+
+function reportProgress(jobId: string, fraction: number): void {
+  const current = state.jobs.get(jobId)
+  if (current && (fraction - current.progress >= 0.01 || fraction === 1)) {
+    patchJob(jobId, { progress: fraction })
+  }
+}
+
+/**
+ * One transfer attempt's result. `response` is a server answer for the shared
+ * interpretation in `uploadBytesLocked`; `retry` spends the network backoff
+ * budget; `failed` is terminal.
+ */
+type TransferOutcome =
+  | { kind: "response"; response: XhrUploadResponse }
+  | { kind: "retry" }
+  | { kind: "failed"; error: string; retryable: boolean }
+
+function partRange(plan: AttachmentMultipartPlan, sizeBytes: number, partNumber: number): [number, number] {
+  const start = (partNumber - 1) * plan.partSizeBytes
+  return [start, Math.min(start + plan.partSizeBytes, sizeBytes)]
+}
+
+interface PartTransfer {
+  jobId: string
+  plan: AttachmentMultipartPlan
+  blob: Blob
+  workspaceId: string
+  attachmentId: string
+  signal: AbortSignal
+  onPartLanded: () => void
+}
+
+/**
+ * One multipart attempt: learn which parts storage holds, upload the rest,
+ * complete. Parts the server reports as uploaded are skipped, so a retry
+ * resumes where the last attempt stopped.
+ */
+async function transferParts(transfer: PartTransfer): Promise<TransferOutcome> {
+  const { plan, workspaceId, attachmentId, signal } = transfer
+  const listed = await attachmentsApi.signUploadParts(workspaceId, attachmentId, [], { signal })
+  if (listed.status !== 200) return { kind: "response", response: listed }
+  const landed = new Set((listed.body as SignedUploadPartsBody).uploaded.map((part) => part.partNumber))
+  let missing = Array.from({ length: plan.partCount }, (_, i) => i + 1).filter((n) => !landed.has(n))
+
+  for (let round = 0; ; round++) {
+    const failure = await uploadParts(transfer, missing)
+    if (failure) return failure
+    const response = await attachmentsApi.completeMultipartUpload(workspaceId, attachmentId, { signal })
+    const body = response.body as { code?: string; missingPartNumbers?: number[] } | null
+    if (response.status !== 409 || body?.code !== "parts_missing" || !body.missingPartNumbers) {
+      return { kind: "response", response }
+    }
+    if (round >= MULTIPART_MISSING_PART_ROUNDS) {
+      return { kind: "failed", error: "Upload is missing parts", retryable: true }
+    }
+    missing = body.missingPartNumbers
+  }
+}
+
+/** Upload `partNumbers`, signing them batch by batch; resolves null when all landed. */
+async function uploadParts(
+  { jobId, plan, blob, workspaceId, attachmentId, signal, onPartLanded }: PartTransfer,
+  partNumbers: number[]
+): Promise<TransferOutcome | null> {
+  const pending = partNumbers.reduce((sum, n) => {
+    const [start, end] = partRange(plan, blob.size, n)
+    return sum + (end - start)
+  }, 0)
+  let doneBytes = blob.size - pending
+  const inFlightBytes = new Map<number, number>()
+  const progress = () => {
+    let bytes = doneBytes
+    for (const value of inFlightBytes.values()) bytes += value
+    reportProgress(jobId, bytes / blob.size)
+  }
+  progress()
+
+  // A terminal part failure aborts its siblings; the job signal aborts them all.
+  const partsController = new AbortController()
+  const onJobAbort = () => partsController.abort()
+  signal.addEventListener("abort", onJobAbort, { once: true })
+  try {
+    for (let offset = 0; offset < partNumbers.length; offset += MULTIPART_PARTS_PER_SIGN) {
+      const batch = partNumbers.slice(offset, offset + MULTIPART_PARTS_PER_SIGN)
+      const signed = await attachmentsApi.signUploadParts(workspaceId, attachmentId, batch, { signal })
+      if (signed.status !== 200) return { kind: "response", response: signed }
+      const urls = new Map((signed.body as SignedUploadPartsBody).parts.map((part) => [part.partNumber, part.url]))
+
+      let failure = null as TransferOutcome | null
+      let next = 0
+      const worker = async () => {
+        while (!failure && next < batch.length) {
+          const partNumber = batch[next++]
+          const [start, end] = partRange(plan, blob.size, partNumber)
+          let response: XhrUploadResponse
+          try {
+            response = await xhrTransport.xhrPut({
+              url: urls.get(partNumber)!,
+              blob: blob.slice(start, end),
+              signal: partsController.signal,
+              onProgress: (fraction) => {
+                inFlightBytes.set(partNumber, fraction * (end - start))
+                progress()
+              },
+            })
+          } catch (err) {
+            inFlightBytes.delete(partNumber)
+            if (isAbortError(err) && !signal.aborted && failure) return
+            if (!(err instanceof XhrNetworkError)) {
+              partsController.abort()
+              throw err
+            }
+            failure ??= { kind: "retry" }
+            continue
+          }
+          inFlightBytes.delete(partNumber)
+          if (response.status >= 200 && response.status < 300) {
+            doneBytes += end - start
+            onPartLanded()
+            progress()
+          } else if (response.status === 403 || response.status === 429 || response.status >= 500) {
+            // 403: the presigned URL expired; the next attempt signs a fresh one.
+            failure ??= { kind: "retry" }
+          } else {
+            failure = { kind: "failed", error: `Upload rejected (${response.status})`, retryable: false }
+            partsController.abort()
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(MULTIPART_PART_CONCURRENCY, batch.length) }, worker))
+      if (failure) return failure
+    }
+    return null
+  } finally {
+    signal.removeEventListener("abort", onJobAbort)
+  }
 }
 
 async function uploadBytesLocked(
@@ -524,19 +754,40 @@ async function uploadBytesLocked(
     let retryDelay: number | null = null
     try {
       await waitForOnline(signal)
-      const response = await xhrTransport.xhrUpload({
-        url: `${API_BASE}/api/workspaces/${workspaceId}/attachments/${attachmentId}/content`,
-        blob,
-        filename: job.e2e ? E2E_CIPHERTEXT_FILENAME : job.filename,
-        ...(job.e2e && { fields: { e2e: "true" } }),
-        signal,
-        onProgress: (fraction) => {
-          const current = state.jobs.get(jobId)
-          if (current && (fraction - current.progress >= 0.01 || fraction === 1)) {
-            patchJob(jobId, { progress: fraction })
+      const outcome: TransferOutcome = job.multipart
+        ? await transferParts({
+            jobId,
+            plan: job.multipart,
+            blob,
+            workspaceId,
+            attachmentId,
+            signal,
+            // An hour-long upload outlives many transient hiccups: only
+            // consecutive attempts that land nothing spend the budgets, which
+            // are read between attempts only.
+            onPartLanded: () => {
+              networkAttempt = 0
+              rateLimitAttempt = 0
+            },
+          })
+        : {
+            kind: "response",
+            response: await xhrTransport.xhrUpload({
+              url: `${API_BASE}/api/workspaces/${workspaceId}/attachments/${attachmentId}/content`,
+              blob,
+              filename: job.e2e ? E2E_CIPHERTEXT_FILENAME : job.filename,
+              ...(job.e2e && { fields: { e2e: "true" } }),
+              signal,
+              onProgress: (fraction) => reportProgress(jobId, fraction),
+            }),
           }
-        },
-      })
+      if (outcome.kind === "failed") {
+        terminalError = outcome.error
+        terminalRetryable = outcome.retryable
+        break
+      }
+      if (outcome.kind === "retry") throw new XhrNetworkError()
+      const { response } = outcome
 
       if (response.status === 201) {
         await settleJobUploaded(jobId, attachmentId)
@@ -605,7 +856,12 @@ async function uploadBytesLocked(
 
   patchJob(jobId, { status: "error", error: terminalError, retryable: terminalRetryable })
   try {
-    await db.uploadJobs.update(attachmentId, { status: "failed", error: terminalError, retryable: terminalRetryable })
+    await db.uploadJobs.update(attachmentId, {
+      status: "failed",
+      error: terminalError,
+      retryable: terminalRetryable,
+      ...(job.multipart && !terminalRetryable && { blob: undefined, handle: undefined }),
+    })
   } catch {
     // IDB failure only costs resume-after-reload; the in-memory job is authoritative.
   }
@@ -613,6 +869,11 @@ async function uploadBytesLocked(
   // instead of an eternal "Uploading…" chip. Best-effort — the staleness
   // sweep is the backstop.
   attachmentsApi.reportUploadFailure(workspaceId, attachmentId, terminalError).catch(() => {})
+}
+
+/** A terminal rejection (4xx, swept reservation) fails identically on every retry; only network-class failures can. */
+export function canRetryUpload(job: UploadJob): boolean {
+  return job.status === "error" && !!job.attachmentId && job.retryable !== false
 }
 
 /**
@@ -627,7 +888,7 @@ export async function retryUpload(id: string): Promise<void> {
 
   if (!blobs.has(job.jobId)) {
     const row = await db.uploadJobs.get(job.attachmentId)
-    if (!row) return
+    if (!row?.blob) return
     blobs.set(job.jobId, row.blob)
   }
   const controller = new AbortController()
@@ -635,6 +896,117 @@ export async function retryUpload(id: string): Promise<void> {
   patchJob(job.jobId, { status: "uploading", progress: 0, error: undefined })
   await db.uploadJobs.update(job.attachmentId, { status: "pending", error: undefined }).catch(() => {})
   void uploadBytes(job.jobId, controller.signal)
+}
+
+const pendingFileResumes = new Map<string, Promise<"resumed" | "mismatch">>()
+
+/**
+ * Continue a `needs_file` upload with a re-picked file. Only the same file
+ * (size, lastModified and first-part hash) resumes; anything else changes
+ * nothing. A call while another is still checking shares its result.
+ */
+export function resumeUploadWithFile(attachmentId: string, file: File): Promise<"resumed" | "mismatch"> {
+  const pending = pendingFileResumes.get(attachmentId)
+  if (pending) return pending
+  const run = resumeWithFile(attachmentId, file).finally(() => pendingFileResumes.delete(attachmentId))
+  pendingFileResumes.set(attachmentId, run)
+  return run
+}
+
+async function resumeWithFile(attachmentId: string, file: File): Promise<"resumed" | "mismatch"> {
+  const job = getUploadJobByAttachmentId(attachmentId)
+  if (job?.status !== "needs_file" || !job.multipart) return "mismatch"
+  const row = await db.uploadJobs.get(attachmentId)
+  if (!row) return (await settleFinishedElsewhere(job.jobId, job.workspaceId, attachmentId)) ? "resumed" : "mismatch"
+  if (!(await matchesFingerprint(file, row, job.multipart))) return "mismatch"
+  if (!continueWithFile(job.jobId, file, "needs_file")) return "mismatch"
+  copyFileToDevice(attachmentId, file)
+  return "resumed"
+}
+
+/** A paused job whose row vanished: another tab may have finished the upload. */
+async function settleFinishedElsewhere(jobId: string, workspaceId: string, attachmentId: string): Promise<boolean> {
+  if (!(await probeSettled(workspaceId, attachmentId))) return false
+  if (state.jobs.get(jobId)?.status === "needs_file") await settleJobUploaded(jobId, attachmentId)
+  return true
+}
+
+async function matchesFingerprint(file: File, row: CachedUploadJob, plan: AttachmentMultipartPlan): Promise<boolean> {
+  const stored = row.fingerprint
+  if (!stored || file.size !== stored.sizeBytes || file.lastModified !== stored.lastModified) return false
+  return (await fingerprintFile(file, plan)).headSha256 === stored.headSha256
+}
+
+/** Start the transfer from `file` if the job is still in `expected`; false when it moved on. */
+function continueWithFile(jobId: string, file: File, expected: UploadJobStatus): boolean {
+  const current = state.jobs.get(jobId)
+  if (current?.status !== expected || !current.attachmentId) return false
+  blobs.set(jobId, file)
+  const controller = new AbortController()
+  controllers.set(jobId, controller)
+  patchJob(jobId, {
+    status: "uploading",
+    progress: 0,
+    hasFileHandle: undefined,
+    previewUrl: current.previewUrl ?? createPreviewUrl(file, current),
+  })
+  void db.uploadJobs.update(current.attachmentId, { status: "pending", error: undefined }).catch(() => {})
+  void uploadBytes(jobId, controller.signal)
+  return true
+}
+
+/** The file behind a stored handle, if permission (queried, or requested in a user gesture) allows and it is unchanged. */
+async function fileFromHandle(
+  row: CachedUploadJob,
+  plan: AttachmentMultipartPlan,
+  request: boolean
+): Promise<{ file: File } | { file: null; permission: PermissionState }> {
+  if (!row.handle) return { file: null, permission: "denied" }
+  const permission = await fileHandlePermission(row.handle, request)
+  if (permission !== "granted") return { file: null, permission }
+  try {
+    const file = await row.handle.getFile()
+    if (await matchesFingerprint(file, row, plan)) return { file }
+  } catch {
+    // Gone or unreadable: the same as a changed file.
+  }
+  return { file: null, permission: "denied" }
+}
+
+async function resumeFromStoredHandle(
+  jobId: string,
+  row: CachedUploadJob,
+  plan: AttachmentMultipartPlan
+): Promise<void> {
+  const result = await fileFromHandle(row, plan, false)
+  if (result.file && continueWithFile(jobId, result.file, "uploading")) return
+  if (state.jobs.get(jobId)?.status !== "uploading") return
+  const prompt = !result.file && result.permission === "prompt"
+  patchJob(jobId, { status: "needs_file", hasFileHandle: prompt })
+  if (!prompt) forgetStoredHandle(row.attachmentId)
+}
+
+/** A handle that is denied, gone or points at a changed file never works again; later reloads skip it. */
+function forgetStoredHandle(attachmentId: string): void {
+  void db.uploadJobs.update(attachmentId, { handle: undefined }).catch(() => {})
+}
+
+/**
+ * Continue a `needs_file` upload from its stored file handle, asking the browser for read
+ * permission — call it from a click. "unavailable" (no handle, denied, gone, changed) drops the
+ * handle from the job so the next attempt goes to the picker.
+ */
+export async function resumeUploadFromHandle(attachmentId: string): Promise<"resumed" | "unavailable"> {
+  const job = getUploadJobByAttachmentId(attachmentId)
+  if (job?.status !== "needs_file" || !job.multipart || !job.hasFileHandle) return "unavailable"
+  const row = await db.uploadJobs.get(attachmentId).catch(() => undefined)
+  if (!row && (await settleFinishedElsewhere(job.jobId, job.workspaceId, attachmentId))) return "resumed"
+  const result = row ? await fileFromHandle(row, job.multipart, true) : null
+  if (result?.file && continueWithFile(job.jobId, result.file, "needs_file")) return "resumed"
+  if (state.jobs.get(job.jobId)?.status !== "needs_file") return "unavailable"
+  patchJob(job.jobId, { hasFileHandle: false })
+  if (result && !result.file && result.permission !== "prompt") forgetStoredHandle(attachmentId)
+  return "unavailable"
 }
 
 /**
@@ -688,8 +1060,11 @@ let resumeEpoch = 0
 /**
  * Resume this workspace's persisted upload jobs after a reload/app reopen:
  * pending and retryably-failed rows restart their transfer immediately;
- * terminally-failed rows surface as failed. Idempotent per workspace per
- * session; jobs already live in memory are skipped.
+ * terminally-failed rows surface as failed; multipart rows (no bytes in IDB)
+ * continue from their stored file handle when read permission holds, else
+ * wait in `needs_file` for the user to pick the file again. Idempotent per workspace per
+ * session; jobs already live in memory are skipped. A row another tab is uploading gets no job
+ * here until that tab lets go: it finished (row gone) or died (taken over as above).
  */
 export async function resumeWorkspaceUploads(workspaceId: string): Promise<void> {
   ensureOnlineAutoRetry()
@@ -706,47 +1081,72 @@ export async function resumeWorkspaceUploads(workspaceId: string): Promise<void>
     resumedWorkspaces.delete(workspaceId)
     return
   }
-  // An account switch/reset happened while the read was in flight: these rows
+  const heldElsewhere = await Promise.all(rows.map((row) => isUploadHeldElsewhere(row.attachmentId)))
+  // A free lock can mean another tab finished the upload after the rows were read: only a row
+  // that is still stored is adopted.
+  const stored = await Promise.all(
+    rows.map((row, i) => (heldElsewhere[i] ? undefined : db.uploadJobs.get(row.attachmentId).catch(() => undefined)))
+  )
+  // An account switch/reset happened while the reads were in flight: these rows
   // belong to state that was just torn down.
   if (epoch !== resumeEpoch) return
 
-  for (const row of rows) {
-    if (jobIdByAttachmentId.has(row.attachmentId)) continue
-
-    const jobId = newJobId()
-    jobIdByAttachmentId.set(row.attachmentId, jobId)
-    blobs.set(jobId, row.blob)
-    // A retryable failure (network-class) restarts alongside the pending rows:
-    // reopening the app IS the connectivity-restored moment for a transfer that
-    // died with the page, and the `online` auto-heal never fires for it — the
-    // browser wasn't open to see the transition. Only terminal rejections
-    // surface as dead.
-    const failed = row.status === "failed" && row.retryable === false
-    state.jobs.set(jobId, {
-      jobId,
-      workspaceId,
-      attachmentId: row.attachmentId,
-      filename: row.filename,
-      mimeType: row.mimeType,
-      sizeBytes: row.sizeBytes,
-      e2e: row.e2e,
-      status: failed ? "error" : "uploading",
-      progress: 0,
-      error: failed ? row.error : undefined,
-      retryable: failed ? false : undefined,
-      // E2E rows hold ciphertext — nothing previewable locally.
-      previewUrl: row.e2e ? undefined : createPreviewUrl(row.blob, row),
-      // Resumed jobs start unheld; a draft restore may claim them.
-      released: true,
-    })
-
-    if (!failed) {
-      const controller = new AbortController()
-      controllers.set(jobId, controller)
-      void uploadBytes(jobId, controller.signal)
-    }
-  }
+  rows.forEach((row, i) => {
+    if (heldElsewhere[i]) void adoptWhenReleased(row.attachmentId, epoch)
+    else if (stored[i]) adoptRow(stored[i])
+  })
   if (rows.length > 0) emit()
+}
+
+async function adoptWhenReleased(attachmentId: string, epoch: number): Promise<void> {
+  await navigator.locks.request(uploadLockName(attachmentId), () => undefined)
+  const row = await db.uploadJobs.get(attachmentId).catch(() => undefined)
+  if (epoch !== resumeEpoch || !row) return
+  if (await isUploadHeldElsewhere(attachmentId)) return adoptWhenReleased(attachmentId, epoch)
+  if (epoch !== resumeEpoch) return
+  adoptRow(row)
+  emit()
+}
+
+function adoptRow(row: CachedUploadJob): void {
+  if (jobIdByAttachmentId.has(row.attachmentId)) return
+  const jobId = newJobId()
+  jobIdByAttachmentId.set(row.attachmentId, jobId)
+  if (row.blob) blobs.set(jobId, row.blob)
+  // A retryable failure (network-class) restarts alongside the pending rows:
+  // reopening the app IS the connectivity-restored moment for a transfer that
+  // died with the page, and the `online` auto-heal never fires for it — the
+  // browser wasn't open to see the transition. Only terminal rejections
+  // surface as dead.
+  const failed = row.status === "failed" && row.retryable === false
+  const handlePlan = !failed && !row.blob && row.handle ? row.multipart : undefined
+  let status: UploadJobStatus = row.blob || handlePlan ? "uploading" : "needs_file"
+  if (failed) status = "error"
+  state.jobs.set(jobId, {
+    jobId,
+    workspaceId: row.workspaceId,
+    attachmentId: row.attachmentId,
+    filename: row.filename,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    e2e: row.e2e,
+    status,
+    progress: 0,
+    error: failed ? row.error : undefined,
+    retryable: failed ? false : undefined,
+    multipart: row.multipart,
+    // E2E rows hold ciphertext — nothing previewable locally.
+    previewUrl: row.blob && !row.e2e ? createPreviewUrl(row.blob, row) : undefined,
+    // Resumed jobs start unheld; a draft restore may claim them.
+    released: true,
+  })
+  if (handlePlan) {
+    void resumeFromStoredHandle(jobId, row, handlePlan)
+  } else if (status === "uploading") {
+    const controller = new AbortController()
+    controllers.set(jobId, controller)
+    void uploadBytes(jobId, controller.signal)
+  }
 }
 
 /**

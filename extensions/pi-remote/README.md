@@ -40,7 +40,8 @@ png, jpg, gif, webp or svg) work on sealed turns too: the file is encrypted
 locally under a fresh single-use key,
 only ciphertext is uploaded (placeholder name/mime on the server), and the key
 rides sealed inside the reply payload — inbound attachments are likewise
-fetched as ciphertext and decrypted locally. Deleting the BIK file orphans the
+fetched as ciphertext and decrypted locally. Sealed attachments are limited to
+100 MB; on plaintext turns, files over 100 MB upload in parts. Deleting the BIK file orphans the
 owner's key wraps; the owner must re-invite the bot after it registers a fresh
 key.
 
