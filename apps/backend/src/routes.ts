@@ -2562,6 +2562,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     addMessageReaction: publicApi.addMessageReaction,
     removeMessageReaction: publicApi.removeMessageReaction,
     listUsers: publicApi.listUsers,
+    listEmojis: publicApi.listEmojis,
     listLabels: publicApi.listLabels,
     createLabel: publicApi.createLabel,
     assignLabel: publicApi.assignLabel,

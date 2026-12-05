@@ -51,6 +51,10 @@ By default `threa streams list` leaves out archived streams and their threads, a
 
 Read results already carry author identity, so you seldom need a second call to name who said what. Message rows carry `author: { id, type, name, slug? }` (a bot or persona author has no slug and its name comes from `authorDisplayName`). Conversations carry a `participants` array parallel to `participantIds` with each participant's name and slug. Stream members carry name and slug. Message search results, attachment rows, and conversations also carry `stream: { id, name?, type? }` — and `rootStream` when the stream is a thread — so you can name the scope without a `streams read`. Use these fields directly instead of listing users or streams per id.
 
+## Look up emoji instead of guessing
+
+A message renders an emoji from its `:shortcode:`, and each workspace adds its own custom emoji to the standard set. `threa emoji list --query <word>` (tool `list_emoji`) matches shortcodes, aliases and search keywords. `--type custom` lists only the workspace's uploads and `--type native` only the standard set. Write the entry's `shortcode` exactly as returned.
+
 ## Search memory before asking a human
 
 `threa search "<idea>" --what memos` (tool `search` with `what: "memos"`) searches GAM, the knowledge Threa extracts from this workspace's conversations: decisions, learnings, procedures, context, references. When the question is "what did we decide", "how do we do X", or "why is it this way", the answer usually already lives there. Search it before you ask a person or guess.
@@ -114,7 +118,7 @@ One `search` command covers all three kinds; pick with `--what`, and pass only t
 
 ## Paging
 
-Most lists return `{ data, hasMore, cursor }`. When `hasMore` is true, pass `cursor` back as the paging argument (`--after` for `streams list` and `users list`, `--cursor` for `conversations list`) and repeat until `hasMore` is false. Two exceptions:
+Most lists return `{ data, hasMore, cursor }`. When `hasMore` is true, pass `cursor` back as the paging argument (`--after` for `streams list`, `users list` and `emoji list`, `--cursor` for `conversations list`) and repeat until `hasMore` is false. Two exceptions:
 
 - `streams read` pages its messages by numeric message sequence. The messages envelope is `{ data, hasMore }` with no cursor. Walk pages with `--before` (older) or `--after` (newer), taking the boundary message's `sequence`. Pass at most one. Its member list (with `--members`) pages by cursor.
 - `search` returns `{ data: [...] }` and is bounded by `--limit` and time filters rather than a cursor.

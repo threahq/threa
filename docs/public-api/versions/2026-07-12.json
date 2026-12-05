@@ -8006,6 +8006,110 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/emojis": {
+      "get": {
+        "operationId": "listEmojis",
+        "summary": "List emoji",
+        "tags": ["Emoji"],
+        "description": "The emoji this workspace offers, native and custom, ordered by shortcode with cursor pagination. `type` narrows to `native` or `custom`. `query` matches shortcodes, aliases and search keywords, case-insensitively and with or without colons. Use an entry's `shortcode` in message markdown or as a reaction.",
+        "security": [{ "apiKey": ["messages:read"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": { "default": "all", "type": "string", "enum": ["all", "native", "custom"] }
+          },
+          { "name": "query", "in": "query", "required": false, "schema": { "type": "string", "minLength": 1 } },
+          { "name": "after", "in": "query", "required": false, "schema": { "type": "string" } },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "default": 50, "type": "integer", "minimum": 1, "maximum": 200 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "shortcode": {
+                            "type": "string",
+                            "description": "What to write in a message or pass as a reaction, colon-wrapped: `:+1:`."
+                          },
+                          "type": { "type": "string", "enum": ["native", "custom"] },
+                          "emoji": { "description": "The Unicode character. Native emoji only.", "type": "string" },
+                          "aliases": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "Other shortcodes for the same emoji, colon-wrapped. Often empty."
+                          },
+                          "imageUrl": {
+                            "description": "Path of the image, relative to the API host. Custom emoji only.",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["shortcode", "type", "aliases"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "hasMore": { "type": "boolean" },
+                    "cursor": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                  },
+                  "required": ["data", "hasMore", "cursor"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "propertyNames": { "type": "string" },
+                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/docs": {
       "get": {
         "operationId": "listDocs",
@@ -9853,6 +9957,7 @@
     { "name": "Memos", "description": "Search preserved workspace knowledge and inspect memo provenance" },
     { "name": "Attachments", "description": "Search attachments, inspect extracted content, and fetch download URLs" },
     { "name": "Users", "description": "List workspace users" },
+    { "name": "Emoji", "description": "List the native and custom emoji a workspace offers" },
     { "name": "Labels", "description": "List, create, edit, archive, join, and apply workspace labels" },
     { "name": "Docs", "description": "List, read, create, edit, comment on, and move the docs hosted by a stream" },
     {

@@ -1,0 +1,50 @@
+import { afterEach, expect, spyOn, test } from "bun:test"
+import { run } from "../cli"
+import { jsonResponse, TEST_CONFIG } from "../test-support"
+
+const fetchSpy = spyOn(globalThis, "fetch")
+
+afterEach(() => {
+  fetchSpy.mockReset()
+})
+
+const PAGE = {
+  data: [
+    { shortcode: ":+1:", type: "native", emoji: "👍", aliases: [":thumbsup:"] },
+    { shortcode: ":shipit:", type: "custom", aliases: [], imageUrl: "/api/workspaces/ws_1/emojis/custom/e_1.webp" },
+  ],
+  hasMore: true,
+  cursor: "shipit",
+}
+
+test("emoji list maps flags to the wire query and passes the page through as JSON", async () => {
+  fetchSpy.mockResolvedValue(jsonResponse(200, PAGE))
+
+  const result = await run(
+    ["emoji", "list", "--type", "custom", "--query", "ship", "--after", "a", "--limit", "20", "--json"],
+    { config: TEST_CONFIG }
+  )
+
+  expect(result.exitCode).toBe(0)
+  const url = new URL(String(fetchSpy.mock.calls[0]![0]))
+  expect(url.pathname).toBe("/api/v1/workspaces/ws_1/emojis")
+  expect(Object.fromEntries(url.searchParams)).toEqual({ type: "custom", query: "ship", after: "a", limit: "20" })
+  expect(JSON.parse(result.stdout)).toEqual(PAGE)
+})
+
+test("emoji list renders one shortcode per line with the next-page hint", async () => {
+  fetchSpy.mockResolvedValue(jsonResponse(200, PAGE))
+
+  const result = await run(["emoji", "list", "-o", "text"], { config: TEST_CONFIG })
+
+  expect(result.exitCode).toBe(0)
+  expect(result.stdout.trim().split("\n")).toEqual([":+1:  👍  native", ":shipit:  custom", "… more (--after shipit)"])
+})
+
+test("an unknown --type is a usage error (exit 2) before any HTTP", async () => {
+  const result = await run(["emoji", "list", "--type", "builtin"], { config: TEST_CONFIG })
+
+  expect(result.exitCode).toBe(2)
+  expect((JSON.parse(result.stderr) as { code: string }).code).toBe("USAGE")
+  expect(fetchSpy).not.toHaveBeenCalled()
+})

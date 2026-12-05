@@ -94,7 +94,15 @@ import {
 import { HttpError, isUniqueViolation } from "@threahq/backend-common"
 import { invocationClaimNotFound, invocationInputStale } from "./errors"
 import { validateRequest } from "../../lib/validation"
-import { normalizeMessage, requireRemovableShortcode, requireWorkspaceShortcode, toEmoji } from "../emoji"
+import {
+  getEmojiList,
+  listCustomEmojiEntries,
+  normalizeMessage,
+  requireRemovableShortcode,
+  requireWorkspaceShortcode,
+  toEmoji,
+  type EmojiEntry,
+} from "../emoji"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
 import { randomUUID } from "crypto"
 import { botId, eventId } from "../../lib/id"
@@ -133,6 +141,7 @@ import type {
   WireConversation,
   WireSearchResult,
   WireUser,
+  WireEmoji,
   WireMember,
   WirePrincipal,
   WireMemoSearchResult,
@@ -160,6 +169,7 @@ import {
   updateStreamSchema,
   listMembersSchema,
   listUsersSchema,
+  listEmojisSchema,
   searchMemosSchema,
   recallMemosSchema,
   searchAttachmentsSchema,
@@ -526,6 +536,16 @@ async function resolveLabelActor(req: Request, pool: Pool): Promise<LabelActor> 
 }
 
 export { serializeBot } from "./bot-repository"
+
+function serializeEmoji(entry: EmojiEntry): WireEmoji {
+  return {
+    shortcode: `:${entry.shortcode}:`,
+    type: entry.type,
+    ...(entry.type === "native" && { emoji: entry.emoji }),
+    aliases: entry.aliases.filter((alias) => alias !== entry.shortcode).map((alias) => `:${alias}:`),
+    ...(entry.imageUrl && { imageUrl: entry.imageUrl }),
+  }
+}
 
 function serializeUser(user: {
   id: string
@@ -3825,6 +3845,34 @@ export function createPublicApiHandlers({
         data: page.map(serializeUser),
         hasMore,
         cursor: !query && lastUser ? encodeCursor(lastUser.joinedAt, lastUser.id) : null,
+      })
+    },
+
+    async listEmojis(req: Request, res: Response) {
+      const { type, query, after, limit } = validateRequest(listEmojisSchema, req.query)
+
+      const native = type === "custom" ? [] : getEmojiList()
+      const custom = type === "native" ? [] : await listCustomEmojiEntries(pool, req.workspaceId!)
+      const stripColons = (value: string) => value.replace(/^:|:$/g, "")
+      const needle = query && stripColons(query.toLowerCase())
+      // The cursor is the last returned shortcode: shortcodes are unique across
+      // native and custom emoji, so they order the combined list totally.
+      const cursor = after && stripColons(after)
+
+      const matches = [...native, ...custom]
+        .filter(
+          (entry) =>
+            (!cursor || entry.shortcode > cursor) &&
+            (!needle || [...entry.aliases, ...entry.keywords].some((term) => term.toLowerCase().includes(needle)))
+        )
+        .sort((a, b) => (a.shortcode < b.shortcode ? -1 : 1))
+
+      const page = matches.slice(0, limit)
+      const hasMore = matches.length > limit
+      res.json({
+        data: page.map(serializeEmoji),
+        hasMore,
+        cursor: hasMore ? page[page.length - 1]!.shortcode : null,
       })
     },
 
