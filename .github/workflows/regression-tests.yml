@@ -257,7 +257,9 @@ jobs:
     name: Public Site Build and Test
     needs: plan
     if: needs.plan.outputs.public_site == 'true'
-    runs-on: ubuntu-latest
+    # Pinned like the browser jobs: Playwright ships no Chromium for the 26.04
+    # image `ubuntu-latest` now resolves to.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-bun
