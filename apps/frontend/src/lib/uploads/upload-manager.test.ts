@@ -1420,6 +1420,23 @@ describe("upload-manager multipart", () => {
       expect(whileHeld).toBeUndefined()
     })
 
+    it.each([
+      ["settle the paused job when the server has the file", true, null],
+      ["stay paused when the server does not have the file", false, "needs_file"],
+    ])("should %s after another tab removes the stored row", async (_case, serverHasFile, expected) => {
+      await db.uploadJobs.put(pausedRow("attach_othertab"))
+      const probe = vi.spyOn(attachmentsApi, "getDownloadUrl")
+      if (serverHasFile) probe.mockResolvedValue("https://storage.test/done" as never)
+      else probe.mockRejectedValue(new Error("not found"))
+      await resumeWorkspaceUploads(WS)
+      await waitForJobStatus("attach_othertab", "needs_file")
+
+      await db.uploadJobs.delete("attach_othertab")
+
+      await vi.waitFor(() => expect(probe).toHaveBeenCalledWith(WS, "attach_othertab"))
+      await waitForJobStatus("attach_othertab", expected)
+    })
+
     it("should not report a different file when the upload finished elsewhere", async () => {
       const row = serveRow(pausedRow("attach_elsewhere"))
       await resumeWorkspaceUploads(WS)

@@ -32,6 +32,7 @@ import type { AttachmentMultipartPlan, SignedUploadPartsBody } from "@/api/attac
 import { ATTACHMENT_SINGLE_REQUEST_MAX_BYTES, AuthErrorCodes } from "@threahq/types"
 import { API_BASE, ApiError, isAccountMismatchError } from "@/api/client"
 import { reportAccountMismatch } from "@/api/account-assertion"
+import { liveQuery, type Subscription } from "dexie"
 import { db, type CachedUploadJob } from "@/db"
 import type { UploadFileFingerprint } from "@/db/database"
 import { formatSizeLimit } from "@/lib/file-size"
@@ -929,6 +930,24 @@ async function settleFinishedElsewhere(jobId: string, workspaceId: string, attac
   return true
 }
 
+let storedRowWatch: Subscription | undefined
+
+/**
+ * Every tab of this browser reads the same `uploadJobs` table, and a tab that finishes an upload
+ * deletes its row. Dexie reports that delete to the other tabs, so a job paused here settles
+ * without a click.
+ */
+function ensureFinishedElsewhereWatch(): void {
+  storedRowWatch ??= liveQuery(() => db.uploadJobs.toCollection().primaryKeys()).subscribe((attachmentIds) => {
+    const stored = new Set(attachmentIds)
+    for (const job of state.jobs.values()) {
+      if (job.status === "needs_file" && job.attachmentId && !stored.has(job.attachmentId)) {
+        void settleFinishedElsewhere(job.jobId, job.workspaceId, job.attachmentId)
+      }
+    }
+  })
+}
+
 async function matchesFingerprint(file: File, row: CachedUploadJob, plan: AttachmentMultipartPlan): Promise<boolean> {
   const stored = row.fingerprint
   if (!stored || file.size !== stored.sizeBytes || file.lastModified !== stored.lastModified) return false
@@ -1066,6 +1085,7 @@ let resumeEpoch = 0
  */
 export async function resumeWorkspaceUploads(workspaceId: string): Promise<void> {
   ensureOnlineAutoRetry()
+  ensureFinishedElsewhereWatch()
   if (resumedWorkspaces.has(workspaceId)) return
   resumedWorkspaces.add(workspaceId)
   const epoch = resumeEpoch
@@ -1153,6 +1173,8 @@ function adoptRow(row: CachedUploadJob): void {
  */
 export function resetUploadManager(): void {
   resumeEpoch++
+  storedRowWatch?.unsubscribe()
+  storedRowWatch = undefined
   for (const controller of controllers.values()) controller.abort()
   controllers.clear()
   // Nothing holds a transfer slot after a teardown; queued acquires were
