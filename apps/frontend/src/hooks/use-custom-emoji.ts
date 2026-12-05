@@ -162,7 +162,7 @@ export function useConfirmEmojiImport(workspaceId: string, importId: string) {
       const key = emojiImportKeys.detail(workspaceId, importId)
       await queryClient.cancelQueries({ queryKey: key, exact: true })
       queryClient.setQueryData<EmojiImportState>(key, state)
-      // The emoji show from the answer, as one uploaded by hand does; `emoji:imported` then brings nothing new here.
+      // INV-71: the emoji show from the answer, as one uploaded by hand does; `emoji:imported` then brings nothing new.
       await addCachedCustomEmojis(queryClient, workspaceId, emojis)
     },
     // A refusal means this view is behind the server, whatever put it there; read the import again.
