@@ -1,5 +1,5 @@
 import { readCommandClaim, readHarnessLinks, type SpawnRuntimeOption } from "@threahq/harness-client"
-import { encryptAttachmentBytes } from "@threahq/bot-runtime-client"
+import { encryptAttachmentBytes, SINGLE_REQUEST_UPLOAD_MAX_BYTES } from "@threahq/bot-runtime-client"
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test"
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
@@ -2602,6 +2602,74 @@ describe("claim drain serialization", () => {
       } finally {
         fetchSpy.mockRestore()
         __testing.setConfigForTesting(undefined)
+      }
+    })
+
+    test("should not fail the turn when strict and an attachment is over 100 MiB", async () => {
+      __testing.setConfigForTesting({ baseUrl: "https://app.threa.io", workspaceId: "ws_123", apiKey: "threa_bk_test" })
+      const cwd = mkdtempSync(join(tmpdir(), "pi-big-attach-"))
+      const bigSize = SINGLE_REQUEST_UPLOAD_MAX_BYTES + 1
+      const urls: string[] = []
+      const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request) => {
+        const url = String(input)
+        urls.push(url)
+        if (url.includes("/attachments/att_small/url")) {
+          return new Response(JSON.stringify({ data: { url: "https://signed.test/att_small" } }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+        }
+        if (url === "https://signed.test/att_small") return new Response("hi")
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: "msg_binv_big",
+                sequence: "4",
+                content: "look",
+                createdAt: "2026-01-01T00:00:00Z",
+                authorType: "user",
+                attachments: [
+                  { id: "att_big", filename: "big.mov", mimeType: "video/quicktime", sizeBytes: bigSize },
+                  { id: "att_small", filename: "small.txt", mimeType: "text/plain", sizeBytes: 2 },
+                ],
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      }) as typeof fetch)
+      const ctx = { sessionManager: { getSessionId: () => "runtime" }, cwd, ui: { notify: () => {} } } as never
+      try {
+        const built = await __testing.buildInvocationPrompt(invocation("binv_big") as never, ctx, true)
+        const smallPath = join(cwd, ".threa-attachments", "binv_big", "att_small", "small.txt")
+        const bigNote = `not downloaded, over the 100 MB limit for automatic download: threa attachments download att_big`
+        expect({
+          bigFetches: urls.filter((url) => url.includes("att_big")),
+          small: readFileSync(smallPath, "utf8"),
+          context: built.context,
+          steer: built.steerPrompt,
+        }).toEqual({
+          bigFetches: [],
+          small: "hi",
+          context: [
+            "Attachments on the source message:",
+            `- [att_big] big.mov (video/quicktime, ${bigSize} bytes) ${bigNote}`,
+            `- [att_small] small.txt (text/plain, 2 bytes, downloaded to ${smallPath})`,
+          ].join("\n"),
+          steer: [
+            "Message msg_binv_big:\noriginal",
+            [
+              "Attachments saved into this session's working directory — read them from these paths:",
+              `- big.mov (video/quicktime, ${bigSize} bytes) ${bigNote}`,
+              `- small.txt (text/plain, 2 bytes) → ${smallPath}`,
+            ].join("\n"),
+          ].join("\n\n"),
+        })
+      } finally {
+        fetchSpy.mockRestore()
+        __testing.setConfigForTesting(undefined)
+        rmSync(cwd, { recursive: true, force: true })
       }
     })
 

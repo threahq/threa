@@ -60,6 +60,8 @@ import {
   type SealingState,
   NO_RESPONSE_SENTINEL,
   reactionTurnPrompt,
+  formatSizeLimit,
+  SINGLE_REQUEST_UPLOAD_MAX_BYTES,
 } from "@threahq/bot-runtime-client"
 import {
   discardSpawnBrief,
@@ -2770,10 +2772,19 @@ async function enableRemote(pi: ExtensionAPI, ctx: ExtensionContext): Promise<vo
   ctx.ui.notify("Threa remote enabled for this Pi session", "info")
 }
 
+function isOverAutoDownloadLimit(attachment: AttachmentSummary): boolean {
+  return attachment.sizeBytes > SINGLE_REQUEST_UPLOAD_MAX_BYTES
+}
+
+function notDownloadedNote(attachment: AttachmentSummary): string {
+  return ` not downloaded, over the ${formatSizeLimit(SINGLE_REQUEST_UPLOAD_MAX_BYTES)} limit for automatic download: threa attachments download ${attachment.id}`
+}
+
 function describeContextAttachment(attachment: AttachmentSummary, downloadedAttachments: Map<string, string>): string {
   const localPath = downloadedAttachments.get(attachment.id)
   const localNote = localPath ? `, downloaded to ${localPath}` : ""
-  return `[${attachment.id}] ${attachment.filename} (${attachment.mimeType}, ${attachment.sizeBytes} bytes${localNote})`
+  const skipped = isOverAutoDownloadLimit(attachment) ? notDownloadedNote(attachment) : ""
+  return `[${attachment.id}] ${attachment.filename} (${attachment.mimeType}, ${attachment.sizeBytes} bytes${localNote})${skipped}`
 }
 
 /**
@@ -2826,8 +2837,10 @@ function formatSteerAttachmentContext(
 ): string {
   const source = messages.find((message) => message.id === sourceMessageId)
   const lines = (source?.attachments ?? []).flatMap((attachment) => {
+    const described = `- ${attachment.filename} (${attachment.mimeType}, ${attachment.sizeBytes} bytes)`
+    if (isOverAutoDownloadLimit(attachment)) return [`${described}${notDownloadedNote(attachment)}`]
     const path = downloadedAttachments.get(attachment.id)
-    return path ? [`- ${attachment.filename} (${attachment.mimeType}, ${attachment.sizeBytes} bytes) → ${path}`] : []
+    return path ? [`${described} → ${path}`] : []
   })
   return lines.length > 0
     ? ["Attachments saved into this session's working directory — read them from these paths:", ...lines].join("\n")
@@ -2945,6 +2958,7 @@ async function downloadContextAttachments(
   const downloaded = new Map<string, string>()
   for (const message of messages) {
     for (const attachment of message.attachments ?? []) {
+      if (isOverAutoDownloadLimit(attachment)) continue
       try {
         downloaded.set(attachment.id, await downloadAttachment(attachment, invocation, cwd, signal))
       } catch (error) {

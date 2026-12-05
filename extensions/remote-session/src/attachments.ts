@@ -1,6 +1,12 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { attachmentLocalPath, decryptAttachmentBytes, type AttachmentRef } from "@threahq/bot-runtime-client"
+import {
+  attachmentLocalPath,
+  decryptAttachmentBytes,
+  formatSizeLimit,
+  SINGLE_REQUEST_UPLOAD_MAX_BYTES,
+  type AttachmentRef,
+} from "@threahq/bot-runtime-client"
 import type { AttachmentSummary, StreamMessageSummary, ThreaClient } from "./client"
 
 /** Inbound attachments land under `<cwd>/.threa-attachments/<invocationId>/<attachmentId>/`, fresh per turn. */
@@ -15,6 +21,12 @@ export interface SelectedAttachment {
 
 export interface DownloadedAttachment extends SelectedAttachment {
   localPath: string
+}
+
+/** What a turn's attachment scan produced: files on disk, and files too large to fetch automatically. */
+export interface InboundAttachments {
+  downloaded: DownloadedAttachment[]
+  oversized: SelectedAttachment[]
 }
 
 // --- Pure helpers ---------------------------------------------------------
@@ -48,14 +60,27 @@ export function selectInboundAttachments(
 }
 
 /** The block appended to the channel event so Claude knows where the files landed. */
-export function formatInboundAttachmentManifest(downloaded: DownloadedAttachment[]): string {
-  if (downloaded.length === 0) return ""
-  const lines = downloaded.map((entry) => {
+export function formatInboundAttachmentManifest(
+  downloaded: DownloadedAttachment[],
+  oversized: SelectedAttachment[] = []
+): string {
+  if (downloaded.length === 0 && oversized.length === 0) return ""
+  const line = (entry: SelectedAttachment, where: string) => {
     const marker = entry.isSource ? " [attached to the message you just received]" : ""
     const { filename, mimeType, sizeBytes } = entry.attachment
-    return `- ${filename} (${mimeType}, ${sizeBytes} bytes) → ${entry.localPath}${marker}`
-  })
-  return ["Attachments saved into this session's working directory — read them from these paths:", ...lines].join("\n")
+    return `- ${filename} (${mimeType}, ${sizeBytes} bytes) ${where}${marker}`
+  }
+  const limit = formatSizeLimit(SINGLE_REQUEST_UPLOAD_MAX_BYTES)
+  return [
+    "Attachments saved into this session's working directory — read them from these paths:",
+    ...downloaded.map((entry) => line(entry, `→ ${entry.localPath}`)),
+    ...oversized.map((entry) =>
+      line(
+        entry,
+        `not downloaded, over the ${limit} limit for automatic download: threa attachments download ${entry.attachment.id}`
+      )
+    ),
+  ].join("\n")
 }
 
 // --- IO orchestration -----------------------------------------------------
@@ -104,15 +129,19 @@ export async function downloadInboundAttachments(
     strict?: boolean
     signal?: AbortSignal
   }
-): Promise<DownloadedAttachment[]> {
+): Promise<InboundAttachments> {
   throwIfAborted(params.signal)
   const messages = await client.listStreamMessages(params.streamId, { limit: params.scanLimit })
   throwIfAborted(params.signal)
   const selected = selectInboundAttachments(messages, params.sourceMessageId, params.contextMessageIds)
-  if (selected.length === 0) return []
   const dir = join(params.cwd, ATTACHMENT_DIR, params.invocationId)
   const downloaded: DownloadedAttachment[] = []
+  const oversized: SelectedAttachment[] = []
   for (const item of selected) {
+    if (item.attachment.sizeBytes > SINGLE_REQUEST_UPLOAD_MAX_BYTES) {
+      oversized.push(item)
+      continue
+    }
     try {
       throwIfAborted(params.signal)
       const url = await client.getAttachmentDownloadUrl(item.attachment.id)
@@ -127,7 +156,7 @@ export async function downloadInboundAttachments(
       params.log(`attachment ${item.attachment.id} download failed: ${String(error)}`)
     }
   }
-  return downloaded
+  return { downloaded, oversized }
 }
 
 /** One inbound sealed attachment to fetch: the ref plus whether it rode the trigger message. */

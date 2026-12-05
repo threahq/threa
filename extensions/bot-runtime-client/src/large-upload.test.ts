@@ -216,20 +216,20 @@ describe("uploadFileInParts", () => {
     expect(server.completes()).toBe(0)
   })
 
-  test("should fail at once on a 400 from a part PUT", async () => {
+  test("should retry a part when storage answers 400 and finish the upload", async () => {
     const server = fakeServer({
       sizeBytes: 20,
-      put: (put) => (put.partNumber === 1 ? new Response("bad", { status: 400 }) : undefined),
+      put: (put) =>
+        put.partNumber === 1 && put.attempt === 1 ? new Response("RequestTimeout", { status: 400 }) : undefined,
     })
 
-    const error = await rejection(uploadFileInParts(target(server.fetchImpl), fileFor(tempFile(fileBytes(20)), 20)))
+    await uploadFileInParts(target(server.fetchImpl), fileFor(tempFile(fileBytes(20)), 20))
 
     expect({
-      status: error.status,
-      code: error.code,
-      message: error.message,
       tries: server.puts.filter((put) => put.partNumber === 1).length,
-    }).toEqual({ status: 400, code: "STORAGE", message: "Storage refused part 1 (400)", tries: 1 })
+      stored: [...server.stored.keys()].sort(),
+      completes: server.completes(),
+    }).toEqual({ tries: 2, stored: [1, 2], completes: 1 })
   })
 
   test("should fail with FILE_CHANGED when the file shrinks mid-upload", async () => {

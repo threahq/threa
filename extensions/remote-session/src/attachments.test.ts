@@ -2,7 +2,11 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { encryptAttachmentBytes, type AttachmentRef } from "@threahq/bot-runtime-client"
+import {
+  encryptAttachmentBytes,
+  SINGLE_REQUEST_UPLOAD_MAX_BYTES,
+  type AttachmentRef,
+} from "@threahq/bot-runtime-client"
 import {
   downloadInboundAttachments,
   downloadSealedInboundAttachments,
@@ -91,6 +95,14 @@ describe("formatInboundAttachmentManifest", () => {
     expect(text).toContain("src.pdf (application/pdf, 10 bytes) → .threa-attachments/binv/src.pdf")
     expect(text).toContain("[attached to the message you just received]")
     expect(text).toContain("ctx.txt (text/plain, 5 bytes) → .threa-attachments/binv/ctx.txt")
+  })
+
+  test("should still list attachments when every one was over the download limit", () => {
+    const text = formatInboundAttachmentManifest(
+      [],
+      [{ attachment: summary({ id: "a_big", filename: "big.zip" }), messageId: "m_ctx", isSource: false }]
+    )
+    expect(text).toContain("- big.zip (text/plain, 1 bytes) not downloaded")
   })
 })
 
@@ -236,7 +248,7 @@ describe("downloadInboundAttachments", () => {
     }
     const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(new Response(new Uint8Array([9, 8, 7])))
     try {
-      const downloaded = await downloadInboundAttachments(client, {
+      const { downloaded } = await downloadInboundAttachments(client, {
         streamId: "stream_1",
         sourceMessageId: "m_src",
         contextMessageIds: [],
@@ -272,7 +284,7 @@ describe("downloadInboundAttachments", () => {
       return new Response(new Uint8Array(String(input).endsWith("a_new") ? [1] : [2]))
     }) as typeof fetch)
     try {
-      const downloaded = await downloadInboundAttachments(client, {
+      const { downloaded } = await downloadInboundAttachments(client, {
         streamId: "stream_1",
         sourceMessageId: "m_src",
         contextMessageIds: ["m_ctx"],
@@ -309,7 +321,7 @@ describe("downloadInboundAttachments", () => {
     }) as typeof fetch)
     const logs: string[] = []
     try {
-      const downloaded = await downloadInboundAttachments(client, {
+      const { downloaded } = await downloadInboundAttachments(client, {
         streamId: "stream_1",
         sourceMessageId: "m_src",
         contextMessageIds: [],
@@ -335,7 +347,7 @@ describe("downloadInboundAttachments", () => {
         throw new Error("should not be called")
       },
     }
-    const downloaded = await downloadInboundAttachments(client, {
+    const inbound = await downloadInboundAttachments(client, {
       streamId: "stream_1",
       sourceMessageId: "m_src",
       contextMessageIds: [],
@@ -344,7 +356,77 @@ describe("downloadInboundAttachments", () => {
       scanLimit: 30,
       log: () => undefined,
     })
-    expect(downloaded).toEqual([])
+    expect(inbound).toEqual({ downloaded: [], oversized: [] })
     expect(existsSync(join(dir, ".threa-attachments"))).toBe(false)
+  })
+
+  const overLimit = SINGLE_REQUEST_UPLOAD_MAX_BYTES + 1
+  const oversizedClient = (requested: string[]) => ({
+    async listStreamMessages(): Promise<StreamMessageSummary[]> {
+      return [
+        {
+          id: "m_src",
+          attachments: [
+            summary({ id: "a_big", filename: "big.mov", mimeType: "video/quicktime", sizeBytes: overLimit }),
+            summary({ id: "a_ok", filename: "ok.txt" }),
+          ],
+        },
+      ]
+    },
+    async getAttachmentDownloadUrl(id: string): Promise<string> {
+      requested.push(id)
+      return `https://signed.example/${id}`
+    },
+  })
+
+  test("should list an attachment over 100 MiB as not downloaded and fetch nothing for it", async () => {
+    const dir = tempDir()
+    const requested: string[] = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(new Response(new Uint8Array([1])))
+    try {
+      const { downloaded, oversized } = await downloadInboundAttachments(oversizedClient(requested), {
+        streamId: "stream_1",
+        sourceMessageId: "m_src",
+        contextMessageIds: [],
+        invocationId: "binv_big",
+        cwd: dir,
+        scanLimit: 30,
+        log: () => undefined,
+      })
+      expect({ requested, downloaded: downloaded.map((d) => d.attachment.id) }).toEqual({
+        requested: ["a_ok"],
+        downloaded: ["a_ok"],
+      })
+      expect(formatInboundAttachmentManifest(downloaded, oversized)).toContain(
+        `- big.mov (video/quicktime, ${overLimit} bytes) not downloaded, over the 100 MB limit for automatic download: threa attachments download a_big [attached to the message you just received]`
+      )
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  test("should not fail the turn when strict and an attachment is over 100 MiB", async () => {
+    const dir = tempDir()
+    const logs: string[] = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(new Response(new Uint8Array([1])))
+    try {
+      const { downloaded, oversized } = await downloadInboundAttachments(oversizedClient([]), {
+        streamId: "stream_1",
+        sourceMessageId: "m_src",
+        contextMessageIds: [],
+        invocationId: "binv_big_strict",
+        cwd: dir,
+        scanLimit: 30,
+        log: (m) => logs.push(m),
+        strict: true,
+      })
+      expect({
+        downloaded: downloaded.map((d) => d.attachment.id),
+        oversized: oversized.map((o) => o.attachment.id),
+        logs,
+      }).toEqual({ downloaded: ["a_ok"], oversized: ["a_big"], logs: [] })
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 })

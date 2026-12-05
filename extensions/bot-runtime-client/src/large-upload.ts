@@ -258,8 +258,6 @@ export async function uploadFileInParts(
         }
         if (!failure) return
         if (cancel.aborted) throw failure
-        const { status } = failure
-        if (status >= 400 && status !== 403 && status !== 429 && status < 500) throw failure
         if (attempt >= PART_TRIES) throw failure
         await sleep(PART_RETRY_DELAYS_MS[attempt - 1]!)
         if (cancel.aborted) throw failure

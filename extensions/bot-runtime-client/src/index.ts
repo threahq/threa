@@ -24,6 +24,7 @@ export {
   type UploadedAttachment,
 } from "./reply-files"
 export {
+  formatSizeLimit,
   LargeUploadError,
   SINGLE_REQUEST_UPLOAD_MAX_BYTES,
   uploadFileInParts,

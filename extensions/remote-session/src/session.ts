@@ -44,6 +44,7 @@ import {
   formatInboundAttachmentManifest,
   selectSealedInboundRefs,
   type DownloadedAttachment,
+  type InboundAttachments,
 } from "./attachments"
 import { sanitizeId, type RemoteSessionConfig } from "./identity"
 import {
@@ -423,9 +424,9 @@ interface TurnInput {
   attachments: DownloadedAttachment[]
 }
 
-function turnInput(content: string, attachments: DownloadedAttachment[]): TurnInput {
-  const manifest = formatInboundAttachmentManifest(attachments)
-  return { content: manifest ? `${content}\n\n${manifest}` : content, attachments }
+function turnInput(content: string, { downloaded, oversized }: InboundAttachments): TurnInput {
+  const manifest = formatInboundAttachmentManifest(downloaded, oversized)
+  return { content: manifest ? `${content}\n\n${manifest}` : content, attachments: downloaded }
 }
 
 /** One prompt for several messages answered by one turn (most recent last). */
@@ -2378,17 +2379,18 @@ export class RemoteSession {
   private async inboundAttachments(
     invocation: ClaimedInvocation,
     options: { strictAttachments?: boolean; signal?: AbortSignal; sourceOnly?: boolean } = {}
-  ): Promise<DownloadedAttachment[]> {
+  ): Promise<InboundAttachments> {
+    const none: InboundAttachments = { downloaded: [], oversized: [] }
     if (options.signal?.aborted) throw options.signal.reason
     // The reacted message is the bot's own: its attachments are not something the user just sent.
-    if (invocation.trigger === "reaction") return []
+    if (invocation.trigger === "reaction") return none
     // A sealed turn's attachments come from the refs hydration opened out of the
     // sealed payloads — the plaintext message list only holds ciphertext
     // placeholders, so there is nothing to scan there. The S3 object is opaque
     // ciphertext; the ref's key decrypts it locally.
     if (invocation.sealing) {
       const refs = invocation.sealedAttachments
-      if (!refs) return []
+      if (!refs) return none
       try {
         const downloaded = await downloadSealedInboundAttachments(this.client, {
           refs: selectSealedInboundRefs(refs.prompt, options.sourceOnly ? [] : refs.history),
@@ -2399,17 +2401,17 @@ export class RemoteSession {
           signal: options.signal,
         })
         if (options.signal?.aborted) throw options.signal.reason
-        return downloaded
+        return { downloaded, oversized: [] }
       } catch (error) {
         if (options.strictAttachments || options.signal?.aborted) throw error
         this.log(`sealed inbound attachment fetch failed: ${this.summarize(error)}`)
-        return []
+        return none
       }
     }
     // Best-effort: a discovery/download failure (e.g. a key without
     // attachments:read) must never block the prompt from reaching the runtime.
     try {
-      const downloaded = await downloadInboundAttachments(this.client, {
+      const inbound = await downloadInboundAttachments(this.client, {
         streamId: invocation.activeStreamId,
         sourceMessageId: invocation.sourceMessageId,
         contextMessageIds: options.sourceOnly
@@ -2423,11 +2425,11 @@ export class RemoteSession {
         signal: options.signal,
       })
       if (options.signal?.aborted) throw options.signal.reason
-      return downloaded
+      return inbound
     } catch (error) {
       if (options.strictAttachments || options.signal?.aborted) throw error
       this.log(`inbound attachment scan failed: ${this.summarize(error)}`)
-      return []
+      return none
     }
   }
 
