@@ -90,29 +90,38 @@ describe("resolveManifestSrc", () => {
     expect(
       ["cat.png", "./img/../cat.png", "../dogs/dog.png", "/root.png"].map((src) => resolveManifestSrc(src, repo))
     ).toEqual([
-      { kind: "repo", path: "packs/cats/cat.png" },
-      { kind: "repo", path: "packs/cats/cat.png" },
-      { kind: "repo", path: "packs/dogs/dog.png" },
-      { kind: "repo", path: "root.png" },
+      { kind: "repo", paths: ["packs/cats/cat.png"] },
+      { kind: "repo", paths: ["packs/cats/cat.png"] },
+      { kind: "repo", paths: ["packs/dogs/dog.png"] },
+      { kind: "repo", paths: ["root.png"] },
     ])
   })
 
-  test("should read a relative src as a URL reference when it is escaped or carries a query or fragment", () => {
-    expect(
-      ["cat%20wave.png", "cat.png?v=2", "cat.png#frame", "100%.png"].map((src) => resolveManifestSrc(src, repo))
-    ).toEqual([
-      { kind: "repo", path: "packs/cats/cat wave.png" },
-      { kind: "repo", path: "packs/cats/cat.png" },
-      { kind: "repo", path: "packs/cats/cat.png" },
-      { kind: "repo", path: "packs/cats/100%.png" },
-    ])
+  test("should offer a relative src as a file name first and as a URL reference second when the two differ", () => {
+    expect(["cat%20wave.png", "cat.png?v=2", "c#.png", "100%.png"].map((src) => resolveManifestSrc(src, repo))).toEqual(
+      [
+        { kind: "repo", paths: ["packs/cats/cat%20wave.png", "packs/cats/cat wave.png"] },
+        { kind: "repo", paths: ["packs/cats/cat.png?v=2", "packs/cats/cat.png"] },
+        { kind: "repo", paths: ["packs/cats/c#.png", "packs/cats/c"] },
+        { kind: "repo", paths: ["packs/cats/100%.png"] },
+      ]
+    )
   })
 
   test("should refuse a src when it climbs out of the repository", () => {
     const shallow = { kind: "repo", dir: "packs" } as const
-    expect(
-      ["../../x.png", "../../../etc/passwd", "..", "%2e%2e/%2e%2e/x.png"].map((src) => resolveManifestSrc(src, shallow))
-    ).toEqual([{ kind: "refused" }, { kind: "refused" }, { kind: "refused" }, { kind: "refused" }])
+    expect(["../../x.png", "../../../etc/passwd", ".."].map((src) => resolveManifestSrc(src, shallow))).toEqual([
+      { kind: "refused" },
+      { kind: "refused" },
+      { kind: "refused" },
+    ])
+  })
+
+  test("should drop the URL reading and keep the file name when only the decoded src climbs out", () => {
+    expect(resolveManifestSrc("%2e%2e/%2e%2e/x.png", { kind: "repo", dir: "packs" })).toEqual({
+      kind: "repo",
+      paths: ["packs/%2e%2e/%2e%2e/x.png"],
+    })
   })
 
   test("should keep an absolute http(s) URL and refuse any other scheme", () => {

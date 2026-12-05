@@ -145,8 +145,8 @@ function manifestCandidates(
     if (target.kind === "url") {
       return { sourceRef: target.url, nameFrom, sourceSha: null, sourceUrl: target.url, failureCode: null }
     }
-    const blob = blobs.get(target.path)
-    return blob ? blobCandidate(blob, nameFrom) : failed(target.path, EMOJI_IMPORT_FAILURES.FETCH_FAILED)
+    const blob = target.paths.map((path) => blobs.get(path)).find((found) => found !== undefined)
+    return blob ? blobCandidate(blob, nameFrom) : failed(target.paths[0], EMOJI_IMPORT_FAILURES.FETCH_FAILED)
   })
 }
 
@@ -532,9 +532,9 @@ export class EmojiImportService {
     const raw = client.publicRawFileUrl(source.owner, source.repo, source.ref, item.sourceRef)
     if (raw) {
       const read = await this.downloadUrl(raw)
-      // The raw host serves the branch as it is now, which may no longer hold the blob that was listed.
-      const replaced = "bytes" in read && gitBlobSha(read.bytes) !== item.sourceSha
-      return replaced ? { failure: EMOJI_IMPORT_FAILURES.FETCH_FAILED } : read
+      // The raw host serves the branch by name from a cache of minutes, so it can answer with an older or newer
+      // file, or none; whenever it is not the blob that was listed, that blob is fetched by its id instead.
+      if ("bytes" in read && gitBlobSha(read.bytes) === item.sourceSha) return read
     }
     try {
       return { bytes: decodeBlob(await getBlob(client, source, item.sourceSha)) }

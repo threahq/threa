@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Socket } from "socket.io-client"
 import { act, screen, spyOnExport, userEvent, waitFor, within } from "@/test"
@@ -411,6 +412,108 @@ describe("EmojiTab pack import", () => {
 
     await waitFor(() =>
       expect(within(dialog).getByRole("button", { name: "Add 1" }).hasAttribute("disabled")).toBe(false)
+    )
+  })
+
+  it("should load the list with one more read when updates keep arriving during its first fetch", async () => {
+    viewer("member")
+    const fire = fakeSocket()
+    type State = Awaited<ReturnType<typeof customEmojisApi.getImport>>
+    let answerFirst!: (state: State) => void
+    const getImport = vi
+      .spyOn(customEmojisApi, "getImport")
+      .mockImplementationOnce(() => new Promise<State>((resolve) => (answerFirst = resolve)))
+      .mockResolvedValue({
+        import: IMPORT,
+        items: [importItem(0, "party_parrot", "staged"), importItem(1, "cat_jam", "staged")],
+      })
+    renderTab([], `/?settings=workspace-emoji&emoji-import=${IMPORT_ID}`)
+    const dialog = await screen.findByRole("dialog", { name: "Import pack" })
+    await waitFor(() => expect(getImport).toHaveBeenCalled())
+
+    const update = (item: EmojiImportItem) => ({
+      workspaceId: "ws_1",
+      authorId: "usr_me",
+      import: IMPORT,
+      items: [item],
+    })
+    await fire("emoji_import:updated", update(importItem(0, "party_parrot", "staged")))
+    await fire("emoji_import:updated", update(importItem(1, "cat_jam", "staged")))
+    expect(getImport).toHaveBeenCalledTimes(1)
+    answerFirst({
+      import: IMPORT,
+      items: [importItem(0, "party_parrot", "pending"), importItem(1, "cat_jam", "pending")],
+    })
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Add 2" }).hasAttribute("disabled")).toBe(false)
+    )
+    expect(getImport).toHaveBeenCalledTimes(2)
+  })
+
+  it("should read once more when the socket reconnects during the first fetch", async () => {
+    viewer("member")
+    fakeSocket()
+    let reconnects = 0
+    const rerender = new Set<() => void>()
+    const subscribe = (notify: () => void) => {
+      rerender.add(notify)
+      return () => rerender.delete(notify)
+    }
+    vi.spyOn(contextsModule, "useSocketReconnectCount").mockImplementation(() =>
+      useSyncExternalStore(subscribe, () => reconnects)
+    )
+    type State = Awaited<ReturnType<typeof customEmojisApi.getImport>>
+    let answerFirst!: (state: State) => void
+    const getImport = vi
+      .spyOn(customEmojisApi, "getImport")
+      .mockImplementationOnce(() => new Promise<State>((resolve) => (answerFirst = resolve)))
+      .mockResolvedValue({ import: IMPORT, items: [importItem(0, "party_parrot", "staged")] })
+    renderTab([], `/?settings=workspace-emoji&emoji-import=${IMPORT_ID}`)
+    const dialog = await screen.findByRole("dialog", { name: "Import pack" })
+    await waitFor(() => expect(getImport).toHaveBeenCalled())
+
+    act(() => {
+      reconnects = 1
+      for (const notify of rerender) notify()
+    })
+    expect(getImport).toHaveBeenCalledTimes(1)
+    answerFirst({ import: IMPORT, items: [importItem(0, "party_parrot", "pending")] })
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Add 1" }).hasAttribute("disabled")).toBe(false)
+    )
+    expect(getImport).toHaveBeenCalledTimes(2)
+  })
+
+  it("should keep a row ready when a read from before its update lands after it", async () => {
+    viewer("member")
+    const fire = fakeSocket()
+    type State = Awaited<ReturnType<typeof customEmojisApi.getImport>>
+    let answerSecond!: (state: State) => void
+    const getImport = vi
+      .spyOn(customEmojisApi, "getImport")
+      .mockResolvedValueOnce({ import: IMPORT, items: [importItem(0, "party_parrot", "pending")] })
+      .mockImplementationOnce(() => new Promise<State>((resolve) => (answerSecond = resolve)))
+    const { queryClient } = renderTab([], `/?settings=workspace-emoji&emoji-import=${IMPORT_ID}`)
+    const dialog = await screen.findByRole("dialog", { name: "Import pack" })
+    await within(dialog).findAllByRole("textbox", { name: /^Name for / })
+    void queryClient.invalidateQueries({ queryKey: customEmojiModule.emojiImportKeys.detail("ws_1", IMPORT_ID) })
+    await waitFor(() => expect(getImport).toHaveBeenCalledTimes(2))
+
+    await fire("emoji_import:updated", {
+      workspaceId: "ws_1",
+      authorId: "usr_me",
+      import: IMPORT,
+      items: [importItem(0, "party_parrot", "staged")],
+    })
+    answerSecond({
+      import: IMPORT,
+      items: [importItem(0, "party_parrot", "pending"), importItem(1, "cat_jam", "staged")],
+    })
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Add 2" }).hasAttribute("disabled")).toBe(false)
     )
   })
 

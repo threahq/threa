@@ -82,8 +82,11 @@ export function parseEmojiManifest(text: string, filename: string): ManifestEntr
 /** Where a manifest lives: a folder of a repository, or a URL. */
 export type ManifestBase = { kind: "repo"; dir: string } | { kind: "url"; url: string }
 
-/** Where an entry's image is. `refused`: a location the import never requests. */
-export type ManifestTarget = { kind: "repo"; path: string } | { kind: "url"; url: string } | { kind: "refused" }
+/**
+ * Where an entry's image is. `repo`: the paths it may name, the first that exists being the one, since a `src` in
+ * a repository reads as a file name or as a URL reference. `refused`: a location the import never requests.
+ */
+export type ManifestTarget = { kind: "repo"; paths: string[] } | { kind: "url"; url: string } | { kind: "refused" }
 
 const REFUSED: ManifestTarget = { kind: "refused" }
 
@@ -122,12 +125,12 @@ export function resolveManifestSrc(src: string, base: ManifestBase): ManifestTar
   if (base.kind === "url") return httpTarget(src, base.url)
   if (src.startsWith("//")) return httpTarget(`https:${src}`)
   if (URL.canParse(src)) return httpTarget(src)
-  const ref = referencePath(src)
-  const path = normaliseRepoPath(ref.startsWith("/") ? ref : `${base.dir}/${ref}`)
-  return path ? { kind: "repo", path } : REFUSED
+  const inRepo = (ref: string) => normaliseRepoPath(ref.startsWith("/") ? ref : `${base.dir}/${ref}`)
+  const paths = [inRepo(src), inRepo(referencePath(src))].filter((path): path is string => path !== null)
+  return paths.length > 0 ? { kind: "repo", paths: [...new Set(paths)] } : REFUSED
 }
 
-/** A relative reference's path as a URL reads it: no query or fragment, percent-escapes decoded. */
+/** A relative `src` as a URL reference reads it: no query or fragment, percent-escapes decoded. */
 function referencePath(src: string): string {
   const path = src.split(/[?#]/, 1)[0]
   try {

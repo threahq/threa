@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef } from "react"
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { WORKSPACE_ROLE_SLUGS, type EmojiImportUpdatedPayload } from "@threahq/types"
+import { replaceEqualDeep, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import {
+  WORKSPACE_ROLE_SLUGS,
+  type EmojiImportItemStatus,
+  type EmojiImportStatus,
+  type EmojiImportUpdatedPayload,
+} from "@threahq/types"
 import { customEmojisApi, type EmojiImportState } from "@/api"
 import { useSocket, useSocketReconnectCount } from "@/contexts"
 import { useCurrentWorkspaceUser } from "@/hooks/use-workspaces"
@@ -55,17 +60,47 @@ export const emojiImportKeys = {
   detail: (workspaceId: string, importId: string) => ["emoji-imports", workspaceId, importId] as const,
 }
 
-/** Applies an update to the import's cached state; an import nobody has fetched is left to its first fetch. */
+const IMPORT_PROGRESS: Record<EmojiImportStatus, number> = { reading: 0, review: 1, failed: 1 }
+const ITEM_PROGRESS: Record<EmojiImportItemStatus, number> = { pending: 0, staged: 1, failed: 1, imported: 2 }
+
+/**
+ * `next`, except where the cached state is further along. An import and its items only move forward, so a read
+ * that lands after a newer update holds an earlier state and must not undo it.
+ */
+function keepProgress(old: EmojiImportState | undefined, next: EmojiImportState): EmojiImportState {
+  if (!old) return next
+  if (IMPORT_PROGRESS[old.import.status] > IMPORT_PROGRESS[next.import.status]) return old
+  const cached = new Map(old.items.map((item) => [item.emojiId, item]))
+  const items = next.items.map((item) => {
+    const had = cached.get(item.emojiId)
+    return had && ITEM_PROGRESS[had.status] > ITEM_PROGRESS[item.status] ? had : item
+  })
+  return replaceEqualDeep(old, { import: next.import, items })
+}
+
+/**
+ * Reads the import again because the server moved on. A first read still in flight may have read the server
+ * before that, and cancelling it would leave the list with nothing to show: it is joined and followed by one more
+ * read, so changes arriving faster than a read cannot keep the list from loading.
+ */
+function readEmojiImportAgain(queryClient: QueryClient, key: ReturnType<typeof emojiImportKeys.detail>): void {
+  const filters = { queryKey: key, exact: true }
+  const state = queryClient.getQueryState<EmojiImportState>(key)
+  if (state?.data === undefined && state?.fetchStatus === "fetching") {
+    void queryClient
+      .refetchQueries(filters)
+      .then(() => queryClient.invalidateQueries(filters, { cancelRefetch: false }))
+    return
+  }
+  void queryClient.invalidateQueries(filters)
+}
+
+/** Applies an update to the import's cached state; an import with nothing cached has nothing to patch and is read. */
 function applyEmojiImportUpdate(queryClient: QueryClient, payload: EmojiImportUpdatedPayload): void {
   const key = emojiImportKeys.detail(payload.workspaceId, payload.import.id)
-  const state = queryClient.getQueryState(key)
-  if (!state) return
-  // A fetch in flight may have read the server before this change; its answer would overwrite the patch. A first
-  // fetch has to be cancelled before it can be replaced: with no data yet, invalidating only joins it.
-  if (state.fetchStatus === "fetching") {
-    void queryClient
-      .cancelQueries({ queryKey: key, exact: true })
-      .then(() => queryClient.invalidateQueries({ queryKey: key, exact: true }))
+  if (queryClient.getQueryData<EmojiImportState>(key) === undefined) {
+    readEmojiImportAgain(queryClient, key)
+    return
   }
   queryClient.setQueryData<EmojiImportState>(key, (old) => {
     if (!old) return old
@@ -85,6 +120,7 @@ export function useEmojiImport(workspaceId: string, importId: string) {
     queryFn: () => customEmojisApi.getImport(workspaceId, importId),
     // INV-53: nothing listens while the review is closed, so reopening it reads the import again.
     refetchOnMount: "always",
+    structuralSharing: (old, next) => keepProgress(old as EmojiImportState | undefined, next as EmojiImportState),
   })
 
   useEffect(() => {
@@ -103,7 +139,7 @@ export function useEmojiImport(workspaceId: string, importId: string) {
   useEffect(() => {
     if (seenReconnect.current === reconnectCount) return
     seenReconnect.current = reconnectCount
-    void queryClient.invalidateQueries({ queryKey: emojiImportKeys.detail(workspaceId, importId), exact: true })
+    readEmojiImportAgain(queryClient, emojiImportKeys.detail(workspaceId, importId))
   }, [reconnectCount, workspaceId, importId, queryClient])
 
   return query

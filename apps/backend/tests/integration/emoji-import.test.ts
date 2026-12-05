@@ -724,23 +724,26 @@ describe("EmojiImportService", () => {
       }
     )
 
-    test("should fail the item when the branch no longer serves the image that was listed", async () => {
+    const staleRaw: [what: string, answer: Buffer | number][] = [
+      ["serves other bytes", Buffer.from("not the listed image")],
+      ["no longer serves the file", 404],
+    ]
+    test.each(staleRaw)("should stage the listed image from the blob API when the raw URL %s", async (_, answer) => {
       const ws = newWorkspaceId()
-      const replacement = await sharp({
-        create: { width: 8, height: 8, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 1 } },
-      })
-        .png()
-        .toBuffer()
-      const web = new FakeWeb({ [RAW_URL]: replacement })
-      freshService({ client: "anonymous", trees: { "feature/new": { tree: [listedAs(png)] } } }, web.read)
+      const web = new FakeWeb({ [RAW_URL]: answer })
+      freshService(
+        { client: "anonymous", trees: { "feature/new": { tree: [listedAs(png)] } }, blobs: { [gitBlobSha(png)]: png } },
+        web.read
+      )
 
       const listed = await startImport(ws, "https://github.com/acme/emoji-pack/tree/feature/new/packs")
       const staged = await stageAll(ws, listed.import.id)
 
-      expect({ rows: rowsOf(staged.items), reads: web.reads }).toEqual({
-        rows: [["packs/kitty_nod.png", "kitty_nod", "failed", "EMOJI_IMPORT_FETCH_FAILED"]],
-        reads: [RAW_URL],
-      })
+      expect({
+        rows: rowsOf(staged.items),
+        reads: web.reads,
+        blobReads: github.calls.filter((call) => call.route.endsWith("/git/blobs/{file_sha}")).length,
+      }).toEqual({ rows: [["packs/kitty_nod.png", "kitty_nod", "staged", null]], reads: [RAW_URL], blobReads: 1 })
     })
   })
 
