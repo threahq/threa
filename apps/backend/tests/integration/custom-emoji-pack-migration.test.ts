@@ -4,7 +4,7 @@ import type { Pool } from "pg"
 import { setupTestDatabase, withTestTransaction } from "./setup"
 import { listCustomEmojiEntries } from "../../src/features/emoji"
 
-const MIGRATION_PATH = resolve(import.meta.dir, "../../src/db/migrations/20261205214705_custom_emoji_pack.sql")
+const MIGRATION_PATH = resolve(import.meta.dir, "../../src/db/migrations/20261205223508_custom_emoji_pack.sql")
 
 describe("custom emoji pack migration", () => {
   let pool: Pool
@@ -36,10 +36,10 @@ describe("custom emoji pack migration", () => {
         [ws, JSON.stringify(source)]
       )
       await client.query(
-        `INSERT INTO emoji_import_items (emoji_id, workspace_id, import_id, position, source_ref, name, status)
+        `INSERT INTO emoji_import_items (emoji_id, workspace_id, import_id, position, source_ref, source_sha, name, status)
          VALUES
-           ('custom_emoji_imported', $1, 'emoji_import_1', 0, 'packs/cats/kitty.png', 'kitty', 'imported'),
-           ('custom_emoji_staged', $1, 'emoji_import_1', 1, 'packs/cats/nod.png', 'nod', 'staged')`,
+           ('custom_emoji_imported', $1, 'emoji_import_1', 0, 'packs/cats/kitty.png', 'sha_kitty', 'kitty', 'imported'),
+           ('custom_emoji_staged', $1, 'emoji_import_1', 1, 'packs/cats/nod.png', 'sha_nod', 'nod', 'staged')`,
         [ws]
       )
       await client.query(
@@ -50,8 +50,8 @@ describe("custom emoji pack migration", () => {
 
       await client.query(migrationSql)
 
-      const files = await client.query<{ name: string; pack_file: string | null }>(
-        `SELECT name, pack_file FROM custom_emojis WHERE workspace_id = $1 ORDER BY name`,
+      const files = await client.query<{ name: string; pack_file: string | null; pack_sha: string | null }>(
+        `SELECT name, pack_file, pack_sha FROM custom_emojis WHERE workspace_id = $1 ORDER BY name`,
         [ws]
       )
       expect({
@@ -69,8 +69,8 @@ describe("custom emoji pack migration", () => {
           ],
         ],
         files: [
-          { name: "by_hand", pack_file: null },
-          { name: "kitty", pack_file: "packs/cats/kitty.png" },
+          { name: "by_hand", pack_file: null, pack_sha: null },
+          { name: "kitty", pack_file: "packs/cats/kitty.png", pack_sha: "sha_kitty" },
         ],
       })
     })

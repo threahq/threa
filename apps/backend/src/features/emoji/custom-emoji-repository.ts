@@ -94,18 +94,19 @@ export const CustomEmojiRepository = {
     db: Querier,
     workspaceId: string,
     packSource: EmojiPackSource,
-    emojis: (Omit<InsertCustomEmojiParams, "workspaceId"> & { packFile: string })[]
+    emojis: (Omit<InsertCustomEmojiParams, "workspaceId"> & { packFile: string; packSha: string | null })[]
   ): Promise<CustomEmoji[]> {
     if (emojis.length === 0) return []
     const result = await db.query<CustomEmojiRow>(sql`
-      INSERT INTO custom_emojis (id, workspace_id, name, created_by, pack_source, pack_file)
-      SELECT id, ${workspaceId}, name, created_by, ${JSON.stringify(packSource)}::jsonb, pack_file
+      INSERT INTO custom_emojis (id, workspace_id, name, created_by, pack_source, pack_file, pack_sha)
+      SELECT id, ${workspaceId}, name, created_by, ${JSON.stringify(packSource)}::jsonb, pack_file, pack_sha
       FROM unnest(
         ${emojis.map((e) => e.id)}::text[],
         ${emojis.map((e) => e.name)}::text[],
         ${emojis.map((e) => e.createdBy)}::text[],
-        ${emojis.map((e) => e.packFile)}::text[]
-      ) AS input(id, name, created_by, pack_file)
+        ${emojis.map((e) => e.packFile)}::text[],
+        ${emojis.map((e) => e.packSha)}::text[]
+      ) AS input(id, name, created_by, pack_file, pack_sha)
       ON CONFLICT (workspace_id, name) DO NOTHING
       RETURNING ${sql.raw(SELECT_FIELDS)}
     `)

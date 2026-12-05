@@ -815,8 +815,8 @@ describe("EmojiImportService", () => {
         url: "https://github.com/acme/emoji-pack/tree/feature/new/packs/cats",
         repository: { owner: "acme", name: "emoji-pack", path: "packs/cats" },
       }
-      const files = await pool.query<{ name: string; pack_file: string }>(
-        `SELECT name, pack_file FROM custom_emojis WHERE workspace_id = $1 ORDER BY name`,
+      const files = await pool.query<{ name: string; pack_file: string; pack_sha: string }>(
+        `SELECT name, pack_file, pack_sha FROM custom_emojis WHERE workspace_id = $1 ORDER BY name`,
         [ws]
       )
       expect({
@@ -833,8 +833,8 @@ describe("EmojiImportService", () => {
           ["nod", pack],
         ],
         files: [
-          { name: "kitty", pack_file: "packs/cats/kitty.png" },
-          { name: "nod", pack_file: "packs/cats/sub/nod.png" },
+          { name: "kitty", pack_file: "packs/cats/kitty.png", pack_sha: "sha_packs/cats/kitty.png" },
+          { name: "nod", pack_file: "packs/cats/sub/nod.png", pack_sha: "sha_packs/cats/sub/nod.png" },
         ],
       })
     })
