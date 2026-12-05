@@ -7,8 +7,9 @@ import {
   isMarkdownAttachment,
   isPdfAttachment,
   isTextPreviewableAttachment,
+  isWithinProcessingCeiling,
 } from "@/lib/attachment-kind"
-import type { ContextItem } from "@/lib/stream-context/types"
+import type { ContextItem, MediaContextItem } from "@/lib/stream-context/types"
 
 /**
  * Map the "In this stream" panel's items into `MediaGallery` items, preserving
@@ -46,7 +47,7 @@ export function buildStreamGalleryItems(workspaceId: string, items: readonly Con
           filename: item.filename,
           attachmentId: giphyGalleryId(item.giphyUrl),
         })
-      } else if (item.attachmentId) {
+      } else if (item.attachmentId && isRenderableMediaItem(item)) {
         out.push({
           type: "image",
           url: attachmentContentUrl(workspaceId, item.attachmentId),
@@ -67,6 +68,11 @@ export function buildStreamGalleryItems(workspaceId: string, items: readonly Con
   }
 
   return out
+}
+
+/** An uploaded image over the processing cap has no thumbnail and stays a file row: no picture, no gallery slide. */
+export function isRenderableMediaItem(item: MediaContextItem): boolean {
+  return item.mediaKind === "video" || !item.attachmentId || isWithinProcessingCeiling(item.sizeBytes)
 }
 
 export function galleryDocType(shape: {

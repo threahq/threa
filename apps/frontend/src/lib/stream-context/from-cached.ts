@@ -97,6 +97,7 @@ export function contextItemFromCached(row: CachedStreamContextItem): ContextItem
         attachmentId,
         giphyUrl,
         filename: detail.filename ?? detail.giphyTitle ?? (mediaKind === "gif" ? "GIF" : "Image"),
+        ...(detail.sizeBytes != null ? { sizeBytes: detail.sizeBytes } : {}),
         ...(detail.width != null ? { width: detail.width } : {}),
         ...(detail.height != null ? { height: detail.height } : {}),
       }

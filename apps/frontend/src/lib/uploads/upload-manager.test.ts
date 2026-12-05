@@ -121,6 +121,21 @@ describe("upload-manager", () => {
     expect(getUploadJobByAttachmentId("attach_sent")).toBeUndefined()
   })
 
+  it.each([
+    ["a local preview", 1024 * 1024, "blob:preview"],
+    ["no local preview", 150 * 1024 * 1024, undefined],
+  ] as const)("should give an image %s when it is %i bytes", (_case, sizeBytes, previewUrl) => {
+    Object.defineProperty(URL, "createObjectURL", { value: () => "blob:preview", configurable: true })
+    vi.spyOn(attachmentsApi, "reserve").mockReturnValue(new Promise(() => {}))
+    const file = new File(["x"], "shot.png", { type: "image/png" })
+    Object.defineProperty(file, "size", { value: sizeBytes })
+
+    const job = startUpload(WS, file)
+    expect(findUploadJob(job.jobId)?.previewUrl).toBe(previewUrl)
+    removeUpload(job.jobId)
+    Reflect.deleteProperty(URL, "createObjectURL")
+  })
+
   it("cancel aborts the transfer and deletes the reservation", async () => {
     mockReserve("attach_cancel")
     const del = vi.spyOn(attachmentsApi, "delete").mockResolvedValue(undefined)

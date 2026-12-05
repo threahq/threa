@@ -17,7 +17,12 @@ import { MarkdownViewer } from "@/components/gallery/markdown-viewer"
 import { PdfViewer } from "@/components/gallery/pdf-viewer"
 import { ProgressiveImage } from "@/components/ui/progressive-image"
 import { useFormattedDate } from "@/hooks"
-import { isHtmlAttachment, isMarkdownAttachment, isPdfAttachment } from "@/lib/attachment-kind"
+import {
+  isHtmlAttachment,
+  isMarkdownAttachment,
+  isPdfAttachment,
+  isRenderableImageAttachment,
+} from "@/lib/attachment-kind"
 import { downloadAttachment } from "@/lib/image-utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { formatFileSize } from "@/lib/file-size"
@@ -119,6 +124,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
   }, [item, workspaceId, fullExtraction.data])
 
   const category = item ? categoryFromMime(item.mimeType) : null
+  const renderableImage = item ? isRenderableImageAttachment(item) : false
 
   useEffect(() => {
     setRawUrl(null)
@@ -127,7 +133,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
     setPreviewError(null)
     if (!item) return
     let cancelled = false
-    if (category === "image") {
+    if (renderableImage) {
       attachmentsApi
         .getDownloadUrl(workspaceId, item.id, { variant: "thumbnail" })
         .then((url) => {
@@ -160,7 +166,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
     return () => {
       cancelled = true
     }
-  }, [workspaceId, item, category])
+  }, [workspaceId, item, category, renderableImage])
 
   if (!item || !category) {
     return (
@@ -191,7 +197,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
     // Images bypass the "no rawUrl yet" fallback so the thumbnail can paint as
     // soon as it lands — ProgressiveImage will then crossfade to the raw
     // variant when it arrives.
-    if (category === "image" && (rawUrl || thumbnailUrl)) {
+    if (renderableImage && (rawUrl || thumbnailUrl)) {
       return (
         <ProgressiveImage
           src={rawUrl}

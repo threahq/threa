@@ -1,7 +1,7 @@
 import type { GalleryItem } from "@/components/image-gallery"
 import { pendingGalleryId } from "@/components/gallery/pending-gallery-id"
 import { galleryDocType } from "@/components/stream-context/stream-gallery-items"
-import { isImageAttachment, isVideoAttachment } from "@/lib/attachment-kind"
+import { isImageAttachment, isRenderableImageAttachment, isVideoAttachment } from "@/lib/attachment-kind"
 
 /**
  * The gallery item types an *uploaded file* can produce. Every `GalleryItem`
@@ -26,8 +26,12 @@ export type UploadGalleryType = Exclude<GalleryItem["type"], "video-embed" | "au
  * Returns `null` for non-previewable files (a `.zip`, an unknown binary) — those
  * keep a plain, non-tappable chip.
  */
-export function uploadGalleryType(a: { mimeType: string; filename: string }): UploadGalleryType | null {
-  if (isImageAttachment(a)) return "image"
+export function uploadGalleryType(a: {
+  mimeType: string
+  filename: string
+  sizeBytes: number | null
+}): UploadGalleryType | null {
+  if (isImageAttachment(a)) return isRenderableImageAttachment(a) ? "image" : null
   if (isVideoAttachment(a)) return "video"
   return galleryDocType(a)
 }

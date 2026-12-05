@@ -4,6 +4,7 @@ import { categoryFromMime } from "@threahq/types"
 import { Hash, ExternalLink } from "lucide-react"
 import { attachmentsApi, type AttachmentSearchItem } from "@/api/attachments"
 import { useFormattedDate } from "@/hooks"
+import { isRenderableImageAttachment } from "@/lib/attachment-kind"
 import { formatFileSize } from "@/lib/file-size"
 import { cn } from "@/lib/utils"
 import { CATEGORY_META } from "./category"
@@ -28,10 +29,11 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
   const category = categoryFromMime(item.mimeType)
   const meta = CATEGORY_META[category]
   const Icon = meta.icon
+  const renderableImage = isRenderableImageAttachment(item)
 
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null)
   useEffect(() => {
-    if (category !== "image") return
+    if (!renderableImage) return
     let cancelled = false
     attachmentsApi
       .getDownloadUrl(workspaceId, item.id, { variant: "thumbnail" })
@@ -45,7 +47,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
     return () => {
       cancelled = true
     }
-  }, [workspaceId, item.id, category])
+  }, [workspaceId, item.id, renderableImage])
 
   const createdAt = new Date(item.createdAt)
   const source = attachmentSource(workspaceId, item)

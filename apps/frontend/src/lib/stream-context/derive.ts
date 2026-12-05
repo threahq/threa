@@ -283,6 +283,7 @@ export function deriveStreamContext(events: readonly CachedEvent[] | undefined):
           attachmentId: attachment.id,
           giphyUrl: null,
           filename: attachment.filename,
+          sizeBytes: attachment.sizeBytes,
           width: attachment.width,
           height: attachment.height,
         })

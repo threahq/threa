@@ -84,6 +84,14 @@ describe("buildStreamGalleryItems", () => {
     expect(gif.url).toBe("https://media.giphy.com/media/abc/giphy.gif")
   })
 
+  it.each([
+    [["att_img"], 1024 * 1024],
+    [[], 150 * 1024 * 1024],
+  ] as const)("should include uploaded images %j when the image is %i bytes", (expected, sizeBytes) => {
+    const out = buildStreamGalleryItems("ws_1", [{ ...mediaImage, sizeBytes } as ContextItem])
+    expect(out.map((i) => i.attachmentId)).toEqual(expected)
+  })
+
   it("leaves video/document urls empty for lazy presigning, with a video thumbnail", () => {
     const [vid, pdf] = buildStreamGalleryItems("ws_1", [mediaVideo, filePdf])
     expect(vid.url).toBe("")

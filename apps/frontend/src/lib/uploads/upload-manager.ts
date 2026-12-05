@@ -213,7 +213,7 @@ function patchJob(jobId: string, patch: Partial<UploadJob>): UploadJob | undefin
 }
 
 function createPreviewUrl(blob: Blob, facts: { filename: string; mimeType: string }): string | undefined {
-  if (!uploadGalleryType({ mimeType: facts.mimeType, filename: facts.filename })) return undefined
+  if (!uploadGalleryType({ mimeType: facts.mimeType, filename: facts.filename, sizeBytes: blob.size })) return undefined
   try {
     return URL.createObjectURL(blob)
   } catch {

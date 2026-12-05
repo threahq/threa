@@ -23,41 +23,54 @@ const FIXTURE_BY_TYPE: Record<GalleryItem["type"], { mimeType: string; filename:
 
 const ALL_TYPES = Object.keys(FIXTURE_BY_TYPE) as GalleryItem["type"][]
 
+const MIB = 1024 * 1024
+
+function classify(a: { mimeType: string; filename: string; sizeBytes?: number | null }) {
+  return uploadGalleryType({ sizeBytes: MIB, ...a })
+}
+
 describe("uploadGalleryType", () => {
+  it.each([
+    ["image", 1 * MIB],
+    [null, 150 * MIB],
+  ] as const)("should classify an image as %s when it is %i bytes", (type, sizeBytes) => {
+    expect(classify({ mimeType: "image/png", filename: "shot.png", sizeBytes })).toBe(type)
+  })
+
   for (const type of ALL_TYPES) {
     const fixture = FIXTURE_BY_TYPE[type]
     if (fixture) {
       it(`classifies a ${type} upload`, () => {
-        expect(uploadGalleryType(fixture)).toBe(type)
+        expect(classify(fixture)).toBe(type)
       })
     } else {
       it(`never produces ${type} from an upload`, () => {
         const producible = ALL_TYPES.map((t) => FIXTURE_BY_TYPE[t])
           .filter((f): f is NonNullable<typeof f> => f !== null)
-          .map((f) => uploadGalleryType(f))
+          .map((f) => classify(f))
         expect(producible).not.toContain(type)
       })
     }
   }
 
   it("returns null for non-previewable files", () => {
-    expect(uploadGalleryType({ mimeType: "application/zip", filename: "archive.zip" })).toBeNull()
-    expect(uploadGalleryType({ mimeType: "application/octet-stream", filename: "data.bin" })).toBeNull()
+    expect(classify({ mimeType: "application/zip", filename: "archive.zip" })).toBeNull()
+    expect(classify({ mimeType: "application/octet-stream", filename: "data.bin" })).toBeNull()
   })
 
   it("classifies by extension when the mime is octet-stream", () => {
-    expect(uploadGalleryType({ mimeType: "application/octet-stream", filename: "clip.mov" })).toBe("video")
-    expect(uploadGalleryType({ mimeType: "application/octet-stream", filename: "report.pdf" })).toBe("pdf")
-    expect(uploadGalleryType({ mimeType: "application/octet-stream", filename: "index.ts" })).toBe("text")
+    expect(classify({ mimeType: "application/octet-stream", filename: "clip.mov" })).toBe("video")
+    expect(classify({ mimeType: "application/octet-stream", filename: "report.pdf" })).toBe("pdf")
+    expect(classify({ mimeType: "application/octet-stream", filename: "index.ts" })).toBe("text")
   })
 
   it("treats a .ts file as text, not an mp2t video", () => {
-    expect(uploadGalleryType({ mimeType: "video/mp2t", filename: "module.ts" })).toBe("text")
+    expect(classify({ mimeType: "video/mp2t", filename: "module.ts" })).toBe("text")
   })
 
   it("normalizes mixed-case and parameterized image mimes (server-restored records)", () => {
-    expect(uploadGalleryType({ mimeType: "Image/PNG", filename: "shot.png" })).toBe("image")
-    expect(uploadGalleryType({ mimeType: "image/png; charset=binary", filename: "shot.png" })).toBe("image")
+    expect(classify({ mimeType: "Image/PNG", filename: "shot.png" })).toBe("image")
+    expect(classify({ mimeType: "image/png; charset=binary", filename: "shot.png" })).toBe("image")
   })
 })
 

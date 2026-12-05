@@ -184,6 +184,24 @@ describe("PendingAttachments", () => {
     expect(screen.queryByRole("button", { name: /^Preview / })).not.toBeInTheDocument()
   })
 
+  it.each([
+    ["a thumbnail with a preview", 1024 * 1024, true],
+    ["a plain chip", 150 * 1024 * 1024, false],
+  ] as const)("should show a reloaded draft image as %s when it is %i bytes", (_case, sizeBytes, renderable) => {
+    const { container } = render(
+      <PendingAttachments
+        attachments={[attachment({ sizeBytes, previewUrl: undefined })]}
+        onRemove={vi.fn()}
+        workspaceId="ws_1"
+      />
+    )
+
+    expect({
+      thumbnail: !!container.querySelector('img[src*="variant=thumbnail"]'),
+      preview: !!screen.queryByRole("button", { name: "Preview screenshot.png" }),
+    }).toEqual({ thumbnail: renderable, preview: renderable })
+  })
+
   it("shows a non-image doc without local bytes as a plain chip (reloaded draft)", () => {
     // No previewUrl and no decrypt ref: the server bytes sit behind a presign the
     // static path doesn't reach, so a reloaded non-image draft attachment falls
