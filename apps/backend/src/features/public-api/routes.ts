@@ -50,6 +50,7 @@ import {
   listMembersSchema,
   listUsersSchema,
   listEmojisSchema,
+  listMyMostUsedEmojisSchema,
   searchMemosSchema,
   recallMemosSchema,
   searchAttachmentsSchema,
@@ -1066,6 +1067,7 @@ export type OperationId =
   | "removeMessageReaction"
   | "listUsers"
   | "listEmojis"
+  | "listMyMostUsedEmojis"
   | "listLabels"
   | "createLabel"
   | "assignLabel"
@@ -2014,6 +2016,25 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     requestSchema: listEmojisSchema,
     requestIn: "query",
     responseSchema: paginated(emojiSchema),
+    canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/me/most-used-emojis",
+    operationId: "listMyMostUsedEmojis",
+    summary: "List my most-used emoji",
+    description:
+      "The emoji the key's owner uses most in their recent messages and reactions, most-used first, weighted the " +
+      "same way as the web app's Recently used row; ties go by shortcode. Only emoji the owner has used appear, and " +
+      "only the owner's own usage counts. `type` and `query` filter as in `listEmojis`. One page of at most `limit` " +
+      "entries: there is no cursor, and `after` is a validation error. User-scoped keys only: a bot-scoped key gets " +
+      "403 `USER_KEY_REQUIRED`.",
+    tags: ["Emoji"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ],
+    parameters: [workspaceIdParam],
+    requestSchema: listMyMostUsedEmojisSchema,
+    requestIn: "query",
+    responseSchema: dataArrayEnvelope(emojiSchema),
     canReturn404: true,
   },
 

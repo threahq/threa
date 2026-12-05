@@ -55,6 +55,8 @@ Read results already carry author identity, so you seldom need a second call to 
 
 A message renders an emoji from its `:shortcode:`, and each workspace adds its own custom emoji to the standard set. `threa emoji list --query <word>` (tool `list_emoji`) matches shortcodes, aliases and search keywords. `--type custom` lists only the workspace's uploads and `--type native` only the standard set. Write the entry's `shortcode` exactly as returned.
 
+When you write or react on behalf of the key's owner, `threa emoji list --most-used` (tool `list_emoji` with `most_used: true`) returns the emoji that person uses most in their own messages and reactions, most-used first, so you can pick emoji the way they would. It counts only the owner's usage and leaves out emoji they never used. `--type`, `--query` and `--limit` still apply. It needs a user key: a bot key gets `USER_KEY_REQUIRED`, because a bot has no usage of its own to read.
+
 ## Search memory before asking a human
 
 `threa search "<idea>" --what memos` (tool `search` with `what: "memos"`) searches GAM, the knowledge Threa extracts from this workspace's conversations: decisions, learnings, procedures, context, references. When the question is "what did we decide", "how do we do X", or "why is it this way", the answer usually already lives there. Search it before you ask a person or guess.
@@ -118,10 +120,11 @@ One `search` command covers all three kinds; pick with `--what`, and pass only t
 
 ## Paging
 
-Most lists return `{ data, hasMore, cursor }`. When `hasMore` is true, pass `cursor` back as the paging argument (`--after` for `streams list`, `users list` and `emoji list`, `--cursor` for `conversations list`) and repeat until `hasMore` is false. Two exceptions:
+Most lists return `{ data, hasMore, cursor }`. When `hasMore` is true, pass `cursor` back as the paging argument (`--after` for `streams list`, `users list` and `emoji list`, `--cursor` for `conversations list`) and repeat until `hasMore` is false. Three exceptions:
 
 - `streams read` pages its messages by numeric message sequence. The messages envelope is `{ data, hasMore }` with no cursor. Walk pages with `--before` (older) or `--after` (newer), taking the boundary message's `sequence`. Pass at most one. Its member list (with `--members`) pages by cursor.
 - `search` returns `{ data: [...] }` and is bounded by `--limit` and time filters rather than a cursor.
+- `emoji list --most-used` returns `{ data: [...] }`, one page of at most `--limit` (200 max). It takes no `--after`.
 
 ## 404 can mean missing scope
 

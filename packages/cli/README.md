@@ -67,6 +67,7 @@ threa streams archive stream_abc                     # archive a stream; unarchi
 threa streams list --archived                       # include archived streams, marked [archived]
 threa users list --query alice                      # workspace users
 threa emoji list --type custom --query party        # the workspace's emoji (--type all|native|custom)
+threa emoji list --most-used --limit 10             # the emoji the key owner uses most (user keys only)
 threa search "deploy plan" --what messages          # search messages (--semantic, --exact, --type)
 threa search "" --what memos --knowledge-type decision   # browse workspace memory (empty query allowed)
 threa search invoice --what attachments             # search attachments by name or extracted text

@@ -9,7 +9,20 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import sharp from "sharp"
 import { getCustomEmojiUrl } from "@threahq/types"
-import { TestClient, botApiGet, createBot, createBotKey, createWorkspace, loginAs, uploadCustomEmoji } from "../client"
+import {
+  TestClient,
+  addReaction,
+  botApiGet,
+  createBot,
+  createBotKey,
+  createScratchpad,
+  createWorkspace,
+  deleteCustomEmoji,
+  joinWorkspace,
+  loginAs,
+  sendMessage,
+  uploadCustomEmoji,
+} from "../client"
 import { createTestServerPool } from "./setup"
 
 const runId = Math.random().toString(36).slice(2, 8)
@@ -183,6 +196,110 @@ describe("public API emoji listing", () => {
     expect({ status, code: (data as unknown as { code?: string }).code }).toEqual({
       status: 404,
       code: "NOT_FOUND",
+    })
+  })
+
+  describe("most-used emoji", () => {
+    function mostUsed(key: string, query = "") {
+      return botApiGet<{ data: WireEmoji[] }>(alpha.client, alpha.workspaceId, `/me/most-used-emojis${query}`, key)
+    }
+
+    // Usage is recorded by the emoji-usage outbox listener after the message or
+    // reaction commits, so poll the endpoint until the expected ranking lands.
+    async function waitForRanking(key: string, expected: string[]): Promise<void> {
+      const deadline = Date.now() + 10_000
+      while (Date.now() < deadline) {
+        const { data } = await mostUsed(key)
+        if (JSON.stringify(data.data.map((entry) => entry.shortcode)) === JSON.stringify(expected)) return
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+    }
+
+    const goneName = `gone_${runId}`
+    let goneId: string
+    let memberKey: string
+
+    beforeAll(async () => {
+      goneId = (await uploadCustomEmoji(alpha.client, alpha.workspaceId, goneName, await emojiImage())).id!
+      const ownerPad = await createScratchpad(alpha.client, alpha.workspaceId, "off")
+      const message = await sendMessage(alpha.client, alpha.workspaceId, ownerPad.id, "🔥🔥🔥 🎉🎉")
+      await addReaction(alpha.client, alpha.workspaceId, message.id, "❤️")
+      await addReaction(alpha.client, alpha.workspaceId, message.id, `:${goneName}:`)
+
+      const member = new TestClient()
+      const memberUser = await loginAs(member, `member-${runId}@test.com`, "Emoji Member")
+      await joinWorkspace(member, alpha.workspaceId)
+      await pool.query(
+        `INSERT INTO workspace_user_permissions (workspace_id, workos_user_id, role_slugs, status, last_event_at)
+         VALUES ($1, $2, '{member}', 'active', now()) ON CONFLICT DO NOTHING`,
+        [alpha.workspaceId, memberUser.id]
+      )
+      memberKey = await createUserKey(member, alpha.workspaceId, ["messages:read"])
+      const memberPad = await createScratchpad(member, alpha.workspaceId, "off")
+      await sendMessage(member, alpha.workspaceId, memberPad.id, "🚀🚀🚀🚀")
+
+      await waitForRanking(memberKey, [":rocket:"])
+      await waitForRanking(alphaUserKey, [":fire:", ":tada:", `:${goneName}:`, ":heart:"])
+    })
+
+    test("each user key gets only its owner's used emoji, most-used first", async () => {
+      const [member, owner] = await Promise.all([mostUsed(memberKey), mostUsed(alphaUserKey)])
+      // The member's 🚀×4 outranks everything the owner used, so a leak would lead the owner's list.
+      expect({
+        member: member.data.data.map((entry) => entry.shortcode),
+        owner: owner.data.data.map((entry) => entry.shortcode),
+      }).toEqual({
+        member: [":rocket:"],
+        owner: [":fire:", ":tada:", `:${goneName}:`, ":heart:"],
+      })
+    })
+
+    test("type, query and limit narrow the ranking, and after is refused", async () => {
+      const [custom, byQuery, top, native, paged] = await Promise.all([
+        mostUsed(alphaUserKey, "?type=custom"),
+        mostUsed(alphaUserKey, "?query=heart"),
+        mostUsed(alphaUserKey, "?limit=1"),
+        mostUsed(alphaUserKey, "?type=native&limit=2"),
+        mostUsed(alphaUserKey, "?after=fire"),
+      ])
+      expect({
+        paged: paged.status,
+        custom: custom.data.data,
+        byQuery: byQuery.data.data.map((entry) => entry.shortcode),
+        top: top.data.data.map((entry) => entry.shortcode),
+        native: native.data.data.map((entry) => entry.shortcode),
+      }).toEqual({
+        paged: 400,
+        custom: [
+          {
+            shortcode: `:${goneName}:`,
+            type: "custom",
+            aliases: [],
+            imageUrl: getCustomEmojiUrl(alpha.workspaceId, goneId),
+          },
+        ],
+        byQuery: [":heart:"],
+        top: [":fire:"],
+        native: [":fire:", ":tada:"],
+      })
+    })
+
+    test("a bot key is refused with USER_KEY_REQUIRED", async () => {
+      const { status, data } = await mostUsed(alphaBotKey)
+      expect({ status, code: (data as unknown as { code?: string }).code }).toEqual({
+        status: 403,
+        code: "USER_KEY_REQUIRED",
+      })
+    })
+
+    test("a deleted custom emoji the owner used is left out", async () => {
+      await deleteCustomEmoji(alpha.client, alpha.workspaceId, goneId)
+
+      const { status, data } = await mostUsed(alphaUserKey)
+      expect({ status, shortcodes: data.data.map((entry) => entry.shortcode) }).toEqual({
+        status: 200,
+        shortcodes: [":fire:", ":tada:", ":heart:"],
+      })
     })
   })
 })

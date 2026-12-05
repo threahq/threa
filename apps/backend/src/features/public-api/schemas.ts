@@ -612,6 +612,8 @@ export const listEmojisSchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional().default(50),
 })
 
+export const listMyMostUsedEmojisSchema = listEmojisSchema.omit({ after: true }).strict()
+
 export const listMyBotsSchema = z.object({
   /** Optional capability filter — currently only `interactive` is defined. */
   traits: z.enum(BOT_TRAITS).optional(),
