@@ -120,6 +120,25 @@ export class WorkosEventPollerLock {
     `)
   }
 
+  /**
+   * Clear retry state after a tick that drained without error, even when it had no events to advance.
+   * Without this, the count only resets on a new event, so a quiet poller that once exhausted retries
+   * announces exhaustion again on its next single upstream blip.
+   */
+  async markHealthy(now: Date = new Date()): Promise<void> {
+    if (!this.runId) return
+    await this.pool.query(sql`
+      UPDATE workos_event_poller_state
+      SET
+        retry_count = 0,
+        retry_after = NULL,
+        last_error = NULL,
+        updated_at = ${now}
+      WHERE name = ${this.name}
+        AND lock_run_id = ${this.runId}
+    `)
+  }
+
   /** Stamp last_backfill_at after a successful backfill. */
   async stampBackfill(at: Date = new Date()): Promise<void> {
     await this.pool.query(sql`
