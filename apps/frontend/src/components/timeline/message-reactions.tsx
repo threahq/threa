@@ -5,7 +5,7 @@ import { useMessageReactions, reactionShortcodes } from "@/hooks"
 import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { cn } from "@/lib/utils"
-import { EmojiText } from "@/components/workspace-emoji"
+import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { ReactionEmojiPicker } from "./reaction-emoji-picker"
 import { AllReactionsPopover } from "./all-reactions-popover"
 import { ReactionPillDetails } from "./reaction-details"
@@ -160,7 +160,6 @@ function ReactionRow({
   shown,
   overflowCount,
 }: MessageReactionsProps & { shown: ShownReaction[]; overflowCount: number }) {
-  const { toEmoji } = useWorkspaceEmoji(workspaceId)
   const { toggleReaction, toggleByEmoji } = useMessageReactions(workspaceId, messageId)
 
   const activeShortcodes = useMemo(() => {
@@ -187,7 +186,8 @@ function ReactionRow({
         <PopIn key={shortcode} axis="x" arrivedAt={arrivedAt} leaving={leaving}>
           <ReactionPillDetails emoji={shortcode} reactions={reactions} workspaceId={workspaceId}>
             <ReactionPill
-              emoji={toEmoji(shortcode) ?? `:${stripShortcodeColons(shortcode)}:`}
+              workspaceId={workspaceId}
+              shortcode={shortcode}
               userIds={userIds}
               currentUserId={currentUserId}
               onToggle={() => handleToggleReaction(shortcode)}
@@ -227,7 +227,8 @@ function ReactionRow({
 }
 
 interface ReactionPillProps {
-  emoji: string
+  workspaceId: string
+  shortcode: string
   userIds: string[]
   currentUserId: string | null
   onToggle?: () => void
@@ -237,8 +238,11 @@ interface ReactionPillProps {
 export const ReactionPill = forwardRef<
   HTMLButtonElement,
   ReactionPillProps & React.ButtonHTMLAttributes<HTMLButtonElement>
->(({ emoji, userIds, currentUserId, onToggle, ...rest }, ref) => {
+>(({ workspaceId, shortcode, userIds, currentUserId, onToggle: toggle, ...rest }, ref) => {
+  const { getEmoji } = useWorkspaceEmoji(workspaceId)
   const hasReacted = currentUserId ? userIds.includes(currentUserId) : false
+  // A deleted custom emoji can still be removed but no longer added: the server rejects it.
+  const onToggle = hasReacted || getEmoji(shortcode) ? toggle : undefined
 
   return (
     <button
@@ -260,7 +264,7 @@ export const ReactionPill = forwardRef<
             taps the pill to toggle, so the X stays hidden there. */}
       <span className="relative text-sm leading-none min-w-4 h-4 flex items-center justify-center">
         <span>
-          <EmojiText>{emoji}</EmojiText>
+          <WorkspaceEmoji workspaceId={workspaceId} emoji={shortcode} />
         </span>
         {hasReacted && onToggle && <X className="reveal-actions-hover-only absolute inset-0 h-4 w-4 text-primary/70" />}
       </span>

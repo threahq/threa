@@ -8,8 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useAuth } from "@/auth"
 import { useUpdateProfile } from "@/hooks"
-import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
-import { EmojiText } from "@/components/workspace-emoji"
+import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useWorkspaceUsers } from "@/stores/workspace-store"
 import { StatusPicker } from "@/components/status/status-picker"
 import { formatStatusClearLabel } from "@/lib/status"
@@ -120,14 +119,12 @@ function StatusSetting({
   user: NonNullable<ReturnType<typeof useCurrentUser>>
 }) {
   const [open, setOpen] = useState(false)
-  const { toEmoji } = useWorkspaceEmoji(workspaceId)
   const ids = settingIds("status")
   const activeStatus = resolveActiveStatus({
     statusEmoji: user.statusEmoji ?? null,
     statusText: user.statusText ?? null,
     statusExpiresAt: user.statusExpiresAt ?? null,
   })
-  const glyph = activeStatus?.emoji ? toEmoji(activeStatus.emoji) : null
   const clearLabel = formatStatusClearLabel(activeStatus?.expiresAt ?? null)
 
   return (
@@ -151,15 +148,15 @@ function StatusSetting({
             className={cn("justify-start gap-2 font-normal", SETTING_CONTROL_CLASS)}
             onClick={() => setOpen(true)}
           >
-            {glyph ? (
+            {activeStatus?.emoji ? (
               <span className="text-base leading-none">
-                <EmojiText>{glyph}</EmojiText>
+                <WorkspaceEmoji workspaceId={workspaceId} emoji={activeStatus.emoji} />
               </span>
             ) : (
               <Smile aria-hidden className="h-4 w-4 text-muted-foreground" />
             )}
             <span className={cn("truncate", !activeStatus && "text-muted-foreground")}>
-              {activeStatus?.text || (glyph ? "" : "Set a status")}
+              {activeStatus?.text || (activeStatus?.emoji ? "" : "Set a status")}
             </span>
           </Button>
           {open && <StatusPicker workspaceId={workspaceId} open onOpenChange={setOpen} />}

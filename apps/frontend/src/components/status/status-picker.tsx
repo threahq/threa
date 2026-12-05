@@ -32,7 +32,7 @@ import {
 import { ReactionEmojiPicker } from "@/components/timeline/reaction-emoji-picker"
 import { useSetStatus, useClearStatus, workspaceKeys } from "@/hooks"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
-import { EmojiText } from "@/components/workspace-emoji"
+import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
 import { usePreferencesOptional } from "@/contexts"
 import { useWorkspaceUsers } from "@/stores/workspace-store"
@@ -102,7 +102,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
   const users = useWorkspaceUsers(workspaceId)
   const currentUser = useMemo(() => users.find((u) => u.workosUserId === authUser?.id) ?? null, [users, authUser?.id])
 
-  const { toEmoji, toShortcode } = useWorkspaceEmoji(workspaceId)
+  const { toShortcode } = useWorkspaceEmoji(workspaceId)
   const schedule = useEffectiveWorkSchedule(workspaceId)
   const prefs = usePreferencesOptional()
   const userPresets = prefs?.preferences?.statusPresets ?? []
@@ -153,7 +153,6 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
   }
 
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const emojiGlyph = emoji ? toEmoji(emoji) : null
   const contentful = isStatusContentful({ emoji, text: text.trim() || null })
   const busy = setStatus.isPending || clearStatus.isPending
 
@@ -291,8 +290,8 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
                   aria-label="Pick a status emoji"
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-input text-lg hover:bg-muted/50"
                 >
-                  {emojiGlyph ? (
-                    <EmojiText>{emojiGlyph}</EmojiText>
+                  {emoji ? (
+                    <WorkspaceEmoji workspaceId={workspaceId} emoji={emoji} />
                   ) : (
                     <Smile className="h-5 w-5 text-muted-foreground" />
                   )}
@@ -322,7 +321,6 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
           {presets.length > 0 && (
             <div className="-mx-1 space-y-0.5">
               {presets.map((preset) => {
-                const glyph = preset.emoji ? toEmoji(preset.emoji) : null
                 const removable = userPresetIds.has(preset.id)
                 return (
                   <div key={preset.id} className="flex items-center rounded-md hover:bg-muted/50">
@@ -331,9 +329,9 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
                       onClick={() => applyPreset(preset)}
                       className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm"
                     >
-                      {glyph ? (
+                      {preset.emoji ? (
                         <span className="w-5 shrink-0 text-center leading-none">
-                          <EmojiText>{glyph}</EmojiText>
+                          <WorkspaceEmoji workspaceId={workspaceId} emoji={preset.emoji} />
                         </span>
                       ) : (
                         <span className="w-5 shrink-0" />

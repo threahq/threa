@@ -6,7 +6,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { RelativeTime } from "@/components/relative-time"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
-import { EmojiText } from "@/components/workspace-emoji"
+import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useMessageReactions, reactionShortcodes } from "@/hooks/use-message-reactions"
 import { useActors } from "@/hooks"
 import { getInitials } from "@/lib/initials"
@@ -257,6 +257,7 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
             authorName={authorName}
             sentAt={sentAt}
             actorType={context.actorType}
+            workspaceId={context.workspaceId ?? ""}
             statusEmoji={authorStatus?.emoji ?? null}
             statusText={authorStatus?.text ?? null}
             selectedText={selection?.text ?? ""}
@@ -287,7 +288,7 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
                   <RelativeTime date={sentAt} className="shrink-0 text-xs font-normal text-muted-foreground" />
                   {authorStatus?.emoji && (
                     <span aria-hidden className="text-sm leading-none">
-                      <EmojiText>{authorStatus.emoji}</EmojiText>
+                      <WorkspaceEmoji workspaceId={context.workspaceId ?? ""} emoji={authorStatus.emoji} />
                     </span>
                   )}
                   {authorStatus?.text && (
@@ -346,6 +347,7 @@ interface ExpandedQuoteViewProps {
   authorName: string
   sentAt: Date | string
   actorType: string | null
+  workspaceId: string
   statusEmoji: string | null
   statusText: string | null
   selectedText: string
@@ -380,6 +382,7 @@ function ExpandedQuoteView({
   authorName,
   sentAt,
   actorType,
+  workspaceId,
   statusEmoji,
   statusText,
   selectedText,
@@ -477,7 +480,7 @@ function ExpandedQuoteView({
               <RelativeTime date={sentAt} className="shrink-0 text-xs font-normal text-muted-foreground" />
               {statusEmoji && (
                 <span aria-hidden className="text-sm leading-none">
-                  <EmojiText>{statusEmoji}</EmojiText>
+                  <WorkspaceEmoji workspaceId={workspaceId} emoji={statusEmoji} />
                 </span>
               )}
               {statusText && (

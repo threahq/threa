@@ -4,7 +4,8 @@ import { expectApiOk, loginAndCreateWorkspaceViaApi } from "./helpers"
 
 /**
  * Custom emoji end to end: a member adds one in settings, sends and reacts
- * with it, then deletes it, and both fall back to the :name: text.
+ * with it, then deletes it: the message falls back to the :name: text and the
+ * reaction to a placeholder named by it.
  */
 
 const NAME = "party_parrot"
@@ -118,7 +119,7 @@ test.describe("Custom emoji", () => {
     await expect(pill).toBeVisible({ timeout: 5_000 })
     await expect(pill).toContainText("1")
 
-    // 4. Delete it; the message and the reaction fall back to text.
+    // 4. Delete it; the message falls back to text, the reaction to a placeholder named by it.
     const reopened = await openEmojiSettings(page, workspaceId, stream.id)
     await reopened.getByRole("button", { name: `Remove ${TOKEN}` }).click()
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click()
@@ -127,10 +128,11 @@ test.describe("Custom emoji", () => {
 
     await expect(sent).toContainText(TOKEN)
     await expect(sent.locator(`img[alt="${TOKEN}"]`)).toHaveCount(0)
-    const textPill = anchor.locator("button").filter({ hasText: TOKEN })
-    await expect(textPill).toBeVisible()
+    const placeholderPill = anchor.locator("button").filter({ has: page.getByRole("img", { name: TOKEN }) })
+    await expect(placeholderPill).toBeVisible()
+    await expect(placeholderPill).toHaveText("1")
     await expect(anchor.locator(`img[alt="${TOKEN}"]`)).toHaveCount(0)
-    await textPill.click()
-    await expect(textPill).toHaveCount(0, { timeout: 5_000 })
+    await placeholderPill.click()
+    await expect(placeholderPill).toHaveCount(0, { timeout: 5_000 })
   })
 })

@@ -5,9 +5,8 @@ import { useActors, actorTypeFromId } from "@/hooks"
 import { useLongPress } from "@/hooks/use-long-press"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
-import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { cn } from "@/lib/utils"
-import { EmojiText } from "@/components/workspace-emoji"
+import { WorkspaceEmoji } from "@/components/workspace-emoji"
 
 interface ReactionDetailsContentProps {
   reactions: Record<string, string[]>
@@ -17,7 +16,6 @@ interface ReactionDetailsContentProps {
 
 export function ReactionDetailsContent({ reactions, workspaceId, defaultEmoji = null }: ReactionDetailsContentProps) {
   const { getActorName } = useActors(workspaceId)
-  const { toEmoji } = useWorkspaceEmoji(workspaceId)
   const [selectedEmoji, setSelectedEmoji] = useState<string | null>(defaultEmoji)
 
   const sortedEntries = useMemo(() => {
@@ -67,25 +65,22 @@ export function ReactionDetailsContent({ reactions, workspaceId, defaultEmoji = 
         >
           All {totalCount}
         </button>
-        {sortedEntries.map(([shortcode, users]) => {
-          const emoji = toEmoji(shortcode)
-          return (
-            <button
-              key={shortcode}
-              type="button"
-              className={cn(
-                "shrink-0 rounded-md px-1.5 py-1 text-xs transition-colors inline-flex items-center gap-0.5",
-                selectedEmoji === shortcode ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/80"
-              )}
-              onClick={() => setSelectedEmoji(shortcode)}
-            >
-              <span>
-                <EmojiText>{emoji ?? shortcode}</EmojiText>
-              </span>
-              <span className="tabular-nums">{users.length}</span>
-            </button>
-          )
-        })}
+        {sortedEntries.map(([shortcode, users]) => (
+          <button
+            key={shortcode}
+            type="button"
+            className={cn(
+              "shrink-0 rounded-md px-1.5 py-1 text-xs transition-colors inline-flex items-center gap-0.5",
+              selectedEmoji === shortcode ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/80"
+            )}
+            onClick={() => setSelectedEmoji(shortcode)}
+          >
+            <span>
+              <WorkspaceEmoji workspaceId={workspaceId} emoji={shortcode} />
+            </span>
+            <span className="tabular-nums">{users.length}</span>
+          </button>
+        ))}
       </div>
 
       <div className="border-t border-border/50" />
@@ -105,7 +100,7 @@ export function ReactionDetailsContent({ reactions, workspaceId, defaultEmoji = 
               <span className="shrink-0 text-base flex items-center gap-0.5">
                 {visibleEmojis.map((shortcode) => (
                   <span key={shortcode}>
-                    <EmojiText>{toEmoji(shortcode) ?? shortcode}</EmojiText>
+                    <WorkspaceEmoji workspaceId={workspaceId} emoji={shortcode} />
                   </span>
                 ))}
                 {extraCount > 0 && (
