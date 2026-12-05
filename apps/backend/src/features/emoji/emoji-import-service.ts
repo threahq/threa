@@ -10,6 +10,7 @@ import {
   emojiNameFromFilename,
   emojiNameFromText,
   getCustomEmojiUrl,
+  type EmojiEntry,
   type EmojiImport,
   type EmojiImportItem,
 } from "@threahq/types"
@@ -321,7 +322,7 @@ export class EmojiImportService {
     role: string
     importId: string
     items: { emojiId: string; name: string }[]
-  }): Promise<{ import: EmojiImport; items: EmojiImportItem[] }> {
+  }): Promise<{ import: EmojiImport; items: EmojiImportItem[]; emojis: EmojiEntry[] }> {
     const { workspaceId, userId, role, importId, items } = params
     assertCanAddEmoji(role)
     if (items.some((item) => !isCustomEmojiName(item.name))) throw nameInvalid()
@@ -359,16 +360,12 @@ export class EmojiImportService {
         )
       )
 
-      if (created.length > 0) {
-        await OutboxRepository.insert(client, "emoji:imported", {
-          workspaceId,
-          emojis: created.map(toCustomEmojiEntry),
-        })
-      }
+      const emojis = created.map(toCustomEmojiEntry)
+      if (emojis.length > 0) await OutboxRepository.insert(client, "emoji:imported", { workspaceId, emojis })
       await announce(client, record, updated)
 
       const all = await EmojiImportItemRepository.listByImport(client, workspaceId, importId)
-      return { import: toWireImport(record), items: all.map(toWireItem) }
+      return { import: toWireImport(record), items: all.map(toWireItem), emojis }
     })
   }
 

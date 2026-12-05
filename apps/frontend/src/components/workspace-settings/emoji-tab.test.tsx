@@ -561,6 +561,7 @@ describe("EmojiTab pack import", () => {
     const confirm = vi.spyOn(customEmojisApi, "confirmImport").mockResolvedValue({
       import: IMPORT,
       items: [importItem(0, "broken", "failed", "EMOJI_IMAGE_INVALID"), importItem(1, "blob_dance", "imported")],
+      emojis: [],
     })
     const user = userEvent.setup()
     const dialog = await openImport([
@@ -580,10 +581,36 @@ describe("EmojiTab pack import", () => {
     ])
   })
 
+  it("should hold the added emoji when the review closes, before any event from the server", async () => {
+    viewer("member")
+    fakeSocket()
+    const added = custom("party_parrot", "usr_me")
+    vi.spyOn(customEmojisApi, "confirmImport").mockResolvedValue({
+      import: IMPORT,
+      items: [importItem(0, "party_parrot", "imported")],
+      emojis: [added],
+    })
+    vi.spyOn(customEmojisApi, "getImport").mockResolvedValue({
+      import: IMPORT,
+      items: [importItem(0, "party_parrot", "staged")],
+    })
+    const user = userEvent.setup()
+    const { queryClient } = renderTab([], `/?settings=workspace-emoji&emoji-import=${IMPORT_ID}`)
+    const dialog = await screen.findByRole("dialog", { name: "Import pack" })
+    await within(dialog).findAllByRole("textbox", { name: /^Name for / })
+
+    await user.click(within(dialog).getByRole("button", { name: "Add 1" }))
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import pack" })).toBeNull())
+
+    expect(queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.emojis).toEqual([added])
+  })
+
   it("should confirm the edited names without the removed rows", async () => {
     viewer("member")
     fakeSocket()
-    const confirm = vi.spyOn(customEmojisApi, "confirmImport").mockResolvedValue({ import: IMPORT, items: [] })
+    const confirm = vi
+      .spyOn(customEmojisApi, "confirmImport")
+      .mockResolvedValue({ import: IMPORT, items: [], emojis: [] })
     const user = userEvent.setup()
     const dialog = await openImport([
       importItem(0, "party_parrot", "staged"),
@@ -616,6 +643,7 @@ describe("EmojiTab pack import", () => {
     vi.spyOn(customEmojisApi, "confirmImport").mockResolvedValue({
       import: IMPORT,
       items: [importItem(0, "party_parrot", "imported"), importItem(1, "cat_jam", "staged", "EMOJI_NAME_TAKEN")],
+      emojis: [],
     })
     const user = userEvent.setup()
     const dialog = await openImport([importItem(0, "party_parrot", "staged"), importItem(1, "cat_jam", "staged")])
@@ -640,6 +668,7 @@ describe("EmojiTab pack import", () => {
     vi.spyOn(customEmojisApi, "confirmImport").mockResolvedValue({
       import: IMPORT,
       items: [importItem(0, "party_parrot", "imported"), importItem(1, "cat_jam", "staged", "EMOJI_NAME_TAKEN")],
+      emojis: [],
     })
     const user = userEvent.setup()
     const before = {

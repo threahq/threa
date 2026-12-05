@@ -6,6 +6,11 @@ export interface EmojiImportState {
   items: EmojiImportItem[]
 }
 
+/** The import as a confirm left it, with the emoji that confirm created. */
+export interface EmojiImportConfirmed extends EmojiImportState {
+  emojis: EmojiEntry[]
+}
+
 export const customEmojisApi = {
   async create(workspaceId: string, input: { name: string; file: File }): Promise<EmojiEntry> {
     const body = await postMultipartFile<{ emoji: EmojiEntry }>(
@@ -35,7 +40,7 @@ export const customEmojisApi = {
     workspaceId: string,
     importId: string,
     items: { emojiId: string; name: string }[]
-  ): Promise<EmojiImportState> {
-    return api.post<EmojiImportState>(`/api/workspaces/${workspaceId}/emoji-imports/${importId}/confirm`, { items })
+  ): Promise<EmojiImportConfirmed> {
+    return api.post<EmojiImportConfirmed>(`/api/workspaces/${workspaceId}/emoji-imports/${importId}/confirm`, { items })
   },
 }

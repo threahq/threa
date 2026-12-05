@@ -158,10 +158,12 @@ export function useConfirmEmojiImport(workspaceId: string, importId: string) {
       customEmojisApi.confirmImport(workspaceId, importId, items),
     // The answer is the whole import as the confirm left it. A read begun before it holds the rows as they were,
     // and its cancellation restores the cache as that read found it, so the answer is written once that is done.
-    onSuccess: async (state) => {
+    onSuccess: async ({ emojis, ...state }) => {
       const key = emojiImportKeys.detail(workspaceId, importId)
       await queryClient.cancelQueries({ queryKey: key, exact: true })
-      queryClient.setQueryData(key, state)
+      queryClient.setQueryData<EmojiImportState>(key, state)
+      // The emoji show from the answer, as one uploaded by hand does; `emoji:imported` then brings nothing new here.
+      await addCachedCustomEmojis(queryClient, workspaceId, emojis)
     },
     // A refusal means this view is behind the server, whatever put it there; read the import again.
     onError: () => {

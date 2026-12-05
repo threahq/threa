@@ -773,19 +773,12 @@ describe("EmojiImportService", () => {
         ["b.png", "beta", "imported", null],
         ["c.png", "c", "staged", null],
       ])
-      const imported = (await outboxRows(ws)).filter((row) => row.event_type === "emoji:imported")
-      expect(imported).toEqual([
-        {
-          event_type: "emoji:imported",
-          payload: {
-            workspaceId: ws,
-            emojis: [
-              expect.objectContaining({ id: a.emojiId, shortcode: "alpha", imageUrl: a.imageUrl }),
-              expect.objectContaining({ id: b.emojiId, shortcode: "beta", imageUrl: b.imageUrl }),
-            ],
-          },
-        },
+      expect(result.emojis).toEqual([
+        expect.objectContaining({ id: a.emojiId, shortcode: "alpha", imageUrl: a.imageUrl }),
+        expect.objectContaining({ id: b.emojiId, shortcode: "beta", imageUrl: b.imageUrl }),
       ])
+      const imported = (await outboxRows(ws)).filter((row) => row.event_type === "emoji:imported")
+      expect(imported).toEqual([{ event_type: "emoji:imported", payload: { workspaceId: ws, emojis: result.emojis } }])
       const lastUpdate = (await outboxRows(ws)).at(-1)
       expect(lastUpdate).toEqual({
         event_type: "emoji_import:updated",
