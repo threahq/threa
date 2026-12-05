@@ -192,7 +192,7 @@ describe("EmojiTab", () => {
       within(screen.getByRole("group", { name: /cats\.json/ }))
         .queryAllByRole("listitem")
         .map((row) => row.textContent)
-    await user.click(screen.getByRole("button", { name: /cats\.json/ }))
+    await user.click(screen.getByRole("button", { name: /^packs\.example\.com\/cats\.json/ }))
     const filter = screen.getByRole("searchbox", { name: "Filter emoji" })
     await user.type(filter, "blob")
     expect(screen.queryByRole("group", { name: /cats\.json/ })).toBeNull()
@@ -342,6 +342,7 @@ const IMPORT: EmojiImport = {
   status: "review",
   failureCode: null,
   foundCount: 3,
+  goneEmojiIds: [],
   createdAt: "2026-12-05T10:00:00Z",
 }
 
@@ -360,7 +361,9 @@ function importItem(
     name,
     status,
     failureCode,
-    imageUrl: hasImage ? `https://cdn.example/${name}.webp` : null,
+    imageUrl: hasImage ? `https://cdn.example/import/${name}.webp` : null,
+    replacesEmojiId: null,
+    skippedBefore: false,
   }
 }
 
@@ -463,7 +466,7 @@ describe("EmojiTab pack import", () => {
     })
 
     await waitFor(() =>
-      expect(row.querySelector("img")?.getAttribute("src")).toBe("https://cdn.example/party_parrot.webp")
+      expect(row.querySelector("img")?.getAttribute("src")).toBe("https://cdn.example/import/party_parrot.webp")
     )
     expect(within(dialog).getByRole("button", { name: "Add 1" }).hasAttribute("disabled")).toBe(false)
   })
@@ -641,6 +644,7 @@ describe("EmojiTab pack import", () => {
       import: IMPORT,
       items: [importItem(0, "broken", "failed", "EMOJI_IMAGE_INVALID"), importItem(1, "blob_dance", "imported")],
       emojis: [],
+      removedEmojiIds: [],
     })
     const user = userEvent.setup()
     const dialog = await openImport([
@@ -656,7 +660,7 @@ describe("EmojiTab pack import", () => {
     await user.click(within(dialog).getByRole("button", { name: "Add 1" }))
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import pack" })).toBeNull())
     expect(confirm.mock.calls).toEqual([
-      ["ws_1", IMPORT_ID, [{ emojiId: "custom_emoji_blob_dance", name: "blob_dance" }]],
+      ["ws_1", IMPORT_ID, { items: [{ emojiId: "custom_emoji_blob_dance", name: "blob_dance" }], remove: [] }],
     ])
   })
 
@@ -668,6 +672,7 @@ describe("EmojiTab pack import", () => {
       import: IMPORT,
       items: [importItem(0, "party_parrot", "imported")],
       emojis: [added],
+      removedEmojiIds: [],
     })
     vi.spyOn(customEmojisApi, "getImport").mockResolvedValue({
       import: IMPORT,
@@ -689,7 +694,7 @@ describe("EmojiTab pack import", () => {
     fakeSocket()
     const confirm = vi
       .spyOn(customEmojisApi, "confirmImport")
-      .mockResolvedValue({ import: IMPORT, items: [], emojis: [] })
+      .mockResolvedValue({ import: IMPORT, items: [], emojis: [], removedEmojiIds: [] })
     const user = userEvent.setup()
     const dialog = await openImport([
       importItem(0, "party_parrot", "staged"),
@@ -708,10 +713,13 @@ describe("EmojiTab pack import", () => {
       [
         "ws_1",
         IMPORT_ID,
-        [
-          { emojiId: "custom_emoji_party_parrot", name: "parrot" },
-          { emojiId: "custom_emoji_cat_jam", name: "cat_jam" },
-        ],
+        {
+          items: [
+            { emojiId: "custom_emoji_party_parrot", name: "parrot" },
+            { emojiId: "custom_emoji_cat_jam", name: "cat_jam" },
+          ],
+          remove: [],
+        },
       ],
     ])
   })
@@ -723,6 +731,7 @@ describe("EmojiTab pack import", () => {
       import: IMPORT,
       items: [importItem(0, "party_parrot", "imported"), importItem(1, "cat_jam", "staged", "EMOJI_NAME_TAKEN")],
       emojis: [],
+      removedEmojiIds: [],
     })
     const user = userEvent.setup()
     const dialog = await openImport([importItem(0, "party_parrot", "staged"), importItem(1, "cat_jam", "staged")])
@@ -748,6 +757,7 @@ describe("EmojiTab pack import", () => {
       import: IMPORT,
       items: [importItem(0, "party_parrot", "imported"), importItem(1, "cat_jam", "staged", "EMOJI_NAME_TAKEN")],
       emojis: [],
+      removedEmojiIds: [],
     })
     const user = userEvent.setup()
     const before = {
@@ -775,5 +785,197 @@ describe("EmojiTab pack import", () => {
       left: left.value,
       reason: document.getElementById(left.getAttribute("aria-describedby") ?? "")?.textContent,
     }).toEqual({ left: "cat_jam", reason: "This name is taken." })
+  })
+})
+
+const PACK = {
+  url: "https://github.com/acme/emoji-pack/tree/main",
+  repository: { owner: "acme", name: "emoji-pack", path: "" },
+}
+
+function packed(shortcode: string, createdBy: string): EmojiEntry {
+  return { ...custom(shortcode, createdBy), pack: PACK }
+}
+
+function listEmojis(emojis: EmojiEntry[]) {
+  spyOnExport(emojiModule, "useWorkspaceEmoji").mockReturnValue((() => ({
+    emojis,
+    emojiWeights: {},
+    getEmoji: (shortcode: string) => emojis.find((e) => e.shortcode === shortcode),
+  })) as never)
+}
+
+/** A pack read again: `kitty` as it was, `kitty_nod` changed, `kitty_jam` new, `kitty_nap` passed over before, `kitty_old` gone. */
+async function openRecheck(uploader: string) {
+  const emojis = [packed("kitty", uploader), packed("kitty_nod", uploader), packed("kitty_old", uploader)]
+  const [kitty, nod, old] = emojis
+  listEmojis(emojis)
+  vi.spyOn(customEmojisApi, "getImport").mockResolvedValue({
+    import: { ...IMPORT, goneEmojiIds: [old.id!] },
+    items: [
+      { ...importItem(0, "kitty", "unchanged"), replacesEmojiId: kitty.id! },
+      { ...importItem(1, "kitty_nod", "staged"), replacesEmojiId: nod.id! },
+      importItem(2, "kitty_jam", "staged"),
+      { ...importItem(3, "kitty_nap", "staged"), skippedBefore: true },
+    ],
+  })
+  const rendered = renderTab([], `/?settings=workspace-emoji&emoji-import=${IMPORT_ID}`)
+  rendered.queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"), (old) =>
+    old ? { ...old, emojis } : old
+  )
+  const dialog = await screen.findByRole("dialog", { name: "Import pack" })
+  await within(dialog).findAllByRole("region")
+  return { ...rendered, dialog, kitty, nod, old }
+}
+
+/** Each section of the review by its heading: the names it can add, its boxes with their state, what it can take in. */
+function reviewOf(dialog: HTMLElement) {
+  return Object.fromEntries(
+    within(dialog)
+      .getAllByRole("region")
+      .map((section) => [
+        within(section).getByRole("heading").textContent,
+        {
+          names: within(section)
+            .queryAllByRole("textbox")
+            .map((input) => (input as HTMLInputElement).value),
+          boxes: within(section)
+            .queryAllByRole("checkbox")
+            .map((box) => [
+              box.getAttribute("aria-label"),
+              box.getAttribute("aria-checked"),
+              box.hasAttribute("disabled") ? "disabled" : "enabled",
+            ]),
+          takeIn: within(section)
+            .queryAllByRole("button", { name: /^Add / })
+            .map((button) => button.getAttribute("aria-label")),
+        },
+      ])
+  )
+}
+
+describe("EmojiTab pack re-check", () => {
+  it("should read a pack again from its heading and open the review", async () => {
+    viewer("member")
+    fakeSocket()
+    listEmojis([packed("kitty", "usr_me")])
+    const create = vi
+      .spyOn(customEmojisApi, "createImport")
+      .mockResolvedValue({ ...IMPORT, status: "reading", foundCount: null })
+    vi.spyOn(customEmojisApi, "getImport").mockResolvedValue({ import: IMPORT, items: [] })
+    const user = userEvent.setup()
+    renderTab()
+
+    await user.click(screen.getByRole("button", { name: "Check acme/emoji-pack for updates" }))
+
+    await screen.findByRole("dialog", { name: "Import pack" })
+    expect({ created: create.mock.calls, location: screen.getByTestId("location").textContent }).toEqual({
+      created: [["ws_1", PACK.url]],
+      location: `?settings=workspace-emoji&emoji-import=${IMPORT_ID}`,
+    })
+  })
+
+  it("should select new and changed files, leave skipped files and gone emoji out, and confirm what the viewer settles on", async () => {
+    viewer("member")
+    fakeSocket()
+    const confirm = vi
+      .spyOn(customEmojisApi, "confirmImport")
+      .mockResolvedValue({ import: IMPORT, items: [], emojis: [], removedEmojiIds: [] })
+    const user = userEvent.setup()
+    const { dialog, old } = await openRecheck("usr_me")
+
+    const none = { names: [], boxes: [], takeIn: [] }
+    expect({
+      review: reviewOf(dialog),
+      count: within(dialog).queryByText("3 images · 1 unchanged") !== null,
+      submit: within(dialog).queryByRole("button", { name: "Apply 2 changes" }) !== null,
+    }).toEqual({
+      review: {
+        New1: { ...none, names: ["kitty_jam"] },
+        Changed1: { ...none, boxes: [["Replace :kitty_nod:", "true", "enabled"]] },
+        Skipped1: { ...none, takeIn: ["Add emoji/kitty_nap.png"] },
+        "No longer in the pack1": { ...none, boxes: [["Remove :kitty_old:", "false", "enabled"]] },
+      },
+      count: true,
+      submit: true,
+    })
+
+    await user.click(within(dialog).getByRole("button", { name: "Add emoji/kitty_nap.png" }))
+    await user.click(within(dialog).getByRole("checkbox", { name: "Remove :kitty_old:" }))
+    await user.click(within(dialog).getByRole("button", { name: "Apply 4 changes" }))
+
+    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect(confirm.mock.calls).toEqual([
+      [
+        "ws_1",
+        IMPORT_ID,
+        {
+          items: [
+            { emojiId: "custom_emoji_kitty_jam", name: "kitty_jam" },
+            { emojiId: "custom_emoji_kitty_nap", name: "kitty_nap" },
+            { emojiId: "custom_emoji_kitty_nod", name: "kitty_nod" },
+          ],
+          remove: [old.id],
+        },
+      ],
+    ])
+  })
+
+  it("should hold the replaced image and drop the removed emoji when the review closes, before any event from the server", async () => {
+    viewer("member")
+    fakeSocket()
+    const user = userEvent.setup()
+    const { dialog, queryClient, kitty, nod, old } = await openRecheck("usr_me")
+    const replaced = { ...nod, imageUrl: "https://cdn.example/import/kitty_nod.webp" }
+    vi.spyOn(customEmojisApi, "confirmImport").mockResolvedValue({
+      import: IMPORT,
+      items: [],
+      emojis: [replaced],
+      removedEmojiIds: [old.id!],
+    })
+
+    await user.click(within(dialog).getByRole("checkbox", { name: "Remove :kitty_old:" }))
+    await user.click(within(dialog).getByRole("button", { name: "Apply 3 changes" }))
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import pack" })).toBeNull())
+
+    expect(queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.emojis).toEqual([
+      kitty,
+      replaced,
+    ])
+  })
+
+  it("should not let a member replace or remove an emoji someone else added", async () => {
+    viewer("member")
+    fakeSocket()
+    const { dialog } = await openRecheck("usr_other")
+
+    const review = reviewOf(dialog)
+    expect({
+      changed: review.Changed1.boxes,
+      gone: review["No longer in the pack1"].boxes,
+      reasons: within(dialog).getAllByText("Only its uploader or an admin can change it.").length,
+      submit: within(dialog).queryByRole("button", { name: "Add 1" }) !== null,
+    }).toEqual({
+      changed: [["Replace :kitty_nod:", "false", "disabled"]],
+      gone: [["Remove :kitty_old:", "false", "disabled"]],
+      reasons: 2,
+      submit: true,
+    })
+  })
+
+  it("should say so when nothing in the pack has changed", async () => {
+    viewer("member")
+    fakeSocket()
+    const kitty = packed("kitty", "usr_me")
+    listEmojis([kitty])
+    vi.spyOn(customEmojisApi, "getImport").mockResolvedValue({
+      import: IMPORT,
+      items: [{ ...importItem(0, "kitty", "unchanged"), replacesEmojiId: kitty.id! }],
+    })
+    renderTab([], `/?settings=workspace-emoji&emoji-import=${IMPORT_ID}`)
+    const dialog = await screen.findByRole("dialog", { name: "Import pack" })
+
+    expect(await within(dialog).findByText("Nothing has changed in this pack.")).toBeVisible()
+    expect(within(dialog).queryByRole("button", { name: /^(Add|Apply)/ })).toBeNull()
   })
 })

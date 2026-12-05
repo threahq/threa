@@ -52,6 +52,7 @@ export const SERVER_ERRORS: Record<string, string> = {
   LIMIT_FILE_SIZE: SIZE_ERROR,
   INVALID_FILE_TYPE: TYPE_ERROR,
   FORBIDDEN: "Guests can't add emoji.",
+  EMOJI_CHANGE_FORBIDDEN: "Only an emoji's uploader or an admin can change it.",
   EMOJI_IMPORT_SOURCE_UNSUPPORTED: "Use a link to a GitHub repository, folder or pack manifest.",
   EMOJI_IMPORT_NOT_READY: "Some of these aren't ready yet. Try again.",
   EMOJI_IMPORT_NOT_FOUND: "This import has expired. Start a new one.",
@@ -87,9 +88,23 @@ export function validationError(row: NamedRow, rows: readonly NamedRow[], contex
 export const PENDING_TILE = "flex size-12 shrink-0 items-center justify-center rounded-lg"
 const NAME_COLON = "pointer-events-none absolute inset-y-0 flex items-center text-muted-foreground"
 
+/** A displayable URL, `"loading"` while the picture is still on its way, or null for one that can't be shown. */
+export type TileImage = string | "loading" | null
+
+export function EmojiTile({ image, className }: { image: TileImage; className?: string }) {
+  return (
+    <span className={cn(PENDING_TILE, "bg-muted/60", className)}>
+      {image === "loading" && <Skeleton data-slot="pending-emoji-image-loading" className="size-9" />}
+      {image !== null && image !== "loading" && (
+        <img src={image} alt="" className="size-9 object-contain" draggable={false} />
+      )}
+      {image === null && <ImageOff className="size-5 text-muted-foreground" aria-hidden />}
+    </span>
+  )
+}
+
 /**
- * One image on its way to becoming an emoji: its picture, an editable name and a way to drop it. `image` is a
- * displayable URL, `"loading"` while the picture is still on its way, or null for one that can't be shown.
+ * One image on its way to becoming an emoji: its picture, an editable name and a way to drop it.
  * Memoised on primitive props, so with stable handlers a keystroke in one row of hundreds re-renders that row.
  */
 export const PendingEmojiItem = memo(function PendingEmojiItem({
@@ -107,7 +122,7 @@ export const PendingEmojiItem = memo(function PendingEmojiItem({
   rowKey: string
   /** What the image is called where it came from; names the row's controls. */
   source: string
-  image: string | "loading" | null
+  image: TileImage
   name: string
   note: string
   error: string | null
@@ -122,13 +137,7 @@ export const PendingEmojiItem = memo(function PendingEmojiItem({
       data-slot="pending-emoji"
       className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2"
     >
-      <span className={cn(PENDING_TILE, "row-span-2 bg-muted/60")}>
-        {image === "loading" && <Skeleton data-slot="pending-emoji-image-loading" className="size-9" />}
-        {image !== null && image !== "loading" && (
-          <img src={image} alt="" className="size-9 object-contain" draggable={false} />
-        )}
-        {image === null && <ImageOff className="size-5 text-muted-foreground" aria-hidden />}
-      </span>
+      <EmojiTile image={image} className="row-span-2" />
       <div className="relative">
         <span aria-hidden className={cn(NAME_COLON, "left-3")}>
           :

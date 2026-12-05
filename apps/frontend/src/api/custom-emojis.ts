@@ -6,9 +6,16 @@ export interface EmojiImportState {
   items: EmojiImportItem[]
 }
 
-/** The import as a confirm left it, with the emoji that confirm created. */
+/** What a confirm applies: the items to add or replace with, and the emoji gone from the pack to remove. */
+export interface EmojiImportConfirm {
+  items: { emojiId: string; name: string }[]
+  remove: string[]
+}
+
+/** The import as a confirm left it, with the emoji that confirm created or replaced and the ones it removed. */
 export interface EmojiImportConfirmed extends EmojiImportState {
   emojis: EmojiEntry[]
+  removedEmojiIds: string[]
 }
 
 export const customEmojisApi = {
@@ -36,11 +43,7 @@ export const customEmojisApi = {
     return api.get<EmojiImportState>(`/api/workspaces/${workspaceId}/emoji-imports/${importId}`)
   },
 
-  confirmImport(
-    workspaceId: string,
-    importId: string,
-    items: { emojiId: string; name: string }[]
-  ): Promise<EmojiImportConfirmed> {
-    return api.post<EmojiImportConfirmed>(`/api/workspaces/${workspaceId}/emoji-imports/${importId}/confirm`, { items })
+  confirmImport(workspaceId: string, importId: string, confirm: EmojiImportConfirm): Promise<EmojiImportConfirmed> {
+    return api.post<EmojiImportConfirmed>(`/api/workspaces/${workspaceId}/emoji-imports/${importId}/confirm`, confirm)
   },
 }
