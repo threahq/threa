@@ -492,7 +492,7 @@ async function runReserveAndUpload(jobId: string, file: File, signal: AbortSigna
           )
         : false
       if (!handleStored) await db.uploadJobs.put(row)
-      if (multipart && !handleStored) copyFileToDevice(attachmentId, file)
+      if (multipart) copyFileToDevice(attachmentId, file)
     } catch (err) {
       jobIdByAttachmentId.delete(attachmentId)
       blobs.delete(jobId)

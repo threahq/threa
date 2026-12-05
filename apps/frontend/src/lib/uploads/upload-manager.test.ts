@@ -916,7 +916,7 @@ describe("upload-manager multipart", () => {
     expect(put.mock.calls.map(([params]) => params.url)).toEqual(["https://storage.test/part-2?sig=2"])
   })
 
-  it("should stay needs_file and keep the handle when permission needs a prompt", async () => {
+  it("should stay needs_file and keep the handle when there is no device copy and permission needs a prompt", async () => {
     const handle = fakeHandle(makeDatedFile("abcdefghij"), { query: "prompt" })
     const { put, update } = await uploadHalfThenReload("attach_prompt", makeDatedFile("abcdefghij"), handle)
 
@@ -1038,15 +1038,26 @@ describe("upload-manager multipart", () => {
       expect(await db.uploadJobs.get("attach_copy")).toBeUndefined()
     })
 
+    it("should keep a device copy beside the handle when a handle is stored", async () => {
+      stubEstimate(async () => FREE)
+      const file = makeBigFile()
+      rememberFileHandle(file, { kind: "file", name: "big.bin" } as unknown as FileSystemFileHandle)
+      mockMultipartReserve("attach_copyhandle")
+      const { put } = fakeMultipartServer()
+      holdParts(put)
+
+      startUpload(WS, file)
+      await vi.waitFor(async () => expect((await db.uploadJobs.get("attach_copyhandle"))?.blob).toBeDefined())
+      expect("handle" in (await db.uploadJobs.get("attach_copyhandle"))!).toBe(true)
+    })
+
     it.each([
-      ["a handle is stored", FREE, makeBigFile(), true],
-      ["free space is short", { quota: 30, usage: 0 }, makeBigFile(), false],
-      ["the file is over the cap", { quota: 64 * 1024 ** 3, usage: 0 }, oversizedFile(), false],
-      ["estimate is missing", null, makeBigFile(), false],
-      ["estimate reports no usage", { quota: 1_000_000 }, makeBigFile(), false],
-    ] as const)("should not copy when %s", async (_case, estimate, file, withHandle) => {
+      ["free space is short", { quota: 30, usage: 0 }, makeBigFile()],
+      ["the file is over the cap", { quota: 64 * 1024 ** 3, usage: 0 }, oversizedFile()],
+      ["estimate is missing", null, makeBigFile()],
+      ["estimate reports no usage", { quota: 1_000_000 }, makeBigFile()],
+    ] as const)("should not copy when %s", async (_case, estimate, file) => {
       if (estimate) stubEstimate(async () => estimate)
-      if (withHandle) rememberFileHandle(file, { kind: "file", name: "big.bin" } as unknown as FileSystemFileHandle)
       vi.spyOn(attachmentsApi, "reserve").mockImplementation(async (_ws, input) => ({
         attachment: { id: "attach_nocopy", filename: input.filename, sizeBytes: input.sizeBytes } as never,
         upload: { method: "POST" as const, url: "/unused", field: "file" as const },
@@ -1059,7 +1070,7 @@ describe("upload-manager multipart", () => {
       await vi.waitFor(() => expect(put).toHaveBeenCalled())
       await settle()
       const row = await db.uploadJobs.get("attach_nocopy")
-      expect({ blob: row?.blob, handle: "handle" in (row ?? {}) }).toEqual({ blob: undefined, handle: withHandle })
+      expect(row?.blob).toBeUndefined()
     })
 
     it("should finish the upload when the copy fails", async () => {
@@ -1114,6 +1125,44 @@ describe("upload-manager multipart", () => {
       await resumeWorkspaceUploads(WS)
       await waitForJobStatus("attach_copied", null)
       expect({ puts: putParts(), singleRequests: single.mock.calls.length }).toEqual({ puts: [2], singleRequests: 0 })
+    })
+
+    it("should resume from the device copy without a permission prompt when a handle is also stored", async () => {
+      const handle = fakeHandle(makeBigFile(), { query: "prompt", request: "granted" })
+      const permissions = handle as unknown as {
+        queryPermission: () => Promise<PermissionState>
+        requestPermission: () => Promise<PermissionState>
+      }
+      const query = vi.spyOn(permissions, "queryPermission")
+      const request = vi.spyOn(permissions, "requestPermission")
+      const row = {
+        attachmentId: "attach_copyandhandle",
+        workspaceId: WS,
+        filename: "big.bin",
+        mimeType: "application/octet-stream",
+        sizeBytes: 10,
+        e2e: false,
+        multipart: { partSizeBytes: PART, partCount: 3 },
+        blob: makeBigFile(),
+        handle,
+        status: "pending" as const,
+        createdAt: Date.now(),
+      }
+      // fake-indexeddb cannot round-trip a Blob or a handle, so the row is read back with real ones.
+      vi.spyOn(db.uploadJobs, "where").mockReturnValue({
+        equals: () => ({ toArray: async () => [row] }),
+      } as never)
+      vi.spyOn(db.uploadJobs, "get").mockResolvedValue(row as never)
+      const { putParts } = fakeMultipartServer({ landed: [1, 3] })
+
+      await resumeWorkspaceUploads(WS)
+      expect(getUploadJobByAttachmentId("attach_copyandhandle")?.status).not.toBe("needs_file")
+      await waitForJobStatus("attach_copyandhandle", null)
+      expect({ puts: putParts(), queries: query.mock.calls.length, requests: request.mock.calls.length }).toEqual({
+        puts: [2],
+        queries: 0,
+        requests: 0,
+      })
     })
 
     it("should keep a device copy after the user re-picks the file", async () => {
