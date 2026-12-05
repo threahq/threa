@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test"
+import { createHash } from "node:crypto"
 import type { Pool } from "pg"
 import sharp from "sharp"
 import { CUSTOM_EMOJI_MAX_PER_WORKSPACE, WORKSPACE_ROLE_SLUGS, type EmojiImportItem } from "@threahq/types"
@@ -44,6 +45,10 @@ function githubError(status: number): Error {
 
 function blob(path: string, size = 1000): TreeEntry {
   return { path, type: "blob", sha: `sha_${path}`, size }
+}
+
+function gitBlobSha(content: Buffer): string {
+  return createHash("sha1").update(`blob ${content.length}\0`).update(content).digest("hex")
 }
 
 const GITHUB_APP_DISABLED = { enabled: false, appId: "", appSlug: "", privateKey: "", integrationSecret: "" }
@@ -697,17 +702,14 @@ describe("EmojiImportService", () => {
       ["authenticated", "the blob API", [], 1],
       ["custom-api", "the blob API", [], 1],
     ]
+    const listedAs = (content: Buffer): TreeEntry => ({ ...blob("packs/kitty_nod.png"), sha: gitBlobSha(content) })
     test.each(downloads)(
       "should stage a repository image from %s client through %s",
       async (client, _, reads, blobReads) => {
         const ws = newWorkspaceId()
         const web = new FakeWeb({ [RAW_URL]: png })
         freshService(
-          {
-            client,
-            trees: { "feature/new": { tree: [blob("packs/kitty_nod.png")] } },
-            blobs: { "sha_packs/kitty_nod.png": png },
-          },
+          { client, trees: { "feature/new": { tree: [listedAs(png)] } }, blobs: { [gitBlobSha(png)]: png } },
           web.read
         )
 
@@ -721,6 +723,25 @@ describe("EmojiImportService", () => {
         }).toEqual({ rows: [["packs/kitty_nod.png", "kitty_nod", "staged", null]], reads, blobReads })
       }
     )
+
+    test("should fail the item when the branch no longer serves the image that was listed", async () => {
+      const ws = newWorkspaceId()
+      const replacement = await sharp({
+        create: { width: 8, height: 8, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 1 } },
+      })
+        .png()
+        .toBuffer()
+      const web = new FakeWeb({ [RAW_URL]: replacement })
+      freshService({ client: "anonymous", trees: { "feature/new": { tree: [listedAs(png)] } } }, web.read)
+
+      const listed = await startImport(ws, "https://github.com/acme/emoji-pack/tree/feature/new/packs")
+      const staged = await stageAll(ws, listed.import.id)
+
+      expect({ rows: rowsOf(staged.items), reads: web.reads }).toEqual({
+        rows: [["packs/kitty_nod.png", "kitty_nod", "failed", "EMOJI_IMPORT_FETCH_FAILED"]],
+        reads: [RAW_URL],
+      })
+    })
   })
 
   describe("confirm", () => {
@@ -812,7 +833,7 @@ describe("EmojiImportService", () => {
       const staged = await stagedImport(ws, ["a.png", "b.png"])
       await pool.query(
         `INSERT INTO custom_emojis (id, workspace_id, name, created_by)
-         SELECT 'custom_emoji_fill_' || n, $1, 'fill_' || n, 'usr_x' FROM generate_series(1, $2::int) AS n`,
+         SELECT 'custom_emoji_' || $1::text || '_' || n, $1, 'fill_' || n, 'usr_x' FROM generate_series(1, $2::int) AS n`,
         [ws, CUSTOM_EMOJI_MAX_PER_WORKSPACE - 1]
       )
 
@@ -829,6 +850,39 @@ describe("EmojiImportService", () => {
       expect({ error, count: (await customEmoji(ws)).length }).toEqual({
         error: { status: 409, code: "EMOJI_LIMIT_REACHED" },
         count: CUSTOM_EMOJI_MAX_PER_WORKSPACE - 1,
+      })
+    })
+
+    test("should add the row that fits and report the taken name when the workspace is one short of the cap", async () => {
+      const ws = newWorkspaceId()
+      const staged = await stagedImport(ws, ["a.png", "b.png"])
+      const [a, b] = staged.items
+      await pool.query(
+        `INSERT INTO custom_emojis (id, workspace_id, name, created_by)
+         SELECT 'custom_emoji_' || $1::text || '_' || n, $1, 'fill_' || n, 'usr_x' FROM generate_series(1, $2::int) AS n`,
+        [ws, CUSTOM_EMOJI_MAX_PER_WORKSPACE - 1]
+      )
+
+      const result = await service.confirm({
+        workspaceId: ws,
+        userId: USER,
+        role: MEMBER,
+        importId: staged.import.id,
+        items: [
+          { emojiId: a.emojiId, name: "fill_1" },
+          { emojiId: b.emojiId, name: "fits" },
+        ],
+      })
+
+      expect({
+        items: result.items.map((i) => [i.name, i.status, i.failureCode]),
+        count: (await customEmoji(ws)).length,
+      }).toEqual({
+        items: [
+          ["fill_1", "staged", "EMOJI_NAME_TAKEN"],
+          ["fits", "imported", null],
+        ],
+        count: CUSTOM_EMOJI_MAX_PER_WORKSPACE,
       })
     })
 

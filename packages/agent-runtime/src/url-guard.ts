@@ -89,6 +89,7 @@ export async function validateUrlWithDns(urlString: string): Promise<UrlRefusal 
   if (!["http:", "https:"].includes(url.protocol)) {
     return refused(`Unsupported protocol: ${url.protocol}. Only HTTP and HTTPS are allowed.`)
   }
+  if (url.username || url.password) return refused("URLs with credentials are not allowed.")
 
   const staticReason = staticInternalHostReason(url.hostname)
   if (staticReason) return refused(staticReason)

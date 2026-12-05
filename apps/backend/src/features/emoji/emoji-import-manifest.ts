@@ -122,6 +122,17 @@ export function resolveManifestSrc(src: string, base: ManifestBase): ManifestTar
   if (base.kind === "url") return httpTarget(src, base.url)
   if (src.startsWith("//")) return httpTarget(`https:${src}`)
   if (URL.canParse(src)) return httpTarget(src)
-  const path = normaliseRepoPath(src.startsWith("/") ? src : `${base.dir}/${src}`)
+  const ref = referencePath(src)
+  const path = normaliseRepoPath(ref.startsWith("/") ? ref : `${base.dir}/${ref}`)
   return path ? { kind: "repo", path } : REFUSED
+}
+
+/** A relative reference's path as a URL reads it: no query or fragment, percent-escapes decoded. */
+function referencePath(src: string): string {
+  const path = src.split(/[?#]/, 1)[0]
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
 }

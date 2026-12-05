@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import type { Pool } from "pg"
 import type { GuardedRead, GuardedReader } from "@threahq/agent-runtime"
 import {
@@ -156,6 +157,11 @@ function parseManifestOrFail(bytes: Buffer, filename: string): ManifestEntry[] {
   return entries
 }
 
+/** The id git gives a file's content, as a tree lists it. */
+function gitBlobSha(bytes: Buffer): string {
+  return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex")
+}
+
 /** A status a retry will not change; anything else (429, 5xx) is worth another attempt. */
 function isFinalStatus(status: number | null): boolean {
   return status === null || (status >= 400 && status < 500 && status !== 408 && status !== 429)
@@ -302,7 +308,10 @@ export class EmojiImportService {
     const { workspaceId, userId, importId } = params
     const record = await EmojiImportRepository.findById(this.pool, workspaceId, importId)
     if (!record || record.createdBy !== userId) throw importNotFound()
-    const items = await EmojiImportItemRepository.listByImport(this.pool, workspaceId, importId)
+    // Items are inserted by the transaction that moves the import to review; read for an earlier status, they
+    // would come from a later snapshot than the import beside them.
+    const items =
+      record.status === "review" ? await EmojiImportItemRepository.listByImport(this.pool, workspaceId, importId) : []
     return { import: toWireImport(record), items: items.map(toWireItem) }
   }
 
@@ -328,15 +337,16 @@ export class EmojiImportService {
       const emojiIds = items.map((item) => item.emojiId)
       const selected = await EmojiImportItemRepository.lockByIds(client, workspaceId, importId, emojiIds)
       if (selected.length !== items.length || selected.some((item) => item.status !== "staged")) throw notReady()
-      if ((await CustomEmojiRepository.count(client, workspaceId)) + items.length > CUSTOM_EMOJI_MAX_PER_WORKSPACE) {
-        throw limitReached()
-      }
 
       const created = await CustomEmojiRepository.insertMany(
         client,
         workspaceId,
         items.map((item) => ({ id: item.emojiId, name: item.name, createdBy: userId }))
       )
+      // Counted after the insert, so a row refused for its name takes no room; throwing rolls every row back.
+      if ((await CustomEmojiRepository.count(client, workspaceId)) > CUSTOM_EMOJI_MAX_PER_WORKSPACE) {
+        throw limitReached()
+      }
       const createdIds = new Set(created.map((emoji) => emoji.id))
       const updated = await EmojiImportItemRepository.updateMany(
         client,
@@ -520,7 +530,12 @@ export class EmojiImportService {
     if (!client) throw new Error("No GitHub client available for the emoji import")
 
     const raw = client.publicRawFileUrl(source.owner, source.repo, source.ref, item.sourceRef)
-    if (raw) return this.downloadUrl(raw)
+    if (raw) {
+      const read = await this.downloadUrl(raw)
+      // The raw host serves the branch as it is now, which may no longer hold the blob that was listed.
+      const replaced = "bytes" in read && gitBlobSha(read.bytes) !== item.sourceSha
+      return replaced ? { failure: EMOJI_IMPORT_FAILURES.FETCH_FAILED } : read
+    }
     try {
       return { bytes: decodeBlob(await getBlob(client, source, item.sourceSha)) }
     } catch (error) {

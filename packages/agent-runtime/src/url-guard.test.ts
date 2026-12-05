@@ -66,6 +66,13 @@ describe("url-guard", () => {
       })
     })
 
+    it("should refuse a URL that carries credentials", async () => {
+      expect(await validateUrlWithDns("https://user:secret@93.184.216.34/image.png")).toEqual({
+        reason: "URLs with credentials are not allowed.",
+        unresolved: false,
+      })
+    })
+
     it("should refuse a host that resolves to a private address via A records", async () => {
       dnsResolve4Spy.mockResolvedValue(["10.0.0.1"])
       expect(await validateUrlWithDns("https://evil.example.com/redirect")).toEqual({

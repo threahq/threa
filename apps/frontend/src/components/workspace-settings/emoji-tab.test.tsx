@@ -388,6 +388,51 @@ describe("EmojiTab pack import", () => {
     expect(within(dialog).getByRole("button", { name: "Add 1" }).hasAttribute("disabled")).toBe(false)
   })
 
+  it("should read the import again when an update arrives during its first fetch", async () => {
+    viewer("member")
+    const fire = fakeSocket()
+    type State = Awaited<ReturnType<typeof customEmojisApi.getImport>>
+    let answerFirst!: (state: State) => void
+    const getImport = vi
+      .spyOn(customEmojisApi, "getImport")
+      .mockImplementationOnce(() => new Promise<State>((resolve) => (answerFirst = resolve)))
+      .mockResolvedValue({ import: IMPORT, items: [importItem(0, "party_parrot", "staged")] })
+    renderTab([], `/?settings=workspace-emoji&emoji-import=${IMPORT_ID}`)
+    const dialog = await screen.findByRole("dialog", { name: "Import pack" })
+    await waitFor(() => expect(getImport).toHaveBeenCalled())
+
+    await fire("emoji_import:updated", {
+      workspaceId: "ws_1",
+      authorId: "usr_me",
+      import: IMPORT,
+      items: [importItem(0, "party_parrot", "staged")],
+    })
+    answerFirst({ import: IMPORT, items: [importItem(0, "party_parrot", "pending")] })
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Add 1" }).hasAttribute("disabled")).toBe(false)
+    )
+  })
+
+  it("should read the import again when the server refuses a confirm", async () => {
+    viewer("member")
+    fakeSocket()
+    vi.spyOn(customEmojisApi, "confirmImport").mockRejectedValue(
+      new ApiError(409, "EMOJI_IMPORT_NOT_READY", "These emoji aren't ready to import")
+    )
+    const user = userEvent.setup()
+    const dialog = await openImport([importItem(0, "party_parrot", "staged"), importItem(1, "cat_jam", "staged")])
+    vi.spyOn(customEmojisApi, "getImport").mockResolvedValue({
+      import: IMPORT,
+      items: [importItem(0, "party_parrot", "imported"), importItem(1, "cat_jam", "staged")],
+    })
+
+    await user.click(within(dialog).getByRole("button", { name: "Add 2" }))
+
+    await waitFor(() => expect(nameInputs(dialog).map((input) => input.value)).toEqual(["cat_jam"]))
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Some of these aren't ready yet. Try again.")
+  })
+
   it("should close the review when the import is confirmed from another tab", async () => {
     viewer("member")
     const fire = fakeSocket()

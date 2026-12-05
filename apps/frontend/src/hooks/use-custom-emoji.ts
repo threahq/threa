@@ -60,8 +60,13 @@ function applyEmojiImportUpdate(queryClient: QueryClient, payload: EmojiImportUp
   const key = emojiImportKeys.detail(payload.workspaceId, payload.import.id)
   const state = queryClient.getQueryState(key)
   if (!state) return
-  // A fetch in flight may have read the server before this change; its answer would overwrite the patch.
-  if (state.fetchStatus === "fetching") void queryClient.invalidateQueries({ queryKey: key, exact: true })
+  // A fetch in flight may have read the server before this change; its answer would overwrite the patch. A first
+  // fetch has to be cancelled before it can be replaced: with no data yet, invalidating only joins it.
+  if (state.fetchStatus === "fetching") {
+    void queryClient
+      .cancelQueries({ queryKey: key, exact: true })
+      .then(() => queryClient.invalidateQueries({ queryKey: key, exact: true }))
+  }
   queryClient.setQueryData<EmojiImportState>(key, (old) => {
     if (!old) return old
     const items = new Map(old.items.map((item) => [item.emojiId, item]))
@@ -78,6 +83,8 @@ export function useEmojiImport(workspaceId: string, importId: string) {
   const query = useQuery({
     queryKey: emojiImportKeys.detail(workspaceId, importId),
     queryFn: () => customEmojisApi.getImport(workspaceId, importId),
+    // INV-53: nothing listens while the review is closed, so reopening it reads the import again.
+    refetchOnMount: "always",
   })
 
   useEffect(() => {
@@ -114,5 +121,9 @@ export function useConfirmEmojiImport(workspaceId: string, importId: string) {
     mutationFn: (items: { emojiId: string; name: string }[]) =>
       customEmojisApi.confirmImport(workspaceId, importId, items),
     onSuccess: (state) => queryClient.setQueryData(emojiImportKeys.detail(workspaceId, importId), state),
+    // A refusal means this view is behind the server, whatever put it there; read the import again.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: emojiImportKeys.detail(workspaceId, importId), exact: true })
+    },
   })
 }

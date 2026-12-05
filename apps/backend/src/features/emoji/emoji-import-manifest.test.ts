@@ -97,13 +97,22 @@ describe("resolveManifestSrc", () => {
     ])
   })
 
+  test("should read a relative src as a URL reference when it is escaped or carries a query or fragment", () => {
+    expect(
+      ["cat%20wave.png", "cat.png?v=2", "cat.png#frame", "100%.png"].map((src) => resolveManifestSrc(src, repo))
+    ).toEqual([
+      { kind: "repo", path: "packs/cats/cat wave.png" },
+      { kind: "repo", path: "packs/cats/cat.png" },
+      { kind: "repo", path: "packs/cats/cat.png" },
+      { kind: "repo", path: "packs/cats/100%.png" },
+    ])
+  })
+
   test("should refuse a src when it climbs out of the repository", () => {
     const shallow = { kind: "repo", dir: "packs" } as const
-    expect(["../../x.png", "../../../etc/passwd", ".."].map((src) => resolveManifestSrc(src, shallow))).toEqual([
-      { kind: "refused" },
-      { kind: "refused" },
-      { kind: "refused" },
-    ])
+    expect(
+      ["../../x.png", "../../../etc/passwd", "..", "%2e%2e/%2e%2e/x.png"].map((src) => resolveManifestSrc(src, shallow))
+    ).toEqual([{ kind: "refused" }, { kind: "refused" }, { kind: "refused" }, { kind: "refused" }])
   })
 
   test("should keep an absolute http(s) URL and refuse any other scheme", () => {
