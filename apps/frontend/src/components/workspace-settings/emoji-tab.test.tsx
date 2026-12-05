@@ -173,6 +173,34 @@ describe("EmojiTab", () => {
     expect(groups()).toEqual([uploaded, catsGroup, elsewhereGroup])
   })
 
+  it("should keep a pack collapsed when a filter that matched none of it is cleared", async () => {
+    viewer("member")
+    const cats = { url: "https://packs.example.com/cats.json" }
+    const emojis: EmojiEntry[] = [
+      { ...custom("kitty", "usr_me"), pack: cats },
+      ...Array.from({ length: 12 }, (_, index) => custom(`blob_${index}`, "usr_me")),
+    ]
+    spyOnExport(emojiModule, "useWorkspaceEmoji").mockReturnValue((() => ({
+      emojis,
+      emojiWeights: {},
+      getEmoji: (shortcode: string) => emojis.find((e) => e.shortcode === shortcode),
+    })) as never)
+    renderTab()
+
+    const user = userEvent.setup()
+    const catsRows = () =>
+      within(screen.getByRole("group", { name: /cats\.json/ }))
+        .queryAllByRole("listitem")
+        .map((row) => row.textContent)
+    await user.click(screen.getByRole("button", { name: /cats\.json/ }))
+    const filter = screen.getByRole("searchbox", { name: "Filter emoji" })
+    await user.type(filter, "blob")
+    expect(screen.queryByRole("group", { name: /cats\.json/ })).toBeNull()
+
+    await user.clear(filter)
+    expect(catsRows()).toEqual([])
+  })
+
   it("lets an admin remove anyone's emoji", () => {
     viewer("member")
     renderTab(ADMIN)

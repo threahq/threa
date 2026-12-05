@@ -109,6 +109,8 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
   const [adding, setAdding] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [filter, setFilter] = useState("")
+  // Held here, by pack link: a filter that matches nothing in a group unmounts it.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [confirm, setConfirm] = useState<{ emoji: EmojiEntry; button: HTMLElement } | null>(null)
   const filterId = useId()
 
@@ -215,11 +217,27 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
             </ul>
           )}
           {packed &&
-            groupByPack(shown).map((group) => (
-              <EmojiGroup key={group.pack?.url ?? ""} pack={group.pack} count={group.emojis.length}>
-                {group.emojis.map(item)}
-              </EmojiGroup>
-            ))}
+            groupByPack(shown).map((group) => {
+              const key = group.pack?.url ?? ""
+              return (
+                <EmojiGroup
+                  key={key}
+                  pack={group.pack}
+                  count={group.emojis.length}
+                  open={!collapsed.has(key)}
+                  onOpenChange={(open) =>
+                    setCollapsed((current) => {
+                      const next = new Set(current)
+                      if (open) next.delete(key)
+                      else next.add(key)
+                      return next
+                    })
+                  }
+                >
+                  {group.emojis.map(item)}
+                </EmojiGroup>
+              )
+            })}
         </SettingRow>
       </div>
 
@@ -292,14 +310,26 @@ function groupByPack(emojis: EmojiEntry[]): PackGroup[] {
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "en")).map(([, group]) => group)
 }
 
-function EmojiGroup({ pack, count, children }: { pack: EmojiPack | null; count: number; children: ReactNode }) {
+function EmojiGroup({
+  pack,
+  count,
+  open,
+  onOpenChange,
+  children,
+}: {
+  pack: EmojiPack | null
+  count: number
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
+}) {
   const headingId = useId()
   const repository = pack?.repository
   let name = "Uploaded"
   if (repository) name = `${repository.owner}/${repository.name}`
   else if (pack) name = pack.url.replace(/^https?:\/\//, "")
   return (
-    <Collapsible defaultOpen role="group" aria-labelledby={headingId} className="pt-2">
+    <Collapsible open={open} onOpenChange={onOpenChange} role="group" aria-labelledby={headingId} className="pt-2">
       <div className="flex items-center gap-1">
         <h4 id={headingId} className="min-w-0 flex-1">
           <CollapsibleTrigger
