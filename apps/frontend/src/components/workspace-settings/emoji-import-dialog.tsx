@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
-import { CUSTOM_EMOJI_MAX_PER_WORKSPACE, type EmojiImportItem } from "@threahq/types"
+import {
+  CUSTOM_EMOJI_MAX_PER_WORKSPACE,
+  EMOJI_IMPORT_FAILURES,
+  EMOJI_NAME_TAKEN_CODE,
+  type EmojiImportItem,
+} from "@threahq/types"
 import { ApiError } from "@/api"
 import { useConfirmEmojiImport, useCreateEmojiImport, useEmojiImport } from "@/hooks/use-custom-emoji"
 import { useCoverClose } from "@/hooks/use-cover-close"
@@ -42,7 +47,9 @@ export function emojiImportSearch(params: URLSearchParams, value: string): strin
 }
 
 function errorText(error: unknown, fallback: string): string {
-  return (ApiError.isApiError(error) && SERVER_ERRORS[error.code]) || fallback
+  if (!ApiError.isApiError(error)) return fallback
+  if (error.status === 429) return "Too many imports in a short time. Try again in a few minutes."
+  return SERVER_ERRORS[error.code] ?? fallback
 }
 
 const SKELETON_ROWS = 3
@@ -131,7 +138,7 @@ function ImportLinkForm({
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit} noValidate>
       <ResponsiveDialogBody className="space-y-2 pb-4 pt-1.5">
-        <Label htmlFor={inputId}>GitHub link</Label>
+        <Label htmlFor={inputId}>Pack link</Label>
         <Input
           id={inputId}
           type="url"
@@ -217,7 +224,8 @@ function ImportReview({
     return (
       <ImportUnavailable
         reason={
-          (state.import.failureCode && SERVER_ERRORS[state.import.failureCode]) || SERVER_ERRORS.EMOJI_IMPORT_FAILED
+          (state.import.failureCode && SERVER_ERRORS[state.import.failureCode]) ||
+          SERVER_ERRORS[EMOJI_IMPORT_FAILURES.FAILED]
         }
         onClose={onClose}
       />
@@ -237,8 +245,8 @@ function ImportReview({
 
   const errorOf = (item: EmojiImportItem): string | null => {
     if (item.status === "failed") return (item.failureCode && SERVER_ERRORS[item.failureCode]) || UNKNOWN_SERVER_ERROR
-    const refused = item.failureCode === "EMOJI_NAME_TAKEN" && nameOf(item) === item.name
-    return invalid.get(item.emojiId) ?? (refused ? SERVER_ERRORS.EMOJI_NAME_TAKEN : null)
+    const refused = item.failureCode === EMOJI_NAME_TAKEN_CODE && nameOf(item) === item.name
+    return invalid.get(item.emojiId) ?? (refused ? SERVER_ERRORS[EMOJI_NAME_TAKEN_CODE] : null)
   }
 
   const submit = async (event: FormEvent) => {
@@ -250,7 +258,7 @@ function ImportReview({
       const sent = new Set(selected.map((item) => item.emojiId))
       const result = await confirm.mutateAsync(selected.map((item) => ({ emojiId: item.emojiId, name: nameOf(item) })))
       const refused = result.items.some(
-        (item) => sent.has(item.emojiId) && item.status === "staged" && item.failureCode === "EMOJI_NAME_TAKEN"
+        (item) => sent.has(item.emojiId) && item.status === "staged" && item.failureCode === EMOJI_NAME_TAKEN_CODE
       )
       if (!refused) leave()
     } catch (failure) {
@@ -316,8 +324,9 @@ function ImportProgress({ items, foundCount }: { items: EmojiImportItem[] | null
   const read = items?.filter((item) => item.status !== "pending").length ?? 0
   const done = items !== null && read === total
   const truncated = foundCount !== null && foundCount > total
+  const left = items?.filter((item) => item.status !== "imported").length ?? 0
   let status = ""
-  if (items !== null) status = done ? `${total} images` : `${read} of ${total}`
+  if (items !== null) status = done ? `${left} ${left === 1 ? "image" : "images"}` : `${read} of ${total}`
   return (
     <div className={cn(BODY_INSET, "space-y-1.5 pb-2")}>
       <div className={cn("flex min-h-5 items-baseline justify-between gap-3 tabular-nums", SETTING_MUTED_NOTE_TEXT)}>

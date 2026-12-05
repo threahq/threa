@@ -129,6 +129,17 @@ export class GitHubClient {
   }
 
   /**
+   * Where an anonymous client can download a public file from github.com without spending the API's 60 an
+   * hour; null when the file must come through the API: an authenticated client has the budget, and a custom
+   * API host has no raw.githubusercontent.com.
+   */
+  publicRawFileUrl(owner: string, repo: string, ref: string, path: string): string | null {
+    if (this.credentials || !this.service.usesGithubDotCom()) return null
+    const segments = [owner, repo, ...ref.split("/"), ...path.split("/")].map(encodeURIComponent)
+    return `https://raw.githubusercontent.com/${segments.join("/")}`
+  }
+
+  /**
    * GET with `If-None-Match` support for cache-validator refreshes. A matching
    * validator surfaces as `{ status: 304 }` instead of the RequestError octokit
    * throws for it; an authorized 304 does not count against the primary rate
@@ -254,6 +265,10 @@ export class WorkspaceIntegrationService {
   /** Every REST client for GitHub comes from here, so one setting decides which API they talk to. */
   createOctokit(accessToken?: string): Octokit {
     return new Octokit({ auth: accessToken, baseUrl: this.deps.githubApiBaseUrl })
+  }
+
+  usesGithubDotCom(): boolean {
+    return !this.deps.githubApiBaseUrl
   }
 
   isGitHubEnabled(): boolean {

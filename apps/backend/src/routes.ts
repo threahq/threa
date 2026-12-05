@@ -725,6 +725,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   app.post(
     "/api/workspaces/:workspaceId/emoji-imports",
     ...authed,
+    rateLimits.emojiImport,
     audit("emoji_import.create", "write"),
     emojiImport.create
   )
