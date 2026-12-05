@@ -20,7 +20,7 @@ CREATE INDEX IF NOT EXISTS idx_emoji_imports_created_at ON emoji_imports (create
 -- stored under that id from staging on. The image comes from a repository blob
 -- (source_sha) or an absolute URL (source_url); source_ref is what the member sees.
 CREATE TABLE IF NOT EXISTS emoji_import_items (
-    emoji_id TEXT PRIMARY KEY,
+    emoji_id TEXT NOT NULL,
     workspace_id TEXT NOT NULL,
     import_id TEXT NOT NULL,
     position INTEGER NOT NULL,
@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS emoji_import_items (
     status TEXT NOT NULL,
     failure_code TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (workspace_id, emoji_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_emoji_import_items_import_position ON emoji_import_items (import_id, position);
