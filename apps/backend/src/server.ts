@@ -331,6 +331,7 @@ import { logger } from "./lib/logger"
 import {
   createAI,
   createBrowserbasePageBrowser,
+  createGuardedReader,
   createModelRegistry,
   createWebSearchEngines,
   DecisionsAvailability,
@@ -976,7 +977,12 @@ export async function startServer(): Promise<ServerInstance> {
     linear: config.linear,
     region: config.region,
   })
-  const emojiImportService = new EmojiImportService({ pool, storage, githubClients: workspaceIntegrationService })
+  const emojiImportService = new EmojiImportService({
+    pool,
+    storage,
+    githubClients: workspaceIntegrationService,
+    guardedReader: createGuardedReader("Emoji Import"),
+  })
   const linkPreviewService = new LinkPreviewService({ pool, streamService, memoExplorerService, delegationService })
   const linkFaviconService = new LinkFaviconService({ pool })
   const giphyService = new GiphyService({ config: config.giphy })
@@ -1755,7 +1761,7 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Emoji pack import. Listing is one GitHub call per import. Staging downloads and converts images of up
+  // Emoji pack import. Listing is a few requests per import. Staging downloads and converts images of up
   // to 50 MB, so it runs heavy with one token per workspace, and its worker caps a process at three at once.
   jobQueue.registerHandler(JobQueues.EMOJI_IMPORT_READ, createEmojiImportReadWorker({ emojiImportService }), {
     hooks: { onDLQ: createEmojiImportReadOnDLQ() },

@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
 import sharp from "sharp"
 import { CUSTOM_EMOJI_MAX_PER_WORKSPACE, WORKSPACE_ROLE_SLUGS, type EmojiImportItem } from "@threahq/types"
 import { createTestStorage, setupTestDatabase, withTransaction } from "./setup"
 import { EmojiImportService, createEmojiImportReadOnDLQ, createEmojiImportStageOnDLQ } from "../../src/features/emoji"
-import type { GitHubClient } from "../../src/features/workspace-integrations"
+import { createGuardedReader, type GuardedReader } from "@threahq/agent-runtime"
+import { GitHubClient, WorkspaceIntegrationService } from "../../src/features/workspace-integrations"
 import type { StorageProvider } from "../../src/lib/storage/s3-client"
 import { workspaceId as newWorkspaceId } from "../../src/lib/id"
 
@@ -25,6 +26,11 @@ interface FakeSource {
   blobs?: Record<string, Buffer>
   /** Thrown by every request when set. */
   failWith?: number
+  /**
+   * The client the workspace gets, a real `GitHubClient` with only its requests faked. Default
+   * `authenticated`; `custom-api` is anonymous against a configured API host.
+   */
+  client?: "authenticated" | "anonymous" | "custom-api"
 }
 
 interface GithubCall {
@@ -40,10 +46,28 @@ function blob(path: string, size = 1000): TreeEntry {
   return { path, type: "blob", sha: `sha_${path}`, size }
 }
 
+const GITHUB_APP_DISABLED = { enabled: false, appId: "", appSlug: "", privateKey: "", integrationSecret: "" }
+const LINEAR_DISABLED = { enabled: false, clientId: "", clientSecret: "", redirectUri: "", integrationSecret: "" }
+
 class FakeGithub {
   source: FakeSource | null = null
   clientRequests: { workspaceId: string; options: unknown }[] = []
   calls: GithubCall[] = []
+
+  constructor(private readonly pool: Pool) {}
+
+  private realClient(workspaceId: string, kind: NonNullable<FakeSource["client"]>): GitHubClient {
+    const integrations = new WorkspaceIntegrationService({
+      pool: this.pool,
+      github: GITHUB_APP_DISABLED,
+      githubApiBaseUrl: kind === "custom-api" ? "https://github.example.com/api/v3" : undefined,
+      linear: LINEAR_DISABLED,
+    })
+    if (kind === "authenticated") {
+      return new GitHubClient(integrations, workspaceId, null, { accessToken: "test-token" } as never, null)
+    }
+    return GitHubClient.anonymous(integrations, workspaceId)
+  }
 
   async getGithubClient(workspaceId: string, options: unknown): Promise<GitHubClient | null> {
     this.clientRequests.push({ workspaceId, options })
@@ -65,7 +89,23 @@ class FakeGithub {
       }
       throw new Error(`Unexpected route ${route}`)
     }
-    return { request } as unknown as GitHubClient
+    return Object.assign(this.realClient(workspaceId, source.client ?? "authenticated"), { request })
+  }
+}
+
+/** Serves each URL from `routes` (bytes, or a status) and records every URL read. */
+class FakeWeb {
+  reads: string[] = []
+
+  constructor(private readonly routes: Record<string, Buffer | string | number> = {}) {}
+
+  read: GuardedReader = async (url, { maxBytes }) => {
+    this.reads.push(url)
+    const route = this.routes[url]
+    if (route === undefined) return { kind: "failed", status: 404 }
+    if (typeof route === "number") return { kind: "failed", status: route }
+    const bytes = Buffer.from(route)
+    return bytes.length > maxBytes ? { kind: "too_large" } : { kind: "ok", bytes, url }
   }
 }
 
@@ -102,10 +142,10 @@ describe("EmojiImportService", () => {
     await pool.end()
   })
 
-  function freshService(source: FakeSource | null): void {
-    github = new FakeGithub()
+  function freshService(source: FakeSource | null, guardedReader: GuardedReader = new FakeWeb().read): void {
+    github = new FakeGithub(pool)
     github.source = source
-    service = new EmojiImportService({ pool, storage, githubClients: github })
+    service = new EmojiImportService({ pool, storage, githubClients: github, guardedReader })
   }
 
   async function outboxRows(ws: string) {
@@ -325,7 +365,7 @@ describe("EmojiImportService", () => {
       })
     })
 
-    test("should refuse the link when it is not a GitHub repository or folder", async () => {
+    test("should refuse the link when it is neither a GitHub link nor http(s)", async () => {
       freshService(null)
       expect(
         await errorOf(
@@ -333,7 +373,7 @@ describe("EmojiImportService", () => {
             workspaceId: newWorkspaceId(),
             userId: USER,
             role: MEMBER,
-            url: "https://example.com/a/b",
+            url: "ftp://example.com/a/b",
           })
         )
       ).toEqual({ status: 400, code: "EMOJI_IMPORT_SOURCE_UNSUPPORTED" })
@@ -418,6 +458,269 @@ describe("EmojiImportService", () => {
         ["gone.png", "failed", "EMOJI_IMPORT_FETCH_FAILED"],
       ])
     })
+  })
+
+  describe("manifests and other hosts", () => {
+    type Row = [sourceRef: string, name: string, status: string, failureCode: string | null]
+    const rowsOf = (items: EmojiImportItem[]): Row[] => items.map((i) => [i.sourceRef, i.name, i.status, i.failureCode])
+
+    async function stageAll(ws: string, importId: string) {
+      const { items } = await service.get({ workspaceId: ws, userId: USER, importId })
+      for (const item of items) await service.stage(ws, item.emojiId)
+      return service.get({ workspaceId: ws, userId: USER, importId })
+    }
+
+    test("should take names from pack.json when the folder holds one", async () => {
+      const ws = newWorkspaceId()
+      const manifest = JSON.stringify({ files: { "Blob Cat": "blobcat.png", blobfox: "fox/blobfox.png" } })
+      freshService({
+        trees: {
+          main: {
+            tree: [
+              blob("packs/blobs/emoji.txt"),
+              blob("packs/blobs/pack.json"),
+              blob("packs/blobs/blobcat.png"),
+              blob("packs/blobs/fox/blobfox.png"),
+              blob("packs/blobs/unlisted.png"),
+            ],
+          },
+        },
+        blobs: {
+          "sha_packs/blobs/pack.json": Buffer.from(manifest),
+          "sha_packs/blobs/blobcat.png": png,
+          "sha_packs/blobs/fox/blobfox.png": png,
+        },
+      })
+
+      const listed = await startImport(ws, "https://github.com/acme/emoji-pack/tree/main/packs/blobs")
+      const staged = await stageAll(ws, listed.import.id)
+
+      expect({ foundCount: listed.import.foundCount, rows: rowsOf(staged.items) }).toEqual({
+        foundCount: 2,
+        rows: [
+          ["packs/blobs/blobcat.png", "blob_cat", "staged", null],
+          ["packs/blobs/fox/blobfox.png", "blobfox", "staged", null],
+        ],
+      })
+    })
+
+    test("should list the entries with a missing file as a failed item when the link is a repository manifest", async () => {
+      const ws = newWorkspaceId()
+      const manifest = [
+        "# synthetic pack",
+        "pix_a, a.png",
+        "pix_b, ../img/b.png, tag",
+        "missing, gone.png",
+        "escape, ../../x.png",
+        "remote, https://img.example.com/r.png",
+        "local, file:///etc/passwd",
+      ].join("\n")
+      const web = new FakeWeb({ "https://img.example.com/r.png": png })
+      freshService(
+        {
+          trees: { "feature/new": { tree: [blob("packs/emoji.txt"), blob("packs/a.png"), blob("img/b.png")] } },
+          blobs: { "sha_packs/emoji.txt": Buffer.from(manifest), "sha_packs/a.png": png, "sha_img/b.png": png },
+        },
+        web.read
+      )
+
+      const listed = await startImport(ws, "https://github.com/acme/emoji-pack/blob/feature/new/packs/emoji.txt")
+      const staged = await stageAll(ws, listed.import.id)
+
+      expect({
+        status: listed.import.status,
+        foundCount: listed.import.foundCount,
+        listedRows: rowsOf(listed.items),
+        stagedRows: rowsOf(staged.items),
+        reads: web.reads,
+      }).toEqual({
+        status: "review",
+        foundCount: 6,
+        listedRows: [
+          ["packs/a.png", "pix_a", "pending", null],
+          ["img/b.png", "pix_b", "pending", null],
+          ["packs/gone.png", "missing", "failed", "EMOJI_IMPORT_FETCH_FAILED"],
+          ["../../x.png", "escape", "failed", "EMOJI_IMPORT_FETCH_BLOCKED"],
+          ["https://img.example.com/r.png", "remote", "pending", null],
+          ["file:///etc/passwd", "local", "failed", "EMOJI_IMPORT_FETCH_BLOCKED"],
+        ],
+        stagedRows: [
+          ["packs/a.png", "pix_a", "staged", null],
+          ["img/b.png", "pix_b", "staged", null],
+          ["packs/gone.png", "missing", "failed", "EMOJI_IMPORT_FETCH_FAILED"],
+          ["../../x.png", "escape", "failed", "EMOJI_IMPORT_FETCH_BLOCKED"],
+          ["https://img.example.com/r.png", "remote", "staged", null],
+          ["file:///etc/passwd", "local", "failed", "EMOJI_IMPORT_FETCH_BLOCKED"],
+        ],
+        reads: ["https://img.example.com/r.png"],
+      })
+    })
+
+    const urlManifests: [format: string, manifestUrl: string, body: string, imageUrl: string][] = [
+      [
+        "emojipacks YAML",
+        "https://packs.example.com/cats/pack.yaml",
+        "title: cats\nemojis:\n  - name: kitty_nod\n    src: cat.png\n",
+        "https://packs.example.com/cats/cat.png",
+      ],
+      [
+        "Slack JSON",
+        "https://packs.example.com/slack.json",
+        JSON.stringify({ ok: true, emoji: { kitty_nod: "https://img.example.com/cat.png", nod: "alias:kitty_nod" } }),
+        "https://img.example.com/cat.png",
+      ],
+      [
+        "a Pleroma pack.json",
+        "https://packs.example.com/blobs/pack.json",
+        JSON.stringify({ pack: {}, files: { kitty_nod: "cat.png" } }),
+        "https://packs.example.com/blobs/cat.png",
+      ],
+      [
+        "a Pleroma emoji.txt",
+        "https://packs.example.com/blobs/emoji.txt",
+        "kitty_nod, cat.png, cats\n",
+        "https://packs.example.com/blobs/cat.png",
+      ],
+    ]
+    test.each(urlManifests)(
+      "should list and stage its items through the reader when the manifest at a URL is %s",
+      async (_, manifestUrl, body, imageUrl) => {
+        const ws = newWorkspaceId()
+        const web = new FakeWeb({ [manifestUrl]: body, [imageUrl]: png })
+        freshService(null, web.read)
+
+        const listed = await startImport(ws, manifestUrl)
+        const staged = await stageAll(ws, listed.import.id)
+
+        expect({
+          sourceUrl: listed.import.sourceUrl,
+          foundCount: listed.import.foundCount,
+          rows: rowsOf(staged.items),
+          reads: web.reads,
+          githubClients: github.clientRequests,
+        }).toEqual({
+          sourceUrl: manifestUrl,
+          foundCount: 1,
+          rows: [[imageUrl, "kitty_nod", "staged", null]],
+          reads: [manifestUrl, imageUrl],
+          githubClients: [],
+        })
+      }
+    )
+
+    const urlFailures: [what: string, body: string | number, code: string][] = [
+      ["the manifest is over 1 MB", `${" ".repeat(1024 * 1024)}{}`, "EMOJI_IMPORT_SOURCE_TOO_LARGE"],
+      ["the manifest is no format it reads", "<html><body>Hello</body></html>", "EMOJI_IMPORT_MANIFEST_INVALID"],
+      ["the manifest lists nothing", JSON.stringify({ emojis: [] }), "EMOJI_IMPORT_EMPTY"],
+      ["the manifest is missing", 404, "EMOJI_IMPORT_SOURCE_NOT_FOUND"],
+    ]
+    test.each(urlFailures)("should fail the import when %s", async (_, body, code) => {
+      const ws = newWorkspaceId()
+      const manifestUrl = "https://packs.example.com/pack.json"
+      freshService(null, new FakeWeb({ [manifestUrl]: body }).read)
+
+      const { import: listed, items } = await startImport(ws, manifestUrl)
+
+      expect({ status: listed.status, failureCode: listed.failureCode, items }).toEqual({
+        status: "failed",
+        failureCode: code,
+        items: [],
+      })
+    })
+
+    test("should fail the import when a repository manifest is over 1 MB", async () => {
+      const ws = newWorkspaceId()
+      freshService({ trees: { main: { tree: [blob("pack.json", 2 * 1024 * 1024), blob("a.png")] } } })
+
+      const { import: listed } = await startImport(ws, "https://github.com/acme/emoji-pack/blob/main/pack.json")
+
+      expect({ failureCode: listed.failureCode, blobReads: github.calls.filter((c) => c.params.file_sha) }).toEqual({
+        failureCode: "EMOJI_IMPORT_SOURCE_TOO_LARGE",
+        blobReads: [],
+      })
+    })
+
+    describe("with the real guard", () => {
+      let fetchSpy: ReturnType<typeof spyOn>
+
+      beforeEach(() => {
+        fetchSpy = spyOn(globalThis, "fetch").mockRejectedValue(new Error("no request may be made"))
+      })
+
+      afterEach(() => {
+        fetchSpy.mockRestore()
+      })
+
+      test.each(["http://169.254.169.254/latest/meta-data/pack.json", "http://127.0.0.1/pack.json"])(
+        "should fail the import as blocked and make no request when the manifest URL is %s",
+        async (manifestUrl) => {
+          const ws = newWorkspaceId()
+          freshService(null, createGuardedReader("Emoji Import Test"))
+
+          const { import: listed, items } = await startImport(ws, manifestUrl)
+
+          expect({
+            status: listed.status,
+            failureCode: listed.failureCode,
+            items,
+            requests: fetchSpy.mock.calls.length,
+          }).toEqual({ status: "failed", failureCode: "EMOJI_IMPORT_SOURCE_BLOCKED", items: [], requests: 0 })
+        }
+      )
+
+      test("should fail an item as blocked and make no request when its image URL is private", async () => {
+        const ws = newWorkspaceId()
+        const manifest = JSON.stringify({
+          files: { meta: "http://169.254.169.254/latest/meta-data/iam.png", local: "http://127.0.0.1:8080/a.png" },
+        })
+        freshService(
+          { trees: { main: { tree: [blob("pack.json")] } }, blobs: { "sha_pack.json": Buffer.from(manifest) } },
+          createGuardedReader("Emoji Import Test")
+        )
+
+        const listed = await startImport(ws, "https://github.com/acme/emoji-pack")
+        const staged = await stageAll(ws, listed.import.id)
+
+        expect({ rows: rowsOf(staged.items), requests: fetchSpy.mock.calls.length }).toEqual({
+          rows: [
+            ["http://169.254.169.254/latest/meta-data/iam.png", "meta", "failed", "EMOJI_IMPORT_FETCH_BLOCKED"],
+            ["http://127.0.0.1:8080/a.png", "local", "failed", "EMOJI_IMPORT_FETCH_BLOCKED"],
+          ],
+          requests: 0,
+        })
+      })
+    })
+
+    const RAW_URL = "https://raw.githubusercontent.com/acme/emoji-pack/feature/new/packs/kitty_nod.png"
+    const downloads: [client: NonNullable<FakeSource["client"]>, via: string, reads: string[], blobReads: number][] = [
+      ["anonymous", "the raw URL", [RAW_URL], 0],
+      ["authenticated", "the blob API", [], 1],
+      ["custom-api", "the blob API", [], 1],
+    ]
+    test.each(downloads)(
+      "should stage a repository image from %s client through %s",
+      async (client, _, reads, blobReads) => {
+        const ws = newWorkspaceId()
+        const web = new FakeWeb({ [RAW_URL]: png })
+        freshService(
+          {
+            client,
+            trees: { "feature/new": { tree: [blob("packs/kitty_nod.png")] } },
+            blobs: { "sha_packs/kitty_nod.png": png },
+          },
+          web.read
+        )
+
+        const listed = await startImport(ws, "https://github.com/acme/emoji-pack/tree/feature/new/packs")
+        const staged = await stageAll(ws, listed.import.id)
+
+        expect({
+          rows: rowsOf(staged.items),
+          reads: web.reads,
+          blobReads: github.calls.filter((call) => call.route.endsWith("/git/blobs/{file_sha}")).length,
+        }).toEqual({ rows: [["packs/kitty_nod.png", "kitty_nod", "staged", null]], reads, blobReads })
+      }
+    )
   })
 
   describe("confirm", () => {

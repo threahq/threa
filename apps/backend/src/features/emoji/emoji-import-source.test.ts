@@ -4,7 +4,7 @@ import { assignImportNames, isImportableImagePath, parseEmojiImportSource } from
 describe("parseEmojiImportSource", () => {
   test("should read owner and repo when the link is a repository", () => {
     expect(parseEmojiImportSource("https://github.com/acme/emoji-pack")).toEqual({
-      kind: "github",
+      kind: "github_folder",
       owner: "acme",
       repo: "emoji-pack",
       refAndPath: null,
@@ -13,20 +13,47 @@ describe("parseEmojiImportSource", () => {
 
   test("should keep everything after tree when the link is a folder", () => {
     expect(parseEmojiImportSource("https://github.com/acme/emoji-pack/tree/feature/new/packs/cats/?tab=x#top")).toEqual(
-      { kind: "github", owner: "acme", repo: "emoji-pack", refAndPath: "feature/new/packs/cats" }
+      { kind: "github_folder", owner: "acme", repo: "emoji-pack", refAndPath: "feature/new/packs/cats" }
     )
   })
 
-  test("should refuse when the link is not a GitHub repository or folder", () => {
+  test("should keep everything after blob when the link is a file in a repository", () => {
+    expect(parseEmojiImportSource("https://github.com/acme/emoji-pack/blob/feature/new/packs/pack.json")).toEqual({
+      kind: "github_file",
+      owner: "acme",
+      repo: "emoji-pack",
+      refAndPath: "feature/new/packs/pack.json",
+    })
+  })
+
+  test("should take any other http(s) link as a manifest URL", () => {
+    expect(
+      [
+        "https://packs.example.com/cats/emoji.yaml",
+        "http://gitlab.example.org/raw/pack.json",
+        "http://127.0.0.1/x",
+      ].map(parseEmojiImportSource)
+    ).toEqual([
+      { kind: "url", url: "https://packs.example.com/cats/emoji.yaml" },
+      { kind: "url", url: "http://gitlab.example.org/raw/pack.json" },
+      { kind: "url", url: "http://127.0.0.1/x" },
+    ])
+  })
+
+  test("should refuse when the link is neither a GitHub repository, folder or file, nor http(s)", () => {
     const rejected = [
       "not a url",
+      "file:///etc/passwd",
+      "ftp://packs.example.com/pack.json",
       "http://github.com/acme/emoji-pack",
-      "https://gitlab.com/acme/emoji-pack",
       "https://github.com/acme",
-      "https://github.com/acme/emoji-pack/blob/main/cat.png",
+      "https://github.com/acme/emoji-pack/issues",
+      "https://github.com/acme/emoji-pack/blob/main",
       "https://github.com/acme/emoji-pack/tree",
       "https://github.com:8443/acme/emoji-pack",
       "https://github.com/acme/..",
+      "https://github.com/acme/emoji-pack/tree/%2e%2e/x",
+      "https://github.com/acme/emoji-pack/tree/main%2Fx",
       "https://github.com/-acme/emoji-pack",
     ]
     expect(rejected.map(parseEmojiImportSource)).toEqual(rejected.map(() => null))

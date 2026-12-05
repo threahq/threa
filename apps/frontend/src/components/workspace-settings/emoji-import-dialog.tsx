@@ -131,7 +131,7 @@ function ImportLinkForm({
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit} noValidate>
       <ResponsiveDialogBody className="space-y-2 pb-4 pt-1.5">
-        <Label htmlFor={inputId}>GitHub link</Label>
+        <Label htmlFor={inputId}>Pack link</Label>
         <Input
           id={inputId}
           type="url"

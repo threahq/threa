@@ -1,43 +1,56 @@
 import { CUSTOM_EMOJI_ACCEPTED_MIME_TYPES, CUSTOM_EMOJI_NAME_MAX_LENGTH, emojiNameFromFilename } from "@threahq/types"
 
+/** A folder of a repository (`github_folder`), or a manifest file in one (`github_file`). */
 export interface GithubImportSource {
-  kind: "github"
+  kind: "github_folder" | "github_file"
   owner: string
   repo: string
-  /** Everything after `/tree/`: a ref that may itself hold slashes, then the folder path. */
+  /** Everything after `/tree/` or `/blob/`: a ref that may itself hold slashes, then the path. */
   refAndPath: string | null
   /** Set once the source is read. */
   ref?: string
   path?: string
 }
 
+/** A manifest file on any host, only ever requested through the URL guard. */
+export interface UrlImportSource {
+  kind: "url"
+  url: string
+}
+
+export type EmojiImportSource = GithubImportSource | UrlImportSource
+
 const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/
 const REPO_PATTERN = /^[A-Za-z0-9._-]+$/
 
-/** `https://github.com/{owner}/{repo}` or `…/tree/{ref}/{path}`; null for anything else. */
-export function parseEmojiImportSource(input: string): GithubImportSource | null {
+/**
+ * `https://github.com/{owner}/{repo}` or `…/tree/{ref}/{path}` (a folder), `…/blob/{ref}/{path}` (a manifest
+ * in the repository), or any other http(s) URL (a manifest elsewhere); null for anything else.
+ */
+export function parseEmojiImportSource(input: string): EmojiImportSource | null {
   let url: URL
   try {
     url = new URL(input.trim())
   } catch {
     return null
   }
-  if (url.protocol !== "https:" || url.hostname !== "github.com" || url.username || url.password || url.port) {
-    return null
-  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null
+  if (url.hostname !== "github.com") return { kind: "url", url: url.href }
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return null
+
   let segments: string[]
   try {
     segments = url.pathname.split("/").filter(Boolean).map(decodeURIComponent)
   } catch {
     return null
   }
+  if (segments.some((segment) => segment === "." || segment === ".." || segment.includes("/"))) return null
   const [owner, repo, marker, ...rest] = segments
-  if (!owner || !repo || !OWNER_PATTERN.test(owner) || !REPO_PATTERN.test(repo) || repo === "." || repo === "..") {
-    return null
-  }
-  if (marker === undefined) return { kind: "github", owner, repo, refAndPath: null }
-  if (marker !== "tree" || rest.length === 0) return null
-  return { kind: "github", owner, repo, refAndPath: rest.join("/") }
+  if (!owner || !repo || !OWNER_PATTERN.test(owner) || !REPO_PATTERN.test(repo)) return null
+  if (marker === undefined) return { kind: "github_folder", owner, repo, refAndPath: null }
+  if (marker === "tree" && rest.length > 0) return { kind: "github_folder", owner, repo, refAndPath: rest.join("/") }
+  if (marker === "blob" && rest.length > 1) return { kind: "github_file", owner, repo, refAndPath: rest.join("/") }
+  return null
 }
 
 const IMAGE_EXTENSIONS = new Set([
@@ -52,6 +65,10 @@ export function isImportableImagePath(path: string): boolean {
 
 export function basename(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1)
+}
+
+export function dirname(path: string): string {
+  return path.slice(0, Math.max(path.lastIndexOf("/"), 0))
 }
 
 /**

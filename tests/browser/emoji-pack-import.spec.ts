@@ -40,7 +40,7 @@ async function importViaLink(section: Locator): Promise<Locator> {
   const page = section.page()
   await section.getByRole("link", { name: "Import pack" }).click()
   const dialog = importDialog(page)
-  await dialog.getByLabel("GitHub link").fill(FAKE_GITHUB_PACK.url)
+  await dialog.getByLabel("Pack link").fill(FAKE_GITHUB_PACK.url)
   await dialog.getByRole("button", { name: "Import" }).click()
   return dialog
 }
