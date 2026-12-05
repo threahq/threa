@@ -3732,7 +3732,7 @@ describe("registerWorkspaceSocketHandlers", () => {
     await db.workspaceMetadata.clear()
   })
 
-  it("adds a created custom emoji once, ignores another workspace's, and removes it on delete", async () => {
+  it("adds a created custom emoji once, ignores another workspace's, removes it on delete, and adds an imported batch", async () => {
     const parrot: EmojiEntry = {
       shortcode: "party_parrot",
       emoji: ":party_parrot:",
@@ -3785,6 +3785,13 @@ describe("registerWorkspaceSocketHandlers", () => {
     emit("emoji:deleted", { workspaceId: "ws_1", emojiId: parrot.id, shortcode: parrot.shortcode })
     await vi.waitFor(async () => {
       expect(await cached()).toEqual({ bootstrap: [smile], metadata: [smile] })
+    })
+
+    const wave: EmojiEntry = { ...parrot, shortcode: "blob_wave", aliases: ["blob_wave"], id: "custom_emoji_test2" }
+    emit("emoji:imported", { workspaceId: "ws_other", emojis: [{ ...parrot, id: "custom_emoji_other" }] })
+    emit("emoji:imported", { workspaceId: "ws_1", emojis: [parrot, wave] })
+    await vi.waitFor(async () => {
+      expect(await cached()).toEqual({ bootstrap: [smile, parrot, wave], metadata: [smile, parrot, wave] })
     })
 
     cleanup()

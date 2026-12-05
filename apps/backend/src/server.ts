@@ -972,6 +972,7 @@ export async function startServer(): Promise<ServerInstance> {
   const workspaceIntegrationService = new WorkspaceIntegrationService({
     pool,
     github: config.github,
+    githubApiBaseUrl: config.githubApiBaseUrl,
     linear: config.linear,
     region: config.region,
   })

@@ -111,7 +111,7 @@ export class GitHubClient {
     private credentials: GitHubIntegrationCredentials | null,
     private metadata: GitHubIntegrationMetadata | null
   ) {
-    this.octokit = credentials ? new Octokit({ auth: credentials.accessToken }) : new Octokit()
+    this.octokit = service.createOctokit(credentials?.accessToken)
   }
 
   /**
@@ -180,7 +180,7 @@ export class GitHubClient {
         this.record = refreshed.record
         this.credentials = refreshed.credentials
         this.metadata = refreshed.metadata
-        this.octokit = new Octokit({ auth: refreshed.credentials.accessToken })
+        this.octokit = this.service.createOctokit(refreshed.credentials.accessToken)
         return this.requestInternal(route, parameters, true)
       }
 
@@ -232,6 +232,8 @@ interface LinearRefreshResult {
 interface WorkspaceIntegrationServiceDeps {
   pool: Pool
   github: GitHubAppConfig
+  /** Where GitHub's REST API lives; unset means api.github.com. */
+  githubApiBaseUrl?: string
   linear: LinearOAuthConfig
   // This region's routing key, stamped into the durable `github_route:*` outbox
   // events that `GithubRouteSyncHandler` drains into the control plane. Null in
@@ -247,6 +249,11 @@ export class WorkspaceIntegrationService {
       deps.github.enabled && deps.github.privateKey
         ? new App({ appId: deps.github.appId, privateKey: deps.github.privateKey })
         : null
+  }
+
+  /** Every REST client for GitHub comes from here, so one setting decides which API they talk to. */
+  createOctokit(accessToken?: string): Octokit {
+    return new Octokit({ auth: accessToken, baseUrl: this.deps.githubApiBaseUrl })
   }
 
   isGitHubEnabled(): boolean {
@@ -626,7 +633,7 @@ export class WorkspaceIntegrationService {
     }
 
     try {
-      repositories = await listInstallationRepositories(new Octokit({ auth: accessToken }))
+      repositories = await listInstallationRepositories(this.createOctokit(accessToken))
     } catch (error) {
       log.warn({ err: error, workspaceId }, "GitHub repository listing failed during sync")
       return { ok: false, failure: "network" }
@@ -1007,7 +1014,7 @@ export class WorkspaceIntegrationService {
       }
 
       if (hydrateRepositories) {
-        const installationOctokit = new Octokit({ auth: accessToken })
+        const installationOctokit = this.createOctokit(accessToken)
         nextMetadata.repositories = await listInstallationRepositories(installationOctokit)
       }
 
