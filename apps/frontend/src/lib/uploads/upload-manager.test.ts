@@ -721,6 +721,20 @@ describe("upload-manager multipart", () => {
     })
   })
 
+  it("should retry a part when storage answers 400 and finish the upload", async () => {
+    vi.useFakeTimers()
+    mockMultipartReserve("attach_400")
+    const { put, putParts } = fakeMultipartServer({
+      partStatus: (n, attempt) => (n === 2 && attempt === 1 ? 400 : 200),
+    })
+
+    const job = startUpload(WS, makeBigFile())
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(3))
+    await vi.advanceTimersByTimeAsync(2_000)
+    await vi.waitFor(() => expect(findUploadJob(job.jobId)?.status).toBe("uploaded"))
+    expect(putParts()).toEqual([1, 2, 3, 2])
+  })
+
   it("should upload the missing parts and complete again when complete answers 409 with missing parts", async () => {
     mockMultipartReserve("attach_409")
     const { complete, putParts } = fakeMultipartServer()
@@ -1115,12 +1129,12 @@ describe("upload-manager multipart", () => {
       stubEstimate(async () => FREE)
       vi.spyOn(attachmentsApi, "reportUploadFailure").mockResolvedValue(undefined)
       mockMultipartReserve("attach_dropcopy")
-      const { put } = fakeMultipartServer()
+      const { complete } = fakeMultipartServer()
       let reject!: () => void
       const gate = new Promise<void>((resolve) => (reject = resolve))
-      put.mockImplementation(async () => {
+      complete.mockImplementation(async () => {
         await gate
-        return { status: 400, body: null }
+        return { status: 400, body: { error: "size mismatch" } }
       })
 
       const job = startUpload(WS, makeBigFile())

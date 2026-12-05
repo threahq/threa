@@ -713,12 +713,10 @@ async function uploadParts(
             doneBytes += end - start
             onPartLanded()
             progress()
-          } else if (response.status === 403 || response.status === 429 || response.status >= 500) {
-            // 403: the presigned URL expired; the next attempt signs a fresh one.
-            failure ??= { kind: "retry" }
           } else {
-            failure = { kind: "failed", error: `Upload rejected (${response.status})`, retryable: false }
-            partsController.abort()
+            // A presigned PUT has no 4xx a fresh URL makes worse: 403 is an
+            // expired signature, 400/408 is S3's RequestTimeout on a stalled body.
+            failure ??= { kind: "retry" }
           }
         }
       }
