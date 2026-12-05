@@ -1779,6 +1779,16 @@ export interface EmojiEntry {
   imageUrl?: string
   createdBy?: string
   createdAt?: string
+  /** Imported custom emoji only. Absent on one uploaded by hand, and on every entry cached before packs shipped. */
+  pack?: EmojiPack
+}
+
+/** Where an imported custom emoji came from. Emoji imported from the same place share `url`. */
+export interface EmojiPack {
+  /** Opens the folder or manifest the emoji was imported from. */
+  url: string
+  /** The repository of a pack on GitHub; `path` is the folder or manifest in it, empty for the repository root. */
+  repository?: { owner: string; name: string; path: string }
 }
 
 export const CUSTOM_EMOJI_NAME_PATTERN = /^[a-z0-9_+-]+$/

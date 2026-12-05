@@ -20,6 +20,17 @@ export interface UrlImportSource {
 
 export type EmojiImportSource = GithubImportSource | UrlImportSource
 
+/** A read import's source as its emoji keep it: the same pack always reads the same, whatever link named it. */
+export type EmojiPackSource =
+  | { kind: GithubImportSource["kind"]; owner: string; repo: string; ref: string; path: string }
+  | UrlImportSource
+
+export function toEmojiPackSource(source: EmojiImportSource): EmojiPackSource {
+  if (source.kind === "url") return { kind: source.kind, url: source.url }
+  if (source.ref === undefined || source.path === undefined) throw new Error("Emoji import source was never read")
+  return { kind: source.kind, owner: source.owner, repo: source.repo, ref: source.ref, path: source.path }
+}
+
 const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/
 const REPO_PATTERN = /^[A-Za-z0-9._-]+$/
 

@@ -4,6 +4,7 @@ import {
   EMOJI_NAME_TAKEN_CODE,
   WORKSPACE_ROLE_SLUGS,
   getCustomEmojiUrl,
+  type EmojiPack,
 } from "@threahq/types"
 import type { Querier } from "../../db"
 import { HttpError } from "../../lib/errors"
@@ -11,6 +12,7 @@ import { logger } from "../../lib/logger"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import { CustomEmojiRepository, type CustomEmoji } from "./custom-emoji-repository"
 import { toShortcode, type EmojiEntry } from "./emoji"
+import type { EmojiPackSource } from "./emoji-import-source"
 
 export function assertCanAddEmoji(role: string): void {
   if (role === WORKSPACE_ROLE_SLUGS.GUEST) {
@@ -60,7 +62,19 @@ export function toCustomEmojiEntry(emoji: CustomEmoji): EmojiEntry {
     imageUrl: getCustomEmojiUrl(emoji.workspaceId, emoji.id),
     createdBy: emoji.createdBy,
     createdAt: emoji.createdAt.toISOString(),
+    ...(emoji.packSource && { pack: toEmojiPack(emoji.packSource) }),
   }
+}
+
+function toEmojiPack(source: EmojiPackSource): EmojiPack {
+  if (source.kind === "url") return { url: source.url }
+  const { ref, path } = source
+  // GitHub reads owner and repository names in any capitals; a pack has to read the same whichever a link used.
+  const owner = source.owner.toLowerCase()
+  const name = source.repo.toLowerCase()
+  const view = source.kind === "github_file" ? "blob" : "tree"
+  const location = [...ref.split("/"), ...path.split("/")].filter(Boolean).map(encodeURIComponent).join("/")
+  return { url: `https://github.com/${owner}/${name}/${view}/${location}`, repository: { owner, name, path } }
 }
 
 export async function listCustomEmojiEntries(db: Querier, workspaceId: string): Promise<EmojiEntry[]> {

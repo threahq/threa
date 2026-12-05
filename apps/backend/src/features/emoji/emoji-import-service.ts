@@ -51,6 +51,7 @@ import {
   dirname,
   isImportableImagePath,
   parseEmojiImportSource,
+  toEmojiPackSource,
   type EmojiImportSource,
   type GithubImportSource,
   type UrlImportSource,
@@ -339,10 +340,21 @@ export class EmojiImportService {
       const selected = await EmojiImportItemRepository.lockByIds(client, workspaceId, importId, emojiIds)
       if (selected.length !== items.length || selected.some((item) => item.status !== "staged")) throw notReady()
 
-      const created = await CustomEmojiRepository.insertMany(
+      const files = new Map(selected.map((item) => [item.emojiId, item]))
+      const created = await CustomEmojiRepository.insertPack(
         client,
         workspaceId,
-        items.map((item) => ({ id: item.emojiId, name: item.name, createdBy: userId }))
+        toEmojiPackSource(record.source),
+        items.map((item) => {
+          const file = files.get(item.emojiId)!
+          return {
+            id: item.emojiId,
+            name: item.name,
+            createdBy: userId,
+            packFile: file.sourceRef,
+            packSha: file.sourceSha,
+          }
+        })
       )
       // Counted after the insert, so a row refused for its name takes no room; throwing rolls every row back.
       if ((await CustomEmojiRepository.count(client, workspaceId)) > CUSTOM_EMOJI_MAX_PER_WORKSPACE) {

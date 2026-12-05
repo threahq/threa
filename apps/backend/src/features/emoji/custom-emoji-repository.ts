@@ -1,4 +1,5 @@
 import { sql, type Querier } from "../../db"
+import type { EmojiPackSource } from "./emoji-import-source"
 
 interface CustomEmojiRow {
   id: string
@@ -6,6 +7,7 @@ interface CustomEmojiRow {
   name: string
   created_by: string
   created_at: Date
+  pack_source: EmojiPackSource | null
 }
 
 export interface CustomEmoji {
@@ -14,6 +16,8 @@ export interface CustomEmoji {
   name: string
   createdBy: string
   createdAt: Date
+  /** The pack an imported emoji came from; null for one uploaded by hand. */
+  packSource: EmojiPackSource | null
 }
 
 export interface InsertCustomEmojiParams {
@@ -30,10 +34,11 @@ function mapRow(row: CustomEmojiRow): CustomEmoji {
     name: row.name,
     createdBy: row.created_by,
     createdAt: row.created_at,
+    packSource: row.pack_source,
   }
 }
 
-const SELECT_FIELDS = `id, workspace_id, name, created_by, created_at`
+const SELECT_FIELDS = `id, workspace_id, name, created_by, created_at, pack_source`
 
 export const CustomEmojiRepository = {
   async list(db: Querier, workspaceId: string): Promise<CustomEmoji[]> {
@@ -84,21 +89,24 @@ export const CustomEmojiRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** Rows whose name was free; the rest are skipped, not raised. */
-  async insertMany(
+  /** One pack's emoji. Rows whose name was free; the rest are skipped, not raised. */
+  async insertPack(
     db: Querier,
     workspaceId: string,
-    emojis: Omit<InsertCustomEmojiParams, "workspaceId">[]
+    packSource: EmojiPackSource,
+    emojis: (Omit<InsertCustomEmojiParams, "workspaceId"> & { packFile: string; packSha: string | null })[]
   ): Promise<CustomEmoji[]> {
     if (emojis.length === 0) return []
     const result = await db.query<CustomEmojiRow>(sql`
-      INSERT INTO custom_emojis (id, workspace_id, name, created_by)
-      SELECT id, ${workspaceId}, name, created_by
+      INSERT INTO custom_emojis (id, workspace_id, name, created_by, pack_source, pack_file, pack_sha)
+      SELECT id, ${workspaceId}, name, created_by, ${JSON.stringify(packSource)}::jsonb, pack_file, pack_sha
       FROM unnest(
         ${emojis.map((e) => e.id)}::text[],
         ${emojis.map((e) => e.name)}::text[],
-        ${emojis.map((e) => e.createdBy)}::text[]
-      ) AS input(id, name, created_by)
+        ${emojis.map((e) => e.createdBy)}::text[],
+        ${emojis.map((e) => e.packFile)}::text[],
+        ${emojis.map((e) => e.packSha)}::text[]
+      ) AS input(id, name, created_by, pack_file, pack_sha)
       ON CONFLICT (workspace_id, name) DO NOTHING
       RETURNING ${sql.raw(SELECT_FIELDS)}
     `)

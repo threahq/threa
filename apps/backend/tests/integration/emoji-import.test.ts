@@ -4,7 +4,12 @@ import type { Pool } from "pg"
 import sharp from "sharp"
 import { CUSTOM_EMOJI_MAX_PER_WORKSPACE, WORKSPACE_ROLE_SLUGS, type EmojiImportItem } from "@threahq/types"
 import { createTestStorage, setupTestDatabase, withTransaction } from "./setup"
-import { EmojiImportService, createEmojiImportReadOnDLQ, createEmojiImportStageOnDLQ } from "../../src/features/emoji"
+import {
+  EmojiImportService,
+  createEmojiImportReadOnDLQ,
+  createEmojiImportStageOnDLQ,
+  listCustomEmojiEntries,
+} from "../../src/features/emoji"
 import { createGuardedReader, type GuardedReader } from "@threahq/agent-runtime"
 import { GitHubClient, WorkspaceIntegrationService } from "../../src/features/workspace-integrations"
 import type { StorageProvider } from "../../src/lib/storage/s3-client"
@@ -784,6 +789,110 @@ describe("EmojiImportService", () => {
         event_type: "emoji_import:updated",
         payload: { workspaceId: ws, authorId: USER, import: staged.import, items: result.items.slice(0, 2) },
       })
+    })
+
+    test("should keep where each emoji came from after its import is swept when a folder is confirmed", async () => {
+      const ws = newWorkspaceId()
+      freshService({
+        trees: { "feature/new": { tree: [blob("packs/cats/kitty.png"), blob("packs/cats/sub/nod.png")] } },
+        blobs: { "sha_packs/cats/kitty.png": png, "sha_packs/cats/sub/nod.png": png },
+      })
+      const listed = await startImport(ws, "https://github.com/acme/emoji-pack/tree/feature/new/packs/cats")
+      for (const item of listed.items) await service.stage(ws, item.emojiId)
+      const result = await service.confirm({
+        workspaceId: ws,
+        userId: USER,
+        role: MEMBER,
+        importId: listed.import.id,
+        items: listed.items.map((item) => ({ emojiId: item.emojiId, name: item.name })),
+      })
+      await pool.query(`UPDATE emoji_imports SET created_at = NOW() - interval '25 hours' WHERE id = $1`, [
+        listed.import.id,
+      ])
+      await service.sweep()
+
+      const pack = {
+        url: "https://github.com/acme/emoji-pack/tree/feature/new/packs/cats",
+        repository: { owner: "acme", name: "emoji-pack", path: "packs/cats" },
+      }
+      const files = await pool.query<{ name: string; pack_file: string; pack_sha: string }>(
+        `SELECT name, pack_file, pack_sha FROM custom_emojis WHERE workspace_id = $1 ORDER BY name`,
+        [ws]
+      )
+      expect({
+        answered: result.emojis.map((emoji) => [emoji.shortcode, emoji.pack]),
+        listedAfterSweep: (await listCustomEmojiEntries(pool, ws)).map((emoji) => [emoji.shortcode, emoji.pack]),
+        files: files.rows,
+      }).toEqual({
+        answered: [
+          ["kitty", pack],
+          ["nod", pack],
+        ],
+        listedAfterSweep: [
+          ["kitty", pack],
+          ["nod", pack],
+        ],
+        files: [
+          { name: "kitty", pack_file: "packs/cats/kitty.png", pack_sha: "sha_packs/cats/kitty.png" },
+          { name: "nod", pack_file: "packs/cats/sub/nod.png", pack_sha: "sha_packs/cats/sub/nod.png" },
+        ],
+      })
+    })
+
+    test("should give emoji one pack when the repository is imported by its root in other capitals and by its default branch", async () => {
+      const ws = newWorkspaceId()
+      const byBranch = await stagedImport(ws, ["a.png"])
+      await service.confirm({
+        workspaceId: ws,
+        userId: USER,
+        role: MEMBER,
+        importId: byBranch.import.id,
+        items: [{ emojiId: byBranch.items[0].emojiId, name: "alpha" }],
+      })
+      freshService({ trees: { main: { tree: [blob("b.png")] } }, blobs: { "sha_b.png": png } })
+      const byRoot = await startImport(ws, "https://github.com/Acme/Emoji-Pack")
+      await service.stage(ws, byRoot.items[0].emojiId)
+      await service.confirm({
+        workspaceId: ws,
+        userId: USER,
+        role: MEMBER,
+        importId: byRoot.import.id,
+        items: [{ emojiId: byRoot.items[0].emojiId, name: "beta" }],
+      })
+      await addCustomEmoji(ws, "by_hand")
+
+      const pack = {
+        url: "https://github.com/acme/emoji-pack/tree/main",
+        repository: { owner: "acme", name: "emoji-pack", path: "" },
+      }
+      expect((await listCustomEmojiEntries(pool, ws)).map((emoji) => [emoji.shortcode, emoji.pack])).toEqual([
+        ["alpha", pack],
+        ["beta", pack],
+        ["by_hand", undefined],
+      ])
+    })
+
+    test("should keep the manifest link as the pack when a manifest on another host is confirmed", async () => {
+      const ws = newWorkspaceId()
+      const manifestUrl = "https://packs.example.com/cats/pack.yaml"
+      const imageUrl = "https://packs.example.com/cats/cat.png"
+      const web = new FakeWeb({
+        [manifestUrl]: "title: cats\nemojis:\n  - name: kitty_nod\n    src: cat.png\n",
+        [imageUrl]: png,
+      })
+      freshService(null, web.read)
+      const listed = await startImport(ws, manifestUrl)
+      await service.stage(ws, listed.items[0].emojiId)
+
+      const result = await service.confirm({
+        workspaceId: ws,
+        userId: USER,
+        role: MEMBER,
+        importId: listed.import.id,
+        items: [{ emojiId: listed.items[0].emojiId, name: "kitty_nod" }],
+      })
+
+      expect(result.emojis.map((emoji) => [emoji.shortcode, emoji.pack])).toEqual([["kitty_nod", { url: manifestUrl }]])
     })
 
     test("should keep an item staged with EMOJI_NAME_TAKEN when its name is taken and land the rest", async () => {
