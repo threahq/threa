@@ -430,33 +430,32 @@ export function PaneDropIndicator({ of, area, width }: PaneDropIndicatorProps) {
   )
 }
 
-function PaneDropShape({ drop, width }: { drop: PaneDropTarget["drop"]; width: number | null }) {
-  if (drop === REFUSED) {
-    return (
-      <div
-        data-testid="pane-drop-indicator"
-        data-drop={REFUSED}
-        className="absolute inset-0 flex items-center justify-center bg-background/70 text-muted-foreground"
-      >
-        <Ban className="size-8" />
-      </div>
-    )
-  }
-  if (drop.kind === "attach") {
-    return (
-      <div
-        data-testid="pane-drop-indicator"
-        data-drop="attach"
-        className="absolute inset-0 bg-background/95 p-3 backdrop-blur-md"
-      >
-        <div className="flex h-full items-center justify-center rounded-2xl border-2 border-dashed border-primary/70 bg-primary/5">
-          <div className="flex size-20 items-center justify-center rounded-full bg-primary/15 text-primary">
-            <Paperclip className="size-9" />
-          </div>
+const FRAMED_DROPS = {
+  attach: { frame: "border-primary/70 bg-primary/5", badge: "bg-primary/15 text-primary", Icon: Paperclip },
+  [REFUSED]: { frame: "border-muted-foreground/40 bg-muted/40", badge: "bg-muted text-muted-foreground", Icon: Ban },
+}
+
+/** A drop that fills the whole pane: dimmed under a dashed frame, with its outcome in a badge. */
+function FramedDrop({ drop }: { drop: keyof typeof FRAMED_DROPS }) {
+  const { frame, badge, Icon } = FRAMED_DROPS[drop]
+  return (
+    <div
+      data-testid="pane-drop-indicator"
+      data-drop={drop}
+      className="absolute inset-0 bg-background/95 p-3 backdrop-blur-md"
+    >
+      <div className={cn("flex h-full items-center justify-center rounded-2xl border-2 border-dashed", frame)}>
+        <div className={cn("flex size-20 items-center justify-center rounded-full", badge)}>
+          <Icon className="size-9" />
         </div>
       </div>
-    )
-  }
+    </div>
+  )
+}
+
+function PaneDropShape({ drop, width }: { drop: PaneDropTarget["drop"]; width: number | null }) {
+  if (drop === REFUSED) return <FramedDrop drop={REFUSED} />
+  if (drop.kind === "attach") return <FramedDrop drop="attach" />
   const beside = drop.kind === "edge" && (drop.side === "left" || drop.side === "right")
   return (
     <div
