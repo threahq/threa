@@ -451,8 +451,8 @@ describe("BoardPage", () => {
   it("renders reactions on the opening message", async () => {
     mountBoard([makePost({ messageIds: ["m1"] }, { id: "m1", reactions: { ":tada:": ["usr_a", "usr_b"] } })])
     await screen.findByText("Opening message body.")
-    // No emoji map in the test cache, so the shortcode renders as-is with its count.
-    expect(screen.getByText(":tada:")).toBeTruthy()
+    // No emoji map in the test cache, so the shortcode renders as its named placeholder with its count.
+    expect(screen.getByRole("img", { name: ":tada:" })).toBeTruthy()
     expect(screen.getByText("2")).toBeTruthy()
   })
 
