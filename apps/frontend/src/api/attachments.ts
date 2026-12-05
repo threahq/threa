@@ -183,24 +183,25 @@ export const attachmentsApi = {
 
   /**
    * Get a presigned download URL for an attachment.
-   * URL is valid for 15 minutes.
+   * URL is valid for 15 minutes. `fresh` signs a new one even when a cached URL has time left, for a
+   * consumer whose cached URL already stopped working.
    */
   async getDownloadUrl(
     workspaceId: string,
     attachmentId: string,
-    options?: { download?: boolean; variant?: "raw" | "processed" | "thumbnail" }
+    options?: { download?: boolean; variant?: "raw" | "processed" | "thumbnail"; fresh?: boolean }
   ): Promise<string> {
     const key = `${workspaceId}:${attachmentId}:${options?.download ? "download" : "inline"}:${options?.variant ?? "raw"}`
     const cached = resolvedDownloadUrlCache.get(key)
     if (cached) {
-      if (cached.expiresAt > Date.now()) {
+      if (cached.expiresAt > Date.now() && !options?.fresh) {
         return cached.url
       }
       resolvedDownloadUrlCache.delete(key)
     }
 
     const existing = inFlightDownloadUrlRequests.get(key)
-    if (existing) return existing
+    if (existing && !options?.fresh) return existing
 
     const searchParams = new URLSearchParams()
     if (options?.download) searchParams.set("download", "true")

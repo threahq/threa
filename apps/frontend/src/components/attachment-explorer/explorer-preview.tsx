@@ -11,6 +11,8 @@ import {
 } from "@/api/attachments"
 import { AudioPlayer, playableAudioVariant } from "@/components/media-player/audio-player"
 import { AudioScope } from "@/components/media-player/audio-session"
+import { useRecoverableSrc } from "@/components/media-player/use-recoverable-src"
+import { resolveVideoUrl } from "@/components/gallery/use-gallery-attachment-urls"
 import { Button } from "@/components/ui/button"
 import { HtmlViewer } from "@/components/gallery/html-viewer"
 import { MarkdownViewer } from "@/components/gallery/markdown-viewer"
@@ -33,6 +35,19 @@ import { attachmentSource } from "./source-link"
 interface ExplorerPreviewProps {
   workspaceId: string
   item: AttachmentSearchItem | null
+}
+
+function ExplorerVideo({ src, refreshSrc }: { src: string; refreshSrc: () => Promise<string> }) {
+  const source = useRecoverableSrc(src, refreshSrc)
+  return (
+    <video
+      src={source.src}
+      controls
+      className="block max-h-[50vh] min-w-0 max-w-full"
+      onLoadedMetadata={(e) => source.onLoadedMetadata(e.currentTarget)}
+      onError={(e) => source.onError(e.currentTarget)}
+    />
+  )
 }
 
 export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
@@ -243,7 +258,12 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
       )
     }
     if (category === "video") {
-      return <video src={playbackUrl ?? undefined} controls className="block max-h-[50vh] min-w-0 max-w-full" />
+      return (
+        <ExplorerVideo
+          src={playbackUrl ?? rawUrl}
+          refreshSrc={() => resolveVideoUrl(workspaceId, selected.id, { fresh: true })}
+        />
+      )
     }
     return (
       <a
