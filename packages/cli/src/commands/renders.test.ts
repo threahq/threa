@@ -348,6 +348,58 @@ test("attachments download streams the content route's bytes under the attachmen
   expect(await Bun.file(join(dir, "notes.txt")).text()).toBe("hello bytes")
 })
 
+const OVER_SINGLE_REQUEST = 100 * 1024 * 1024 + 1
+
+function largeAttachmentApi(storage: () => Response | Promise<Response>, requested: string[]): typeof fetch {
+  return (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    requested.push(`${url.host}${url.pathname}`)
+    if (url.host === "storage.test") return storage()
+    if (url.pathname.endsWith("/attachments/att_big"))
+      return jsonResponse(200, { data: { id: "att_big", filename: "talk.mp4", sizeBytes: OVER_SINGLE_REQUEST } })
+    if (url.pathname.endsWith("/attachments/att_big/url"))
+      return jsonResponse(200, {
+        data: { url: "https://storage.test/talk.mp4?X-Amz-Signature=secret", expiresIn: 900 },
+      })
+    return jsonResponse(404, { error: "unexpected", code: "NOT_FOUND" })
+  }) as unknown as typeof fetch
+}
+
+test("should download a file over 100 MB from its signed storage link, not the content route", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "threa-dl-big-"))
+  const requested: string[] = []
+  fetchSpy.mockImplementation(largeAttachmentApi(() => new Response("storage bytes"), requested))
+
+  const result = await run(["attachments", "download", "att_big", dir], { config: TEST_CONFIG })
+
+  expect({
+    exitCode: result.exitCode,
+    saved: await Bun.file(join(dir, "talk.mp4")).text(),
+    contentRouteCalls: requested.filter((entry) => entry.endsWith("/content")),
+    storageCalls: requested.filter((entry) => entry.startsWith("storage.test")),
+  }).toEqual({ exitCode: 0, saved: "storage bytes", contentRouteCalls: [], storageCalls: ["storage.test/talk.mp4"] })
+})
+
+test("should fail without printing the signed link when storage refuses or is unreachable", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "threa-dl-big-fail-"))
+  fetchSpy.mockImplementation(largeAttachmentApi(() => new Response("expired", { status: 403 }), []))
+  const refused = await run(["attachments", "download", "att_big", dir], { config: TEST_CONFIG })
+  fetchSpy.mockImplementation(
+    largeAttachmentApi(() => {
+      throw new TypeError("fetch failed: https://storage.test/talk.mp4?X-Amz-Signature=secret")
+    }, [])
+  )
+  const unreachable = await run(["attachments", "download", "att_big", dir], { config: TEST_CONFIG })
+
+  expect({
+    exitCodes: [refused.exitCode, unreachable.exitCode].map((code) => code !== 0),
+    refused: refused.stderr.includes("storage answered 403 for att_big"),
+    unreachable: unreachable.stderr.includes("could not reach storage for att_big"),
+    leaked: [refused, unreachable].some((r) => `${r.stdout}${r.stderr}`.includes("X-Amz-Signature")),
+    saved: existsSync(join(dir, "talk.mp4")),
+  }).toEqual({ exitCodes: [true, true], refused: true, unreachable: true, leaked: false, saved: false })
+})
+
 test("attachments download fails with the API error when the content route refuses", async () => {
   fetchSpy.mockImplementation(
     fetchByPath((path) =>
