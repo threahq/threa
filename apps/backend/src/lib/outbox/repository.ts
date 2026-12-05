@@ -41,6 +41,8 @@ import type {
   CompanionMode,
   EmojiCreatedPayload,
   EmojiDeletedPayload,
+  EmojiImportedPayload,
+  EmojiImportUpdatedPayload,
 } from "@threahq/types"
 
 export type OutboxEventType =
@@ -175,6 +177,8 @@ export type OutboxEventType =
   | "stream_connection:updated"
   | "emoji:created"
   | "emoji:deleted"
+  | "emoji:imported"
+  | "emoji_import:updated"
 
 /** Events that are scoped to a stream (have streamId) */
 export type StreamScopedEventType =
@@ -1623,6 +1627,8 @@ export interface OutboxEventPayloadMap {
   "stream_connection:updated": StreamConnectionUpdatedOutboxPayload
   "emoji:created": EmojiCreatedPayload
   "emoji:deleted": EmojiDeletedPayload
+  "emoji:imported": EmojiImportedPayload
+  "emoji_import:updated": EmojiImportUpdatedPayload
 }
 
 export type OutboxEventPayload<T extends OutboxEventType> = OutboxEventPayloadMap[T]
@@ -1743,6 +1749,7 @@ export type AuthorScopedEventType =
   | "sidebar_config:updated"
   | "link_preview:dismissed"
   | "stream:aside_anchored"
+  | "emoji_import:updated"
 
 const AUTHOR_SCOPED_EVENTS: AuthorScopedEventType[] = [
   "stream:aside_anchored",
@@ -1755,6 +1762,7 @@ const AUTHOR_SCOPED_EVENTS: AuthorScopedEventType[] = [
   "link_preview:dismissed",
   "user_preferences:updated",
   "sidebar_config:updated",
+  "emoji_import:updated",
 ]
 
 /**

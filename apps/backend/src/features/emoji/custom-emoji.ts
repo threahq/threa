@@ -1,7 +1,24 @@
 import { CUSTOM_EMOJI_NAME_MAX_LENGTH, CUSTOM_EMOJI_NAME_PATTERN, getCustomEmojiUrl } from "@threahq/types"
 import type { Querier } from "../../db"
+import { HttpError } from "../../lib/errors"
 import { CustomEmojiRepository, type CustomEmoji } from "./custom-emoji-repository"
 import { toShortcode, type EmojiEntry } from "./emoji"
+
+export function nameTaken(): HttpError {
+  return new HttpError("That emoji name is already taken", { status: 409, code: "EMOJI_NAME_TAKEN" })
+}
+
+export function limitReached(): HttpError {
+  return new HttpError("This workspace has reached its custom emoji limit", {
+    status: 409,
+    code: "EMOJI_LIMIT_REACHED",
+  })
+}
+
+/** Where a custom emoji's image is stored; the serve route rebuilds it from the file name alone. */
+export function customEmojiStorageKey(workspaceId: string, emojiId: string): string {
+  return `emojis/${workspaceId}/${emojiId}.webp`
+}
 
 export function toCustomEmojiEntry(emoji: CustomEmoji): EmojiEntry {
   return {

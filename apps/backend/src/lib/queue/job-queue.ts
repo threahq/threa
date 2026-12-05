@@ -44,6 +44,9 @@ export const JobQueues = {
   ATTACHMENT_EMBED: "attachment.embed",
   CONVERSATION_EMBEDDING_GENERATE: "conversation-embedding.generate",
   AVATAR_PROCESS: "avatar.process",
+  EMOJI_IMPORT_READ: "emoji.import-read",
+  EMOJI_IMPORT_STAGE: "emoji.import-stage",
+  EMOJI_IMPORT_SWEEP: "emoji.import-sweep",
   LINK_PREVIEW_EXTRACT: "link_preview.extract",
   VIDEO_TRANSCODE_SUBMIT: "video.transcode_submit",
   VIDEO_TRANSCODE_CHECK: "video.transcode_check",
@@ -301,6 +304,24 @@ export interface AvatarProcessJobData {
   avatarUploadId: string
 }
 
+/** Lists an emoji import's source into candidate items and queues each one's staging. */
+export interface EmojiImportReadJobData {
+  workspaceId: string
+  importId: string
+}
+
+/** Downloads and converts one emoji import candidate, storing it under its pre-assigned emoji id. */
+export interface EmojiImportStageJobData {
+  workspaceId: string
+  importId: string
+  emojiId: string
+}
+
+/** Removes emoji imports past their day and the images nobody confirmed. */
+export interface EmojiImportSweepJobData {
+  workspaceId: string // Use "system" for system-wide cron job
+}
+
 /** Link preview extraction job - fetches metadata for URLs in a message */
 export interface LinkPreviewExtractJobData {
   workspaceId: string
@@ -549,6 +570,9 @@ export interface JobDataMap {
   [JobQueues.ATTACHMENT_EMBED]: AttachmentEmbeddingJobData
   [JobQueues.CONVERSATION_EMBEDDING_GENERATE]: ConversationEmbeddingJobData
   [JobQueues.AVATAR_PROCESS]: AvatarProcessJobData
+  [JobQueues.EMOJI_IMPORT_READ]: EmojiImportReadJobData
+  [JobQueues.EMOJI_IMPORT_STAGE]: EmojiImportStageJobData
+  [JobQueues.EMOJI_IMPORT_SWEEP]: EmojiImportSweepJobData
   [JobQueues.LINK_PREVIEW_EXTRACT]: LinkPreviewExtractJobData
   [JobQueues.VIDEO_TRANSCODE_SUBMIT]: VideoTranscodeSubmitJobData
   [JobQueues.VIDEO_TRANSCODE_CHECK]: VideoTranscodeCheckJobData

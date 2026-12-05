@@ -7,6 +7,15 @@ export { EmojiUsageHandler } from "./usage-outbox-handler"
 export type { EmojiUsageHandlerConfig } from "./usage-outbox-handler"
 
 export { CustomEmojiService } from "./custom-emoji-service"
+export { EmojiImportService } from "./emoji-import-service"
+export { createEmojiImportHandlers } from "./emoji-import-handlers"
+export {
+  createEmojiImportReadWorker,
+  createEmojiImportReadOnDLQ,
+  createEmojiImportStageWorker,
+  createEmojiImportStageOnDLQ,
+  createEmojiImportSweepWorker,
+} from "./emoji-import-worker"
 export { CustomEmojiRepository } from "./custom-emoji-repository"
 export { listCustomEmojiEntries, resolveShortcode } from "./custom-emoji"
 

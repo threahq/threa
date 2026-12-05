@@ -309,6 +309,7 @@ describe("resolveDeliveryGroups — workspace people and guest-safe events", () 
       "workspace:name_updated",
       "emoji:created",
       "emoji:deleted",
+      "emoji:imported",
     ] as const) {
       expect(resolveDeliveryGroups(event(eventType, { workspaceId: "ws_1" }))).toEqual([WORKSPACE_GROUP])
     }

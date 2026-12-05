@@ -8,6 +8,7 @@ import { withTransaction } from "../../db"
 import type { Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { UserRepository } from "../workspaces"
+import { getGithubErrorStatus } from "./github-errors"
 import {
   permissionsForRole,
   WORKSPACE_PERMISSION_SCOPES,
@@ -110,7 +111,7 @@ export class GitHubClient {
     private credentials: GitHubIntegrationCredentials | null,
     private metadata: GitHubIntegrationMetadata | null
   ) {
-    this.octokit = credentials ? new Octokit({ auth: credentials.accessToken }) : new Octokit()
+    this.octokit = service.createOctokit(credentials?.accessToken)
   }
 
   /**
@@ -149,7 +150,7 @@ export class GitHubClient {
       const etag = response.headers["etag"]
       return { status: 200, data: response.data as T, etag: typeof etag === "string" ? etag : null }
     } catch (error) {
-      if (getErrorStatus(error) === 304) return { status: 304 }
+      if (getGithubErrorStatus(error) === 304) return { status: 304 }
       throw error
     }
   }
@@ -165,7 +166,7 @@ export class GitHubClient {
       await this.captureRateLimit(headers)
       return { data: response.data, headers }
     } catch (error) {
-      const status = getErrorStatus(error)
+      const status = getGithubErrorStatus(error)
       const headers = getErrorHeaders(error)
       await this.captureRateLimit(headers)
 
@@ -179,7 +180,7 @@ export class GitHubClient {
         this.record = refreshed.record
         this.credentials = refreshed.credentials
         this.metadata = refreshed.metadata
-        this.octokit = new Octokit({ auth: refreshed.credentials.accessToken })
+        this.octokit = this.service.createOctokit(refreshed.credentials.accessToken)
         return this.requestInternal(route, parameters, true)
       }
 
@@ -231,6 +232,8 @@ interface LinearRefreshResult {
 interface WorkspaceIntegrationServiceDeps {
   pool: Pool
   github: GitHubAppConfig
+  /** Where GitHub's REST API lives; unset means api.github.com. */
+  githubApiBaseUrl?: string
   linear: LinearOAuthConfig
   // This region's routing key, stamped into the durable `github_route:*` outbox
   // events that `GithubRouteSyncHandler` drains into the control plane. Null in
@@ -246,6 +249,11 @@ export class WorkspaceIntegrationService {
       deps.github.enabled && deps.github.privateKey
         ? new App({ appId: deps.github.appId, privateKey: deps.github.privateKey })
         : null
+  }
+
+  /** Every REST client for GitHub comes from here, so one setting decides which API they talk to. */
+  createOctokit(accessToken?: string): Octokit {
+    return new Octokit({ auth: accessToken, baseUrl: this.deps.githubApiBaseUrl })
   }
 
   isGitHubEnabled(): boolean {
@@ -609,7 +617,7 @@ export class WorkspaceIntegrationService {
       tokenPermissions = normalizePermissions(tokenResponse.data.permissions)
       snapshot = await this.fetchGithubInstallationSnapshot(credentials.installationId)
     } catch (error) {
-      const status = getErrorStatus(error)
+      const status = getGithubErrorStatus(error)
       // A 404/410 against a valid app JWT is definitive: the app is not installed
       // there any more. Park the row in `error` (not inactive) so settings offers
       // Reconnect and the CP routes survive a reinstall on the same id. Only these
@@ -625,7 +633,7 @@ export class WorkspaceIntegrationService {
     }
 
     try {
-      repositories = await listInstallationRepositories(new Octokit({ auth: accessToken }))
+      repositories = await listInstallationRepositories(this.createOctokit(accessToken))
     } catch (error) {
       log.warn({ err: error, workspaceId }, "GitHub repository listing failed during sync")
       return { ok: false, failure: "network" }
@@ -1006,7 +1014,7 @@ export class WorkspaceIntegrationService {
       }
 
       if (hydrateRepositories) {
-        const installationOctokit = new Octokit({ auth: accessToken })
+        const installationOctokit = this.createOctokit(accessToken)
         nextMetadata.repositories = await listInstallationRepositories(installationOctokit)
       }
 
@@ -1741,12 +1749,6 @@ function parseIntegerHeader(value: string | number | string[] | undefined): numb
   }
   const parsed = Number.parseInt(String(raw), 10)
   return Number.isFinite(parsed) ? parsed : null
-}
-
-function getErrorStatus(error: unknown): number | null {
-  if (!error || typeof error !== "object") return null
-  const status = (error as { status?: unknown }).status
-  return typeof status === "number" ? status : null
 }
 
 function getErrorHeaders(error: unknown): GitHubApiHeaders | undefined {
