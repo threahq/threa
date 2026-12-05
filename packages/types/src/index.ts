@@ -606,7 +606,11 @@ export {
   mimePrefixesForCategory,
 } from "./attachment-categories"
 export type { AttachmentCategory } from "./attachment-categories"
-export { ATTACHMENT_SINGLE_REQUEST_MAX_BYTES, ATTACHMENT_PROCESSING_MAX_BYTES } from "./attachment-limits"
+export {
+  ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
+  ATTACHMENT_PROCESSING_MAX_BYTES,
+  signUploadPartsSchema,
+} from "./attachment-limits"
 export {
   TOOL_PRIVACY_CATEGORIES,
   TOOL_PRIVACY_CATEGORY_LABELS,

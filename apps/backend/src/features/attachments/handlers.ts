@@ -10,7 +10,8 @@ import {
   type ClaimRefusal,
   type CompleteReservedUploadResult,
 } from "./service"
-import { MULTIPART_SIGN_BATCH_MAX, maxReservableSizeBytes } from "./multipart"
+import { maxReservableSizeBytes } from "./multipart"
+import { exceedsExtractionCeiling } from "./extraction-config"
 import { isAttachmentReadableViaShareOrReference, unboundAttachmentBlockedForCaller } from "./access"
 import {
   AttachmentRepository,
@@ -37,6 +38,7 @@ import {
   StreamConnectionErrorCodes,
   audioMimeType,
   isAudioAttachment,
+  signUploadPartsSchema,
   type AttachmentCategory,
 } from "@threahq/types"
 
@@ -71,13 +73,6 @@ const reserveAttachmentSchema = z.object({
 
 const reportUploadFailureSchema = z.object({
   errorMessage: z.string().max(500).optional(),
-})
-
-export const signUploadPartsSchema = z.object({
-  partNumbers: z
-    .array(z.number().int())
-    .max(MULTIPART_SIGN_BATCH_MAX)
-    .refine((numbers) => new Set(numbers).size === numbers.length, "Part numbers must be unique"),
 })
 
 function sendCompleteReservedUploadResult(res: Response, result: CompleteReservedUploadResult) {
@@ -443,6 +438,7 @@ export function createAttachmentHandlers({
       // A generated variant resolved to its own object → presign it. Raw
       // requests and not-ready fall-throughs presign the original below.
       const resolved = await resolveAttachmentVariant(pool, workspaceId, attachment, variant)
+      if (!resolved) return res.status(404).json({ error: "Thumbnail not available" })
       if (resolved.ready && resolved.storagePath !== attachment.storagePath) {
         const responseContentDisposition = download === "true" ? buildContentDisposition(resolved.filename) : undefined
         const url = await storage.getSignedDownloadUrl(resolved.storagePath, { responseContentDisposition })
@@ -483,6 +479,7 @@ export function createAttachmentHandlers({
       const { variant } = parsed.data
 
       const resolved = await resolveAttachmentVariant(pool, workspaceId, attachment, variant)
+      if (!resolved) return res.status(404).json({ error: "Thumbnail not available" })
 
       await sendStoredObject(req, res, resolved)
     },
@@ -650,7 +647,7 @@ export async function resolveAttachmentVariant(
   workspaceId: string,
   attachment: Attachment,
   variant: "raw" | "processed" | "thumbnail" | undefined
-): Promise<ResolvedAttachmentVariant> {
+): Promise<ResolvedAttachmentVariant | null> {
   if (variant === "processed" && isAudioAttachment(attachment.mimeType, attachment.filename)) {
     if (attachment.normalizedAudioStoragePath) {
       return {
@@ -697,6 +694,9 @@ export async function resolveAttachmentVariant(
       ready: true,
     }
   }
+
+  // Past the processing ceiling the original is too much to send in place of a thumbnail.
+  if (variant === "thumbnail" && exceedsExtractionCeiling(attachment.sizeBytes)) return null
 
   // Requested variant not generated yet — raw fall-through.
   return {

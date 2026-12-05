@@ -161,14 +161,14 @@ describe("Attachment upload sweep", () => {
       return new AttachmentService(pool, createTestStorage(), malwareScanner)
     }
 
-    async function reserveMultipart(service: AttachmentService, opts?: { bindToMessage?: boolean }) {
+    async function reserveMultipart(service: AttachmentService, opts?: { bindToMessage?: boolean; mimeType?: string }) {
       const id = attachmentId()
       await service.reserve({
         id,
         workspaceId: testWorkspaceId,
         uploadedBy: testUserId,
         filename: "large.bin",
-        mimeType: "application/octet-stream",
+        mimeType: opts?.mimeType ?? "application/octet-stream",
         sizeBytes: SIZE_BYTES,
         e2e: false,
         largeUploadsEnabled: true,
@@ -255,6 +255,70 @@ describe("Attachment upload sweep", () => {
         safety: AttachmentSafetyStatuses.CLEAN,
       })
       await createTestStorage().delete(failed.attachment.storagePath)
+    })
+
+    test("should serve an HTML file sent in parts as a plain download and a video as a video", async () => {
+      const service = createStorageService()
+      const storage = createTestStorage()
+      const servedAs = async (mimeType: string) => {
+        const id = await reserveMultipart(service, { mimeType })
+        await signAndPut(service, id, [1, 2, 3])
+        const { attachment } = await load(id)
+        await service.completeMultipartUpload(await load(id))
+        const response = await fetch(await storage.getSignedDownloadUrl(attachment.storagePath), {
+          headers: { Range: "bytes=0-0" },
+        })
+        await response.arrayBuffer()
+        await storage.delete(attachment.storagePath)
+        return response.headers.get("content-type")
+      }
+
+      expect({ html: await servedAs("text/html"), video: await servedAs("video/mp4") }).toEqual({
+        html: "application/octet-stream",
+        video: "video/mp4",
+      })
+    })
+
+    test("should answer a retried completion with the settled attachment when it arrives inside the scan window", async () => {
+      const service = createStorageService()
+      const id = await reserveMultipart(service)
+      const { attachment } = await load(id)
+      await AttachmentUploadRepository.markUploaded(pool, testWorkspaceId, id)
+      await pool.query(sql`
+        UPDATE attachments SET safety_status = ${AttachmentSafetyStatuses.PENDING_SCAN} WHERE id = ${id}
+      `)
+      const caller = { workspaceId: testWorkspaceId, attachmentId: id, uploadedBy: testUserId }
+
+      const retriedComplete = service.completeMultipartReservation(caller)
+      const retriedSign = service.claimReservedUpload({ ...caller, multipart: true })
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      await pool.query(sql`
+        UPDATE attachments SET safety_status = ${AttachmentSafetyStatuses.CLEAN} WHERE id = ${id}
+      `)
+      await AttachmentUploadRepository.deleteByAttachmentId(pool, testWorkspaceId, id)
+
+      expect({ complete: await retriedComplete, sign: await retriedSign }).toEqual({
+        complete: {
+          status: "created",
+          attachment: { ...attachment, safetyStatus: AttachmentSafetyStatuses.CLEAN },
+        },
+        sign: { status: "reservation_not_found" },
+      })
+    })
+
+    test("should remove the assembled object when the attachment was deleted while it completed", async () => {
+      const service = createStorageService()
+      const storage = createTestStorage()
+      const id = await reserveMultipart(service)
+      await signAndPut(service, id, [1, 2, 3])
+      const beforeDelete = await load(id)
+      await service.deleteIfUnbound(testWorkspaceId, id)
+      // The assemble that was in flight lands after the delete's own cleanup.
+      await storage.putObject(beforeDelete.attachment.storagePath, Buffer.from("assembled"), "application/octet-stream")
+
+      await expect(service.completeMultipartUpload(beforeDelete)).rejects.toThrow("No upload reservation found")
+
+      expect(await storage.objectExists(beforeDelete.attachment.storagePath)).toBe(false)
     })
   })
 

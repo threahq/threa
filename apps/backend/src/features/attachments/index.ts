@@ -55,7 +55,7 @@ export type {
   UploadedFileFacts,
 } from "./service"
 
-export { createAttachmentHandlers, signUploadPartsSchema } from "./handlers"
+export { createAttachmentHandlers } from "./handlers"
 
 export { AttachmentUploadedHandler } from "./uploaded-outbox-handler"
 export { AttachmentEmbeddingHandler } from "./embedding-outbox-handler"
@@ -68,7 +68,12 @@ export { isContentTypeEmbeddable, MIN_SUMMARY_LENGTH } from "./embedding-config"
 export { awaitAttachmentProcessing, hasPendingAttachmentProcessing } from "./await-processing"
 export type { AwaitAttachmentProcessingResult } from "./await-processing"
 
-export { createMalwareScanner, isAttachmentSafeForSharing, safetyStatusBlockReason } from "./upload-safety-policy"
+export {
+  createMalwareScanner,
+  isAttachmentSafeForSharing,
+  safetyStatusBlockReason,
+  storedContentType,
+} from "./upload-safety-policy"
 export type {
   AttachmentSafetyPolicy,
   MalwareScanner,

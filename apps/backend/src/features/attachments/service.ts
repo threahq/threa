@@ -22,7 +22,12 @@ import {
   type AttachmentSafetyStatus,
   type AttachmentUploadStatus,
 } from "@threahq/types"
-import { isAttachmentSafeForSharing, safetyStatusBlockReason, type MalwareScanner } from "./upload-safety-policy"
+import {
+  isAttachmentSafeForSharing,
+  safetyStatusBlockReason,
+  storedContentType,
+  type MalwareScanner,
+} from "./upload-safety-policy"
 import { attachmentUploadId, extractionId } from "../../lib/id"
 import { logger } from "../../lib/logger"
 
@@ -163,6 +168,9 @@ const STALE_UPLOAD_FAIL_AFTER_MS = 4 * 60 * 60 * 1000
 /** Failed rows idle this long flip to `abandoned`; unbound ones are deleted. */
 const STALE_UPLOAD_ABANDON_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 const STALE_UPLOAD_SWEEP_BATCH_SIZE = 200
+/** The scan window is an 8 KB read, a HEAD and one transaction: about a second. */
+const SCAN_WINDOW_WAIT_MS = 10_000
+const SCAN_WINDOW_POLL_MS = 250
 
 function requireMultipartPartSize(upload: AttachmentUpload): number {
   if (upload.multipartPartSizeBytes === null) {
@@ -241,6 +249,11 @@ export class AttachmentService {
     if (!upload) {
       const settled = await this.settledDuplicate(attachment.workspaceId, attachment.id)
       if (settled) return settled
+      // Deleted while the bytes were landing: the delete ran before the object existed, and
+      // nothing else removes an object that has no row.
+      if (!(await AttachmentRepository.findById(this.pool, attachment.workspaceId, attachment.id))) {
+        await this.storage.delete(attachment.storagePath)
+      }
       throw new Error(`No upload reservation found for attachment ${attachment.id}`)
     }
 
@@ -424,8 +437,21 @@ export class AttachmentService {
     if (!attachment) return { status: "attachment_not_found" }
     if (params.multipart && upload.multipartPartSizeBytes === null) return { status: "not_multipart" }
     const marked = await AttachmentUploadRepository.markUploading(this.pool, workspaceId, attachmentId)
-    if (!marked) return { status: "already_complete" }
-    return { status: "claimed", attachment, upload: marked }
+    if (marked) return { status: "claimed", attachment, upload: marked }
+    // The upload is in its scan window. A retry whose first answer was lost lands here, so it
+    // waits for the settle and gets what a call after the window gets.
+    const settled = await this.waitForScanWindow(workspaceId, attachmentId)
+    return { status: settled ? "reservation_not_found" : "already_complete" }
+  }
+
+  private async waitForScanWindow(workspaceId: string, attachmentId: string): Promise<boolean> {
+    const deadline = Date.now() + SCAN_WINDOW_WAIT_MS
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, SCAN_WINDOW_POLL_MS))
+      const upload = await AttachmentUploadRepository.findByAttachmentId(this.pool, workspaceId, attachmentId)
+      if (!upload) return true
+    }
+    return false
   }
 
   /**
@@ -563,7 +589,7 @@ export class AttachmentService {
       await AttachmentUploadRepository.clearMultipartUploadId(this.pool, workspaceId, id, upload.multipartUploadId)
     }
 
-    const created = await this.storage.createMultipartUpload(storagePath, attachment.mimeType)
+    const created = await this.storage.createMultipartUpload(storagePath, storedContentType(attachment.mimeType))
     const stored = await AttachmentUploadRepository.setMultipartUploadId(this.pool, workspaceId, id, created)
     if (stored === created) return { uploadId: created, parts: [] }
 

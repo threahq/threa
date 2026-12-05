@@ -35,6 +35,7 @@ import {
   DELEGATION_STATUSES,
   E2E_KEY_WRAP_RECIPIENT_KINDS,
   EMOJI_TYPES,
+  signUploadPartsSchema,
 } from "@threahq/types"
 import type { WorkspacePermissionSlug } from "@threahq/types"
 import {
@@ -92,7 +93,6 @@ import {
   commentOnDocSectionSchema,
   moveDocSchema,
 } from "./schemas"
-import { signUploadPartsSchema } from "../attachments"
 
 // Response schemas — the single source of truth for public API wire shapes.
 // Serializer return types are derived from these schemas (see WireStream etc.)

@@ -201,7 +201,7 @@ describe("Copying a shared channel's files", () => {
 
   async function hostFile(
     world: World,
-    options: { safetyStatus: AttachmentSafetyStatus; bytes?: Buffer; sizeBytes?: number }
+    options: { safetyStatus: AttachmentSafetyStatus; bytes?: Buffer; sizeBytes?: number; mimeType?: string }
   ) {
     const id = attachmentId()
     const filename = "notes.txt"
@@ -212,7 +212,7 @@ describe("Copying a shared channel's files", () => {
       workspaceId: world.host.id,
       uploadedBy: world.host.adminId,
       filename,
-      mimeType: "text/plain",
+      mimeType: options.mimeType ?? "text/plain",
       sizeBytes: options.sizeBytes ?? options.bytes?.length ?? 0,
       storagePath,
       safetyStatus: options.safetyStatus,
@@ -231,8 +231,8 @@ describe("Copying a shared channel's files", () => {
     })
   }
 
-  async function sentCleanFile(world: World, bytes = Buffer.from(`bytes-${crypto.randomUUID()}`)) {
-    const file = await hostFile(world, { safetyStatus: AttachmentSafetyStatuses.CLEAN, bytes })
+  async function sentCleanFile(world: World, bytes = Buffer.from(`bytes-${crypto.randomUUID()}`), mimeType?: string) {
+    const file = await hostFile(world, { safetyStatus: AttachmentSafetyStatuses.CLEAN, bytes, mimeType })
     const message = await sendWithFiles(world, world.channel.id, [file.id])
     await world.pull()
     return { ...file, bytes, message, partnerPath: `${world.partner.id}/${file.id}/notes.txt` }
@@ -733,6 +733,29 @@ describe("Copying a shared channel's files", () => {
       expect({ copied: await objectAt(file.partnerPath), state: await partnerState(world, file.id) }).toEqual({
         copied: "",
         state: { safetyStatus: "clean", upload: null },
+      })
+    })
+
+    test("should not serve the copy of an HTML file as a page, and should serve the copy of an image as an image", async () => {
+      const world = await seedWorld()
+      const servedAs = async (mimeType: string, bytes?: Buffer) => {
+        const file = await sentCleanFile(world, bytes, mimeType)
+        await world.runJob(file.id)
+        const response = await fetch(await storage.getSignedDownloadUrl(file.partnerPath))
+        await response.arrayBuffer()
+        return response.headers.get("content-type")
+      }
+
+      expect({
+        html: await servedAs("text/html"),
+        emptyHtml: await servedAs("text/html", Buffer.alloc(0)),
+        image: await servedAs("image/png"),
+        // The test storage answers a stored `application/octet-stream` with a type guessed from
+        // the `.txt` name, so the exact value is not S3's.
+      }).toEqual({
+        html: expect.not.stringContaining("html"),
+        emptyHtml: expect.not.stringContaining("html"),
+        image: "image/png",
       })
     })
 

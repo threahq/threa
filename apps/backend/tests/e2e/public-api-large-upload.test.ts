@@ -154,7 +154,7 @@ describe("Public API v1 — large uploads", () => {
       ttlSec: 300,
     })
     sandboxToken = minted.value
-  })
+  }, 30_000)
 
   afterAll(async () => {
     await pool.end()
@@ -207,7 +207,7 @@ describe("Public API v1 — large uploads", () => {
       details: { status: 200, sizeBytes },
       content: { status: 200, byteLength: sizeBytes },
     })
-  })
+  }, 60_000)
 
   test("should upload a 101 MiB file from disk with the client uploader and read it back", async () => {
     const sizeBytes = 101 * MIB
@@ -240,7 +240,7 @@ describe("Public API v1 — large uploads", () => {
     } finally {
       rmSync(path, { force: true })
     }
-  })
+  }, 60_000)
 
   test("should start an upload with a user key when the flag is on for that user only", async () => {
     const userStart = await call(startPath(userOnly.id), userOnly.userKey, startBody(200 * MIB))

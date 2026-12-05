@@ -3,7 +3,7 @@ import { AttachmentSafetyStatuses, StreamConnectionStates } from "@threahq/types
 import type { JobHandler, OnDLQHook, StreamConnectionCopyAttachmentJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import type { StorageProvider } from "../../lib/storage/s3-client"
-import { AttachmentRepository, maxReservableSizeBytes, type AttachmentService } from "../attachments"
+import { AttachmentRepository, maxReservableSizeBytes, storedContentType, type AttachmentService } from "../attachments"
 import type { FeatureFlagService } from "../feature-flags"
 import type { BridgeClient } from "./bridge-client"
 import { StreamConnectionRepository } from "./repository"
@@ -68,11 +68,12 @@ export function createStreamConnectionCopyAttachmentWorker(
         return
       case "ready": {
         const body = await openDownload(answer.url, attachment.sizeBytes)
+        const contentType = storedContentType(attachment.mimeType)
         if (attachment.sizeBytes === 0) {
           await Array.fromAsync(body)
-          await deps.storage.putObject(attachment.storagePath, Buffer.alloc(0), attachment.mimeType)
+          await deps.storage.putObject(attachment.storagePath, Buffer.alloc(0), contentType)
         } else {
-          await deps.storage.putObjectStream(attachment.storagePath, body, attachment.mimeType)
+          await deps.storage.putObjectStream(attachment.storagePath, body, contentType)
         }
         await deps.attachmentService.settleCopy(workspaceId, attachmentId, "clean")
         return

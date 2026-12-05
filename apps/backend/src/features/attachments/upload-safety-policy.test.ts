@@ -1,6 +1,11 @@
 import { describe, expect, it, mock } from "bun:test"
 import { ATTACHMENT_SAFETY_STATUSES, AttachmentSafetyStatuses, SHAREABLE_SAFETY_STATUSES } from "@threahq/types"
-import { createMalwareScanner, isAttachmentSafeForSharing, safetyStatusBlockReason } from "./upload-safety-policy"
+import {
+  createMalwareScanner,
+  isAttachmentSafeForSharing,
+  safetyStatusBlockReason,
+  storedContentType,
+} from "./upload-safety-policy"
 
 describe("attachment sharing safety", () => {
   it("allows clean and E2E-unscanned attachments, blocks pending and quarantined", () => {
@@ -26,6 +31,37 @@ describe("attachment sharing safety", () => {
     )
     expect(safetyStatusBlockReason(AttachmentSafetyStatuses.CLEAN)).toBe("")
     expect(safetyStatusBlockReason(AttachmentSafetyStatuses.E2E_UNSCANNED)).toBe("")
+  })
+})
+
+describe("storedContentType", () => {
+  it("should keep media and PDF types and store everything else as a plain download", () => {
+    const declared = [
+      "video/mp4",
+      "audio/mpeg",
+      "image/png",
+      "application/pdf",
+      "Video/MP4; codecs=avc1",
+      "text/html",
+      "TEXT/HTML; charset=utf-8",
+      "application/xhtml+xml",
+      "image/svg+xml",
+      "text/plain",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ]
+    expect(declared.map(storedContentType)).toEqual([
+      "video/mp4",
+      "audio/mpeg",
+      "image/png",
+      "application/pdf",
+      "video/mp4",
+      "application/octet-stream",
+      "application/octet-stream",
+      "application/octet-stream",
+      "application/octet-stream",
+      "application/octet-stream",
+      "application/octet-stream",
+    ])
   })
 })
 
