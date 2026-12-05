@@ -135,10 +135,9 @@ export function paneDropZoneAt(
 /** A link this page knows brings up no pane, which no pane takes. */
 const REFUSED = "refused"
 
-/** Files dropped anywhere in a pane go to one of its composers, named by its {@link AttachTarget} id. */
+/** Files dropped anywhere in a pane go to one of its composers, picked by {@link PaneDropState.attachTargetIn} on drop. */
 interface AttachDrop {
   kind: "attach"
-  composer: string
 }
 
 interface AttachTarget {
@@ -294,7 +293,7 @@ export function paneDropZone(drops: PaneDropState | null, of: string, edges: rea
           hover(refused ? { drop: REFUSED, via: "pane", of: pane.dataset.panelTab ?? of } : null)
           return
         }
-        const drop = composer ? { kind: "attach" as const, composer: composer.id } : REFUSED
+        const drop = composer ? { kind: "attach" as const } : REFUSED
         hover({ drop, via: "pane", of: pane.dataset.panelTab ?? of })
         if (event.defaultPrevented) return
         event.preventDefault()
@@ -341,29 +340,20 @@ interface PaneAttachTargetProps {
 }
 
 /**
- * Offers the composer under `root` to files dropped anywhere in its pane, and rings it while a drag would
- * land there. Its own component, so a drag crossing zones re-renders this ring and not the composer.
+ * Offers the composer under `root` to files dropped anywhere in its pane. Its own component, so a drag
+ * crossing zones re-renders this and not the composer.
  */
 export function PaneAttachTarget({ root, attach }: PaneAttachTargetProps) {
-  const drops = usePaneDrop()
+  const offerAttach = usePaneDrop()?.offerAttach
   const id = useId()
   const attachRef = useRef(attach)
   attachRef.current = attach
-  const offerAttach = drops?.offerAttach
   const takes = attach !== null
   useEffect(() => {
     if (!offerAttach || !takes) return
     return offerAttach({ id, root: () => root.current, attach: (files) => attachRef.current?.(files) })
   }, [offerAttach, takes, id, root])
-  const drop = drops?.target?.drop
-  if (typeof drop !== "object" || drop.kind !== "attach" || drop.composer !== id) return null
-  return (
-    <div
-      aria-hidden
-      data-testid="composer-attach-indicator"
-      className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] ring-2 ring-primary ring-inset"
-    />
-  )
+  return null
 }
 
 /**
@@ -440,29 +430,32 @@ export function PaneDropIndicator({ of, area, width }: PaneDropIndicatorProps) {
   )
 }
 
+const FRAMED_DROPS = {
+  attach: { frame: "border-primary/70 bg-primary/5", badge: "bg-primary/15 text-primary", Icon: Paperclip },
+  [REFUSED]: { frame: "border-muted-foreground/40 bg-muted/40", badge: "bg-muted text-muted-foreground", Icon: Ban },
+}
+
+/** A drop that fills the whole pane: dimmed under a dashed frame, with its outcome in a badge. */
+function FramedDrop({ drop }: { drop: keyof typeof FRAMED_DROPS }) {
+  const { frame, badge, Icon } = FRAMED_DROPS[drop]
+  return (
+    <div
+      data-testid="pane-drop-indicator"
+      data-drop={drop}
+      className="absolute inset-0 bg-background/95 p-3 backdrop-blur-md"
+    >
+      <div className={cn("flex h-full items-center justify-center rounded-2xl border-2 border-dashed", frame)}>
+        <div className={cn("flex size-20 items-center justify-center rounded-full", badge)}>
+          <Icon className="size-9" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function PaneDropShape({ drop, width }: { drop: PaneDropTarget["drop"]; width: number | null }) {
-  if (drop === REFUSED) {
-    return (
-      <div
-        data-testid="pane-drop-indicator"
-        data-drop={REFUSED}
-        className="absolute inset-0 flex items-center justify-center bg-background/70 text-muted-foreground"
-      >
-        <Ban className="size-8" />
-      </div>
-    )
-  }
-  if (drop.kind === "attach") {
-    return (
-      <div
-        data-testid="pane-drop-indicator"
-        data-drop="attach"
-        className="absolute inset-0 flex items-center justify-center rounded-md bg-primary/10 text-primary ring-2 ring-primary/40 ring-inset"
-      >
-        <Paperclip className="size-8" />
-      </div>
-    )
-  }
+  if (drop === REFUSED) return <FramedDrop drop={REFUSED} />
+  if (drop.kind === "attach") return <FramedDrop drop="attach" />
   const beside = drop.kind === "edge" && (drop.side === "left" || drop.side === "right")
   return (
     <div
