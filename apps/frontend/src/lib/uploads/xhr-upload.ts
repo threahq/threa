@@ -113,7 +113,9 @@ function sendXhr({
     xhr.onreadystatechange = () => {
       if (xhr.readyState !== XMLHttpRequest.HEADERS_RECEIVED || headersRecorded) return
       headersRecorded = true
-      responseFields = { status: xhr.status, correlationId: xhr.getResponseHeader("x-railway-request-id") ?? undefined }
+      // Not getResponseHeader: it logs a console error for a header the response does not expose, which is every part sent to storage.
+      const correlationId = /^x-railway-request-id:\s*(.+)$/im.exec(xhr.getAllResponseHeaders())?.[1].trim()
+      responseFields = { status: xhr.status, correlationId }
       if (isSlow()) observation.record("http_headers", responseFields)
     }
     xhr.onload = () => {

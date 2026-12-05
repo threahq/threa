@@ -19,7 +19,7 @@ class FakeXhr {
   send = vi.fn()
   setRequestHeader = vi.fn()
   abort = vi.fn(() => this.onabort?.())
-  getResponseHeader = vi.fn(() => "railway_1")
+  getAllResponseHeaders = vi.fn(() => "content-type: application/json\r\nx-railway-request-id: railway_1\r\n")
 }
 
 describe("xhrUpload connectivity phases", () => {
