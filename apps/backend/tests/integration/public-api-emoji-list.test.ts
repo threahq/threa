@@ -236,20 +236,21 @@ describe("public API emoji listing", () => {
       )
       memberKey = await createUserKey(member, alpha.workspaceId, ["messages:read"])
       const memberPad = await createScratchpad(member, alpha.workspaceId, "off")
-      await sendMessage(member, alpha.workspaceId, memberPad.id, "🚀🚀🚀🚀")
+      await sendMessage(member, alpha.workspaceId, memberPad.id, "🚀🚀🚀🚀 :thumbsup:")
 
-      await waitForRanking(memberKey, [":rocket:"])
+      await waitForRanking(memberKey, [":rocket:", ":+1:"])
       await waitForRanking(alphaUserKey, [":fire:", ":tada:", `:${goneName}:`, ":heart:"])
     })
 
     test("each user key gets only its owner's used emoji, most-used first", async () => {
       const [member, owner] = await Promise.all([mostUsed(memberKey), mostUsed(alphaUserKey)])
       // The member's 🚀×4 outranks everything the owner used, so a leak would lead the owner's list.
+      // The member wrote the alias :thumbsup:, which counts towards :+1:.
       expect({
         member: member.data.data.map((entry) => entry.shortcode),
         owner: owner.data.data.map((entry) => entry.shortcode),
       }).toEqual({
-        member: [":rocket:"],
+        member: [":rocket:", ":+1:"],
         owner: [":fire:", ":tada:", `:${goneName}:`, ":heart:"],
       })
     })

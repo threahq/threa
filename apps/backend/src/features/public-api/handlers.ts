@@ -3897,7 +3897,8 @@ export function createPublicApiHandlers({
         EmojiUsageRepository.getWeights(pool, req.workspaceId!, req.user.id),
         findEmoji(req.workspaceId!, type, query),
       ])
-      const weightOf = (entry: EmojiEntry) => weights[entry.shortcode] ?? 0
+      // Usage is recorded under the shortcode as written, and `aliases` lists every shortcode of an entry.
+      const weightOf = (entry: EmojiEntry) => entry.aliases.reduce((sum, alias) => sum + (weights[alias] ?? 0), 0)
       const ranked = entries
         .filter((entry) => weightOf(entry) > 0)
         .sort((a, b) => weightOf(b) - weightOf(a) || byShortcode(a, b))

@@ -2025,7 +2025,7 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     summary: "List my most-used emoji",
     description:
       "The emoji the key's owner uses most in their recent messages and reactions, most-used first, weighted the " +
-      "same way as the web app's Recently used row; ties go by shortcode. Only emoji the owner has used appear, and " +
+      "same way as the web app's Recently used row, with usage under any of an emoji's aliases counted towards it; ties go by shortcode. Only emoji the owner has used appear, and " +
       "only the owner's own usage counts. `type` and `query` filter as in `listEmojis`. One page of at most `limit` " +
       "entries: there is no cursor, and `after` is a validation error. User-scoped keys only: a bot-scoped key gets " +
       "403 `USER_KEY_REQUIRED`.",
