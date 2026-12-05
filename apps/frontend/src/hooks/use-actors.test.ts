@@ -283,14 +283,14 @@ describe("useActors", () => {
   })
 
   describe("getActorAvatar status", () => {
-    it("resolves an active status emoji to a glyph and carries the text", () => {
+    it("should carry an active status's emoji shortcode and text", () => {
       mockUsers = [createMember({ id: "mem_123", statusEmoji: ":thread:", statusText: "Focusing" })]
 
       const { result } = renderHook(() => useActors(workspaceId), {
         wrapper: createTestWrapper(queryClient),
       })
       expect(result.current.getActorAvatar("mem_123", "user").status).toEqual({
-        emoji: "🧵",
+        emoji: ":thread:",
         text: "Focusing",
         expiresAt: null,
       })
@@ -319,7 +319,7 @@ describe("useActors", () => {
         wrapper: createTestWrapper(queryClient),
       })
       expect(result.current.getActorAvatar("mem_123", "user").status).toEqual({
-        emoji: "🧵",
+        emoji: ":thread:",
         text: "Focus",
         expiresAt: future,
       })

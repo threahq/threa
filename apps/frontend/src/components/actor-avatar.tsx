@@ -7,7 +7,7 @@ import { useActors } from "@/hooks"
 import { useRerenderAt } from "@/hooks/use-rerender-at"
 import { formatNotificationPauseLabel, formatStatusClearLabel } from "@/lib/status"
 import { cn } from "@/lib/utils"
-import { EmojiText } from "@/components/workspace-emoji"
+import { EmojiText, WorkspaceEmoji } from "@/components/workspace-emoji"
 
 type ActorAvatarSize = "xs" | "sm" | "md" | "lg"
 
@@ -131,7 +131,11 @@ export const ActorAvatar = memo(function ActorAvatar({
           STATUS_BADGE_CLASSES[size]
         )}
       >
-        {statusEmoji ? <EmojiText>{statusEmoji}</EmojiText> : <Moon className="h-2.5 w-2.5 text-muted-foreground" />}
+        {statusEmoji ? (
+          <WorkspaceEmoji workspaceId={workspaceId} emoji={statusEmoji} />
+        ) : (
+          <Moon className="h-2.5 w-2.5 text-muted-foreground" />
+        )}
       </span>
     </span>
   )

@@ -37,7 +37,7 @@ Add them on the [Emoji](app:settings/workspace-emoji) page of the workspace sett
 - Every emoji is stored small, with the transparent margin around the picture trimmed. An animation too long to store small is refused.
 - A workspace holds up to 2,000 custom emoji.
 
-The person who added an emoji and workspace admins can remove it. Removing is permanent: messages and reactions that used it show its name as text, like `:party_parrot:`.
+The person who added an emoji and workspace admins can remove it. Removing is permanent. Messages that used it show its name as text, like `:party_parrot:`. Reactions and statuses show a grey placeholder instead, and hovering it shows the name. You can still remove your own reaction, but no one can react with it again.
 
 ## Emoji in the composer
 

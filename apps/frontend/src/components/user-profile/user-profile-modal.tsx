@@ -16,8 +16,7 @@ import {
 import { createDmDraftId } from "@/hooks"
 import { useCallLaunch } from "@/components/call"
 import { isPickableUser, useWorkspaceUsers, useWorkspaceDmPeers } from "@/stores/workspace-store"
-import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
-import { EmojiText } from "@/components/workspace-emoji"
+import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useAuth } from "@/auth"
 import { getAvatarUrl, resolveActiveStatus, type User } from "@threahq/types"
 import { getInitials } from "@/lib/initials"
@@ -99,7 +98,6 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
   const { user: authUser } = useAuth()
   const idbUsers = useWorkspaceUsers(workspaceId ?? "")
   const idbDmPeers = useWorkspaceDmPeers(workspaceId ?? "")
-  const { toEmoji } = useWorkspaceEmoji(workspaceId ?? "")
 
   const user = idbUsers.find((u) => u.id === userId)
   const isOwnProfile = authUser && user?.workosUserId === authUser.id
@@ -111,7 +109,6 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
         statusExpiresAt: user.statusExpiresAt ?? null,
       })
     : null
-  const statusGlyph = activeStatus?.emoji ? toEmoji(activeStatus.emoji) : null
 
   const existingDmStreamId = idbDmPeers.find((p) => p.userId === userId)?.streamId
   const messageStreamId = existingDmStreamId ?? createDmDraftId(userId)
@@ -140,12 +137,12 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
             <div className="text-center">
               <h2 className="text-xl font-semibold">{user.name}</h2>
               {user.pronouns && <p className="text-sm text-muted-foreground">{user.pronouns}</p>}
-              {activeStatus && (statusGlyph || activeStatus.text) && (
+              {activeStatus && (
                 <>
                   <p className="mt-1 flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-                    {statusGlyph && (
+                    {activeStatus.emoji && (
                       <span className="leading-none">
-                        <EmojiText>{statusGlyph}</EmojiText>
+                        <WorkspaceEmoji workspaceId={workspaceId ?? ""} emoji={activeStatus.emoji} />
                       </span>
                     )}
                     {activeStatus.text && <span>{activeStatus.text}</span>}

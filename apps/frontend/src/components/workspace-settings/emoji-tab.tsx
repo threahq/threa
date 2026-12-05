@@ -244,7 +244,8 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove :{confirm?.emoji.shortcode}:?</AlertDialogTitle>
             <AlertDialogDescription>
-              Messages and reactions that use it will show :{confirm?.emoji.shortcode}: as text instead.
+              Messages that use it will show :{confirm?.emoji.shortcode}: as text. Reactions and statuses will show a
+              placeholder.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

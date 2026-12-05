@@ -1,4 +1,13 @@
-import { forwardRef, memo, useCallback, useEffect, useMemo, useState, type ComponentPropsWithoutRef } from "react"
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from "react"
 import {
   ArrowLeftRight,
   Bell,
@@ -43,8 +52,7 @@ import {
   type User,
   type WorkspaceBootstrap,
 } from "@threahq/types"
-import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
-import { EmojiText } from "@/components/workspace-emoji"
+import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useStatusAutoExpiry } from "@/hooks/use-status-auto-expiry"
 import { useNotificationPauseAutoExpiry } from "@/hooks/use-notification-pause-auto-expiry"
 import { useResumeNotifications } from "@/hooks"
@@ -64,7 +72,7 @@ const THEME_MODES = [
 
 /** Resolved, expiry-masked status glyph + text for the footer's own user. */
 interface FooterStatus {
-  glyph: string | null
+  glyph: ReactNode
   text: string | null
   expiresAt: string | null
 }
@@ -123,7 +131,7 @@ function FooterAvatar({
             badgeClassName
           )}
         >
-          <EmojiText>{status.glyph}</EmojiText>
+          {status.glyph}
         </span>
       )}
     </span>
@@ -212,11 +220,7 @@ function SidebarStatusHeader({
             <p className="truncate text-sm font-medium text-foreground">{currentUser.name}</p>
             {status?.text || status?.glyph ? (
               <p className="truncate text-xs text-muted-foreground">
-                {status.glyph && (
-                  <span className="mr-1">
-                    <EmojiText>{status.glyph}</EmojiText>
-                  </span>
-                )}
+                {status.glyph && <span className="mr-1">{status.glyph}</span>}
                 {status.text}
               </p>
             ) : (
@@ -266,7 +270,6 @@ export const SidebarFooter = memo(function SidebarFooter({
     setPauseOpen(false)
   }, [isTouch])
   const resumeNotifications = useResumeNotifications(workspaceId)
-  const { toEmoji } = useWorkspaceEmoji(workspaceId)
   const { preferences, updatePreference } = usePreferences()
   const theme = preferences?.theme ?? "system"
 
@@ -284,8 +287,12 @@ export const SidebarFooter = memo(function SidebarFooter({
       statusExpiresAt: currentUser.statusExpiresAt ?? null,
     })
     if (!active) return null
-    return { glyph: active.emoji ? toEmoji(active.emoji) : null, text: active.text, expiresAt: active.expiresAt }
-  }, [currentUser, toEmoji])
+    return {
+      glyph: active.emoji ? <WorkspaceEmoji workspaceId={workspaceId} emoji={active.emoji} /> : null,
+      text: active.text,
+      expiresAt: active.expiresAt,
+    }
+  }, [currentUser, workspaceId])
 
   // The current pause (do-not-disturb), if any, drives the sidebar badge label
   // and the account-menu pause/resume entry. A manual (or status+manual) pause

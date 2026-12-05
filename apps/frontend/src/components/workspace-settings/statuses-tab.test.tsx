@@ -227,6 +227,19 @@ describe("StatusesTab", () => {
     )
   })
 
+  it("should hold a deleted custom emoji's slot with a placeholder named by it", () => {
+    const preset = { ...SYSTEM_DEFAULT_STATUSES[0], emoji: "party_parrot" }
+    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
+      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+      settings: { userStatusPresets: [preset] },
+    })
+    const row = screen.getByRole("button", { name: `Edit ${preset.text}` }).closest("li")!
+    expect(within(row).getByRole("img", { name: ":party_parrot:", hidden: true })).toHaveAttribute(
+      "title",
+      ":party_parrot:"
+    )
+  })
+
   it("shows the presets read-only with the reason to a non-admin", () => {
     renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
       permissions: [],

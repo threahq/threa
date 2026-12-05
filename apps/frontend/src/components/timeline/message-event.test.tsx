@@ -20,7 +20,8 @@ import {
   workspaceUsersTable,
 } from "@/test/workspace-rows"
 import { useStreamFromStore } from "@/stores/stream-store"
-import { resetActorLookups } from "@/stores/actor-lookup"
+import { getWorkspaceEmojiIndexes, resetActorLookups } from "@/stores/actor-lookup"
+import * as workspaceEmojiModule from "@/hooks/use-workspace-emoji"
 import { resetWorkspaceStoreCache } from "@/stores/workspace-store"
 import {
   getWorkspaceTableSnapshot,
@@ -38,7 +39,7 @@ import * as authModule from "@/auth"
 import * as userProfileModule from "@/components/user-profile"
 import * as connectionStatusModule from "@/components/layout/connection-status"
 import userEvent from "@testing-library/user-event"
-import type { StreamEvent } from "@threahq/types"
+import type { EmojiEntry, StreamEvent } from "@threahq/types"
 import type { JSONContent } from "@threahq/types"
 import { toast } from "sonner"
 
@@ -1089,6 +1090,17 @@ describe("MessageEvent stream-row reads", () => {
       ...createMessageEvent("msg_copy", "Copied message"),
       payload: { messageId: "msg_copy", contentMarkdown: "Copied message", reactions: { heart: ["member_456"] } },
     }
+    const heart: EmojiEntry = {
+      shortcode: "heart",
+      emoji: "❤️",
+      type: "native",
+      group: "smileys",
+      order: 0,
+      aliases: ["heart"],
+    }
+    vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue(
+      getWorkspaceEmojiIndexes(workspaceId, [heart], {})
+    )
 
     render(
       <>
