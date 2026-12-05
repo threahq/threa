@@ -12,6 +12,7 @@ export interface ProcessInfo {
 // teardown, so these servers are reparented to init and live until a reboot.
 const webServerMarkers = [
   "tests/browser/fake-cf-runner.ts",
+  "tests/browser/fake-github-runner.ts",
   "test:browser:backend",
   "test:browser:control-plane",
   "test:browser:frontend",

@@ -517,6 +517,7 @@ export function resolveDeliveryGroups(event: OutboxEvent): string[] | null {
       "workspace:name_updated",
       "emoji:created",
       "emoji:deleted",
+      "emoji:imported",
     ])
   ) {
     return [WORKSPACE_GROUP]

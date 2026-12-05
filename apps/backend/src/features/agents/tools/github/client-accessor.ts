@@ -1,16 +1,16 @@
-import type { GitHubClient, WorkspaceIntegrationService } from "../../../workspace-integrations"
+import {
+  classifyGithubError,
+  type GitHubClient,
+  type GitHubErrorCode,
+  type WorkspaceIntegrationService,
+} from "../../../workspace-integrations"
 import { logger } from "../../../../lib/logger"
 import type { AgentToolResult } from "../../runtime"
 import type { GitHubToolDeps } from "./deps"
 
 export interface GitHubToolError {
   error: string
-  code:
-    | "GITHUB_NOT_CONNECTED"
-    | "GITHUB_RATE_LIMITED"
-    | "GITHUB_NOT_FOUND"
-    | "GITHUB_FORBIDDEN"
-    | "GITHUB_REQUEST_FAILED"
+  code: "GITHUB_NOT_CONNECTED" | GitHubErrorCode
 }
 
 export async function withGithubClient<T>(
@@ -73,36 +73,22 @@ export function toToolResult(result: unknown): AgentToolResult {
   return { output: JSON.stringify(result) }
 }
 
+const GITHUB_ERROR_MESSAGES: Record<GitHubErrorCode, string> = {
+  GITHUB_NOT_FOUND: "GitHub resource not found",
+  GITHUB_FORBIDDEN: "GitHub denied the request. The installation may lack permission for this resource.",
+  GITHUB_RATE_LIMITED: "GitHub API rate limit exceeded. Try again later.",
+  GITHUB_REQUEST_FAILED: "GitHub request failed",
+}
+
 function mapGithubError(err: unknown, deps: GitHubToolDeps): GitHubToolError {
-  const status = getStatus(err)
-  if (status === 404) {
-    return { error: "GitHub resource not found", code: "GITHUB_NOT_FOUND" }
-  }
-  if (status === 403 || status === 401) {
+  const code = classifyGithubError(err)
+  if (code === "GITHUB_FORBIDDEN") {
     logger.warn({ err, workspaceId: deps.workspaceId }, "GitHub API forbidden or auth failed")
-    return {
-      error: "GitHub denied the request. The installation may lack permission for this resource.",
-      code: "GITHUB_FORBIDDEN",
-    }
   }
-  if (status === 429 || (status === null && isRateLimitError(err))) {
-    return { error: "GitHub API rate limit exceeded. Try again later.", code: "GITHUB_RATE_LIMITED" }
-  }
+  if (code !== "GITHUB_REQUEST_FAILED") return { error: GITHUB_ERROR_MESSAGES[code], code }
   logger.error({ err, workspaceId: deps.workspaceId }, "GitHub tool request failed")
   const message = err instanceof Error ? err.message : "Unknown error"
-  return { error: `GitHub request failed: ${message}`, code: "GITHUB_REQUEST_FAILED" }
-}
-
-function getStatus(err: unknown): number | null {
-  if (!err || typeof err !== "object") return null
-  const status = (err as { status?: unknown }).status
-  return typeof status === "number" ? status : null
-}
-
-function isRateLimitError(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false
-  const message = (err as { message?: unknown }).message
-  return typeof message === "string" && /rate limit/i.test(message)
+  return { error: `${GITHUB_ERROR_MESSAGES[code]}: ${message}`, code }
 }
 
 export function isGitHubToolError(value: unknown): value is GitHubToolError {

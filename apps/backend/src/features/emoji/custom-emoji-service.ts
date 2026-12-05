@@ -8,26 +8,18 @@ import { logger } from "../../lib/logger"
 import { OutboxRepository } from "../../lib/outbox"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import { CustomEmojiRepository } from "./custom-emoji-repository"
-import { isCustomEmojiName, listCustomEmojiEntries, toCustomEmojiEntry } from "./custom-emoji"
+import {
+  customEmojiStorageKey,
+  isCustomEmojiName,
+  limitReached,
+  listCustomEmojiEntries,
+  nameTaken,
+  toCustomEmojiEntry,
+} from "./custom-emoji"
 import { processCustomEmojiImage } from "./custom-emoji-image"
 import { isValidShortcode, type EmojiEntry } from "./emoji"
 
 const SERVE_FILE_PATTERN = /^(custom_emoji_[0-9a-z]+)\.webp$/i
-
-function storageKey(workspaceId: string, emojiId: string): string {
-  return `emojis/${workspaceId}/${emojiId}.webp`
-}
-
-function nameTaken(): HttpError {
-  return new HttpError("That emoji name is already taken", { status: 409, code: "EMOJI_NAME_TAKEN" })
-}
-
-function limitReached(): HttpError {
-  return new HttpError("This workspace has reached its custom emoji limit", {
-    status: 409,
-    code: "EMOJI_LIMIT_REACHED",
-  })
-}
 
 function notFound(): HttpError {
   return new HttpError("Emoji not found", { status: 404, code: "NOT_FOUND" })
@@ -71,7 +63,7 @@ export class CustomEmojiService {
 
     const id = customEmojiId()
     const image = await processCustomEmojiImage(buffer)
-    const key = storageKey(workspaceId, id)
+    const key = customEmojiStorageKey(workspaceId, id)
     await this.storage.putObject(key, image, "image/webp")
 
     let entry: EmojiEntry | null
@@ -114,13 +106,13 @@ export class CustomEmojiService {
       return row
     })
     if (!deleted) throw notFound()
-    await this.deleteObject(storageKey(workspaceId, emojiId))
+    await this.deleteObject(customEmojiStorageKey(workspaceId, emojiId))
   }
 
   async stream(workspaceId: string, file: string): Promise<Readable | null> {
     const emojiId = SERVE_FILE_PATTERN.exec(file)?.[1]
     if (!emojiId) return null
-    return this.storage.getObjectStream(storageKey(workspaceId, emojiId))
+    return this.storage.getObjectStream(customEmojiStorageKey(workspaceId, emojiId))
   }
 
   private async deleteObject(key: string): Promise<void> {

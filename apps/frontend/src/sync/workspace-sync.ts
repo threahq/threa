@@ -98,6 +98,7 @@ import type {
   EmojiEntry,
   EmojiCreatedPayload,
   EmojiDeletedPayload,
+  EmojiImportedPayload,
   LabelAssignedPayload,
   LabelUnassignedPayload,
   DraftUpsertedPayload,
@@ -435,9 +436,14 @@ async function patchCachedEmojis(
   })
 }
 
-/** Adds or replaces (by id) a custom emoji in the cached bootstrap and workspace metadata. */
-export function addCachedCustomEmoji(queryClient: QueryClient, workspaceId: string, emoji: EmojiEntry): Promise<void> {
-  return patchCachedEmojis(queryClient, workspaceId, (emojis) => [...emojis.filter((e) => e.id !== emoji.id), emoji])
+/** Adds or replaces (by id) custom emoji in the cached bootstrap and workspace metadata, in one write. */
+export function addCachedCustomEmojis(
+  queryClient: QueryClient,
+  workspaceId: string,
+  added: EmojiEntry[]
+): Promise<void> {
+  const ids = new Set(added.map((emoji) => emoji.id))
+  return patchCachedEmojis(queryClient, workspaceId, (emojis) => [...emojis.filter((e) => !ids.has(e.id)), ...added])
 }
 
 /** Removes a custom emoji (by id) from the cached bootstrap and workspace metadata. */
@@ -2570,7 +2576,12 @@ export function registerWorkspaceSocketHandlers(
 
   const handleEmojiCreated = async (payload: EmojiCreatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    await addCachedCustomEmoji(queryClient, workspaceId, payload.emoji)
+    await addCachedCustomEmojis(queryClient, workspaceId, [payload.emoji])
+  }
+
+  const handleEmojiImported = async (payload: EmojiImportedPayload) => {
+    if (payload.workspaceId !== workspaceId) return
+    await addCachedCustomEmojis(queryClient, workspaceId, payload.emojis)
   }
 
   const handleEmojiDeleted = async (payload: EmojiDeletedPayload) => {
@@ -2867,6 +2878,7 @@ export function registerWorkspaceSocketHandlers(
   socket.on("attachment:thumbnailed", handleAttachmentThumbnailed)
   socket.on("attachment:audio_processed", handleAttachmentAudioProcessed)
   socket.on("emoji:created", handleEmojiCreated)
+  socket.on("emoji:imported", handleEmojiImported)
   socket.on("emoji:deleted", handleEmojiDeleted)
   socket.on("label:created", handleLabelUpserted)
   socket.on("label:updated", handleLabelUpserted)
@@ -2948,6 +2960,7 @@ export function registerWorkspaceSocketHandlers(
     socket.off("attachment:thumbnailed", handleAttachmentThumbnailed)
     socket.off("attachment:audio_processed", handleAttachmentAudioProcessed)
     socket.off("emoji:created", handleEmojiCreated)
+    socket.off("emoji:imported", handleEmojiImported)
     socket.off("emoji:deleted", handleEmojiDeleted)
     socket.off("label:created", handleLabelUpserted)
     socket.off("label:updated", handleLabelUpserted)

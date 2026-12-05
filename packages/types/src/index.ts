@@ -811,6 +811,12 @@ export type {
   EmojiEntry,
   EmojiCreatedPayload,
   EmojiDeletedPayload,
+  EmojiImportStatus,
+  EmojiImportItemStatus,
+  EmojiImport,
+  EmojiImportItem,
+  EmojiImportUpdatedPayload,
+  EmojiImportedPayload,
   // Giphy
   GiphyGif,
   GiphySearchResponse,
@@ -906,6 +912,10 @@ export {
   CUSTOM_EMOJI_MAX_FILE_BYTES,
   CUSTOM_EMOJI_ACCEPTED_MIME_TYPES,
   CUSTOM_EMOJI_SIZE,
+  emojiNameFromFilename,
+  EMOJI_IMPORT_MAX_ITEMS,
+  EMOJI_IMPORT_STATUSES,
+  EMOJI_IMPORT_ITEM_STATUSES,
 } from "./api"
 
 // Draft scope builders (single source of truth for the scope string format)
