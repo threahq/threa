@@ -218,7 +218,15 @@ import {
   buildAgentMessageContent,
   loadModelOffer,
 } from "./features/agents"
-import { EmojiUsageHandler } from "./features/emoji"
+import {
+  EmojiImportService,
+  EmojiUsageHandler,
+  createEmojiImportReadOnDLQ,
+  createEmojiImportReadWorker,
+  createEmojiImportStageOnDLQ,
+  createEmojiImportStageWorker,
+  createEmojiImportSweepWorker,
+} from "./features/emoji"
 import { AnalyticsCostRecorder, AnalyticsOutboxHandler } from "./features/analytics"
 import { SystemMessageService, SystemMessageOutboxHandler } from "./features/system-messages"
 import { ActivityService, ActivityFeedHandler } from "./features/activity"
@@ -323,6 +331,7 @@ import { logger } from "./lib/logger"
 import {
   createAI,
   createBrowserbasePageBrowser,
+  createGuardedReader,
   createModelRegistry,
   createWebSearchEngines,
   DecisionsAvailability,
@@ -964,8 +973,15 @@ export async function startServer(): Promise<ServerInstance> {
   const workspaceIntegrationService = new WorkspaceIntegrationService({
     pool,
     github: config.github,
+    githubApiBaseUrl: config.githubApiBaseUrl,
     linear: config.linear,
     region: config.region,
+  })
+  const emojiImportService = new EmojiImportService({
+    pool,
+    storage,
+    githubClients: workspaceIntegrationService,
+    guardedReader: createGuardedReader("Emoji Import"),
   })
   const linkPreviewService = new LinkPreviewService({ pool, streamService, memoExplorerService, delegationService })
   const linkFaviconService = new LinkFaviconService({ pool })
@@ -1100,6 +1116,7 @@ export async function startServer(): Promise<ServerInstance> {
     botRuntimeService,
     botRuntimeWriteOps,
     storage,
+    emojiImportService,
     ai,
     controlPlaneClient,
     region: config.region,
@@ -1744,6 +1761,23 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
+  // Emoji pack import. Listing is a few requests per import. Staging downloads and converts images of up
+  // to 50 MB, so it runs heavy with one token per workspace, and its worker caps a process at three at once.
+  jobQueue.registerHandler(JobQueues.EMOJI_IMPORT_READ, createEmojiImportReadWorker({ emojiImportService }), {
+    hooks: { onDLQ: createEmojiImportReadOnDLQ() },
+    tier: QueueTiers.LIGHT,
+    fairness: QueueFairness.NONE,
+  })
+  jobQueue.registerHandler(JobQueues.EMOJI_IMPORT_STAGE, createEmojiImportStageWorker({ emojiImportService }), {
+    hooks: { onDLQ: createEmojiImportStageOnDLQ() },
+    tier: QueueTiers.HEAVY,
+    fairness: QueueFairness.WORKSPACE,
+  })
+  jobQueue.registerHandler(JobQueues.EMOJI_IMPORT_SWEEP, createEmojiImportSweepWorker({ emojiImportService }), {
+    tier: QueueTiers.LIGHT,
+    fairness: QueueFairness.NONE,
+  })
+
   // Link preview worker — fast HTTP fetch, not LLM-bound
   const linkPreviewWorker = createLinkPreviewWorker({
     linkPreviewService,
@@ -1912,6 +1946,8 @@ export async function startServer(): Promise<ServerInstance> {
   // Stale-upload thresholds are hours/days, so this can't interfere with
   // test fixtures — safe to run everywhere.
   await jobQueue.schedule(JobQueues.ATTACHMENT_UPLOAD_SWEEP, 900, { workspaceId: "system" }, null)
+  // Only imports older than a day are swept, so no test fixture is young enough to be touched.
+  await jobQueue.schedule(JobQueues.EMOJI_IMPORT_SWEEP, 3600, { workspaceId: "system" }, null)
   if (bridgeClient) {
     await jobQueue.schedule(
       JobQueues.STREAM_CONNECTION_SWEEP,

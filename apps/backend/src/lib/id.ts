@@ -17,6 +17,7 @@ export {
   commandId,
   emojiUsageId,
   customEmojiId,
+  emojiImportId,
   aiUsageId,
   aiBudgetId,
   aiQuotaId,

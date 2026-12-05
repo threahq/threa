@@ -10,6 +10,7 @@ export interface RateLimiterSet {
   auth: RequestHandler
   search: RequestHandler
   upload: RequestHandler
+  emojiImport: RequestHandler
   messageCreate: RequestHandler
   referenceAudience: RequestHandler
   commandDispatch: RequestHandler
@@ -99,6 +100,14 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       max: 60,
       // Bearer callers (API keys, sandbox tokens) share egress IPs, so each token gets its own budget.
       key: (req) => req.workosUserId || publicApiKeyScopeKey(req),
+    }),
+
+    // One import queues up to 500 downloads of up to 50 MB each from hosts the member names.
+    emojiImport: createRateLimit({
+      name: "emoji-import",
+      windowMs: 10 * 60_000,
+      max: 10,
+      key: userScopeKey,
     }),
 
     messageCreate: createRateLimit({
