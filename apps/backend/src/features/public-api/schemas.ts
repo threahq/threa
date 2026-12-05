@@ -37,6 +37,7 @@ import {
   SOURCE_TYPES,
   LABELABLE_RESOURCE_TYPES,
   STREAM_DESCRIPTION_MAX_MARKDOWN_LENGTH,
+  EMOJI_TYPES,
 } from "@threahq/types"
 import { messageMetadataSchema, messageMetadataFilterSchema, sealedBodySchema } from "../messaging"
 import {
@@ -600,6 +601,18 @@ export const listUsersSchema = z.object({
   after: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).optional().default(50),
 })
+
+export const listEmojisSchema = z.object({
+  type: z
+    .enum(["all", ...EMOJI_TYPES])
+    .optional()
+    .default("all"),
+  query: z.string().trim().min(1).optional(),
+  after: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional().default(50),
+})
+
+export const listMyMostUsedEmojisSchema = listEmojisSchema.omit({ after: true }).strict()
 
 export const listMyBotsSchema = z.object({
   /** Optional capability filter — currently only `interactive` is defined. */

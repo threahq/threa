@@ -11,6 +11,7 @@ import {
   MEMO_SCOPES,
   MEMO_TYPES,
   STREAM_TYPES,
+  type EmojiTypeFilter,
   type Visibility,
 } from "./tools/constants"
 import { buildQuery, ToolInputError, type Envelope, type PagedEnvelope } from "./tools/result"
@@ -144,6 +145,21 @@ export interface ListUsersParams {
 
 export function listUsers(client: ThreaApiClient, p: ListUsersParams): Promise<unknown> {
   return client.get(`/users${buildQuery({ query: p.query, after: p.after, limit: p.limit })}`)
+}
+
+export interface ListEmojisParams extends ListUsersParams {
+  type?: EmojiTypeFilter
+  mostUsed?: boolean
+}
+
+export async function listEmojis(client: ThreaApiClient, p: ListEmojisParams): Promise<unknown> {
+  if (!p.mostUsed) {
+    return client.get(`/emojis${buildQuery({ type: p.type, query: p.query, after: p.after, limit: p.limit })}`)
+  }
+  if (p.after !== undefined) {
+    throw new ToolInputError("INVALID_ARGUMENT", "most-used emoji come as one page and take no cursor; drop after")
+  }
+  return client.get(`/me/most-used-emojis${buildQuery({ type: p.type, query: p.query, limit: p.limit })}`)
 }
 
 export interface FindByMetadataParams {

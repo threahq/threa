@@ -94,7 +94,16 @@ import {
 import { HttpError, isUniqueViolation } from "@threahq/backend-common"
 import { invocationClaimNotFound, invocationInputStale } from "./errors"
 import { validateRequest } from "../../lib/validation"
-import { normalizeMessage, requireRemovableShortcode, requireWorkspaceShortcode, toEmoji } from "../emoji"
+import {
+  EmojiUsageRepository,
+  getEmojiList,
+  listCustomEmojiEntries,
+  normalizeMessage,
+  requireRemovableShortcode,
+  requireWorkspaceShortcode,
+  toEmoji,
+  type EmojiEntry,
+} from "../emoji"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
 import { randomUUID } from "crypto"
 import { botId, eventId } from "../../lib/id"
@@ -133,6 +142,7 @@ import type {
   WireConversation,
   WireSearchResult,
   WireUser,
+  WireEmoji,
   WireMember,
   WirePrincipal,
   WireMemoSearchResult,
@@ -160,6 +170,8 @@ import {
   updateStreamSchema,
   listMembersSchema,
   listUsersSchema,
+  listEmojisSchema,
+  listMyMostUsedEmojisSchema,
   searchMemosSchema,
   recallMemosSchema,
   searchAttachmentsSchema,
@@ -526,6 +538,22 @@ async function resolveLabelActor(req: Request, pool: Pool): Promise<LabelActor> 
 }
 
 export { serializeBot } from "./bot-repository"
+
+type EmojiTypeFilter = z.infer<typeof listEmojisSchema>["type"]
+
+const stripEmojiColons = (value: string) => value.replace(/^:|:$/g, "")
+
+const byShortcode = (a: EmojiEntry, b: EmojiEntry) => (a.shortcode < b.shortcode ? -1 : 1)
+
+function serializeEmoji(entry: EmojiEntry): WireEmoji {
+  return {
+    shortcode: `:${entry.shortcode}:`,
+    type: entry.type,
+    ...(entry.type === "native" && { emoji: entry.emoji }),
+    aliases: entry.aliases.filter((alias) => alias !== entry.shortcode).map((alias) => `:${alias}:`),
+    ...(entry.imageUrl && { imageUrl: entry.imageUrl }),
+  }
+}
 
 function serializeUser(user: {
   id: string
@@ -978,6 +1006,15 @@ export function createPublicApiHandlers({
   const conversationService = providedConversationService ?? new ConversationService(pool)
   const getAccessibleStreamIds =
     providedGetAccessibleStreamIds ?? createAccessibleStreamIdsResolver({ pool, botChannelService })
+
+  async function findEmoji(workspaceId: string, type: EmojiTypeFilter, query?: string): Promise<EmojiEntry[]> {
+    const native = type === "custom" ? [] : getEmojiList()
+    const custom = type === "native" ? [] : await listCustomEmojiEntries(pool, workspaceId)
+    const needle = query && stripEmojiColons(query.toLowerCase())
+    return [...native, ...custom].filter(
+      (entry) => !needle || [...entry.aliases, ...entry.keywords].some((term) => term.toLowerCase().includes(needle))
+    )
+  }
 
   function memoAudienceForRequest(req: Request, accessibleStreamIds: string[]): MemoAudience {
     return req.userApiKey
@@ -3826,6 +3863,47 @@ export function createPublicApiHandlers({
         hasMore,
         cursor: !query && lastUser ? encodeCursor(lastUser.joinedAt, lastUser.id) : null,
       })
+    },
+
+    async listEmojis(req: Request, res: Response) {
+      const { type, query, after, limit } = validateRequest(listEmojisSchema, req.query)
+      // The cursor is the last returned shortcode: shortcodes are unique across
+      // native and custom emoji, so they order the combined list totally.
+      const cursor = after && stripEmojiColons(after)
+
+      const matches = (await findEmoji(req.workspaceId!, type, query))
+        .filter((entry) => !cursor || entry.shortcode > cursor)
+        .sort(byShortcode)
+
+      const page = matches.slice(0, limit)
+      const hasMore = matches.length > limit
+      res.json({
+        data: page.map(serializeEmoji),
+        hasMore,
+        cursor: hasMore ? page[page.length - 1]!.shortcode : null,
+      })
+    },
+
+    async listMyMostUsedEmojis(req: Request, res: Response) {
+      if (!req.userApiKey || !req.user) {
+        throw new HttpError("Most-used emoji are a person's own; a bot key has none", {
+          status: 403,
+          code: "USER_KEY_REQUIRED",
+        })
+      }
+      const { type, query, limit } = validateRequest(listMyMostUsedEmojisSchema, req.query)
+
+      const [weights, entries] = await Promise.all([
+        EmojiUsageRepository.getWeights(pool, req.workspaceId!, req.user.id),
+        findEmoji(req.workspaceId!, type, query),
+      ])
+      // Usage is recorded under the shortcode as written, and `aliases` lists every shortcode of an entry.
+      const weightOf = (entry: EmojiEntry) => entry.aliases.reduce((sum, alias) => sum + (weights[alias] ?? 0), 0)
+      const ranked = entries
+        .filter((entry) => weightOf(entry) > 0)
+        .sort((a, b) => weightOf(b) - weightOf(a) || byShortcode(a, b))
+
+      res.json({ data: ranked.slice(0, limit).map(serializeEmoji) })
     },
 
     /**

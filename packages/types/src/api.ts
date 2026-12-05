@@ -1751,10 +1751,12 @@ export interface CreateWorkspaceInput {
   timezone?: string
 }
 
+export const EMOJI_TYPES = ["native", "custom"] as const
+
 export interface EmojiEntry {
   shortcode: string
   emoji: string
-  type: "native" | "custom"
+  type: (typeof EMOJI_TYPES)[number]
   group: string
   order: number
   /** All shortcodes including aliases (for search matching) */

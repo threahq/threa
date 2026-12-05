@@ -900,6 +900,7 @@ export {
 export { CommandKinds, CommandScopes } from "./api"
 
 export {
+  EMOJI_TYPES,
   CUSTOM_EMOJI_NAME_PATTERN,
   CUSTOM_EMOJI_NAME_MAX_LENGTH,
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,

@@ -66,6 +66,8 @@ threa streams read #eng --members --limit 20        # a stream plus a page of it
 threa streams archive stream_abc                     # archive a stream; unarchive reopens it
 threa streams list --archived                       # include archived streams, marked [archived]
 threa users list --query alice                      # workspace users
+threa emoji list --type custom --query party        # the workspace's emoji (--type all|native|custom)
+threa emoji list --most-used --limit 10             # the emoji the key owner uses most (user keys only)
 threa search "deploy plan" --what messages          # search messages (--semantic, --exact, --type)
 threa search "" --what memos --knowledge-type decision   # browse workspace memory (empty query allowed)
 threa search invoice --what attachments             # search attachments by name or extracted text
@@ -175,7 +177,7 @@ Claude Code maps every worktree of a repo to the same project entry, so a persis
 }
 ```
 
-The MCP tools mirror the commands: `whoami`, `list_streams`, `read_stream`, `list_users`, `search`, `list_conversations`, `read_conversation`, `find_messages_by_metadata`, `send_message`, `update_message`, `delete_message`, `list_labels`, `apply_label`, `remove_label`, `list_docs`, `read_doc`, `create_doc`, `edit_doc`, `check_doc_task`, `comment_on_doc`, `move_doc`, `get_memo`, `get_attachment`, `get_attachment_download_url`, `list_delegations`, `get_delegation`, `claim_delegation`, `release_delegation`, `update_delegation`, `finish_delegation`, `request_delegation_access`. Tool results are JSON in the API envelope. Failures return `isError` with `{ code, message, hint? }`.
+The MCP tools mirror the commands: `whoami`, `list_streams`, `read_stream`, `list_users`, `list_emoji`, `search`, `list_conversations`, `read_conversation`, `find_messages_by_metadata`, `send_message`, `update_message`, `delete_message`, `list_labels`, `apply_label`, `remove_label`, `list_docs`, `read_doc`, `create_doc`, `edit_doc`, `check_doc_task`, `comment_on_doc`, `move_doc`, `get_memo`, `get_attachment`, `get_attachment_download_url`, `list_delegations`, `get_delegation`, `claim_delegation`, `release_delegation`, `update_delegation`, `finish_delegation`, `request_delegation_access`. Tool results are JSON in the API envelope. Failures return `isError` with `{ code, message, hint? }`.
 
 ## Keys
 
@@ -194,7 +196,7 @@ The scopes on the key decide which areas work. A key without a scope does not ge
 | `streams:read`      | `streams list`, `streams read` (stream and member legs)                                                              |
 | `streams:write`     | `streams archive`, `streams unarchive`                                                                               |
 | `users:read`        | `users list`                                                                                                         |
-| `messages:read`     | `streams read` (messages leg), `conversations read`, `conversations list`, `messages find-by-metadata`               |
+| `messages:read`     | `streams read` (messages leg), `conversations read`, `conversations list`, `messages find-by-metadata`, `emoji list` |
 | `messages:search`   | `search --what messages`                                                                                             |
 | `messages:write`    | `messages send`, `messages edit`, `messages delete`, `docs comment`                                                  |
 | `memos:read`        | `search --what memos`, `memos list`, `memos get`                                                                     |
