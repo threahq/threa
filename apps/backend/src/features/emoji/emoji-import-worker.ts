@@ -6,12 +6,8 @@ import type {
   JobHandler,
   OnDLQHook,
 } from "../../lib/queue"
-import {
-  EmojiImportFailures,
-  failEmojiImport,
-  failEmojiImportItem,
-  type EmojiImportService,
-} from "./emoji-import-service"
+import { EMOJI_IMPORT_FAILURES } from "@threahq/types"
+import { failEmojiImport, failEmojiImportItem, type EmojiImportService } from "./emoji-import-service"
 
 /**
  * A source image may be 50 MB and decodes to far more, so a process stages this many at once whatever the
@@ -29,7 +25,7 @@ export function createEmojiImportReadWorker(deps: {
 
 export function createEmojiImportReadOnDLQ(): OnDLQHook<EmojiImportReadJobData> {
   return async (querier, job) => {
-    await failEmojiImport(querier, job.data.workspaceId, job.data.importId, EmojiImportFailures.FAILED)
+    await failEmojiImport(querier, job.data.workspaceId, job.data.importId, EMOJI_IMPORT_FAILURES.FAILED)
   }
 }
 
@@ -42,7 +38,7 @@ export function createEmojiImportStageWorker(deps: {
 
 export function createEmojiImportStageOnDLQ(): OnDLQHook<EmojiImportStageJobData> {
   return async (querier, job) => {
-    await failEmojiImportItem(querier, job.data.workspaceId, job.data.emojiId, EmojiImportFailures.FETCH_FAILED)
+    await failEmojiImportItem(querier, job.data.workspaceId, job.data.emojiId, EMOJI_IMPORT_FAILURES.FETCH_FAILED)
   }
 }
 

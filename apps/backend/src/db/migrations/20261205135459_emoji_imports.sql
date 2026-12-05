@@ -1,4 +1,4 @@
--- An emoji pack import: a source folder read into candidate items the importer
+-- An emoji pack import: a source folder or manifest read into candidate items the importer
 -- reviews and confirms. Workflow state only; confirmed emoji live in custom_emojis.
 
 CREATE TABLE IF NOT EXISTS emoji_imports (
@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS emoji_imports (
 CREATE INDEX IF NOT EXISTS idx_emoji_imports_created_at ON emoji_imports (created_at);
 
 -- emoji_id is the custom emoji id the candidate becomes on confirm; its image is
--- stored under that id from staging on.
+-- stored under that id from staging on. The image comes from a repository blob
+-- (source_sha) or an absolute URL (source_url); source_ref is what the member sees.
 CREATE TABLE IF NOT EXISTS emoji_import_items (
     emoji_id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL,
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS emoji_import_items (
     position INTEGER NOT NULL,
     source_ref TEXT NOT NULL,
     source_sha TEXT,
+    source_url TEXT,
     name TEXT NOT NULL,
     status TEXT NOT NULL,
     failure_code TEXT,

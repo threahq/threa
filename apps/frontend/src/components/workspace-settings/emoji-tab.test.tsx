@@ -335,7 +335,7 @@ describe("EmojiTab pack import", () => {
 
     await user.click(screen.getByRole("link", { name: "Import pack" }))
     const dialog = await screen.findByRole("dialog", { name: "Import pack" })
-    await user.type(within(dialog).getByLabelText("GitHub link"), IMPORT.sourceUrl)
+    await user.type(within(dialog).getByLabelText("Pack link"), IMPORT.sourceUrl)
     await user.click(within(dialog).getByRole("button", { name: "Import" }))
 
     await within(dialog).findAllByRole("textbox", { name: /^Name for / })
@@ -353,14 +353,16 @@ describe("EmojiTab pack import", () => {
   it("should explain a link it can't import when the server refuses it", async () => {
     viewer("member")
     vi.spyOn(customEmojisApi, "createImport").mockRejectedValue(
-      new ApiError(400, "EMOJI_IMPORT_SOURCE_UNSUPPORTED", "Only GitHub links")
+      new ApiError(400, "EMOJI_IMPORT_SOURCE_UNSUPPORTED", "Unsupported link")
     )
     const user = userEvent.setup()
     renderTab([], "/?settings=workspace-emoji&emoji-import=new")
     const dialog = await screen.findByRole("dialog", { name: "Import pack" })
-    await user.type(within(dialog).getByLabelText("GitHub link"), "https://example.com/emoji.zip")
+    await user.type(within(dialog).getByLabelText("Pack link"), "ftp://example.com/emoji.zip")
     await user.click(within(dialog).getByRole("button", { name: "Import" }))
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Use a link to a GitHub repository or folder.")
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Use a link to a GitHub repository, folder or pack manifest."
+    )
   })
 
   it("should fill a row's image when an update for it arrives", async () => {
@@ -457,8 +459,9 @@ describe("EmojiTab pack import", () => {
     expect({
       left: left.value,
       reason: document.getElementById(left.getAttribute("aria-describedby")!)?.textContent,
+      count: within(dialog).queryByText("1 image") !== null,
       open: screen.queryByRole("dialog", { name: "Import pack" }) !== null,
-    }).toEqual({ left: "cat_jam", reason: "This name is taken.", open: true })
+    }).toEqual({ left: "cat_jam", reason: "This name is taken.", count: true, open: true })
 
     await user.type(left, "_2")
     expect(left.getAttribute("aria-describedby")).toBeNull()

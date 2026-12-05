@@ -1799,13 +1799,17 @@ export interface EmojiDeletedPayload {
   shortcode: string
 }
 
-/** The custom emoji name a file suggests: its base name, lowercased, with every other character as `_`. */
-export function emojiNameFromFilename(filename: string): string {
-  return filename
-    .replace(/\.[^.]*$/, "")
+/** The custom emoji name a text suggests: lowercased, with every character a name cannot hold as `_`. */
+export function emojiNameFromText(text: string): string {
+  return text
     .toLowerCase()
     .replace(/[^a-z0-9_+-]/g, "_")
     .slice(0, CUSTOM_EMOJI_NAME_MAX_LENGTH)
+}
+
+/** The custom emoji name a file suggests: `emojiNameFromText` of its name without the extension. */
+export function emojiNameFromFilename(filename: string): string {
+  return emojiNameFromText(filename.replace(/\.[^.]*$/, ""))
 }
 
 export const EMOJI_IMPORT_MAX_ITEMS = 500
@@ -1813,6 +1817,24 @@ export const EMOJI_IMPORT_STATUSES = ["reading", "review", "failed"] as const
 export type EmojiImportStatus = (typeof EMOJI_IMPORT_STATUSES)[number]
 export const EMOJI_IMPORT_ITEM_STATUSES = ["pending", "staged", "failed", "imported"] as const
 export type EmojiImportItemStatus = (typeof EMOJI_IMPORT_ITEM_STATUSES)[number]
+
+/** Why an import or an item failed. An item's `failureCode` may also be a code of the single-emoji upload. */
+export const EMOJI_IMPORT_FAILURES = {
+  SOURCE_NOT_FOUND: "EMOJI_IMPORT_SOURCE_NOT_FOUND",
+  SOURCE_FORBIDDEN: "EMOJI_IMPORT_SOURCE_FORBIDDEN",
+  SOURCE_BLOCKED: "EMOJI_IMPORT_SOURCE_BLOCKED",
+  RATE_LIMITED: "EMOJI_IMPORT_RATE_LIMITED",
+  SOURCE_TOO_LARGE: "EMOJI_IMPORT_SOURCE_TOO_LARGE",
+  MANIFEST_INVALID: "EMOJI_IMPORT_MANIFEST_INVALID",
+  EMPTY: "EMOJI_IMPORT_EMPTY",
+  FAILED: "EMOJI_IMPORT_FAILED",
+  FETCH_FAILED: "EMOJI_IMPORT_FETCH_FAILED",
+  FETCH_BLOCKED: "EMOJI_IMPORT_FETCH_BLOCKED",
+} as const
+export type EmojiImportFailureCode = (typeof EMOJI_IMPORT_FAILURES)[keyof typeof EMOJI_IMPORT_FAILURES]
+
+/** The upload's refusal code, and the `failureCode` of a staged item whose name went to another emoji first. */
+export const EMOJI_NAME_TAKEN_CODE = "EMOJI_NAME_TAKEN"
 
 export interface EmojiImport {
   id: string

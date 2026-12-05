@@ -6,6 +6,9 @@ import {
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
   CUSTOM_EMOJI_NAME_MAX_LENGTH,
   CUSTOM_EMOJI_NAME_PATTERN,
+  EMOJI_IMPORT_FAILURES,
+  EMOJI_NAME_TAKEN_CODE,
+  type EmojiImportFailureCode,
 } from "@threahq/types"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -25,9 +28,23 @@ const NAME_RULE_ERROR = "Use lowercase letters, digits, _, + or -."
 const TYPE_ERROR = "Use a PNG, JPEG, GIF or WebP image."
 const SIZE_ERROR = `Images can be up to ${MAX_FILE_TEXT}.`
 
+const IMPORT_FAILURE_ERRORS: Record<EmojiImportFailureCode, string> = {
+  [EMOJI_IMPORT_FAILURES.SOURCE_NOT_FOUND]: "There's nothing public at this link.",
+  [EMOJI_IMPORT_FAILURES.SOURCE_FORBIDDEN]: "Threa isn't allowed to read this link.",
+  [EMOJI_IMPORT_FAILURES.SOURCE_BLOCKED]: "Threa can't import from this address.",
+  [EMOJI_IMPORT_FAILURES.RATE_LIMITED]: "GitHub is limiting requests. Try again in a few minutes.",
+  [EMOJI_IMPORT_FAILURES.SOURCE_TOO_LARGE]: "This is too big to read. Link a folder or a smaller manifest instead.",
+  [EMOJI_IMPORT_FAILURES.MANIFEST_INVALID]: "This isn't a pack manifest Threa can read.",
+  [EMOJI_IMPORT_FAILURES.EMPTY]: "There are no PNG, JPEG, GIF or WebP images here.",
+  [EMOJI_IMPORT_FAILURES.FAILED]: "Couldn't read this link. Try again.",
+  [EMOJI_IMPORT_FAILURES.FETCH_FAILED]: "Couldn't download this image.",
+  [EMOJI_IMPORT_FAILURES.FETCH_BLOCKED]: "Threa can't download images from this address.",
+}
+
 export const SERVER_ERRORS: Record<string, string> = {
+  ...IMPORT_FAILURE_ERRORS,
   EMOJI_NAME_INVALID: NAME_RULE_ERROR,
-  EMOJI_NAME_TAKEN: "This name is taken.",
+  [EMOJI_NAME_TAKEN_CODE]: "This name is taken.",
   EMOJI_LIMIT_REACHED: `The workspace has ${MAX_COUNT_TEXT} emoji, the most it can hold.`,
   EMOJI_IMAGE_INVALID: "This image couldn't be read.",
   EMOJI_IMAGE_TOO_LARGE: "This image has too many pixels. Use a smaller or shorter one.",
@@ -35,14 +52,7 @@ export const SERVER_ERRORS: Record<string, string> = {
   LIMIT_FILE_SIZE: SIZE_ERROR,
   INVALID_FILE_TYPE: TYPE_ERROR,
   FORBIDDEN: "Guests can't add emoji.",
-  EMOJI_IMPORT_SOURCE_UNSUPPORTED: "Use a link to a GitHub repository or folder.",
-  EMOJI_IMPORT_SOURCE_NOT_FOUND: "There's no public repository or folder at this link.",
-  EMOJI_IMPORT_SOURCE_FORBIDDEN: "GitHub won't share this repository.",
-  EMOJI_IMPORT_RATE_LIMITED: "GitHub is limiting requests. Try again in a few minutes.",
-  EMOJI_IMPORT_SOURCE_TOO_LARGE: "This repository is too big to read. Link a folder in it instead.",
-  EMOJI_IMPORT_EMPTY: "There are no PNG, JPEG, GIF or WebP images here.",
-  EMOJI_IMPORT_FAILED: "Couldn't read this link. Try again.",
-  EMOJI_IMPORT_FETCH_FAILED: "Couldn't download this image.",
+  EMOJI_IMPORT_SOURCE_UNSUPPORTED: "Use a link to a GitHub repository, folder or pack manifest.",
   EMOJI_IMPORT_NOT_READY: "Some of these aren't ready yet. Try again.",
   EMOJI_IMPORT_NOT_FOUND: "This import has expired. Start a new one.",
 }

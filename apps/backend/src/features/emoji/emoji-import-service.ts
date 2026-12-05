@@ -1,9 +1,13 @@
 import type { Pool } from "pg"
+import type { GuardedRead, GuardedReader } from "@threahq/agent-runtime"
 import {
   CUSTOM_EMOJI_MAX_FILE_BYTES,
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
+  EMOJI_IMPORT_FAILURES,
   EMOJI_IMPORT_MAX_ITEMS,
-  WORKSPACE_ROLE_SLUGS,
+  EMOJI_NAME_TAKEN_CODE,
+  emojiNameFromFilename,
+  emojiNameFromText,
   getCustomEmojiUrl,
   type EmojiImport,
   type EmojiImportItem,
@@ -11,7 +15,6 @@ import {
 import { withTransaction, type Querier } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { customEmojiId, emojiImportId, queueId } from "../../lib/id"
-import { logger } from "../../lib/logger"
 import { OutboxRepository } from "../../lib/outbox"
 import { JobQueues, QueueRepository, type EmojiImportStageJobData } from "../../lib/queue"
 import type { StorageProvider } from "../../lib/storage/s3-client"
@@ -22,7 +25,16 @@ import {
   type WorkspaceIntegrationService,
 } from "../workspace-integrations"
 import { CustomEmojiRepository } from "./custom-emoji-repository"
-import { customEmojiStorageKey, isCustomEmojiName, limitReached, nameTaken, toCustomEmojiEntry } from "./custom-emoji"
+import {
+  assertCanAddEmoji,
+  customEmojiStorageKey,
+  deleteCustomEmojiImage,
+  isCustomEmojiName,
+  limitReached,
+  nameInvalid,
+  nameTaken,
+  toCustomEmojiEntry,
+} from "./custom-emoji"
 import { processCustomEmojiImage } from "./custom-emoji-image"
 import {
   EmojiImportItemRepository,
@@ -34,33 +46,40 @@ import {
 import {
   assignImportNames,
   basename,
+  dirname,
   isImportableImagePath,
   parseEmojiImportSource,
+  type EmojiImportSource,
   type GithubImportSource,
+  type UrlImportSource,
 } from "./emoji-import-source"
+import {
+  EMOJI_MANIFEST_MAX_BYTES,
+  FOLDER_MANIFEST_NAMES,
+  parseEmojiManifest,
+  resolveManifestSrc,
+  type ManifestBase,
+  type ManifestEntry,
+} from "./emoji-import-manifest"
 import { isValidShortcode } from "./emoji"
 
 const MAX_REF_SEGMENTS = 5
 const SWEEP_AFTER_MS = 24 * 60 * 60 * 1000
 const SWEEP_BATCH_SIZE = 100
+/** A batch can hold tens of thousands of images; storage throttles a burst that size and a throttled delete is lost. */
+const SWEEP_PARALLEL_DELETES = 20
+/** Bounds one request so a slow host fails the attempt and the queue retries it, rather than holding a slot. */
+const FETCH_TIMEOUT_MS = 30_000
+const MANIFEST_ACCEPT = "application/json, application/yaml, text/yaml, text/plain;q=0.9, */*;q=0.5"
+const IMAGE_ACCEPT = "image/png, image/jpeg, image/gif, image/webp, image/*;q=0.8"
 /** The upload route's code for an oversized file, so both paths explain it the same way. */
 const FILE_TOO_LARGE = "LIMIT_FILE_SIZE"
 
-export const EmojiImportFailures = {
-  SOURCE_NOT_FOUND: "EMOJI_IMPORT_SOURCE_NOT_FOUND",
-  SOURCE_FORBIDDEN: "EMOJI_IMPORT_SOURCE_FORBIDDEN",
-  RATE_LIMITED: "EMOJI_IMPORT_RATE_LIMITED",
-  SOURCE_TOO_LARGE: "EMOJI_IMPORT_SOURCE_TOO_LARGE",
-  EMPTY: "EMOJI_IMPORT_EMPTY",
-  FAILED: "EMOJI_IMPORT_FAILED",
-  FETCH_FAILED: "EMOJI_IMPORT_FETCH_FAILED",
-} as const
-
 /** Null: not an expected failure, so the read job retries. */
 const GITHUB_FAILURES: Record<GitHubErrorCode, string | null> = {
-  GITHUB_NOT_FOUND: EmojiImportFailures.SOURCE_NOT_FOUND,
-  GITHUB_FORBIDDEN: EmojiImportFailures.SOURCE_FORBIDDEN,
-  GITHUB_RATE_LIMITED: EmojiImportFailures.RATE_LIMITED,
+  GITHUB_NOT_FOUND: EMOJI_IMPORT_FAILURES.SOURCE_NOT_FOUND,
+  GITHUB_FORBIDDEN: EMOJI_IMPORT_FAILURES.SOURCE_FORBIDDEN,
+  GITHUB_RATE_LIMITED: EMOJI_IMPORT_FAILURES.RATE_LIMITED,
   GITHUB_REQUEST_FAILED: null,
 }
 
@@ -76,7 +95,71 @@ interface GitTree {
   truncated: boolean
 }
 
-type ReadOutcome = { failure: string } | { source: GithubImportSource; files: GitTreeEntry[]; foundCount: number }
+/** One image the source names. `nameFrom` is the emoji name its file name or its manifest gives it. */
+interface Candidate {
+  sourceRef: string
+  nameFrom: string
+  sourceSha: string | null
+  sourceUrl: string | null
+  failureCode: string | null
+}
+
+type Failure = { failure: string }
+type ReadOutcome = Failure | { source: EmojiImportSource; candidates: Candidate[]; foundCount: number }
+
+class ExpectedFailure extends Error {
+  constructor(readonly failure: string) {
+    super(failure)
+  }
+}
+
+function blobCandidate(entry: GitTreeEntry, nameFrom: string): Candidate {
+  const tooLarge = (entry.size ?? 0) > CUSTOM_EMOJI_MAX_FILE_BYTES
+  return {
+    sourceRef: entry.path,
+    nameFrom,
+    sourceSha: entry.sha,
+    sourceUrl: null,
+    failureCode: tooLarge ? FILE_TOO_LARGE : null,
+  }
+}
+
+/** Each kept entry as a candidate; a location the import never requests, or a missing file, fails its item. */
+function manifestCandidates(
+  entries: ManifestEntry[],
+  base: ManifestBase,
+  blobs: Map<string, GitTreeEntry>
+): Candidate[] {
+  return entries.slice(0, EMOJI_IMPORT_MAX_ITEMS).map((entry) => {
+    const target = resolveManifestSrc(entry.src, base)
+    const nameFrom = emojiNameFromText(entry.name)
+    const failed = (sourceRef: string, failureCode: string): Candidate => ({
+      sourceRef,
+      nameFrom,
+      sourceSha: null,
+      sourceUrl: null,
+      failureCode,
+    })
+    if (target.kind === "refused") return failed(entry.src, EMOJI_IMPORT_FAILURES.FETCH_BLOCKED)
+    if (target.kind === "url") {
+      return { sourceRef: target.url, nameFrom, sourceSha: null, sourceUrl: target.url, failureCode: null }
+    }
+    const blob = blobs.get(target.path)
+    return blob ? blobCandidate(blob, nameFrom) : failed(target.path, EMOJI_IMPORT_FAILURES.FETCH_FAILED)
+  })
+}
+
+function parseManifestOrFail(bytes: Buffer, filename: string): ManifestEntry[] {
+  const entries = parseEmojiManifest(new TextDecoder().decode(bytes), filename)
+  if (!entries) throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.MANIFEST_INVALID)
+  if (entries.length === 0) throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.EMPTY)
+  return entries
+}
+
+/** A status a retry will not change; anything else (429, 5xx) is worth another attempt. */
+function isFinalStatus(status: number | null): boolean {
+  return status === null || (status >= 400 && status < 500 && status !== 408 && status !== 429)
+}
 
 function importNotFound(): HttpError {
   return new HttpError("Emoji import not found", { status: 404, code: "EMOJI_IMPORT_NOT_FOUND" })
@@ -142,40 +225,48 @@ export async function failEmojiImportItem(
   emojiId: string,
   failureCode: string
 ): Promise<void> {
-  const failed = await EmojiImportItemRepository.transition(db, workspaceId, emojiId, "pending", {
-    status: "failed",
-    failureCode,
-  })
-  if (!failed) return
-  const record = await EmojiImportRepository.findById(db, workspaceId, failed.importId)
-  if (record) await announce(db, record, [failed])
+  await settlePendingItem(db, workspaceId, emojiId, { status: "failed", failureCode })
+}
+
+async function settlePendingItem(
+  db: Querier,
+  workspaceId: string,
+  emojiId: string,
+  patch: { status: "failed" | "staged"; failureCode: string | null }
+): Promise<void> {
+  const settled = await EmojiImportItemRepository.transition(db, workspaceId, emojiId, "pending", patch)
+  if (!settled) return
+  const record = await EmojiImportRepository.findById(db, workspaceId, settled.importId)
+  if (record) await announce(db, record, [settled])
 }
 
 export interface EmojiImportServiceDeps {
   pool: Pool
   storage: StorageProvider
   githubClients: Pick<WorkspaceIntegrationService, "getGithubClient">
+  /** Every request the GitHub client does not make goes through this guard. */
+  guardedReader: GuardedReader
 }
 
 export class EmojiImportService {
   private readonly pool: Pool
   private readonly storage: StorageProvider
   private readonly githubClients: Pick<WorkspaceIntegrationService, "getGithubClient">
+  private readonly guardedReader: GuardedReader
 
-  constructor({ pool, storage, githubClients }: EmojiImportServiceDeps) {
+  constructor({ pool, storage, githubClients, guardedReader }: EmojiImportServiceDeps) {
     this.pool = pool
     this.storage = storage
     this.githubClients = githubClients
+    this.guardedReader = guardedReader
   }
 
   async create(params: { workspaceId: string; userId: string; role: string; url: string }): Promise<EmojiImport> {
     const { workspaceId, userId, role, url } = params
-    if (role === WORKSPACE_ROLE_SLUGS.GUEST) {
-      throw new HttpError("Guests cannot add custom emoji", { status: 403, code: "FORBIDDEN" })
-    }
+    assertCanAddEmoji(role)
     const source = parseEmojiImportSource(url)
     if (!source) {
-      throw new HttpError("Only GitHub repository and folder links can be imported", {
+      throw new HttpError("Only GitHub repositories, folders and manifest links can be imported", {
         status: 400,
         code: "EMOJI_IMPORT_SOURCE_UNSUPPORTED",
       })
@@ -223,12 +314,8 @@ export class EmojiImportService {
     items: { emojiId: string; name: string }[]
   }): Promise<{ import: EmojiImport; items: EmojiImportItem[] }> {
     const { workspaceId, userId, role, importId, items } = params
-    if (role === WORKSPACE_ROLE_SLUGS.GUEST) {
-      throw new HttpError("Guests cannot add custom emoji", { status: 403, code: "FORBIDDEN" })
-    }
-    if (items.some((item) => !isCustomEmojiName(item.name))) {
-      throw new HttpError("Invalid emoji name", { status: 400, code: "EMOJI_NAME_INVALID" })
-    }
+    assertCanAddEmoji(role)
+    if (items.some((item) => !isCustomEmojiName(item.name))) throw nameInvalid()
     const names = new Set(items.map((item) => item.name))
     if (names.size !== items.length || items.some((item) => isValidShortcode(item.name))) throw nameTaken()
 
@@ -258,7 +345,7 @@ export class EmojiImportService {
         items.map((item) =>
           createdIds.has(item.emojiId)
             ? { emojiId: item.emojiId, name: item.name, status: "imported" as const, failureCode: null }
-            : { emojiId: item.emojiId, name: item.name, status: "staged" as const, failureCode: "EMOJI_NAME_TAKEN" }
+            : { emojiId: item.emojiId, name: item.name, status: "staged" as const, failureCode: EMOJI_NAME_TAKEN_CODE }
         )
       )
 
@@ -289,21 +376,19 @@ export class EmojiImportService {
     const existing = await CustomEmojiRepository.list(this.pool, workspaceId)
     const existingNames = new Set(existing.map((emoji) => emoji.name))
     const names = assignImportNames(
-      outcome.files.map((file) => basename(file.path)),
+      outcome.candidates.map((candidate) => candidate.nameFrom),
       (name) => isValidShortcode(name) || existingNames.has(name)
     )
-    const items: InsertEmojiImportItemParams[] = outcome.files.map((file, position) => {
-      const tooLarge = (file.size ?? 0) > CUSTOM_EMOJI_MAX_FILE_BYTES
-      return {
-        emojiId: customEmojiId(),
-        position,
-        sourceRef: file.path,
-        sourceSha: file.sha,
-        name: names[position],
-        status: tooLarge ? "failed" : "pending",
-        failureCode: tooLarge ? FILE_TOO_LARGE : null,
-      }
-    })
+    const items: InsertEmojiImportItemParams[] = outcome.candidates.map((candidate, position) => ({
+      emojiId: customEmojiId(),
+      position,
+      sourceRef: candidate.sourceRef,
+      sourceSha: candidate.sourceSha,
+      sourceUrl: candidate.sourceUrl,
+      name: names[position],
+      status: candidate.failureCode ? "failed" : "pending",
+      failureCode: candidate.failureCode,
+    }))
 
     await withTransaction(this.pool, async (client) => {
       const reviewed = await EmojiImportRepository.transition(client, workspaceId, importId, "reading", {
@@ -337,48 +422,30 @@ export class EmojiImportService {
   /** Downloads, converts and stores one item's image under its emoji id; a no-op unless the item is `pending`. */
   async stage(workspaceId: string, emojiId: string): Promise<void> {
     const item = await EmojiImportItemRepository.findById(this.pool, workspaceId, emojiId)
-    if (!item || item.status !== "pending" || !item.sourceSha) return
+    if (!item || item.status !== "pending") return
     const record = await EmojiImportRepository.findById(this.pool, workspaceId, item.importId)
     if (!record) return
 
-    const client = await this.githubClient(workspaceId, record.source)
-    if (!client) throw new Error("No GitHub client available for the emoji import")
-
-    let blob: { content: string; encoding: string }
-    try {
-      blob = await client.request("GET /repos/{owner}/{repo}/git/blobs/{file_sha}", {
-        owner: record.source.owner,
-        repo: record.source.repo,
-        file_sha: item.sourceSha,
-      })
-    } catch (error) {
-      if (classifyGithubError(error) !== "GITHUB_NOT_FOUND") throw error
-      await withTransaction(this.pool, (db) =>
-        failEmojiImportItem(db, workspaceId, emojiId, EmojiImportFailures.FETCH_FAILED)
-      )
+    const download = await this.download(workspaceId, record.source, item)
+    if ("failure" in download) {
+      await withTransaction(this.pool, (db) => failEmojiImportItem(db, workspaceId, emojiId, download.failure))
       return
     }
 
     let image: Buffer
     try {
-      image = await processCustomEmojiImage(Buffer.from(blob.content, blob.encoding === "base64" ? "base64" : "utf8"))
+      image = await processCustomEmojiImage(download.bytes)
     } catch (error) {
       if (!(error instanceof HttpError)) throw error
-      const code = error.code ?? EmojiImportFailures.FETCH_FAILED
+      const code = error.code ?? EMOJI_IMPORT_FAILURES.FETCH_FAILED
       await withTransaction(this.pool, (db) => failEmojiImportItem(db, workspaceId, emojiId, code))
       return
     }
     await this.storage.putObject(customEmojiStorageKey(workspaceId, emojiId), image, "image/webp")
 
-    await withTransaction(this.pool, async (db) => {
-      const staged = await EmojiImportItemRepository.transition(db, workspaceId, emojiId, "pending", {
-        status: "staged",
-        failureCode: null,
-      })
-      if (!staged) return
-      const current = await EmojiImportRepository.findById(db, workspaceId, staged.importId)
-      if (current) await announce(db, current, [staged])
-    })
+    await withTransaction(this.pool, (db) =>
+      settlePendingItem(db, workspaceId, emojiId, { status: "staged", failureCode: null })
+    )
   }
 
   /** Removes imports past their day, and the stored images of every item that never became an emoji. */
@@ -395,35 +462,89 @@ export class EmojiImportService {
             .map((item) => customEmojiStorageKey(item.workspaceId, item.emojiId)),
         }
       })
-      await Promise.all(orphanKeys.map((key) => this.deleteObject(key)))
+      for (let from = 0; from < orphanKeys.length; from += SWEEP_PARALLEL_DELETES) {
+        const keys = orphanKeys.slice(from, from + SWEEP_PARALLEL_DELETES)
+        await Promise.all(keys.map((key) => deleteCustomEmojiImage(this.storage, key)))
+      }
       if (deletedImports < SWEEP_BATCH_SIZE) return
     }
   }
 
-  private async listSource(workspaceId: string, source: GithubImportSource): Promise<ReadOutcome> {
-    const client = await this.githubClient(workspaceId, source)
-    if (!client) return { failure: EmojiImportFailures.RATE_LIMITED }
-
-    let resolved: { ref: string; path: string; tree: GitTree } | null
+  private async listSource(workspaceId: string, source: EmojiImportSource): Promise<ReadOutcome> {
     try {
-      resolved = await resolveTree(client, source)
+      return source.kind === "url" ? await this.listUrlManifest(source) : await this.listRepository(workspaceId, source)
     } catch (error) {
+      if (error instanceof ExpectedFailure) return { failure: error.failure }
+      throw error
+    }
+  }
+
+  private async listUrlManifest(source: UrlImportSource): Promise<ReadOutcome> {
+    const read = await this.guardedReader(source.url, {
+      accept: MANIFEST_ACCEPT,
+      maxBytes: EMOJI_MANIFEST_MAX_BYTES,
+      timeoutMs: FETCH_TIMEOUT_MS,
+    })
+    if (read.kind !== "ok") throw new ExpectedFailure(manifestReadFailure(read))
+    const entries = parseManifestOrFail(read.bytes, basename(new URL(read.url).pathname))
+    return {
+      source,
+      candidates: manifestCandidates(entries, { kind: "url", url: read.url }, new Map()),
+      foundCount: entries.length,
+    }
+  }
+
+  private async listRepository(workspaceId: string, source: GithubImportSource): Promise<ReadOutcome> {
+    const client = await this.githubClient(workspaceId, source)
+    if (!client) return { failure: EMOJI_IMPORT_FAILURES.RATE_LIMITED }
+    try {
+      return await readRepository(client, source)
+    } catch (error) {
+      if (error instanceof ExpectedFailure) throw error
       const failure = GITHUB_FAILURES[classifyGithubError(error)]
       if (!failure) throw error
       return { failure }
     }
-    if (!resolved) return { failure: EmojiImportFailures.SOURCE_NOT_FOUND }
-    if (resolved.tree.truncated) return { failure: EmojiImportFailures.SOURCE_TOO_LARGE }
+  }
 
-    const prefix = resolved.path ? `${resolved.path}/` : ""
-    const files = resolved.tree.tree
-      .filter((entry) => entry.type === "blob" && entry.path.startsWith(prefix) && isImportableImagePath(entry.path))
-      .sort((a, b) => (a.path < b.path ? -1 : Number(a.path > b.path)))
-    if (files.length === 0) return { failure: EmojiImportFailures.EMPTY }
-    return {
-      source: { ...source, ref: resolved.ref, path: resolved.path },
-      files: files.slice(0, EMOJI_IMPORT_MAX_ITEMS),
-      foundCount: files.length,
+  private async download(
+    workspaceId: string,
+    source: EmojiImportSource,
+    item: EmojiImportItemRecord
+  ): Promise<Failure | { bytes: Buffer }> {
+    if (item.sourceUrl) return this.downloadUrl(item.sourceUrl)
+    if (!item.sourceSha || source.kind === "url" || !source.ref) {
+      throw new Error("Emoji import item has no image location")
+    }
+    const client = await this.githubClient(workspaceId, source)
+    if (!client) throw new Error("No GitHub client available for the emoji import")
+
+    const raw = client.publicRawFileUrl(source.owner, source.repo, source.ref, item.sourceRef)
+    if (raw) return this.downloadUrl(raw)
+    try {
+      return { bytes: decodeBlob(await getBlob(client, source, item.sourceSha)) }
+    } catch (error) {
+      if (classifyGithubError(error) !== "GITHUB_NOT_FOUND") throw error
+      return { failure: EMOJI_IMPORT_FAILURES.FETCH_FAILED }
+    }
+  }
+
+  private async downloadUrl(url: string): Promise<Failure | { bytes: Buffer }> {
+    const read = await this.guardedReader(url, {
+      accept: IMAGE_ACCEPT,
+      maxBytes: CUSTOM_EMOJI_MAX_FILE_BYTES,
+      timeoutMs: FETCH_TIMEOUT_MS,
+    })
+    switch (read.kind) {
+      case "ok":
+        return { bytes: read.bytes }
+      case "refused":
+        return { failure: EMOJI_IMPORT_FAILURES.FETCH_BLOCKED }
+      case "too_large":
+        return { failure: FILE_TOO_LARGE }
+      case "failed":
+        if (!isFinalStatus(read.status)) throw new Error(`Emoji image request answered ${read.status}`)
+        return { failure: EMOJI_IMPORT_FAILURES.FETCH_FAILED }
     }
   }
 
@@ -433,19 +554,83 @@ export class EmojiImportService {
       allowUnauthenticatedFallback: true,
     })
   }
+}
 
-  private async deleteObject(key: string): Promise<void> {
-    try {
-      await this.storage.delete(key)
-    } catch (error) {
-      logger.warn({ error, key }, "Failed to delete emoji import image from storage")
+function manifestReadFailure(read: Exclude<GuardedRead, { kind: "ok" }>): string {
+  switch (read.kind) {
+    case "refused":
+      return EMOJI_IMPORT_FAILURES.SOURCE_BLOCKED
+    case "too_large":
+      return EMOJI_IMPORT_FAILURES.SOURCE_TOO_LARGE
+    case "failed":
+      if (read.status === 401 || read.status === 403) return EMOJI_IMPORT_FAILURES.SOURCE_FORBIDDEN
+      if (!isFinalStatus(read.status)) throw new Error(`Emoji manifest request answered ${read.status}`)
+      return EMOJI_IMPORT_FAILURES.SOURCE_NOT_FOUND
+  }
+}
+
+function getBlob(client: GitHubClient, source: GithubImportSource, sha: string) {
+  return client.request<{ content: string; encoding: string }>("GET /repos/{owner}/{repo}/git/blobs/{file_sha}", {
+    owner: source.owner,
+    repo: source.repo,
+    file_sha: sha,
+  })
+}
+
+function decodeBlob(blob: { content: string; encoding: string }): Buffer {
+  return Buffer.from(blob.content, blob.encoding === "base64" ? "base64" : "utf8")
+}
+
+/**
+ * A folder's images, or the entries of the manifest it holds or the link names. `pack.json` or `emoji.txt`
+ * directly in a folder makes it a manifest folder.
+ */
+async function readRepository(client: GitHubClient, source: GithubImportSource): Promise<ReadOutcome> {
+  const resolved = await resolveTree(client, source)
+  if (!resolved) throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.SOURCE_NOT_FOUND)
+  if (resolved.tree.truncated) throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.SOURCE_TOO_LARGE)
+
+  const blobs = new Map(
+    resolved.tree.tree.filter((entry) => entry.type === "blob").map((entry) => [entry.path, entry] as const)
+  )
+  const listed: GithubImportSource = { ...source, ref: resolved.ref, path: resolved.path }
+  const prefix = resolved.path ? `${resolved.path}/` : ""
+  const manifest =
+    source.kind === "github_file"
+      ? blobs.get(resolved.path)
+      : FOLDER_MANIFEST_NAMES.map((name) => blobs.get(`${prefix}${name}`)).find((entry) => entry !== undefined)
+
+  if (manifest) {
+    if ((manifest.size ?? 0) > EMOJI_MANIFEST_MAX_BYTES)
+      throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.SOURCE_TOO_LARGE)
+    const bytes = decodeBlob(await getBlob(client, source, manifest.sha))
+    if (bytes.length > EMOJI_MANIFEST_MAX_BYTES) throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.SOURCE_TOO_LARGE)
+    const entries = parseManifestOrFail(bytes, basename(manifest.path))
+    const dir = source.kind === "github_file" ? dirname(resolved.path) : resolved.path
+    return {
+      source: listed,
+      candidates: manifestCandidates(entries, { kind: "repo", dir }, blobs),
+      foundCount: entries.length,
     }
+  }
+  if (source.kind === "github_file") throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.SOURCE_NOT_FOUND)
+
+  const files = [...blobs.values()]
+    .filter((entry) => entry.path.startsWith(prefix) && isImportableImagePath(entry.path))
+    .sort((a, b) => (a.path < b.path ? -1 : Number(a.path > b.path)))
+  if (files.length === 0) throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.EMPTY)
+  return {
+    source: listed,
+    candidates: files
+      .slice(0, EMOJI_IMPORT_MAX_ITEMS)
+      .map((file) => blobCandidate(file, emojiNameFromFilename(basename(file.path)))),
+    foundCount: files.length,
   }
 }
 
 /**
- * The tree the source names. A `/tree/` link's ref may hold slashes, so each split of its first segments is
- * tried as the ref until one exists; null when none does.
+ * The tree the source names. A `/tree/` or `/blob/` link's ref may hold slashes, so each split of its first
+ * segments is tried as the ref until one exists; null when none does.
  */
 async function resolveTree(
   client: GitHubClient,
