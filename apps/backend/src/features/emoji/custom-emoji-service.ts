@@ -1,6 +1,6 @@
 import type { Readable } from "node:stream"
 import type { Pool } from "pg"
-import { CUSTOM_EMOJI_MAX_PER_WORKSPACE, WORKSPACE_ROLE_SLUGS } from "@threahq/types"
+import { CUSTOM_EMOJI_MAX_PER_WORKSPACE } from "@threahq/types"
 import { withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { customEmojiId } from "../../lib/id"
@@ -9,6 +9,7 @@ import { OutboxRepository } from "../../lib/outbox"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import { CustomEmojiRepository } from "./custom-emoji-repository"
 import {
+  assertCanAddEmoji,
   customEmojiStorageKey,
   isCustomEmojiName,
   limitReached,
@@ -46,9 +47,7 @@ export class CustomEmojiService {
     buffer: Buffer
   }): Promise<EmojiEntry> {
     const { workspaceId, userId, role, name, buffer } = params
-    if (role === WORKSPACE_ROLE_SLUGS.GUEST) {
-      throw new HttpError("Guests cannot add custom emoji", { status: 403, code: "FORBIDDEN" })
-    }
+    assertCanAddEmoji(role)
     if (!isCustomEmojiName(name)) {
       throw new HttpError("Invalid emoji name", { status: 400, code: "EMOJI_NAME_INVALID" })
     }

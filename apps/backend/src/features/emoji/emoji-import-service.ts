@@ -4,7 +4,6 @@ import {
   CUSTOM_EMOJI_MAX_FILE_BYTES,
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
   EMOJI_IMPORT_MAX_ITEMS,
-  WORKSPACE_ROLE_SLUGS,
   getCustomEmojiUrl,
   type EmojiImport,
   type EmojiImportItem,
@@ -23,7 +22,14 @@ import {
   type WorkspaceIntegrationService,
 } from "../workspace-integrations"
 import { CustomEmojiRepository } from "./custom-emoji-repository"
-import { customEmojiStorageKey, isCustomEmojiName, limitReached, nameTaken, toCustomEmojiEntry } from "./custom-emoji"
+import {
+  assertCanAddEmoji,
+  customEmojiStorageKey,
+  isCustomEmojiName,
+  limitReached,
+  nameTaken,
+  toCustomEmojiEntry,
+} from "./custom-emoji"
 import { processCustomEmojiImage } from "./custom-emoji-image"
 import {
   EmojiImportItemRepository,
@@ -224,13 +230,19 @@ export async function failEmojiImportItem(
   emojiId: string,
   failureCode: string
 ): Promise<void> {
-  const failed = await EmojiImportItemRepository.transition(db, workspaceId, emojiId, "pending", {
-    status: "failed",
-    failureCode,
-  })
-  if (!failed) return
-  const record = await EmojiImportRepository.findById(db, workspaceId, failed.importId)
-  if (record) await announce(db, record, [failed])
+  await settlePendingItem(db, workspaceId, emojiId, { status: "failed", failureCode })
+}
+
+async function settlePendingItem(
+  db: Querier,
+  workspaceId: string,
+  emojiId: string,
+  patch: { status: "failed" | "staged"; failureCode: string | null }
+): Promise<void> {
+  const settled = await EmojiImportItemRepository.transition(db, workspaceId, emojiId, "pending", patch)
+  if (!settled) return
+  const record = await EmojiImportRepository.findById(db, workspaceId, settled.importId)
+  if (record) await announce(db, record, [settled])
 }
 
 export interface EmojiImportServiceDeps {
@@ -256,9 +268,7 @@ export class EmojiImportService {
 
   async create(params: { workspaceId: string; userId: string; role: string; url: string }): Promise<EmojiImport> {
     const { workspaceId, userId, role, url } = params
-    if (role === WORKSPACE_ROLE_SLUGS.GUEST) {
-      throw new HttpError("Guests cannot add custom emoji", { status: 403, code: "FORBIDDEN" })
-    }
+    assertCanAddEmoji(role)
     const source = parseEmojiImportSource(url)
     if (!source) {
       throw new HttpError("Only GitHub repositories, folders and manifest links can be imported", {
@@ -309,9 +319,7 @@ export class EmojiImportService {
     items: { emojiId: string; name: string }[]
   }): Promise<{ import: EmojiImport; items: EmojiImportItem[] }> {
     const { workspaceId, userId, role, importId, items } = params
-    if (role === WORKSPACE_ROLE_SLUGS.GUEST) {
-      throw new HttpError("Guests cannot add custom emoji", { status: 403, code: "FORBIDDEN" })
-    }
+    assertCanAddEmoji(role)
     if (items.some((item) => !isCustomEmojiName(item.name))) {
       throw new HttpError("Invalid emoji name", { status: 400, code: "EMOJI_NAME_INVALID" })
     }
@@ -442,15 +450,9 @@ export class EmojiImportService {
     }
     await this.storage.putObject(customEmojiStorageKey(workspaceId, emojiId), image, "image/webp")
 
-    await withTransaction(this.pool, async (db) => {
-      const staged = await EmojiImportItemRepository.transition(db, workspaceId, emojiId, "pending", {
-        status: "staged",
-        failureCode: null,
-      })
-      if (!staged) return
-      const current = await EmojiImportRepository.findById(db, workspaceId, staged.importId)
-      if (current) await announce(db, current, [staged])
-    })
+    await withTransaction(this.pool, (db) =>
+      settlePendingItem(db, workspaceId, emojiId, { status: "staged", failureCode: null })
+    )
   }
 
   /** Removes imports past their day, and the stored images of every item that never became an emoji. */
