@@ -1997,13 +1997,14 @@ main a:not([class]) {
   .waitlist-band {
     padding-block: 72px;
   }
-  .footer-brand,
+  /* One track per link column: twelve tracks carry eleven 32px gaps, a 352px
+     floor that is wider than a 360px phone's content box. */
+  .footer-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .footer-col,
   .footer-col:nth-of-type(1) {
-    grid-column: span 4;
-  }
-  .footer-grid {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-column: auto;
   }
   .footer-brand {
     grid-column: 1 / -1;
@@ -2022,9 +2023,8 @@ main a:not([class]) {
   .form-row input {
     flex: none;
   }
-  .footer-col,
-  .footer-col:nth-of-type(1) {
-    grid-column: span 6;
+  .footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .kinds > div {
     grid-template-columns: minmax(0, 1fr);
