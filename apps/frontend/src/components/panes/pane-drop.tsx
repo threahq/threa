@@ -457,10 +457,12 @@ function PaneDropShape({ drop, width }: { drop: PaneDropTarget["drop"]; width: n
       <div
         data-testid="pane-drop-indicator"
         data-drop="attach"
-        className="absolute inset-0 flex items-center justify-center bg-background/85 backdrop-blur-sm"
+        className="absolute inset-0 bg-background/95 p-3 backdrop-blur-md"
       >
-        <div className="flex size-40 items-center justify-center rounded-3xl border-2 border-dashed border-primary text-primary">
-          <Paperclip className="size-14" />
+        <div className="flex h-full items-center justify-center rounded-2xl border-2 border-dashed border-primary/70 bg-primary/5">
+          <div className="flex size-20 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <Paperclip className="size-9" />
+          </div>
         </div>
       </div>
     )
