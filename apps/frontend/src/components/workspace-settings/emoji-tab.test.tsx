@@ -122,6 +122,49 @@ describe("EmojiTab", () => {
     })
   })
 
+  it("should list imported emoji under a link to their pack, and the rest under Uploaded", () => {
+    viewer("member")
+    const cats = {
+      url: "https://github.com/acme/emoji-pack/tree/main/packs/cats",
+      repository: { owner: "acme", name: "emoji-pack", path: "packs/cats" },
+    }
+    const elsewhere = { url: "https://packs.example.com/blobs/pack.json" }
+    const emojis: EmojiEntry[] = [
+      SMILE,
+      MINE,
+      { ...custom("kitty", "usr_me"), pack: cats },
+      { ...custom("blob_nod", "usr_other"), pack: elsewhere },
+      { ...custom("kitty_nod", "usr_other"), pack: cats },
+    ]
+    spyOnExport(emojiModule, "useWorkspaceEmoji").mockReturnValue((() => ({
+      emojis,
+      emojiWeights: {},
+      getEmoji: (shortcode: string) => emojis.find((e) => e.shortcode === shortcode),
+    })) as never)
+    renderTab()
+
+    const groups = screen.getAllByRole("group").map((group) => ({
+      heading: within(group).getByRole("heading").textContent,
+      link: within(group).queryByRole("link")?.getAttribute("href") ?? null,
+      emoji: within(group)
+        .getAllByRole("listitem")
+        .map((row) => row.textContent),
+    }))
+    expect(groups).toEqual([
+      { heading: "Uploaded1", link: null, emoji: [":blob_wave:Ada Example · 2026-11-02"] },
+      {
+        heading: "acme/emoji-pack/packs/cats2",
+        link: cats.url,
+        emoji: [":kitty:Ada Example · 2026-11-02", ":kitty_nod:Lin Sample · 2026-11-02"],
+      },
+      {
+        heading: "packs.example.com/blobs/pack.json1",
+        link: elsewhere.url,
+        emoji: [":blob_nod:Lin Sample · 2026-11-02"],
+      },
+    ])
+  })
+
   it("lets an admin remove anyone's emoji", () => {
     viewer("member")
     renderTab(ADMIN)

@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react"
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+  type ReactNode,
+} from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { FolderDown, ImagePlus, Plus } from "lucide-react"
 import { toast } from "sonner"
@@ -7,6 +17,7 @@ import {
   WORKSPACE_PERMISSION_SCOPES,
   emojiNameFromFilename,
   type EmojiEntry,
+  type EmojiPack,
 } from "@threahq/types"
 import { ApiError } from "@/api"
 import { useSettings } from "@/contexts/settings-context"
@@ -15,6 +26,7 @@ import { useActors } from "@/hooks/use-actors"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
 import { useCreateCustomEmoji, useCustomEmojiViewer, useDeleteCustomEmoji } from "@/hooks/use-custom-emoji"
 import { EmojiGlyph } from "@/components/workspace-emoji"
+import { ExternalLinkIcon } from "@/components/external-link/external-link-icon"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -113,6 +125,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
   )
   const query = filter.trim().toLowerCase().replace(/:/g, "")
   const shown = query ? custom.filter((e) => e.shortcode.includes(query)) : custom
+  const packed = custom.some((e) => e.pack)
   const full = viewer.canAdd && custom.length >= CUSTOM_EMOJI_MAX_PER_WORKSPACE
   const addDescribedBy = useSettingDescribedBy(SETTING, { extra: [full && settingIds(SETTING).reason] })
 
@@ -125,6 +138,15 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
       onError: () => toast.error(`Couldn't remove :${emoji.shortcode}:`),
     })
   }
+
+  const item = (emoji: EmojiEntry) => (
+    <CustomEmojiItem
+      key={emoji.id}
+      emoji={emoji}
+      addedBy={emoji.createdBy ? getActorName(emoji.createdBy, "user") : null}
+      onRemove={canRemove(emoji) ? (button) => setConfirm({ emoji, button }) : undefined}
+    />
+  )
 
   return (
     <SettingsSection section="custom-emoji">
@@ -185,20 +207,18 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
               />
             </div>
           )}
-          {custom.length === 0 ? (
-            <p className={cn("py-2", SETTING_MUTED_NOTE_TEXT)}>No custom emoji yet.</p>
-          ) : (
+          {custom.length === 0 && <p className={cn("py-2", SETTING_MUTED_NOTE_TEXT)}>No custom emoji yet.</p>}
+          {custom.length > 0 && !packed && (
             <ul aria-labelledby={settingIds(SETTING).label} className={SETTING_ITEM_DIVIDERS}>
-              {shown.map((emoji) => (
-                <CustomEmojiItem
-                  key={emoji.id}
-                  emoji={emoji}
-                  addedBy={emoji.createdBy ? getActorName(emoji.createdBy, "user") : null}
-                  onRemove={canRemove(emoji) ? (button) => setConfirm({ emoji, button }) : undefined}
-                />
-              ))}
+              {shown.map(item)}
             </ul>
           )}
+          {packed &&
+            groupByPack(shown).map((group) => (
+              <EmojiGroup key={group.pack?.url ?? ""} pack={group.pack} count={group.emojis.length}>
+                {group.emojis.map(item)}
+              </EmojiGroup>
+            ))}
         </SettingRow>
       </div>
 
@@ -250,6 +270,56 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
         </AlertDialogContent>
       </AlertDialog>
     </SettingsSection>
+  )
+}
+
+interface PackGroup {
+  /** Null for emoji uploaded by hand. */
+  pack: EmojiPack | null
+  emojis: EmojiEntry[]
+}
+
+/** Emoji uploaded by hand first, then each pack by its link; emoji keep their order. */
+function groupByPack(emojis: EmojiEntry[]): PackGroup[] {
+  const groups = new Map<string, PackGroup>()
+  for (const emoji of emojis) {
+    const key = emoji.pack?.url ?? ""
+    const group = groups.get(key) ?? { pack: emoji.pack ?? null, emojis: [] }
+    group.emojis.push(emoji)
+    groups.set(key, group)
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "en")).map(([, group]) => group)
+}
+
+function EmojiGroup({ pack, count, children }: { pack: EmojiPack | null; count: number; children: ReactNode }) {
+  const headingId = useId()
+  return (
+    <div role="group" aria-labelledby={headingId}>
+      <h4 id={headingId} className={cn("flex items-baseline gap-2 pb-1 pt-4", SETTING_MUTED_NOTE_TEXT)}>
+        {pack ? (
+          <a
+            href={pack.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-w-0 items-baseline rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ExternalLinkIcon provider={pack.repository ? "github" : null} faviconSrc={null} />
+            <span className="truncate font-medium text-foreground">
+              {pack.repository
+                ? `${pack.repository.owner}/${pack.repository.name}`
+                : pack.url.replace(/^https?:\/\//, "")}
+            </span>
+            {pack.repository?.path && <span className="truncate">/{pack.repository.path}</span>}
+          </a>
+        ) : (
+          <span className="font-medium text-foreground">Uploaded</span>
+        )}
+        <span className="shrink-0 tabular-nums">{count}</span>
+      </h4>
+      <ul aria-labelledby={headingId} className={SETTING_ITEM_DIVIDERS}>
+        {children}
+      </ul>
+    </div>
   )
 }
 

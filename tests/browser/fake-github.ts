@@ -34,6 +34,7 @@ const images = NAMES.map((name, index) => ({
 
 export const FAKE_GITHUB_PACK = {
   url: `https://github.com/${OWNER}/${REPO}/tree/${BRANCH}/${FOLDER}`,
+  repository: `${OWNER}/${REPO}`,
   names: NAMES,
   /** Each image's path in the repository, which names its row in the review. */
   paths: images.map((image) => image.path),

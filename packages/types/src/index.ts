@@ -809,6 +809,7 @@ export type {
   LabelUnassignedPayload,
   // Emojis
   EmojiEntry,
+  EmojiPack,
   EmojiCreatedPayload,
   EmojiDeletedPayload,
   EmojiImportStatus,

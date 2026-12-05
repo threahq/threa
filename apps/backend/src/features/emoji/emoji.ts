@@ -1,3 +1,4 @@
+import type { EmojiPack } from "@threahq/types"
 import emojiData from "./emoji-data.json"
 
 const SHORTCODE_REGEX = /^:[a-z0-9_+-]+:$/
@@ -112,6 +113,7 @@ export interface EmojiEntry {
   imageUrl?: string
   createdBy?: string
   createdAt?: string
+  pack?: EmojiPack
 }
 
 const emojiList: EmojiEntry[] = emojiData.emojis.map(({ emoji, shortcodes, group, order, keywords, emoticons }) => ({

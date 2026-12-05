@@ -36,6 +36,10 @@ function row(dialog: Locator, path: string): Locator {
   return rows(dialog).filter({ has: dialog.page().getByRole("textbox", { name: `Name for ${path}` }) })
 }
 
+function packGroup(section: Locator): Locator {
+  return section.getByRole("group", { name: FAKE_GITHUB_PACK.repository })
+}
+
 async function importViaLink(section: Locator): Promise<Locator> {
   const page = section.page()
   await section.getByRole("link", { name: "Import pack" }).click()
@@ -133,10 +137,14 @@ test.describe("Emoji pack import", () => {
     await expect(added.filter({ hasText: ":cat_nod:" })).toBeVisible()
     await expect(added.filter({ hasText: ":beta_blob:" })).toHaveCount(0)
     await expect(added.filter({ hasText: ":alpha_wave:" })).toHaveCount(0)
+    await expect(packGroup(section).getByRole("link")).toHaveAttribute("href", FAKE_GITHUB_PACK.url)
+    await expect(packGroup(section).locator('li[data-slot="custom-emoji"]')).toHaveCount(
+      FAKE_GITHUB_PACK.names.length - 1
+    )
 
-    await expect(peerSection.locator('li[data-slot="custom-emoji"]').filter({ hasText: ":alpha_party:" })).toBeVisible({
-      timeout: FILL_TIMEOUT,
-    })
+    await expect(
+      packGroup(peerSection).locator('li[data-slot="custom-emoji"]').filter({ hasText: ":alpha_party:" })
+    ).toBeVisible({ timeout: FILL_TIMEOUT })
     await peer.context.close()
   })
 
