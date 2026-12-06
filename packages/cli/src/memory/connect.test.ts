@@ -92,7 +92,8 @@ test("access_denied is exit 1 and writes no file", async () => {
   const result = await connect()
   expect({ exitCode: result.exitCode, message: errorOf(result).message, file: existsSync(configPath) }).toEqual({
     exitCode: 1,
-    message: "The sign-in was refused: that user cannot hold a memory key. Run `memory connect` again.",
+    message:
+      "The sign-in was refused: that user cannot hold a memory key, or the sign-in finished in a different browser than the one that confirmed the code. Run `memory connect` again and finish it in one browser.",
     file: false,
   })
 })
