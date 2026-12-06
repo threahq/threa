@@ -117,6 +117,7 @@ let mockComposerState = {
   isUploading: false,
   hasFailed: false,
   canSend: false,
+  isSendable: false,
   isSending: false,
   isLoaded: true,
 }
@@ -129,6 +130,7 @@ beforeEach(async () => {
   mockSendMessage.mockResolvedValue({})
   mockSetContent.mockReset()
   mockSetContent.mockImplementation((content: JSONContent) => (mockComposerState.content = content))
+  mockSetIsSending.mockReset()
   mockScheduleMutateAsync.mockReset()
   mockScheduleMutateAsync.mockResolvedValue({})
   mockReleaseAttachments.mockReset()
@@ -146,6 +148,7 @@ beforeEach(async () => {
     isUploading: false,
     hasFailed: false,
     canSend: false,
+    isSendable: false,
     isSending: false,
     isLoaded: true,
   }
@@ -271,6 +274,7 @@ beforeEach(async () => {
         handleFileSelect: mockHandleFileSelect,
         handleRemoveAttachment: mockHandleRemoveAttachment,
         canSend: mockComposerState.canSend,
+        isSendable: mockComposerState.isSendable,
         isSending: mockComposerState.isSending,
         setIsSending: mockSetIsSending,
         clearDraft: mockClearDraft,
@@ -782,6 +786,176 @@ describe("MessageInput", () => {
       await userEvent.click(sendButton)
 
       expect(mockNavigate).toHaveBeenCalledWith("/w/ws_123/s/new_stream", { replace: true })
+    })
+  })
+
+  describe("sending while an earlier send is in flight", () => {
+    let view: ReturnType<typeof render$>
+    const sendButton = () => screen.getByRole("button", { name: /send/i })
+    const deferSend = (send = mockSendMessage) => {
+      const settle = { resolve: (_value: object) => {}, reject: (_error: Error) => {} }
+      send.mockImplementationOnce(() => new Promise((resolve, reject) => Object.assign(settle, { resolve, reject })))
+      return settle
+    }
+    const renderInput = (props: { streamId?: string } = {}) =>
+      view.rerender(
+        <Wrapper>
+          {/* A fresh callback re-renders the memoized input, as a keystroke does in the live composer. */}
+          <MessageInput workspaceId={workspaceId} streamId={streamId} onMobileTypingChange={() => {}} {...props} />
+        </Wrapper>
+      )
+    const type = (text: string, { sendable = true } = {}) => {
+      mockComposerState.content = makeDoc(text)
+      mockComposerState.isSendable = sendable
+      mockComposerState.canSend = sendable && !mockComposerState.isSending
+      renderInput()
+    }
+    const submit = async (text: string) => {
+      type(text)
+      await userEvent.click(sendButton())
+    }
+
+    beforeEach(() => {
+      vi.spyOn(hooksModule, "useStreamOrDraft").mockReturnValue({
+        stream: { id: streamId, isDraft: false },
+        sendMessage: mockSendMessage,
+      } as unknown as ReturnType<typeof hooksModule.useStreamOrDraft>)
+      // The real composer holds `canSend` false while a send is in flight.
+      mockSetIsSending.mockImplementation((sending: boolean) => {
+        mockComposerState.isSending = sending
+        mockComposerState.canSend = !sending && mockComposerState.isSendable
+      })
+      view = render$(<MessageInput workspaceId={workspaceId} streamId={streamId} />)
+    })
+
+    it("clears each message at once and sends them in the order they were submitted", async () => {
+      const first = deferSend()
+      await submit("ok")
+      await submit("lol")
+      await submit("how are you")
+      const sentWhileFirstInFlight = mockSendMessage.mock.calls.length
+
+      await act(async () => first.resolve({}))
+      await waitFor(() => expect(mockResolveDraft).toHaveBeenCalledTimes(3))
+
+      expect({
+        sentWhileFirstInFlight,
+        sent: mockSendMessage.mock.calls.map(([input]) => input.contentJson),
+        resolved: mockResolveDraft.mock.calls.map(([sent]) => sent.content),
+        cleared: mockSetContent.mock.calls,
+        sending: mockSetIsSending.mock.calls.at(-1),
+      }).toEqual({
+        sentWhileFirstInFlight: 1,
+        sent: [makeDoc("ok"), makeDoc("lol"), makeDoc("how are you")],
+        resolved: [makeDoc("ok"), makeDoc("lol"), makeDoc("how are you")],
+        cleared: [[EMPTY_DOC], [EMPTY_DOC], [EMPTY_DOC]],
+        sending: [false],
+      })
+    })
+
+    it("brings a failed send back with every message submitted after it, in order, and sends none of them", async () => {
+      const first = deferSend()
+      await submit("ok")
+      await submit("lol")
+      await submit("how are you")
+      mockComposerState.content = makeDoc("still typing")
+
+      await act(async () => first.reject(new DOMException("Storage could not keep it", "OwnerLostError")))
+      await screen.findByText("Failed to send message. Please try again.")
+      await new Promise((resolve) => setTimeout(resolve, 20))
+
+      expect({
+        sent: mockSendMessage.mock.calls.length,
+        editor: mockSetContent.mock.calls.at(-1),
+        sending: mockSetIsSending.mock.calls.at(-1),
+      }).toEqual({
+        sent: 1,
+        editor: [
+          {
+            type: "doc",
+            content: ["ok", "lol", "how are you", "still typing"].flatMap((text) => makeDoc(text).content!),
+          },
+        ],
+        sending: [false],
+      })
+
+      await submit("ok lol how are you")
+      await waitFor(() => expect(mockSendMessage).toHaveBeenCalledTimes(2))
+      expect(mockSendMessage.mock.calls[1][0].contentJson).toEqual(makeDoc("ok lol how are you"))
+    })
+
+    it("keeps Send disabled for a message that is not ready while an earlier send is in flight", async () => {
+      const first = deferSend()
+      await submit("ok")
+      type("lol", { sendable: false })
+      const disabledDuringSend = (sendButton() as HTMLButtonElement).disabled
+
+      await act(async () => first.resolve({}))
+      await waitFor(() => expect(mockResolveDraft).toHaveBeenCalledTimes(1))
+      renderInput()
+
+      expect({
+        disabledDuringSend,
+        disabledAfterSend: (sendButton() as HTMLButtonElement).disabled,
+        sent: mockSendMessage.mock.calls.length,
+        cleared: mockSetContent.mock.calls,
+      }).toEqual({ disabledDuringSend: true, disabledAfterSend: true, sent: 1, cleared: [[EMPTY_DOC]] })
+    })
+
+    it("keeps Send disabled for an empty editor while the send ahead still holds its attachment", async () => {
+      const first = deferSend()
+      await submit("ok")
+      // The in-flight message's upload stays in the composer until its send resolves.
+      mockComposerState.content = EMPTY_DOC
+      mockComposerState.isSendable = true
+      renderInput()
+      const disabledDuringSend = (sendButton() as HTMLButtonElement).disabled
+      await userEvent.click(sendButton())
+
+      await act(async () => first.resolve({}))
+      await waitFor(() => expect(mockResolveDraft).toHaveBeenCalledTimes(1))
+
+      expect({ disabledDuringSend, sent: mockSendMessage.mock.calls.length }).toEqual({
+        disabledDuringSend: true,
+        sent: 1,
+      })
+    })
+
+    it("sends a message submitted during a new stream's first send through that stream once it exists", async () => {
+      const draftId = "draft_new"
+      const draftSend = vi.fn().mockResolvedValue({})
+      const createdSend = vi.fn().mockResolvedValue({})
+      vi.spyOn(hooksModule, "useStreamOrDraft").mockImplementation(
+        (_workspaceId: string, id: string) =>
+          ({
+            stream: { id, isDraft: id === draftId },
+            sendMessage: id === draftId ? draftSend : createdSend,
+          }) as unknown as ReturnType<typeof hooksModule.useStreamOrDraft>
+      )
+      renderInput({ streamId: draftId })
+      const creation = deferSend(draftSend)
+      mockComposerState.content = makeDoc("first")
+      mockComposerState.isSendable = true
+      mockComposerState.canSend = true
+      renderInput({ streamId: draftId })
+      await userEvent.click(sendButton())
+      mockComposerState.content = makeDoc("second")
+      renderInput({ streamId: draftId })
+      await userEvent.click(sendButton())
+
+      await act(async () => creation.resolve({ navigateTo: "/w/ws_123/s/stream_created", replace: true }))
+      renderInput({ streamId: "stream_created" })
+      await waitFor(() => expect(mockResolveDraft).toHaveBeenCalledTimes(2))
+
+      expect({
+        draft: draftSend.mock.calls.map(([input]) => input.contentJson),
+        created: createdSend.mock.calls.length,
+        navigated: mockNavigate.mock.calls,
+      }).toEqual({
+        draft: [makeDoc("first"), makeDoc("second")],
+        created: 0,
+        navigated: [["/w/ws_123/s/stream_created", { replace: true }]],
+      })
     })
   })
 
