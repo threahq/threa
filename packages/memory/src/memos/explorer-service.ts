@@ -32,6 +32,8 @@ export interface MemoExplorerFilters {
   statuses?: MemoStatus[]
   /** Positive visibility filter (roadmap 6.4) — `'user'` drives the "About you" view. */
   scope?: MemoScope
+  /** Only action items this user owes. */
+  ownerUserId?: string
 }
 
 export interface MemoUpdateFields {
@@ -148,6 +150,7 @@ export class MemoExplorerService {
       statuses: filters.statuses,
       viewerUserId: permissions.userId,
       scope: filters.scope,
+      ownerUserId: filters.ownerUserId,
       audiences: permissions.audiences,
     }
 

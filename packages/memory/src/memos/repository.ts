@@ -117,6 +117,8 @@ interface MemoRow {
   scope_user_id: string | null
   origin_workspace_id: string | null
   shared_root_stream_id: string | null
+  owner_user_id: string | null
+  due_at: Date | null
   created_at: Date
   updated_at: Date
   archived_at: Date | null
@@ -158,6 +160,10 @@ export interface Memo {
   originWorkspaceId: string | null
   /** The shared channel this memo was captured from while shared; null when it never crossed. */
   sharedRootStreamId: string | null
+  /** The participant who owes an action item, when its conversation made that clear; null on every other type. */
+  ownerUserId: string | null
+  /** When an action item is due, when a date was stated; null on every other type. */
+  dueAt: Date | null
   createdAt: Date
   updatedAt: Date
   archivedAt: Date | null
@@ -197,6 +203,9 @@ export interface InsertMemoParams {
   scopeUserId?: string | null
   /** The shared channel this memo was captured from while shared, read as its partner reads it. */
   sharedRootStreamId?: string
+  /** Both stored only on an `action_item`; dropped for every other knowledge type. */
+  ownerUserId?: string | null
+  dueAt?: Date | null
 }
 
 /** A host memo as its partner copies it. */
@@ -291,6 +300,8 @@ export interface MemoSearchFilters {
    * which narrows by where a memo is located and may be narrowed further by the user.
    */
   audiences?: readonly MemoAudience[]
+  /** Only memos this user owes. Narrows, never widens: the access and scope gates still apply. */
+  ownerUserId?: string
 }
 
 /**
@@ -310,6 +321,8 @@ function scopeConditions(filters: MemoSearchFilters | undefined) {
     scope: filters?.scope ?? "workspace",
     hasViewer,
     viewerUserId: filters?.viewerUserId ?? "",
+    hasOwnerFilter: filters?.ownerUserId !== undefined,
+    ownerUserId: filters?.ownerUserId ?? "",
   }
 }
 
@@ -367,6 +380,8 @@ function mapRowToMemo(row: MemoRow): Memo {
     scopeUserId: row.scope_user_id,
     originWorkspaceId: row.origin_workspace_id,
     sharedRootStreamId: row.shared_root_stream_id,
+    ownerUserId: row.owner_user_id,
+    dueAt: row.due_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     archivedAt: row.archived_at,
@@ -380,7 +395,7 @@ const SELECT_FIELDS = `
   title, abstract, key_points, source_message_ids, participant_ids,
   knowledge_type, tags, parent_memo_id, status, version, card_version, revision_reason,
   authored_by_kind, source_session_id, source_stream_ids, requires_browse, scope, scope_user_id,
-  origin_workspace_id, shared_root_stream_id, created_at, updated_at, archived_at,
+  origin_workspace_id, shared_root_stream_id, owner_user_id, due_at, created_at, updated_at, archived_at,
   earliest_source_at, latest_source_at
 `
 
@@ -389,7 +404,7 @@ const SELECT_FIELDS_PREFIXED = `
   m.title, m.abstract, m.key_points, m.source_message_ids, m.participant_ids,
   m.knowledge_type, m.tags, m.parent_memo_id, m.status, m.version, m.card_version, m.revision_reason,
   m.authored_by_kind, m.source_session_id, m.source_stream_ids, m.requires_browse, m.scope, m.scope_user_id,
-  m.origin_workspace_id, m.shared_root_stream_id, m.created_at, m.updated_at, m.archived_at,
+  m.origin_workspace_id, m.shared_root_stream_id, m.owner_user_id, m.due_at, m.created_at, m.updated_at, m.archived_at,
   m.earliest_source_at, m.latest_source_at
 `
 const SELECT_FIELDS_SQL = rawSql(SELECT_FIELDS)
@@ -797,6 +812,8 @@ export const MemoRepository = {
       audiences: readonly MemoAudience[]
       /** Only memos captured while this channel was shared block the candidate. */
       sharedRootStreamId?: string
+      /** A candidate with an owner is not a duplicate of a memo owed by someone else. */
+      ownerUserId?: string | null
     }
   ): Promise<{ memo: Memo; distance: number } | null> {
     const [nearest] = await MemoRepository.findNearestInStream(db, host, { ...params, limit: 1 })
@@ -817,6 +834,8 @@ export const MemoRepository = {
       audiences: readonly MemoAudience[]
       /** Only memos captured while this channel was shared are returned. */
       sharedRootStreamId?: string
+      /** Only memos with no owner or this owner are returned; omitted or null applies no owner filter. */
+      ownerUserId?: string | null
       limit: number
     }
   ): Promise<{ memo: Memo; distance: number }[]> {
@@ -833,6 +852,9 @@ export const MemoRepository = {
     const embeddingLiteral = `[${embedding.join(",")}]`
     const audienceVisible = memoAudienceVisibleSql(host, workspaceId, audiences, "m")
     const sharedOnly = capturedWhileSharedSql(params.sharedRootStreamId, "m")
+    const ownerEligible = params.ownerUserId
+      ? composeSql`AND (m.owner_user_id IS NULL OR m.owner_user_id = ${params.ownerUserId})`
+      : rawSql("")
     const withinDistance = composeSql`(${maxDistance === undefined} OR m.embedding <=> ${embeddingLiteral}::vector < ${maxDistance ?? 0})`
 
     const result = await db.query<MemoRow & { distance: number }>(composeSql`
@@ -847,6 +869,7 @@ export const MemoRepository = {
           AND m.scope = ${scope}
           AND m.scope_user_id IS NOT DISTINCT FROM ${scopeUserId}
           ${sharedOnly}
+          ${ownerEligible}
           AND m.embedding IS NOT NULL
           AND ${withinDistance}
           AND ${audienceVisible}
@@ -861,6 +884,7 @@ export const MemoRepository = {
           AND m.scope = ${scope}
           AND m.scope_user_id IS NOT DISTINCT FROM ${scopeUserId}
           ${sharedOnly}
+          ${ownerEligible}
           AND m.embedding IS NOT NULL
           AND ${withinDistance}
           AND ${audienceVisible}
@@ -1005,13 +1029,14 @@ export const MemoRepository = {
     const sourceIds = params.sourceMessageId
       ? [...params.sourceMessageIds, params.sourceMessageId]
       : params.sourceMessageIds
+    const isActionItem = params.knowledgeType === "action_item"
     const result = await db.query<MemoRow>(sql`
       INSERT INTO memos (
         id, workspace_id, memo_type, source_message_id, source_conversation_id,
         title, abstract, key_points, search_config, source_message_ids, participant_ids,
         knowledge_type, tags, parent_memo_id, status, version,
         authored_by_kind, source_session_id, source_stream_ids, requires_browse, scope, scope_user_id,
-        shared_root_stream_id, earliest_source_at, latest_source_at
+        shared_root_stream_id, owner_user_id, due_at, earliest_source_at, latest_source_at
       )
       VALUES (
         ${params.id},
@@ -1037,6 +1062,8 @@ export const MemoRepository = {
         ${params.scope ?? "workspace"},
         ${params.scopeUserId ?? null},
         ${params.sharedRootStreamId ?? null},
+        ${isActionItem ? (params.ownerUserId ?? null) : null},
+        ${isActionItem ? (params.dueAt ?? null) : null},
         (SELECT min(msg.created_at) FROM messages msg WHERE msg.workspace_id = ${params.workspaceId} AND msg.id = ANY(${sourceIds}::text[])),
         (SELECT max(msg.created_at) FROM messages msg WHERE msg.workspace_id = ${params.workspaceId} AND msg.id = ANY(${sourceIds}::text[]))
       )
@@ -1459,6 +1486,7 @@ export const MemoRepository = {
             AND (${!hasTagFilter} OR m.tags && ${filters?.tags ?? []})
             AND (${!scopeCond.hasScopeFilter} OR m.scope = ${scopeCond.scope})
             AND (m.scope <> 'user' OR (${scopeCond.hasViewer} AND m.scope_user_id = ${scopeCond.viewerUserId}))
+            AND (${!scopeCond.hasOwnerFilter} OR m.owner_user_id = ${scopeCond.ownerUserId})
             AND (${filters?.before === undefined} OR COALESCE(m.earliest_source_at, m.created_at) < ${filters?.before ?? new Date()})
             AND (${filters?.after === undefined} OR COALESCE(m.latest_source_at, m.created_at) >= ${filters?.after ?? new Date(0)})
             AND ${audienceVisible}
@@ -1498,6 +1526,7 @@ export const MemoRepository = {
           AND (${!hasTagFilter} OR m.tags && ${filters?.tags ?? []})
           AND (${!scopeCond.hasScopeFilter} OR m.scope = ${scopeCond.scope})
           AND (m.scope <> 'user' OR (${scopeCond.hasViewer} AND m.scope_user_id = ${scopeCond.viewerUserId}))
+          AND (${!scopeCond.hasOwnerFilter} OR m.owner_user_id = ${scopeCond.ownerUserId})
           AND (${filters?.before === undefined} OR COALESCE(m.earliest_source_at, m.created_at) < ${filters?.before ?? new Date()})
           AND (${filters?.after === undefined} OR COALESCE(m.latest_source_at, m.created_at) >= ${filters?.after ?? new Date(0)})
           AND ${audienceVisible}
@@ -1591,6 +1620,7 @@ export const MemoRepository = {
           AND (${!hasTagFilter} OR m.tags && ${filters?.tags ?? []})
           AND (${!scopeCond.hasScopeFilter} OR m.scope = ${scopeCond.scope})
           AND (m.scope <> 'user' OR (${scopeCond.hasViewer} AND m.scope_user_id = ${scopeCond.viewerUserId}))
+          AND (${!scopeCond.hasOwnerFilter} OR m.owner_user_id = ${scopeCond.ownerUserId})
           AND (${filters?.before === undefined} OR COALESCE(m.earliest_source_at, m.created_at) < ${filters?.before ?? new Date()})
           AND (${filters?.after === undefined} OR COALESCE(m.latest_source_at, m.created_at) >= ${filters?.after ?? new Date(0)})
           AND ${audienceVisible}
@@ -1617,6 +1647,7 @@ export const MemoRepository = {
           AND (${!hasTagFilter} OR m.tags && ${filters?.tags ?? []})
           AND (${!scopeCond.hasScopeFilter} OR m.scope = ${scopeCond.scope})
           AND (m.scope <> 'user' OR (${scopeCond.hasViewer} AND m.scope_user_id = ${scopeCond.viewerUserId}))
+          AND (${!scopeCond.hasOwnerFilter} OR m.owner_user_id = ${scopeCond.ownerUserId})
           AND (${filters?.before === undefined} OR COALESCE(m.earliest_source_at, m.created_at) < ${filters?.before ?? new Date()})
           AND (${filters?.after === undefined} OR COALESCE(m.latest_source_at, m.created_at) >= ${filters?.after ?? new Date(0)})
           AND ${audienceVisible}
@@ -1690,6 +1721,7 @@ export const MemoRepository = {
           AND (${!hasTagFilter} OR m.tags && ${filters?.tags ?? []})
           AND (${!scopeCond.hasScopeFilter} OR m.scope = ${scopeCond.scope})
           AND (m.scope <> 'user' OR (${scopeCond.hasViewer} AND m.scope_user_id = ${scopeCond.viewerUserId}))
+          AND (${!scopeCond.hasOwnerFilter} OR m.owner_user_id = ${scopeCond.ownerUserId})
           AND (${filters?.before === undefined} OR COALESCE(m.earliest_source_at, m.created_at) < ${filters?.before ?? new Date()})
           AND (${filters?.after === undefined} OR COALESCE(m.latest_source_at, m.created_at) >= ${filters?.after ?? new Date(0)})
           AND ${audienceVisible}

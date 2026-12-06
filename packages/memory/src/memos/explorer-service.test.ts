@@ -42,6 +42,8 @@ function fakeMemo(overrides: Partial<Memo> = {}): Memo {
     scopeUserId: null,
     originWorkspaceId: null,
     sharedRootStreamId: null,
+    ownerUserId: null,
+    dueAt: null,
     createdAt: new Date("2026-05-01T00:00:00Z"),
     updatedAt: new Date("2026-05-01T00:00:00Z"),
     sourceStreamIds: null,

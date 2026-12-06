@@ -103,6 +103,29 @@ export async function enrichStreamContext(rows: unknown, resolver: RefResolver):
   })
 }
 
+const ownerIdOf = (row: unknown): string | undefined => {
+  if (!row || typeof row !== "object") return undefined
+  const { memo } = row as { memo?: unknown }
+  const owner = ((memo && typeof memo === "object" ? memo : row) as { ownerUserId?: unknown }).ownerUserId
+  return typeof owner === "string" ? owner : undefined
+}
+
+/**
+ * Additively attach `owner: {id, name?, slug?}` to memo rows (`{ memo, ... }`, or a recalled memo itself) whose memo names an owner.
+ * Non-fatal and cached like enrichMessages; fetches users only when a row has an owner.
+ */
+export async function enrichMemoOwners(rows: unknown, resolver: RefResolver): Promise<unknown> {
+  if (!Array.isArray(rows) || !rows.some((row) => ownerIdOf(row) !== undefined)) return rows
+  const usersById = await loadUsersById(resolver)
+  if (!usersById) return rows
+  return rows.map((row) => {
+    const id = ownerIdOf(row)
+    if (id === undefined) return row
+    const user = usersById.get(id)
+    return { ...(row as Record<string, unknown>), owner: { id, ...user } }
+  })
+}
+
 /**
  * Additively attach a `participants: [{id, name, slug?}]` array parallel to a
  * conversation's `participantIds`. Non-fatal and cached like enrichMessages.

@@ -117,6 +117,9 @@ export interface CapturedMemo {
   knowledgeType: KnowledgeType
   sourceMessageIds: string[]
   conversationId: string | null
+  /** Who owes an action item and when it is due, as stored; null on every other type. */
+  ownerUserId: string | null
+  dueAt: Date | null
 }
 
 /** INV-69. Runs inside memory's memo-insert transaction; `tx` is that transaction's client. */

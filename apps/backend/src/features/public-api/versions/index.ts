@@ -80,18 +80,18 @@ const SLOT_MAP_OPERATIONS = new Set<OperationId>([
   "searchMessages",
 ])
 
-/** Recursively drop any `slots` member (and `required` entries) from an operation's response subtree. */
-function removeSlotsFromNode(node: unknown): unknown {
-  if (Array.isArray(node)) return node.map(removeSlotsFromNode)
+/** Recursively drop every member named in `fields` (and its `required` entries) from a spec subtree. */
+function removeFieldsFromNode(node: unknown, fields: readonly string[]): unknown {
+  if (Array.isArray(node)) return node.map((item) => removeFieldsFromNode(item, fields))
   if (node && typeof node === "object") {
     const obj = node as Record<string, unknown>
     const cleaned = Object.fromEntries(
       Object.entries(obj)
-        .filter(([key]) => key !== "slots")
-        .map(([key, value]) => [key, removeSlotsFromNode(value)])
+        .filter(([key]) => !fields.includes(key))
+        .map(([key, value]) => [key, removeFieldsFromNode(value, fields)])
     )
     if (Array.isArray(obj.required)) {
-      cleaned.required = obj.required.filter((entry: unknown) => entry !== "slots")
+      cleaned.required = obj.required.filter((entry: unknown) => !fields.includes(entry as string))
     }
     return cleaned
   }
@@ -104,7 +104,7 @@ function stripSlotsFromSpec(node: unknown): unknown {
   if (node && typeof node === "object") {
     const obj = node as Record<string, unknown>
     if (typeof obj.operationId === "string" && SLOT_MAP_OPERATIONS.has(obj.operationId as OperationId)) {
-      return { ...obj, responses: removeSlotsFromNode(obj.responses) }
+      return { ...obj, responses: removeFieldsFromNode(obj.responses, ["slots"]) }
     }
     return Object.fromEntries(Object.entries(obj).map(([key, value]) => [key, stripSlotsFromSpec(value)]))
   }
@@ -273,17 +273,23 @@ function requireDocHostInSpec(node: unknown): unknown {
 /** Operations returning memos, each carrying a `knowledgeType`. */
 const MEMO_OPERATIONS = new Set<OperationId>(["searchMemos", "recallMemos", "getMemo"])
 
-/** Pins before 2026-12-06 know five knowledge types; an action item reads as the `context` catch-all. */
-function downgradeKnowledgeType(memo: Record<string, unknown>): Record<string, unknown> {
+const ACTION_ITEM_FIELDS = ["ownerUserId", "dueAt"]
+
+/** Pins before 2026-12-06 know five knowledge types, with no owner or due date; an action item reads as the `context` catch-all. */
+function downgradeMemo({
+  ownerUserId: _owner,
+  dueAt: _due,
+  ...memo
+}: Record<string, unknown>): Record<string, unknown> {
   return memo.knowledgeType === KnowledgeTypes.ACTION_ITEM ? { ...memo, knowledgeType: KnowledgeTypes.CONTEXT } : memo
 }
 
 /** Search and get results wrap the memo under `memo`; recall returns the memo itself. */
 function downgradeMemoResult(result: Record<string, unknown>): Record<string, unknown> {
   if (result.memo && typeof result.memo === "object") {
-    return { ...result, memo: downgradeKnowledgeType(result.memo as Record<string, unknown>) }
+    return { ...result, memo: downgradeMemo(result.memo as Record<string, unknown>) }
   }
-  return downgradeKnowledgeType(result)
+  return downgradeMemo(result)
 }
 
 function dropActionItemFromEnums(node: unknown): unknown {
@@ -296,13 +302,13 @@ function dropActionItemFromEnums(node: unknown): unknown {
   return node
 }
 
-/** Drop `action_item` from the knowledge-type enums of exactly the memo operations, request filter included. */
+/** Drop `action_item` from the knowledge-type enums, and the owner and due date, of exactly the memo operations, request filter included. */
 function dropActionItemFromSpec(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(dropActionItemFromSpec)
   if (node && typeof node === "object") {
     const obj = node as Record<string, unknown>
     if (typeof obj.operationId === "string" && MEMO_OPERATIONS.has(obj.operationId as OperationId)) {
-      return dropActionItemFromEnums(obj)
+      return removeFieldsFromNode(dropActionItemFromEnums(obj), ACTION_ITEM_FIELDS)
     }
     return Object.fromEntries(Object.entries(obj).map(([key, value]) => [key, dropActionItemFromSpec(value)]))
   }
@@ -410,14 +416,15 @@ export const VERSION_CHANGES: VersionChange[] = [
   {
     version: "2026-12-06",
     description:
-      "Memos gain the `action_item` knowledge type: work a named person still owes, with the due date when one was set. A memo's `knowledgeType` can now be `action_item`, and `searchMemos` accepts it as a `knowledgeType` filter. Pins before this version see `context` instead.",
+      "Memos gain the `action_item` knowledge type: work a named person still owes. A memo's `knowledgeType` can now be `action_item`, and memos carry `ownerUserId`, the user who owes the work, and `dueAt`, both null unless an action item names them. `searchMemos` accepts `action_item` as a `knowledgeType` filter and an `ownerUserId` filter. Pins before this version see `context` instead of `action_item`, get neither field, and have an `ownerUserId` filter ignored like any field the request does not know.",
     operations: MEMO_OPERATIONS,
     upgradeRequest: (body, context) => {
-      // An older pin's `context` filter has to find the action items it is shown as `context`.
       if (context.operationId !== "searchMemos" || body === null || typeof body !== "object") return body
-      const { knowledgeType } = body as Record<string, unknown>
-      if (!Array.isArray(knowledgeType) || !knowledgeType.includes(KnowledgeTypes.CONTEXT)) return body
-      return { ...body, knowledgeType: [...knowledgeType, KnowledgeTypes.ACTION_ITEM] }
+      const { ownerUserId: _owner, ...rest } = body as Record<string, unknown>
+      // An older pin's `context` filter has to find the action items it is shown as `context`.
+      const { knowledgeType } = rest
+      if (!Array.isArray(knowledgeType) || !knowledgeType.includes(KnowledgeTypes.CONTEXT)) return rest
+      return { ...rest, knowledgeType: [...knowledgeType, KnowledgeTypes.ACTION_ITEM] }
     },
     downgradeResponse: (payload, context) => {
       if (!MEMO_OPERATIONS.has(context.operationId)) return payload

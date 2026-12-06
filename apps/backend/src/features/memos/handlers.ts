@@ -35,6 +35,7 @@ const memoSearchSchema = z.object({
   scope: z.enum(MEMO_SCOPES).optional(),
   before: z.string().datetime().optional(),
   after: z.string().datetime().optional(),
+  ownerUserId: z.string().min(1).optional(),
   exact: z.boolean().optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 })
@@ -128,6 +129,7 @@ function serializeMemo({
     createdAt: memo.createdAt.toISOString(),
     updatedAt: memo.updatedAt.toISOString(),
     archivedAt: memo.archivedAt?.toISOString() ?? null,
+    dueAt: memo.dueAt?.toISOString() ?? null,
     earliestSourceAt: memo.earliestSourceAt?.toISOString() ?? null,
     latestSourceAt: memo.latestSourceAt?.toISOString() ?? null,
   }
@@ -182,6 +184,7 @@ export function createMemoHandlers({ pool, memoExplorerService }: Dependencies) 
         scope,
         before,
         after,
+        ownerUserId,
         limit,
       } = result.data
       const normalized = normalizeSearchMode(query, exact)
@@ -202,6 +205,7 @@ export function createMemoHandlers({ pool, memoExplorerService }: Dependencies) 
           scope,
           before: before ? new Date(before) : undefined,
           after: after ? new Date(after) : undefined,
+          ownerUserId,
         },
         limit,
       })

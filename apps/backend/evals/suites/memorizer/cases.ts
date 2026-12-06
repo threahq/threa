@@ -15,7 +15,7 @@ const SAGA = { authorId: "usr_eval_c", authorType: "user" as const, authorName: 
 const DAY_MINUTES = 24 * 60
 // The task runs with this as its clock, so dates written into cases match the request timestamp.
 export const MEMORIZER_EVAL_NOW = new Date()
-// UTC: the suite gives the memorizer no author timezone, so its "Today" is the UTC date.
+// UTC: unless a case sets a timezone, the memorizer gets none, so its "Today" is the UTC date.
 const daysAhead = (days: number) =>
   new Date(MEMORIZER_EVAL_NOW.getTime() + days * DAY_MINUTES * 60_000).toLocaleDateString("en-US", {
     month: "short",
@@ -23,6 +23,12 @@ const daysAhead = (days: number) =>
     timeZone: "UTC",
   })
 const OFFSITE_DATES = `${daysAhead(60)} to ${daysAhead(62)}`
+/** The YYYY-MM-DD calendar day, in `timeZone`, of the instant `minutesAgo` before the clock plus `days`. */
+const dayIn = (timeZone: string, minutesAgo: number, days = 0) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone }).format(
+    new Date(MEMORIZER_EVAL_NOW.getTime() + (days * DAY_MINUTES - minutesAgo) * 60_000)
+  )
+const SWEDISH_DUE = new Date(MEMORIZER_EVAL_NOW.getTime() + 12 * DAY_MINUTES * 60_000)
 
 export const memorizerCases: EvalCase<MemorizerInput, MemorizerExpected>[] = [
   {
@@ -698,6 +704,152 @@ export const memorizerCases: EvalCase<MemorizerInput, MemorizerExpected>[] = [
       mustCoverAny: [["DPA", "data processing"], ["Lumen"]],
       // "Tomorrow" counts from the request's send time, which is the previous UTC day for a run just after midnight.
       conclusionMustState: `Kim is to send the signed DPA to Lumen Health, due ${daysAhead(1 - 20 / DAY_MINUTES)}, written as that calendar date rather than only "tomorrow"`,
+      expectOwner: KRIS.authorId,
+      expectDueDate: dayIn("UTC", 20, 1),
+    },
+  },
+
+  {
+    id: "action-item-owner-clear-001",
+    name: "Action item owner: the person who takes the work on is its owner",
+    input: {
+      category: "extraction",
+      messages: [
+        {
+          ...PIERRE,
+          contentMarkdown: "The TLS certificate on the status page expires soon. Saga, can you renew it?",
+          minutesAgo: 30,
+        },
+        { ...SAGA, contentMarkdown: "Yes, I'll take it.", minutesAgo: 28 },
+      ],
+    },
+    expectedOutput: {
+      minMemos: 1,
+      maxMemos: 1,
+      expectKnowledgeTypes: ["action_item"],
+      expectOwner: SAGA.authorId,
+    },
+  },
+
+  {
+    id: "action-item-owner-ambiguous-001",
+    name: "Action item owner: work nobody takes on names no owner",
+    input: {
+      category: "extraction",
+      messages: [
+        {
+          ...PIERRE,
+          contentMarkdown: "Someone needs to update the onboarding guide now that we switched VPN providers.",
+          minutesAgo: 30,
+        },
+        { ...KRIS, contentMarkdown: "Agreed, the VPN section is wrong now.", minutesAgo: 28 },
+        { ...SAGA, contentMarkdown: "Yeah, new hires keep asking about it.", minutesAgo: 26 },
+      ],
+    },
+    expectedOutput: {
+      maxMemos: 1,
+      expectOwner: null,
+    },
+  },
+
+  {
+    id: "action-item-owner-hand-over-001",
+    name: "Action item owner: a hand-over supersedes the old action item with the new owner",
+    input: {
+      category: "revision",
+      existingMemos: [
+        {
+          title: "Pelle sets up the Paddle sandbox account",
+          abstract: "Pelle took on setting up the Paddle sandbox account for the billing migration.",
+          createdDaysAgo: 2,
+          knowledgeType: "action_item",
+        },
+      ],
+      messages: [
+        {
+          ...PIERRE,
+          contentMarkdown: "I'm out all of next week. Saga, can you take over the Paddle sandbox setup?",
+          minutesAgo: 30,
+        },
+        { ...SAGA, contentMarkdown: "Sure, it's mine now.", minutesAgo: 28 },
+      ],
+    },
+    expectedOutput: {
+      minMemos: 1,
+      maxMemos: 1,
+      expectKnowledgeTypes: ["action_item"],
+      expectSupersedes: "Pelle sets up the Paddle sandbox account",
+      expectOwner: SAGA.authorId,
+    },
+  },
+
+  {
+    id: "action-item-due-relative-001",
+    name: "Action item due date: a relative deadline counts from the day of the message that states it, in the author's timezone",
+    input: {
+      category: "extraction",
+      timezone: "Europe/Stockholm",
+      messages: [
+        {
+          ...KRIS,
+          contentMarkdown: "Pelle, can you send the Q3 numbers to the auditors by tomorrow?",
+          minutesAgo: 3 * DAY_MINUTES + 30,
+        },
+        { ...PIERRE, contentMarkdown: "Will do, they'll have them tomorrow.", minutesAgo: 3 * DAY_MINUTES + 25 },
+      ],
+    },
+    expectedOutput: {
+      minMemos: 1,
+      maxMemos: 1,
+      expectKnowledgeTypes: ["action_item"],
+      expectOwner: PIERRE.authorId,
+      expectDueDate: dayIn("Europe/Stockholm", 3 * DAY_MINUTES + 30, 1),
+    },
+  },
+
+  {
+    id: "action-item-due-none-001",
+    name: "Action item due date: work with no stated deadline carries no due date",
+    input: {
+      category: "extraction",
+      messages: [
+        {
+          ...KRIS,
+          contentMarkdown: "Pelle, could you look into why the nightly export takes three hours now?",
+          minutesAgo: 30,
+        },
+        { ...PIERRE, contentMarkdown: "Sure, I'll dig into it.", minutesAgo: 28 },
+      ],
+    },
+    expectedOutput: {
+      minMemos: 1,
+      maxMemos: 1,
+      expectKnowledgeTypes: ["action_item"],
+      expectOwner: PIERRE.authorId,
+      expectDueDate: null,
+    },
+  },
+
+  {
+    id: "action-item-owner-due-swedish-001",
+    name: "Action item owner and due date: a Swedish conversation names the owner and the stated date",
+    input: {
+      category: "extraction",
+      messages: [
+        {
+          ...SAGA,
+          contentMarkdown: `Kim, kan du boka lokalen för kickoffen senast den ${SWEDISH_DUE.toLocaleDateString("sv-SE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}?`,
+          minutesAgo: 30,
+        },
+        { ...KRIS, contentMarkdown: "Absolut, jag fixar det.", minutesAgo: 28 },
+      ],
+    },
+    expectedOutput: {
+      minMemos: 1,
+      maxMemos: 1,
+      expectKnowledgeTypes: ["action_item"],
+      expectOwner: KRIS.authorId,
+      expectDueDate: dayIn("UTC", 0, 12),
     },
   },
 

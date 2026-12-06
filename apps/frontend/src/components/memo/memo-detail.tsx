@@ -4,6 +4,7 @@ import {
   ArchiveRestore,
   BookOpen,
   Bot,
+  CalendarDays,
   Check,
   Copy,
   ExternalLink,
@@ -12,9 +13,10 @@ import {
   MessageSquareQuote,
   Pencil,
   Trash2,
+  UserRound,
 } from "lucide-react"
 import { Link } from "react-router-dom"
-import { MEMO_ABSTRACT_MAX_CHARS, MEMO_TITLE_MAX_CHARS, MemoScopes, type StreamType } from "@threahq/types"
+import { MEMO_ABSTRACT_MAX_CHARS, MEMO_TITLE_MAX_CHARS, MemoScopes, type Memo, type StreamType } from "@threahq/types"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -32,7 +34,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { RelativeTime } from "@/components/relative-time"
-import { useFormattedDate } from "@/hooks"
+import { useActors, useFormattedDate } from "@/hooks"
 import { isSameDay } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import { buildMemoLink } from "@/lib/memo-url"
@@ -108,13 +110,48 @@ export function KnowledgeTypeBadge({ type, size = "sm" }: { type: string; size?:
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md border font-medium",
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border font-medium",
         config.className,
         size === "sm" ? "px-2 py-0.5 text-xs" : "px-1.5 py-px text-[10px]"
       )}
     >
-      <Icon className={size === "sm" ? "h-3 w-3" : "h-2.5 w-2.5"} />
+      <Icon className={size === "sm" ? "h-3 w-3 shrink-0" : "h-2.5 w-2.5 shrink-0"} />
       {config.label}
+    </span>
+  )
+}
+
+/** Who owes an action item and when it is due; renders nothing for other types or when neither is known. */
+export function ActionItemMeta({ memo, size = "sm" }: { memo: Memo; size?: "sm" | "xs" }) {
+  if (memo.knowledgeType !== "action_item" || (!memo.ownerUserId && !memo.dueAt)) return null
+  return <OwnerAndDueDate memo={memo} size={size} />
+}
+
+function OwnerAndDueDate({ memo, size }: { memo: Memo; size: "sm" | "xs" }) {
+  const { getActorName } = useActors(memo.workspaceId)
+  const { formatDate } = useFormattedDate()
+  const iconClass = size === "sm" ? "h-3 w-3 shrink-0" : "h-2.5 w-2.5 shrink-0"
+
+  return (
+    <span
+      className={cn(
+        "inline-flex min-w-0 max-w-full items-center gap-2 text-muted-foreground",
+        size === "sm" ? "text-xs" : "text-[10px]"
+      )}
+    >
+      {memo.ownerUserId && (
+        <span className="inline-flex min-w-0 items-center gap-1">
+          <UserRound className={iconClass} aria-hidden="true" />
+          <span className="sr-only">Owner:</span>
+          <span className="min-w-0 truncate">{getActorName(memo.ownerUserId, "user")}</span>
+        </span>
+      )}
+      {memo.dueAt && (
+        <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+          <CalendarDays className={iconClass} aria-hidden="true" />
+          Due {formatDate(new Date(memo.dueAt))}
+        </span>
+      )}
     </span>
   )
 }
@@ -401,6 +438,7 @@ export function MemoDetailContent({
         <div className="mb-3 flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <KnowledgeTypeBadge type={data.memo.knowledgeType} size="sm" />
+            <ActionItemMeta memo={data.memo} />
             <Badge variant="secondary" className="text-[10px] font-medium">
               {memoLabel(data.memo.memoType)}
             </Badge>

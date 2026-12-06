@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen, userEvent, waitFor, spyOnExport } from "@/test"
 import * as relativeTimeModule from "@/components/relative-time"
 import * as contextsModule from "@/contexts"
+import * as hooks from "@/hooks"
 import { MemoDetailContent, type MemoEditControls } from "./memo-detail"
 import type { MemoExplorerDetail } from "@/api"
 
@@ -30,6 +31,8 @@ function buildDetail(overrides: Partial<MemoExplorerDetail["memo"]> = {}): MemoE
       scope: "workspace",
       scopeUserId: null,
       originWorkspaceId: null,
+      ownerUserId: null,
+      dueAt: null,
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
       archivedAt: null,
@@ -268,5 +271,36 @@ describe("MemoDetailContent times", () => {
     renderTimes({ earliestSourceAt: null, latestSourceAt: null })
     expect(screen.queryByText(/^Posted/)).not.toBeInTheDocument()
     expect(screen.getByText(/^Captured/)).toBeInTheDocument()
+  })
+})
+
+describe("MemoDetailContent action item owner and due date", () => {
+  const due = new Date(2026, 2, 13, 23, 59, 59).toISOString()
+
+  beforeEach(() => {
+    vi.spyOn(hooks, "useActors").mockReturnValue({
+      getActorName: (id: string) => (id === "usr_ada" ? "Synthetic Ada" : "Unknown"),
+    } as unknown as ReturnType<typeof hooks.useActors>)
+  })
+
+  function renderMemo(overrides: Partial<MemoExplorerDetail["memo"]>) {
+    renderDetail(<MemoDetailContent data={buildDetail(overrides)} workspaceId="ws_1" isLoading={false} />)
+  }
+
+  it("names the owner and the due date of an action item", () => {
+    renderMemo({ knowledgeType: "action_item", ownerUserId: "usr_ada", dueAt: due })
+    expect({
+      owner: screen.getByText("Synthetic Ada").textContent,
+      due: screen.getByText(/^Due /).textContent,
+    }).toEqual({ owner: "Synthetic Ada", due: "Due 2026-03-13" })
+  })
+
+  it("shows nothing extra for an action item with neither, or for another type that carries them", () => {
+    renderMemo({ knowledgeType: "action_item" })
+    renderMemo({ knowledgeType: "decision", ownerUserId: "usr_ada", dueAt: due })
+    expect({ owner: screen.queryByText("Synthetic Ada"), due: screen.queryByText(/^Due /) }).toEqual({
+      owner: null,
+      due: null,
+    })
   })
 })

@@ -22,6 +22,8 @@ export interface RecalledMemo {
   abstract: string
   knowledgeType: KnowledgeType
   sourceMessageIds: string[]
+  ownerUserId: string | null
+  dueAt: Date | null
   createdAt: Date
   earliestSourceAt: Date | null
   latestSourceAt: Date | null
@@ -174,6 +176,8 @@ export class PreparedRecall {
         abstract: memo.abstract,
         knowledgeType: memo.knowledgeType,
         sourceMessageIds: memo.sourceMessageIds,
+        ownerUserId: memo.ownerUserId,
+        dueAt: memo.dueAt,
         createdAt: memo.createdAt,
         earliestSourceAt: memo.earliestSourceAt,
         latestSourceAt: memo.latestSourceAt,

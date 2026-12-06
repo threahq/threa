@@ -5,7 +5,7 @@ import { capture } from "@/lib/analytics/posthog"
 import { RelativeTime } from "@/components/relative-time"
 import { EmojiText } from "@/components/workspace-emoji"
 import { Skeleton } from "@/components/ui/skeleton"
-import { KnowledgeTypeBadge, formatStreamRef } from "@/components/memo/memo-detail"
+import { ActionItemMeta, KnowledgeTypeBadge, formatStreamRef } from "@/components/memo/memo-detail"
 import { useMemoDetail } from "@/hooks"
 import { getKnowledgeConfig } from "@/lib/memo-display"
 import { stripMarkdownToInline } from "@/lib/markdown/strip"
@@ -73,11 +73,12 @@ export function MemoResultItem({
         </p>
 
         {!compact && (
-          <div className="mt-2.5 flex min-w-0 items-center gap-2">
+          <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <KnowledgeTypeBadge type={memo.knowledgeType} size="xs" />
+            <ActionItemMeta memo={memo} size="xs" />
 
             {memo.tags.length > 0 && (
-              <div className="flex min-w-0 items-center gap-1 overflow-hidden">
+              <div className="flex min-w-0 max-w-full items-center gap-1 overflow-hidden">
                 {memo.tags.slice(0, 2).map((tag) => (
                   <span
                     key={tag}

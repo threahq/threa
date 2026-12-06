@@ -23,8 +23,10 @@ export function registerSearchTools(server: McpServer, client: ThreaApiClient, r
         "and OPTIONAL — leave it empty to browse the most recent memos. Filters: query, `exact: true` (or wrap " +
         "the query in double quotes) to match a literal phrase, stream_ids, memo_type (message vs. conversation " +
         "source), knowledge_type, tags, scope (user = private to this key's user, stream, workspace), " +
+        "`mine: true` (only action items this key's user owes), " +
         "before/after (ISO-8601 datetimes, matched against when the memo's source messages were posted, not " +
-        "when it was captured), limit (≤100, default 20).\n" +
+        "when it was captured), limit (≤100, default 20). An action item's memo.ownerUserId and memo.dueAt " +
+        "(ISO-8601) name who owes it and when; rows with an owner carry owner { id, name?, slug? }.\n" +
         "- what: 'attachments' — search accessible attachments by filename or extracted content. query is " +
         "OPTIONAL — leave it empty to browse the most recent attachments. Filters: query, stream_ids, " +
         "content_types (chart, table, diagram, screenshot, photo, document, other), limit (≤50, default 20).\n" +
@@ -44,6 +46,7 @@ export function registerSearchTools(server: McpServer, client: ThreaApiClient, r
         knowledge_type: z.array(z.enum(KNOWLEDGE_TYPES)).optional(),
         tags: z.array(z.string()).optional(),
         scope: z.enum(MEMO_SCOPES).optional(),
+        mine: z.boolean().optional(),
         content_types: z.array(z.enum(EXTRACTION_CONTENT_TYPES)).optional(),
         before: z.string().optional(),
         after: z.string().optional(),
