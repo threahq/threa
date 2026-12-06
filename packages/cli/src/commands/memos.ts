@@ -31,7 +31,8 @@ export function renderMemoDetail(payload: unknown): string {
     const header = joinFields([source.id ?? "?", fmtTimestamp(source.createdAt), source.streamName, source.authorName])
     return [`  ${header}`, `    ${snippet(source.content)}`, ...(source.permalink ? [`    ${source.permalink}`] : [])]
   })
-  return [renderMemoResult(detail), ...sources.flat()].join("\n")
+  const successor = typeof detail.successorMemoId === "string" ? [`  successor: ${detail.successorMemoId}`] : []
+  return [renderMemoResult(detail), ...successor, ...sources.flat()].join("\n")
 }
 
 const listVerb: VerbSpec = {

@@ -131,6 +131,7 @@ export function renderMemoResult(r: Record<string, unknown>): string {
   const header = joinFields([
     String(memo.id ?? "?"),
     typeof memo.knowledgeType === "string" ? memo.knowledgeType : undefined,
+    typeof memo.status === "string" && memo.status !== "active" ? memo.status : undefined,
     fmtTimestamp(memo.latestSourceAt),
     scopeLabel || undefined,
   ])

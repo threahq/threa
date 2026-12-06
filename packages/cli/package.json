@@ -24,6 +24,7 @@
   },
   "bin": {
     "threa": "./src/cli.ts",
+    "cli": "./src/cli.ts",
     "memory": "./src/memory-cli.ts"
   },
   "scripts": {

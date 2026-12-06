@@ -171,6 +171,28 @@ test("get renders the memo and each source message, with the permalink where it 
   })
 })
 
+test("get of a superseded memo names its status and the memo that replaced it, from both bins", async () => {
+  const fromMemory = await memory(["get", "memo_0"])
+  const fromThrea = await runThrea(["memos", "get", "memo_0"], { config: { ...fake.config, output: "text" } })
+
+  expect({
+    exitCode: fromMemory.exitCode,
+    lines: fromMemory.stdout
+      .trimEnd()
+      .split("\n")
+      .map((line) => line.replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/, "T")),
+    threaMatches: fromThrea.stdout === fromMemory.stdout,
+  }).toEqual({
+    exitCode: 0,
+    lines: [
+      "memo_0  decision  superseded  T  general",
+      "  Launch in February — The synthetic launch moves to the second week of March.",
+      "  successor: memo_1",
+    ],
+    threaMatches: true,
+  })
+})
+
 test("threa memos and the memory bin print the same text for get, search and recall", async () => {
   const threaConfig = { ...fake.config, output: "text" as const }
   const pairs = [
@@ -258,6 +280,44 @@ test("usage errors are exit 2: search without a query, list with one, an unknown
     ],
     requests: [],
   })
+})
+
+test("both bins write a get --json larger than a pipe buffer to a pipe in full", async () => {
+  const home = mkdtempSync(join(tmpdir(), "memory-cli-pipe-"))
+  const { THREA_CONFIG: _threaConfig, MEMORY_CONFIG: _memoryConfig, ...inherited } = process.env
+  const env = {
+    ...inherited,
+    HOME: home,
+    MEMORY_BASE_URL: fake.config.baseUrl,
+    MEMORY_API_KEY: fake.config.apiKey,
+    MEMORY_WORKSPACE_ID: fake.config.workspaceId,
+    THREA_BASE_URL: fake.config.baseUrl,
+    THREA_API_KEY: fake.config.apiKey,
+    THREA_WORKSPACE_ID: fake.config.workspaceId,
+  }
+  const piped = async (bin: string, argv: string[]) => {
+    // Through `cat`: a shell pipe holds 64 KiB, which Bun's own stdout pipe would hide.
+    const proc = Bun.spawn(
+      ["sh", "-c", '"$@" | cat', "sh", process.execPath, join(import.meta.dir, "..", bin), ...argv],
+      {
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      }
+    )
+    const stdout = await new Response(proc.stdout).text()
+    return { exitCode: await proc.exited, stdout }
+  }
+  try {
+    const expected = { exitCode: 0, stdout: (await memory(["get", "memo_large", "--json"])).stdout }
+
+    expect({
+      memory: await piped("memory-cli.ts", ["get", "memo_large", "--json"]),
+      threa: await piped("cli.ts", ["memos", "get", "memo_large", "--json"]),
+    }).toEqual({ memory: expected, threa: expected })
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })
 
 test("mcp serve signals serve mode without a request; --help lists exactly the six commands", async () => {

@@ -462,6 +462,7 @@
       "name": "@threahq/cli",
       "version": "0.4.0",
       "bin": {
+        "cli": "./src/cli.ts",
         "memory": "./src/memory-cli.ts",
         "threa": "./src/cli.ts",
       },

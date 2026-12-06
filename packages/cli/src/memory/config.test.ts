@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { UsageError } from "../output"
@@ -23,9 +23,12 @@ function writeConfig(path: string, body: unknown, mode = 0o600): void {
   chmodSync(path, mode)
 }
 
-function failureOf(env: NodeJS.ProcessEnv): { name: string; code: string; message: string } {
+function failureOf(
+  env: NodeJS.ProcessEnv,
+  platform?: NodeJS.Platform
+): { name: string; code: string; message: string } {
   try {
-    loadMemoryConfig(env)
+    loadMemoryConfig(env, platform)
   } catch (error) {
     const usage = error as UsageError
     return { name: usage.name, code: usage.code, message: usage.message }
@@ -58,11 +61,13 @@ test("MEMORY_CONFIG names the file in place of ~/.threa/memory.json; a missing o
 test.each([0o644, 0o640])("a config file readable by group or others (mode %o) is refused", (mode) => {
   const path = join(home, ".threa", "memory.json")
   writeConfig(path, FILE, mode)
+  // Windows stats every file as 0o666 whatever chmod asked for, so the expected mode is read back.
+  const stored = statSync(path).mode & 0o777
 
-  expect(failureOf({ HOME: home })).toEqual({
+  expect(failureOf({ HOME: home }, "linux")).toEqual({
     name: "UsageError",
     code: "CONFIG",
-    message: `[memory] Config file ${path} holds an API key and is readable by other users (mode ${mode.toString(8)}). Run: chmod 600 ${path}`,
+    message: `[memory] Config file ${path} holds an API key and is readable by other users (mode ${stored.toString(8)}). Run: chmod 600 ${path}`,
   })
 })
 

@@ -15,7 +15,7 @@ threa whoami
 
 Or run it without installing: `npx -y @threahq/cli whoami`. Update with `npm install -g @threahq/cli@latest`.
 
-The package also installs a second command, `memory`, a client for memos only. See [The memory command](#the-memory-command).
+The package also installs a second command, `memory`, a client for memos only. See [The memory command](#the-memory-command). A third, `cli`, is an alias of `threa`: npm needs a bin named after the package to know what `npx @threahq/cli` runs.
 
 From a checkout of this repository it also runs in place under [Bun](https://bun.sh): `bun /abs/path/to/threa/packages/cli/src/cli.ts whoami`.
 

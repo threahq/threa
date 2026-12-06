@@ -9,6 +9,7 @@ import {
   stderrJson,
   UsageError,
   usageErrorText,
+  writeRunResult,
   type RunResult,
 } from "./output"
 
@@ -66,16 +67,15 @@ export async function run(rawArgv: string[], deps: MemoryRunDeps = {}): Promise<
 
 async function main(): Promise<void> {
   const result = await run(process.argv.slice(2))
-  if (result.stdout) process.stdout.write(result.stdout)
-  if (result.stderr) process.stderr.write(result.stderr)
-  if (!result.serve) process.exit(result.exitCode)
+  writeRunResult(result)
+  if (!result.serve) return
   let config: MemoryConfig
   try {
     config = loadMemoryConfig()
   } catch (error) {
     if (!(error instanceof UsageError)) throw error
-    process.stderr.write(usageErrorText(error))
-    process.exit(2)
+    writeRunResult({ exitCode: 2, stdout: "", stderr: usageErrorText(error) })
+    return
   }
   await serveMemoryMcp(config)
 }
