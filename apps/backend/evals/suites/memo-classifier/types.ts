@@ -38,7 +38,6 @@ export interface MemoClassifierOutput {
   isKnowledgeWorthy: boolean
   shouldReviseExisting: boolean
   confidence: number
-  containsActionItems: boolean
   error?: string
 }
 

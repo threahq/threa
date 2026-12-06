@@ -31,8 +31,6 @@ export interface ConversationClassification {
   shouldReviseExisting: boolean
   revisionReason: string | null
   confidence: number
-  /** Whether the conversation contains to-dos worth surfacing as suggestions. */
-  containsActionItems: boolean
 }
 
 /** What the memo service depends on, so the path can be chosen per workspace. */
@@ -107,7 +105,6 @@ export class MemoClassifier {
       shouldReviseExisting: existingMemos.length > 0 ? (value.shouldReviseExisting ?? false) : false,
       revisionReason: value.revisionReason ?? null,
       confidence: value.confidence ?? 0.5,
-      containsActionItems: value.containsActionItems ?? false,
     }
   }
 }

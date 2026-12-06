@@ -17,7 +17,6 @@ export interface MemoryHost {
   sql: MemorySqlExtensions
   writes: WriteAuthority
   residency: AIResidencyPolicy
-  suggestions?: SuggestionCollector
 }
 
 /** Streams memory must not read (sealed) or must not extract from (mirrors of another workspace's stream). */
@@ -114,12 +113,15 @@ export interface SessionProvenance {
 export interface CapturedMemo {
   memoId: string
   title: string
+  abstract: string
   knowledgeType: KnowledgeType
   sourceMessageIds: string[]
   conversationId: string | null
   /** Who owes an action item and when it is due, as stored; null on every other type. */
   ownerUserId: string | null
   dueAt: Date | null
+  /** Memos this capture superseded in the same transaction. */
+  replacesMemoIds: string[]
 }
 
 /** INV-69. Runs inside memory's memo-insert transaction; `tx` is that transaction's client. */
@@ -151,14 +153,3 @@ export interface WriteAuthority {
 
 /** What memo queries need from the host: the access rule and SQL extensions. */
 export type MemoryQueryHost = Pick<MemoryHost, "access" | "sql">
-
-export interface SuggestionCollector {
-  collectForConversation(params: {
-    workspaceId: string
-    streamId: string
-    conversationId: string
-    participantIds: string[]
-    formattedMessages: string
-    authorTimezone?: string
-  }): Promise<number>
-}

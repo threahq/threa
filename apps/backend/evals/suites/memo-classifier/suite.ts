@@ -54,7 +54,6 @@ async function runClassifierTask(input: MemoClassifierInput, ctx: EvalContext): 
       isKnowledgeWorthy: result.isKnowledgeWorthy,
       shouldReviseExisting: result.shouldReviseExisting,
       confidence: result.confidence,
-      containsActionItems: result.containsActionItems,
     }
   } catch (error) {
     return {
@@ -62,7 +61,6 @@ async function runClassifierTask(input: MemoClassifierInput, ctx: EvalContext): 
       isKnowledgeWorthy: false,
       shouldReviseExisting: false,
       confidence: 0,
-      containsActionItems: false,
       error: error instanceof Error ? error.message : String(error),
     }
   }

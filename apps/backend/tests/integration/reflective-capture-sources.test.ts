@@ -18,7 +18,6 @@ const worthy: ConversationClassification = {
   shouldReviseExisting: false,
   revisionReason: null,
   confidence: 0.9,
-  containsActionItems: false,
 }
 
 let embedCalls = 0

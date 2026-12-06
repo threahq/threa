@@ -580,10 +580,9 @@ export const SavedStatuses = {
   ARCHIVED: "archived",
 } as const satisfies Record<string, SavedStatus>
 
-// Saved suggestion statuses — passively collected to-do candidates. A
-// suggestion is never a saved item; accepting one creates the saved item and
-// records the link. Dismissed rows are kept as negative examples for the
-// extractor prompt.
+// Saved suggestion statuses — to-do candidates from captured action item memos.
+// A suggestion is never a saved item; accepting one creates the saved item and
+// records the link. A dismissed row stays dismissed when its memo is revised.
 export const SAVED_SUGGESTION_STATUSES = ["suggested", "accepted", "dismissed"] as const
 export type SavedSuggestionStatus = (typeof SAVED_SUGGESTION_STATUSES)[number]
 

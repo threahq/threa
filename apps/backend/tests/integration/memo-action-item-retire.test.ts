@@ -27,7 +27,6 @@ const worthy: ConversationClassification = {
   shouldReviseExisting: false,
   revisionReason: null,
   confidence: 0.9,
-  containsActionItems: false,
 }
 
 describe("memo capture: a conversation showing an action item done retires it with no successor", () => {

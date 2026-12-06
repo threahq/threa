@@ -8,7 +8,6 @@ export class StubMemoClassifier implements ConversationClassifier {
       shouldReviseExisting: false,
       revisionReason: null,
       confidence: 1,
-      containsActionItems: false,
     }
   }
 }

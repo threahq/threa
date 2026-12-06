@@ -8,7 +8,6 @@ const DECISIONS: ConversationClassification = {
   shouldReviseExisting: false,
   revisionReason: null,
   confidence: 0.92,
-  containsActionItems: false,
 }
 const INFERENCE: ConversationClassification = { ...DECISIONS, confidence: 0.97, revisionReason: "new decision" }
 
