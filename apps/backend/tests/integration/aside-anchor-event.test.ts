@@ -11,7 +11,8 @@ import { setupTestDatabase, withTransaction, addTestMember, testMessageContent }
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamService, StreamEventRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
-import { ConversationRepository } from "../../src/features/conversations"
+import { ConversationRepository } from "@threahq/memory"
+import { ConversationBoardRepository } from "../../src/features/conversations"
 import { SyncLogRepository } from "../../src/features/sync"
 import { resolveDeliveryGroups, userGroup, type OutboxEvent } from "../../src/lib/outbox"
 import { userId, workspaceId, messageId, conversationId } from "../../src/lib/id"
@@ -237,7 +238,7 @@ describe("Aside anchor event", () => {
       await ConversationRepository.addPrimaryMessage(client, wsId, asideConversation, asideMessage, creator)
     })
 
-    const board = await ConversationRepository.findByWorkspaceForViewer(pool, wsId, creator)
+    const board = await ConversationBoardRepository.findByWorkspaceForViewer(pool, wsId, creator)
     const listed = new Set(board.map((conversation) => conversation.id))
     expect(listed.has(hostConversation)).toBe(true)
     expect(listed.has(asideConversation)).toBe(false)

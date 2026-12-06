@@ -12,6 +12,7 @@ COPY packages/crypto/package.json packages/crypto/
 COPY packages/agent-runtime/package.json packages/agent-runtime/
 COPY packages/backend-common/package.json packages/backend-common/
 COPY packages/record/package.json packages/record/
+COPY packages/memory/package.json packages/memory/
 COPY packages/cli/package.json packages/cli/
 COPY apps/backend/package.json apps/backend/
 COPY apps/frontend/package.json apps/frontend/
@@ -34,6 +35,7 @@ COPY packages/crypto/ packages/crypto/
 COPY packages/agent-runtime/ packages/agent-runtime/
 COPY packages/backend-common/ packages/backend-common/
 COPY packages/record/ packages/record/
+COPY packages/memory/ packages/memory/
 COPY packages/cli/ packages/cli/
 # The CLI imports these sources, which resolve their packages from the CLI's.
 COPY extensions/bot-runtime-client/src/ extensions/bot-runtime-client/src/

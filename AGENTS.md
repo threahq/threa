@@ -90,7 +90,9 @@ threa/
 |- packages/
 |  |- types/            # Shared domain types and API contracts
 |  |- prosemirror/      # Editor state wrapper
-|  `- backend-common/   # Shared backend infra (DB, auth, outbox, middleware)
+|  |- backend-common/   # Shared backend infra (DB, auth, outbox, middleware)
+|  |- record/           # Stream/message/member tables and access rules memory reads
+|  `- memory/           # GAM engine: conversations, memos, recall, memory schema
 |- infra/aws/           # Terraform for per-region S3 buckets
 |- scripts/             # Dev orchestration
 |- tests/               # Cross-app tests (Playwright)

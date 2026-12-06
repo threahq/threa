@@ -4,17 +4,16 @@
  * overrides for testing or per-environment configuration.
  */
 
-import type { ConfigResolver, ComponentConfig } from "@threahq/agent-runtime"
+import {
+  createStaticConfigResolver as createComponentConfigResolver,
+  type ConfigResolver,
+  type ComponentConfig,
+} from "@threahq/agent-runtime"
+import { MEMORY_COMPONENT_DEFAULTS } from "@threahq/memory"
 import type { AnyComponentConfig } from "./config-resolver"
 import { COMPONENT_PATHS } from "./config-resolver"
 
-import {
-  BOUNDARY_EXTRACTION_MODEL_ID,
-  BOUNDARY_EXTRACTION_TEMPERATURE,
-  BOUNDARY_EXTRACTION_SYSTEM_PROMPT,
-} from "../../features/conversations"
 import { DYNAMIC_NAMING_MODEL_ID, DYNAMIC_NAMING_TEMPERATURE } from "../../features/dynamic-naming"
-import { MEMO_CLASSIFIER_MODEL_ID, MEMO_MEMORIZER_MODEL_ID, MEMO_TEMPERATURES } from "../../features/memos"
 import {
   SUGGESTION_EXTRACTOR_MODEL_ID,
   SUGGESTION_EXTRACTOR_TEMPERATURE,
@@ -31,7 +30,6 @@ import {
   TOOL_GUARDIAN_TEMPERATURE,
   TOOL_GUARDIAN_SYSTEM_PROMPT,
 } from "../../features/agents"
-import { EMBEDDING_MODEL_ID } from "../../features/memos"
 import {
   IMAGE_CAPTION_MODEL_ID,
   IMAGE_CAPTION_TEMPERATURE,
@@ -41,27 +39,13 @@ import {
 } from "../../features/attachments"
 
 function buildDefaultConfigs(): Map<string, AnyComponentConfig> {
-  const configs = new Map<string, AnyComponentConfig>()
-
-  configs.set(COMPONENT_PATHS.BOUNDARY_EXTRACTION, {
-    modelId: BOUNDARY_EXTRACTION_MODEL_ID,
-    temperature: BOUNDARY_EXTRACTION_TEMPERATURE,
-    systemPrompt: BOUNDARY_EXTRACTION_SYSTEM_PROMPT,
-  })
+  const configs = new Map<string, AnyComponentConfig>(
+    MEMORY_COMPONENT_DEFAULTS as ReadonlyMap<string, AnyComponentConfig>
+  )
 
   configs.set(COMPONENT_PATHS.STREAM_NAMING, {
     modelId: DYNAMIC_NAMING_MODEL_ID,
     temperature: DYNAMIC_NAMING_TEMPERATURE,
-  })
-
-  configs.set(COMPONENT_PATHS.MEMO_CLASSIFIER, {
-    modelId: MEMO_CLASSIFIER_MODEL_ID,
-    temperature: MEMO_TEMPERATURES.classification,
-  })
-
-  configs.set(COMPONENT_PATHS.MEMO_MEMORIZER, {
-    modelId: MEMO_MEMORIZER_MODEL_ID,
-    temperature: MEMO_TEMPERATURES.memorization,
   })
 
   configs.set(COMPONENT_PATHS.SUGGESTION_EXTRACTOR, {
@@ -103,10 +87,6 @@ function buildDefaultConfigs(): Map<string, AnyComponentConfig> {
     userPrompt: IMAGE_CAPTION_USER_PROMPT,
   })
 
-  configs.set(COMPONENT_PATHS.EMBEDDING, {
-    modelId: EMBEDDING_MODEL_ID,
-  })
-
   return configs
 }
 
@@ -118,26 +98,7 @@ export interface StaticConfigResolverOptions {
 }
 
 export function createStaticConfigResolver(options: StaticConfigResolverOptions = {}): ConfigResolver {
-  const { overrides = {} } = options
-
-  return {
-    async resolve<T extends AnyComponentConfig = ComponentConfig>(path: string): Promise<T> {
-      const defaultConfig = DEFAULT_CONFIGS.get(path)
-
-      if (!defaultConfig) {
-        const knownPaths = Array.from(DEFAULT_CONFIGS.keys()).join(", ")
-        throw new Error(`Unknown config path: "${path}". Known paths: ${knownPaths}`)
-      }
-
-      const override = overrides[path]
-
-      if (!override) {
-        return defaultConfig as T
-      }
-
-      return { ...defaultConfig, ...override } as T
-    },
-  }
+  return createComponentConfigResolver({ defaults: DEFAULT_CONFIGS, overrides: options.overrides })
 }
 
 export const defaultConfigResolver = createStaticConfigResolver()

@@ -22,12 +22,8 @@ import { addTestMember, createTestStorage, setupIsolatedTestDatabase, testMessag
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { EventService } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
-import {
-  ConversationRepository,
-  ConversationService,
-  viewConversationsAsPartner,
-  type InsertConversationParams,
-} from "../../src/features/conversations"
+import { ConversationRepository, viewConversationsAsPartner, type InsertConversationParams } from "@threahq/memory"
+import { ConversationService } from "../../src/features/conversations"
 import { FeatureFlagOverrideRepository, FeatureFlagService } from "../../src/features/feature-flags"
 import {
   BridgeClient,

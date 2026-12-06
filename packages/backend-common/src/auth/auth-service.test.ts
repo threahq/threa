@@ -24,7 +24,6 @@ function makeService(session: FakeSession): { service: WorkosAuthService; refres
       return session.refresh()
     },
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(service as any).workos = { userManagement: { loadSealedSession: () => wrapped } }
   return { service, refreshCalls: () => refreshCalls }
 }

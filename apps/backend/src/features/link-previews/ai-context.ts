@@ -2,7 +2,7 @@ import type { Pool } from "pg"
 import { LinkPreviewStatuses, type JSONContent } from "@threahq/types"
 import type { Querier } from "../../db"
 import { logger } from "../../lib/logger"
-import { escapeXmlAttr } from "@threahq/backend-common"
+import { renderLinkPreviewContext } from "@threahq/memory"
 import { MAX_PREVIEWS_PER_MESSAGE, getAppOrigins } from "./config"
 import { LinkPreviewRepository, type LinkPreview } from "./repository"
 import { extractUrls, normalizeUrl } from "./url-utils"
@@ -127,24 +127,6 @@ export function enrichMessagesWithLinkPreviewMap<T extends LinkPreviewContextMes
     )
     return rendered ? { ...message, contentMarkdown: `${message.contentMarkdown}\n\n${rendered}` } : message
   })
-}
-
-/** Render the textual fields visible on a preview card; image URLs add no semantic context. */
-export function renderLinkPreviewContext(previews: LinkPreview[]): string {
-  return previews
-    .filter((preview) => preview.title || preview.description || preview.siteName)
-    .map((preview) => {
-      const attrs = [`url="${escapeXmlAttr(preview.url)}"`]
-      if (preview.siteName) attrs.push(`site="${escapeXmlAttr(preview.siteName)}"`)
-      if (preview.title) attrs.push(`title="${escapeXmlAttr(preview.title)}"`)
-      const body = preview.description ? `\n${escapeXml(preview.description)}\n` : ""
-      return `<link-preview ${attrs.join(" ")}>${body}</link-preview>`
-    })
-    .join("\n")
-}
-
-function escapeXml(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 }
 
 function sleep(ms: number): Promise<void> {

@@ -1,3 +1,5 @@
+import { type MemoAudience, MemoRepository, classifyMemoQueryIntent } from "@threahq/memory"
+import { threaMemoryQueries } from "../../memos"
 import type { Pool } from "pg"
 import { z } from "zod"
 import { withClient, type Querier } from "../../../db"
@@ -11,9 +13,8 @@ import {
 import type { ResearcherConfig } from "../../../lib/ai/config-resolver"
 import { COMPONENT_PATHS } from "../../../lib/ai/config-resolver"
 import { StreamTypes, type AuthoredByKind, type TraceSource } from "@threahq/types"
-import type { EmbeddingServiceLike, MemoAudience } from "../../memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { MessageRepository, type Message } from "../../messaging"
-import { MemoRepository, classifyMemoQueryIntent } from "../../memos"
 import { SearchRepository } from "../../search"
 import { StreamRepository, type Stream } from "../../streams"
 import { AttachmentRepository } from "../../attachments"
@@ -903,7 +904,7 @@ Respond with:
         // latency-budgeted multi-search loop — the plan cost-gates rerank
         // to the user-facing surface.
         const intent = classifyMemoQueryIntent(query.query)
-        const hybridResults = await MemoRepository.hybridSearch(pool, {
+        const hybridResults = await MemoRepository.hybridSearch(pool, threaMemoryQueries, {
           workspaceId,
           query: query.query,
           embedding,
@@ -916,7 +917,7 @@ Respond with:
         const results =
           hybridResults.length > 0
             ? hybridResults
-            : await MemoRepository.fullTextSearch(pool, {
+            : await MemoRepository.fullTextSearch(pool, threaMemoryQueries, {
                 workspaceId,
                 query: query.query,
                 filters: filterBase,
@@ -931,7 +932,7 @@ Respond with:
       } catch (error) {
         logger.warn({ error, query: query.query }, "Memo hybrid search failed; falling back to full-text")
         try {
-          const fallback = await MemoRepository.fullTextSearch(pool, {
+          const fallback = await MemoRepository.fullTextSearch(pool, threaMemoryQueries, {
             workspaceId,
             query: query.query,
             filters: filterBase,
@@ -951,7 +952,7 @@ Respond with:
 
     // For exact search, use full-text search (single query, INV-30)
     try {
-      const results = await MemoRepository.exactSearch(pool, {
+      const results = await MemoRepository.exactSearch(pool, threaMemoryQueries, {
         workspaceId,
         query: query.query,
         filters: filterBase,

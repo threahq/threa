@@ -63,20 +63,21 @@ import {
   ConversationSummaryService,
   AgentSessionRepository,
   ContextBagRepository,
-  PreparedRecall,
-  PREPARED_RECALL_QUESTION,
   buildAgentMessageContent,
 } from "../../../src/features/agents"
 import { AttachmentService, createMalwareScanner } from "../../../src/features/attachments"
 import { SearchService, SearchQueryExpander, SearchRefiner } from "../../../src/features/search"
 import { UserPreferencesService } from "../../../src/features/user-preferences"
+import { createThreaMemoryHost } from "../../../src/features/memos"
 import {
-  DecisionsRelevanceScorer,
   EmbeddingService,
+  DecisionsRelevanceScorer,
   MemoExplorerService,
+  PreparedRecall,
+  PREPARED_RECALL_QUESTION,
   MemoRepository,
   Reranker,
-} from "../../../src/features/memos"
+} from "@threahq/memory"
 import { StreamRepository, StreamMemberRepository } from "../../../src/features/streams"
 import { UserRepository } from "../../../src/features/workspaces"
 import { MessageRepository } from "../../../src/features/messaging"
@@ -423,6 +424,7 @@ export async function runCompanionTask(
     const recallOff = (input.preparedRecall ?? process.env.EVAL_PREPARED_RECALL) === "off"
     const memoExplorerService = new MemoExplorerService({
       pool: ctx.pool,
+      host: createThreaMemoryHost({ residency: new WorkspaceAIResidencyPolicy({ pool: ctx.pool }) }),
       embeddingService,
       reranker: new Reranker({ ai: ctx.ai, subject: "knowledge memos", functionId: "memo-rerank" }),
     })

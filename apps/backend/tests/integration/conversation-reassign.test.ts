@@ -19,7 +19,8 @@ import {
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
-import { ConversationRepository, ConversationService } from "../../src/features/conversations"
+import { ConversationRepository } from "@threahq/memory"
+import { ConversationService } from "../../src/features/conversations"
 import { userId, workspaceId, streamId, messageId, conversationId } from "../../src/lib/id"
 
 describe("ConversationService.reassignMessage", () => {

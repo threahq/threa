@@ -14,7 +14,7 @@ import { ConversationStatuses } from "@threahq/types"
 import { withTransaction, addTestMember, setupTestDatabase } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
-import { ConversationRepository } from "../../src/features/conversations"
+import { ConversationRepository } from "@threahq/memory"
 import { loadConversationHighlight } from "../../src/features/agents/companion/conversation-highlight"
 import { userId, workspaceId, streamId, messageId, conversationId } from "../../src/lib/id"
 

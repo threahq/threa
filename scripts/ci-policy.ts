@@ -103,7 +103,7 @@ export const areas: Area[] = [
   },
   {
     name: "threads",
-    sources: [`${fe}components/thread/`, `${be}conversations/`],
+    sources: [`${fe}components/thread/`, `${be}conversations/`, "packages/memory/src/conversations/"],
     specs: ["thread-replies", "nested-thread", "thread-breadcrumbs", "message-share-to-parent"],
   },
   {
@@ -163,7 +163,13 @@ export const areas: Area[] = [
   },
   {
     name: "agents",
-    sources: [`${fe}components/agent-outcomes/`, `${fe}components/trace/`, `${be}agents/`, `${be}agent-outcomes/`],
+    sources: [
+      `${fe}components/agent-outcomes/`,
+      `${fe}components/trace/`,
+      `${be}agents/`,
+      `${be}agent-outcomes/`,
+      "packages/memory/src/recall/",
+    ],
     specs: ["agent-"],
   },
   {

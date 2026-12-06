@@ -1,8 +1,8 @@
+import { MemoRepository } from "@threahq/memory"
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import { AttachmentSafetyStatuses, type JSONContent } from "@threahq/types"
 import { MessageRepository } from "../../messaging"
 import { AttachmentRepository, AttachmentReferenceRepository } from "../../attachments"
-import { MemoRepository } from "../../memos"
 import { StreamRepository } from "../../streams"
 import { stripInaccessibleAgentRefs } from "./strip-inaccessible-refs"
 

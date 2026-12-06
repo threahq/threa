@@ -3,7 +3,7 @@ import { AuthorTypes } from "@threahq/types"
 import type { JobHandler } from "@threahq/backend-common"
 import type { EmbeddingJobData } from "../../lib/queue"
 import { MessageRepository } from "../messaging"
-import type { EmbeddingServiceLike } from "./embedding-service"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { embedMessageWithContext } from "./message-embedding-text"
 import { logger } from "../../lib/logger"
 

@@ -8,16 +8,19 @@
  * scoped the same way, per `memo-created-routing.test.ts`.)
  */
 
+import { MemoExplorerService, MemoRepository, StubReranker, unpinnedResidency } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
-import { MemoExplorerService, MemoRepository, StubReranker } from "../../src/features/memos"
-import type { EmbeddingServiceLike } from "../../src/features/memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { userId, workspaceId, streamId, messageId, memoId } from "../../src/lib/id"
 import type { JSONContent } from "@threahq/types"
+import { createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 function bodyCiting(text: string, id: string): { contentJson: JSONContent; contentMarkdown: string } {
   return {
@@ -62,6 +65,7 @@ describe("memo:updated", () => {
     pool = await setupTestDatabase()
     eventService = new EventService(pool)
     explorer = new MemoExplorerService({
+      host: memoryHost,
       pool,
       embeddingService: { embed: async () => [0.1] } as unknown as EmbeddingServiceLike,
       reranker: new StubReranker(),

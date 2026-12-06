@@ -16,8 +16,7 @@ import {
   type StreamConnectionSnapshot,
 } from "@threahq/types"
 import { StreamRepository } from "../../src/features/streams"
-import { ConversationRepository } from "../../src/features/conversations"
-import { MemoRepository } from "../../src/features/memos"
+import { ConversationRepository, MemoRepository } from "@threahq/memory"
 import { JobQueues } from "../../src/lib/queue"
 import { UserRepository } from "../../src/features/workspaces"
 import { conversationId, memoId, streamId, userId, workspaceId } from "../../src/lib/id"

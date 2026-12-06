@@ -30,7 +30,7 @@ import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamConnectionRepository } from "../stream-connections"
 import { StreamContextRepository } from "../stream-context"
 import { UserPreferencesRepository } from "../user-preferences"
-import { MessageConversationStateRepository } from "../conversations"
+import { MessageConversationStateRepository } from "@threahq/memory"
 
 // Answers only checkStreamAccess's statement with the ids it lets through.
 function clientReading(...readableStreamIds: string[]) {

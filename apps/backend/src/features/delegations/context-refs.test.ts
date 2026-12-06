@@ -1,8 +1,8 @@
+import { MemoRepository } from "@threahq/memory"
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { Pool } from "pg"
 import { MessageRepository } from "../messaging"
 import { AttachmentRepository, AttachmentReferenceRepository } from "../attachments"
-import { MemoRepository } from "../memos"
 import { validateDelegationContextRefs } from "./context-refs"
 
 const pool = {} as Pool

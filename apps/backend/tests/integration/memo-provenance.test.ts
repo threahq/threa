@@ -10,10 +10,19 @@ import {
   Visibilities,
   type StreamType,
 } from "@threahq/types"
-import { AgentSessionRepository } from "../../src/features/agents"
-import { ConversationRepository } from "../../src/features/conversations"
-import { MemoRepository, MemoService, PendingItemRepository, type MemoAudience } from "../../src/features/memos"
-import type { ConversationClassification } from "../../src/features/memos/classifier"
+import { AgentSessionRepository, PersonaRepository } from "../../src/features/agents"
+import {
+  ConversationRepository,
+  MemoExplorerService,
+  MemoRepository,
+  MemoService,
+  PendingItemRepository,
+  StubEmbeddingService,
+  StubReranker,
+  type MemoAudience,
+  type ConversationClassification,
+  unpinnedResidency,
+} from "@threahq/memory"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
@@ -29,6 +38,9 @@ import {
   workspaceId,
 } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { threaMemoryQueries, createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 const worthy: ConversationClassification = {
   isKnowledgeWorthy: true,
@@ -146,6 +158,7 @@ describe("agent memo provenance", () => {
   beforeAll(async () => {
     pool = await setupTestDatabase()
     service = new MemoService({
+      host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
       classifier: { classifyConversation: async () => worthy } as never,
@@ -273,6 +286,77 @@ describe("agent memo provenance", () => {
     expect(reflected?.requiresBrowse).toBe(false)
   })
 
+  test("should name the persona whose session captured an agent memo in the explorer, and no one for a session that does not resolve", async () => {
+    const persona = await PersonaRepository.insertWorkspacePersona(pool, {
+      workspaceId: testWorkspaceId,
+      slug: `scout-${testWorkspaceId.slice(-8)}`,
+      config: {
+        name: "Harbour Scout",
+        description: null,
+        avatarEmoji: null,
+        systemPrompt: "Base system prompt",
+        model: "openai/gpt-5.4",
+        escalationModel: null,
+        temperature: null,
+        maxTokens: null,
+        enabledTools: [],
+        tonePrompt: null,
+        brevityPrompt: null,
+      },
+    })
+    const session = sessionId()
+    await AgentSessionRepository.insert(pool, {
+      id: session,
+      workspaceId: testWorkspaceId,
+      streamId: home,
+      personaId: persona.id,
+      triggerMessageId: anchorId,
+    })
+    const insertSessionMemo = async (sourceSessionId: string) => {
+      const id = memoId()
+      await MemoRepository.insert(pool, {
+        id,
+        workspaceId: testWorkspaceId,
+        memoType: "message",
+        sourceMessageId: anchorId,
+        title: "Rollout plan",
+        abstract: "The rollout starts on Monday with the flag off.",
+        sourceMessageIds: [anchorId],
+        participantIds: [testUserId],
+        knowledgeType: "decision",
+        authoredByKind: AuthoredByKinds.AGENT,
+        sourceSessionId,
+        sourceStreamIds: [home],
+      })
+      return id
+    }
+    const captured = await insertSessionMemo(session)
+    const unresolved = await insertSessionMemo(sessionId())
+    const explorer = new MemoExplorerService({
+      host: memoryHost,
+      pool,
+      embeddingService: new StubEmbeddingService(),
+      reranker: new StubReranker(),
+    })
+    const permissions = {
+      accessibleStreamIds: [home],
+      userId: testUserId,
+      audiences: [{ kind: "users" as const, userIds: [testUserId] }],
+    }
+    const capturedBy = async (id: string) =>
+      (await explorer.getById(testWorkspaceId, id, permissions))?.capturedByPersonaName
+
+    expect({
+      captured: await capturedBy(captured),
+      unresolved: await capturedBy(unresolved),
+      provenance: await memoryHost.actors.sessionProvenance(pool, testWorkspaceId, session),
+    }).toEqual({
+      captured: "Harbour Scout",
+      unresolved: null,
+      provenance: { personaId: persona.id, personaName: "Harbour Scout", streamId: home },
+    })
+  })
+
   describe("dedupe against what the saver's audience can read", () => {
     const readersOf = (stream: string): MemoAudience => ({ kind: "streams", streamIds: [stream], browses: true })
 
@@ -377,6 +461,7 @@ describe("agent memo provenance", () => {
         }
       }
       pipeline = new MemoService({
+        host: memoryHost,
         analyticsReporter: new DisabledAnalyticsReporter(),
         pool,
         classifier: {
@@ -486,7 +571,7 @@ describe("agent memo provenance", () => {
 
     async function capture(room: string, scopeUserId: string | null = null) {
       const result = await pipeline.processBatch(testWorkspaceId, room)
-      const active = await MemoRepository.findByStream(pool, testWorkspaceId, room, {
+      const active = await MemoRepository.findByStream(pool, threaMemoryQueries, testWorkspaceId, room, {
         scopeUserId,
         audiences: [],
         status: "active",
@@ -724,7 +809,15 @@ describe("agent memo provenance", () => {
           unitVector(1411)
         )
         const idsFor = async (audiences: MemoAudience[]) =>
-          (await MemoRepository.findActiveBySourceConversation(pool, testWorkspaceId, conv, audiences))
+          (
+            await MemoRepository.findActiveBySourceConversation(
+              pool,
+              threaMemoryQueries,
+              testWorkspaceId,
+              conv,
+              audiences
+            )
+          )
             .map((memo) => memo.id)
             .sort()
 
@@ -743,7 +836,16 @@ describe("agent memo provenance", () => {
         )
         await pool.query(`UPDATE messages SET edited_at = NOW() + INTERVAL '1 minute' WHERE id = $1`, [anchor])
         const idsFor = async (audiences: MemoAudience[]) =>
-          (await MemoRepository.findActiveMessageMemosCitingEdited(pool, testWorkspaceId, [anchor], null, audiences))
+          (
+            await MemoRepository.findActiveMessageMemosCitingEdited(
+              pool,
+              threaMemoryQueries,
+              testWorkspaceId,
+              [anchor],
+              null,
+              audiences
+            )
+          )
             .map((memo) => memo.id)
             .sort()
 
@@ -787,6 +889,7 @@ describe("agent memo provenance", () => {
 
         const found = await MemoRepository.findActiveMessageMemosCitingEdited(
           pool,
+          threaMemoryQueries,
           testWorkspaceId,
           [raced.anchor, settled.anchor, sessionless.anchor],
           null,

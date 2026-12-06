@@ -1,3 +1,4 @@
+import { resolveMemoScopeForStreamId } from "@threahq/memory"
 import {
   AuthorTypes,
   MemoScopes,
@@ -9,7 +10,6 @@ import {
 import { sql } from "../../db"
 import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import { streamContextItemId } from "../../lib/id"
-import { resolveMemoScopeForStreamId } from "../memos"
 import { contextRowsForMessage, contextSnippet, hostedDocContextRow } from "./extract"
 import { StreamContextRepository } from "./repository"
 import type { NewStreamContextItem } from "./types"

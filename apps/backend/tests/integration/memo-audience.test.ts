@@ -8,15 +8,16 @@
  * holds a guest, `roomAll` only members. Memos are labelled by their provenance.
  */
 
+import { audienceBrowses, MemoRepository, type MemoAudience } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { AuthoredByKinds, StreamTypes, Visibilities, type Visibility } from "@threahq/types"
-import { audienceBrowses, MemoRepository, type MemoAudience } from "../../src/features/memos"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { memoId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { threaMemoryQueries } from "../../src/features/memos"
 
 const TOKEN = "zephyrquartz"
 
@@ -95,7 +96,7 @@ describe("memoAudienceVisibleSql", () => {
   const labelOf = (id: string) => Object.entries(memos).find(([, memo]) => memo === id)?.[0] ?? id
 
   async function visibleTo(audiences: MemoAudience[]): Promise<string[]> {
-    const visible = await MemoRepository.filterVisibleIds(pool, ws, Object.values(memos), audiences)
+    const visible = await MemoRepository.filterVisibleIds(pool, threaMemoryQueries, ws, Object.values(memos), audiences)
     return [...visible].map(labelOf).sort()
   }
 
@@ -226,11 +227,18 @@ describe("memoAudienceVisibleSql", () => {
   test("should return only the visible subset when filtering ids", async () => {
     const visible = await MemoRepository.filterVisibleIds(
       pool,
+      threaMemoryQueries,
       ws,
       [memos.gpOnly, memos.privOnly, memos.pipeline, memoId()],
       [{ kind: "users", userIds: [guest] }]
     )
-    const none = await MemoRepository.filterVisibleIds(pool, ws, [], [{ kind: "users", userIds: [guest] }])
+    const none = await MemoRepository.filterVisibleIds(
+      pool,
+      threaMemoryQueries,
+      ws,
+      [],
+      [{ kind: "users", userIds: [guest] }]
+    )
 
     expect({ visible: [...visible].sort(), none: [...none] }).toEqual({
       visible: [memos.gpOnly, memos.pipeline].sort(),
@@ -241,10 +249,10 @@ describe("memoAudienceVisibleSql", () => {
   test("should gate every search method when an audience is given", async () => {
     const filters = { audiences: [{ kind: "users", userIds: [guest] }] satisfies MemoAudience[] }
     const [full, browse, exact, hybrid] = await Promise.all([
-      MemoRepository.fullTextSearch(pool, { workspaceId: ws, query: TOKEN, filters, limit: 50 }),
-      MemoRepository.fullTextSearch(pool, { workspaceId: ws, query: "", filters, limit: 50 }),
-      MemoRepository.exactSearch(pool, { workspaceId: ws, query: TOKEN, filters, limit: 50 }),
-      MemoRepository.hybridSearch(pool, {
+      MemoRepository.fullTextSearch(pool, threaMemoryQueries, { workspaceId: ws, query: TOKEN, filters, limit: 50 }),
+      MemoRepository.fullTextSearch(pool, threaMemoryQueries, { workspaceId: ws, query: "", filters, limit: 50 }),
+      MemoRepository.exactSearch(pool, threaMemoryQueries, { workspaceId: ws, query: TOKEN, filters, limit: 50 }),
+      MemoRepository.hybridSearch(pool, threaMemoryQueries, {
         workspaceId: ws,
         query: TOKEN,
         embedding: axis(0),
@@ -267,16 +275,21 @@ describe("memoAudienceVisibleSql", () => {
     const filters = { streamIds: [] }
     const located = { streamIds: [stream.loc] }
     const [full, exact, hybrid, locatedFull] = await Promise.all([
-      MemoRepository.fullTextSearch(pool, { workspaceId: ws, query: TOKEN, filters }),
-      MemoRepository.exactSearch(pool, { workspaceId: ws, query: TOKEN, filters }),
-      MemoRepository.hybridSearch(pool, {
+      MemoRepository.fullTextSearch(pool, threaMemoryQueries, { workspaceId: ws, query: TOKEN, filters }),
+      MemoRepository.exactSearch(pool, threaMemoryQueries, { workspaceId: ws, query: TOKEN, filters }),
+      MemoRepository.hybridSearch(pool, threaMemoryQueries, {
         workspaceId: ws,
         query: TOKEN,
         embedding: axis(0),
         filters,
         semanticDistanceThreshold: null,
       }),
-      MemoRepository.fullTextSearch(pool, { workspaceId: ws, query: TOKEN, filters: located, limit: 50 }),
+      MemoRepository.fullTextSearch(pool, threaMemoryQueries, {
+        workspaceId: ws,
+        query: TOKEN,
+        filters: located,
+        limit: 50,
+      }),
     ])
 
     expect({
@@ -300,14 +313,14 @@ describe("memoAudienceVisibleSql", () => {
     await seedMemo("gpCitesGp", { sources: [stream.gp], locatedIn: stream.gp, tags: ["g5-gp-cites-gp"] })
     await seedMemo("roomCitesPub", { sources: [stream.pub], locatedIn: stream.roomAll, tags: ["g5-room-cites-pub"] })
 
-    const summaries = await MemoRepository.findEmbedSummariesByRoot(pool, ws, [
+    const summaries = await MemoRepository.findEmbedSummariesByRoot(pool, threaMemoryQueries, ws, [
       { memoId: memos.gpCitesPub, citingRootStreamId: stream.gp },
       { memoId: memos.gpCitesGp, citingRootStreamId: stream.gp },
       { memoId: memos.roomCitesPub, citingRootStreamId: stream.roomAll },
     ])
     const [gpTags, roomTags] = await Promise.all([
-      MemoRepository.getAllTags(pool, ws, { scopeUserId: null, rootStreamId: stream.gp }),
-      MemoRepository.getAllTags(pool, ws, { scopeUserId: null, rootStreamId: stream.roomAll }),
+      MemoRepository.getAllTags(pool, threaMemoryQueries, ws, { scopeUserId: null, rootStreamId: stream.gp }),
+      MemoRepository.getAllTags(pool, threaMemoryQueries, ws, { scopeUserId: null, rootStreamId: stream.roomAll }),
     ])
     const cited = (root: string) => [...(summaries.get(root)?.keys() ?? [])].map(labelOf).sort()
     const gated = (tags: string[]) => tags.filter((tag) => tag.startsWith("g5-")).sort()
@@ -330,7 +343,9 @@ describe("memoAudienceVisibleSql", () => {
     await seedMemo("gpOpen", { sources: [stream.gp], requiresBrowse: false })
     const among = async (audiences: MemoAudience[]) => {
       const ids = [memos.gpRequiresBrowse, memos.gpOpen, memos.legacyAgent]
-      return [...(await MemoRepository.filterVisibleIds(pool, ws, ids, audiences))].map(labelOf).sort()
+      return [...(await MemoRepository.filterVisibleIds(pool, threaMemoryQueries, ws, ids, audiences))]
+        .map(labelOf)
+        .sort()
     }
     const sources = [stream.gp]
 
@@ -356,13 +371,13 @@ describe("memoAudienceVisibleSql", () => {
   test("should report whether every reader browses the workspace when the audience is users, a room or streams", async () => {
     const [forMember, forGuest, forBoth, allMemberRoom, guestPublicRoom, browsingStreams, nonBrowsingStreams] =
       await Promise.all([
-        audienceBrowses(pool, ws, { kind: "users", userIds: [member] }),
-        audienceBrowses(pool, ws, { kind: "users", userIds: [guest] }),
-        audienceBrowses(pool, ws, { kind: "users", userIds: [member, guest] }),
-        audienceBrowses(pool, ws, { kind: "room", roomStreamId: stream.roomAll }),
-        audienceBrowses(pool, ws, { kind: "room", roomStreamId: stream.gp }),
-        audienceBrowses(pool, ws, { kind: "streams", streamIds: [], browses: true }),
-        audienceBrowses(pool, ws, { kind: "streams", streamIds: [], browses: false }),
+        audienceBrowses(pool, threaMemoryQueries, ws, { kind: "users", userIds: [member] }),
+        audienceBrowses(pool, threaMemoryQueries, ws, { kind: "users", userIds: [guest] }),
+        audienceBrowses(pool, threaMemoryQueries, ws, { kind: "users", userIds: [member, guest] }),
+        audienceBrowses(pool, threaMemoryQueries, ws, { kind: "room", roomStreamId: stream.roomAll }),
+        audienceBrowses(pool, threaMemoryQueries, ws, { kind: "room", roomStreamId: stream.gp }),
+        audienceBrowses(pool, threaMemoryQueries, ws, { kind: "streams", streamIds: [], browses: true }),
+        audienceBrowses(pool, threaMemoryQueries, ws, { kind: "streams", streamIds: [], browses: false }),
       ])
 
     expect({

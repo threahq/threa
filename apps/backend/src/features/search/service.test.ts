@@ -1,5 +1,6 @@
+import type { RelevanceScorerLike } from "@threahq/memory"
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
-import type { EmbeddingServiceLike, RelevanceScorerLike } from "../memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { SearchRepository, type SearchResult } from "./repository"
 import { SearchService, fuseRankedLists, type MemoSearchLike } from "./service"
 import { SEARCH_DEEP_CANDIDATE_POOL, SEARCH_RELEVANCE_FLOOR, SEARCH_SCORE_CANDIDATE_POOL } from "./config"

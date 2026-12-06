@@ -11,8 +11,8 @@ import {
   type StreamType,
   type Visibility,
 } from "@threahq/types"
-import { ConversationRepository } from "../../src/features/conversations"
 import {
+  ConversationRepository,
   MemoAccumulatorHandler,
   MemoExplorerService,
   MemoRepository,
@@ -20,15 +20,29 @@ import {
   PendingItemRepository,
   StubEmbeddingService,
   StubReranker,
-} from "../../src/features/memos"
-import type { ConversationClassification } from "../../src/features/memos/classifier"
-import { MessageRepository, type Message } from "../../src/features/messaging"
+  type ConversationClassification,
+  unpinnedResidency,
+} from "@threahq/memory"
 import { plan, processChunk } from "../../src/features/memos/deleted-sources-backfill"
+import { MessageRepository, type Message } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import type { OutboxEvent } from "../../src/lib/outbox"
-import { conversationId, memoId, messageId, pendingItemId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { E2eStreamsRepository } from "../../src/features/e2e-streams"
+import {
+  conversationId,
+  memoId,
+  messageId,
+  pendingItemId,
+  streamId,
+  userEncryptionKeyId,
+  userId,
+  workspaceId,
+} from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 const worthy: ConversationClassification = {
   isKnowledgeWorthy: true,
@@ -208,6 +222,7 @@ describe("memo sources: deleted and edited messages", () => {
   /** A batch whose memorizer captures one memo citing every message it was shown. */
   function capturingService(classify: () => Promise<ConversationClassification> = async () => worthy): MemoService {
     return new MemoService({
+      host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
       classifier: { classifyConversation: classify },
@@ -251,7 +266,7 @@ describe("memo sources: deleted and edited messages", () => {
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
-    handler = new TestableMemoAccumulatorHandler(pool)
+    handler = new TestableMemoAccumulatorHandler(pool, memoryHost.streams)
     testWorkspaceId = workspaceId()
     const workosUserId = userId()
     await withTransaction(pool, async (client) => {
@@ -278,6 +293,7 @@ describe("memo sources: deleted and edited messages", () => {
     const memorized: string[][] = []
 
     await new MemoService({
+      host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
       classifier: { classifyConversation: async () => worthy },
@@ -309,6 +325,7 @@ describe("memo sources: deleted and edited messages", () => {
     await MessageRepository.softDelete(pool, testWorkspaceId, deletedId)
 
     const detail = await new MemoExplorerService({
+      host: memoryHost,
       pool,
       embeddingService: new StubEmbeddingService(),
       reranker: new StubReranker(),
@@ -329,6 +346,31 @@ describe("memo sources: deleted and edited messages", () => {
     await deleteMessage(seeded, onlySourceId)
 
     expect(await memoStatus(memo)).toBe(MemoStatuses.ARCHIVED)
+  })
+
+  test("deleting a source in a shared copy or a sealed stream leaves its memo and queues nothing", async () => {
+    const copy = await seedConversation(MemoryModes.AUTO, {
+      type: StreamTypes.CHANNEL,
+      visibility: Visibilities.PUBLIC,
+      originWorkspaceId: workspaceId(),
+    })
+    const sealed = await seedConversation()
+    await E2eStreamsRepository.markStreamE2e(pool, {
+      streamId: sealed.streamId,
+      workspaceId: testWorkspaceId,
+      ownerUserId: testUserId,
+      ownerUserKeyId: userEncryptionKeyId(),
+    })
+    const copyMemo = await seedMemo(copy, [copy.messageIds[0]])
+    const sealedMemo = await seedMemo(sealed, [sealed.messageIds[0]])
+
+    await deleteMessage(copy, copy.messageIds[0])
+    await deleteMessage(sealed, sealed.messageIds[0])
+
+    expect({
+      copy: [await memoStatus(copyMemo), await isQueued(copy)],
+      sealed: [await memoStatus(sealedMemo), await isQueued(sealed)],
+    }).toEqual({ copy: [MemoStatuses.ACTIVE, false], sealed: [MemoStatuses.ACTIVE, false] })
   })
 
   test("deleting one of several sources supersedes the memo and requeues its conversation", async () => {
@@ -583,6 +625,7 @@ describe("memo sources: deleted and edited messages", () => {
     async function reconsider(seeded: Seeded, revise: boolean, supersedes: string[] = []): Promise<string[]> {
       const shown: string[] = []
       await new MemoService({
+        host: memoryHost,
         analyticsReporter: new DisabledAnalyticsReporter(),
         pool,
         classifier: {

@@ -70,6 +70,7 @@ jobs:
               - 'packages/agent-runtime/**'
               - 'packages/backend-common/**'
               - 'packages/record/**'
+              - 'packages/memory/**'
               - 'packages/cli/**'
             control-plane:
               - 'Dockerfile.control-plane'

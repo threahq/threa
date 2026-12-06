@@ -1,5 +1,5 @@
+import { classifyMemoQueryIntent, type MemoQueryIntent } from "@threahq/memory"
 import { z } from "zod"
-import { classifyMemoQueryIntent, type MemoQueryIntent } from "../memos"
 
 /**
  * Fusion weights for message hybrid search RRF, keyed by query intent.

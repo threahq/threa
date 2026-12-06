@@ -84,7 +84,7 @@ reviews:
         deploy cannot claim the job before the new code (with the backfill definition)
         boots. A backfill definition registered in code is inert without its enqueue
         migration. (INV-67)
-    - path: "apps/backend/src/**"
+    - path: "{apps/backend,packages/record,packages/memory}/src/**"
       instructions: |
         Real-time event delivery must go through the outbox pattern. Do not publish events
         directly via socket.io emit or Redis pub/sub outside of the outbox dispatcher. (INV-4)
@@ -110,7 +110,8 @@ reviews:
         Stream access is inherited through root_stream_id: threads never carry their own
         access, and public root streams grant read access without a stream_members row.
         Any new query or filter gating rows on stream membership/visibility must reuse
-        checkStreamAccess / listAccessibleStreamIds (features/streams/access.ts) or
+        checkStreamAccess / listAccessibleStreamIds (features/streams/access.ts, or
+        packages/record/src/access.ts outside apps/backend) or
         replicate the thread-to-root rule. Flag audience/visibility predicates built on
         direct stream_members rows alone — they drop thread content for root-stream
         members. (INV-62)

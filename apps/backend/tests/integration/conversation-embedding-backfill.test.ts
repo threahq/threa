@@ -12,13 +12,17 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamService } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
-import { ConversationRepository, createConversationEmbeddingWorker } from "../../src/features/conversations"
 import {
-  plan,
-  processChunk,
+  ConversationRepository,
+  createConversationEmbeddingWorker,
+  planConversationEmbeddingBackfill as plan,
+  processConversationEmbeddingChunk as processChunk,
   type ConversationEmbeddingBackfillContext,
-} from "../../src/features/conversations/embedding-backfill"
-import { hashEmbeddingText, type EmbeddingServiceLike, type EmbeddingContext } from "../../src/features/memos"
+  hashEmbeddingText,
+  type EmbeddingServiceLike,
+  type EmbeddingContext,
+} from "@threahq/memory"
+import { threaStreamGate } from "../../src/features/memos"
 import { conversationId, userEncryptionKeyId, workspaceId } from "../../src/lib/id"
 import { AuthorTypes, StreamTypes, TitleSources, Visibilities } from "@threahq/types"
 
@@ -74,7 +78,7 @@ describe("conversation-embeddings backfill and worker against the real schema", 
   beforeAll(async () => {
     ;({ pool, cleanup } = await setupIsolatedTestDatabase("conv_embed_backfill"))
     embeddingService = makeFakeEmbeddingService()
-    ctx = { pool, embeddingService }
+    ctx = { pool, embeddingService, streams: threaStreamGate }
 
     const streamService = new StreamService(pool)
     const eventService = new EventService(pool)
@@ -221,7 +225,7 @@ describe("conversation-embeddings backfill and worker against the real schema", 
   })
 
   test("the worker re-embeds when the summary changes and skips when the text is unchanged", async () => {
-    const worker = createConversationEmbeddingWorker({ pool, embeddingService })
+    const worker = createConversationEmbeddingWorker({ pool, embeddingService, streams: threaStreamGate })
     const job = {
       id: "job_1",
       name: "conversation-embedding.generate",
@@ -271,7 +275,7 @@ describe("conversation-embeddings backfill and worker against the real schema", 
       data: { conversationId: summarizedId, workspaceId: wsId },
     }
 
-    await createConversationEmbeddingWorker({ pool, embeddingService: racing })(job)
+    await createConversationEmbeddingWorker({ pool, embeddingService: racing, streams: threaStreamGate })(job)
 
     expect(await readEmbeddingRow(pool, summarizedId)).toEqual({
       embedding: `[${unitVector(3).join(",")}]`,
@@ -281,7 +285,7 @@ describe("conversation-embeddings backfill and worker against the real schema", 
 
     // A rerun sees the newer text already stored and does nothing
     const before = embeddingService.singles.length
-    await createConversationEmbeddingWorker({ pool, embeddingService })(job)
+    await createConversationEmbeddingWorker({ pool, embeddingService, streams: threaStreamGate })(job)
     expect(embeddingService.singles.length).toBe(before)
   })
 
@@ -308,7 +312,9 @@ describe("conversation-embeddings backfill and worker against the real schema", 
       },
     }
 
-    const result = await processChunk({ pool, embeddingService: racing }, wsId, { ids: [summaryOnlyId] })
+    const result = await processChunk({ pool, embeddingService: racing, streams: threaStreamGate }, wsId, {
+      ids: [summaryOnlyId],
+    })
     expect(result).toEqual({ processed: 0 })
     expect(await readEmbeddingRow(pool, summaryOnlyId)).toEqual({
       embedding: `[${unitVector(5).join(",")}]`,
@@ -320,7 +326,7 @@ describe("conversation-embeddings backfill and worker against the real schema", 
   })
 
   test("the worker leaves unsummarized and sealed conversations alone", async () => {
-    const worker = createConversationEmbeddingWorker({ pool, embeddingService })
+    const worker = createConversationEmbeddingWorker({ pool, embeddingService, streams: threaStreamGate })
     const before = embeddingService.singles.length
 
     for (const id of [unsummarizedId, sealedId]) {

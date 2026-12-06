@@ -7,11 +7,13 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./text-search-config": "./src/text-search-config.ts"
+    "./text-search-config": "./src/text-search-config.ts",
+    "./import-boundary": "./src/import-boundary.ts"
   },
   "scripts": {
     "typecheck": "../../node_modules/typescript7/bin/tsc --noEmit",
-    "test": "bun test src/"
+    "test": "bun test src/",
+    "lint": "eslint src/"
   },
   "dependencies": {
     "@threahq/types": "workspace:*",
@@ -33,7 +35,10 @@
     "@types/cookie-parser": "^1",
     "@types/express": "^5",
     "@types/pg": "^8",
+    "@typescript-eslint/eslint-plugin": "^8.54.0",
+    "@typescript-eslint/parser": "^8.54.0",
     "bun-types": "latest",
+    "eslint": "^10.0.0",
     "typescript": "^5"
   }
 }

@@ -19,7 +19,8 @@ import { setupTestDatabase } from "./setup"
 import { messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { StreamTypes, Visibilities, CompanionModes } from "@threahq/types"
 import { MessageRepository } from "../../src/features/messaging"
-import { MessageFormatter } from "../../src/lib/ai/message-formatter"
+import { MessageFormatter } from "@threahq/memory"
+import { threaActorDirectory } from "../../src/features/memos"
 import {
   DynamicNamingService,
   DynamicNamingStreamTarget,
@@ -316,7 +317,7 @@ describe("Dynamic plaintext stream naming", () => {
   ) {
     return new DynamicNamingService(
       pool,
-      new Map([["stream", new DynamicNamingStreamTarget(pool, new MessageFormatter())]]),
+      new Map([["stream", new DynamicNamingStreamTarget(pool, new MessageFormatter(threaActorDirectory))]]),
       { decide },
       {
         schedule: async (_data, processAfter) => {
@@ -686,7 +687,7 @@ describe("Dynamic plaintext stream naming", () => {
     const scheduled: Date[] = []
     const service = new DynamicNamingService(
       pool,
-      new Map([["stream", new DynamicNamingStreamTarget(pool, new MessageFormatter())]]),
+      new Map([["stream", new DynamicNamingStreamTarget(pool, new MessageFormatter(threaActorDirectory))]]),
       {
         decide: async () => {
           calls += 1

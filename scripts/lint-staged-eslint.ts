@@ -1,5 +1,5 @@
 /**
- * Run each app's own pinned eslint over its staged files, from inside the app.
+ * Run each app's or package's own pinned eslint over its staged files, from inside it.
  *
  * A flat config's `files` globs resolve against the working directory, and
  * eslint 9 looks the config up there too — so an app binary invoked from the
@@ -16,7 +16,7 @@ const byApp = new Map<string, string[]>()
 
 for (const file of process.argv.slice(2)) {
   const path = relative(root, resolve(file))
-  const app = path.match(/^(apps\/[^/]+)\//)?.[1]
+  const app = path.match(/^((?:apps|packages)\/[^/]+)\//)?.[1]
   if (!app) continue
   byApp.set(app, [...(byApp.get(app) ?? []), relative(app, path)])
 }

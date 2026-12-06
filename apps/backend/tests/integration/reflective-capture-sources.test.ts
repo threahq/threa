@@ -1,15 +1,17 @@
+import { MemoRepository, MemoService, type ConversationClassification, unpinnedResidency } from "@threahq/memory"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { AgentStepTypes, MemoryModes, type StreamType, type Visibility } from "@threahq/types"
 import { AgentSessionRepository, ReflectiveCaptureService, SessionStatuses } from "../../src/features/agents"
-import { MemoRepository, MemoService } from "../../src/features/memos"
-import type { ConversationClassification } from "../../src/features/memos/classifier"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { messageId, personaId, sessionId, stepId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 const worthy: ConversationClassification = {
   isKnowledgeWorthy: true,
@@ -32,6 +34,7 @@ describe("reflective capture: research sources", () => {
 
   function captureService(): ReflectiveCaptureService {
     const memoService = new MemoService({
+      host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
       classifier: {

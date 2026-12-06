@@ -1,5 +1,5 @@
+import type { MemoExplorerResult } from "@threahq/memory"
 import type { SearchClusterMatch } from "@threahq/types"
-import type { MemoExplorerResult } from "../memos"
 import type { ConversationForMessage, ConversationSearchResult, SearchResult } from "./repository"
 
 /**

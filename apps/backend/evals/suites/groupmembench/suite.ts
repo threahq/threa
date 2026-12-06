@@ -47,7 +47,7 @@ import {
   type BenchQuestion,
 } from "./dataset"
 import { COMPANION_MODEL_ID, COMPANION_TEMPERATURE } from "../../../src/features/agents"
-import { MEMO_MAX_FAILED_ATTEMPTS } from "../../../src/features/memos/config"
+import { MEMO_MAX_FAILED_ATTEMPTS } from "@threahq/memory"
 import { StreamService } from "../../../src/features/streams"
 import { UserRepository } from "../../../src/features/workspaces"
 import { userId as generateUserId } from "../../../src/lib/id"
