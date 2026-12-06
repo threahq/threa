@@ -95,6 +95,8 @@ A personal key can only be minted for a user the source has already ingested, an
 
 With `MEMORY_PUBLIC_URL` and `SIGN_IN_URL` both set, people get their own personal key without an operator running `setup:personal-key`. With neither set, every sign-in route answers 404 `CONNECT_NOT_CONFIGURED`. Both must be https; plain http is allowed only for `localhost` and `127.0.0.1`.
 
+`memory` ships from `@threahq/cli` 0.4.0; until that version is on npm, run it from a checkout with `bun packages/cli/src/memory-cli.ts <command>`.
+
 ```sh
 npx -y -p @threahq/cli memory connect --url https://memory.example.com
 ```

@@ -61,10 +61,13 @@ type TokenResponse =
 /** A dropped connection, a timeout, a 429 or a 5xx: worth polling again after a back-off. */
 class Transient extends Error {}
 
+const AGAIN = "Run `memory connect` again."
+
 const TOKEN_ERRORS: Record<string, string> = {
-  access_denied: "The sign-in was refused: that user cannot hold a memory key.",
-  expired_token: "The code expired before the sign-in finished.",
-  invalid_grant: "The sign-in is no longer valid.",
+  access_denied:
+    "The sign-in was refused: that user cannot hold a memory key, or the sign-in finished in a different browser than the one that confirmed the code. Run `memory connect` again and finish it in one browser.",
+  expired_token: `The code expired before the sign-in finished. ${AGAIN}`,
+  invalid_grant: `The sign-in is no longer valid. ${AGAIN}`,
 }
 
 function parseOrigin(raw: string | undefined): string {
@@ -167,8 +170,7 @@ export async function connectMemory(rawUrl: string | undefined, io: MemoryIo): P
         intervalMs += BACK_OFF_MS
         continue
       }
-      const message = TOKEN_ERRORS[result.error] ?? `The sign-in failed (${result.error}).`
-      throw new Error(`${message} Run \`memory connect\` again.`)
+      throw new Error(TOKEN_ERRORS[result.error] ?? `The sign-in failed (${result.error}). ${AGAIN}`)
     }
     if (!isTokenGrant(result)) throw new Error("The memory service answered the sign-in without a key")
     // The key must only ever be sent to the service the user named: a response cannot repoint it.
@@ -183,7 +185,7 @@ export async function connectMemory(rawUrl: string | undefined, io: MemoryIo): P
     )
     return { baseUrl: origin, workspaceId: result.workspace_id, userId: result.user_id, configPath }
   }
-  throw new Error("The code expired before the sign-in finished. Run `memory connect` again.")
+  throw new Error(TOKEN_ERRORS.expired_token)
 }
 
 export const connectCommand: MemoryCommand = {
