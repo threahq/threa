@@ -1,4 +1,4 @@
-import { MEMO_LIMIT_MAX, search, SEARCH_WHATS, type SearchArgs, type SearchWhat } from "../ops"
+import { search, SEARCH_LIMIT_MAX, SEARCH_WHATS, type SearchArgs, type SearchWhat } from "../ops"
 import {
   arrayFlag,
   fmtTimestamp,
@@ -88,7 +88,7 @@ export const searchCommand: CommandSpec = {
     if (before) args.before = before
     const after = instantFlag(values, "after")
     if (after) args.after = after
-    const limit = intFlag(values, "limit", MEMO_LIMIT_MAX)
+    const limit = intFlag(values, "limit", SEARCH_LIMIT_MAX[args.what])
     if (limit !== undefined) args.limit = limit
     return search(ctx.client, ctx.resolver, args)
   },

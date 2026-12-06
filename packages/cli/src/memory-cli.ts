@@ -1,4 +1,4 @@
-import { ThreaApiClient } from "./api-client"
+import { MEMORY_API, ThreaApiClient } from "./api-client"
 import { loadMemoryConfig, type MemoryConfig } from "./memory/config"
 import { MEMORY_COMMANDS } from "./memory/commands"
 import { serveMemoryMcp } from "./memory/mcp"
@@ -60,7 +60,7 @@ export async function run(rawArgv: string[], deps: MemoryRunDeps = {}): Promise<
   }
   return runLeaf(command, argv.slice(1), flagMode, async () => {
     const config = deps.config ?? loadMemoryConfig()
-    return { ctx: { client: new ThreaApiClient(config), config }, output: "text" }
+    return { ctx: { client: new ThreaApiClient({ ...config, product: MEMORY_API }), config }, output: "text" }
   })
 }
 

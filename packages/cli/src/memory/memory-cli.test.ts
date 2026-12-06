@@ -201,6 +201,18 @@ test("a missing memo is exit 1 with the service's code on stderr", async () => {
   }).toEqual({ exitCode: 1, stdout: "", code: "NOT_FOUND" })
 })
 
+test("errors name the Memory API and a 404 carries no key-scope hint, since memory keys have no scopes", async () => {
+  const stderrOf = async (argv: string[]) => JSON.parse((await memory(argv)).stderr) as Record<string, unknown>
+
+  expect({
+    missing: await stderrOf(["get", "memo_missing", "--json"]),
+    unavailable: await stderrOf(["get", "memo_unavailable", "--json"]),
+  }).toEqual({
+    missing: { code: "NOT_FOUND", message: "Memo not found" },
+    unavailable: { code: "HTTP_502", message: "Memory API 502 Bad Gateway" },
+  })
+})
+
 test("missing config is exit 2 naming each missing setting, before any request", async () => {
   const saved = { ...process.env }
   const home = mkdtempSync(join(tmpdir(), "memory-cli-home-"))

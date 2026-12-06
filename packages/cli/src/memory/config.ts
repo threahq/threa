@@ -31,21 +31,16 @@ export function memoryConfigPath(env: NodeJS.ProcessEnv = process.env): string {
   return env.MEMORY_CONFIG || join(env.HOME ?? homedir(), ".threa", "memory.json")
 }
 
-/** Reads the config file; a missing default file is empty, a missing MEMORY_CONFIG file or a readable-by-others one is refused. */
-function readMemoryConfigFile(path: string, explicit: boolean, platform: NodeJS.Platform): Partial<MemoryConfig> {
+/** Reads the config file and its mode; a missing default file is empty, a missing MEMORY_CONFIG file is refused. */
+function readMemoryConfigFile(path: string, explicit: boolean): { values: Partial<MemoryConfig>; mode: number } {
   let mode: number
   try {
     mode = statSync(path).mode
-  } catch {
+  } catch (error) {
     if (explicit) throw configError(`MEMORY_CONFIG points to ${path}, but it could not be read.`)
-    return {}
-  }
-  // Windows reports every file as 0o666 and chmod cannot narrow it.
-  if (platform !== "win32" && (mode & 0o077) !== 0) {
-    throw configError(
-      `Config file ${path} holds an API key and is readable by other users (mode ${(mode & 0o777).toString(8)}). ` +
-        `Run: chmod 600 ${path}`
-    )
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === "ENOENT") return { values: {}, mode: 0 }
+    throw configError(`Config file ${path} exists but could not be read (${code}). Check its permissions.`)
   }
   let parsed: unknown
   try {
@@ -64,23 +59,36 @@ function readMemoryConfigFile(path: string, explicit: boolean, platform: NodeJS.
     if (typeof value !== "string") throw configError(`Config file ${path}: "${key}" must be a string.`)
     config[key] = value
   }
-  return config
+  return { values: config, mode }
 }
 
-/** Each setting from its environment variable, else from the config file. Throws a UsageError (exit 2) naming what is missing or unsafe. */
+/**
+ * Each setting from its environment variable, else from the config file, which is read only when env leaves a setting
+ * out and must then be private to its owner. Throws a UsageError (exit 2) naming what is missing or unsafe.
+ */
 export function loadMemoryConfig(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): MemoryConfig {
-  const file = readMemoryConfigFile(memoryConfigPath(env), Boolean(env.MEMORY_CONFIG), platform)
+  const path = memoryConfigPath(env)
+  const fromFile = SETTINGS.some(({ env: name }) => !env[name])
+    ? readMemoryConfigFile(path, Boolean(env.MEMORY_CONFIG))
+    : null
   const resolved: Partial<MemoryConfig> = {}
   const missing: string[] = []
   for (const { key, env: name } of SETTINGS) {
-    const value = env[name] || file[key]
+    const value = env[name] || fromFile?.values[key]
     if (value) resolved[key] = value
     else missing.push(name)
   }
   if (missing.length > 0) throw configError(`Missing required config: ${missing.join(", ")}.`)
+  // Windows reports every file as 0o666 and chmod cannot narrow it.
+  if (fromFile && platform !== "win32" && (fromFile.mode & 0o077) !== 0) {
+    throw configError(
+      `Config file ${path} holds an API key and is readable by other users (mode ${(fromFile.mode & 0o777).toString(8)}). ` +
+        `Run: chmod 600 ${path}`
+    )
+  }
   const config = resolved as MemoryConfig
   try {
     assertSafeBaseUrl(config.baseUrl, "[memory] MEMORY_BASE_URL")

@@ -98,6 +98,7 @@ export function startFakeMemoryService(): FakeMemoryService {
       if (route === "POST /memos/search") return json(200, { data: [FAKE_SEARCH_RESULT] })
       if (route === "POST /memos/recall") return json(200, FAKE_RECALL)
       if (route === "GET /memos/memo_1") return json(200, { data: FAKE_DETAIL })
+      if (route === "GET /memos/memo_unavailable") return new Response("upstream down", { status: 502 })
       return json(404, { error: "Memo not found", code: "NOT_FOUND" })
     },
   })

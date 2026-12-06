@@ -320,6 +320,9 @@ export async function uploadAttachmentInParts(
 export const SEARCH_WHATS = ["messages", "memos", "attachments"] as const
 export type SearchWhat = (typeof SEARCH_WHATS)[number]
 
+/** The largest `limit` each search route accepts. */
+export const SEARCH_LIMIT_MAX: Record<SearchWhat, number> = { messages: 50, memos: MEMO_LIMIT_MAX, attachments: 50 }
+
 const ALLOWED_FILTERS: Record<SearchWhat, readonly string[]> = {
   messages: ["query", "semantic", "exact", "stream_ids", "type", "before", "after", "limit"],
   memos: ["query", "exact", "stream_ids", "memo_type", "knowledge_type", "tags", "scope", "before", "after", "limit"],
