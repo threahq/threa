@@ -64,6 +64,12 @@ jobs:
             + (if $calls > 0 then [{label: "calls", project: "calls", shard: ""}] else [] end)')" >> "$GITHUB_OUTPUT"
           echo "### Browser: $chromium cases in $shards shards, $calls calls cases" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Cache emoji sheets
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/threa/emoji-sheets
+          key: emoji-sheets-${{ hashFiles('apps/frontend/scripts/emoji-sheets/**') }}
+
       - name: Build frontend once
         run: bun run --cwd apps/frontend build:e2e
         env:

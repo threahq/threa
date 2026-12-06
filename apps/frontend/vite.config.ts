@@ -8,6 +8,7 @@ import type { Server } from "node:http"
 import { readdir, readFile, stat } from "node:fs/promises"
 import path from "path"
 import { postHogSourceMapPlugins } from "./scripts/posthog-source-maps"
+import { emojiSheetsPlugin } from "./scripts/emoji-sheets/vite-plugin"
 
 // Ports can be configured via env vars for browser E2E tests
 const backendPort = process.env.VITE_BACKEND_PORT || "3001"
@@ -50,7 +51,7 @@ const REACT_PACKAGES = ["react", "react-dom", "scheduler"]
 
 /** Workbox's per-file precache limit: a larger file fails the deploy build. */
 const PRECACHE_FILE_LIMIT_BYTES = 5 * 1024 * 1024
-const PRECACHE_EXTENSIONS = ["js", "mjs", "css", "html", "ico", "png", "svg", "woff", "woff2", "wasm"]
+const PRECACHE_EXTENSIONS = ["js", "mjs", "css", "html", "ico", "png", "svg", "woff", "woff2", "wasm", "webp"]
 // recover.html is the nuclear-option SW-unregister page (public/recover.html).
 // It must stay network-served even when the app shell is broken; precaching
 // it would route recovery through the SW it is trying to unregister.
@@ -215,6 +216,7 @@ export default defineConfig({
   plugins: [
     react(),
     keepAliveTimeoutPlugin(),
+    emojiSheetsPlugin(),
     versionJsonPlugin(),
     katexWoff2OnlyPlugin(),
     precacheSizeGuardPlugin(postHogPlugins.length > 0 ? 0 : POSTHOG_CHUNK_ID_RESERVE_BYTES),

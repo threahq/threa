@@ -219,7 +219,7 @@ function indexByEmoji(emojis: EmojibaseEmoji[]): Map<string, EmojibaseEmoji> {
 
 async function main() {
   const dataPath = join(import.meta.dir, "../src/features/emoji/emoji-data.json")
-  const artStemsPath = join(import.meta.dir, "../src/features/emoji/emoji-art-stems.json")
+  const artStemsPath = join(import.meta.dir, "../../frontend/scripts/emoji-sheets/stems.json")
   const existing: { emojis: EmojiEntry[] } = JSON.parse(readFileSync(dataPath, "utf-8"))
   console.log(`Loaded ${existing.emojis.length} emojis from emoji-data.json`)
 
