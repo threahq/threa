@@ -232,11 +232,14 @@ export function SidebarProvider({ children }: SidebarProviderProps) {
     [storageKey]
   )
 
-  useEffect(() => {
-    if (isMobile) {
-      setState("collapsed")
-    }
-  }, [isMobile])
+  // Collapses in the render that first sees the phone layout: an effect would
+  // commit one frame of the desktop's pinned sidebar as an open phone overlay,
+  // and its history entry would be pushed and then popped.
+  const [wasMobile, setWasMobile] = useState(isMobile)
+  if (isMobile !== wasMobile) {
+    setWasMobile(isMobile)
+    if (isMobile) setState("collapsed")
+  }
 
   const clearHideTimeout = useCallback(() => {
     if (hideTimeoutRef.current) {
