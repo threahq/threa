@@ -74,4 +74,25 @@ describe("loadEmojiSheets", () => {
       logged: [expect.stringContaining(failing)],
     })
   })
+
+  it("fails for the session after 30 s without the sheets, and stays failed when they arrive late", async () => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      const arrive: (() => void)[] = []
+      stubImages(() => new Promise((resolve) => arrive.push(resolve)))
+
+      const loaded = loadEmojiSheets()
+      await vi.advanceTimersByTimeAsync(29_999)
+      const before = getEmojiSheetStatus()
+      await vi.advanceTimersByTimeAsync(1)
+      await loaded
+      arrive.forEach((resolve) => resolve())
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect({ before, after: getEmojiSheetStatus() }).toEqual({ before: "loading", after: "failed" })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

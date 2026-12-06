@@ -92,17 +92,32 @@ function installSheetStyles(): void {
   })
 }
 
+// The workspace waits for the sheets, so a download that stalls must not hold it for good.
+const SHEET_DEADLINE_MS = 30_000
+
 /**
  * Decodes every sheet before anything draws from it: an image that has only loaded still paints text without its
- * emoji for a while in Firefox. Settles once per session, so emoji never switch between art and characters.
+ * emoji for a while in Firefox. Settles once per session, so emoji never switch between art and characters: a sheet
+ * that arrives after the deadline is kept for the next visit, not drawn in this one.
  */
 export function loadEmojiSheets(): Promise<void> {
   if (loading) return loading
   installSheetStyles()
-  loading = Promise.all(emojiSheets.map(({ url }) => decodeSheet(url))).then(
-    () => setStatus("ready"),
-    () => setStatus("failed")
-  )
+  let deadline: ReturnType<typeof setTimeout>
+  const expired = new Promise<never>((_, reject) => {
+    deadline = setTimeout(() => {
+      console.error(
+        `[emoji] sheets not ready after ${SHEET_DEADLINE_MS / 1000} s; emoji are drawn as characters this session`
+      )
+      reject(new Error("emoji sheet deadline"))
+    }, SHEET_DEADLINE_MS)
+  })
+  loading = Promise.race([Promise.all(emojiSheets.map(({ url }) => decodeSheet(url))), expired])
+    .then(
+      () => setStatus("ready"),
+      () => setStatus("failed")
+    )
+    .finally(() => clearTimeout(deadline))
   return loading
 }
 
