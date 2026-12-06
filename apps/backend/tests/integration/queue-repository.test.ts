@@ -581,8 +581,13 @@ describe("QueueRepository", () => {
         insertedAt: new Date(),
       })
 
+    // A wake is stamped by the database clock to the microsecond and a claim
+    // reads this process's clock to the millisecond, so a claim in the wake's
+    // own millisecond would find it in the future. Each claim reads a clock a
+    // second further on.
+    let claims = 0
     const claim = async (claimedBy: string, leaseMs = 10_000) => {
-      const now = new Date()
+      const now = new Date(Date.now() + ++claims * 1_000)
       const claimed = await QueueRepository.batchClaimMessages(pool, {
         queueName: "test.wake",
         workspaceId: "ws_test_wake",
