@@ -26,9 +26,10 @@ import {
   type GitHubErrorCode,
   type WorkspaceIntegrationService,
 } from "../workspace-integrations"
-import { CustomEmojiRepository } from "./custom-emoji-repository"
+import { CustomEmojiRepository, EmojiPackSkipRepository, type CustomEmoji } from "./custom-emoji-repository"
 import {
   assertCanAddEmoji,
+  assertCanChangeEmoji,
   customEmojiStorageKey,
   deleteCustomEmojiImage,
   isCustomEmojiName,
@@ -36,6 +37,7 @@ import {
   nameInvalid,
   nameTaken,
   toCustomEmojiEntry,
+  toEmojiPack,
 } from "./custom-emoji"
 import { processCustomEmojiImage } from "./custom-emoji-image"
 import {
@@ -70,7 +72,7 @@ const MAX_REF_SEGMENTS = 5
 const SWEEP_AFTER_MS = 24 * 60 * 60 * 1000
 const SWEEP_BATCH_SIZE = 100
 /** A batch can hold tens of thousands of images; storage throttles a burst that size and a throttled delete is lost. */
-const SWEEP_PARALLEL_DELETES = 20
+const PARALLEL_DELETES = 20
 /** Bounds one request so a slow host fails the attempt and the queue retries it, rather than holding a slot. */
 const FETCH_TIMEOUT_MS = 30_000
 const MANIFEST_ACCEPT = "application/json, application/yaml, text/yaml, text/plain;q=0.9, */*;q=0.5"
@@ -108,7 +110,8 @@ interface Candidate {
 }
 
 type Failure = { failure: string }
-type ReadOutcome = Failure | { source: EmojiImportSource; candidates: Candidate[]; foundCount: number }
+/** `candidates` is every image the source names, however many. */
+type ReadOutcome = Failure | { source: EmojiImportSource; candidates: Candidate[] }
 
 class ExpectedFailure extends Error {
   constructor(readonly failure: string) {
@@ -133,7 +136,7 @@ function manifestCandidates(
   base: ManifestBase,
   blobs: Map<string, GitTreeEntry>
 ): Candidate[] {
-  return entries.slice(0, EMOJI_IMPORT_MAX_ITEMS).map((entry) => {
+  return entries.map((entry) => {
     const target = resolveManifestSrc(entry.src, base)
     const nameFrom = emojiNameFromText(entry.name)
     const failed = (sourceRef: string, failureCode: string): Candidate => ({
@@ -157,6 +160,68 @@ function parseManifestOrFail(bytes: Buffer, filename: string): ManifestEntry[] {
   if (!entries) throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.MANIFEST_INVALID)
   if (entries.length === 0) throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.EMPTY)
   return entries
+}
+
+/**
+ * What a read of the pack leaves to decide. Each file is held against the emoji imported from it before: the same
+ * content asks nothing (`unchanged`), other content offers to replace that emoji's image under its name, and a
+ * file no emoji holds is a new emoji. `gone` is the pack's emoji whose file is no longer listed.
+ */
+function planItems(
+  candidates: Candidate[],
+  held: CustomEmoji[],
+  skipped: ReadonlySet<string>,
+  isTaken: (name: string) => boolean
+): { items: InsertEmojiImportItemParams[]; gone: CustomEmoji[] } {
+  const holders = new Map<string, CustomEmoji[]>()
+  for (const emoji of held) {
+    if (emoji.packFile) holders.set(emoji.packFile, [...(holders.get(emoji.packFile) ?? []), emoji])
+  }
+
+  const files = candidates.map((candidate) => {
+    const holder = holders.get(candidate.sourceRef)?.shift() ?? null
+    const unchanged = holder !== null && candidate.sourceSha !== null && candidate.sourceSha === holder.packSha
+    return { candidate, holder, unchanged, skippedBefore: holder === null && skipped.has(candidate.sourceRef) }
+  })
+  // The limit is on what there is to decide, so a file that asks nothing never crowds out one that does. Nor does
+  // an emoji's file from a source without content ids: it says whether it changed only once it is downloaded, and
+  // counting it would let a pack's own emoji hide its new files for good. Under the limit an emoji's changed file
+  // comes before a new one, and a new one before a file passed over already.
+  type PackFile = (typeof files)[number]
+  const uncounted = (file: PackFile) => file.unchanged || (file.holder !== null && file.candidate.sourceSha === null)
+  const rank = (file: PackFile) => (file.holder ? 0 : 1) + (file.skippedBefore ? 1 : 0)
+  const decided = new Set(
+    files
+      .filter((file) => !uncounted(file))
+      .sort((a, b) => rank(a) - rank(b))
+      .slice(0, EMOJI_IMPORT_MAX_ITEMS)
+  )
+  const kept = files.filter((file) => uncounted(file) || decided.has(file))
+
+  const names = assignImportNames(
+    kept.filter((file) => !file.holder).map((file) => file.candidate.nameFrom),
+    isTaken
+  )
+  let named = 0
+  const items = kept.map(({ candidate, holder, unchanged, skippedBefore }, position): InsertEmojiImportItemParams => {
+    const failureCode = unchanged ? null : candidate.failureCode
+    let status: InsertEmojiImportItemParams["status"] = failureCode ? "failed" : "pending"
+    if (unchanged) status = "unchanged"
+    return {
+      emojiId: customEmojiId(),
+      position,
+      sourceRef: candidate.sourceRef,
+      sourceSha: candidate.sourceSha,
+      sourceUrl: candidate.sourceUrl,
+      name: holder ? holder.name : names[named++],
+      status,
+      failureCode,
+      replacesEmojiId: holder?.id ?? null,
+      replacesImageId: holder?.imageId ?? null,
+      skippedBefore,
+    }
+  })
+  return { items, gone: [...holders.values()].flat() }
 }
 
 /** The id git gives a file's content, as a tree lists it. */
@@ -185,6 +250,7 @@ function toWireImport(record: EmojiImportRecord): EmojiImport {
     status: record.status,
     failureCode: record.failureCode,
     foundCount: record.foundCount,
+    goneEmojiIds: record.goneEmojiIds,
     createdAt: record.createdAt.toISOString(),
   }
 }
@@ -200,7 +266,14 @@ function toWireItem(record: EmojiImportItemRecord): EmojiImportItem {
     status: record.status,
     failureCode: record.failureCode,
     imageUrl: hasImage ? getCustomEmojiUrl(record.workspaceId, record.emojiId) : null,
+    replacesEmojiId: record.replacesEmojiId,
+    skippedBefore: record.skippedBefore,
   }
+}
+
+/** The link a read import's emoji share: what tells one pack from another. */
+function packUrl(record: EmojiImportRecord): string {
+  return toEmojiPack(toEmojiPackSource(record.source)).url
 }
 
 async function announce(db: Querier, record: EmojiImportRecord, items: EmojiImportItemRecord[]): Promise<void> {
@@ -240,7 +313,7 @@ async function settlePendingItem(
   db: Querier,
   workspaceId: string,
   emojiId: string,
-  patch: { status: "failed" | "staged"; failureCode: string | null }
+  patch: { status: "failed" | "staged" | "unchanged"; failureCode: string | null; sourceSha?: string }
 ): Promise<void> {
   const settled = await EmojiImportItemRepository.transition(db, workspaceId, emojiId, "pending", patch)
   if (!settled) return
@@ -317,35 +390,61 @@ export class EmojiImportService {
     return { import: toWireImport(record), items: items.map(toWireItem) }
   }
 
+  /**
+   * Adds the items that are new files, replaces the image of each emoji an item's file changed, and removes the
+   * `remove` emoji, which the import must have listed as gone from the pack.
+   */
   async confirm(params: {
     workspaceId: string
     userId: string
     role: string
+    isAdmin: boolean
     importId: string
     items: { emojiId: string; name: string }[]
-  }): Promise<{ import: EmojiImport; items: EmojiImportItem[]; emojis: EmojiEntry[] }> {
-    const { workspaceId, userId, role, importId, items } = params
+    remove: string[]
+  }): Promise<{ import: EmojiImport; items: EmojiImportItem[]; emojis: EmojiEntry[]; removedEmojiIds: string[] }> {
+    const { workspaceId, userId, role, isAdmin, importId, items, remove } = params
     assertCanAddEmoji(role)
     if (items.some((item) => !isCustomEmojiName(item.name))) throw nameInvalid()
     const names = new Set(items.map((item) => item.name))
-    if (names.size !== items.length || items.some((item) => isValidShortcode(item.name))) throw nameTaken()
+    if (names.size !== items.length) throw nameTaken()
 
-    return withTransaction(this.pool, async (client) => {
+    const { staleImageIds, ...confirmed } = await withTransaction(this.pool, async (client) => {
       await CustomEmojiRepository.lockWorkspace(client, workspaceId)
       const record = await EmojiImportRepository.findById(client, workspaceId, importId, { forUpdate: true })
       if (!record || record.createdBy !== userId) throw importNotFound()
-      if (record.status !== "review") throw notReady()
+      if (record.status !== "review" || remove.some((id) => !record.goneEmojiIds.includes(id))) throw notReady()
 
       const emojiIds = items.map((item) => item.emojiId)
       const selected = await EmojiImportItemRepository.lockByIds(client, workspaceId, importId, emojiIds)
       if (selected.length !== items.length || selected.some((item) => item.status !== "staged")) throw notReady()
-
       const files = new Map(selected.map((item) => [item.emojiId, item]))
+      const adding = items.filter((item) => !files.get(item.emojiId)!.replacesEmojiId)
+      if (adding.some((item) => isValidShortcode(item.name))) throw nameTaken()
+
+      const held = new Map(
+        (
+          await CustomEmojiRepository.lockByIds(client, workspaceId, [
+            ...selected.flatMap((item) => item.replacesEmojiId ?? []),
+            ...remove,
+          ])
+        ).map((emoji) => [emoji.id, emoji])
+      )
+      for (const emoji of held.values()) assertCanChangeEmoji(emoji, { userId, isAdmin })
+      // An emoji removed or given another image since the pack was read leaves its item nothing to replace.
+      const replacing = selected.filter((item) => item.replacesEmojiId)
+      if (replacing.some((item) => held.get(item.replacesEmojiId!)?.imageId !== item.replacesImageId)) {
+        throw notReady()
+      }
+
+      const pack = packUrl(record)
+      // Removed first, so what goes makes room, and frees its name, for what is added.
+      const removed = await CustomEmojiRepository.deleteMany(client, workspaceId, remove)
       const created = await CustomEmojiRepository.insertPack(
         client,
         workspaceId,
         toEmojiPackSource(record.source),
-        items.map((item) => {
+        adding.map((item) => {
           const file = files.get(item.emojiId)!
           return {
             id: item.emojiId,
@@ -360,25 +459,68 @@ export class EmojiImportService {
       if ((await CustomEmojiRepository.count(client, workspaceId)) > CUSTOM_EMOJI_MAX_PER_WORKSPACE) {
         throw limitReached()
       }
-      const createdIds = new Set(created.map((emoji) => emoji.id))
+      const replaced = await CustomEmojiRepository.replaceImages(
+        client,
+        workspaceId,
+        replacing.map((item) => ({ id: item.replacesEmojiId!, imageId: item.emojiId, packSha: item.sourceSha }))
+      )
+
+      const landed = new Set([...created.map((emoji) => emoji.id), ...replacing.map((item) => item.emojiId)])
       const updated = await EmojiImportItemRepository.updateMany(
         client,
         workspaceId,
         importId,
         items.map((item) =>
-          createdIds.has(item.emojiId)
+          landed.has(item.emojiId)
             ? { emojiId: item.emojiId, name: item.name, status: "imported" as const, failureCode: null }
             : { emojiId: item.emojiId, name: item.name, status: "staged" as const, failureCode: EMOJI_NAME_TAKEN_CODE }
         )
       )
 
-      const emojis = created.map(toCustomEmojiEntry)
+      const all = await EmojiImportItemRepository.listByImport(client, workspaceId, importId)
+      // A new file this confirm left out was passed over on purpose; a file it added no longer is.
+      const sent = new Set(emojiIds)
+      const leftOut = all.filter(
+        (item) =>
+          !item.replacesEmojiId && !sent.has(item.emojiId) && (item.status === "staged" || item.status === "pending")
+      )
+      await EmojiPackSkipRepository.insertMany(
+        client,
+        workspaceId,
+        pack,
+        leftOut.map((item) => item.sourceRef)
+      )
+      await EmojiPackSkipRepository.deleteMany(
+        client,
+        workspaceId,
+        pack,
+        created.flatMap((emoji) => emoji.packFile ?? [])
+      )
+
+      const emojis = [...created, ...replaced].map(toCustomEmojiEntry)
       if (emojis.length > 0) await OutboxRepository.insert(client, "emoji:imported", { workspaceId, emojis })
+      await OutboxRepository.insertMany(
+        client,
+        removed.map((emoji) => ({
+          eventType: "emoji:deleted" as const,
+          payload: { workspaceId, emojiId: emoji.id, shortcode: emoji.name },
+        }))
+      )
       await announce(client, record, updated)
 
-      const all = await EmojiImportItemRepository.listByImport(client, workspaceId, importId)
-      return { import: toWireImport(record), items: all.map(toWireItem), emojis }
+      return {
+        import: toWireImport(record),
+        items: all.map(toWireItem),
+        emojis,
+        removedEmojiIds: removed.map((emoji) => emoji.id),
+        staleImageIds: [
+          ...replaced.map((emoji) => held.get(emoji.id)!.imageId),
+          ...removed.map((emoji) => emoji.imageId),
+        ],
+      }
     })
+    await this.deleteImages(staleImageIds.map((imageId) => customEmojiStorageKey(workspaceId, imageId)))
+    return confirmed
   }
 
   /** Lists the source into items and queues each one's staging; a no-op once the import has left `reading`. */
@@ -392,28 +534,25 @@ export class EmojiImportService {
       return
     }
 
-    const existing = await CustomEmojiRepository.list(this.pool, workspaceId)
+    const pack = packUrl({ ...record, source: outcome.source })
+    const [existing, skipped] = await Promise.all([
+      CustomEmojiRepository.list(this.pool, workspaceId),
+      EmojiPackSkipRepository.listFiles(this.pool, workspaceId, pack),
+    ])
     const existingNames = new Set(existing.map((emoji) => emoji.name))
-    const names = assignImportNames(
-      outcome.candidates.map((candidate) => candidate.nameFrom),
+    const { items, gone } = planItems(
+      outcome.candidates,
+      existing.filter((emoji) => emoji.packSource !== null && toEmojiPack(emoji.packSource).url === pack),
+      new Set(skipped),
       (name) => isValidShortcode(name) || existingNames.has(name)
     )
-    const items: InsertEmojiImportItemParams[] = outcome.candidates.map((candidate, position) => ({
-      emojiId: customEmojiId(),
-      position,
-      sourceRef: candidate.sourceRef,
-      sourceSha: candidate.sourceSha,
-      sourceUrl: candidate.sourceUrl,
-      name: names[position],
-      status: candidate.failureCode ? "failed" : "pending",
-      failureCode: candidate.failureCode,
-    }))
 
     await withTransaction(this.pool, async (client) => {
       const reviewed = await EmojiImportRepository.transition(client, workspaceId, importId, "reading", {
         status: "review",
-        foundCount: outcome.foundCount,
+        foundCount: outcome.candidates.length,
         source: outcome.source,
+        goneEmojiIds: gone.map((emoji) => emoji.id),
       })
       if (!reviewed) return
       const inserted = await EmojiImportItemRepository.insertMany(client, workspaceId, importId, items)
@@ -451,6 +590,18 @@ export class EmojiImportService {
       return
     }
 
+    const sha = item.sourceSha ?? gitBlobSha(download.bytes)
+    // A source that lists no content ids says what a file holds only once it is downloaded.
+    if (item.replacesEmojiId && !item.sourceSha) {
+      const holder = await CustomEmojiRepository.findById(this.pool, workspaceId, item.replacesEmojiId)
+      if (holder?.packSha === sha) {
+        await withTransaction(this.pool, (db) =>
+          settlePendingItem(db, workspaceId, emojiId, { status: "unchanged", failureCode: null })
+        )
+        return
+      }
+    }
+
     let image: Buffer
     try {
       image = await processCustomEmojiImage(download.bytes)
@@ -463,7 +614,7 @@ export class EmojiImportService {
     await this.storage.putObject(customEmojiStorageKey(workspaceId, emojiId), image, "image/webp")
 
     await withTransaction(this.pool, (db) =>
-      settlePendingItem(db, workspaceId, emojiId, { status: "staged", failureCode: null })
+      settlePendingItem(db, workspaceId, emojiId, { status: "staged", failureCode: null, sourceSha: sha })
     )
   }
 
@@ -481,11 +632,15 @@ export class EmojiImportService {
             .map((item) => customEmojiStorageKey(item.workspaceId, item.emojiId)),
         }
       })
-      for (let from = 0; from < orphanKeys.length; from += SWEEP_PARALLEL_DELETES) {
-        const keys = orphanKeys.slice(from, from + SWEEP_PARALLEL_DELETES)
-        await Promise.all(keys.map((key) => deleteCustomEmojiImage(this.storage, key)))
-      }
+      await this.deleteImages(orphanKeys)
       if (deletedImports < SWEEP_BATCH_SIZE) return
+    }
+  }
+
+  private async deleteImages(keys: string[]): Promise<void> {
+    for (let from = 0; from < keys.length; from += PARALLEL_DELETES) {
+      const batch = keys.slice(from, from + PARALLEL_DELETES)
+      await Promise.all(batch.map((key) => deleteCustomEmojiImage(this.storage, key)))
     }
   }
 
@@ -506,11 +661,7 @@ export class EmojiImportService {
     })
     if (read.kind !== "ok") throw new ExpectedFailure(manifestReadFailure(read))
     const entries = parseManifestOrFail(read.bytes, basename(new URL(read.url).pathname))
-    return {
-      source,
-      candidates: manifestCandidates(entries, { kind: "url", url: read.url }, new Map()),
-      foundCount: entries.length,
-    }
+    return { source, candidates: manifestCandidates(entries, { kind: "url", url: read.url }, new Map()) }
   }
 
   private async listRepository(workspaceId: string, source: GithubImportSource): Promise<ReadOutcome> {
@@ -631,11 +782,7 @@ async function readRepository(client: GitHubClient, source: GithubImportSource):
     if (bytes.length > EMOJI_MANIFEST_MAX_BYTES) throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.SOURCE_TOO_LARGE)
     const entries = parseManifestOrFail(bytes, basename(manifest.path))
     const dir = source.kind === "github_file" ? dirname(resolved.path) : resolved.path
-    return {
-      source: listed,
-      candidates: manifestCandidates(entries, { kind: "repo", dir }, blobs),
-      foundCount: entries.length,
-    }
+    return { source: listed, candidates: manifestCandidates(entries, { kind: "repo", dir }, blobs) }
   }
   if (source.kind === "github_file") throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.SOURCE_NOT_FOUND)
 
@@ -645,10 +792,7 @@ async function readRepository(client: GitHubClient, source: GithubImportSource):
   if (files.length === 0) throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.EMPTY)
   return {
     source: listed,
-    candidates: files
-      .slice(0, EMOJI_IMPORT_MAX_ITEMS)
-      .map((file) => blobCandidate(file, emojiNameFromFilename(basename(file.path)))),
-    foundCount: files.length,
+    candidates: files.map((file) => blobCandidate(file, emojiNameFromFilename(basename(file.path)))),
   }
 }
 

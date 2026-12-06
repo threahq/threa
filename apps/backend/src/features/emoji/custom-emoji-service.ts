@@ -6,9 +6,10 @@ import { HttpError } from "../../lib/errors"
 import { customEmojiId } from "../../lib/id"
 import { OutboxRepository } from "../../lib/outbox"
 import type { StorageProvider } from "../../lib/storage/s3-client"
-import { CustomEmojiRepository } from "./custom-emoji-repository"
+import { CustomEmojiRepository, EmojiPackSkipRepository } from "./custom-emoji-repository"
 import {
   assertCanAddEmoji,
+  assertCanChangeEmoji,
   customEmojiStorageKey,
   deleteCustomEmojiImage,
   isCustomEmojiName,
@@ -17,6 +18,7 @@ import {
   nameInvalid,
   nameTaken,
   toCustomEmojiEntry,
+  toEmojiPack,
 } from "./custom-emoji"
 import { processCustomEmojiImage } from "./custom-emoji-image"
 import { isValidShortcode, type EmojiEntry } from "./emoji"
@@ -93,18 +95,20 @@ export class CustomEmojiService {
     const { workspaceId, userId, isAdmin, emojiId } = params
     const emoji = await CustomEmojiRepository.findById(this.pool, workspaceId, emojiId)
     if (!emoji) throw notFound()
-    if (emoji.createdBy !== userId && !isAdmin) {
-      throw new HttpError("Only the uploader or an admin can delete this emoji", { status: 403, code: "FORBIDDEN" })
-    }
+    assertCanChangeEmoji(emoji, { userId, isAdmin })
 
     const deleted = await withTransaction(this.pool, async (client) => {
-      const row = await CustomEmojiRepository.delete(client, workspaceId, emojiId)
+      const [row] = await CustomEmojiRepository.deleteMany(client, workspaceId, [emojiId])
       if (!row) return null
+      // Removed on purpose: reading its pack again offers the file as skipped, not as new.
+      if (row.packSource && row.packFile) {
+        await EmojiPackSkipRepository.insertMany(client, workspaceId, toEmojiPack(row.packSource).url, [row.packFile])
+      }
       await OutboxRepository.insert(client, "emoji:deleted", { workspaceId, emojiId, shortcode: row.name })
       return row
     })
     if (!deleted) throw notFound()
-    await deleteCustomEmojiImage(this.storage, customEmojiStorageKey(workspaceId, emojiId))
+    await deleteCustomEmojiImage(this.storage, customEmojiStorageKey(workspaceId, deleted.imageId))
   }
 
   async stream(workspaceId: string, file: string): Promise<Readable | null> {

@@ -315,7 +315,7 @@ describe("CustomEmojiService", () => {
 
     expect(
       await errorOf(service.delete({ workspaceId: ws, userId: "usr_other", isAdmin: false, emojiId: mine.id! }))
-    ).toEqual({ status: 403, code: "FORBIDDEN" })
+    ).toEqual({ status: 403, code: "EMOJI_CHANGE_FORBIDDEN" })
     expect(
       await errorOf(service.delete({ workspaceId: ws, userId: "usr_owner", isAdmin: false, emojiId: "custom_emoji_X" }))
     ).toEqual({ status: 404, code: "NOT_FOUND" })

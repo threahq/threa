@@ -423,32 +423,22 @@ export async function applyWorkspaceName(queryClient: QueryClient, workspaceId: 
   await db.workspaces.update(workspaceId, { name })
 }
 
-async function patchCachedEmojis(
+/**
+ * Adds or replaces (by id) and removes custom emoji in the cached bootstrap and workspace metadata, in one write.
+ */
+export async function changeCachedCustomEmojis(
   queryClient: QueryClient,
   workspaceId: string,
-  patch: (emojis: EmojiEntry[]) => EmojiEntry[]
+  { added = [], removedIds = [] }: { added?: EmojiEntry[]; removedIds?: string[] }
 ): Promise<void> {
+  const dropped = new Set([...added.map((emoji) => emoji.id), ...removedIds])
+  const patch = (emojis: EmojiEntry[]) => [...emojis.filter((e) => !e.id || !dropped.has(e.id)), ...added]
   updateBootstrapOrInvalidate(queryClient, workspaceId, (old) => ({ ...old, emojis: patch(old.emojis) }))
   await db.transaction("rw", db.workspaceMetadata, async () => {
     const row = await db.workspaceMetadata.get(workspaceId)
     if (!row) return
     await db.workspaceMetadata.update(workspaceId, { emojis: patch(row.emojis as EmojiEntry[]) })
   })
-}
-
-/** Adds or replaces (by id) custom emoji in the cached bootstrap and workspace metadata, in one write. */
-export function addCachedCustomEmojis(
-  queryClient: QueryClient,
-  workspaceId: string,
-  added: EmojiEntry[]
-): Promise<void> {
-  const ids = new Set(added.map((emoji) => emoji.id))
-  return patchCachedEmojis(queryClient, workspaceId, (emojis) => [...emojis.filter((e) => !ids.has(e.id)), ...added])
-}
-
-/** Removes a custom emoji (by id) from the cached bootstrap and workspace metadata. */
-export function removeCachedCustomEmoji(queryClient: QueryClient, workspaceId: string, emojiId: string): Promise<void> {
-  return patchCachedEmojis(queryClient, workspaceId, (emojis) => emojis.filter((e) => e.id !== emojiId))
 }
 
 function getWorkspaceUsers(bootstrap: WorkspaceBootstrap): User[] {
@@ -2576,17 +2566,17 @@ export function registerWorkspaceSocketHandlers(
 
   const handleEmojiCreated = async (payload: EmojiCreatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    await addCachedCustomEmojis(queryClient, workspaceId, [payload.emoji])
+    await changeCachedCustomEmojis(queryClient, workspaceId, { added: [payload.emoji] })
   }
 
   const handleEmojiImported = async (payload: EmojiImportedPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    await addCachedCustomEmojis(queryClient, workspaceId, payload.emojis)
+    await changeCachedCustomEmojis(queryClient, workspaceId, { added: payload.emojis })
   }
 
   const handleEmojiDeleted = async (payload: EmojiDeletedPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    await removeCachedCustomEmoji(queryClient, workspaceId, payload.emojiId)
+    await changeCachedCustomEmojis(queryClient, workspaceId, { removedIds: [payload.emojiId] })
   }
 
   // Labels — every label is owner-scoped, so these arrive only in the owning

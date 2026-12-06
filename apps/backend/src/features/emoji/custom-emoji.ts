@@ -20,6 +20,16 @@ export function assertCanAddEmoji(role: string): void {
   }
 }
 
+/** Replacing or removing an emoji is its uploader's and an admin's. */
+export function assertCanChangeEmoji(emoji: CustomEmoji, actor: { userId: string; isAdmin: boolean }): void {
+  if (emoji.createdBy !== actor.userId && !actor.isAdmin) {
+    throw new HttpError("Only the uploader or an admin can change this emoji", {
+      status: 403,
+      code: "EMOJI_CHANGE_FORBIDDEN",
+    })
+  }
+}
+
 export function nameInvalid(): HttpError {
   return new HttpError("Invalid emoji name", { status: 400, code: "EMOJI_NAME_INVALID" })
 }
@@ -59,14 +69,14 @@ export function toCustomEmojiEntry(emoji: CustomEmoji): EmojiEntry {
     aliases: [emoji.name],
     keywords: [],
     id: emoji.id,
-    imageUrl: getCustomEmojiUrl(emoji.workspaceId, emoji.id),
+    imageUrl: getCustomEmojiUrl(emoji.workspaceId, emoji.imageId),
     createdBy: emoji.createdBy,
     createdAt: emoji.createdAt.toISOString(),
     ...(emoji.packSource && { pack: toEmojiPack(emoji.packSource) }),
   }
 }
 
-function toEmojiPack(source: EmojiPackSource): EmojiPack {
+export function toEmojiPack(source: EmojiPackSource): EmojiPack {
   if (source.kind === "url") return { url: source.url }
   const { ref, path } = source
   // GitHub reads owner and repository names in any capitals; a pack has to read the same whichever a link used.

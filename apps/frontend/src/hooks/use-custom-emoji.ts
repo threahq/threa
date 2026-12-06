@@ -6,10 +6,10 @@ import {
   type EmojiImportStatus,
   type EmojiImportUpdatedPayload,
 } from "@threahq/types"
-import { customEmojisApi, type EmojiImportState } from "@/api"
+import { customEmojisApi, type EmojiImportConfirm, type EmojiImportState } from "@/api"
 import { useSocket, useSocketReconnectCount } from "@/contexts"
 import { useCurrentWorkspaceUser } from "@/hooks/use-workspaces"
-import { addCachedCustomEmojis, removeCachedCustomEmoji } from "@/sync/workspace-sync"
+import { changeCachedCustomEmojis } from "@/sync/workspace-sync"
 import { useSettingHref } from "@/hooks/use-setting-href"
 
 export interface CustomEmojiViewer {
@@ -43,7 +43,7 @@ export function useCreateCustomEmoji(workspaceId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: { name: string; file: File }) => customEmojisApi.create(workspaceId, input),
-    onSuccess: (emoji) => addCachedCustomEmojis(queryClient, workspaceId, [emoji]),
+    onSuccess: (emoji) => changeCachedCustomEmojis(queryClient, workspaceId, { added: [emoji] }),
   })
 }
 
@@ -51,7 +51,7 @@ export function useDeleteCustomEmoji(workspaceId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (emojiId: string) => customEmojisApi.delete(workspaceId, emojiId),
-    onSuccess: (_result, emojiId) => removeCachedCustomEmoji(queryClient, workspaceId, emojiId),
+    onSuccess: (_result, emojiId) => changeCachedCustomEmojis(queryClient, workspaceId, { removedIds: [emojiId] }),
   })
 }
 
@@ -61,7 +61,13 @@ export const emojiImportKeys = {
 }
 
 const IMPORT_PROGRESS: Record<EmojiImportStatus, number> = { reading: 0, review: 1, failed: 1 }
-const ITEM_PROGRESS: Record<EmojiImportItemStatus, number> = { pending: 0, staged: 1, failed: 1, imported: 2 }
+const ITEM_PROGRESS: Record<EmojiImportItemStatus, number> = {
+  pending: 0,
+  staged: 1,
+  failed: 1,
+  unchanged: 1,
+  imported: 2,
+}
 
 /**
  * `next`, except where the cached state is further along. An import and its items only move forward, so a read
@@ -154,16 +160,15 @@ export function useCreateEmojiImport(workspaceId: string) {
 export function useConfirmEmojiImport(workspaceId: string, importId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (items: { emojiId: string; name: string }[]) =>
-      customEmojisApi.confirmImport(workspaceId, importId, items),
+    mutationFn: (confirm: EmojiImportConfirm) => customEmojisApi.confirmImport(workspaceId, importId, confirm),
     // The answer is the whole import as the confirm left it. A read begun before it holds the rows as they were,
     // and its cancellation restores the cache as that read found it, so the answer is written once that is done.
-    onSuccess: async ({ emojis, ...state }) => {
+    onSuccess: async ({ emojis, removedEmojiIds, ...state }) => {
       const key = emojiImportKeys.detail(workspaceId, importId)
       await queryClient.cancelQueries({ queryKey: key, exact: true })
       queryClient.setQueryData<EmojiImportState>(key, state)
-      // INV-71: the emoji show from the answer, as one uploaded by hand does; `emoji:imported` then brings nothing new.
-      await addCachedCustomEmojis(queryClient, workspaceId, emojis)
+      // INV-71: the emoji show from the answer, as one changed by hand does; the events then bring nothing new.
+      await changeCachedCustomEmojis(queryClient, workspaceId, { added: emojis, removedIds: removedEmojiIds })
     },
     // A refusal means this view is behind the server, whatever put it there; read the import again.
     onError: () => {

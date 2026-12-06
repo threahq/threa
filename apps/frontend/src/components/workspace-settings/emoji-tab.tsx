@@ -9,8 +9,8 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react"
-import { Link, useSearchParams } from "react-router-dom"
-import { ChevronRight, ExternalLink, FolderDown, ImagePlus, Plus } from "lucide-react"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
+import { ChevronRight, ExternalLink, FolderDown, ImagePlus, Plus, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import {
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
@@ -24,7 +24,13 @@ import { useSettings } from "@/contexts/settings-context"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { useActors } from "@/hooks/use-actors"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
-import { useCreateCustomEmoji, useCustomEmojiViewer, useDeleteCustomEmoji } from "@/hooks/use-custom-emoji"
+import { useLatest } from "@/hooks/use-latest"
+import {
+  useCreateCustomEmoji,
+  useCreateEmojiImport,
+  useCustomEmojiViewer,
+  useDeleteCustomEmoji,
+} from "@/hooks/use-custom-emoji"
 import { EmojiGlyph } from "@/components/workspace-emoji"
 import { ExternalLinkIcon } from "@/components/external-link/external-link-icon"
 import { Button } from "@/components/ui/button"
@@ -83,7 +89,7 @@ import {
   validationError,
   type NameContext,
 } from "./pending-emoji"
-import { EmojiImportDialog, NEW_EMOJI_IMPORT, emojiImportSearch } from "./emoji-import-dialog"
+import { EmojiImportDialog, NEW_EMOJI_IMPORT, emojiImportErrorText, emojiImportSearch } from "./emoji-import-dialog"
 
 const SETTING = "custom-emoji-set"
 /** Below this many emoji the whole list fits in view; past it a filter earns its place. */
@@ -103,10 +109,15 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
   const admin = useWorkspaceAccess(workspaceId, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
   const { getActorName } = useActors(workspaceId)
   const deleteEmoji = useDeleteCustomEmoji(workspaceId)
+  const createImport = useCreateEmojiImport(workspaceId)
   const focusAfterRemoval = useFocusAfterRemoval()
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { linkHistory } = useSettings()
   const [adding, setAdding] = useState(false)
+  // What the viewer has open here: the upload form, or whatever the link names.
+  const view = `${adding}?${searchParams}`
+  const currentView = useLatest(view)
   const [uploading, setUploading] = useState(false)
   const [filter, setFilter] = useState("")
   // Held here, by pack link: a filter that matches nothing in a group unmounts it.
@@ -141,6 +152,19 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
       onError: () => toast.error(`Couldn't remove :${emoji.shortcode}:`),
     })
   }
+
+  // Reading a pack's link again is an import of it: the review then holds only what differs from what is here.
+  const checkPack = (pack: EmojiPack) =>
+    createImport.mutate(pack.url, {
+      // The review opens where the check was asked for; a viewer who has opened something else since keeps it.
+      onSuccess: (created) => {
+        if (currentView() !== view) return
+        navigate(emojiImportSearch(searchParams, created.id), { state: linkHistory.state })
+      },
+      onError: (failure) => toast.error(emojiImportErrorText(failure, "Couldn't check this pack. Try again.")),
+    })
+  // One check at a time: its review takes the screen, and a second `mutate` would drop the first's answer.
+  const checkingUrl = createImport.isPending ? createImport.variables : null
 
   const item = (emoji: EmojiEntry) => (
     <CustomEmojiItem
@@ -224,6 +248,8 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
                   key={key}
                   pack={group.pack}
                   count={group.emojis.length}
+                  onCheck={viewer.canAdd ? checkPack : undefined}
+                  checkingUrl={checkingUrl}
                   open={!collapsed.has(key)}
                   onOpenChange={(open) =>
                     setCollapsed((current) => {
@@ -265,7 +291,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
       </ResponsiveDialog>
 
       {viewer.canAdd && (
-        <EmojiImportDialog workspaceId={workspaceId} existingCount={custom.length} nameContext={nameContext} />
+        <EmojiImportDialog workspaceId={workspaceId} emojis={custom} canChange={canRemove} nameContext={nameContext} />
       )}
 
       <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
@@ -313,12 +339,18 @@ function groupByPack(emojis: EmojiEntry[]): PackGroup[] {
 function EmojiGroup({
   pack,
   count,
+  onCheck,
+  checkingUrl,
   open,
   onOpenChange,
   children,
 }: {
   pack: EmojiPack | null
   count: number
+  /** Reads the pack's link again; absent for a viewer who can't add emoji. */
+  onCheck?: (pack: EmojiPack) => void
+  /** The link of the pack being read again, this one or another; no pack can be checked meanwhile. */
+  checkingUrl: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
   children: ReactNode
@@ -350,6 +382,22 @@ function EmojiGroup({
             <span className="shrink-0 tabular-nums">{count}</span>
           </CollapsibleTrigger>
         </h4>
+        {pack && onCheck && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
+            aria-label={`Check ${name} for updates`}
+            disabled={checkingUrl !== null}
+            onClick={() => onCheck(pack)}
+          >
+            <RefreshCw
+              aria-hidden
+              className={cn(checkingUrl === pack.url && "animate-spin motion-reduce:animate-none")}
+            />
+          </Button>
+        )}
         {pack && (
           <Button
             asChild
