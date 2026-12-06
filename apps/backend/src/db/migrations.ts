@@ -5,7 +5,10 @@ import { MEMORY_MIGRATIONS_DIR } from "@threahq/memory"
 
 export const BACKEND_MIGRATIONS_DIR = path.join(import.meta.dirname, "migrations")
 
-/** Threa's schema: its legacy set, then memory's, which is a no-op on the tables the legacy set already built. */
+/**
+ * Threa's schema: its own migrations and memory's, run as one set sorted by basename, not directory by directory.
+ * Memory's baseline sorts after the legacy set by filename and is a no-op on the tables the legacy set already built.
+ */
 export const THREA_MIGRATION_DIRS = [BACKEND_MIGRATIONS_DIR, MEMORY_MIGRATIONS_DIR] as const
 
 export function createMigrator(pool: Pool) {

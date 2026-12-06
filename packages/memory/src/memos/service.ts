@@ -328,7 +328,7 @@ export interface MemoServiceConfig {
   memorizer: Memorizer
   embeddingService: EmbeddingServiceLike
   messageFormatter: MessageFormatter
-  /** `host.suggestions` is optional — when absent, the memo pipeline runs exactly as before. */
+  /** `host.suggestions` is optional — when absent, memos are still extracted but no to-do suggestions are collected. */
   host: MemoryHost
   analyticsReporter: AnalyticsReporter
   now?: () => Date

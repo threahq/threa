@@ -186,9 +186,9 @@ function capturedNames(code: string, patterns: RegExp[]): string[] {
   ]
 }
 
-/** Every table, index and constraint the memory baseline creates, and separately its functions. */
-function memoryObjectNames(baselineSql: string): { relations: string[]; functions: string[] } {
-  const code = stripSqlCommentsAndStrings(baselineSql)
+/** Every table, index and constraint memory's migrations create, and separately their functions. */
+function memoryObjectNames(memorySql: string): { relations: string[]; functions: string[] } {
+  const code = stripSqlCommentsAndStrings(memorySql)
   return {
     relations: capturedNames(code, [
       /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?(\w+)/gi,
@@ -200,17 +200,16 @@ function memoryObjectNames(baselineSql: string): { relations: string[]; function
 }
 
 /**
- * Memory owns its tables, their indexes and its functions from its baseline on, and Threa runs memory's set after its
- * own, so a Threa migration added in this change that names one would fork the two schemas. That DDL goes in
- * `packages/memory/migrations`. Files already on the base branch predate the baseline's ownership. A function counts
- * only where it is defined, altered or dropped: Threa's own indexes call `text_search_config`.
+ * Memory owns the tables, indexes and functions its migrations create, and Threa runs memory's set too, so a Threa
+ * migration added in this change that names one would fork the two schemas. That DDL goes in
+ * `packages/memory/migrations`. Files already on the base branch predate memory's ownership. A function counts only
+ * where it is defined, altered or dropped: Threa's own indexes call `text_search_config`.
  */
 async function checkMemoryOwnership(migrations: string[], added: ReadonlySet<string>): Promise<string[]> {
-  const baseline = migrations.find(
-    (path) => path.startsWith("packages/memory/migrations/") && path.endsWith("_memory_baseline.sql")
-  )
-  if (!baseline) return ["  ❌ packages/memory/migrations — memory baseline migration not found."]
-  const { relations, functions } = memoryObjectNames(await readFile(resolve(REPO_ROOT, baseline), "utf-8"))
+  const memoryMigrations = migrations.filter((path) => path.startsWith("packages/memory/migrations/"))
+  if (memoryMigrations.length === 0) return ["  ❌ packages/memory/migrations — no memory migrations found."]
+  const memorySql = await Promise.all(memoryMigrations.map((path) => readFile(resolve(REPO_ROOT, path), "utf-8")))
+  const { relations, functions } = memoryObjectNames(memorySql.join("\n"))
   const pattern = new RegExp(
     `(?<![\\w$])(${relations.join("|")})(?![\\w$])` +
       `|\\bFUNCTION\\s+(?:IF\\s+EXISTS\\s+)?(?:public\\.)?(${functions.join("|")})(?![\\w$])`,
