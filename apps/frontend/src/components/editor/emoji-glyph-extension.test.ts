@@ -164,7 +164,7 @@ describe("EmojiArtDecoration", () => {
     })
   })
 
-  it("should space a narrow character by its new width when a font finishes loading", () => {
+  it("should space a narrow character by its new width when a font finishes loading or another is chosen", async () => {
     const widths: Record<string, number> = { "©": 70 }
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       measureText: (text: string) => ({ width: widths[text] }),
@@ -176,10 +176,15 @@ describe("EmojiArtDecoration", () => {
       const before = spacing(target)
       widths["©"] = 80
       fonts.dispatchEvent(new Event("loadingdone"))
+      const loaded = spacing(target)
+      widths["©"] = 90
+      document.documentElement.dataset.fontFamily = "dyslexic"
+      await vi.waitFor(() => expect(spacing(target)).toEqual(["0.100em"]))
 
-      expect({ before, after: spacing(target) }).toEqual({ before: ["0.300em"], after: ["0.200em"] })
+      expect({ before, loaded }).toEqual({ before: ["0.300em"], loaded: ["0.200em"] })
     } finally {
       Reflect.deleteProperty(document, "fonts")
+      delete document.documentElement.dataset.fontFamily
     }
   })
 

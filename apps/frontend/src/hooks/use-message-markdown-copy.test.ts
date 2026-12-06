@@ -80,8 +80,15 @@ describe("useMessageMarkdownCopy", () => {
         keywords: [],
       },
     ] satisfies EmojiEntry[]
-    const markdown =
-      "Love :heart: and :blob: and :nope:, `:heart:` [docs :100:](https://example.com/a:100:b) https://example.com/c:100:d\n\n```\n:heart:\n```"
+    const kept = [
+      "`:heart:`",
+      "[docs](https://example.com/a:100:b)",
+      "[docs](/wiki/a_(b):100:)",
+      "https://example.com/c:100:d",
+      '```\nconst fence = "```"\nconst value = ":heart:"\n```',
+      "~~~text\n:heart:\n~~~",
+    ]
+    const markdown = `Love :heart: and :blob: and :nope:, \`\`\`inline\`\`\` :100:\n\n${kept.join("\n\n")}\n\n:heart:`
     const { result } = renderHook(() => useMessageMarkdownCopy(markdown), {
       wrapper: ({ children }) => createElement(EmojiProvider, { emojis, children }),
     })
@@ -92,7 +99,7 @@ describe("useMessageMarkdownCopy", () => {
     selectAll(body)
 
     expect(dispatchCopy(body).data.get("text/plain")).toBe(
-      "Love ❤️ and :blob: and :nope:, `:heart:` [docs 💯](https://example.com/a:100:b) https://example.com/c:100:d\n\n```\n:heart:\n```"
+      `Love ❤️ and :blob: and :nope:, \`\`\`inline\`\`\` 💯\n\n${kept.join("\n\n")}\n\n❤️`
     )
   })
 

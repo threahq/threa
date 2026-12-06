@@ -215,12 +215,16 @@ export const EmojiArtDecoration = Extension.create({
             if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(emojiArtKey, true))
           }
           const unsubscribe = subscribeEmojiSheets(redraw)
-          // A font that arrives after the first draw changes the widths the spacing was measured from.
+          // The spacing is measured in the body font, which changes when a font arrives after the first draw or
+          // another one is chosen in settings.
           document.fonts?.addEventListener("loadingdone", redraw)
+          const fontSetting = new MutationObserver(redraw)
+          fontSetting.observe(document.documentElement, { attributeFilter: ["data-font-family"] })
           return {
             destroy: () => {
               unsubscribe()
               document.fonts?.removeEventListener("loadingdone", redraw)
+              fontSetting.disconnect()
             },
           }
         },

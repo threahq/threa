@@ -63,8 +63,13 @@ export function useMessageMarkdownCopy(contentMarkdown: string) {
   }, [])
 }
 
-// The link target is bounded so a message of unclosed `](` is scanned in linear time.
-const VERBATIM = /(`+)[\s\S]*?\1|\]\([^)]{0,2048}\)|https?:\/\/\S+/g
+/**
+ * A fenced block up to its closing line or the end of the text, a code span, a link target with one level of
+ * parentheses, and a bare URL. A link target stops at any further `(`, so unclosed `](` cannot make the scan
+ * quadratic.
+ */
+const VERBATIM =
+  /^ {0,3}(`{3,}(?=[^`\n]*\n)|~{3,}).*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))|(`+)[\s\S]*?\2|\]\((?:[^()]|\([^()]*\))*\)|https?:\/\/\S+/gm
 
 /**
  * The markdown with each built-in `:shortcode:` as the emoji the message shows, so a paste outside Threa reads the
