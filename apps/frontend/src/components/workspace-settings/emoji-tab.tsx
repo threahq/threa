@@ -113,9 +113,11 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
   const focusAfterRemoval = useFocusAfterRemoval()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const currentSearch = useLatest(searchParams)
   const { linkHistory } = useSettings()
   const [adding, setAdding] = useState(false)
+  // What the viewer has open here: the upload form, or whatever the link names.
+  const view = `${adding}?${searchParams}`
+  const currentView = useLatest(view)
   const [uploading, setUploading] = useState(false)
   const [filter, setFilter] = useState("")
   // Held here, by pack link: a filter that matches nothing in a group unmounts it.
@@ -156,7 +158,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
     createImport.mutate(pack.url, {
       // The review opens where the check was asked for; a viewer who has opened something else since keeps it.
       onSuccess: (created) => {
-        if (currentSearch().toString() !== searchParams.toString()) return
+        if (currentView() !== view) return
         navigate(emojiImportSearch(searchParams, created.id), { state: linkHistory.state })
       },
       onError: (failure) => toast.error(emojiImportErrorText(failure, "Couldn't check this pack. Try again.")),

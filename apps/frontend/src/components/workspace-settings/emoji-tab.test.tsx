@@ -1021,6 +1021,29 @@ describe("EmojiTab pack re-check", () => {
     })
   })
 
+  it("should leave the upload form alone when a check started before it answers", async () => {
+    viewer("member")
+    fakeSocket()
+    listEmojis([packed("kitty", "usr_me")])
+    let answer!: (created: EmojiImport) => void
+    vi.spyOn(customEmojisApi, "createImport").mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const user = userEvent.setup()
+    renderTab()
+    const check = screen.getByRole("button", { name: "Check acme/emoji-pack for updates" })
+
+    await user.click(check)
+    await user.click(screen.getByRole("button", { name: "New emoji" }))
+    await screen.findByRole("dialog", { name: "New emoji" })
+    answer({ ...IMPORT, status: "reading", foundCount: null })
+    await waitFor(() => expect(check).toBeEnabled())
+    await act(async () => {})
+
+    expect({
+      location: screen.getByTestId("location").textContent,
+      dialogs: screen.getAllByRole("dialog").map((dialog) => within(dialog).getByRole("heading").textContent),
+    }).toEqual({ location: "?settings=workspace-emoji", dialogs: ["New emoji"] })
+  })
+
   it("should let a new file take the name of an emoji the same confirm removes", async () => {
     viewer("member")
     fakeSocket()
