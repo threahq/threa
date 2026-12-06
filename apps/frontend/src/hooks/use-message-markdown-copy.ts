@@ -1,12 +1,9 @@
 import { useCallback, useRef } from "react"
-import { useEmojiLookup } from "@/lib/markdown/emoji-context"
-import { resolveEmojiShortcodes } from "@/lib/markdown/strip"
 import { rangeText, selectionText } from "@/lib/range-text"
 
 /**
- * Attach a `copy` listener that writes the message's `contentMarkdown`,
- * with each built-in emoji as its character, to the clipboard when the
- * user has selected the whole message body.
+ * Attach a `copy` listener that writes the message's `contentMarkdown` to
+ * the clipboard when the user has selected the whole message body.
  *
  * Native browser copy serialises the rendered text — the rendered output
  * intentionally hides or restyles the markdown links that carry the
@@ -27,9 +24,6 @@ import { rangeText, selectionText } from "@/lib/range-text"
 export function useMessageMarkdownCopy(contentMarkdown: string) {
   const markdownRef = useRef(contentMarkdown)
   markdownRef.current = contentMarkdown
-  const toEmoji = useEmojiLookup()
-  const toEmojiRef = useRef(toEmoji)
-  toEmojiRef.current = toEmoji
   const cleanupRef = useRef<(() => void) | null>(null)
 
   return useCallback((node: HTMLDivElement | null) => {
@@ -54,35 +48,13 @@ export function useMessageMarkdownCopy(contentMarkdown: string) {
       const markdown = markdownRef.current
       if (!markdown) return
 
-      event.clipboardData?.setData("text/plain", withEmojiCharacters(markdown, toEmojiRef.current))
+      event.clipboardData?.setData("text/plain", markdown)
       event.preventDefault()
     }
 
     node.addEventListener("copy", handler)
     cleanupRef.current = () => node.removeEventListener("copy", handler)
   }, [])
-}
-
-/**
- * A fenced block up to its closing line or the end of the text, a code span, a link target with one level of
- * parentheses, and a bare URL. A link target stops at any further `(`, so unclosed `](` cannot make the scan
- * quadratic.
- */
-const VERBATIM =
-  /^ {0,3}(`{3,}(?=[^`\n]*\n)|~{3,}).*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))|(`+)[\s\S]*?\2|\]\((?:[^()]|\([^()]*\))*\)|https?:\/\/\S+/gm
-
-/**
- * The markdown with each built-in `:shortcode:` as the emoji the message shows, so a paste outside Threa reads the
- * same. Code, link targets and URLs keep their text; a custom emoji has no character and keeps its `:name:`.
- */
-function withEmojiCharacters(markdown: string, toEmoji: (shortcode: string) => string | null): string {
-  let out = ""
-  let last = 0
-  for (const match of markdown.matchAll(VERBATIM)) {
-    out += resolveEmojiShortcodes(markdown.slice(last, match.index), toEmoji) + match[0]
-    last = match.index + match[0].length
-  }
-  return out + resolveEmojiShortcodes(markdown.slice(last), toEmoji)
 }
 
 /** The selection and the DOM disagree on whitespace between blocks, so a whole-message match ignores it. */

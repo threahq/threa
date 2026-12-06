@@ -1,7 +1,4 @@
-import { createElement } from "react"
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import type { EmojiEntry } from "@threahq/types"
-import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import { useMessageMarkdownCopy } from "./use-message-markdown-copy"
 import { renderHook, act } from "@testing-library/react"
 
@@ -64,43 +61,6 @@ describe("useMessageMarkdownCopy", () => {
 
     expect(preventedDefault).toBe(true)
     expect(data.get("text/plain")).toBe(markdown)
-  })
-
-  it("should write each built-in shortcode as its emoji, leaving custom emoji, code and link targets as they are", () => {
-    const emojis = [
-      { shortcode: "heart", emoji: "❤️", type: "native", group: "symbols", order: 1, aliases: ["heart"], keywords: [] },
-      { shortcode: "100", emoji: "💯", type: "native", group: "symbols", order: 2, aliases: ["100"], keywords: [] },
-      {
-        shortcode: "blob",
-        emoji: ":blob:",
-        type: "custom",
-        group: "custom",
-        order: 3,
-        aliases: ["blob"],
-        keywords: [],
-      },
-    ] satisfies EmojiEntry[]
-    const kept = [
-      "`:heart:`",
-      "[docs](https://example.com/a:100:b)",
-      "[docs](/wiki/a_(b):100:)",
-      "https://example.com/c:100:d",
-      '```\nconst fence = "```"\nconst value = ":heart:"\n```',
-      "~~~text\n:heart:\n~~~",
-    ]
-    const markdown = `Love :heart: and :blob: and :nope:, \`\`\`inline\`\`\` :100:\n\n${kept.join("\n\n")}\n\n:heart:`
-    const { result } = renderHook(() => useMessageMarkdownCopy(markdown), {
-      wrapper: ({ children }) => createElement(EmojiProvider, { emojis, children }),
-    })
-    act(() => {
-      result.current(body)
-    })
-
-    selectAll(body)
-
-    expect(dispatchCopy(body).data.get("text/plain")).toBe(
-      `Love ❤️ and :blob: and :nope:, \`\`\`inline\`\`\` 💯\n\n${kept.join("\n\n")}\n\n❤️`
-    )
   })
 
   it("falls through to default behavior when only a partial selection is made", () => {
