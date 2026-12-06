@@ -56,7 +56,7 @@ function MentionItem({ item }: { item: Mentionable }) {
       <div className="flex flex-1 flex-col items-start min-w-0">
         <div className="flex items-center gap-1.5 w-full">
           <span className="text-[13px] font-medium truncate">
-            {item.name}
+            <EmojiText>{item.name}</EmojiText>
             {item.isCurrentUser && <span className="text-muted-foreground font-normal"> (me)</span>}
           </span>
           <span

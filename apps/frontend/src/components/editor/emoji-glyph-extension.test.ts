@@ -174,6 +174,18 @@ describe("EmojiArtDecoration", () => {
     })
   })
 
+  it("asks again for an image that failed when another editor opens on it", () => {
+    open("<p>🎉</p>")
+    settle(art("🎉"), "error")
+    const target = open("<p>🎉</p>")
+    settle(art("🎉"), "load")
+
+    expect({ requested: requested(), painted: painted(target) }).toEqual({
+      requested: [art("🎉"), art("🎉")],
+      painted: [{ text: "🎉", image: `url("${art("🎉")}")` }],
+    })
+  })
+
   it("never paints or asks for emoji in code, and paints none for text-presented characters", () => {
     const target = open("<p><code>🎉</code> © 1</p><pre><code>🚀</code></pre><p>❤️</p>")
     settle(art("❤️"), "load")
@@ -233,6 +245,11 @@ describe("EmojiArtDecoration", () => {
     ],
     ["converting to a code block", "<p>x</p><p>🎉 🚀</p>", (t) => t.chain().setTextSelection(5).setCodeBlock().run()],
     ["replacing the document", "<p>🎉</p>", (t) => t.commands.setContent("<p>🚀 a</p><p>b 🎉</p>")],
+    [
+      "replacing the document with the same content",
+      "<p>🎉 a</p><p>b 🚀</p>",
+      (t) => t.commands.setContent("<p>🎉 a</p><p>b 🚀</p>"),
+    ],
     [
       "replacing the document but its first block",
       "<p>🎉 a</p><p>b</p>",

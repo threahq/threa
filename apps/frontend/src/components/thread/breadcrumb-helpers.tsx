@@ -37,7 +37,9 @@ export function AncestorBreadcrumbItem({ stream, getNavigationUrl, maxWidth = 12
               </Link>
             </BreadcrumbLink>
           </TooltipTrigger>
-          <TooltipContent>{displayName}</TooltipContent>
+          <TooltipContent>
+            <EmojiText>{displayName}</EmojiText>
+          </TooltipContent>
         </Tooltip>
       </BreadcrumbItem>
       <BreadcrumbSeparator />
@@ -67,7 +69,9 @@ export function CurrentBreadcrumbItem({ label, maxWidth }: CurrentBreadcrumbItem
             <EmojiText>{label}</EmojiText>
           </BreadcrumbPage>
         </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
+        <TooltipContent>
+          <EmojiText>{label}</EmojiText>
+        </TooltipContent>
       </Tooltip>
       {overlay}
     </BreadcrumbItem>

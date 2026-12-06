@@ -1,4 +1,4 @@
-import { Fragment, useState, type Key, type ReactNode } from "react"
+import { Fragment, useLayoutEffect, useRef, useState, type Key, type ReactNode } from "react"
 import { getEmojiArtUrl, type EmojiEntry } from "@threahq/types"
 import { CircleDashed } from "lucide-react"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
@@ -33,24 +33,34 @@ function CustomEmojiImage({ shortcode, imageUrl }: { shortcode: string; imageUrl
 }
 
 /**
- * A standard emoji's Noto image in the same box as a custom emoji. The device's own
- * character when no workspace serves the image or the image cannot load.
+ * A standard emoji's Noto image in the same box as a custom emoji. While the image is on its way, `.emoji-art`
+ * draws the device's own character in that box, so a slow image is never a gap in a sentence. The bare character
+ * when no workspace serves the image or the image cannot load.
  */
 function StandardEmojiImage({ glyph }: { glyph: string }) {
   const workspaceId = useEmojiWorkspaceId()
-  const [failed, setFailed] = useState(false)
-  if (!workspaceId || failed) return <>{glyph}</>
+  const image = useRef<HTMLImageElement>(null)
+  const [status, setStatus] = useState<"pending" | "loaded" | "failed">("pending")
+  // An image the page already holds is complete before its load event, so it shows in the first frame.
+  useLayoutEffect(() => {
+    if (image.current?.complete && image.current.naturalWidth > 0) setStatus("loaded")
+  }, [])
+  if (!workspaceId || status === "failed") return <>{glyph}</>
   return (
-    <img
-      {...emojiImageMark}
-      src={getEmojiArtUrl(workspaceId, glyph)}
-      alt={glyph}
-      draggable={false}
-      loading="lazy"
-      decoding="async"
-      onError={() => setFailed(true)}
-      className={EMOJI_IMAGE_CLASS}
-    />
+    <span className="emoji-art" data-pending={status === "pending" ? glyph : undefined}>
+      <img
+        {...emojiImageMark}
+        ref={image}
+        src={getEmojiArtUrl(workspaceId, glyph)}
+        alt={glyph}
+        draggable={false}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setStatus("loaded")}
+        onError={() => setStatus("failed")}
+        className="block h-full w-full object-contain"
+      />
+    </span>
   )
 }
 

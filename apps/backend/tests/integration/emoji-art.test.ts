@@ -33,6 +33,7 @@ describe("emoji art route", () => {
   let baseUrl: string
   let requested: string[]
   let answer: (url: string) => Promise<GuardedRead>
+  let bucketRefusesWrites: boolean
 
   const reader: GuardedReader = async (url) => {
     requested.push(url)
@@ -56,9 +57,14 @@ describe("emoji art route", () => {
   beforeAll(async () => {
     storage = createTestStorage()
     pool = new Pool()
+    const failingWrites: StorageProvider = {
+      ...storage,
+      putObject: (...args) =>
+        bucketRefusesWrites ? Promise.reject(new Error("bucket down")) : storage.putObject(...args),
+    }
     const handlers = createEmojiHandlers({
       customEmojiService: new CustomEmojiService({ pool, storage }),
-      emojiArtService: new EmojiArtService({ storage, guardedReader: reader }),
+      emojiArtService: new EmojiArtService({ storage: failingWrites, guardedReader: reader }),
     })
     const app = express()
     app.get(EMOJI_ART_ROUTE, handlers.serveArt)
@@ -71,6 +77,7 @@ describe("emoji art route", () => {
 
   beforeEach(async () => {
     requested = []
+    bucketRefusesWrites = false
     await Promise.all(
       [SMILE, FLAG, TONED, SUBDIVISION_FLAG, SYMLINKED_FLAG].map((stem) => storage.delete(artKey(stem)))
     )
@@ -104,6 +111,39 @@ describe("emoji art route", () => {
         "https://raw.githubusercontent.com/googlefonts/noto-emoji/e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e/2D/png/128/emoji_u1f600.png",
       ],
     })
+  })
+
+  test("should make one source request when an image the bucket lacks is asked many times at once", async () => {
+    const png = await syntheticPng()
+    answer = async (url) => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      return { kind: "ok", bytes: png, url }
+    }
+
+    const responses = await Promise.all(Array.from({ length: 12 }, () => get(SMILE)))
+
+    expect({
+      statuses: new Set(responses.map((response) => response.status)),
+      sameBytes: responses.every((response) => response.body.equals(responses[0].body)),
+      sourceRequests: requested.length,
+    }).toEqual({ statuses: new Set([200]), sameBytes: true, sourceRequests: 1 })
+  })
+
+  test("should serve the converted image and fetch it again next time when the bucket refuses the write", async () => {
+    const png = await syntheticPng()
+    answer = async (url) => ({ kind: "ok", bytes: png, url })
+    bucketRefusesWrites = true
+
+    const first = await get(SMILE)
+    const second = await get(SMILE)
+    const meta = await sharp(first.body).metadata()
+
+    expect({
+      statuses: [first.status, second.status],
+      format: meta.format,
+      stored: await stored(SMILE),
+      sourceRequests: requested.length,
+    }).toEqual({ statuses: [200, 200], format: "webp", stored: null, sourceRequests: 2 })
   })
 
   test("should convert the waved SVG when a country or subdivision flag stem is asked", async () => {

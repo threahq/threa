@@ -208,7 +208,8 @@ describe("standard emoji images", () => {
 
   it("should image raw toned, flag and keycap emoji but keep ©, ™ and digits as text when they share a line", () => {
     const out = renderInWorkspace(<EmojiText>{"ok 👍🏽 🇸🇪 © 2026 ™ #️⃣ :party_parrot:"}</EmojiText>)
-    expect({ html: out.innerHTML.replace(/<img[^>]*>/g, "[img]"), images: describeImages(out) }).toEqual({
+    const html = out.innerHTML.replace(/<span class="emoji-art"[^>]*>|<\/span>/g, "").replace(/<img[^>]*>/g, "[img]")
+    expect({ html, images: describeImages(out) }).toEqual({
       html: "ok [img] [img] © 2026 ™ [img] [img]",
       images: [
         { src: getEmojiArtUrl(workspaceId, "👍🏽"), alt: "👍🏽" },
@@ -224,6 +225,18 @@ describe("standard emoji images", () => {
     expect({ text: out.textContent, images: describeImages(out) }).toEqual({
       text: "hi ",
       images: [{ src: getEmojiArtUrl(workspaceId, "🪋"), alt: "🪋" }],
+    })
+  })
+
+  it("should hold the device's character for the image's box until the image has loaded", () => {
+    const out = renderInWorkspace(<EmojiGlyph entry={SMILE} />)
+    const held = () => out.querySelector(".emoji-art")?.getAttribute("data-pending") ?? null
+    const whileLoading = held()
+    fireEvent.load(screen.getByRole("img", { name: "😄" }))
+    expect({ whileLoading, loaded: held(), text: out.textContent }).toEqual({
+      whileLoading: "😄",
+      loaded: null,
+      text: "",
     })
   })
 

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { loginAndCreateWorkspace, openComposerFixture } from "./helpers"
+import { expectApiOk, loginAndCreateWorkspace, openComposerFixture, workspaceIdFromUrl } from "./helpers"
 import { DESKTOP_GRID_COLUMNS } from "../../apps/frontend/src/lib/emoji-picker"
 
 // Emoji is inserted as plain text (the unicode character), not a `[data-type='emoji']`
@@ -382,6 +382,54 @@ test.describe("Emoji Shortcuts", () => {
     // Message should appear with emoji rendered (stored as :fire: but displayed as 🔥)
     await expect(
       page.getByRole("main").getByRole("paragraph").filter({ hasText: "Great job!" }).getByRole("img", { name: "🔥" })
+    ).toBeVisible({ timeout: 5000 })
+  })
+
+  test("should show an emoji's character in a sent message until its slow image arrives", async ({ page }) => {
+    const editor = await setupWorkspaceWithEditor(page)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route("**/emojis/art/*/1f525.webp", async (route) => {
+      await held
+      await route.continue()
+    })
+
+    await page.keyboard.type(":fire:")
+    await expect(editor).toContainText(EMOJI_RE, { timeout: 2000 })
+    await page.keyboard.type(" Slow art")
+    await page.getByRole("button", { name: "Send" }).click()
+
+    const emoji = page.getByRole("main").getByRole("paragraph").filter({ hasText: "Slow art" }).locator(".emoji-art")
+    const character = () =>
+      emoji.evaluate((box) => {
+        const drawn = getComputedStyle(box, "::before")
+        return { content: drawn.content, opacity: drawn.opacity }
+      })
+    await expect.poll(character, { timeout: 5000 }).toEqual({ content: expect.stringContaining("🔥"), opacity: "1" })
+
+    release()
+    await expect(emoji).not.toHaveAttribute("data-pending")
+    await expect(emoji.getByRole("img", { name: "🔥" })).toHaveCSS("opacity", "1")
+  })
+
+  test("should draw an emoji in a user's name as its image in their profile", async ({ page }) => {
+    await setupWorkspaceWithEditor(page)
+    const profileUpdate = await page.request.patch(`/api/workspaces/${workspaceIdFromUrl(page)}/profile`, {
+      data: { name: "Rae 🌻 Tester" },
+    })
+    await expectApiOk(profileUpdate, "Profile update")
+
+    await page.keyboard.type("Hello from Rae")
+    await page.getByRole("button", { name: "Send" }).click()
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: /Rae.*Tester/ })
+      .click()
+
+    await expect(
+      page.getByRole("dialog").getByRole("heading", { name: /Rae/ }).getByRole("img", { name: "🌻" })
     ).toBeVisible({ timeout: 5000 })
   })
 })

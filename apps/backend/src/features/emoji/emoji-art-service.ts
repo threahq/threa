@@ -64,6 +64,7 @@ export class StubEmojiArtService implements EmojiArtProvider {
 export class EmojiArtService implements EmojiArtProvider {
   private readonly storage: StorageProvider
   private readonly guardedReader: GuardedReader
+  private readonly fills = new Map<string, Promise<EmojiArt>>()
 
   constructor({ storage, guardedReader }: { storage: StorageProvider; guardedReader: GuardedReader }) {
     this.storage = storage
@@ -78,6 +79,16 @@ export class EmojiArtService implements EmojiArtProvider {
       return { kind: "ok", body: await this.storage.getObjectStream(key) }
     }
 
+    // Requests that miss together share one fill: a burst for an image the bucket lacks is one source request.
+    let fill = this.fills.get(key)
+    if (!fill) {
+      fill = this.fill(key, stem).finally(() => this.fills.delete(key))
+      this.fills.set(key, fill)
+    }
+    return fill
+  }
+
+  private async fill(key: string, stem: string): Promise<EmojiArt> {
     const url = `${NOTO_SOURCE}/${sourcePath(stem)}`
     let read: Awaited<ReturnType<GuardedReader>>
     try {
@@ -109,7 +120,11 @@ export class EmojiArtService implements EmojiArtProvider {
       logger.error({ err: error, url }, "Emoji art source answered with an image that cannot be decoded")
       return { kind: "unavailable" }
     }
-    await this.storage.putObject(key, image, "image/webp")
+    try {
+      await this.storage.putObject(key, image, "image/webp")
+    } catch (error) {
+      logger.error({ err: error, key }, "Emoji art could not be stored; it is served and fetched again next time")
+    }
     return { kind: "ok", body: image }
   }
 }

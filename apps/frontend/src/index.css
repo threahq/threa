@@ -1380,6 +1380,42 @@ html[data-input="mouse"]
 }
 
 /*
+ * A standard emoji outside the editors: the 1.2em box of its image. While the image is on its way the box holds
+ * the device's own character as generated content, so text read from the page meets the emoji once, as the
+ * image's `alt`. The character waits 200ms: long enough that an image the browser already has never shows the
+ * device's character first, short enough that a slow image is not read as missing.
+ */
+.emoji-art {
+  position: relative;
+  display: inline-block;
+  width: 1.2em;
+  height: 1.2em;
+  vertical-align: text-bottom;
+}
+
+.emoji-art[data-pending] > img {
+  opacity: 0;
+}
+
+.emoji-art[data-pending]::before {
+  content: attr(data-pending);
+  content: attr(data-pending) / "";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  animation: emoji-art-pending 200ms step-end;
+}
+
+@keyframes emoji-art-pending {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
  * The editor's standard emoji: the character stays in the text, hidden by its fill colour (not `color`, which the
  * caret beside it follows), with its Noto image as the background at the 1.2em a sent message draws, resting on the
  * text bottom as the sent image does. The background paints only inside the character's box, so padding widens it

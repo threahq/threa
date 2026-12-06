@@ -1,11 +1,11 @@
 import { Extension } from "@tiptap/core"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state"
-import { Mapping, StepMap } from "@tiptap/pm/transform"
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view"
 import { getEmojiArtUrl } from "@threahq/types"
 import { createImageProbes } from "@/lib/image-probes"
 import { countEmojiOnly, emojiRuns, presentedEmoji } from "@/lib/jumbo-emoji"
+import { diffRange } from "./diff-range"
 import { EmojiPluginKey } from "./triggers/emoji-extension"
 
 export const EMOJI_GLYPH_CLASS = "text-[2rem] leading-tight"
@@ -176,15 +176,10 @@ function textblocksBetween(doc: ProseMirrorNode, from: number, to: number): Arra
  * its decorations through a map of the diff rather than of the steps, which may replace far more than they change.
  */
 function updateArt(tr: Transaction, art: ArtState, workspaceId: string): ArtState {
-  const start = tr.doc.content.findDiffStart(tr.before.content)
-  const diffEnd = start === null ? null : tr.doc.content.findDiffEnd(tr.before.content)
-  if (start === null || !diffEnd) return { ...art, decorations: art.decorations.map(tr.mapping, tr.doc) }
-  const overlap = Math.max(0, start - Math.min(diffEnd.a, diffEnd.b))
-  const endNew = diffEnd.a + overlap
-  const endOld = diffEnd.b + overlap
+  const { from, to, mapping } = diffRange(tr.before, tr.doc)
   const awaited = new Set(art.awaited)
-  let decorations = art.decorations.map(new Mapping([new StepMap([start, endOld - start, endNew - start])]), tr.doc)
-  for (const [block, pos] of textblocksBetween(tr.doc, start - 1, endNew + 1)) {
+  let decorations = art.decorations.map(mapping, tr.doc)
+  for (const [block, pos] of textblocksBetween(tr.doc, from - 1, to + 1)) {
     decorations = decorations
       .remove(decorations.find(pos, pos + block.nodeSize))
       .add(tr.doc, decorateTextblock(block, pos, workspaceId, awaited))
@@ -243,6 +238,10 @@ export const EmojiArtDecoration = Extension.create<{ workspaceId: string | null 
           decorations: (state) => emojiArtKey.getState(state)?.decorations,
         },
         view: (view) => {
+          // An image that failed is asked for again by each editor that opens, as a sent message's own image is.
+          emojiArtKey.getState(view.state)?.awaited.forEach((src) => {
+            if (emojiArt.status(src) === "missing") emojiArt.probe(src)
+          })
           requestAwaited(view)
           const unsubscribe = emojiArt.subscribe(() => {
             const awaited = emojiArtKey.getState(view.state)?.awaited

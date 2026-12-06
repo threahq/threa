@@ -468,6 +468,12 @@ describe("Emoji Library", () => {
       )
     })
 
+    test("should normalize an emoji and leave the tag characters after it when it is not a black flag", () => {
+      const tags = "\u{E0068}\u{E0069}\u{E007F}"
+
+      expect(normalizeMessage(`👍${tags} ok`)).toBe(`:+1:${tags} ok`)
+    })
+
     test("should handle emoji without variation selector", () => {
       expect(normalizeMessage("Love ❤")).toBe("Love :heart:")
     })
