@@ -9,6 +9,7 @@ export const FAKE_SEARCH_RESULT = {
     title: "Launch moves to March",
     abstract: "The synthetic launch moves to the second week of March.",
     knowledgeType: "decision",
+    status: "active",
     sourceMessageIds: ["msg_1"],
     latestSourceAt: "2026-03-02T09:00:00.000Z",
   },
@@ -47,6 +48,19 @@ export const FAKE_DETAIL = {
   ],
   successorMemoId: null,
   capturedByPersonaName: null,
+}
+
+export const FAKE_SUPERSEDED_DETAIL = {
+  ...FAKE_DETAIL,
+  memo: { ...FAKE_SEARCH_RESULT.memo, id: "memo_0", title: "Launch in February", status: "superseded" },
+  sourceMessages: [],
+  successorMemoId: "memo_1",
+}
+
+/** Several times a pipe's 64 KiB buffer, so a bin that exits before stdout drains truncates it. */
+export const FAKE_LARGE_DETAIL = {
+  ...FAKE_DETAIL,
+  sourceMessages: [{ ...FAKE_DETAIL.sourceMessages[0], content: "synthetic ".repeat(40_000) }],
 }
 
 export const FAKE_RECALL = {
@@ -98,6 +112,8 @@ export function startFakeMemoryService(): FakeMemoryService {
       if (route === "POST /memos/search") return json(200, { data: [FAKE_SEARCH_RESULT] })
       if (route === "POST /memos/recall") return json(200, FAKE_RECALL)
       if (route === "GET /memos/memo_1") return json(200, { data: FAKE_DETAIL })
+      if (route === "GET /memos/memo_0") return json(200, { data: FAKE_SUPERSEDED_DETAIL })
+      if (route === "GET /memos/memo_large") return json(200, { data: FAKE_LARGE_DETAIL })
       if (route === "GET /memos/memo_unavailable") return new Response("upstream down", { status: 502 })
       return json(404, { error: "Memo not found", code: "NOT_FOUND" })
     },

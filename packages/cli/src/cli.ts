@@ -23,6 +23,7 @@ import {
   extractOutputMode,
   runLeaf,
   stderrJson,
+  writeRunResult,
   type CommandSpec,
   type NounSpec,
   type RunResult,
@@ -196,18 +197,14 @@ export async function run(rawArgv: string[], deps: RunDeps = {}): Promise<RunRes
 
 async function main(): Promise<void> {
   const result = await run(process.argv.slice(2))
-  if (result.stdout) process.stdout.write(result.stdout)
-  if (result.stderr) process.stderr.write(result.stderr)
-  if (result.serve) {
-    try {
-      await serveMcp(loadConfig())
-    } catch (error) {
-      process.stderr.write(stderrJson(errorObject(error)))
-      process.exit(1)
-    }
-    return
+  writeRunResult(result)
+  if (!result.serve) return
+  try {
+    await serveMcp(loadConfig())
+  } catch (error) {
+    process.stderr.write(stderrJson(errorObject(error)))
+    process.exit(1)
   }
-  process.exit(result.exitCode)
 }
 
 if (import.meta.main) {

@@ -66,6 +66,16 @@ export interface RunResult {
   serve?: boolean
 }
 
+/**
+ * Sets the exit code instead of calling `process.exit()`: exiting at once drops whatever stdout still has queued
+ * for a pipe beyond its 64 KiB buffer, so the bin must return and let the process end once the writes drain.
+ */
+export function writeRunResult(result: RunResult): void {
+  if (result.stdout) process.stdout.write(result.stdout)
+  if (result.stderr) process.stderr.write(result.stderr)
+  process.exitCode = result.exitCode
+}
+
 export function usageErrorText(error: UsageError, fallbackHint?: string): string {
   const hint = error.hint ?? fallbackHint
   return stderrJson({ code: error.code, message: error.message, ...(hint === undefined ? {} : { hint }) })
