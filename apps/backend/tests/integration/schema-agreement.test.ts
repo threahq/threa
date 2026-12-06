@@ -31,6 +31,7 @@ const MEMORY_TABLES = [
   "memo_stream_state",
   "conversations",
   "message_conversation_state",
+  "boundary_pending_messages",
 ]
 
 const CONTRACT_COLUMNS: Record<string, string[]> = {

@@ -131,7 +131,11 @@ export {
 } from "./conversations/boundary-extraction/config"
 export { BoundaryExtractionHandler } from "./conversations/boundary-extraction-outbox-handler"
 export type { BoundaryExtractionHandlerConfig } from "./conversations/boundary-extraction-outbox-handler"
-export { createBoundaryExtractionWorker } from "./conversations/boundary-extraction-worker"
+export {
+  createBoundaryExtractionWorker,
+  deferWaitingPlacement,
+  PlacementNotYetError,
+} from "./conversations/boundary-extraction-worker"
 export type { BoundaryExtractionWorkerDeps } from "./conversations/boundary-extraction-worker"
 
 export { createStalenessSweepWorker } from "./conversations/staleness-sweep-worker"

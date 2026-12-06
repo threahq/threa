@@ -1,9 +1,16 @@
 import type { Pool } from "pg"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "@threahq/backend-common"
+import {
+  DebouncedOutboxHandler,
+  queueId,
+  withTransaction,
+  type DebouncedOutboxHandlerConfig,
+  type OutboxEvent,
+} from "@threahq/backend-common"
 import { parseMessagePayload } from "@threahq/record"
 import { logger } from "@threahq/backend-common"
 import { MemoryJobQueues as JobQueues, type MemoryJobSender } from "../jobs"
 import type { StreamGate } from "../host"
+import { PendingPlacementRepository } from "./pending-placement-repository"
 
 export type BoundaryExtractionHandlerConfig = DebouncedOutboxHandlerConfig
 
@@ -51,12 +58,25 @@ export class BoundaryExtractionHandler extends DebouncedOutboxHandler<OutboxEven
     // A shared copy mirrors another workspace's channel; its automation runs there.
     if (await this.streams.isMirror(this.db, workspaceId, streamId)) return
 
-    logger.debug({ streamId, messageId: messageEvent.payload.messageId }, "Boundary extraction job dispatched")
+    const messageId = messageEvent.payload.messageId
+    logger.debug({ streamId, messageId }, "Boundary extraction job dispatched")
 
-    await this.jobQueue.send(JobQueues.BOUNDARY_EXTRACT, {
-      messageId: messageEvent.payload.messageId,
-      streamId,
-      workspaceId,
+    // One listener handles events one at a time in outbox order, so a root stream's line follows the order its
+    // messages reached the record. A source that delivers history out of order is placed out of order.
+    await withTransaction(this.db, async (client) => {
+      const queueMessageId = queueId()
+      const joined = await PendingPlacementRepository.enqueue(client, {
+        workspaceId,
+        streamId,
+        messageId,
+        queueMessageId,
+      })
+      if (!joined) return
+      await this.jobQueue.send(
+        JobQueues.BOUNDARY_EXTRACT,
+        { messageId, streamId, workspaceId },
+        { messageId: queueMessageId, querier: client }
+      )
     })
   }
 }

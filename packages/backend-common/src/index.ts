@@ -225,6 +225,7 @@ export {
   QueueRetentionWorker,
   QueueDepthSampler,
   QueueRepository,
+  unfinishedQueueMessageSql,
   TokenPoolRepository,
   CronRepository,
   enqueueQueuedJob,

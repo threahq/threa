@@ -19,6 +19,7 @@ export { QueueRetentionWorker, type QueueRetentionWorkerConfig } from "./retenti
 export { QueueDepthSampler, type QueueDepthSamplerConfig } from "./depth-sampler"
 export {
   QueueRepository,
+  unfinishedQueueMessageSql,
   type QueueMessage,
   type QueueClaim,
   type InsertQueueMessageParams,

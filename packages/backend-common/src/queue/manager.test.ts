@@ -78,6 +78,32 @@ describe("QueueManager.send", () => {
 
     await expect(manager.send("test.agent", { workspaceId: "ws_1" })).rejects.toThrow("duplicate")
   })
+
+  it("inserts through the caller's querier instead of the pool when one is given", async () => {
+    const pool = { name: "pool" }
+    const transaction = { name: "transaction" }
+    const insert = mock(async (_db: unknown, _params: unknown) => {})
+    const manager = createManager({ pool: pool as any, queueRepository: { insert } as any })
+
+    await manager.send("test.agent", { workspaceId: "ws_1" }, { querier: transaction as any })
+
+    expect(insert.mock.calls.map(([db]) => db)).toEqual([transaction])
+  })
+
+  it("rethrows a duplicate idempotent send made inside the caller's transaction", async () => {
+    const duplicateError = Object.assign(new Error("duplicate"), {
+      code: "23505",
+      constraint: "queue_messages_pkey",
+    })
+    const insert = mock(async () => {
+      throw duplicateError
+    })
+    const manager = createManager({ queueRepository: { insert } as any })
+
+    await expect(
+      manager.send("test.agent", { workspaceId: "ws_1" }, { messageId: "queue_1", querier: {} as any })
+    ).rejects.toThrow("duplicate")
+  })
 })
 
 describe("QueueManager stuck token warning", () => {

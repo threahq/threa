@@ -29,6 +29,7 @@ import {
   createMemoBatchCheckWorker,
   createMemoBatchProcessWorker,
   createStalenessSweepWorker,
+  deferWaitingPlacement,
   MemoAccumulatorHandler,
   MemoExplorerService,
   memoryCronSchedules,
@@ -122,14 +123,14 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
     pollIntervalMs: 500,
     refillDebounceMs: 100,
     processingConcurrency: 3,
-    deferFor: deferSpendDeniedToNextUtcDay,
+    deferFor: (error) => deferWaitingPlacement(error) ?? deferSpendDeniedToNextUtcDay(error),
     tiers: { [QueueTiers.LIGHT]: { maxActiveTokens: 4 }, [QueueTiers.HEAVY]: { maxActiveTokens: 2 } },
   })
   const light = { tier: QueueTiers.LIGHT, fairness: QueueFairness.NONE }
   const memoBatchCheck = createMemoBatchCheckWorker({ pool, memoService, jobQueue })
   jobQueue.registerHandler(
     MemoryJobQueues.BOUNDARY_EXTRACT,
-    createBoundaryExtractionWorker({ service: new BoundaryExtractionService(pool, ai.boundaryExtractor, host) }),
+    createBoundaryExtractionWorker({ pool, service: new BoundaryExtractionService(pool, ai.boundaryExtractor, host) }),
     light
   )
   jobQueue.registerHandler(MemoryJobQueues.CONVERSATION_STALENESS_SWEEP, createStalenessSweepWorker({ pool }), light)

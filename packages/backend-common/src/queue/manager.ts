@@ -1,5 +1,5 @@
 import type { Pool } from "pg"
-import { withTransaction } from "../db/index"
+import { withTransaction, type Querier } from "../db/index"
 import pLimit from "p-limit"
 import type { QueueRepository } from "./repository"
 import type { TokenPoolRepository } from "./token-pool-repository"
@@ -306,7 +306,15 @@ export class QueueManager<M extends QueueJobMap<M>> {
   async send<Q extends keyof M & string>(
     queueName: Q,
     data: M[Q],
-    options?: { processAfter?: Date; messageId?: string }
+    options?: {
+      processAfter?: Date
+      messageId?: string
+      /**
+       * Enqueues inside the caller's transaction. A duplicate `messageId` then throws, since the violation has
+       * already aborted that transaction.
+       */
+      querier?: Querier
+    }
   ): Promise<string> {
     const workspaceId = this.extractWorkspaceId(queueName, data)
 
@@ -315,7 +323,7 @@ export class QueueManager<M extends QueueJobMap<M>> {
     const processAfter = options?.processAfter ?? now
 
     try {
-      await this.queueRepo.insert(this.pool, {
+      await this.queueRepo.insert(options?.querier ?? this.pool, {
         id: messageId,
         queueName,
         workspaceId,
@@ -324,7 +332,7 @@ export class QueueManager<M extends QueueJobMap<M>> {
         insertedAt: now,
       })
     } catch (error) {
-      if (options?.messageId && isUniqueViolation(error, "queue_messages_pkey")) {
+      if (options?.messageId && !options.querier && isUniqueViolation(error, "queue_messages_pkey")) {
         logger.info(
           this.jobLogFields(queueName, { messageId, workspaceId }),
           "Queue message already enqueued (idempotent send)"

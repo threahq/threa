@@ -1,6 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
 import { withTestTransaction } from "./setup"
+import { OutboxRepository as BaseOutboxRepository } from "@threahq/backend-common"
 import { OutboxRepository } from "../../src/lib/outbox"
 import { setupTestDatabase } from "./setup"
 
@@ -94,6 +95,28 @@ describe("OutboxRepository", () => {
       await withTestTransaction(pool, async (client) => {
         const events = await OutboxRepository.fetchAfterId(client, 999999999n)
         expect(events.length).toBe(0)
+      })
+    })
+  })
+
+  describe("OutboxRepository.insertMany", () => {
+    test("should assign ids in the order of the entries", async () => {
+      await withTestTransaction(pool, async (client) => {
+        const order = Array.from({ length: 20 }, (_, i) => `entry_${i}`)
+
+        const inserted = await BaseOutboxRepository.insertMany(
+          client,
+          order.map((key) => ({ eventType: "test:ordered", payload: { key } }))
+        )
+        const stored = await client.query<{ key: string }>(
+          "SELECT payload->>'key' AS key FROM outbox WHERE id = ANY($1::bigint[]) ORDER BY id",
+          [inserted.map((event) => event.id.toString())]
+        )
+
+        expect({
+          returned: inserted.map((event) => (event.payload as { key: string }).key),
+          byId: stored.rows.map((row) => row.key),
+        }).toEqual({ returned: order, byId: order })
       })
     })
   })
