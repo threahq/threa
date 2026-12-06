@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Socket } from "socket.io-client"
+import { toast } from "sonner"
 import { act, cleanup, screen, spyOnExport, userEvent, waitFor, within } from "@/test"
 import {
   CUSTOM_EMOJI_MAX_FILE_BYTES,
@@ -1194,5 +1195,111 @@ describe("EmojiTab pack re-check", () => {
 
     expect(await within(dialog).findByText("Nothing has changed in this pack.")).toBeVisible()
     expect(within(dialog).queryByRole("button", { name: /^(Add|Apply)/ })).toBeNull()
+  })
+})
+
+function renderPacks(emojis: EmojiEntry[], permissions: string[] = []) {
+  listEmojis(emojis)
+  const rendered = renderTab(permissions)
+  rendered.queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"), (old) =>
+    old ? { ...old, emojis } : old
+  )
+  return rendered
+}
+
+describe("EmojiTab pack removal and filter", () => {
+  it("should show every emoji of a pack when the filter matches its name, and only matching emoji when it matches an emoji name", async () => {
+    viewer("member")
+    const blobs = Array.from({ length: 12 }, (_, index) => custom(`blob_${index}`, "usr_me"))
+    renderPacks([packed("kitty", "usr_me"), packed("nod", "usr_me"), ...blobs])
+    const user = userEvent.setup()
+    const filter = screen.getByRole("searchbox", { name: "Filter emoji" })
+    const rows = () => screen.queryAllByRole("listitem").map((row) => row.querySelector("span.block")?.textContent)
+
+    await user.type(filter, "acme/emoji")
+    const byPack = rows()
+    await user.clear(filter)
+    await user.type(filter, "blob_1")
+    const byName = rows()
+    await user.clear(filter)
+    await user.type(filter, "nothing_here")
+
+    expect({ byPack, byName, none: screen.queryByText("No matches.") !== null, after: rows() }).toEqual({
+      byPack: [":kitty:", ":nod:"],
+      byName: [":blob_1:", ":blob_10:", ":blob_11:"],
+      none: true,
+      after: [],
+    })
+  })
+
+  it("should remove every emoji of a pack from its heading when confirmed, before any event from the server", async () => {
+    viewer("member")
+    fakeSocket()
+    const emojis = [MINE, packed("kitty", "usr_me"), packed("nod", "usr_me")]
+    const { queryClient } = renderPacks(emojis)
+    const removePack = vi.spyOn(customEmojisApi, "removePack").mockResolvedValue(["emoji_kitty", "emoji_nod"])
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole("button", { name: "Remove acme/emoji-pack" }))
+    const confirm = await screen.findByRole("alertdialog")
+    const text = confirm.textContent
+    await user.click(within(confirm).getByRole("button", { name: "Remove" }))
+
+    await waitFor(() =>
+      expect(queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.emojis).toEqual([MINE])
+    )
+    expect({ calls: removePack.mock.calls, text }).toEqual({
+      calls: [["ws_1", PACK.url]],
+      text: "Remove acme/emoji-pack?Its 2 emoji will be removed. Messages that use a removed emoji show its name as text. Reactions and statuses show a placeholder.CancelRemove",
+    })
+  })
+
+  it("should remove nothing when the pack removal is cancelled", async () => {
+    viewer("member")
+    const emojis = [MINE, packed("kitty", "usr_me")]
+    const { queryClient } = renderPacks(emojis)
+    const removePack = vi.spyOn(customEmojisApi, "removePack").mockResolvedValue(["emoji_kitty"])
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole("button", { name: "Remove acme/emoji-pack" }))
+    const confirm = await screen.findByRole("alertdialog")
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+
+    expect({
+      calls: removePack.mock.calls,
+      emojis: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.emojis,
+    }).toEqual({ calls: [], emojis })
+  })
+
+  it("should offer pack removal to an admin but not to a member when the member added only some of it", () => {
+    viewer("member")
+    renderPacks([packed("kitty", "usr_me"), packed("nod", "usr_other")])
+    const member = screen.queryByRole("button", { name: "Remove acme/emoji-pack" }) !== null
+    cleanup()
+    renderPacks([packed("kitty", "usr_me"), packed("nod", "usr_other")], ADMIN)
+    const admin = screen.queryByRole("button", { name: "Remove acme/emoji-pack" }) !== null
+    expect({ member, admin }).toEqual({ member: false, admin: true })
+  })
+
+  it("should keep the pack and say why when the server refuses its removal", async () => {
+    viewer("member")
+    const emojis = [packed("kitty", "usr_me")]
+    const { queryClient } = renderPacks(emojis)
+    vi.spyOn(customEmojisApi, "removePack").mockRejectedValue(
+      new ApiError(403, "EMOJI_CHANGE_FORBIDDEN", "Not allowed")
+    )
+    const toastError = vi.spyOn(toast, "error")
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole("button", { name: "Remove acme/emoji-pack" }))
+    const confirm = await screen.findByRole("alertdialog")
+    await user.click(within(confirm).getByRole("button", { name: "Remove" }))
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    expect({
+      toasts: toastError.mock.calls.map((call) => call[0]),
+      emojis: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.emojis,
+    }).toEqual({ toasts: ["Only an emoji's uploader or an admin can change it."], emojis })
   })
 })

@@ -55,6 +55,14 @@ export function useDeleteCustomEmoji(workspaceId: string) {
   })
 }
 
+export function useRemoveEmojiPack(workspaceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (url: string) => customEmojisApi.removePack(workspaceId, url),
+    onSuccess: (removedIds) => changeCachedCustomEmojis(queryClient, workspaceId, { removedIds }),
+  })
+}
+
 export const emojiImportKeys = {
   all: (workspaceId: string) => ["emoji-imports", workspaceId] as const,
   detail: (workspaceId: string, importId: string) => ["emoji-imports", workspaceId, importId] as const,
