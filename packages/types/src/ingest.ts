@@ -1,11 +1,10 @@
 import { z } from "zod"
 
-export const INGEST_SOURCES = ["slack"] as const
+/** A source names the integration a key ingests for: a lowercase letter, then lowercase letters, digits, `_` or `-`. */
+const INGEST_SOURCE = /^[a-z][a-z0-9_-]{0,31}$/
 
-export type IngestSource = (typeof INGEST_SOURCES)[number]
-
-export function isIngestSource(value: string): value is IngestSource {
-  return (INGEST_SOURCES as readonly string[]).includes(value)
+export function isIngestSource(value: string): boolean {
+  return INGEST_SOURCE.test(value)
 }
 
 export const INGEST_MAX_OPS = 500

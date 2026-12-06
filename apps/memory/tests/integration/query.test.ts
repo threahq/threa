@@ -53,3 +53,33 @@ describe("memo query API contract", () => {
     })
   })
 })
+
+describe("memo query rate limit", () => {
+  let app: MemoryTestApp
+
+  beforeAll(async () => {
+    app = await startMemoryTestApp("query-limit", { queryRateLimitMax: 2 })
+  })
+
+  afterAll(async () => {
+    await app?.stop()
+  })
+
+  test("the third query in a window from one personal key is 429; another key keeps its own budget", async () => {
+    const { workspaceId } = await app.createWorkspace()
+    const ada = await app.personalKeyFor(workspaceId, await app.seedUser({ workspaceId, name: "Synthetic Ada" }))
+    const bea = await app.personalKeyFor(workspaceId, await app.seedUser({ workspaceId, name: "Synthetic Bea" }))
+    const search = (key: string) => app.query(key, "POST", workspaceId, "/memos/search", { query: "anything" })
+    const statusOf = async (key: string) => (await search(key)).status
+
+    const adaStatuses = [await statusOf(ada), await statusOf(ada)]
+    const limited = await search(ada)
+    const beaStatus = await statusOf(bea)
+
+    expect({ adaStatuses, limited, beaStatus }).toEqual({
+      adaStatuses: [200, 200],
+      limited: { status: 429, body: { error: "Rate limit exceeded", limit: 2, windowMs: 60_000 } },
+      beaStatus: 200,
+    })
+  })
+})

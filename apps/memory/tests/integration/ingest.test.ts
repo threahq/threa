@@ -100,10 +100,10 @@ describe("ingest API", () => {
     })
   }
 
-  async function refOf(workspaceId: string, kind: string, externalId: string) {
+  async function refOf(workspaceId: string, kind: string, externalId: string, source = "slack") {
     const result = await app.db.pool.query<{ record_id: string; state: string; external_version: string }>(sql`
       SELECT record_id, state, external_version FROM ingest_refs
-      WHERE workspace_id = ${workspaceId} AND source = 'slack' AND kind = ${kind} AND external_id = ${externalId}
+      WHERE workspace_id = ${workspaceId} AND source = ${source} AND kind = ${kind} AND external_id = ${externalId}
     `)
     return result.rows[0] ?? null
   }
@@ -592,6 +592,45 @@ describe("ingest API", () => {
       "markdown over 40,000 characters": { status: 400, code: "VALIDATION_ERROR", paths: ["ops.1.markdown"] },
     })
     expect(await messageEvents(ws.workspaceId)).toEqual([])
+  })
+
+  test("a second source's key ingests the external ids slack already used into records of its own", async () => {
+    const ws = await setUpWorkspace()
+    const fromSlack = message(PUBLIC, 10, ADA, "from slack")
+    const [slackMessage] = await ingest(ws, [fromSlack])
+    const second = { integrationKey: await app.integrationKeyFor(ws.workspaceId, "synthetic-chat_2") }
+
+    const results = await ingest(second, [
+      author(ADA, "Synthetic Ada"),
+      container(PUBLIC, "public", { name: "general" }),
+      message(PUBLIC, 10, ADA, "from the second source"),
+    ])
+    const [secondAuthor, secondContainer, secondMessage] = results.map(recordIdOf)
+
+    expect(statuses(results)).toEqual(["applied", "applied", "applied"])
+    expect({
+      author: secondAuthor === ws.users.ada,
+      container: secondContainer === ws.streams.public,
+      message: secondMessage === recordIdOf(slackMessage),
+    }).toEqual({ author: false, container: false, message: false })
+    expect({
+      slack: (await refOf(ws.workspaceId, "message", fromSlack.externalId))?.record_id,
+      second: (await refOf(ws.workspaceId, "message", fromSlack.externalId, "synthetic-chat_2"))?.record_id,
+    }).toEqual({ slack: recordIdOf(slackMessage)!, second: secondMessage! })
+    expect({
+      slack: (await messageRow(ws.workspaceId, recordIdOf(slackMessage)!))?.content_markdown,
+      second: (await messageRow(ws.workspaceId, secondMessage!))?.stream_id,
+    }).toEqual({ slack: "from slack", second: secondContainer! })
+  })
+
+  test("a source that is not a lowercase name of at most 32 characters is refused at key creation", async () => {
+    const invalidSource = { status: 400, code: "INVALID_SOURCE" }
+    for (const source of ["", "Slack", "2slack", "slack chat", "slack.bridge", "a".repeat(33)]) {
+      await expect(app.memory.keys.createWorkspace({ source })).rejects.toMatchObject(invalidSource)
+    }
+    expect(await app.memory.keys.createWorkspace({ source: "a".repeat(32) })).toMatchObject({
+      workspaceId: expect.stringMatching(/^ws_/),
+    })
   })
 
   test("an invalid body is 400 VALIDATION_ERROR and applies nothing", async () => {

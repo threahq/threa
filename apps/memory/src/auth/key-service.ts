@@ -12,7 +12,7 @@ import {
   workspaceId as mintWorkspaceId,
 } from "@threahq/backend-common"
 import { UserExternalIdentityRepository } from "@threahq/record"
-import { isIngestSource, type IngestSource } from "@threahq/types"
+import { isIngestSource } from "@threahq/types"
 import {
   IngestUserRepository,
   IntegrationKeyRepository,
@@ -34,7 +34,7 @@ export interface UserPrincipal {
 export interface IntegrationPrincipal {
   kind: "integration"
   workspaceId: string
-  source: IngestSource
+  source: string
   keyId: string
 }
 
@@ -45,8 +45,13 @@ function mintKey(typePrefix: string): { value: string; keyPrefix: string; keyHas
   return { value, keyPrefix: splitKeyPrefix(value, typePrefix), keyHash: hashApiKey(value) }
 }
 
-function parseSource(source: string): IngestSource {
-  if (!isIngestSource(source)) throw new HttpError(`Unknown source: ${source}`, { status: 400, code: "UNKNOWN_SOURCE" })
+function parseSource(source: string): string {
+  if (!isIngestSource(source)) {
+    throw new HttpError(
+      `Invalid source "${source}": use a lowercase letter, then lowercase letters, digits, _ or -, 32 characters at most`,
+      { status: 400, code: "INVALID_SOURCE" }
+    )
+  }
   return source
 }
 
@@ -125,7 +130,7 @@ export class KeyService {
       splitKeyPrefix(value, INTEGRATION_KEY_PREFIX)
     )
     const match = candidates.find((candidate) => verifyApiKey(value, candidate))
-    if (!match || !isIngestSource(match.source)) return null
+    if (!match) return null
     IntegrationKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch((err) =>
       logger.warn({ err }, "Recording integration key use failed")
     )

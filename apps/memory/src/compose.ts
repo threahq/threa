@@ -69,6 +69,8 @@ export interface ComposeMemoryDeps {
   analyticsReporter?: AnalyticsReporter
   /** The memo service's clock for its quiet gates; tests move it forward instead of waiting. */
   now?: () => Date
+  /** Queries one personal key may make per minute; tests lower it. */
+  queryRateLimitMax?: number
 }
 
 export interface ComposedMemory {
@@ -182,7 +184,14 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
   }
 
   return {
-    app: createApp({ pool, keys, ingestService, memoQueryService, analyticsReporter }),
+    app: createApp({
+      pool,
+      keys,
+      ingestService,
+      memoQueryService,
+      analyticsReporter,
+      queryRateLimitMax: deps.queryRateLimitMax,
+    }),
     keys,
     start,
     stop,

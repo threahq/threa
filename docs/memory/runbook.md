@@ -69,6 +69,8 @@ Provider keys are global. `createProviderAI` in `apps/memory/src/main-deps.ts` i
 
 Run these after the service has booted once against the database, since boot migrates it. Each prints `NAME=value` lines; the plaintext key is shown once and only its hash is stored. `setup:workspace` creates a new workspace every time it runs, so run it once per source workspace and keep its output; to replace a lost integration key, use `rotate:integration-key`.
 
+`--source` names the integration that holds the key, such as `slack` for the Slack bridge. Any name works without a code change: a lowercase letter, then lowercase letters, digits, `_` or `-`, 32 characters at most. Anything else is refused with that rule. Each source's external ids are its own, so two sources never collide on an id.
+
 ```sh
 # A workspace and its integration key for one source
 DATABASE_URL=… bun run --cwd apps/memory setup:workspace --source slack
@@ -128,3 +130,5 @@ The cost comes from four kinds of model call:
 - Per query: an embedding of the search text, a reranking call in the search modes that rerank, and a scoring call per recall.
 
 All defaults are low-cost models; `docs/model-reference.md` lists their prices. `ai_daily_spend` holds the recorded spend per workspace per UTC day. Set `MEMORY_AI_DAILY_BUDGET_USD` before a large backfill.
+
+Each personal key gets 30 requests a minute across the `/api/v1/workspaces/…` routes; past that they answer 429 until the minute is up.
