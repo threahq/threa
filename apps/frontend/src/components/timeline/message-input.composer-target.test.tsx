@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { StrictMode, type ReactNode } from "react"
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import { StrictMode, type ChangeEvent, type ReactNode } from "react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, useSearchParams } from "react-router-dom"
 import { ComposeSlotsProvider } from "@/components/panes"
@@ -26,7 +26,7 @@ import { spyOnExport } from "@/test"
 import * as draftMessageModule from "@/hooks/use-draft-message"
 import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-store"
 import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
-import { resetApplyWindow } from "@/stores/apply-window"
+import { beginApplyWindow, endApplyWindow, resetApplyWindow } from "@/stores/apply-window"
 import { setComposerTarget } from "@/hooks/use-composer-target"
 import {
   peekShareHandoff,
@@ -35,8 +35,11 @@ import {
   resetShareHandoffStoreCache,
 } from "@/stores/composer-handoff-store"
 // eslint-disable-next-line no-restricted-imports -- seeds/asserts the real draft + composer-target rows
-import { db, sequenceToNum } from "@/db"
+import { db, sequenceToNum, type CachedDraft } from "@/db"
 import { MessageInput } from "./message-input"
+import { attachmentsApi } from "@/api"
+import * as xhrTransport from "@/lib/uploads/xhr-upload"
+import { resetUploadManager } from "@/lib/uploads/upload-manager"
 import type { JSONContent } from "@threahq/types"
 
 // The real draft composer runs here (only `useAttachments` is stubbed), so this
@@ -71,6 +74,7 @@ let e2eEnabled = false
 let openPanelSpy = vi.fn()
 let renderedBodies: string[] = []
 let editorRunResult = true
+let lastSubmit: Promise<void> | undefined
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 const { upsertLoadedDraft, stashLoadedDraft } = draftMessageModule
@@ -215,11 +219,15 @@ beforeEach(async () => {
     onContentChange,
     composerRef,
     onSubmit,
+    pendingAttachments,
+    onFileSelect,
   }: {
     content: JSONContent
     onContentChange: (value: JSONContent) => void
     composerRef?: { current: unknown }
-    onSubmit: (value?: JSONContent) => void
+    onSubmit: (value?: JSONContent) => Promise<void> | void
+    pendingAttachments: Array<{ filename: string }>
+    onFileSelect: (event: ChangeEvent<HTMLInputElement>) => void
   }) => {
     renderedBodies.push(docText(content))
     if (composerRef) {
@@ -253,8 +261,14 @@ beforeEach(async () => {
         <span data-testid="editor-body">{docText(content)}</span>
         <span data-testid="editor-json">{JSON.stringify(content)}</span>
         <button onClick={() => onContentChange(makeDoc("typed here"))}>type</button>
-        <button onClick={() => onSubmit()}>send</button>
+        <button onClick={() => (lastSubmit = onSubmit() ?? undefined)}>send</button>
         <button onClick={() => onContentChange({ type: "doc", content: [{ type: "paragraph" }] })}>clear</button>
+        <input type="file" aria-label="attach" onChange={onFileSelect} />
+        <ul aria-label="attachment chips">
+          {pendingAttachments.map((attachment) => (
+            <li key={attachment.filename}>{attachment.filename}</li>
+          ))}
+        </ul>
       </div>
     )
   }) as unknown as typeof composerModule.MessageComposer)
@@ -912,5 +926,167 @@ describe("the timeline composer's durable target", () => {
     await waitFor(() => expect(screen.getByTestId("search-params")).toHaveTextContent(""))
     // The board draft stays where it was written (the × semantics).
     expect(await bodyOf(boardScope)).toBe("board body")
+  })
+})
+
+describe("a file picked while the previous message is sending", () => {
+  const sendMessage = vi.fn()
+  const reservation = (input: { filename: string; mimeType: string; sizeBytes: number }) => ({
+    attachment: {
+      id: `attach_${input.filename.split(".")[0]}`,
+      filename: input.filename,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+    } as never,
+    upload: { method: "POST" as const, url: "/x", field: "file" as const },
+  })
+
+  beforeEach(async () => {
+    resetUploadManager()
+    await db.uploadJobs.clear()
+    // The real attachment hook, over a reservation that answers at once and
+    // bytes that never finish (send binds reserved ids while they stream).
+    vi.mocked(useAttachmentsModule.useAttachments).mockRestore()
+    vi.spyOn(attachmentsApi, "reserve").mockImplementation(async (_ws, input) => reservation(input))
+    vi.spyOn(xhrTransport, "xhrUpload").mockImplementation(() => new Promise(() => {}))
+    sendMessage.mockReset()
+    vi.spyOn(hooksModule, "useStreamOrDraft").mockImplementation(
+      () =>
+        ({
+          stream: { id: streamId, e2eEnabled: false, rootStreamId: streamId },
+          sendMessage,
+        }) as unknown as ReturnType<typeof hooksModule.useStreamOrDraft>
+    )
+    await act(async () => {
+      await seedDraftCacheFromIdb(workspaceId)
+    })
+  })
+
+  const chips = () => screen.queryAllByRole("listitem").map((chip) => chip.textContent)
+  const sentAttachmentIds = (call: number) => sendMessage.mock.calls[call]?.[0].attachmentIds
+
+  it("keeps a file picked after the send's cleanup read the composer", async () => {
+    let finishFirstSend!: (value: object) => void
+    sendMessage.mockReturnValueOnce(new Promise((resolve) => (finishFirstSend = resolve))).mockResolvedValue({})
+    mount()
+    await settle()
+    await userEvent.upload(screen.getByLabelText("attach"), new File(["a"], "first.csv", { type: "text/csv" }))
+    await waitFor(async () => {
+      const rows = await db.drafts.where("scope").equals(hostScope).toArray()
+      expect(rows.map((row) => row.attachments?.map((attachment) => attachment.id))).toEqual([["attach_first"]])
+    })
+    await userEvent.click(screen.getByRole("button", { name: "send" }))
+
+    // The send settles and its cleanup runs to the end before React renders the
+    // cleared draft pointer — the window a real browser leaves open for a pick.
+    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = false
+    try {
+      finishFirstSend({})
+      await lastSubmit
+      fireEvent.change(screen.getByLabelText("attach"), {
+        target: { files: [new File(["b"], "second.png", { type: "image/png" })] },
+      })
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    } finally {
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+    }
+
+    expect(chips()).toEqual(["second.png"])
+    await userEvent.click(screen.getByRole("button", { name: "send" }))
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
+    expect([sentAttachmentIds(0), sentAttachmentIds(1)]).toEqual([["attach_first"], ["attach_second"]])
+  })
+
+  it("keeps a file picked while two sends overlap, and never brings back a file one of them sent", async () => {
+    let finishFirstSend!: (value: object) => void
+    sendMessage.mockReturnValueOnce(new Promise((resolve) => (finishFirstSend = resolve))).mockResolvedValue({})
+    let reserveThird!: () => void
+    vi.spyOn(attachmentsApi, "reserve").mockImplementation(async (_ws, input) => {
+      if (input.filename === "third.png") await new Promise<void>((resolve) => (reserveThird = resolve))
+      return reservation(input)
+    })
+    const writesOfSentFile: string[] = []
+    let watchSentFile = false
+    const recordWrite = (row: { id?: string; attachments?: Array<{ id: string }> }) => {
+      if (watchSentFile && row.attachments?.some((attachment) => attachment.id === "attach_second")) {
+        writesOfSentFile.push(row.id ?? "?")
+      }
+    }
+    const onCreating = (_key: unknown, row: CachedDraft) => recordWrite(row)
+    const onUpdating = (changes: Partial<CachedDraft>, _key: unknown, row: CachedDraft) =>
+      recordWrite({ ...row, ...changes })
+    db.drafts.hook("creating", onCreating)
+    db.drafts.hook("updating", onUpdating)
+    try {
+      mount()
+      await settle()
+      // The first message, text only, is still sending...
+      await userEvent.click(screen.getByRole("button", { name: "type" }))
+      await userEvent.click(screen.getByRole("button", { name: "send" }))
+      // ...when a file is picked and goes out with the next message.
+      await userEvent.upload(screen.getByLabelText("attach"), new File(["b"], "second.csv", { type: "text/csv" }))
+      await waitFor(() => expect(chips()).toEqual(["second.csv"]))
+      await userEvent.click(screen.getByRole("button", { name: "type" }))
+      await userEvent.click(screen.getByRole("button", { name: "send" }))
+      const secondSubmit = lastSubmit
+      watchSentFile = true
+      // A sync sweep holds the rendered draft pointer while both sends land, as
+      // socket events for the sent messages do in a busy tab.
+      beginApplyWindow()
+      try {
+        // A third file is picked while both sends are in flight.
+        await userEvent.upload(screen.getByLabelText("attach"), new File(["c"], "third.png", { type: "image/png" }))
+        await act(async () => {
+          finishFirstSend({})
+          await secondSubmit
+        })
+        await settle()
+      } finally {
+        await act(async () => endApplyWindow())
+      }
+      await settle()
+      expect(chips()).toEqual(["third.png"])
+
+      await act(async () => reserveThird())
+      await waitFor(async () => {
+        const rows = await db.drafts.where("scope").equals(hostScope).toArray()
+        expect(rows.flatMap((row) => row.attachments?.map((attachment) => attachment.id) ?? [])).toEqual([
+          "attach_third",
+        ])
+      })
+      await userEvent.click(screen.getByRole("button", { name: "type" }))
+      await userEvent.click(screen.getByRole("button", { name: "send" }))
+      await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(3))
+      await settle()
+
+      expect({
+        sent: [0, 1, 2].map(sentAttachmentIds),
+        chips: chips(),
+        writesOfSentFile,
+      }).toEqual({
+        sent: [undefined, ["attach_second"], ["attach_third"]],
+        chips: [],
+        writesOfSentFile: [],
+      })
+    } finally {
+      db.drafts.hook("creating").unsubscribe(onCreating)
+      db.drafts.hook("updating").unsubscribe(onUpdating)
+    }
+  })
+
+  it("drops held files when the draft is removed elsewhere", async () => {
+    mount()
+    await settle()
+    await userEvent.upload(screen.getByLabelText("attach"), new File(["a"], "first.csv", { type: "text/csv" }))
+    await waitFor(async () => expect(await db.drafts.where("scope").equals(hostScope).count()).toBe(1))
+    expect(chips()).toEqual(["first.csv"])
+
+    // Not this composer's send: another device resolved or discarded the draft.
+    await act(async () => {
+      await draftMessageModule.clearLoadedDraft(workspaceId, hostScope)
+    })
+
+    await waitFor(() => expect(screen.queryAllByRole("listitem")).toEqual([]))
   })
 })
