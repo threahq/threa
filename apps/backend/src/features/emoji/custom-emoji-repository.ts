@@ -206,4 +206,11 @@ export const EmojiPackSkipRepository = {
       WHERE workspace_id = ${workspaceId} AND pack_url = ${packUrl} AND pack_file = ANY(${files}::text[])
     `)
   },
+
+  async deletePack(db: Querier, workspaceId: string, packUrl: string): Promise<void> {
+    await db.query(sql`
+      DELETE FROM emoji_pack_skips
+      WHERE workspace_id = ${workspaceId} AND pack_url = ${packUrl}
+    `)
+  },
 }

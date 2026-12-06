@@ -31,7 +31,7 @@ import {
   assertCanAddEmoji,
   assertCanChangeEmoji,
   customEmojiStorageKey,
-  deleteCustomEmojiImage,
+  deleteCustomEmojiImages,
   isCustomEmojiName,
   limitReached,
   nameInvalid,
@@ -71,8 +71,6 @@ import { isValidShortcode } from "./emoji"
 const MAX_REF_SEGMENTS = 5
 const SWEEP_AFTER_MS = 24 * 60 * 60 * 1000
 const SWEEP_BATCH_SIZE = 100
-/** A batch can hold tens of thousands of images; storage throttles a burst that size and a throttled delete is lost. */
-const PARALLEL_DELETES = 20
 /** Bounds one request so a slow host fails the attempt and the queue retries it, rather than holding a slot. */
 const FETCH_TIMEOUT_MS = 30_000
 const MANIFEST_ACCEPT = "application/json, application/yaml, text/yaml, text/plain;q=0.9, */*;q=0.5"
@@ -519,7 +517,10 @@ export class EmojiImportService {
         ],
       }
     })
-    await this.deleteImages(staleImageIds.map((imageId) => customEmojiStorageKey(workspaceId, imageId)))
+    await deleteCustomEmojiImages(
+      this.storage,
+      staleImageIds.map((imageId) => customEmojiStorageKey(workspaceId, imageId))
+    )
     return confirmed
   }
 
@@ -632,28 +633,37 @@ export class EmojiImportService {
             .map((item) => customEmojiStorageKey(item.workspaceId, item.emojiId)),
         }
       })
-      await this.deleteImages(orphanKeys)
+      await deleteCustomEmojiImages(this.storage, orphanKeys)
       if (deletedImports < SWEEP_BATCH_SIZE) return
-    }
-  }
-
-  private async deleteImages(keys: string[]): Promise<void> {
-    for (let from = 0; from < keys.length; from += PARALLEL_DELETES) {
-      const batch = keys.slice(from, from + PARALLEL_DELETES)
-      await Promise.all(batch.map((key) => deleteCustomEmojiImage(this.storage, key)))
     }
   }
 
   private async listSource(workspaceId: string, source: EmojiImportSource): Promise<ReadOutcome> {
     try {
-      return source.kind === "url" ? await this.listUrlManifest(source) : await this.listRepository(workspaceId, source)
+      return source.kind === "url" ? await this.listUrl(source) : await this.listRepository(workspaceId, source)
     } catch (error) {
       if (error instanceof ExpectedFailure) return { failure: error.failure }
       throw error
     }
   }
 
-  private async listUrlManifest(source: UrlImportSource): Promise<ReadOutcome> {
+  /** A link to one image lists that image, fetched later when it stages; any other link reads as a manifest. */
+  private async listUrl(source: UrlImportSource): Promise<ReadOutcome> {
+    const path = new URL(source.url).pathname
+    if (isImportableImagePath(path)) {
+      return {
+        source,
+        candidates: [
+          {
+            sourceRef: source.url,
+            nameFrom: emojiNameFromFilename(decodedOrAsIs(basename(path))),
+            sourceSha: null,
+            sourceUrl: source.url,
+            failureCode: null,
+          },
+        ],
+      }
+    }
     const read = await this.guardedReader(source.url, {
       accept: MANIFEST_ACCEPT,
       maxBytes: EMOJI_MANIFEST_MAX_BYTES,
@@ -731,6 +741,15 @@ export class EmojiImportService {
   }
 }
 
+/** A URL's file name as written, when its percent-encoding does not decode. */
+function decodedOrAsIs(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
 function manifestReadFailure(read: Exclude<GuardedRead, { kind: "ok" }>): string {
   switch (read.kind) {
     case "refused":
@@ -757,8 +776,8 @@ function decodeBlob(blob: { content: string; encoding: string }): Buffer {
 }
 
 /**
- * A folder's images, or the entries of the manifest it holds or the link names. `pack.json` or `emoji.txt`
- * directly in a folder makes it a manifest folder.
+ * A folder's images, the one image a file link names, or the entries of the manifest a folder holds or a file
+ * link names. `pack.json` or `emoji.txt` directly in a folder makes it a manifest folder.
  */
 async function readRepository(client: GitHubClient, source: GithubImportSource): Promise<ReadOutcome> {
   const resolved = await resolveTree(client, source)
@@ -769,6 +788,10 @@ async function readRepository(client: GitHubClient, source: GithubImportSource):
     resolved.tree.tree.filter((entry) => entry.type === "blob").map((entry) => [entry.path, entry] as const)
   )
   const listed: GithubImportSource = { ...source, ref: resolved.ref, path: resolved.path }
+  const file = source.kind === "github_file" ? blobs.get(resolved.path) : undefined
+  if (file && isImportableImagePath(file.path)) {
+    return { source: listed, candidates: [blobCandidate(file, emojiNameFromFilename(basename(file.path)))] }
+  }
   const prefix = resolved.path ? `${resolved.path}/` : ""
   const manifest =
     source.kind === "github_file"

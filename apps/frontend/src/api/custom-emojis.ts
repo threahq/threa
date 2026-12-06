@@ -34,6 +34,13 @@ export const customEmojisApi = {
     await api.delete<void>(`/api/workspaces/${workspaceId}/emojis/${emojiId}`)
   },
 
+  async removePack(workspaceId: string, url: string): Promise<string[]> {
+    const body = await api.post<{ removedEmojiIds: string[] }>(`/api/workspaces/${workspaceId}/emoji-packs/remove`, {
+      url,
+    })
+    return body.removedEmojiIds
+  },
+
   async createImport(workspaceId: string, url: string): Promise<EmojiImport> {
     const body = await api.post<{ import: EmojiImport }>(`/api/workspaces/${workspaceId}/emoji-imports`, { url })
     return body.import

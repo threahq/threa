@@ -239,6 +239,20 @@ describe("EmojiImportService", () => {
     return service.get({ workspaceId: ws, userId: USER, importId: listed.import.id })
   }
 
+  /** Imports `files` from the pack and confirms each under its suggested name, except those in `leaveOut`. */
+  async function importPack(ws: string, files: string[], leaveOut: string[] = []) {
+    const staged = await stagedImport(ws, files)
+    return confirm({
+      workspaceId: ws,
+      userId: USER,
+      role: MEMBER,
+      importId: staged.import.id,
+      items: staged.items
+        .filter((item) => !leaveOut.includes(item.sourceRef))
+        .map((item) => ({ emojiId: item.emojiId, name: item.name })),
+    })
+  }
+
   describe("listing", () => {
     test("should insert items in path order with deduplicated names when the folder is read", async () => {
       const ws = newWorkspaceId()
@@ -664,6 +678,78 @@ describe("EmojiImportService", () => {
       })
     })
 
+    test("should import one emoji and find it unchanged on a second read when the link is a repository image", async () => {
+      const ws = newWorkspaceId()
+      const link = "https://github.com/acme/emoji-pack/blob/main/img/Party-Frog.png"
+      const source = { trees: { main: { tree: [blob("img/Party-Frog.png"), blob("img/b.png")] } } }
+      freshService({ ...source, blobs: { "sha_img/Party-Frog.png": png } })
+      const listed = await startImport(ws, link)
+      const staged = await stageAll(ws, listed.import.id)
+      const result = await confirm({
+        workspaceId: ws,
+        userId: USER,
+        role: MEMBER,
+        importId: listed.import.id,
+        items: staged.items.map((item) => ({ emojiId: item.emojiId, name: item.name })),
+      })
+      freshService({ ...source, blobs: { "sha_img/Party-Frog.png": png } })
+      const again = await startImport(ws, link)
+
+      expect({
+        rows: rowsOf(staged.items),
+        emojis: result.emojis.map((emoji) => [emoji.shortcode, emoji.pack?.url]),
+        again: rowsOf(again.items),
+      }).toEqual({
+        rows: [["img/Party-Frog.png", "party-frog", "staged", null]],
+        emojis: [["party-frog", link]],
+        again: [["img/Party-Frog.png", "party-frog", "unchanged", null]],
+      })
+    })
+
+    test("should import one emoji from the served bytes when the link is an image on another host", async () => {
+      const ws = newWorkspaceId()
+      const link = "https://img.example.com/emoji/kermit%20wave.png"
+      const web = new FakeWeb({ [link]: png })
+      freshService(null, web.read)
+      const listed = await startImport(ws, link)
+      const readsWhenListed = [...web.reads]
+      const staged = await stageAll(ws, listed.import.id)
+      const result = await confirm({
+        workspaceId: ws,
+        userId: USER,
+        role: MEMBER,
+        importId: listed.import.id,
+        items: staged.items.map((item) => ({ emojiId: item.emojiId, name: item.name })),
+      })
+
+      expect({
+        readsWhenListed,
+        rows: rowsOf(staged.items),
+        reads: web.reads,
+        emojis: result.emojis.map((emoji) => [emoji.shortcode, emoji.pack]),
+      }).toEqual({
+        readsWhenListed: [],
+        rows: [[link, "kermit_wave", "staged", null]],
+        reads: [link],
+        emojis: [["kermit_wave", { url: link }]],
+      })
+    })
+
+    test("should fail the import when a repository file link is neither an image nor a manifest", async () => {
+      const ws = newWorkspaceId()
+      freshService({
+        trees: { main: { tree: [blob("README.md"), blob("a.png")] } },
+        blobs: { "sha_README.md": Buffer.from("# Emoji\n\nSome <b>notes</b>") },
+      })
+
+      const { import: listed } = await startImport(ws, "https://github.com/acme/emoji-pack/blob/main/README.md")
+
+      expect({ status: listed.status, failureCode: listed.failureCode }).toEqual({
+        status: "failed",
+        failureCode: "EMOJI_IMPORT_MANIFEST_INVALID",
+      })
+    })
+
     test("should fail the import when a repository manifest is over 1 MB", async () => {
       const ws = newWorkspaceId()
       freshService({ trees: { main: { tree: [blob("pack.json", 2 * 1024 * 1024), blob("a.png")] } } })
@@ -1067,20 +1153,6 @@ describe("EmojiImportService", () => {
   describe("reading a pack again", () => {
     const PACK = "https://github.com/acme/emoji-pack/tree/main"
 
-    /** Imports `files` from the pack and confirms each under its suggested name, except those in `leaveOut`. */
-    async function importPack(ws: string, files: string[], leaveOut: string[] = []) {
-      const staged = await stagedImport(ws, files)
-      return confirm({
-        workspaceId: ws,
-        userId: USER,
-        role: MEMBER,
-        importId: staged.import.id,
-        items: staged.items
-          .filter((item) => !leaveOut.includes(item.sourceRef))
-          .map((item) => ({ emojiId: item.emojiId, name: item.name })),
-      })
-    }
-
     /** Reads the pack as `tree` now lists it and stages what there is to stage. */
     async function readAgain(ws: string, tree: TreeEntry[]) {
       freshService({ trees: { main: { tree } }, blobs: Object.fromEntries(tree.map((entry) => [entry.sha, png])) })
@@ -1388,6 +1460,95 @@ describe("EmojiImportService", () => {
           ["fa.png", "staged", true],
           ["fb.png", "staged", true],
         ],
+      })
+    })
+  })
+
+  describe("removing a pack", () => {
+    const PACK = "https://github.com/acme/emoji-pack/tree/main"
+    const OTHER = "https://packs.example.com/dogs/pack.yaml"
+
+    function removePack(ws: string, packUrl: string, actor: { userId?: string; isAdmin?: boolean } = {}) {
+      return new CustomEmojiService({ pool, storage }).deletePack({
+        workspaceId: ws,
+        userId: actor.userId ?? USER,
+        isAdmin: actor.isAdmin ?? false,
+        packUrl,
+      })
+    }
+
+    async function skips(ws: string) {
+      const result = await pool.query<{ pack_url: string; pack_file: string }>(
+        `SELECT pack_url, pack_file FROM emoji_pack_skips WHERE workspace_id = $1 ORDER BY pack_url, pack_file`,
+        [ws]
+      )
+      return result.rows
+    }
+
+    test("should remove every emoji of the pack and forget its skipped files when the uploader removes it", async () => {
+      const ws = newWorkspaceId()
+      const first = await importPack(ws, ["fa.png", "fb.png", "fc.png"], ["fc.png"])
+      const [a, b] = first.emojis
+      await pool.query(
+        `INSERT INTO custom_emojis (id, workspace_id, name, created_by, pack_source, pack_file)
+         VALUES ($1, $2, 'dog', $3, $4::jsonb, 'dog.png')`,
+        [`custom_emoji_dog_${ws}`, ws, USER, JSON.stringify({ kind: "url", url: OTHER })]
+      )
+      await pool.query(`INSERT INTO emoji_pack_skips (workspace_id, pack_url, pack_file) VALUES ($1, $2, 'cat.png')`, [
+        ws,
+        OTHER,
+      ])
+      await addCustomEmoji(ws, "by_hand")
+
+      const removed = await removePack(ws, PACK)
+
+      const events = await pool.query<{ event_type: string; payload: Record<string, unknown> }>(
+        `SELECT event_type, payload FROM outbox
+         WHERE payload->>'workspaceId' = $1 AND event_type = 'emoji:deleted' ORDER BY payload->>'shortcode'`,
+        [ws]
+      )
+      expect({
+        removed: [...removed].sort(),
+        emoji: (await customEmoji(ws)).map((row) => row.name),
+        skips: await skips(ws),
+        images: [await stored(`emojis/${ws}/${a.id}.webp`), await stored(`emojis/${ws}/${b.id}.webp`)],
+        events: events.rows,
+      }).toEqual({
+        removed: [a.id, b.id].sort(),
+        emoji: ["by_hand", "dog"],
+        skips: [{ pack_url: OTHER, pack_file: "cat.png" }],
+        images: [false, false],
+        events: [
+          { event_type: "emoji:deleted", payload: { workspaceId: ws, emojiId: a.id, shortcode: "fa" } },
+          { event_type: "emoji:deleted", payload: { workspaceId: ws, emojiId: b.id, shortcode: "fb" } },
+        ],
+      })
+    })
+
+    test("should refuse a member who uploaded only some of the pack and let an admin remove it", async () => {
+      const ws = newWorkspaceId()
+      const first = await importPack(ws, ["fa.png", "fb.png"])
+      await pool.query(`UPDATE custom_emojis SET created_by = 'usr_other' WHERE id = $1`, [first.emojis[1].id])
+
+      const refused = await errorOf(removePack(ws, PACK))
+      const kept = (await customEmoji(ws)).map((row) => row.name)
+      const removed = await removePack(ws, PACK, { userId: "usr_admin", isAdmin: true })
+
+      expect({ refused, kept, removed: removed.length, after: await customEmoji(ws) }).toEqual({
+        refused: { status: 403, code: "EMOJI_CHANGE_FORBIDDEN" },
+        kept: ["fa", "fb"],
+        removed: 2,
+        after: [],
+      })
+    })
+
+    test("should remove nothing when no emoji came from the pack", async () => {
+      const ws = newWorkspaceId()
+      await addCustomEmoji(ws, "by_hand")
+
+      expect({ removed: await removePack(ws, PACK), emoji: (await customEmoji(ws)).map((row) => row.name) }).toEqual({
+        removed: [],
+        emoji: ["by_hand"],
       })
     })
   })

@@ -30,6 +30,7 @@ import {
 import { SETTING_CONTROL_HEIGHT, SettingFieldError } from "@/components/settings/setting-primitives"
 import { SETTING_ICON_BUTTON, SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
 import {
+  EMOJI_FILTER_THRESHOLD,
   EmojiTile,
   MAX_COUNT_TEXT,
   PENDING_TILE,
@@ -85,7 +86,12 @@ export function EmojiImportDialog({
       disableSnapPoints
       historyEntry={false}
     >
-      <ResponsiveDialogContent desktopClassName="max-w-md sm:flex sm:flex-col" drawerClassName="max-h-[92dvh]">
+      <ResponsiveDialogContent
+        // A filtered list changes length with every keystroke; the dialog holds its full height so it never moves.
+        className="has-[[data-slot=emoji-import-filter]]:h-[100dvh]"
+        desktopClassName="max-w-md sm:flex sm:flex-col"
+        drawerClassName="max-h-[92dvh]"
+      >
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Import pack</ResponsiveDialogTitle>
         </ResponsiveDialogHeader>
@@ -206,7 +212,9 @@ function ImportReview({
   // What the viewer switched from its default, by item id, or by emoji id for one gone from the pack.
   const [chosen, setChosen] = useState<Readonly<Record<string, boolean>>>({})
   const [confirmError, setConfirmError] = useState<string | null>(null)
+  const [filter, setFilter] = useState("")
   const capId = useId()
+  const filterId = useId()
   const rename = useCallback((key: string, name: string) => setNames((current) => ({ ...current, [key]: name })), [])
   const choose = useCallback((key: string, on: boolean) => setChosen((current) => ({ ...current, [key]: on })), [])
   const leaveOut = useCallback((key: string) => choose(key, false), [choose])
@@ -294,7 +302,7 @@ function ImportReview({
     reading ||
     overCap ||
     [...invalid.values()].some((error) => error !== null)
-  const titled = skipped.length + changed.length + gone.length > 0
+  const titled = rows.length > 1 || skipped.length + changed.length + gone.length > 0
   const upToDate = listed !== null && !spent && open.length === 0 && gone.length === 0
 
   const errorOf = (item: EmojiImportItem): string | null => {
@@ -302,6 +310,21 @@ function ImportReview({
     const refused = item.failureCode === EMOJI_NAME_TAKEN_CODE && nameOf(item) === item.name
     return invalid.get(item.emojiId) ?? (refused ? SERVER_ERRORS[EMOJI_NAME_TAKEN_CODE] : null)
   }
+
+  const needle = filter.trim().toLowerCase().replace(/:/g, "")
+  const matches = (...texts: string[]) => needle === "" || texts.some((text) => text.toLowerCase().includes(needle))
+  // A row whose name is refused stays listed: hidden, it would be the unseen reason a confirm cannot go through.
+  const shownRows = rows.filter(
+    (item) => (item.status !== "failed" && errorOf(item) !== null) || matches(nameOf(item), item.sourceRef)
+  )
+  const shownChanged = changed.filter(({ item, emoji }) => matches(emoji.shortcode, item.sourceRef))
+  const shownSkipped = skipped.filter((item) => matches(nameOf(item), item.sourceRef))
+  const shownGone = gone.filter(({ emoji }) => matches(emoji.shortcode))
+  const noMatches =
+    needle !== "" && shownRows.length + shownChanged.length + shownSkipped.length + shownGone.length === 0
+  const filterable = open.length + gone.length > EMOJI_FILTER_THRESHOLD || filter !== ""
+  const setAll = (items: EmojiImportItem[], on: boolean) =>
+    setChosen((current) => ({ ...current, ...Object.fromEntries(items.map((item) => [item.emojiId, on])) }))
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -331,6 +354,22 @@ function ImportReview({
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit} noValidate>
       <ImportProgress items={listed} foundCount={state?.import.foundCount ?? null} />
+      {filterable && (
+        <div data-slot="emoji-import-filter" className={cn(BODY_INSET, "pb-2")}>
+          <label htmlFor={filterId} className="sr-only">
+            Filter images
+          </label>
+          <Input
+            id={filterId}
+            type="search"
+            placeholder="Name or file"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            disabled={busy}
+            className={SETTING_CONTROL_HEIGHT}
+          />
+        </div>
+      )}
       <ResponsiveDialogBody className="min-h-0 space-y-3 pb-4 pt-1.5">
         {listed === null && (
           <ul aria-busy>
@@ -340,9 +379,20 @@ function ImportReview({
           </ul>
         )}
         {upToDate && <p className={SETTING_MUTED_NOTE_TEXT}>Nothing has changed in this pack.</p>}
-        {rows.length > 0 && (
-          <ReviewSection title={titled ? "New" : null} count={rows.length}>
-            {rows.map((item) => (
+        {noMatches && <p className={SETTING_MUTED_NOTE_TEXT}>No matches.</p>}
+        {shownRows.length > 0 && (
+          <ReviewSection
+            title={titled ? "New" : null}
+            count={shownRows.length}
+            action={
+              shownRows.length > 1 && (
+                <SectionAction disabled={busy} onClick={() => setAll(shownRows, false)}>
+                  Skip all
+                </SectionAction>
+              )
+            }
+          >
+            {shownRows.map((item) => (
               <PendingEmojiItem
                 key={item.emojiId}
                 rowKey={item.emojiId}
@@ -359,9 +409,9 @@ function ImportReview({
             ))}
           </ReviewSection>
         )}
-        {changed.length > 0 && (
-          <ReviewSection title="Changed" count={changed.length}>
-            {changed.map(({ item, emoji }) => (
+        {shownChanged.length > 0 && (
+          <ReviewSection title="Changed" count={shownChanged.length}>
+            {shownChanged.map(({ item, emoji }) => (
               <HeldEmojiItem
                 key={item.emojiId}
                 rowKey={item.emojiId}
@@ -378,9 +428,19 @@ function ImportReview({
             ))}
           </ReviewSection>
         )}
-        {skipped.length > 0 && (
-          <ReviewSection title="Skipped" count={skipped.length}>
-            {skipped.map((item) => (
+        {shownSkipped.length > 0 && (
+          <ReviewSection
+            title="Skipped"
+            count={shownSkipped.length}
+            action={
+              shownSkipped.length > 1 && (
+                <SectionAction disabled={busy} onClick={() => setAll(shownSkipped, true)}>
+                  Add all
+                </SectionAction>
+              )
+            }
+          >
+            {shownSkipped.map((item) => (
               <SkippedEmojiItem
                 key={item.emojiId}
                 rowKey={item.emojiId}
@@ -393,13 +453,13 @@ function ImportReview({
             ))}
           </ReviewSection>
         )}
-        {gone.length > 0 && (
+        {shownGone.length > 0 && (
           <ReviewSection
             title="No longer in the pack"
-            count={gone.length}
+            count={shownGone.length}
             note="Messages that use a removed emoji show its name as text."
           >
-            {gone.map(({ id, emoji }) => (
+            {shownGone.map(({ id, emoji }) => (
               <HeldEmojiItem
                 key={id}
                 rowKey={id}
@@ -470,29 +530,64 @@ function tileImage(item: EmojiImportItem): TileImage {
   return item.status === "pending" ? "loading" : item.imageUrl
 }
 
-/** One kind of decision in a review. Untitled when it is the only kind there, where a heading would say nothing. */
+/** The height a section's heading row holds, with or without its action. */
+const SECTION_ACTION_HEIGHT = "min-h-9 [@media(pointer:coarse)]:min-h-11"
+
+/**
+ * One kind of decision in a review. Untitled only when it is the single kind there and has no bulk action to hold,
+ * where a heading would say nothing.
+ */
 function ReviewSection({
   title,
   count,
   note,
+  action,
   children,
 }: {
   title: string | null
   count: number
   note?: string
+  action?: ReactNode
   children: ReactNode
 }) {
   const headingId = useId()
   if (title === null) return <ul>{children}</ul>
   return (
     <section aria-labelledby={headingId}>
-      <h3 id={headingId} className={cn("flex items-baseline gap-1.5", SETTING_MUTED_NOTE_TEXT)}>
-        <span className="font-medium text-foreground">{title}</span>
-        <span className="tabular-nums">{count}</span>
-      </h3>
+      <div className={cn("flex items-center justify-between gap-3", SECTION_ACTION_HEIGHT)}>
+        <h3 id={headingId} className={cn("flex items-baseline gap-1.5", SETTING_MUTED_NOTE_TEXT)}>
+          <span className="font-medium text-foreground">{title}</span>
+          <span className="tabular-nums">{count}</span>
+        </h3>
+        {action}
+      </div>
       {note && <p className={SETTING_MUTED_NOTE_TEXT}>{note}</p>}
       <ul aria-labelledby={headingId}>{children}</ul>
     </section>
+  )
+}
+
+/** What a section's heading does to every row it lists. */
+function SectionAction({
+  disabled,
+  onClick,
+  children,
+}: {
+  disabled: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className={cn("-mr-3", SECTION_ACTION_HEIGHT)}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
   )
 }
 

@@ -9,6 +9,7 @@ import { getEmojiList } from "./emoji"
 
 const createEmojiSchema = z.object({ name: z.string() })
 const emojiParamsSchema = z.object({ emojiId: z.string().min(1) })
+const removePackSchema = z.object({ url: z.string().min(1) })
 const serveParamsSchema = z.object({ workspaceId: z.string().min(1), file: z.string().min(1) })
 
 export function createEmojiHandlers({ customEmojiService }: { customEmojiService: CustomEmojiService }) {
@@ -42,6 +43,17 @@ export function createEmojiHandlers({ customEmojiService }: { customEmojiService
         emojiId,
       })
       res.status(204).send()
+    },
+
+    async removePack(req: Request, res: Response) {
+      const { url } = validateRequest(removePackSchema, req.body)
+      const removedEmojiIds = await customEmojiService.deletePack({
+        workspaceId: req.workspaceId!,
+        userId: req.user!.id,
+        isAdmin: sessionHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
+        packUrl: url,
+      })
+      res.json({ removedEmojiIds })
     },
 
     async serve(req: Request, res: Response) {

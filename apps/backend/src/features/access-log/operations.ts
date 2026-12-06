@@ -49,6 +49,7 @@ export const ACCESS_LOG_OPERATIONS = [
   "emoji.list",
   "emoji.create",
   "emoji.delete",
+  "emoji.pack_remove",
   "emoji_import.create",
   "emoji_import.get",
   "emoji_import.confirm",

@@ -12,6 +12,7 @@ import {
   assertCanChangeEmoji,
   customEmojiStorageKey,
   deleteCustomEmojiImage,
+  deleteCustomEmojiImages,
   isCustomEmojiName,
   limitReached,
   listCustomEmojiEntries,
@@ -109,6 +110,43 @@ export class CustomEmojiService {
     })
     if (!deleted) throw notFound()
     await deleteCustomEmojiImage(this.storage, customEmojiStorageKey(workspaceId, deleted.imageId))
+  }
+
+  /** Removes every emoji of the pack and forgets its skipped files; one emoji the actor may not change refuses all. */
+  async deletePack(params: {
+    workspaceId: string
+    userId: string
+    isAdmin: boolean
+    packUrl: string
+  }): Promise<string[]> {
+    const { workspaceId, userId, isAdmin, packUrl } = params
+    const removed = await withTransaction(this.pool, async (client) => {
+      await CustomEmojiRepository.lockWorkspace(client, workspaceId)
+      const held = (await CustomEmojiRepository.list(client, workspaceId)).filter(
+        (emoji) => emoji.packSource !== null && toEmojiPack(emoji.packSource).url === packUrl
+      )
+      if (held.length === 0) return []
+      for (const emoji of held) assertCanChangeEmoji(emoji, { userId, isAdmin })
+      const rows = await CustomEmojiRepository.deleteMany(
+        client,
+        workspaceId,
+        held.map((emoji) => emoji.id)
+      )
+      await EmojiPackSkipRepository.deletePack(client, workspaceId, packUrl)
+      await OutboxRepository.insertMany(
+        client,
+        rows.map((row) => ({
+          eventType: "emoji:deleted" as const,
+          payload: { workspaceId, emojiId: row.id, shortcode: row.name },
+        }))
+      )
+      return rows
+    })
+    await deleteCustomEmojiImages(
+      this.storage,
+      removed.map((row) => customEmojiStorageKey(workspaceId, row.imageId))
+    )
+    return removed.map((row) => row.id)
   }
 
   async stream(workspaceId: string, file: string): Promise<Readable | null> {

@@ -59,6 +59,16 @@ export async function deleteCustomEmojiImage(storage: StorageProvider, key: stri
   }
 }
 
+/** A batch can hold tens of thousands of images; storage throttles a burst that size and a throttled delete is lost. */
+const PARALLEL_DELETES = 20
+
+export async function deleteCustomEmojiImages(storage: StorageProvider, keys: string[]): Promise<void> {
+  for (let from = 0; from < keys.length; from += PARALLEL_DELETES) {
+    const batch = keys.slice(from, from + PARALLEL_DELETES)
+    await Promise.all(batch.map((key) => deleteCustomEmojiImage(storage, key)))
+  }
+}
+
 export function toCustomEmojiEntry(emoji: CustomEmoji): EmojiEntry {
   return {
     shortcode: emoji.name,

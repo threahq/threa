@@ -23,6 +23,8 @@ import { SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
 export const MAX_COUNT_TEXT = CUSTOM_EMOJI_MAX_PER_WORKSPACE.toLocaleString("en-US")
 export const MAX_FILE_TEXT = `${CUSTOM_EMOJI_MAX_FILE_BYTES / (1024 * 1024)} MB`
 export const ACCEPTED_TYPES = CUSTOM_EMOJI_ACCEPTED_MIME_TYPES as readonly string[]
+/** Below this many rows the whole list fits in view; past it a filter earns its place. */
+export const EMOJI_FILTER_THRESHOLD = 12
 
 const NAME_RULE_ERROR = "Use lowercase letters, digits, _, + or -."
 const TYPE_ERROR = "Use a PNG, JPEG, GIF or WebP image."
@@ -53,7 +55,7 @@ export const SERVER_ERRORS: Record<string, string> = {
   INVALID_FILE_TYPE: TYPE_ERROR,
   FORBIDDEN: "Guests can't add emoji.",
   EMOJI_CHANGE_FORBIDDEN: "Only an emoji's uploader or an admin can change it.",
-  EMOJI_IMPORT_SOURCE_UNSUPPORTED: "Use a link to a GitHub repository, folder or pack manifest.",
+  EMOJI_IMPORT_SOURCE_UNSUPPORTED: "Use a link to a GitHub repository, folder, pack manifest or image.",
   EMOJI_IMPORT_NOT_READY: "Some of these aren't ready yet. Try again.",
   EMOJI_IMPORT_NOT_FOUND: "This import has expired. Start a new one.",
 }

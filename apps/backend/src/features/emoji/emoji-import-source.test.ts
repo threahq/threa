@@ -17,13 +17,19 @@ describe("parseEmojiImportSource", () => {
     )
   })
 
-  test("should keep everything after blob when the link is a file in a repository", () => {
-    expect(parseEmojiImportSource("https://github.com/acme/emoji-pack/blob/feature/new/packs/pack.json")).toEqual({
-      kind: "github_file",
+  test("should keep everything after blob or raw when the link is a file in a repository", () => {
+    const file = {
+      kind: "github_file" as const,
       owner: "acme",
       repo: "emoji-pack",
       refAndPath: "feature/new/packs/pack.json",
-    })
+    }
+    expect(
+      [
+        "https://github.com/acme/emoji-pack/blob/feature/new/packs/pack.json",
+        "https://github.com/acme/emoji-pack/raw/feature/new/packs/pack.json",
+      ].map(parseEmojiImportSource)
+    ).toEqual([file, file])
   })
 
   test("should take any other http(s) link as a manifest URL", () => {
@@ -49,6 +55,7 @@ describe("parseEmojiImportSource", () => {
       "https://github.com/acme",
       "https://github.com/acme/emoji-pack/issues",
       "https://github.com/acme/emoji-pack/blob/main",
+      "https://github.com/acme/emoji-pack/raw/main",
       "https://github.com/acme/emoji-pack/tree",
       "https://github.com:8443/acme/emoji-pack",
       "https://github.com/acme/..",

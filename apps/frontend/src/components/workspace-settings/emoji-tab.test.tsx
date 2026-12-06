@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Socket } from "socket.io-client"
-import { act, screen, spyOnExport, userEvent, waitFor, within } from "@/test"
+import { toast } from "sonner"
+import { act, cleanup, screen, spyOnExport, userEvent, waitFor, within } from "@/test"
 import {
   CUSTOM_EMOJI_MAX_FILE_BYTES,
   WORKSPACE_PERMISSION_SCOPES,
@@ -146,25 +147,40 @@ describe("EmojiTab", () => {
     const groups = () =>
       screen.getAllByRole("group").map((group) => ({
         heading: within(group).getByRole("heading").textContent,
-        link: within(group).queryByRole("link")?.getAttribute("href") ?? null,
+        actions:
+          within(group)
+            .queryByRole("button", { name: /^Actions for/ })
+            ?.getAttribute("aria-label") ?? null,
         emoji: within(group)
           .queryAllByRole("listitem")
           .map((row) => row.textContent),
       }))
-    const uploaded = { heading: "Uploaded1", link: null, emoji: [":blob_wave:Ada Example · 2026-11-02"] }
+    const uploaded = { heading: "Uploaded1", actions: null, emoji: [":blob_wave:Ada Example · 2026-11-02"] }
     const catsGroup = {
       heading: "acme/emoji-pack/packs/cats2",
-      link: cats.url,
+      actions: "Actions for acme/emoji-pack",
       emoji: [":kitty:Ada Example · 2026-11-02", ":kitty_nod:Lin Sample · 2026-11-02"],
     }
     const elsewhereGroup = {
       heading: "packs.example.com/blobs/pack.json1",
-      link: elsewhere.url,
+      actions: "Actions for packs.example.com/blobs/pack.json",
       emoji: [":blob_nod:Lin Sample · 2026-11-02"],
     }
     expect(groups()).toEqual([uploaded, catsGroup, elsewhereGroup])
 
     const user = userEvent.setup()
+    const linkOf = async (pack: string, item: string) => {
+      await user.click(screen.getByRole("button", { name: `Actions for ${pack}` }))
+      const href = (await screen.findByRole("menuitem", { name: item })).getAttribute("href")
+      await user.keyboard("{Escape}")
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
+      return href
+    }
+    expect({
+      cats: await linkOf("acme/emoji-pack", "Open on GitHub"),
+      elsewhere: await linkOf("packs.example.com/blobs/pack.json", "Open link"),
+    }).toEqual({ cats: cats.url, elsewhere: elsewhere.url })
+
     const catsHeading = screen.getByRole("button", { name: /packs\/cats/ })
     await user.click(catsHeading)
     expect(groups()).toEqual([uploaded, { ...catsGroup, emoji: [] }, elsewhereGroup])
@@ -444,7 +460,7 @@ describe("EmojiTab pack import", () => {
     await user.type(within(dialog).getByLabelText("Pack link"), "ftp://example.com/emoji.zip")
     await user.click(within(dialog).getByRole("button", { name: "Import" }))
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Use a link to a GitHub repository, folder or pack manifest."
+      "Use a link to a GitHub repository, folder, pack manifest or image."
     )
   })
 
@@ -722,6 +738,95 @@ describe("EmojiTab pack import", () => {
         },
       ],
     ])
+  })
+
+  it("should list only the images matching by name or by file, and still add the hidden ones, when filtered", async () => {
+    viewer("member")
+    fakeSocket()
+    const confirm = vi
+      .spyOn(customEmojisApi, "confirmImport")
+      .mockResolvedValue({ import: IMPORT, items: [], emojis: [], removedEmojiIds: [] })
+    const user = userEvent.setup()
+    const names = Array.from({ length: 13 }, (_, index) => `blob_${index}`)
+    const dialog = await openImport([
+      ...names.map((name, index) => importItem(index, name, "staged")),
+      { ...importItem(13, "cat_file", "staged"), name: "kitty" },
+    ])
+    const parrot = within(dialog).getByRole("textbox", { name: "Name for emoji/blob_0.png" })
+    await user.clear(parrot)
+    await user.type(parrot, "parrot")
+
+    await user.type(within(dialog).getByRole("searchbox", { name: "Filter images" }), ":CAT")
+    const byFile = nameInputs(dialog).map((input) => input.value)
+    await user.clear(within(dialog).getByRole("searchbox", { name: "Filter images" }))
+    await user.type(within(dialog).getByRole("searchbox", { name: "Filter images" }), "parrot")
+    const byName = nameInputs(dialog).map((input) => input.value)
+    await user.click(within(dialog).getByRole("button", { name: "Add 14" }))
+
+    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect({ byFile, byName, items: confirm.mock.calls[0][2].items.map((item) => item.name) }).toEqual({
+      byFile: ["kitty"],
+      byName: ["parrot"],
+      items: ["parrot", ...names.slice(1), "kitty"],
+    })
+  })
+
+  it("should take in only the listed images when all are skipped and a filter adds all", async () => {
+    viewer("member")
+    fakeSocket()
+    const confirm = vi
+      .spyOn(customEmojisApi, "confirmImport")
+      .mockResolvedValue({ import: IMPORT, items: [], emojis: [], removedEmojiIds: [] })
+    const user = userEvent.setup()
+    const dialog = await openImport([
+      ...Array.from({ length: 12 }, (_, index) => importItem(index, `blob_${index}`, "staged")),
+      importItem(12, "cat_jam", "staged"),
+      importItem(13, "cat_wave", "staged"),
+    ])
+
+    await user.click(within(dialog).getByRole("button", { name: "Skip all" }))
+    await user.type(within(dialog).getByRole("searchbox", { name: "Filter images" }), "cat")
+    await user.click(within(dialog).getByRole("button", { name: "Add all" }))
+    await user.click(within(dialog).getByRole("button", { name: "Add 2" }))
+
+    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect(confirm.mock.calls[0][2].items).toEqual([
+      { emojiId: "custom_emoji_cat_jam", name: "cat_jam" },
+      { emojiId: "custom_emoji_cat_wave", name: "cat_wave" },
+    ])
+  })
+
+  it("should keep a row with a name error listed when the filter does not match it", async () => {
+    viewer("member")
+    fakeSocket()
+    const user = userEvent.setup()
+    const dialog = await openImport([
+      ...Array.from({ length: 13 }, (_, index) => importItem(index, `blob_${index}`, "staged")),
+      { ...importItem(13, "broken", "staged"), name: "Bad Name" },
+    ])
+
+    await user.type(within(dialog).getByRole("searchbox", { name: "Filter images" }), "blob_1")
+    expect(nameInputs(dialog).map((input) => input.value)).toEqual([
+      "blob_1",
+      "blob_10",
+      "blob_11",
+      "blob_12",
+      "Bad Name",
+    ])
+  })
+
+  it("should show the filter only when the review has more than 12 rows", async () => {
+    viewer("member")
+    fakeSocket()
+    const twelve = Array.from({ length: 12 }, (_, index) => importItem(index, `blob_${index}`, "staged"))
+    const small = await openImport(twelve)
+    const atTwelve = within(small).queryByRole("searchbox", { name: "Filter images" }) !== null
+    cleanup()
+    const large = await openImport([...twelve, importItem(12, "cat_jam", "staged")])
+    expect({
+      atTwelve,
+      atThirteen: within(large).queryByRole("searchbox", { name: "Filter images" }) !== null,
+    }).toEqual({ atTwelve: false, atThirteen: true })
   })
 
   it("should keep a row whose name was taken, with the reason, while the rest leave", async () => {
@@ -1105,5 +1210,123 @@ describe("EmojiTab pack re-check", () => {
 
     expect(await within(dialog).findByText("Nothing has changed in this pack.")).toBeVisible()
     expect(within(dialog).queryByRole("button", { name: /^(Add|Apply)/ })).toBeNull()
+  })
+})
+
+function renderPacks(emojis: EmojiEntry[], permissions: string[] = []) {
+  listEmojis(emojis)
+  const rendered = renderTab(permissions)
+  rendered.queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"), (old) =>
+    old ? { ...old, emojis } : old
+  )
+  return rendered
+}
+
+type User = ReturnType<typeof userEvent.setup>
+
+/** The items of the acme pack's actions menu, left open. */
+async function packActions(user: User): Promise<string[]> {
+  await user.click(screen.getByRole("button", { name: "Actions for acme/emoji-pack" }))
+  await screen.findByRole("menu")
+  return screen.getAllByRole("menuitem").map((item) => item.textContent ?? "")
+}
+
+async function askToRemovePack(user: User): Promise<HTMLElement> {
+  await packActions(user)
+  await user.click(screen.getByRole("menuitem", { name: "Remove pack" }))
+  return screen.findByRole("alertdialog")
+}
+
+describe("EmojiTab pack removal and filter", () => {
+  it("should show every emoji of a pack when the filter matches its name, and only matching emoji when it matches an emoji name", async () => {
+    viewer("member")
+    const blobs = Array.from({ length: 12 }, (_, index) => custom(`blob_${index}`, "usr_me"))
+    renderPacks([packed("kitty", "usr_me"), packed("nod", "usr_me"), ...blobs])
+    const user = userEvent.setup()
+    const filter = screen.getByRole("searchbox", { name: "Filter emoji" })
+    const rows = () => screen.queryAllByRole("listitem").map((row) => row.querySelector("span.block")?.textContent)
+
+    await user.type(filter, "acme/emoji")
+    const byPack = rows()
+    await user.clear(filter)
+    await user.type(filter, "blob_1")
+    const byName = rows()
+    await user.clear(filter)
+    await user.type(filter, "nothing_here")
+
+    expect({ byPack, byName, none: screen.queryByText("No matches.") !== null, after: rows() }).toEqual({
+      byPack: [":kitty:", ":nod:"],
+      byName: [":blob_1:", ":blob_10:", ":blob_11:"],
+      none: true,
+      after: [],
+    })
+  })
+
+  it("should remove every emoji of a pack from its heading when confirmed, before any event from the server", async () => {
+    viewer("member")
+    fakeSocket()
+    const emojis = [MINE, packed("kitty", "usr_me"), packed("nod", "usr_me")]
+    const { queryClient } = renderPacks(emojis)
+    const removePack = vi.spyOn(customEmojisApi, "removePack").mockResolvedValue(["emoji_kitty", "emoji_nod"])
+    const user = userEvent.setup()
+
+    const confirm = await askToRemovePack(user)
+    const text = confirm.textContent
+    await user.click(within(confirm).getByRole("button", { name: "Remove" }))
+
+    await waitFor(() =>
+      expect(queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.emojis).toEqual([MINE])
+    )
+    expect({ calls: removePack.mock.calls, text }).toEqual({
+      calls: [["ws_1", PACK.url]],
+      text: "Remove acme/emoji-pack?Its 2 emoji will be removed. Messages that use a removed emoji show its name as text. Reactions and statuses show a placeholder.CancelRemove",
+    })
+  })
+
+  it("should remove nothing when the pack removal is cancelled", async () => {
+    viewer("member")
+    const emojis = [MINE, packed("kitty", "usr_me")]
+    const { queryClient } = renderPacks(emojis)
+    const removePack = vi.spyOn(customEmojisApi, "removePack").mockResolvedValue(["emoji_kitty"])
+    const user = userEvent.setup()
+
+    const confirm = await askToRemovePack(user)
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+
+    expect({
+      calls: removePack.mock.calls,
+      emojis: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.emojis,
+    }).toEqual({ calls: [], emojis })
+  })
+
+  it("should offer pack removal to an admin but not to a member when the member added only some of it", async () => {
+    viewer("member")
+    renderPacks([packed("kitty", "usr_me"), packed("nod", "usr_other")])
+    const member = await packActions(userEvent.setup())
+    cleanup()
+    renderPacks([packed("kitty", "usr_me"), packed("nod", "usr_other")], ADMIN)
+    const admin = await packActions(userEvent.setup())
+    expect({ member, admin }).toEqual({ member: ["Open on GitHub"], admin: ["Open on GitHub", "Remove pack"] })
+  })
+
+  it("should keep the pack and say why when the server refuses its removal", async () => {
+    viewer("member")
+    const emojis = [packed("kitty", "usr_me")]
+    const { queryClient } = renderPacks(emojis)
+    vi.spyOn(customEmojisApi, "removePack").mockRejectedValue(
+      new ApiError(403, "EMOJI_CHANGE_FORBIDDEN", "Not allowed")
+    )
+    const toastError = vi.spyOn(toast, "error")
+    const user = userEvent.setup()
+
+    const confirm = await askToRemovePack(user)
+    await user.click(within(confirm).getByRole("button", { name: "Remove" }))
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    expect({
+      toasts: toastError.mock.calls.map((call) => call[0]),
+      emojis: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.emojis,
+    }).toEqual({ toasts: ["Only an emoji's uploader or an admin can change it."], emojis })
   })
 })

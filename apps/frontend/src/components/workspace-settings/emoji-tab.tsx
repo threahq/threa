@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ChevronRight, ExternalLink, FolderDown, ImagePlus, Plus, RefreshCw } from "lucide-react"
+import { ChevronRight, FolderDown, ImagePlus, MoreHorizontal, Plus, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import {
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
@@ -30,11 +30,13 @@ import {
   useCreateEmojiImport,
   useCustomEmojiViewer,
   useDeleteCustomEmoji,
+  useRemoveEmojiPack,
 } from "@/hooks/use-custom-emoji"
 import { EmojiGlyph } from "@/components/workspace-emoji"
 import { ExternalLinkIcon } from "@/components/external-link/external-link-icon"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import {
   ResponsiveDialog,
@@ -80,6 +82,7 @@ import {
 import { useWorkspaceAccess } from "./workspace-permission"
 import {
   ACCEPTED_TYPES,
+  EMOJI_FILTER_THRESHOLD,
   MAX_COUNT_TEXT,
   MAX_FILE_TEXT,
   PENDING_TILE,
@@ -92,8 +95,21 @@ import {
 import { EmojiImportDialog, NEW_EMOJI_IMPORT, emojiImportErrorText, emojiImportSearch } from "./emoji-import-dialog"
 
 const SETTING = "custom-emoji-set"
-/** Below this many emoji the whole list fits in view; past it a filter earns its place. */
-const FILTER_THRESHOLD = 12
+
+type RemovalConfirm =
+  | { kind: "emoji"; emoji: EmojiEntry; button: HTMLElement }
+  | { kind: "pack"; url: string; label: string; count: number; button: HTMLElement }
+
+function packName(pack: EmojiPack): { name: string; path: string } {
+  const repository = pack.repository
+  if (repository) return { name: `${repository.owner}/${repository.name}`, path: repository.path }
+  return { name: pack.url.replace(/^https?:\/\//, ""), path: "" }
+}
+
+function packLabel(pack: EmojiPack): string {
+  const { name, path } = packName(pack)
+  return path ? `${name}/${path}` : name
+}
 
 interface PendingEmoji {
   key: string
@@ -109,6 +125,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
   const admin = useWorkspaceAccess(workspaceId, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
   const { getActorName } = useActors(workspaceId)
   const deleteEmoji = useDeleteCustomEmoji(workspaceId)
+  const removePackMutation = useRemoveEmojiPack(workspaceId)
   const createImport = useCreateEmojiImport(workspaceId)
   const focusAfterRemoval = useFocusAfterRemoval()
   const navigate = useNavigate()
@@ -122,7 +139,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
   const [filter, setFilter] = useState("")
   // Held here, by pack link: a filter that matches nothing in a group unmounts it.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
-  const [confirm, setConfirm] = useState<{ emoji: EmojiEntry; button: HTMLElement } | null>(null)
+  const [confirm, setConfirm] = useState<RemovalConfirm | null>(null)
   const filterId = useId()
 
   const custom = useMemo(
@@ -138,7 +155,11 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
     [custom, getEmoji]
   )
   const query = filter.trim().toLowerCase().replace(/:/g, "")
-  const shown = query ? custom.filter((e) => e.shortcode.includes(query)) : custom
+  const shown = query
+    ? custom.filter(
+        (e) => e.shortcode.includes(query) || (e.pack !== undefined && packLabel(e.pack).toLowerCase().includes(query))
+      )
+    : custom
   const packed = custom.some((e) => e.pack)
   const full = viewer.canAdd && custom.length >= CUSTOM_EMOJI_MAX_PER_WORKSPACE
   const addDescribedBy = useSettingDescribedBy(SETTING, { extra: [full && settingIds(SETTING).reason] })
@@ -151,6 +172,31 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
     deleteEmoji.mutate(emoji.id!, {
       onError: () => toast.error(`Couldn't remove :${emoji.shortcode}:`),
     })
+  }
+
+  const removePack = (url: string, label: string, button: HTMLElement) => {
+    focusAfterRemoval(button)
+    removePackMutation.mutate(url, {
+      onError: (failure) => toast.error(emojiImportErrorText(failure, `Couldn't remove ${label}`)),
+    })
+  }
+
+  const canRemovePack = (pack: EmojiPack) => custom.every((e) => e.pack?.url !== pack.url || canRemove(e))
+
+  let confirmTitle = ""
+  let confirmDescription = ""
+  let confirmRemoval = () => {}
+  if (confirm?.kind === "emoji") {
+    const { emoji, button } = confirm
+    confirmTitle = `Remove :${emoji.shortcode}:?`
+    confirmDescription = `Messages that use it will show :${emoji.shortcode}: as text. Reactions and statuses will show a placeholder.`
+    confirmRemoval = () => remove(emoji, button)
+  } else if (confirm?.kind === "pack") {
+    const { url, label, count, button } = confirm
+    const removed = count === 1 ? "Its emoji will be removed." : `Its ${count} emoji will be removed.`
+    confirmTitle = `Remove ${label}?`
+    confirmDescription = `${removed} Messages that use a removed emoji show its name as text. Reactions and statuses show a placeholder.`
+    confirmRemoval = () => removePack(url, label, button)
   }
 
   // Reading a pack's link again is an import of it: the review then holds only what differs from what is here.
@@ -171,7 +217,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
       key={emoji.id}
       emoji={emoji}
       addedBy={emoji.createdBy ? getActorName(emoji.createdBy, "user") : null}
-      onRemove={canRemove(emoji) ? (button) => setConfirm({ emoji, button }) : undefined}
+      onRemove={canRemove(emoji) ? (button) => setConfirm({ kind: "emoji", emoji, button }) : undefined}
     />
   )
 
@@ -219,7 +265,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
             )
           }
         >
-          {(custom.length > FILTER_THRESHOLD || filter !== "") && (
+          {(custom.length > EMOJI_FILTER_THRESHOLD || filter !== "") && (
             <div className="pb-1 pt-2">
               <label htmlFor={filterId} className="sr-only">
                 Filter emoji
@@ -229,12 +275,15 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
                 type="search"
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
-                placeholder=":name:"
+                placeholder="Name or pack"
                 className={SETTING_CONTROL_HEIGHT}
               />
             </div>
           )}
           {custom.length === 0 && <p className={cn("py-2", SETTING_MUTED_NOTE_TEXT)}>No custom emoji yet.</p>}
+          {custom.length > 0 && query !== "" && shown.length === 0 && (
+            <p className={cn("py-2", SETTING_MUTED_NOTE_TEXT)}>No matches.</p>
+          )}
           {custom.length > 0 && !packed && (
             <ul aria-labelledby={settingIds(SETTING).label} className={SETTING_ITEM_DIVIDERS}>
               {shown.map(item)}
@@ -250,6 +299,19 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
                   count={group.emojis.length}
                   onCheck={viewer.canAdd ? checkPack : undefined}
                   checkingUrl={checkingUrl}
+                  onRemove={
+                    group.pack && canRemovePack(group.pack)
+                      ? (pack, button) =>
+                          setConfirm({
+                            kind: "pack",
+                            url: pack.url,
+                            label: packLabel(pack),
+                            count: custom.filter((e) => e.pack?.url === pack.url).length,
+                            button,
+                          })
+                      : undefined
+                  }
+                  removing={removePackMutation.isPending}
                   open={!collapsed.has(key)}
                   onOpenChange={(open) =>
                     setCollapsed((current) => {
@@ -297,17 +359,14 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
       <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove :{confirm?.emoji.shortcode}:?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Messages that use it will show :{confirm?.emoji.shortcode}: as text. Reactions and statuses will show a
-              placeholder.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{confirmTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{confirmDescription}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => confirm && remove(confirm.emoji, confirm.button)}
+              onClick={confirmRemoval}
             >
               Remove
             </AlertDialogAction>
@@ -341,6 +400,8 @@ function EmojiGroup({
   count,
   onCheck,
   checkingUrl,
+  onRemove,
+  removing,
   open,
   onOpenChange,
   children,
@@ -351,15 +412,17 @@ function EmojiGroup({
   onCheck?: (pack: EmojiPack) => void
   /** The link of the pack being read again, this one or another; no pack can be checked meanwhile. */
   checkingUrl: string | null
+  /** Absent unless the viewer may remove every emoji of the pack. */
+  onRemove?: (pack: EmojiPack, button: HTMLElement) => void
+  removing: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   children: ReactNode
 }) {
   const headingId = useId()
+  const actions = useRef<HTMLButtonElement>(null)
   const repository = pack?.repository
-  let name = "Uploaded"
-  if (repository) name = `${repository.owner}/${repository.name}`
-  else if (pack) name = pack.url.replace(/^https?:\/\//, "")
+  const { name, path } = pack ? packName(pack) : { name: "Uploaded", path: "" }
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} role="group" aria-labelledby={headingId} className="pt-2">
       <div className="flex items-center gap-1">
@@ -377,7 +440,7 @@ function EmojiGroup({
             <span className="flex min-w-0 items-baseline">
               {pack && <ExternalLinkIcon provider={repository ? "github" : null} faviconSrc={null} />}
               <span className="truncate font-medium text-foreground">{name}</span>
-              {repository?.path && <span className="truncate">/{repository.path}</span>}
+              {path && <span className="truncate">/{path}</span>}
             </span>
             <span className="shrink-0 tabular-nums">{count}</span>
           </CollapsibleTrigger>
@@ -399,16 +462,36 @@ function EmojiGroup({
           </Button>
         )}
         {pack && (
-          <Button
-            asChild
-            variant="ghost"
-            size="icon"
-            className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
-          >
-            <a href={pack.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${name}`}>
-              <ExternalLink aria-hidden />
-            </a>
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={actions}
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
+                aria-label={`Actions for ${name}`}
+              >
+                <MoreHorizontal aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem asChild>
+                <a href={pack.url} target="_blank" rel="noopener noreferrer">
+                  {repository ? "Open on GitHub" : "Open link"}
+                </a>
+              </DropdownMenuItem>
+              {onRemove && (
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  disabled={removing}
+                  onSelect={() => actions.current && onRemove(pack, actions.current)}
+                >
+                  Remove pack
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       <CollapsibleContent asChild>

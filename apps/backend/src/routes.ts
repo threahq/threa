@@ -724,6 +724,12 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   )
   app.delete("/api/workspaces/:workspaceId/emojis/:emojiId", ...authed, audit("emoji.delete", "write"), emoji.delete)
   app.post(
+    "/api/workspaces/:workspaceId/emoji-packs/remove",
+    ...authed,
+    audit("emoji.pack_remove", "write"),
+    emoji.removePack
+  )
+  app.post(
     "/api/workspaces/:workspaceId/emoji-imports",
     ...authed,
     rateLimits.emojiImport,
