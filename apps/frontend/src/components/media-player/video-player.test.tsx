@@ -215,6 +215,28 @@ describe("VideoPlayer in the gallery (mouse)", () => {
     expect(getDownloadUrl.mock.calls.filter(([, , opts]) => opts?.fresh)).toHaveLength(1)
   })
 
+  it("should say the video can't be played when the fresh URL loads its metadata and then fails", async () => {
+    const { video, getDownloadUrl } = await expireMidPlayback()
+    fireEvent(video, new Event("loadedmetadata"))
+    fireEvent(video, new Event("error"))
+
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent("Can't play this video")
+    expect(getDownloadUrl.mock.calls.filter(([, , opts]) => opts?.fresh)).toHaveLength(1)
+  })
+
+  it("should fetch another fresh URL when the refreshed one expires later in the session", async () => {
+    const now = vi.spyOn(Date, "now")
+    const start = Date.now()
+    const { video, getDownloadUrl } = await expireMidPlayback()
+    fireEvent(video, new Event("loadedmetadata"))
+    now.mockReturnValue(start + 16 * 60_000)
+    video.currentTime = 300
+    fireEvent(video, new Event("error"))
+
+    await waitFor(() => expect(getDownloadUrl.mock.calls.filter(([, , opts]) => opts?.fresh)).toHaveLength(2))
+    expect(within(dialog()).queryByRole("alert")).toBeNull()
+  })
+
   it("applies the chosen speed and keeps it for the next video", async () => {
     const { user, video } = await openVideo()
 

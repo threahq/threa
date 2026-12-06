@@ -5,16 +5,19 @@ interface Resume {
   play: boolean
 }
 
+/** A signed URL lives 15 minutes, so an error this soon after a fresh one is the file's own. */
+const REFRESH_COOLDOWN_MS = 60_000
+
 /**
  * A presigned media URL expires mid-playback: the next range request (a seek outside the buffer) gets a 403 and
- * the element errors. When it errors after it had loaded, swap in one fresh URL and resume where it was. An error
- * before the fresh URL loads surfaces as a failure, so an unplayable file costs at most one refresh.
+ * the element errors. When it errors after it had loaded, swap in a fresh URL and resume where it was. An error
+ * soon after a refresh surfaces as a failure, so an unplayable file costs at most one refresh.
  */
 export function useRecoverableSrc(src: string, refreshSrc: (() => Promise<string>) | undefined) {
   const [current, setCurrent] = useState({ prop: src, active: src })
   const [recovering, setRecovering] = useState(false)
   const loadedRef = useRef(false)
-  const refreshedRef = useRef(false)
+  const refreshedAtRef = useRef<number | null>(null)
   const resumeRef = useRef<Resume | null>(null)
   // The src a pending refresh is for; cleared on unmount so a late answer is dropped.
   const liveSrcRef = useRef<string | null>(src)
@@ -27,7 +30,7 @@ export function useRecoverableSrc(src: string, refreshSrc: (() => Promise<string
   useEffect(() => {
     liveSrcRef.current = src
     loadedRef.current = false
-    refreshedRef.current = false
+    refreshedAtRef.current = null
     resumeRef.current = null
     return () => {
       liveSrcRef.current = null
@@ -36,7 +39,6 @@ export function useRecoverableSrc(src: string, refreshSrc: (() => Promise<string
 
   const onLoadedMetadata = (media: HTMLMediaElement) => {
     loadedRef.current = true
-    refreshedRef.current = false
     const resume = resumeRef.current
     resumeRef.current = null
     if (!resume) return
@@ -46,11 +48,12 @@ export function useRecoverableSrc(src: string, refreshSrc: (() => Promise<string
   }
 
   const onError = (media: HTMLMediaElement) => {
-    if (!refreshSrc || refreshedRef.current || !(loadedRef.current || media.currentTime > 0)) {
+    const justRefreshed = refreshedAtRef.current !== null && Date.now() - refreshedAtRef.current < REFRESH_COOLDOWN_MS
+    if (!refreshSrc || justRefreshed || !(loadedRef.current || media.currentTime > 0)) {
       setRecovering(false)
       return
     }
-    refreshedRef.current = true
+    refreshedAtRef.current = Date.now()
     loadedRef.current = false
     const resume = { time: media.currentTime, play: !media.paused }
     const forSrc = src
