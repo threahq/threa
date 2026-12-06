@@ -47,6 +47,7 @@ async function countViolations(): Promise<Record<string, number>> {
     "packages/backend-common/src/**/*.ts",
     "packages/record/src/**/*.ts",
     "packages/memory/src/**/*.ts",
+    "apps/memory/src/**/*.ts",
   ])
   const counts: Record<string, number> = {}
   for (const result of results) {

@@ -1,3 +1,4 @@
+import { OutboxRepository, type Querier } from "@threahq/backend-common"
 import type { AuthorType, JSONContent } from "@threahq/types"
 import { AuthorTypes } from "@threahq/types"
 
@@ -65,6 +66,17 @@ export type RecordOutboxPayloadMap = {
   "message:created": RecordMessageCreatedPayload
   "message:edited": RecordMessageEditedPayload
   "message:deleted": RecordMessageDeletedPayload
+}
+
+export type RecordOutboxEntry = {
+  [K in keyof RecordOutboxPayloadMap]: { eventType: K; payload: RecordOutboxPayloadMap[K] }
+}[keyof RecordOutboxPayloadMap]
+
+/** Writes message events for a host whose record rows are written outside Threa, in the caller's transaction. */
+export const RecordOutboxRepository = {
+  async insertMany(db: Querier, entries: RecordOutboxEntry[]): Promise<void> {
+    await OutboxRepository.insertMany(db, entries)
+  },
 }
 
 /** Returns null if minimum required fields cannot be extracted. */

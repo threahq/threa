@@ -106,6 +106,11 @@ export abstract class DebouncedOutboxHandler<E extends { id: bigint } = OutboxEv
     this.debouncer.trigger()
   }
 
+  /** Drops a pending batch so no timer fires after the host closes its pool. */
+  stop(): void {
+    this.debouncer.cancel()
+  }
+
   protected async processEvents(): Promise<void> {
     await this.cursorLock.run(async (cursor, processedIds): Promise<ProcessResult> => {
       const events = (await OutboxRepository.fetchAfterId(

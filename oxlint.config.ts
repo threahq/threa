@@ -35,5 +35,19 @@ export default {
     { name: "threa", specifier: threaPlugin },
     { name: "eslint-compat", specifier: compatPlugin },
   ],
-  overrides,
+  overrides: [
+    ...overrides,
+    {
+      files: ["apps/memory/src/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [{ group: ["**/apps/backend/**"], message: "The memory service never imports Threa's backend." }],
+          },
+        ],
+        "threa/workspace-scoped-sql": "error",
+      },
+    },
+  ],
 }

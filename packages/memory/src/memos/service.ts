@@ -25,7 +25,7 @@ import { PendingItemRepository, type PendingMemoItem } from "./pending-item-repo
 import { classificationFingerprint } from "./classification-fingerprint"
 import { selectConversationWindow, type ConversationWindow } from "./conversation-window"
 import type { ConversationClassifier } from "./classifier"
-import { Memorizer } from "./memorizer"
+import type { ConversationMemorizer } from "./memorizer"
 import { memoId } from "@threahq/backend-common"
 import { logger } from "@threahq/backend-common"
 import {
@@ -325,7 +325,7 @@ export interface MemoServiceLike {
 export interface MemoServiceConfig {
   pool: Pool
   classifier: ConversationClassifier
-  memorizer: Memorizer
+  memorizer: ConversationMemorizer
   embeddingService: EmbeddingServiceLike
   messageFormatter: MessageFormatter
   /** `host.suggestions` is optional — when absent, memos are still extracted but no to-do suggestions are collected. */
@@ -337,7 +337,7 @@ export interface MemoServiceConfig {
 export class MemoService implements MemoServiceLike {
   private pool: Pool
   private classifier: ConversationClassifier
-  private memorizer: Memorizer
+  private memorizer: ConversationMemorizer
   private embeddingService: EmbeddingServiceLike
   private messageFormatter: MessageFormatter
   private host: MemoryHost

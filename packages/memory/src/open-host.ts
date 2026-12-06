@@ -59,14 +59,23 @@ export const nullSessionSql: MemorySqlExtensions = {
   sessionStartedAtSql: () => sql`NULL::timestamptz`,
 }
 
+/** A user writes memos into the streams they can read; the open host has no bots. */
 export const openWriteAuthority: WriteAuthority = {
-  assertWritable: async () => {},
+  async assertWritable(tx, { workspaceId, streamId, principal }) {
+    const readable =
+      principal.kind === "user" &&
+      (await openStreamAccess.checkStreamAccess(tx, streamId, workspaceId, principal.userId)) !== null
+    if (!readable) throw new HttpError("Stream not found", { status: 404, code: "STREAM_NOT_FOUND" })
+  },
   readOnlyCopyError: () => new HttpError("This memo is a read-only copy", { status: 403, code: "MEMO_READ_ONLY" }),
 }
 
 export const unpinnedResidency: AIResidencyPolicy = { isPinned: async () => false }
 
-/** A host with none of the product parts: every stream open, no sessions, no timeline, nothing pinned. */
+/**
+ * A host with none of the product parts: the record access rule alone (public roots read by every workspace user,
+ * others by members), no sessions, no timeline, nothing pinned.
+ */
 export const openMemoryHost: MemoryHost = {
   access: openStreamAccess,
   streams: openStreamGate,

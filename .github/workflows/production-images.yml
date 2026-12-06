@@ -89,6 +89,15 @@ jobs:
               - 'packages/prosemirror/**'
               - 'packages/crypto/**'
               - 'packages/agent-runtime/**'
+            memory:
+              - 'Dockerfile.memory'
+              - 'apps/memory/**'
+              - 'packages/types/**'
+              - 'packages/prosemirror/**'
+              - 'packages/agent-runtime/**'
+              - 'packages/backend-common/**'
+              - 'packages/record/**'
+              - 'packages/memory/**'
       - id: select
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -98,9 +107,10 @@ jobs:
           CONTROL_PLANE: ${{ steps.paths.outputs.control-plane }}
           DB_READ_PROXY: ${{ steps.paths.outputs.db-read-proxy }}
           ENCLAVE: ${{ steps.paths.outputs.enclave }}
+          MEMORY: ${{ steps.paths.outputs.memory }}
         run: |
           if [[ "$EVENT_NAME" == push ]]; then
-            for changed in "$COMMON" "$BACKEND" "$CONTROL_PLANE" "$DB_READ_PROXY" "$ENCLAVE"; do
+            for changed in "$COMMON" "$BACKEND" "$CONTROL_PLANE" "$DB_READ_PROXY" "$ENCLAVE" "$MEMORY"; do
               if [[ "$changed" != true && "$changed" != false ]]; then
                 echo "Image selection returned an invalid result: $changed" >&2
                 exit 1
@@ -111,18 +121,20 @@ jobs:
           if [[ "$EVENT_NAME" == pull_request && "$PACKAGING" != true ]]; then
             services='[]'
           elif [[ "$EVENT_NAME" != push || "$COMMON" == true ]]; then
-            services='["backend","control-plane","db-read-proxy","enclave"]'
+            services='["backend","control-plane","db-read-proxy","enclave","memory"]'
           else
             services=$(jq -cn \
               --arg backend "$BACKEND" \
               --arg controlPlane "$CONTROL_PLANE" \
               --arg dbReadProxy "$DB_READ_PROXY" \
               --arg enclave "$ENCLAVE" \
+              --arg memory "$MEMORY" \
               '[
                 { id: "backend", changed: $backend },
                 { id: "control-plane", changed: $controlPlane },
                 { id: "db-read-proxy", changed: $dbReadProxy },
-                { id: "enclave", changed: $enclave }
+                { id: "enclave", changed: $enclave },
+                { id: "memory", changed: $memory }
               ] | map(select(.changed == "true") | .id)')
           fi
 

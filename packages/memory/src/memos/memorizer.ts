@@ -113,6 +113,9 @@ export interface MemorizerContext {
   now: Date
 }
 
+/** What the memo service depends on, so a host can memorize without a model. */
+export type ConversationMemorizer = Pick<Memorizer, "memorizeConversation" | "reviseMemo">
+
 export class Memorizer {
   constructor(
     private ai: AI,

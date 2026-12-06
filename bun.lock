@@ -355,6 +355,29 @@
         "workbox-routing": "^7.4.0",
       },
     },
+    "apps/memory": {
+      "name": "@threahq/memory-service",
+      "dependencies": {
+        "@threahq/agent-runtime": "workspace:*",
+        "@threahq/backend-common": "workspace:*",
+        "@threahq/memory": "workspace:*",
+        "@threahq/prosemirror": "workspace:*",
+        "@threahq/record": "workspace:*",
+        "@threahq/types": "workspace:*",
+        "express": "^5",
+        "pg": "^8",
+        "zod": "^4.2.0",
+      },
+      "devDependencies": {
+        "@types/express": "^5",
+        "@types/pg": "^8",
+        "@typescript-eslint/eslint-plugin": "^8.54.0",
+        "@typescript-eslint/parser": "^8.54.0",
+        "bun-types": "latest",
+        "eslint": "^10.0.0",
+        "typescript": "^5",
+      },
+    },
     "apps/public-site": {
       "name": "@threahq/public-site",
       "dependencies": {
@@ -1735,6 +1758,8 @@
     "@threahq/frontend": ["@threahq/frontend@workspace:apps/frontend"],
 
     "@threahq/memory": ["@threahq/memory@workspace:packages/memory"],
+
+    "@threahq/memory-service": ["@threahq/memory-service@workspace:apps/memory"],
 
     "@threahq/prosemirror": ["@threahq/prosemirror@workspace:packages/prosemirror"],
 

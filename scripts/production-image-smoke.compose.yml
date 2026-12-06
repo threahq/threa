@@ -108,6 +108,22 @@ services:
       retries: 30
     networks: [smoke]
 
+  memory:
+    image: ${SMOKE_IMAGE:?set SMOKE_IMAGE}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://threa:synthetic-password@postgres:5432/threa
+      OPENROUTER_API_KEY: sk-or-synthetic
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r=await fetch('http://127.0.0.1:3030/readyz');if(!r.ok)process.exit(1)"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    networks: [smoke]
+
 networks:
   smoke:
     internal: true

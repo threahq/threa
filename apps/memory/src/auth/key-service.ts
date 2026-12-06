@@ -1,0 +1,172 @@
+import { randomBytes } from "node:crypto"
+import type { Pool } from "pg"
+import {
+  HttpError,
+  hashApiKey,
+  integrationKeyId,
+  logger,
+  personalKeyId,
+  splitKeyPrefix,
+  verifyApiKey,
+  withTransaction,
+  workspaceId as mintWorkspaceId,
+} from "@threahq/backend-common"
+import { UserExternalIdentityRepository } from "@threahq/record"
+import { isIngestSource, type IngestSource } from "@threahq/types"
+import {
+  IngestUserRepository,
+  IntegrationKeyRepository,
+  PersonalKeyRepository,
+  type PersonalKeyCreatedVia,
+} from "./keys-repository"
+
+export const INTEGRATION_KEY_PREFIX = "mem_ik_"
+const PERSONAL_KEY_PREFIX = "mem_pk_"
+const KEY_BYTE_LENGTH = 32
+
+export interface UserPrincipal {
+  kind: "user"
+  workspaceId: string
+  userId: string
+  keyId: string
+}
+
+export interface IntegrationPrincipal {
+  kind: "integration"
+  workspaceId: string
+  source: IngestSource
+  keyId: string
+}
+
+export type Principal = UserPrincipal | IntegrationPrincipal
+
+function mintKey(typePrefix: string): { value: string; keyPrefix: string; keyHash: string } {
+  const value = typePrefix + randomBytes(KEY_BYTE_LENGTH).toString("base64url")
+  return { value, keyPrefix: splitKeyPrefix(value, typePrefix), keyHash: hashApiKey(value) }
+}
+
+function parseSource(source: string): IngestSource {
+  if (!isIngestSource(source)) throw new HttpError(`Unknown source: ${source}`, { status: 400, code: "UNKNOWN_SOURCE" })
+  return source
+}
+
+export class KeyService {
+  private pool: Pool
+
+  constructor(deps: { pool: Pool }) {
+    this.pool = deps.pool
+  }
+
+  /** Mints a workspace id and its first integration key; the key row is the workspace's existence. */
+  async createWorkspace(params: { source: string }): Promise<{ workspaceId: string; integrationKey: string }> {
+    const source = parseSource(params.source)
+    const workspaceId = mintWorkspaceId()
+    const key = mintKey(INTEGRATION_KEY_PREFIX)
+    await IntegrationKeyRepository.insert(this.pool, {
+      id: integrationKeyId(),
+      workspaceId,
+      source,
+      keyPrefix: key.keyPrefix,
+      keyHash: key.keyHash,
+    })
+    return { workspaceId, integrationKey: key.value }
+  }
+
+  async rotateIntegrationKey(params: { workspaceId: string; source: string }): Promise<{ integrationKey: string }> {
+    const source = parseSource(params.source)
+    const key = mintKey(INTEGRATION_KEY_PREFIX)
+    await withTransaction(this.pool, async (tx) => {
+      const revoked = await IntegrationKeyRepository.revokeActive(tx, params.workspaceId, source)
+      if (!revoked) {
+        throw new HttpError("No active integration key to rotate", { status: 404, code: "INTEGRATION_KEY_NOT_FOUND" })
+      }
+      await IntegrationKeyRepository.insert(tx, {
+        id: integrationKeyId(),
+        workspaceId: params.workspaceId,
+        source,
+        keyPrefix: key.keyPrefix,
+        keyHash: key.keyHash,
+      })
+    })
+    return { integrationKey: key.value }
+  }
+
+  /** `user` is a `usr_` id or `<source>:<external user id>`. Guests, external and deactivated users are refused. */
+  async createPersonalKey(params: {
+    workspaceId: string
+    user: string
+    createdVia: PersonalKeyCreatedVia
+  }): Promise<{ userId: string; personalKey: string }> {
+    const userId = await this.resolveUserId(params.workspaceId, params.user)
+    const key = mintKey(PERSONAL_KEY_PREFIX)
+    const inserted = await PersonalKeyRepository.insertForEligibleUser(this.pool, {
+      id: personalKeyId(),
+      workspaceId: params.workspaceId,
+      userId,
+      keyPrefix: key.keyPrefix,
+      keyHash: key.keyHash,
+      createdVia: params.createdVia,
+    })
+    if (!inserted) {
+      const standing = await IngestUserRepository.findStanding(this.pool, params.workspaceId, userId)
+      if (!standing) throw new HttpError("User not found", { status: 404, code: "USER_NOT_FOUND" })
+      throw new HttpError("Guests, external and deactivated users cannot hold a personal key", {
+        status: 403,
+        code: "USER_NOT_ELIGIBLE",
+      })
+    }
+    return { userId, personalKey: key.value }
+  }
+
+  async validateIntegrationKey(value: string): Promise<IntegrationPrincipal | null> {
+    if (!value.startsWith(INTEGRATION_KEY_PREFIX)) return null
+    const candidates = await IntegrationKeyRepository.findActiveByPrefix(
+      this.pool,
+      splitKeyPrefix(value, INTEGRATION_KEY_PREFIX)
+    )
+    const match = candidates.find((candidate) => verifyApiKey(value, candidate))
+    if (!match || !isIngestSource(match.source)) return null
+    IntegrationKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch((err) =>
+      logger.warn({ err }, "Recording integration key use failed")
+    )
+    return { kind: "integration", workspaceId: match.workspaceId, source: match.source, keyId: match.id }
+  }
+
+  async validatePersonalKey(value: string): Promise<UserPrincipal | null> {
+    if (!value.startsWith(PERSONAL_KEY_PREFIX)) return null
+    const candidates = await PersonalKeyRepository.findActiveByPrefix(
+      this.pool,
+      splitKeyPrefix(value, PERSONAL_KEY_PREFIX)
+    )
+    const match = candidates.find((candidate) => verifyApiKey(value, candidate))
+    if (!match) return null
+    PersonalKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch((err) =>
+      logger.warn({ err }, "Recording personal key use failed")
+    )
+    return { kind: "user", workspaceId: match.workspaceId, userId: match.userId, keyId: match.id }
+  }
+
+  private async resolveUserId(workspaceId: string, user: string): Promise<string> {
+    if (user.startsWith("usr_")) return user
+    const separator = user.indexOf(":")
+    if (separator <= 0) {
+      throw new HttpError("User must be a usr_ id or <source>:<external user id>", {
+        status: 400,
+        code: "INVALID_USER_REF",
+      })
+    }
+    const source = parseSource(user.slice(0, separator))
+    const links = await UserExternalIdentityRepository.findByExternalUserIds(this.pool, workspaceId, source, [
+      user.slice(separator + 1),
+    ])
+    const userIds = [...new Set(links.map((link) => link.userId))]
+    if (userIds.length === 0) throw new HttpError("User not found", { status: 404, code: "USER_NOT_FOUND" })
+    if (userIds.length > 1) {
+      throw new HttpError("External user id is linked in more than one team; pass the usr_ id", {
+        status: 409,
+        code: "AMBIGUOUS_USER_REF",
+      })
+    }
+    return userIds[0]!
+  }
+}

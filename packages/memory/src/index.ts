@@ -177,8 +177,10 @@ export type {
 } from "./memos/classifier"
 export { DecisionsMemoClassifier } from "./memos/decisions-classifier"
 export { ResidencyRoutedMemoClassifier } from "./memos/residency-routed-classifier"
+export { StubMemoClassifier } from "./memos/classifier.stub"
 export { Memorizer } from "./memos/memorizer"
-export type { MemoContent, MemorizerContext } from "./memos/memorizer"
+export type { ConversationMemorizer, MemoContent, MemorizerContext } from "./memos/memorizer"
+export { StubMemorizer } from "./memos/memorizer.stub"
 
 export {
   MEMO_CLASSIFIER_MODEL_ID,
@@ -226,7 +228,7 @@ export { StubReranker } from "./memos/reranker.stub"
 export { DecisionsRelevanceScorer } from "./memos/relevance-scorer"
 export type { RelevanceScorerLike, RelevanceQuestion } from "./memos/relevance-scorer"
 export { ResidencyRoutedRelevanceScorer } from "./memos/residency-routed-relevance-scorer"
-export { StubRelevanceScorer } from "./memos/relevance-scorer.stub"
+export { StubAcceptingRelevanceScorer, StubRelevanceScorer } from "./memos/relevance-scorer.stub"
 export { StubEmbeddingService } from "./memos/embedding-service.stub"
 
 export {
@@ -252,3 +254,16 @@ export { PreparedRecall, PREPARED_RECALL_EVENT, formatRecalledMemosBlock } from 
 export type { RecalledMemo, RecallSurface, PreparedRecallParams, RecallResult } from "./recall/prepared-recall"
 export { PREPARED_RECALL_QUESTION } from "./recall/config"
 export type { RecallAsker } from "./recall/config"
+
+export {
+  searchMemosSchema,
+  recallMemosSchema,
+  memoSearchResultSchema,
+  memoRecallSchema,
+  memoDetailSchema,
+  normalizeMemoSearchMode,
+  serializeMemoSearchResult,
+  serializeMemoDetail,
+  serializeMemoRecall,
+} from "./wire"
+export type { WireMemoSearchResult, WireMemoRecall, WireMemoDetail, WireMemoSourceMessage } from "./wire"

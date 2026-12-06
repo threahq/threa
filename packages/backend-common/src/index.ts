@@ -53,6 +53,7 @@ export { attachPostHogLogShipping, PostHogLogShipper, toOtlpAttributes } from ".
 export type { PostHogLogShipperParams, PostHogLogShipperStats } from "./posthog/otlp-logs"
 
 export { logger, addLogDestination } from "./logger"
+export { runWithShutdownWatchdog } from "./graceful-shutdown"
 export { extractWorkspaceIdFromGithubInstallState } from "./github-install-state"
 export {
   userId,
@@ -135,6 +136,8 @@ export {
   streamE2eKeyWrapId,
   waitlistId,
   botConnectRequestId,
+  integrationKeyId,
+  personalKeyId,
   conversationFeedbackId,
   boardViewId,
   streamBriefId,
@@ -249,6 +252,7 @@ export type { OperationLease } from "./operation-leases/index"
 export {
   registerBackfill,
   getBackfill,
+  BackfillQueues,
   chunkIds,
   DEFAULT_BACKFILL_CHUNK_SIZE,
   createBackfillPlanWorker,

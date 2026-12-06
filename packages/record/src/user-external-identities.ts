@@ -51,6 +51,23 @@ export const UserExternalIdentityRepository = {
     return result.rows.map(mapRow)
   },
 
+  /** Every team's link for these external user ids; a caller holding no team id decides what more than one means. */
+  async findByExternalUserIds(
+    db: Querier,
+    workspaceId: string,
+    provider: string,
+    externalUserIds: readonly string[]
+  ): Promise<UserExternalIdentity[]> {
+    if (externalUserIds.length === 0) return []
+    const result = await db.query<UserExternalIdentityRow>(sql`
+      SELECT provider, external_team_id, external_user_id, user_id
+      FROM user_external_identities
+      WHERE workspace_id = ${workspaceId} AND provider = ${provider}
+        AND external_user_id = ANY(${externalUserIds as string[]})
+    `)
+    return result.rows.map(mapRow)
+  },
+
   async insertManyIfAbsent(db: Querier, workspaceId: string, links: UserExternalIdentity[]): Promise<void> {
     if (links.length === 0) return
 
