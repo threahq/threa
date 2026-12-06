@@ -198,6 +198,10 @@ export function createAttachmentHandlers({
 
     content.stream.on("error", (err) => {
       if (!res.headersSent) {
+        // The object's headers left on an empty 500 keep the client waiting for the file's bytes.
+        res.removeHeader("Content-Length")
+        res.removeHeader("Content-Range")
+        res.set("Cache-Control", "private, no-store")
         res.status(500).end()
       } else {
         // Headers (including Content-Length) are already on the wire — abort

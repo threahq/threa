@@ -905,6 +905,9 @@ function createStreamingResponse() {
     res.headers[name.toLowerCase()] = value
     return res
   })
+  res.removeHeader = mock((name: string) => {
+    delete res.headers[name.toLowerCase()]
+  })
   res.status = mock((code: number) => {
     res.statusCode = code
     return res
@@ -1232,6 +1235,39 @@ describe("attachment content handler", () => {
     // Headers were already flushed when the stream failed — the handler must
     // abort rather than rewrite the status to 500.
     expect(res.statusCode).toBe(200)
+  })
+
+  it("should answer a bare 500 when the object fails before its first byte", async () => {
+    async function* failingBytes(): AsyncGenerator<Buffer> {
+      throw new Error("S3 refused the first window")
+    }
+    const storage = {
+      getObjectContent: mock(async () => ({
+        stream: Readable.from(failingBytes()),
+        contentLength: 100,
+        contentRange: "bytes 0-99/100",
+      })),
+    } as any
+    const { handlers } = makeHandlers({ storage })
+    const res = createStreamingResponse()
+    const finished = new Promise<void>((resolve) => res.on("finish", resolve))
+
+    await handlers.getContent(contentRequest({ headers: { range: "bytes=0-99" } }), res)
+    await finished
+
+    expect({
+      status: res.statusCode,
+      contentLength: res.headers["content-length"],
+      contentRange: res.headers["content-range"],
+      cacheControl: res.headers["cache-control"],
+      sent: res.sentBytes().length,
+    }).toEqual({
+      status: 500,
+      contentLength: undefined,
+      contentRange: undefined,
+      cacheControl: "private, no-store",
+      sent: 0,
+    })
   })
 })
 
