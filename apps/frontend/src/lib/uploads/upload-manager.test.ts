@@ -826,6 +826,36 @@ describe("upload-manager multipart", () => {
     expect(putParts().slice(before)).toEqual([2])
   })
 
+  it("should pause for the file, not report a network failure, when its bytes can no longer be read", async () => {
+    mockMultipartReserve("attach_lost")
+    const report = vi.spyOn(attachmentsApi, "reportUploadFailure").mockResolvedValue(undefined)
+    const file = makeBigFile()
+    const slice = file.slice.bind(file)
+    let deleted = false
+    vi.spyOn(file, "slice").mockImplementation((...range) => {
+      const part = slice(...range)
+      if (deleted) part.arrayBuffer = () => Promise.reject(new DOMException("File not found", "NotFoundError"))
+      return part
+    })
+    fakeMultipartServer({
+      partStatus: (n) => {
+        if (n !== 2) return 200
+        deleted = true
+        return new XhrNetworkError()
+      },
+    })
+
+    const job = startUpload(WS, file)
+    await vi.waitFor(() => expect(findUploadJob(job.jobId)?.status).toBe("needs_file"))
+
+    const row = await db.uploadJobs.get("attach_lost")
+    expect({ status: row?.status, blob: row?.blob, reports: report.mock.calls }).toEqual({
+      status: "pending",
+      blob: undefined,
+      reports: [],
+    })
+  })
+
   it("should abort all in-flight parts when the upload is removed", async () => {
     mockMultipartReserve("attach_rm")
     const del = vi.spyOn(attachmentsApi, "delete").mockResolvedValue(undefined)
@@ -1421,13 +1451,15 @@ describe("upload-manager multipart", () => {
     })
 
     it.each([
-      ["settle the paused job when the server has the file", true, null],
-      ["stay paused when the server does not have the file", false, "needs_file"],
-    ])("should %s after another tab removes the stored row", async (_case, serverHasFile, expected) => {
+      ["settle the paused job when the server has the file", null, null],
+      ["fail the paused job when the server no longer has the attachment", new ApiError(404, "NOT_FOUND", ""), "error"],
+      ["stay paused when the file is not shareable yet", new ApiError(403, "FORBIDDEN", ""), "needs_file"],
+      ["stay paused when the server does not answer", new Error("offline"), "needs_file"],
+    ])("should %s after another tab removes the stored row", async (_case, probeError, expected) => {
       await db.uploadJobs.put(pausedRow("attach_othertab"))
       const probe = vi.spyOn(attachmentsApi, "getDownloadUrl")
-      if (serverHasFile) probe.mockResolvedValue("https://storage.test/done" as never)
-      else probe.mockRejectedValue(new Error("not found"))
+      if (probeError) probe.mockRejectedValue(probeError)
+      else probe.mockResolvedValue("https://storage.test/done" as never)
       await resumeWorkspaceUploads(WS)
       await waitForJobStatus("attach_othertab", "needs_file")
 

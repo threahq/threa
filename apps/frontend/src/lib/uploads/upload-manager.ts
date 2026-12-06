@@ -326,11 +326,16 @@ async function isUploadHeldElsewhere(attachmentId: string): Promise<boolean> {
  * a pending/failed one is 403/404.
  */
 async function probeSettled(workspaceId: string, attachmentId: string): Promise<boolean> {
+  return (await probeUpload(workspaceId, attachmentId)) === "settled"
+}
+
+/** "gone": the server has no such attachment. "unknown": not shareable yet, or the server did not answer. */
+async function probeUpload(workspaceId: string, attachmentId: string): Promise<"settled" | "gone" | "unknown"> {
   try {
     await attachmentsApi.getDownloadUrl(workspaceId, attachmentId)
-    return true
-  } catch {
-    return false
+    return "settled"
+  } catch (err) {
+    return ApiError.isApiError(err) && err.status === 404 ? "gone" : "unknown"
   }
 }
 
@@ -839,6 +844,13 @@ async function uploadBytesLocked(
         break
       }
       terminalError = "Network error during upload"
+      // A file deleted or changed on disk fails its send the way a dropped connection does.
+      if (!(await isReadable(blob))) {
+        if (job.multipart) return pauseForFile(jobId, attachmentId)
+        terminalError = "This file can no longer be read"
+        terminalRetryable = false
+        break
+      }
     }
 
     if (retryDelay === null) {
@@ -868,6 +880,23 @@ async function uploadBytesLocked(
   // instead of an eternal "Uploading…" chip. Best-effort — the staleness
   // sweep is the backstop.
   attachmentsApi.reportUploadFailure(workspaceId, attachmentId, terminalError).catch(() => {})
+}
+
+async function isReadable(blob: Blob): Promise<boolean> {
+  try {
+    await blobBytes(blob.slice(0, 1))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The job's bytes are gone from this device; picking the same file again continues it. */
+async function pauseForFile(jobId: string, attachmentId: string): Promise<void> {
+  blobs.delete(jobId)
+  controllers.delete(jobId)
+  patchJob(jobId, { status: "needs_file", hasFileHandle: false, progress: 0 })
+  await db.uploadJobs.update(attachmentId, { blob: undefined, handle: undefined }).catch(() => {})
 }
 
 /** A terminal rejection (4xx, swept reservation) fails identically on every retry; only network-class failures can. */
@@ -916,33 +945,39 @@ async function resumeWithFile(attachmentId: string, file: File): Promise<"resume
   const job = getUploadJobByAttachmentId(attachmentId)
   if (job?.status !== "needs_file" || !job.multipart) return "mismatch"
   const row = await db.uploadJobs.get(attachmentId)
-  if (!row) return (await settleFinishedElsewhere(job.jobId, job.workspaceId, attachmentId)) ? "resumed" : "mismatch"
+  if (!row) return (await settleEndedElsewhere(job.jobId, job.workspaceId, attachmentId)) ? "resumed" : "mismatch"
   if (!(await matchesFingerprint(file, row, job.multipart))) return "mismatch"
   if (!continueWithFile(job.jobId, file, "needs_file")) return "mismatch"
   copyFileToDevice(attachmentId, file)
   return "resumed"
 }
 
-/** A paused job whose row vanished: another tab may have finished the upload. */
-async function settleFinishedElsewhere(jobId: string, workspaceId: string, attachmentId: string): Promise<boolean> {
-  if (!(await probeSettled(workspaceId, attachmentId))) return false
-  if (state.jobs.get(jobId)?.status === "needs_file") await settleJobUploaded(jobId, attachmentId)
-  return true
+/**
+ * A paused job whose row vanished: another tab finished the upload or removed it. The row held the
+ * fingerprint a resume is checked against, so a removed upload cannot continue here. Resolves true
+ * once the job is no longer paused.
+ */
+async function settleEndedElsewhere(jobId: string, workspaceId: string, attachmentId: string): Promise<boolean> {
+  const held = await probeUpload(workspaceId, attachmentId)
+  if (state.jobs.get(jobId)?.status !== "needs_file") return true
+  if (held === "settled") await settleJobUploaded(jobId, attachmentId)
+  else if (held === "gone") patchJob(jobId, { status: "error", error: "This upload was removed", retryable: false })
+  return held !== "unknown"
 }
 
 let storedRowWatch: Subscription | undefined
 
 /**
- * Every tab of this browser reads the same `uploadJobs` table, and a tab that finishes an upload
- * deletes its row. Dexie reports that delete to the other tabs, so a job paused here settles
- * without a click.
+ * Every tab of this browser reads the same `uploadJobs` table, and a tab that finishes or removes
+ * an upload deletes its row. Dexie reports that delete to the other tabs, so a job paused here
+ * settles without a click.
  */
-function ensureFinishedElsewhereWatch(): void {
+function ensureEndedElsewhereWatch(): void {
   storedRowWatch ??= liveQuery(() => db.uploadJobs.toCollection().primaryKeys()).subscribe((attachmentIds) => {
     const stored = new Set(attachmentIds)
     for (const job of state.jobs.values()) {
       if (job.status === "needs_file" && job.attachmentId && !stored.has(job.attachmentId)) {
-        void settleFinishedElsewhere(job.jobId, job.workspaceId, job.attachmentId)
+        void settleEndedElsewhere(job.jobId, job.workspaceId, job.attachmentId)
       }
     }
   })
@@ -1017,7 +1052,7 @@ export async function resumeUploadFromHandle(attachmentId: string): Promise<"res
   const job = getUploadJobByAttachmentId(attachmentId)
   if (job?.status !== "needs_file" || !job.multipart || !job.hasFileHandle) return "unavailable"
   const row = await db.uploadJobs.get(attachmentId).catch(() => undefined)
-  if (!row && (await settleFinishedElsewhere(job.jobId, job.workspaceId, attachmentId))) return "resumed"
+  if (!row && (await settleEndedElsewhere(job.jobId, job.workspaceId, attachmentId))) return "resumed"
   const result = row ? await fileFromHandle(row, job.multipart, true) : null
   if (result?.file && continueWithFile(job.jobId, result.file, "needs_file")) return "resumed"
   if (state.jobs.get(job.jobId)?.status !== "needs_file") return "unavailable"
@@ -1085,7 +1120,7 @@ let resumeEpoch = 0
  */
 export async function resumeWorkspaceUploads(workspaceId: string): Promise<void> {
   ensureOnlineAutoRetry()
-  ensureFinishedElsewhereWatch()
+  ensureEndedElsewhereWatch()
   if (resumedWorkspaces.has(workspaceId)) return
   resumedWorkspaces.add(workspaceId)
   const epoch = resumeEpoch
