@@ -74,10 +74,7 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
   const reconciler = new Reconciler({ ...workerDeps, slack: slackClient, users, channels })
   const heavy = { tier: QueueTiers.HEAVY, maxRetries: 5 }
 
-  const events = createSlackEventWorker({
-    ...workerDeps,
-    normalizer: new SlackEventNormalizer({ db: pool, tenantId, planner }),
-  })
+  const events = createSlackEventWorker({ ...workerDeps, normalizer: new SlackEventNormalizer({ planner }) })
   queue.registerHandler(BridgeJobQueues.SLACK_EVENT, events.handle, {
     tier: QueueTiers.LIGHT,
     maxRetries: 12,

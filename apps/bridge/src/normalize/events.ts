@@ -1,7 +1,6 @@
-import { logger, type Querier } from "@threahq/backend-common"
-import type { IngestOp } from "@threahq/types"
+import { logger } from "@threahq/backend-common"
 import { z } from "zod"
-import { SlackTokenRepository, type SlackTokenSession, type TokenGeneration } from "../slack/tokens"
+import type { SlackTokenSession } from "../slack/tokens"
 import { slackMessageSchema, slackUserSchema } from "../slack/types"
 import { isTombstone, messageDeleteOp } from "./message"
 import { slackTsToMicros } from "./ops"
@@ -9,7 +8,6 @@ import type { IngestPlanner, PlanResult } from "./plan"
 
 /** The callback fields the worker reads (/apis/events-api, "Callback field overview"). */
 const envelopeSchema = z.looseObject({
-  event_time: z.number().optional(),
   authorizations: z.array(z.looseObject({ user_id: z.string().nullable().optional() })).optional(),
   event: z.looseObject({ type: z.string() }),
 })
@@ -37,10 +35,6 @@ const messageDeletedSchema = z.looseObject({
 const membershipEventSchema = z.looseObject({ channel: z.string() })
 /** /reference/events/user_change. */
 const userChangeSchema = z.looseObject({ user: slackUserSchema })
-/** /reference/events/tokens_revoked: user ids, not tokens. */
-const tokensRevokedSchema = z.looseObject({
-  tokens: z.looseObject({ oauth: z.array(z.string()).optional() }),
-})
 
 const MEMBERSHIP_EVENTS = new Set(["member_joined_channel", "member_left_channel", "channel_left", "group_left"])
 /** /reference/events/message/channel_convert_to_private and channel_convert_to_public. */
@@ -72,13 +66,12 @@ export function authorizedUserIds(envelope: Record<string, unknown>): string[] {
  * `channel_id_changed`, which would split a container (R7-6).
  */
 export class SlackEventNormalizer {
-  constructor(private readonly deps: { db: Querier; tenantId: string; planner: IngestPlanner }) {}
+  constructor(private readonly deps: { planner: IngestPlanner }) {}
 
   async plan(session: SlackTokenSession, payload: Record<string, unknown>): Promise<PlanResult> {
     const envelope = envelopeSchema.safeParse(payload)
     if (!envelope.success) return skip("malformed_envelope")
     const { event } = envelope.data
-    const occurredAt = new Date((envelope.data.event_time ?? Date.now() / 1000) * 1000).toISOString()
 
     if (event.type === "message") return this.planMessageEvent(session, event)
     if (MEMBERSHIP_EVENTS.has(event.type)) {
@@ -92,32 +85,6 @@ export class SlackEventNormalizer {
         const parsed = userChangeSchema.safeParse(event)
         return parsed.success ? this.deps.planner.planAuthor(session, parsed.data.user) : skip("malformed:user_change")
       }
-      case "tokens_revoked": {
-        const parsed = tokensRevokedSchema.safeParse(event)
-        if (!parsed.success) return skip("malformed:tokens_revoked")
-        const userIds = [...new Set(parsed.data.tokens.oauth ?? [])]
-        if (userIds.length === 0) return skip("no_user_tokens_revoked")
-        const stored = await this.storedTokens()
-        return {
-          kind: "deliver",
-          plan: {
-            ops: userIds.map((externalId): IngestOp => ({ op: "user.revoke_keys", externalId, occurredAt })),
-            acked: {
-              authors: [],
-              channels: [],
-              retiredTokens: stored.filter((token) => userIds.includes(token.slackUserId)),
-            },
-          },
-        }
-      }
-      case "app_uninstalled":
-        return {
-          kind: "deliver",
-          plan: {
-            ops: [{ op: "source.revoke_keys", occurredAt }],
-            acked: { authors: [], channels: [], retiredTokens: await this.storedTokens() },
-          },
-        }
       case "channel_id_changed":
         logger.warn(
           { oldChannelId: event.old_channel_id, newChannelId: event.new_channel_id },
@@ -127,12 +94,6 @@ export class SlackEventNormalizer {
       default:
         return skip(`unhandled:${event.type}`)
     }
-  }
-
-  /** The tokens stored now, at their versions: a reinstall after this read keeps its new token. */
-  private async storedTokens(): Promise<TokenGeneration[]> {
-    const rows = await SlackTokenRepository.list(this.deps.db, this.deps.tenantId)
-    return rows.map(({ slackUserId, version }) => ({ slackUserId, version }))
   }
 
   private async planMessageEvent(session: SlackTokenSession, event: Record<string, unknown>): Promise<PlanResult> {

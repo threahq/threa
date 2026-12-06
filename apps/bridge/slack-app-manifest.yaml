@@ -1,4 +1,4 @@
-# Slack app manifest for the bridge (docs/bridge/runbook.md, "Create the Slack app").
+# Slack app manifest for the bridge (docs/bridge/runbook.md, "Deploy on Railway and create the Slack app").
 # Keys per https://docs.slack.dev/reference/app-manifest. Replace bridge.example.com with BRIDGE_PUBLIC_URL's host.
 #
 # User scopes and user events only: each person installs their own user token, and the bridge reads what that token

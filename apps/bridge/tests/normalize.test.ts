@@ -130,7 +130,7 @@ describe("Slack event normalizer", () => {
     users = new UserMirror(deps)
     channels = new ChannelMirror(deps)
     planner = new IngestPlanner({ users, channels, installation: new InstallationMirror(deps) })
-    normalizer = new SlackEventNormalizer({ db: db.pool, tenantId: SYNTHETIC_TENANT_ID, planner })
+    normalizer = new SlackEventNormalizer({ planner })
     await installSyntheticTokens(db.pool, ["U0SYNTHA1", "U0SYNTHA2"])
   })
 
@@ -307,27 +307,6 @@ describe("Slack event normalizer", () => {
     expect(opsOf(await planEvent(await fixture("user_change")))).toEqual([
       { ...ADA, externalId: "U0SYNTHA3", name: "Cy Renamed", locale: "sv-SE", guest: true, version: 1765001100 },
     ])
-  })
-
-  test("12. tokens_revoked revokes each named user's keys and retires their tokens once acknowledged", async () => {
-    expect(planOf(await planEvent(await fixture("tokens_revoked")))).toEqual({
-      ops: [{ op: "user.revoke_keys", externalId: "U0SYNTHA2", occurredAt: "2025-12-06T06:06:40.000Z" }],
-      acked: { authors: [], channels: [], retiredTokens: [{ slackUserId: "U0SYNTHA2", version: expect.any(Number) }] },
-    })
-  })
-
-  test("13. app_uninstalled revokes the whole source and retires every token", async () => {
-    expect(planOf(await planEvent(await fixture("app_uninstalled")))).toEqual({
-      ops: [{ op: "source.revoke_keys", occurredAt: "2025-12-06T06:08:20.000Z" }],
-      acked: {
-        authors: [],
-        channels: [],
-        retiredTokens: [
-          { slackUserId: "U0SYNTHA1", version: expect.any(Number) },
-          { slackUserId: "U0SYNTHA2", version: expect.any(Number) },
-        ],
-      },
-    })
   })
 
   test("14. events that carry no knowledge are skipped with their reason", async () => {

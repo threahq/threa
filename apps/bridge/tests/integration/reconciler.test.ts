@@ -167,13 +167,19 @@ describe("Slack reconciler", () => {
   test("1. backfill sends the installer first, then 30 days of history page by page and every thread", async () => {
     await reconciler.backfill("U0SYNTHA1")
 
+    const methods = fakeSlack.calls.map((call) => call.method)
     expect({
       first: fakeIngest.batches[0],
+      directory: {
+        listings: fakeSlack.callsOf("users.list").filter((call) => !call.params.cursor).length,
+        listedBeforeHistory: methods.lastIndexOf("users.list") < methods.indexOf("conversations.history"),
+      },
       messages: sentMessageIds(),
       cursor: await cursor(),
       thread: await threadCursor(m3.ts),
     }).toEqual({
       first: [expect.objectContaining({ op: "author.upsert", externalId: "U0SYNTHA1" })],
+      directory: { listings: 1, listedBeforeHistory: true },
       messages: [id(m4), id(m5), id(m2), id(m3), id(r1), id(r2)],
       cursor: {
         history_ts: m5.ts,
