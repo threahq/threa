@@ -6,7 +6,7 @@ import { logger } from "../logger"
 import { createInternalAuthMiddleware } from "./internal-auth"
 
 /** Run the middleware against a request presenting `key` (or no header) and return what it passed to next(). */
-function run(middleware: ReturnType<typeof createInternalAuthMiddleware>, key?: string | string[]): unknown {
+function run(middleware: ReturnType<typeof createInternalAuthMiddleware>, key?: string): unknown {
   let passed: unknown = "next-not-called"
   const headers = key === undefined ? {} : { [INTERNAL_API_KEY_HEADER.toLowerCase()]: key }
   middleware(
@@ -27,7 +27,6 @@ describe("createInternalAuthMiddleware", () => {
     run(middleware, "secret-a")
     run(middleware)
     run(middleware, "secret-bb")
-    run(middleware, ["secret-a", "secret-a"])
     const logged = warn.mock.calls
     warn.mockRestore()
 
@@ -35,7 +34,6 @@ describe("createInternalAuthMiddleware", () => {
     expect(logged).toEqual([
       [{ ...request, header: "absent", providedLength: undefined }, "Internal API key refused"],
       [{ ...request, header: "different", providedLength: 9 }, "Internal API key refused"],
-      [{ ...request, header: "repeated", providedLength: undefined }, "Internal API key refused"],
     ])
   })
 

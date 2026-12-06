@@ -431,7 +431,7 @@ export const QueueRepository = {
         UPDATE queue_messages
         SET process_after = GREATEST(NOW(), claimed_at + INTERVAL '1 microsecond')
         WHERE id = ${messageId}
-          AND (process_after > NOW() OR claimed_until > NOW())
+          AND (process_after > NOW() OR claimed_by IS NOT NULL)
           AND ${unfinishedQueueMessageSql()}
       `
     )

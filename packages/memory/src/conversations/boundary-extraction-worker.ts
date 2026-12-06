@@ -2,7 +2,7 @@ import type { Pool } from "pg"
 import type { JobHandler } from "@threahq/backend-common"
 import type { BoundaryExtractionJobData } from "../jobs"
 import type { BoundaryExtractionService } from "./boundary-extraction-service"
-import { logger, QueueRepository } from "@threahq/backend-common"
+import { logger, QueueRepository, withTransaction } from "@threahq/backend-common"
 import { PendingPlacementRepository } from "./pending-placement-repository"
 import { PLACEMENT_WAIT_FALLBACK_MS } from "./boundary-extraction/config"
 
@@ -41,8 +41,11 @@ export function createBoundaryExtractionWorker(
 
     const conversation = await service.processMessage(messageId, streamId, workspaceId)
     if (turn) {
-      const next = await PendingPlacementRepository.leave(pool, workspaceId, turn)
-      if (next) await QueueRepository.wake(pool, next)
+      // One transaction: a wake that fails takes the departure back with it, so the retry still has a row to leave by.
+      await withTransaction(pool, async (client) => {
+        const next = await PendingPlacementRepository.leave(client, workspaceId, turn)
+        if (next) await QueueRepository.wake(client, next)
+      })
     }
 
     if (conversation) {

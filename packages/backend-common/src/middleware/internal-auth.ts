@@ -25,7 +25,7 @@ export function createInternalAuthMiddleware(internalApiKey: string) {
       {
         method: req.method,
         path: req.path,
-        header: describeHeader(provided),
+        header: provided === undefined ? "absent" : "different",
         providedLength: providedBuf?.length,
         expectedLength: expectedBuf.length,
       },
@@ -33,9 +33,4 @@ export function createInternalAuthMiddleware(internalApiKey: string) {
     )
     next(new HttpError("Invalid or missing internal API key", { status: 401, code: "UNAUTHORIZED" }))
   }
-}
-
-function describeHeader(provided: string | string[] | undefined): "absent" | "repeated" | "different" {
-  if (provided === undefined) return "absent"
-  return typeof provided === "string" ? "different" : "repeated"
 }

@@ -581,14 +581,14 @@ describe("QueueRepository", () => {
         insertedAt: new Date(),
       })
 
-    const claim = async (claimedBy: string) => {
+    const claim = async (claimedBy: string, leaseMs = 10_000) => {
       const now = new Date()
       const claimed = await QueueRepository.batchClaimMessages(pool, {
         queueName: "test.wake",
         workspaceId: "ws_test_wake",
         claimedBy,
         claimedAt: now,
-        claimedUntil: new Date(now.getTime() + 10_000),
+        claimedUntil: new Date(now.getTime() + leaseMs),
         now,
         limit: 10,
       })
@@ -624,6 +624,16 @@ describe("QueueRepository", () => {
         secondClaim: ["queue_test_woken"],
         thirdClaim: [],
       })
+    })
+
+    test("should not sleep through a wake that lands after the worker's lease ran out", async () => {
+      await insert("queue_test_woken", new Date())
+      await claim("worker_a", 0)
+
+      await QueueRepository.wake(pool, "queue_test_woken")
+      await defer("queue_test_woken", "worker_a")
+
+      expect(await claim("worker_b")).toEqual(["queue_test_woken"])
     })
 
     test("should leave a message that is already due where it stands in the claim order", async () => {
