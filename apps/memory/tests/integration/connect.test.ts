@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { randomBytes } from "node:crypto"
 import { hashDeviceCode, sql } from "@threahq/backend-common"
-import { SYNTHETIC_TEAM_ID, startMemoryTestApp, type MemoryTestApp } from "../app"
+import { PersonalKeyRepository } from "../../src/auth/keys-repository"
+import { IngestRepository } from "../../src/ingest/repository"
+import { SYNTHETIC_TEAM_ID, startMemoryTestApp, until, type MemoryTestApp } from "../app"
 import { Browser, hiddenField } from "../browser"
+import { at, author } from "../ingest-ops"
 
 const SIGN_IN_URL = "https://bridge.example.test/slack/connect"
 const GRANT_TTL_MS = 15 * 60 * 1000
@@ -27,7 +30,12 @@ interface ConnectEnv {
   integrationKey: string
   userId: string
   externalUserId: string
-  cookieNames: { csrf: string; binding: string }
+  cookieNames: { csrf: string; bindingPrefix: string }
+}
+
+/** The binding cookies `browser` holds: one per sign-in it confirmed and has not finished. */
+function bindingCookies(env: ConnectEnv, browser: Browser): string[] {
+  return [...browser.cookies.keys()].filter((name) => name.startsWith(env.cookieNames.bindingPrefix))
 }
 
 async function setUpEnv(app: MemoryTestApp, cookiePrefix: string): Promise<ConnectEnv> {
@@ -40,7 +48,7 @@ async function setUpEnv(app: MemoryTestApp, cookiePrefix: string): Promise<Conne
     integrationKey,
     userId,
     externalUserId,
-    cookieNames: { csrf: `${cookiePrefix}mem_csrf`, binding: `${cookiePrefix}mem_connect` },
+    cookieNames: { csrf: `${cookiePrefix}mem_csrf`, bindingPrefix: `${cookiePrefix}mem_connect_` },
   }
 }
 
@@ -117,6 +125,13 @@ async function grantRow(env: ConnectEnv, deviceCode: string) {
   return result.rows[0] ?? null
 }
 
+async function grantId(env: ConnectEnv, deviceCode: string): Promise<string | undefined> {
+  const result = await env.app.db.pool.query<{ id: string }>(sql`
+    SELECT id FROM device_authorizations WHERE device_code_hash = ${hashDeviceCode(deviceCode)}
+  `)
+  return result.rows[0]?.id
+}
+
 async function deviceKeyRows(env: ConnectEnv, deviceCode: string) {
   const result = await env.app.db.pool.query(sql`
     SELECT k.workspace_id, k.user_id, k.created_via, k.vouched_by_key_id
@@ -134,6 +149,51 @@ async function activeIntegrationKeyId(env: ConnectEnv): Promise<string> {
   const id = result.rows[0]?.id
   if (!id) throw new Error("No active integration key")
   return id
+}
+
+async function activeKeysOf(env: ConnectEnv, userId: string) {
+  const result = await env.app.db.pool.query<{ id: string }>(sql`
+    SELECT id FROM personal_keys WHERE workspace_id = ${env.workspaceId} AND user_id = ${userId} AND revoked_at IS NULL
+  `)
+  return result.rows
+}
+
+/**
+ * An ingest batch that makes `userId` a guest, run through the statements a batch runs for it and left open until
+ * `commit`: the source lock, the standing change, the revocation of the user's keys.
+ */
+async function holdDemotion(env: ConnectEnv, userId: string) {
+  const client = await env.app.db.pool.connect()
+  await client.query("BEGIN")
+  await IngestRepository.lockSource(client, env.workspaceId, "slack")
+  await IngestRepository.upsertAuthors(client, env.workspaceId, "slack", [
+    {
+      userId,
+      name: "Synthetic Demoted",
+      timezone: null,
+      locale: null,
+      version: 2,
+      guest: true,
+      external: false,
+      deactivated: false,
+    },
+  ])
+  await PersonalKeyRepository.revokeForIneligibleUsers(client, env.workspaceId, [userId])
+  return {
+    commit: async () => {
+      await client.query("COMMIT")
+      client.release()
+    },
+  }
+}
+
+async function advisoryLockWaiters(env: ConnectEnv): Promise<number> {
+  const result = await env.app.db.pool.query<{ waiters: number }>(sql`
+    SELECT count(*)::int AS waiters FROM pg_locks l
+    JOIN pg_database d ON d.oid = l.database
+    WHERE l.locktype = 'advisory' AND NOT l.granted AND d.datname = current_database()
+  `)
+  return result.rows[0]?.waiters ?? 0
 }
 
 async function me(env: ConnectEnv, key: string) {
@@ -226,12 +286,13 @@ describe("memory connect device grant", () => {
       })
       const signIn = new URL(continueHref(posted.html))
       const linkToken = signIn.searchParams.get("link") ?? ""
-      const binding = posted.setCookies.find((cookie) => cookie.name === env.cookieNames.binding)
+      const binding = posted.setCookies.find((cookie) => cookie.name.startsWith(env.cookieNames.bindingPrefix))
       const { expires: bindingExpires, ...bindingAttributes } = binding?.attributes ?? {}
       expect({
         status: posted.status,
         signInPage: `${signIn.origin}${signIn.pathname}`,
         refresh: posted.html.includes(`<meta http-equiv="refresh" content="0;url=${SIGN_IN_URL}?link=${linkToken}">`),
+        bindingName: binding?.name,
         bindingAttributes,
         bindingExpiresWithGrant:
           Math.abs(new Date(String(bindingExpires)).getTime() - (now().getTime() + GRANT_TTL_MS)) < POLL_STEP_MS + 2000,
@@ -239,6 +300,7 @@ describe("memory connect device grant", () => {
         status: 200,
         signInPage: SIGN_IN_URL,
         refresh: true,
+        bindingName: `${env.cookieNames.bindingPrefix}${await grantId(env, grant.device_code)}`,
         bindingAttributes: { path: "/", httponly: true, samesite: "Lax", ...(secure ? { secure: true } : {}) },
         bindingExpiresWithGrant: true,
       })
@@ -262,9 +324,9 @@ describe("memory connect device grant", () => {
       })
 
       const finished = await browser.request("GET", finishPath(vouched.body.finishUrl))
-      expect({ status: finished.status, bindingCleared: !browser.cookies.has(env.cookieNames.binding) }).toEqual({
+      expect({ status: finished.status, bindingsLeft: bindingCookies(env, browser) }).toEqual({
         status: 200,
-        bindingCleared: true,
+        bindingsLeft: [],
       })
 
       const issued = await pollOnTime(env, grant.device_code)
@@ -310,7 +372,7 @@ describe("memory connect device grant", () => {
     const grant = await authorize(http)
     const browser = new Browser(http.app.baseUrl)
     const linkToken = await confirm(browser, grant.user_code)
-    const binding = browser.cookies.get(http.cookieNames.binding) ?? ""
+    const binding = browser.cookies.get(bindingCookies(http, browser)[0] ?? "") ?? ""
     const result = await http.app.db.pool.query(sql`
       SELECT device_code_hash, link_token_hash, browser_binding_hash
       FROM device_authorizations WHERE device_code_hash = ${hashDeviceCode(grant.device_code)}
@@ -353,6 +415,33 @@ describe("memory connect device grant", () => {
       expect(await grantRow(http, grant.device_code)).toEqual(rowAfterVictim)
       expect((await pollOnTime(http, grant.device_code)).body).toEqual({ error: "access_denied" })
       expect(await deviceKeyRows(http, grant.device_code)).toEqual([])
+    })
+  }
+
+  for (const order of ["first", "second"] as const) {
+    test(`one browser that confirmed two sign-ins finishes both, the ${order} confirmed finishing first`, async () => {
+      const browser = new Browser(http.app.baseUrl)
+      const first = await authorize(http)
+      const second = await authorize(http)
+      const firstLink = await confirm(browser, first.user_code)
+      const secondLink = await confirm(browser, second.user_code)
+      const firstFinish = (await vouch(http, http.integrationKey, firstLink)).body.finishUrl
+      const secondFinish = (await vouch(http, http.integrationKey, secondLink)).body.finishUrl
+      const finishes = order === "first" ? [firstFinish, secondFinish] : [secondFinish, firstFinish]
+
+      const statuses = [
+        (await browser.request("GET", finishPath(finishes[0]))).status,
+        (await browser.request("GET", finishPath(finishes[1]))).status,
+      ]
+      const issued = [
+        (await pollOnTime(http, first.device_code)).status,
+        (await pollOnTime(http, second.device_code)).status,
+      ]
+      expect({ statuses, issued, bindingsLeft: bindingCookies(http, browser) }).toEqual({
+        statuses: [200, 200],
+        issued: [200, 200],
+        bindingsLeft: [],
+      })
     })
   }
 
@@ -416,7 +505,7 @@ describe("memory connect device grant", () => {
     ]
     expect(results).toEqual([403, 403, 403])
     expect(await grantRow(http, grant.device_code)).toMatchObject({ status: "pending", has_link: false, bound: false })
-    expect(browser.cookies.has(http.cookieNames.binding)).toBe(false)
+    expect(bindingCookies(http, browser)).toEqual([])
   })
 
   test("a confirmed code cannot be confirmed again from a second browser", async () => {
@@ -447,9 +536,9 @@ describe("memory connect device grant", () => {
 
     expect({
       status: posted.status,
-      binding: second.cookies.has(http.cookieNames.binding),
+      bindings: bindingCookies(http, second),
       row: await secretHashes(),
-    }).toEqual({ status: 404, binding: false, row: before })
+    }).toEqual({ status: 404, bindings: [], row: before })
   })
 
   test("expired grant at each stage: page, confirm, vouch, finish and token all refuse", async () => {
@@ -526,6 +615,57 @@ describe("memory connect device grant", () => {
     expect(await deviceKeyRows(http, grant.device_code)).toEqual([])
     expect(await grantRow(http, grant.device_code)).toMatchObject({ status: "denied", user_id: userId })
   })
+
+  for (const path of ["device grant", "operator script"] as const) {
+    test(`a ${path} mint waits for an ingest batch that demotes the user, and leaves no active key`, async () => {
+      const externalUserId = path === "device grant" ? "U0SYNTHR1" : "U0SYNTHR2"
+      const userId = await http.app.seedUser({ workspaceId: http.workspaceId, name: "Synthetic Fay", externalUserId })
+      const grant = path === "device grant" ? (await approveGrant(http, externalUserId)).grant : null
+      const ingest = await holdDemotion(http, userId)
+
+      let settled = false
+      const minting = (
+        grant
+          ? pollOnTime(http, grant.device_code).then((issued) => issued.body)
+          : http.app.memory.keys
+              .createPersonalKey({ workspaceId: http.workspaceId, user: userId, createdVia: "setup" })
+              .catch((error: { status: number; code: string }) => ({ status: error.status, code: error.code }))
+      ).finally(() => {
+        settled = true
+      })
+      const waited = await until(async () => {
+        if (settled) return false
+        return (await advisoryLockWaiters(http)) > 0 ? true : null
+      })
+      await ingest.commit()
+
+      expect({ waited, minted: await minting, activeKeys: await activeKeysOf(http, userId) }).toEqual({
+        waited: true,
+        minted: grant ? { error: "access_denied" } : { status: 403, code: "USER_NOT_ELIGIBLE" },
+        activeKeys: [],
+      })
+    })
+
+    test(`a key a ${path} minted before an ingest batch demotes the user is revoked by that batch`, async () => {
+      const externalUserId = path === "device grant" ? "U0SYNTHR3" : "U0SYNTHR4"
+      const userId = await http.app.seedUser({ workspaceId: http.workspaceId, name: "Synthetic Gus", externalUserId })
+      if (path === "device grant") {
+        const { grant } = await approveGrant(http, externalUserId)
+        expect((await pollOnTime(http, grant.device_code)).status).toBe(200)
+      } else {
+        await http.app.personalKeyFor(http.workspaceId, userId)
+      }
+      expect(await activeKeysOf(http, userId)).toHaveLength(1)
+
+      const demoted = await http.app.ingest(http.integrationKey, [
+        author(externalUserId, "Synthetic Gus", { guest: true, version: at(1) }),
+      ])
+      expect({ status: demoted.status, activeKeys: await activeKeysOf(http, userId) }).toEqual({
+        status: 200,
+        activeKeys: [],
+      })
+    })
+  }
 
   test("rotating the integration key after the vouch does not un-vouch; the key row names the old key", async () => {
     const env = await setUpEnv(http.app, "")

@@ -118,7 +118,7 @@ The vouch contract, for an identity integration. The Slack bridge is the one tha
 - `404 NOT_FOUND`: the link is unknown, already used or expired. Tell them to run `memory connect` again.
 - `400 VALIDATION_ERROR` for a malformed body; `401` for a bad key.
 
-Cookies are named `__Host-mem_csrf` and `__Host-mem_connect` and are `Secure` when `MEMORY_PUBLIC_URL` is https; on a plain-http localhost origin they drop the prefix and the `Secure` flag. The pages carry no script, and their CSP is `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'`.
+Cookies are named `__Host-mem_csrf` and `__Host-mem_connect_<grant id>`, one binding cookie per confirmed grant so one browser can finish several sign-ins, and are `Secure` when `MEMORY_PUBLIC_URL` is https; on a plain-http localhost origin they drop the prefix and the `Secure` flag. The pages carry no script, and their CSP is `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'`.
 
 The OAuth routes allow 300 requests a minute and the pages 20 a minute per client address. The service trusts one proxy hop (`trust proxy 1`, Railway's edge), so the client address is the last `X-Forwarded-For` entry. Behind more than one proxy that setting must change, or every client shares the proxy's address.
 

@@ -45,6 +45,7 @@ export type DeviceTokenResult =
   | { access_token: string; token_type: "Bearer"; base_url: string; workspace_id: string; user_id: string }
 
 export interface ConfirmedGrant {
+  grantId: string
   signInUrl: string
   browserBinding: string
   expiresAt: Date
@@ -122,7 +123,7 @@ export class ConnectService {
     if (!confirmed) return null
     const signInUrl = new URL(this.config.signInUrl)
     signInUrl.searchParams.set(SIGN_IN_LINK_PARAM, linkToken)
-    return { signInUrl: signInUrl.toString(), browserBinding, expiresAt: confirmed.expiresAt }
+    return { grantId: confirmed.id, signInUrl: signInUrl.toString(), browserBinding, expiresAt: confirmed.expiresAt }
   }
 
   /**
@@ -157,14 +158,17 @@ export class ConnectService {
     throw new HttpError("No sign-in is waiting for that link", { status: 404, code: "NOT_FOUND" })
   }
 
-  /** True when this browser, the one that confirmed, finished the vouched grant. Any other browser denies it. */
-  async finish(nonce: string, browserBinding: string | null): Promise<boolean> {
-    const status = await DeviceAuthorizationRepository.finish(this.pool, {
+  /**
+   * The grant's id when one of this browser's bindings is the one that confirmed the vouched grant. A browser holding
+   * none of them denies it.
+   */
+  async finish(nonce: string, browserBindings: string[]): Promise<string | null> {
+    const finished = await DeviceAuthorizationRepository.finish(this.pool, {
       finishNonceHash: hashSecret(nonce),
-      browserBindingHash: browserBinding ? hashSecret(browserBinding) : null,
+      browserBindingHashes: browserBindings.map(hashSecret),
       now: this.now(),
     })
-    return status === "approved"
+    return finished?.status === "approved" ? finished.id : null
   }
 
   async token(deviceCode: string, clientId: string): Promise<DeviceTokenResult> {

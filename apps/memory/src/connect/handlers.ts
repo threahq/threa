@@ -46,7 +46,8 @@ const vouchSchema = z.object({
 /**
  * `__Host-` cookies must be Secure, which a plain-http localhost origin cannot set, so the prefix and the Secure flag
  * follow the public origin's scheme. The CSRF cookie is Strict (it only ever rides a same-origin form post); the
- * binding cookie is Lax because it must ride the top-level redirect back from the identity integration.
+ * binding cookies are Lax because they must ride the top-level redirect back from the identity integration. Each
+ * confirmed grant gets its own binding cookie, named by the grant id, so one browser can hold several sign-ins at once.
  */
 export function connectCookies(publicUrl: string) {
   const secure = new URL(publicUrl).protocol === "https:"
@@ -54,7 +55,7 @@ export function connectCookies(publicUrl: string) {
   const base: CookieOptions = { secure, httpOnly: true, path: "/" }
   return {
     csrf: { name: `${prefix}mem_csrf`, options: { ...base, sameSite: "strict" } satisfies CookieOptions },
-    binding: { name: `${prefix}mem_connect`, options: { ...base, sameSite: "lax" } satisfies CookieOptions },
+    binding: { prefix: `${prefix}mem_connect_`, options: { ...base, sameSite: "lax" } satisfies CookieOptions },
   }
 }
 
@@ -153,7 +154,7 @@ export function createConnectHandlers(deps: { connectService: ConnectService | n
         sendPage(res, codeNotFoundPage())
         return
       }
-      res.cookie(cookies.binding.name, confirmed.browserBinding, {
+      res.cookie(`${cookies.binding.prefix}${confirmed.grantId}`, confirmed.browserBinding, {
         ...cookies.binding.options,
         expires: confirmed.expiresAt,
       })
@@ -163,12 +164,15 @@ export function createConnectHandlers(deps: { connectService: ConnectService | n
     async finish(req: Request, res: Response) {
       const { service, cookies } = configured()
       const nonce = secretSchema.safeParse(req.query.nonce)
-      const binding = parseCookies(req.headers.cookie ?? "")[cookies.binding.name]
-      if (!nonce.success || !(await service.finish(nonce.data, binding ?? null))) {
+      const bindings = Object.entries(parseCookies(req.headers.cookie ?? ""))
+        .filter(([name]) => name.startsWith(cookies.binding.prefix))
+        .map(([, value]) => value)
+      const approvedGrantId = nonce.success ? await service.finish(nonce.data, bindings) : null
+      if (!approvedGrantId) {
         sendPage(res, finishRefusedPage())
         return
       }
-      res.clearCookie(cookies.binding.name, cookies.binding.options)
+      res.clearCookie(`${cookies.binding.prefix}${approvedGrantId}`, cookies.binding.options)
       sendPage(res, finishedPage())
     },
 
