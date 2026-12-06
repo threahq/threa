@@ -102,7 +102,7 @@ async function streamMemos(ctx: EvalContext, streamId: string): Promise<Captured
 
 const activeOf = (memos: CapturedMemo[]) => memos.filter((memo) => memo.status === MemoStatuses.ACTIVE)
 
-function diffStep(step: number, before: CapturedMemo[], after: CapturedMemo[], stillQueued: number): CaptureStep {
+function diffStep(step: number, before: CapturedMemo[], after: CapturedMemo[], uncaptured: number): CaptureStep {
   const seen = new Set(before.map((memo) => memo.id))
   const activeAfter = new Set(activeOf(after).map((memo) => memo.id))
   return {
@@ -112,7 +112,7 @@ function diffStep(step: number, before: CapturedMemo[], after: CapturedMemo[], s
     retired: activeOf(before)
       .filter((memo) => !activeAfter.has(memo.id))
       .map((memo) => memo.id),
-    stillQueued,
+    uncaptured,
   }
 }
 
@@ -124,7 +124,7 @@ async function runLiveCapture(input: LiveCaptureInput, ctx: EvalContext): Promis
   const memoService = createCaptureMemoService(ctx)
 
   const seedConversationIds: string[] = []
-  let seedStillQueued = 0
+  let seedUncaptured = 0
   for (const seed of [...input.seeds].sort((a, b) => b.daysAgo - a.daysAgo)) {
     const startedAt = Date.now() - seed.daysAgo * DAY_MS
     const messageIds = await postMessages(
@@ -138,7 +138,7 @@ async function runLiveCapture(input: LiveCaptureInput, ctx: EvalContext): Promis
     )
     const participantIds = [...new Set(seed.messages.map(authorOf))]
     seedConversationIds.push(await recordConversation(ctx, streamId, messageIds, participantIds))
-    seedStillQueued += await drainCapture(ctx, memoService, streamId)
+    seedUncaptured += await drainCapture(ctx, memoService, streamId)
   }
 
   let memos = await streamMemos(ctx, streamId)
@@ -156,12 +156,12 @@ async function runLiveCapture(input: LiveCaptureInput, ctx: EvalContext): Promis
     )
     liveConversationId = grown.conversationId
     const after = await streamMemos(ctx, streamId)
-    steps.push(diffStep(index + 1, memos, after, grown.stillQueued))
+    steps.push(diffStep(index + 1, memos, after, grown.uncaptured))
     memos = after
   }
   if (liveConversationId === null) throw new Error("A memo-live-capture case needs at least one step")
 
-  return { liveConversationId, seedConversationIds, seededActive, seedStillQueued, steps }
+  return { liveConversationId, seedConversationIds, seededActive, seedUncaptured, steps }
 }
 
 export const memoLiveCaptureSuite: EvalSuite<LiveCaptureInput, LiveCaptureOutput, LiveCaptureExpected> = {

@@ -173,6 +173,47 @@ export const cases: EvalCase<LiveCaptureInput, LiveCaptureExpected>[] = [
   },
 
   {
+    id: "own-item-done-later",
+    name: "An action item captured mid-conversation is retired when the same conversation reports it done",
+    input: {
+      channel: "sales",
+      seeds: [],
+      steps: oneByOne(
+        maja("can you send the pricing sheet to the reseller before their board meeting on Thursday?"),
+        theo("yes, I'll send them the pricing sheet tomorrow"),
+        maja("thanks, they are waiting on it"),
+        theo("sent the pricing sheet to the reseller just now"),
+        maja("great, thank you!")
+      ),
+    },
+    expectedOutput: {
+      ownActionItemSettled: true,
+    },
+  },
+
+  {
+    id: "decided-then-parked",
+    name: "A decision reopened and left unsettled does not stand as decided",
+    input: {
+      channel: "infra",
+      seeds: [],
+      steps: oneByOne(
+        maja("which queue do we use for the export jobs, SQS or a Postgres table?"),
+        theo("SQS. we already run it for email, so the export jobs go on SQS"),
+        maja("agreed, SQS it is"),
+        theo("hm, wait. security says SQS is not approved for customer data in our region yet"),
+        maja("ugh. then we can't decide this now, let's park it until their review is done"),
+        theo("yep, parked. I'll bring it up again after the review")
+      ),
+    },
+    expectedOutput: {
+      memoByStep: 3,
+      supersededByEnd: 3,
+      conclusionMustNotState: "It is decided that the export jobs run on SQS",
+    },
+  },
+
+  {
     id: "chatter-after-capture",
     name: "Agreement and banter after a decision lands change nothing",
     input: {

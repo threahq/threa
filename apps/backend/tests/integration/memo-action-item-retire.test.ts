@@ -10,6 +10,7 @@ import {
   MemoRepository,
   MemoService,
   PendingItemRepository,
+  queueMemoConversations,
   type ConversationClassification,
   type ConversationClassifier,
   unpinnedResidency,
@@ -249,6 +250,49 @@ describe("memo capture: a conversation showing an action item done retires it wi
       todo: { status: "superseded", revisionReason: expect.stringContaining("Action item done or dropped") },
       queued: false,
     })
+  })
+
+  test("should retire a conversation's own action item when a later message, worth no memo itself, shows it done", async () => {
+    const { ws, author, channel } = await seedChannel()
+    const conversation = await queueConversation(ws, author, channel)
+    await serviceAnswering(async () => ({
+      memos: [
+        {
+          title: "Kim renews the staging certificate",
+          abstract: "Kim renews the staging certificate before the demo.",
+          knowledgeType: "action_item",
+          keyPoints: [],
+          tags: [],
+          sourceMessageIds: conversation.messages,
+          supersedesMemoIds: null,
+        },
+      ],
+      retiresMemoIds: null,
+    })).processBatch(ws, channel)
+    const { rows } = await pool.query<{ id: string }>(
+      "SELECT id FROM memos WHERE workspace_id = $1 AND source_conversation_id = $2",
+      [ws, conversation.id]
+    )
+    const own = rows.map((row) => row.id)
+    const done = await seedMessage(ws, author, channel)
+    await withTransaction(pool, async (client) => {
+      await ConversationRepository.addPrimaryMessage(client, ws, conversation.id, done, author)
+      await queueMemoConversations(client, ws, channel, [conversation.id])
+    })
+
+    await serviceAnswering(async () => ({ memos: [], retiresMemoIds: own }), undefined, {
+      classifyConversation: async () => ({
+        ...worthy,
+        isKnowledgeWorthy: false,
+        confidence: 0.2,
+        shouldReviseExisting: true,
+      }),
+    }).processBatch(ws, channel)
+
+    expect({
+      own: await Promise.all(own.map((id) => memoStatus(ws, id))),
+      queued: await isQueued(ws, conversation.id),
+    }).toEqual({ own: ["superseded"], queued: false })
   })
 
   test("should keep the action item and requeue the conversation when a message it read is deleted while the model runs", async () => {

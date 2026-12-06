@@ -14,6 +14,7 @@ import { createThreaMemoryHost } from "../../src/features/memos"
 import {
   ConversationRepository,
   EmbeddingService,
+  MEMO_MAX_FAILED_ATTEMPTS,
   MessageFormatter,
   createMemoService,
   queueMemoConversations,
@@ -106,7 +107,7 @@ export async function growConversation(
   streamId: string,
   conversationId: string | null,
   messages: SeedMessage[]
-): Promise<{ conversationId: string; stillQueued: number }> {
+): Promise<{ conversationId: string; uncaptured: number }> {
   const { pool, workspaceId } = ctx
   let id = conversationId
   let participantIds: string[] = []
@@ -121,7 +122,7 @@ export async function growConversation(
   const messageIds = await postMessages(ctx, streamId, messages)
   const authors = new Set([...participantIds, ...messages.map((message) => message.authorId)])
   await attachAndQueue(ctx, streamId, id, messageIds, [...authors])
-  return { conversationId: id, stillQueued: await drainCapture(ctx, memoService, streamId) }
+  return { conversationId: id, uncaptured: await drainCapture(ctx, memoService, streamId) }
 }
 
 /**
@@ -149,17 +150,20 @@ async function attachAndQueue(
  * failed model call (a provider rate limit, mostly) leaves its conversation
  * queued for the next batch, until capture gives up on it after
  * `MEMO_MAX_FAILED_ATTEMPTS`; batches that settle nothing back off. Returns
- * how many conversations were still queued when it stopped.
+ * how many conversations capture never got through: still queued when it
+ * stopped, or given up on. Either way their memos say nothing about what
+ * capture decides.
  */
 export async function drainCapture(ctx: EvalContext, memoService: MemoService, streamId: string): Promise<number> {
   const { pool, workspaceId } = ctx
-  const countQueued = async () => {
+  const count = async (condition: string, params: unknown[] = []) => {
     const { rows } = await pool.query<{ count: string }>(
-      `SELECT count(*) FROM memo_pending_items WHERE workspace_id = $1 AND stream_id = $2 AND processed_at IS NULL`,
-      [workspaceId, streamId]
+      `SELECT count(*) FROM memo_pending_items WHERE workspace_id = $1 AND stream_id = $2 AND ${condition}`,
+      [workspaceId, streamId, ...params]
     )
     return Number(rows[0]!.count)
   }
+  const countQueued = () => count("processed_at IS NULL")
   let queued = await countQueued()
   for (let stalled = 0; queued > 0 && stalled < MAX_STALLED_BATCHES; ) {
     await memoService.processBatch(workspaceId, streamId)
@@ -168,5 +172,5 @@ export async function drainCapture(ctx: EvalContext, memoService: MemoService, s
     if (stalled > 0) await Bun.sleep(stalled * 5_000)
     queued = remaining
   }
-  return queued
+  return queued + (await count("processed_at IS NOT NULL AND failed_attempts >= $3", [MEMO_MAX_FAILED_ATTEMPTS]))
 }

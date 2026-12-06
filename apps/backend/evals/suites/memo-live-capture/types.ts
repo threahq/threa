@@ -34,6 +34,8 @@ export interface LiveCaptureExpected {
    * rewrite the item, but the work stays tracked.
    */
   seededActionItem?: "still_owed" | "not_active"
+  /** The live conversation had an action item of its own active after some step, and none at the end. */
+  ownActionItemSettled?: true
   /** Nothing is created or retired after this step. */
   quietAfterStep?: number
   /** Every memo the live conversation had active after this step is no longer active at the end. */
@@ -59,7 +61,7 @@ export interface CaptureStep {
   created: string[]
   /** Active before this step and not after. */
   retired: string[]
-  stillQueued: number
+  uncaptured: number
 }
 
 export interface LiveCaptureOutput {
@@ -67,6 +69,6 @@ export interface LiveCaptureOutput {
   seedConversationIds: string[]
   /** The stream's active memos once the seeds were captured. */
   seededActive: CapturedMemo[]
-  seedStillQueued: number
+  seedUncaptured: number
   steps: CaptureStep[]
 }

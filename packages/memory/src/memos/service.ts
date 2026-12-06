@@ -709,13 +709,22 @@ export class MemoService implements MemoServiceLike {
         // is shown that item and retires it, whether or not the conversation
         // holds a memo of its own.
         const settles = classification.settlesOpenActionItem
+        // So does a revision of the conversation's own memos. A memo stops
+        // being true in messages worth no memo themselves ("done, thanks",
+        // "let's park this"), so worthiness and its confidence do not gate it.
+        const revises = classification.shouldReviseExisting
+        const reachesMemorizer = settles || revises
 
-        if (!classification.isKnowledgeWorthy && !settles) {
+        if (!classification.isKnowledgeWorthy && !reachesMemorizer) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "not_worthy")
           continue
         }
 
-        if (!settles && classification.confidence != null && classification.confidence < MEMO_GEM_CONFIDENCE_FLOOR) {
+        if (
+          !reachesMemorizer &&
+          classification.confidence != null &&
+          classification.confidence < MEMO_GEM_CONFIDENCE_FLOOR
+        ) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "low_confidence", {
             confidence: classification.confidence,
           })
@@ -723,7 +732,7 @@ export class MemoService implements MemoServiceLike {
         }
 
         // Existing memos that the classifier judged unchanged: leave them as-is.
-        if (existingMemos.length > 0 && !classification.shouldReviseExisting && !settles) {
+        if (existingMemos.length > 0 && !reachesMemorizer) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "unchanged")
           continue
         }

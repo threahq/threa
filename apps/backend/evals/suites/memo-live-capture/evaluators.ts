@@ -26,15 +26,15 @@ const lastStep = (output: LiveCaptureOutput): CaptureStep | undefined => output.
 const seededActionItems = (output: LiveCaptureOutput) =>
   output.seededActive.filter((memo) => memo.knowledgeType === "action_item")
 
-/** A step that ended with work still queued says nothing about what capture decides. */
+/** A step capture never got through, still queued or given up on, says nothing about what capture decides. */
 const drainedEvaluator: LiveEvaluator = {
   name: "drained",
   evaluate: (output) =>
     result("drained", [
-      ...(output.seedStillQueued > 0 ? [`${output.seedStillQueued} seed conversation(s) still queued`] : []),
+      ...(output.seedUncaptured > 0 ? [`${output.seedUncaptured} seed conversation(s) not captured`] : []),
       ...output.steps
-        .filter((step) => step.stillQueued > 0)
-        .map((step) => `step ${step.step}: ${step.stillQueued} still queued`),
+        .filter((step) => step.uncaptured > 0)
+        .map((step) => `step ${step.step}: ${step.uncaptured} not captured`),
     ]),
 }
 
@@ -71,6 +71,23 @@ const seededItemEvaluator: LiveEvaluator = {
       "seeded-item",
       owed.length > 0 ? [] : [`"${item.title}" was retired and no action item replaced it: ${titles(last.active)}`]
     )
+  },
+}
+
+/** Fails when the conversation never held an action item, so a case cannot pass by never capturing one. */
+const ownItemSettledEvaluator: LiveEvaluator = {
+  name: "own-item-settled",
+  evaluate: (output, expected) => {
+    if (!expected.ownActionItemSettled) return notChecked("own-item-settled")
+    const owed = (step: CaptureStep) => fromLive(output, step).filter((memo) => memo.knowledgeType === "action_item")
+    const last = lastStep(output)
+    const owedAtEnd = last ? owed(last) : []
+    return result("own-item-settled", [
+      ...(output.steps.some((step) => owed(step).length > 0)
+        ? []
+        : ["the conversation never had an active action item of its own"]),
+      ...(owedAtEnd.length > 0 ? [`still owed at the end: ${titles(owedAtEnd)}`] : []),
+    ])
   },
 }
 
@@ -161,6 +178,7 @@ export const liveCaptureEvaluators: LiveEvaluator[] = [
   drainedEvaluator,
   seedPreconditionEvaluator,
   seededItemEvaluator,
+  ownItemSettledEvaluator,
   maxActiveEvaluator,
   noMemoAtStepsEvaluator,
   memoByStepEvaluator,
