@@ -13,9 +13,11 @@ const KRIS = { authorId: "usr_eval_a", authorType: "user" as const, authorName: 
 const PIERRE = { authorId: "usr_eval_b", authorType: "user" as const, authorName: "Pelle" }
 const SAGA = { authorId: "usr_eval_c", authorType: "user" as const, authorName: "Saga" }
 const DAY_MINUTES = 24 * 60
+// The task runs with this as its clock, so dates written into cases match the request timestamp.
+export const MEMORIZER_EVAL_NOW = new Date()
 // UTC: the suite gives the memorizer no author timezone, so its "Today" is the UTC date.
 const daysAhead = (days: number) =>
-  new Date(Date.now() + days * DAY_MINUTES * 60_000).toLocaleDateString("en-US", {
+  new Date(MEMORIZER_EVAL_NOW.getTime() + days * DAY_MINUTES * 60_000).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
