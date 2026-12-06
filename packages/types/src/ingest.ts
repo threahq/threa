@@ -20,10 +20,11 @@ const INGEST_MAX_MARKDOWN_CHARS = 40_000
  */
 const version = z.number().int().positive()
 /** Postgres text cannot hold NUL, and jsonb refuses a lone UTF-16 surrogate. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
 const text = z
   .string()
   .refine((value) => !value.includes("\u0000"), "Must not contain a NUL character")
-  .refine((value) => value.isWellFormed(), "Must not contain a lone surrogate")
+  .refine((value) => !LONE_SURROGATE.test(value), "Must not contain a lone surrogate")
 const externalId = text.min(1)
 /** Postgres has no year 0. */
 const MIN_TIMESTAMP_MS = Date.parse("0001-01-01T00:00:00Z")
