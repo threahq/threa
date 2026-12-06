@@ -8,7 +8,7 @@ import {
   type JSONContent,
   type StreamType,
 } from "@threahq/types"
-import { archiveStatusSql, type ArchiveStatus } from "../../lib/sql-filters"
+import { archiveStatusSql, type ArchiveStatus } from "@threahq/record"
 import { tsqueryAcrossConfigsSql } from "@threahq/backend-common/text-search-config"
 import { roomReadableWithoutMembershipSql, roomSharedSql, streamAccessPredicateSql } from "../streams"
 import { REPLY_COUNT_SUBQUERY } from "../messaging"

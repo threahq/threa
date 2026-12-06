@@ -1,6 +1,6 @@
 import type { Pool } from "pg"
 import type { MemoServiceLike } from "../memos"
-import { findMemoryModeStream, isMemoryAutomationOn } from "../streams"
+import { findMemoryModeStream, isMemoryAutomationOn } from "@threahq/record"
 import { AgentSessionRepository, SessionStatuses } from "./session-repository"
 import { buildSessionDigest } from "./session-digest"
 import { logger } from "../../lib/logger"

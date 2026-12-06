@@ -2,7 +2,7 @@ import type { QueryConfig } from "pg"
 import type { Querier } from "../../db"
 import { sql, composeSql } from "../../db"
 import { activityId } from "../../lib/id"
-import { effectivelyArchivedSql } from "../../lib/sql-filters"
+import { effectivelyArchivedSql } from "@threahq/record"
 import { listAccessibleStreamIds, streamAccessPredicateSql } from "../streams"
 import { ActivityTypes, MENTION_ACTIVITY_TYPES } from "@threahq/types"
 

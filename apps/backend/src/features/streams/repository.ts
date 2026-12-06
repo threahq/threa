@@ -20,7 +20,7 @@ import {
   MAX_STREAM_CHAIN_DEPTH,
   parseArchiveStatusFilter,
   type ArchiveStatus,
-} from "../../lib/sql-filters"
+} from "@threahq/record"
 import { streamAccessPredicateSql } from "./access"
 
 export type { StreamType, Visibility, CompanionMode, MemoryMode, ArchiveStatus }
@@ -1559,30 +1559,6 @@ export const StreamRepository = {
       RETURNING ${sql.raw(MESSAGE_COUNT_RETURNING)}
     `)
     return mapMessageCountRow(result.rows[0])
-  },
-
-  /**
-   * Anchor ids (of the given candidate set) whose thread in this parent stream
-   * has at least one live reply according to `streams.reply_count`. Used by
-   * boundary extraction to decide which anchors to pull thread content for.
-   */
-  async findAnchorsWithReplies(
-    db: Querier,
-    workspaceId: string,
-    parentStreamId: string,
-    anchorIds: string[]
-  ): Promise<Set<string>> {
-    if (anchorIds.length === 0) return new Set<string>()
-    const result = await db.query<{ anchor_id: string }>(sql`
-      SELECT parent_anchor_id AS anchor_id
-      FROM streams
-      WHERE workspace_id = ${workspaceId}
-        AND parent_stream_id = ${parentStreamId}
-        AND type = 'thread'
-        AND reply_count > 0
-        AND parent_anchor_id = ANY(${anchorIds})
-    `)
-    return new Set(result.rows.map((r) => r.anchor_id))
   },
 
   /**

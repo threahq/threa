@@ -18,7 +18,6 @@ export {
   permissionRoomsFor,
   syncPermissionRooms,
 } from "./delivery-groups"
-export { parseMessagePayload, type NormalizedMessagePayload } from "./payload-parsers"
 export {
   OutboxRepository,
   OUTBOX_CHANNEL,

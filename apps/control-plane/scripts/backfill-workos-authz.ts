@@ -26,8 +26,7 @@ async function main() {
 
   // Make sure the schema is up to date so a freshly cloned DB can run this
   // without first booting the CP.
-  const migrationsGlob = path.join(import.meta.dirname, "../src/db/migrations/*.sql")
-  await runMigrations(pool, migrationsGlob)
+  await runMigrations(pool, [path.join(import.meta.dirname, "../src/db/migrations")])
 
   const workosOrgService = config.useStubAuth ? new StubWorkosOrgService() : new WorkosOrgServiceImpl(config.workos)
 

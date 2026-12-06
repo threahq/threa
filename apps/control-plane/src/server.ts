@@ -94,7 +94,7 @@ import { AuthLogService, AuthLogPoller, AuthLogRetentionWorker, AUTH_LOG_EVENT_P
 import { WorkosEventPollerLock } from "./lib/workos-event-poller-lock"
 import { CONTROL_PLANE_LISTENER_ID } from "./lib/outbox-listeners"
 
-const MIGRATIONS_GLOB = path.join(import.meta.dirname, "db/migrations/*.sql")
+const MIGRATIONS_DIR = path.join(import.meta.dirname, "db/migrations")
 const LISTENER_ID = CONTROL_PLANE_LISTENER_ID
 
 export interface ControlPlaneInstance {
@@ -124,7 +124,7 @@ export async function startServer(): Promise<ControlPlaneInstance> {
   const sessionCookies = new SessionCookies(sessionCookieConfigFromEnv())
   const pool = createDatabasePool(config.databaseUrl, { max: 10 })
   const listenPool = createDatabasePool(config.databaseUrl, { max: 2, idleTimeoutMillis: 60_000 })
-  await runMigrations(pool, MIGRATIONS_GLOB)
+  await runMigrations(pool, [MIGRATIONS_DIR])
   logger.info("Control plane database migrations complete")
 
   const authService = config.useStubAuth ? new StubAuthService() : new WorkosAuthService(config.workos)

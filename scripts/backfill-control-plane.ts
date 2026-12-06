@@ -45,8 +45,7 @@ const cpPool = createDatabasePool(cpDbUrl, { max: 2 })
 
 try {
   // Run control-plane migrations first so tables exist
-  const migrationsGlob = path.join(process.cwd(), "apps/control-plane/src/db/migrations/*.sql")
-  await runMigrations(cpPool, migrationsGlob)
+  await runMigrations(cpPool, [path.join(process.cwd(), "apps/control-plane/src/db/migrations")])
   console.log("Control-plane migrations applied")
 
   // Fetch workspaces + creator's workos_user_id from backend; an unclaimed

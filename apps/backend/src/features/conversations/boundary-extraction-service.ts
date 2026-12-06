@@ -3,6 +3,7 @@ import { sql, withTransaction, withClient } from "../../db"
 import { ConversationRepository, distinctAuthors, type Conversation } from "./repository"
 import { MessageRepository, type Message } from "../messaging"
 import { StreamRepository, StreamEventRepository, type Stream } from "../streams"
+import { RecordStreamRepository } from "@threahq/record"
 import { findSharedTree, viewAsPartner, type SharedTree } from "../stream-connections"
 import { OutboxRepository } from "../../lib/outbox"
 import { AttachmentRepository, awaitAttachmentProcessing, type AttachmentWithExtraction } from "../attachments"
@@ -242,7 +243,7 @@ export class BoundaryExtractionService {
       // from the thread stream rows (streams.reply_count, the maintained source of
       // truth), not the message's own shadow count (plan §Projections).
       const candidateAnchorIds = [...surroundingMessages.map((m) => m.id), ...surroundingCardEventIds]
-      const anchorsWithReplies = await StreamRepository.findAnchorsWithReplies(
+      const anchorsWithReplies = await RecordStreamRepository.findAnchorsWithReplies(
         client,
         stream.workspaceId,
         stream.id,

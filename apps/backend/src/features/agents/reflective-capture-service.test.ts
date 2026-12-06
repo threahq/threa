@@ -4,7 +4,7 @@ import { MemoryModes, StreamTypes } from "@threahq/types"
 import type { Message } from "../messaging"
 import { MessageRepository } from "../messaging"
 import type { MemoServiceLike, CaptureSessionReflectionResult } from "../memos"
-import { StreamRepository, type Stream } from "../streams"
+import { RecordStreamRepository, type RecordStream } from "@threahq/record"
 import { AgentSessionRepository, SessionStatuses, type AgentSession, type AgentSessionStep } from "./session-repository"
 import { ReflectiveCaptureService } from "./reflective-capture-service"
 
@@ -84,7 +84,7 @@ function digestStep(findings: string, audienceBrowses?: boolean): AgentSessionSt
 }
 
 /** The stream the session ran in, as the memory-mode gate resolves it. */
-function makeStream(overrides?: Partial<Stream>): Stream {
+function makeStream(overrides?: Partial<RecordStream>): RecordStream {
   return {
     id: "stream_1",
     workspaceId: "ws_1",
@@ -92,7 +92,7 @@ function makeStream(overrides?: Partial<Stream>): Stream {
     rootStreamId: null,
     memoryMode: MemoryModes.AUTO,
     ...overrides,
-  } as Stream
+  } as RecordStream
 }
 
 function makeMemoService(result: CaptureSessionReflectionResult) {
@@ -112,7 +112,7 @@ describe("ReflectiveCaptureService", () => {
   // Every test resolves the memory-mode gate to an ordinary auto stream; the
   // gate's own tests re-spy this with an off one.
   beforeEach(() => {
-    spyOn(StreamRepository, "findById").mockResolvedValue(makeStream())
+    spyOn(RecordStreamRepository, "findById").mockResolvedValue(makeStream())
   })
 
   function service(memoService: MemoServiceLike) {
@@ -239,7 +239,7 @@ describe("ReflectiveCaptureService", () => {
       deduped: 0,
     })
     spyOn(AgentSessionRepository, "findById").mockResolvedValue(makeSession())
-    spyOn(StreamRepository, "findById").mockResolvedValue(
+    spyOn(RecordStreamRepository, "findById").mockResolvedValue(
       makeStream({ type: StreamTypes.ASIDE, memoryMode: MemoryModes.OFF })
     )
     const digestSteps = spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([
@@ -264,7 +264,7 @@ describe("ReflectiveCaptureService", () => {
     })
     spyOn(AgentSessionRepository, "findById").mockResolvedValue(makeSession({ streamId: "stream_thread" }))
     // The thread's own row says auto; its root says off.
-    spyOn(StreamRepository, "findById").mockImplementation(async (_db, _workspaceId, id) =>
+    spyOn(RecordStreamRepository, "findById").mockImplementation(async (_db, _workspaceId, id) =>
       id === "stream_thread"
         ? makeStream({ id: "stream_thread", type: StreamTypes.THREAD, rootStreamId: "stream_root" })
         : makeStream({ id: "stream_root", memoryMode: MemoryModes.OFF })

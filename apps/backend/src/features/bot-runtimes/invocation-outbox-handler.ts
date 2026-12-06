@@ -2,9 +2,9 @@ import type { Pool } from "pg"
 import { AuthorTypes } from "@threahq/types"
 import { parseMarkdown } from "@threahq/prosemirror"
 import { CursorLock, DebounceWithMaxWait, ensureListenerFromLatest, type ProcessResult } from "@threahq/backend-common"
+import { parseMessagePayload } from "@threahq/record"
 import {
   OutboxRepository,
-  parseMessagePayload,
   type OutboxHandler,
   type ReactionOutboxPayload,
   type StreamArchivedOutboxPayload,
