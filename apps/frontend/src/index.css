@@ -1406,8 +1406,8 @@ html[data-input="mouse"]
  * The editor's standard emoji: the character stays in the text, hidden by its fill colour (not `color`, which the
  * caret beside it follows), with its tile as the background at the 1.2em a sent message draws, resting on the text
  * bottom as the sent sprite does. The background paints only inside the character's box, so padding widens it to at
- * least 1.2em for any device emoji font advancing 1em or more; vertical padding on an inline box never changes line
- * height. A link's first text already carries its icon as the background, so an emoji there keeps its character.
+ * least 1.2em for any device emoji font advancing 1em or more, and a character a text font draws narrower carries
+ * letter-spacing up to 1em; vertical padding on an inline box never changes line height. A link's first text already carries its icon as the background, so an emoji there keeps its character.
  */
 .ProseMirror .editor-emoji:not(.editor-link-icon) {
   --emoji-w: calc(var(--emoji-columns) * var(--emoji-cell) * 1.2em);

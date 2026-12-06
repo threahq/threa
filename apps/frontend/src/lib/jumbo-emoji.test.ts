@@ -69,8 +69,8 @@ describe("countEmojiOnly", () => {
 })
 
 describe("presentedEmoji", () => {
-  it("presents pictographs newer than the engine and keeps text-presented characters as text", () => {
-    const cases = ["🫫", "🫹", "🫺", "🫌", "🫝", "🛙", "🪋", "🪌", "🪍", "⌚", "⌚\u{FE0E}", "★", "©", "1"]
+  it("presents every emoji, with or without its selector or the engine knowing it, but not one asking for its text form", () => {
+    const cases = ["🫫", "🫹", "🫺", "🫌", "🫝", "🛙", "🪋", "🪌", "🪍", "⌚", "⌚\u{FE0E}", "❤", "❤\u{FE0E}", "★", "©", "1"]
     expect(cases.map((text) => [text, presentedEmoji(text).length > 0])).toEqual([
       ["🫫", true],
       ["🫹", true],
@@ -83,8 +83,10 @@ describe("presentedEmoji", () => {
       ["🪍", true],
       ["⌚", true],
       ["⌚\u{FE0E}", false],
+      ["❤", true],
+      ["❤\u{FE0E}", false],
       ["★", false],
-      ["©", false],
+      ["©", true],
       ["1", false],
     ])
   })
