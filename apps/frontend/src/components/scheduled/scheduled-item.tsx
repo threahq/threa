@@ -11,6 +11,7 @@ import { useLongPress } from "@/hooks/use-long-press"
 import { useUnsharedMessageFlavor } from "@/hooks/use-unshared-references"
 import { UnsharedReferencePrompt } from "@/components/shared-messages/unshared-reference-prompt"
 import { RelativeTime } from "@/components/relative-time"
+import { EmojiText } from "@/components/workspace-emoji"
 import { ScheduledActionDrawer } from "./scheduled-action-drawer"
 import { ScheduledActions } from "./scheduled-actions"
 
@@ -99,7 +100,7 @@ export function ScheduledItem({ scheduled, workspaceId, onEdit, onCancel, onSend
       </div>
 
       <p className={cn("mt-0.5 truncate text-xs text-muted-foreground", isFailed && "italic")}>
-        {isFailed && scheduled.lastError ? scheduled.lastError : preview}
+        {isFailed && scheduled.lastError ? scheduled.lastError : <EmojiText>{preview}</EmojiText>}
       </p>
 
       <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground/60">

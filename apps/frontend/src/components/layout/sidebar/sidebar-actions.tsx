@@ -136,7 +136,7 @@ function SidebarActionContent({ action, iconClassName }: { action: SidebarAction
           className={cn(iconClassName, "inline-flex items-center justify-center text-base leading-none")}
           aria-hidden
         >
-          {action.emoji}
+          <EmojiText>{action.emoji}</EmojiText>
         </span>
       ) : (
         <Icon className={iconClassName} />

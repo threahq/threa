@@ -42,6 +42,7 @@ import { buildContextRefSourceHref } from "@/lib/context-bag/source-link"
 import { stripMarkdownToInline } from "@/lib/markdown/strip"
 import { useDecryptedStepContent } from "@/hooks/use-decrypted-step-content"
 import { useOptionalSettings } from "@/contexts"
+import { EmojiText } from "@/components/workspace-emoji"
 import { EffectRow } from "@/lib/effect-links"
 import { RedirectSessionButton, StopSessionButton } from "./session-action-buttons"
 
@@ -1516,7 +1517,9 @@ function AttachedContextMessage({ message }: { message: AttachedContextRefInfo["
           <RelativeTime date={message.createdAt} className="text-[10px] text-muted-foreground" />
         </span>
       </div>
-      <p className="text-xs leading-relaxed text-foreground/90">{preview}</p>
+      <p className="text-xs leading-relaxed text-foreground/90">
+        <EmojiText>{preview}</EmojiText>
+      </p>
     </div>
   )
 }

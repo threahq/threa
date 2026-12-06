@@ -1,8 +1,10 @@
 import { Extension } from "@tiptap/core"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state"
+import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
-import { countEmojiOnly, emojiRuns } from "@/lib/jumbo-emoji"
+import { emojiSheetClass, emojiTile, getEmojiSheetStatus, subscribeEmojiSheets } from "@/lib/emoji-sheets"
+import { countEmojiOnly, emojiRuns, presentedEmoji } from "@/lib/jumbo-emoji"
+import { diffRange } from "./diff-range"
 import { EmojiPluginKey } from "./triggers/emoji-extension"
 
 export const EMOJI_GLYPH_CLASS = "text-[2rem] leading-tight"
@@ -107,6 +109,95 @@ export const EmojiGlyphExtension = Extension.create<{ toEmoji: ToEmoji }>({
             return set
           },
         },
+      }),
+    ]
+  },
+})
+
+export const EMOJI_ART_CLASS = "editor-emoji"
+
+export const emojiArtKey = new PluginKey<DecorationSet>("emojiArtDecoration")
+
+function decorateTextblock(block: ProseMirrorNode, pos: number) {
+  const decorations: Decoration[] = []
+  if (block.type.spec.code || getEmojiSheetStatus() === "failed") return decorations
+  block.forEach((child, offset) => {
+    if (!child.isText || child.marks.some((mark) => mark.type.spec.code)) return
+    const text = child.text ?? ""
+    const start = pos + 1 + offset
+    for (const { from, to } of presentedEmoji(text)) {
+      const tile = emojiTile(text.slice(from, to))
+      if (!tile) continue
+      decorations.push(
+        Decoration.inline(start + from, start + to, {
+          class: `${EMOJI_ART_CLASS} ${emojiSheetClass(tile)}`,
+          style: `--emoji-column:${tile.column};--emoji-row:${tile.row}`,
+        })
+      )
+    }
+  })
+  return decorations
+}
+
+function textblocksBetween(doc: ProseMirrorNode, from: number, to: number): Array<[ProseMirrorNode, number]> {
+  const blocks: Array<[ProseMirrorNode, number]> = []
+  doc.nodesBetween(Math.max(0, from), Math.min(doc.content.size, to), (node, pos) => {
+    if (!node.isTextblock) return true
+    blocks.push([node, pos])
+    return false
+  })
+  return blocks
+}
+
+/**
+ * Redraws only the textblocks a transaction changed, so typing in a long document does not rescan it. The rest keeps
+ * its decorations through a map of the diff rather than of the steps, which may replace far more than they change.
+ */
+function updateArt(tr: Transaction, art: DecorationSet): DecorationSet {
+  const { from, to, mapping } = diffRange(tr.before, tr.doc)
+  let decorations = art.map(mapping, tr.doc)
+  for (const [block, pos] of textblocksBetween(tr.doc, from - 1, to + 1)) {
+    decorations = decorations
+      .remove(decorations.find(pos, pos + block.nodeSize))
+      .add(tr.doc, decorateTextblock(block, pos))
+  }
+  return decorations
+}
+
+function buildArt(doc: ProseMirrorNode): DecorationSet {
+  return DecorationSet.create(
+    doc,
+    textblocksBetween(doc, 0, doc.content.size).flatMap(([block, pos]) => decorateTextblock(block, pos))
+  )
+}
+
+/**
+ * Paints each standard emoji as its Noto tile, the one sent messages show, while the document keeps the character.
+ * The tile is the background of a class on the emoji's own text, so the caret, IME, copy and serialization never
+ * meet an extra node. When the sheets fail this session every editor redraws its emoji as characters.
+ */
+export const EmojiArtDecoration = Extension.create({
+  name: "emojiArtDecoration",
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<DecorationSet>({
+        key: emojiArtKey,
+        state: {
+          init: (_, state) => buildArt(state.doc),
+          apply: (tr, art) => {
+            if (tr.getMeta(emojiArtKey)) return buildArt(tr.doc)
+            return tr.docChanged ? updateArt(tr, art) : art
+          },
+        },
+        props: {
+          decorations: (state) => emojiArtKey.getState(state),
+        },
+        view: (view) => ({
+          destroy: subscribeEmojiSheets(() => {
+            if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(emojiArtKey, true))
+          }),
+        }),
       }),
     ]
   },

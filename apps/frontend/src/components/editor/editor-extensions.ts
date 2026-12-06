@@ -29,7 +29,7 @@ import { ChannelExtension, type ChannelOptions } from "./triggers/channel-extens
 import { CommandExtension, type CommandOptions } from "./triggers/command-extension"
 import { CommandArgDecoration, type CommandArgDecorationOptions } from "./triggers/command-arg-decoration"
 import { EmojiExtension, type EmojiExtensionOptions } from "./triggers/emoji-extension"
-import { EmojiGlyphExtension } from "./emoji-glyph-extension"
+import { EmojiArtDecoration, EmojiGlyphExtension } from "./emoji-glyph-extension"
 import { AttachmentReferenceExtension } from "./attachment-reference-extension"
 import HorizontalRule from "@tiptap/extension-horizontal-rule"
 import { QuoteReplyExtension } from "./quote-reply-extension"
@@ -217,6 +217,7 @@ function buildExtensions(config: Partial<CreateEditorExtensionsOptions>, surface
       : EmojiExtension,
     config.emoticonToEmoji ? EmoticonExtension.configure({ toEmoji: config.emoticonToEmoji }) : EmoticonExtension,
     ...composerOnly(EmojiGlyphExtension.configure({ toEmoji: config.toEmoji ?? (() => null) })),
+    EmojiArtDecoration,
     ...composerOnly(
       config.memoSearchSuggestion
         ? MemoSearchExtension.configure({ suggestion: config.memoSearchSuggestion })

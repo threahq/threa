@@ -47,12 +47,15 @@ const CHANNEL = {
   archivedAt: null,
 } as Stream
 
+let openStream: Stream = CHANNEL
+
 function SearchProbe() {
   return <output data-testid="search">{useLocation().search}</output>
 }
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  openStream = CHANNEL
   vi.spyOn(syncEngineModule, "useSyncEngine").mockReturnValue({ joinStream: vi.fn(), leaveStream: vi.fn() } as never)
   spyOnExport(timelineModule, "StreamContent").mockReturnValue((() => <div data-testid="timeline" />) as never)
   spyOnExport(callModule, "useCallStart").mockReturnValue(() => ({
@@ -64,7 +67,7 @@ beforeEach(() => {
   spyOnExport(callModule, "CallStartMenu").mockReturnValue((() => null) as never)
   spyOnExport(callModule, "RejoinBar").mockReturnValue((() => null) as never)
   spyOnExport(hooksModule, "useStreamOrDraft").mockReturnValue(() => ({
-    stream: { ...CHANNEL, isDraft: false } as VirtualStream,
+    stream: { ...openStream, isDraft: false } as VirtualStream,
     isLoading: false,
     isDraft: false,
     error: null,
@@ -144,5 +147,15 @@ describe("Stream header settings gear", () => {
       page: "general",
       sid: streamId,
     })
+  })
+})
+
+describe("Stream header title", () => {
+  it("draws an emoji in the stream's name as its art", () => {
+    openStream = { ...CHANNEL, displayName: "launch🚀", slug: "launch🚀" }
+    renderStreamPage()
+    const title = document.querySelector<HTMLElement>("header h1")!
+
+    expect(within(title).getByRole("img", { name: "🚀" })).toBeInTheDocument()
   })
 })

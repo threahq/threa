@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -229,6 +229,25 @@ describe("action side", () => {
     renderBar("left")
     await userEvent.click(screen.getByRole("button", { name: "More actions" }))
     expect(screen.getByRole("menu")).toHaveAttribute("data-align", "end")
+  })
+})
+
+describe("emoji action", () => {
+  it("should draw its icon as the standard emoji art", () => {
+    render(
+      <TooltipProvider>
+        <ComposerActionBar
+          formatOpen={false}
+          onToggleFormat={() => {}}
+          onInsertEmoji={() => {}}
+          onInsertMention={() => {}}
+          onInsertCommand={() => {}}
+          sendButton={<button type="button">Send</button>}
+        />
+      </TooltipProvider>
+    )
+    const button = screen.getByRole("button", { name: "Emoji" })
+    expect(within(button).getByRole("img", { name: "😊" })).toBeInTheDocument()
   })
 })
 

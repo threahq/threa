@@ -227,4 +227,28 @@ describe("MessageActionDrawer — offering the selection pill", () => {
 
     expect(onQuoteReplyWithSelection).toHaveBeenCalledWith({ text: "this is", prefixText: "Hello there, " })
   })
+
+  it("should keep a drawn emoji in the quoted text when the selection spans it", async () => {
+    const onQuoteReplyWithSelection = vi.fn()
+    mountDrawer({ contentMarkdown: "Wave 👋 to the team.", onQuoteReplyWithSelection })
+
+    fireEvent.click(screen.getByTestId("expanded-quote-open"))
+    const paragraph = screen.getByRole("img", { name: "👋" }).closest("p") as HTMLElement
+    const range = document.createRange()
+    range.selectNodeContents(paragraph)
+    vi.spyOn(window, "getSelection").mockReturnValue({
+      isCollapsed: false,
+      rangeCount: 1,
+      toString: () => range.toString(),
+      getRangeAt: () => range,
+      removeAllRanges: () => {},
+      addRange: () => {},
+    } as unknown as Selection)
+    act(() => {
+      document.dispatchEvent(new Event("selectionchange"))
+    })
+    fireEvent.click(await screen.findByRole("button", { name: /^quote$/i }))
+
+    expect(onQuoteReplyWithSelection).toHaveBeenCalledWith({ text: "Wave 👋 to the team.", prefixText: "" })
+  })
 })

@@ -59,7 +59,7 @@ import {
 import { Quote, MessageSquareReply, Check, Layers } from "lucide-react"
 import { Link } from "react-router-dom"
 import { cn } from "@/lib/utils"
-import { WorkspaceEmoji } from "@/components/workspace-emoji"
+import { EmojiText, WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useConversationTitle } from "@/hooks/use-conversation-title"
@@ -726,10 +726,12 @@ function MessageLayout({
           onClick={() => (event.actorType === "bot" ? openBotProfile(event.actorId!) : openUserProfile(event.actorId!))}
           className={cn("font-semibold text-sm hover:underline text-left", theme.nameClassName)}
         >
-          {actorName}
+          <EmojiText>{actorName}</EmojiText>
         </button>
       ) : (
-        <span className={cn("font-semibold text-sm", theme.nameClassName)}>{actorName}</span>
+        <span className={cn("font-semibold text-sm", theme.nameClassName)}>
+          <EmojiText>{actorName}</EmojiText>
+        </span>
       )}
       {theme.badge}
       {modelBadgeId && <ModelBadge modelId={modelBadgeId} />}

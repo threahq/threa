@@ -1,11 +1,16 @@
 import { test, expect } from "@playwright/test"
-import { loginAndCreateWorkspace, openComposerFixture } from "./helpers"
+import { expectApiOk, loginAndCreateWorkspace, openComposerFixture, workspaceIdFromUrl } from "./helpers"
 import { DESKTOP_GRID_COLUMNS } from "../../apps/frontend/src/lib/emoji-picker"
 
 // Emoji is inserted as plain text (the unicode character), not a `[data-type='emoji']`
 // atom node — the composer switched to editable text so mobile browsers can delete it
 // natively. Assert the inserted grapheme rather than the legacy node.
 const EMOJI_RE = /\p{Extended_Pictographic}/u
+
+/** The emoji a picker cell offers: the cell draws it from the sheet, named by its character. */
+async function gridEmoji(cell: import("@playwright/test").Locator): Promise<string> {
+  return (await cell.getByRole("img").getAttribute("aria-label")) ?? ""
+}
 
 /**
  * Emoji shortcut E2E tests.
@@ -202,13 +207,13 @@ test.describe("Emoji Shortcuts", () => {
     await page.keyboard.type(":")
     await expect(page.locator("[data-emoji-grid]")).toBeVisible({ timeout: 2000 })
     const buttons = page.locator("[data-emoji-grid] button")
-    const first = (await buttons.first().textContent())?.trim() ?? ""
+    const first = await gridEmoji(buttons.first())
 
     await page.keyboard.press("ArrowDown")
     await page.keyboard.press("ArrowRight")
     const target = buttons.nth(DESKTOP_GRID_COLUMNS + 1)
     await expect(target).toHaveAttribute("data-selected", "true")
-    const picked = (await target.textContent())?.trim() ?? ""
+    const picked = await gridEmoji(target)
     expect(picked).not.toBe(first)
 
     await page.keyboard.press("Enter")
@@ -233,7 +238,7 @@ test.describe("Emoji Shortcuts", () => {
     // End is still the caret's: back to the end of the query, the grid narrows to it
     await page.keyboard.press("End")
     await expect(page.locator("[data-emoji-grid]")).toContainText(":smile:")
-    const picked = (await page.locator("[data-emoji-grid] button").first().textContent())?.trim() ?? ""
+    const picked = await gridEmoji(page.locator("[data-emoji-grid] button").first())
     await page.keyboard.press("Enter")
     await expect(page.locator("[data-emoji-grid]")).not.toBeVisible()
     await expect(editor).toHaveText(picked)
@@ -298,7 +303,9 @@ test.describe("Emoji Shortcuts", () => {
     await page.keyboard.press("Enter")
 
     // Message should appear in the stream (scoped to main to avoid matching sidebar preview)
-    await expect(page.getByRole("main").getByText("hello 🙂")).toBeVisible({ timeout: 5000 })
+    await expect(
+      page.getByRole("main").getByRole("paragraph").filter({ hasText: "hello" }).getByRole("img", { name: "🙂" })
+    ).toBeVisible({ timeout: 5000 })
   })
 
   test("should send message with Enter after dismissing emoji picker with Escape", async ({ page }) => {
@@ -378,6 +385,77 @@ test.describe("Emoji Shortcuts", () => {
     await page.getByRole("button", { name: "Send" }).click()
 
     // Message should appear with emoji rendered (stored as :fire: but displayed as 🔥)
-    await expect(page.getByRole("main").getByText("🔥 Great job!")).toBeVisible({ timeout: 5000 })
+    await expect(
+      page.getByRole("main").getByRole("paragraph").filter({ hasText: "Great job!" }).getByRole("img", { name: "🔥" })
+    ).toBeVisible({ timeout: 5000 })
+  })
+
+  test("should draw typed and sent emoji from the sheets the app fetches once", async ({ page }) => {
+    const editor = await setupWorkspaceWithEditor(page)
+    const sheet = /emoji[^?"]*base[^/"]*\.webp/
+
+    await page.keyboard.type(":fire:")
+    await expect(editor.locator(".editor-emoji")).toHaveCSS("background-image", sheet)
+    await page.keyboard.type(" Sheet art")
+    await page.getByRole("button", { name: "Send" }).click()
+
+    const emoji = page
+      .getByRole("main")
+      .getByRole("paragraph")
+      .filter({ hasText: "Sheet art" })
+      .getByRole("img", { name: "🔥" })
+    await expect(emoji).toHaveCSS("background-image", sheet)
+
+    await page.reload()
+    await expect(emoji).toHaveCSS("background-image", sheet, { timeout: 15000 })
+    const fetched = await page.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .map((entry) => /emoji[^?]*(base|toned)[^/]*\.webp$/.exec(entry.name)?.[1])
+        .filter(Boolean)
+        .sort()
+    )
+    expect(fetched).toEqual(["base", "toned"])
+  })
+
+  test("should keep the emoji in a copied part of a message", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    await setupWorkspaceWithEditor(page)
+    await page.keyboard.type("Ship it :rocket: and :tada: today")
+    await page.getByRole("button", { name: "Send" }).click()
+
+    const paragraph = page.getByRole("main").getByRole("paragraph").filter({ hasText: "Ship it" })
+    await expect(paragraph.getByRole("img", { name: "🎉" })).toBeVisible({ timeout: 5000 })
+    await paragraph.evaluate((element) => {
+      const range = document.createRange()
+      range.setStart(element.firstChild!, "Ship ".length)
+      range.setEnd(element.lastChild!, " to".length)
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+    })
+    await page.keyboard.press("ControlOrMeta+c")
+
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("it 🚀 and 🎉 to")
+    await expect(paragraph).toHaveText("Ship it  and  today")
+  })
+
+  test("should draw an emoji in a user's name as its image in their profile", async ({ page }) => {
+    await setupWorkspaceWithEditor(page)
+    const profileUpdate = await page.request.patch(`/api/workspaces/${workspaceIdFromUrl(page)}/profile`, {
+      data: { name: "Rae 🌻 Tester" },
+    })
+    await expectApiOk(profileUpdate, "Profile update")
+
+    await page.keyboard.type("Hello from Rae")
+    await page.getByRole("button", { name: "Send" }).click()
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: /Rae.*Tester/ })
+      .click()
+
+    await expect(
+      page.getByRole("dialog").getByRole("heading", { name: /Rae/ }).getByRole("img", { name: "🌻" })
+    ).toBeVisible({ timeout: 5000 })
   })
 })

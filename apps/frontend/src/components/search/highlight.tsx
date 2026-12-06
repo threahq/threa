@@ -1,4 +1,6 @@
-import { Fragment } from "react"
+import type { ReactNode } from "react"
+import { EmojiText } from "@/components/workspace-emoji"
+import { presentedEmoji } from "@/lib/jumbo-emoji"
 import { stripMarkdownToInline } from "@/lib/markdown/strip"
 
 /**
@@ -72,24 +74,27 @@ function escapeRegExp(value: string): string {
  */
 export function HighlightedText({ text, terms }: { text: string; terms: string[] }) {
   if (terms.length === 0 || !text) {
-    return <>{text}</>
+    return <EmojiText>{text}</EmojiText>
   }
 
-  const pattern = new RegExp(`(${terms.map(escapeRegExp).join("|")})`, "gi")
-  const segments = text.split(pattern)
-
-  return (
-    <>
-      {segments.map((segment, index) =>
-        // Odd indices are capture-group matches by String.split contract
-        index % 2 === 1 ? (
-          <mark key={index} className="rounded-[2px] bg-primary/20 px-px font-medium text-foreground">
-            {segment}
-          </mark>
-        ) : (
-          <Fragment key={index}>{segment}</Fragment>
-        )
-      )}
-    </>
-  )
+  const pattern = new RegExp(terms.map(escapeRegExp).join("|"), "gi")
+  const emoji = presentedEmoji(text)
+  const parts: ReactNode[] = []
+  let end = 0
+  for (const match of text.matchAll(pattern)) {
+    // A term can match part of an emoji (👍 in 👍🏽), and half an emoji has no art: the mark takes the whole one.
+    const matchEnd = match.index + match[0].length
+    const from = Math.max(end, emoji.find((one) => one.from < match.index && match.index < one.to)?.from ?? match.index)
+    const to = emoji.find((one) => one.from < matchEnd && matchEnd < one.to)?.to ?? matchEnd
+    if (to <= from) continue
+    if (from > end) parts.push(<EmojiText key={end}>{text.slice(end, from)}</EmojiText>)
+    parts.push(
+      <mark key={from} className="rounded-[2px] bg-primary/20 px-px font-medium text-foreground">
+        <EmojiText>{text.slice(from, to)}</EmojiText>
+      </mark>
+    )
+    end = to
+  }
+  if (end < text.length) parts.push(<EmojiText key={end}>{text.slice(end)}</EmojiText>)
+  return <>{parts}</>
 }

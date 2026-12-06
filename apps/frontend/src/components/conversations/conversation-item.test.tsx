@@ -47,8 +47,9 @@ describe("ConversationItem", () => {
   afterEach(() => vi.restoreAllMocks())
 
   it("shows the topic and message count", () => {
-    renderItem(conversation())
-    expect(screen.getByText("Pricing for the new tier")).toBeInTheDocument()
+    renderItem(conversation({ topicSummary: "Pricing for the new tier 🎉" }))
+    expect(screen.getByText("Pricing for the new tier", { exact: false })).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "🎉" })).toBeInTheDocument()
     expect(screen.getByText("2 messages")).toBeInTheDocument()
   })
 

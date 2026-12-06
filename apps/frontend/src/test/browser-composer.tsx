@@ -11,6 +11,7 @@ import { SyncEngine, SyncEngineContext } from "@/sync/sync-engine"
 import { SyncStatusStore } from "@/sync/sync-status"
 import { workspacesApi, streamsApi } from "@/api"
 import { db } from "@/db"
+import { loadEmojiSheets } from "@/lib/emoji-sheets"
 import { seedCacheFromIdb } from "@/stores/workspace-store"
 import { getEmojiList } from "../../../backend/src/features/emoji/emoji"
 import "@/index.css"
@@ -76,6 +77,7 @@ async function mountComposer() {
     _cachedAt: Date.now(),
   })
   await seedCacheFromIdb(workspaceId)
+  await loadEmojiSheets()
 
   const root = document.getElementById("root")
   if (!root) throw new Error("Composer fixture root is missing")

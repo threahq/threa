@@ -14,6 +14,7 @@ import {
 import {
   ACCOUNT_ASSERTION_HEADER,
   ActivityTypes,
+  CUSTOM_EMOJI_MAX_PER_WORKSPACE,
   PUSH_RECEIPT_STAGES,
   PUSH_RECEIPT_SUPPRESSION_REASONS,
   PUSH_RECEIPT_SW_VERSION,
@@ -75,9 +76,20 @@ interface ExtendedNotificationOptions extends NotificationOptions {
 
 const THREA_VIBRATION_PATTERN = [30, 10, 100]
 
-const AVATAR_CACHE = "threa-avatars-v1"
-const AVATAR_PATH_RE = /^\/api\/workspaces\/[^/]+\/(?:users|bots)\/[^/]+\/avatar\//
-const AVATAR_CACHE_MAX_ENTRIES = 300
+/** Same-origin images whose URL changes whenever their content does, so they are served cache-first. */
+const IMMUTABLE_IMAGE_CACHES = [
+  {
+    cacheName: "threa-avatars-v1",
+    pathPattern: /^\/api\/workspaces\/[^/]+\/(?:users|bots)\/[^/]+\/avatar\//,
+    maxEntries: 300,
+  },
+  {
+    cacheName: "threa-custom-emoji-v1",
+    pathPattern: /^\/api\/workspaces\/[^/]+\/emojis\/custom\/[^/]+$/,
+    // Room for a full workspace's set plus a second workspace's, so a full set is never evicted.
+    maxEntries: CUSTOM_EMOJI_MAX_PER_WORKSPACE * 2,
+  },
+]
 
 /**
  * Per-artifact precache controller. Each build gets its own cache bucket so an
@@ -126,7 +138,7 @@ registerRoute(
   )
 )
 
-const ASSET_PATH_RE = /^\/assets\/[^/]+-[\w-]+\.(?:m?js|css|woff2?|png|svg|ico)$/
+const ASSET_PATH_RE = /^\/assets\/[^/]+-[\w-]+\.(?:m?js|css|woff2?|png|svg|ico|webp)$/
 
 /**
  * Fallback for a same-origin, content-hashed /assets/ URL that is not in this
@@ -367,20 +379,34 @@ function queryBuild(target: Client | ServiceWorker, requestType: string, replyTy
   })
 }
 
-async function trimAvatarCache(cache: Cache): Promise<void> {
-  const keys = await cache.keys()
-  if (keys.length <= AVATAR_CACHE_MAX_ENTRIES) return
-  await Promise.all(keys.slice(0, keys.length - AVATAR_CACHE_MAX_ENTRIES).map((key) => cache.delete(key)))
+const TRIM_DELAY_MS = 1000
+const pendingTrims = new Map<string, Promise<void>>()
+
+// One trim per burst of writes: listing a cache of thousands after each of a workspace's images would keep the
+// worker busy for longer than the images take to arrive.
+function trimCacheSoon(cache: Cache, cacheName: string, maxEntries: number): Promise<void> {
+  let trim = pendingTrims.get(cacheName)
+  if (!trim) {
+    trim = new Promise((resolve) => setTimeout(resolve, TRIM_DELAY_MS))
+      .then(() => cache.keys())
+      .then((keys) => Promise.all(keys.slice(0, Math.max(0, keys.length - maxEntries)).map((key) => cache.delete(key))))
+      .then(() => {})
+      .finally(() => pendingTrims.delete(cacheName))
+    pendingTrims.set(cacheName, trim)
+  }
+  return trim
 }
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return
   const url = new URL(event.request.url)
-  if (url.origin !== self.location.origin || !AVATAR_PATH_RE.test(url.pathname)) return
+  if (url.origin !== self.location.origin) return
+  const route = IMMUTABLE_IMAGE_CACHES.find(({ pathPattern }) => pathPattern.test(url.pathname))
+  if (!route) return
 
   event.respondWith(
     (async () => {
-      const cache = await caches.open(AVATAR_CACHE)
+      const cache = await caches.open(route.cacheName)
       const cached = await cache.match(event.request, { ignoreVary: true })
       if (cached) return cached
 
@@ -390,7 +416,7 @@ self.addEventListener("fetch", (event) => {
         event.waitUntil(
           cache
             .put(event.request, copy)
-            .then(() => trimAvatarCache(cache))
+            .then(() => trimCacheSoon(cache, route.cacheName, route.maxEntries))
             .catch(() => {})
         )
       }

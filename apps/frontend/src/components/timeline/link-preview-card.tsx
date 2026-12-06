@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { MarkdownContent } from "@/components/ui/markdown-content"
+import { EmojiText } from "@/components/workspace-emoji"
 import { cn } from "@/lib/utils"
 import { MediaGallery, type GalleryItem } from "@/components/image-gallery"
 import {
@@ -339,7 +340,9 @@ function PreviewCardHeader({
         >
           <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
           <PreviewFavicon key={faviconUrl} src={faviconUrl} fallback={icon} />
-          <span className="truncate">{presentation.title}</span>
+          <span className="truncate">
+            <EmojiText>{presentation.title}</EmojiText>
+          </span>
         </button>
       ) : (
         <div className="min-w-0 flex-1">
@@ -364,7 +367,9 @@ function PreviewCardHeader({
             rel="noopener noreferrer"
             className="mt-0.5 block text-sm font-semibold leading-snug text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="line-clamp-2">{presentation.title}</span>
+            <span className="line-clamp-2">
+              <EmojiText>{presentation.title}</EmojiText>
+            </span>
           </a>
         </div>
       )}
@@ -648,7 +653,7 @@ function GenericPreviewContent({
         <div className="min-w-0 flex-1">
           {preview.description && (
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {stripMarkdownToInline(preview.description)}
+              <EmojiText>{stripMarkdownToInline(preview.description)}</EmojiText>
             </p>
           )}
         </div>

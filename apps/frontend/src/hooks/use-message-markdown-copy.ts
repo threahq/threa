@@ -1,4 +1,5 @@
 import { useCallback, useRef } from "react"
+import { rangeText, selectionText } from "@/lib/range-text"
 
 /**
  * Attach a `copy` listener that writes the message's `contentMarkdown` to
@@ -38,10 +39,11 @@ export function useMessageMarkdownCopy(contentMarkdown: string) {
       // selections are rare and the browser default handles them fine.
       if (!node.contains(range.startContainer) || !node.contains(range.endContainer)) return
 
-      const selectionText = collapseWhitespace(selection.toString())
-      if (selectionText.length === 0) return
-      const bodyText = collapseWhitespace(node.textContent ?? "")
-      if (selectionText !== bodyText) return
+      const selected = withoutWhitespace(selectionText(selection, range))
+      if (selected.length === 0) return
+      const body = node.ownerDocument.createRange()
+      body.selectNodeContents(node)
+      if (selected !== withoutWhitespace(rangeText(body))) return
 
       const markdown = markdownRef.current
       if (!markdown) return
@@ -55,14 +57,7 @@ export function useMessageMarkdownCopy(contentMarkdown: string) {
   }, [])
 }
 
-/**
- * Compare-friendly whitespace normalisation. The rendered DOM and the
- * `Selection.toString()` output disagree on how many newlines/spaces sit
- * between block elements, so direct string equality misses obvious
- * "whole message" selections. Collapsing all runs of whitespace to a
- * single space lets us detect the case without rebuilding markdown from
- * the DOM.
- */
-function collapseWhitespace(text: string): string {
-  return text.replace(/\s+/g, " ").trim()
+/** The selection and the DOM disagree on whitespace between blocks, so a whole-message match ignores it. */
+function withoutWhitespace(text: string): string {
+  return text.replace(/\s+/g, "")
 }

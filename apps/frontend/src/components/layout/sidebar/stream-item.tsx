@@ -864,7 +864,13 @@ export function StreamItem({
                         (threadRootContext || homeHint) && "text-muted-foreground/60"
                       )}
                     >
-                      {threadRootContext || homeHint ? <span className="text-foreground">{name}</span> : name}
+                      {threadRootContext || homeHint ? (
+                        <span className="text-foreground">
+                          <EmojiText>{name}</EmojiText>
+                        </span>
+                      ) : (
+                        <EmojiText>{name}</EmojiText>
+                      )}
                       {threadRootContext && <span className="font-normal text-xs"> · {threadRootContext}</span>}
                       {!threadRootContext && homeHint && <span className="font-normal text-xs"> · {homeHint}</span>}
                     </span>

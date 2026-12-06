@@ -199,6 +199,12 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Cache emoji sheets
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/threa/emoji-sheets
+          key: emoji-sheets-${{ hashFiles('apps/frontend/scripts/emoji-sheets/**') }}
+
       - name: Build deployable frontend
         env:
           POSTHOG_CLI_TOKEN: ${{ secrets.POSTHOG_CLI_TOKEN }}

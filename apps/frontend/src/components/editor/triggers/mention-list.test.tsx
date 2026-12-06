@@ -35,11 +35,11 @@ describe("MentionList persona rows", () => {
       { id: "persona_2", slug: "ariadne-fork", name: "Fork", type: "persona", avatarEmoji: "🧵" },
     ]
 
-    const { container, getByText } = render(
+    const { container, getByRole } = render(
       <MentionList items={items} clientRect={() => new DOMRect()} command={() => {}} />
     )
 
-    expect(getByText("🧵")).toBeInTheDocument()
+    expect(getByRole("img", { name: "🧵" })).toBeInTheDocument()
     expect(container.querySelector("img")).not.toBeInTheDocument()
   })
 

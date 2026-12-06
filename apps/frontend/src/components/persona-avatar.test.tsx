@@ -12,12 +12,12 @@ describe("PersonaAvatar", () => {
   it("renders the Ariadne SVG icon (not an emoji) for the built-in", () => {
     const { container } = render(<PersonaAvatar slug="ariadne" fallback="🧵" />)
     expect(container.querySelector("svg")).toBeInTheDocument()
-    expect(screen.queryByText("🧵")).not.toBeInTheDocument()
+    expect(screen.queryByRole("img", { name: "🧵" })).not.toBeInTheDocument()
   })
 
   it("renders the emoji fallback for a non-Ariadne persona with no image", () => {
     const { container } = render(<PersonaAvatar slug="researcher" fallback="🔬" />)
-    expect(screen.getByText("🔬")).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "🔬" })).toBeInTheDocument()
     expect(container.querySelector("svg")).not.toBeInTheDocument()
   })
 

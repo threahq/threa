@@ -149,6 +149,16 @@ export function getCustomEmojiUrl(workspaceId: string, emojiId: string): string 
   return `/api/workspaces/${workspaceId}/emojis/custom/${emojiId}.webp`
 }
 
+const VARIATION_SELECTOR_16 = 0xfe0f
+
+/** Noto's file stem for a glyph: its code points without U+FE0F, lowercase hex padded to 4, joined by `_`. */
+export function emojiArtStem(glyph: string): string {
+  return Array.from(glyph, (char) => char.codePointAt(0)!)
+    .filter((codePoint) => codePoint !== VARIATION_SELECTOR_16)
+    .map((codePoint) => codePoint.toString(16).padStart(4, "0"))
+    .join("_")
+}
+
 /**
  * Shared parse for a prefixed (bot/persona) avatar base path. The key format is
  * `avatars/{workspaceId}/{kind}/{subjectId}/{timestamp}` and the served URL is

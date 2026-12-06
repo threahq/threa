@@ -11,6 +11,7 @@ import {
 } from "@/api/attachments"
 import { AudioPlayer, playableAudioVariant } from "@/components/media-player/audio-player"
 import { AudioScope } from "@/components/media-player/audio-session"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useRecoverableSrc } from "@/components/media-player/use-recoverable-src"
 import { resolveVideoUrl } from "@/components/gallery/use-gallery-attachment-urls"
 import { Button } from "@/components/ui/button"
@@ -348,7 +349,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
                   ref={previewRef}
                   className="line-clamp-5 whitespace-pre-wrap rounded-card bg-muted/40 p-3 text-xs leading-relaxed text-foreground/80"
                 >
-                  {stripMarkdownToInline(item.extraction.summary)}
+                  <EmojiText>{stripMarkdownToInline(item.extraction.summary)}</EmojiText>
                 </pre>
               )}
             </div>
@@ -427,7 +428,9 @@ function ExpandedExtract({ item, query }: ExpandedExtractProps) {
   }
   return (
     <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-card bg-muted/40 p-3 text-xs leading-relaxed text-foreground/80">
-      {stripMarkdownToInline(query.data?.fullText ?? query.data?.summary ?? item.extraction?.summary ?? "")}
+      <EmojiText>
+        {stripMarkdownToInline(query.data?.fullText ?? query.data?.summary ?? item.extraction?.summary ?? "")}
+      </EmojiText>
     </pre>
   )
 }

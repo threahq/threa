@@ -710,6 +710,20 @@ describe("MessageComposer", () => {
       expect(screen.getByText("/compact focus on tests")).toBeInTheDocument()
     })
 
+    it("draws an emoji in the collapsed preview as its art", () => {
+      isMobileMockValue = true
+
+      render(
+        <MessageComposer
+          {...defaultProps}
+          content={{ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "ship it 🚀" }] }] }}
+        />
+      )
+
+      const preview = screen.getByText("ship it", { exact: false, selector: "span.truncate" })
+      expect(within(preview).getByRole("img", { name: "🚀" })).toBeInTheDocument()
+    })
+
     it("reports chrome closure after focus leaves", () => {
       isMobileMockValue = true
       vi.useFakeTimers()

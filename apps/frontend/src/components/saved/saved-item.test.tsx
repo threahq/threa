@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { E2E_PLACEHOLDER_CONTENT_MARKDOWN, type SavedMessageView } from "@threahq/types"
+import { textWithEmoji } from "@/test"
 import { SavedItem } from "./saved-item"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as inputModeModule from "@/hooks/use-input-mode"
@@ -178,10 +179,11 @@ describe("SavedItem standalone to-dos", () => {
 describe("SavedItem note on message-anchored rows", () => {
   it("renders the note alongside the message preview", () => {
     mockStore()
-    const { getByText } = mount(makeView({ note: "context I added later" }))
+    const { getByText, getByRole } = mount(makeView({ note: "context I added later 🎉" }))
 
     expect(getByText("hello there")).toBeTruthy()
-    expect(getByText("context I added later")).toBeTruthy()
+    expect(getByText("context I added later", { exact: false })).toBeTruthy()
+    expect(getByRole("img", { name: "🎉" })).toBeTruthy()
   })
 })
 
@@ -192,7 +194,7 @@ describe("SavedItem preview (E2EE-16)", () => {
       makeView({ message: { ...makeView().message!, contentMarkdown: E2E_PLACEHOLDER_CONTENT_MARKDOWN } })
     )
 
-    expect(getByText("🔒 Encrypted message")).toBeTruthy()
+    expect(textWithEmoji(getByText("Encrypted message", { exact: false }))).toBe("🔒 Encrypted message")
     // The invisible zero-width placeholder is never rendered as the body.
     expect(queryByText(E2E_PLACEHOLDER_CONTENT_MARKDOWN)).toBeNull()
   })

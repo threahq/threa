@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { MemoryRouter, Routes, Route } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { GuestDmPolicy, User, WorkspaceBootstrap } from "@threahq/types"
-import { render, screen, userEvent, waitFor } from "@/test"
+import { render, screen, userEvent, waitFor, within } from "@/test"
 import * as authModule from "@/auth"
 import * as workspacesModule from "@/hooks/use-workspaces"
 import { workspaceKeys } from "@/hooks/use-workspaces"
@@ -132,6 +132,15 @@ beforeEach(() => {
 })
 
 afterEach(() => vi.restoreAllMocks())
+
+describe("UserProfileModal — name", () => {
+  it("should draw an emoji in the user's name as its art", () => {
+    seed([], { name: "Grace 🚀" })
+    renderModal(makeManager())
+    const name = screen.getByText("Grace", { selector: "h2" })
+    expect(within(name).getByRole("img", { name: "🚀" })).toBeInTheDocument()
+  })
+})
 
 describe("UserProfileModal — Call entry point", () => {
   it("disables Call until a DM exists (v1 has no message-less DM materialization)", () => {

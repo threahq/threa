@@ -3,65 +3,68 @@ import { useState, useEffect, useRef } from "react"
 const PRELOAD_TIMEOUT_MS = 2000
 const MAX_CONCURRENT = 6
 
+// Held for the page's lifetime so a later <img> with the same URL is served from the document's image cache.
+const retainedImages = new Map<string, HTMLImageElement>()
+
+function decodeRetained(url: string): Promise<void> {
+  let img = retainedImages.get(url)
+  if (!img) {
+    img = new Image()
+    img.src = url
+    retainedImages.set(url, img)
+  }
+  return img.decode().catch(() => {})
+}
+
+/** @internal Test-only: forget every retained image. */
+export function resetRetainedImagesForTests(): void {
+  retainedImages.clear()
+}
+
 /**
- * Preload image URLs into the browser cache; returns true once all are loaded
- * or the timeout expires. Loads at most MAX_CONCURRENT in parallel to avoid
- * saturating browser connections.
+ * Preload and decode image URLs; returns true for an empty list, and for a
+ * list once all are decoded (or failed) or the timeout expires. Decodes at most
+ * MAX_CONCURRENT in parallel to avoid saturating browser connections.
  */
 export function usePreloadImages(urls: string[]): boolean {
-  const [ready, setReady] = useState(urls.length === 0)
+  const [resolved, setResolved] = useState(false)
   const resolvedRef = useRef(false)
-  const urlKeyRef = useRef("")
 
-  const urlKey = urls.join(",")
+  // A URL cannot hold a line break, so the joined list is the effect's identity and its input: a new array with the
+  // same URLs must not restart, or cancel, a load in flight.
+  const urlKey = urls.join("\n")
 
   useEffect(() => {
-    if (urls.length === 0) {
-      setReady(true)
-      return
-    }
-
-    if (urlKey === urlKeyRef.current) return
-    urlKeyRef.current = urlKey
+    if (urlKey === "") return
+    const list = urlKey.split("\n")
 
     // Once resolved on initial load, don't block again; preload new URLs in the
     // background.
     if (resolvedRef.current) {
-      urls.forEach((url) => {
-        const img = new Image()
-        img.src = url
-      })
+      list.forEach((url) => void decodeRetained(url))
       return
     }
 
     let cancelled = false
-    let loaded = 0
-    const total = urls.length
+    let settled = 0
     let nextIndex = 0
 
     const resolve = () => {
-      if (!resolvedRef.current && !cancelled) {
-        resolvedRef.current = true
-        setReady(true)
-      }
+      if (cancelled) return
+      resolvedRef.current = true
+      setResolved(true)
     }
 
     const loadNext = () => {
-      if (nextIndex >= total) return
-      const url = urls[nextIndex++]
-      const img = new Image()
-      img.onload = img.onerror = () => {
-        loaded++
-        if (loaded >= total) {
-          resolve()
-        } else {
-          loadNext()
-        }
-      }
-      img.src = url
+      if (nextIndex >= list.length) return
+      void decodeRetained(list[nextIndex++]).then(() => {
+        settled++
+        if (settled >= list.length) resolve()
+        else loadNext()
+      })
     }
 
-    const initialBatch = Math.min(MAX_CONCURRENT, total)
+    const initialBatch = Math.min(MAX_CONCURRENT, list.length)
     for (let i = 0; i < initialBatch; i++) {
       loadNext()
     }
@@ -72,7 +75,7 @@ export function usePreloadImages(urls: string[]): boolean {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [urlKey, urls])
+  }, [urlKey])
 
-  return ready
+  return urls.length === 0 || resolved
 }

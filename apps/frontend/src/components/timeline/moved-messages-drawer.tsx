@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { ActorAvatar } from "@/components/actor-avatar"
 import { RelativeTime } from "@/components/relative-time"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useActors, type ActorLookup } from "@/hooks"
 import { stripMarkdownToInline } from "@/lib/markdown/strip"
 
@@ -159,7 +160,7 @@ function MovedMessageRow({ message, workspaceId, destinationStreamId, actors, on
             </div>
             {hasContent ? (
               <p className="text-sm text-muted-foreground line-clamp-2 group-hover:text-foreground transition-colors">
-                {stripped}
+                <EmojiText>{stripped}</EmojiText>
               </p>
             ) : (
               <p className="text-sm italic text-muted-foreground/70">no text content</p>

@@ -53,7 +53,7 @@ describe("InAppLinkPreviewCard", () => {
         deleted: false,
         streamName: "general",
         authorName: "Test User",
-        contentPreview: "Hello from preview",
+        contentPreview: "Hello from preview 🎉",
       },
       makePreview({ contentType: "message_link", url: "not a valid url" })
     )
@@ -62,7 +62,8 @@ describe("InAppLinkPreviewCard", () => {
       expect(screen.getByText("Test User")).toBeInTheDocument()
       expect(screen.getByText("#general")).toBeInTheDocument()
     })
-    expect(screen.getByText("Hello from preview")).toBeInTheDocument()
+    expect(screen.getByText("Hello from preview", { exact: false })).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "🎉" })).toBeInTheDocument()
   })
 
   it("renders a DM message link with the peer name and no channel #", async () => {

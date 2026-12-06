@@ -16,7 +16,7 @@ import {
 import { createDmDraftId } from "@/hooks"
 import { useCallLaunch } from "@/components/call"
 import { isPickableUser, useWorkspaceUsers, useWorkspaceDmPeers } from "@/stores/workspace-store"
-import { WorkspaceEmoji } from "@/components/workspace-emoji"
+import { EmojiText, WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useAuth } from "@/auth"
 import { getAvatarUrl, resolveActiveStatus, type User } from "@threahq/types"
 import { getInitials } from "@/lib/initials"
@@ -135,7 +135,9 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
               </AvatarFallback>
             </Avatar>
             <div className="text-center">
-              <h2 className="text-xl font-semibold">{user.name}</h2>
+              <h2 className="text-xl font-semibold">
+                <EmojiText>{user.name}</EmojiText>
+              </h2>
               {user.pronouns && <p className="text-sm text-muted-foreground">{user.pronouns}</p>}
               {activeStatus && (
                 <>

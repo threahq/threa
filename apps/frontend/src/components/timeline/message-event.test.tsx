@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, afterAll } from "vitest"
 import { spyOnExport } from "@/test/spy"
-import { render, screen, act, waitFor } from "@testing-library/react"
+import { render, screen, act, waitFor, within } from "@testing-library/react"
 import * as e2eSessionModule from "@/stores/e2e-session-store"
 import * as decryptCacheModule from "@/lib/crypto/decrypt-cache"
 import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router-dom"
@@ -208,6 +208,21 @@ describe("MessageEvent", () => {
       const messageContainer = container.querySelector(".message-item")
       expect(messageContainer).not.toHaveClass("animate-highlight-flash")
     })
+  })
+
+  it("should draw an emoji in the author's name as its art", () => {
+    vi.spyOn(hooksModule, "useActors").mockReturnValue({
+      getActorName: () => "Test User 🚀",
+      getActorAvatar: () => ({ fallback: "TU", slug: undefined }),
+    } as unknown as ReturnType<typeof hooksModule.useActors>)
+
+    render(
+      <MessageEvent event={createMessageEvent("msg_123", "hello")} workspaceId={workspaceId} streamId={streamId} />,
+      { wrapper: Wrapper }
+    )
+
+    const author = screen.getByText("Test User", { exact: false, selector: "button, span" })
+    expect(within(author).getByRole("img", { name: "🚀" })).toBeInTheDocument()
   })
 
   describe("jumbo emoji", () => {

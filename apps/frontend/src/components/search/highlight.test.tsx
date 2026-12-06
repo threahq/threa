@@ -57,9 +57,20 @@ describe("buildSnippet", () => {
 
 describe("HighlightedText", () => {
   it("wraps case-insensitive matches in <mark>", () => {
-    const { container } = render(<HighlightedText text="Hello world, hello again" terms={["hello"]} />)
+    const { container, getByRole } = render(<HighlightedText text="Hello world 🎉, hello again" terms={["hello"]} />)
     const marks = Array.from(container.querySelectorAll("mark"), (m) => m.textContent)
     expect(marks).toEqual(["Hello", "hello"])
+    expect(getByRole("img", { name: "🎉" })).toBeInTheDocument()
+  })
+
+  it("should mark the whole emoji when a term matches part of it", () => {
+    const { container } = render(<HighlightedText text="ok 👍🏽 done, 👨‍👩‍👧 too" terms={["👍", "👩"]} />)
+    const drawn = (root: ParentNode) => Array.from(root.querySelectorAll("[role=img]"), (img) => img.ariaLabel)
+    expect({
+      all: drawn(container),
+      marked: Array.from(container.querySelectorAll("mark"), drawn),
+      text: container.textContent,
+    }).toEqual({ all: ["👍🏽", "👨‍👩‍👧"], marked: [["👍🏽"], ["👨‍👩‍👧"]], text: "ok  done,  too" })
   })
 
   it("renders plain text when there are no terms", () => {

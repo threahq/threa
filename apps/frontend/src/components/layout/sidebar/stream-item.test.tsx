@@ -1,7 +1,7 @@
 import { act, type ReactNode } from "react"
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest"
 import { MemoryRouter, useLocation } from "react-router-dom"
-import { fireEvent, render, screen, spyOnExport } from "@/test"
+import { fireEvent, render, screen, spyOnExport, within } from "@/test"
 import { renderHook } from "@testing-library/react"
 import { StreamTypes, Visibilities, type ActiveAgentSession } from "@threahq/types"
 import { Hash } from "lucide-react"
@@ -301,6 +301,23 @@ describe("StreamItem", () => {
     const preview = container.querySelector(".text-xs.text-muted-foreground")
     expect(preview).toHaveClass("hidden")
     expect(preview).not.toHaveClass("group-hover:flex")
+  })
+
+  it("draws an emoji in the stream's name as its art", () => {
+    const stream = createStream({
+      id: "stream_dm_1",
+      type: StreamTypes.DM,
+      displayName: "Taylor 🚀",
+      slug: null,
+      dmPeerUserId: "user_2",
+    })
+
+    renderWithRouter(
+      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
+    )
+
+    const name = screen.getByText("Taylor", { exact: false, selector: "span.truncate" })
+    expect(within(name).getByRole("img", { name: "🚀" })).toBeInTheDocument()
   })
 
   it("opens the action drawer for DMs on mobile", async () => {

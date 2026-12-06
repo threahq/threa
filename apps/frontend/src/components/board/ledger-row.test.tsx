@@ -20,7 +20,7 @@ import * as messageHistoryDialogModule from "@/components/timeline/message-histo
 import * as conversationsModule from "@/hooks/use-conversations"
 import * as actorsModule from "@/hooks"
 import * as memosModule from "@/hooks/use-memos"
-import { stubImageLoading } from "@/test"
+import { stubImageLoading, textWithEmoji } from "@/test"
 import { spyOnExport } from "@/test/spy"
 import { LedgerBranchRow, LedgerEventGroup, LedgerRow } from "./ledger-row"
 import { boardBranchReplyDraftKey, boardSubtopicDraftKey } from "@/lib/board/draft-keys"
@@ -127,7 +127,7 @@ describe("LedgerRow collapsed", () => {
       toEmoji: (shortcode: string) => (shortcode === "tada" ? "🎉" : null),
     } as unknown as ReturnType<typeof emojiModule.useWorkspaceEmoji>)
     renderRow({ message: message({ contentMarkdown: ":tada: shipped" }) })
-    expect(screen.getByText("🎉 shipped")).toBeInTheDocument()
+    expect(textWithEmoji(screen.getByText(/shipped/))).toBe("🎉 shipped")
   })
 
   it("renders a tombstone with no chips and no expand affordance", () => {
@@ -142,7 +142,7 @@ describe("LedgerRow collapsed", () => {
     const { unmount } = renderRow({
       message: message({ contentMarkdown: "", attachments: [{ id: "att_1" } as never, { id: "att_2" } as never] }),
     })
-    expect(screen.getByText("📎 2")).toBeInTheDocument()
+    expect(textWithEmoji(screen.getByRole("img", { name: "📎" }).parentElement!)).toBe("📎 2")
     unmount()
     renderRow({ message: message({ contentMarkdown: "---" }) })
     expect(screen.getByText("(no text)")).toBeInTheDocument()

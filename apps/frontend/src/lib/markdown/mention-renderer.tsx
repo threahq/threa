@@ -7,7 +7,7 @@ import { chipBase, commandValueStyle, triggerStyles } from "./chip-styles"
 import { useMentionType, useMentionClick, useIsMentionOnlyBot, useIsCurrentUser } from "./mention-context"
 import { useChannelUrl, useChannelUrlById } from "./channel-link-context"
 import { EMOJI_PATTERN, useEmojiLookup } from "./emoji-context"
-import { EmojiText } from "@/components/workspace-emoji"
+import { EmojiText, withEmojiImages } from "@/components/workspace-emoji"
 import { useIsKnownCommand, useCommandArgs, NO_ARGS, type CommandArgNames } from "./command-list-context"
 import { StreamChip } from "./stream-chip"
 import { CHANNEL_PATTERN, MENTION_PATTERN, isValidSlug } from "@threahq/types"
@@ -173,7 +173,7 @@ type IsKnownCommand = (name: string) => boolean
 type CommandArgs = (name: string) => CommandArgNames
 
 /**
- * Parse text and render triggers as styled chips, emojis as characters.
+ * Parse text and render triggers as styled chips, emojis as images.
  * Returns an array of React nodes.
  *
  * A leading "/word" is only rendered as a command chip when `isKnownCommand`
@@ -261,7 +261,7 @@ export function renderMentions(
     if (trigger.index < lastIndex) continue
 
     if (trigger.index > lastIndex) {
-      result.push(processText.slice(lastIndex, trigger.index))
+      result.push(withEmojiImages(processText.slice(lastIndex, trigger.index), `${keyIndex++}-text`))
     }
 
     if (trigger.type === "emoji") {
@@ -284,7 +284,7 @@ export function renderMentions(
   }
 
   if (lastIndex < processText.length) {
-    result.push(processText.slice(lastIndex))
+    result.push(withEmojiImages(processText.slice(lastIndex), `${keyIndex++}-text`))
   }
 
   return result.length > 0 ? result : [text]

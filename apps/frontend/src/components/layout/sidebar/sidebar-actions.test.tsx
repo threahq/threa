@@ -3,7 +3,7 @@ import { useRef, type ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
 import { toast } from "sonner"
-import { act, fireEvent, render, screen, userEvent, waitFor, spyOnExport } from "@/test"
+import { act, fireEvent, render, screen, userEvent, waitFor, within, spyOnExport } from "@/test"
 import {
   SidebarActionContextMenu,
   SidebarActionDrawer,
@@ -110,6 +110,23 @@ describe("sidebar-actions", () => {
       await user.click(screen.getByText("Settings"))
 
       expect(onSelect).toHaveBeenCalled()
+    })
+
+    it("draws an action's emoji as its art", async () => {
+      const user = userEvent.setup()
+      const actions: SidebarActionItem[] = [
+        { id: "label", label: "Hardware", icon: Settings, emoji: "💻", onSelect: vi.fn() },
+      ]
+
+      render(
+        <MemoryRouter>
+          <SidebarActionMenu actions={actions} ariaLabel="Stream actions" />
+        </MemoryRouter>
+      )
+      await user.click(screen.getByRole("button", { name: "Stream actions" }))
+      const item = await screen.findByRole("menuitem", { name: /Hardware/ })
+
+      expect(within(item).getByRole("img", { name: "💻", hidden: true })).toBeInTheDocument()
     })
 
     it("registers while open and closes when the sidebar dismisses its menus", async () => {

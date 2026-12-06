@@ -21,6 +21,7 @@ import * as useWorkspacesModule from "@/hooks/use-workspaces"
 import * as e2eSessionModule from "@/stores/e2e-session-store"
 import { clearStreamNameCache, primeStreamName, streamNameCacheKey } from "@/lib/crypto/stream-name-cache"
 import { db } from "@/db"
+import { setEmojiSheetStatusForTests } from "@/lib/emoji-sheets"
 import { applyWorkspaceBootstrap } from "@/sync/workspace-sync"
 import { resetRowConfirmations } from "@/sync/bootstrap-diff"
 import { makeStreamBootstrap, makeWorkspaceBootstrap } from "@/test/fixtures/sync-engine"
@@ -455,7 +456,7 @@ describe("CoordinatedLoadingProvider", () => {
     makeReadyWorkspaceState()
     mockSeedCacheFromIdbResult = true
     mockUsers = [{ id: "user_1", avatarUrl: "https://cdn.example/avatar.png" }]
-    vi.spyOn(usePreloadImagesModule, "usePreloadImages").mockReturnValue(false)
+    vi.spyOn(usePreloadImagesModule, "usePreloadImages").mockImplementation((urls) => urls.length === 0)
 
     render(
       <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
@@ -465,6 +466,60 @@ describe("CoordinatedLoadingProvider", () => {
 
     await flushEffects()
 
+    expect(screen.getByTestId("phase").textContent).toBe("ready")
+  })
+
+  it("holds content until custom emoji images settle, even with a primed cache", async () => {
+    makeReadyWorkspaceState()
+    mockSeedCacheFromIdbResult = true
+    const emojiUrl = "/api/workspaces/workspace_1/emojis/custom/emoji_1.webp"
+    mockMetadata = { id: "workspace_1", emojis: [{ shortcode: "party", emoji: "", imageUrl: emojiUrl }] } as {
+      id: string
+    }
+    let emojiSettled = false
+    vi.spyOn(usePreloadImagesModule, "usePreloadImages").mockImplementation(
+      (urls) => emojiSettled || !urls.includes(emojiUrl)
+    )
+
+    const { rerender } = render(
+      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
+        <TestConsumer />
+      </CoordinatedLoadingProvider>
+    )
+    await flushEffects()
+    expect(screen.getByTestId("phase").textContent).not.toBe("ready")
+
+    emojiSettled = true
+    rerender(
+      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
+        <TestConsumer />
+      </CoordinatedLoadingProvider>
+    )
+    await flushEffects()
+    expect(screen.getByTestId("phase").textContent).toBe("ready")
+  })
+
+  it("holds content until the emoji sheets have settled, even with a primed cache", async () => {
+    makeReadyWorkspaceState()
+    mockSeedCacheFromIdbResult = true
+    setEmojiSheetStatusForTests("loading")
+
+    render(
+      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
+        <TestConsumer />
+      </CoordinatedLoadingProvider>
+    )
+    await flushEffects()
+    expect(screen.getByTestId("phase").textContent).toBe("loading")
+
+    // The wait is a loading state like any other: it shows the skeleton, not a blank page.
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(screen.getByTestId("phase").textContent).toBe("skeleton")
+
+    act(() => setEmojiSheetStatusForTests("ready"))
+    await flushEffects()
     expect(screen.getByTestId("phase").textContent).toBe("ready")
   })
 

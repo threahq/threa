@@ -28,6 +28,7 @@ import { useSidebarControls } from "@/contexts"
 import { streamHasMembers } from "@/components/stream-settings/use-stream-members"
 import { useSidebarRowOpeners } from "./sidebar-row-openers"
 import { Skeleton } from "@/components/ui/skeleton"
+import { EmojiText } from "@/components/workspace-emoji"
 import { cn } from "@/lib/utils"
 import { streamFallbackLabel } from "@/lib/streams"
 import { copyStreamLink } from "@/lib/stream-links"
@@ -434,7 +435,7 @@ export function ScratchpadItem({
                       <Skeleton className="h-4 w-28" />
                     ) : (
                       <span className={cn("truncate text-sm", hasUnread ? "font-semibold" : "font-medium")}>
-                        {name}
+                        <EmojiText>{name}</EmojiText>
                         {isDraft && <span className="ml-1.5 text-xs text-muted-foreground font-normal">(draft)</span>}
                         {homeHint && <span className="text-xs text-muted-foreground font-normal"> · {homeHint}</span>}
                       </span>

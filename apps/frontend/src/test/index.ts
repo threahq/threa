@@ -14,4 +14,6 @@ export { spyOnExport } from "./spy"
 
 export { stubImageLoading } from "./image"
 
+export { textWithEmoji } from "./emoji"
+
 // Fixtures live in "@/test/fixtures" for data factories.

@@ -8,6 +8,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { RelativeTime } from "@/components/relative-time"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useConversationService, usePanel, createConversationPanelId } from "@/contexts"
 import { useActors } from "@/hooks"
 import { conversationKeys } from "@/hooks/use-conversations"
@@ -52,7 +53,9 @@ export function ConversationItem({
                     <ChevronRight className="h-4 w-4 mt-0.5 flex-shrink-0 text-muted-foreground" />
                   )}
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{title || "Untitled conversation"}</p>
+                    <p className="text-sm font-medium truncate">
+                      <EmojiText>{title || "Untitled conversation"}</EmojiText>
+                    </p>
                     <span className="mt-1 block text-xs text-muted-foreground">
                       {messageIds.length} {messageIds.length === 1 ? "message" : "messages"}
                     </span>
@@ -164,7 +167,9 @@ function MessagePreview({ message, workspaceId, getActorName }: MessagePreviewPr
         <span>·</span>
         <RelativeTime date={message.createdAt} />
       </div>
-      <p className="text-foreground/80 whitespace-pre-wrap break-words">{preview}</p>
+      <p className="text-foreground/80 whitespace-pre-wrap break-words">
+        <EmojiText>{preview}</EmojiText>
+      </p>
     </Link>
   )
 }

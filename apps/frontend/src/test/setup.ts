@@ -9,6 +9,7 @@ import { setAssertedAccount } from "@/api/account-assertion"
 import { setActiveDb, ThreaDatabase } from "@/db/database"
 import { resetStorageDiagnosticsForTests } from "@/db/sqlite-mirror/storage-diagnostics"
 import { setStorageAccount } from "@/lib/account-storage"
+import { setEmojiSheetStatusForTests } from "@/lib/emoji-sheets"
 import { __resetCollapseCacheForTests } from "@/lib/markdown/collapse-cache"
 
 /**
@@ -46,6 +47,7 @@ if (typeof globalThis.localStorage === "undefined" || typeof globalThis.localSto
 // shared worker crosses mid-suite; a range read left over from an earlier
 // file would then record into whichever file is running.
 beforeEach(() => {
+  setEmojiSheetStatusForTests("ready")
   setStorageAccount(TEST_STORAGE_ACCOUNT)
   __resetCollapseCacheForTests()
   resetStorageDiagnosticsForTests()

@@ -24,6 +24,14 @@ function getTimelineMessage(page: Page, messageText: string) {
   return page.getByRole("main").locator(".message-item").filter({ hasText: messageText }).first()
 }
 
+/** The message's reaction pill for an emoji, which draws as an image named by its character. */
+function reactionPillOf(messageContainer: ReturnType<typeof getTimelineMessage>, emoji: string) {
+  return messageContainer
+    .locator("button")
+    .filter({ has: messageContainer.page().getByRole("img", { name: emoji, exact: true }) })
+    .first()
+}
+
 function getReactionSearchInput(page: Page) {
   return page.getByPlaceholder(SEARCH_EMOJI_PLACEHOLDER).last()
 }
@@ -154,7 +162,7 @@ test.describe("Message Reactions", () => {
 
     // Click the first visible emoji result
     const emojiButton = emojiButtons.first()
-    const emoji = (await emojiButton.textContent())?.trim()
+    const emoji = await emojiButton.getByRole("img").getAttribute("aria-label")
     if (!emoji) {
       throw new Error("First emoji option rendered without visible emoji content")
     }
@@ -164,7 +172,7 @@ test.describe("Message Reactions", () => {
     await expect(getReactionSearchInput(page)).not.toBeVisible()
 
     // Reaction pill should appear below the message with count "1"
-    const reactionPill = messageContainer.locator("button").filter({ hasText: emoji }).first()
+    const reactionPill = reactionPillOf(messageContainer, emoji)
     await expect(reactionPill).toBeVisible({ timeout: 5000 })
     await expect(reactionPill).toContainText("1")
   })
@@ -177,14 +185,14 @@ test.describe("Message Reactions", () => {
     // Add a reaction via toolbar
     const { emojiButtons } = await openReactionPickerGrid(page, messageContainer)
     const emojiButton = emojiButtons.first()
-    const emoji = (await emojiButton.textContent())?.trim()
+    const emoji = await emojiButton.getByRole("img").getAttribute("aria-label")
     if (!emoji) {
       throw new Error("First emoji option rendered without visible emoji content")
     }
     await emojiButton.click()
 
     // Wait for reaction pill to appear
-    const reactionPill = messageContainer.locator("button").filter({ hasText: emoji }).first()
+    const reactionPill = reactionPillOf(messageContainer, emoji)
     await expect(reactionPill).toBeVisible({ timeout: 5000 })
 
     // Click the pill to toggle off
@@ -252,7 +260,7 @@ test.describe("Message Reactions", () => {
       expect(reactRes.ok()).toBeTruthy()
 
       // User B: should see the reaction pill appear in real-time
-      const reactionPill = messageContainer.locator("button").filter({ hasText: "👍" }).first()
+      const reactionPill = reactionPillOf(messageContainer, "👍")
       await expect(reactionPill).toBeVisible({ timeout: 10000 })
       await expect(reactionPill).toContainText("1")
     } finally {
@@ -345,7 +353,7 @@ test.describe("Message Reactions", () => {
 
       // The reaction should be visible
       const messageContainer = ctxB.page.getByRole("main").locator(".group").filter({ hasText: messageContent }).first()
-      await expect(messageContainer.locator("button").filter({ hasText: "👍" }).first()).toBeVisible({ timeout: 10000 })
+      await expect(reactionPillOf(messageContainer, "👍")).toBeVisible({ timeout: 10000 })
     } finally {
       await ctxA.context.close()
       await ctxB?.context.close()
@@ -420,7 +428,7 @@ test.describe("Message Reactions", () => {
 
     // Popover should close and reaction pill should appear
     await expect(searchInput).not.toBeVisible()
-    await expect(messageContainer.getByText("🚀")).toBeVisible({ timeout: 5000 })
+    await expect(reactionPillOf(messageContainer, "🚀")).toBeVisible({ timeout: 5000 })
   })
 
   test("should close emoji picker with Escape", async ({ page }) => {
@@ -451,7 +459,7 @@ test.describe("Message Reactions", () => {
     await fireButton.click()
 
     // Wait for reaction pill
-    await expect(messageContainer.getByText("🔥")).toBeVisible({ timeout: 5000 })
+    await expect(reactionPillOf(messageContainer, "🔥")).toBeVisible({ timeout: 5000 })
 
     // The inline "Add reaction" + button should also appear next to the pills
     const inlineAddButtons = messageContainer.getByRole("button", { name: "Add reaction" })

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, Hash, MessageSquareQuote } from "lucide-reac
 import { Link } from "react-router-dom"
 import { capture } from "@/lib/analytics/posthog"
 import { RelativeTime } from "@/components/relative-time"
+import { EmojiText } from "@/components/workspace-emoji"
 import { Skeleton } from "@/components/ui/skeleton"
 import { KnowledgeTypeBadge, formatStreamRef } from "@/components/memo/memo-detail"
 import { useMemoDetail } from "@/hooks"
@@ -52,7 +53,7 @@ export function MemoResultItem({
       <Link to={href} onClick={() => capture("memo_opened")} className="block min-w-0 px-3.5 pt-3 pb-2">
         <div className="flex min-w-0 items-start justify-between gap-2">
           <h3 className="min-w-0 flex-1 text-[13px] font-semibold leading-snug text-foreground line-clamp-2">
-            {memo.title}
+            <EmojiText>{memo.title}</EmojiText>
           </h3>
           {memo.latestSourceAt && (
             <RelativeTime
@@ -68,7 +69,7 @@ export function MemoResultItem({
             compact ? "line-clamp-1" : "line-clamp-2"
           )}
         >
-          {memo.abstract}
+          <EmojiText>{memo.abstract}</EmojiText>
         </p>
 
         {!compact && (
@@ -179,7 +180,7 @@ function MemoSourceMessages({ workspaceId, memoId }: { workspaceId: string; memo
             className="block rounded-md border-l-2 border-transparent py-1 pl-2 pr-1.5 transition-colors hover:bg-muted/60"
           >
             <p className="text-xs leading-snug text-foreground/90 line-clamp-2">
-              {stripMarkdownToInline(message.content)}
+              <EmojiText>{stripMarkdownToInline(message.content)}</EmojiText>
             </p>
             <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground/70">
               <span className="min-w-0 truncate">{message.authorName}</span>

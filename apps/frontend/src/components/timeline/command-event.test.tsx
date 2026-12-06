@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
+import { textWithEmoji } from "@/test"
 import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
@@ -131,7 +132,7 @@ describe("CommandEvent", () => {
             event("2", "command_completed", {
               commandId: "cmd_1",
               result: { invocationId: "binv_1" },
-              summary: "Interrupted the running turn",
+              summary: "Interrupted the running turn 🎉",
             }),
           ]}
         />
@@ -144,7 +145,9 @@ describe("CommandEvent", () => {
 
     await userEvent.click(header)
 
-    expect(screen.getByText("Completed: Interrupted the running turn")).toBeInTheDocument()
+    const completed = screen.getByText("Completed", { exact: false, selector: "span" })
+    expect(textWithEmoji(completed)).toBe("Completed: Interrupted the running turn 🎉")
+    expect(within(completed).getByRole("img", { name: "🎉" })).toBeInTheDocument()
   })
 
   it("should name the reply mode when /replies completes", async () => {

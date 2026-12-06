@@ -176,6 +176,15 @@ describe("BotProfileModal", () => {
     expect(screen.queryByRole("link", { name: /Manage/ })).toBeNull()
   })
 
+  it("should draw an emoji in the bot's name as its art", async () => {
+    vi.spyOn(botsApi, "getProfile").mockResolvedValue(profile({ bot: sharedBot({ name: "Helper 🌻" }) }))
+
+    renderModal()
+
+    const heading = await screen.findByRole("heading", { name: /Helper/ })
+    expect(within(heading).getByRole("img", { name: "🌻" })).toBeInTheDocument()
+  })
+
   it("hides read-as-owner from anyone but the owner, and opens the owner's profile", async () => {
     await seedOwner()
     vi.spyOn(botsApi, "getProfile").mockResolvedValue(profile({ bot: personalBot({ readsAsOwner: true }) }))

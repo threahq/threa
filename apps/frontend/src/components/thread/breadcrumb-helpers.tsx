@@ -2,6 +2,7 @@ import { Link } from "react-router-dom"
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useStreamTitlePreview } from "@/components/layout/stream-title-preview"
+import { EmojiText } from "@/components/workspace-emoji"
 import { streamLabel } from "@/lib/streams"
 import type { StreamType } from "@threahq/types"
 
@@ -32,11 +33,13 @@ export function AncestorBreadcrumbItem({ stream, getNavigationUrl, maxWidth = 12
           <TooltipTrigger asChild>
             <BreadcrumbLink asChild>
               <Link to={getNavigationUrl(stream.id)} className="truncate block" {...anchorProps}>
-                {displayName}
+                <EmojiText>{displayName}</EmojiText>
               </Link>
             </BreadcrumbLink>
           </TooltipTrigger>
-          <TooltipContent>{displayName}</TooltipContent>
+          <TooltipContent>
+            <EmojiText>{displayName}</EmojiText>
+          </TooltipContent>
         </Tooltip>
       </BreadcrumbItem>
       <BreadcrumbSeparator />
@@ -63,10 +66,12 @@ export function CurrentBreadcrumbItem({ label, maxWidth }: CurrentBreadcrumbItem
       <Tooltip>
         <TooltipTrigger asChild>
           <BreadcrumbPage className="truncate" {...anchorProps}>
-            {label}
+            <EmojiText>{label}</EmojiText>
           </BreadcrumbPage>
         </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
+        <TooltipContent>
+          <EmojiText>{label}</EmojiText>
+        </TooltipContent>
       </Tooltip>
       {overlay}
     </BreadcrumbItem>

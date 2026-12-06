@@ -10,6 +10,8 @@ import { applyPersistedComposerHeight } from "./lib/composer-height-storage"
 import { trackScrollbarGutter } from "./lib/scroll-gutter"
 import { installCrashRecovery } from "./lib/crash-recovery"
 import { currentAppInstalledAt } from "./lib/app-build"
+import { loadEmojiSheets } from "./lib/emoji-sheets"
+import { installEmojiCopy } from "./lib/emoji-copy"
 // Side-effect import: attaches the live pointer listener and sets <html data-input>
 // before first paint so the CSS reveal model (.reveal-*) is correct from the start.
 import "./hooks/use-input-mode"
@@ -24,6 +26,9 @@ declare global {
 // index.html shows a load-failure card unless this runs; first statement so a
 // later startup throw is the crash recovery's problem, not a "didn't load".
 window.__threaEntryLoaded?.()
+
+void loadEmojiSheets()
+installEmojiCopy()
 
 // Record at bundle startup rather than when App status opens, so this is the
 // first time the installed build actually ran on the device.

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import { ArrowLeft, CalendarClock, ChevronDown, ChevronRight } from "lucide-react"
 import type { ScheduledMessageView } from "@threahq/types"
 import { Button } from "@/components/ui/button"
+import { EmojiText } from "@/components/workspace-emoji"
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -698,7 +699,9 @@ function ScheduledRow({ scheduled, now, timezone, onEdit, onSendNow, onCancel, o
           className="min-w-0 flex-1 text-left focus:outline-none"
           title="Edit scheduled message"
         >
-          <p className="text-sm line-clamp-2 break-words">{preview}</p>
+          <p className="text-sm line-clamp-2 break-words">
+            <EmojiText>{preview}</EmojiText>
+          </p>
           <p className="text-[11px] text-muted-foreground mt-0.5">
             {label}
             {attachmentCount > 0 && <span className="ml-1.5">· {attachmentCount} 📎</span>}

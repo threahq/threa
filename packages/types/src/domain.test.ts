@@ -1,5 +1,18 @@
 import { describe, test, expect, spyOn } from "bun:test"
-import { getAvatarUrl } from "./domain"
+import { emojiArtStem, getAvatarUrl } from "./domain"
+
+describe("emojiArtStem", () => {
+  test("should name Noto's file when given single, FE0F, toned, keycap, flag and ZWJ glyphs", () => {
+    expect(["😀", "❤️", "👍🏽", "#️⃣", "🇸🇪", "👨‍👩‍👧"].map(emojiArtStem)).toEqual([
+      "1f600",
+      "2764",
+      "1f44d_1f3fd",
+      "0023_20e3",
+      "1f1f8_1f1ea",
+      "1f468_200d_1f469_200d_1f467",
+    ])
+  })
+})
 
 describe("getAvatarUrl", () => {
   test("constructs workspace-scoped URL for valid avatar key", () => {

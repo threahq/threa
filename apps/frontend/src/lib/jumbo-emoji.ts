@@ -44,6 +44,24 @@ export function emojiRuns(text: string): Array<{ from: number; to: number }> {
   return runs
 }
 
+const EMOJI_PRESENTATION = /\p{Emoji_Presentation}|\u{FE0F}|^\p{Cn}/u
+
+/**
+ * Offsets of each emoji grapheme that shows as an emoji rather than text: a bare `©` or digit
+ * stays text, while the same character with U+FE0F, or anything with emoji presentation, is an emoji.
+ * A pictograph the JS engine does not know yet (`\p{Cn}`) is newer than its Unicode tables, so it is an emoji too.
+ * U+FE0E asks for the text form of any of them, so it stays text.
+ */
+export function presentedEmoji(text: string): Array<{ from: number; to: number }> {
+  const found: Array<{ from: number; to: number }> = []
+  for (const { segment, index } of segmentGraphemes(text) ?? []) {
+    if (isEmojiGrapheme(segment) && EMOJI_PRESENTATION.test(segment) && !segment.includes("\u{FE0E}")) {
+      found.push({ from: index, to: index + segment.length })
+    }
+  }
+  return found
+}
+
 /** Emoji count when the markdown is only emoji and whitespace, else null. */
 export function countEmojiOnly(markdown: string, toEmoji: ToEmoji): number | null {
   const text = markdown.trim()
