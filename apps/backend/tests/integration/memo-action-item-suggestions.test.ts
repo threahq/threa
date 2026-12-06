@@ -11,6 +11,7 @@ import {
   MemoService,
   PendingItemRepository,
   type ConversationClassification,
+  type ConversationClassifier,
   unpinnedResidency,
 } from "@threahq/memory"
 import { createThreaMemoryHost, threaActorDirectory, threaCaptureTimeline } from "../../src/features/memos"
@@ -38,6 +39,7 @@ const worthy: ConversationClassification = {
   shouldReviseExisting: false,
   revisionReason: null,
   confidence: 0.9,
+  settlesOpenActionItem: false,
 }
 
 interface MemoAnswer {
@@ -104,7 +106,11 @@ describe("suggestions from captured action items", () => {
   }
 
   /** One resolved conversation between Ada and Bea, memorized in its own batch into the memos `answer` lists. */
-  async function capture(answer: MemoAnswer[], retiresMemoIds: string[] | null = null): Promise<string[]> {
+  async function capture(
+    answer: MemoAnswer[],
+    retiresMemoIds: string[] | null = null,
+    classifier: ConversationClassifier = { classifyConversation: async () => worthy }
+  ): Promise<string[]> {
     const conversation = conversationId()
     const messages = [await seedMessage(ada.id), await seedMessage(bea.id)]
     await withTransaction(pool, async (client) => {
@@ -141,7 +147,7 @@ describe("suggestions from captured action items", () => {
       host: threaHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
-      classifier: { classifyConversation: async () => worthy },
+      classifier,
       memorizer: new Memorizer(
         { generateObject } as unknown as AI,
         { resolve: async () => ({ modelId: "test:model", temperature: 0 }) } as unknown as ConfigResolver,
@@ -317,6 +323,68 @@ describe("suggestions from captured action items", () => {
       pendingAfterRetire: [],
       accepted: { status: "accepted", savedTitle: "Ada publishes the release notes" },
     })
+  })
+
+  test("a completion said in a later conversation retires the item and clears the owner's pending suggestion", async () => {
+    await seedWorkspace()
+    const [todo] = await capture([
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+
+    // Not worth a memo of its own: only settling the listed item carries it to the memorizer.
+    const shown: string[][] = []
+    await capture([], [todo!], {
+      classifyConversation: async (_conversation, _messages, _existing, openActionItems) => {
+        shown.push(openActionItems.map((memo) => memo.id))
+        return {
+          ...worthy,
+          isKnowledgeWorthy: false,
+          confidence: 0.2,
+          settlesOpenActionItem: openActionItems.length > 0,
+        }
+      },
+    })
+
+    expect({
+      shown,
+      memo: (await MemoRepository.findById(pool, ws, todo!))?.status,
+      pending: await listed(ada.id),
+    }).toEqual({ shown: [[todo!]], memo: "superseded", pending: [] })
+  })
+
+  test("an open item older than the stream's newest twenty memos is still listed and retired", async () => {
+    await seedWorkspace()
+    const [todo] = await capture([
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+    for (let batch = 0; batch < 4; batch++) {
+      await capture(
+        Array.from({ length: 5 }, (_, i) => ({
+          title: `Decision ${batch}-${i} on the release train`,
+          knowledgeType: "decision" as const,
+          ownerUserId: null,
+        }))
+      )
+    }
+
+    await capture([], [todo!], {
+      classifyConversation: async (_conversation, _messages, _existing, openActionItems) => ({
+        ...worthy,
+        isKnowledgeWorthy: false,
+        confidence: 0.2,
+        settlesOpenActionItem: openActionItems.some((memo) => memo.id === todo),
+      }),
+    })
+
+    const { rows } = await pool.query<{ active: number }>(
+      "SELECT count(*)::int AS active FROM memos WHERE workspace_id = $1 AND status = 'active'",
+      [ws]
+    )
+    expect({
+      newerActive: rows[0]!.active,
+      memo: (await MemoRepository.findById(pool, ws, todo!))?.status,
+      pending: await listed(ada.id),
+    }).toEqual({ newerActive: 20, memo: "superseded", pending: [] })
   })
 
   test("recording the same capture twice leaves one suggestion and one event", async () => {

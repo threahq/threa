@@ -940,4 +940,38 @@ export const memorizerCases: EvalCase<MemorizerInput, MemorizerExpected>[] = [
       expectRetires: "Kim rotates the leaked analytics vendor key",
     },
   },
+
+  {
+    id: "action-item-done-elsewhere-retires-001",
+    name: "Action item: work shown done in a new conversation retires the stream's open item, with no memo written",
+    input: {
+      category: "revision",
+      memoryContext: [
+        {
+          title: "Kim rotates the leaked analytics vendor key",
+          abstract: "The analytics vendor key leaked into a public gist; Kim took on rotating it the same day.",
+          createdDaysAgo: 2,
+          knowledgeType: "action_item",
+        },
+        {
+          title: "Vendor keys live in the team vault",
+          abstract: "Every third-party API key is stored in the team vault, never in the repository.",
+          createdDaysAgo: 30,
+          knowledgeType: "reference",
+        },
+      ],
+      messages: [
+        {
+          ...KRIS,
+          contentMarkdown: "Rotated the analytics vendor key, the old one is revoked and the gist is deleted.",
+          minutesAgo: 30,
+        },
+        { ...PIERRE, contentMarkdown: "Great, thanks", minutesAgo: 28 },
+      ],
+    },
+    expectedOutput: {
+      maxMemos: 0,
+      expectRetires: "Kim rotates the leaked analytics vendor key",
+    },
+  },
 ]

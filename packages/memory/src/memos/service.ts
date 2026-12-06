@@ -368,7 +368,13 @@ export class MemoService implements MemoServiceLike {
   private recordCaptureOutcome(
     ids: { workspaceId: string; streamId: string; conversationId: string },
     outcome: CaptureOutcome,
-    extra?: { memoCount?: number; retiredCount?: number; isRevision?: boolean; confidence?: number }
+    extra?: {
+      memoCount?: number
+      retiredCount?: number
+      isRevision?: boolean
+      confidence?: number
+      settlesOpenActionItem?: boolean
+    }
   ): void {
     logger.info({ ...ids, outcome, ...extra }, "Memo capture outcome")
     this.analyticsReporter.captureEvent({
@@ -434,13 +440,23 @@ export class MemoService implements MemoServiceLike {
       const sharedTree = await this.host.partner.findSharedTree(client, workspaceId, streamId)
       const sharedRootStreamId = sharedTree?.rootStreamId
 
-      const existingMemos = await MemoRepository.findByStream(client, this.host, workspaceId, streamId, {
+      const streamMemos = {
         scopeUserId: memoScope.scopeUserId,
         audiences: [readerAudience],
         status: MemoStatuses.ACTIVE,
         limit: MEMORY_CONTEXT_LIMIT,
         sharedRootStreamId,
-      })
+      }
+      const existingMemos = await MemoRepository.findByStream(client, this.host, workspaceId, streamId, streamMemos)
+      // Below the limit the newest memos are every memo; at it, newer memos can
+      // have crowded out an action item that is still open.
+      const openActionItems =
+        existingMemos.length < MEMORY_CONTEXT_LIMIT
+          ? existingMemos.filter((memo) => memo.knowledgeType === KnowledgeTypes.ACTION_ITEM)
+          : await MemoRepository.findByStream(client, this.host, workspaceId, streamId, {
+              ...streamMemos,
+              knowledgeType: KnowledgeTypes.ACTION_ITEM,
+            })
 
       const existingTags = await MemoRepository.getAllTags(client, this.host, workspaceId, {
         ...memoScope,
@@ -530,6 +546,7 @@ export class MemoService implements MemoServiceLike {
       return {
         pending,
         existingMemos,
+        openActionItems,
         existingTags,
         conversations,
         conversationMessages,
@@ -670,12 +687,14 @@ export class MemoService implements MemoServiceLike {
         }
 
         const existingMemos = fetchedData.existingConversationMemos.get(item.itemId) ?? []
+        const ownMemoIds = new Set(existingMemos.map((memo) => memo.id))
+        const openActionItems = fetchedData.openActionItems.filter((memo) => !ownMemoIds.has(memo.id))
 
         // Nothing the classifier is shown has moved since the last pass, so it
         // would be asked an identical question. The accumulator re-queues on
         // every `conversation:updated`, including completeness and summary
         // changes that carry no new content.
-        const fingerprint = classificationFingerprint(conversation, messagesArray, existingMemos)
+        const fingerprint = classificationFingerprint(conversation, messagesArray, existingMemos, openActionItems)
         if (item.classifiedFingerprint === fingerprint) {
           logger.debug(
             { conversationId: conversation.id },
@@ -704,15 +723,21 @@ export class MemoService implements MemoServiceLike {
           conversation,
           formattedMessages,
           existingMemos,
+          openActionItems,
           { workspaceId, authorTimezone }
         )
 
-        if (!classification.isKnowledgeWorthy) {
+        // Settling an open item reaches the memorizer on its own: the memorizer
+        // is shown that item and retires it, whether or not the conversation
+        // holds a memo of its own.
+        const settles = classification.settlesOpenActionItem
+
+        if (!classification.isKnowledgeWorthy && !settles) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "not_worthy")
           continue
         }
 
-        if (classification.confidence != null && classification.confidence < MEMO_GEM_CONFIDENCE_FLOOR) {
+        if (!settles && classification.confidence != null && classification.confidence < MEMO_GEM_CONFIDENCE_FLOOR) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "low_confidence", {
             confidence: classification.confidence,
           })
@@ -720,7 +745,7 @@ export class MemoService implements MemoServiceLike {
         }
 
         // Existing memos that the classifier judged unchanged: leave them as-is.
-        if (existingMemos.length > 0 && !classification.shouldReviseExisting) {
+        if (existingMemos.length > 0 && !classification.shouldReviseExisting && !settles) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "unchanged")
           continue
         }
@@ -770,7 +795,13 @@ export class MemoService implements MemoServiceLike {
           }
         }
         const shownIds = new Set([...fetchedData.existingMemos, ...existingMemos].map((m) => m.id))
-        const memoryContext = [...fetchedData.existingMemos, ...nearest.filter((memo) => !shownIds.has(memo.id))]
+        const memoryContext = [...fetchedData.existingMemos]
+        // The item the classifier saw settled has to be in front of the memorizer to be retired.
+        for (const memo of [...nearest, ...(settles ? openActionItems : [])]) {
+          if (shownIds.has(memo.id)) continue
+          shownIds.add(memo.id)
+          memoryContext.push(memo)
+        }
         // First snapshot wins: a later conversation may see a newer edit, and
         // recording that version would let this one retire text it never saw.
         for (const memo of memoryContext) if (!shownContextMemos.has(memo.id)) shownContextMemos.set(memo.id, memo)
@@ -809,7 +840,10 @@ export class MemoService implements MemoServiceLike {
             })
 
         if (contents.length === 0 && retiresMemoIds.length === 0) {
-          this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "empty", { isRevision })
+          this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "empty", {
+            isRevision,
+            ...(settles && { settlesOpenActionItem: true }),
+          })
           continue
         }
 
@@ -865,6 +899,7 @@ export class MemoService implements MemoServiceLike {
           isRevision,
           memoCount: contents.length,
           retiredCount: retiresMemoIds.length,
+          ...(settles && { settlesOpenActionItem: true }),
         })
       } catch (error) {
         // Unrecorded, so the retry asks the model again over the same window
@@ -1566,6 +1601,7 @@ export class MemoService implements MemoServiceLike {
       { id: sessionId, topicSummary: null, participantIds },
       digest,
       context.existingMemos,
+      [],
       { workspaceId, authorTimezone }
     )
     if (!classification.isKnowledgeWorthy) return none
