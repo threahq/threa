@@ -41,7 +41,12 @@ describe("getMemorizerSystemPrompt", () => {
     expect(shared).toBeGreaterThan(4800)
     expect(sv.slice(0, shared)).toContain("NEVER INVERT A CONCLUSION")
     expect(sv.slice(shared)).toContain("Swedish")
-    expect(sv.slice(shared)).toMatch(/Today: \d{4}-\d{2}-\d{2}$/)
+    expect(sv.slice(shared)).toMatch(/Today: \d{4}-\d{2}-\d{2}\nTimezone: Europe\/Stockholm$/)
+  })
+
+  it("names the author's timezone, so a relative deadline can be read against a message's day", () => {
+    expect(getMemorizerSystemPrompt("Pacific/Auckland", undefined, NOW)).toMatch(/\nTimezone: Pacific\/Auckland$/)
+    expect(getMemorizerSystemPrompt(undefined, undefined, NOW)).toMatch(/\nTimezone: UTC$/)
   })
 
   it("should contain normalization guidance", () => {
@@ -83,6 +88,8 @@ describe("memoSetSchema", () => {
     tags: ["ids"],
     sourceMessageIds: ["msg_1"],
     supersedesMemoIds: null,
+    ownerUserId: null,
+    dueAt: null,
   }
 
   it("accepts a set of single-topic memos", () => {
@@ -279,6 +286,8 @@ describe("Memorizer — shape clamps", () => {
       tags: ["a", "b", "c", "d", "e", "f"],
       sourceMessageIds: [],
       supersedesMemoIds: null,
+      ownerUserId: null,
+      dueAt: null,
     }
     expect(memoSetSchema.safeParse({ memos: [generated], retiresMemoIds: null }).success).toBe(true)
 
@@ -336,5 +345,137 @@ describe("Memorizer — shape clamps", () => {
     })
 
     expect(result.memos.map((m) => m.title)).toEqual(["Decision 1", "Procedure 1", "Decision 2", "Todo 1", "Todo 2"])
+  })
+})
+
+describe("Memorizer — prompt filling", () => {
+  it("should put participant names and messages into both prompts verbatim, whatever placeholders or $ patterns they hold", async () => {
+    const generateObject = mock(async (_params: { messages: { content: string }[] }) => ({
+      value: { memos: [], retiresMemoIds: null },
+    }))
+    const memorizer = new Memorizer(
+      { generateObject } as unknown as AI,
+      { resolve: async () => ({ modelId: "test:model", temperature: 0 }) } as unknown as ConfigResolver,
+      new MessageFormatter(openActorDirectory)
+    )
+    const messages = "<message>costs $& and $$5, see $` and $'</message>"
+    const context = {
+      memoryContext: [],
+      content: [],
+      workspaceId: "ws_1",
+      participants: [{ id: "usr_odd", name: "A$'B {{MESSAGES}}" }],
+      now: NOW,
+    }
+
+    await memorizer.memorizeConversation(messages, context)
+    await memorizer.reviseMemo(messages, context)
+    const prompts = generateObject.mock.calls.map((call) => call[0].messages[1]?.content ?? "")
+
+    expect(
+      prompts.map((prompt) => ({
+        participant: prompt.includes("## Participants\n- A$'B {{MESSAGES}} (id: usr_odd)\n"),
+        messages: prompt.includes(messages),
+      }))
+    ).toEqual([
+      { participant: true, messages: true },
+      { participant: true, messages: true },
+    ])
+  })
+})
+
+describe("Memorizer — action item owner and due date", () => {
+  const participants = [
+    { id: "usr_ada", name: "Ada" },
+    { id: "usr_bea", name: "Bea" },
+  ]
+
+  const generated = (fields: Record<string, unknown>) => ({
+    title: "Ada sends the signed contract",
+    abstract: "Ada sends the signed contract to the vendor.",
+    knowledgeType: "action_item",
+    keyPoints: [],
+    tags: [],
+    sourceMessageIds: [],
+    supersedesMemoIds: null,
+    ownerUserId: null,
+    dueAt: null,
+    ...fields,
+  })
+
+  async function memorize(memos: unknown[], shown: Memo[] = []) {
+    const generateObject = mock(async (_params: { messages: { content: string }[] }) => ({
+      value: { memos, retiresMemoIds: null },
+    }))
+    const memorizer = new Memorizer(
+      { generateObject } as unknown as AI,
+      { resolve: async () => ({ modelId: "test:model", temperature: 0 }) } as unknown as ConfigResolver,
+      new MessageFormatter(openActorDirectory)
+    )
+    const result = await memorizer.memorizeConversation("<message/>", {
+      memoryContext: shown,
+      content: [],
+      workspaceId: "ws_1",
+      participants,
+      now: NOW,
+    })
+    return { result, prompt: generateObject.mock.calls[0]?.[0].messages[1]?.content ?? "" }
+  }
+
+  it("keeps an owner who is a participant and a due date that names a real instant", async () => {
+    const { result, prompt } = await memorize([
+      generated({ ownerUserId: "usr_ada", dueAt: "2025-03-07T23:59:59+01:00" }),
+    ])
+
+    expect({
+      owner: result.memos[0]?.ownerUserId,
+      dueAt: result.memos[0]?.dueAt?.toISOString(),
+      listsParticipants: prompt.includes("## Participants\n- Ada (id: usr_ada)\n- Bea (id: usr_bea)"),
+    }).toEqual({ owner: "usr_ada", dueAt: "2025-03-07T22:59:59.000Z", listsParticipants: true })
+  })
+
+  it("drops an owner who is not a participant", async () => {
+    const { result } = await memorize([generated({ ownerUserId: "usr_stranger" })])
+
+    expect(result.memos[0]?.ownerUserId).toBeNull()
+  })
+
+  it("drops both fields on a memo that is not an action item", async () => {
+    const { result } = await memorize([
+      generated({ knowledgeType: "decision", ownerUserId: "usr_ada", dueAt: "2025-03-07T23:59:59+01:00" }),
+    ])
+
+    expect({ owner: result.memos[0]?.ownerUserId, dueAt: result.memos[0]?.dueAt }).toEqual({
+      owner: null,
+      dueAt: null,
+    })
+  })
+
+  it("drops a due date that does not name a real instant rather than guess one", async () => {
+    const { result } = await memorize([
+      generated({ dueAt: "next Friday" }),
+      generated({ dueAt: "2025-02-30T23:59:59+01:00" }),
+      generated({ dueAt: "2025-03-07" }),
+    ])
+
+    expect(result.memos.map((m) => m.dueAt)).toEqual([null, null, null])
+  })
+
+  it("keeps the new owner on a hand-over that supersedes the old action item", async () => {
+    const old = {
+      id: "memo_todo",
+      title: "Bea sends",
+      abstract: "Bea sends",
+      keyPoints: [],
+      knowledgeType: "action_item",
+    }
+    const { result } = await memorize(
+      [generated({ ownerUserId: "usr_ada", supersedesMemoIds: ["memo_todo"] })],
+      [old as unknown as Memo]
+    )
+
+    expect({ owner: result.memos[0]?.ownerUserId, supersedes: result.memos[0]?.supersedesMemoIds }).toEqual({
+      owner: "usr_ada",
+      supersedes: ["memo_todo"],
+    })
   })
 })

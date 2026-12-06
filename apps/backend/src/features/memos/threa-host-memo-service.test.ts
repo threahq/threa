@@ -137,6 +137,8 @@ const memoContent: MemoContent = {
   tags: ["ids"],
   sourceMessageIds: ["msg_1", "msg_2"],
   supersedesMemoIds: [],
+  ownerUserId: null,
+  dueAt: null,
 }
 
 const classification: ConversationClassification = {
@@ -913,6 +915,8 @@ function fakeMemoRow(id: string, overrides: Partial<Memo> = {}): Memo {
     scopeUserId: null,
     originWorkspaceId: null,
     sharedRootStreamId: null,
+    ownerUserId: null,
+    dueAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     sourceStreamIds: null,

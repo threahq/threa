@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test"
 import { run } from "./cli"
+import { fmtTimestamp } from "./output"
 import { fetchByPath, jsonResponse, TEST_CONFIG } from "./test-support"
 
 const fetchSpy = spyOn(globalThis, "fetch")
@@ -188,6 +189,39 @@ test("search --limit is capped per --what: 50 for messages and attachments, 100 
     memosOver: '--limit must be an integer from 1 to 100, got "101"',
     requests: 1,
   })
+})
+
+test("memos list --mine, get and recall name an action item's owner from the workspace users, with the due date", async () => {
+  const memo = {
+    id: "memo_owed",
+    title: "Ada sends the brief",
+    abstract: "To the partners.",
+    knowledgeType: "action_item",
+    status: "active",
+    ownerUserId: "usr_ada",
+    dueAt: "2026-03-13T22:59:59.000Z",
+  }
+  fetchSpy.mockImplementation(
+    fetchByPath((path) => {
+      if (path.endsWith("/me")) return jsonResponse(200, { data: { kind: "user", userId: "usr_ada" } })
+      if (path.endsWith("/users"))
+        return jsonResponse(200, { data: [{ id: "usr_ada", name: "Synthetic Ada", slug: "ada" }] })
+      if (path.endsWith("/memos/memo_owed")) return jsonResponse(200, { data: { memo, sourceMessages: [] } })
+      if (path.endsWith("/memos/recall")) return jsonResponse(200, { data: [memo], outcome: "recalled" })
+      return jsonResponse(200, { data: [{ memo }] })
+    })
+  )
+
+  const list = await run(["memos", "list", "--mine"], { config: TEST_CONFIG })
+  const get = await run(["memos", "get", "memo_owed"], { config: TEST_CONFIG })
+  const recall = await run(["memos", "recall", "what do I owe?"], { config: TEST_CONFIG })
+
+  const header = `memo_owed  action_item  owner: Synthetic Ada  due: ${fmtTimestamp(memo.dueAt)}`
+  expect({
+    list: list.stdout.split("\n")[0],
+    get: get.stdout.split("\n")[0],
+    recall: recall.stdout.split("\n")[0],
+  }).toEqual({ list: header, get: header, recall: header })
 })
 
 test("find-by-metadata parses k=v positionals into the metadata body", async () => {

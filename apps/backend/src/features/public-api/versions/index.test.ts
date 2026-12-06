@@ -766,6 +766,79 @@ describe("VERSION_CHANGES: the 2026-12-06 action item change", () => {
     })
   })
 
+  test("should hide owner and due date from older pins in search, recall and get, whatever the knowledge type", () => {
+    const owned = (id: string, knowledgeType: string) => ({
+      ...memo(id, knowledgeType),
+      ownerUserId: knowledgeType === "action_item" ? "usr_ada" : null,
+      dueAt: knowledgeType === "action_item" ? "2026-03-13T22:59:59.000Z" : null,
+    })
+    const searchPage = { data: [{ memo: owned("memo_a", "action_item"), distance: 0.1 }] }
+    const recall = { data: [owned("memo_a", "action_item"), owned("memo_l", "learning")], outcome: "relevant" }
+    const detail = { data: { memo: owned("memo_l", "learning"), distance: 0, sourceMessages: [] } }
+
+    expect({
+      search: actionItemChange.downgradeResponse!(searchPage, { operationId: "searchMemos" }),
+      recall: actionItemChange.downgradeResponse!(recall, { operationId: "recallMemos" }),
+      detail: actionItemChange.downgradeResponse!(detail, { operationId: "getMemo" }),
+    }).toEqual({
+      search: { data: [{ memo: memo("memo_a", "context"), distance: 0.1 }] },
+      recall: { data: [memo("memo_a", "context"), memo("memo_l", "learning")], outcome: "relevant" },
+      detail: { data: { memo: memo("memo_l", "learning"), distance: 0, sourceMessages: [] } },
+    })
+  })
+
+  test("should drop an older pin's owner filter, as the schema drops any field it does not know", () => {
+    expect(
+      actionItemChange.upgradeRequest!(
+        { query: "q", knowledgeType: ["context"], ownerUserId: "usr_ada" },
+        { operationId: "searchMemos" }
+      )
+    ).toEqual({ query: "q", knowledgeType: ["context", "action_item"] })
+  })
+
+  test("should leave owner and due date out of an older pin's memo spec and keep them for the current version", () => {
+    const ownerFields = {
+      ownerUserId: { anyOf: [{ type: "string" }, { type: "null" }] },
+      dueAt: { anyOf: [{ type: "string", format: "date-time" }, { type: "null" }] },
+    }
+    const memoNode = (fields: Record<string, unknown>) => ({
+      type: "object",
+      properties: { id: { type: "string" }, ...fields },
+      required: ["id", ...Object.keys(fields)],
+    })
+    const spec = (fields: Record<string, unknown>, filter: Record<string, unknown>) => ({
+      info: { version: CURRENT_API_VERSION },
+      paths: {
+        "/memos/search": {
+          post: {
+            operationId: "searchMemos",
+            requestBody: { type: "object", properties: { query: { type: "string" }, ...filter }, required: ["query"] },
+            responses: { "200": { properties: { data: { type: "array", items: { memo: memoNode(fields) } } } } },
+          },
+        },
+        "/memos/recall": { post: { operationId: "recallMemos", responses: { "200": memoNode(fields) } } },
+        "/memos/{memoId}": { get: { operationId: "getMemo", responses: { "200": memoNode(fields) } } },
+        "/e2e/key-wraps": {
+          get: {
+            operationId: "listStreamE2eKeyWraps",
+            responses: { "200": memoNode({ ownerUserId: { type: "string" } }) },
+          },
+        },
+      },
+    })
+    const filter = { ownerUserId: { type: "string", minLength: 1 } }
+    const current = spec(ownerFields, filter)
+    const older = spec({}, {})
+
+    expect({
+      older: deriveVersionSpec(current, "2026-10-29"),
+      current: deriveVersionSpec(current, CURRENT_API_VERSION),
+    }).toEqual({
+      older: { ...older, info: { version: "2026-10-29" } },
+      current,
+    })
+  })
+
   test("should drop action_item from the memo operations' enums and nowhere else", () => {
     const types = ["decision", "learning", "procedure", "context", "reference", "action_item"]
     const knowledgeTypeSchema = (values: string[]) => ({ type: "string", enum: values })

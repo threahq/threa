@@ -15,6 +15,9 @@ const MEMORY_TABLES = [
   "message_conversation_state",
 ]
 const MEMORY_MIGRATIONS = readdirSync(MEMORY_MIGRATIONS_DIR).filter((name) => name.endsWith(".sql"))
+/** The memory set Threa's legacy migrations already built; later memory migrations are real changes to both hosts. */
+const MEMORY_BASELINE = MEMORY_MIGRATIONS.filter((name) => name.endsWith("_memory_baseline.sql"))
+const readMigration = (name: string) => Bun.file(path.join(MEMORY_MIGRATIONS_DIR, name)).text()
 
 /**
  * Every catalog row the memory baseline could touch. An oid or xmin moves when an object is recreated or redefined,
@@ -91,8 +94,10 @@ describe("memory migrations on Threa's schema", () => {
     await cleanup?.()
   })
 
-  test("should record the memory set and change no function, trigger, constraint, index or column when Threa's legacy set already built the tables, and again on a second run", async () => {
+  test("should change no function, trigger, constraint, index or column with the memory baseline when Threa's legacy set already built the tables, and record the memory set that a second run leaves unchanged", async () => {
     const legacyOnly = await catalogSnapshot(pool)
+    for (const name of MEMORY_BASELINE) await pool.query(await readMigration(name))
+    const afterBaseline = await catalogSnapshot(pool)
 
     await createMigrator(pool, THREA_MIGRATION_DIRS, { quiet: true }).up()
     const afterFirstRun = await catalogSnapshot(pool)
@@ -102,21 +107,19 @@ describe("memory migrations on Threa's schema", () => {
     )
 
     await createMigrator(pool, THREA_MIGRATION_DIRS, { quiet: true }).up()
-    for (const name of MEMORY_MIGRATIONS) {
-      await pool.query(await Bun.file(path.join(MEMORY_MIGRATIONS_DIR, name)).text())
-    }
+    for (const name of MEMORY_MIGRATIONS) await pool.query(await readMigration(name))
     const afterSecondRun = await catalogSnapshot(pool)
 
     expect({
       memoryTablesBuilt: legacyOnly.relations.filter((row) => MEMORY_TABLES.includes(row.relname)).length,
+      afterBaseline,
       recorded: recorded.rows.map((row) => row.name),
-      afterFirstRun,
       afterSecondRun,
     }).toEqual({
       memoryTablesBuilt: MEMORY_TABLES.length,
+      afterBaseline: legacyOnly,
       recorded: MEMORY_MIGRATIONS.sort(),
-      afterFirstRun: legacyOnly,
-      afterSecondRun: legacyOnly,
+      afterSecondRun: afterFirstRun,
     })
   })
 
@@ -137,16 +140,16 @@ describe("memory migrations on Threa's schema", () => {
 
       await migrator.query("SET lock_timeout = '1s'")
       const outcomes: string[] = []
-      for (const name of MEMORY_MIGRATIONS) {
+      for (const name of MEMORY_BASELINE) {
         try {
-          await migrator.query(await Bun.file(path.join(MEMORY_MIGRATIONS_DIR, name)).text())
+          await migrator.query(await readMigration(name))
           outcomes.push(`${name}: completed`)
         } catch (error) {
           outcomes.push(`${name}: ${(error as Error).message}`)
         }
       }
 
-      expect(outcomes).toEqual(MEMORY_MIGRATIONS.map((name) => `${name}: completed`))
+      expect(outcomes).toEqual(["20261206120002_memory_baseline.sql: completed"])
     } finally {
       await migrator.query("RESET lock_timeout")
       await writer.query("ROLLBACK")

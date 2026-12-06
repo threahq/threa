@@ -601,6 +601,8 @@ async function applyMemos(client: PoolClient, connection: ActivePartnerConnectio
         knowledgeType: memo.knowledgeType,
         sourceMessageIds: memo.sourceMessageIds,
         conversationId: memo.conversationId,
+        ownerUserId: null,
+        dueAt: null,
       },
     ])
   }

@@ -71,6 +71,8 @@ export function createMockMemoResult(overrides: Partial<MemoExplorerResult["memo
       scope: "workspace",
       scopeUserId: null,
       originWorkspaceId: null,
+      ownerUserId: null,
+      dueAt: null,
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
       archivedAt: null,

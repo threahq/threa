@@ -137,8 +137,11 @@ npx -y -p @threahq/cli memory whoami
 npx -y -p @threahq/cli memory search "offsite budget"
 npx -y -p @threahq/cli memory get memo_…        # source messages with their permalinks
 npx -y -p @threahq/cli memory recall "what is the offsite budget?"
+npx -y -p @threahq/cli memory list --mine      # action items the key's user owes
 npx -y -p @threahq/cli memory channels --off   # containers memory is off for
 ```
+
+Every memo in a response carries `ownerUserId` and `dueAt` (ISO-8601). They are set only on an `action_item` whose conversation made the owner or due date clear, and are null otherwise. The owner is always one of the conversation's participants, which on the memory service includes authors from other organizations in a shared channel. Each search result, memo detail and recalled memo also carries `owner`, `{ id, name }` for an owner the service can name, null otherwise. `POST /memos/search` takes `ownerUserId` to keep only that person's action items, still limited to the channels the caller can read. `--mine` sends the caller's own id, read from `GET /me`.
 
 From a checkout, `bun packages/cli/src/memory-cli.ts` runs the same command. The routes take plain HTTP too:
 

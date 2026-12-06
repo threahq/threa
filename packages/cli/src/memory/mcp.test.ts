@@ -4,7 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { ISO_INSTANT_FORMAT } from "../ops"
 import { textPayload } from "../test-support"
-import { FAKE_DETAIL, FAKE_RECALL, FAKE_SEARCH_RESULT, startFakeMemoryService } from "./fake-service"
+import { FAKE_DETAIL, FAKE_OWED_RESULT, FAKE_RECALL, FAKE_SEARCH_RESULT, startFakeMemoryService } from "./fake-service"
 import { createMemoryMcpServer } from "./mcp"
 
 let fake: ReturnType<typeof startFakeMemoryService>
@@ -77,6 +77,23 @@ test("search_memos sends date-only and offset dates as UTC instants", async () =
   expect({ isError: result.isError, body: fake.requests[0]?.body }).toEqual({
     isError: undefined,
     body: { after: "2026-03-01T00:00:00.000Z", before: "2026-03-31T23:00:00.000Z" },
+  })
+})
+
+test("search_memos with mine filters on the key's user and returns the owner and due date", async () => {
+  fake.requests.length = 0
+
+  const result = await call("search_memos", { mine: true })
+
+  expect({
+    payload: textPayload(result),
+    requests: fake.requests.map(({ method, path, body }) => ({ method, path, body })),
+  }).toEqual({
+    payload: { data: [FAKE_OWED_RESULT] },
+    requests: [
+      { method: "GET", path: "/api/v1/workspaces/ws_mem/me", body: undefined },
+      { method: "POST", path: "/api/v1/workspaces/ws_mem/memos/search", body: { ownerUserId: "usr_ada" } },
+    ],
   })
 })
 

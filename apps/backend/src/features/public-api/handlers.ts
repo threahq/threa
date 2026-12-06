@@ -3175,10 +3175,8 @@ export function createPublicApiHandlers({
     async searchMemos(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
 
-      const { query, exact, streams, memoType, knowledgeType, tags, scope, before, after, limit } = validateRequest(
-        searchMemosSchema,
-        req.body
-      )
+      const { query, exact, streams, memoType, knowledgeType, tags, scope, before, after, ownerUserId, limit } =
+        validateRequest(searchMemosSchema, req.body)
       const normalized = normalizeMemoSearchMode(query, exact)
       const accessibleStreamIds = await getAccessibleStreamIds(req)
 
@@ -3215,6 +3213,7 @@ export function createPublicApiHandlers({
           scope,
           before: before ? new Date(before) : undefined,
           after: after ? new Date(after) : undefined,
+          ownerUserId,
         },
         limit,
       })
