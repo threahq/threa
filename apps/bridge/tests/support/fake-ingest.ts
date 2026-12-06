@@ -24,7 +24,11 @@ export interface FakeIngest {
   answerNextVouch: (status: number, body?: unknown) => void
   /** Answers `rejected` with `code` for ops matching `match`, `times` times (every time when omitted). */
   reject: (match: (op: IngestOp) => boolean, code: IngestRejectionCode, times?: number) => void
-  /** Forgets recorded batches and vouches, scripted answers and rejection rules. */
+  /** The off list's answer from now on; empty until set. */
+  setOffList: (externalIds: string[]) => void
+  /** Answers the next off-list request with `status` and no list. */
+  failNextOffList: (status: number) => void
+  /** Forgets recorded batches and vouches, scripted answers, rejection rules and the off list. */
   reset: () => void
   stop: () => Promise<void>
 }
@@ -39,6 +43,8 @@ export function startFakeIngest(): FakeIngest {
   const answers: Array<{ status: number; body: unknown }> = []
   const vouchAnswers: Array<{ status: number; body: unknown }> = []
   const rejections: Rejection[] = []
+  let offList: string[] = []
+  const offListFailures: number[] = []
   const scripted = (answer: { status: number; body: unknown }) =>
     Response.json(answer.body ?? { error: "scripted" }, { status: answer.status })
 
@@ -47,12 +53,20 @@ export function startFakeIngest(): FakeIngest {
     hostname: "127.0.0.1",
     async fetch(request) {
       const path = new URL(request.url).pathname
-      const known = path === "/api/ingest/v1/batch" || path === "/api/ingest/v1/vouch"
-      if (!known || request.method !== "POST") {
+      const route = `${request.method} ${path}`
+      const known =
+        route === "POST /api/ingest/v1/batch" ||
+        route === "POST /api/ingest/v1/vouch" ||
+        route === "GET /api/ingest/v1/containers/off"
+      if (!known) {
         return Response.json({ error: "Not found", code: "NOT_FOUND" }, { status: 404 })
       }
       if (request.headers.get("authorization") !== `Bearer ${FAKE_INTEGRATION_KEY}`) {
         return Response.json({ error: "Invalid key", code: "INVALID_API_KEY" }, { status: 401 })
+      }
+      if (path === "/api/ingest/v1/containers/off") {
+        const failure = offListFailures.shift()
+        return failure ? scripted({ status: failure, body: null }) : Response.json({ externalIds: offList })
       }
       if (path === "/api/ingest/v1/vouch") {
         vouches.push({ request: (await request.json()) as VouchRequest, batchesBefore: batches.length })
@@ -82,12 +96,18 @@ export function startFakeIngest(): FakeIngest {
     answerNext: (status, body) => answers.push({ status, body }),
     answerNextVouch: (status, body) => vouchAnswers.push({ status, body }),
     reject: (match, code, times = Number.POSITIVE_INFINITY) => rejections.push({ match, code, remaining: times }),
+    setOffList: (externalIds) => {
+      offList = externalIds
+    },
+    failNextOffList: (status) => offListFailures.push(status),
     reset: () => {
       batches.length = 0
       vouches.length = 0
       answers.length = 0
       vouchAnswers.length = 0
       rejections.length = 0
+      offList = []
+      offListFailures.length = 0
     },
     stop: async () => {
       await server.stop(true)

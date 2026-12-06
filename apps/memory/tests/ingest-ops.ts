@@ -35,6 +35,7 @@ export function container(
     kind: "channel",
     visibility,
     name: externalId,
+    external: false,
     version: at(0),
     ...overrides,
   }

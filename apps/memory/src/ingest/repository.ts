@@ -1,8 +1,22 @@
 import { sql, type Querier } from "@threahq/backend-common"
-import { AuthorTypes, type JSONContent, type StreamType, type Visibility } from "@threahq/types"
+import {
+  AuthorTypes,
+  MemoryModes,
+  type IngestOp,
+  type JSONContent,
+  type StreamType,
+  type Visibility,
+} from "@threahq/types"
 
 export type IngestRefKind = "container" | "thread" | "message"
 type IngestRefState = "reference" | "live" | "deleted"
+export type ContainerKind = Extract<IngestOp, { op: "container.upsert" }>["kind"]
+
+/** What the source last said about a container; only container refs carry it. */
+export interface ContainerFacts {
+  kind: ContainerKind
+  external: boolean
+}
 
 export interface IngestRef {
   kind: IngestRefKind
@@ -11,6 +25,7 @@ export interface IngestRef {
   state: IngestRefState
   externalVersion: number
   membersVersion: number
+  external: boolean
 }
 
 export interface IngestRefWrite {
@@ -20,6 +35,7 @@ export interface IngestRefWrite {
   state: IngestRefState
   version: number
   permalink: string | null
+  container?: ContainerFacts
 }
 
 export interface IngestAuthorWrite {
@@ -69,6 +85,7 @@ interface IngestRefRow {
   state: IngestRefState
   external_version: string
   members_version: string
+  external: boolean
 }
 
 /** Versions are below 2^53 by the ingest contract, so a BIGINT reads back as an exact number. */
@@ -86,7 +103,7 @@ export const IngestRepository = {
   ): Promise<IngestRef[]> {
     if (keys.length === 0) return []
     const result = await db.query<IngestRefRow>(sql`
-      SELECT kind, external_id, record_id, state, external_version, members_version
+      SELECT kind, external_id, record_id, state, external_version, members_version, external
       FROM ingest_refs
       WHERE workspace_id = ${workspaceId} AND source = ${source}
         AND (kind, external_id) IN (
@@ -100,7 +117,21 @@ export const IngestRepository = {
       state: row.state,
       externalVersion: Number(row.external_version),
       membersVersion: Number(row.members_version),
+      external: row.external,
     }))
+  },
+
+  /** The source's containers whose memory is switched off. */
+  async listOffContainerIds(db: Querier, workspaceId: string, source: string): Promise<string[]> {
+    const result = await db.query<{ external_id: string }>(sql`
+      SELECT r.external_id
+      FROM ingest_refs r
+      JOIN streams s ON s.workspace_id = r.workspace_id AND s.id = r.record_id
+      WHERE r.workspace_id = ${workspaceId} AND r.source = ${source} AND r.kind = 'container'
+        AND s.memory_mode = ${MemoryModes.OFF}
+      ORDER BY r.external_id
+    `)
+    return result.rows.map((row) => row.external_id)
   },
 
   /** The source's own link for each ingested message, keyed by `msg_` id; messages without one are absent. */
@@ -117,20 +148,34 @@ export const IngestRepository = {
   async upsertRefs(db: Querier, workspaceId: string, source: string, refs: IngestRefWrite[]): Promise<void> {
     if (refs.length === 0) return
     await db.query(sql`
-      INSERT INTO ingest_refs (workspace_id, source, kind, external_id, record_id, state, external_version, permalink)
-      SELECT ${workspaceId}, ${source}, u.kind, u.external_id, u.record_id, u.state, u.version, u.permalink
+      INSERT INTO ingest_refs (
+        workspace_id, source, kind, external_id, record_id, state, external_version, permalink, container_kind, external
+      )
+      SELECT ${workspaceId}, ${source}, u.kind, u.external_id, u.record_id, u.state, u.version, u.permalink,
+             u.container_kind, u.external
       FROM unnest(
         ${refs.map((ref) => ref.kind)}::text[],
         ${refs.map((ref) => ref.externalId)}::text[],
         ${refs.map((ref) => ref.recordId)}::text[],
         ${refs.map((ref) => ref.state)}::text[],
         ${refs.map((ref) => ref.version)}::bigint[],
-        ${refs.map((ref) => ref.permalink)}::text[]
-      ) AS u(kind, external_id, record_id, state, version, permalink)
+        ${refs.map((ref) => ref.permalink)}::text[],
+        ${refs.map((ref) => ref.container?.kind ?? null)}::text[],
+        ${refs.map((ref) => ref.container?.external ?? false)}::boolean[]
+      ) AS u(kind, external_id, record_id, state, version, permalink, container_kind, external)
       ON CONFLICT (workspace_id, source, kind, external_id) DO UPDATE
         SET state = EXCLUDED.state, external_version = EXCLUDED.external_version,
-            permalink = COALESCE(EXCLUDED.permalink, ingest_refs.permalink), updated_at = NOW()
+            permalink = COALESCE(EXCLUDED.permalink, ingest_refs.permalink),
+            container_kind = EXCLUDED.container_kind, external = EXCLUDED.external, updated_at = NOW()
         WHERE ingest_refs.external_version < EXCLUDED.external_version
+    `)
+  },
+
+  async switchMemoryOff(db: Querier, workspaceId: string, streamIds: string[]): Promise<void> {
+    if (streamIds.length === 0) return
+    await db.query(sql`
+      UPDATE streams SET memory_mode = ${MemoryModes.OFF}
+      WHERE workspace_id = ${workspaceId} AND id = ANY(${streamIds})
     `)
   },
 

@@ -1,4 +1,10 @@
-import { ingestBatchSchema, type IngestBatchResponse, type IngestOp, type IngestOpResult } from "@threahq/types"
+import {
+  ingestBatchSchema,
+  type IngestBatchResponse,
+  type IngestOffContainersResponse,
+  type IngestOp,
+  type IngestOpResult,
+} from "@threahq/types"
 import { IngestRefusedError, type IngestTarget, type VouchOutcome, type VouchRequest } from "./target"
 
 const REQUEST_TIMEOUT_MS = 30_000
@@ -17,9 +23,9 @@ async function errorCode(response: Response): Promise<{ code: string; details: u
 }
 
 /**
- * The memory service's ingest API (`POST /api/ingest/v1/batch` and `/vouch`, docs/memory/runbook.md) behind an
- * integration key. A batch is checked against the shared contract before it leaves, so a body memory would refuse is
- * never sent.
+ * The memory service's ingest API (`POST /api/ingest/v1/batch`, `/vouch`, `GET /api/ingest/v1/containers/off`,
+ * docs/memory/runbook.md) behind an integration key. A batch is checked against the shared contract before it leaves,
+ * so a body memory would refuse is never sent.
  */
 export class MemoryIngestClient implements IngestTarget {
   private readonly baseUrl: string
@@ -60,6 +66,17 @@ export class MemoryIngestClient implements IngestTarget {
     if (response.status === 403 && code === "USER_NOT_ELIGIBLE") return { kind: "not_eligible" }
     if (response.status === 404 && code === "NOT_FOUND") return { kind: "link_not_found" }
     throw new Error(`Memory vouch answered HTTP ${response.status} ${code}`)
+  }
+
+  async listOffContainers(): Promise<string[]> {
+    const response = await fetch(`${this.baseUrl}/api/ingest/v1/containers/off`, {
+      headers: { authorization: `Bearer ${this.integrationKey}` },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+    if (!response.ok) throw new Error(`Memory off list answered HTTP ${response.status}`)
+    const body = (await response.json().catch(() => null)) as Partial<IngestOffContainersResponse> | null
+    if (!Array.isArray(body?.externalIds)) throw new Error(`Memory off list answered ${response.status} without ids`)
+    return body.externalIds
   }
 
   private post(path: string, body: unknown): Promise<Response> {

@@ -82,6 +82,27 @@ export const FAKE_RECALL = {
 
 export const FAKE_USER_CODE = "BCDF-GHJK"
 
+const fakeChannel = (id: string, name: string | null, fields: Record<string, unknown> = {}) => ({
+  id,
+  kind: "channel",
+  name,
+  visibility: "public",
+  external: false,
+  memoryMode: "auto",
+  memberNames: [],
+  ...fields,
+})
+
+/** Two channels share the name "launch", for the ambiguous-name case; one is named like another's id. */
+export const FAKE_CHANNELS = [
+  fakeChannel("stream_general", "general"),
+  fakeChannel("stream_partners", "partners", { visibility: "private", external: true, memoryMode: "off" }),
+  fakeChannel("stream_launch_a", "launch"),
+  fakeChannel("stream_launch_b", "launch", { memoryMode: "off" }),
+  fakeChannel("stream_dm", null, { kind: "dm", visibility: "private", memberNames: ["Synthetic Bea"] }),
+  fakeChannel("stream_lookalike", "stream_general"),
+]
+
 export interface FakeMemoryService {
   config: MemoryConfig
   /** Every request the fake answered, with its parsed JSON or form body. */
@@ -100,7 +121,7 @@ function json(status: number, body: unknown): Response {
 }
 
 async function readBody(req: Request): Promise<unknown> {
-  if (req.method !== "POST") return undefined
+  if (req.method !== "POST" && req.method !== "PATCH") return undefined
   if (req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
     return Object.fromEntries(new URLSearchParams(await req.text()))
   }
@@ -108,7 +129,7 @@ async function readBody(req: Request): Promise<unknown> {
 }
 
 /**
- * A `Bun.serve` stand-in for the memory service's query routes, answering only its own key and workspace, and for
+ * A `Bun.serve` stand-in for the memory service's query and channel routes, answering only its own key and workspace, and for
  * its two device-grant routes, whose token answers the test scripts.
  */
 export function startFakeMemoryService(): FakeMemoryService {
@@ -154,6 +175,9 @@ export function startFakeMemoryService(): FakeMemoryService {
       if (route === "GET /memos/memo_0") return json(200, { data: FAKE_SUPERSEDED_DETAIL })
       if (route === "GET /memos/memo_large") return json(200, { data: FAKE_LARGE_DETAIL })
       if (route === "GET /memos/memo_unavailable") return new Response("upstream down", { status: 502 })
+      if (route === "GET /channels") return json(200, { data: FAKE_CHANNELS })
+      const patched = FAKE_CHANNELS.find((channel) => route === `PATCH /channels/${channel.id}`)
+      if (patched) return json(200, { data: { ...patched, ...(body as object) } })
       return json(404, { error: "Memo not found", code: "NOT_FOUND" })
     },
   })

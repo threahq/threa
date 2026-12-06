@@ -79,6 +79,7 @@ describe("Slack reconciler", () => {
         return client.deliver(ops)
       },
       vouch: (request) => client.vouch(request),
+      listOffContainers: () => client.listOffContainers(),
     }
     const deps = { pool: db.pool, slack, tenantId: SYNTHETIC_TENANT_ID }
     const users = new UserMirror(deps)
@@ -101,6 +102,7 @@ describe("Slack reconciler", () => {
       delivery,
       users,
       channels,
+      target,
     })
   })
 
@@ -455,5 +457,159 @@ describe("Slack reconciler", () => {
         version: expect.any(Number),
       },
     ])
+  })
+
+  describe("a conversation memory has switched off", () => {
+    let healthy: SyntheticMessage
+
+    beforeEach(() => {
+      workspace.channels.set(OPS, syntheticChannels().get(OPS)!)
+      healthy = syntheticMessage(tsAgo(HOUR, 900), "U0SYNTHA2", "In a conversation memory reads")
+      workspace.history.set(OPS, [healthy])
+    })
+
+    const readChannels = (method: string) => [
+      ...new Set(fakeSlack.callsOf(method).map((call) => call.params.channel as string)),
+    ]
+    const containerOpsOf = (channelId: string) =>
+      fakeIngest.batches
+        .flat()
+        .filter(
+          (op) => (op.op === "container.upsert" || op.op === "container.members.set") && op.externalId === channelId
+        )
+        .map((op) => op.op)
+    async function mirroredOff(): Promise<Record<string, boolean>> {
+      const result = await db.pool.query<{ channel_id: string; memory_off: boolean }>(sql`
+        SELECT channel_id, memory_off FROM slack_channels WHERE tenant_id = ${SYNTHETIC_TENANT_ID} ORDER BY channel_id
+      `)
+      return Object.fromEntries(result.rows.map((row) => [row.channel_id, row.memory_off]))
+    }
+
+    test("13. its history and replies are not read while its container and members go out; turned on, the next pass reads it", async () => {
+      workspace.channels.set(GENERAL, { ...workspace.channels.get(GENERAL)!, is_private: true })
+      workspace.members.set(GENERAL, ["U0SYNTHA1", "U0SYNTHA2"])
+      fakeIngest.setOffList([GENERAL])
+
+      await reconciler.reconcile()
+      const whileOff = {
+        history: readChannels("conversations.history"),
+        replies: readChannels("conversations.replies"),
+        containerOps: containerOpsOf(GENERAL),
+        messages: sentMessageIds(),
+        mirror: await mirroredOff(),
+      }
+
+      fakeIngest.reset()
+      fakeSlack.calls.length = 0
+      await reconciler.reconcile()
+
+      expect({
+        whileOff,
+        turnedOn: {
+          history: readChannels("conversations.history"),
+          messages: sentMessageIds(),
+          mirror: await mirroredOff(),
+        },
+      }).toEqual({
+        whileOff: {
+          history: [OPS],
+          replies: [],
+          containerOps: ["container.upsert", "container.members.set"],
+          messages: [`${OPS}:${healthy.ts}`],
+          mirror: { [GENERAL]: true, [OPS]: false },
+        },
+        turnedOn: {
+          history: [GENERAL, OPS],
+          messages: [id(m4), id(m5), id(m2), id(m3), id(r1), id(r2)],
+          mirror: { [GENERAL]: false, [OPS]: false },
+        },
+      })
+    })
+
+    test("14. a conversation read, switched off, then on again gets what was posted while it was off", async () => {
+      await reconciler.reconcile()
+      fakeIngest.setOffList([GENERAL])
+      const whileOff = syntheticMessage(tsAgo(10 * 60, 950), "U0SYNTHA2", "Posted while memory was off")
+      workspace.history.get(GENERAL)!.push(whileOff)
+      await reconciler.reconcile()
+      const sentWhileOff = sentMessageIds().filter((messageId) => messageId === id(whileOff))
+
+      fakeIngest.reset()
+      await reconciler.reconcile()
+
+      expect({ sentWhileOff, afterOn: sentMessageIds(), historyTs: (await cursor())?.history_ts }).toEqual({
+        sentWhileOff: [],
+        afterOn: [id(whileOff)],
+        historyTs: whileOff.ts,
+      })
+    })
+
+    test("15. without memory's off list a pass reads no history at all, and a backfill fails so it is retried", async () => {
+      fakeIngest.failNextOffList(503)
+      await reconciler.reconcile()
+      const pass = {
+        history: readChannels("conversations.history"),
+        containerOps: [...containerOpsOf(GENERAL), ...containerOpsOf(OPS)],
+      }
+      fakeIngest.failNextOffList(503)
+      const backfill = await reconciler.backfill("U0SYNTHA1").then(
+        () => "finished",
+        (error: Error) => error.message
+      )
+
+      expect({ pass, backfill, history: readChannels("conversations.history"), messages: sentMessageIds() }).toEqual({
+        pass: { history: [], containerOps: ["container.upsert", "container.upsert"] },
+        backfill: "Backfill of U0SYNTHA1 failed in 2 of 2 conversations",
+        history: [],
+        messages: [],
+      })
+    })
+
+    test("16. switched off mid-walk, a later page still delivers its deletes while its cursor stays before the page", async () => {
+      const tombstone = syntheticMessage(m3.ts, "USLACKBOT", "This message was deleted.", {
+        subtype: "tombstone",
+        hidden: true,
+        thread_ts: m3.ts,
+        reply_count: 2,
+        latest_reply: r2.ts,
+      })
+      workspace.history.set(GENERAL, [m1, m2, tombstone, m4, m5])
+      beforeBatch = async (ops) => {
+        if (!ops.some((op) => op.op === "message.upsert" && op.containerExternalId === GENERAL)) return
+        await db.pool.query(sql`
+          UPDATE slack_channels SET memory_off = true WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = ${GENERAL}
+        `)
+      }
+
+      await reconciler.reconcile()
+
+      const aboutGeneral = fakeIngest.batches
+        .flat()
+        .flatMap((op) =>
+          (op.op === "message.upsert" || op.op === "message.delete") && op.externalId.startsWith(`${GENERAL}:`)
+            ? [`${op.op} ${op.externalId}`]
+            : []
+        )
+      expect({
+        aboutGeneral,
+        replies: readChannels("conversations.replies"),
+        walkLatest: (await cursor())?.walk_latest_ts,
+      }).toEqual({
+        aboutGeneral: [`message.upsert ${id(m4)}`, `message.upsert ${id(m5)}`, `message.delete ${id(m3)}`],
+        replies: [],
+        walkLatest: m4.ts,
+      })
+    })
+
+    test("17. a public channel shared with another organization since the last pass is reported on the next one", async () => {
+      await reconciler.reconcile()
+      fakeIngest.reset()
+      workspace.channels.set(GENERAL, { ...workspace.channels.get(GENERAL)!, is_ext_shared: true })
+      await reconciler.reconcile()
+
+      expect(
+        fakeIngest.batches.flat().filter((op) => op.op === "container.upsert" && op.externalId === GENERAL)
+      ).toEqual([expect.objectContaining({ external: true })])
+    })
   })
 })

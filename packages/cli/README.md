@@ -183,7 +183,7 @@ The MCP tools mirror the commands: `whoami`, `list_streams`, `read_stream`, `lis
 
 ## The memory command
 
-`memory` reads a team's memory and nothing else. A memo is a decision, learning, procedure, action item or other piece of knowledge captured from the team's conversations, and it cites the source messages it came from. `memory` searches, lists and recalls memos and shows those sources. It has no streams, messages, sending, delegations or attachments.
+`memory` reads a team's memory and nothing else. A memo is a decision, learning, procedure, action item or other piece of knowledge captured from the team's conversations, and it cites the source messages it came from. `memory` searches, lists and recalls memos and shows those sources. On the memory service it also lists the channels memory can read and switches memory on or off for one. It has no streams, messages, sending, delegations or attachments.
 
 It works against two services that serve the same paths and response shapes: the standalone memory service (`apps/memory` in this repository) with a `mem_pk_` personal key, and Threa itself with a `threa_uk_` key that has `memos:read`. On the memory service, each source message carries a `permalink` back to the original message (null when the source gave none).
 
@@ -228,11 +228,16 @@ memory search "forty units" --exact                    # a literal phrase
 memory list --knowledge-type decision --after 2026-03-01T00:00:00Z   # recent memos, newest first
 memory get memo_123                                    # one memo with its source messages and links
 memory recall "what is the offsite budget?"            # the few memos that help answer a question
+memory channels                                        # channels and DMs you can access, with memory on or off
+memory channels off "#partners"                        # stop memory reading a channel
+memory channels on stream_123                          # let memory read it again
 memory mcp serve                                       # the MCP server, on stdio
 memory connect --url https://memory.example.com        # sign in and save a key for this machine
 ```
 
 `search` and `list` take the same filters: `--knowledge-type` and `--memo-type` (repeatable), `--tag` (repeatable), `--before` and `--after` (ISO-8601, matched against when the source messages were posted), `--limit` (up to 100, default 20) and `--exact`. `list` is a search without a query. Output and exit codes are the same as `threa`: text by default, `--json` for the service's response unchanged, and exit 0 on success, 1 on an API error, 2 on a usage or config error. A memo you cannot read is a 404, the same as one that does not exist.
+
+`memory channels` lists every channel, DM and group DM you have access to: its id, memory state (`on` or `off`), kind, name (the other members for a DM), and `external` for one shared with another organization. `--off` and `--on` filter the list. `memory channels on <ref>` and `memory channels off <ref>` switch one for the whole workspace. `<ref>` is a channel id or its exact name, with or without a leading `#`; an id is matched before names. A name two channels share exits 2 and lists both with their ids; a ref matching nothing exits 1. A channel that is off is not read and nothing new from it is captured; what memory already captured stays. These commands need the memory service: Threa has its own memory setting on each stream.
 
 ### MCP
 

@@ -8,6 +8,8 @@ import {
   withTransaction,
 } from "@threahq/backend-common"
 import {
+  findMemoryModeStream,
+  isMemoryAutomationOn,
   RecordMessageRepository,
   RecordOutboxRepository,
   RecordStreamRepository,
@@ -93,6 +95,10 @@ export class IngestService {
       const batch = new IngestBatch(tx, principal, ops, contents)
       return { results: await batch.apply() }
     })
+  }
+
+  async listOffContainers(principal: IntegrationPrincipal): Promise<string[]> {
+    return IngestRepository.listOffContainerIds(this.pool, principal.workspaceId, principal.source)
   }
 }
 
@@ -260,6 +266,7 @@ class IngestBatch {
       state: write.state,
       externalVersion: write.version,
       membersVersion,
+      external: write.container?.external ?? false,
     })
   }
 
@@ -314,6 +321,7 @@ class IngestBatch {
     const inserts: IngestStreamInsert[] = []
     const updates: Array<{ id: string; displayName: string | null; visibility: Visibility }> = []
     const refWrites: IngestRefWrite[] = []
+    const switchOff: string[] = []
     for (const { index, op } of this.latest(entries, (op) => op.externalId)) {
       const ref = this.refs.get(refKey("container", op.externalId))
       if (ref && ref.externalVersion >= op.version) {
@@ -321,6 +329,7 @@ class IngestBatch {
         continue
       }
       const streamId = ref?.recordId ?? mintStreamId()
+      if (op.external && !ref?.external) switchOff.push(streamId)
       if (ref) {
         updates.push({ id: streamId, displayName: op.name, visibility: op.visibility })
       } else {
@@ -342,6 +351,7 @@ class IngestBatch {
         state: "live",
         version: op.version,
         permalink: null,
+        container: { kind: op.kind, external: op.external },
       }
       refWrites.push(write)
       this.setRef(write, ref?.membersVersion ?? 0)
@@ -350,7 +360,17 @@ class IngestBatch {
     }
     await IngestRepository.insertStreams(this.tx, this.workspaceId, inserts)
     await IngestRepository.updateContainers(this.tx, this.workspaceId, updates)
+    await IngestRepository.switchMemoryOff(this.tx, this.workspaceId, switchOff)
     await this.writeRefs(refWrites)
+  }
+
+  /** Container record id → whether memory reads it, under the record's governing-stream rule. */
+  private async containersOn(containerIds: string[]): Promise<Map<string, boolean>> {
+    const on = new Map<string, boolean>()
+    for (const id of new Set(containerIds)) {
+      on.set(id, isMemoryAutomationOn(await findMemoryModeStream(this.tx, this.workspaceId, id)))
+    }
+    return on
   }
 
   private async applyMembers(entries: Indexed<OpOf<"container.members.set">>[]): Promise<void> {
@@ -382,10 +402,22 @@ class IngestBatch {
 
   private async applyMessages(entries: Indexed<OpOf<"message.upsert">>[]): Promise<void> {
     const candidates: MessageCandidate[] = []
-    for (const { index, op } of this.latest(entries, (op) => op.externalId)) {
+    const latest = this.latest(entries, (op) => op.externalId)
+    const containerOn = await this.containersOn(
+      latest.flatMap(({ op }) => {
+        const container = this.refs.get(refKey("container", op.containerExternalId))
+        return container ? [container.recordId] : []
+      })
+    )
+    for (const { index, op } of latest) {
       const container = this.refs.get(refKey("container", op.containerExternalId))
       if (!container) {
         this.rejected(index, "unknown_container")
+        continue
+      }
+      // A container is never a thread, so it is the stream governing its threads too.
+      if (!containerOn.get(container.recordId)) {
+        this.rejected(index, "container_off")
         continue
       }
       const authorId = this.resolveUser(op.authorExternalId)

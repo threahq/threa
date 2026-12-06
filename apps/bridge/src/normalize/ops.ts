@@ -70,17 +70,6 @@ export function conversationVisibility(conversation: ConversationFields): "publi
   return conversation.kind !== "channel" || conversation.isPrivate ? "private" : "public"
 }
 
-/**
- * Channels shared with another organization (Slack Connect) are ingested, their other-team members arriving as
- * `external` authors (D8). A deployer who must not ingest them sets this to false.
- */
-const INGEST_EXT_SHARED_CONVERSATIONS: boolean = true
-
-/** Whether the bridge ingests a conversation at all: every event and history read in it goes through here. */
-export function isIngestedConversation(conversation: ConversationFields): boolean {
-  return INGEST_EXT_SHARED_CONVERSATIONS || !conversation.isExtShared
-}
-
 export function containerUpsertOp(conversation: ConversationFields, version: number): OpOf<"container.upsert"> {
   return {
     op: "container.upsert",
@@ -88,6 +77,7 @@ export function containerUpsertOp(conversation: ConversationFields, version: num
     kind: conversation.kind,
     visibility: conversationVisibility(conversation),
     name: conversation.kind === "channel" ? conversation.name : null,
+    external: conversation.isExtShared,
     version,
   }
 }

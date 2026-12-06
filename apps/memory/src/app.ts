@@ -9,6 +9,8 @@ import {
 } from "@threahq/backend-common"
 import type { KeyService } from "./auth/key-service"
 import { createRequirePrincipal, principalOf } from "./auth/middleware"
+import { createChannelHandlers } from "./channels/handlers"
+import type { ChannelService } from "./channels/service"
 import { createConnectHandlers } from "./connect/handlers"
 import type { ConnectService } from "./connect/service"
 import { createIngestHandlers } from "./ingest/handlers"
@@ -24,6 +26,7 @@ export function createApp(deps: {
   keys: KeyService
   ingestService: IngestService
   memoQueryService: MemoQueryService
+  channelService: ChannelService
   connectService: ConnectService | null
   analyticsReporter: AnalyticsReporter
   queryRateLimitMax?: number
@@ -31,6 +34,7 @@ export function createApp(deps: {
   const requirePrincipal = createRequirePrincipal(deps.keys)
   const ingest = createIngestHandlers({ ingestService: deps.ingestService })
   const query = createQueryHandlers({ memoQueryService: deps.memoQueryService })
+  const channels = createChannelHandlers({ channelService: deps.channelService })
   const connect = createConnectHandlers({ connectService: deps.connectService })
   const app = express()
 
@@ -63,6 +67,7 @@ export function createApp(deps: {
   // Ahead of the default JSON parser, whose smaller limit would refuse a full batch before the key is checked.
   app.use("/api/ingest", requirePrincipal("integration"))
   app.post("/api/ingest/v1/batch", express.json({ limit: INGEST_BODY_LIMIT }), ingest.applyBatch)
+  app.get("/api/ingest/v1/containers/off", ingest.listOffContainers)
 
   app.use(express.json())
 
@@ -81,6 +86,8 @@ export function createApp(deps: {
   workspace.post("/memos/search", query.searchMemos)
   workspace.post("/memos/recall", query.recallMemos)
   workspace.get("/memos/:memoId", query.getMemo)
+  workspace.get("/channels", channels.list)
+  workspace.patch("/channels/:channelId", channels.setMemoryMode)
   app.use("/api/v1/workspaces/:workspaceId", requirePrincipal("user"), queryLimit, workspace)
 
   app.use(() => {

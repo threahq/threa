@@ -21,11 +21,13 @@ export type VouchOutcome =
  * Where normalized Slack data goes. `deliver` applies one batch (at most `INGEST_MAX_OPS` ops) and answers one result
  * per op, `index` pointing into `ops`. A failure that can heal (the target down, overloaded or unreachable) throws
  * anything but `IngestRefusedError`, and the caller retries later. `vouch` tells the target which user signed in for a
- * `memory connect`; any answer other than the three outcomes throws.
+ * `memory connect`; any answer other than the three outcomes throws. `listOffContainers` names the conversations the
+ * target must not be sent messages for, and throws when it cannot answer.
  */
 export interface IngestTarget {
   deliver(ops: IngestOp[]): Promise<IngestOpResult[]>
   vouch(request: VouchRequest): Promise<VouchOutcome>
+  listOffContainers(): Promise<string[]>
 }
 
 /** The target refused the batch in a way the same request can never pass: a malformed body, a bad key. */

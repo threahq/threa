@@ -47,6 +47,7 @@ const EDITED = {
 const container = (externalId: string, fields: { kind: string; visibility: string; name: string | null }) => ({
   op: "container.upsert",
   externalId,
+  external: false,
   ...fields,
   version: expect.any(Number),
 })
@@ -380,6 +381,93 @@ describe("slack.event delivery", () => {
         [ADA, GENERAL, HELLO, revoke],
         [ADA, GENERAL, HELLO, revoke],
       ],
+    })
+  })
+
+  async function memoryOff(channelId: string): Promise<boolean | undefined> {
+    const result = await app.db.pool.query<{ memory_off: boolean }>(sql`
+      SELECT memory_off FROM slack_channels WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = ${channelId}
+    `)
+    return result.rows[0]?.memory_off
+  }
+
+  test("13. in a conversation memory has off, a message is skipped conversation_off and its delete is delivered", async () => {
+    await app.db.pool.query(sql`
+      INSERT INTO slack_channels (tenant_id, channel_id, kind, is_private, is_ext_shared, name, synced_at, memory_off)
+      VALUES (${SYNTHETIC_TENANT_ID}, 'C0SYNTH01', 'channel', false, false, 'general', NOW(), true)
+    `)
+    fakeSlack.calls.length = 0
+    const message = await settled(await post("message"))
+    const deleted = await settled(await post("message_deleted"))
+    expect({
+      message: { status: message?.status, lastError: message?.last_error },
+      deleted: deleted?.status,
+      batches: sent(),
+      slackReads: fakeSlack.calls.map((call) => call.method),
+    }).toEqual({
+      message: { status: "skipped", lastError: "conversation_off" },
+      deleted: "delivered",
+      batches: [
+        [
+          {
+            op: "message.delete",
+            externalId: "C0SYNTH01:1765000000.000100",
+            containerExternalId: "C0SYNTH01",
+            deletedAt: "2025-12-06T05:53:20.000Z",
+            version: 1765000400000500,
+          },
+        ],
+      ],
+      slackReads: [],
+    })
+  })
+
+  test("15. a settled event keeps its Slack payload only when it is dead", async () => {
+    const payloadKeys = async (eventId: string) => {
+      const result = await app.db.pool.query<{ status: string; payload: Record<string, unknown> }>(sql`
+        SELECT status, payload FROM slack_events WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND event_id = ${eventId}
+      `)
+      return { status: result.rows[0]?.status, kept: Object.keys(result.rows[0]?.payload ?? {}).length > 0 }
+    }
+    const delivered = await post("message", {}, "Ev0SYNTHKEEP1")
+    await settled(delivered)
+    await app.db.pool.query(sql`
+      UPDATE slack_channels SET memory_off = true WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = 'C0SYNTH01'
+    `)
+    const skipped = await post("message", { ts: "1765000001.000200" }, "Ev0SYNTHKEEP2")
+    await settled(skipped)
+    await app.db.pool.query(sql`
+      UPDATE slack_channels SET memory_off = false WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = 'C0SYNTH01'
+    `)
+    fakeIngest.reject((op) => op.op === "message.upsert", "placement_changed")
+    const dead = await post("message", { ts: "1765000002.000300" }, "Ev0SYNTHKEEP3")
+    await settled(dead)
+
+    expect({
+      delivered: await payloadKeys(delivered),
+      skipped: await payloadKeys(skipped),
+      dead: await payloadKeys(dead),
+    }).toEqual({
+      delivered: { status: "delivered", kept: false },
+      skipped: { status: "skipped", kept: false },
+      dead: { status: "dead", kept: true },
+    })
+  })
+
+  test("14. container_off marks the conversation off in the mirror; the event is skipped, never refreshed or retried", async () => {
+    fakeIngest.reject((op) => op.op === "message.upsert", "container_off")
+    const eventId = await post("message")
+    const state = await settled(eventId)
+    expect({
+      state: { status: state?.status, lastError: state?.last_error },
+      batches: sent(),
+      job: await job(eventId),
+      memoryOff: await memoryOff("C0SYNTH01"),
+    }).toEqual({
+      state: { status: "skipped", lastError: "conversation_off" },
+      batches: [[ADA, GENERAL, HELLO]],
+      job: { failed_count: 0, dlq_at: null },
+      memoryOff: true,
     })
   })
 })

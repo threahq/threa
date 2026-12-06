@@ -9,7 +9,7 @@ import {
   sql,
   userId as mintUserId,
 } from "@threahq/backend-common"
-import type { IngestBatchResponse, IngestOp } from "@threahq/types"
+import type { IngestBatchResponse, IngestOffContainersResponse, IngestOp } from "@threahq/types"
 import { INTEGRATION_KEY_PREFIX } from "../src/auth/key-service"
 import { IntegrationKeyRepository } from "../src/auth/keys-repository"
 import { composeMemory, type ComposedMemory } from "../src/compose"
@@ -57,10 +57,12 @@ export interface MemoryTestApp {
   personalKeyFor: (workspaceId: string, userId: string) => Promise<string>
   /** POSTs one batch to the ingest API with the integration key; ops apply by phase, so one call can hold a whole conversation. */
   ingest: (integrationKey: string, ops: IngestOp[]) => Promise<{ status: number; body: IngestBatchResponse }>
+  /** The integration key's off list, `GET /api/ingest/v1/containers/off`. */
+  offContainers: (integrationKey: string) => Promise<{ status: number; body: IngestOffContainersResponse }>
   /** Calls a workspace route, `/api/v1/workspaces/<workspaceId><path>`, with a personal key. */
   query: <T = any>(
     personalKey: string,
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PATCH",
     workspaceId: string,
     path: string,
     body?: unknown
@@ -159,6 +161,12 @@ export async function startMemoryTestApp(
         body: JSON.stringify({ ops }),
       })
       return { status: response.status, body: (await response.json()) as IngestBatchResponse }
+    },
+    offContainers: async (integrationKey) => {
+      const response = await fetch(`${baseUrl}/api/ingest/v1/containers/off`, {
+        headers: { authorization: `Bearer ${integrationKey}` },
+      })
+      return { status: response.status, body: (await response.json()) as IngestOffContainersResponse }
     },
     query: async (personalKey, method, workspaceId, path, body) => {
       const response = await fetch(`${baseUrl}/api/v1/workspaces/${workspaceId}${path}`, {
