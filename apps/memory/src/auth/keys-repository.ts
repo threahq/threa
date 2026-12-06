@@ -20,6 +20,7 @@ export const KEY_ELIGIBLE_USER = sql.raw("NOT iu.guest AND NOT iu.external AND i
 export type PersonalKeyCreatedVia = "setup" | "device"
 
 interface UserKeyStanding {
+  source: string
   guest: boolean
   external: boolean
   deactivated: boolean
@@ -175,8 +176,8 @@ export const PersonalKeyRepository = {
 
 export const IngestUserRepository = {
   async findStanding(db: Querier, workspaceId: string, userId: string): Promise<UserKeyStanding | null> {
-    const result = await db.query<{ guest: boolean; external: boolean; deactivated: boolean }>(sql`
-      SELECT guest, external, deactivated_at IS NOT NULL AS deactivated
+    const result = await db.query<UserKeyStanding>(sql`
+      SELECT source, guest, external, deactivated_at IS NOT NULL AS deactivated
       FROM ingest_users
       WHERE workspace_id = ${workspaceId} AND user_id = ${userId}
     `)

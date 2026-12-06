@@ -92,17 +92,17 @@ export const DeviceAuthorizationRepository = {
   async confirm(
     db: Querier,
     params: { userCode: string; linkTokenHash: string; browserBindingHash: string; now: Date }
-  ): Promise<{ expiresAt: Date } | null> {
+  ): Promise<{ id: string; expiresAt: Date } | null> {
     // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; rows carry no workspace until vouched
-    const result = await db.query<{ expires_at: Date }>(sql`
+    const result = await db.query<{ id: string; expires_at: Date }>(sql`
       UPDATE device_authorizations
       SET link_token_hash = ${params.linkTokenHash}, browser_binding_hash = ${params.browserBindingHash}
       WHERE user_code = ${params.userCode} AND status = 'pending' AND browser_binding_hash IS NULL
         AND expires_at > ${params.now}
-      RETURNING expires_at
+      RETURNING id, expires_at
     `)
     const row = result.rows[0]
-    return row ? { expiresAt: row.expires_at } : null
+    return row ? { id: row.id, expiresAt: row.expires_at } : null
   },
 
   /**
@@ -135,25 +135,27 @@ export const DeviceAuthorizationRepository = {
   },
 
   /**
-   * vouched → approved when the browser that confirmed (its binding) brings the nonce the vouch minted; vouched → denied
-   * when any other browser, or one with no binding, brings it. The nonce is spent either way, so a link forwarded out of
-   * the confirming browser can never finish there after.
+   * vouched → approved when the browser that confirmed (one of its bindings) brings the nonce the vouch minted;
+   * vouched → denied when any other browser, or one with no binding, brings it. The nonce is spent either way, so a
+   * link forwarded out of the confirming browser can never finish there after.
    */
   async finish(
     db: Querier,
-    params: { finishNonceHash: string; browserBindingHash: string | null; now: Date }
-  ): Promise<DeviceAuthorizationStatus | null> {
+    params: { finishNonceHash: string; browserBindingHashes: string[]; now: Date }
+  ): Promise<{ id: string; status: DeviceAuthorizationStatus } | null> {
     // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; found by the finish nonce hash
-    const result = await db.query<{ status: string }>(sql`
+    const result = await db.query<{ id: string; status: string }>(sql`
       UPDATE device_authorizations
-      SET status = CASE WHEN browser_binding_hash = ${params.browserBindingHash}::text THEN 'approved' ELSE 'denied' END,
-          approved_at = CASE WHEN browser_binding_hash = ${params.browserBindingHash}::text THEN ${params.now}::timestamptz END,
+      SET status = CASE WHEN browser_binding_hash = ANY(${params.browserBindingHashes}::text[])
+            THEN 'approved' ELSE 'denied' END,
+          approved_at = CASE WHEN browser_binding_hash = ANY(${params.browserBindingHashes}::text[])
+            THEN ${params.now}::timestamptz END,
           finish_nonce_hash = NULL
       WHERE finish_nonce_hash = ${params.finishNonceHash} AND status = 'vouched' AND expires_at > ${params.now}
-      RETURNING status
+      RETURNING id, status
     `)
     const row = result.rows[0]
-    return row ? parseStatus(row.status) : null
+    return row ? { id: row.id, status: parseStatus(row.status) } : null
   },
 
   /**
