@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import { StreamTypes, CompanionModes, MemoryModes } from "@threahq/types"
 import * as dbModule from "../../db"
+import { RecordStreamRepository } from "@threahq/record"
 import { StreamRepository, StreamStateRepository } from "../streams"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { MemoAccumulatorHandler } from "./accumulator-outbox-handler"
@@ -55,7 +56,7 @@ describe("MemoAccumulatorHandler memory gate", () => {
     spyOn(StreamRepository, "isSharedCopy").mockResolvedValue(false)
     spyOn(dbModule, "withClient").mockImplementation((async (_pool: unknown, fn: (c: unknown) => unknown) =>
       fn({})) as typeof dbModule.withClient)
-    spyOn(StreamRepository, "findById").mockImplementation(async (_db: any, _workspaceId: string, id: string) =>
+    spyOn(RecordStreamRepository, "findById").mockImplementation(async (_db: any, _workspaceId: string, id: string) =>
       findById(id)
     )
     const queue = spyOn(PendingItemRepository, "queue").mockResolvedValue([])

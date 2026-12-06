@@ -1,7 +1,7 @@
 import type { BotProfileStream, StreamType } from "@threahq/types"
 import type { Querier } from "../../db"
 import { sql, composeSql } from "../../db"
-import { archiveStatusSql, effectivelyArchivedSql, type ArchiveStatus } from "../../lib/sql-filters"
+import { archiveStatusSql, effectivelyArchivedSql, type ArchiveStatus } from "@threahq/record"
 import { streamAccessPredicateSql } from "../streams"
 
 export const BotChannelAccessRepository = {

@@ -12,6 +12,7 @@ import { classificationFingerprint } from "./classification-fingerprint"
 import type { MemoContent } from "./memorizer"
 import type { ConversationClassification } from "./classifier"
 import { OutboxRepository } from "../../lib/outbox"
+import { RecordStreamRepository, type RecordStream } from "@threahq/record"
 import { StreamEventRepository, StreamStateRepository, StreamRepository, type Stream } from "../streams"
 import type { StreamEvent } from "../streams"
 import * as streamsModule from "../streams"
@@ -136,6 +137,7 @@ function setupService(options: {
   const markProcessed = spyOn(PendingItemRepository, "markProcessed").mockResolvedValue(undefined as never)
   const recordReads = spyOn(PendingItemRepository, "recordClassifiedReads").mockResolvedValue(undefined as never)
   const findByStream = spyOn(MemoRepository, "findByStream").mockResolvedValue([])
+  spyOn(RecordStreamRepository, "findById").mockResolvedValue(fakeStream() as unknown as RecordStream)
   spyOn(StreamRepository, "findById").mockResolvedValue(fakeStream())
   spyOn(StreamRepository, "findByIdForShare").mockResolvedValue(fakeStream())
   spyOn(MemoRepository, "getAllTags").mockResolvedValue([])

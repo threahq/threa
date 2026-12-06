@@ -1,5 +1,5 @@
 import { sql, composeSql, type Querier } from "../../db"
-import { effectivelyArchivedSql } from "../../lib/sql-filters"
+import { effectivelyArchivedSql } from "@threahq/record"
 import { streamAccessPredicateSql } from "../streams"
 import {
   ActivityTypes,

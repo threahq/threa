@@ -8,7 +8,7 @@ import {
   type StreamType,
 } from "@threahq/types"
 import { logger } from "../../../lib/logger"
-import type { ArchiveStatus } from "../../../lib/sql-filters"
+import type { ArchiveStatus } from "@threahq/record"
 import { listDmDisplayNames, searchDmStreamsByParticipant, StreamRepository, type Stream } from "../../streams"
 import { SearchRepository } from "../../search"
 import { PeoplePurposes, UserRepository } from "../../workspaces"

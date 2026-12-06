@@ -48,7 +48,7 @@ import {
   StreamConnectionWriteService,
 } from "../../src/features/stream-connections"
 import { attachmentId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
-import { parseMessagePayload } from "../../src/lib/outbox"
+import { parseMessagePayload } from "@threahq/record"
 
 const REFUSED = { status: 403, code: StreamConnectionErrorCodes.WRITE_REFUSED }
 const UNREACHABLE = { status: 503, code: StreamConnectionErrorCodes.HOST_UNREACHABLE }

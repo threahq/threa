@@ -5,7 +5,7 @@ import { isStreamReadableAsOwner } from "./read-as-owner"
 import { SearchRepository, resolveUserAccessibleStreamIds } from "../search"
 import { StreamRepository, resolveEffectiveAccessStream, type Stream } from "../streams"
 import { E2eStreamsRepository } from "../e2e-streams"
-import type { ArchiveStatus } from "../../lib/sql-filters"
+import type { ArchiveStatus } from "@threahq/record"
 
 const ACTIVE_AND_ARCHIVED: ArchiveStatus[] = ["active", "archived"]
 

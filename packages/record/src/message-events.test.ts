@@ -1,5 +1,6 @@
 import { describe, test, expect } from "bun:test"
-import { parseMessagePayload } from "./payload-parsers"
+import { bigIntReplacer } from "@threahq/backend-common"
+import { parseMessagePayload, type RecordMessageCreatedPayload } from "./message-events"
 import { AuthorTypes } from "@threahq/types"
 
 describe("parseMessagePayload", () => {
@@ -219,6 +220,36 @@ describe("parseMessagePayload", () => {
       }
       const result = parseMessagePayload(payload)
       expect(result).toBeNull()
+    })
+  })
+
+  describe("record payload", () => {
+    test("should read back in full what a host writes as a record message:created payload", () => {
+      const contentJson = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hi" }] }] }
+      const written: RecordMessageCreatedPayload = {
+        workspaceId: "ws_123",
+        streamId: "stream_456",
+        event: {
+          id: "event_789",
+          sequence: 42n,
+          actorType: AuthorTypes.USER,
+          actorId: "usr_abc",
+          payload: { messageId: "msg_def", contentMarkdown: "Hi", contentJson, metadata: { ref: "ext_1" } },
+        },
+      }
+      const outboxColumn = (payload: Record<string, unknown>) => JSON.parse(JSON.stringify(payload, bigIntReplacer))
+
+      expect(parseMessagePayload(outboxColumn(written))).toEqual({
+        workspaceId: "ws_123",
+        streamId: "stream_456",
+        event: {
+          id: "event_789",
+          sequence: "42",
+          actorType: "user",
+          actorId: "usr_abc",
+          payload: { messageId: "msg_def", contentMarkdown: "Hi", contentJson, metadata: { ref: "ext_1" } },
+        },
+      })
     })
   })
 })

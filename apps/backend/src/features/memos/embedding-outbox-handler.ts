@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
 import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
-import { isOutboxEventType, parseMessagePayload } from "../../lib/outbox"
+import { parseMessagePayload } from "@threahq/record"
+import { isOutboxEventType } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import { JobQueues } from "../../lib/queue"
 import type { ThreaQueueManager } from "../../lib/queue"
