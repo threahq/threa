@@ -23,7 +23,8 @@
     "node": ">=22.13"
   },
   "bin": {
-    "threa": "./src/cli.ts"
+    "threa": "./src/cli.ts",
+    "memory": "./src/memory-cli.ts"
   },
   "scripts": {
     "test": "bun test",

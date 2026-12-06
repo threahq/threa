@@ -1,6 +1,38 @@
-import { getMemo, recallMemos, search } from "../ops"
-import { arrayFlag, intFlag, UsageError, type NounSpec, type VerbSpec } from "../output"
-import { renderSearchResult } from "./search"
+import { getMemo, MEMO_LIMIT_MAX, recallMemos, search } from "../ops"
+import { arrayFlag, fmtTimestamp, intFlag, snippet, UsageError, type NounSpec, type VerbSpec } from "../output"
+import { joinFields, renderMemoResult } from "./search"
+
+export function renderMemoResults(payload: unknown, empty = "(no memos)"): string {
+  const rows = (payload as { data?: Array<Record<string, unknown>> }).data ?? []
+  return rows.map(renderMemoResult).join("\n") || empty
+}
+
+/** `searchCommand` names the command to fall back to when recall could not judge. */
+export function renderMemoRecall(payload: unknown, searchCommand: string): string {
+  const { data = [], outcome } = payload as { data?: Array<Record<string, unknown>>; outcome?: string }
+  if (data.length > 0) return data.map((memo) => renderMemoResult({ memo })).join("\n")
+  if (outcome === "nothing_relevant" || outcome === "no_candidates") return "(nothing relevant)"
+  return `(recall ${outcome ?? "failed"}; try \`${searchCommand}\`)`
+}
+
+interface SourceMessage {
+  id?: string
+  streamName?: string
+  authorName?: string
+  content?: string
+  createdAt?: string
+  permalink?: string | null
+}
+
+/** The memo as one search row, then each source message it came from, with its link back when the source gave one. */
+export function renderMemoDetail(payload: unknown): string {
+  const detail = (payload as { data: Record<string, unknown> }).data
+  const sources = ((detail.sourceMessages ?? []) as SourceMessage[]).map((source) => {
+    const header = joinFields([source.id ?? "?", fmtTimestamp(source.createdAt), source.streamName, source.authorName])
+    return [`  ${header}`, `    ${snippet(source.content)}`, ...(source.permalink ? [`    ${source.permalink}`] : [])]
+  })
+  return [renderMemoResult(detail), ...sources.flat()].join("\n")
+}
 
 const listVerb: VerbSpec = {
   name: "list",
@@ -23,12 +55,9 @@ const listVerb: VerbSpec = {
     search(ctx.client, ctx.resolver, {
       what: "memos",
       stream_ids: arrayFlag(values, "stream"),
-      limit: intFlag(values, "limit"),
+      limit: intFlag(values, "limit", MEMO_LIMIT_MAX),
     }),
-  render: (payload) => {
-    const rows = (payload as { data?: Array<Record<string, unknown>> }).data ?? []
-    return rows.map(renderSearchResult).join("\n") || "(no memos)"
-  },
+  render: (payload) => renderMemoResults(payload),
 }
 
 const getVerb: VerbSpec = {
@@ -48,6 +77,7 @@ const getVerb: VerbSpec = {
     if (!id) throw new UsageError("memos get requires a <id> (a memo_ id)")
     return getMemo(ctx.client, id)
   },
+  render: renderMemoDetail,
 }
 
 const recallVerb: VerbSpec = {
@@ -68,12 +98,7 @@ const recallVerb: VerbSpec = {
     if (!message) throw new UsageError("memos recall requires a <message>")
     return recallMemos(ctx.client, message)
   },
-  render: (payload) => {
-    const { data = [], outcome } = payload as { data?: Array<Record<string, unknown>>; outcome?: string }
-    if (data.length > 0) return data.map((memo) => renderSearchResult({ memo })).join("\n")
-    if (outcome === "nothing_relevant" || outcome === "no_candidates") return "(nothing relevant)"
-    return `(recall ${outcome ?? "failed"}; try \`threa search --what memos\`)`
-  },
+  render: (payload) => renderMemoRecall(payload, "threa search --what memos"),
 }
 
 export const memosNoun: NounSpec = {

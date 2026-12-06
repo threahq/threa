@@ -15,6 +15,8 @@ threa whoami
 
 Or run it without installing: `npx -y @threahq/cli whoami`. Update with `npm install -g @threahq/cli@latest`.
 
+The package also installs a second command, `memory`, a client for memos only. See [The memory command](#the-memory-command).
+
 From a checkout of this repository it also runs in place under [Bun](https://bun.sh): `bun /abs/path/to/threa/packages/cli/src/cli.ts whoami`.
 
 ## Configuration
@@ -178,6 +180,77 @@ Claude Code maps every worktree of a repo to the same project entry, so a persis
 ```
 
 The MCP tools mirror the commands: `whoami`, `list_streams`, `read_stream`, `list_users`, `list_emoji`, `search`, `list_conversations`, `read_conversation`, `find_messages_by_metadata`, `send_message`, `update_message`, `delete_message`, `list_labels`, `apply_label`, `remove_label`, `list_docs`, `read_doc`, `create_doc`, `edit_doc`, `check_doc_task`, `comment_on_doc`, `move_doc`, `get_memo`, `get_attachment`, `get_attachment_download_url`, `list_delegations`, `get_delegation`, `claim_delegation`, `release_delegation`, `update_delegation`, `finish_delegation`, `request_delegation_access`. Tool results are JSON in the API envelope. Failures return `isError` with `{ code, message, hint? }`.
+
+## The memory command
+
+`memory` reads a team's memory and nothing else. A memo is a decision, learning, procedure, action item or other piece of knowledge captured from the team's conversations, and it cites the source messages it came from. `memory` searches, lists and recalls memos and shows those sources. It has no streams, messages, sending, delegations or attachments.
+
+It works against two services that serve the same paths and response shapes: the standalone memory service (`apps/memory` in this repository) with a `mem_pk_` personal key, and Threa itself with a `threa_uk_` key that has `memos:read`. On the memory service, each source message carries a `permalink` back to the original message (null when the source gave none).
+
+### Configuration
+
+| Setting      | Env var               | File key      |
+| ------------ | --------------------- | ------------- |
+| Base URL     | `MEMORY_BASE_URL`     | `baseUrl`     |
+| API key      | `MEMORY_API_KEY`      | `apiKey`      |
+| Workspace id | `MEMORY_WORKSPACE_ID` | `workspaceId` |
+
+All three are required. Each comes from its environment variable, else from the config file: the file named by `MEMORY_CONFIG`, else `~/.threa/memory.json`.
+
+```json
+{
+  "baseUrl": "https://memory.example.com",
+  "apiKey": "mem_pk_…",
+  "workspaceId": "ws_…"
+}
+```
+
+The file holds an API key, so `memory` refuses to read it when the group or other users can (fix with `chmod 600 ~/.threa/memory.json`), except on Windows, which has no such mode bits. The base URL must use `https://`; `http://` is accepted only for localhost, such as `http://localhost:3030` for a memory service on your machine. A missing setting, an unreadable file or an unsafe URL exits with code 2 and names the problem.
+
+### Commands
+
+```bash
+memory whoami                                          # who the key belongs to, and the binding
+memory search "offsite budget"                         # search by meaning
+memory search "forty units" --exact                    # a literal phrase
+memory list --knowledge-type decision --after 2026-03-01T00:00:00Z   # recent memos, newest first
+memory get memo_123                                    # one memo with its source messages and links
+memory recall "what is the offsite budget?"            # the few memos that help answer a question
+memory mcp serve                                       # the MCP server, on stdio
+```
+
+`search` and `list` take the same filters: `--knowledge-type` and `--memo-type` (repeatable), `--tag` (repeatable), `--before` and `--after` (ISO-8601, matched against when the source messages were posted), `--limit` (up to 100, default 20) and `--exact`. `list` is a search without a query. Output and exit codes are the same as `threa`: text by default, `--json` for the service's response unchanged, and exit 0 on success, 1 on an API error, 2 on a usage or config error. A memo you cannot read is a 404, the same as one that does not exist.
+
+### MCP
+
+`memory mcp serve` exposes four tools: `search_memos`, `get_memo`, `recall_memos` and `whoami`. To give an agent memory without installing anything globally:
+
+```json
+{
+  "mcpServers": {
+    "memory": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "-p", "@threahq/cli", "memory", "mcp", "serve"],
+      "env": {
+        "MEMORY_BASE_URL": "https://memory.example.com",
+        "MEMORY_API_KEY": "mem_pk_…",
+        "MEMORY_WORKSPACE_ID": "ws_…"
+      }
+    }
+  }
+}
+```
+
+With Claude Code:
+
+```bash
+claude mcp add memory \
+  --env MEMORY_BASE_URL=https://memory.example.com \
+  --env MEMORY_API_KEY=mem_pk_… \
+  --env MEMORY_WORKSPACE_ID=ws_… \
+  -- npx -y -p @threahq/cli memory mcp serve
+```
 
 ## Keys
 

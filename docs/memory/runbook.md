@@ -84,6 +84,26 @@ DATABASE_URL=… bun run --cwd apps/memory rotate:integration-key --workspace ws
 
 A personal key can only be minted for a user the source has already ingested, and never for a guest, external or deactivated user. A user who later becomes one of those is refused on their next request, and ingesting that change revokes their keys.
 
+## Query memos
+
+The `memory` command in `@threahq/cli` is the client for these routes, and `memory mcp serve` gives an agent the same queries as MCP tools. `packages/cli/README.md` covers its config file and the MCP setup.
+
+```sh
+export MEMORY_BASE_URL=http://localhost:3030 MEMORY_API_KEY=mem_pk_… MEMORY_WORKSPACE_ID=ws_…
+npx -y -p @threahq/cli memory whoami
+npx -y -p @threahq/cli memory search "offsite budget"
+npx -y -p @threahq/cli memory get memo_…        # source messages with their permalinks
+npx -y -p @threahq/cli memory recall "what is the offsite budget?"
+```
+
+From a checkout, `bun packages/cli/src/memory-cli.ts` runs the same command. The routes take plain HTTP too:
+
+```sh
+curl -X POST "$MEMORY_BASE_URL/api/v1/workspaces/$MEMORY_WORKSPACE_ID/memos/search" \
+  -H "Authorization: Bearer $MEMORY_API_KEY" -H "Content-Type: application/json" \
+  -d '{"query":"offsite budget"}'
+```
+
 ## Deploy on Railway
 
 The service is built from `Dockerfile.memory`; `apps/memory/railway.toml` sets the Dockerfile, watch paths and `healthcheckPath = "/readyz"`.
