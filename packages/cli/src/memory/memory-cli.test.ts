@@ -1,0 +1,337 @@
+import { afterAll, afterEach, beforeAll, expect, mock, test } from "bun:test"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { run as runThrea } from "../cli"
+import { run } from "../memory-cli"
+import { ISO_INSTANT_FORMAT } from "../ops"
+import { FAKE_DETAIL, FAKE_PERMALINK, FAKE_RECALL, FAKE_SEARCH_RESULT, startFakeMemoryService } from "./fake-service"
+
+let fake: ReturnType<typeof startFakeMemoryService>
+
+beforeAll(() => {
+  // Earlier files in the same run leave a reset spy on global fetch; these tests talk to a real server.
+  mock.restore()
+  fake = startFakeMemoryService()
+})
+
+afterAll(async () => {
+  await fake.stop()
+})
+
+afterEach(() => {
+  fake.requests.length = 0
+})
+
+const memory = (argv: string[]) => run(argv, { config: fake.config })
+
+const jsonOut = (result: { stdout: string }) => JSON.parse(result.stdout) as unknown
+
+test("every verb answers --json with the service's response unchanged, exit 0", async () => {
+  const results = {
+    whoami: await memory(["whoami", "--json"]),
+    search: await memory(["search", "launch", "date", "--json"]),
+    list: await memory(["list", "--json"]),
+    get: await memory(["get", "memo_1", "--json"]),
+    recall: await memory(["recall", "when", "is", "the", "launch?", "--json"]),
+  }
+
+  expect(
+    Object.fromEntries(
+      Object.entries(results).map(([verb, result]) => [verb, { exitCode: result.exitCode, payload: jsonOut(result) }])
+    )
+  ).toEqual({
+    whoami: {
+      exitCode: 0,
+      payload: {
+        principal: { kind: "user", workspaceId: "ws_mem", userId: "usr_ada" },
+        declaredPrincipal: null,
+        baseUrl: fake.config.baseUrl,
+        workspaceId: "ws_mem",
+      },
+    },
+    search: { exitCode: 0, payload: { data: [FAKE_SEARCH_RESULT] } },
+    list: { exitCode: 0, payload: { data: [FAKE_SEARCH_RESULT] } },
+    get: { exitCode: 0, payload: { data: FAKE_DETAIL } },
+    recall: { exitCode: 0, payload: FAKE_RECALL },
+  })
+})
+
+test("search and list send the filters and never the streams filter; list sends no query", async () => {
+  await memory([
+    "search",
+    "launch",
+    "--knowledge-type",
+    "decision",
+    "--knowledge-type",
+    "action_item",
+    "--memo-type",
+    "conversation",
+    "--tag",
+    "launch",
+    "--after",
+    "2026-03-01T00:00:00Z",
+    "--before",
+    "2026-04-01T00:00:00Z",
+    "--limit",
+    "5",
+    "--exact",
+  ])
+  await memory(["list", "--limit", "3"])
+
+  expect(fake.requests.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
+    {
+      method: "POST",
+      path: "/api/v1/workspaces/ws_mem/memos/search",
+      body: {
+        query: "launch",
+        exact: true,
+        memoType: ["conversation"],
+        knowledgeType: ["decision", "action_item"],
+        tags: ["launch"],
+        before: "2026-04-01T00:00:00.000Z",
+        after: "2026-03-01T00:00:00.000Z",
+        limit: 5,
+      },
+    },
+    { method: "POST", path: "/api/v1/workspaces/ws_mem/memos/search", body: { limit: 3 } },
+  ])
+})
+
+test("date-only and offset dates go out as UTC instants from both bins", async () => {
+  const threaConfig = { ...fake.config, output: "text" as const }
+  const dates = ["--after", "2026-03-01", "--before", "2026-04-01T00:00:00+01:00"]
+  const exits = [
+    (await memory(["list", ...dates])).exitCode,
+    (await runThrea(["search", "--what", "memos", ...dates], { config: threaConfig })).exitCode,
+  ]
+
+  const instants = { after: "2026-03-01T00:00:00.000Z", before: "2026-03-31T23:00:00.000Z" }
+  expect({ exits, bodies: fake.requests.map((request) => request.body) }).toEqual({
+    exits: [0, 0],
+    bodies: [instants, instants],
+  })
+})
+
+test("a bad date or a limit outside 1-100 is exit 2 naming the flag, from both bins, before any request", async () => {
+  const threaConfig = { ...fake.config, output: "text" as const }
+  const outcome = (result: { exitCode: number; stderr: string }) => {
+    const error = JSON.parse(result.stderr) as { code: string; message: string }
+    return { exitCode: result.exitCode, code: error.code, message: error.message }
+  }
+
+  const results = {
+    unparseable: outcome(await memory(["list", "--after", "March 1 2026"])),
+    rolledOver: outcome(await memory(["search", "x", "--before", "2026-02-31"])),
+    noOffset: outcome(await memory(["list", "--after", "2026-03-01T09:00:00"])),
+    overLimit: outcome(await memory(["list", "--limit", "101"])),
+    threaSearch: outcome(
+      await runThrea(["search", "--what", "memos", "--after", "yesterday"], { config: threaConfig })
+    ),
+    threaList: outcome(await runThrea(["memos", "list", "--limit", "101"], { config: threaConfig })),
+  }
+
+  const badDate = (flag: string, value: string) => ({
+    exitCode: 2,
+    code: "USAGE",
+    message: `--${flag} must be ${ISO_INSTANT_FORMAT}, got "${value}"`,
+  })
+  const badLimit = { exitCode: 2, code: "USAGE", message: '--limit must be an integer from 1 to 100, got "101"' }
+  expect({ results, requests: fake.requests }).toEqual({
+    results: {
+      unparseable: badDate("after", "March 1 2026"),
+      rolledOver: badDate("before", "2026-02-31"),
+      noOffset: badDate("after", "2026-03-01T09:00:00"),
+      overLimit: badLimit,
+      threaSearch: badDate("after", "yesterday"),
+      threaList: badLimit,
+    },
+    requests: [],
+  })
+})
+
+test("get renders the memo and each source message, with the permalink where it has one", async () => {
+  const result = await memory(["get", "memo_1"])
+
+  const lines = result.stdout.trimEnd().split("\n")
+  expect({
+    exitCode: result.exitCode,
+    lines: lines.map((line) => line.replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/, "T")),
+  }).toEqual({
+    exitCode: 0,
+    lines: [
+      "memo_1  decision  T  general",
+      "  Launch moves to March — The synthetic launch moves to the second week of March.",
+      "  msg_1  T  general  Synthetic Ada",
+      "    Synthetic launch moves to the second week of March",
+      `    ${FAKE_PERMALINK}`,
+      "  msg_2  T  general  Synthetic Bea",
+      "    Agreed",
+    ],
+  })
+})
+
+test("get of a superseded memo names its status and the memo that replaced it, from both bins", async () => {
+  const fromMemory = await memory(["get", "memo_0"])
+  const fromThrea = await runThrea(["memos", "get", "memo_0"], { config: { ...fake.config, output: "text" } })
+
+  expect({
+    exitCode: fromMemory.exitCode,
+    lines: fromMemory.stdout
+      .trimEnd()
+      .split("\n")
+      .map((line) => line.replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/, "T")),
+    threaMatches: fromThrea.stdout === fromMemory.stdout,
+  }).toEqual({
+    exitCode: 0,
+    lines: [
+      "memo_0  decision  superseded  T  general",
+      "  Launch in February — The synthetic launch moves to the second week of March.",
+      "  successor: memo_1",
+    ],
+    threaMatches: true,
+  })
+})
+
+test("threa memos and the memory bin print the same text for get, search and recall", async () => {
+  const threaConfig = { ...fake.config, output: "text" as const }
+  const pairs = [
+    [
+      ["get", "memo_1"],
+      ["memos", "get", "memo_1"],
+    ],
+    [["list"], ["memos", "list"]],
+    [
+      ["recall", "launch"],
+      ["memos", "recall", "launch"],
+    ],
+  ]
+  for (const [memoryArgv, threaArgv] of pairs) {
+    const fromMemory = await memory(memoryArgv!)
+    const fromThrea = await runThrea(threaArgv!, { config: threaConfig })
+    expect({ argv: threaArgv, stdout: fromThrea.stdout }).toEqual({ argv: threaArgv, stdout: fromMemory.stdout })
+  }
+})
+
+test("a missing memo is exit 1 with the service's code on stderr", async () => {
+  const result = await memory(["get", "memo_missing", "--json"])
+
+  expect({
+    exitCode: result.exitCode,
+    stdout: result.stdout,
+    code: (JSON.parse(result.stderr) as { code: string }).code,
+  }).toEqual({ exitCode: 1, stdout: "", code: "NOT_FOUND" })
+})
+
+test("errors name the Memory API and a 404 carries no key-scope hint, since memory keys have no scopes", async () => {
+  const stderrOf = async (argv: string[]) => JSON.parse((await memory(argv)).stderr) as Record<string, unknown>
+
+  expect({
+    missing: await stderrOf(["get", "memo_missing", "--json"]),
+    unavailable: await stderrOf(["get", "memo_unavailable", "--json"]),
+  }).toEqual({
+    missing: { code: "NOT_FOUND", message: "Memo not found" },
+    unavailable: { code: "HTTP_502", message: "Memory API 502 Bad Gateway" },
+  })
+})
+
+test("missing config is exit 2 naming each missing setting, before any request", async () => {
+  const saved = { ...process.env }
+  const home = mkdtempSync(join(tmpdir(), "memory-cli-home-"))
+  try {
+    delete process.env.MEMORY_API_KEY
+    delete process.env.MEMORY_WORKSPACE_ID
+    delete process.env.MEMORY_CONFIG
+    process.env.HOME = home
+    process.env.MEMORY_BASE_URL = fake.config.baseUrl
+
+    const result = await run(["search", "launch"])
+
+    const error = JSON.parse(result.stderr) as { code: string; message: string }
+    expect({ exitCode: result.exitCode, code: error.code, message: error.message, requests: fake.requests }).toEqual({
+      exitCode: 2,
+      code: "CONFIG",
+      message: "[memory] Missing required config: MEMORY_API_KEY, MEMORY_WORKSPACE_ID.",
+      requests: [],
+    })
+  } finally {
+    process.env = saved
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test("usage errors are exit 2: search without a query, list with one, an unknown verb, a bad knowledge type", async () => {
+  const exits = await Promise.all(
+    [["search"], ["list", "launch"], ["messages", "list"], ["search", "x", "--knowledge-type", "rumour"], ["get"]].map(
+      async (argv) => {
+        const result = await memory(argv)
+        return { argv, exitCode: result.exitCode, code: (JSON.parse(result.stderr) as { code: string }).code }
+      }
+    )
+  )
+
+  expect({ exits, requests: fake.requests }).toEqual({
+    exits: [
+      { argv: ["search"], exitCode: 2, code: "USAGE" },
+      { argv: ["list", "launch"], exitCode: 2, code: "USAGE" },
+      { argv: ["messages", "list"], exitCode: 2, code: "UNKNOWN_COMMAND" },
+      { argv: ["search", "x", "--knowledge-type", "rumour"], exitCode: 2, code: "USAGE" },
+      { argv: ["get"], exitCode: 2, code: "USAGE" },
+    ],
+    requests: [],
+  })
+})
+
+test("both bins write a get --json larger than a pipe buffer to a pipe in full", async () => {
+  const home = mkdtempSync(join(tmpdir(), "memory-cli-pipe-"))
+  const { THREA_CONFIG: _threaConfig, MEMORY_CONFIG: _memoryConfig, ...inherited } = process.env
+  const env = {
+    ...inherited,
+    HOME: home,
+    MEMORY_BASE_URL: fake.config.baseUrl,
+    MEMORY_API_KEY: fake.config.apiKey,
+    MEMORY_WORKSPACE_ID: fake.config.workspaceId,
+    THREA_BASE_URL: fake.config.baseUrl,
+    THREA_API_KEY: fake.config.apiKey,
+    THREA_WORKSPACE_ID: fake.config.workspaceId,
+  }
+  const piped = async (bin: string, argv: string[]) => {
+    // Through `cat`: a shell pipe holds 64 KiB, which Bun's own stdout pipe would hide.
+    const proc = Bun.spawn(
+      ["sh", "-c", '"$@" | cat', "sh", process.execPath, join(import.meta.dir, "..", bin), ...argv],
+      {
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      }
+    )
+    const stdout = await new Response(proc.stdout).text()
+    return { exitCode: await proc.exited, stdout }
+  }
+  try {
+    const expected = { exitCode: 0, stdout: (await memory(["get", "memo_large", "--json"])).stdout }
+
+    expect({
+      memory: await piped("memory-cli.ts", ["get", "memo_large", "--json"]),
+      threa: await piped("cli.ts", ["memos", "get", "memo_large", "--json"]),
+    }).toEqual({ memory: expected, threa: expected })
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test("mcp serve signals serve mode without a request; --help lists exactly the six commands", async () => {
+  const serve = await memory(["mcp", "serve"])
+  const help = await memory(["--help"])
+
+  const commands = help.stdout
+    .split("Commands:\n")[1]!
+    .split("\n\n")[0]!
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/)[0])
+  expect({ serve: serve.serve, requests: fake.requests, commands }).toEqual({
+    serve: true,
+    requests: [],
+    commands: ["search", "list", "get", "recall", "whoami", "mcp"],
+  })
+})

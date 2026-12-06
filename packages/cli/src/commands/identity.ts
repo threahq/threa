@@ -16,19 +16,21 @@ export const whoamiCommand: CommandSpec = {
     "  --help    show this help",
   options: {},
   run: (ctx) => whoami(ctx.client, ctx.config),
-  render: (payload) => {
-    const p = payload as {
-      principal?: { kind?: string; userId?: string; botId?: string }
-      declaredPrincipal?: string | null
-      baseUrl?: string
-      workspaceId?: string
-    }
-    const who = p.principal?.userId ?? p.principal?.botId ?? "?"
-    return [
-      `principal: ${p.principal?.kind ?? "?"} ${who}`,
-      ...(p.declaredPrincipal ? [`declared:  ${p.declaredPrincipal}`] : []),
-      `workspace: ${p.workspaceId ?? "?"}`,
-      `baseUrl:   ${p.baseUrl ?? "?"}`,
-    ].join("\n")
-  },
+  render: renderWhoami,
+}
+
+export function renderWhoami(payload: unknown): string {
+  const p = payload as {
+    principal?: { kind?: string; userId?: string; botId?: string }
+    declaredPrincipal?: string | null
+    baseUrl?: string
+    workspaceId?: string
+  }
+  const who = p.principal?.userId ?? p.principal?.botId ?? "?"
+  return [
+    `principal: ${p.principal?.kind ?? "?"} ${who}`,
+    ...(p.declaredPrincipal ? [`declared:  ${p.declaredPrincipal}`] : []),
+    `workspace: ${p.workspaceId ?? "?"}`,
+    `baseUrl:   ${p.baseUrl ?? "?"}`,
+  ].join("\n")
 }

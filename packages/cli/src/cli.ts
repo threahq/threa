@@ -1,5 +1,4 @@
 import { text } from "node:stream/consumers"
-import { parseArgs } from "node:util"
 import { skillCommand } from "./commands/skill"
 import { ThreaApiClient } from "./api-client"
 import { TokenStore } from "./token-store"
@@ -22,13 +21,12 @@ import { assertPrincipal } from "./principal"
 import {
   errorObject,
   extractOutputMode,
-  formatSuccess,
+  runLeaf,
   stderrJson,
-  UsageError,
-  withGlobalOptions,
-  type CommandContext,
+  writeRunResult,
   type CommandSpec,
   type NounSpec,
+  type RunResult,
   type VerbSpec,
 } from "./output"
 import { RefResolver } from "./resolver"
@@ -53,8 +51,6 @@ const NOUNS: NounSpec[] = [
 
 const FLAT_REGISTRY = new Map(FLAT_COMMANDS.map((c) => [c.name, c]))
 const NOUN_REGISTRY = new Map(NOUNS.map((n) => [n.name, n]))
-
-const SERVE_STUB = {} as CommandContext
 
 /** Every top-level name, in a stable presentation order, with what it does. */
 const TOP_ENTRIES: Array<{ name: string; summary: string; verbs?: string }> = [
@@ -100,69 +96,19 @@ function nounHelp(noun: NounSpec): string {
   ].join("\n")
 }
 
-export interface RunResult {
-  exitCode: number
-  stdout: string
-  stderr: string
-  /** `mcp serve` runs a long-lived server the caller must start after run() returns. */
-  serve?: boolean
-}
-
 export interface RunDeps {
   config?: import("./config").ThreaConfig
   readStdin?: () => Promise<string>
   tokenStore?: TokenStore
 }
 
-type Leaf = CommandSpec | VerbSpec
-
-function leafFlags(leaf: Leaf): { serve: boolean; noConfig: boolean } {
-  return {
-    serve: (leaf as CommandSpec).serve === true,
-    noConfig: (leaf as CommandSpec).noConfig === true,
-  }
-}
-
-async function executeLeaf(
-  leaf: Leaf,
+function executeLeaf(
+  leaf: CommandSpec | VerbSpec,
   args: string[],
   deps: RunDeps,
   flagMode: import("./config").OutputMode | undefined
 ): Promise<RunResult> {
-  let parsed
-  try {
-    parsed = parseArgs({
-      args,
-      options: withGlobalOptions(leaf.options),
-      allowPositionals: true,
-      strict: true,
-    })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    return { exitCode: 2, stdout: "", stderr: stderrJson({ code: "USAGE", message, hint: leaf.usage }) }
-  }
-
-  const values = parsed.values as Record<string, unknown>
-  const positionals = parsed.positionals
-
-  if (values.help === true) {
-    return { exitCode: 0, stdout: `${leaf.help}\n`, stderr: "" }
-  }
-
-  const { serve, noConfig } = leafFlags(leaf)
-  try {
-    if (serve) {
-      await leaf.run(SERVE_STUB, positionals, values)
-      return { exitCode: 0, stdout: "", stderr: "", serve: true }
-    }
-    if (noConfig) {
-      const payload = await leaf.run(SERVE_STUB, positionals, values)
-      return {
-        exitCode: 0,
-        stdout: `${formatSuccess(leaf, payload, { mode: flagMode ?? "text" })}\n`,
-        stderr: "",
-      }
-    }
+  return runLeaf(leaf, args, flagMode, async () => {
     const config = deps.config ?? loadConfig()
     const client = new ThreaApiClient({
       baseUrl: config.baseUrl,
@@ -174,22 +120,8 @@ async function executeLeaf(
     const readStdin = deps.readStdin ?? (() => text(process.stdin))
     const tokenStore = deps.tokenStore ?? new TokenStore()
     const sealed = (choice: KeyStoreChoice) => sealedStreams({ client, config, choice })
-    const payload = await leaf.run({ client, resolver, config, tokenStore, readStdin, sealed }, positionals, values)
-    return {
-      exitCode: 0,
-      stdout: `${formatSuccess(leaf, payload, { mode: flagMode ?? config.output })}\n`,
-      stderr: "",
-    }
-  } catch (error) {
-    if (error instanceof UsageError) {
-      return {
-        exitCode: 2,
-        stdout: "",
-        stderr: stderrJson({ code: "USAGE", message: error.message, hint: leaf.usage }),
-      }
-    }
-    return { exitCode: 1, stdout: "", stderr: stderrJson(errorObject(error)) }
-  }
+    return { ctx: { client, resolver, config, tokenStore, readStdin, sealed }, output: config.output }
+  })
 }
 
 async function runNoun(
@@ -265,18 +197,14 @@ export async function run(rawArgv: string[], deps: RunDeps = {}): Promise<RunRes
 
 async function main(): Promise<void> {
   const result = await run(process.argv.slice(2))
-  if (result.stdout) process.stdout.write(result.stdout)
-  if (result.stderr) process.stderr.write(result.stderr)
-  if (result.serve) {
-    try {
-      await serveMcp(loadConfig())
-    } catch (error) {
-      process.stderr.write(stderrJson(errorObject(error)))
-      process.exit(1)
-    }
-    return
+  writeRunResult(result)
+  if (!result.serve) return
+  try {
+    await serveMcp(loadConfig())
+  } catch (error) {
+    process.stderr.write(stderrJson(errorObject(error)))
+    process.exit(1)
   }
-  process.exit(result.exitCode)
 }
 
 if (import.meta.main) {

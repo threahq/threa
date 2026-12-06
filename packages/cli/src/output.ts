@@ -1,16 +1,22 @@
-import type { ParseArgsConfig } from "node:util"
+import { parseArgs, type ParseArgsConfig } from "node:util"
 import { OUTPUT_MODES, type OutputMode, type ThreaConfig } from "./config"
 import type { ThreaApiClient } from "./api-client"
 import type { KeyStoreChoice } from "./e2e-keys"
+import { ISO_INSTANT_FORMAT, toIsoInstant } from "./ops"
 import type { RefResolver } from "./resolver"
 import type { SealedStreams } from "./sealed"
 import type { TokenStore } from "./token-store"
 import { toErrorShape, type ErrorShape } from "./tools/result"
 
+/** Exit 2: the invocation or its config is wrong, so retrying it unchanged cannot succeed. */
 export class UsageError extends Error {
-  constructor(message: string) {
+  readonly code: string
+  readonly hint?: string
+  constructor(message: string, extra: { code?: string; hint?: string } = {}) {
     super(message)
     this.name = "UsageError"
+    this.code = extra.code ?? "USAGE"
+    this.hint = extra.hint
   }
 }
 
@@ -27,7 +33,7 @@ export interface CommandContext {
 
 export type ParseOptions = NonNullable<ParseArgsConfig["options"]>
 
-export interface CommandSpec {
+export interface CommandSpec<C = CommandContext> {
   name: string
   summary: string
   usage: string
@@ -37,19 +43,95 @@ export interface CommandSpec {
   serve?: boolean
   /** Command needs no workspace config (no API calls) — run() skips loadConfig. */
   noConfig?: boolean
-  run(ctx: CommandContext, positionals: string[], values: Record<string, unknown>): Promise<unknown>
+  run(ctx: C, positionals: string[], values: Record<string, unknown>): Promise<unknown>
   render?(payload: unknown): string
 }
 
 /** One verb under a noun (`threa <noun> <verb>`): its own flags, help, and run. */
-export interface VerbSpec {
+export interface VerbSpec<C = CommandContext> {
   name: string
   summary: string
   usage: string
   help: string
   options: ParseOptions
-  run(ctx: CommandContext, positionals: string[], values: Record<string, unknown>): Promise<unknown>
+  run(ctx: C, positionals: string[], values: Record<string, unknown>): Promise<unknown>
   render?(payload: unknown): string
+}
+
+export interface RunResult {
+  exitCode: number
+  stdout: string
+  stderr: string
+  /** `mcp serve` runs a long-lived server the caller must start after run() returns. */
+  serve?: boolean
+}
+
+/**
+ * Sets the exit code instead of calling `process.exit()`: exiting at once drops whatever stdout still has queued
+ * for a pipe beyond its 64 KiB buffer, so the bin must return and let the process end once the writes drain.
+ */
+export function writeRunResult(result: RunResult): void {
+  if (result.stdout) process.stdout.write(result.stdout)
+  if (result.stderr) process.stderr.write(result.stderr)
+  process.exitCode = result.exitCode
+}
+
+export function usageErrorText(error: UsageError, fallbackHint?: string): string {
+  const hint = error.hint ?? fallbackHint
+  return stderrJson({ code: error.code, message: error.message, ...(hint === undefined ? {} : { hint }) })
+}
+
+/**
+ * Parses one command's flags and runs it: help, serve and no-config leaves short-circuit before `connect`
+ * builds the command's context. Exit 2 for a UsageError (bad flags or config), 1 for anything else.
+ */
+export async function runLeaf<C>(
+  leaf: CommandSpec<C> | VerbSpec<C>,
+  args: string[],
+  flagMode: OutputMode | undefined,
+  connect: () => Promise<{ ctx: C; output: OutputMode }>
+): Promise<RunResult> {
+  let parsed
+  try {
+    parsed = parseArgs({
+      args,
+      options: withGlobalOptions(leaf.options),
+      allowPositionals: true,
+      strict: true,
+    })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { exitCode: 2, stdout: "", stderr: stderrJson({ code: "USAGE", message, hint: leaf.usage }) }
+  }
+
+  const values = parsed.values as Record<string, unknown>
+  const positionals = parsed.positionals
+
+  if (values.help === true) {
+    return { exitCode: 0, stdout: `${leaf.help}\n`, stderr: "" }
+  }
+
+  const serve = (leaf as CommandSpec<C>).serve === true
+  const noConfig = (leaf as CommandSpec<C>).noConfig === true
+  const stub = {} as C
+  try {
+    if (serve) {
+      await leaf.run(stub, positionals, values)
+      return { exitCode: 0, stdout: "", stderr: "", serve: true }
+    }
+    if (noConfig) {
+      const payload = await leaf.run(stub, positionals, values)
+      return { exitCode: 0, stdout: `${formatSuccess(leaf, payload, { mode: flagMode ?? "text" })}\n`, stderr: "" }
+    }
+    const { ctx, output } = await connect()
+    const payload = await leaf.run(ctx, positionals, values)
+    return { exitCode: 0, stdout: `${formatSuccess(leaf, payload, { mode: flagMode ?? output })}\n`, stderr: "" }
+  } catch (error) {
+    if (error instanceof UsageError) {
+      return { exitCode: 2, stdout: "", stderr: usageErrorText(error, leaf.usage) }
+    }
+    return { exitCode: 1, stdout: "", stderr: stderrJson(errorObject(error)) }
+  }
 }
 
 /** A noun command that owns named verb subcommands (`threa messages send …`). */
@@ -121,12 +203,13 @@ export function withGlobalOptions(options: ParseOptions): ParseOptions {
   return { ...options, ...GLOBAL_OPTIONS }
 }
 
-export function intFlag(values: Record<string, unknown>, name: string): number | undefined {
+export function intFlag(values: Record<string, unknown>, name: string, max?: number): number | undefined {
   const v = values[name]
   if (v === undefined) return undefined
   const n = Number(v)
-  if (!Number.isInteger(n) || n < 1) {
-    throw new UsageError(`--${name} must be a positive integer, got "${String(v)}"`)
+  if (!Number.isInteger(n) || n < 1 || (max !== undefined && n > max)) {
+    const expected = max === undefined ? "a positive integer" : `an integer from 1 to ${max}`
+    throw new UsageError(`--${name} must be ${expected}, got "${String(v)}"`)
   }
   return n
 }
@@ -134,6 +217,15 @@ export function intFlag(values: Record<string, unknown>, name: string): number |
 export function stringFlag(values: Record<string, unknown>, name: string): string | undefined {
   const v = values[name]
   return typeof v === "string" ? v : undefined
+}
+
+/** The flag's value as a UTC instant, so the service's datetime check never sees a date-only or offset form. */
+export function instantFlag(values: Record<string, unknown>, name: string): string | undefined {
+  const v = stringFlag(values, name)
+  if (v === undefined) return undefined
+  const instant = toIsoInstant(v)
+  if (instant === undefined) throw new UsageError(`--${name} must be ${ISO_INSTANT_FORMAT}, got "${v}"`)
+  return instant
 }
 
 export function boolFlag(values: Record<string, unknown>, name: string): boolean {

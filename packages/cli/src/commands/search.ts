@@ -1,7 +1,8 @@
-import { search, SEARCH_WHATS, type SearchArgs, type SearchWhat } from "../ops"
+import { search, SEARCH_LIMIT_MAX, SEARCH_WHATS, type SearchArgs, type SearchWhat } from "../ops"
 import {
   arrayFlag,
   fmtTimestamp,
+  instantFlag,
   intFlag,
   snippet,
   streamLabel,
@@ -83,11 +84,11 @@ export const searchCommand: CommandSpec = {
     if (scope) args.scope = scope as SearchArgs["scope"]
     const contentTypes = arrayFlag(values, "content-type")
     if (contentTypes) args.content_types = contentTypes as SearchArgs["content_types"]
-    const before = stringFlag(values, "before")
+    const before = instantFlag(values, "before")
     if (before) args.before = before
-    const after = stringFlag(values, "after")
+    const after = instantFlag(values, "after")
     if (after) args.after = after
-    const limit = intFlag(values, "limit")
+    const limit = intFlag(values, "limit", SEARCH_LIMIT_MAX[args.what])
     if (limit !== undefined) args.limit = limit
     return search(ctx.client, ctx.resolver, args)
   },
@@ -99,7 +100,7 @@ export const searchCommand: CommandSpec = {
   },
 }
 
-function joinFields(fields: Array<string | undefined>): string {
+export function joinFields(fields: Array<string | undefined>): string {
   return fields.filter(Boolean).join("  ")
 }
 
@@ -121,7 +122,7 @@ function renderMessageResult(r: Record<string, unknown>): string {
   return `${header}\n  ${snippet(r.content)}`
 }
 
-function renderMemoResult(r: Record<string, unknown>): string {
+export function renderMemoResult(r: Record<string, unknown>): string {
   const memo = r.memo as Record<string, unknown>
   const source = (r.sourceStream ?? null) as { name?: string | null } | null
   const root = (r.rootStream ?? null) as { name?: string | null } | null
@@ -130,6 +131,7 @@ function renderMemoResult(r: Record<string, unknown>): string {
   const header = joinFields([
     String(memo.id ?? "?"),
     typeof memo.knowledgeType === "string" ? memo.knowledgeType : undefined,
+    typeof memo.status === "string" && memo.status !== "active" ? memo.status : undefined,
     fmtTimestamp(memo.latestSourceAt),
     scopeLabel || undefined,
   ])
