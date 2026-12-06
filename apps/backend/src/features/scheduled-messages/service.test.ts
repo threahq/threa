@@ -7,7 +7,7 @@ import { StreamRepository, StreamMemberRepository } from "../streams"
 import * as streamsModule from "../streams"
 import { MessageRepository, type EventService } from "../messaging"
 import { OutboxRepository } from "../../lib/outbox"
-import { QueueRepository } from "../../lib/queue"
+import { QueueRepository } from "@threahq/backend-common"
 import * as dbModule from "../../db"
 import type { Stream } from "../streams"
 

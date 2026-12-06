@@ -1,11 +1,6 @@
 import pLimit from "p-limit"
-import type {
-  EmojiImportReadJobData,
-  EmojiImportStageJobData,
-  EmojiImportSweepJobData,
-  JobHandler,
-  OnDLQHook,
-} from "../../lib/queue"
+import type { JobHandler, OnDLQHook } from "@threahq/backend-common"
+import type { EmojiImportReadJobData, EmojiImportStageJobData, EmojiImportSweepJobData } from "../../lib/queue"
 import { EMOJI_IMPORT_FAILURES } from "@threahq/types"
 import { failEmojiImport, failEmojiImportItem, type EmojiImportService } from "./emoji-import-service"
 

@@ -1,6 +1,6 @@
 import type { Pool } from "pg"
-import { logger } from "@threahq/backend-common"
-import type { Job, JobHandler, QueueManager } from "../../lib/queue"
+import { logger, type Job, type JobHandler } from "@threahq/backend-common"
+import type { ThreaQueueManager } from "../../lib/queue"
 import type { GithubWebhookProcessJobData } from "../../lib/queue/job-queue"
 import { findGithubPreviewMatches, type LinkPreviewService } from "../link-previews"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
@@ -20,7 +20,7 @@ interface GithubWebhookWorkerDeps {
   pool: Pool
   linkPreviewService: LinkPreviewService
   workspaceIntegrationService: WorkspaceIntegrationService
-  jobQueue: Pick<QueueManager, "send">
+  jobQueue: Pick<ThreaQueueManager, "send">
 }
 
 /**

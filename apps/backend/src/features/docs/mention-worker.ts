@@ -1,5 +1,6 @@
 import { logger } from "../../lib/logger"
-import { DocMentionSettleJobSchema, type DocMentionSettleJobData, type JobHandler } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import { DocMentionSettleJobSchema, type DocMentionSettleJobData } from "../../lib/queue"
 import type { DocMentionService } from "./mention-service"
 
 export function createDocMentionWorker(service: DocMentionService): JobHandler<DocMentionSettleJobData> {

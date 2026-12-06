@@ -1,5 +1,4 @@
-import type { Querier } from "../../db"
-import { sql } from "../../db"
+import { sql, type Querier } from "../db/index"
 
 interface QueueMessageRow {
   id: string

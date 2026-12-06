@@ -1,13 +1,8 @@
 import type { Pool } from "pg"
 import { logger } from "../../lib/logger"
-import { JobQueues, type QueueManager } from "../../lib/queue"
-import {
-  isOutboxEventType,
-  DebouncedOutboxHandler,
-  type DebouncedOutboxHandlerConfig,
-  type OutboxEvent,
-  type AttachmentExtractionCompletedOutboxPayload,
-} from "../../lib/outbox"
+import { JobQueues, type ThreaQueueManager } from "../../lib/queue"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
+import { isOutboxEventType, type OutboxEvent, type AttachmentExtractionCompletedOutboxPayload } from "../../lib/outbox"
 import { isContentTypeEmbeddable } from "./embedding-config"
 
 export type AttachmentEmbeddingHandlerConfig = DebouncedOutboxHandlerConfig
@@ -22,10 +17,10 @@ export type AttachmentEmbeddingHandlerConfig = DebouncedOutboxHandlerConfig
  * the same eligibility against the freshly-fetched extraction as a defence
  * against reprocessed content.
  */
-export class AttachmentEmbeddingHandler extends DebouncedOutboxHandler {
-  private readonly jobQueue: QueueManager
+export class AttachmentEmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
+  private readonly jobQueue: ThreaQueueManager
 
-  constructor(db: Pool, jobQueue: QueueManager, config?: AttachmentEmbeddingHandlerConfig) {
+  constructor(db: Pool, jobQueue: ThreaQueueManager, config?: AttachmentEmbeddingHandlerConfig) {
     super(db, { listenerId: "attachment-embedding", ...config })
     this.jobQueue = jobQueue
   }

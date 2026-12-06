@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
-import { JobQueues, type JobHandler, type MemoBatchCheckJobData, type MemoBatchProcessJobData } from "../../lib/queue"
-import type { QueueManager } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import { JobQueues, type MemoBatchCheckJobData, type MemoBatchProcessJobData } from "../../lib/queue"
+import type { ThreaQueueManager } from "../../lib/queue"
 import { StreamStateRepository } from "../streams"
 import type { MemoServiceLike } from "./service"
 import { logger } from "../../lib/logger"
@@ -11,7 +12,7 @@ const BATCH_QUIET_INTERVAL_SECONDS = 30
 export interface MemoBatchWorkerDeps {
   pool: Pool
   memoService: MemoServiceLike
-  jobQueue: QueueManager
+  jobQueue: ThreaQueueManager
 }
 
 /**

@@ -1,5 +1,4 @@
-import type { AI } from "@threahq/agent-runtime"
-import type { ConfigResolver } from "../../lib/ai/config-resolver"
+import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { COMPONENT_PATHS } from "../../lib/ai/config-resolver"
 import { MessageFormatter } from "../../lib/ai/message-formatter"
 import type { Conversation } from "../conversations"
@@ -10,7 +9,7 @@ import {
   CLASSIFIER_CONVERSATION_PROMPT,
   CLASSIFIER_EXISTING_MEMO_TEMPLATE,
 } from "./config"
-import { formatDate } from "../../lib/temporal"
+import { formatDate } from "@threahq/backend-common"
 import { memoRepair } from "./repair"
 
 export interface ClassifierContext {

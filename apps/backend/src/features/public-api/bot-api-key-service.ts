@@ -1,15 +1,14 @@
-import { createHash, randomBytes, timingSafeEqual } from "crypto"
+import { randomBytes } from "crypto"
 import type { Pool } from "pg"
 import { withTransaction, sql } from "../../db"
 import { BotApiKeyRepository, type BotApiKeyRow } from "./bot-api-key-repository"
 import { botApiKeyId } from "../../lib/id"
-import { HttpError } from "@threahq/backend-common"
+import { HttpError, hashApiKey, splitKeyPrefix, verifyApiKey } from "@threahq/backend-common"
 import type { WorkspacePermissionSlug } from "@threahq/types"
 import { API_KEY_ELIGIBLE_SCOPES, BOT_KEY_PREFIX } from "@threahq/types"
 import type { ApiVersion } from "./versions"
 
 const KEY_BYTE_LENGTH = 32
-const STORED_PREFIX_LENGTH = 8
 
 const ELIGIBLE_SCOPES = new Set<WorkspacePermissionSlug>(API_KEY_ELIGIBLE_SCOPES)
 const MAX_ACTIVE_KEYS_PER_BOT = 25
@@ -24,10 +23,6 @@ function validateScopes(scopes: WorkspacePermissionSlug[]): void {
   if (scopes.length === 0) {
     throw new HttpError("At least one scope is required", { status: 400, code: "INVALID_SCOPE" })
   }
-}
-
-function hashKey(value: string): string {
-  return createHash("sha256").update(value).digest("hex")
 }
 
 function generateKeyValue(): string {
@@ -62,8 +57,8 @@ export class BotApiKeyService {
     validateScopes(params.scopes)
 
     const value = generateKeyValue()
-    const keyHash = hashKey(value)
-    const keyPrefix = value.slice(BOT_KEY_PREFIX.length, BOT_KEY_PREFIX.length + STORED_PREFIX_LENGTH)
+    const keyHash = hashApiKey(value)
+    const keyPrefix = splitKeyPrefix(value, BOT_KEY_PREFIX)
 
     // Atomic bot-check + count-check + insert to prevent keys on archived bots
     // and exceeding the key limit (INV-20)
@@ -171,16 +166,10 @@ export class BotApiKeyService {
   async validateKey(value: string): Promise<ValidatedBotApiKey | null> {
     if (!value.startsWith(BOT_KEY_PREFIX)) return null
 
-    const keyPrefix = value.slice(BOT_KEY_PREFIX.length, BOT_KEY_PREFIX.length + STORED_PREFIX_LENGTH)
-    const candidates = await BotApiKeyRepository.findActiveByPrefix(this.pool, keyPrefix)
+    const candidates = await BotApiKeyRepository.findActiveByPrefix(this.pool, splitKeyPrefix(value, BOT_KEY_PREFIX))
     if (candidates.length === 0) return null
 
-    const keyHash = hashKey(value)
-    const keyHashBuf = Buffer.from(keyHash, "hex")
-    const match = candidates.find((k) => {
-      const candidateBuf = Buffer.from(k.keyHash, "hex")
-      return candidateBuf.length === keyHashBuf.length && timingSafeEqual(candidateBuf, keyHashBuf)
-    })
+    const match = candidates.find((k) => verifyApiKey(value, k))
     if (!match) return null
 
     // Fire-and-forget last_used_at update — non-critical, don't block response

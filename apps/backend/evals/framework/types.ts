@@ -6,8 +6,7 @@
  */
 
 import type { Pool } from "pg"
-import type { AI, WebSearchEngine } from "@threahq/agent-runtime"
-import type { ConfigResolver } from "../../src/lib/ai/config-resolver"
+import type { AI, WebSearchEngine, ConfigResolver } from "@threahq/agent-runtime"
 import type { ComponentOverrides } from "./config-types"
 import type { SimClock } from "./sim-clock"
 

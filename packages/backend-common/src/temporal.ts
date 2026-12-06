@@ -21,17 +21,6 @@ export interface ParticipantTemporal {
 }
 
 /**
- * Whether a string is a usable IANA timezone identifier (e.g. "Europe/Stockholm").
- * Client-reported timezones must pass this before being persisted — an invalid
- * zone would make every downstream Intl.DateTimeFormat call throw.
- *
- * Lives in `@threahq/backend-common` because the control plane validates the same
- * contract before handing a workspace's timezone to its region; re-exported here
- * so callers import the name they always have (INV-33 — one implementation).
- */
-export { isValidIanaTimezone } from "@threahq/backend-common"
-
-/**
  * Get the UTC offset string for a timezone (e.g., "UTC+1", "UTC-5").
  */
 export function getUtcOffset(timezone: string, date: Date = new Date()): string {

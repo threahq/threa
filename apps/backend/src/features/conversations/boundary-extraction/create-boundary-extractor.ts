@@ -1,6 +1,4 @@
-import type { AI, DecisionsAvailability } from "@threahq/agent-runtime"
-import type { ConfigResolver } from "../../../lib/ai/config-resolver"
-import type { AIResidencyPolicy } from "../../ai-usage"
+import type { AI, DecisionsAvailability, AIResidencyPolicy, ConfigResolver } from "@threahq/agent-runtime"
 import { DecisionsBoundaryExtractor } from "./decisions-extractor"
 import { LLMBoundaryExtractor } from "./llm-extractor"
 import { ResidencyRoutedBoundaryExtractor } from "./residency-routed-extractor"

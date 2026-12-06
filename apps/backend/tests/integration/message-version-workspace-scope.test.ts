@@ -10,7 +10,7 @@ import {
   sliceReferenceContent,
 } from "../../src/features/messaging"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import { getBackfill } from "../../src/lib/backfill"
+import { getBackfill } from "@threahq/backend-common"
 import {
   draftId,
   messageId,

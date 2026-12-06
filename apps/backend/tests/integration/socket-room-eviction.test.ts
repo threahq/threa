@@ -7,7 +7,7 @@ import { decodeUpdateBase64, encodeUpdateBase64, writeContentJson, ydocToContent
 import { WorkspaceAuthzService } from "../../src/features/workspace-authz"
 import { UserRepository, WorkspaceService, type AvatarService } from "../../src/features/workspaces"
 import { blockId } from "../../src/lib/id"
-import type { QueueManager } from "../../src/lib/queue"
+import type { ThreaQueueManager } from "../../src/lib/queue"
 import { getTestIo } from "../setup"
 import { getTestDatabaseTarget } from "../test-database"
 import {
@@ -175,7 +175,10 @@ describe("socket room eviction on lost access", () => {
       }).toEqual({ owner: { ok: true }, other: { ok: true } })
 
       // The HTTP route removes through the control plane, which the test server has none of.
-      await new WorkspaceService(pool, {} as AvatarService, {} as QueueManager).removeUser(workspaceId, otherUser.id)
+      await new WorkspaceService(pool, {} as AvatarService, {} as ThreaQueueManager).removeUser(
+        workspaceId,
+        otherUser.id
+      )
       const seen = record(otherSocket, ["message:created", "stream:created"])
       await ownerSends(
         ownerSocket,

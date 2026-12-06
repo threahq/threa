@@ -5,7 +5,7 @@ import { AICostService, AIBudgetRepository } from "../../src/features/ai-usage"
 import { WorkspaceSettingsRepository } from "../../src/features/workspace-settings"
 import { OutboxRepository } from "../../src/lib/outbox"
 import { aiBudgetId } from "../../src/lib/id"
-import { monthRangeInTimezone } from "../../src/lib/temporal"
+import { monthRangeInTimezone } from "@threahq/backend-common"
 
 describe("AICostService budget alerts", () => {
   let pool: Pool

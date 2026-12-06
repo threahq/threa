@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { ModelMessage } from "ai"
-import { AISpendDeniedError, DecisionsAvailability } from "@threahq/agent-runtime"
+import { AISpendDeniedError, DecisionsAvailability, type ConfigResolver } from "@threahq/agent-runtime"
 import { DELEGATION_BRIEF_MAX_CHARS } from "@threahq/types"
-import type { ConfigResolver } from "../../../lib/ai/config-resolver"
 import {
   TOOL_GUARDIAN_DECISIONS_DENY_REASON,
   TOOL_GUARDIAN_DECISIONS_TIMEOUT_MS,

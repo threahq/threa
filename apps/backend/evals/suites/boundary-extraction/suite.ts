@@ -26,7 +26,7 @@
  * - completeness-update: Correct resolution detection?
  */
 
-import { isDecisionsModel } from "@threahq/agent-runtime"
+import { isDecisionsModel, type ComponentConfig, type ConfigResolver } from "@threahq/agent-runtime"
 import type { EvalSuite, EvalContext } from "../../framework/types"
 import { boundaryExtractionCases } from "./cases"
 import type {
@@ -54,7 +54,7 @@ import {
   LLMBoundaryExtractor,
   type ExtractionContext,
 } from "../../../src/features/conversations"
-import type { AnyComponentConfig, ComponentConfig, ConfigResolver } from "../../../src/lib/ai/config-resolver"
+import type { AnyComponentConfig } from "../../../src/lib/ai/config-resolver"
 import type { Message } from "../../../src/features/messaging"
 import { ulid } from "ulid"
 

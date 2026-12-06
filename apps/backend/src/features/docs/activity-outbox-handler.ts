@@ -1,12 +1,8 @@
 import type { Pool } from "pg"
 import { AuthorTypes } from "@threahq/types"
-import {
-  DebouncedOutboxHandler,
-  isOutboxEventType,
-  type DebouncedOutboxHandlerConfig,
-  type OutboxEvent,
-} from "../../lib/outbox"
-import { JobQueues, type DocActivityRollupJobData, type QueueManager } from "../../lib/queue"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
+import { isOutboxEventType, type OutboxEvent } from "../../lib/outbox"
+import { JobQueues, type DocActivityRollupJobData, type ThreaQueueManager } from "../../lib/queue"
 import { docActivityRollupJobId } from "./activity-service"
 import { DOC_ACTIVITY_QUIET_MS } from "./config"
 
@@ -27,10 +23,10 @@ function rollupJobFor(event: OutboxEvent): RollupJob | null {
 }
 
 /** Schedules one roll-up per doc per quiet window from its non-system `doc:updated` flushes. */
-export class DocActivityOutboxHandler extends DebouncedOutboxHandler {
+export class DocActivityOutboxHandler extends DebouncedOutboxHandler<OutboxEvent> {
   constructor(
     pool: Pool,
-    private readonly jobQueue: Pick<QueueManager, "send">,
+    private readonly jobQueue: Pick<ThreaQueueManager, "send">,
     config?: DebouncedOutboxHandlerConfig
   ) {
     super(pool, { listenerId: "doc-activity", ...config })

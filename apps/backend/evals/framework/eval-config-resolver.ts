@@ -10,7 +10,8 @@
  * combinations while using the SAME production code paths.
  */
 
-import type { ConfigResolver, ComponentConfig, AnyComponentConfig } from "../../src/lib/ai/config-resolver"
+import type { ConfigResolver, ComponentConfig } from "@threahq/agent-runtime"
+import type { AnyComponentConfig } from "../../src/lib/ai/config-resolver"
 import type { ComponentConfig as YamlComponentConfig, ComponentOverrides } from "./config-types"
 
 // -----------------------------------------------------------------------------

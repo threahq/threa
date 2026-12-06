@@ -6,7 +6,8 @@ import { MemoRepository } from "./repository"
 import { publishSharedMemoChanges } from "./embed-summaries"
 import { pendingItemId } from "../../lib/id"
 import { logger } from "../../lib/logger"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
+import type { OutboxEvent } from "../../lib/outbox"
 import { withClient, withTransaction } from "../../db"
 import { E2eStreamsRepository } from "../e2e-streams"
 
@@ -20,7 +21,7 @@ export type MemoAccumulatorHandlerConfig = DebouncedOutboxHandlerConfig
  * creates/updates conversations on every message, and the conversation events
  * trigger memo processing via the conversation path only.
  */
-export class MemoAccumulatorHandler extends DebouncedOutboxHandler {
+export class MemoAccumulatorHandler extends DebouncedOutboxHandler<OutboxEvent> {
   constructor(db: Pool, config?: MemoAccumulatorHandlerConfig) {
     super(db, { listenerId: "memo-accumulator", ...config })
   }

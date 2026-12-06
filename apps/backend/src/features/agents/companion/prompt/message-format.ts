@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai"
 import { AuthorTypes, StreamTypes, type ChartData, type DiagramData, type TableData } from "@threahq/types"
-import { formatDate, formatTime, getDateKey } from "../../../../lib/temporal"
+import { formatDate, formatTime, getDateKey } from "@threahq/backend-common"
 import type { AttachmentContext, MessageWithAttachments, StreamContext } from "../../context-builder"
 import { formatAttachImageTag, formatAttachTag, formatMsgAuthorTag } from "../../pointer-tags"
 

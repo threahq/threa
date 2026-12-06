@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "bun:test"
 import type { QueryResult, QueryResultRow } from "pg"
-import type { Querier } from "../../db"
+import type { Querier } from "../db/index"
 import { CronRepository } from "./cron-repository"
 
 interface EnsureScheduleRow extends QueryResultRow {

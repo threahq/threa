@@ -1,5 +1,5 @@
 import { ProcessingStatuses } from "@threahq/types"
-import type { OnDLQHook } from "../../../lib/queue"
+import type { OnDLQHook } from "@threahq/backend-common"
 import { OutboxRepository } from "../../../lib/outbox"
 import { AttachmentRepository } from "../repository"
 import { VideoTranscodeJobRepository } from "./job-repository"

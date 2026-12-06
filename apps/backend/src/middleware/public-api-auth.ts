@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express"
 import type { Pool } from "pg"
-import { HttpError } from "@threahq/backend-common"
+import { HttpError, findMissingScope } from "@threahq/backend-common"
 import type { WorkspacePermissionSlug } from "@threahq/types"
 import { BOT_KEY_PREFIX } from "@threahq/types"
 import { UserRepository, isClaimedUser } from "../features/workspaces"
@@ -190,39 +190,17 @@ export function requireSandboxOperation(operationId: OperationId) {
 
 export function requireApiKeyScope(...scopes: WorkspacePermissionSlug[]) {
   return function requireScope(req: Request, _res: Response, next: NextFunction): void {
-    if (req.userApiKey) {
-      for (const scope of scopes) {
-        if (!req.userApiKey.scopes.has(scope)) {
-          next(new HttpError(`Missing required permission: ${scope}`, { status: 404, code: "NOT_FOUND" }))
-          return
-        }
-      }
-      next()
+    const granted = req.userApiKey?.scopes ?? req.botApiKey?.scopes ?? req.sandboxSession?.scopes
+    if (!granted) {
+      next(new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" }))
       return
     }
 
-    if (req.botApiKey) {
-      for (const scope of scopes) {
-        if (!req.botApiKey.scopes.has(scope)) {
-          next(new HttpError(`Missing required permission: ${scope}`, { status: 404, code: "NOT_FOUND" }))
-          return
-        }
-      }
-      next()
+    const missing = findMissingScope(granted, scopes)
+    if (missing) {
+      next(new HttpError(`Missing required permission: ${missing}`, { status: 404, code: "NOT_FOUND" }))
       return
     }
-
-    if (req.sandboxSession) {
-      for (const scope of scopes) {
-        if (!req.sandboxSession.scopes.has(scope)) {
-          next(new HttpError(`Missing required permission: ${scope}`, { status: 404, code: "NOT_FOUND" }))
-          return
-        }
-      }
-      next()
-      return
-    }
-
-    next(new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" }))
+    next()
   }
 }

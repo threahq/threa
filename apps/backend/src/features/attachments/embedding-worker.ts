@@ -1,5 +1,6 @@
 import type { Pool } from "pg"
-import type { AttachmentEmbeddingJobData, JobHandler } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { AttachmentEmbeddingJobData } from "../../lib/queue"
 import type { EmbeddingServiceLike } from "../memos"
 import { logger } from "../../lib/logger"
 import { AttachmentExtractionRepository } from "./extraction-repository"

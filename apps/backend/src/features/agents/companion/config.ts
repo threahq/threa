@@ -1,7 +1,7 @@
 import type { TonePreset, BrevityPreset } from "@threahq/types"
 import { BUILT_IN_AGENTS, ARIADNE_AGENT_ID } from "../built-in-agents"
 import type { Persona } from "../persona-repository"
-import { getDateKey } from "../../../lib/temporal"
+import { getDateKey } from "@threahq/backend-common"
 
 export const COMPANION_MODEL_ID = BUILT_IN_AGENTS[ARIADNE_AGENT_ID].model
 

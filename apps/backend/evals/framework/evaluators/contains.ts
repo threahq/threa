@@ -6,7 +6,7 @@
  */
 
 import type { Evaluator, EvalContext } from "../types"
-import { formatDate } from "../../../src/lib/temporal"
+import { formatDate } from "@threahq/backend-common"
 
 /**
  * Date transform that resolves relative dates to actual dates.

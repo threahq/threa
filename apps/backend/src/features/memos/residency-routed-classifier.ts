@@ -1,5 +1,4 @@
-import { AISpendDeniedError, type DecisionsAvailability } from "@threahq/agent-runtime"
-import type { AIResidencyPolicy } from "../ai-usage"
+import { AISpendDeniedError, type DecisionsAvailability, type AIResidencyPolicy } from "@threahq/agent-runtime"
 import { logger } from "../../lib/logger"
 import type {
   ClassifiableConversation,

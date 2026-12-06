@@ -1,5 +1,5 @@
 import { composeSql } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "../../lib/backfill"
+import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 
 const MEMO_SOURCE_SPAN_BACKFILL_NAME = "memo-source-span"
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
-import { OutboxRepository } from "../../lib/outbox"
+import { OutboxRepository } from "@threahq/backend-common"
 import { mockCursorLock } from "../../lib/outbox/cursor-lock.test-helper"
 import { AnalyticsOutboxHandler } from "./outbox-handler"
 import { E2eStreamsRepository } from "../e2e-streams"

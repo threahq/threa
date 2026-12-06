@@ -1,6 +1,5 @@
-import type { AI } from "@threahq/agent-runtime"
+import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { describe, expect, it, mock } from "bun:test"
-import type { ConfigResolver } from "../../lib/ai/config-resolver"
 import { MessageFormatter } from "../../lib/ai/message-formatter"
 import { getMemorizerSystemPrompt, memoSetSchema, MEMO_MAX_PER_CONVERSATION, MEMO_TITLE_MAX_CHARS } from "./config"
 import { Memorizer, resolveSourceMessageIds } from "./memorizer"

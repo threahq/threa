@@ -1,11 +1,6 @@
 import type { Pool } from "pg"
-import {
-  DebouncedOutboxHandler,
-  isOneOfOutboxEventType,
-  isOutboxEventType,
-  type OutboxEvent,
-  type OutboxEventType,
-} from "../../lib/outbox"
+import { DebouncedOutboxHandler } from "@threahq/backend-common"
+import { isOneOfOutboxEventType, isOutboxEventType, type OutboxEvent, type OutboxEventType } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import type { BridgeClient } from "./bridge-client"
 import { StreamConnectionRepository } from "./repository"
@@ -39,7 +34,7 @@ const SHARED_CHANGE_EVENTS = [
  * back. A lost poke only delays the other end until its sweep, so a failed one
  * is logged and the batch still completes.
  */
-export class StreamConnectionPokeHandler extends DebouncedOutboxHandler {
+export class StreamConnectionPokeHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly bridgeClient: BridgeClient
 
   constructor(db: Pool, bridgeClient: BridgeClient) {

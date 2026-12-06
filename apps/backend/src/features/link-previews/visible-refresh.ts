@@ -1,6 +1,6 @@
-import { logger } from "@threahq/backend-common"
+import { logger, type Job, type JobHandler } from "@threahq/backend-common"
 import { GITHUB_PREVIEW_TYPES } from "@threahq/types"
-import type { Job, JobHandler, QueueManager } from "../../lib/queue"
+import type { ThreaQueueManager } from "../../lib/queue"
 import { JobQueues } from "../../lib/queue"
 import type { LinkPreviewVisibleRefreshJobData } from "../../lib/queue/job-queue"
 import { refreshLinkPreview, type RefreshLinkPreviewDeps } from "./refresh"
@@ -49,7 +49,7 @@ export function visibleRefreshQueueId(workspaceId: string, previewId: string, no
  * any other enqueue failure is only logged — the next viewport pass re-nudges.
  */
 export async function enqueueVisiblePreviewRefreshes(
-  jobQueue: Pick<QueueManager, "send">,
+  jobQueue: Pick<ThreaQueueManager, "send">,
   workspaceId: string,
   previewIds: string[]
 ): Promise<void> {

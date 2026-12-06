@@ -1,4 +1,5 @@
-import type { JobHandler, SavedReminderFireJobData } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { SavedReminderFireJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import type { SavedMessagesService } from "./service"
 

@@ -1,12 +1,8 @@
 import type { Pool } from "pg"
 import { AuthorTypes, type DocUpdatedPayload } from "@threahq/types"
-import {
-  DebouncedOutboxHandler,
-  isOutboxEventType,
-  type DebouncedOutboxHandlerConfig,
-  type OutboxEvent,
-} from "../../lib/outbox"
-import { JobQueues, type DocMentionSettleJobData, type QueueManager } from "../../lib/queue"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
+import { isOutboxEventType, type OutboxEvent } from "../../lib/outbox"
+import { JobQueues, type DocMentionSettleJobData, type ThreaQueueManager } from "../../lib/queue"
 import { DOC_MENTION_QUIET_MS } from "./config"
 import { DocMentionStateRepository } from "./mention-repository"
 import { docMentionSettleJobId } from "./mention-service"
@@ -32,10 +28,10 @@ function leftABlock(previous: string[] | null, next: string[]): boolean {
  * flushes: one job a quiet window after the author's writes, and one at once when a write leaves a
  * block the author's previous write touched, or is an agent/API rewrite.
  */
-export class DocMentionOutboxHandler extends DebouncedOutboxHandler {
+export class DocMentionOutboxHandler extends DebouncedOutboxHandler<OutboxEvent> {
   constructor(
     pool: Pool,
-    private readonly jobQueue: Pick<QueueManager, "send">,
+    private readonly jobQueue: Pick<ThreaQueueManager, "send">,
     config?: DebouncedOutboxHandlerConfig
   ) {
     super(pool, { listenerId: "doc-mention", ...config })

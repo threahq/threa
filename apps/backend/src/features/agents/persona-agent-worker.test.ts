@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { Pool } from "pg"
-import { JobQueues, type QueueManager, type PersonaAgentJobData } from "../../lib/queue"
+import { JobQueues, type ThreaQueueManager, type PersonaAgentJobData } from "../../lib/queue"
 import { StreamEventRepository } from "../streams"
 import { createPersonaAgentWorker, type PersonaAgentLike } from "./persona-agent-worker"
 import type { PersonaAgentInput, PersonaAgentResult } from "./persona-agent"
@@ -39,7 +39,7 @@ describe("createPersonaAgentWorker", () => {
       agent: makeAgent((input) => (captured = input)),
       serverId: "srv_1",
       pool: {} as Pool,
-      jobQueue: {} as QueueManager,
+      jobQueue: {} as ThreaQueueManager,
     })
 
     const data: PersonaAgentJobData = {
@@ -62,7 +62,7 @@ describe("createPersonaAgentWorker", () => {
       agent: makeAgent((input) => (captured = input)),
       serverId: "srv_1",
       pool: {} as Pool,
-      jobQueue: {} as QueueManager,
+      jobQueue: {} as ThreaQueueManager,
     })
 
     const data: PersonaAgentJobData = {
@@ -89,7 +89,7 @@ describe("createPersonaAgentWorker", () => {
       agent: { run },
       serverId: "srv_1",
       pool: {} as Pool,
-      jobQueue: {} as QueueManager,
+      jobQueue: {} as ThreaQueueManager,
     })
 
     await expect(
@@ -132,7 +132,7 @@ describe("createPersonaAgentWorker", () => {
         },
         serverId: "srv_1",
         pool: {} as Pool,
-        jobQueue: {} as QueueManager,
+        jobQueue: {} as ThreaQueueManager,
       })
     }
 
@@ -178,7 +178,7 @@ describe("createPersonaAgentWorker", () => {
         agent: makeCompletedAgent({ messagesSent: 2 }),
         serverId: "srv_1",
         pool: {} as Pool,
-        jobQueue: { send } as unknown as QueueManager,
+        jobQueue: { send } as unknown as ThreaQueueManager,
       })
 
       await worker({ id: "job_3", name: "persona.agent", data: baseData })
@@ -197,7 +197,7 @@ describe("createPersonaAgentWorker", () => {
         agent: makeCompletedAgent({ messagesSent: 0, sentMessageIds: [] }),
         serverId: "srv_1",
         pool: {} as Pool,
-        jobQueue: { send } as unknown as QueueManager,
+        jobQueue: { send } as unknown as ThreaQueueManager,
       })
 
       await worker({ id: "job_4", name: "persona.agent", data: baseData })
@@ -215,7 +215,7 @@ describe("createPersonaAgentWorker", () => {
         agent: makeCompletedAgent({ messagesSent: 0, sentMessageIds: [] }),
         serverId: "srv_1",
         pool: {} as Pool,
-        jobQueue: { send } as unknown as QueueManager,
+        jobQueue: { send } as unknown as ThreaQueueManager,
       })
 
       await worker({ id: "job_5", name: "persona.agent", data: baseData })

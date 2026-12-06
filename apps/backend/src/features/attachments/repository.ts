@@ -1,5 +1,5 @@
 import { sql, composeSql, type Querier } from "../../db"
-import { tsqueryAcrossConfigsSql } from "../../lib/text-search-config"
+import { tsqueryAcrossConfigsSql } from "@threahq/backend-common/text-search-config"
 import { streamAccessPredicateSql } from "../streams"
 import {
   AttachmentSafetyStatuses,

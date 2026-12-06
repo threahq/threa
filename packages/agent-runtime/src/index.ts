@@ -176,6 +176,8 @@ export {
   type UsageWithCost,
 } from "./ai/ai"
 export { DecisionsAvailability } from "./ai/decisions-availability"
+export type { AIResidencyPolicy } from "./ai/residency-policy"
+export type { ComponentConfig, ConfigResolver } from "./ai/component-config"
 export {
   choiceAnswer,
   DecisionsRequestError,

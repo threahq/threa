@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool, type PoolClient } from "pg"
-import { QueueRepository, TokenPoolRepository } from "../../src/lib/queue"
+import { QueueRepository, TokenPoolRepository } from "@threahq/backend-common"
 import { setupTestDatabase, withTestTransaction } from "./setup"
 
 async function findToken(client: PoolClient, id: string) {

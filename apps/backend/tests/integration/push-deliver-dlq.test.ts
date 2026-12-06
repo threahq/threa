@@ -10,7 +10,16 @@ import {
   DEFAULT_PUSH_REMINDER_MINUTES,
   DEFAULT_PUSH_QUICK_REACTION,
 } from "@threahq/types"
-import { DisabledAnalyticsReporter, attachPostHogLogShipping, logger } from "@threahq/backend-common"
+import {
+  DisabledAnalyticsReporter,
+  attachPostHogLogShipping,
+  logger,
+  QueueManager,
+  QueueRepository,
+  TokenPoolRepository,
+  type JobHandler,
+  type OnDLQHook,
+} from "@threahq/backend-common"
 import {
   PushDeliveryRepository,
   PushService,
@@ -20,15 +29,7 @@ import {
   createPushDeliverWorker,
   type PushSourceEvent,
 } from "../../src/features/push"
-import {
-  JobQueues,
-  QueueManager,
-  QueueRepository,
-  TokenPoolRepository,
-  type JobHandler,
-  type OnDLQHook,
-  type PushDeliverJobData,
-} from "../../src/lib/queue"
+import { JobQueues, type JobDataMap, type PushDeliverJobData } from "../../src/lib/queue"
 import type { ActivityCreatedOutboxPayload } from "../../src/lib/outbox"
 import { activityId, messageId, userId, workspaceId } from "../../src/lib/id"
 import { setupIsolatedTestDatabase } from "./setup"
@@ -232,7 +233,7 @@ describe("dead-lettered push delivery jobs", () => {
       }) as unknown as typeof fetch,
     })!
 
-    const manager = new QueueManager({
+    const manager = new QueueManager<JobDataMap>({
       pool,
       queueRepository: QueueRepository,
       tokenPoolRepository: TokenPoolRepository,
