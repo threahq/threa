@@ -3,15 +3,13 @@ import { useRef, type ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
 import { toast } from "sonner"
-import { act, fireEvent, render, screen, userEvent, waitFor, spyOnExport } from "@/test"
+import { act, fireEvent, render, screen, userEvent, waitFor, within, spyOnExport } from "@/test"
 import {
   SidebarActionContextMenu,
   SidebarActionDrawer,
   SidebarActionMenu,
   type SidebarActionItem,
 } from "./sidebar-actions"
-import { getEmojiArtUrl } from "@threahq/types"
-import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import * as contextsModule from "@/contexts"
 import * as relativeTimeModule from "@/components/relative-time"
 import * as drawerModule from "@/components/ui/drawer"
@@ -114,7 +112,7 @@ describe("sidebar-actions", () => {
       expect(onSelect).toHaveBeenCalled()
     })
 
-    it("draws an action's emoji as its image", async () => {
+    it("draws an action's emoji as its art", async () => {
       const user = userEvent.setup()
       const actions: SidebarActionItem[] = [
         { id: "label", label: "Hardware", icon: Settings, emoji: "💻", onSelect: vi.fn() },
@@ -122,19 +120,13 @@ describe("sidebar-actions", () => {
 
       render(
         <MemoryRouter>
-          <EmojiProvider emojis={[]} workspaceId="ws_1">
-            <SidebarActionMenu actions={actions} ariaLabel="Stream actions" />
-          </EmojiProvider>
+          <SidebarActionMenu actions={actions} ariaLabel="Stream actions" />
         </MemoryRouter>
       )
       await user.click(screen.getByRole("button", { name: "Stream actions" }))
       const item = await screen.findByRole("menuitem", { name: /Hardware/ })
 
-      const img = item.querySelector("img")
-      expect({ src: img?.getAttribute("src"), alt: img?.getAttribute("alt") }).toEqual({
-        src: getEmojiArtUrl("ws_1", "💻"),
-        alt: "💻",
-      })
+      expect(within(item).getByRole("img", { name: "💻", hidden: true })).toBeInTheDocument()
     })
 
     it("registers while open and closes when the sidebar dismisses its menus", async () => {

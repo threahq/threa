@@ -1,11 +1,12 @@
-import { Fragment, useLayoutEffect, useRef, useState, type Key, type ReactNode } from "react"
-import { getEmojiArtUrl, type EmojiEntry } from "@threahq/types"
+import { Fragment, useState, type CSSProperties, type Key, type ReactNode } from "react"
+import type { EmojiEntry } from "@threahq/types"
 import { CircleDashed } from "lucide-react"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { stripShortcodeColons } from "@/lib/emoji-picker"
+import { emojiSheetClass, emojiTile, useEmojiSheetStatus } from "@/lib/emoji-sheets"
 import { presentedEmoji } from "@/lib/jumbo-emoji"
-import { emojiImageMark } from "@/lib/range-text"
-import { EMOJI_PATTERN, EmojiProvider, useEmojiEntryLookup, useEmojiWorkspaceId } from "@/lib/markdown/emoji-context"
+import { emojiMark } from "@/lib/range-text"
+import { EMOJI_PATTERN, EmojiProvider, useEmojiEntryLookup } from "@/lib/markdown/emoji-context"
 
 const EMOJI_IMAGE_CLASS = "inline-block h-[1.2em] w-[1.2em] object-contain align-text-bottom"
 
@@ -20,12 +21,11 @@ function CustomEmojiImage({ shortcode, imageUrl }: { shortcode: string; imageUrl
   if (failed) return <>{token}</>
   return (
     <img
+      {...emojiMark(token)}
       src={imageUrl}
       alt={token}
       title={token}
       draggable={false}
-      loading="lazy"
-      decoding="async"
       onError={() => setFailed(true)}
       className={EMOJI_IMAGE_CLASS}
     />
@@ -33,34 +33,20 @@ function CustomEmojiImage({ shortcode, imageUrl }: { shortcode: string; imageUrl
 }
 
 /**
- * A standard emoji's Noto image in the same box as a custom emoji. While the image is on its way, `.emoji-art`
- * draws the device's own character in that box, so a slow image is never a gap in a sentence. The bare character
- * when no workspace serves the image or the image cannot load.
+ * A standard emoji's Noto art, in the same box as a custom emoji, cut from the sheets decoded before the app
+ * shows. Its character when the sheets failed this session or the emoji has no art.
  */
 function StandardEmojiImage({ glyph }: { glyph: string }) {
-  const workspaceId = useEmojiWorkspaceId()
-  const image = useRef<HTMLImageElement>(null)
-  const [status, setStatus] = useState<"pending" | "loaded" | "failed">("pending")
-  // An image the page already holds is complete before its load event, so it shows in the first frame.
-  useLayoutEffect(() => {
-    if (image.current?.complete && image.current.naturalWidth > 0) setStatus("loaded")
-  }, [])
-  if (!workspaceId || status === "failed") return <>{glyph}</>
+  const tile = useEmojiSheetStatus() === "failed" ? null : emojiTile(glyph)
+  if (!tile) return <>{glyph}</>
   return (
-    <span className="emoji-art" data-pending={status === "pending" ? glyph : undefined}>
-      <img
-        {...emojiImageMark}
-        ref={image}
-        src={getEmojiArtUrl(workspaceId, glyph)}
-        alt={glyph}
-        draggable={false}
-        loading="lazy"
-        decoding="async"
-        onLoad={() => setStatus("loaded")}
-        onError={() => setStatus("failed")}
-        className="block h-full w-full object-contain"
-      />
-    </span>
+    <span
+      role="img"
+      aria-label={glyph}
+      {...emojiMark(glyph)}
+      className={`emoji-sprite ${emojiSheetClass(tile)}`}
+      style={{ "--emoji-column": tile.column, "--emoji-row": tile.row } as CSSProperties}
+    />
   )
 }
 
@@ -157,9 +143,5 @@ interface WorkspaceEmojiProviderProps {
  */
 export function WorkspaceEmojiProvider({ workspaceId, children }: WorkspaceEmojiProviderProps) {
   const { emojis } = useWorkspaceEmoji(workspaceId)
-  return (
-    <EmojiProvider emojis={emojis} workspaceId={workspaceId}>
-      {children}
-    </EmojiProvider>
-  )
+  return <EmojiProvider emojis={emojis}>{children}</EmojiProvider>
 }

@@ -2,7 +2,7 @@ import type { ReactElement } from "react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest"
-import { render, screen, within } from "@/test"
+import { render, screen, textWithEmoji, within } from "@/test"
 import * as hooksModule from "@/hooks"
 import * as emojiModule from "@/hooks/use-workspace-emoji"
 import * as countsModule from "@/hooks/use-activity-counts"
@@ -124,11 +124,11 @@ describe("ActivityPage sections", () => {
     render(page(new QueryClient()))
 
     const row = within(screen.getByRole("region", { name: "Unread" })).getByRole("link")
-    expect(row.textContent).toContain("❤️")
-    expect(row.textContent).not.toContain(":heart:")
+    expect(textWithEmoji(row)).toContain("❤️")
+    expect(textWithEmoji(row)).not.toContain(":heart:")
     // Which emoji it was is the row's payload — it must reach assistive tech,
     // not sit behind aria-hidden like the decorative strip and dot do.
-    expect(screen.getByText("❤️").closest("[aria-hidden]")).toBeNull()
+    expect(within(row).getByRole("img", { name: "❤️" })).toBeInTheDocument()
   })
 
   it("says unread vs read out loud, since the strip and dot are colour only", () => {

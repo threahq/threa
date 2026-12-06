@@ -7,8 +7,7 @@ import { forwardRef, useEffect, useImperativeHandle, useState, type ForwardedRef
 import { MessageComposer } from "./message-composer"
 import type { CachedDraft } from "@/hooks"
 import type { PendingAttachment } from "@/hooks/use-attachments"
-import { getEmojiArtUrl, type JSONContent } from "@threahq/types"
-import { EmojiProvider } from "@/lib/markdown/emoji-context"
+import type { JSONContent } from "@threahq/types"
 import * as useMobileModule from "@/hooks/use-mobile"
 import * as usePointerModule from "@/hooks/use-pointer"
 import * as prefersFileInputModule from "@/hooks/use-prefers-file-input"
@@ -711,23 +710,18 @@ describe("MessageComposer", () => {
       expect(screen.getByText("/compact focus on tests")).toBeInTheDocument()
     })
 
-    it("draws an emoji in the collapsed preview as its image", () => {
+    it("draws an emoji in the collapsed preview as its art", () => {
       isMobileMockValue = true
 
       render(
-        <EmojiProvider emojis={[]} workspaceId="ws_1">
-          <MessageComposer
-            {...defaultProps}
-            content={{ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "ship it 🚀" }] }] }}
-          />
-        </EmojiProvider>
+        <MessageComposer
+          {...defaultProps}
+          content={{ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "ship it 🚀" }] }] }}
+        />
       )
 
-      const img = screen.getByText("ship it", { exact: false, selector: "span.truncate" }).querySelector("img")
-      expect({ src: img?.getAttribute("src"), alt: img?.getAttribute("alt") }).toEqual({
-        src: getEmojiArtUrl("ws_1", "🚀"),
-        alt: "🚀",
-      })
+      const preview = screen.getByText("ship it", { exact: false, selector: "span.truncate" })
+      expect(within(preview).getByRole("img", { name: "🚀" })).toBeInTheDocument()
     })
 
     it("reports chrome closure after focus leaves", () => {

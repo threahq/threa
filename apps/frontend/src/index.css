@@ -1379,66 +1379,67 @@ html[data-input="mouse"]
   }
 }
 
-/*
- * A standard emoji outside the editors: the 1.2em box of its image. While the image is on its way the box holds
- * the device's own character as generated content, so text read from the page meets the emoji once, as the
- * image's `alt`. The character waits 200ms: long enough that an image the browser already has never shows the
- * device's character first, short enough that a slow image is not read as missing.
- */
-.emoji-art {
-  position: relative;
+/* A standard emoji's tile in the sprite sheets; the sheet custom properties are set on the root by `loadEmojiSheets`. */
+.emoji-sheet-0 {
+  --emoji-columns: var(--emoji-sheet-0-columns);
+  --emoji-rows: var(--emoji-sheet-0-rows);
+  background-image: var(--emoji-sheet-0);
+}
+
+.emoji-sheet-1 {
+  --emoji-columns: var(--emoji-sheet-1-columns);
+  --emoji-rows: var(--emoji-sheet-1-rows);
+  background-image: var(--emoji-sheet-1);
+}
+
+.emoji-sprite {
   display: inline-block;
   width: 1.2em;
   height: 1.2em;
   vertical-align: text-bottom;
+  background-repeat: no-repeat;
+  background-size: calc(var(--emoji-columns) * var(--emoji-cell) * 1.2em)
+    calc(var(--emoji-rows) * var(--emoji-cell) * 1.2em);
+  background-position: calc((var(--emoji-column) * var(--emoji-cell) + var(--emoji-gutter)) * -1.2em)
+    calc((var(--emoji-row) * var(--emoji-cell) + var(--emoji-gutter)) * -1.2em);
 }
 
-.emoji-art[data-pending] > img {
-  opacity: 0;
-}
-
-.emoji-art[data-pending]::before {
-  content: attr(data-pending);
-  content: attr(data-pending) / "";
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  animation: emoji-art-pending 200ms step-end;
-}
-
-@keyframes emoji-art-pending {
-  from {
-    opacity: 0;
+@media print {
+  .emoji-sprite {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 }
 
 /*
  * The editor's standard emoji: the character stays in the text, hidden by its fill colour (not `color`, which the
- * caret beside it follows), with its Noto image as the background at the 1.2em a sent message draws, resting on the
- * text bottom as the sent image does. The background paints only inside the character's box, so padding widens it
- * to at least 1.2em for any device emoji font advancing 1em or more; vertical padding on an inline box never
- * changes line height. A link's first text already carries its icon as the background, so an emoji there keeps its
- * character.
+ * caret beside it follows), with its tile as the background at the 1.2em a sent message draws, resting on the text
+ * bottom as the sent sprite does. The background paints only inside the character's box, so padding widens it to at
+ * least 1.2em for any device emoji font advancing 1em or more; vertical padding on an inline box never changes line
+ * height. A link's first text already carries its icon as the background, so an emoji there keeps its character.
  */
 .ProseMirror .editor-emoji:not(.editor-link-icon) {
+  --emoji-w: calc(var(--emoji-columns) * var(--emoji-cell) * 1.2em);
+  --emoji-h: calc(var(--emoji-rows) * var(--emoji-cell) * 1.2em);
   padding: 0.1em 0.1em 0;
-}
-
-.ProseMirror .editor-emoji-art:not(.editor-link-icon) {
   -webkit-text-fill-color: transparent;
-  background-image: var(--emoji-art);
-  background-position: center bottom;
-  background-size: 1.2em 1.2em;
   background-repeat: no-repeat;
+  background-size: var(--emoji-w) var(--emoji-h);
+  background-position: calc(
+      50% - ((var(--emoji-column) * var(--emoji-cell) + var(--emoji-gutter)) * 1.2em + 0.6em - var(--emoji-w) / 2)
+    )
+    calc(100% - ((var(--emoji-row) * var(--emoji-cell) + var(--emoji-gutter)) * 1.2em + 1.2em - var(--emoji-h)));
+  /* The box follows the device font's advance and can be wider than the tile; the mask keeps its neighbours out. */
+  -webkit-mask: linear-gradient(#000 0 0) center bottom / 1.2em 1.2em no-repeat;
+  mask: linear-gradient(#000 0 0) center bottom / 1.2em 1.2em no-repeat;
 }
 
 @media (forced-colors: active), print {
-  .ProseMirror .editor-emoji-art:not(.editor-link-icon) {
+  .ProseMirror .editor-emoji:not(.editor-link-icon) {
     -webkit-text-fill-color: currentColor;
     background-image: none;
+    -webkit-mask: none;
+    mask: none;
   }
 }
 

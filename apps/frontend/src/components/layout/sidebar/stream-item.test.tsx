@@ -1,10 +1,9 @@
 import { act, type ReactNode } from "react"
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest"
 import { MemoryRouter, useLocation } from "react-router-dom"
-import { fireEvent, render, screen, spyOnExport } from "@/test"
+import { fireEvent, render, screen, spyOnExport, within } from "@/test"
 import { renderHook } from "@testing-library/react"
-import { StreamTypes, Visibilities, getEmojiArtUrl, type ActiveAgentSession } from "@threahq/types"
-import { EmojiProvider } from "@/lib/markdown/emoji-context"
+import { StreamTypes, Visibilities, type ActiveAgentSession } from "@threahq/types"
 import { Hash } from "lucide-react"
 import { StreamItem, StreamItemAvatar } from "./stream-item"
 import { SidebarRowOpenersProvider } from "./sidebar-row-openers"
@@ -304,7 +303,7 @@ describe("StreamItem", () => {
     expect(preview).not.toHaveClass("group-hover:flex")
   })
 
-  it("draws an emoji in the stream's name as its image", () => {
+  it("draws an emoji in the stream's name as its art", () => {
     const stream = createStream({
       id: "stream_dm_1",
       type: StreamTypes.DM,
@@ -314,16 +313,11 @@ describe("StreamItem", () => {
     })
 
     renderWithRouter(
-      <EmojiProvider emojis={[]} workspaceId="workspace_1">
-        <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-      </EmojiProvider>
+      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
     )
 
-    const img = screen.getByText("Taylor", { exact: false, selector: "span.truncate" }).querySelector("img")
-    expect({ src: img?.getAttribute("src"), alt: img?.getAttribute("alt") }).toEqual({
-      src: getEmojiArtUrl("workspace_1", "🚀"),
-      alt: "🚀",
-    })
+    const name = screen.getByText("Taylor", { exact: false, selector: "span.truncate" })
+    expect(within(name).getByRole("img", { name: "🚀" })).toBeInTheDocument()
   })
 
   it("opens the action drawer for DMs on mobile", async () => {

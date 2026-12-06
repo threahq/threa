@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { MemoryRouter, Routes, Route } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { getEmojiArtUrl, type GuestDmPolicy, type User, type WorkspaceBootstrap } from "@threahq/types"
-import { EmojiProvider } from "@/lib/markdown/emoji-context"
-import { render, screen, userEvent, waitFor } from "@/test"
+import type { GuestDmPolicy, User, WorkspaceBootstrap } from "@threahq/types"
+import { render, screen, userEvent, waitFor, within } from "@/test"
 import * as authModule from "@/auth"
 import * as workspacesModule from "@/hooks/use-workspaces"
 import { workspaceKeys } from "@/hooks/use-workspaces"
@@ -98,14 +97,12 @@ function renderModal(manager: CallController, guestDmPolicy?: GuestDmPolicy) {
       <MemoryRouter initialEntries={[`/w/${WORKSPACE_ID}`]}>
         <CallManagerProvider manager={manager}>
           <CallLaunchProvider>
-            <EmojiProvider emojis={[]} workspaceId={WORKSPACE_ID}>
-              <Routes>
-                <Route
-                  path="/w/:workspaceId"
-                  element={<UserProfileModal userId={PEER_ID} open onOpenChange={() => {}} />}
-                />
-              </Routes>
-            </EmojiProvider>
+            <Routes>
+              <Route
+                path="/w/:workspaceId"
+                element={<UserProfileModal userId={PEER_ID} open onOpenChange={() => {}} />}
+              />
+            </Routes>
           </CallLaunchProvider>
         </CallManagerProvider>
       </MemoryRouter>
@@ -137,14 +134,11 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe("UserProfileModal — name", () => {
-  it("should draw an emoji in the user's name as its image", () => {
+  it("should draw an emoji in the user's name as its art", () => {
     seed([], { name: "Grace 🚀" })
     renderModal(makeManager())
-    const img = screen.getByText("Grace", { selector: "h2" }).querySelector("img")
-    expect({ src: img?.getAttribute("src"), alt: img?.getAttribute("alt") }).toEqual({
-      src: getEmojiArtUrl(WORKSPACE_ID, "🚀"),
-      alt: "🚀",
-    })
+    const name = screen.getByText("Grace", { selector: "h2" })
+    expect(within(name).getByRole("img", { name: "🚀" })).toBeInTheDocument()
   })
 })
 

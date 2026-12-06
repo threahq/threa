@@ -1,15 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { Editor } from "@tiptap/core"
-import { getEmojiArtUrl } from "@threahq/types"
+import { emojiTile, setEmojiSheetStatusForTests } from "@/lib/emoji-sheets"
 import { createDocumentExtensions, createEditorExtensions } from "./editor-extensions"
-import {
-  EMOJI_ART_CLASS,
-  EMOJI_GLYPH_CLASS,
-  EMOJI_SPACE_CLASS,
-  EmojiGlyphPluginKey,
-  emojiArtKey,
-  resetEmojiArtForTests,
-} from "./emoji-glyph-extension"
+import { EMOJI_ART_CLASS, EMOJI_GLYPH_CLASS, EmojiGlyphPluginKey, emojiArtKey } from "./emoji-glyph-extension"
 import * as Y from "yjs"
 
 let editor: Editor | null = null
@@ -40,6 +33,11 @@ const large = (target: Editor) =>
   Array.from(target.view.dom.querySelectorAll(`[class="${EMOJI_GLYPH_CLASS}"]`), (span) => span.textContent)
 
 describe("EmojiGlyphExtension", () => {
+  // Painted emoji split a large run into one span per emoji; the size this describes does not depend on the art.
+  beforeEach(() => {
+    setEmojiSheetStatusForTests("failed")
+  })
+
   it("shows a draft large only while it is emoji and within the limit", () => {
     expect({
       emojiOnly: large(mount("<p>🎉 👍🏽</p><p>🇸🇪</p>")),
@@ -98,32 +96,11 @@ describe("EmojiGlyphExtension", () => {
 })
 
 describe("EmojiArtDecoration", () => {
-  let imageRequests: HTMLImageElement[] = []
-
-  beforeEach(() => {
-    vi.useFakeTimers()
-    resetEmojiArtForTests()
-    imageRequests = []
-    // jsdom never loads images, so each test settles the requests itself.
-    vi.stubGlobal("Image", function () {
-      const image = document.createElement("img")
-      imageRequests.push(image)
-      return image
-    })
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.useRealTimers()
-  })
-
-  const art = (glyph: string) => getEmojiArtUrl("ws_1", glyph)
-
-  function open(html: string, workspaceId: string | null = "ws_1"): Editor {
+  function open(html: string): Editor {
     editor?.destroy()
     editor = new Editor({
       element: document.createElement("div"),
-      extensions: createEditorExtensions({ placeholder: "", workspaceId }),
+      extensions: createEditorExtensions({ placeholder: "" }),
       content: html,
     })
     return editor
@@ -132,84 +109,50 @@ describe("EmojiArtDecoration", () => {
   const painted = (target: Editor) =>
     Array.from(target.view.dom.querySelectorAll<HTMLElement>(`.${EMOJI_ART_CLASS}`), (span) => ({
       text: span.textContent,
-      image: span.style.getPropertyValue("--emoji-art"),
+      tile: {
+        sheet: Number(/emoji-sheet-(\d+)/.exec(span.className)?.[1]),
+        column: Number(span.style.getPropertyValue("--emoji-column")),
+        row: Number(span.style.getPropertyValue("--emoji-row")),
+      },
     }))
 
-  const spaced = (target: Editor) =>
-    Array.from(target.view.dom.querySelectorAll(`.${EMOJI_SPACE_CLASS}`), (span) => span.textContent)
+  const paintedAs = (glyph: string) => ({ text: glyph, tile: emojiTile(glyph) })
 
-  const requested = () => imageRequests.map((image) => image.getAttribute("src"))
-
-  function settle(src: string, outcome: "load" | "error") {
-    for (const image of imageRequests) if (image.getAttribute("src") === src) image.dispatchEvent(new Event(outcome))
-    vi.advanceTimersToNextFrame()
-  }
-
-  it("paints a typed emoji with its image only once the image has loaded", () => {
+  it("paints a typed emoji with its tile", () => {
     const target = open("<p>hi</p>")
     target.commands.setTextSelection(target.state.doc.content.size - 1)
-    target.commands.insertContent(" 👍🏽")
-    const beforeLoad = { painted: painted(target), spaced: spaced(target) }
-    settle(art("👍🏽"), "load")
+    target.commands.insertContent(" 👍🏽 🇸🇪")
 
-    expect({
-      requested: requested(),
-      beforeLoad,
-      afterLoad: { painted: painted(target), spaced: spaced(target) },
-    }).toEqual({
-      requested: [art("👍🏽")],
-      beforeLoad: { painted: [], spaced: ["👍🏽"] },
-      afterLoad: { painted: [{ text: "👍🏽", image: `url("${art("👍🏽")}")` }], spaced: ["👍🏽"] },
-    })
+    expect(painted(target)).toEqual([paintedAs("👍🏽"), paintedAs("🇸🇪")])
   })
 
-  it("leaves an emoji as its character, in the room it would be painted in, when its image fails", () => {
+  it("redraws its emoji as characters when the sheets fail, and paints none in an editor opened after", () => {
     const target = open("<p>🎉 and 🇸🇪</p>")
-    settle(art("🎉"), "error")
-    settle(art("🇸🇪"), "load")
+    const before = painted(target)
+    setEmojiSheetStatusForTests("failed")
+    const afterFailure = painted(target)
 
-    expect({ painted: painted(target), spaced: spaced(target) }).toEqual({
-      painted: [{ text: "🇸🇪", image: `url("${art("🇸🇪")}")` }],
-      spaced: ["🎉", "🇸🇪"],
+    expect({ before, afterFailure, opened: painted(open("<p>🎉</p>")) }).toEqual({
+      before: [paintedAs("🎉"), paintedAs("🇸🇪")],
+      afterFailure: [],
+      opened: [],
     })
   })
 
-  it("asks again for an image that failed when another editor opens on it", () => {
-    open("<p>🎉</p>")
-    settle(art("🎉"), "error")
-    const target = open("<p>🎉</p>")
-    settle(art("🎉"), "load")
-
-    expect({ requested: requested(), painted: painted(target) }).toEqual({
-      requested: [art("🎉"), art("🎉")],
-      painted: [{ text: "🎉", image: `url("${art("🎉")}")` }],
-    })
-  })
-
-  it("never paints or asks for emoji in code, and paints none for text-presented characters", () => {
+  it("never paints emoji in code, and paints none for text-presented characters", () => {
     const target = open("<p><code>🎉</code> © 1</p><pre><code>🚀</code></pre><p>❤️</p>")
-    settle(art("❤️"), "load")
 
-    expect({ requested: requested(), painted: painted(target), spaced: spaced(target) }).toEqual({
-      requested: [art("❤️")],
-      painted: [{ text: "❤️", image: `url("${art("❤️")}")` }],
-      spaced: ["❤️"],
-    })
+    expect(painted(target)).toEqual([paintedAs("❤️")])
   })
 
-  it("drops the image when an edit puts the emoji in code, and paints a loaded emoji typed elsewhere at once", () => {
+  it("drops the tile when an edit puts the emoji in code, and paints an emoji typed elsewhere", () => {
     const target = open("<p>🎉 one</p><p>two</p>")
-    settle(art("🎉"), "load")
     target.chain().setTextSelection({ from: 1, to: 3 }).toggleCode().run()
     const inCode = painted(target)
     target.commands.setTextSelection(target.state.doc.content.size - 1)
     target.commands.insertContent("🎉")
 
-    expect({ inCode, typedElsewhere: painted(target), requested: requested() }).toEqual({
-      inCode: [],
-      typedElsewhere: [{ text: "🎉", image: `url("${art("🎉")}")` }],
-      requested: [art("🎉")],
-    })
+    expect({ inCode, typedElsewhere: painted(target) }).toEqual({ inCode: [], typedElsewhere: [paintedAs("🎉")] })
   })
 
   it("keeps the document, text and DOM text as they are", () => {
@@ -219,12 +162,11 @@ describe("EmojiArtDecoration", () => {
       text: target.getText(),
       dom: target.view.dom.textContent,
     })
-    const plain = read(open(html, null))
     const target = open(html)
-    settle(art("🚀"), "load")
-    settle(art("👨‍👩‍👧"), "load")
+    const drawn = { painted: painted(target).length, ...read(target) }
+    setEmojiSheetStatusForTests("failed")
 
-    expect({ painted: painted(target).length, ...read(target) }).toEqual({ painted: 2, ...plain })
+    expect(drawn).toEqual({ painted: 2, ...read(open(html)) })
   })
 
   it.each<[string, string, (target: Editor) => void]>([
@@ -289,7 +231,7 @@ describe("EmojiArtDecoration", () => {
       "<p>🎉</p><p>🎉</p><p>🚀</p>",
       (t) => t.commands.insertContentAt(4, "<p>🎉</p>"),
     ],
-    ["typing an emoji whose image has not loaded", "<p>🎉 a</p>", (t) => t.commands.insertContentAt(4, " 🎊")],
+    ["typing an emoji not yet in the document", "<p>🎉 a</p>", (t) => t.commands.insertContentAt(4, " 🎊")],
     [
       "editing inside a list nested in a blockquote",
       "<p>🎉</p><blockquote><ul><li><p>a 🚀</p></li><li><p>b</p></li></ul></blockquote><p>🚀</p>",
@@ -302,13 +244,11 @@ describe("EmojiArtDecoration", () => {
     ],
   ])("redraws incrementally to what a full rebuild draws after %s", (_, html, edit) => {
     const target = open(html)
-    settle(art("🎉"), "load")
-    settle(art("🚀"), "load")
     edit(target)
     const drawn = () => ({
       ranges: emojiArtKey
         .getState(target.state)!
-        .decorations.find()
+        .find()
         .map((d) => [d.from, d.to])
         .sort((a, b) => a[0] - b[0]),
       html: target.view.dom.innerHTML,
@@ -326,8 +266,7 @@ describe("EmojiArtDecoration", () => {
       extensions: createDocumentExtensions({ ydoc: new Y.Doc(), awareness: null, workspaceId: "ws_1" }),
     })
     editor.commands.setContent("<p>🎉</p>")
-    settle(art("🎉"), "load")
 
-    expect(painted(editor)).toEqual([{ text: "🎉", image: `url("${art("🎉")}")` }])
+    expect(painted(editor)).toEqual([paintedAs("🎉")])
   })
 })

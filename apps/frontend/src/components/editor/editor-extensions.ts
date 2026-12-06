@@ -68,7 +68,7 @@ interface ContentExtensionsOptions {
   getEmoji?: EmojiExtensionOptions["getEmoji"]
   /** Look up the emoji a typed emoticon converts to (`useEmoticonConversion`). */
   emoticonToEmoji?: (emoticon: string) => string | null
-  /** The workspace serving link favicons and emoji images; without one links show bundled marks and the globe, and emoji their character. */
+  /** The workspace whose cached favicons external links show; without one they show bundled marks and the globe. */
   workspaceId?: string | null
 }
 
@@ -217,7 +217,7 @@ function buildExtensions(config: Partial<CreateEditorExtensionsOptions>, surface
       : EmojiExtension,
     config.emoticonToEmoji ? EmoticonExtension.configure({ toEmoji: config.emoticonToEmoji }) : EmoticonExtension,
     ...composerOnly(EmojiGlyphExtension.configure({ toEmoji: config.toEmoji ?? (() => null) })),
-    EmojiArtDecoration.configure({ workspaceId: config.workspaceId ?? null }),
+    EmojiArtDecoration,
     ...composerOnly(
       config.memoSearchSuggestion
         ? MemoSearchExtension.configure({ suggestion: config.memoSearchSuggestion })

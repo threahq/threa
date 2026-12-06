@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { render, screen } from "@/test"
+import { render, screen, textWithEmoji } from "@/test"
 import { ActivityPreview } from "./activity-content"
 
 describe("ActivityPreview", () => {
@@ -50,8 +50,8 @@ describe("ActivityPreview", () => {
     render(<ActivityPreview contentPreview=":wave: hi! :white_check_mark: **Deploy succeeded**" toEmoji={toEmoji} />)
 
     const preview = screen.getByText(/Deploy succeeded/)
-    expect(preview.textContent).toContain("👋 hi! ✅ Deploy succeeded")
-    expect(preview.textContent).not.toContain(":wave:")
-    expect(preview.textContent).not.toContain(":white_check_mark:")
+    expect(textWithEmoji(preview)).toContain("👋 hi! ✅ Deploy succeeded")
+    expect(textWithEmoji(preview)).not.toContain(":wave:")
+    expect(textWithEmoji(preview)).not.toContain(":white_check_mark:")
   })
 })

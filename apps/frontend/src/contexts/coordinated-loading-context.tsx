@@ -33,6 +33,7 @@ import { hasSeededDraftCache, seedDraftCacheFromIdb } from "@/stores/draft-store
 import { reconcileStagedDrafts } from "@/sync/draft-sync"
 import { useSyncSnapshot, useSyncStatus } from "@/sync/sync-status"
 import { debugBootstrap, isBootstrapDebugEnabled } from "@/lib/bootstrap-debug"
+import { useEmojiSheetStatus } from "@/lib/emoji-sheets"
 import {
   QUERY_LOAD_STATE,
   getQueryLoadState,
@@ -397,11 +398,13 @@ export function CoordinatedLoadingProvider({ workspaceId, streamIds, children }:
     }
   }, [suppressedStreamErrors, workspaceId])
 
-  // Mount the content once data is ready (and, on a cold load, avatars
-  // preloaded — see `revealReady`).
+  // Mount the content once data is ready, the emoji sheets have settled (they are
+  // application assets, so never bypassed), and, on a cold load, avatars are
+  // preloaded — see `revealReady`.
+  const emojiSheetsSettled = useEmojiSheetStatus() !== "loading"
   useEffect(() => {
-    if (!dataLoading && revealReady) setContentMounted(true)
-  }, [dataLoading, revealReady])
+    if (!dataLoading && revealReady && emojiSheetsSettled) setContentMounted(true)
+  }, [dataLoading, revealReady, emojiSheetsSettled])
 
   const setRevealParticipant = useCallback((key: string, participant: RevealParticipantState | null) => {
     const participants = participantsRef.current

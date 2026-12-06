@@ -1,8 +1,7 @@
 import { describe, expect, it, beforeEach, vi } from "vitest"
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom"
 import { fireEvent, render, screen, waitFor, within } from "@/test"
-import { LabelableResourceTypes, StreamTypes, Visibilities, getEmojiArtUrl } from "@threahq/types"
-import { EmojiProvider } from "@/lib/markdown/emoji-context"
+import { LabelableResourceTypes, StreamTypes, Visibilities } from "@threahq/types"
 import { ScratchpadItem } from "./scratchpad-item"
 import { SidebarLabelsProvider } from "./sidebar-labels"
 import { SidebarRowOpenersProvider } from "./sidebar-row-openers"
@@ -170,24 +169,19 @@ describe("ScratchpadItem", () => {
     expect(screen.getByTestId("location").textContent).toBe(initialPath)
   })
 
-  it("draws an emoji in the scratchpad's name as its image", () => {
+  it("draws an emoji in the scratchpad's name as its art", () => {
     renderWithRouter(
-      <EmojiProvider emojis={[]} workspaceId="workspace_1">
-        <ScratchpadItem
-          workspaceId="workspace_1"
-          stream={createScratchpad({ displayName: "Notes 🚀" })}
-          isActive={false}
-          unreadCount={0}
-          mentionCount={0}
-        />
-      </EmojiProvider>
+      <ScratchpadItem
+        workspaceId="workspace_1"
+        stream={createScratchpad({ displayName: "Notes 🚀" })}
+        isActive={false}
+        unreadCount={0}
+        mentionCount={0}
+      />
     )
 
-    const img = screen.getByText("Notes", { exact: false, selector: "span.truncate" }).querySelector("img")
-    expect({ src: img?.getAttribute("src"), alt: img?.getAttribute("alt") }).toEqual({
-      src: getEmojiArtUrl("workspace_1", "🚀"),
-      alt: "🚀",
-    })
+    const name = screen.getByText("Notes", { exact: false, selector: "span.truncate" })
+    expect(within(name).getByRole("img", { name: "🚀" })).toBeInTheDocument()
   })
 
   it("opens the Members overlay for real scratchpads", () => {

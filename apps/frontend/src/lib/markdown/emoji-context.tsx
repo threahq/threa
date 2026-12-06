@@ -10,15 +10,12 @@ type GetEmoji = (shortcode: string) => EmojiEntry | undefined
 interface EmojiContextValue {
   toEmoji: ToEmoji
   getEmoji: GetEmoji
-  workspaceId: string | null
 }
 
 const EmojiContext = createContext<EmojiContextValue | null>(null)
 
 interface EmojiProviderProps {
   emojis: EmojiEntry[]
-  /** The workspace that serves standard emoji images; without one they draw as text. */
-  workspaceId?: string
   children: ReactNode
 }
 
@@ -26,16 +23,15 @@ interface EmojiProviderProps {
  * Provider that supplies emoji lookup for rendering.
  * Wraps markdown content to enable :shortcode: → emoji conversion.
  */
-export function EmojiProvider({ emojis, workspaceId, children }: EmojiProviderProps) {
+export function EmojiProvider({ emojis, children }: EmojiProviderProps) {
   const value = useMemo<EmojiContextValue>(() => {
     const index = buildShortcodeIndex(emojis)
     const getEmoji = (shortcode: string) => index.get(stripShortcodeColons(shortcode))
     return {
       toEmoji: (shortcode: string) => getEmoji(shortcode)?.emoji ?? null,
       getEmoji,
-      workspaceId: workspaceId ?? null,
     }
-  }, [emojis, workspaceId])
+  }, [emojis])
 
   return <EmojiContext.Provider value={value}>{children}</EmojiContext.Provider>
 }
@@ -57,8 +53,4 @@ const NO_ENTRY: GetEmoji = () => undefined
 /** Full emoji entry by shortcode; resolves nothing outside an EmojiProvider. */
 export function useEmojiEntryLookup(): GetEmoji {
   return useContext(EmojiContext)?.getEmoji ?? NO_ENTRY
-}
-
-export function useEmojiWorkspaceId(): string | null {
-  return useContext(EmojiContext)?.workspaceId ?? null
 }

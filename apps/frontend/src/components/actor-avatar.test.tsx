@@ -33,9 +33,9 @@ describe("ActorAvatar persona branch", () => {
       getActorAvatar: () => ({ fallback: "🐹", slug: "stefan", avatarUrl: undefined }),
     } as unknown as ReturnType<typeof hooks.useActors>)
 
-    const { getByText } = render(<ActorAvatar actorId="persona_1" actorType="persona" workspaceId="ws_1" />)
+    const { getByRole } = render(<ActorAvatar actorId="persona_1" actorType="persona" workspaceId="ws_1" />)
 
-    expect(getByText("🐹")).toBeInTheDocument()
+    expect(getByRole("img", { name: "🐹" })).toBeInTheDocument()
   })
 })
 
@@ -52,10 +52,10 @@ describe("ActorAvatar status expiry", () => {
       }),
     } as unknown as ReturnType<typeof hooks.useActors>)
 
-    const { queryByText } = render(<ActorAvatar actorId="usr_1" actorType="user" workspaceId="ws_1" />)
-    expect(queryByText("🌴")).toBeInTheDocument()
+    const { queryByRole } = render(<ActorAvatar actorId="usr_1" actorType="user" workspaceId="ws_1" />)
+    expect(queryByRole("img", { name: "🌴", hidden: true })).toBeInTheDocument()
 
     act(() => vi.advanceTimersByTime(60_000))
-    expect(queryByText("🌴")).not.toBeInTheDocument()
+    expect(queryByRole("img", { name: "🌴", hidden: true })).not.toBeInTheDocument()
   })
 })

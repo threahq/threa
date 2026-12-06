@@ -6,7 +6,6 @@ import { SyncEngineContext } from "@/sync/sync-engine"
 import { SettingsProvider } from "@/contexts"
 import * as relativeTimeModule from "@/components/relative-time"
 import { spyOnExport } from "@/test/spy"
-import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import { MessageActionDrawer } from "./message-action-drawer"
 import type { MessageActionContext } from "./message-actions"
 
@@ -21,23 +20,21 @@ function mountDrawer(context: Partial<MessageActionContext>) {
       <SyncEngineContext.Provider value={{} as never}>
         <MemoryRouter initialEntries={["/w/ws_1/s/stream_1"]}>
           <SettingsProvider>
-            <EmojiProvider emojis={[]} workspaceId="ws_1">
-              <MessageActionDrawer
-                open
-                onOpenChange={() => {}}
-                authorName="Alice"
-                sentAt={SENT_AT}
-                context={{
-                  contentMarkdown: BODY,
-                  messageId: "msg_1",
-                  workspaceId: "ws_1",
-                  streamId: "stream_1",
-                  actorType: "user",
-                  getReplyUrl: () => "/w/ws_1/s/stream_1?m=msg_1",
-                  ...context,
-                }}
-              />
-            </EmojiProvider>
+            <MessageActionDrawer
+              open
+              onOpenChange={() => {}}
+              authorName="Alice"
+              sentAt={SENT_AT}
+              context={{
+                contentMarkdown: BODY,
+                messageId: "msg_1",
+                workspaceId: "ws_1",
+                streamId: "stream_1",
+                actorType: "user",
+                getReplyUrl: () => "/w/ws_1/s/stream_1?m=msg_1",
+                ...context,
+              }}
+            />
           </SettingsProvider>
         </MemoryRouter>
       </SyncEngineContext.Provider>
@@ -231,7 +228,7 @@ describe("MessageActionDrawer — offering the selection pill", () => {
     expect(onQuoteReplyWithSelection).toHaveBeenCalledWith({ text: "this is", prefixText: "Hello there, " })
   })
 
-  it("should keep an emoji drawn as an image in the quoted text when the selection spans it", async () => {
+  it("should keep a drawn emoji in the quoted text when the selection spans it", async () => {
     const onQuoteReplyWithSelection = vi.fn()
     mountDrawer({ contentMarkdown: "Wave 👋 to the team.", onQuoteReplyWithSelection })
 

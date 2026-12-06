@@ -3,8 +3,7 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { StreamTypes, Visibilities, getEmojiArtUrl, type Stream } from "@threahq/types"
-import { EmojiProvider } from "@/lib/markdown/emoji-context"
+import { StreamTypes, Visibilities, type Stream } from "@threahq/types"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import {
   SidebarProvider,
@@ -110,11 +109,9 @@ function renderStreamPage() {
                         <SidebarProvider>
                           <PanelProvider>
                             <CoordinatedLoadingProvider workspaceId={workspaceId} streamIds={[streamId]}>
-                              <EmojiProvider emojis={[]} workspaceId={workspaceId}>
-                                <Routes>
-                                  <Route path="/w/:workspaceId/s/:streamId" element={<PanesPage />} />
-                                </Routes>
-                              </EmojiProvider>
+                              <Routes>
+                                <Route path="/w/:workspaceId/s/:streamId" element={<PanesPage />} />
+                              </Routes>
                               <SearchProbe />
                             </CoordinatedLoadingProvider>
                           </PanelProvider>
@@ -154,15 +151,11 @@ describe("Stream header settings gear", () => {
 })
 
 describe("Stream header title", () => {
-  it("draws an emoji in the stream's name as its image", () => {
+  it("draws an emoji in the stream's name as its art", () => {
     openStream = { ...CHANNEL, displayName: "launch🚀", slug: "launch🚀" }
     renderStreamPage()
-    const title = document.querySelector("header h1")
+    const title = document.querySelector<HTMLElement>("header h1")!
 
-    const img = title?.querySelector("img")
-    expect({ src: img?.getAttribute("src"), alt: img?.getAttribute("alt") }).toEqual({
-      src: getEmojiArtUrl(workspaceId, "🚀"),
-      alt: "🚀",
-    })
+    expect(within(title).getByRole("img", { name: "🚀" })).toBeInTheDocument()
   })
 })

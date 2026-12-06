@@ -8,6 +8,7 @@ import * as draftHook from "@/hooks/use-draft-scratchpads"
 import * as rosterHooks from "@/hooks/use-companion-roster"
 import * as defaultCompanionHooks from "@/hooks/use-default-companion-persona"
 import * as emojiHooks from "@/hooks/use-workspace-emoji"
+import { textWithEmoji } from "@/test"
 import { DraftAgentSettings } from "./draft-agent-settings"
 
 const updateScratchpad = vi.fn()
@@ -123,8 +124,8 @@ describe("DraftAgentSettings", () => {
     const trigger = screen.getByRole("combobox", { name: "Agent" })
     await userEvent.click(trigger)
     expect({
-      trigger: trigger.textContent,
-      options: screen.getAllByRole("option").map((option) => option.textContent),
+      trigger: textWithEmoji(trigger),
+      options: screen.getAllByRole("option").map(textWithEmoji),
     }).toEqual({
       trigger: "🏋️CoachYour default",
       options: ["🏋️CoachYour default", "Ariadne", "🏋️Coach"],
