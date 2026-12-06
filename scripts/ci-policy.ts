@@ -92,6 +92,7 @@ export const areas: Area[] = [
       "inline-code-boundary-caret",
       "editor-auto-focus",
       "message-send-mode",
+      "send-while-sending",
       "keyboard-correction",
       "command-arg-picker",
       "stashed-drafts",

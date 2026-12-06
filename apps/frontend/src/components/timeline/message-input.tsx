@@ -650,11 +650,42 @@ function MessageInputComponent({
     onConfirm: () => void handleSubmit(undefined, { confirmedPrivacyWarning: true }),
   })
 
+  // Submits go out one at a time, in the order they were made. One submitted
+  // while an earlier one is in flight leaves the editor at once and waits only
+  // for the earlier local write (`writes`); the draft bookkeeping after each
+  // write keeps the same order on its own chain (`resolves`). A failed send
+  // takes back every later submit from its stream, so nothing goes out on its own.
+  const sendLineRef = useRef({
+    writes: Promise.resolve(),
+    resolves: Promise.resolve(),
+    waiting: [] as Array<{ streamId: string; content: JSONContent }>,
+    claimedAttachmentIds: new Set<string>(),
+    inFlight: 0,
+  })
+  const [sendsInFlight, setSendsInFlight] = useState(0)
+  const changeSendsInFlight = (delta: number) => {
+    const line = sendLineRef.current
+    line.inFlight += delta
+    setSendsInFlight(line.inFlight)
+    composer.setIsSending(line.inFlight > 0)
+  }
+  // During a send, only typed text submits: the send ahead still holds its
+  // uploads and the draft's context refs, which would otherwise count as a
+  // payload for an empty editor. An armed reply stays held back, as before: the
+  // send ahead of it disarms the filing when it lands.
+  const canSubmit =
+    composer.canSend ||
+    (sendsInFlight > 0 && composer.isSendable && hasDocContent(composer.content) && !armedConversationId)
+
   const handleSubmit = useStableCallback(async (editorContent?: JSONContent, options?: ComposerSubmitOptions) => {
-    if (!composer.canSend) return
+    if (!canSubmit) return
     clearPrivacyBlock()
 
-    const pendingAttachments = composer.getPendingAttachmentsSnapshot()
+    const line = sendLineRef.current
+    // Attachments of a send still in flight stay pending until it releases them.
+    const pendingAttachments = composer
+      .getPendingAttachmentsSnapshot()
+      .filter((attachment) => !line.claimedAttachmentIds.has(attachment.id))
     const liveContent = editorContent ?? composer.content
     const normalizedContent = materializePendingAttachmentReferences(liveContent, pendingAttachments)
 
@@ -666,35 +697,8 @@ function MessageInputComponent({
       setError(EMPTY_ENQUEUE_ERROR)
       return
     }
-
-    composer.setIsSending(true)
     setError(null)
-
-    if (sendPlan?.kind === "command") {
-      // Clear input immediately for responsiveness — same reset the server
-      // path does. The dispatch consumes the command, so the user shouldn't
-      // see their chip linger after pressing send.
-      composer.setContent(EMPTY_DOC)
-      const draftResolutionFailed = composer
-        .resolveDraft({
-          content: liveContent,
-          attachmentIds: pendingAttachments.map((attachment) => attachment.id),
-        })
-        .then(
-          () => false,
-          () => true
-        )
-      collapse()
-      try {
-        await dispatchCommand(sendPlan, normalizedContent)
-        if (await draftResolutionFailed) setError("Command queued, but the draft could not be updated.")
-      } catch {
-        setError("Failed to queue command. Please try again.")
-      } finally {
-        composer.setIsSending(false)
-      }
-      return
-    }
+    const command = sendPlan?.kind === "command" ? sendPlan : null
     const enqueuePlan = sendPlan?.kind === "enqueue-message" ? sendPlan : null
 
     // Armed for "Reply in conversation" but not confirmed live in THIS stream
@@ -706,70 +710,116 @@ function MessageInputComponent({
     // the obvious thing (post here): the panel can cover this view on mobile, so
     // the kept draft needs a word or the message reads as vanished (INV-63:
     // deferred action, no other on-screen signal).
-    if (armedConversationId && conversationReplyLastActiveStreamId !== streamId) {
+    if (!command && armedConversationId && conversationReplyLastActiveStreamId !== streamId) {
       redirectReplyToPanel(armedConversationId)
       toast.info("Opening the conversation to reply — your draft came with it.")
-      composer.setIsSending(false)
       return
     }
 
     const messageContent = enqueuePlan?.content ?? normalizedContent
-    const attachments = extractUploadedAttachments(messageContent)
+    const attachments = command ? [] : extractUploadedAttachments(messageContent)
     const attachmentIds = attachments.map((attachment) => attachment.id)
 
     // Clear at once; the sent row lands in the timeline on its own. The durable
     // draft is kept until the send resolves, so a failed draft promotion can
-    // restore the content.
+    // restore the content. A command's chip goes too: the dispatch consumes it.
     composer.setContent(EMPTY_DOC)
     collapse()
     const sentFrom = streamId
-    let result: Awaited<ReturnType<typeof sendMessage>>
-    try {
-      result = await sendMessage({
-        contentJson: messageContent,
-        attachmentIds: attachmentIds.length > 0 ? attachmentIds : undefined,
-        attachments: attachments.length > 0 ? attachments : undefined,
-        ...(enqueuePlan && { enqueue: true as const }),
-        confirmedPrivacyWarning: options?.confirmedPrivacyWarning,
-        // Armed by "Reply in conversation": file this send into the
-        // conversation synchronously (Mechanism C). Cleared only on success —
-        // a failed send keeps the filing armed alongside the restored content.
-        conversation: armedConversationId ? { intent: "existing", conversationId: armedConversationId } : undefined,
-      })
-    } catch (error) {
-      const sendFailure =
-        stream?.isDraft === false
-          ? "Failed to send message. Please try again."
-          : "Failed to create stream. Please try again."
-      // After a route change the old scope still owns its durable draft;
-      // restoring here would inject it into the next stream. Any other failure,
-      // a send storage could not keep among them, comes back ahead of whatever
-      // was typed while it was in flight.
-      if (!(error instanceof DraftPromotionAbortedError) && currentStreamId() === sentFrom) {
-        const typed = composerRef.current.content
-        const restored = hasDocContent(typed)
-          ? { ...liveContent, content: [...(liveContent.content ?? []), ...(typed.content ?? [])] }
-          : liveContent
-        composerRef.current.setContent(restored)
-        if (isPrivacyConfirmationError(error)) blockOnPrivacy(restored)
-        else setError(isGuestDmPolicyError(error) ? GUEST_DM_CLOSED_REASON : sendFailure)
-      }
-      composer.setIsSending(false)
-      return
+    const entry = { streamId: sentFrom, content: liveContent }
+    line.waiting.push(entry)
+    for (const id of attachmentIds) line.claimedAttachmentIds.add(id)
+    changeSendsInFlight(1)
+    const leaveLine = () => {
+      for (const id of attachmentIds) line.claimedAttachmentIds.delete(id)
+      changeSendsInFlight(-1)
     }
 
+    const writeTurn = line.writes
+    let endWriteTurn = () => {}
+    line.writes = new Promise((resolve) => (endWriteTurn = resolve))
+    let result: Awaited<ReturnType<typeof sendMessage>> = {}
+    let dispatchFailed = false
     try {
-      disarm()
+      await writeTurn
+      // A failed send ahead of it already brought it back into the editor.
+      if (!line.waiting.includes(entry)) {
+        leaveLine()
+        return
+      }
+      if (command) {
+        await dispatchCommand(command, normalizedContent)
+      } else {
+        result = await sendMessage({
+          contentJson: messageContent,
+          attachmentIds: attachmentIds.length > 0 ? attachmentIds : undefined,
+          attachments: attachments.length > 0 ? attachments : undefined,
+          ...(enqueuePlan && { enqueue: true as const }),
+          confirmedPrivacyWarning: options?.confirmedPrivacyWarning,
+          // Armed by "Reply in conversation": file this send into the
+          // conversation synchronously (Mechanism C). Cleared only on success —
+          // a failed send keeps the filing armed alongside the restored content.
+          conversation: armedConversationId ? { intent: "existing", conversationId: armedConversationId } : undefined,
+        })
+      }
+    } catch (error) {
+      if (command) {
+        dispatchFailed = true
+        setError("Failed to queue command. Please try again.")
+      } else {
+        const at = line.waiting.indexOf(entry)
+        const takenBack = line.waiting.filter((waiting, index) => index >= at && waiting.streamId === sentFrom)
+        line.waiting = line.waiting.filter((waiting) => !takenBack.includes(waiting))
+        const sendFailure =
+          stream?.isDraft === false
+            ? "Failed to send message. Please try again."
+            : "Failed to create stream. Please try again."
+        // After a route change the old scope still owns its durable draft;
+        // restoring here would inject it into the next stream. Any other failure,
+        // a send storage could not keep among them, comes back with every later
+        // submit, ahead of whatever was typed while they were in flight.
+        if (!(error instanceof DraftPromotionAbortedError) && currentStreamId() === sentFrom) {
+          const typed = composerRef.current.content
+          const parts = [...takenBack.map((waiting) => waiting.content), ...(hasDocContent(typed) ? [typed] : [])]
+          const restored = { ...liveContent, content: parts.flatMap((doc) => doc.content ?? []) }
+          composerRef.current.setContent(restored)
+          if (isPrivacyConfirmationError(error)) blockOnPrivacy(restored)
+          else setError(isGuestDmPolicyError(error) ? GUEST_DM_CLOSED_REASON : sendFailure)
+        }
+        leaveLine()
+        return
+      }
+    } finally {
+      endWriteTurn()
+    }
+    line.waiting.splice(line.waiting.indexOf(entry), 1)
+
+    const resolveTurn = line.resolves
+    let endResolveTurn = () => {}
+    line.resolves = new Promise((resolve) => (endResolveTurn = resolve))
+    try {
+      await resolveTurn
+      if (!command) disarm()
       try {
-        await composer.resolveDraft({ content: liveContent, attachmentIds })
+        await composer.resolveDraft({
+          content: liveContent,
+          attachmentIds: command ? pendingAttachments.map((attachment) => attachment.id) : attachmentIds,
+        })
       } catch {
-        setError("Message sent, but the draft could not be updated.")
+        if (!dispatchFailed) {
+          setError(
+            command
+              ? "Command queued, but the draft could not be updated."
+              : "Message sent, but the draft could not be updated."
+          )
+        }
       }
       if (result.navigateTo) {
         navigate(result.navigateTo, { replace: result.replace ?? false })
       }
     } finally {
-      composer.setIsSending(false)
+      endResolveTurn()
+      leaveLine()
     }
   })
 
@@ -982,7 +1032,7 @@ function MessageInputComponent({
     onFileUpload: composer.uploadFile,
     imageCount: composer.imageCount,
     onSubmit: handleSubmit,
-    canSubmit: composer.canSend,
+    canSubmit,
     isSubmitting: composer.isSending,
     hasFailed: composer.hasFailed,
     placeholder: composerPlaceholder,

@@ -163,6 +163,8 @@ export interface DraftComposerState {
 
   // Submission
   canSend: boolean
+  /** Everything `canSend` requires except that no send is in flight. */
+  isSendable: boolean
   isSending: boolean
   setIsSending: (sending: boolean) => void
 
@@ -774,7 +776,8 @@ export function useDraftComposer({
     (ref: DraftContextRef) => ref.status === "ready" || ref.status === "inline"
   )
   const hasPayload = hasContent || uploadedIds.length > 0 || savedContextRefs.length > 0
-  const canSend = hasPayload && !isSending && !isReserving && contextRefsReady
+  const isSendable = hasPayload && !isReserving && contextRefsReady
+  const canSend = isSendable && !isSending
 
   return {
     // Content
@@ -800,6 +803,7 @@ export function useDraftComposer({
 
     // Submission
     canSend,
+    isSendable,
     isSending,
     setIsSending,
 

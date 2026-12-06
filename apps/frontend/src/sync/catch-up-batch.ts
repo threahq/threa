@@ -190,6 +190,8 @@ export class LiveCommitBatch {
   /** Streams whose deferred work the running commit holds. They stay gated until
    *  it lands, retries included, so a read or foreground write never overtakes. */
   private committingStreamIds = new Set<string>()
+  /** Per stream, settles once every foreground write started so far has landed. */
+  private readonly foregroundWrites = new Map<string, Promise<void>>()
   private listeningForHide = false
   private scheduled = false
   private windowTimer: ReturnType<typeof setTimeout> | null = null
@@ -253,8 +255,10 @@ export class LiveCommitBatch {
   persistStreamWrite(streamId: string, tables: Table[], write: () => Promise<void>): Promise<void> {
     if (this.destroyed || !this.defersStreamWrite?.(streamId)) {
       const run = () => db.transaction("rw", tables, write)
-      const queued = this.settle(streamId)
-      return queued ? queued.then(run) : run()
+      const queued = this.flushDeferred(streamId)
+      const committed = queued ? queued.then(run) : run()
+      this.trackForegroundWrite(streamId, committed)
+      return committed
     }
     return new Promise<void>((resolve, reject) => {
       this.streamWrites.push({ tables, write, resolve, reject })
@@ -262,13 +266,33 @@ export class LiveCommitBatch {
     })
   }
 
-  /** Commit now when the buffer holds deferred work for `streamId`, so a read or
-   *  write of that stream observes it; null when it holds none, so the caller
-   *  keeps its synchronous path. Never rejects: the chain has logged a failed
-   *  flush, and the caller proceeds on whatever landed. */
+  /** Resolve once every write accepted for `streamId` so far has landed, so a
+   *  read or write of that stream observes it: deferred work commits now, and a
+   *  foreground write still committing is waited for. Dexie opens an explicit
+   *  transaction a microtask late, so without the wait a patch issued right
+   *  after a handler's write can run first and miss the row. Null when nothing
+   *  is outstanding, so the caller keeps its synchronous path. Never rejects:
+   *  the write's own caller sees its failure, and this one proceeds on whatever
+   *  landed. */
   settle(streamId: string): Promise<void> | null {
+    const flushed = this.flushDeferred(streamId)
+    const foreground = this.foregroundWrites.get(streamId)
+    if (flushed && foreground) return Promise.all([flushed, foreground]).then(() => {})
+    return flushed ?? foreground ?? null
+  }
+
+  private flushDeferred(streamId: string): Promise<void> | null {
     if (!this.hasDeferred(streamId)) return null
     return this.flush().catch(() => {})
+  }
+
+  private trackForegroundWrite(streamId: string, committed: Promise<void>): void {
+    const earlier = this.foregroundWrites.get(streamId)
+    const landed = Promise.all([earlier, committed.catch(() => {})]).then(() => {})
+    this.foregroundWrites.set(streamId, landed)
+    void landed.then(() => {
+      if (this.foregroundWrites.get(streamId) === landed) this.foregroundWrites.delete(streamId)
+    })
   }
 
   /** Whether `streamId` has deferred work that has not landed yet. Pure, for render. */
