@@ -4,12 +4,10 @@ import { sql } from "@threahq/backend-common"
 import { MemoryJobQueues, StubBoundaryExtractor } from "@threahq/memory"
 import { DailyBudgetGate, DailySpendRecorder, deferSpendDeniedToNextUtcDay } from "../../src/ai-spend"
 import { createAIParts, createStubAIParts } from "../../src/main-deps"
-import { startMemoryTestApp, type MemoryTestApp } from "../app"
+import { startMemoryTestApp, until, type MemoryTestApp } from "../app"
 import { author, container, message } from "../ingest-ops"
 
 const BUDGET_MICRO_USD = 1_000_000
-const POLL_MS = 25
-const POLL_TIMEOUT_MS = 10_000
 const QUIET_GATES_PASSED_MS = 2 * 60 * 60 * 1000
 
 const usage = (workspaceId: string, cost: number) => ({
@@ -20,16 +18,6 @@ const usage = (workspaceId: string, cost: number) => ({
   origin: "system" as const,
   usage: { cost },
 })
-
-async function until<T>(read: () => Promise<T | null>): Promise<T> {
-  const deadline = Date.now() + POLL_TIMEOUT_MS
-  for (;;) {
-    const value = await read()
-    if (value !== null) return value
-    if (Date.now() > deadline) throw new Error("Condition not met in time")
-    await Bun.sleep(POLL_MS)
-  }
-}
 
 describe("AI daily spend cap", () => {
   let app: MemoryTestApp

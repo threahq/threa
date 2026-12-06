@@ -175,7 +175,7 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
     await queueRetentionWorker.stop()
     await outboxRetentionWorker.stop()
     await outboxDispatcher.stop()
-    for (const handler of outboxHandlers) handler.stop()
+    await Promise.all(outboxHandlers.map((handler) => handler.stop()))
     await cleanupWorker.stop()
     await scheduleManager.stop()
     await jobQueue.stop()
