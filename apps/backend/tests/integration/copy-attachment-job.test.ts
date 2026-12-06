@@ -814,6 +814,44 @@ describe("Copying a shared channel's files", () => {
       })
     })
 
+    test("should store nothing when the host object is replaced by another of the same size mid-copy", async () => {
+      const world = await seedWorld()
+      const sizeBytes = 17 * 1024 * 1024
+      const file = await sentCleanFile(world, randomBytes(sizeBytes))
+      const getAttachment = world.bridgeClient.getAttachment.bind(world.bridgeClient)
+      let signedUrl = ""
+      let requests = 0
+      const relay = Bun.serve({
+        port: 0,
+        fetch: async (req) => {
+          requests += 1
+          if (requests === 2) await storage.putObject(file.storagePath, randomBytes(sizeBytes), "text/plain")
+          const headers = new Headers(req.headers)
+          headers.delete("host")
+          return fetch(signedUrl, { headers })
+        },
+      })
+      world.bridgeClient.getAttachment = async (...args) => {
+        const answer = await getAttachment(...args)
+        if (answer.status === "ready") signedUrl = answer.url
+        return { ...answer, url: `http://localhost:${relay.port}/` }
+      }
+
+      try {
+        await expect(world.runJob(file.id)).rejects.toThrow("Remote storage answered 412 to a range request")
+      } finally {
+        relay.stop(true)
+      }
+
+      expect({
+        stored: await storage.objectExists(file.partnerPath),
+        state: await partnerState(world, file.id),
+      }).toEqual({
+        stored: false,
+        state: { safetyStatus: "pending_upload", upload: { status: "reserved", errorCode: null } },
+      })
+    })
+
     test("should store nothing when the host object ends short after a full storage part was sent", async () => {
       const world = await seedWorld()
       const file = await hostFile(world, {

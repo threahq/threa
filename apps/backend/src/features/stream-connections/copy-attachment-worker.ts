@@ -106,10 +106,18 @@ function openDownload(url: string, sizeBytes: number): AsyncIterable<Uint8Array>
         ? `Remote file is larger than the ${sizeBytes} bytes its message declares`
         : `Remote file is ${found} bytes, not the ${sizeBytes} its message declares`
     )
+  // Pinned to the first window's version: a source replaced mid-copy fails the job instead of mixing bytes.
+  let etag: string | null = null
   const request = async (range?: string) => {
-    const res = await fetch(url, { signal, headers: range ? { Range: range } : {} })
+    const headers: Record<string, string> = {}
+    if (range) headers.Range = range
+    if (etag) headers["If-Match"] = etag
+    const res = await fetch(url, { signal, headers })
     const found = Number(range ? res.headers.get("content-range")?.split("/")[1] : res.headers.get("content-length"))
-    if (res.status === (range ? 206 : 200) && found === sizeBytes) return readBody(res)
+    if (res.status === (range ? 206 : 200) && found === sizeBytes) {
+      etag ??= res.headers.get("etag")
+      return readBody(res)
+    }
     await res.body?.cancel()
     if (res.status === 206) throw wrongSize(found)
     throw new Error(`Remote storage answered ${res.status}${range ? " to a range request" : ""}`)
