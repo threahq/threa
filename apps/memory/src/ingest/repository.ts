@@ -366,7 +366,11 @@ export const IngestRepository = {
     if (messages.length === 0) return
     await db.query(sql`
       UPDATE messages m
-      SET content_json = u.content_json, content_markdown = u.content_markdown, edited_at = u.edited_at
+      SET content_json = u.content_json, content_markdown = u.content_markdown, edited_at = u.edited_at,
+          revision = m.revision + CASE
+            WHEN m.content_json IS DISTINCT FROM u.content_json OR m.content_markdown IS DISTINCT FROM u.content_markdown
+            THEN 1 ELSE 0
+          END
       FROM unnest(
         ${messages.map((message) => message.id)}::text[],
         ${messages.map((message) => JSON.stringify(message.contentJson))}::jsonb[],
@@ -385,7 +389,7 @@ export const IngestRepository = {
     if (deletions.length === 0) return
     await db.query(sql`
       UPDATE messages m
-      SET deleted_at = u.deleted_at
+      SET deleted_at = u.deleted_at, revision = m.revision + 1
       FROM unnest(
         ${deletions.map((deletion) => deletion.id)}::text[],
         ${deletions.map((deletion) => deletion.deletedAt)}::timestamptz[]

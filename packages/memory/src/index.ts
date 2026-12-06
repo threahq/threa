@@ -195,7 +195,12 @@ export {
 } from "./memos/config"
 export type { MemoSearchMode } from "./memos/config"
 
-export { MemoService, resolveMemoScopeForStreamId, MEMO_CAPTURE_OUTCOME_EVENT } from "./memos/service"
+export {
+  ConversationMessagesChangedError,
+  MemoService,
+  resolveMemoScopeForStreamId,
+  MEMO_CAPTURE_OUTCOME_EVENT,
+} from "./memos/service"
 export type {
   MemoServiceLike,
   MemoServiceConfig,
