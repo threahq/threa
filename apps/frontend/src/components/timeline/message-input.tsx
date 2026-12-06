@@ -765,7 +765,6 @@ function MessageInputComponent({
       } catch {
         setError("Message sent, but the draft could not be updated.")
       }
-      composer.releaseAttachments(attachmentIds)
       if (result.navigateTo) {
         navigate(result.navigateTo, { replace: result.replace ?? false })
       }
@@ -840,7 +839,6 @@ function MessageInputComponent({
       } catch {
         setError("Message scheduled, but the draft could not be updated.")
       }
-      composer.releaseAttachments(attachmentIds)
       if (filesIntoDriftedConversation) {
         toast.info("Scheduled — this reply will file into the conversation when it sends.")
       }

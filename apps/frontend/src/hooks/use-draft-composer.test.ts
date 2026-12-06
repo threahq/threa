@@ -131,6 +131,7 @@ describe("useDraftComposer", () => {
           isReserving: mockPendingAttachments.some((a) => a.status === "uploading" && a.id.startsWith("temp_")),
           hasFailed: mockPendingAttachments.some((a) => a.status === "error"),
           clear: mockClearAttachments,
+          forget: vi.fn(),
           restore: mockRestoreAttachments,
         }) as unknown as ReturnType<typeof useAttachmentsModule.useAttachments>
     )

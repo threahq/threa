@@ -187,7 +187,9 @@ export interface DraftComposerState {
    * Clear the loaded draft because its message was sent (resolve-on-send): same
    * local teardown as `clearDraft`, but the backend removal is CAS-guarded so a
    * copy that drifted on another device survives as a stash entry. Send paths
-   * use this; plain discards (stash, empty composer) use `clearDraft`.
+   * use this; plain discards (stash, empty composer) use `clearDraft`. With a
+   * `sentSnapshot`, the sent attachments leave the composer here (uploads keep
+   * running) and anything added since the send began stays held.
    */
   resolveDraft: (sentSnapshot?: { content: JSONContent; attachmentIds: string[] }) => Promise<void>
   clearAttachments: () => void
@@ -318,26 +320,35 @@ export function useDraftComposer({
   const savedAttachmentsRef = useRef(savedAttachments)
   savedAttachmentsRef.current = savedAttachments
 
+  // The row this composer's own send is resolving. Its pointer going null is
+  // that send's teardown, so the pointer effect keeps whatever the composer
+  // still holds: the sent attachments already left in `resolveDraft`.
+  const sendResolvingDraftIdRef = useRef<string | null>(null)
+
   const resolveDraft = useCallback(
     async (sentSnapshot?: { content: JSONContent; attachmentIds: string[] }) => {
+      if (sentSnapshot) {
+        sendResolvingDraftIdRef.current = contentDraftIdRef.current
+        forgetAttachments(sentSnapshot.attachmentIds)
+      }
       await resolveLoadedDraft()
 
       // Typing can continue after send clears the editor but before its persistence
       // finishes. The resolved row belongs to the send; preserve newer editor state
       // as a fresh draft after the resolve sequence has advanced.
       if (!sentSnapshot) return
+      const sentIds = new Set(sentSnapshot.attachmentIds)
       const currentContent = contentRef.current
-      const currentAttachments = persistableAttachments(getPendingAttachmentsSnapshot())
-      const hasNewContent = currentContent !== sentSnapshot.content
-      const hasNewAttachments =
-        currentAttachments.map((attachment) => attachment.id).join(",") !== sentSnapshot.attachmentIds.join(",")
-      if (!hasNewContent && !hasNewAttachments) return
+      const currentAttachments = persistableAttachments(getPendingAttachmentsSnapshot()).filter(
+        (attachment) => !sentIds.has(attachment.id)
+      )
+      if (currentContent === sentSnapshot.content && currentAttachments.length === 0) return
       if (!hasDocContent(currentContent) && currentAttachments.length === 0) return
       contentDraftIdRef.current = null
       const saved = await saveDraft(currentContent, currentAttachments)
       if (!saved) throw new Error("New draft content could not be persisted")
     },
-    [resolveLoadedDraft, saveDraft, getPendingAttachmentsSnapshot]
+    [resolveLoadedDraft, saveDraft, getPendingAttachmentsSnapshot, forgetAttachments]
   )
 
   const scopeRegistryKey = `${workspaceId} ${draftKey}`
@@ -517,6 +528,10 @@ export function useDraftComposer({
     (prev: string | null, next: string | null): Promise<void> | null => {
       if (!next) {
         if (!prev) return null
+        const sendResolvingId = sendResolvingDraftIdRef.current
+        const isOwnSendTeardown =
+          sendResolvingId !== null && resolveMigratedDraftId(sendResolvingId) === prev && wasDraftResolvedLocally(prev)
+        if (isOwnSendTeardown) sendResolvingDraftIdRef.current = null
         // The row can move scopes before its host target catches up. The mounted
         // editor still owns this identity, so the old pointer going null is not
         // a removal.
@@ -549,7 +564,8 @@ export function useDraftComposer({
         userEngagedRef.current = false
         contentDraftIdRef.current = null
         setContent(initialContent)
-        clearAttachments()
+        // Anything still held after its own send was added once that send began.
+        if (!isOwnSendTeardown) clearAttachments()
         return null
       }
       // The pointer flickered away and back to the row the editor's content

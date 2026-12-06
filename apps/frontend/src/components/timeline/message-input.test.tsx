@@ -648,7 +648,7 @@ describe("MessageInput", () => {
       }).toEqual({ error: SCHEDULED_ENQUEUE_ERROR, schedules: 0, cleared: 0 })
     })
 
-    it("resolves the sent draft and releases only its attachments", async () => {
+    it("resolves the sent draft with only its attachments", async () => {
       mockComposerState.canSend = true
       mockComposerState.content = makeAttachmentDoc()
 
@@ -661,7 +661,8 @@ describe("MessageInput", () => {
       // edited on another device survives as a stash entry.
       expect(mockResolveDraft).toHaveBeenCalled()
       expect(mockClearDraft).not.toHaveBeenCalled()
-      expect(mockReleaseAttachments).toHaveBeenCalledWith(["attach_1"])
+      expect(mockResolveDraft.mock.calls.map(([sent]) => sent.attachmentIds)).toEqual([["attach_1"]])
+      expect(mockReleaseAttachments).not.toHaveBeenCalled()
       expect(mockClearAttachments).not.toHaveBeenCalled()
     })
 
@@ -679,7 +680,7 @@ describe("MessageInput", () => {
 
       await act(async () => resolveSend({}))
 
-      expect(mockReleaseAttachments.mock.calls).toEqual([[["attach_1"]]])
+      expect(mockResolveDraft.mock.calls.map(([sent]) => sent.attachmentIds)).toEqual([["attach_1"]])
     })
 
     it("should resolve only scheduled attachment IDs when another attachment failed", async () => {
@@ -701,8 +702,7 @@ describe("MessageInput", () => {
       expect({
         scheduled: mockScheduleMutateAsync.mock.calls[0][0].attachmentIds,
         resolved: mockResolveDraft.mock.calls[0][0].attachmentIds,
-        released: mockReleaseAttachments.mock.calls,
-      }).toEqual({ scheduled: ["attach_1"], resolved: ["attach_1"], released: [[["attach_1"]]] })
+      }).toEqual({ scheduled: ["attach_1"], resolved: ["attach_1"] })
     })
 
     it("does not restore an already-sent message when draft resolution fails", async () => {
@@ -754,7 +754,7 @@ describe("MessageInput", () => {
       expect(mockSetContent.mock.calls).toEqual([[EMPTY_DOC]])
 
       await act(async () => resolveSend({}))
-      expect(mockReleaseAttachments).toHaveBeenCalledWith([])
+      expect(mockResolveDraft).toHaveBeenCalledWith(expect.objectContaining({ attachmentIds: [] }))
       expect(mockSetContent.mock.calls).toEqual([[EMPTY_DOC]])
     })
 
