@@ -24,16 +24,16 @@ async function switchTo(page: Page, slug: string) {
   await opened(page, slug)
 }
 
-/** The OPFS pool directories SQLite storage's worker created. */
-function sqlitePools(page: Page): Promise<string[]> {
-  return page.evaluate(async () => {
+/** OPFS root entries whose names start with `prefix`. */
+function opfsRootEntries(page: Page, prefix: string): Promise<string[]> {
+  return page.evaluate(async (prefix) => {
     const names: string[] = []
     const root = (await navigator.storage.getDirectory()) as FileSystemDirectoryHandle & {
       keys(): AsyncIterable<string>
     }
-    for await (const name of root.keys()) if (name.startsWith(".threa-mirror-")) names.push(name)
+    for await (const name of root.keys()) if (name.startsWith(prefix)) names.push(name)
     return names
-  })
+  }, prefix)
 }
 
 /** The storage mode recorded for each database; a database without a record runs on IndexedDB. */
@@ -170,7 +170,9 @@ test("a fresh device runs on SQLite from its first boot and keeps messages acros
   await page.goto(`/w/${workspaceId}/s/${firstId}`)
   await opened(page, first.slug)
   await expect.poll(() => recordedModes(page)).toEqual(["read-write"])
-  await expect.poll(() => sqlitePools(page)).toEqual([expect.stringMatching(/^\.threa-mirror-[0-9a-f]+$/)])
+  await expect
+    .poll(() => opfsRootEntries(page, ".threa-mirror-"))
+    .toEqual([expect.stringMatching(/^\.threa-mirror-[0-9a-f]+$/)])
 
   await send(page, "hello first")
   await switchTo(page, second.slug)
@@ -188,6 +190,10 @@ test("a fresh device runs on SQLite from its first boot and keeps messages acros
   await switchTo(page, second.slug)
   await expect(message(page, "after reload")).toBeVisible()
   expect({ loads: loads() - loadsBefore, errors }).toEqual({ loads: 2, errors: [] })
+  // The pool's version probe kept its file instead of deleting it.
+  expect(await opfsRootEntries(page, ".opfs-sahpool-sync-check-")).toEqual([
+    expect.stringMatching(/^\.opfs-sahpool-sync-check-threa-mirror-[0-9a-f]+$/),
+  ])
 })
 
 test("two tabs share one SQLite copy without either reloading", async ({ page }) => {
