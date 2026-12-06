@@ -16,6 +16,7 @@ const allPackages = [
   "packages/cli",
   "apps/backend",
   "apps/control-plane",
+  "apps/memory",
   "apps/workspace-router",
   "apps/backoffice-router",
   "apps/frontend",

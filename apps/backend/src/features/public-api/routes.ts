@@ -22,11 +22,6 @@ import {
   AUTHOR_TYPES,
   LABEL_ACTOR_TYPES,
   LABELABLE_RESOURCE_TYPES,
-  MEMO_TYPES,
-  KNOWLEDGE_TYPES,
-  AUTHORED_BY_KINDS,
-  MEMO_SCOPES,
-  MEMO_RECALL_OUTCOMES,
   PROCESSING_STATUSES,
   EXTRACTION_CONTENT_TYPES,
   THREA_CALLBACK_TOKEN_HEADER,
@@ -38,6 +33,13 @@ import {
   signUploadPartsSchema,
 } from "@threahq/types"
 import type { WorkspacePermissionSlug } from "@threahq/types"
+import {
+  memoDetailSchema,
+  memoRecallSchema,
+  memoSearchResultSchema,
+  recallMemosSchema,
+  searchMemosSchema,
+} from "@threahq/memory"
 import {
   publicSearchSchema,
   listMyBotsSchema,
@@ -52,8 +54,6 @@ import {
   listUsersSchema,
   listEmojisSchema,
   listMyMostUsedEmojisSchema,
-  searchMemosSchema,
-  recallMemosSchema,
   searchAttachmentsSchema,
   startAttachmentUploadSchema,
   findMessagesByMetadataSchema,
@@ -453,81 +453,6 @@ const principalSchema = z.union([
     apiVersion: apiVersionInfoSchema,
   }),
 ])
-
-const streamRefSchema = z.object({
-  id: z.string(),
-  type: z.string(),
-  name: z.string().nullable(),
-})
-
-const memoSchema = z.object({
-  id: z.string(),
-  workspaceId: z.string(),
-  memoType: z.enum(MEMO_TYPES),
-  sourceMessageId: z.string().nullable(),
-  sourceConversationId: z.string().nullable(),
-  title: z.string(),
-  abstract: z.string(),
-  keyPoints: z.array(z.string()),
-  sourceMessageIds: z.array(z.string()),
-  participantIds: z.array(z.string()),
-  knowledgeType: z.enum(KNOWLEDGE_TYPES),
-  tags: z.array(z.string()),
-  parentMemoId: z.string().nullable(),
-  status: z.string(),
-  version: z.number().int(),
-  revisionReason: z.string().nullable(),
-  authoredByKind: z.enum(AUTHORED_BY_KINDS),
-  sourceSessionId: z.string().nullable(),
-  scope: z.enum(MEMO_SCOPES),
-  scopeUserId: z.string().nullable(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-  archivedAt: z.string().datetime().nullable(),
-  earliestSourceAt: z.string().datetime().nullable(),
-  latestSourceAt: z.string().datetime().nullable(),
-})
-
-const memoSearchResultSchema = z.object({
-  memo: memoSchema,
-  distance: z.number(),
-  sourceStream: streamRefSchema.nullable(),
-  rootStream: streamRefSchema.nullable(),
-})
-
-const recalledMemoSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  abstract: z.string(),
-  knowledgeType: z.enum(KNOWLEDGE_TYPES),
-  sourceMessageIds: z.array(z.string()),
-  createdAt: z.string().datetime(),
-  earliestSourceAt: z.string().datetime().nullable(),
-  latestSourceAt: z.string().datetime().nullable(),
-  score: z.number(),
-})
-
-const memoRecallSchema = z.object({
-  data: z.array(recalledMemoSchema),
-  outcome: z.enum(MEMO_RECALL_OUTCOMES),
-})
-
-const memoSourceMessageSchema = z.object({
-  id: z.string(),
-  streamId: z.string(),
-  streamName: z.string(),
-  authorId: z.string(),
-  authorType: z.enum(AUTHOR_TYPES),
-  authorName: z.string(),
-  content: z.string(),
-  createdAt: z.string().datetime(),
-})
-
-const memoDetailSchema = memoSearchResultSchema.extend({
-  sourceMessages: z.array(memoSourceMessageSchema),
-  successorMemoId: z.string().nullable(),
-  capturedByPersonaName: z.string().nullable(),
-})
 
 const attachmentExtractionSchema = z.object({
   contentType: z.enum(EXTRACTION_CONTENT_TYPES),
@@ -2370,9 +2295,6 @@ export {
   userSchema,
   botSchema,
   principalSchema,
-  memoSearchResultSchema,
-  memoRecallSchema,
-  memoDetailSchema,
   attachmentSearchResultSchema,
   attachmentUploadSchema,
   attachmentDetailsSchema,
@@ -2398,9 +2320,6 @@ export type WireUser = z.infer<typeof userSchema>
 export type WireEmoji = z.infer<typeof emojiSchema>
 export type WireBot = z.infer<typeof botSchema>
 export type WirePrincipal = z.infer<typeof principalSchema>
-export type WireMemoSearchResult = z.infer<typeof memoSearchResultSchema>
-export type WireMemoRecall = z.infer<typeof memoRecallSchema>
-export type WireMemoDetail = z.infer<typeof memoDetailSchema>
 export type WireAttachmentSearchResult = z.infer<typeof attachmentSearchResultSchema>
 export type WireAttachmentUpload = z.infer<typeof attachmentUploadSchema>
 export type WireAttachmentDetails = z.infer<typeof attachmentDetailsSchema>

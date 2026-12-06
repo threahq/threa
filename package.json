@@ -32,8 +32,8 @@
     "codex:setup": "bash scripts/codex-cloud-setup.sh",
     "codex:doctor": "bash scripts/codex-cloud-doctor.sh",
     "harnessd": "bun extensions/harness-daemon/src/index.ts",
-    "lint": "bun run --cwd apps/backend lint && bun run --cwd packages/backend-common lint && bun run --cwd packages/record lint && bun run --cwd packages/memory lint && bun run lint:ox && bun run --cwd apps/public-site lint && bun run check:dockerfiles && bun run check:migrations && bun run check:package-scopes",
-    "lint:ox": "bun ./node_modules/oxlint/bin/oxlint --threads=1 --config oxlint.config.ts apps/control-plane/src/ apps/control-plane/tests/ apps/frontend/src/ apps/backoffice/src/ apps/db-read-proxy/src/ apps/db-read-proxy/tests/ apps/enclave/src/",
+    "lint": "bun run --cwd apps/backend lint && bun run --cwd packages/backend-common lint && bun run --cwd packages/record lint && bun run --cwd packages/memory lint && bun run --cwd apps/memory lint && bun run lint:ox && bun run --cwd apps/public-site lint && bun run check:dockerfiles && bun run check:migrations && bun run check:package-scopes",
+    "lint:ox": "bun ./node_modules/oxlint/bin/oxlint --threads=1 --config oxlint.config.ts apps/control-plane/src/ apps/control-plane/tests/ apps/memory/src/ apps/memory/tests/ apps/frontend/src/ apps/backoffice/src/ apps/db-read-proxy/src/ apps/db-read-proxy/tests/ apps/enclave/src/",
     "check:dockerfiles": "bun scripts/check-dockerfile-workspaces.ts",
     "check:migrations": "bun scripts/check-migrations.ts",
     "check:package-scopes": "bun scripts/check-package-scopes.ts",
@@ -85,7 +85,8 @@
   "lint-staged": {
     "!(.agents|.claude)/**/*.{js,jsx,ts,tsx,json,css,md,html}": "prettier --write",
     "apps/{backend,frontend,enclave,backoffice,control-plane,db-read-proxy}/{src,tests}/**/*.{ts,tsx}": "bun scripts/lint-staged-eslint.ts",
-    "packages/{backend-common,record,memory}/src/**/*.ts": "bun scripts/lint-staged-eslint.ts"
+    "packages/{backend-common,record,memory}/src/**/*.ts": "bun scripts/lint-staged-eslint.ts",
+    "apps/memory/{src,tests,scripts}/**/*.ts": "bun scripts/lint-staged-eslint.ts"
   },
   "dependencies": {
     "limax": "^4.2.2",

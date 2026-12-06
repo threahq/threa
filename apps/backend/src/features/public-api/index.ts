@@ -20,7 +20,6 @@ export {
   updateMessageSchema,
   listMembersSchema,
   listUsersSchema,
-  searchMemosSchema,
   searchAttachmentsSchema,
 } from "./schemas"
 export { BotRepository, type Bot } from "./bot-repository"

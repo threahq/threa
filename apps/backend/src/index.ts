@@ -1,7 +1,7 @@
 import { startServer } from "./server"
 import { logger } from "./lib/logger"
 import { classifyGlobalCrash, serializeCrashReason } from "./lib/crash-policy"
-import { runWithShutdownWatchdog } from "./lib/graceful-shutdown"
+import { runWithShutdownWatchdog } from "@threahq/backend-common"
 
 const { server, stop, fastShutdown, analyticsReporter } = await startServer()
 

@@ -9,7 +9,7 @@
  * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-openapi.test.ts
  */
 
-import { MemoRepository } from "@threahq/memory"
+import { MemoRepository, memoDetailSchema, memoSearchResultSchema } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { AttachmentSafetyStatuses, ExtractionContentTypes, KnowledgeTypes, MemoTypes } from "@threahq/types"
@@ -21,8 +21,6 @@ import {
   searchResultSchema,
   memberSchema,
   userSchema,
-  memoSearchResultSchema,
-  memoDetailSchema,
   attachmentSearchResultSchema,
   attachmentDetailsSchema,
   attachmentUrlSchema,
