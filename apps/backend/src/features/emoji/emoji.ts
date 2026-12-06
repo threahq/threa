@@ -79,8 +79,9 @@ export function getShortcodeNames(): string[] {
 
 // Regex to match emoji in text (covers most emoji including compound sequences). A tag sequence belongs to
 // the black flag alone (England, Scotland, Wales); tag characters after any other emoji are not part of it.
+// U+FE0E joins its match, so an emoji asked for as text is found in no table and stays the character.
 const EMOJI_REGEX =
-  /\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}|(\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Emoji_Modifier_Base})(\p{Emoji_Modifier}|\uFE0F|\u200D(\p{Extended_Pictographic}|\p{Emoji_Presentation}))*/gu
+  /\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}|(\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Emoji_Modifier_Base})(\p{Emoji_Modifier}|[\uFE0E\uFE0F]|\u200D(\p{Extended_Pictographic}|\p{Emoji_Presentation}))*/gu
 
 /**
  * Replace every known raw emoji (👍) in a message with its shortcode (:+1:),

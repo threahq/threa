@@ -478,6 +478,10 @@ describe("Emoji Library", () => {
       expect(normalizeMessage("Love ❤")).toBe("Love :heart:")
     })
 
+    test("should leave an emoji as its character when U+FE0E asks for its text form", () => {
+      expect(normalizeMessage("at ⌚\u{FE0E} and ❤\u{FE0E} ok")).toBe("at ⌚\u{FE0E} and ❤\u{FE0E} ok")
+    })
+
     test("should handle complex emoji sequences", () => {
       // Pirate flag is in our mapping
       expect(normalizeMessage("Arr 🏴‍☠️")).toBe("Arr :pirate_flag:")
