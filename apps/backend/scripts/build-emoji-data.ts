@@ -176,7 +176,7 @@ function toList(value: string | string[] | undefined): string[] {
 
 /**
  * Every fully-qualified emoji Unicode lists, in listing order: `entries` are the picker's (grouped, no skin
- * tones), `artStems` the image stems the emoji art route may fetch (all of them).
+ * tones), `artStems` the Noto stems the emoji sprite sheets draw (all of them).
  */
 function parseEmojiTest(text: string): { entries: Array<{ emoji: string; group: string }>; artStems: string[] } {
   const version = text.match(/^# Version: ([0-9.]+)/m)?.[1]
