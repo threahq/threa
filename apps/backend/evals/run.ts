@@ -26,6 +26,7 @@ import { personaStyleSuite } from "./suites/persona-style/suite"
 import { voicePolishSuite } from "./suites/voice-polish/suite"
 import { toolGuardianSuite } from "./suites/tool-guardian/suite"
 import { memoryRecallSuite } from "./suites/memory-recall/suite"
+import { memoLiveCaptureSuite } from "./suites/memo-live-capture"
 import { groupMemBenchSuite, groupMemBenchNoMemorySuite } from "./suites/groupmembench/suite"
 import { groupMemBenchRecallSuite } from "./suites/groupmembench/recall"
 import { qualifyVoicePolishPermutation } from "./suites/voice-polish/evaluators"
@@ -46,6 +47,7 @@ const defaultSuites = [
   voicePolishSuite,
   toolGuardianSuite,
   memoryRecallSuite,
+  memoLiveCaptureSuite,
 ]
 
 // Benchmarks need an external dataset checkout and are long, costly runs, so they run only when named with -s.

@@ -2,7 +2,6 @@ import { AISpendDeniedError } from "@threahq/agent-runtime"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { ConversationStatuses } from "@threahq/types"
 import {
   ConversationRepository,
   MemoRepository,
@@ -140,7 +139,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
         id,
         streamId: c.channel,
         workspaceId: c.ws,
-        status: ConversationStatuses.RESOLVED,
       })
       for (const message of messages) {
         await ConversationRepository.addPrimaryMessage(client, c.ws, id, message, c.author)

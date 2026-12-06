@@ -2,7 +2,7 @@ import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { ConversationStatuses, type KnowledgeType } from "@threahq/types"
+import type { KnowledgeType } from "@threahq/types"
 import {
   ConversationRepository,
   MessageFormatter,
@@ -11,6 +11,7 @@ import {
   MemoService,
   PendingItemRepository,
   type ConversationClassification,
+  type ConversationClassifier,
   unpinnedResidency,
 } from "@threahq/memory"
 import { threaActorDirectory, createThreaMemoryHost } from "../../src/features/memos"
@@ -102,16 +103,17 @@ describe("memo capture: a conversation showing an action item done retires it wi
   async function queueConversation(
     ws: string,
     author: string,
-    channel: string
+    channel: string,
+    messageCount = 2
   ): Promise<{ id: string; messages: string[] }> {
     const id = conversationId()
-    const messages = [await seedMessage(ws, author, channel), await seedMessage(ws, author, channel)]
+    const messages: string[] = []
+    for (let i = 0; i < messageCount; i++) messages.push(await seedMessage(ws, author, channel))
     await withTransaction(pool, async (client) => {
       await ConversationRepository.insert(client, {
         id,
         streamId: channel,
         workspaceId: ws,
-        status: ConversationStatuses.RESOLVED,
       })
       for (const message of messages) {
         await ConversationRepository.addPrimaryMessage(client, ws, id, message, author)
@@ -162,7 +164,8 @@ describe("memo capture: a conversation showing an action item done retires it wi
   /** The production memorizer, behind a model that answers each conversation by its id. */
   function serviceAnswering(
     answer: (conversationId: string) => Promise<unknown>,
-    embed: (text: string) => number[] = () => vectorAlong(null)
+    embed: (text: string) => number[] = () => vectorAlong(null),
+    classifier: ConversationClassifier = { classifyConversation: async () => worthy }
   ): MemoService {
     const generateObject = async (params: {
       telemetry: { metadata: { subjectRefs: { type: string; id: string }[] } }
@@ -179,7 +182,7 @@ describe("memo capture: a conversation showing an action item done retires it wi
       host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
-      classifier: { classifyConversation: async () => worthy },
+      classifier,
       memorizer,
       embeddingService: { embedBatch: async (texts: string[]) => texts.map(embed) } as never,
       messageFormatter: { formatMessages: async () => "formatted transcript" } as never,
@@ -215,6 +218,36 @@ describe("memo capture: a conversation showing an action item done retires it wi
       todo: { status: "superseded", revisionReason: expect.stringContaining("Action item done or dropped") },
       decision: "active",
       memoCount: 2,
+    })
+  })
+
+  test("should retire the open item on the first batch when a one-message active conversation settles it", async () => {
+    const { ws, author, channel } = await seedChannel()
+    const todo = await seedMemo(ws, author, channel, "Kim renews the staging certificate", "action_item")
+    const done = await queueConversation(ws, author, channel, 1)
+    const shown: string[][] = []
+
+    await serviceAnswering(async () => ({ memos: [], retiresMemoIds: [todo] }), undefined, {
+      classifyConversation: async (_conversation, _messages, _existing, openActionItems) => {
+        shown.push(openActionItems.map((memo) => memo.id))
+        return { ...worthy, isKnowledgeWorthy: false, settlesOpenActionItem: true }
+      },
+    }).processBatch(ws, channel)
+
+    const [todoAfter, conversation] = await Promise.all([
+      MemoRepository.findById(pool, ws, todo),
+      ConversationRepository.findById(pool, ws, done.id),
+    ])
+    expect({
+      conversation: { status: conversation?.status, messageIds: conversation?.messageIds },
+      shown,
+      todo: { status: todoAfter?.status, revisionReason: todoAfter?.revisionReason },
+      queued: await isQueued(ws, done.id),
+    }).toEqual({
+      conversation: { status: "active", messageIds: done.messages },
+      shown: [[todo]],
+      todo: { status: "superseded", revisionReason: expect.stringContaining("Action item done or dropped") },
+      queued: false,
     })
   })
 

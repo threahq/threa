@@ -182,7 +182,7 @@ The memory migration runs `CREATE EXTENSION IF NOT EXISTS vector`, so the server
 
 ## When memos do not appear
 
-Memos are not immediate. A conversation is memorized on the first batch cycle (every 30 seconds) after it settles: an active conversation must be quiet for 30 minutes, and a single-message conversation must be at least 10 minutes old. Expect memos 30 or more minutes after the last message in an exchange.
+Memos are not immediate. A stream's changed conversations are classified once the stream has been quiet for 30 seconds, and at least every 5 minutes while it stays busy. A conversation the classifier judges not worth keeping, such as a discussion that has not landed yet, writes nothing and is asked again when a message is added.
 
 Check, in order:
 
@@ -200,7 +200,7 @@ Check, in order:
 
 2. **Who wrote it.** Only top-level messages from user authors start boundary extraction. Thread replies and bot authors join a conversation but make no extraction call of their own.
 3. **The queue.** Look in `queue_messages` for the workspace: jobs on `boundary.extract`, `memo.batch-process` or `conversation-embedding.generate` with `dlq_at` set have failed for good, and their `last_error` says why. A job with `process_after` at the next UTC midnight was deferred by the spend cap.
-4. **The pending items.** `memo_pending_items` rows without `processed_at` are conversations waiting for a batch; they usually wait for the quiet gate.
+4. **The pending items.** `memo_pending_items` rows without `processed_at` are conversations waiting for their stream's next batch, at most 5 minutes away.
 5. **Access.** Search, recall and get only return memos whose every source container the user can read. A user who is not a member of a private container does not see its memos, and gets 404 on them.
 
 ## Cost
@@ -208,7 +208,7 @@ Check, in order:
 The cost comes from four kinds of model call:
 
 - One boundary-extraction call per top-level user message. A 30-day backfill of a busy workspace is thousands of calls.
-- Classification and memorizing once per settled conversation.
+- One classification per batch for each conversation whose content changed since it was last asked, and memorizing for those judged worth keeping.
 - One embedding per memo and per conversation.
 - Per query: an embedding of the search text, a reranking call in the search modes that rerank, and a scoring call per recall.
 

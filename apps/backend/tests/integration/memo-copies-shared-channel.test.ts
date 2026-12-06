@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import {
   AuthorTypes,
-  ConversationStatuses,
   StreamErrorCodes,
   StreamReadOnlyReasons,
   bridgeEventsSchema,
@@ -202,7 +201,6 @@ describe("Memos in a shared channel's copy", () => {
       id,
       streamId: inStreamId,
       workspaceId: world.host.id,
-      status: ConversationStatuses.RESOLVED,
     })
     return id
   }

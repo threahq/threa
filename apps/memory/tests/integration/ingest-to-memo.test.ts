@@ -11,8 +11,6 @@ const CY = "U0SYNTHC3"
 const PUBLIC = "C0SYNTH01"
 const PRIVATE = "C0SYNTH02"
 
-const QUIET_GATES_PASSED_MS = 2 * 60 * 60 * 1000
-
 const publicLaunch = message(PUBLIC, 10, ADA, "Synthetic launch moves to the second week of March")
 const publicRetro = message(PUBLIC, 20, BEA, "Synthetic retro happens every other Friday")
 const privateBudget = message(PRIVATE, 30, ADA, "Synthetic offsite budget is capped at forty units")
@@ -77,7 +75,7 @@ describe("ingest to memo, end to end", () => {
     ).rows
 
   beforeAll(async () => {
-    app = await startMemoryTestApp("e2e", { now: () => new Date(Date.now() + QUIET_GATES_PASSED_MS) })
+    app = await startMemoryTestApp("e2e")
     ;({ workspaceId, integrationKey } = await app.createWorkspace())
 
     const { status, body } = await app.ingest(integrationKey, conversation)

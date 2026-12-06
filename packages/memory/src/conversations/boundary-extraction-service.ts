@@ -767,8 +767,7 @@ export class BoundaryExtractionService {
           // not be pinned closed by a same-pass status echoing its pre-reopen
           // "resolved" — the model demonstrably echoes the stored status when it
           // continues a just-resolved conversation, which would freeze the
-          // conversation closed while the discussion runs on (and let the memo
-          // settle gate capture mid-debate). Keep score/summary, force active;
+          // conversation closed while the discussion runs on. Keep score/summary, force active;
           // if the discussion really is over, the next pass or the staleness
           // sweep closes it again.
           const status = reopenedConversationIds.has(update.conversationId)

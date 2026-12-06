@@ -2,7 +2,7 @@ import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { ConversationStatuses, type KnowledgeType, type SavedSuggestionStatus } from "@threahq/types"
+import type { KnowledgeType, SavedSuggestionStatus } from "@threahq/types"
 import {
   ConversationRepository,
   MessageFormatter,
@@ -105,7 +105,7 @@ describe("suggestions from captured action items", () => {
     return id
   }
 
-  /** One resolved conversation between Ada and Bea, memorized in its own batch into the memos `answer` lists. */
+  /** One conversation between Ada and Bea, memorized in its own batch into the memos `answer` lists. */
   async function capture(
     answer: MemoAnswer[],
     retiresMemoIds: string[] | null = null,
@@ -118,7 +118,6 @@ describe("suggestions from captured action items", () => {
         id: conversation,
         streamId: channel,
         workspaceId: ws,
-        status: ConversationStatuses.RESOLVED,
       })
       await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[0]!, ada.id)
       await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[1]!, bea.id)

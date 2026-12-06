@@ -2,7 +2,6 @@ import { DisabledAnalyticsReporter, streamConnectionId } from "@threahq/backend-
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { JSONContent } from "@threahq/types"
 import type { Pool } from "pg"
-import { ConversationStatuses } from "@threahq/types"
 import {
   ConversationRepository,
   MemoRepository,
@@ -198,7 +197,7 @@ describe("memo capture in a channel its workspace shares as host", () => {
     await MemoRepository.updateEmbedding(pool, ws.id, id, memo.embedding ?? SAME_EMBEDDING)
   }
 
-  /** A settled conversation of these messages in `stream`. */
+  /** A conversation of these messages in `stream`. */
   async function seedConversation(ws: Workspace, stream: string, messageIds: string[] = []): Promise<string> {
     const id = conversationId()
     await withTransaction(pool, async (client) => {
@@ -206,7 +205,6 @@ describe("memo capture in a channel its workspace shares as host", () => {
         id,
         streamId: stream,
         workspaceId: ws.id,
-        status: ConversationStatuses.RESOLVED,
       })
       for (const message of messageIds) {
         await ConversationRepository.addPrimaryMessage(client, ws.id, id, message, ws.ownerId)
@@ -215,7 +213,7 @@ describe("memo capture in a channel its workspace shares as host", () => {
     return id
   }
 
-  /** A settled conversation of these messages in `stream`, queued for capture. */
+  /** A conversation of these messages in `stream`, queued for capture. */
   async function queueConversation(ws: Workspace, stream: string, messageIds: string[]): Promise<string> {
     const id = await seedConversation(ws, stream, messageIds)
     await withTransaction(pool, (client) =>

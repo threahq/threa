@@ -32,25 +32,6 @@ export const MEMO_TEMPERATURES = {
 export const MEMO_GEM_CONFIDENCE_FLOOR = 0.7
 
 /**
- * Minimum age for a single-message conversation before it can be memoed:
- * gives time for replies to arrive before treating it as standalone knowledge.
- * Deferred items are retried on the next batch cycle (5-minute cap interval).
- */
-export const MEMO_SINGLE_MESSAGE_AGE_GATE_MS = 10 * 60 * 1000
-
-/**
- * Settle gate: an ACTIVE conversation touched more recently than this is
- * mid-flight and is deferred, not memorized. Capturing a live exchange
- * snapshots a debate before it lands — each swing of an unsettled decision
- * becomes its own "decision" memo (observed prod failure: one 40-minute
- * discussion produced 7 contradictory decision memos while it oscillated).
- * A conversation is memorized on the first batch cycle after it resolves,
- * stalls, or has been quiet this long. Resolution emits conversation:updated,
- * which queues a fresh pending item, so settle-time capture is never missed.
- */
-export const MEMO_ACTIVE_CONVERSATION_QUIET_MS = 30 * 60 * 1000
-
-/**
  * Batches in which a conversation may fail classification, memorizing or
  * embedding before it is given up until its next requeue. Retries run on the
  * next batch cycles, so this rides out a brief provider error without paying

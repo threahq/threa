@@ -73,7 +73,7 @@ export interface ComposeMemoryDeps {
   analyticsReporter?: AnalyticsReporter
   /** Sign-in with `memory connect`; without it the device-grant routes answer 404. */
   connect?: ConnectConfig | null
-  /** The clock of the memo service's quiet gates and of device-grant expiry; tests move it forward instead of waiting. */
+  /** The clock of the memo service's prompts and of device-grant expiry; tests move it forward instead of waiting. */
   now?: () => Date
   /** Queries one personal key may make per minute; tests lower it. */
   queryRateLimitMax?: number

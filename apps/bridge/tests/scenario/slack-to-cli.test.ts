@@ -22,7 +22,6 @@ import {
 const MEMORY_BIN = join(import.meta.dir, "..", "..", "..", "..", "packages", "cli", "src", "memory-cli.ts")
 const MEMORY_TEST_DATABASE_URL =
   process.env.MEMORY_TEST_DATABASE_URL ?? "postgresql://threa:threa@localhost:5455/threa_memory_test"
-const QUIET_GATES_PASSED_MS = 2 * 60 * 60 * 1000
 
 const LAUNCH_EDITED = "Synthetic launch moves to the third week of the quarter"
 const LAUNCH_ORIGINAL = "Synthetic launch moves to the second week of the quarter"
@@ -121,7 +120,6 @@ describe("Slack to the memory CLI", () => {
     bridgeUrl = `http://127.0.0.1:${bridgePort}`
     memoryApp = await startMemoryTestApp("bridge_scenario", {
       databaseUrl: MEMORY_TEST_DATABASE_URL,
-      now: () => new Date(Date.now() + QUIET_GATES_PASSED_MS),
       port: memoryPort,
       connect: { publicUrl: memoryUrl, signInUrl: `${bridgeUrl}/slack/connect` },
     })

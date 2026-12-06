@@ -13,8 +13,6 @@ const ADA = "U0SYNTHA1"
 const CY = "U0SYNTHC3"
 const PRIVATE = "C0SYNTH02"
 
-const QUIET_GATES_PASSED_MS = 2 * 60 * 60 * 1000
-
 const budget = message(PRIVATE, 30, ADA, "Synthetic offsite budget is capped at forty units")
 
 const recordIdOf = (result: IngestOpResult | undefined) => (result?.status === "applied" ? result.recordId : null)
@@ -59,7 +57,7 @@ describe("the memory CLI against the real service", () => {
 
   beforeAll(async () => {
     home = mkdtempSync(join(tmpdir(), "memory-cli-home-"))
-    app = await startMemoryTestApp("cli", { now: () => new Date(Date.now() + QUIET_GATES_PASSED_MS) })
+    app = await startMemoryTestApp("cli")
     let integrationKey: string
     ;({ workspaceId, integrationKey } = await app.createWorkspace())
 
