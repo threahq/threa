@@ -36,7 +36,7 @@ export function createBoundaryExtractionWorker(
   return async (job) => {
     const { messageId, streamId, workspaceId } = job.data
 
-    const turn = await PendingPlacementRepository.findTurn(pool, workspaceId, messageId)
+    const turn = await PendingPlacementRepository.findTurn(pool, { workspaceId, messageId, queueMessageId: job.id })
     if (turn && turn.ahead > 0) {
       throw new PlacementNotYetError(turn.ahead, turn.rootStreamId)
     }

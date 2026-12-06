@@ -422,6 +422,35 @@ describe("boundary extraction order", () => {
     }).toEqual({ placements: placementLog([id]), placed: 1, lineAfter: [] })
   }, 60_000)
 
+  test("a job whose message was enqueued again after it left the line leaves the newer job's row", async () => {
+    const id = await send(channelA, "Enqueued twice")
+    const [event] = (await OutboxRepository.fetchAfterId(pool, 0n, 100)).filter(
+      (candidate) => candidate.eventType === "message:created"
+    )
+    await enqueueWritten()
+    const earlier = await pool.query<{ id: string }>(sql`
+      SELECT id FROM queue_messages
+      WHERE workspace_id = ${testWorkspaceId} AND queue_name = ${JobQueues.BOUNDARY_EXTRACT}
+    `)
+    await pool.query(sql`DELETE FROM boundary_pending_messages WHERE workspace_id = ${testWorkspaceId}`)
+    await handler.run(event!)
+
+    const worker = createBoundaryExtractionWorker({
+      pool,
+      service: new BoundaryExtractionService(pool, extractor, memoryHost),
+    })
+    await worker({
+      id: earlier.rows[0]!.id,
+      name: JobQueues.BOUNDARY_EXTRACT,
+      data: { messageId: id, streamId: channelA, workspaceId: testWorkspaceId },
+    })
+
+    expect({ jobs: (await jobOf(id)).length, line: await line() }).toEqual({
+      jobs: 2,
+      line: [{ messageId: id, rootStreamId: channelA }],
+    })
+  }, 60_000)
+
   test("a redelivered outbox event while the row exists keeps one row at its position and one job", async () => {
     const first = await send(channelA, "Delivered twice")
     const second = await send(channelA, "Delivered once")

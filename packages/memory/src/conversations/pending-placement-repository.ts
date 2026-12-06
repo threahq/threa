@@ -30,8 +30,15 @@ export const PendingPlacementRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** How many earlier messages of the same root stream still have an unfinished job, or null when not in a line. */
-  async findTurn(db: Querier, workspaceId: string, messageId: string): Promise<PlacementTurn | null> {
+  /**
+   * How many earlier messages of the same root stream still have an unfinished job, or null when this job holds no
+   * place in a line. The row must be this job's own: a message enqueued again after its first job left the line has a
+   * row that belongs to the second job, and the first job's retry must not remove it.
+   */
+  async findTurn(
+    db: Querier,
+    params: { workspaceId: string; messageId: string; queueMessageId: string }
+  ): Promise<PlacementTurn | null> {
     const result = await db.query<{ root_stream_id: string; position: string; ahead: number }>(sql`
       SELECT
         mine.root_stream_id,
@@ -46,7 +53,9 @@ export const PendingPlacementRepository = {
             AND ${unfinishedQueueMessageSql("q")}
         )::int AS ahead
       FROM boundary_pending_messages mine
-      WHERE mine.workspace_id = ${workspaceId} AND mine.message_id = ${messageId}
+      WHERE mine.workspace_id = ${params.workspaceId}
+        AND mine.message_id = ${params.messageId}
+        AND mine.queue_message_id = ${params.queueMessageId}
     `)
     const row = result.rows[0]
     return row ? { rootStreamId: row.root_stream_id, position: row.position, ahead: row.ahead } : null
