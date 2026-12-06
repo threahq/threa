@@ -21,13 +21,16 @@ interface Principal {
   [key: string]: unknown
 }
 
-export async function whoami(client: ThreaApiClient, config: ThreaConfig): Promise<unknown> {
+/** What a client is bound to: the `threa` config, or the `memory` one, which declares no principal. */
+export type Binding = Pick<ThreaConfig, "baseUrl" | "workspaceId" | "principal">
+
+export async function whoami(client: ThreaApiClient, binding: Binding): Promise<unknown> {
   const { data } = await client.get<{ data: Principal }>("/me")
   return {
     principal: data,
-    declaredPrincipal: config.principal ?? null,
-    baseUrl: config.baseUrl,
-    workspaceId: config.workspaceId,
+    declaredPrincipal: binding.principal ?? null,
+    baseUrl: binding.baseUrl,
+    workspaceId: binding.workspaceId,
   }
 }
 
@@ -241,6 +244,46 @@ export async function readConversation(
   }
 }
 
+export const MEMO_LIMIT_MAX = 100
+
+export const ISO_INSTANT_FORMAT =
+  "an ISO-8601 date (2026-03-01) or a datetime with Z or an offset (2026-03-01T09:00:00+01:00)"
+
+const ISO_INSTANT = /^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/
+
+/** The UTC instant (`toISOString()`) of a value in ISO_INSTANT_FORMAT; undefined for anything else. */
+export function toIsoInstant(value: string): string | undefined {
+  const match = ISO_INSTANT.exec(value)
+  if (!match) return undefined
+  const [year, month, day] = match.slice(1, 4).map(Number) as [number, number, number]
+  const calendarDay = new Date(Date.UTC(year, month - 1, day))
+  const instant = new Date(value)
+  // Date rolls 2026-02-31 over to March instead of refusing it.
+  if (calendarDay.getUTCMonth() !== month - 1 || calendarDay.getUTCDate() !== day) return undefined
+  return Number.isNaN(instant.getTime()) ? undefined : instant.toISOString()
+}
+
+/** `streams` are already-resolved stream ids; the memory service rejects the filter, so its client never sets it. */
+export type MemoSearchArgs = Pick<
+  SearchArgs,
+  "query" | "exact" | "memo_type" | "knowledge_type" | "tags" | "scope" | "before" | "after" | "limit"
+> & { streams?: string[] }
+
+export function searchMemos(client: ThreaApiClient, args: MemoSearchArgs): Promise<unknown> {
+  return client.post("/memos/search", {
+    query: args.query,
+    exact: args.exact,
+    streams: args.streams,
+    memoType: args.memo_type,
+    knowledgeType: args.knowledge_type,
+    tags: args.tags,
+    scope: args.scope,
+    before: args.before,
+    after: args.after,
+    limit: args.limit,
+  })
+}
+
 export function getMemo(client: ThreaApiClient, memoId: string): Promise<unknown> {
   return client.get(`/memos/${encodeURIComponent(memoId)}`)
 }
@@ -375,18 +418,7 @@ export async function search(client: ThreaApiClient, resolver: RefResolver, args
   }
   if (what === "memos") {
     const streams = args.stream_ids ? await resolver.resolveStreams(args.stream_ids) : undefined
-    return client.post("/memos/search", {
-      query,
-      exact: args.exact,
-      streams,
-      memoType: args.memo_type,
-      knowledgeType: args.knowledge_type,
-      tags: args.tags,
-      scope: args.scope,
-      before: args.before,
-      after: args.after,
-      limit: args.limit,
-    })
+    return searchMemos(client, { ...args, streams })
   }
   const streams = args.stream_ids ? await resolver.resolveStreams(args.stream_ids) : undefined
   const response = await client.post<PagedEnvelope<unknown>>("/attachments/search", {

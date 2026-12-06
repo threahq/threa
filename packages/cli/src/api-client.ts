@@ -172,6 +172,7 @@ export class ThreaApiClient {
     let code: string | undefined
     let message: string | undefined
     let details: Record<string, unknown> | undefined
+    let issues: string[] = []
     if (response.headers.get("content-type")?.includes("application/json")) {
       try {
         const parsed = JSON.parse((await response.text()).slice(0, 4_000)) as {
@@ -181,18 +182,29 @@ export class ThreaApiClient {
         }
         if (typeof parsed.error === "string") message = parsed.error
         if (typeof parsed.code === "string") code = parsed.code
-        if (parsed.details && typeof parsed.details === "object" && !Array.isArray(parsed.details)) {
+        if (Array.isArray(parsed.details)) {
+          issues = parsed.details.flatMap(fieldIssue)
+        } else if (parsed.details && typeof parsed.details === "object") {
           details = parsed.details as Record<string, unknown>
         }
       } catch {
         // Non-JSON or malformed body: fall through to the status-line message.
       }
     }
+    const summary = message ?? `Threa API ${response.status} ${response.statusText}`
     return new ThreaApiError({
       status: response.status,
       code,
-      message: message ?? `Threa API ${response.status} ${response.statusText}`,
+      message: issues.length > 0 ? `${summary} (${issues.join("; ")})` : summary,
       details,
     })
   }
+}
+
+/** One `{ path, message }` validation issue as `path: message`, the shape the services list under `details`. */
+function fieldIssue(issue: unknown): string[] {
+  if (!issue || typeof issue !== "object") return []
+  const { path, message } = issue as { path?: unknown; message?: unknown }
+  if (typeof message !== "string") return []
+  return [Array.isArray(path) && path.length > 0 ? `${path.join(".")}: ${message}` : message]
 }
