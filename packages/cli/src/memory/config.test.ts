@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { UsageError } from "../output"
@@ -63,6 +63,47 @@ test.each([0o644, 0o640])("a config file readable by group or others (mode %o) i
     name: "UsageError",
     code: "CONFIG",
     message: `[memory] Config file ${path} holds an API key and is readable by other users (mode ${mode.toString(8)}). Run: chmod 600 ${path}`,
+  })
+})
+
+test("a readable-by-others file is ignored when env supplies every setting", () => {
+  writeConfig(join(home, ".threa", "memory.json"), FILE, 0o644)
+  const env = {
+    HOME: home,
+    MEMORY_BASE_URL: "https://memory.example.com",
+    MEMORY_API_KEY: "mem_pk_env",
+    MEMORY_WORKSPACE_ID: "ws_env",
+  }
+
+  expect(loadMemoryConfig(env)).toEqual({
+    baseUrl: "https://memory.example.com",
+    apiKey: "mem_pk_env",
+    workspaceId: "ws_env",
+  })
+})
+
+test("a default config file that exists but cannot be read is refused, not taken as no file", () => {
+  const dir = join(home, ".threa")
+  const path = join(dir, "memory.json")
+  symlinkSync(path, path)
+  const loop = failureOf({ HOME: home })
+  rmSync(path)
+  writeConfig(path, FILE)
+  chmodSync(dir, 0o000)
+  const denied = failureOf({ HOME: home })
+  chmodSync(dir, 0o700)
+
+  expect({ loop, denied }).toEqual({
+    loop: {
+      name: "UsageError",
+      code: "CONFIG",
+      message: `[memory] Config file ${path} exists but could not be read (ELOOP). Check its permissions.`,
+    },
+    denied: {
+      name: "UsageError",
+      code: "CONFIG",
+      message: `[memory] Config file ${path} exists but could not be read (EACCES). Check its permissions.`,
+    },
   })
 })
 

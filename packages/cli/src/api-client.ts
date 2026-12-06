@@ -11,10 +11,19 @@ const FETCH_TIMEOUT_MS = 30_000
 const UPLOAD_MIN_BYTES_PER_MS = 256
 const RETRY_DELAYS_MS = [2_000, 4_000, 8_000] as const
 
-function deriveHint(status: number, code: string | undefined): string | undefined {
+/** The service a client calls: its name in the errors the client writes itself, and whether its keys carry scopes. */
+export interface ApiProduct {
+  label: string
+  scopedKeys: boolean
+}
+
+export const THREA_API: ApiProduct = { label: "Threa API", scopedKeys: true }
+export const MEMORY_API: ApiProduct = { label: "Memory API", scopedKeys: false }
+
+function deriveHint(status: number, code: string | undefined, scopedKeys: boolean): string | undefined {
   // Object storage, not the Threa API, answered: neither hint applies.
   if (code === "STORAGE") return undefined
-  if (status === 404) {
+  if (status === 404 && scopedKeys) {
     return "A 404 can mean the resource does not exist OR that this API key lacks the scope required to see it."
   }
   if (status === 429) {
@@ -29,13 +38,19 @@ export class ThreaApiError extends Error {
   readonly hint?: string
   readonly details?: Record<string, unknown>
 
-  constructor(args: { status: number; code?: string; message: string; details?: Record<string, unknown> }) {
+  constructor(args: {
+    status: number
+    code?: string
+    message: string
+    details?: Record<string, unknown>
+    scopedKeys?: boolean
+  }) {
     super(args.message)
     this.name = "ThreaApiError"
     this.status = args.status
     this.code = args.code
     this.details = args.details
-    this.hint = deriveHint(args.status, args.code)
+    this.hint = deriveHint(args.status, args.code, args.scopedKeys ?? THREA_API.scopedKeys)
   }
 }
 
@@ -43,6 +58,8 @@ export interface ThreaApiClientOptions {
   baseUrl: string
   workspaceId: string
   apiKey: string
+  /** Defaults to the Threa API. */
+  product?: ApiProduct
   /** Injectable for tests so 429 backoff does not actually wait. Defaults to a real timer. */
   sleep?: (ms: number) => Promise<void>
   /** Injectable for tests. Defaults to 30s. */
@@ -56,6 +73,7 @@ export class ThreaApiClient {
   private readonly baseUrl: string
   private readonly workspaceId: string
   private readonly apiKey: string
+  private readonly product: ApiProduct
   private readonly sleep: (ms: number) => Promise<void>
   private readonly timeoutMs: number
 
@@ -63,6 +81,7 @@ export class ThreaApiClient {
     this.baseUrl = opts.baseUrl.replace(/\/$/, "")
     this.workspaceId = opts.workspaceId
     this.apiKey = opts.apiKey
+    this.product = opts.product ?? THREA_API
     this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
     this.timeoutMs = opts.timeoutMs ?? FETCH_TIMEOUT_MS
   }
@@ -94,6 +113,7 @@ export class ThreaApiClient {
         code: error.code,
         message: error.message,
         details: error.details,
+        scopedKeys: this.product.scopedKeys,
       })
     }
   }
@@ -157,7 +177,8 @@ export class ThreaApiClient {
           throw new ThreaApiError({
             status: 0,
             code: "TIMEOUT",
-            message: `Threa API ${method} ${path} timed out after ${timeoutMs}ms`,
+            message: `${this.product.label} ${method} ${path} timed out after ${timeoutMs}ms`,
+            scopedKeys: this.product.scopedKeys,
           })
         }
         throw error
@@ -191,12 +212,13 @@ export class ThreaApiClient {
         // Non-JSON or malformed body: fall through to the status-line message.
       }
     }
-    const summary = message ?? `Threa API ${response.status} ${response.statusText}`
+    const summary = message ?? `${this.product.label} ${response.status} ${response.statusText}`
     return new ThreaApiError({
       status: response.status,
       code,
       message: issues.length > 0 ? `${summary} (${issues.join("; ")})` : summary,
       details,
+      scopedKeys: this.product.scopedKeys,
     })
   }
 }

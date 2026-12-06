@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
-import { ThreaApiClient } from "../api-client"
+import { MEMORY_API, ThreaApiClient } from "../api-client"
 import { registerIdentityTools } from "../tools/identity"
 import { registerMemoTools, registerSearchMemosTool } from "../tools/memos"
 import type { MemoryConfig } from "./config"
@@ -16,7 +16,7 @@ const INSTRUCTIONS =
 
 export function createMemoryMcpServer(config: MemoryConfig): McpServer {
   const server = new McpServer({ name: "memory", version: "0.1.0" }, { instructions: INSTRUCTIONS })
-  const client = new ThreaApiClient(config)
+  const client = new ThreaApiClient({ ...config, product: MEMORY_API })
   registerSearchMemosTool(server, client)
   registerMemoTools(server, client, "search_memos")
   registerIdentityTools(
