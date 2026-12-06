@@ -75,8 +75,8 @@ describe("explorer over the processing cap", () => {
   })
 
   it.each([
-    ["in the viewer", MIB, true],
-    ["as a file with Open original", 150 * MIB, false],
+    ["in the viewer", 5 * MIB, true],
+    ["as a file with Open original", 6 * MIB, false],
   ] as const)("should show a markdown file %s when it is %i bytes", async (_case, sizeBytes, previewed) => {
     vi.spyOn(attachmentsApiModule.attachmentsApi, "getDownloadUrl").mockResolvedValue("https://example.test/notes.md")
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("# Notes"))

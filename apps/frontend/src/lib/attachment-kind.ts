@@ -101,12 +101,16 @@ export function isTextPreviewableAttachment(a: AttachmentTypeShape): boolean {
   return TEXT_PREVIEW_EXTENSIONS.test(a.filename)
 }
 
+/** The markdown, html and text viewers lay the whole file out as one page: a 40 MiB CSV froze the tab for about 55 s. */
+export const TEXT_PREVIEW_MAX_BYTES = 5 * 1024 * 1024
+
 /**
- * Documents (pdf, markdown, html, text) that open in the in-app viewers. The viewers read the whole file into
- * the page, so above the processing cap a document stays a file tile that downloads.
+ * Documents (pdf, markdown, html, text) that open in the in-app viewers. Above its cap a document stays a file
+ * tile that downloads: the processing cap for a pdf, which renders page by page, and the text cap for the rest.
+ * Unknown size counts as within.
  */
 export function isPreviewableDocumentAttachment(a: AttachmentTypeShape & { sizeBytes: number | null }): boolean {
-  const document =
-    isMarkdownAttachment(a) || isHtmlAttachment(a) || isPdfAttachment(a) || isTextPreviewableAttachment(a)
-  return document && isWithinProcessingCeiling(a.sizeBytes)
+  if (isPdfAttachment(a)) return isWithinProcessingCeiling(a.sizeBytes)
+  const textDocument = isMarkdownAttachment(a) || isHtmlAttachment(a) || isTextPreviewableAttachment(a)
+  return textDocument && (a.sizeBytes == null || a.sizeBytes <= TEXT_PREVIEW_MAX_BYTES)
 }

@@ -7,6 +7,7 @@ import { attachmentsApi } from "@/api"
 import { API_BASE } from "@/api/client"
 import { AttachmentList } from "./attachment-list"
 import { AttachmentProvider } from "@/lib/markdown/attachment-context"
+import { TEXT_PREVIEW_MAX_BYTES } from "@/lib/attachment-kind"
 import * as xhrTransport from "@/lib/uploads/xhr-upload"
 import * as uploadManager from "@/lib/uploads/upload-manager"
 import { startUpload, resetUploadManager } from "@/lib/uploads/upload-manager"
@@ -588,12 +589,16 @@ describe("AttachmentList", () => {
     })
   })
 
-  describe("documents over the processing cap", () => {
+  describe("documents over their preview cap", () => {
     it.each([
       ["application/pdf", "report.pdf", 1024 * 1024, true],
+      ["application/pdf", "report.pdf", 40 * 1024 * 1024, true],
       ["application/pdf", "report.pdf", 150 * 1024 * 1024, false],
-      ["text/plain", "server.log", 1024 * 1024, true],
-      ["text/plain", "server.log", 150 * 1024 * 1024, false],
+      ["text/plain", "server.log", TEXT_PREVIEW_MAX_BYTES, true],
+      ["text/plain", "server.log", TEXT_PREVIEW_MAX_BYTES + 1, false],
+      ["text/csv", "rows.csv", 40 * 1024 * 1024, false],
+      ["text/markdown", "notes.md", TEXT_PREVIEW_MAX_BYTES + 1, false],
+      ["text/html", "page.html", TEXT_PREVIEW_MAX_BYTES + 1, false],
     ] as const)(
       "should open %s %s in the gallery only when it is %i bytes",
       async (mimeType, filename, sizeBytes, opens) => {
