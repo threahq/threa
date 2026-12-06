@@ -63,7 +63,7 @@ export class MessageFormatter {
    * Format messages with author names resolved through the actor directory, in one batch.
    *
    * @param options.includeIds - Prefix each message with its `id` attribute, so
-   *   a model asked to cite source messages (memorizer, suggestion collector) has
+   *   a model asked to cite source messages (the memorizer) has
    *   real ids to return. Off by default — callers that don't cite stay unchanged.
    *
    * @param options.relativeTo - Anchor date for a human-readable `age` attribute

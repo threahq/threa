@@ -1,9 +1,25 @@
+import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { Check, Sparkles, X } from "lucide-react"
 import type { SavedSuggestionView } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { RelativeTime } from "@/components/relative-time"
+import { memoDeepLink } from "@/lib/memo-url"
+import { cn } from "@/lib/utils"
+
+// Each segment carries its own leading dot inside its left padding. The row is pulled left by
+// that padding and clipped, so the first segment of every wrapped line shows no dot.
+function FooterSegment({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <span className={cn("relative whitespace-nowrap pl-5", className)}>
+      <span aria-hidden className="absolute left-2 text-muted-foreground/60">
+        ·
+      </span>
+      {children}
+    </span>
+  )
+}
 
 interface SavedSuggestionItemProps {
   suggestion: SavedSuggestionView
@@ -14,9 +30,9 @@ interface SavedSuggestionItemProps {
 }
 
 /**
- * A passively-collected to-do candidate. Accept turns it into a saved item;
- * Dismiss removes it (and teaches the collector). The eyebrow links to the
- * source conversation so the suggestion is verifiable, never a black box.
+ * An action item memory captured for the viewer. Accept turns it into a saved
+ * item; Dismiss removes it. The footer links to the source conversation and to
+ * the memo, so the suggestion is verifiable, never a black box.
  */
 export function SavedSuggestionItem({
   suggestion,
@@ -46,23 +62,33 @@ export function SavedSuggestionItem({
           <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{suggestion.context}</p>
         )}
 
-        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground/60">
-          <span className="inline-flex items-baseline gap-1">
-            Suggested from
-            <Link to={sourceHref} className="font-medium text-muted-foreground hover:underline">
-              {streamLabel}
-            </Link>
-          </span>
-          <span aria-hidden>·</span>
-          <RelativeTime date={suggestion.createdAt} />
-          {suggestion.dueAt && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="text-amber-600/80">
+        <div className="mt-1 overflow-hidden text-xs text-muted-foreground/60">
+          <div className="-ml-5 flex flex-wrap items-baseline gap-y-0.5">
+            <FooterSegment className="flex min-w-0 max-w-full gap-1">
+              Suggested from
+              <Link to={sourceHref} className="truncate font-medium text-muted-foreground hover:underline">
+                {streamLabel}
+              </Link>
+            </FooterSegment>
+            <FooterSegment>
+              <RelativeTime date={suggestion.createdAt} />
+            </FooterSegment>
+            {suggestion.dueAt && (
+              <FooterSegment className="text-amber-600/80">
                 due <RelativeTime date={suggestion.dueAt} />
-              </span>
-            </>
-          )}
+              </FooterSegment>
+            )}
+            {suggestion.memoId && (
+              <FooterSegment>
+                <Link
+                  to={memoDeepLink(workspaceId, suggestion.memoId)}
+                  className="font-medium text-muted-foreground hover:underline"
+                >
+                  Memo
+                </Link>
+              </FooterSegment>
+            )}
+          </div>
         </div>
       </div>
 

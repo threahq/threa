@@ -9,9 +9,9 @@ interface SuggestedTabProps {
 }
 
 /**
- * The quiet collector's pull-only pile. Nothing here was created for you — the
- * system proposes, you dispose: Add promotes a candidate into Saved, Dismiss
- * removes it and teaches the extractor. Empty is the resting state.
+ * Action items memory captured with the viewer as owner. Nothing here was
+ * created for you: Add promotes a candidate into Saved, Dismiss removes it.
+ * Empty is the resting state.
  */
 export function SuggestedTab({ workspaceId }: SuggestedTabProps) {
   const { items, isLoading } = useSuggestedList(workspaceId)

@@ -5,8 +5,6 @@ import type { Memo } from "./repository"
 import type { ClassifiableConversation, ClassifierContext, ConversationClassification } from "./classifier"
 import { formatDate } from "@threahq/backend-common"
 import {
-  ACTION_ITEMS_INSTRUCTIONS,
-  MEMO_DECISION_ACTION_ITEMS_FLOOR,
   MEMO_DECISION_REVISE_FLOOR,
   MEMO_DECISIONS_MODEL_ID,
   REVISE_INSTRUCTIONS,
@@ -15,7 +13,7 @@ import {
   WORTHY_CHOICES,
 } from "./config"
 
-const KEY = { worth: "worth", actionItems: "action_items", revise: "revise" }
+const KEY = { worth: "worth", revise: "revise" }
 
 const WORTHY = new Set<string>(WORTHY_CHOICES)
 
@@ -39,9 +37,9 @@ function worthinessConfidence(worth: ChoiceAnswer): number {
  * The knowledge-worthiness gate as typed decisions instead of a prompt.
  *
  * Worthiness is a pick-one over what the conversation produced, so the answer
- * names the reason rather than asserting a boolean. The to-do and revision
- * questions ride the same state for almost nothing, since a decisions call
- * answers every question in parallel against one shared input.
+ * names the reason rather than asserting a boolean. The revision question
+ * rides the same state for almost nothing, since a decisions call answers
+ * every question in parallel against one shared input.
  *
  * `revisionReason` is always null here: the decision model cannot write prose,
  * and nothing downstream reads it. The inference path still fills it.
@@ -91,7 +89,6 @@ export class DecisionsMemoClassifier {
       shouldReviseExisting: existingMemos.length > 0 && noulAnswer(result, KEY.revise) >= MEMO_DECISION_REVISE_FLOOR,
       revisionReason: null,
       confidence: worthinessConfidence(worth),
-      containsActionItems: noulAnswer(result, KEY.actionItems) >= MEMO_DECISION_ACTION_ITEMS_FLOOR,
     }
   }
 
@@ -122,7 +119,6 @@ export class DecisionsMemoClassifier {
   private buildQuestions(existingMemos: Memo[]): Record<string, DecisionQuestion> {
     const questions: Record<string, DecisionQuestion> = {
       [KEY.worth]: { type: "choice", instructions: WORTHINESS_INSTRUCTIONS, criteria: WORTHINESS_CRITERIA },
-      [KEY.actionItems]: { type: "noul", instructions: ACTION_ITEMS_INSTRUCTIONS },
     }
 
     // With no memos there is nothing to revise, and the question would have no

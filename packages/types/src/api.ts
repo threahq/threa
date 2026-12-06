@@ -2961,20 +2961,21 @@ export interface SavedReminderFiredPayload {
 }
 
 /**
- * Wire shape for a passively-collected to-do suggestion. Suggestions are
- * per-user (the resolved assignee) and never enter the saved list on their
- * own — accepting one creates a saved item anchored at the suggestion's
- * primary source message with the extracted context as its note.
+ * Wire shape for a to-do suggestion made from an action-item memo. Suggestions
+ * are per-user (the memo's owner) and never enter the saved list on their own:
+ * accepting one creates a standalone saved item with the context as its note.
  */
 export interface SavedSuggestionView {
   id: string
   workspaceId: string
-  /** The resolved assignee — the only user who sees this suggestion. */
+  /** The action item's owner — the only user who sees this suggestion. */
   userId: string
   streamId: string
   conversationId: string
+  /** The action-item memo this suggestion came from; null on suggestions made before memos fed them. */
+  memoId: string | null
   title: string
-  /** Extracted context (the why/what); becomes the saved item's note on accept. */
+  /** Becomes the saved item's note on accept. */
   context: string | null
   sourceMessageIds: string[]
   dueAt: string | null

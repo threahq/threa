@@ -146,7 +146,6 @@ const classification: ConversationClassification = {
   shouldReviseExisting: false,
   revisionReason: null,
   confidence: 0.95,
-  containsActionItems: false,
 }
 
 function setupService(options: {
@@ -1272,7 +1271,6 @@ function setupReflection(opts: { classification?: Partial<ConversationClassifica
     shouldReviseExisting: false,
     revisionReason: null,
     confidence: 0.9,
-    containsActionItems: false,
     ...opts.classification,
   }))
   const memorizeConversation = mock(async () => ({ memos: opts.memoContents ?? [memoContent], retiresMemoIds: [] }))

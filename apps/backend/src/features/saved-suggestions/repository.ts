@@ -9,6 +9,7 @@ interface SavedSuggestionRow {
   user_id: string
   stream_id: string
   conversation_id: string
+  memo_id: string | null
   title: string
   context: string | null
   source_message_ids: string[]
@@ -27,6 +28,7 @@ export interface SavedSuggestion {
   userId: string
   streamId: string
   conversationId: string
+  memoId: string | null
   title: string
   context: string | null
   sourceMessageIds: string[]
@@ -39,16 +41,16 @@ export interface SavedSuggestion {
   updatedAt: Date
 }
 
-export interface InsertSuggestionParams {
-  workspaceId: string
+export interface MemoSuggestionParams {
   userId: string
   streamId: string
   conversationId: string
+  memoId: string
   title: string
   context: string | null
   sourceMessageIds: string[]
   dueAt: Date | null
-  confidence: number | null
+  replacesMemoIds: string[]
 }
 
 export interface ListSuggestionsOpts {
@@ -57,8 +59,26 @@ export interface ListSuggestionsOpts {
   cursor?: string
 }
 
-const COLUMNS =
-  "id, workspace_id, user_id, stream_id, conversation_id, title, context, source_message_ids, due_at, confidence, status, saved_message_id, created_at, status_changed_at, updated_at"
+const COLUMN_NAMES = [
+  "id",
+  "workspace_id",
+  "user_id",
+  "stream_id",
+  "conversation_id",
+  "memo_id",
+  "title",
+  "context",
+  "source_message_ids",
+  "due_at",
+  "confidence",
+  "status",
+  "saved_message_id",
+  "created_at",
+  "status_changed_at",
+  "updated_at",
+]
+const COLUMNS = COLUMN_NAMES.join(", ")
+const PREFIXED_COLUMNS = COLUMN_NAMES.map((column) => `s.${column}`).join(", ")
 
 function mapRow(row: SavedSuggestionRow): SavedSuggestion {
   return {
@@ -67,6 +87,7 @@ function mapRow(row: SavedSuggestionRow): SavedSuggestion {
     userId: row.user_id,
     streamId: row.stream_id,
     conversationId: row.conversation_id,
+    memoId: row.memo_id,
     title: row.title,
     context: row.context,
     sourceMessageIds: row.source_message_ids,
@@ -82,45 +103,114 @@ function mapRow(row: SavedSuggestionRow): SavedSuggestion {
 
 export const SavedSuggestionsRepository = {
   /**
-   * Insert suggestions, skipping ones that already exist for the
-   * (workspace, conversation, user, title) tuple (INV-20 — re-processed
-   * conversations must not duplicate). Returns only the rows actually
-   * inserted, so callers broadcast exactly the new suggestions.
+   * One suggestion per captured action item for its owner. An owner's row for
+   * a replaced memo, or their unanswered row with this title in this
+   * conversation, moves to the new memo (and its stream and conversation),
+   * keeping its status; otherwise a row is inserted unless the owner already
+   * has one for this memo or this title in this conversation (INV-20).
+   * Returns the rows written.
    */
-  async insertMany(db: Querier, params: InsertSuggestionParams[]): Promise<SavedSuggestion[]> {
+  async upsertFromMemos(db: Querier, workspaceId: string, params: MemoSuggestionParams[]): Promise<SavedSuggestion[]> {
     if (params.length === 0) return []
-    // jsonb_to_recordset (not unnest): a per-row text[] column can't be
-    // unnested from a parallel-array form without the 2D-array flattening
-    // footgun, so each row's source_message_ids rides as a JSON array and is
-    // rebuilt with jsonb_array_elements_text. Still one set-based statement.
+    // jsonb_to_recordset (not unnest): per-row text[] columns can't be unnested
+    // from a parallel-array form without the 2D-array flattening footgun.
     const rows = params.map((p) => ({
       id: savedSuggestionId(),
-      workspace_id: p.workspaceId,
       user_id: p.userId,
       stream_id: p.streamId,
       conversation_id: p.conversationId,
+      memo_id: p.memoId,
       title: p.title,
       context: p.context,
       source_message_ids: p.sourceMessageIds,
       due_at: p.dueAt ? p.dueAt.toISOString() : null,
-      confidence: p.confidence,
+      replaces_memo_ids: p.replacesMemoIds,
     }))
+    // The picks narrow one after another, so a later pick never discards an
+    // earlier one's choice: each new memo takes at most one row (an answered
+    // row first), each row moves to at most one memo, and no two moves land on
+    // one title in one conversation, which would abort the caller's
+    // memo-capture transaction on the unique index.
     const result = await db.query<SavedSuggestionRow>(sql`
-      INSERT INTO saved_suggestions (
-        id, workspace_id, user_id, stream_id, conversation_id,
-        title, context, source_message_ids, due_at, confidence
+      WITH input AS (
+        SELECT * FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(
+          id text, user_id text, stream_id text, conversation_id text, memo_id text,
+          title text, context text, source_message_ids jsonb, due_at timestamptz, replaces_memo_ids jsonb
+        )
+      ),
+      candidates AS (
+        SELECT
+          s.id AS suggestion_id, s.status, s.status_changed_at,
+          i.user_id, i.memo_id, i.stream_id, i.conversation_id, i.title, i.context, i.source_message_ids, i.due_at
+        FROM input i
+        JOIN saved_suggestions s
+          ON s.workspace_id = ${workspaceId}
+          AND s.user_id = i.user_id
+          AND (
+            s.memo_id IN (SELECT jsonb_array_elements_text(i.replaces_memo_ids))
+            OR (
+              s.conversation_id = i.conversation_id
+              AND s.title = i.title
+              AND s.status = ${SavedSuggestionStatuses.SUGGESTED}
+            )
+          )
+        WHERE NOT EXISTS (
+            SELECT 1 FROM saved_suggestions t
+            WHERE t.workspace_id = ${workspaceId} AND t.user_id = i.user_id AND t.memo_id = i.memo_id
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM saved_suggestions t
+            WHERE t.workspace_id = ${workspaceId}
+              AND t.conversation_id = i.conversation_id
+              AND t.user_id = i.user_id
+              AND t.title = i.title
+              AND t.id <> s.id
+          )
+      ),
+      per_memo AS (
+        SELECT DISTINCT ON (user_id, memo_id) *
+        FROM candidates
+        ORDER BY user_id, memo_id, (status <> ${SavedSuggestionStatuses.SUGGESTED}) DESC, status_changed_at DESC, suggestion_id
+      ),
+      per_row AS (
+        SELECT DISTINCT ON (suggestion_id) * FROM per_memo ORDER BY suggestion_id, memo_id
+      ),
+      picked AS (
+        SELECT DISTINCT ON (conversation_id, user_id, title) *
+        FROM per_row
+        ORDER BY conversation_id, user_id, title, memo_id
+      ),
+      repointed AS (
+        UPDATE saved_suggestions s SET
+          memo_id = c.memo_id,
+          stream_id = c.stream_id,
+          conversation_id = c.conversation_id,
+          title = c.title,
+          context = c.context,
+          source_message_ids = ARRAY(SELECT jsonb_array_elements_text(c.source_message_ids)),
+          due_at = c.due_at,
+          updated_at = NOW()
+        FROM picked c
+        WHERE s.id = c.suggestion_id
+          AND s.workspace_id = ${workspaceId}
+        RETURNING ${sql.raw(PREFIXED_COLUMNS)}
+      ),
+      inserted AS (
+        INSERT INTO saved_suggestions (
+          id, workspace_id, user_id, stream_id, conversation_id, memo_id,
+          title, context, source_message_ids, due_at
+        )
+        SELECT
+          i.id, ${workspaceId}, i.user_id, i.stream_id, i.conversation_id, i.memo_id,
+          i.title, i.context, ARRAY(SELECT jsonb_array_elements_text(i.source_message_ids)), i.due_at
+        FROM input i
+        WHERE NOT EXISTS (SELECT 1 FROM repointed r WHERE r.user_id = i.user_id AND r.memo_id = i.memo_id)
+        ON CONFLICT DO NOTHING
+        RETURNING ${sql.raw(COLUMNS)}
       )
-      SELECT
-        x.id, x.workspace_id, x.user_id, x.stream_id, x.conversation_id,
-        x.title, x.context,
-        ARRAY(SELECT jsonb_array_elements_text(x.source_message_ids)),
-        x.due_at, x.confidence
-      FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(
-        id text, workspace_id text, user_id text, stream_id text, conversation_id text,
-        title text, context text, source_message_ids jsonb, due_at timestamptz, confidence real
-      )
-      ON CONFLICT (workspace_id, conversation_id, user_id, title) DO NOTHING
-      RETURNING ${sql.raw(COLUMNS)}
+      SELECT * FROM repointed
+      UNION ALL
+      SELECT * FROM inserted
     `)
     return result.rows.map(mapRow)
   },
@@ -132,33 +222,6 @@ export const SavedSuggestionsRepository = {
       WHERE id = ${id} AND workspace_id = ${workspaceId} AND user_id = ${userId}
     `)
     return result.rows[0] ? mapRow(result.rows[0]) : null
-  },
-
-  /** Titles already suggested for a conversation (any status) — dedup input for the extractor. */
-  async findTitlesByConversation(db: Querier, workspaceId: string, conversationId: string): Promise<string[]> {
-    const result = await db.query<{ title: string }>(sql`
-      SELECT title FROM saved_suggestions
-      WHERE workspace_id = ${workspaceId} AND conversation_id = ${conversationId}
-    `)
-    return result.rows.map((r) => r.title)
-  },
-
-  /** Recently dismissed titles in a stream — negative examples for the extractor. */
-  async findDismissedTitlesByStream(
-    db: Querier,
-    workspaceId: string,
-    streamId: string,
-    limit: number
-  ): Promise<string[]> {
-    const result = await db.query<{ title: string }>(sql`
-      SELECT title FROM saved_suggestions
-      WHERE workspace_id = ${workspaceId}
-        AND stream_id = ${streamId}
-        AND status = ${SavedSuggestionStatuses.DISMISSED}
-      ORDER BY status_changed_at DESC
-      LIMIT ${limit}
-    `)
-    return result.rows.map((r) => r.title)
   },
 
   async listByUser(
@@ -176,11 +239,11 @@ export const SavedSuggestionsRepository = {
       WHERE workspace_id = ${workspaceId}
         AND user_id = ${userId}
         AND status = ${opts.status}
-        AND (${!hasCursor} OR created_at < (
-          SELECT created_at FROM saved_suggestions
+        AND (${!hasCursor} OR (created_at, id) < (
+          SELECT created_at, id FROM saved_suggestions
           WHERE id = ${cursor} AND workspace_id = ${workspaceId} AND user_id = ${userId}
         ))
-      ORDER BY created_at DESC
+      ORDER BY created_at DESC, id DESC
       LIMIT ${limit}
     `)
     return result.rows.map(mapRow)

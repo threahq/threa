@@ -1,0 +1,433 @@
+import type { AI, ConfigResolver } from "@threahq/agent-runtime"
+import { DisabledAnalyticsReporter } from "@threahq/backend-common"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import type { Pool } from "pg"
+import { ConversationStatuses, type KnowledgeType, type SavedSuggestionStatus } from "@threahq/types"
+import {
+  ConversationRepository,
+  MessageFormatter,
+  Memorizer,
+  MemoRepository,
+  MemoService,
+  PendingItemRepository,
+  type ConversationClassification,
+  unpinnedResidency,
+} from "@threahq/memory"
+import { createThreaMemoryHost, threaActorDirectory, threaCaptureTimeline } from "../../src/features/memos"
+import { MessageRepository } from "../../src/features/messaging"
+import { SavedMessagesService } from "../../src/features/saved-messages"
+import { SavedSuggestionsService, suggestCapturedActionItems } from "../../src/features/saved-suggestions"
+import { StreamRepository } from "../../src/features/streams"
+import { WorkspaceRepository } from "../../src/features/workspaces"
+import {
+  conversationId,
+  memoId,
+  messageId,
+  pendingItemId,
+  savedSuggestionId,
+  streamId,
+  userId,
+  workspaceId,
+} from "../../src/lib/id"
+import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+
+const threaHost = createThreaMemoryHost({ residency: unpinnedResidency })
+
+const worthy: ConversationClassification = {
+  isKnowledgeWorthy: true,
+  shouldReviseExisting: false,
+  revisionReason: null,
+  confidence: 0.9,
+}
+
+interface MemoAnswer {
+  title: string
+  knowledgeType: KnowledgeType
+  ownerUserId: string | null
+  dueAt?: string | null
+  supersedesMemoIds?: string[]
+}
+
+describe("suggestions from captured action items", () => {
+  let pool: Pool
+  let suggestions: SavedSuggestionsService
+  let ws: string
+  let channel: string
+  let ada: { id: string; name: string }
+  let bea: { id: string; name: string }
+  let nextSequence = 1n
+
+  beforeAll(async () => {
+    pool = await setupTestDatabase()
+    suggestions = new SavedSuggestionsService({ pool, savedItemCreator: new SavedMessagesService({ pool }) })
+  })
+
+  afterAll(async () => {
+    await pool.end()
+  })
+
+  async function seedWorkspace(): Promise<void> {
+    ws = workspaceId()
+    channel = streamId()
+    await withTransaction(pool, async (client) => {
+      const workosUserId = userId()
+      await WorkspaceRepository.insert(client, {
+        id: ws,
+        name: "Memo Action Item Suggestions",
+        slug: `memo-action-item-suggestions-${ws}`,
+        createdBy: workosUserId,
+      })
+      ada = await addTestMember(client, ws, workosUserId)
+      bea = await addTestMember(client, ws, userId())
+      await StreamRepository.insert(client, {
+        id: channel,
+        workspaceId: ws,
+        type: "channel",
+        visibility: "public",
+        createdBy: ada.id,
+      })
+    })
+  }
+
+  async function seedMessage(author: string): Promise<string> {
+    const id = messageId()
+    await MessageRepository.insert(pool, {
+      id,
+      workspaceId: ws,
+      streamId: channel,
+      sequence: nextSequence++,
+      authorId: author,
+      authorType: "user",
+      ...testMessageContent("the release notes go out on Friday"),
+    })
+    return id
+  }
+
+  /** One resolved conversation between Ada and Bea, memorized in its own batch into the memos `answer` lists. */
+  async function capture(answer: MemoAnswer[], retiresMemoIds: string[] | null = null): Promise<string[]> {
+    const conversation = conversationId()
+    const messages = [await seedMessage(ada.id), await seedMessage(bea.id)]
+    await withTransaction(pool, async (client) => {
+      await ConversationRepository.insert(client, {
+        id: conversation,
+        streamId: channel,
+        workspaceId: ws,
+        status: ConversationStatuses.RESOLVED,
+      })
+      await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[0]!, ada.id)
+      await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[1]!, bea.id)
+      await PendingItemRepository.queue(client, [
+        { id: pendingItemId(), workspaceId: ws, streamId: channel, itemType: "conversation", itemId: conversation },
+      ])
+    })
+
+    const generateObject = async () => ({
+      value: {
+        memos: answer.map((memo) => ({
+          title: memo.title,
+          abstract: `${memo.title}, as agreed in the channel.`,
+          knowledgeType: memo.knowledgeType,
+          keyPoints: [],
+          tags: [],
+          sourceMessageIds: messages,
+          supersedesMemoIds: memo.supersedesMemoIds ?? null,
+          ownerUserId: memo.ownerUserId,
+          dueAt: memo.dueAt ?? null,
+        })),
+        retiresMemoIds,
+      },
+    })
+    await new MemoService({
+      host: threaHost,
+      analyticsReporter: new DisabledAnalyticsReporter(),
+      pool,
+      classifier: { classifyConversation: async () => worthy },
+      memorizer: new Memorizer(
+        { generateObject } as unknown as AI,
+        { resolve: async () => ({ modelId: "test:model", temperature: 0 }) } as unknown as ConfigResolver,
+        new MessageFormatter(threaActorDirectory)
+      ),
+      embeddingService: {
+        embedBatch: async (texts: string[]) => texts.map(() => Array.from({ length: 1536 }, () => 0)),
+      } as never,
+      messageFormatter: { formatMessages: async () => "formatted transcript" } as never,
+    }).processBatch(ws, channel)
+
+    const { rows } = await pool.query<{ id: string }>(
+      "SELECT id FROM memos WHERE workspace_id = $1 AND source_conversation_id = $2 ORDER BY title",
+      [ws, conversation]
+    )
+    return rows.map((row) => row.id)
+  }
+
+  async function listed(user: string, status: SavedSuggestionStatus = "suggested") {
+    const { suggestions: rows } = await suggestions.list({ workspaceId: ws, userId: user, status })
+    return rows.map((row) => ({ title: row.title, context: row.context, dueAt: row.dueAt, memoId: row.memoId }))
+  }
+
+  async function pendingId(user: string): Promise<string> {
+    const { suggestions: rows } = await suggestions.list({ workspaceId: ws, userId: user, status: "suggested" })
+    return rows[0]!.id
+  }
+
+  test("a captured action item with an owner is suggested to that owner alone, with its outbox event", async () => {
+    await seedWorkspace()
+    const [memo] = await capture([
+      {
+        title: "Ada publishes the release notes",
+        knowledgeType: "action_item",
+        ownerUserId: ada.id,
+        dueAt: "2026-03-13T23:59:59+01:00",
+      },
+    ])
+
+    const { rows: events } = await pool.query<{ payload: { targetUserId: string; suggestion: { memoId: string } } }>(
+      "SELECT payload FROM outbox WHERE event_type = 'saved_suggestion:upserted' AND payload->>'workspaceId' = $1",
+      [ws]
+    )
+    expect({
+      ada: await listed(ada.id),
+      bea: await listed(bea.id),
+      events: events.map(({ payload }) => ({ targetUserId: payload.targetUserId, memoId: payload.suggestion.memoId })),
+    }).toEqual({
+      ada: [
+        {
+          title: "Ada publishes the release notes",
+          context: "Ada publishes the release notes, as agreed in the channel.",
+          dueAt: "2026-03-13T22:59:59.000Z",
+          memoId: memo,
+        },
+      ],
+      bea: [],
+      events: [{ targetUserId: ada.id, memoId: memo }],
+    })
+  })
+
+  test("an action item with no owner and a memo of another type suggest nothing", async () => {
+    await seedWorkspace()
+    await capture([
+      { title: "Someone books the launch room", knowledgeType: "action_item", ownerUserId: null },
+      { title: "Release notes ship on Fridays", knowledgeType: "decision", ownerUserId: ada.id },
+    ])
+
+    const { rows } = await pool.query("SELECT id FROM saved_suggestions WHERE workspace_id = $1", [ws])
+    expect({ ada: await listed(ada.id), bea: await listed(bea.id), rows: rows.length }).toEqual({
+      ada: [],
+      bea: [],
+      rows: 0,
+    })
+  })
+
+  test("a revision after a dismiss keeps the dismissal and points it at the new memo", async () => {
+    await seedWorkspace()
+    const [first] = await capture([
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+    await suggestions.dismiss({ workspaceId: ws, userId: ada.id, suggestionId: await pendingId(ada.id) })
+
+    const [revised] = await capture([
+      {
+        title: "Ada publishes the release notes and the changelog",
+        knowledgeType: "action_item",
+        ownerUserId: ada.id,
+        supersedesMemoIds: [first!],
+      },
+    ])
+
+    expect({ pending: await listed(ada.id), dismissed: await listed(ada.id, "dismissed") }).toEqual({
+      pending: [],
+      dismissed: [
+        {
+          title: "Ada publishes the release notes and the changelog",
+          context: "Ada publishes the release notes and the changelog, as agreed in the channel.",
+          dueAt: null,
+          memoId: revised,
+        },
+      ],
+    })
+  })
+
+  test("a revision while pending updates the one pending suggestion in place", async () => {
+    await seedWorkspace()
+    const [first] = await capture([
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+    const before = await pendingId(ada.id)
+
+    const [revised] = await capture([
+      {
+        title: "Ada publishes the release notes by Thursday",
+        knowledgeType: "action_item",
+        ownerUserId: ada.id,
+        dueAt: "2026-03-12T23:59:59+01:00",
+        supersedesMemoIds: [first!],
+      },
+    ])
+
+    expect({ pending: await listed(ada.id), sameRow: (await pendingId(ada.id)) === before }).toEqual({
+      pending: [
+        {
+          title: "Ada publishes the release notes by Thursday",
+          context: "Ada publishes the release notes by Thursday, as agreed in the channel.",
+          dueAt: "2026-03-12T22:59:59.000Z",
+          memoId: revised,
+        },
+      ],
+      sameRow: true,
+    })
+  })
+
+  test("a hand-over moves the suggestion from the previous owner to the new one", async () => {
+    await seedWorkspace()
+    const [first] = await capture([
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+
+    const [handedOver] = await capture([
+      {
+        title: "Bea publishes the release notes",
+        knowledgeType: "action_item",
+        ownerUserId: bea.id,
+        supersedesMemoIds: [first!],
+      },
+    ])
+
+    expect({ ada: await listed(ada.id), bea: (await listed(bea.id)).map((row) => row.memoId) }).toEqual({
+      ada: [],
+      bea: [handedOver],
+    })
+  })
+
+  test("an action item shown done hides its pending suggestion, and accepting that suggestion still works", async () => {
+    await seedWorkspace()
+    const [todo] = await capture([
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+    const hidden = await pendingId(ada.id)
+
+    await capture([], [todo!])
+    const accepted = await suggestions.accept({ workspaceId: ws, userId: ada.id, suggestionId: hidden })
+
+    expect({
+      memo: (await MemoRepository.findById(pool, ws, todo!))?.status,
+      pendingAfterRetire: await listed(ada.id),
+      accepted: { status: accepted.suggestion.status, savedTitle: accepted.saved.title },
+    }).toEqual({
+      memo: "superseded",
+      pendingAfterRetire: [],
+      accepted: { status: "accepted", savedTitle: "Ada publishes the release notes" },
+    })
+  })
+
+  test("recording the same capture twice leaves one suggestion and one event", async () => {
+    await seedWorkspace()
+    const [memoId] = await capture([
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+    const memo = (await MemoRepository.findById(pool, ws, memoId!))!
+
+    await withTransaction(pool, (client) =>
+      threaCaptureTimeline.recordCaptured(client, {
+        workspaceId: ws,
+        streamId: channel,
+        memos: [
+          {
+            memoId: memo.id,
+            title: memo.title,
+            abstract: memo.abstract,
+            knowledgeType: memo.knowledgeType,
+            sourceMessageIds: memo.sourceMessageIds,
+            conversationId: memo.sourceConversationId,
+            ownerUserId: memo.ownerUserId,
+            dueAt: memo.dueAt,
+            replacesMemoIds: [],
+          },
+        ],
+      })
+    )
+
+    const { rows: events } = await pool.query(
+      "SELECT id FROM outbox WHERE event_type = 'saved_suggestion:upserted' AND payload->>'workspaceId' = $1",
+      [ws]
+    )
+    expect({ pending: (await listed(ada.id)).map((row) => row.memoId), events: events.length }).toEqual({
+      pending: [memoId],
+      events: 1,
+    })
+  })
+
+  /** Suggestions in one transaction for memos that do not exist, so the pending list hides every one. */
+  async function recordHidden(owner: string, count: number): Promise<void> {
+    const conversation = conversationId()
+    await withTransaction(pool, (client) =>
+      suggestCapturedActionItems(client, {
+        workspaceId: ws,
+        streamId: channel,
+        memos: Array.from({ length: count }, (_, i) => ({
+          memoId: memoId(),
+          title: `Retired item ${i}`,
+          abstract: `Retired item ${i}.`,
+          knowledgeType: "action_item" as const,
+          sourceMessageIds: [messageId()],
+          conversationId: conversation,
+          ownerUserId: owner,
+          dueAt: null,
+          replacesMemoIds: [],
+        })),
+      })
+    )
+  }
+
+  async function page(user: string, limit: number, cursor?: string) {
+    const result = await suggestions.list({ workspaceId: ws, userId: user, status: "suggested", limit, cursor })
+    return { titles: result.suggestions.map((row) => row.title), nextCursor: result.nextCursor }
+  }
+
+  test("an open item behind more than a page of hidden ones is listed", async () => {
+    await seedWorkspace()
+    await capture([{ title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id }])
+    await recordHidden(ada.id, 5)
+
+    expect(await page(ada.id, 2)).toEqual({ titles: ["Ada publishes the release notes"], nextCursor: null })
+  })
+
+  test("a pending list of only hidden items comes back empty with no cursor once read to the end", async () => {
+    await seedWorkspace()
+    await recordHidden(ada.id, 3)
+
+    expect(await page(ada.id, 2)).toEqual({ titles: [], nextCursor: null })
+  })
+
+  test("following the cursor returns every open item once", async () => {
+    await seedWorkspace()
+    await capture([
+      { title: "Ada books the venue", knowledgeType: "action_item", ownerUserId: ada.id },
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+      { title: "Ada renews the domain", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+    await recordHidden(ada.id, 2)
+
+    const first = await page(ada.id, 1)
+    const second = await page(ada.id, 1, first.nextCursor!)
+    const third = await page(ada.id, 1, second.nextCursor!)
+
+    expect({
+      titles: [...first.titles, ...second.titles, ...third.titles].sort(),
+      lastCursor: third.nextCursor,
+    }).toEqual({
+      titles: ["Ada books the venue", "Ada publishes the release notes", "Ada renews the domain"],
+      lastCursor: null,
+    })
+  })
+
+  test("a suggestion made before memos fed them still lists", async () => {
+    await seedWorkspace()
+    await pool.query(
+      `INSERT INTO saved_suggestions (id, workspace_id, user_id, stream_id, conversation_id, title, context, confidence)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [savedSuggestionId(), ws, ada.id, channel, conversationId(), "Ada renews the domain", null, 0.9]
+    )
+
+    expect(await listed(ada.id)).toEqual([{ title: "Ada renews the domain", context: null, dueAt: null, memoId: null }])
+  })
+})

@@ -12,7 +12,7 @@ import {
   type RecordMessage as Message,
   type RecordStream as Stream,
 } from "@threahq/record"
-import type { CapturedMemo, MemoryHost, SuggestionCollector, WritePrincipal as StreamWritePrincipal } from "../host"
+import type { CapturedMemo, MemoryHost, WritePrincipal as StreamWritePrincipal } from "../host"
 import { ConversationRepository } from "../conversations/repository"
 import type { EmbeddingServiceLike } from "./embedding-service"
 import { MessageFormatter } from "../message-formatter"
@@ -181,6 +181,7 @@ interface MemoToCreate {
   requiresBrowse?: boolean
   ownerUserId?: string | null
   dueAt?: Date | null
+  replacesMemoIds?: string[]
 }
 
 /**
@@ -205,11 +206,13 @@ function toCapturedMemo(memo: MemoToCreate, conversationId: string): CapturedMem
   return {
     memoId: memo.id,
     title: memo.title,
+    abstract: memo.abstract,
     knowledgeType: memo.knowledgeType,
     sourceMessageIds: memo.sourceMessageIds,
     conversationId,
     ownerUserId: memo.ownerUserId ?? null,
     dueAt: memo.dueAt ?? null,
+    replacesMemoIds: memo.replacesMemoIds ?? [],
   }
 }
 
@@ -332,7 +335,6 @@ export interface MemoServiceConfig {
   memorizer: ConversationMemorizer
   embeddingService: EmbeddingServiceLike
   messageFormatter: MessageFormatter
-  /** `host.suggestions` is optional — when absent, memos are still extracted but no to-do suggestions are collected. */
   host: MemoryHost
   analyticsReporter: AnalyticsReporter
   now?: () => Date
@@ -345,7 +347,6 @@ export class MemoService implements MemoServiceLike {
   private embeddingService: EmbeddingServiceLike
   private messageFormatter: MessageFormatter
   private host: MemoryHost
-  private suggestionCollector?: SuggestionCollector
   private analyticsReporter: AnalyticsReporter
   private now: () => Date
 
@@ -356,7 +357,6 @@ export class MemoService implements MemoServiceLike {
     this.embeddingService = config.embeddingService
     this.messageFormatter = config.messageFormatter
     this.host = config.host
-    this.suggestionCollector = config.host.suggestions
     this.analyticsReporter = config.analyticsReporter
     this.now = config.now ?? (() => new Date())
   }
@@ -550,7 +550,7 @@ export class MemoService implements MemoServiceLike {
     }
 
     // Format completed preview-card metadata into the same transcript consumed
-    // by classification, suggestions, and memorization. Memo accumulation is
+    // by classification and memorization. Memo accumulation is
     // delayed, so unlike send-time AI consumers it does not need to poll.
     const relativeTo = this.now()
     const allMessageRows = [...fetchedData.conversationMessages.values()].flatMap((messages) =>
@@ -706,29 +706,6 @@ export class MemoService implements MemoServiceLike {
           existingMemos,
           { workspaceId, authorTimezone }
         )
-
-        // To-do collection is independent of knowledge-worthiness, so it runs
-        // before the memo-only early-returns below.
-        // Isolated: a collector failure is logged and never breaks memo
-        // extraction. The collector owns its own AI call + transaction.
-        if (classification.containsActionItems && this.suggestionCollector) {
-          try {
-            await this.suggestionCollector.collectForConversation({
-              workspaceId,
-              streamId,
-              conversationId: conversation.id,
-              participantIds: conversation.participantIds,
-              formattedMessages,
-              authorTimezone,
-            })
-          } catch (error) {
-            if (error instanceof AISpendDeniedError) throw error
-            logger.error(
-              { error, conversationId: conversation.id, workspaceId, streamId },
-              "Saved-suggestion collection failed"
-            )
-          }
-        }
 
         if (!classification.isKnowledgeWorthy) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "not_worthy")
@@ -1151,7 +1128,8 @@ export class MemoService implements MemoServiceLike {
           )
         }
 
-        for (const id of [...explicitSupersedeIds, ...toSupersede.map((s) => s.memo.id)]) {
+        memoData.replacesMemoIds = [...explicitSupersedeIds, ...toSupersede.map((s) => s.memo.id)]
+        for (const id of memoData.replacesMemoIds) {
           retiredBy.set(id, [...(retiredBy.get(id) ?? []), memoData])
         }
 
@@ -1500,11 +1478,13 @@ export class MemoService implements MemoServiceLike {
             {
               memoId: newMemoId,
               title,
+              abstract,
               knowledgeType,
               sourceMessageIds: resolvedSourceIds,
               conversationId: sourceConversation?.id ?? null,
               ownerUserId: null,
               dueAt: null,
+              replacesMemoIds: [],
             },
           ],
         })
@@ -1719,10 +1699,12 @@ export class MemoService implements MemoServiceLike {
         capturedMemos.push({
           memoId: newMemoId,
           title: content.title,
+          abstract: content.abstract,
           knowledgeType: content.knowledgeType,
           sourceMessageIds: [anchorMessageId],
           ownerUserId: null,
           dueAt: null,
+          replacesMemoIds: [],
         })
       }
 

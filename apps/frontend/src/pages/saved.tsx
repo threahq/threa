@@ -15,7 +15,7 @@ import { PageHeaderTabs } from "@/components/layout"
 import type { SavedStatus } from "@threahq/types"
 
 // "suggested" is a view, not a saved status — it reads from a separate data
-// source (the quiet collector) but lives as a fourth tab on this page.
+// source (suggestions from action item memos) but lives as a fourth tab on this page.
 type SavedTab = SavedStatus | "suggested"
 
 const TABS: { value: SavedTab; label: string }[] = [

@@ -39,9 +39,11 @@ Each item on the **Saved** tab has a bell button (**Set reminder**) with the sam
 ## The tabs
 
 - **Saved** holds items you still need to deal with.
-- **Suggested** holds to-dos Threa noticed in your conversations. Each shows where it came from and, when there is one, a due date. **Add** moves it to Saved. **Dismiss** removes it. Nothing reaches your list unless you add it.
+- **Suggested** holds action items that memory saved from your conversations and that name you as the person who owes the work (see [How Threa remembers](/guide/how-memory-works)). Each shows where it came from, a link to its memo and, when there is one, a due date. **Add** moves it to Saved, with a reminder at the due date. **Dismiss** removes it. Nothing reaches your list unless you add it.
 - **Done** holds items you marked with **Mark done**.
 - **Archived** holds items you put away with **Archive**.
+
+Only work memory keeps becomes a suggestion. A quick to-do too short-lived to be worth a memo is not suggested, and neither is an action item where it is unclear who owes it. When later messages change an action item, its suggestion follows the new version, so one you dismissed stays dismissed. When the work is done, dropped or handed to someone else, the suggestion leaves your list.
 
 On the Done and Archived tabs, **Restore to saved** moves an item back. On every tab, **Remove saved item** deletes it. Each saved message shows the stream it came from. If the original message was deleted, the item is tagged "deleted" and says "Original message was deleted". If you can no longer see the stream, it is tagged "no access" and says "You no longer have access to this message".
 
