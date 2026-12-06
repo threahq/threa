@@ -1,6 +1,13 @@
-import { describe, it, expect, beforeEach, vi } from "vitest"
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { render, renderHook, act } from "@testing-library/react"
-import type { ReactNode } from "react"
+import { useSyncExternalStore, type ReactNode } from "react"
+import { createMemoryRouter, RouterProvider } from "react-router-dom"
+import * as mobileModule from "@/hooks/use-mobile"
+import {
+  HistoryBackClose,
+  __resetOverlayHistoryForTests,
+  attachOverlayHistoryRouter,
+} from "@/components/ui/history-back-close"
 import { SidebarProvider, useSidebar, useSidebarControls } from "./sidebar-context"
 
 const SIDEBAR_STATE_KEY = "threa-sidebar-state"
@@ -73,6 +80,58 @@ describe("useSidebarControls", () => {
     act(() => sidebar!.togglePinned())
 
     expect({ state: sidebar!.state, controlsRenders }).toEqual({ state: "pinned", controlsRenders: 0 })
+  })
+})
+
+describe("SidebarContext on a desktop-to-phone resize", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    __resetOverlayHistoryForTests()
+  })
+
+  function PhoneSidebarHistoryEntry() {
+    const { isMobile, state, collapse } = useSidebar()
+    return isMobile ? <HistoryBackClose open={state !== "collapsed"} onClose={collapse} /> : null
+  }
+
+  it("collapses a pinned sidebar without pushing and popping a phone history entry", async () => {
+    localStorage.removeItem(SIDEBAR_STATE_KEY)
+    let mobile = false
+    const listeners = new Set<() => void>()
+    vi.spyOn(mobileModule, "useIsMobile").mockImplementation(() =>
+      useSyncExternalStore(
+        (onChange) => {
+          listeners.add(onChange)
+          return () => listeners.delete(onChange)
+        },
+        () => mobile
+      )
+    )
+    const router = createMemoryRouter(
+      [
+        {
+          path: "*",
+          element: (
+            <SidebarProvider>
+              <PhoneSidebarHistoryEntry />
+            </SidebarProvider>
+          ),
+        },
+      ],
+      { initialEntries: ["/drafts"] }
+    )
+    attachOverlayHistoryRouter(router)
+    const historyActions: string[] = []
+    router.subscribe((routerState) => historyActions.push(routerState.historyAction))
+    render(<RouterProvider router={router} />)
+
+    await act(async () => {
+      mobile = true
+      for (const onChange of listeners) onChange()
+    })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+    expect(historyActions).toEqual([])
   })
 })
 
