@@ -10,6 +10,7 @@
  * than asserting on the row alone.
  */
 
+import { MemoService, unpinnedResidency } from "@threahq/memory"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
@@ -17,11 +18,13 @@ import { setupTestDatabase, withTransaction, addTestMember, testMessageContent }
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
-import { MemoService } from "../../src/features/memos"
-import type { EmbeddingServiceLike } from "../../src/features/memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { SyncLogRepository } from "../../src/features/sync"
 import { resolveDeliveryGroups, streamGroup, userGroup, WORKSPACE_GROUP, type OutboxEvent } from "../../src/lib/outbox"
 import { userId, workspaceId, streamId, messageId } from "../../src/lib/id"
+import { createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 const EMBEDDING_DIMENSIONS = 1536
 
@@ -100,6 +103,7 @@ describe("memo:created delivery", () => {
   beforeAll(async () => {
     pool = await setupTestDatabase()
     service = new MemoService({
+      host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
       classifier: {} as never,

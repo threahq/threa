@@ -8,12 +8,13 @@
  * tells them apart.
  */
 
+import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { AuthoredByKinds, StreamTypes, Visibilities, type Visibility } from "@threahq/types"
 import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { StubPeopleResolver, WorkspaceAgent } from "../../src/features/agents/researcher"
-import { MemoRepository, type EmbeddingServiceLike } from "../../src/features/memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"

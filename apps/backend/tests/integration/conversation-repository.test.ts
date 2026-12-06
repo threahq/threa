@@ -14,8 +14,8 @@ import { withTransaction, addTestMember } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
-import { ConversationRepository } from "../../src/features/conversations"
-import { MemoRepository } from "../../src/features/memos"
+import { ConversationRepository, MemoRepository } from "@threahq/memory"
+import { ConversationBoardRepository } from "../../src/features/conversations"
 import { sql } from "../../src/db"
 import { setupTestDatabase, testMessageContent } from "./setup"
 import { userId, workspaceId, streamId, messageId, conversationId, memoId } from "../../src/lib/id"
@@ -460,7 +460,7 @@ describe("ConversationRepository", () => {
 
     test("all lens (and no lens) surfaces every readable conversation regardless of state", async () => {
       for (const lens of ["all", undefined] as const) {
-        const rows = await ConversationRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
+        const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
           lens,
           limit: 100,
         })
@@ -482,12 +482,12 @@ describe("ConversationRepository", () => {
     // still holds `base_lens = 'active'` / `'decisions'`. Those must degrade to `all`
     // (same rows, no filter, no throw), never to an empty board.
     test("a retired lens value still stored on a saved view returns exactly the `all` rows", async () => {
-      const all = await ConversationRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
+      const all = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
         lens: "all",
         limit: 100,
       })
       for (const retired of ["active", "needs-resolution", "decisions"] as unknown as BoardLens[]) {
-        const rows = await ConversationRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
+        const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
           lens: retired,
           limit: 100,
         })
@@ -496,11 +496,11 @@ describe("ConversationRepository", () => {
     })
 
     test("mine lens keeps only the viewer's own conversations", async () => {
-      const all = await ConversationRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
+      const all = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
         lens: "all",
         limit: 100,
       })
-      const rows = await ConversationRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
+      const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
         lens: "mine",
         limit: 100,
       })
@@ -508,7 +508,7 @@ describe("ConversationRepository", () => {
       // Every seeded conversation lists the test user as a participant.
       for (const id of [activeConv, stalledConv, decisionConv]) expect(ids.has(id)).toBe(true)
 
-      const stranger = await ConversationRepository.findByWorkspaceForViewer(
+      const stranger = await ConversationBoardRepository.findByWorkspaceForViewer(
         pool,
         testWorkspaceId,
         "usr_not_a_member",
@@ -519,7 +519,7 @@ describe("ConversationRepository", () => {
       )
       expect(stranger.map((r) => r.id)).toEqual([])
       // The stranger CAN read the public channel — `mine` is what empties it, not access.
-      const strangerAll = await ConversationRepository.findByWorkspaceForViewer(
+      const strangerAll = await ConversationBoardRepository.findByWorkspaceForViewer(
         pool,
         testWorkspaceId,
         "usr_not_a_member",
@@ -606,7 +606,7 @@ describe("ConversationRepository", () => {
     })
 
     test("scope keeps the channel's conversations — including thread-anchored ones — and drops the rest", async () => {
-      const rows = await ConversationRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
+      const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
         scopeStreamIds: [scopedChannelId],
         limit: 100,
       })
@@ -617,7 +617,7 @@ describe("ConversationRepository", () => {
     })
 
     test("multi-stream scope unions the scoped streams", async () => {
-      const rows = await ConversationRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
+      const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
         scopeStreamIds: [scopedChannelId, otherChannelId],
         limit: 100,
       })
@@ -627,7 +627,7 @@ describe("ConversationRepository", () => {
     })
 
     test("no scope surfaces conversations from every readable stream", async () => {
-      const rows = await ConversationRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
+      const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
         limit: 100,
       })
       const ids = new Set(rows.map((r) => r.id))
@@ -636,7 +636,7 @@ describe("ConversationRepository", () => {
     })
 
     test("type scope matches by ROOT type — a thread-anchored conversation counts as its channel", async () => {
-      const rows = await ConversationRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
+      const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
         scopeStreamTypes: ["channel"],
         limit: 100,
       })
@@ -647,7 +647,7 @@ describe("ConversationRepository", () => {
     })
 
     test("type scope drops conversations whose root is another type", async () => {
-      const rows = await ConversationRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
+      const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
         scopeStreamTypes: ["dm"],
         limit: 100,
       })

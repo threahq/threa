@@ -1,5 +1,5 @@
+import type { MemoExplorerDetail, MemoExplorerPermissions, MemoExplorerService } from "@threahq/memory"
 import { describe, it, expect } from "bun:test"
-import type { MemoExplorerDetail, MemoExplorerPermissions, MemoExplorerService } from "../../memos"
 import { createDescribeMemoTool } from "./describe-memo-tool"
 import type { WorkspaceToolDeps } from "./tool-deps"
 

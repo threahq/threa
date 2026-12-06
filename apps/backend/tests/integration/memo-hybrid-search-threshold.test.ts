@@ -1,12 +1,13 @@
+import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { StreamTypes, Visibilities } from "@threahq/types"
-import { MemoRepository } from "../../src/features/memos"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { memoId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { threaMemoryQueries } from "../../src/features/memos"
 
 function axis(index: number): number[] {
   const vector = new Array(1536).fill(0)
@@ -76,7 +77,7 @@ describe("MemoRepository.hybridSearch semantic distance cutoff", () => {
 
   test("a memo past the default cutoff with no shared words is found only when the cutoff is lifted", async () => {
     const search = (semanticDistanceThreshold?: number | null) =>
-      MemoRepository.hybridSearch(pool, {
+      MemoRepository.hybridSearch(pool, threaMemoryQueries, {
         workspaceId: testWorkspaceId,
         query: "Thai dinner menu",
         embedding: axis(1),

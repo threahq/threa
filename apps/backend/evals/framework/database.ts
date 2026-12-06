@@ -7,54 +7,17 @@
  */
 
 import { Pool } from "pg"
-import { Umzug } from "umzug"
-import path from "path"
+import { createMigrator } from "@threahq/backend-common"
 import { createDatabasePool } from "../../src/db"
+import { THREA_MIGRATION_DIRS } from "../../src/db/migrations"
 import type { DatabaseOptions } from "./types"
 import { SIM_CLOCK_POOL_CONFIG, SimClock, assertClockMatches } from "./sim-clock"
 
 const ADMIN_DATABASE_URL = "postgresql://threa:threa@localhost:5454/postgres"
 const DATABASE_HOST = "postgresql://threa:threa@localhost:5454"
 
-/**
- * Create a quiet migrator (no logging) for eval runs.
- */
 function createQuietMigrator(pool: Pool) {
-  return new Umzug({
-    migrations: {
-      glob: path.join(import.meta.dirname, "../../src/db/migrations/*.sql"),
-      resolve: ({ name, path: filepath }) => ({
-        name,
-        up: async () => {
-          const sql = await Bun.file(filepath!).text()
-          await pool.query(sql)
-        },
-        down: async () => {
-          throw new Error("Down migrations not supported")
-        },
-      }),
-    },
-    storage: {
-      async executed() {
-        await pool.query(`
-          CREATE TABLE IF NOT EXISTS umzug_migrations (
-            name VARCHAR(255) PRIMARY KEY,
-            executed_at TIMESTAMPTZ DEFAULT NOW()
-          )
-        `)
-        const result = await pool.query("SELECT name FROM umzug_migrations ORDER BY name")
-        return result.rows.map((r) => r.name)
-      },
-      async logMigration({ name }) {
-        await pool.query("INSERT INTO umzug_migrations (name) VALUES ($1)", [name])
-      },
-      async unlogMigration({ name }) {
-        await pool.query("DELETE FROM umzug_migrations WHERE name = $1", [name])
-      },
-    },
-    // No logger = quiet migrations
-    logger: undefined,
-  })
+  return createMigrator(pool, THREA_MIGRATION_DIRS, { quiet: true })
 }
 
 /**

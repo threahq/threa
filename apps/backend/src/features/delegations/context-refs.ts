@@ -1,9 +1,9 @@
+import { MemoRepository } from "@threahq/memory"
 import type { Pool } from "pg"
 import { parseMemoHref, parseSharedMessageHref } from "@threahq/prosemirror"
 import { AttachmentSafetyStatuses } from "@threahq/types"
 import { MessageRepository } from "../messaging"
 import { AttachmentRepository, AttachmentReferenceRepository } from "../attachments"
-import { MemoRepository } from "../memos"
 import { logger } from "../../lib/logger"
 
 export type DroppedContextRefReason =

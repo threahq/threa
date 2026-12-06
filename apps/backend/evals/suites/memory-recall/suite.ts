@@ -16,6 +16,8 @@
  *   bun run eval -- -s memory-recall -c offsite-reversed-b
  */
 
+import { MemoRepository } from "@threahq/memory"
+import { threaMemoryQueries } from "../../../src/features/memos"
 import type { EvalContext, EvalSuite, Evaluator, RunEvaluator, CaseResult } from "../../framework/types"
 import { createAdditionalUser } from "../../fixtures/workspace"
 import { createCaptureMemoService, drainCapture, postMessages, recordConversation } from "../../fixtures/capture"
@@ -24,7 +26,6 @@ import { runCompanionTask } from "../companion/suite"
 import type { CompanionInput } from "../companion/cases"
 import { scenarios, questions, type Question, type Scenario } from "./scenarios"
 import { COMPANION_MODEL_ID, COMPANION_TEMPERATURE } from "../../../src/features/agents"
-import { MemoRepository } from "../../../src/features/memos"
 import { StreamRepository, StreamMemberRepository } from "../../../src/features/streams"
 import { UserRepository } from "../../../src/features/workspaces"
 import { streamId as generateStreamId } from "../../../src/lib/id"
@@ -146,7 +147,7 @@ async function seedAndCapture(ctx: EvalContext): Promise<void> {
     await drainCapture(ctx, memoService, streamId)
 
     scenarioByConversation.set(id, scenario.key)
-    const memos = await MemoRepository.findActiveBySourceConversation(pool, workspaceId, id, [])
+    const memos = await MemoRepository.findActiveBySourceConversation(pool, threaMemoryQueries, workspaceId, id, [])
     memoCountByScenario.set(scenario.key, memoCountByScenario.get(scenario.key)! + memos.length)
   }
 

@@ -318,7 +318,7 @@ describe("stream-context backfill — memos, delegations, threads", () => {
     created_by: "usr_1",
     ...over,
   })
-  const streamMatch = /SELECT\s+s\.id, s\.workspace_id, s\.type/
+  const streamMatch = /SELECT\s+(s\.)?id, (s\.)?workspace_id, (s\.)?type/
 
   it("anchors a memo row at the LATEST source message", async () => {
     const { ctx, inserted } = fakePool([

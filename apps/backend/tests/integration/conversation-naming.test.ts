@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { streamConnectionId } from "@threahq/backend-common"
 import { Pool, type PoolClient } from "pg"
 import { withTransaction } from "../../src/db"
-import { ConversationRepository } from "../../src/features/conversations"
+import { ConversationRepository, MessageFormatter } from "@threahq/memory"
+import { threaActorDirectory } from "../../src/features/memos"
 import {
   DynamicNamingConversationTarget,
   DynamicNamingService,
@@ -12,7 +13,6 @@ import {
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import { MessageFormatter } from "../../src/lib/ai/message-formatter"
 import { conversationId, eventId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, seedCompletedLinkPreview, setupTestDatabase, testMessageContent } from "./setup"
 
@@ -100,7 +100,7 @@ describe("dynamic conversation naming", () => {
   function service(decide: (input: DynamicNamingEvaluationInput) => Promise<DynamicNamingDecision>) {
     return new DynamicNamingService(
       pool,
-      new Map([["conversation", new DynamicNamingConversationTarget(pool, new MessageFormatter())]]),
+      new Map([["conversation", new DynamicNamingConversationTarget(pool, new MessageFormatter(threaActorDirectory))]]),
       { decide },
       { schedule: async () => {} },
       () => new Date(Date.now() + 10_000)
@@ -398,7 +398,7 @@ describe("dynamic conversation naming", () => {
     let attempts = 0
     const naming = new DynamicNamingService(
       pool,
-      new Map([["conversation", new DynamicNamingConversationTarget(pool, new MessageFormatter())]]),
+      new Map([["conversation", new DynamicNamingConversationTarget(pool, new MessageFormatter(threaActorDirectory))]]),
       { decide: async () => ({ action: "keep" }) },
       {
         schedule: async () => {

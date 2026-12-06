@@ -1,7 +1,7 @@
+import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { AuthoredByKinds, KnowledgeTypes, MemoTypes, WORKSPACE_ROLE_SLUGS, type AuthoredByKind } from "@threahq/types"
-import { MemoRepository } from "../../src/features/memos"
 import { memoId } from "../../src/lib/id"
 import {
   TestClient,

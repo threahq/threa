@@ -1,3 +1,4 @@
+import { StubRelevanceScorer } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
@@ -5,10 +6,9 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
 import { SearchService, resolveUserAccessibleStreamIds, type SearchPermissions } from "../../src/features/search"
-import type { EmbeddingServiceLike } from "../../src/features/memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { messageId, userId, workspaceId, streamId } from "../../src/lib/id"
 import { Visibilities, StreamTypes } from "@threahq/types"
-import { StubRelevanceScorer } from "../../src/features/memos"
 
 const EMBEDDING_DIMS = 1536
 

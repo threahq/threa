@@ -4,11 +4,10 @@ import { LinkPreviewService } from "./service"
 import { LinkPreviewRepository, type LinkPreview } from "./repository"
 import { MessageRepository } from "../messaging"
 import { UserRepository } from "../workspaces"
-import { ConversationRepository, type Conversation } from "../conversations"
+import { ConversationRepository, type Conversation, type MemoExplorerService } from "@threahq/memory"
 import { SearchRepository } from "../search"
 import type { StreamService } from "../streams"
 import { StreamMemberRepository } from "../streams"
-import type { MemoExplorerService } from "../memos"
 import type { DelegationService } from "../delegations"
 
 /** The exact shape `tryAccess` resolves to, so a drift in the contract breaks here. */

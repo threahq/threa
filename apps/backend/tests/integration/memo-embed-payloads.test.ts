@@ -11,16 +11,17 @@
  * present-and-empty rather than omitted, or a removed reference keeps its card.
  */
 
+import { MemoRepository } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll, spyOn } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { EventService, MessageRepository } from "../../src/features/messaging"
-import { MemoRepository } from "../../src/features/memos"
 import type { MessageCreatedPayload, MessageEditedPayload } from "../../src/features/messaging"
 import { userId, workspaceId, streamId, messageId, memoId } from "../../src/lib/id"
 import type { JSONContent } from "@threahq/types"
+import { threaMemoryQueries } from "../../src/features/memos"
 
 /** A body citing `memoIds`, as the composer and the markdown parser both build it. */
 function bodyCiting(text: string, memoIds: string[]): { contentJson: JSONContent; contentMarkdown: string } {
@@ -279,7 +280,7 @@ describe("memo embed summaries on message payloads", () => {
     pairs.push(pairs[0]!)
     const querySpy = spyOn(pool, "query")
     try {
-      const summaries = await MemoRepository.findEmbedSummariesByRoot(pool, testWorkspaceId, pairs)
+      const summaries = await MemoRepository.findEmbedSummariesByRoot(pool, threaMemoryQueries, testWorkspaceId, pairs)
       expect(querySpy).toHaveBeenCalledTimes(1)
       const summary = (memoId: string, title: string) => ({
         memoId,
@@ -304,14 +305,18 @@ describe("memo embed summaries on message payloads", () => {
         ])
       )
       querySpy.mockClear()
-      expect(await MemoRepository.findEmbedSummariesByRoot(pool, testWorkspaceId, [])).toEqual(new Map())
+      expect(await MemoRepository.findEmbedSummariesByRoot(pool, threaMemoryQueries, testWorkspaceId, [])).toEqual(
+        new Map()
+      )
       expect(querySpy).toHaveBeenCalledTimes(0)
-      expect(await MemoRepository.findEmbedSummaries(pool, testWorkspaceId, ids, channel)).toEqual(
+      expect(await MemoRepository.findEmbedSummaries(pool, threaMemoryQueries, testWorkspaceId, ids, channel)).toEqual(
         summaries.get(channel)!
       )
       expect(querySpy).toHaveBeenCalledTimes(1)
       querySpy.mockClear()
-      expect(await MemoRepository.findEmbedSummaries(pool, testWorkspaceId, [], channel)).toEqual(new Map())
+      expect(await MemoRepository.findEmbedSummaries(pool, threaMemoryQueries, testWorkspaceId, [], channel)).toEqual(
+        new Map()
+      )
       expect(querySpy).toHaveBeenCalledTimes(0)
     } finally {
       querySpy.mockRestore()

@@ -1,4 +1,5 @@
 import type { ComponentConfig } from "@threahq/agent-runtime"
+import { MEMORY_COMPONENT_PATHS } from "@threahq/memory"
 
 export interface BoundaryExtractionConfig extends ComponentConfig {
   systemPrompt: string
@@ -52,17 +53,14 @@ export interface ImageCaptionConfig extends ComponentConfig {
 
 /** Convention: "component" or "component:subcomponent" */
 export const COMPONENT_PATHS = {
-  BOUNDARY_EXTRACTION: "boundary-extraction",
+  ...MEMORY_COMPONENT_PATHS,
   STREAM_NAMING: "stream-naming",
-  MEMO_CLASSIFIER: "memo:classifier",
-  MEMO_MEMORIZER: "memo:memorizer",
   SUGGESTION_EXTRACTOR: "saved-suggestions:extractor",
   COMPANION_AGENT: "companion:agent",
   COMPANION_RESEARCHER: "companion:researcher",
   GENERAL_RESEARCHER: "general:researcher",
   TOOL_GUARDIAN: "agents:tool-guardian",
   ATTACHMENT_IMAGE_CAPTION: "attachments:image-caption",
-  EMBEDDING: "embedding",
 } as const
 
 export type ComponentPath = (typeof COMPONENT_PATHS)[keyof typeof COMPONENT_PATHS]

@@ -9,7 +9,8 @@ import {
   StreamPersonaParticipantRepository,
 } from "../../src/features/agents"
 import { AttachmentReferenceRepository, VideoTranscodeJobRepository } from "../../src/features/attachments"
-import { BoardExclusionRepository, MessageConversationStateRepository } from "../../src/features/conversations"
+import { MessageConversationStateRepository } from "@threahq/memory"
+import { BoardExclusionRepository } from "../../src/features/conversations"
 import { MessageRepository } from "../../src/features/messaging"
 import {
   ReadStateRepository,

@@ -1,3 +1,4 @@
+import { type RerankCandidate, type RerankContext, StubRelevanceScorer } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
@@ -5,10 +6,8 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging/event-service"
 import { SearchService, resolveUserAccessibleStreamIds, type SearchPermissions } from "../../src/features/search"
-import type { EmbeddingServiceLike } from "../../src/features/memos"
-import type { RerankCandidate, RerankContext } from "../../src/features/memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { userId, workspaceId, streamId } from "../../src/lib/id"
-import { StubRelevanceScorer } from "../../src/features/memos"
 
 const EMBEDDING_DIMS = 1536
 

@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg"
 import { StreamTypes, TitleSources, Visibilities } from "@threahq/types"
 import { withClient } from "../../db"
-import { MessageFormatter } from "../../lib/ai/message-formatter"
+import { MessageFormatter } from "@threahq/memory"
 import { OutboxRepository } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import { AttachmentRepository, awaitAttachmentProcessing, type AttachmentWithExtraction } from "../attachments"

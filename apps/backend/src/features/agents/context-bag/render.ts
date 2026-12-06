@@ -1,6 +1,6 @@
 import type { LastRenderedSnapshot, RenderableMessage, SummaryInput } from "./types"
 import type { DiffResult } from "./diff"
-import { renderLinkPreviewContext } from "../../link-previews"
+import { renderLinkPreviewContext } from "@threahq/memory"
 
 export interface StableRenderInput {
   preamble: string

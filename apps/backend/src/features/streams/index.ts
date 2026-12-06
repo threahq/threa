@@ -30,6 +30,7 @@ export {
   rootReadableConditionSql,
   rootReadableWithoutMembershipSql,
   scopeReadsDocWithoutGrant,
+  streamAccess,
   streamAccessPredicateSql,
   userReadsDocWithoutGrant,
   usersReadingWithoutMembership,
@@ -96,9 +97,6 @@ export type { StreamReadState } from "./read-state-repository"
 
 export { getEffectiveReadState, usersReadThroughEffective } from "./effective-read-state"
 export type { EffectiveReadState } from "./effective-read-state"
-
-export { StreamStateRepository } from "./state-repository"
-export type { MemoStreamState, StreamReadyToProcess } from "./state-repository"
 
 export { StreamPoliciesRepository } from "./policy-repository"
 

@@ -11,7 +11,7 @@ import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageC
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
-import { ConversationRepository } from "../../src/features/conversations"
+import { ConversationRepository, type Memo, type MemoExplorerResult, StubRelevanceScorer } from "@threahq/memory"
 import {
   SearchRepository,
   SearchService,
@@ -19,10 +19,8 @@ import {
   resolveUserAccessibleStreamIds,
   type SearchPermissions,
 } from "../../src/features/search"
-import type { Memo, MemoExplorerResult } from "../../src/features/memos"
 import { conversationId, memoId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { TitleSources } from "@threahq/types"
-import { StubRelevanceScorer } from "../../src/features/memos"
 
 const rrf = (...positions: number[]) => positions.reduce((sum, p) => sum + 1 / (SEARCH_RRF_K + p), 0)
 

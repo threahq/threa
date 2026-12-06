@@ -395,5 +395,6 @@ export function createStreamAccess<S extends AccessResolvable, O = never>(policy
     listAccessibleStreamIds,
     listUsersWithStreamAccess,
     usersReadingWithoutMembership,
+    anyUserLacksOpenReadSql: policy.anyUserLacksOpenReadSql,
   }
 }

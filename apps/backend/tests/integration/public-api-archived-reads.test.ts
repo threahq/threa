@@ -15,7 +15,7 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamMemberRepository, StreamRepository, StreamService } from "../../src/features/streams"
 import { SandboxSessionTokenService, StreamSandboxRepository, type SandboxSession } from "../../src/features/sandboxes"
 import { EventService, MessageRepository } from "../../src/features/messaging"
-import { ConversationRepository } from "../../src/features/conversations"
+import { ConversationRepository } from "@threahq/memory"
 import { BotChannelAccessRepository, BotChannelService } from "../../src/features/api-keys"
 import { BotRepository, createPublicApiHandlers, type PublicApiDeps } from "../../src/features/public-api"
 import {

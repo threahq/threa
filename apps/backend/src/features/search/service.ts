@@ -1,6 +1,7 @@
+import type { MemoExplorerResult, MemoExplorerSearchParams, RelevanceScorerLike } from "@threahq/memory"
 import { Pool } from "pg"
 import { SearchRepository, type ConversationSearchResult, type SearchResult, type ResolvedFilters } from "./repository"
-import type { EmbeddingServiceLike, MemoExplorerResult, MemoExplorerSearchParams, RelevanceScorerLike } from "../memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { buildSearchClusters, type SearchCluster } from "./clusters"
 import { logger } from "../../lib/logger"
 import type { SearchRefinement, StreamType } from "@threahq/types"

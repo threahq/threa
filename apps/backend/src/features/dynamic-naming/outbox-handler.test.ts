@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test"
 import { AuthorTypes, StreamTypes } from "@threahq/types"
-import { ConversationRepository } from "../conversations"
+import { ConversationRepository } from "@threahq/memory"
 import { DocRepository } from "../docs"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"

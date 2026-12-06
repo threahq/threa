@@ -15,9 +15,11 @@ import { setupTestDatabase, testMessageContent, withTransaction, addTestMember }
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
-import { ConversationRepository } from "../../src/features/conversations"
-import { MemoService } from "../../src/features/memos"
+import { ConversationRepository, MemoService, unpinnedResidency } from "@threahq/memory"
 import { userId, workspaceId, streamId, messageId, conversationId } from "../../src/lib/id"
+import { createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 /** Distinct per call: two identical vectors would trip the near-duplicate gate
  *  and the second save would return the FIRST memo instead of writing its own. */
@@ -40,6 +42,7 @@ describe("save_memo capture event", () => {
   beforeAll(async () => {
     pool = await setupTestDatabase()
     service = new MemoService({
+      host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
       classifier: {} as never,
@@ -153,5 +156,62 @@ describe("save_memo capture event", () => {
 
     const payload = await captureEventPayload(saved.memoId)
     expect(payload && "conversationId" in payload).toBe(false)
+  })
+
+  test("leaves no capture event when the save's transaction rolls back", async () => {
+    const failing = new MemoService({
+      host: {
+        ...memoryHost,
+        captures: {
+          ...memoryHost.captures,
+          recordCaptured: async (tx, params) => {
+            await memoryHost.captures.recordCaptured(tx, params)
+            throw new Error("save failed after capture")
+          },
+        },
+      },
+      analyticsReporter: new DisabledAnalyticsReporter(),
+      pool,
+      classifier: {} as never,
+      memorizer: {} as never,
+      embeddingService: { embedBatch: async () => [nextEmbedding()] } as never,
+      messageFormatter: {} as never,
+    })
+    const save = (target: MemoService, title: string) =>
+      target.saveMemo({
+        workspaceId: testWorkspaceId,
+        streamId: testStreamId,
+        sessionId: null,
+        sourceStreamIds: [testStreamId],
+        provenanceStreamIds: [],
+        audience: null,
+        requiresBrowse: true,
+        title,
+        abstract: `${title}: retries stop after three attempts, then the job lands in the dead letter queue.`,
+        keyPoints: ["three attempts"],
+        tags: ["retries"],
+        knowledgeType: "decision",
+        sourceMessageIds: [sourceMessageId],
+        invokingUserId: testUserId,
+      })
+    const written = async (title: string) => {
+      const { rows } = await pool.query<{ memos: number; events: number }>(
+        `SELECT
+           (SELECT count(*)::int FROM memos WHERE workspace_id = $1 AND title = $3) AS memos,
+           (SELECT count(*)::int FROM stream_events
+             WHERE workspace_id = $1 AND stream_id = $2 AND event_type = 'memos:captured'
+               AND payload->'memos' @> jsonb_build_array(jsonb_build_object('title', $3::text))) AS events`,
+        [testWorkspaceId, testStreamId, title]
+      )
+      return rows[0]
+    }
+
+    await expect(save(failing, "Retry budget")).rejects.toThrow("save failed after capture")
+    await save(service, "Retry budget, committed")
+
+    expect({ rolledBack: await written("Retry budget"), committed: await written("Retry budget, committed") }).toEqual({
+      rolledBack: { memos: 0, events: 0 },
+      committed: { memos: 1, events: 1 },
+    })
   })
 })

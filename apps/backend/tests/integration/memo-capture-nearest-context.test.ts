@@ -3,15 +3,23 @@ import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { ConversationStatuses } from "@threahq/types"
-import { ConversationRepository } from "../../src/features/conversations"
-import { MemoRepository, MemoService, PendingItemRepository } from "../../src/features/memos"
-import type { ConversationClassification } from "../../src/features/memos/classifier"
-import { MEMO_MAX_FAILED_ATTEMPTS } from "../../src/features/memos/config"
+import {
+  ConversationRepository,
+  MemoRepository,
+  MemoService,
+  PendingItemRepository,
+  type ConversationClassification,
+  MEMO_MAX_FAILED_ATTEMPTS,
+  unpinnedResidency,
+} from "@threahq/memory"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { conversationId, memoId, messageId, pendingItemId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 const worthy: ConversationClassification = {
   isKnowledgeWorthy: true,
@@ -153,6 +161,7 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
   ): Promise<string[]> {
     let shown: string[] = []
     await new MemoService({
+      host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
       classifier: { classifyConversation: async () => worthy },

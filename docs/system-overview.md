@@ -262,6 +262,8 @@ WebSocket connections bypass the router entirely. The frontend fetches `/api/wor
 
 **Feature domains:** messaging, streams, agents (companion/persona/researcher), subagents (a thread pinned to a stronger model; `SubagentService`, `subagent_runs`, `subagent:created` / `subagent:status_changed` events), memos (GAM), search (semantic + text), attachments, conversations, invitations, activity feed, commands, emoji, AI usage tracking, user preferences, workspaces.
 
+**Packages it runs in-process:** `packages/memory` is the GAM engine — conversation boundaries, memo extraction, recall, and the memory tables, whose migrations (`packages/memory/migrations`) run alongside the backend's own. It reads streams, messages, members and access through `packages/record`. Both sit on `packages/backend-common`.
+
 ---
 
 ## Inter-Service Authentication

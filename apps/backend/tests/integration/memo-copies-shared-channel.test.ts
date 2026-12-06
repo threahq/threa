@@ -24,15 +24,16 @@ import { addTestMember, createTestStorage, setupIsolatedTestDatabase, testMessag
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { EventService, MessageRepository } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
-import { ConversationRepository } from "../../src/features/conversations"
 import {
+  ConversationRepository,
+  type EmbeddingServiceLike,
   MemoExplorerService,
   MemoRepository,
   StubReranker,
-  type EmbeddingServiceLike,
   type InsertMemoParams,
-} from "../../src/features/memos"
-import { retireMemosCitingDeletedMessage } from "../../src/features/memos/accumulator-outbox-handler"
+  retireMemosCitingDeletedMessage,
+  unpinnedResidency,
+} from "@threahq/memory"
 import { withTransaction } from "../../src/db"
 import { FeatureFlagOverrideRepository, FeatureFlagService } from "../../src/features/feature-flags"
 import {
@@ -44,6 +45,9 @@ import {
 } from "../../src/features/stream-connections"
 import { conversationId, eventId, memoId, streamId, userId, workspaceId } from "../../src/lib/id"
 import type { OutboxEvent } from "../../src/lib/outbox"
+import { createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 type Address = Parameters<BridgeClient["getManifest"]>[0]
 
@@ -647,6 +651,7 @@ describe("Memos in a shared channel's copy", () => {
       sharedRootStreamId: undefined,
     })
     const explorer = new MemoExplorerService({
+      host: memoryHost,
       pool,
       embeddingService: { embed: async () => EMBEDDING } as unknown as EmbeddingServiceLike,
       reranker: new StubReranker(),
@@ -703,6 +708,7 @@ describe("Memos in a shared channel's copy", () => {
     const memo = await hostMemo(world, await hostConversation(world), "Database", [message.id])
     await world.pull()
     const explorer = new MemoExplorerService({
+      host: memoryHost,
       pool,
       embeddingService: { embed: async () => EMBEDDING } as unknown as EmbeddingServiceLike,
       reranker: new StubReranker(),

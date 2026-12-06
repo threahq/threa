@@ -1,9 +1,9 @@
+import { MemoRepository } from "@threahq/memory"
 import type { Pool } from "pg"
 import { collectDocEmbedIds, serializeToMarkdown } from "@threahq/prosemirror"
 import { AttachmentSafetyStatuses, StreamTypes, type JSONContent } from "@threahq/types"
 import { MessageRepository, locateSnippetRange, sliceReferenceContent } from "../../messaging"
 import { AttachmentRepository, AttachmentReferenceRepository } from "../../attachments"
-import { MemoRepository } from "../../memos"
 import { StreamRepository, scopeReadsDocWithoutGrant } from "../../streams"
 import { logger } from "../../../lib/logger"
 

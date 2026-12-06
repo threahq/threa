@@ -2,8 +2,8 @@
  * Memo Classifier Evaluators
  */
 
+import { MEMO_GEM_CONFIDENCE_FLOOR } from "@threahq/memory"
 import type { Evaluator, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
-import { MEMO_GEM_CONFIDENCE_FLOOR } from "../../../src/features/memos"
 import type { MemoClassifierOutput, MemoClassifierExpected } from "./types"
 
 /**

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
-import * as memosModule from "../../memos"
+import * as memosModule from "@threahq/memory"
+import type { PreparedRecallParams } from "@threahq/memory"
 import {
   AgentToolNames,
   DEFAULT_USER_PREFERENCES,
@@ -13,7 +14,6 @@ import { MessageRepository } from "../../messaging"
 import { UserDeviceContextRepository } from "../../device-context"
 import { UserRepository } from "../../workspaces"
 import { buildAgentContext } from "./context"
-import type { PreparedRecallParams } from "./prepared-recall"
 import type { Persona } from "../persona-repository"
 import { PersonaAttachmentRepository } from "../persona-attachment-repository"
 import { AgentSessionRepository } from "../session-repository"
@@ -366,7 +366,7 @@ describe("buildAgentContext memo browse flag", () => {
       audienceBrowsesSpy.mockClear()
       const context = await build()
       return {
-        calls: audienceBrowsesSpy.mock.calls.map(([, workspaceId, audience]) => ({ workspaceId, audience })),
+        calls: audienceBrowsesSpy.mock.calls.map(([, , workspaceId, audience]) => ({ workspaceId, audience })),
         context: { browses: context.memoAudienceBrowses, audience: context.memoBrowseAudience },
       }
     }

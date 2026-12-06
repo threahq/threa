@@ -1,12 +1,13 @@
+import { MemoRepository, type MemoSearchResult } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { StreamTypes, Visibilities } from "@threahq/types"
-import { MemoRepository, type MemoSearchResult } from "../../src/features/memos"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { memoId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { threaMemoryQueries } from "../../src/features/memos"
 
 function axis(index: number): number[] {
   const vector = new Array(1536).fill(0)
@@ -111,10 +112,18 @@ describe("MemoRepository search latestSourceAt", () => {
       Object.fromEntries(rows.map((row) => [row.memo.id, row.memo.latestSourceAt?.toISOString() ?? null]))
 
     const [browse, fullText, exact, hybrid] = await Promise.all([
-      MemoRepository.fullTextSearch(pool, { workspaceId: testWorkspaceId, query: "", filters }),
-      MemoRepository.fullTextSearch(pool, { workspaceId: testWorkspaceId, query: "deploy order", filters }),
-      MemoRepository.exactSearch(pool, { workspaceId: testWorkspaceId, query: "deploy order", filters }),
-      MemoRepository.hybridSearch(pool, {
+      MemoRepository.fullTextSearch(pool, threaMemoryQueries, { workspaceId: testWorkspaceId, query: "", filters }),
+      MemoRepository.fullTextSearch(pool, threaMemoryQueries, {
+        workspaceId: testWorkspaceId,
+        query: "deploy order",
+        filters,
+      }),
+      MemoRepository.exactSearch(pool, threaMemoryQueries, {
+        workspaceId: testWorkspaceId,
+        query: "deploy order",
+        filters,
+      }),
+      MemoRepository.hybridSearch(pool, threaMemoryQueries, {
         workspaceId: testWorkspaceId,
         query: "deploy order",
         embedding: axis(0),
@@ -145,10 +154,18 @@ describe("MemoRepository search latestSourceAt", () => {
     const ids = (rows: MemoSearchResult[]) => rows.map((row) => row.memo.id)
 
     const [browse, fullText, exact, hybrid] = await Promise.all([
-      MemoRepository.fullTextSearch(pool, { workspaceId: testWorkspaceId, query: "", filters }),
-      MemoRepository.fullTextSearch(pool, { workspaceId: testWorkspaceId, query: "deploy order", filters }),
-      MemoRepository.exactSearch(pool, { workspaceId: testWorkspaceId, query: "deploy order", filters }),
-      MemoRepository.hybridSearch(pool, {
+      MemoRepository.fullTextSearch(pool, threaMemoryQueries, { workspaceId: testWorkspaceId, query: "", filters }),
+      MemoRepository.fullTextSearch(pool, threaMemoryQueries, {
+        workspaceId: testWorkspaceId,
+        query: "deploy order",
+        filters,
+      }),
+      MemoRepository.exactSearch(pool, threaMemoryQueries, {
+        workspaceId: testWorkspaceId,
+        query: "deploy order",
+        filters,
+      }),
+      MemoRepository.hybridSearch(pool, threaMemoryQueries, {
         workspaceId: testWorkspaceId,
         query: "deploy order",
         embedding: axis(0),

@@ -15,20 +15,24 @@ import { deleteAllStreams, withTransaction, addTestMember, seedCompletedLinkPrev
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamEventRepository, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
-import { ConversationRepository, MessageConversationStateRepository } from "../../src/features/conversations"
-import { BoundaryExtractionService, ConversationService } from "../../src/features/conversations"
+import {
+  ConversationRepository,
+  MessageConversationStateRepository,
+  BoundaryExtractionService,
+  type BoundaryExtractor,
+  type ExtractionContext,
+  type ExtractionResult,
+  type SplitContext,
+  type SplitProposal,
+  unpinnedResidency,
+} from "@threahq/memory"
+import { ConversationService } from "../../src/features/conversations"
+import { createThreaMemoryHost } from "../../src/features/memos"
 import { setupTestDatabase, testMessageContent } from "./setup"
 import { sql } from "../../src/db"
 import { userId, workspaceId, streamId, messageId, conversationId, eventId } from "../../src/lib/id"
 import { ConversationStatuses } from "@threahq/types"
 import { streamConnectionId } from "@threahq/backend-common"
-import type {
-  BoundaryExtractor,
-  ExtractionContext,
-  ExtractionResult,
-  SplitContext,
-  SplitProposal,
-} from "../../src/features/conversations"
 
 /**
  * Stub extractor that returns configurable results and tracks calls.
@@ -104,7 +108,11 @@ describe("BoundaryExtractionService", () => {
     })
 
     stubExtractor = new StubBoundaryExtractor()
-    service = new BoundaryExtractionService(pool, stubExtractor)
+    service = new BoundaryExtractionService(
+      pool,
+      stubExtractor,
+      createThreaMemoryHost({ residency: unpinnedResidency })
+    )
   })
 
   afterAll(async () => {

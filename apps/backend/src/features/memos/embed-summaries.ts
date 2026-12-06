@@ -1,10 +1,11 @@
 import { collectMemoEmbedIds } from "@threahq/prosemirror"
 import type { JSONContent, MemoEmbedSummary } from "@threahq/types"
 import type { PoolClient } from "pg"
+import { MemoRepository } from "@threahq/memory"
 import type { Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { StreamRepository } from "../streams"
-import { MemoRepository, type Memo } from "./repository"
+import { threaMemoryQueries } from "./threa-memory-queries"
 
 /**
  * Card content for every memo a message body references, for the payload that
@@ -30,7 +31,7 @@ export async function resolveMemoEmbedSummaries(
   const memoIds = collectMemoEmbedIds(contentJson)
   if (memoIds.length === 0) return []
 
-  const byId = await MemoRepository.findEmbedSummaries(db, workspaceId, memoIds, citingRootStreamId)
+  const byId = await MemoRepository.findEmbedSummaries(db, threaMemoryQueries, workspaceId, memoIds, citingRootStreamId)
   // Document order, so the cards below a message read in the order they are
   // cited in it.
   return memoIds.map((id) => byId.get(id)).filter((summary): summary is MemoEmbedSummary => summary !== undefined)
@@ -71,6 +72,7 @@ export async function resolveMemoSummariesByStream(
 
   const summariesByRoot = await MemoRepository.findEmbedSummariesByRoot(
     db,
+    threaMemoryQueries,
     workspaceId,
     [...idsByRoot].flatMap(([citingRootStreamId, ids]) => [...ids].map((memoId) => ({ memoId, citingRootStreamId })))
   )
@@ -144,24 +146,5 @@ export async function publishMemoCardUpdates(
     const summary = summariesByStream.get(streamId)?.get(memoId)
     return summary ? [{ eventType: "memo:updated" as const, payload: { workspaceId, streamId, memoId, summary } }] : []
   })
-  if (entries.length > 0) await OutboxRepository.insertMany(client, entries)
-}
-
-/**
- * Pokes the partners of the shared channels these memos were captured from, in
- * the caller's transaction (INV-4/7). Without it a partner sees a copied memo
- * change or retire only on its next sweep. Memos that never crossed are skipped.
- */
-export async function publishSharedMemoChanges(client: PoolClient, memos: Memo[]): Promise<void> {
-  const entries = memos.flatMap((memo) =>
-    memo.sharedRootStreamId
-      ? [
-          {
-            eventType: "memo:shared_changed" as const,
-            payload: { workspaceId: memo.workspaceId, streamId: memo.sharedRootStreamId, memoId: memo.id },
-          },
-        ]
-      : []
-  )
   if (entries.length > 0) await OutboxRepository.insertMany(client, entries)
 }

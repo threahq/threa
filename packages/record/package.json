@@ -10,7 +10,8 @@
   },
   "scripts": {
     "typecheck": "../../node_modules/typescript7/bin/tsc --noEmit",
-    "test": "bun test src/"
+    "test": "bun test src/",
+    "lint": "eslint src/"
   },
   "dependencies": {
     "@threahq/backend-common": "workspace:*",
@@ -19,7 +20,10 @@
   },
   "devDependencies": {
     "@types/pg": "^8",
+    "@typescript-eslint/eslint-plugin": "^8.54.0",
+    "@typescript-eslint/parser": "^8.54.0",
     "bun-types": "latest",
+    "eslint": "^10.0.0",
     "typescript": "^5"
   }
 }

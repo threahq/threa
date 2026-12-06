@@ -28,7 +28,7 @@ function collectMigrationFiles(migrationDirs: readonly string[]): { name: string
   return [...byName.keys()].sort().map((name) => ({ name, filepath: byName.get(name)! }))
 }
 
-export function createMigrator(pool: Pool, migrationDirs: readonly string[]) {
+export function createMigrator(pool: Pool, migrationDirs: readonly string[], options: { quiet?: boolean } = {}) {
   return new Umzug({
     migrations: collectMigrationFiles(migrationDirs).map(({ name, filepath }) => ({
       name,
@@ -59,7 +59,7 @@ export function createMigrator(pool: Pool, migrationDirs: readonly string[]) {
         await pool.query("DELETE FROM umzug_migrations WHERE name = $1", [name])
       },
     },
-    logger,
+    logger: options.quiet ? undefined : logger,
   })
 }
 

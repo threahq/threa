@@ -1,5 +1,5 @@
+import type { Memo, MemoExplorerResult } from "@threahq/memory"
 import { describe, expect, test } from "bun:test"
-import type { Memo, MemoExplorerResult } from "../memos"
 import { buildSearchClusters } from "./clusters"
 import type { ConversationForMessage, ConversationSearchResult, SearchResult } from "./repository"
 

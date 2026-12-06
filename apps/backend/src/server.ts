@@ -8,6 +8,7 @@ import { DecisionService, createDecisionExpirySweep } from "./features/decisions
 import { SubagentService, createSubagentExpirySweep, startSubagent, resolveSubagentModels } from "./features/subagents"
 import { SubagentFailureReasons } from "@threahq/types"
 import { registerRoutes } from "./routes"
+import { registerThreaBackfills } from "./backfills"
 import { registerSocketHandlers } from "./socket"
 import { createDatabasePools, warmPool, type DatabasePools } from "./db"
 import { runMigrations } from "./db/migrations"
@@ -67,18 +68,13 @@ import {
   LinkPreviewService,
   LinkFaviconService,
   createLinkFaviconEnsureWorker,
-  registerLinkFaviconsBackfill,
   LinkPreviewOutboxHandler,
   createLinkPreviewWorker,
   createLinkPreviewVisibleRefreshWorker,
 } from "./features/link-previews"
 import { createGithubWebhookWorker, createGithubPreviewRefreshWorker } from "./features/github-webhooks"
 import { GiphyService } from "./features/giphy"
-import {
-  WorkspaceIntegrationService,
-  GithubRouteSyncHandler,
-  registerGithubInstallationBackfill,
-} from "./features/workspace-integrations"
+import { WorkspaceIntegrationService, GithubRouteSyncHandler } from "./features/workspace-integrations"
 import { WorkspaceAuthzService } from "./features/workspace-authz"
 import {
   WorkspaceService,
@@ -94,17 +90,8 @@ import { WorkosOrgServiceImpl, StubWorkosOrgService } from "@threahq/backend-com
 import { PartitionMaintenanceWorker } from "@threahq/backend-common"
 import { loadGuideArticles } from "@threahq/user-guide"
 import { AccessLogService, createAiAccessLogSink, DEFAULT_SUBSCRIBE_COALESCE_MS } from "./features/access-log"
-import {
-  StreamService,
-  StreamBriefService,
-  registerStreamMessageCountBackfill,
-  registerStreamMessageOrdinalBackfill,
-} from "./features/streams"
-import {
-  EventService,
-  registerMessageReferencePinsBackfill,
-  registerMessageSearchConfigBackfill,
-} from "./features/messaging"
+import { StreamService, StreamBriefService } from "./features/streams"
+import { EventService } from "./features/messaging"
 import {
   DynamicNamingConversationTarget,
   DynamicNamingDocTarget,
@@ -128,12 +115,7 @@ import {
   createDocActivityWorker,
   createDocMentionWorker,
 } from "./features/docs"
-import {
-  AttachmentService,
-  createAttachmentUploadSweepWorker,
-  registerAttachmentExtractionSearchConfigBackfill,
-} from "./features/attachments"
-import { MessageFormatter } from "./lib/ai/message-formatter"
+import { AttachmentService, createAttachmentUploadSweepWorker } from "./features/attachments"
 import {
   SearchService,
   SearchQueryLogService,
@@ -142,30 +124,8 @@ import {
   SearchRefiner,
   StubSearchRefiner,
 } from "./features/search"
+import { EmbeddingHandler, createEmbeddingWorker, createThreaMemoryHost } from "./features/memos"
 import {
-  createMemoService,
-  MemoExplorerService,
-  Reranker,
-  StubReranker,
-  StubRelevanceScorer,
-  ResidencyRoutedRelevanceScorer,
-  DecisionsRelevanceScorer,
-  StubMemoService,
-  EmbeddingService,
-  StubEmbeddingService,
-  EmbeddingHandler,
-  MemoAccumulatorHandler,
-  createEmbeddingWorker,
-  createMemoBatchCheckWorker,
-  createMemoBatchProcessWorker,
-  registerMessageEmbeddingBackfill,
-  registerMemoSearchConfigBackfill,
-  registerMemoDeletedSourcesBackfill,
-  registerMemoSourceSpanBackfill,
-} from "./features/memos"
-import {
-  ConversationService,
-  conversationAssigner,
   BoundaryExtractionService,
   BoundaryExtractionHandler,
   createBoundaryExtractionWorker,
@@ -174,8 +134,26 @@ import {
   StubBoundaryExtractor,
   ConversationEmbeddingHandler,
   createConversationEmbeddingWorker,
-  registerConversationEmbeddingBackfill,
-} from "./features/conversations"
+  EmbeddingService,
+  MessageFormatter,
+  createConversationAssigner,
+  createMemoService,
+  MemoExplorerService,
+  Reranker,
+  StubReranker,
+  StubRelevanceScorer,
+  ResidencyRoutedRelevanceScorer,
+  DecisionsRelevanceScorer,
+  StubMemoService,
+  StubEmbeddingService,
+  MemoAccumulatorHandler,
+  createMemoBatchCheckWorker,
+  createMemoBatchProcessWorker,
+  PreparedRecall,
+  PREPARED_RECALL_QUESTION,
+  memoryCronSchedules,
+} from "@threahq/memory"
+import { ConversationService } from "./features/conversations"
 import { UserPreferencesService } from "./features/user-preferences"
 import { WorkspaceSettingsService } from "./features/workspace-settings"
 import {
@@ -212,8 +190,6 @@ import {
   StubPeopleResolver,
   GeneralResearcher,
   PersonaAgent,
-  PreparedRecall,
-  PREPARED_RECALL_QUESTION,
   InjectionScreen,
   WebSearchJudge,
   TraceEmitter,
@@ -353,8 +329,6 @@ import { deferSpendDeniedJob, type JobDataMap, type PersonaAgentJobData, type Th
 import { UserSocketRegistry } from "./lib/user-socket-registry"
 import { PoolMonitor, queueMetrics, queueDepthMetrics } from "./lib/observability"
 import { ControlPlaneClient } from "./lib/control-plane-client"
-import { registerMentionBackfill } from "./features/mentions"
-import { registerStreamContextBackfill } from "./features/stream-context"
 import { E2eStreamsRepository } from "./features/e2e-streams"
 
 export interface ServerInstance {
@@ -429,7 +403,6 @@ export async function startServer(): Promise<ServerInstance> {
   const avatarService = new AvatarService(storage)
   const streamService = new StreamService(pool)
   const featureFlagService = new FeatureFlagService(pool)
-  const eventService = new EventService(pool, conversationAssigner)
   const authService = config.useStubAuth ? new StubAuthService() : new WorkosAuthService(config.workos)
 
   const malwareScanner = createMalwareScanner(storage, config.attachments)
@@ -455,7 +428,21 @@ export async function startServer(): Promise<ServerInstance> {
     accessLogSink: createAiAccessLogSink(accessLogService),
   })
   const configResolver = createStaticConfigResolver()
-  const messageFormatter = new MessageFormatter()
+  const aiResidency = new WorkspaceAIResidencyPolicy({ pool })
+  const savedMessagesService = new SavedMessagesService({ pool })
+  // Always constructed (accept/dismiss/list endpoints are AI-free); the
+  // extractor only fires via the collector hook the memo pipeline calls, which
+  // the stub memo service never invokes.
+  const savedSuggestionsService = new SavedSuggestionsService({
+    pool,
+    extractor: new SuggestionExtractor(ai, configResolver),
+    savedItemCreator: savedMessagesService,
+  })
+  // Passive to-do collection rides the classifier flag on each settled
+  // conversation (INV-52 — the capability, not the concrete service).
+  const memoryHost = createThreaMemoryHost({ residency: aiResidency, suggestions: savedSuggestionsService })
+  const eventService = new EventService(pool, createConversationAssigner(memoryHost))
+  const messageFormatter = new MessageFormatter(memoryHost.actors)
   const conversationService = new ConversationService(pool)
   const userPreferencesService = new UserPreferencesService(pool)
   const perfDiagnosticsService = new PerfDiagnosticsService(
@@ -468,7 +455,6 @@ export async function startServer(): Promise<ServerInstance> {
   const sidebarConfigService = new SidebarConfigService(pool)
   const userE2eKeysService = new UserE2eKeysService(pool)
 
-  const aiResidency = new WorkspaceAIResidencyPolicy({ pool })
   // One breaker for the whole process: a decisions-endpoint outage is the same
   // outage for every caller, so it is recorded once and read by all of them.
   const decisionsAvailability = new DecisionsAvailability()
@@ -486,7 +472,12 @@ export async function startServer(): Promise<ServerInstance> {
         decisions: new DecisionsRelevanceScorer({ ai, subject: "chat messages", functionId: "search-score" }),
         availability: decisionsAvailability,
       })
-  const memoExplorerService = new MemoExplorerService({ pool, embeddingService, reranker: memoReranker })
+  const memoExplorerService = new MemoExplorerService({
+    pool,
+    embeddingService,
+    reranker: memoReranker,
+    host: memoryHost,
+  })
   const preparedRecall = new PreparedRecall({
     memoExplorerService,
     analyticsReporter,
@@ -735,15 +726,6 @@ export async function startServer(): Promise<ServerInstance> {
 
   const activityService = new ActivityService({ pool })
   const syncService = new SyncService({ pool })
-  const savedMessagesService = new SavedMessagesService({ pool })
-  // Always constructed (accept/dismiss/list endpoints are AI-free); the
-  // extractor only fires via the collector hook the memo pipeline calls, which
-  // the stub memo service never invokes.
-  const savedSuggestionsService = new SavedSuggestionsService({
-    pool,
-    extractor: new SuggestionExtractor(ai, configResolver),
-    savedItemCreator: savedMessagesService,
-  })
   const scheduledMessagesService = new ScheduledMessagesService({ pool, eventService })
   const agentFollowUpService = new AgentFollowUpService({ pool, workspaceSettingsService })
   const modelPlacement = { modelRegistry, aiResidency, canRunModel: (model: string) => ai.canRunModel(model) }
@@ -1025,7 +1007,7 @@ export async function startServer(): Promise<ServerInstance> {
   const boundaryExtractor = config.useStubBoundaryExtraction
     ? new StubBoundaryExtractor()
     : createBoundaryExtractor({ ai, configResolver, aiResidency, decisionsAvailability })
-  const boundaryExtractionService = new BoundaryExtractionService(pool, boundaryExtractor)
+  const boundaryExtractionService = new BoundaryExtractionService(pool, boundaryExtractor, memoryHost)
 
   const mediaTools = resolveMediaTools()
   if (!mediaTools && isProduction) {
@@ -1207,13 +1189,10 @@ export async function startServer(): Promise<ServerInstance> {
         ai,
         configResolver,
         messageFormatter,
-        aiResidency,
+        host: memoryHost,
         decisionsAvailability,
         embeddingService,
         analyticsReporter,
-        // Passive to-do collection rides the classifier flag on each settled
-        // conversation (INV-52 — the capability, not the concrete service).
-        suggestionCollector: savedSuggestionsService,
       })
 
   const workspaceAgent = new WorkspaceAgent({
@@ -1562,7 +1541,11 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  const conversationEmbeddingWorker = createConversationEmbeddingWorker({ pool, embeddingService })
+  const conversationEmbeddingWorker = createConversationEmbeddingWorker({
+    pool,
+    embeddingService,
+    streams: memoryHost.streams,
+  })
   jobQueue.registerHandler(JobQueues.CONVERSATION_EMBEDDING_GENERATE, conversationEmbeddingWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
@@ -1872,20 +1855,12 @@ export async function startServer(): Promise<ServerInstance> {
 
   // Generic backfill framework. Register definitions BEFORE the workers can run
   // so a redelivered plan/chunk job can always resolve its definition by name.
-  registerMentionBackfill()
-  registerMessageReferencePinsBackfill()
-  registerMessageSearchConfigBackfill()
-  registerStreamMessageCountBackfill()
-  registerStreamMessageOrdinalBackfill()
-  registerMemoSearchConfigBackfill()
-  registerMemoDeletedSourcesBackfill()
-  registerMemoSourceSpanBackfill()
-  registerAttachmentExtractionSearchConfigBackfill()
-  registerStreamContextBackfill()
-  registerMessageEmbeddingBackfill({ embeddingService })
-  registerConversationEmbeddingBackfill({ embeddingService })
-  registerGithubInstallationBackfill({ workspaceIntegrationService })
-  registerLinkFaviconsBackfill({ linkFaviconService })
+  registerThreaBackfills({
+    embeddingService,
+    streams: memoryHost.streams,
+    workspaceIntegrationService,
+    linkFaviconService,
+  })
   jobQueue.registerHandler(
     JobQueues.BACKFILL_PLAN,
     createBackfillPlanWorker({ pool, chunkQueueName: JobQueues.BACKFILL_CHUNK }),
@@ -1946,14 +1921,13 @@ export async function startServer(): Promise<ServerInstance> {
   // idempotent CAS, so concurrent instance sweeps don't double-act.
   callSweeper.start()
 
-  // payload workspaceId "system" = system-wide check; schedule workspaceId null = global schedule
-  if (!config.useStubAI) {
-    await jobQueue.schedule(JobQueues.MEMO_BATCH_CHECK, 30, { workspaceId: "system" }, null)
-  }
-  // Status fade is pure SQL (no AI), but stays off in stub/test stacks so
+  // payload workspaceId "system" = system-wide check; schedule workspaceId null = global schedule.
+  // The staleness sweep (status fade) is pure SQL (no AI), but stays off in stub/test stacks so
   // long-running e2e fixtures never fade mid-test.
   if (!config.useStubAI) {
-    await jobQueue.schedule(JobQueues.CONVERSATION_STALENESS_SWEEP, 600, { workspaceId: "system" }, null)
+    for (const { queue, intervalSeconds } of memoryCronSchedules) {
+      await jobQueue.schedule(queue, intervalSeconds, { workspaceId: "system" }, null)
+    }
   }
   // Stale-upload thresholds are hours/days, so this can't interfere with
   // test fixtures — safe to run everywhere.
@@ -1998,14 +1972,14 @@ export async function startServer(): Promise<ServerInstance> {
   const emojiUsageHandler = new EmojiUsageHandler(pool)
   const analyticsOutboxHandler = config.posthog ? new AnalyticsOutboxHandler(pool, analyticsReporter) : null
   const embeddingHandler = new EmbeddingHandler(pool, jobQueue)
-  const boundaryExtractionHandler = new BoundaryExtractionHandler(pool, jobQueue)
-  const memoAccumulatorHandler = new MemoAccumulatorHandler(pool)
+  const boundaryExtractionHandler = new BoundaryExtractionHandler(pool, jobQueue, memoryHost.streams)
+  const memoAccumulatorHandler = new MemoAccumulatorHandler(pool, memoryHost.streams)
   const commandHandler = new CommandHandler(pool, jobQueue)
   const mentionInvokeHandler = new MentionInvokeHandler(pool, jobQueue)
   const agentMessageMutationHandler = new AgentMessageMutationHandler(pool, jobQueue, eventService)
   const attachmentUploadedHandler = new AttachmentUploadedHandler(pool, jobQueue)
   const attachmentEmbeddingHandler = new AttachmentEmbeddingHandler(pool, jobQueue)
-  const conversationEmbeddingHandler = new ConversationEmbeddingHandler(pool, jobQueue)
+  const conversationEmbeddingHandler = new ConversationEmbeddingHandler(pool, jobQueue, memoryHost.streams)
   const systemMessageOutboxHandler = new SystemMessageOutboxHandler(pool, systemMessageService)
   const activityFeedHandler = new ActivityFeedHandler(pool, activityService)
   const botInvocationOutboxHandler = new BotInvocationOutboxHandler(pool, botRuntimeService, eventService)

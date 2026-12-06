@@ -5,7 +5,7 @@ import { buildBaselineQueries, type BaselineQuery } from "./query/baseline-queri
 import type { Pool } from "pg"
 import { SearchRepository } from "../../search"
 import { AISpendDeniedError, type AI, type ConfigResolver } from "@threahq/agent-runtime"
-import type { EmbeddingServiceLike } from "../../memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { UserRepository } from "../../workspaces"
 import { MessageRepository, type Message } from "../../messaging"
 import { StreamRepository, type Stream } from "../../streams"

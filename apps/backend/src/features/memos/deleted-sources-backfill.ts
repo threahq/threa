@@ -1,7 +1,6 @@
-import { composeSql, withTransaction } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
-import { MessageRepository } from "../messaging"
-import { retireMemosCitingDeletedMessage } from "./accumulator-outbox-handler"
+import { chunkIds, composeSql, registerBackfill, withTransaction, type BackfillContext } from "@threahq/backend-common"
+import { retireMemosCitingDeletedMessage } from "@threahq/memory"
+import { RecordMessageRepository as MessageRepository } from "@threahq/record"
 
 const MEMO_DELETED_SOURCES_BACKFILL_NAME = "memo-deleted-sources"
 

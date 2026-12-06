@@ -28,9 +28,6 @@ import {
   type AttachmentAudioProcessedOutboxPayload,
   type AttachmentUploadStatusChangedOutboxPayload,
   type MessagesMovedOutboxPayload,
-  type ConversationCreatedOutboxPayload,
-  type ConversationUpdatedOutboxPayload,
-  type MemoCreatedOutboxPayload,
   type LabelUpsertedOutboxPayload,
   type LabelDeletedOutboxPayload,
   type LabelAssignedOutboxPayload,
@@ -44,6 +41,11 @@ import {
   type BotCreatedOutboxPayload,
   type BotUpdatedOutboxPayload,
 } from "./repository"
+import type {
+  ConversationCreatedOutboxPayload,
+  ConversationUpdatedOutboxPayload,
+  MemoCreatedOutboxPayload,
+} from "@threahq/memory"
 
 /**
  * A delivery group names the audience of a client-routed outbox event,

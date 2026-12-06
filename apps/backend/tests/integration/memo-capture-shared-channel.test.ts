@@ -3,9 +3,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import type { JSONContent } from "@threahq/types"
 import type { Pool } from "pg"
 import { ConversationStatuses } from "@threahq/types"
-import { ConversationRepository } from "../../src/features/conversations"
-import { MemoRepository, MemoService, PendingItemRepository } from "../../src/features/memos"
-import type { ConversationClassification } from "../../src/features/memos/classifier"
+import {
+  ConversationRepository,
+  MemoRepository,
+  MemoService,
+  PendingItemRepository,
+  type ConversationClassification,
+  unpinnedResidency,
+} from "@threahq/memory"
 import { MessageRepository, type Message } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
@@ -26,6 +31,9 @@ import {
   testMessageContent,
   withTransaction,
 } from "./setup"
+import { createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 const worthy: ConversationClassification = {
   isKnowledgeWorthy: true,
@@ -59,6 +67,7 @@ describe("memo capture in a channel its workspace shares as host", () => {
 
   function service(): MemoService {
     return new MemoService({
+      host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
       classifier: {

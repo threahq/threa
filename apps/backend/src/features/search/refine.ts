@@ -1,8 +1,8 @@
+import type { MemoExplorerResult } from "@threahq/memory"
 import type { AI, CostContext } from "@threahq/agent-runtime"
 import { isAbortError } from "@threahq/agent-runtime"
 import type { SearchRefinement } from "@threahq/types"
 import { logger } from "../../lib/logger"
-import type { MemoExplorerResult } from "../memos"
 import { latestAt, type SearchCluster } from "./clusters"
 import {
   SEARCH_REFINE_HITS_PER_ROW,
