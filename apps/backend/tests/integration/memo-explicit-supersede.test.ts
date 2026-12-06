@@ -49,17 +49,20 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
       memorizer: {
         memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) => {
           await duringInference()
-          return [
-            {
-              title: "Price is $12",
-              abstract: "The plan costs $12 a month.",
-              keyPoints: [],
-              sourceMessageIds: context.content.map((m) => m.id),
-              knowledgeType: "decision",
-              tags: [],
-              supersedesMemoIds: supersedes,
-            },
-          ]
+          return {
+            memos: [
+              {
+                title: "Price is $12",
+                abstract: "The plan costs $12 a month.",
+                keyPoints: [],
+                sourceMessageIds: context.content.map((m) => m.id),
+                knowledgeType: "decision",
+                tags: [],
+                supersedesMemoIds: supersedes,
+              },
+            ],
+            retiresMemoIds: [],
+          }
         },
       } as never,
       embeddingService: {
@@ -198,17 +201,20 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
       pool,
       classifier: { classifyConversation: async () => worthy },
       memorizer: {
-        memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) => [
-          {
-            title: captures.shift(),
-            abstract: "The plan's monthly price.",
-            keyPoints: [],
-            sourceMessageIds: context.content.map((m) => m.id),
-            knowledgeType: "decision",
-            tags: [],
-            supersedesMemoIds: [original],
-          },
-        ],
+        memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) => ({
+          memos: [
+            {
+              title: captures.shift(),
+              abstract: "The plan's monthly price.",
+              keyPoints: [],
+              sourceMessageIds: context.content.map((m) => m.id),
+              knowledgeType: "decision",
+              tags: [],
+              supersedesMemoIds: [original],
+            },
+          ],
+          retiresMemoIds: [],
+        }),
       } as never,
       embeddingService: { embedBatch: async (texts: string[]) => texts.map(() => sameEmbedding) } as never,
       messageFormatter: { formatMessages: async () => "formatted transcript" } as never,
@@ -237,17 +243,20 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
       pool,
       classifier: { classifyConversation: async () => worthy },
       memorizer: {
-        memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) => [
-          {
-            title: captures.shift(),
-            abstract: "The plan's monthly price.",
-            keyPoints: [],
-            sourceMessageIds: context.content.map((m) => m.id),
-            knowledgeType: "decision",
-            tags: [],
-            supersedesMemoIds: [original],
-          },
-        ],
+        memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) => ({
+          memos: [
+            {
+              title: captures.shift(),
+              abstract: "The plan's monthly price.",
+              keyPoints: [],
+              sourceMessageIds: context.content.map((m) => m.id),
+              knowledgeType: "decision",
+              tags: [],
+              supersedesMemoIds: [original],
+            },
+          ],
+          retiresMemoIds: [],
+        }),
       } as never,
       embeddingService: { embedBatch: async (texts: string[]) => texts.map(() => nextEmbedding()) } as never,
       messageFormatter: { formatMessages: async () => "formatted transcript" } as never,
@@ -272,8 +281,8 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
       pool,
       classifier: { classifyConversation: async () => worthy },
       memorizer: {
-        memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) =>
-          captures.shift()!.map((title) => ({
+        memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) => ({
+          memos: captures.shift()!.map((title) => ({
             title,
             abstract: title,
             keyPoints: [],
@@ -282,6 +291,8 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
             tags: [],
             supersedesMemoIds: [original],
           })),
+          retiresMemoIds: [],
+        }),
       } as never,
       embeddingService: { embedBatch: async (texts: string[]) => texts.map(() => nextEmbedding()) } as never,
       messageFormatter: { formatMessages: async () => "formatted transcript" } as never,
@@ -305,8 +316,8 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
       pool,
       classifier: { classifyConversation: async () => worthy },
       memorizer: {
-        memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) =>
-          ["Price is $12", "Billing is yearly"].map((title) => ({
+        memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) => ({
+          memos: ["Price is $12", "Billing is yearly"].map((title) => ({
             title,
             abstract: title,
             keyPoints: [],
@@ -315,6 +326,8 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
             tags: [],
             supersedesMemoIds: [original],
           })),
+          retiresMemoIds: [],
+        }),
       } as never,
       embeddingService: { embedBatch: async (texts: string[]) => texts.map(() => nextEmbedding()) } as never,
       messageFormatter: { formatMessages: async () => "formatted transcript" } as never,

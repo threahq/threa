@@ -45,4 +45,8 @@ describe("structural boost maps", () => {
     expect(MEMO_KNOWLEDGE_TYPE_BOOST.decision).toBeGreaterThan(MEMO_KNOWLEDGE_TYPE_BOOST.context)
     expect(MEMO_STREAM_TYPE_BOOST.system).toBeLessThan(MEMO_BOOST_DEFAULT)
   })
+
+  it("should never rank an action item above a decision", () => {
+    expect(MEMO_KNOWLEDGE_TYPE_BOOST.action_item).toBeLessThan(MEMO_KNOWLEDGE_TYPE_BOOST.decision)
+  })
 })

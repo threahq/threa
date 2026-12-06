@@ -36,7 +36,7 @@ Change it from the scratchpad's settings at any time. The same panel lets you ch
 
 ## What gets remembered
 
-While you write, Threa watches for knowledge worth keeping: decisions and the reasoning behind them, things you learned, procedures, background and references. When the conversation settles, it saves them as memos and shows a "Saved to memory" line with the titles. Select a title to open the memo.
+While you write, Threa watches for knowledge worth keeping: decisions and the reasoning behind them, things you learned, procedures, background, references, and who owes what. When the conversation settles, it saves them as memos and shows a "Saved to memory" line with the titles. Select a title to open the memo.
 
 Whether that happens is set by **Automatic memory** in the scratchpad's settings. A new scratchpad with Ariadne on starts with it off, so turn it on when the conversation is worth keeping. A Quick Note starts with it on. Encrypted scratchpads never become memos, because the server can't read them.
 

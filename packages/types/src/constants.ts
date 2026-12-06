@@ -860,7 +860,7 @@ export const MemoTypes = {
 } as const satisfies Record<string, MemoType>
 
 // Knowledge types (classification categories)
-export const KNOWLEDGE_TYPES = ["decision", "learning", "procedure", "context", "reference"] as const
+export const KNOWLEDGE_TYPES = ["decision", "learning", "procedure", "context", "reference", "action_item"] as const
 export type KnowledgeType = (typeof KNOWLEDGE_TYPES)[number]
 
 export const KnowledgeTypes = {
@@ -869,6 +869,7 @@ export const KnowledgeTypes = {
   PROCEDURE: "procedure",
   CONTEXT: "context",
   REFERENCE: "reference",
+  ACTION_ITEM: "action_item",
 } as const satisfies Record<string, KnowledgeType>
 
 // Memo statuses (lifecycle)

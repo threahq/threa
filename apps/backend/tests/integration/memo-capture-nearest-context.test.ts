@@ -163,17 +163,20 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
         ) => {
           shown = context.memoryContext.map((m) => m.title)
           await duringInference()
-          return [
-            {
-              title: "Price is $12",
-              abstract: "The plan costs $12 a month.",
-              keyPoints: [],
-              sourceMessageIds: context.content.map((m) => m.id),
-              knowledgeType: "decision",
-              tags: [],
-              supersedesMemoIds: context.memoryContext.some((m) => m.id === target) ? [target] : [],
-            },
-          ]
+          return {
+            memos: [
+              {
+                title: "Price is $12",
+                abstract: "The plan costs $12 a month.",
+                keyPoints: [],
+                sourceMessageIds: context.content.map((m) => m.id),
+                knowledgeType: "decision",
+                tags: [],
+                supersedesMemoIds: context.memoryContext.some((m) => m.id === target) ? [target] : [],
+              },
+            ],
+            retiresMemoIds: [],
+          }
         },
       } as never,
       embeddingService: {

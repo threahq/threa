@@ -86,26 +86,29 @@ describe("memoSetSchema", () => {
   }
 
   it("accepts a set of single-topic memos", () => {
-    const result = memoSetSchema.safeParse({ memos: [validMemo, { ...validMemo, title: "Second topic" }] })
+    const result = memoSetSchema.safeParse({
+      memos: [validMemo, { ...validMemo, title: "Second topic" }],
+      retiresMemoIds: null,
+    })
     expect(result.success).toBe(true)
   })
 
   it("accepts an empty set (nothing worth remembering)", () => {
-    const result = memoSetSchema.safeParse({ memos: [] })
+    const result = memoSetSchema.safeParse({ memos: [], retiresMemoIds: null })
     expect(result.success).toBe(true)
   })
 
-  it("rejects more memos than the per-conversation cap", () => {
+  it("should accept more memos than the per-conversation cap, so an overrun never fails the whole set", () => {
     const tooMany = Array.from({ length: MEMO_MAX_PER_CONVERSATION + 1 }, (_, i) => ({
       ...validMemo,
       title: `Topic ${i}`,
     }))
-    const result = memoSetSchema.safeParse({ memos: tooMany })
-    expect(result.success).toBe(false)
+    const result = memoSetSchema.safeParse({ memos: tooMany, retiresMemoIds: null })
+    expect(result.success).toBe(true)
   })
 
   it("rejects an unknown knowledge type", () => {
-    const result = memoSetSchema.safeParse({ memos: [{ ...validMemo, knowledgeType: "gossip" }] })
+    const result = memoSetSchema.safeParse({ memos: [{ ...validMemo, knowledgeType: "gossip" }], retiresMemoIds: null })
     expect(result.success).toBe(false)
   })
 })
@@ -163,9 +166,12 @@ describe("Memorizer — supersession targets", () => {
       title: "Pro costs $12",
       abstract: "Pro is $12 per user.",
       keyPoints: ["Annual plans get 20% off"],
+      knowledgeType: "decision",
     } as Memo
 
-    const [memo] = await memorizer.memorizeConversation("<message/>", {
+    const {
+      memos: [memo],
+    } = await memorizer.memorizeConversation("<message/>", {
       memoryContext: [streamMemo],
       content: [],
       workspaceId: "ws_1",
@@ -175,9 +181,61 @@ describe("Memorizer — supersession targets", () => {
     expect({
       supersedesMemoIds: memo?.supersedesMemoIds,
       shownWithId: generateObject.mock.calls[0]?.[0].messages[1]?.content.includes(
-        "[memo_price] Pro costs $12\n   Pro is $12 per user.\n   - Annual plans get 20% off"
+        "[memo_price] (decision) Pro costs $12\n   Pro is $12 per user.\n   - Annual plans get 20% off"
       ),
     }).toEqual({ supersedesMemoIds: ["memo_price"], shownWithId: true })
+  })
+})
+
+describe("Memorizer — retiring finished action items", () => {
+  const shownMemo = (id: string, knowledgeType: Memo["knowledgeType"]) =>
+    ({ id, title: id, abstract: id, keyPoints: [], knowledgeType }) as unknown as Memo
+
+  function memorizerAnswering(value: unknown) {
+    return new Memorizer(
+      { generateObject: async () => ({ value }) } as unknown as AI,
+      { resolve: async () => ({ modelId: "test:model", temperature: 0 }) } as unknown as ConfigResolver,
+      new MessageFormatter()
+    )
+  }
+
+  it("should keep only shown action items, dropping unknown ids and durable knowledge", async () => {
+    const memorizer = memorizerAnswering({
+      memos: [],
+      retiresMemoIds: ["memo_todo_stream", "memo_todo_conversation", "memo_decision", "memo_invented"],
+    })
+
+    const result = await memorizer.reviseMemo("<message/>", {
+      memoryContext: [shownMemo("memo_todo_stream", "action_item"), shownMemo("memo_decision", "decision")],
+      existingMemos: [shownMemo("memo_todo_conversation", "action_item")],
+      content: [],
+      workspaceId: "ws_1",
+      now: NOW,
+    })
+
+    expect(result).toEqual({ memos: [], retiresMemoIds: ["memo_todo_stream", "memo_todo_conversation"] })
+  })
+
+  it("should leave an action item to the memo that hands it on rather than retire it bare", async () => {
+    const handOver = {
+      title: "Pelle sends the signed DPA",
+      abstract: "Pelle took over sending the signed DPA.",
+      knowledgeType: "action_item",
+      keyPoints: [],
+      tags: [],
+      sourceMessageIds: [],
+      supersedesMemoIds: ["memo_todo"],
+    }
+    const memorizer = memorizerAnswering({ memos: [handOver], retiresMemoIds: ["memo_todo"] })
+
+    const { retiresMemoIds } = await memorizer.memorizeConversation("<message/>", {
+      memoryContext: [shownMemo("memo_todo", "action_item")],
+      content: [],
+      workspaceId: "ws_1",
+      now: NOW,
+    })
+
+    expect(retiresMemoIds).toEqual([])
   })
 })
 
@@ -193,14 +251,16 @@ describe("Memorizer — shape clamps", () => {
       sourceMessageIds: [],
       supersedesMemoIds: null,
     }
-    expect(memoSetSchema.safeParse({ memos: [generated] }).success).toBe(true)
+    expect(memoSetSchema.safeParse({ memos: [generated], retiresMemoIds: null }).success).toBe(true)
 
     const memorizer = new Memorizer(
-      { generateObject: async () => ({ value: { memos: [generated] } }) } as unknown as AI,
+      { generateObject: async () => ({ value: { memos: [generated], retiresMemoIds: null } }) } as unknown as AI,
       { resolve: async () => ({ modelId: "test:model", temperature: 0 }) } as unknown as ConfigResolver,
       new MessageFormatter()
     )
-    const [memo] = await memorizer.memorizeConversation("<message/>", {
+    const {
+      memos: [memo],
+    } = await memorizer.memorizeConversation("<message/>", {
       memoryContext: [],
       content: [],
       workspaceId: "ws_1",
@@ -212,5 +272,40 @@ describe("Memorizer — shape clamps", () => {
       keyPoints: ["one", "two", "three"],
       tags: ["a", "b", "c", "d", "e"],
     })
+  })
+
+  it("should keep durable knowledge before action items when the set overruns the memo cap", async () => {
+    const generated = (title: string, knowledgeType: string) => ({
+      title,
+      abstract: title,
+      knowledgeType,
+      keyPoints: [],
+      tags: [],
+      sourceMessageIds: [],
+      supersedesMemoIds: null,
+    })
+    const memos = [
+      generated("Todo 1", "action_item"),
+      generated("Decision 1", "decision"),
+      generated("Todo 2", "action_item"),
+      generated("Procedure 1", "procedure"),
+      generated("Todo 3", "action_item"),
+      generated("Todo 4", "action_item"),
+      generated("Decision 2", "decision"),
+    ]
+    const memorizer = new Memorizer(
+      { generateObject: async () => ({ value: { memos, retiresMemoIds: null } }) } as unknown as AI,
+      { resolve: async () => ({ modelId: "test:model", temperature: 0 }) } as unknown as ConfigResolver,
+      new MessageFormatter()
+    )
+
+    const result = await memorizer.memorizeConversation("<message/>", {
+      memoryContext: [],
+      content: [],
+      workspaceId: "ws_1",
+      now: NOW,
+    })
+
+    expect(result.memos.map((m) => m.title)).toEqual(["Decision 1", "Procedure 1", "Decision 2", "Todo 1", "Todo 2"])
   })
 })

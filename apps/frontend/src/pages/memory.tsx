@@ -29,7 +29,7 @@ import { MemoDetailContent, type MemoEditControls } from "@/components/memo/memo
 import { MemoResultItem } from "@/components/memo/memo-result-item"
 import { cn } from "@/lib/utils"
 import { isHiddenStreamType, streamLabel } from "@/lib/streams"
-import { memoLabel } from "@/lib/memo-display"
+import { getKnowledgeConfig, memoLabel } from "@/lib/memo-display"
 import type { MemoUpdateRequest } from "@/api"
 
 const ALL_MEMO_TYPES = "all-memo-types"
@@ -460,7 +460,7 @@ export function MemoryPage() {
               <SelectItem value={ALL_KNOWLEDGE_TYPES}>All knowledge</SelectItem>
               {KNOWLEDGE_TYPES.map((knowledgeType) => (
                 <SelectItem key={knowledgeType} value={knowledgeType}>
-                  {memoLabel(knowledgeType)}
+                  {getKnowledgeConfig(knowledgeType).label}
                 </SelectItem>
               ))}
             </SelectContent>
