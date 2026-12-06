@@ -115,11 +115,12 @@ describe("DocActivityEvent", () => {
 
   it("ends with the group's latest agent reason, stripped of markdown", () => {
     renderRow([
-      activity("e1", { actors: users("usr_a"), reasons: ["marked the AWS key revoked", "noted the **date**"] }),
+      activity("e1", { actors: users("usr_a"), reasons: ["marked the AWS key revoked", "noted the **date** 🎉"] }),
       activity("e2", { actors: users("usr_a"), reasons: [] }),
     ])
 
     expect(screen.getByRole("link")).toHaveTextContent(/^Ann edited Rotation tracker — noted the date/)
+    expect(screen.getByRole("img", { name: "🎉" })).toBeInTheDocument()
   })
 
   it("renders no reason when no write in the group gave one", () => {

@@ -57,9 +57,10 @@ describe("buildSnippet", () => {
 
 describe("HighlightedText", () => {
   it("wraps case-insensitive matches in <mark>", () => {
-    const { container } = render(<HighlightedText text="Hello world, hello again" terms={["hello"]} />)
+    const { container, getByRole } = render(<HighlightedText text="Hello world 🎉, hello again" terms={["hello"]} />)
     const marks = Array.from(container.querySelectorAll("mark"), (m) => m.textContent)
     expect(marks).toEqual(["Hello", "hello"])
+    expect(getByRole("img", { name: "🎉" })).toBeInTheDocument()
   })
 
   it("renders plain text when there are no terms", () => {

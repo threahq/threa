@@ -14,6 +14,7 @@ import { stripMarkdownToInline } from "@/lib/markdown"
 import { commandChipStyle } from "@/lib/markdown/chip-styles"
 import { cn } from "@/lib/utils"
 import { MarkdownContent } from "@/components/ui/markdown-content"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useCommandDispatchCancellation } from "@/hooks/use-command-dispatch-queue"
 import { useHostComposerHandoff } from "@/hooks/use-host-composer-handoff"
 import { commandDoc } from "@/lib/commands"
@@ -72,7 +73,9 @@ export function CommandEvent({ events, workspaceId }: CommandEventProps) {
             <span className="min-w-0 flex-1 text-left">
               <code className={cn(commandChipStyle, "text-xs px-1 py-0.5 rounded")}>/{dispatchedPayload.name}</code>
               {dispatchedPayload.args && (
-                <span className="text-muted-foreground/70 ml-1">{truncateArgs(dispatchedPayload.args)}</span>
+                <span className="text-muted-foreground/70 ml-1">
+                  <EmojiText>{truncateArgs(dispatchedPayload.args)}</EmojiText>
+                </span>
               )}
               <StatusLabel
                 status={status}
@@ -148,11 +151,15 @@ function StatusLabel({
 }) {
   switch (status) {
     case "running":
-      return <span className="text-muted-foreground/70 ml-2">{step ? stripMarkdownToInline(step) : "running"}...</span>
+      return (
+        <span className="text-muted-foreground/70 ml-2">
+          <EmojiText>{step ? stripMarkdownToInline(step) : "running"}</EmojiText>...
+        </span>
+      )
     case "completed":
       return (
         <span className="text-green-600 ml-2">
-          {completedPayload?.summary ? oneLine(completedPayload.summary) : "completed"}
+          <EmojiText>{completedPayload?.summary ? oneLine(completedPayload.summary) : "completed"}</EmojiText>
         </span>
       )
     case "failed":
@@ -171,7 +178,12 @@ function TimelineEntry({ event, formatTime }: { event: StreamEvent; formatTime: 
           <span className="w-12 text-muted-foreground/50">{time}</span>
           <span>
             Command dispatched: <code className={cn(commandChipStyle, "px-1 rounded")}>/{p.name}</code>
-            {p.args && <span className="text-muted-foreground/70"> {stripMarkdownToInline(p.args)}</span>}
+            {p.args && (
+              <span className="text-muted-foreground/70">
+                {" "}
+                <EmojiText>{stripMarkdownToInline(p.args)}</EmojiText>
+              </span>
+            )}
           </span>
         </div>
       )
@@ -182,7 +194,9 @@ function TimelineEntry({ event, formatTime }: { event: StreamEvent; formatTime: 
       return (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="w-12 text-muted-foreground/50">{time}</span>
-          <span>{stripMarkdownToInline(p.step)}</span>
+          <span>
+            <EmojiText>{stripMarkdownToInline(p.step)}</EmojiText>
+          </span>
         </div>
       )
     }
@@ -193,7 +207,7 @@ function TimelineEntry({ event, formatTime }: { event: StreamEvent; formatTime: 
       return (
         <div className="flex items-center gap-2 text-xs text-green-600">
           <span className="w-12 text-muted-foreground/50">{time}</span>
-          <span>Completed{detail && `: ${detail}`}</span>
+          <span>Completed{detail && <EmojiText>{`: ${detail}`}</EmojiText>}</span>
         </div>
       )
     }

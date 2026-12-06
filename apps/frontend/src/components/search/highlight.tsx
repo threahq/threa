@@ -1,4 +1,5 @@
 import { Fragment } from "react"
+import { EmojiText } from "@/components/workspace-emoji"
 import { stripMarkdownToInline } from "@/lib/markdown/strip"
 
 /**
@@ -72,7 +73,7 @@ function escapeRegExp(value: string): string {
  */
 export function HighlightedText({ text, terms }: { text: string; terms: string[] }) {
   if (terms.length === 0 || !text) {
-    return <>{text}</>
+    return <EmojiText>{text}</EmojiText>
   }
 
   const pattern = new RegExp(`(${terms.map(escapeRegExp).join("|")})`, "gi")
@@ -84,10 +85,12 @@ export function HighlightedText({ text, terms }: { text: string; terms: string[]
         // Odd indices are capture-group matches by String.split contract
         index % 2 === 1 ? (
           <mark key={index} className="rounded-[2px] bg-primary/20 px-px font-medium text-foreground">
-            {segment}
+            <EmojiText>{segment}</EmojiText>
           </mark>
         ) : (
-          <Fragment key={index}>{segment}</Fragment>
+          <Fragment key={index}>
+            <EmojiText>{segment}</EmojiText>
+          </Fragment>
         )
       )}
     </>

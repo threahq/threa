@@ -15,6 +15,7 @@ import { stripMarkdownToInline } from "@/lib/markdown"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { RelativeTime } from "@/components/relative-time"
+import { EmojiText } from "@/components/workspace-emoji"
 import { ReminderPopoverContent } from "@/components/timeline/reminder-popover-content"
 import { ReminderPickerSheet } from "@/components/timeline/reminder-picker-sheet"
 import { ReminderBadge } from "./reminder-badge"
@@ -55,7 +56,9 @@ export function SavedItem({ saved, workspaceId, onMarkDone, onArchive, onRestore
     <>
       {isStandalone ? (
         <div className="flex items-baseline gap-1.5 text-sm">
-          <span className="font-medium truncate">{saved.title}</span>
+          <span className="font-medium truncate">
+            <EmojiText>{saved.title ?? ""}</EmojiText>
+          </span>
         </div>
       ) : (
         <>
@@ -74,12 +77,16 @@ export function SavedItem({ saved, workspaceId, onMarkDone, onArchive, onRestore
           </div>
 
           <p className={cn("mt-0.5 text-xs text-muted-foreground truncate", isUnavailable && "italic")}>
-            {previewText}
+            <EmojiText>{previewText}</EmojiText>
           </p>
         </>
       )}
 
-      {saved.note && <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{saved.note}</p>}
+      {saved.note && (
+        <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
+          <EmojiText>{saved.note}</EmojiText>
+        </p>
+      )}
 
       <div className="mt-1 flex items-center gap-3">
         <RelativeTime

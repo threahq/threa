@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { useActors } from "@/hooks"
 import { useUserProfile } from "@/components/user-profile"
 import { PersonaAvatar } from "@/components/persona-avatar"
+import { EmojiText } from "@/components/workspace-emoji"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import type { QuoteReplyAttrs } from "./quote-reply-extension"
 import { useReferenceExposed } from "./reference-audience-context"
@@ -55,7 +56,11 @@ export function QuoteReplyView({ node, deleteNode, selected }: NodeViewProps) {
       />
       <div className="min-w-0 flex-1">
         {label}
-        {!attrs.private && <p className="mt-0.5 text-muted-foreground">{displaySnippet}</p>}
+        {!attrs.private && (
+          <p className="mt-0.5 text-muted-foreground">
+            <EmojiText>{displaySnippet}</EmojiText>
+          </p>
+        )}
       </div>
       <button
         type="button"

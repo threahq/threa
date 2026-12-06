@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom"
 import { StreamTypes, type DocActivityEventPayload, type StreamEvent } from "@threahq/types"
 import { useActors } from "@/hooks"
+import { EmojiText } from "@/components/workspace-emoji"
 import { usePanel } from "@/contexts"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { STREAM_ICONS, streamFallbackLabel } from "@/lib/streams"
@@ -66,12 +67,22 @@ export function DocActivityEvent({ events, workspaceId }: DocActivityEventProps)
       <span className="shrink-0">
         <span className="font-medium text-foreground">{joinNames([...names.values()], MAX_NAMED_ACTORS)}</span> edited
       </span>{" "}
-      <span className="min-w-0 shrink truncate font-medium text-foreground group-hover:text-primary">{title}</span>{" "}
-      {details.length > 0 && <span className="min-w-0 shrink-[2] truncate">· {details.join(", ")}</span>}{" "}
+      <span className="min-w-0 shrink truncate font-medium text-foreground group-hover:text-primary">
+        <EmojiText>{title}</EmojiText>
+      </span>{" "}
+      {details.length > 0 && (
+        <span className="min-w-0 shrink-[2] truncate">
+          · <EmojiText>{details.join(", ")}</EmojiText>
+        </span>
+      )}{" "}
       {removed.size > 0 && (
         <span className="shrink-0">· {removed.size === 1 ? "1 block removed" : `${removed.size} blocks removed`}</span>
       )}{" "}
-      {reason && <span className="min-w-0 shrink-[3] truncate">— {reason}</span>}{" "}
+      {reason && (
+        <span className="min-w-0 shrink-[3] truncate">
+          — <EmojiText>{reason}</EmojiText>
+        </span>
+      )}{" "}
       <span className="ml-auto shrink-0">{age}</span>
     </Link>
   )

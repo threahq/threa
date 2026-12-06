@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ActorAvatar } from "@/components/actor-avatar"
+import { EmojiText } from "@/components/workspace-emoji"
 import { actorTypeFromId } from "@/hooks/use-actors"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { classifyDraftLink } from "@/lib/in-app-links"
@@ -248,7 +249,7 @@ function MessageLinkCard({
           )}
           {data.contentPreview && (
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground line-clamp-2">
-              {stripMarkdownToInline(data.contentPreview)}
+              <EmojiText>{stripMarkdownToInline(data.contentPreview)}</EmojiText>
             </p>
           )}
         </div>
@@ -340,7 +341,7 @@ function StreamLinkCard({
           </div>
           {data.description && (
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground line-clamp-2">
-              {stripMarkdownToInline(data.description)}
+              <EmojiText>{stripMarkdownToInline(data.description)}</EmojiText>
             </p>
           )}
         </div>
@@ -402,12 +403,14 @@ function MemoLinkCard({
         </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <h4 className="truncate text-sm font-semibold leading-snug text-foreground">{data.title ?? "Memory"}</h4>
+            <h4 className="truncate text-sm font-semibold leading-snug text-foreground">
+              <EmojiText>{data.title ?? "Memory"}</EmojiText>
+            </h4>
             {data.knowledgeType && <MetaBadge>{formatKnowledgeType(data.knowledgeType)}</MetaBadge>}
           </div>
           {data.abstract && (
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground line-clamp-2">
-              {stripMarkdownToInline(data.abstract)}
+              <EmojiText>{stripMarkdownToInline(data.abstract)}</EmojiText>
             </p>
           )}
           {data.sourceStreamName && (
@@ -496,13 +499,13 @@ function ConversationLinkCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <h4 className="truncate text-sm font-semibold leading-snug text-foreground">
-              {effectiveTitle ?? "Conversation"}
+              <EmojiText>{effectiveTitle ?? "Conversation"}</EmojiText>
             </h4>
             {conversationStatusBadge(data.status)}
           </div>
           {data.summary && (
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground line-clamp-2">
-              {stripMarkdownToInline(data.summary)}
+              <EmojiText>{stripMarkdownToInline(data.summary)}</EmojiText>
             </p>
           )}
           <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -612,7 +615,7 @@ function DelegationLinkCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <h4 className="truncate text-sm font-semibold leading-snug text-foreground">
-              {data.title ?? "Delegation"}
+              <EmojiText>{data.title ?? "Delegation"}</EmojiText>
             </h4>
             {data.status && (
               <span
