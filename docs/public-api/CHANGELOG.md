@@ -2,6 +2,12 @@
 
 Generated from the version-change modules. Do not edit by hand.
 
+## 2026-12-06
+
+Memos gain the `action_item` knowledge type: work a named person still owes, with the due date when one was set. A memo's `knowledgeType` can now be `action_item`, and `searchMemos` accepts it as a `knowledgeType` filter. Pins before this version see `context` instead.
+
+Affected operations: getMemo, recallMemos, searchMemos
+
 ## 2026-10-29
 
 Docs can be top-level, with no host stream: such a doc's `hostStreamId` is null. `createDoc` without `streamId` creates one, with an optional `visibility`, and `moveDoc` with a null `toStreamId` lifts a doc to the top level. Pins before this version never see a top-level doc in `listDocs`.

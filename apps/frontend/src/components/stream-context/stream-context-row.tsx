@@ -25,7 +25,7 @@ import { HighlightedText } from "@/components/search/highlight"
 import { CATEGORY_META } from "@/components/attachment-explorer/category"
 import { useFormattedDate } from "@/hooks"
 import { formatFileSize } from "@/lib/file-size"
-import { getKnowledgeConfig, memoLabel } from "@/lib/memo-display"
+import { getKnowledgeConfig } from "@/lib/memo-display"
 import { DELEGATION_STATUS_LABEL, DELEGATION_TERMINAL, delegationStatusPillClass } from "@/lib/delegation-display"
 import { FOLLOW_UP_STATUS_LABEL, FOLLOW_UP_TERMINAL, followUpStatusPillClass } from "@/lib/follow-up-display"
 import { cn } from "@/lib/utils"
@@ -332,7 +332,7 @@ export function StreamContextRow({
         </div>
       )
       primaryText = item.title
-      secondaryText = `${memoLabel(item.knowledgeType)} · Memory`
+      secondaryText = `${config.label} · Memory`
       primaryAction = (
         <button
           type="button"

@@ -1,5 +1,5 @@
 import type { AI } from "@threahq/agent-runtime"
-import type { KnowledgeType } from "@threahq/types"
+import { KnowledgeTypes, type KnowledgeType } from "@threahq/types"
 import type { ConfigResolver } from "../../lib/ai/config-resolver"
 import { COMPONENT_PATHS } from "../../lib/ai/config-resolver"
 import { MessageFormatter } from "../../lib/ai/message-formatter"
@@ -13,8 +13,33 @@ import {
   MEMORIZER_EXISTING_TAGS_TEMPLATE,
   MEMO_GENERATED_KEY_POINTS_MAX,
   MEMO_GENERATED_TAGS_MAX,
+  MEMO_MAX_PER_CONVERSATION,
   MEMO_TITLE_MAX_CHARS,
 } from "./config"
+
+type ShownMemo = Pick<Memo, "id" | "title" | "abstract" | "keyPoints" | "knowledgeType">
+
+// Ids are rendered so a reversal can name the memo it retires (supersedesMemoIds), types so a
+// finished action item can be named in retiresMemoIds, and key points so the memo replacing
+// one can restate every claim the conversation left standing.
+function formatMemoList(memos: ShownMemo[]): string {
+  return memos
+    .map((m, i) =>
+      [
+        `${i + 1}. [${m.id}] (${m.knowledgeType}) ${m.title}`,
+        `   ${m.abstract}`,
+        ...m.keyPoints.map((point) => `   - ${point}`),
+      ].join("\n")
+    )
+    .join("\n")
+}
+
+/** Over the cap, durable knowledge keeps its place before action items. */
+function clampMemoCount<T extends { knowledgeType: KnowledgeType }>(memos: T[]): T[] {
+  if (memos.length <= MEMO_MAX_PER_CONVERSATION) return memos
+  const isActionItem = (memo: T) => memo.knowledgeType === KnowledgeTypes.ACTION_ITEM
+  return [...memos.filter((m) => !isActionItem(m)), ...memos.filter(isActionItem)].slice(0, MEMO_MAX_PER_CONVERSATION)
+}
 
 /**
  * Resolve the model's cited source messages against the messages it was actually
@@ -24,16 +49,6 @@ import {
  * exchange, which is the wrong-attribution footgun this guards. `messages` order
  * is not guaranteed chronological (findByIds returns a Map), so pick by timestamp.
  */
-// Ids are rendered so a reversal can name the memo it retires (supersedesMemoIds), and
-// key points so the memo replacing it can restate every claim the conversation left standing.
-function formatMemoList(memos: Pick<Memo, "id" | "title" | "abstract" | "keyPoints">[]): string {
-  return memos
-    .map((m, i) =>
-      [`${i + 1}. [${m.id}] ${m.title}`, `   ${m.abstract}`, ...m.keyPoints.map((point) => `   - ${point}`)].join("\n")
-    )
-    .join("\n")
-}
-
 export function resolveSourceMessageIds(citedIds: string[], messages: Pick<Message, "id" | "createdAt">[]): string[] {
   const present = new Set(messages.map((m) => m.id))
   const valid = citedIds.filter((id) => present.has(id))
@@ -60,9 +75,19 @@ export interface MemoContent {
   supersedesMemoIds: string[]
 }
 
+export interface MemoSet {
+  memos: MemoContent[]
+  /**
+   * Shown `action_item` memos whose work the conversation shows done or
+   * dropped, with no successor. Validated against the memos the model was
+   * shown and their type, so durable knowledge can never be retired this way.
+   */
+  retiresMemoIds: string[]
+}
+
 export interface MemorizerContext {
   /** The stream's active memos: vocabulary context, and what a reversal may retire. */
-  memoryContext: Pick<Memo, "id" | "title" | "abstract" | "keyPoints">[]
+  memoryContext: ShownMemo[]
   content: Message | Message[]
   /** Active memos already attached to this conversation (for the regenerate-on-revision path). */
   existingMemos?: Memo[]
@@ -100,7 +125,7 @@ export class Memorizer {
    * Extract the set of single-topic memos worth remembering from a conversation.
    * Returns one memo per distinct topic; an empty array means nothing was worth keeping.
    */
-  async memorizeConversation(formattedMessages: string, context: MemorizerContext): Promise<MemoContent[]> {
+  async memorizeConversation(formattedMessages: string, context: MemorizerContext): Promise<MemoSet> {
     const prompt = MEMORIZER_CONVERSATION_PROMPT.replace("{{MEMORY_CONTEXT}}", this.formatMemoryContext(context))
       .replace("{{MESSAGES}}", formattedMessages)
       .replace("{{EXISTING_TAGS_SECTION}}", this.formatExistingTags(context))
@@ -115,7 +140,7 @@ export class Memorizer {
    * new or changed since them. Existing memos are passed as context so unchanged
    * topics are not re-emitted; they are left untouched (additive, no supersession).
    */
-  async reviseMemo(formattedMessages: string, context: MemorizerContext): Promise<MemoContent[]> {
+  async reviseMemo(formattedMessages: string, context: MemorizerContext): Promise<MemoSet> {
     const existingMemos = context.existingMemos ?? []
 
     const prompt = MEMORIZER_REVISION_PROMPT.replace("{{MEMORY_CONTEXT}}", this.formatMemoryContext(context))
@@ -134,11 +159,13 @@ export class Memorizer {
     context: MemorizerContext,
     formattedMessages: string,
     telemetry: { functionId: string; metadata?: Record<string, unknown> }
-  ): Promise<MemoContent[]> {
+  ): Promise<MemoSet> {
     const config = await this.configResolver.resolve(COMPONENT_PATHS.MEMO_MEMORIZER)
     const messages = context.content as Message[]
     const messageCount = formattedMessages.split("<message").length - 1
-    const validSupersedeIds = new Set([...context.memoryContext, ...(context.existingMemos ?? [])].map((m) => m.id))
+    const shown = [...context.memoryContext, ...(context.existingMemos ?? [])]
+    const validSupersedeIds = new Set(shown.map((m) => m.id))
+    const retirableIds = new Set(shown.filter((m) => m.knowledgeType === KnowledgeTypes.ACTION_ITEM).map((m) => m.id))
 
     const { value } = await this.ai.generateObject({
       model: config.modelId,
@@ -158,7 +185,7 @@ export class Memorizer {
       context: { workspaceId: context.workspaceId, origin: "system" },
     })
 
-    return value.memos.map((memo) => ({
+    const memos = clampMemoCount(value.memos).map((memo) => ({
       title: memo.title.slice(0, MEMO_TITLE_MAX_CHARS),
       abstract: memo.abstract,
       knowledgeType: memo.knowledgeType,
@@ -167,6 +194,13 @@ export class Memorizer {
       sourceMessageIds: resolveSourceMessageIds(memo.sourceMessageIds, messages),
       supersedesMemoIds: (memo.supersedesMemoIds ?? []).filter((id) => validSupersedeIds.has(id)),
     }))
+    // A memo that supersedes an action item hands it on; that successor link wins over a bare retirement,
+    // even when the memo cap dropped the successor.
+    const handedOn = new Set(value.memos.flatMap((memo) => memo.supersedesMemoIds ?? []))
+    const retiresMemoIds = [...new Set(value.retiresMemoIds ?? [])].filter(
+      (id) => retirableIds.has(id) && !handedOn.has(id)
+    )
+    return { memos, retiresMemoIds }
   }
 
   /**

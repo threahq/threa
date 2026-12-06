@@ -19,7 +19,7 @@ export function registerSearchTools(server: McpServer, client: ThreaApiClient, r
         "`exact: true` to match the query as a literal phrase, stream_ids, type (stream types), before/after " +
         "(ISO-8601 datetimes), limit (≤50, default 20).\n" +
         "- what: 'memos' — search GAM (the knowledge extracted from this workspace's conversations: decisions, " +
-        "learnings, procedures, context, references). Search this BEFORE asking a human. query is meaning-based " +
+        "learnings, procedures, context, references, action items). Search this BEFORE asking a human. query is meaning-based " +
         "and OPTIONAL — leave it empty to browse the most recent memos. Filters: query, `exact: true` (or wrap " +
         "the query in double quotes) to match a literal phrase, stream_ids, memo_type (message vs. conversation " +
         "source), knowledge_type, tags, scope (user = private to this key's user, stream, workspace), " +

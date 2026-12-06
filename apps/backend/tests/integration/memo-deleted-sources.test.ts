@@ -212,16 +212,19 @@ describe("memo sources: deleted and edited messages", () => {
       pool,
       classifier: { classifyConversation: classify },
       memorizer: {
-        memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) => [
-          {
-            title: "Rollout plan",
-            abstract: "The rollout starts on Monday with the flag off.",
-            keyPoints: [],
-            sourceMessageIds: context.content.map((m) => m.id),
-            knowledgeType: "decision",
-            tags: [],
-          },
-        ],
+        memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) => ({
+          memos: [
+            {
+              title: "Rollout plan",
+              abstract: "The rollout starts on Monday with the flag off.",
+              keyPoints: [],
+              sourceMessageIds: context.content.map((m) => m.id),
+              knowledgeType: "decision",
+              tags: [],
+            },
+          ],
+          retiresMemoIds: [],
+        }),
       } as never,
       embeddingService: {
         embedBatch: async () => [Array.from({ length: 1536 }, (_, i) => (i === 0 ? 1 : 0))],
@@ -281,7 +284,7 @@ describe("memo sources: deleted and edited messages", () => {
       memorizer: {
         memorizeConversation: async (_formatted: string, context: { content: { id: string }[] }) => {
           memorized.push(context.content.map((m) => m.id))
-          return []
+          return { memos: [], retiresMemoIds: [] }
         },
       } as never,
       embeddingService: {
@@ -589,18 +592,21 @@ describe("memo sources: deleted and edited messages", () => {
           },
         },
         memorizer: {
-          memorizeConversation: async () => [],
-          reviseMemo: async (_formatted: string, context: { content: { id: string }[] }) => [
-            {
-              title: "Rollout plan",
-              abstract: "The rollout starts on Tuesday with the flag off.",
-              keyPoints: [],
-              sourceMessageIds: context.content.map((m) => m.id),
-              knowledgeType: "decision",
-              tags: [],
-              supersedesMemoIds: supersedes,
-            },
-          ],
+          memorizeConversation: async () => ({ memos: [], retiresMemoIds: [] }),
+          reviseMemo: async (_formatted: string, context: { content: { id: string }[] }) => ({
+            memos: [
+              {
+                title: "Rollout plan",
+                abstract: "The rollout starts on Tuesday with the flag off.",
+                keyPoints: [],
+                sourceMessageIds: context.content.map((m) => m.id),
+                knowledgeType: "decision",
+                tags: [],
+                supersedesMemoIds: supersedes,
+              },
+            ],
+            retiresMemoIds: [],
+          }),
         } as never,
         embeddingService: {
           embedBatch: async () => [Array.from({ length: 1536 }, (_, i) => (i === 1 ? 1 : 0))],

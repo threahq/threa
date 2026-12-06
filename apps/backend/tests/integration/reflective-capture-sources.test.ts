@@ -38,16 +38,19 @@ describe("reflective capture: research sources", () => {
         classifyConversation: async () => worthy,
       },
       memorizer: {
-        memorizeConversation: async () => [
-          {
-            title: "Deploys go through the release channel",
-            abstract: "Production deploys are announced in the release channel first.",
-            keyPoints: [],
-            sourceMessageIds: [],
-            knowledgeType: "learning",
-            tags: [],
-          },
-        ],
+        memorizeConversation: async () => ({
+          memos: [
+            {
+              title: "Deploys go through the release channel",
+              abstract: "Production deploys are announced in the release channel first.",
+              keyPoints: [],
+              sourceMessageIds: [],
+              knowledgeType: "learning",
+              tags: [],
+            },
+          ],
+          retiresMemoIds: [],
+        }),
       } as never,
       embeddingService: { embedBatch: async (texts: string[]) => texts.map(() => nextEmbedding()) } as never,
       messageFormatter: { formatMessages: async () => "" } as never,
