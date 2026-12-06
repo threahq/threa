@@ -10,9 +10,11 @@ import {
   verifyApiKey,
   withTransaction,
   workspaceId as mintWorkspaceId,
+  type Querier,
 } from "@threahq/backend-common"
 import { UserExternalIdentityRepository } from "@threahq/record"
 import { isIngestSource } from "@threahq/types"
+import { IngestRepository } from "../ingest/repository"
 import {
   IngestUserRepository,
   IntegrationKeyRepository,
@@ -100,19 +102,19 @@ export class KeyService {
   async createPersonalKey(params: {
     workspaceId: string
     user: string
-    createdVia: PersonalKeyCreatedVia
+    createdVia: Extract<PersonalKeyCreatedVia, "setup">
   }): Promise<{ userId: string; personalKey: string }> {
     const userId = await this.resolveUserId(params.workspaceId, params.user)
-    const key = mintKey(PERSONAL_KEY_PREFIX)
-    const inserted = await PersonalKeyRepository.insertForEligibleUser(this.pool, {
-      id: personalKeyId(),
-      workspaceId: params.workspaceId,
-      userId,
-      keyPrefix: key.keyPrefix,
-      keyHash: key.keyHash,
-      createdVia: params.createdVia,
-    })
-    if (!inserted) {
+    const personalKey = await withTransaction(this.pool, (tx) =>
+      this.mintPersonalKey(tx, {
+        workspaceId: params.workspaceId,
+        userId,
+        createdVia: params.createdVia,
+        deviceAuthorizationId: null,
+        vouchedByKeyId: null,
+      })
+    )
+    if (!personalKey) {
       const standing = await IngestUserRepository.findStanding(this.pool, params.workspaceId, userId)
       if (!standing) throw new HttpError("User not found", { status: 404, code: "USER_NOT_FOUND" })
       throw new HttpError("Guests, external and deactivated users cannot hold a personal key", {
@@ -120,7 +122,42 @@ export class KeyService {
         code: "USER_NOT_ELIGIBLE",
       })
     }
-    return { userId, personalKey: key.value }
+    return { userId, personalKey }
+  }
+
+  /** The key a device grant hands out, minted in the caller's claim transaction; null when the user is not eligible. */
+  async mintDeviceKey(
+    tx: Querier,
+    params: { workspaceId: string; userId: string; deviceAuthorizationId: string; vouchedByKeyId: string }
+  ): Promise<string | null> {
+    return this.mintPersonalKey(tx, { ...params, createdVia: "device" })
+  }
+
+  /**
+   * Must run in a transaction. It takes the source lock ingest holds while it changes a user's standing and revokes
+   * their keys, so the eligibility check and the insert see that change committed, or the revocation sees this key.
+   */
+  private async mintPersonalKey(
+    tx: Querier,
+    params: {
+      workspaceId: string
+      userId: string
+      createdVia: PersonalKeyCreatedVia
+      deviceAuthorizationId: string | null
+      vouchedByKeyId: string | null
+    }
+  ): Promise<string | null> {
+    const standing = await IngestUserRepository.findStanding(tx, params.workspaceId, params.userId)
+    if (!standing) return null
+    await IngestRepository.lockSource(tx, params.workspaceId, standing.source)
+    const key = mintKey(PERSONAL_KEY_PREFIX)
+    const inserted = await PersonalKeyRepository.insertForEligibleUser(tx, {
+      ...params,
+      id: personalKeyId(),
+      keyPrefix: key.keyPrefix,
+      keyHash: key.keyHash,
+    })
+    return inserted ? key.value : null
   }
 
   async validateIntegrationKey(value: string): Promise<IntegrationPrincipal | null> {

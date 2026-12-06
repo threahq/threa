@@ -78,6 +78,7 @@ describe("Slack reconciler", () => {
         await beforeBatch?.(ops)
         return client.deliver(ops)
       },
+      vouch: (request) => client.vouch(request),
     }
     const deps = { pool: db.pool, slack, tenantId: SYNTHETIC_TENANT_ID }
     const users = new UserMirror(deps)

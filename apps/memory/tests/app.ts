@@ -13,6 +13,7 @@ import type { IngestBatchResponse, IngestOp } from "@threahq/types"
 import { INTEGRATION_KEY_PREFIX } from "../src/auth/key-service"
 import { IntegrationKeyRepository } from "../src/auth/keys-repository"
 import { composeMemory, type ComposedMemory } from "../src/compose"
+import type { ConnectConfig } from "../src/config"
 import { createStubAIParts, type MemoryAIParts } from "../src/main-deps"
 import type { TestDatabase } from "@threahq/backend-common/test-database"
 import { createTestDatabase } from "./database"
@@ -67,10 +68,17 @@ export interface MemoryTestApp {
   stop: () => Promise<void>
 }
 
-/** The composed service with stub AI (or the parts given) on a migrated database of its own, listening on an ephemeral port. */
+/** The composed service with stub AI (or the parts given) on a migrated database of its own, listening on `port` or an ephemeral one. */
 export async function startMemoryTestApp(
   label: string,
-  options: { now?: () => Date; ai?: MemoryAIParts; databaseUrl?: string; queryRateLimitMax?: number } = {}
+  options: {
+    now?: () => Date
+    ai?: MemoryAIParts
+    connect?: ConnectConfig
+    databaseUrl?: string
+    port?: number
+    queryRateLimitMax?: number
+  } = {}
 ): Promise<MemoryTestApp> {
   const db = await createTestDatabase(label, options.databaseUrl)
   const listenPool = createDatabasePool(db.connectionString, { max: 2, idleTimeoutMillis: 60000 })
@@ -79,6 +87,7 @@ export async function startMemoryTestApp(
     listenPool,
     ai: options.ai ?? createStubAIParts(),
     now: options.now,
+    connect: options.connect,
     queryRateLimitMax: options.queryRateLimitMax,
   })
   let server: Server | null = null
@@ -96,7 +105,7 @@ export async function startMemoryTestApp(
   try {
     await memory.start()
     server = await new Promise<Server>((resolve) => {
-      const started = memory.app.listen(0, () => resolve(started))
+      const started = memory.app.listen(options.port ?? 0, () => resolve(started))
     })
   } catch (error) {
     await stop()

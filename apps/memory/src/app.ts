@@ -1,8 +1,16 @@
-import express, { type Express } from "express"
+import express, { type Express, type Request } from "express"
 import type { Pool } from "pg"
-import { createErrorHandler, createRateLimit, HttpError, type AnalyticsReporter } from "@threahq/backend-common"
+import {
+  createErrorHandler,
+  createRateLimit,
+  getClientIp,
+  HttpError,
+  type AnalyticsReporter,
+} from "@threahq/backend-common"
 import type { KeyService } from "./auth/key-service"
 import { createRequirePrincipal, principalOf } from "./auth/middleware"
+import { createConnectHandlers } from "./connect/handlers"
+import type { ConnectService } from "./connect/service"
 import { createIngestHandlers } from "./ingest/handlers"
 import type { IngestService } from "./ingest/service"
 import { createQueryHandlers } from "./query/handlers"
@@ -16,14 +24,24 @@ export function createApp(deps: {
   keys: KeyService
   ingestService: IngestService
   memoQueryService: MemoQueryService
+  connectService: ConnectService | null
   analyticsReporter: AnalyticsReporter
   queryRateLimitMax?: number
 }): Express {
   const requirePrincipal = createRequirePrincipal(deps.keys)
   const ingest = createIngestHandlers({ ingestService: deps.ingestService })
   const query = createQueryHandlers({ memoQueryService: deps.memoQueryService })
+  const connect = createConnectHandlers({ connectService: deps.connectService })
   const app = express()
 
+  // One proxy (Railway's edge) sits in front: the client is the address it appended to X-Forwarded-For. Anything a
+  // client put earlier in that header is ignored, so it cannot pick its own rate-limit bucket.
+  app.set("trust proxy", 1)
+  const ipKey = (req: Request) => getClientIp(req, "unknown")
+  // A device polls every few seconds; an office NAT with a dozen devices signing in at once must not trip this.
+  const oauthLimit = createRateLimit({ name: "memory-oauth", windowMs: 60_000, max: 300, key: ipKey })
+  // The pages take the short user code, so their budget is far smaller than the device's polling budget.
+  const pageLimit = createRateLimit({ name: "memory-connect-pages", windowMs: 60_000, max: 20, key: ipKey })
   // Each search or recall spends model calls on the operator's provider key. Keyed by personal key, not address:
   // an office shares one address. Threa's own search limit is 30 a minute.
   const queryLimit = createRateLimit({
@@ -32,6 +50,7 @@ export function createApp(deps: {
     max: deps.queryRateLimitMax ?? QUERY_RATE_LIMIT_MAX,
     key: (req) => principalOf(req, "user").keyId,
   })
+  const form = express.urlencoded({ extended: false })
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" })
@@ -46,6 +65,13 @@ export function createApp(deps: {
   app.post("/api/ingest/v1/batch", express.json({ limit: INGEST_BODY_LIMIT }), ingest.applyBatch)
 
   app.use(express.json())
+
+  app.post("/api/ingest/v1/vouch", connect.vouch)
+  app.post("/api/oauth/device_authorization", oauthLimit, form, connect.authorize)
+  app.post("/api/oauth/token", oauthLimit, form, connect.token)
+  app.get("/connect", pageLimit, connect.page)
+  app.post("/connect", pageLimit, form, connect.confirm)
+  app.get("/connect/finish", pageLimit, connect.finish)
 
   const workspace = express.Router({ mergeParams: true })
   workspace.get("/me", (req, res) => {

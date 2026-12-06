@@ -43,6 +43,7 @@ export function createApp(deps: {
 
   app.post("/slack/events", express.raw({ type: "*/*", limit: EVENT_BODY_LIMIT }), events.receive)
   app.get("/slack/install", installLimit, oauth.install)
+  app.get("/slack/connect", installLimit, oauth.connect)
   app.get("/slack/oauth/callback", installLimit, oauth.callback)
 
   app.use(() => {

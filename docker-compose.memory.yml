@@ -31,6 +31,9 @@ services:
       - MEMORY_MODEL_OVERRIDES
       - MEMORY_AI_DAILY_BUDGET_USD
       - LOG_LEVEL
+      # `memory connect` signs in through the bridge's /slack/connect, which runs only with `--profile bridge`.
+      - MEMORY_PUBLIC_URL=${MEMORY_PUBLIC_URL:-http://localhost:3030}
+      - SIGN_IN_URL=${SIGN_IN_URL:-http://localhost:3031/slack/connect}
     depends_on:
       memory-postgres:
         condition: service_healthy
@@ -65,6 +68,7 @@ services:
       - DATABASE_URL=postgresql://bridge:bridge@bridge-postgres:5432/bridge
       - BRIDGE_PUBLIC_URL=${BRIDGE_PUBLIC_URL:-http://localhost:3031}
       - MEMORY_BASE_URL=http://memory:3030
+      - MEMORY_PUBLIC_URL=${MEMORY_PUBLIC_URL:-http://localhost:3030}
       # Passed through only when set in the calling shell; the bridge refuses to boot without them.
       - SLACK_TENANT_ID
       - SLACK_CLIENT_ID

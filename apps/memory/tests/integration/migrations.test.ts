@@ -26,6 +26,7 @@ describe("memory service migrations", () => {
       [
         [
           "ai_daily_spend",
+          "device_authorizations",
           "ingest_refs",
           "ingest_users",
           "integration_keys",
@@ -39,6 +40,7 @@ describe("memory service migrations", () => {
     )
     expect(tables.rows.map((row) => row.table_name)).toEqual([
       "ai_daily_spend",
+      "device_authorizations",
       "ingest_refs",
       "ingest_users",
       "integration_keys",

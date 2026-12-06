@@ -65,3 +65,41 @@ describe("memory service AI configuration", () => {
     )
   })
 })
+
+describe("memory service sign-in configuration", () => {
+  const signIn = (env: { MEMORY_PUBLIC_URL?: string; SIGN_IN_URL?: string }) => loadConfig({ ...base, ...env }).connect
+
+  test("is off with neither variable, and on with both, the public URL reduced to its origin", () => {
+    expect([
+      signIn({}),
+      signIn({
+        MEMORY_PUBLIC_URL: "https://memory.example.test/",
+        SIGN_IN_URL: "https://bridge.example.test/slack/connect",
+      }),
+      signIn({ MEMORY_PUBLIC_URL: "http://localhost:3030", SIGN_IN_URL: "http://127.0.0.1:3040/slack/connect" }),
+    ]).toEqual([
+      null,
+      { publicUrl: "https://memory.example.test", signInUrl: "https://bridge.example.test/slack/connect" },
+      { publicUrl: "http://localhost:3030", signInUrl: "http://127.0.0.1:3040/slack/connect" },
+    ])
+  })
+
+  test("refuses one variable without the other, plain http off this machine, and a public URL with a path", () => {
+    const secure = { MEMORY_PUBLIC_URL: "https://memory.example.test", SIGN_IN_URL: "https://bridge.example.test/c" }
+    expect(() => signIn({ MEMORY_PUBLIC_URL: secure.MEMORY_PUBLIC_URL })).toThrow(
+      "SIGN_IN_URL: required when MEMORY_PUBLIC_URL is set"
+    )
+    expect(() => signIn({ SIGN_IN_URL: secure.SIGN_IN_URL })).toThrow(
+      "MEMORY_PUBLIC_URL: required when SIGN_IN_URL is set"
+    )
+    expect(() => signIn({ ...secure, MEMORY_PUBLIC_URL: "http://memory.example.test" })).toThrow(
+      "MEMORY_PUBLIC_URL: must use https"
+    )
+    expect(() => signIn({ ...secure, SIGN_IN_URL: "http://bridge.example.test/c" })).toThrow(
+      "SIGN_IN_URL: must use https"
+    )
+    expect(() => signIn({ ...secure, MEMORY_PUBLIC_URL: "https://memory.example.test/memory" })).toThrow(
+      "MEMORY_PUBLIC_URL: must be an origin"
+    )
+  })
+})

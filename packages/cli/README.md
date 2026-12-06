@@ -209,6 +209,16 @@ All three are required. Each comes from its environment variable, else from the 
 
 The file holds an API key, so `memory` refuses to read it when the group or other users can (fix with `chmod 600 ~/.threa/memory.json`), except on Windows, which has no such mode bits. The base URL must use `https://`; `http://` is accepted only for localhost, such as `http://localhost:3030` for a memory service on your machine. A missing setting, an unreadable file or an unsafe URL exits with code 2 and names the problem.
 
+### Sign in
+
+On a memory service with sign-in turned on, `memory connect` writes the config file for you:
+
+```bash
+memory connect --url https://memory.example.com
+```
+
+It prints a link and a code to stderr. Open the link, check the page shows the same code, and sign in (on a Slack-fed service, with Slack). The command waits until the sign-in finishes, then writes `baseUrl`, `apiKey` and `workspaceId` to the config file with mode 0600, replacing what was there. `--url` is the service's origin with no path. The command refuses a key the service says belongs to another address. It exits 1 if the code expires (after 15 minutes), the sign-in is refused, or the service answers with an error. With `--json`, stdout carries only `{ baseUrl, workspaceId, userId, configPath }`, never the key.
+
 ### Commands
 
 ```bash
@@ -219,6 +229,7 @@ memory list --knowledge-type decision --after 2026-03-01T00:00:00Z   # recent me
 memory get memo_123                                    # one memo with its source messages and links
 memory recall "what is the offsite budget?"            # the few memos that help answer a question
 memory mcp serve                                       # the MCP server, on stdio
+memory connect --url https://memory.example.com        # sign in and save a key for this machine
 ```
 
 `search` and `list` take the same filters: `--knowledge-type` and `--memo-type` (repeatable), `--tag` (repeatable), `--before` and `--after` (ISO-8601, matched against when the source messages were posted), `--limit` (up to 100, default 20) and `--exact`. `list` is a search without a query. Output and exit codes are the same as `threa`: text by default, `--json` for the service's response unchanged, and exit 0 on success, 1 on an API error, 2 on a usage or config error. A memo you cannot read is a 404, the same as one that does not exist.

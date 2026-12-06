@@ -12,6 +12,7 @@ const bridge = composeBridge({
   slack: config.slack,
   target: new MemoryIngestClient(config.memory),
   publicUrl: config.publicUrl,
+  memoryPublicUrl: config.memory.publicUrl,
 })
 
 await bridge.start()

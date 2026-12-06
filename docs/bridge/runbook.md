@@ -11,28 +11,30 @@ The bridge never posts to Slack and has no bot user. It reads only what the inst
 | `GET /health`               | Process is up; Railway's health check                                            |
 | `POST /slack/events`        | Events API request URL. Signed with the signing secret; answers within 3 seconds |
 | `GET /slack/install`        | Sets the state cookie and redirects to Slack's consent page                      |
+| `GET /slack/connect`        | `/slack/install` for a `memory connect` sign-in (see below)                      |
 | `GET /slack/oauth/callback` | Slack redirects here; stores the user token and queues the backfill              |
 
 `POST /slack/events` answers 401 `INVALID_SIGNATURE` to a bad or missing signature, or a timestamp more than 5 minutes old. It echoes `url_verification` challenges. An event from another tenant gets 200 with `x-slack-no-retry: 1` and is dropped. Every other event is stored in `slack_events`, keyed by `(tenant_id, event_id)` so Slack's retries are stored once, and queued on `slack.event`.
 
-The two OAuth routes are rate limited to 20 requests a minute per client IP. A failed install answers JSON with an error code: `INVALID_REQUEST`, `OAUTH_DENIED` (the person pressed Cancel), `INVALID_STATE` (cookie missing or mismatched, state unknown, used or older than 10 minutes), `OAUTH_FAILED` (Slack refused the code) or 403 `WRONG_TENANT` (the person installed into a different workspace).
+The three OAuth routes are rate limited to 20 requests a minute per client IP. A failed install answers JSON with an error code: `INVALID_REQUEST`, `OAUTH_DENIED` (the person pressed Cancel), `INVALID_STATE` (cookie missing or mismatched, state unknown, used or older than 10 minutes), `OAUTH_FAILED` (Slack refused the code) or 403 `WRONG_TENANT` (the person installed into a different workspace).
 
 ## Environment
 
-| Variable                 | Required | Default | Purpose                                                                                            |
-| ------------------------ | -------- | ------- | -------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`           | yes      |         | Postgres 17 connection string. The bridge's own database, not memory's or Threa's.                 |
-| `PORT`                   | no       | `3031`  | HTTP port.                                                                                         |
-| `BRIDGE_PUBLIC_URL`      | yes      |         | Public origin, no path, such as `https://bridge.example.com`. Builds the OAuth redirect URL.       |
-| `SLACK_TENANT_ID`        | yes      |         | The workspace id (`T…`). See [Enterprise Grid](#enterprise-grid) before using an org id (`E…`).    |
-| `SLACK_CLIENT_ID`        | yes      |         | From the Slack app's Basic Information page.                                                       |
-| `SLACK_CLIENT_SECRET`    | yes      |         | From the same page.                                                                                |
-| `SLACK_SIGNING_SECRET`   | yes      |         | From the same page. Verifies every event delivery.                                                 |
-| `SLACK_TOKEN_SECRET`     | yes      |         | At least 32 characters. Encrypts the stored user tokens. Changing it makes every token unreadable. |
-| `MEMORY_BASE_URL`        | yes      |         | The memory service's origin, such as `http://memory.railway.internal:3030`.                        |
-| `MEMORY_INTEGRATION_KEY` | yes      |         | `mem_ik_…`, from memory's `setup:workspace`.                                                       |
-| `LOG_LEVEL`              | no       | `info`  | Pino log level.                                                                                    |
-| `NODE_ENV`               | no       |         | `production` switches logs to JSON. The image sets it.                                             |
+| Variable                 | Required | Default | Purpose                                                                                                |
+| ------------------------ | -------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`           | yes      |         | Postgres 17 connection string. The bridge's own database, not memory's or Threa's.                     |
+| `PORT`                   | no       | `3031`  | HTTP port.                                                                                             |
+| `BRIDGE_PUBLIC_URL`      | yes      |         | Public origin, no path, such as `https://bridge.example.com`. Builds the OAuth redirect URL.           |
+| `SLACK_TENANT_ID`        | yes      |         | The workspace id (`T…`). See [Enterprise Grid](#enterprise-grid) before using an org id (`E…`).        |
+| `SLACK_CLIENT_ID`        | yes      |         | From the Slack app's Basic Information page.                                                           |
+| `SLACK_CLIENT_SECRET`    | yes      |         | From the same page.                                                                                    |
+| `SLACK_SIGNING_SECRET`   | yes      |         | From the same page. Verifies every event delivery.                                                     |
+| `SLACK_TOKEN_SECRET`     | yes      |         | At least 32 characters. Encrypts the stored user tokens. Changing it makes every token unreadable.     |
+| `MEMORY_BASE_URL`        | yes      |         | The memory service's origin, such as `http://memory.railway.internal:3030`.                            |
+| `MEMORY_INTEGRATION_KEY` | yes      |         | `mem_ik_…`, from memory's `setup:workspace`.                                                           |
+| `MEMORY_PUBLIC_URL`      | no       |         | Memory's public origin, the same value as memory's own `MEMORY_PUBLIC_URL`. Turns on `/slack/connect`. |
+| `LOG_LEVEL`              | no       | `info`  | Pino log level.                                                                                        |
+| `NODE_ENV`               | no       |         | `production` switches logs to JSON. The image sets it.                                                 |
 
 Boot fails with a message naming the variable when a value is missing or malformed.
 
@@ -71,6 +73,23 @@ Public channels need one installer in total. A private channel, DM or group DM n
 
 Before the first install, make sure memory's integration key is set (`MEMORY_INTEGRATION_KEY`) and memory is reachable from the bridge.
 
+## Sign in for `memory connect`
+
+The bridge is memory's identity integration: `memory connect` (memory runbook, Sign in with `memory connect`) sends the browser to `GET /slack/connect?link=<token>`, and the person signs in by installing the bridge. Set:
+
+- on memory, `SIGN_IN_URL` to `<BRIDGE_PUBLIC_URL>/slack/connect` and `MEMORY_PUBLIC_URL` to memory's public origin;
+- on the bridge, `MEMORY_PUBLIC_URL` to that same origin.
+
+Without the bridge's `MEMORY_PUBLIC_URL`, `/slack/connect` answers 404 `CONNECT_NOT_CONFIGURED` and logs an error. A missing or malformed `link` is 400 `INVALID_REQUEST`.
+
+`/slack/connect` is `/slack/install` with memory's link token kept on the state row, never in a URL, cookie or log line. The callback consumes the state, which clears the token, and installs the person's token exactly as an install does: signing in also starts tailing and backfilling their conversations. It then sends memory the person's profile, so memory knows a first-time installer, asks memory to vouch for them with the integration key, and redirects the browser to the finish page memory names, only if it is on `MEMORY_PUBLIC_URL`'s origin. The person goes back to the terminal, where `memory connect` saves their key.
+
+When the sign-in cannot finish, the install still stands and the token stays stored. The page says why:
+
+- 403 "No memory key for this account": memory refused the person (a guest, someone from another organization, or deactivated).
+- 404 "This sign-in expired": memory's link is unknown, already used or past its 15 minutes. Run `memory connect` again.
+- 502 "Sign-in could not be completed": memory could not be reached, refused the person's profile, answered something else, or named a finish page off `MEMORY_PUBLIC_URL`'s origin. The cause is in the bridge's error log. Run `memory connect` again.
+
 ## Backfill and its cost
 
 The backfill job reads the installer's profile, then every conversation they can read (`users.conversations`), and for each conversation the last 30 days of history and the replies of every thread whose parent message is in those 30 days. A reply in the window under a parent older than 30 days is not read: Slack has no method that lists threads by reply time. Replies posted after the install arrive as events. It sends the messages to memory in pages of up to 200. A conversation already backfilled by an earlier installer is not read again from the start; it continues from its cursor.
@@ -87,7 +106,7 @@ The cost is in memory, not in the bridge. Memory makes one boundary-extraction m
 docker compose -f docker-compose.memory.yml --profile bridge up --build
 ```
 
-This starts memory with its database, and with the profile also `postgres:17` on host port 5461 and the bridge on port 3031. Export the `SLACK_*` variables and `MEMORY_INTEGRATION_KEY` in the calling shell first; the bridge refuses to boot without them. Slack must reach `/slack/events` and `/slack/oauth/callback`, so a local bridge needs a public tunnel and `BRIDGE_PUBLIC_URL` set to it.
+This starts memory with its database, and with the profile also `postgres:17` on host port 5461 and the bridge on port 3031. Export the `SLACK_*` variables and `MEMORY_INTEGRATION_KEY` in the calling shell first; the bridge refuses to boot without them. Slack must reach `/slack/events` and `/slack/oauth/callback`, so a local bridge needs a public tunnel and `BRIDGE_PUBLIC_URL` set to it. Sign-in is wired for localhost: memory sends `memory connect --url http://localhost:3030` to the bridge's `/slack/connect` (override `MEMORY_PUBLIC_URL` and `SIGN_IN_URL` alongside a tunnel).
 
 To replay captured event envelopes against a running bridge, one envelope or a JSON array of them per file:
 

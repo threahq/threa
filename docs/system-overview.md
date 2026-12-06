@@ -237,10 +237,13 @@ WebSocket connections bypass the router entirely. The frontend fetches `/api/wor
 **Endpoints:**
 
 - `POST /api/ingest/v1/batch` — apply ingest ops (integration key, one per workspace and source)
+- `POST /api/ingest/v1/vouch` — a source vouches that a person signed in with it, approving their `memory connect` grant (integration key)
+- `POST /api/oauth/device_authorization`, `POST /api/oauth/token` — `memory connect`'s device grant (RFC 8628); the token is a personal key
+- `GET /connect`, `POST /connect`, `GET /connect/finish` — the browser pages that confirm a device code, hand off to the source's sign-in and finish in the browser that confirmed
 - `GET /api/v1/workspaces/:workspaceId/me` — key identity (personal key)
 - `POST /api/v1/workspaces/:workspaceId/memos/search`, `POST …/memos/recall`, `GET …/memos/:memoId` — memo queries in Threa's public API shape (personal key), limited to containers the user can read
 
-Keys are minted with scripts, not over HTTP. Setup, environment and failure modes: `docs/memory/runbook.md`.
+Integration keys are minted with scripts; personal keys with a script or by `memory connect`. Setup, environment and failure modes: `docs/memory/runbook.md`.
 
 ---
 
@@ -262,6 +265,7 @@ Keys are minted with scripts, not over HTTP. Setup, environment and failure mode
 
 - `POST /slack/events` — Slack Events API (signed with the app's signing secret)
 - `GET /slack/install`, `GET /slack/oauth/callback` — a person installs their user token
+- `GET /slack/connect` — a `memory connect` sign-in: installs the person's token, then vouches for them to memory
 
 A 10-minute reconcile job heals events Slack failed to deliver; each install backfills 30 days. Setup, environment and failure modes: `docs/bridge/runbook.md`.
 

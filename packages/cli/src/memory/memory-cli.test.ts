@@ -320,7 +320,7 @@ test("both bins write a get --json larger than a pipe buffer to a pipe in full",
   }
 })
 
-test("mcp serve signals serve mode without a request; --help lists exactly the six commands", async () => {
+test("mcp serve signals serve mode without a request; --help lists exactly the seven commands", async () => {
   const serve = await memory(["mcp", "serve"])
   const help = await memory(["--help"])
 
@@ -332,6 +332,6 @@ test("mcp serve signals serve mode without a request; --help lists exactly the s
   expect({ serve: serve.serve, requests: fake.requests, commands }).toEqual({
     serve: true,
     requests: [],
-    commands: ["search", "list", "get", "recall", "whoami", "mcp"],
+    commands: ["search", "list", "get", "recall", "whoami", "mcp", "connect"],
   })
 })
