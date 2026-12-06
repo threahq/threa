@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { sql } from "@threahq/backend-common"
 import { openStreamAccess } from "@threahq/memory"
+import { RecordMessageRepository } from "@threahq/record"
 import type { IngestOp, IngestOpResult } from "@threahq/types"
 import { startMemoryTestApp, type MemoryTestApp } from "../app"
 import { at, author, container, edit, isoAt, members, message, remove } from "../ingest-ops"
@@ -197,6 +198,30 @@ describe("ingest API", () => {
       events: eventsAfterDelete,
     })
     expect(eventsAfterDelete.map(({ type }) => type)).toEqual(["message:created", "message:deleted"])
+  })
+
+  test("an edit that changes the content and a delete each add one to the message's revision; a re-send of the same content adds none", async () => {
+    const ws = await setUpWorkspace()
+    const original = message(PUBLIC, 10, ADA, "first draft")
+    const [created] = await ingest(ws, [original])
+    const messageId = recordIdOf(created)!
+    const revision = async () =>
+      (await RecordMessageRepository.findById(app.db.pool, ws.workspaceId, messageId))?.revision
+
+    const afterCreate = await revision()
+    await ingest(ws, [edit(original, 20, "edited text")])
+    const afterEdit = await revision()
+    await ingest(ws, [edit(original, 30, "edited text")])
+    const afterResend = await revision()
+    await ingest(ws, [remove(original.externalId, 40)])
+    const afterDelete = await revision()
+
+    expect({ afterCreate, afterEdit, afterResend, afterDelete }).toEqual({
+      afterCreate: 1,
+      afterEdit: 2,
+      afterResend: 2,
+      afterDelete: 3,
+    })
   })
 
   test("4. a reply before its parent: the thread's root is the channel, members read it, the parent lands under the same id", async () => {

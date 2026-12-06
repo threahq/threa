@@ -6,14 +6,16 @@ import type { ClassifiableConversation, ClassifierContext, ConversationClassific
 import { formatDate } from "@threahq/backend-common"
 import {
   MEMO_DECISION_REVISE_FLOOR,
+  MEMO_DECISION_SETTLES_FLOOR,
   MEMO_DECISIONS_MODEL_ID,
   REVISE_INSTRUCTIONS,
+  SETTLES_INSTRUCTIONS,
   WORTHINESS_CRITERIA,
   WORTHINESS_INSTRUCTIONS,
   WORTHY_CHOICES,
 } from "./config"
 
-const KEY = { worth: "worth", revise: "revise" }
+const KEY = { worth: "worth", revise: "revise", settles: "settles" }
 
 const WORTHY = new Set<string>(WORTHY_CHOICES)
 
@@ -41,6 +43,10 @@ function worthinessConfidence(worth: ChoiceAnswer): number {
  * rides the same state for almost nothing, since a decisions call answers
  * every question in parallel against one shared input.
  *
+ * Whether the conversation settles an open action item of its stream is asked
+ * in a call of its own. Listing those items in the shared state made the
+ * worthiness answer read a progress report on one of them as owed work.
+ *
  * `revisionReason` is always null here: the decision model cannot write prose,
  * and nothing downstream reads it. The inference path still fills it.
  *
@@ -57,24 +63,46 @@ export class DecisionsMemoClassifier {
     conversation: ClassifiableConversation,
     formattedMessages: string,
     existingMemos: Memo[],
+    openActionItems: Memo[],
     context: ClassifierContext
   ): Promise<ConversationClassification> {
     const messageCount = formattedMessages.split("<message").length - 1
-
-    const result = await this.ai.generateDecisions({
-      model: this.modelId,
-      state: this.buildState(conversation, formattedMessages, existingMemos, context, messageCount),
-      questions: this.buildQuestions(existingMemos),
-      telemetry: {
-        functionId: "memo-classify-conversation",
-        metadata: {
-          conversationId: conversation.id,
-          messageCount,
-          existingMemoCount: existingMemos.length,
-        },
+    const state = this.buildState(conversation, formattedMessages, existingMemos, context, messageCount)
+    const telemetry = {
+      functionId: "memo-classify-conversation",
+      metadata: {
+        conversationId: conversation.id,
+        messageCount,
+        existingMemoCount: existingMemos.length,
+        openActionItemCount: openActionItems.length,
       },
-      context: { workspaceId: context.workspaceId, origin: "system" },
-    })
+    }
+    const callContext = { workspaceId: context.workspaceId, origin: "system" } as const
+
+    const [result, settles] = await Promise.all([
+      this.ai.generateDecisions({
+        model: this.modelId,
+        state,
+        questions: this.buildQuestions(existingMemos),
+        telemetry,
+        context: callContext,
+      }),
+      openActionItems.length > 0
+        ? this.ai.generateDecisions({
+            model: this.modelId,
+            state: {
+              topic: state.topic,
+              participants: state.participants,
+              messageCount,
+              messages: formattedMessages,
+              openActionItems: openActionItems.map((memo) => ({ title: memo.title, abstract: memo.abstract })),
+            },
+            questions: { [KEY.settles]: { type: "noul", instructions: SETTLES_INSTRUCTIONS } },
+            telemetry,
+            context: callContext,
+          })
+        : null,
+    ])
 
     const worth = choiceAnswer(result, KEY.worth)
     if (!(worth.choice in WORTHINESS_CRITERIA)) {
@@ -89,6 +117,7 @@ export class DecisionsMemoClassifier {
       shouldReviseExisting: existingMemos.length > 0 && noulAnswer(result, KEY.revise) >= MEMO_DECISION_REVISE_FLOOR,
       revisionReason: null,
       confidence: worthinessConfidence(worth),
+      settlesOpenActionItem: settles !== null && noulAnswer(settles, KEY.settles) >= MEMO_DECISION_SETTLES_FLOOR,
     }
   }
 

@@ -27,11 +27,16 @@ import type { Memo } from "./repository"
  * - each existing memo's `version` — the classifier is asked
  *   `shouldReviseExisting` against these; a memo edited or superseded elsewhere
  *   changes the correct answer even though the conversation stands still.
+ * - each open action item's `cardVersion` — the classifier is asked whether the
+ *   conversation settles one of these, so an item that appears or is edited can
+ *   flip that answer. With none listed the digest is what it was before they
+ *   were part of it.
  */
 export function classificationFingerprint(
   conversation: Pick<Conversation, "status" | "topicSummary" | "participantIds" | "messageIds">,
   messages: Message[],
-  existingMemos: Memo[]
+  existingMemos: Memo[],
+  openActionItems: Memo[]
 ): string {
   const messageById = new Map(messages.map((m) => [m.id, m]))
 
@@ -47,6 +52,7 @@ export function classificationFingerprint(
       return `m:${id}:${message.editedAt?.getTime() ?? 0}:${message.deletedAt?.getTime() ?? 0}`
     }),
     ...[...existingMemos].map((memo) => `memo:${memo.id}:${memo.version}`).sort(),
+    ...openActionItems.map((memo) => `open:${memo.id}:${memo.cardVersion}`).sort(),
   ]
 
   return createHash("sha256").update(parts.join("\n")).digest("hex")

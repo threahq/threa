@@ -26,7 +26,7 @@ Threa groups related messages into conversations and looks at each one as a whol
 
 When the conversation makes it clear, an action item names the person who owes it and its due date, and the memory page shows both on the memo. They are a suggestion read from the messages, not an assignment. Nobody is named when it is unclear who took the work on. An action item that names you also appears on the **Suggested** tab of your [Saved](/guide/saved-and-reminders) page.
 
-An action item has no done checkbox. When later messages in the same conversation show the work was done or dropped, the action item is retired and nothing replaces it. When they show it was handed to someone else, a new action item for the new owner replaces it.
+An action item has no done checkbox. When later messages in the same stream show the work was done or dropped, the action item is retired and nothing replaces it. This works whether those messages continue the original conversation or start a new one, such as a short "that's sent" a few days later. When they show it was handed to someone else, a new action item for the new owner replaces it. A new conversation is checked against the stream's 20 newest open action items, so in a stream with more than that, an older one can stay open after a "that's sent" said in a new conversation.
 
 Passing status ("it's broken right now"), reactions to news, plans for the evening and conversations that were only chat usually produce nothing. One conversation can produce up to five memos. A memo has a title, an abstract, key points, tags and links back to the messages it came from.
 

@@ -12,6 +12,7 @@ import {
   type Visibility,
 } from "@threahq/types"
 import {
+  ConversationMessagesChangedError,
   ConversationRepository,
   MemoAccumulatorHandler,
   MemoExplorerService,
@@ -474,7 +475,7 @@ describe("memo sources: deleted and edited messages", () => {
     })
   })
 
-  test("a message deleted while a batch saves retires the memo that batch saved", async () => {
+  test("a message deleted while a batch saves aborts the save, and the conversation stays queued", async () => {
     const seeded = await seedConversation()
     await withTransaction(pool, (client) => queue(client, seeded))
     const [deletedId] = seeded.messageIds
@@ -486,14 +487,25 @@ describe("memo sources: deleted and edited messages", () => {
       return findNearDuplicate(...args)
     })
 
+    let aborted: unknown
     try {
-      await capturingService().processBatch(testWorkspaceId, seeded.streamId)
+      aborted = await capturingService()
+        .processBatch(testWorkspaceId, seeded.streamId)
+        .then(
+          () => null,
+          (error: unknown) => error
+        )
       await deletion
     } finally {
       spy.mockRestore()
     }
 
-    expect({ citing: await activeMemosCiting(deletedId), queued: await isQueued(seeded) }).toEqual({
+    expect({
+      aborted: aborted instanceof ConversationMessagesChangedError ? aborted.conversationIds : aborted,
+      citing: await activeMemosCiting(deletedId),
+      queued: await isQueued(seeded),
+    }).toEqual({
+      aborted: [seeded.conversationId],
       citing: 0,
       queued: true,
     })

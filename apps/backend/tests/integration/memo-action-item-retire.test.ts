@@ -22,6 +22,11 @@ import { addTestMember, setupTestDatabase, testMessageContent, withTransaction }
 
 const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
+/** A unit vector along `axis`, or the zero vector, which is near nothing. */
+function vectorAlong(axis: number | null): number[] {
+  return Array.from({ length: 1536 }, (_, i) => (i === axis ? 1 : 0))
+}
+
 const worthy: ConversationClassification = {
   isKnowledgeWorthy: true,
   shouldReviseExisting: false,
@@ -130,6 +135,22 @@ describe("memo capture: a conversation showing an action item done retires it wi
     return (await MemoRepository.findById(pool, ws, id))?.status
   }
 
+  async function supersededBy(ws: string, id: string): Promise<string | null | undefined> {
+    const { rows } = await pool.query<{ superseded_by_memo_id: string | null }>(
+      "SELECT superseded_by_memo_id FROM memos WHERE workspace_id = $1 AND id = $2",
+      [ws, id]
+    )
+    return rows[0]?.superseded_by_memo_id
+  }
+
+  async function memoTitlesOf(ws: string, conversation: string): Promise<string[]> {
+    const { rows } = await pool.query<{ title: string }>(
+      "SELECT title FROM memos WHERE workspace_id = $1 AND source_conversation_id = $2 ORDER BY title",
+      [ws, conversation]
+    )
+    return rows.map((row) => row.title)
+  }
+
   /** The production memorizer, behind a model that writes no memo and names `retiresMemoIds`. */
   function serviceRetiring(retiresMemoIds: string[], whileModelRuns?: () => Promise<void>): MemoService {
     return serviceAnswering(async () => {
@@ -139,7 +160,10 @@ describe("memo capture: a conversation showing an action item done retires it wi
   }
 
   /** The production memorizer, behind a model that answers each conversation by its id. */
-  function serviceAnswering(answer: (conversationId: string) => Promise<unknown>): MemoService {
+  function serviceAnswering(
+    answer: (conversationId: string) => Promise<unknown>,
+    embed: (text: string) => number[] = () => vectorAlong(null)
+  ): MemoService {
     const generateObject = async (params: {
       telemetry: { metadata: { subjectRefs: { type: string; id: string }[] } }
     }) => {
@@ -157,9 +181,7 @@ describe("memo capture: a conversation showing an action item done retires it wi
       pool,
       classifier: { classifyConversation: async () => worthy },
       memorizer,
-      embeddingService: {
-        embedBatch: async (texts: string[]) => texts.map(() => Array.from({ length: 1536 }, () => 0)),
-      } as never,
+      embeddingService: { embedBatch: async (texts: string[]) => texts.map(embed) } as never,
       messageFormatter: { formatMessages: async () => "formatted transcript" } as never,
     })
   }
@@ -243,6 +265,154 @@ describe("memo capture: a conversation showing an action item done retires it wi
     expect({ todo: await memoStatus(ws, todo), successors: rows.map((row) => row.status) }).toEqual({
       todo: "superseded",
       successors: ["superseded"],
+    })
+  })
+
+  test("should defer a completion whose hand-over was dropped as a duplicate, then retire the duplicate next batch", async () => {
+    const { ws, author, channel } = await seedChannel()
+    const todo = await seedMemo(ws, author, channel, "Kim renews the staging certificate", "action_item")
+    const duplicate = await seedMemo(ws, author, channel, "Pelle renews the staging certificate", "action_item")
+    await MemoRepository.updateEmbedding(pool, ws, duplicate, vectorAlong(0))
+    const handOver = await queueConversation(ws, author, channel)
+    const completion = await queueConversation(ws, author, channel)
+    const handOverAbstract = "Pelle took over renewing the staging certificate from Kim."
+    const followUp = {
+      title: "Staging certificates renew yearly",
+      abstract: "The team agreed staging certificates renew once a year.",
+      knowledgeType: "decision",
+      keyPoints: [],
+      tags: [],
+      sourceMessageIds: completion.messages,
+      supersedesMemoIds: null,
+    }
+    const embed = (text: string) => vectorAlong(text === handOverAbstract ? 0 : null)
+
+    await serviceAnswering(
+      async (conversation) =>
+        conversation === handOver.id
+          ? {
+              memos: [
+                {
+                  title: "Pelle renews the staging certificate",
+                  abstract: handOverAbstract,
+                  knowledgeType: "action_item",
+                  keyPoints: [],
+                  tags: [],
+                  sourceMessageIds: handOver.messages,
+                  supersedesMemoIds: [todo],
+                },
+              ],
+              retiresMemoIds: null,
+            }
+          : { memos: [followUp], retiresMemoIds: [todo] },
+      embed
+    ).processBatch(ws, channel)
+
+    const afterFirst = {
+      todo: { status: await memoStatus(ws, todo), supersededBy: await supersededBy(ws, todo) },
+      duplicate: await memoStatus(ws, duplicate),
+      completionQueued: await isQueued(ws, completion.id),
+      completionMemos: await memoTitlesOf(ws, completion.id),
+    }
+
+    await serviceAnswering(async () => ({ memos: [followUp], retiresMemoIds: [duplicate] }), embed).processBatch(
+      ws,
+      channel
+    )
+
+    expect({
+      afterFirst,
+      afterNext: {
+        todo: await memoStatus(ws, todo),
+        duplicate: await memoStatus(ws, duplicate),
+        completionQueued: await isQueued(ws, completion.id),
+        handOverMemos: await memoTitlesOf(ws, handOver.id),
+        completionMemos: await memoTitlesOf(ws, completion.id),
+      },
+    }).toEqual({
+      afterFirst: {
+        todo: { status: "superseded", supersededBy: duplicate },
+        duplicate: "active",
+        completionQueued: true,
+        completionMemos: [],
+      },
+      afterNext: {
+        todo: "superseded",
+        duplicate: "superseded",
+        completionQueued: false,
+        handOverMemos: [],
+        completionMemos: ["Staging certificates renew yearly"],
+      },
+    })
+  })
+
+  test("should defer a second hand-over whose first was dropped as a duplicate, then hand the duplicate on next batch", async () => {
+    const { ws, author, channel } = await seedChannel()
+    const todo = await seedMemo(ws, author, channel, "Kim renews the staging certificate", "action_item")
+    const duplicate = await seedMemo(ws, author, channel, "Pelle renews the staging certificate", "action_item")
+    await MemoRepository.updateEmbedding(pool, ws, duplicate, vectorAlong(0))
+    const handOver = await queueConversation(ws, author, channel)
+    const secondHandOver = await queueConversation(ws, author, channel)
+    const handOverAbstract = "Pelle took over renewing the staging certificate from Kim."
+    const handOverMemo = (
+      sourceMessageIds: string[],
+      supersedesMemoIds: string[],
+      title: string,
+      abstract: string
+    ) => ({
+      title,
+      abstract,
+      knowledgeType: "action_item",
+      keyPoints: [],
+      tags: [],
+      sourceMessageIds,
+      supersedesMemoIds,
+    })
+    const toSam = (supersedes: string) => ({
+      memos: [
+        handOverMemo(
+          secondHandOver.messages,
+          [supersedes],
+          "Sam renews the staging certificate",
+          "Sam took over renewing the staging certificate."
+        ),
+      ],
+      retiresMemoIds: null,
+    })
+    const embed = (text: string) => vectorAlong(text === handOverAbstract ? 0 : null)
+
+    await serviceAnswering(
+      async (conversation) =>
+        conversation === handOver.id
+          ? {
+              memos: [
+                handOverMemo(handOver.messages, [todo], "Pelle renews the staging certificate", handOverAbstract),
+              ],
+              retiresMemoIds: null,
+            }
+          : toSam(todo),
+      embed
+    ).processBatch(ws, channel)
+    const queuedAfterFirst = await isQueued(ws, secondHandOver.id)
+
+    await serviceAnswering(async () => toSam(duplicate), embed).processBatch(ws, channel)
+
+    const { rows } = await pool.query<{ id: string }>(
+      "SELECT id FROM memos WHERE workspace_id = $1 AND source_conversation_id = $2",
+      [ws, secondHandOver.id]
+    )
+    expect({
+      queuedAfterFirst,
+      todo: await memoStatus(ws, todo),
+      duplicate: { status: await memoStatus(ws, duplicate), supersededBy: await supersededBy(ws, duplicate) },
+      handOverMemos: await memoTitlesOf(ws, handOver.id),
+      secondHandOverMemos: await memoTitlesOf(ws, secondHandOver.id),
+    }).toEqual({
+      queuedAfterFirst: true,
+      todo: "superseded",
+      duplicate: { status: "superseded", supersededBy: rows[0]?.id },
+      handOverMemos: [],
+      secondHandOverMemos: ["Sam renews the staging certificate"],
     })
   })
 })

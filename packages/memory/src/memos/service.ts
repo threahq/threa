@@ -64,6 +64,21 @@ export const MEMO_CAPTURE_OUTCOME_EVENT = "memo_capture_outcome"
 /** One per classified conversation; the capture rate is `memorized` over all of them. */
 type CaptureOutcome = "memorized" | "not_worthy" | "low_confidence" | "unchanged" | "empty" | "failed"
 
+/** A memo save found a message it read changed, or held by a writer, at commit: nothing was saved, and the batch runs again. */
+export class ConversationMessagesChangedError extends Error {
+  constructor(readonly conversationIds: string[]) {
+    super(`Messages of conversation(s) ${conversationIds.join(", ")} changed before their memo save committed`)
+    this.name = "ConversationMessagesChangedError"
+  }
+}
+
+class ConversationDeferredInSaveError extends Error {
+  constructor(readonly conversationId: string) {
+    super(`Conversation ${conversationId} cites a memo a batch-mate's duplicate retired`)
+    this.name = "ConversationDeferredInSaveError"
+  }
+}
+
 /** Key with the highest count, or undefined when the map is empty. */
 function mostCommon(counts: Map<string, number>): string | undefined {
   let best: string | undefined
@@ -368,7 +383,13 @@ export class MemoService implements MemoServiceLike {
   private recordCaptureOutcome(
     ids: { workspaceId: string; streamId: string; conversationId: string },
     outcome: CaptureOutcome,
-    extra?: { memoCount?: number; retiredCount?: number; isRevision?: boolean; confidence?: number }
+    extra?: {
+      memoCount?: number
+      retiredCount?: number
+      isRevision?: boolean
+      confidence?: number
+      settlesOpenActionItem?: boolean
+    }
   ): void {
     logger.info({ ...ids, outcome, ...extra }, "Memo capture outcome")
     this.analyticsReporter.captureEvent({
@@ -434,13 +455,23 @@ export class MemoService implements MemoServiceLike {
       const sharedTree = await this.host.partner.findSharedTree(client, workspaceId, streamId)
       const sharedRootStreamId = sharedTree?.rootStreamId
 
-      const existingMemos = await MemoRepository.findByStream(client, this.host, workspaceId, streamId, {
+      const streamMemos = {
         scopeUserId: memoScope.scopeUserId,
         audiences: [readerAudience],
         status: MemoStatuses.ACTIVE,
         limit: MEMORY_CONTEXT_LIMIT,
         sharedRootStreamId,
-      })
+      }
+      const existingMemos = await MemoRepository.findByStream(client, this.host, workspaceId, streamId, streamMemos)
+      // Below the limit the newest memos are every memo; at it, newer memos can
+      // have crowded out an action item that is still open.
+      const openActionItems =
+        existingMemos.length < MEMORY_CONTEXT_LIMIT
+          ? existingMemos.filter((memo) => memo.knowledgeType === KnowledgeTypes.ACTION_ITEM)
+          : await MemoRepository.findByStream(client, this.host, workspaceId, streamId, {
+              ...streamMemos,
+              knowledgeType: KnowledgeTypes.ACTION_ITEM,
+            })
 
       const existingTags = await MemoRepository.getAllTags(client, this.host, workspaceId, {
         ...memoScope,
@@ -530,6 +561,7 @@ export class MemoService implements MemoServiceLike {
       return {
         pending,
         existingMemos,
+        openActionItems,
         existingTags,
         conversations,
         conversationMessages,
@@ -670,12 +702,14 @@ export class MemoService implements MemoServiceLike {
         }
 
         const existingMemos = fetchedData.existingConversationMemos.get(item.itemId) ?? []
+        const ownMemoIds = new Set(existingMemos.map((memo) => memo.id))
+        const openActionItems = fetchedData.openActionItems.filter((memo) => !ownMemoIds.has(memo.id))
 
         // Nothing the classifier is shown has moved since the last pass, so it
         // would be asked an identical question. The accumulator re-queues on
         // every `conversation:updated`, including completeness and summary
         // changes that carry no new content.
-        const fingerprint = classificationFingerprint(conversation, messagesArray, existingMemos)
+        const fingerprint = classificationFingerprint(conversation, messagesArray, existingMemos, openActionItems)
         if (item.classifiedFingerprint === fingerprint) {
           logger.debug(
             { conversationId: conversation.id },
@@ -704,15 +738,21 @@ export class MemoService implements MemoServiceLike {
           conversation,
           formattedMessages,
           existingMemos,
+          openActionItems,
           { workspaceId, authorTimezone }
         )
 
-        if (!classification.isKnowledgeWorthy) {
+        // Settling an open item reaches the memorizer on its own: the memorizer
+        // is shown that item and retires it, whether or not the conversation
+        // holds a memo of its own.
+        const settles = classification.settlesOpenActionItem
+
+        if (!classification.isKnowledgeWorthy && !settles) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "not_worthy")
           continue
         }
 
-        if (classification.confidence != null && classification.confidence < MEMO_GEM_CONFIDENCE_FLOOR) {
+        if (!settles && classification.confidence != null && classification.confidence < MEMO_GEM_CONFIDENCE_FLOOR) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "low_confidence", {
             confidence: classification.confidence,
           })
@@ -720,7 +760,7 @@ export class MemoService implements MemoServiceLike {
         }
 
         // Existing memos that the classifier judged unchanged: leave them as-is.
-        if (existingMemos.length > 0 && !classification.shouldReviseExisting) {
+        if (existingMemos.length > 0 && !classification.shouldReviseExisting && !settles) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "unchanged")
           continue
         }
@@ -770,7 +810,13 @@ export class MemoService implements MemoServiceLike {
           }
         }
         const shownIds = new Set([...fetchedData.existingMemos, ...existingMemos].map((m) => m.id))
-        const memoryContext = [...fetchedData.existingMemos, ...nearest.filter((memo) => !shownIds.has(memo.id))]
+        const memoryContext = [...fetchedData.existingMemos]
+        // The item the classifier saw settled has to be in front of the memorizer to be retired.
+        for (const memo of [...nearest, ...(settles ? openActionItems : [])]) {
+          if (shownIds.has(memo.id)) continue
+          shownIds.add(memo.id)
+          memoryContext.push(memo)
+        }
         // First snapshot wins: a later conversation may see a newer edit, and
         // recording that version would let this one retire text it never saw.
         for (const memo of memoryContext) if (!shownContextMemos.has(memo.id)) shownContextMemos.set(memo.id, memo)
@@ -809,7 +855,10 @@ export class MemoService implements MemoServiceLike {
             })
 
         if (contents.length === 0 && retiresMemoIds.length === 0) {
-          this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "empty", { isRevision })
+          this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "empty", {
+            isRevision,
+            ...(settles && { settlesOpenActionItem: true }),
+          })
           continue
         }
 
@@ -865,6 +914,7 @@ export class MemoService implements MemoServiceLike {
           isRevision,
           memoCount: contents.length,
           retiredCount: retiresMemoIds.length,
+          ...(settles && { settlesOpenActionItem: true }),
         })
       } catch (error) {
         // Unrecorded, so the retry asks the model again over the same window
@@ -894,7 +944,9 @@ export class MemoService implements MemoServiceLike {
 
     // Save all results in one transaction so the memo rows, their outbox
     // events, and the memos:captured timeline events commit atomically.
-    const saved = await withTransaction(this.pool, async (client) => {
+    const deferredInSave = new Set<string>()
+    const saveBatch = async (client: PoolClient): Promise<boolean> => {
+      memosDeduped = 0
       // Switched off while the model calls ran: save nothing. Share-locked so
       // the switch can't commit between this read and the memo writes (INV-20).
       // The stream row is locked before the save lock below, the order
@@ -910,29 +962,53 @@ export class MemoService implements MemoServiceLike {
       // owns these items now.
       if (!(await StreamStateRepository.holdsBatchClaim(client, workspaceId, streamId, claimToken))) return false
 
-      // A source deleted while the model calls ran drops the memo, and a message
-      // deleted from a retiring conversation's window drops the retirement; the
-      // deletion requeues the conversation to be read from the start, so the next batch
-      // re-extracts from the rest. Its read here is left unrecorded, so a
-      // deletion handled before this commit keeps its cleared watermark.
-      const sources = await MessageRepository.findByIds(client, workspaceId, [
-        ...memosToCreate.flatMap((m) => m.sourceMessageIds),
-        ...memosToRetire.flatMap((r) => r.windowMessageIds),
-      ])
-      const isLive = (id: string) => !sources.get(id)?.deletedAt
-      const sourced = memoryOn ? memosToCreate.filter((m) => m.sourceMessageIds.every(isLive)) : []
+      // A conversation whose window was edited or deleted while the model ran
+      // was judged on text that is gone, so it writes nothing and is read again;
+      // the edit or deletion requeues it. Its read here is left unrecorded, so a
+      // deletion handled before this commit keeps its cleared watermark. Memo
+      // sources lie inside the window.
+      const writingConversationIds = new Set(
+        [
+          ...memosToCreate.flatMap((m) => m.sourceConversationId ?? []),
+          ...memosToRetire.map((r) => r.conversationId),
+        ].filter((id) => !deferredInSave.has(id))
+      )
+      const windowOf = (conversationId: string) => conversationWindows.get(conversationId)?.messages ?? []
+      const windowChanged = (conversationId: string, revisionOf: (messageId: string) => number | undefined) =>
+        windowOf(conversationId).some((read) => revisionOf(read.id) !== read.revision)
+      const sources = await MessageRepository.findByIds(
+        client,
+        workspaceId,
+        [...writingConversationIds].flatMap((id) => windowOf(id).map((m) => m.id))
+      )
+      const changedConversationIds = new Set(
+        memoryOn
+          ? [...writingConversationIds].filter((id) =>
+              windowChanged(id, (messageId) => sources.get(messageId)?.revision)
+            )
+          : []
+      )
+      const heldBack = (conversationId: string) =>
+        deferredInSave.has(conversationId) || changedConversationIds.has(conversationId)
+      // Copies: a save that runs again must not see what the previous run set on them.
+      const sourced = memoryOn
+        ? memosToCreate
+            .filter((m) => !m.sourceConversationId || !heldBack(m.sourceConversationId))
+            .map((m) => ({ ...m }))
+        : []
 
       // A memo edited while the model ran was judged on its old text, so
       // retiring it would discard the edit. A conversation that could retire
       // one is re-run against the edit instead. Row-locked so no edit lands
       // between this check and the supersede below (INV-20).
-      const observedVersions = new Map(
-        [...shownContextMemos.values(), ...[...fetchedData.existingConversationMemos.values()].flat()].map((m) => [
-          m.id,
-          m.cardVersion,
-        ])
-      )
-      const retirements = memoryOn ? memosToRetire : []
+      // A memo read twice can have been edited between the reads, and each
+      // model saw its own read. The oldest version stands for all of them, so a
+      // conversation shown the older text never retires the newer.
+      const observedVersions = new Map<string, number>()
+      for (const m of [...shownContextMemos.values(), ...[...fetchedData.existingConversationMemos.values()].flat()]) {
+        observedVersions.set(m.id, Math.min(observedVersions.get(m.id) ?? m.cardVersion, m.cardVersion))
+      }
+      const retirements = memoryOn ? memosToRetire.filter((r) => !heldBack(r.conversationId)) : []
       const retirableByConversation = new Map<string, string[]>()
       const addRetirable = (conversationId: string, ids: string[]) => {
         const retirable = retirableByConversation.get(conversationId) ?? [
@@ -955,13 +1031,9 @@ export class MemoService implements MemoServiceLike {
           )
           .map(([conversationId]) => conversationId)
       )
-      const lostSourceConversationIds = new Set([
-        ...(memoryOn ? memosToCreate.filter((m) => !sourced.includes(m)).map((m) => m.sourceConversationId) : []),
-        ...retirements.filter((r) => !r.windowMessageIds.every(isLive)).map((r) => r.conversationId),
-      ])
       for (const item of fetchedData.pending) {
         if (item.itemType !== "conversation") continue
-        if (!editedConversationIds.has(item.itemId) && !lostSourceConversationIds.has(item.itemId)) continue
+        if (!editedConversationIds.has(item.itemId) && !heldBack(item.itemId)) continue
         deferredItemIds.add(item.id)
         classifiedReads.delete(item.id)
       }
@@ -969,6 +1041,18 @@ export class MemoService implements MemoServiceLike {
         logger.info(
           { workspaceId, streamId, conversationIds: [...editedConversationIds] },
           "Deferred conversations whose prior memos were edited while the model ran"
+        )
+      }
+      if (changedConversationIds.size > 0) {
+        logger.info(
+          { workspaceId, streamId, conversationIds: [...changedConversationIds] },
+          "Deferred conversations whose messages changed while the model ran"
+        )
+      }
+      if (deferredInSave.size > 0) {
+        logger.info(
+          { workspaceId, streamId, conversationIds: [...deferredInSave] },
+          "Deferred conversations that settle a memo a batch-mate's duplicate retired"
         )
       }
       // Oldest knowledge first, so a retirement chain below runs in the order
@@ -980,6 +1064,7 @@ export class MemoService implements MemoServiceLike {
         .sort((a, b) => newestSourceAt(a) - newestSourceAt(b))
 
       const createdMemos: MemoToCreate[] = []
+      const wroteConversationIds = new Set<string>()
       // Every memo in the batch saw the stream as it was before the batch, so
       // a later conversation reversing the same memo cites it after a
       // batch-mate already retired it. Following the retirement chain makes it
@@ -997,6 +1082,19 @@ export class MemoService implements MemoServiceLike {
           current = next[0].id
         }
       }
+      // A memo dropped as a duplicate retires what it cites in favour of a memo
+      // found by embedding distance, which no model was shown and whose version
+      // nobody locked, so a batch-mate's citation does not follow it there. That
+      // conversation is saved again without it and read again next batch, when
+      // the duplicate is among the memos the models are shown.
+      const retiredAsDuplicateBy = new Map<string, string | undefined>()
+      const deferIfRetiredAsDuplicate = (ids: string[], conversationId: string | undefined) => {
+        if (!conversationId) return
+        const stranded = ids.some(
+          (id) => retiredAsDuplicateBy.has(id) && retiredAsDuplicateBy.get(id) !== conversationId
+        )
+        if (stranded) throw new ConversationDeferredInSaveError(conversationId)
+      }
       for (const memoData of savable) {
         // Authoritative dedup (INV-20): under the lock this sees committed
         // memos from other batches AND survivors already inserted earlier in
@@ -1007,6 +1105,7 @@ export class MemoService implements MemoServiceLike {
         const citedIds = (memoData.supersedesMemoIds ?? [])
           .filter((id) => !createdMemos.some((m) => m.id === id))
           .map((id) => latestOf(id, memoData.sourceConversationId))
+        deferIfRetiredAsDuplicate(citedIds, memoData.sourceConversationId)
         const explicitSupersedeIds = await MemoRepository.filterSupersedable(client, workspaceId, citedIds, {
           conversationId: memoData.sourceConversationId ?? null,
           sourceMessageIds: memoData.sourceMessageIds,
@@ -1044,13 +1143,15 @@ export class MemoService implements MemoServiceLike {
           // knowledge, so dropping the insert loses nothing, but leaving the
           // cited memos active would keep a contradiction standing.
           if (explicitSupersedeIds.length > 0) {
-            await MemoRepository.markSuperseded(
+            if (memoData.sourceConversationId) wroteConversationIds.add(memoData.sourceConversationId)
+            const ids = await MemoRepository.markSuperseded(
               client,
               workspaceId,
               explicitSupersedeIds,
               `Conclusion reversed; corrected knowledge already captured by ${duplicate.memo.id}`,
               duplicate.memo.id
             )
+            for (const id of ids) retiredAsDuplicateBy.set(id, memoData.sourceConversationId)
             const retired = await MemoRepository.findByIdsInWorkspace(client, workspaceId, explicitSupersedeIds)
             await publishSharedMemoChanges(client, [...retired.values()])
           }
@@ -1161,6 +1262,7 @@ export class MemoService implements MemoServiceLike {
           ...(memoData.scopeUserId ? { scopeUserId: memoData.scopeUserId } : {}),
         })
         createdMemos.push(memoData)
+        if (memoData.sourceConversationId) wroteConversationIds.add(memoData.sourceConversationId)
       }
       memosCreated = createdMemos.length
 
@@ -1168,20 +1270,15 @@ export class MemoService implements MemoServiceLike {
       // under the guards a reversal runs: locked and version-checked above, and
       // retired only by a conversation at least as new as the memo.
       for (const retirement of retirements) {
-        if (
-          editedConversationIds.has(retirement.conversationId) ||
-          lostSourceConversationIds.has(retirement.conversationId)
-        ) {
-          continue
-        }
+        if (editedConversationIds.has(retirement.conversationId)) continue
         // A batch-mate that handed the item on holds the work now, so its memo is what retires.
         // A durable memo that replaced the item never retires this way.
-        const memoIds = retirement.memoIds
-          .map((id) => latestOf(id, retirement.conversationId))
-          .filter((id) => {
-            const successor = createdMemos.find((m) => m.id === id)
-            return !successor || successor.knowledgeType === KnowledgeTypes.ACTION_ITEM
-          })
+        const latestIds = retirement.memoIds.map((id) => latestOf(id, retirement.conversationId))
+        deferIfRetiredAsDuplicate(latestIds, retirement.conversationId)
+        const memoIds = latestIds.filter((id) => {
+          const successor = createdMemos.find((m) => m.id === id)
+          return !successor || successor.knowledgeType === KnowledgeTypes.ACTION_ITEM
+        })
         const retirable = await MemoRepository.filterSupersedable(client, workspaceId, memoIds, {
           conversationId: retirement.conversationId,
           sourceMessageIds: retirement.windowMessageIds,
@@ -1194,6 +1291,7 @@ export class MemoService implements MemoServiceLike {
           null
         )
         if (retiredIds.length === 0) continue
+        wroteConversationIds.add(retirement.conversationId)
         const retired = await MemoRepository.findByIdsInWorkspace(client, workspaceId, retiredIds)
         await publishSharedMemoChanges(client, [...retired.values()])
         logger.info(
@@ -1269,8 +1367,31 @@ export class MemoService implements MemoServiceLike {
       }
 
       await StreamStateRepository.markProcessed(client, workspaceId, streamId)
+
+      // Last, after every other lock this transaction takes, and never waiting:
+      // an edit holding a window message while it waits on a lock held here
+      // shows up as a skipped row, so the two cannot deadlock. An edit after
+      // this waits for the commit, and its event requeues the conversation.
+      const held = await MessageRepository.shareLockRevisionsSkipLocked(
+        client,
+        workspaceId,
+        [...wroteConversationIds].flatMap((id) => windowOf(id).map((m) => m.id))
+      )
+      const changed = [...wroteConversationIds].filter((id) => windowChanged(id, (messageId) => held.get(messageId)))
+      if (changed.length > 0) throw new ConversationMessagesChangedError(changed)
       return true
-    })
+    }
+    // Each run holds back one more conversation, so this ends.
+    let saved: boolean
+    for (;;) {
+      try {
+        saved = await withTransaction(this.pool, saveBatch)
+        break
+      } catch (error) {
+        if (!(error instanceof ConversationDeferredInSaveError)) throw error
+        deferredInSave.add(error.conversationId)
+      }
+    }
     if (!saved) return { processed: 0, memosCreated: 0 }
 
     const processed = fetchedData.pending.length - deferredItemIds.size - failedItemIds.size
@@ -1566,6 +1687,7 @@ export class MemoService implements MemoServiceLike {
       { id: sessionId, topicSummary: null, participantIds },
       digest,
       context.existingMemos,
+      [],
       { workspaceId, authorTimezone }
     )
     if (!classification.isKnowledgeWorthy) return none
