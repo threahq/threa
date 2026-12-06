@@ -1674,10 +1674,12 @@ export {
 } from "./app-links"
 
 export {
+  INGEST_MAX_MARKDOWN_CHARS,
   INGEST_MAX_OPS,
   ingestBatchSchema,
   ingestOpSchema,
   isIngestSource,
+  toIngestText,
   type IngestBatch,
   type IngestBatchResponse,
   type IngestOp,

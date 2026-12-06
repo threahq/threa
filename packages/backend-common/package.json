@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./text-search-config": "./src/text-search-config.ts",
-    "./import-boundary": "./src/import-boundary.ts"
+    "./import-boundary": "./src/import-boundary.ts",
+    "./test-database": "./src/test-database.ts"
   },
   "scripts": {
     "typecheck": "../../node_modules/typescript7/bin/tsc --noEmit",

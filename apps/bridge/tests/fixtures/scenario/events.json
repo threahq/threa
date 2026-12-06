@@ -1,0 +1,172 @@
+[
+  {
+    "team_id": "T0SYNTH00",
+    "api_app_id": "A0SYNTH01",
+    "event": {
+      "type": "message",
+      "channel": "C0SYNTH01",
+      "user": "U0SYNTHA1",
+      "text": "Synthetic launch moves to the second week of the quarter",
+      "ts": "1765000000.000100",
+      "event_ts": "1765000000.000100",
+      "channel_type": "channel"
+    },
+    "type": "event_callback",
+    "event_id": "Ev0SYNTHS001",
+    "event_time": 1765000000,
+    "authorizations": [
+      {
+        "enterprise_id": null,
+        "team_id": "T0SYNTH00",
+        "user_id": "U0SYNTHA1",
+        "is_bot": false,
+        "is_enterprise_install": false
+      }
+    ]
+  },
+  {
+    "team_id": "T0SYNTH00",
+    "api_app_id": "A0SYNTH01",
+    "event": {
+      "type": "message",
+      "channel": "C0SYNTH01",
+      "user": "U0SYNTHA2",
+      "text": "Synthetic draft note that will be deleted",
+      "ts": "1765000100.000200",
+      "event_ts": "1765000100.000200",
+      "channel_type": "channel"
+    },
+    "type": "event_callback",
+    "event_id": "Ev0SYNTHS002",
+    "event_time": 1765000100,
+    "authorizations": [
+      {
+        "enterprise_id": null,
+        "team_id": "T0SYNTH00",
+        "user_id": "U0SYNTHA1",
+        "is_bot": false,
+        "is_enterprise_install": false
+      }
+    ]
+  },
+  {
+    "team_id": "T0SYNTH00",
+    "api_app_id": "A0SYNTH01",
+    "event": {
+      "type": "message",
+      "channel": "C0SYNTH03",
+      "user": "U0SYNTHA1",
+      "text": "Synthetic secret budget is capped at forty units",
+      "ts": "1765000200.000300",
+      "event_ts": "1765000200.000300",
+      "channel_type": "group"
+    },
+    "type": "event_callback",
+    "event_id": "Ev0SYNTHS003",
+    "event_time": 1765000200,
+    "authorizations": [
+      {
+        "enterprise_id": null,
+        "team_id": "T0SYNTH00",
+        "user_id": "U0SYNTHA1",
+        "is_bot": false,
+        "is_enterprise_install": false
+      }
+    ]
+  },
+  {
+    "team_id": "T0SYNTH00",
+    "api_app_id": "A0SYNTH01",
+    "event": {
+      "type": "message",
+      "channel": "C0SYNTH01",
+      "user": "U0SYNTHA3",
+      "text": "Synthetic guest checking in from the general channel",
+      "ts": "1765000250.000350",
+      "event_ts": "1765000250.000350",
+      "channel_type": "channel"
+    },
+    "type": "event_callback",
+    "event_id": "Ev0SYNTHS004",
+    "event_time": 1765000250,
+    "authorizations": [
+      {
+        "enterprise_id": null,
+        "team_id": "T0SYNTH00",
+        "user_id": "U0SYNTHA1",
+        "is_bot": false,
+        "is_enterprise_install": false
+      }
+    ]
+  },
+  {
+    "team_id": "T0SYNTH00",
+    "api_app_id": "A0SYNTH01",
+    "event": {
+      "type": "message",
+      "subtype": "message_changed",
+      "hidden": true,
+      "channel": "C0SYNTH01",
+      "message": {
+        "type": "message",
+        "user": "U0SYNTHA1",
+        "text": "Synthetic launch moves to the third week of the quarter",
+        "ts": "1765000000.000100",
+        "edited": { "user": "U0SYNTHA1", "ts": "1765000300.000000" }
+      },
+      "previous_message": {
+        "type": "message",
+        "user": "U0SYNTHA1",
+        "text": "Synthetic launch moves to the second week of the quarter",
+        "ts": "1765000000.000100"
+      },
+      "ts": "1765000300.000400",
+      "event_ts": "1765000300.000400",
+      "channel_type": "channel"
+    },
+    "type": "event_callback",
+    "event_id": "Ev0SYNTHS005",
+    "event_time": 1765000300,
+    "authorizations": [
+      {
+        "enterprise_id": null,
+        "team_id": "T0SYNTH00",
+        "user_id": "U0SYNTHA1",
+        "is_bot": false,
+        "is_enterprise_install": false
+      }
+    ]
+  },
+  {
+    "team_id": "T0SYNTH00",
+    "api_app_id": "A0SYNTH01",
+    "event": {
+      "type": "message",
+      "subtype": "message_deleted",
+      "hidden": true,
+      "channel": "C0SYNTH01",
+      "deleted_ts": "1765000100.000200",
+      "previous_message": {
+        "type": "message",
+        "user": "U0SYNTHA2",
+        "text": "Synthetic draft note that will be deleted",
+        "ts": "1765000100.000200"
+      },
+      "ts": "1765000400.000500",
+      "event_ts": "1765000400.000500",
+      "channel_type": "channel"
+    },
+    "type": "event_callback",
+    "event_id": "Ev0SYNTHS006",
+    "event_time": 1765000400,
+    "authorizations": [
+      {
+        "enterprise_id": null,
+        "team_id": "T0SYNTH00",
+        "user_id": "U0SYNTHA1",
+        "is_bot": false,
+        "is_enterprise_install": false
+      }
+    ]
+  }
+]

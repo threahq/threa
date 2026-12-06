@@ -145,6 +145,14 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://threa:threa@localhost:5454/threa_memory_test
 
+      - name: Run bridge service tests
+        if: ${{ !cancelled() && steps.services.outcome == 'success' && matrix.part == 'rest' }}
+        run: bun run --cwd apps/bridge test
+        env:
+          TEST_DATABASE_URL: postgresql://threa:threa@localhost:5454/threa_bridge_test
+          # The Slack-to-CLI scenario also runs the memory service, on its own databases.
+          MEMORY_TEST_DATABASE_URL: postgresql://threa:threa@localhost:5454/threa_memory_test
+
       - name: Run package tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'rest' }}
         run: |

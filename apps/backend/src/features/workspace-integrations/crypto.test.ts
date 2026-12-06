@@ -69,7 +69,23 @@ describe("workspace integration crypto helpers", () => {
         workspaceId: "ws_123",
         provider: WorkspaceIntegrationProviders.GITHUB,
       })
-    ).toThrow("Invalid encrypted workspace integration payload")
+    ).toThrow("Invalid sealed JSON payload")
+  })
+
+  test("decrypts credentials encrypted before sealing moved to backend-common", () => {
+    const encryptedBeforeMove = {
+      v: 2,
+      iv: "GehKN_QFfyOrAPlo",
+      tag: "qVYwExTdYwvmMnrlyudxFQ",
+      ciphertext:
+        "eu8zRzTFV1fe6YbYs39EhKWfXgRnzT42xuReaBHflWsoYaz-29R1FO1-LgFJKmJNjgk7UBdo5Mxk7HtgBeQLpEYEYwWk-ACIucRX0m0nnn_U29Qunj79FqlUBJeTKR8Ewrxlfx8V4Q",
+    }
+    expect(
+      decryptJson("synthetic-fixture-secret", encryptedBeforeMove, {
+        workspaceId: "ws_synthetic",
+        provider: WorkspaceIntegrationProviders.GITHUB,
+      })
+    ).toEqual({ installationId: 7, accessToken: "synthetic-access-token", tokenExpiresAt: "2026-12-06T10:00:00.000Z" })
   })
 
   test("signs and verifies GitHub installation state", () => {

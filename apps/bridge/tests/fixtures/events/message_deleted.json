@@ -1,0 +1,34 @@
+{
+  "token": "synthetic-verification-token",
+  "team_id": "T0SYNTH00",
+  "api_app_id": "A0SYNTH01",
+  "event": {
+    "type": "message",
+    "subtype": "message_deleted",
+    "hidden": true,
+    "channel": "C0SYNTH01",
+    "deleted_ts": "1765000000.000100",
+    "previous_message": {
+      "type": "message",
+      "user": "U0SYNTHA1",
+      "text": "Synthetic hello from the general channel",
+      "ts": "1765000000.000100"
+    },
+    "ts": "1765000400.000500",
+    "event_ts": "1765000400.000500",
+    "channel_type": "channel"
+  },
+  "type": "event_callback",
+  "event_id": "Ev0SYNTH0005",
+  "event_time": 1765000400,
+  "authorizations": [
+    {
+      "enterprise_id": null,
+      "team_id": "T0SYNTH00",
+      "user_id": "U0SYNTHA1",
+      "is_bot": false,
+      "is_enterprise_install": false
+    }
+  ],
+  "is_ext_shared_channel": false
+}

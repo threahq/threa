@@ -1,0 +1,26 @@
+{
+  "token": "synthetic-verification-token",
+  "team_id": "T0SYNTH00",
+  "api_app_id": "A0SYNTH01",
+  "event": {
+    "type": "member_left_channel",
+    "user": "U0SYNTHA2",
+    "channel": "C0SYNTH03",
+    "channel_type": "G",
+    "team": "T0SYNTH00",
+    "event_ts": "1765001000.001100"
+  },
+  "type": "event_callback",
+  "event_id": "Ev0SYNTH0011",
+  "event_time": 1765001000,
+  "authorizations": [
+    {
+      "enterprise_id": null,
+      "team_id": "T0SYNTH00",
+      "user_id": "U0SYNTHA1",
+      "is_bot": false,
+      "is_enterprise_install": false
+    }
+  ],
+  "is_ext_shared_channel": false
+}

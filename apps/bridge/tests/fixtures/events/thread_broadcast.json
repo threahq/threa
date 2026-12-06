@@ -1,0 +1,37 @@
+{
+  "token": "synthetic-verification-token",
+  "team_id": "T0SYNTH00",
+  "api_app_id": "A0SYNTH01",
+  "event": {
+    "type": "message",
+    "subtype": "thread_broadcast",
+    "channel": "C0SYNTH01",
+    "user": "U0SYNTHA1",
+    "text": "Decision: we ship on Friday",
+    "ts": "1765000200.000300",
+    "thread_ts": "1765000000.000100",
+    "root": {
+      "type": "message",
+      "user": "U0SYNTHA1",
+      "text": "Synthetic hello from the general channel",
+      "ts": "1765000000.000100",
+      "thread_ts": "1765000000.000100",
+      "reply_count": 2
+    },
+    "event_ts": "1765000200.000300",
+    "channel_type": "channel"
+  },
+  "type": "event_callback",
+  "event_id": "Ev0SYNTH0003",
+  "event_time": 1765000200,
+  "authorizations": [
+    {
+      "enterprise_id": null,
+      "team_id": "T0SYNTH00",
+      "user_id": "U0SYNTHA1",
+      "is_bot": false,
+      "is_enterprise_install": false
+    }
+  ],
+  "is_ext_shared_channel": false
+}

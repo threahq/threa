@@ -1,0 +1,37 @@
+{
+  "token": "synthetic-verification-token",
+  "team_id": "T0SYNTH00",
+  "api_app_id": "A0SYNTH01",
+  "event": {
+    "type": "user_change",
+    "user": {
+      "id": "U0SYNTHA3",
+      "team_id": "T0SYNTH00",
+      "name": "cy",
+      "real_name": "Cy Synthetic",
+      "deleted": false,
+      "is_bot": false,
+      "is_restricted": true,
+      "is_ultra_restricted": false,
+      "tz": "Europe/Stockholm",
+      "locale": "sv-SE",
+      "updated": 1765001100,
+      "profile": { "display_name": "Cy Renamed", "real_name": "Cy Synthetic" }
+    },
+    "cache_ts": 1765001100,
+    "event_ts": "1765001100.001200"
+  },
+  "type": "event_callback",
+  "event_id": "Ev0SYNTH0012",
+  "event_time": 1765001100,
+  "authorizations": [
+    {
+      "enterprise_id": null,
+      "team_id": "T0SYNTH00",
+      "user_id": "U0SYNTHA1",
+      "is_bot": false,
+      "is_enterprise_install": false
+    }
+  ],
+  "is_ext_shared_channel": false
+}

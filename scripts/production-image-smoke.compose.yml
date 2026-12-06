@@ -124,6 +124,29 @@ services:
       retries: 30
     networks: [smoke]
 
+  bridge:
+    image: ${SMOKE_IMAGE:?set SMOKE_IMAGE}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://threa:synthetic-password@postgres:5432/threa
+      BRIDGE_PUBLIC_URL: https://bridge.example.com
+      SLACK_TENANT_ID: T0SYNTH00
+      SLACK_CLIENT_ID: synthetic-client-id
+      SLACK_CLIENT_SECRET: synthetic-client-secret
+      SLACK_SIGNING_SECRET: synthetic-signing-secret
+      SLACK_TOKEN_SECRET: synthetic-token-secret-of-32-chars!
+      MEMORY_BASE_URL: http://unreachable-memory:3030
+      MEMORY_INTEGRATION_KEY: mem_ik_synthetic
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r=await fetch('http://127.0.0.1:3031/health');if(!r.ok)process.exit(1)"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    networks: [smoke]
+
 networks:
   smoke:
     internal: true

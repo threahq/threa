@@ -17,6 +17,7 @@ const allPackages = [
   "apps/backend",
   "apps/control-plane",
   "apps/memory",
+  "apps/bridge",
   "apps/workspace-router",
   "apps/backoffice-router",
   "apps/frontend",

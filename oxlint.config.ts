@@ -49,5 +49,22 @@ export default {
         "threa/workspace-scoped-sql": "error",
       },
     },
+    {
+      files: ["apps/bridge/src/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                group: ["**/apps/**", "@threahq/memory", "@threahq/record"],
+                message: "The bridge talks to memory only over HTTP, through the ingest contract in @threahq/types.",
+              },
+            ],
+          },
+        ],
+        "threa/workspace-scoped-sql": ["error", { column: "tenant_id" }],
+      },
+    },
   ],
 }

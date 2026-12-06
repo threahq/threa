@@ -1,0 +1,391 @@
+import type { Pool } from "pg"
+import { logger } from "@threahq/backend-common"
+import { conversationFromSlack, type ChannelMirror } from "../mirror/channels"
+import { SlackInstallationRepository } from "../mirror/installation"
+import type { UserMirror } from "../mirror/users"
+import { isTombstone } from "../normalize/message"
+import {
+  conversationVisibility,
+  isIngestedConversation,
+  microsToSlackTs,
+  slackTsToMicros,
+  type ConversationFields,
+} from "../normalize/ops"
+import type { IngestPlan, IngestPlanner } from "../normalize/plan"
+import { SlackApiError, SlackHttpError, type SlackClient } from "../slack/client"
+import { SlackTokenSession } from "../slack/tokens"
+import type { SlackMessage } from "../slack/types"
+import type { PlanDelivery } from "../target/deliver"
+import { ConversationCursorRepository, ThreadCursorRepository, type ConversationCursor } from "./cursors"
+
+/** How far behind the high-water mark each walk starts again: edits whose events Slack lost heal within a day. */
+const OVERLAP_MICROS = 24 * 60 * 60 * 1_000_000
+/** How far back a conversation with no finished walk is read: the install backfill. */
+const BACKFILL_MICROS = 30 * 24 * 60 * 60 * 1_000_000
+const USERS_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000
+
+interface ReconcilerDeps {
+  pool: Pool
+  tenantId: string
+  tokenSecret: string
+  slack: SlackClient
+  planner: IngestPlanner
+  delivery: PlanDelivery
+  users: UserMirror
+  channels: ChannelMirror
+}
+
+/** A conversation as `users.conversations` listed it, with the installed user whose token listed it first. */
+interface ListedConversation {
+  slackUserId: string
+  conversation: ConversationFields
+}
+
+const tsMicros = (ts: string) => slackTsToMicros(ts)
+
+/**
+ * A message the previous finished walk did not see, or one changed since: anything older and unchanged is in memory.
+ * A tombstone keeps no `edited`, so it is always sent again: it heals a delete whose event was lost.
+ */
+function isNewOrEdited(message: SlackMessage, highWaterTs: string | null): boolean {
+  return (
+    highWaterTs === null ||
+    tsMicros(message.ts) > tsMicros(highWaterTs) ||
+    message.edited !== undefined ||
+    isTombstone(message)
+  )
+}
+
+function isThreadParent(message: SlackMessage): message is SlackMessage & { latest_reply: string } {
+  return message.thread_ts === message.ts && message.latest_reply !== undefined
+}
+
+/** A Slack read failed for this conversation or user alone; the next pass tries again. */
+function isSlackFailure(error: unknown): error is SlackApiError | SlackHttpError {
+  return error instanceof SlackApiError || error instanceof SlackHttpError
+}
+
+/**
+ * Heals what the Events API lost, and backfills an install, by reading history the way the event worker reads one
+ * message: each page goes through the planner and the delivery, and a cursor moves only once memory acknowledged the
+ * page. Never infers a delete from a message missing in history (a delete is terminal and only Slack says so: an event,
+ * or a tombstone standing in a deleted thread parent's place).
+ *
+ * A conversation's history is walked newest page first, between the walk's floor (the high-water mark less a day,
+ * or 30 days back for a conversation never finished) and now. Each acknowledged page is recorded, so a walk cut short
+ * by a crash, a redeploy or memory being down resumes at the page it stopped on. Threads are walked oldest reply first
+ * and keep their own cursor.
+ */
+export class Reconciler {
+  private reconciling = false
+
+  constructor(private readonly deps: ReconcilerDeps) {}
+
+  /** `slack.reconcile`: every conversation any installed user is in, plus the directory every six hours. */
+  async reconcile(): Promise<void> {
+    if (this.reconciling) {
+      logger.info("A reconcile pass is already running in this process; skipping this one")
+      return
+    }
+    this.reconciling = true
+    try {
+      const session = this.session([])
+      await this.syncUsers(session)
+      const conversations = await this.discover(session, await session.userIds())
+      await this.flushRevocations(session)
+      const failed = await this.syncConversations(conversations)
+      logger.info(
+        { conversations: conversations.size, failed },
+        "Reconcile pass finished; the next pass retries failures"
+      )
+    } finally {
+      this.reconciling = false
+    }
+  }
+
+  /**
+   * `slack.backfill`: the installer's author first, so memory knows them before any message names them, then every
+   * conversation they are in. Re-entrant: finished conversations cost one page, unfinished ones resume.
+   */
+  async backfill(slackUserId: string): Promise<void> {
+    const session = this.session([slackUserId])
+    const installer = await session.withUserToken(slackUserId, ({ token }) =>
+      this.deps.slack.usersInfo(token, slackUserId)
+    )
+    if (!installer) {
+      logger.warn({ slackUserId }, "The installer's token no longer works; nothing to backfill")
+      await this.flushRevocations(session)
+      return
+    }
+    const author = await this.deps.planner.planAuthor(session, installer)
+    if (author.kind === "deliver") {
+      const outcome = await this.deps.delivery.deliver(session, author.plan)
+      if (outcome.kind === "dead") {
+        throw new Error(
+          `Memory refused the installer ${slackUserId}: ${outcome.code} ${JSON.stringify(outcome.details)}`
+        )
+      }
+    }
+    const conversations = await this.discover(session, [slackUserId])
+    await this.flushRevocations(session)
+    const failed = await this.syncConversations(conversations)
+    if (failed > 0) {
+      throw new Error(`Backfill of ${slackUserId} failed in ${failed} of ${conversations.size} conversations`)
+    }
+  }
+
+  private session(preferredUserIds: string[]): SlackTokenSession {
+    return new SlackTokenSession(
+      { pool: this.deps.pool, tenantId: this.deps.tenantId, tokenSecret: this.deps.tokenSecret },
+      preferredUserIds
+    )
+  }
+
+  /** The conversations each user's own token lists, each as the first user that listed it saw it. */
+  private async discover(session: SlackTokenSession, slackUserIds: string[]): Promise<Map<string, ListedConversation>> {
+    const conversations = new Map<string, ListedConversation>()
+    for (const slackUserId of slackUserIds) {
+      try {
+        await session.withUserToken(slackUserId, async ({ token }) => {
+          let cursor: string | null = null
+          do {
+            const page = await this.deps.slack.usersConversations(token, cursor)
+            for (const listed of page.items) {
+              const conversation = conversationFromSlack(listed)
+              if (!conversations.has(listed.id) && isIngestedConversation(conversation)) {
+                conversations.set(listed.id, { slackUserId, conversation })
+              }
+            }
+            cursor = page.nextCursor
+          } while (cursor !== null)
+        })
+      } catch (error) {
+        if (!isSlackFailure(error)) throw error
+        logger.warn({ slackUserId, err: error }, "Listing a user's conversations failed; the next pass tries again")
+      }
+    }
+    return conversations
+  }
+
+  /** Each conversation in turn; one that fails ends alone and the rest go on. Answers how many failed. */
+  private async syncConversations(conversations: Map<string, ListedConversation>): Promise<number> {
+    let failed = 0
+    for (const [channelId, listed] of conversations) {
+      if (!(await this.syncConversation(channelId, listed))) failed += 1
+    }
+    return failed
+  }
+
+  /**
+   * One conversation: its container when it is out of date, then its history and threads. Any error ends this
+   * conversation only, with its cursor where the last acknowledged page left it; false when that happened.
+   */
+  private async syncConversation(channelId: string, listed: ListedConversation): Promise<boolean> {
+    const session = this.session([listed.slackUserId])
+    try {
+      try {
+        if (await this.syncContainer(session, channelId, listed.conversation)) {
+          await this.syncHistory(session, channelId)
+        }
+      } finally {
+        await this.flushRevocations(session)
+      }
+      return true
+    } catch (error) {
+      logger.error({ channelId, err: error }, "Syncing a conversation failed; the next pass tries it again")
+      return false
+    }
+  }
+
+  /**
+   * Reads the conversation again when the listing's visibility differs from the mirror's (a channel made private or
+   * public), or when a non-public conversation's member snapshot is six hours old (membership events can be lost too).
+   * False when memory refused the fresh container, so no history goes out under the old one.
+   */
+  private async syncContainer(
+    session: SlackTokenSession,
+    channelId: string,
+    listed: ConversationFields
+  ): Promise<boolean> {
+    const mirrored = await this.deps.channels.find(channelId)
+    if (!mirrored) return true
+    const visibility = conversationVisibility(mirrored)
+    const converted = visibility !== conversationVisibility(listed)
+    if (!converted && (visibility === "public" || this.deps.channels.isFresh(mirrored))) return true
+    const result = await this.deps.planner.planContainer(session, channelId)
+    return result.kind === "skip" || (await this.delivered(session, result.plan, { channelId, what: "container" }))
+  }
+
+  private async syncHistory(session: SlackTokenSession, channelId: string): Promise<void> {
+    const { pool, tenantId } = this.deps
+    let cursor: ConversationCursor = await ConversationCursorRepository.ensure(pool, tenantId, channelId)
+    const floorTs =
+      cursor.walkFloorTs ??
+      microsToSlackTs(
+        cursor.historyTs === null ? Date.now() * 1000 - BACKFILL_MICROS : tsMicros(cursor.historyTs) - OVERLAP_MICROS
+      )
+    const threadsChecked = new Set<string>()
+
+    for (;;) {
+      const page = await session.withToken(({ token }) =>
+        this.deps.slack.conversationsHistory(token, {
+          channel: channelId,
+          oldest: floorTs,
+          latest: cursor.walkLatestTs ?? undefined,
+          cursor: null,
+        })
+      )
+      if (!page) {
+        logger.info({ channelId }, "No installed user can read this conversation any more; its cursor stays")
+        return
+      }
+      const ascending = [...page.items].reverse()
+      const kept = ascending.filter((message) => isNewOrEdited(message, cursor.historyTs))
+      if (kept.length > 0) {
+        const { plan } = await this.deps.planner.planMessages(session, channelId, kept)
+        if (plan && !(await this.delivered(session, plan, { channelId, what: "history" }))) return
+      }
+
+      const parents = ascending.filter(isThreadParent)
+      const threadCursors = await ThreadCursorRepository.findMany(
+        pool,
+        tenantId,
+        channelId,
+        parents.map((parent) => parent.ts)
+      )
+      for (const parent of parents) {
+        threadsChecked.add(parent.ts)
+        const stored = threadCursors.get(parent.ts) ?? null
+        const quiet =
+          stored !== null && tsMicros(parent.latest_reply) <= tsMicros(stored) && tsMicros(stored) <= tsMicros(floorTs)
+        if (quiet) continue
+        if (!(await this.syncThread(session, channelId, parent.ts, stored))) return
+      }
+
+      const oldest = ascending[0]
+      const newest = ascending.at(-1)
+      const finished = page.nextCursor === null || !oldest || !newest
+      const moved = finished
+        ? await ConversationCursorRepository.finishWalk(pool, {
+            tenantId,
+            channelId,
+            expectedVersion: cursor.version,
+            historyTs: this.highWater([cursor.historyTs, cursor.walkTopTs, newest?.ts ?? null]),
+          })
+        : await ConversationCursorRepository.advanceWalk(pool, {
+            tenantId,
+            channelId,
+            expectedVersion: cursor.version,
+            walkFloorTs: floorTs,
+            walkLatestTs: oldest.ts,
+            walkTopTs: cursor.walkTopTs ?? newest.ts,
+          })
+      if (!moved) {
+        logger.info({ channelId }, "Another walk moved this conversation's cursor first; leaving it to that walk")
+        return
+      }
+      cursor = moved
+      if (finished) break
+    }
+
+    // A reply to a thread whose parent is older than the floor never surfaces in history; threads that had a reply
+    // inside the overlap are read again, which also heals their recent edits.
+    const active = await ThreadCursorRepository.listRepliedSince(pool, tenantId, channelId, floorTs)
+    for (const [threadTs, stored] of active) {
+      if (threadsChecked.has(threadTs)) continue
+      if (!(await this.syncThread(session, channelId, threadTs, stored))) return
+    }
+  }
+
+  /** A thread's replies after its cursor less the overlap, page by page; false when memory refused a page. */
+  private async syncThread(
+    session: SlackTokenSession,
+    channelId: string,
+    threadTs: string,
+    storedTs: string | null
+  ): Promise<boolean> {
+    const oldest = storedTs === null ? undefined : microsToSlackTs(tsMicros(storedTs) - OVERLAP_MICROS)
+    let latestReplyTs = storedTs
+    let cursor: string | null = null
+    do {
+      const page = await session.withToken(({ token }) =>
+        this.deps.slack.conversationsReplies(token, { channel: channelId, ts: threadTs, oldest, cursor })
+      )
+      if (!page) return false
+      const replies = page.items.filter((message) => message.ts !== threadTs)
+      const kept = replies.filter((message) => isNewOrEdited(message, storedTs))
+      if (kept.length > 0) {
+        const { plan } = await this.deps.planner.planMessages(session, channelId, kept)
+        if (plan && !(await this.delivered(session, plan, { channelId, threadTs, what: "replies" }))) return false
+      }
+      const newest = this.highWater([latestReplyTs, ...replies.map((reply) => reply.ts)])
+      if (newest !== null && newest !== latestReplyTs) {
+        await ThreadCursorRepository.advance(this.deps.pool, {
+          tenantId: this.deps.tenantId,
+          channelId,
+          threadTs,
+          latestReplyTs: newest,
+        })
+        latestReplyTs = newest
+      }
+      cursor = page.nextCursor
+    } while (cursor !== null)
+    return true
+  }
+
+  /** The directory, at most every six hours: profile changes and deactivations whose `user_change` was lost. */
+  private async syncUsers(session: SlackTokenSession): Promise<void> {
+    const { pool, tenantId } = this.deps
+    const syncedAt = await SlackInstallationRepository.findUsersSyncedAt(pool, tenantId)
+    if (syncedAt && Date.now() - syncedAt.getTime() < USERS_SYNC_INTERVAL_MS) return
+    const startedAt = new Date()
+    try {
+      const listed = await session.withToken(async ({ token }) => {
+        let cursor: string | null = null
+        do {
+          const page = await this.deps.slack.usersList(token, cursor)
+          await this.deps.users.record(page.items)
+          cursor = page.nextCursor
+        } while (cursor !== null)
+        return true
+      })
+      if (!listed) return
+    } catch (error) {
+      if (!isSlackFailure(error)) throw error
+      logger.warn({ err: error }, "Listing the Slack directory failed; the next pass tries again")
+      return
+    }
+    const plan = await this.deps.planner.planChangedAuthors(session)
+    if (plan && !(await this.delivered(session, plan, { what: "authors" }))) return
+    await SlackInstallationRepository.markUsersSynced(pool, tenantId, startedAt)
+  }
+
+  /** Revokes the keys of users whose token Slack reported dead during work that delivered nothing else. */
+  private async flushRevocations(session: SlackTokenSession): Promise<void> {
+    const plan = this.deps.planner.planRevocations(session)
+    if (plan) await this.delivered(session, plan, { what: "revocations" })
+  }
+
+  /** Delivers; a refusal is logged and leaves the caller's cursor where it is, so the next pass sends it again. */
+  private async delivered(
+    session: SlackTokenSession,
+    plan: IngestPlan,
+    context: Record<string, string>
+  ): Promise<boolean> {
+    const outcome = await this.deps.delivery.deliver(session, plan)
+    if (outcome.kind === "delivered") return true
+    logger.error(
+      { ...context, code: outcome.code, details: outcome.details },
+      "Memory refused reconciled work; its cursor stays and the next pass sends it again"
+    )
+    return false
+  }
+
+  private highWater(candidates: Array<string | null>): string | null {
+    let best: string | null = null
+    for (const ts of candidates) {
+      if (ts !== null && (best === null || tsMicros(ts) > tsMicros(best))) best = ts
+    }
+    return best
+  }
+}
