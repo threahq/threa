@@ -208,11 +208,18 @@ describe("standard emoji", () => {
     })
   })
 
-  it("should draw raw toned, flag and keycap emoji but keep ©, ™ and digits as text when they share a line", () => {
-    const out = renderInWorkspace(<EmojiText>{"ok 👍🏽 🇸🇪 © 2026 ™ #️⃣ :party_parrot:"}</EmojiText>)
+  it("should draw raw toned, flag, keycap and selector-less emoji but keep digits as text when they share a line", () => {
+    const out = renderInWorkspace(<EmojiText>{"ok 👍🏽 🇸🇪 ❤ © 2026 #️⃣ :party_parrot:"}</EmojiText>)
     expect({ text: out.textContent, emoji: describeEmoji(out) }).toEqual({
-      text: "ok   © 2026 ™  ",
-      emoji: [{ name: "👍🏽" }, { name: "🇸🇪" }, { name: "#️⃣" }, { name: ":party_parrot:", src: PARTY_PARROT.imageUrl }],
+      text: "ok     2026  ",
+      emoji: [
+        { name: "👍🏽" },
+        { name: "🇸🇪" },
+        { name: "❤" },
+        { name: "©" },
+        { name: "#️⃣" },
+        { name: ":party_parrot:", src: PARTY_PARROT.imageUrl },
+      ],
     })
   })
 

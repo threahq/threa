@@ -118,6 +118,21 @@ export const EMOJI_ART_CLASS = "editor-emoji"
 
 export const emojiArtKey = new PluginKey<DecorationSet>("emojiArtDecoration")
 
+const DEVICE_EMOJI = /\p{Emoji_Presentation}|\u{FE0F}/u
+let ruler: HTMLCanvasElement | undefined
+
+/**
+ * The spacing, in em, that brings a character up to the 1em the tile's box counts on. A device draws an emoji at
+ * 1em or more, but one without emoji presentation (`❤`, `©`) comes from whichever text font has it, at any width.
+ */
+function narrowGlyphSpacing(glyph: string): number {
+  if (DEVICE_EMOJI.test(glyph)) return 0
+  const context = (ruler ??= document.createElement("canvas")).getContext("2d")
+  if (!context) return 0
+  context.font = `100px ${getComputedStyle(document.body).fontFamily}`
+  return Math.max(0, 1 - context.measureText(glyph).width / 100)
+}
+
 function decorateTextblock(block: ProseMirrorNode, pos: number) {
   const decorations: Decoration[] = []
   if (block.type.spec.code || getEmojiSheetStatus() === "failed") return decorations
@@ -126,12 +141,14 @@ function decorateTextblock(block: ProseMirrorNode, pos: number) {
     const text = child.text ?? ""
     const start = pos + 1 + offset
     for (const { from, to } of presentedEmoji(text)) {
-      const tile = emojiTile(text.slice(from, to))
+      const glyph = text.slice(from, to)
+      const tile = emojiTile(glyph)
       if (!tile) continue
+      const spacing = narrowGlyphSpacing(glyph)
       decorations.push(
         Decoration.inline(start + from, start + to, {
           class: `${EMOJI_ART_CLASS} ${emojiSheetClass(tile)}`,
-          style: `--emoji-column:${tile.column};--emoji-row:${tile.row}`,
+          style: `--emoji-column:${tile.column};--emoji-row:${tile.row}${spacing ? `;--emoji-spacing:${spacing.toFixed(3)}em` : ""}`,
         })
       )
     }
@@ -193,11 +210,24 @@ export const EmojiArtDecoration = Extension.create({
         props: {
           decorations: (state) => emojiArtKey.getState(state),
         },
-        view: (view) => ({
-          destroy: subscribeEmojiSheets(() => {
+        view: (view) => {
+          const redraw = () => {
             if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(emojiArtKey, true))
-          }),
-        }),
+          }
+          const unsubscribe = subscribeEmojiSheets(redraw)
+          // The spacing is measured in the body font, which changes when a font arrives after the first draw or
+          // another one is chosen in settings.
+          document.fonts?.addEventListener("loadingdone", redraw)
+          const fontSetting = new MutationObserver(redraw)
+          fontSetting.observe(document.documentElement, { attributeFilter: ["data-font-family"] })
+          return {
+            destroy: () => {
+              unsubscribe()
+              document.fonts?.removeEventListener("loadingdone", redraw)
+              fontSetting.disconnect()
+            },
+          }
+        },
       }),
     ]
   },

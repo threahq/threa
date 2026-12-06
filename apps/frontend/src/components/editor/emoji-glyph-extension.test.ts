@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Editor } from "@tiptap/core"
 import { emojiTile, setEmojiSheetStatusForTests } from "@/lib/emoji-sheets"
 import { createDocumentExtensions, createEditorExtensions } from "./editor-extensions"
@@ -10,6 +10,7 @@ let editor: Editor | null = null
 afterEach(() => {
   editor?.destroy()
   editor = null
+  vi.restoreAllMocks()
 })
 
 const NO_POPUP = { onStart: () => {}, onUpdate: () => {}, onExit: () => {}, onKeyDown: () => false }
@@ -118,6 +119,11 @@ describe("EmojiArtDecoration", () => {
 
   const paintedAs = (glyph: string) => ({ text: glyph, tile: emojiTile(glyph) })
 
+  const spacing = (target: Editor) =>
+    Array.from(target.view.dom.querySelectorAll<HTMLElement>(`.${EMOJI_ART_CLASS}`), (span) =>
+      span.style.getPropertyValue("--emoji-spacing")
+    )
+
   it("paints a typed emoji with its tile", () => {
     const target = open("<p>hi</p>")
     target.commands.setTextSelection(target.state.doc.content.size - 1)
@@ -139,10 +145,47 @@ describe("EmojiArtDecoration", () => {
     })
   })
 
-  it("never paints emoji in code, and paints none for text-presented characters", () => {
-    const target = open("<p><code>🎉</code> © 1</p><pre><code>🚀</code></pre><p>❤️</p>")
+  it("never paints emoji in code, and paints none for a digit or a character asking for its text form", () => {
+    const target = open("<p><code>🎉</code> ⌚\u{FE0E} 1</p><pre><code>🚀</code></pre><p>❤️</p>")
 
     expect(painted(target)).toEqual([paintedAs("❤️")])
+  })
+
+  it("paints a character typed without its emoji selector, spaced out to the tile when the device draws it narrow", () => {
+    const widths: Record<string, number> = { "©": 70, "☺": 104 }
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      measureText: (text: string) => ({ width: widths[text] }),
+    } as unknown as CanvasRenderingContext2D)
+    const target = open("<p>© ☺ ❤️</p>")
+
+    expect({ painted: painted(target), spacing: spacing(target) }).toEqual({
+      painted: [paintedAs("©"), paintedAs("☺"), paintedAs("❤️")],
+      spacing: ["0.300em", "", ""],
+    })
+  })
+
+  it("should space a narrow character by its new width when a font finishes loading or another is chosen", async () => {
+    const widths: Record<string, number> = { "©": 70 }
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      measureText: (text: string) => ({ width: widths[text] }),
+    } as unknown as CanvasRenderingContext2D)
+    const fonts = new EventTarget()
+    Object.defineProperty(document, "fonts", { value: fonts, configurable: true })
+    try {
+      const target = open("<p>©</p>")
+      const before = spacing(target)
+      widths["©"] = 80
+      fonts.dispatchEvent(new Event("loadingdone"))
+      const loaded = spacing(target)
+      widths["©"] = 90
+      document.documentElement.dataset.fontFamily = "dyslexic"
+      await vi.waitFor(() => expect(spacing(target)).toEqual(["0.100em"]))
+
+      expect({ before, loaded }).toEqual({ before: ["0.300em"], loaded: ["0.200em"] })
+    } finally {
+      Reflect.deleteProperty(document, "fonts")
+      delete document.documentElement.dataset.fontFamily
+    }
   })
 
   it("drops the tile when an edit puts the emoji in code, and paints an emoji typed elsewhere", () => {
