@@ -95,4 +95,32 @@ describe("loadEmojiSheets", () => {
       vi.useRealTimers()
     }
   })
+
+  it("keeps waiting while the tab is in the background, and counts the 30 s from when it is shown", async () => {
+    vi.useFakeTimers()
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+    try {
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      stubImages(() => new Promise(() => {}))
+
+      const loaded = loadEmojiSheets()
+      await vi.advanceTimersByTimeAsync(120_000)
+      const hidden = getEmojiSheetStatus()
+      visibility.mockReturnValue("visible")
+      document.dispatchEvent(new Event("visibilitychange"))
+      await vi.advanceTimersByTimeAsync(29_999)
+      const shown = getEmojiSheetStatus()
+      await vi.advanceTimersByTimeAsync(1)
+      await loaded
+
+      expect({ hidden, shown, after: getEmojiSheetStatus() }).toEqual({
+        hidden: "loading",
+        shown: "loading",
+        after: "failed",
+      })
+    } finally {
+      visibility.mockRestore()
+      vi.useRealTimers()
+    }
+  })
 })

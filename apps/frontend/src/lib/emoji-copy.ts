@@ -1,5 +1,3 @@
-import { DRAWN_EMOJI } from "@/lib/range-text"
-
 let restoreHeldEmoji: (() => void) | undefined
 
 /**
@@ -14,13 +12,11 @@ function holdEmojiTextForCopy(event: ClipboardEvent): void {
   restoreHeldEmoji?.()
   if (event.defaultPrevented) return
   const selection = document.getSelection()
-  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return
-  const range = selection.getRangeAt(0)
-  const root = range.commonAncestorContainer
-  const scope = root instanceof Element ? root : root.parentElement
-  if (!scope) return
-  const sprites = Array.from(scope.querySelectorAll<HTMLElement>(`span${DRAWN_EMOJI}`)).filter((sprite) =>
-    range.intersectsNode(sprite)
+  if (!selection || selection.isCollapsed) return
+  // Firefox selects table cells as one range each.
+  const ranges = Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index))
+  const sprites = Array.from(document.querySelectorAll<HTMLElement>(".emoji-sprite")).filter((sprite) =>
+    ranges.some((range) => range.intersectsNode(sprite))
   )
   if (sprites.length === 0) return
   const classNames = sprites.map((sprite) => sprite.className)

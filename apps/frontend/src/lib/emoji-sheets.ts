@@ -103,21 +103,32 @@ const SHEET_DEADLINE_MS = 30_000
 export function loadEmojiSheets(): Promise<void> {
   if (loading) return loading
   installSheetStyles()
-  let deadline: ReturnType<typeof setTimeout>
+  let deadline: ReturnType<typeof setTimeout> | undefined
+  let expire: () => void
   const expired = new Promise<never>((_, reject) => {
-    deadline = setTimeout(() => {
+    expire = () => {
       console.error(
         `[emoji] sheets not ready after ${SHEET_DEADLINE_MS / 1000} s; emoji are drawn as characters this session`
       )
       reject(new Error("emoji sheet deadline"))
-    }, SHEET_DEADLINE_MS)
+    }
   })
+  // A tab in the background may not decode an image until it is shown, so only time spent visible counts.
+  const countWhileVisible = () => {
+    clearTimeout(deadline)
+    if (document.visibilityState === "visible") deadline = setTimeout(expire, SHEET_DEADLINE_MS)
+  }
+  document.addEventListener("visibilitychange", countWhileVisible)
+  countWhileVisible()
   loading = Promise.race([Promise.all(emojiSheets.map(({ url }) => decodeSheet(url))), expired])
     .then(
       () => setStatus("ready"),
       () => setStatus("failed")
     )
-    .finally(() => clearTimeout(deadline))
+    .finally(() => {
+      clearTimeout(deadline)
+      document.removeEventListener("visibilitychange", countWhileVisible)
+    })
   return loading
 }
 

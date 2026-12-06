@@ -1,6 +1,6 @@
 const EMOJI_ATTRIBUTE = "data-emoji"
 /** Selects every element drawn in place of emoji text. */
-export const DRAWN_EMOJI = `[${EMOJI_ATTRIBUTE}]`
+const DRAWN_EMOJI = `[${EMOJI_ATTRIBUTE}]`
 const BLOCK = "p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,tr,div,br"
 const CELL = "td,th"
 
