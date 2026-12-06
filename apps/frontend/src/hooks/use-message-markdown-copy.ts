@@ -1,4 +1,6 @@
 import { useCallback, useRef } from "react"
+import { useEmojiLookup } from "@/lib/markdown/emoji-context"
+import { resolveEmojiShortcodes } from "@/lib/markdown/strip"
 import { rangeText, selectionText } from "@/lib/range-text"
 
 /**
@@ -24,6 +26,9 @@ import { rangeText, selectionText } from "@/lib/range-text"
 export function useMessageMarkdownCopy(contentMarkdown: string) {
   const markdownRef = useRef(contentMarkdown)
   markdownRef.current = contentMarkdown
+  const toEmoji = useEmojiLookup()
+  const toEmojiRef = useRef(toEmoji)
+  toEmojiRef.current = toEmoji
   const cleanupRef = useRef<(() => void) | null>(null)
 
   return useCallback((node: HTMLDivElement | null) => {
@@ -48,13 +53,29 @@ export function useMessageMarkdownCopy(contentMarkdown: string) {
       const markdown = markdownRef.current
       if (!markdown) return
 
-      event.clipboardData?.setData("text/plain", markdown)
+      event.clipboardData?.setData("text/plain", withEmojiCharacters(markdown, toEmojiRef.current))
       event.preventDefault()
     }
 
     node.addEventListener("copy", handler)
     cleanupRef.current = () => node.removeEventListener("copy", handler)
   }, [])
+}
+
+const VERBATIM = /(`+)[\s\S]*?\1|\]\([^)]*\)|https?:\/\/\S+/g
+
+/**
+ * The markdown with each built-in `:shortcode:` as the emoji the message shows, so a paste outside Threa reads the
+ * same. Code, link targets and URLs keep their text; a custom emoji has no character and keeps its `:name:`.
+ */
+function withEmojiCharacters(markdown: string, toEmoji: (shortcode: string) => string | null): string {
+  let out = ""
+  let last = 0
+  for (const match of markdown.matchAll(VERBATIM)) {
+    out += resolveEmojiShortcodes(markdown.slice(last, match.index), toEmoji) + match[0]
+    last = match.index + match[0].length
+  }
+  return out + resolveEmojiShortcodes(markdown.slice(last), toEmoji)
 }
 
 /** The selection and the DOM disagree on whitespace between blocks, so a whole-message match ignores it. */

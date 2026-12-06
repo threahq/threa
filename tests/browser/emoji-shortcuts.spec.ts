@@ -418,7 +418,7 @@ test.describe("Emoji Shortcuts", () => {
     expect(fetched).toEqual(["base", "toned"])
   })
 
-  test("should keep the emoji in a copied part of a message", async ({ page, context }) => {
+  test("should keep the emoji in a copied part of a message and in a copy of all of it", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
     await setupWorkspaceWithEditor(page)
     await page.keyboard.type("Ship it :rocket: and :tada: today")
@@ -438,6 +438,46 @@ test.describe("Emoji Shortcuts", () => {
 
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("it 🚀 and 🎉 to")
     await expect(paragraph).toHaveText("Ship it  and  today")
+
+    await paragraph.evaluate((element) => window.getSelection()!.selectAllChildren(element))
+    await page.keyboard.press("ControlOrMeta+c")
+
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Ship it 🚀 and 🎉 today")
+  })
+
+  test("should draw an emoji typed without its selector as its art, in the composer and in every frame once sent", async ({
+    page,
+  }) => {
+    const editor = await setupWorkspaceWithEditor(page)
+
+    await page.keyboard.insertText("Bare ❤ © heart")
+    const tiles = editor.locator(".editor-emoji")
+    await expect(tiles).toHaveText(["❤", "©"])
+    // A text font draws these narrower than the 1.2em tile, which is only painted inside the character's box.
+    const narrowest = await tiles.evaluateAll((spans) =>
+      Math.min(...spans.map((span) => span.getBoundingClientRect().width / parseFloat(getComputedStyle(span).fontSize)))
+    )
+    expect(narrowest).toBeGreaterThanOrEqual(1.19)
+
+    await page.evaluate(() => {
+      const seen: string[] = []
+      Object.assign(window, { rawEmojiSeen: seen })
+      const watch = () => {
+        for (const paragraph of document.querySelectorAll("main p")) {
+          const text = paragraph.textContent ?? ""
+          if (paragraph.closest("[contenteditable]") || !text.includes("Bare")) continue
+          if (/\p{Extended_Pictographic}/u.test(text)) seen.push(text)
+        }
+        requestAnimationFrame(watch)
+      }
+      watch()
+    })
+    await page.getByRole("button", { name: "Send" }).click()
+
+    const sent = page.getByRole("main").getByRole("paragraph").filter({ hasText: "Bare" })
+    await expect(sent.getByRole("img", { name: "❤️" })).toBeVisible({ timeout: 5000 })
+    await expect(sent.getByRole("img", { name: "©️" })).toBeVisible()
+    expect(await page.evaluate(() => (window as unknown as { rawEmojiSeen: string[] }).rawEmojiSeen)).toEqual([])
   })
 
   test("should draw an emoji in a user's name as its image in their profile", async ({ page }) => {
