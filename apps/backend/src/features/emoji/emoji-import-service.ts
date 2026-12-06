@@ -656,7 +656,7 @@ export class EmojiImportService {
         candidates: [
           {
             sourceRef: source.url,
-            nameFrom: emojiNameFromFilename(basename(path)),
+            nameFrom: emojiNameFromFilename(decodedOrAsIs(basename(path))),
             sourceSha: null,
             sourceUrl: source.url,
             failureCode: null,
@@ -738,6 +738,15 @@ export class EmojiImportService {
       repoOwner: source.owner,
       allowUnauthenticatedFallback: true,
     })
+  }
+}
+
+/** A URL's file name as written, when its percent-encoding does not decode. */
+function decodedOrAsIs(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
   }
 }
 

@@ -147,25 +147,40 @@ describe("EmojiTab", () => {
     const groups = () =>
       screen.getAllByRole("group").map((group) => ({
         heading: within(group).getByRole("heading").textContent,
-        link: within(group).queryByRole("link")?.getAttribute("href") ?? null,
+        actions:
+          within(group)
+            .queryByRole("button", { name: /^Actions for/ })
+            ?.getAttribute("aria-label") ?? null,
         emoji: within(group)
           .queryAllByRole("listitem")
           .map((row) => row.textContent),
       }))
-    const uploaded = { heading: "Uploaded1", link: null, emoji: [":blob_wave:Ada Example · 2026-11-02"] }
+    const uploaded = { heading: "Uploaded1", actions: null, emoji: [":blob_wave:Ada Example · 2026-11-02"] }
     const catsGroup = {
       heading: "acme/emoji-pack/packs/cats2",
-      link: cats.url,
+      actions: "Actions for acme/emoji-pack",
       emoji: [":kitty:Ada Example · 2026-11-02", ":kitty_nod:Lin Sample · 2026-11-02"],
     }
     const elsewhereGroup = {
       heading: "packs.example.com/blobs/pack.json1",
-      link: elsewhere.url,
+      actions: "Actions for packs.example.com/blobs/pack.json",
       emoji: [":blob_nod:Lin Sample · 2026-11-02"],
     }
     expect(groups()).toEqual([uploaded, catsGroup, elsewhereGroup])
 
     const user = userEvent.setup()
+    const linkOf = async (pack: string, item: string) => {
+      await user.click(screen.getByRole("button", { name: `Actions for ${pack}` }))
+      const href = (await screen.findByRole("menuitem", { name: item })).getAttribute("href")
+      await user.keyboard("{Escape}")
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
+      return href
+    }
+    expect({
+      cats: await linkOf("acme/emoji-pack", "Open on GitHub"),
+      elsewhere: await linkOf("packs.example.com/blobs/pack.json", "Open link"),
+    }).toEqual({ cats: cats.url, elsewhere: elsewhere.url })
+
     const catsHeading = screen.getByRole("button", { name: /packs\/cats/ })
     await user.click(catsHeading)
     expect(groups()).toEqual([uploaded, { ...catsGroup, emoji: [] }, elsewhereGroup])
@@ -749,10 +764,10 @@ describe("EmojiTab pack import", () => {
     await user.click(within(dialog).getByRole("button", { name: "Add 14" }))
 
     await waitFor(() => expect(confirm).toHaveBeenCalled())
-    expect({ byFile, byName, items: confirm.mock.calls[0][2].items.length }).toEqual({
+    expect({ byFile, byName, items: confirm.mock.calls[0][2].items.map((item) => item.name) }).toEqual({
       byFile: ["kitty"],
       byName: ["parrot"],
-      items: 14,
+      items: ["parrot", ...names.slice(1), "kitty"],
     })
   })
 
@@ -1207,6 +1222,21 @@ function renderPacks(emojis: EmojiEntry[], permissions: string[] = []) {
   return rendered
 }
 
+type User = ReturnType<typeof userEvent.setup>
+
+/** The items of the acme pack's actions menu, left open. */
+async function packActions(user: User): Promise<string[]> {
+  await user.click(screen.getByRole("button", { name: "Actions for acme/emoji-pack" }))
+  await screen.findByRole("menu")
+  return screen.getAllByRole("menuitem").map((item) => item.textContent ?? "")
+}
+
+async function askToRemovePack(user: User): Promise<HTMLElement> {
+  await packActions(user)
+  await user.click(screen.getByRole("menuitem", { name: "Remove pack" }))
+  return screen.findByRole("alertdialog")
+}
+
 describe("EmojiTab pack removal and filter", () => {
   it("should show every emoji of a pack when the filter matches its name, and only matching emoji when it matches an emoji name", async () => {
     viewer("member")
@@ -1240,8 +1270,7 @@ describe("EmojiTab pack removal and filter", () => {
     const removePack = vi.spyOn(customEmojisApi, "removePack").mockResolvedValue(["emoji_kitty", "emoji_nod"])
     const user = userEvent.setup()
 
-    await user.click(screen.getByRole("button", { name: "Remove acme/emoji-pack" }))
-    const confirm = await screen.findByRole("alertdialog")
+    const confirm = await askToRemovePack(user)
     const text = confirm.textContent
     await user.click(within(confirm).getByRole("button", { name: "Remove" }))
 
@@ -1261,8 +1290,7 @@ describe("EmojiTab pack removal and filter", () => {
     const removePack = vi.spyOn(customEmojisApi, "removePack").mockResolvedValue(["emoji_kitty"])
     const user = userEvent.setup()
 
-    await user.click(screen.getByRole("button", { name: "Remove acme/emoji-pack" }))
-    const confirm = await screen.findByRole("alertdialog")
+    const confirm = await askToRemovePack(user)
     await user.click(within(confirm).getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
 
@@ -1272,14 +1300,14 @@ describe("EmojiTab pack removal and filter", () => {
     }).toEqual({ calls: [], emojis })
   })
 
-  it("should offer pack removal to an admin but not to a member when the member added only some of it", () => {
+  it("should offer pack removal to an admin but not to a member when the member added only some of it", async () => {
     viewer("member")
     renderPacks([packed("kitty", "usr_me"), packed("nod", "usr_other")])
-    const member = screen.queryByRole("button", { name: "Remove acme/emoji-pack" }) !== null
+    const member = await packActions(userEvent.setup())
     cleanup()
     renderPacks([packed("kitty", "usr_me"), packed("nod", "usr_other")], ADMIN)
-    const admin = screen.queryByRole("button", { name: "Remove acme/emoji-pack" }) !== null
-    expect({ member, admin }).toEqual({ member: false, admin: true })
+    const admin = await packActions(userEvent.setup())
+    expect({ member, admin }).toEqual({ member: ["Open on GitHub"], admin: ["Open on GitHub", "Remove pack"] })
   })
 
   it("should keep the pack and say why when the server refuses its removal", async () => {
@@ -1292,8 +1320,7 @@ describe("EmojiTab pack removal and filter", () => {
     const toastError = vi.spyOn(toast, "error")
     const user = userEvent.setup()
 
-    await user.click(screen.getByRole("button", { name: "Remove acme/emoji-pack" }))
-    const confirm = await screen.findByRole("alertdialog")
+    const confirm = await askToRemovePack(user)
     await user.click(within(confirm).getByRole("button", { name: "Remove" }))
 
     await waitFor(() => expect(toastError).toHaveBeenCalled())

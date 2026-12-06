@@ -708,7 +708,7 @@ describe("EmojiImportService", () => {
 
     test("should import one emoji from the served bytes when the link is an image on another host", async () => {
       const ws = newWorkspaceId()
-      const link = "https://img.example.com/emoji/kermit_wave.png"
+      const link = "https://img.example.com/emoji/kermit%20wave.png"
       const web = new FakeWeb({ [link]: png })
       freshService(null, web.read)
       const listed = await startImport(ws, link)

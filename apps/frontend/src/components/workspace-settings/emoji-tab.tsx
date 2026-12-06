@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ChevronRight, ExternalLink, FolderDown, ImagePlus, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { ChevronRight, FolderDown, ImagePlus, MoreHorizontal, Plus, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import {
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
@@ -36,6 +36,7 @@ import { EmojiGlyph } from "@/components/workspace-emoji"
 import { ExternalLinkIcon } from "@/components/external-link/external-link-icon"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import {
   ResponsiveDialog,
@@ -419,6 +420,7 @@ function EmojiGroup({
   children: ReactNode
 }) {
   const headingId = useId()
+  const actions = useRef<HTMLButtonElement>(null)
   const repository = pack?.repository
   const { name, path } = pack ? packName(pack) : { name: "Uploaded", path: "" }
   return (
@@ -460,29 +462,36 @@ function EmojiGroup({
           </Button>
         )}
         {pack && (
-          <Button
-            asChild
-            variant="ghost"
-            size="icon"
-            className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
-          >
-            <a href={pack.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${name}`}>
-              <ExternalLink aria-hidden />
-            </a>
-          </Button>
-        )}
-        {pack && onRemove && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
-            aria-label={`Remove ${name}`}
-            disabled={removing}
-            onClick={(event) => onRemove(pack, event.currentTarget)}
-          >
-            <Trash2 aria-hidden />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={actions}
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
+                aria-label={`Actions for ${name}`}
+              >
+                <MoreHorizontal aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem asChild>
+                <a href={pack.url} target="_blank" rel="noopener noreferrer">
+                  {repository ? "Open on GitHub" : "Open link"}
+                </a>
+              </DropdownMenuItem>
+              {onRemove && (
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  disabled={removing}
+                  onSelect={() => actions.current && onRemove(pack, actions.current)}
+                >
+                  Remove pack
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       <CollapsibleContent asChild>

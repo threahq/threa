@@ -9,7 +9,7 @@ import { getEmojiList } from "./emoji"
 
 const createEmojiSchema = z.object({ name: z.string() })
 const emojiParamsSchema = z.object({ emojiId: z.string().min(1) })
-const removePackSchema = z.object({ url: z.string().min(1).max(2048) })
+const removePackSchema = z.object({ url: z.string().min(1) })
 const serveParamsSchema = z.object({ workspaceId: z.string().min(1), file: z.string().min(1) })
 
 export function createEmojiHandlers({ customEmojiService }: { customEmojiService: CustomEmojiService }) {

@@ -86,7 +86,12 @@ export function EmojiImportDialog({
       disableSnapPoints
       historyEntry={false}
     >
-      <ResponsiveDialogContent desktopClassName="max-w-md sm:flex sm:flex-col" drawerClassName="max-h-[92dvh]">
+      <ResponsiveDialogContent
+        // A filtered list changes length with every keystroke; the dialog holds its full height so it never moves.
+        className="has-[[data-slot=emoji-import-filter]]:h-[100dvh]"
+        desktopClassName="max-w-md sm:flex sm:flex-col"
+        drawerClassName="max-h-[92dvh]"
+      >
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Import pack</ResponsiveDialogTitle>
         </ResponsiveDialogHeader>
@@ -308,8 +313,10 @@ function ImportReview({
 
   const needle = filter.trim().toLowerCase().replace(/:/g, "")
   const matches = (...texts: string[]) => needle === "" || texts.some((text) => text.toLowerCase().includes(needle))
-  // A row whose name blocks the confirm stays listed: hidden, it would be the unseen reason the button is disabled.
-  const shownRows = rows.filter((item) => invalid.get(item.emojiId) || matches(nameOf(item), item.sourceRef))
+  // A row whose name is refused stays listed: hidden, it would be the unseen reason a confirm cannot go through.
+  const shownRows = rows.filter(
+    (item) => (item.status !== "failed" && errorOf(item) !== null) || matches(nameOf(item), item.sourceRef)
+  )
   const shownChanged = changed.filter(({ item, emoji }) => matches(emoji.shortcode, item.sourceRef))
   const shownSkipped = skipped.filter((item) => matches(nameOf(item), item.sourceRef))
   const shownGone = gone.filter(({ emoji }) => matches(emoji.shortcode))
@@ -348,7 +355,7 @@ function ImportReview({
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit} noValidate>
       <ImportProgress items={listed} foundCount={state?.import.foundCount ?? null} />
       {filterable && (
-        <div className={cn(BODY_INSET, "pb-2")}>
+        <div data-slot="emoji-import-filter" className={cn(BODY_INSET, "pb-2")}>
           <label htmlFor={filterId} className="sr-only">
             Filter images
           </label>

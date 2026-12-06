@@ -5,7 +5,7 @@ export interface GithubImportSource {
   kind: "github_folder" | "github_file"
   owner: string
   repo: string
-  /** Everything after `/tree/` or `/blob/`: a ref that may itself hold slashes, then the path. */
+  /** Everything after `/tree/`, `/blob/` or `/raw/`: a ref that may itself hold slashes, then the path. */
   refAndPath: string | null
   /** Set once the source is read. */
   ref?: string
@@ -35,8 +35,9 @@ const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/
 const REPO_PATTERN = /^[A-Za-z0-9._-]+$/
 
 /**
- * `https://github.com/{owner}/{repo}` or `…/tree/{ref}/{path}` (a folder), `…/blob/{ref}/{path}` (a manifest
- * or image in the repository), or any other http(s) URL (a manifest or image elsewhere); null for anything else.
+ * `https://github.com/{owner}/{repo}` or `…/tree/{ref}/{path}` (a folder), `…/blob/{ref}/{path}` or
+ * `…/raw/{ref}/{path}` (a manifest or image in the repository), or any other http(s) URL (a manifest or image
+ * elsewhere); null for anything else.
  */
 export function parseEmojiImportSource(input: string): EmojiImportSource | null {
   let url: URL
@@ -62,7 +63,9 @@ export function parseEmojiImportSource(input: string): EmojiImportSource | null 
   if (!owner || !repo || !OWNER_PATTERN.test(owner) || !REPO_PATTERN.test(repo)) return null
   if (marker === undefined) return { kind: "github_folder", owner, repo, refAndPath: null }
   if (marker === "tree" && rest.length > 0) return { kind: "github_folder", owner, repo, refAndPath: rest.join("/") }
-  if (marker === "blob" && rest.length > 1) return { kind: "github_file", owner, repo, refAndPath: rest.join("/") }
+  if ((marker === "blob" || marker === "raw") && rest.length > 1) {
+    return { kind: "github_file", owner, repo, refAndPath: rest.join("/") }
+  }
   return null
 }
 
