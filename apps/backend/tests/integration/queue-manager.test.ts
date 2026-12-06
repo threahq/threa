@@ -1,8 +1,16 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
-import { QueueManager, QueueRepository, TokenPoolRepository } from "../../src/lib/queue"
+import {
+  QueueManager,
+  QueueRepository,
+  TokenPoolRepository,
+  type Job,
+  type JobHandler,
+  type OnDLQHook,
+  type QueueMessageMeta,
+} from "@threahq/backend-common"
 import { setupTestDatabase } from "./setup"
-import type { Job, JobHandler, JobQueueName, OnDLQHook, QueueMessageMeta } from "../../src/lib/queue"
+import { deferSpendDeniedJob, type JobDataMap, type JobQueueName } from "../../src/lib/queue"
 import type { Querier } from "../../src/db"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 
@@ -62,7 +70,7 @@ describe("QueueManager", () => {
         resolveHookCalled()
       }
 
-      const manager = new QueueManager({
+      const manager = new QueueManager<JobDataMap>({
         pool,
         queueRepository: QueueRepository,
         tokenPoolRepository: TokenPoolRepository,
@@ -137,7 +145,7 @@ describe("QueueManager", () => {
         resolveHookCalled()
       }
 
-      const manager = new QueueManager({
+      const manager = new QueueManager<JobDataMap>({
         pool,
         queueRepository: QueueRepository,
         tokenPoolRepository: TokenPoolRepository,
@@ -194,7 +202,7 @@ describe("QueueManager", () => {
         throw new Error("hook failure")
       }
 
-      const manager = new QueueManager({
+      const manager = new QueueManager<JobDataMap>({
         pool,
         queueRepository: QueueRepository,
         tokenPoolRepository: TokenPoolRepository,
@@ -257,7 +265,7 @@ describe("QueueManager", () => {
         throw new Error("intentional failure")
       }
 
-      const manager = new QueueManager({
+      const manager = new QueueManager<JobDataMap>({
         pool,
         queueRepository: QueueRepository,
         tokenPoolRepository: TokenPoolRepository,
@@ -325,7 +333,7 @@ describe("QueueManager", () => {
         resolveAllRetries()
       }
 
-      const manager = new QueueManager({
+      const manager = new QueueManager<JobDataMap>({
         pool,
         queueRepository: QueueRepository,
         tokenPoolRepository: TokenPoolRepository,
@@ -388,10 +396,11 @@ describe("QueueManager", () => {
         throw new AISpendDeniedError({ workspaceId: "ws_test_spend", functionId: "image-caption" }, "workspace_limit")
       }
 
-      const manager = new QueueManager({
+      const manager = new QueueManager<JobDataMap>({
         pool,
         queueRepository: QueueRepository,
         tokenPoolRepository: TokenPoolRepository,
+        deferFor: deferSpendDeniedJob,
         maxRetries: 1,
         pollIntervalMs: 50,
         lockDurationMs: 5000,
@@ -488,7 +497,7 @@ describe("QueueManager", () => {
         interactiveCompleted++
       }
 
-      const manager = new QueueManager({
+      const manager = new QueueManager<JobDataMap>({
         pool,
         queueRepository: QueueRepository,
         tokenPoolRepository: TokenPoolRepository,
@@ -584,7 +593,7 @@ describe("QueueManager", () => {
         fastCompleted++
       }
 
-      const manager = new QueueManager({
+      const manager = new QueueManager<JobDataMap>({
         pool,
         queueRepository: QueueRepository,
         tokenPoolRepository: TokenPoolRepository,

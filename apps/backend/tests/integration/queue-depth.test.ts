@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
-import { QueueRepository } from "../../src/lib/queue"
+import { QueueRepository } from "@threahq/backend-common"
 import { workspaceId } from "../../src/lib/id"
 import { ulid } from "ulid"
 

@@ -1,12 +1,13 @@
-import { JobQueues, type VideoTranscodeSubmitJobData, type JobHandler } from "../../../lib/queue"
-import type { QueueManager } from "../../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import { JobQueues, type VideoTranscodeSubmitJobData } from "../../../lib/queue"
+import type { ThreaQueueManager } from "../../../lib/queue"
 import type { VideoTranscodingServiceLike } from "./service"
 import { VIDEO_TRANSCODE_CHECK_DELAY_MS } from "./config"
 import { logger } from "../../../lib/logger"
 
 export interface VideoTranscodeSubmitWorkerDeps {
   videoTranscodingService: VideoTranscodingServiceLike
-  jobQueue: QueueManager
+  jobQueue: ThreaQueueManager
 }
 
 /**

@@ -24,6 +24,7 @@ export { createAuthMiddleware } from "./auth/middleware"
 export { WorkosApiKeyService } from "./auth/api-key-service"
 export type { ApiKeyService, ValidatedApiKey } from "./auth/api-key-service"
 export { StubApiKeyService } from "./auth/api-key-service.stub"
+export { hashApiKey, verifyApiKey, splitKeyPrefix, findMissingScope } from "./auth/api-key-hash"
 export { displayNameFromWorkos } from "./auth/display-name"
 export { decodeAndSanitizeRedirectState } from "./auth/redirect"
 export { renderLoginPage } from "./auth/stub-login-page"
@@ -176,6 +177,7 @@ export { generateSlug, generateUniqueSlug } from "./slug"
 export {
   OutboxDispatcher,
   OutboxRetentionWorker,
+  DebouncedOutboxHandler,
   OutboxRepository,
   CursorLock,
   ensureListener,
@@ -188,6 +190,7 @@ export type {
   OutboxHandler,
   OutboxDispatcherConfig,
   OutboxRetentionWorkerConfig,
+  DebouncedOutboxHandlerConfig,
   OutboxEvent,
   OutboxEventStatus,
   OutboxEventProcessingStatus,
@@ -198,6 +201,67 @@ export type {
   CompactState,
   CompactGapOptions,
 } from "./outbox/index"
+
+export {
+  QueueManager,
+  QueueTiers,
+  QueueFairness,
+  ScheduleManager,
+  CleanupWorker,
+  QueueRetentionWorker,
+  QueueDepthSampler,
+  QueueRepository,
+  TokenPoolRepository,
+  CronRepository,
+  enqueueQueuedJob,
+} from "./queue/index"
+export type {
+  QueueManagerConfig,
+  TierConfig,
+  QueueJobMap,
+  QueueTier,
+  QueueFairnessMode,
+  Job,
+  JobHandler,
+  QueueMessageMeta,
+  OnDLQHook,
+  HandlerHooks,
+  HandlerOptions,
+  QueueMetrics,
+  QueueDepthMetrics,
+  ScheduleManagerConfig,
+  CleanupWorkerConfig,
+  QueueRetentionWorkerConfig,
+  QueueDepthSamplerConfig,
+  QueueMessage,
+  QueueClaim,
+  InsertQueueMessageParams,
+  QueueRetentionCategory,
+  QueueDepthRow,
+  EnqueueQueuedJobParams,
+  CronSchedule,
+  CronTick,
+} from "./queue/index"
+
+export { OperationLeaseRepository } from "./operation-leases/index"
+export type { OperationLease } from "./operation-leases/index"
+
+export {
+  registerBackfill,
+  getBackfill,
+  chunkIds,
+  DEFAULT_BACKFILL_CHUNK_SIZE,
+  createBackfillPlanWorker,
+  createBackfillChunkWorker,
+} from "./backfill/index"
+export type {
+  BackfillDefinition,
+  BackfillContext,
+  BackfillPlanWorkerDeps,
+  BackfillPlanJobData,
+  BackfillChunkWorkerDeps,
+  BackfillChunkJobData,
+} from "./backfill/index"
 
 export { createCorsOriginChecker } from "./cors"
 
@@ -213,3 +277,18 @@ export {
 } from "./partition/index"
 export type { EnsurePartitionsOptions, DropExpiredOptions, PartitionMaintenanceWorkerConfig } from "./partition/index"
 export { isValidIanaTimezone } from "./timezone"
+export {
+  getUtcOffset,
+  parseUtcOffsetMinutes,
+  hasSameOffset,
+  formatTime,
+  formatDate,
+  getDateKey,
+  formatInstant,
+  monthRangeInTimezone,
+  formatCurrentTime,
+  buildTemporalPromptSection,
+  formatRelativeDate,
+} from "./temporal"
+export type { TemporalContext, ParticipantTemporal } from "./temporal"
+export { escapeXmlAttr } from "./xml"

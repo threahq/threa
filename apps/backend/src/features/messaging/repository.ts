@@ -1,7 +1,7 @@
 import type { Querier } from "../../db"
 import { sql } from "../../db"
 import type { AuthorType, ConversationIntent, JSONContent } from "@threahq/types"
-import { detectSearchConfig } from "../../lib/text-search-config"
+import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
 import type { MoveEventSequenceUpdate } from "../streams"
 
 interface MessageRow {

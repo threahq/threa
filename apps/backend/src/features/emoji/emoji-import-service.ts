@@ -18,7 +18,8 @@ import { withTransaction, type Querier } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { customEmojiId, emojiImportId, queueId } from "../../lib/id"
 import { OutboxRepository } from "../../lib/outbox"
-import { JobQueues, QueueRepository, type EmojiImportStageJobData } from "../../lib/queue"
+import { QueueRepository } from "@threahq/backend-common"
+import { JobQueues, type EmojiImportStageJobData } from "../../lib/queue"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import {
   classifyGithubError,

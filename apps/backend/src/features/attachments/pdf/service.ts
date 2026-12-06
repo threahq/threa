@@ -16,7 +16,7 @@ import { PdfPageExtractionRepository } from "./page-extraction-repository"
 import { PdfProcessingJobRepository } from "./job-repository"
 import type { StorageProvider } from "../../../lib/storage/s3-client"
 import type { AI } from "@threahq/agent-runtime"
-import type { QueueManager } from "../../../lib/queue"
+import type { ThreaQueueManager } from "../../../lib/queue"
 import { ProcessingStatuses, PdfJobStatuses, PdfPageClassifications, PdfSizeTiers } from "@threahq/types"
 import type { PdfPageClassification, PdfSizeTier } from "@threahq/types"
 import { JobQueues } from "../../../lib/queue"
@@ -54,7 +54,7 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
   private readonly pool: Pool
   private readonly ai: AI
   private readonly storage: StorageProvider
-  private readonly jobQueue: QueueManager
+  private readonly jobQueue: ThreaQueueManager
 
   constructor(deps: PdfProcessingServiceDeps) {
     this.pool = deps.pool

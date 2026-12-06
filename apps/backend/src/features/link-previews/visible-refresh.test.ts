@@ -9,7 +9,7 @@ import {
   visibleRefreshQueueId,
   VISIBLE_REFRESH_DEBOUNCE_MS,
 } from "./visible-refresh"
-import type { Job } from "../../lib/queue"
+import type { Job } from "@threahq/backend-common"
 import { JobQueues } from "../../lib/queue"
 import type { LinkPreviewVisibleRefreshJobData } from "../../lib/queue/job-queue"
 

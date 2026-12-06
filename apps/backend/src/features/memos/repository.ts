@@ -2,7 +2,7 @@ import type { QueryConfig } from "pg"
 import { composeSql, sql, type Querier } from "../../db"
 import { roomReadableWithoutMembershipSql } from "../streams"
 import { memoAudienceVisibleSql, type MemoAudience } from "./audience"
-import { detectSearchConfig } from "../../lib/text-search-config"
+import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
 import type { MemoType, KnowledgeType, MemoStatus, AuthoredByKind, MemoScope, MemoEmbedSummary } from "@threahq/types"
 import {
   MEMO_KNOWLEDGE_TYPE_BOOST,

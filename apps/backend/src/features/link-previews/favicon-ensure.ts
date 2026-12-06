@@ -1,5 +1,6 @@
 import type { Querier } from "../../db"
-import { JobQueues, QueueRepository, type Job, type JobHandler } from "../../lib/queue"
+import { QueueRepository, type Job, type JobHandler } from "@threahq/backend-common"
+import { JobQueues } from "../../lib/queue"
 import type { LinkFaviconEnsureJobData } from "../../lib/queue/job-queue"
 import { getAppOrigins } from "./config"
 import { LinkFaviconRepository } from "./favicon-repository"

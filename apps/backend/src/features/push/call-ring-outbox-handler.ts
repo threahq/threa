@@ -1,10 +1,9 @@
 import type { Pool } from "pg"
-import {
-  DebouncedOutboxHandler,
-  type DebouncedOutboxHandlerConfig,
-  type OutboxEvent,
-  type CallInvitationCreatedOutboxPayload,
-  type CallInvitationSettledOutboxPayload,
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
+import type {
+  OutboxEvent,
+  CallInvitationCreatedOutboxPayload,
+  CallInvitationSettledOutboxPayload,
 } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import type { PushService } from "./service"
@@ -30,7 +29,7 @@ interface CallRingPushHandlerDeps {
  * with the batched activity/reminder pushes. Infrastructure-only (INV-34):
  * preference gating and stale-subscription eviction live in PushService.
  */
-export class CallRingPushHandler extends DebouncedOutboxHandler {
+export class CallRingPushHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly pushService: PushService
 
   constructor(deps: CallRingPushHandlerDeps) {

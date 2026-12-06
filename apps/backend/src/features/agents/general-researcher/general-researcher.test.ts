@@ -1,6 +1,5 @@
 import { describe, expect, test, mock } from "bun:test"
-import type { AI } from "@threahq/agent-runtime"
-import type { ConfigResolver } from "../../../lib/ai/config-resolver"
+import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { defaultConfigResolver } from "../../../lib/ai/static-config-resolver"
 import { GENERAL_RESEARCH_MODEL_ID } from "./config"
 import { GeneralResearcher } from "./general-researcher"

@@ -1,34 +1,16 @@
 import type { Pool } from "pg"
-import { withTransaction } from "../../db"
+import { withTransaction } from "../db/index"
 import pLimit from "p-limit"
 import type { QueueRepository } from "./repository"
 import type { TokenPoolRepository } from "./token-pool-repository"
 import { CronRepository, type CronTick } from "./cron-repository"
-import { calculateBackoffMs } from "@threahq/backend-common"
+import { calculateBackoffMs } from "../backoff"
 import { logger } from "../logger"
-import type {
-  JobDataMap,
-  JobQueueName,
-  JobHandler,
-  HandlerOptions,
-  HandlerHooks,
-  QueueTier,
-  QueueFairnessMode,
-} from "./job-queue"
-import { QueueFairness, QueueTiers } from "./job-queue"
+import type { JobHandler, HandlerOptions, HandlerHooks, QueueJobMap, QueueTier, QueueFairnessMode } from "./job"
+import { QueueFairness, QueueTiers } from "./job"
+import type { QueueMetrics } from "./metrics"
 import { queueId, workerId, tickerId, cronId } from "../id"
-import {
-  queueMessagesEnqueued,
-  queueMessagesInFlight,
-  queueMessagesProcessed,
-  queueMessageDuration,
-  queueTokensStuck,
-} from "../observability"
 import { isUniqueViolation, safeErrorCode } from "../errors"
-import { AISpendDeniedError } from "@threahq/agent-runtime"
-
-/** How long a job blocked by an AI spend limit waits before it asks again. */
-const SPEND_DENIAL_DEFER_MS = 30 * 60 * 1000
 
 /**
  * Per-tier configuration. Each tier has its own concurrency budget so that
@@ -44,6 +26,12 @@ export interface QueueManagerConfig {
   pool: Pool
   queueRepository: typeof QueueRepository
   tokenPoolRepository: typeof TokenPoolRepository
+  metrics?: QueueMetrics
+  /**
+   * Returns how long to defer a job whose handler threw `error`, or null to
+   * treat it as a failure. A deferred job keeps its retry budget.
+   */
+  deferFor?: (error: Error) => number | null
 
   lockDurationMs?: number // Default 10000 (10s)
   refreshIntervalMs?: number // Default 5000 (5s)
@@ -110,10 +98,12 @@ interface TierRuntimeState {
  * - Time-based locks with background refresh
  * - No connection pool exhaustion
  */
-export class QueueManager {
+export class QueueManager<M extends QueueJobMap<M>> {
   private readonly pool: Pool
   private readonly queueRepo: typeof QueueRepository
   private readonly tokenPoolRepo: typeof TokenPoolRepository
+  private readonly metrics: QueueMetrics | undefined
+  private readonly deferFor: ((error: Error) => number | null) | undefined
   private readonly lockDurationMs: number
   private readonly refreshIntervalMs: number
   private readonly maxRetries: number
@@ -152,6 +142,8 @@ export class QueueManager {
       pool,
       queueRepository,
       tokenPoolRepository,
+      metrics,
+      deferFor,
       lockDurationMs = DEFAULT_CONFIG.lockDurationMs,
       refreshIntervalMs = DEFAULT_CONFIG.refreshIntervalMs,
       maxRetries = DEFAULT_CONFIG.maxRetries,
@@ -169,6 +161,8 @@ export class QueueManager {
     this.pool = pool
     this.queueRepo = queueRepository
     this.tokenPoolRepo = tokenPoolRepository
+    this.metrics = metrics
+    this.deferFor = deferFor
     this.lockDurationMs = lockDurationMs
     this.refreshIntervalMs = refreshIntervalMs
     this.maxRetries = maxRetries
@@ -198,10 +192,10 @@ export class QueueManager {
    * Handlers can declare a `tier` (concurrency budget bucket) and `fairness`
    * (per-workspace vs. global token leasing). See QueueTiers / QueueFairness.
    */
-  registerHandler<T extends JobQueueName>(
-    queueName: T,
-    handler: JobHandler<JobDataMap[T]>,
-    options?: HandlerOptions<JobDataMap[T]>
+  registerHandler<Q extends keyof M & string>(
+    queueName: Q,
+    handler: JobHandler<M[Q]>,
+    options?: HandlerOptions<M[Q]>
   ): void {
     if (this.isStarted) {
       throw new Error(`Cannot register handler for ${queueName}: queue already started`)
@@ -285,10 +279,10 @@ export class QueueManager {
    * creates the schedule or updates its interval if it already exists.
    * `workspaceId` null means system-wide.
    */
-  async schedule<T extends JobQueueName>(
-    queueName: T,
+  async schedule<Q extends keyof M & string>(
+    queueName: Q,
     intervalSeconds: number,
-    data: JobDataMap[T],
+    data: M[Q],
     workspaceId: string | null = null
   ): Promise<void> {
     const scheduleId = cronId()
@@ -307,9 +301,9 @@ export class QueueManager {
     }
   }
 
-  async send<T extends JobQueueName>(
-    queueName: T,
-    data: JobDataMap[T],
+  async send<Q extends keyof M & string>(
+    queueName: Q,
+    data: M[Q],
     options?: { processAfter?: Date; messageId?: string }
   ): Promise<string> {
     const workspaceId = this.extractWorkspaceId(queueName, data)
@@ -338,7 +332,7 @@ export class QueueManager {
       throw error
     }
 
-    queueMessagesEnqueued.inc({ queue: queueName, workspace_id: workspaceId })
+    this.metrics?.enqueued.inc({ queue: queueName, workspace_id: workspaceId })
     logger.debug(this.jobLogFields(queueName, { messageId, workspaceId }), "Message sent to queue")
 
     return messageId
@@ -609,7 +603,7 @@ export class QueueManager {
       }
 
       const runtimeMs = Date.now() - startedAt
-      queueTokensStuck.inc({ queue: token.queueName, workspace_id: token.workspaceId })
+      this.metrics?.tokensStuck.inc({ queue: token.queueName, workspace_id: token.workspaceId })
       logger.warn(
         {
           tokenId: token.id,
@@ -748,7 +742,7 @@ export class QueueManager {
     const handler = this.handlers.get(message.queueName)!
 
     const startTime = process.hrtime.bigint()
-    queueMessagesInFlight.inc({ queue: message.queueName })
+    this.metrics?.inFlight.inc({ queue: message.queueName })
 
     const maxRetries = this.handlerMaxRetries.get(message.queueName) ?? this.maxRetries
 
@@ -766,26 +760,27 @@ export class QueueManager {
       completedMessageIds.add(message.id)
 
       const durationSeconds = Number(process.hrtime.bigint() - startTime) / 1e9
-      queueMessagesInFlight.dec({ queue: message.queueName })
-      queueMessagesProcessed.inc({ queue: message.queueName, status: "success", workspace_id: workspaceId })
-      queueMessageDuration.observe({ queue: message.queueName, workspace_id: workspaceId }, durationSeconds)
+      this.metrics?.inFlight.dec({ queue: message.queueName })
+      this.metrics?.processed.inc({ queue: message.queueName, status: "success", workspace_id: workspaceId })
+      this.metrics?.duration.observe({ queue: message.queueName, workspace_id: workspaceId }, durationSeconds)
 
       logger.debug(this.jobLogFields(message.queueName, { messageId: message.id }), "Message completed")
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err))
 
       const durationSeconds = Number(process.hrtime.bigint() - startTime) / 1e9
-      queueMessagesInFlight.dec({ queue: message.queueName })
-      queueMessageDuration.observe({ queue: message.queueName, workspace_id: workspaceId }, durationSeconds)
+      this.metrics?.inFlight.dec({ queue: message.queueName })
+      this.metrics?.duration.observe({ queue: message.queueName, workspace_id: workspaceId }, durationSeconds)
 
-      if (error instanceof AISpendDeniedError) {
+      const deferMs = this.deferFor?.(error) ?? null
+      if (deferMs !== null) {
         await this.queueRepo.defer(this.pool, {
           messageId: message.id,
           claimedBy: workerId,
           reason: error.message,
-          processAfter: new Date(Date.now() + SPEND_DENIAL_DEFER_MS),
+          processAfter: new Date(Date.now() + deferMs),
         })
-        queueMessagesProcessed.inc({ queue: message.queueName, status: "deferred", workspace_id: workspaceId })
+        this.metrics?.processed.inc({ queue: message.queueName, status: "deferred", workspace_id: workspaceId })
         return
       }
 
@@ -800,7 +795,7 @@ export class QueueManager {
         await this.moveMessageToDlq(message, workerId, error)
         completedMessageIds.add(message.id)
 
-        queueMessagesProcessed.inc({ queue: message.queueName, status: "dlq", workspace_id: workspaceId })
+        this.metrics?.processed.inc({ queue: message.queueName, status: "dlq", workspace_id: workspaceId })
         logger.error(
           this.jobLogFields(message.queueName, { messageId: message.id }),
           "Message moved to DLQ after exhausting retries"
@@ -808,7 +803,7 @@ export class QueueManager {
       } else {
         await this.retryMessage(message.id, workerId, error.message, newFailedCount)
 
-        queueMessagesProcessed.inc({ queue: message.queueName, status: "failed", workspace_id: workspaceId })
+        this.metrics?.processed.inc({ queue: message.queueName, status: "failed", workspace_id: workspaceId })
         logger.debug(
           { ...this.jobLogFields(message.queueName, { messageId: message.id }), retryCount: newFailedCount },
           "Message scheduled for retry"

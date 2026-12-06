@@ -38,7 +38,14 @@ import { AttachmentRepository } from "../attachments"
 import { awaitAttachmentProcessing } from "../attachments"
 import type { TraceEmitter } from "./trace-emitter"
 import type { SessionAbortRegistry } from "./session-abort-registry"
-import type { AI, CostContext, PageBrowser, WebSearchEngine } from "@threahq/agent-runtime"
+import type {
+  AI,
+  CostContext,
+  PageBrowser,
+  WebSearchEngine,
+  AIResidencyPolicy,
+  ConfigResolver,
+} from "@threahq/agent-runtime"
 import type { SearchService } from "../search"
 import { docHostFor, type DocAgentService } from "../docs"
 import type { ConversationSummaryService } from "./conversation-summary-service"
@@ -46,7 +53,6 @@ import type { AttachmentService } from "../attachments"
 import { audienceBrowses, type MemoAudience, type MemoExplorerService } from "../memos"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import type { DecisionsAvailability, ModelRegistry } from "@threahq/agent-runtime"
-import type { AIResidencyPolicy } from "../ai-usage"
 import { WorkspaceAgent, type WorkspaceAgentResult } from "./researcher"
 import { GeneralResearcher, GENERAL_RESEARCH_TOOL_POLICY, type GeneralResearchResult } from "./general-researcher"
 import { logger } from "../../lib/logger"
@@ -79,7 +85,6 @@ import {
 } from "./tools"
 import { createSessionTraceProjector, type AgentRuntimeConfig, type NewMessageInfo } from "./runtime"
 import { ToolGuardianService } from "./guardian/service"
-import type { ConfigResolver } from "../../lib/ai/config-resolver"
 import {
   InProcessTurnDriver,
   TurnDeliveries,

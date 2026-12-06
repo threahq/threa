@@ -14,7 +14,7 @@ import { UserDeviceContextRepository } from "../device-context"
 import { EmojiUsageRepository } from "../emoji"
 import { PersonaRepository, type Persona } from "../agents"
 import { workspaceId, userId as generateUserId, streamId, avatarUploadId } from "../../lib/id"
-import { generateSlug, generateUniqueSlug, serializeBigInt } from "@threahq/backend-common"
+import { generateSlug, generateUniqueSlug, serializeBigInt, isValidIanaTimezone } from "@threahq/backend-common"
 import {
   WORKSPACE_ROLE_SLUGS,
   type OrgWorkspaceClaimRequest,
@@ -24,10 +24,9 @@ import {
   type WorkspaceTier,
 } from "@threahq/types"
 import { WorkspaceSettingsRepository } from "../workspace-settings"
-import { isValidIanaTimezone } from "../../lib/temporal"
 import { HttpError, isUniqueViolation } from "../../lib/errors"
 import { JobQueues } from "../../lib/queue"
-import type { QueueManager } from "../../lib/queue"
+import type { ThreaQueueManager } from "../../lib/queue"
 import type { WorkosOrgService } from "@threahq/backend-common"
 import { UserApiKeyRepository } from "../user-api-keys"
 import { AvatarUploadRepository } from "./avatar-upload-repository"
@@ -64,13 +63,13 @@ export class WorkspaceService {
   private pool: Pool
   private workosOrgService: WorkosOrgService | null
   private avatarService: AvatarService
-  private jobQueue: QueueManager
+  private jobQueue: ThreaQueueManager
   private requireWorkspaceCreationInvite: boolean
 
   constructor(
     pool: Pool,
     avatarService: AvatarService,
-    jobQueue: QueueManager,
+    jobQueue: ThreaQueueManager,
     workosOrgService?: WorkosOrgService,
     options?: WorkspaceServiceOptions
   ) {

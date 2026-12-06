@@ -14,7 +14,8 @@ import { MessageRepository } from "../messaging"
 import { ConversationRepository, settleMessagesOnEngagement } from "../conversations"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { reminderQueueId } from "../../lib/id"
-import { JobQueues, QueueRepository, enqueueQueuedJob, type SavedReminderFireJobData } from "../../lib/queue"
+import { QueueRepository } from "@threahq/backend-common"
+import { JobQueues, enqueueThreaJob, type SavedReminderFireJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import { SavedMessagesRepository, type SavedMessage } from "./repository"
 import { resolveSavedView } from "./view"
@@ -468,7 +469,7 @@ async function enqueueReminder(
     userId: params.saved.userId,
     savedMessageId: params.saved.id,
   }
-  const queueMessageId = await enqueueQueuedJob(client, {
+  const queueMessageId = await enqueueThreaJob(client, {
     queueName: JobQueues.SAVED_REMINDER_FIRE,
     workspaceId: params.saved.workspaceId,
     payload,

@@ -12,7 +12,7 @@ import { aiBudgetId, aiQuotaId } from "../../lib/id"
 import { HttpError } from "../../lib/errors"
 import { UserRepository } from "../workspaces"
 import { validateRequest } from "../../lib/validation"
-import { isValidIanaTimezone, monthRangeInTimezone } from "../../lib/temporal"
+import { isValidIanaTimezone, monthRangeInTimezone } from "@threahq/backend-common"
 
 const updateBudgetSchema = z
   .object({

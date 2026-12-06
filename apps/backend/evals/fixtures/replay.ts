@@ -6,8 +6,15 @@
  */
 
 import type { Pool } from "pg"
-import { DecisionsAvailability, type AI } from "@threahq/agent-runtime"
-import { DisabledAnalyticsReporter } from "@threahq/backend-common"
+import { DecisionsAvailability, type AI, type ConfigResolver } from "@threahq/agent-runtime"
+import {
+  DisabledAnalyticsReporter,
+  QueueFairness,
+  QueueManager,
+  QueueRepository,
+  QueueTiers,
+  TokenPoolRepository,
+} from "@threahq/backend-common"
 import { parseMarkdown } from "@threahq/prosemirror"
 import { AuthorTypes, StreamTypes } from "@threahq/types"
 import { createDatabasePool } from "../../src/db"
@@ -43,17 +50,9 @@ import {
 import { EventService } from "../../src/features/messaging"
 import { StreamService } from "../../src/features/streams"
 import { WorkspaceIntegrationService } from "../../src/features/workspace-integrations"
-import type { ConfigResolver } from "../../src/lib/ai/config-resolver"
 import { MessageFormatter } from "../../src/lib/ai/message-formatter"
 import { OutboxDispatcher } from "../../src/lib/outbox"
-import {
-  JobQueues,
-  QueueFairness,
-  QueueManager,
-  QueueRepository,
-  QueueTiers,
-  TokenPoolRepository,
-} from "../../src/lib/queue"
+import { JobQueues, deferSpendDeniedJob, type JobDataMap } from "../../src/lib/queue"
 import { SIM_CLOCK_POOL_CONFIG, type SimClock } from "../framework/sim-clock"
 
 /** The memo batch-check and staleness-sweep cron cadences in server.ts. */
@@ -153,10 +152,11 @@ export async function startReplayPipeline(deps: {
     linear: { enabled: false, clientId: "", clientSecret: "", redirectUri: "", integrationSecret: "" },
   })
 
-  const jobQueue = new QueueManager({
+  const jobQueue = new QueueManager<JobDataMap>({
     pool,
     queueRepository: QueueRepository,
     tokenPoolRepository: TokenPoolRepository,
+    deferFor: deferSpendDeniedJob,
     pollIntervalMs: 500,
     refillDebounceMs: 100,
     processingConcurrency: 3,

@@ -1,7 +1,8 @@
 import type { Pool, PoolClient } from "pg"
 import { withTransaction } from "../../db"
 import { agentFollowUpId, agentFollowUpQueueId, queueId, eventId, streamContextItemId } from "../../lib/id"
-import { JobQueues, QueueRepository, enqueueQueuedJob, type PersonaAgentJobData } from "../../lib/queue"
+import { QueueRepository } from "@threahq/backend-common"
+import { JobQueues, enqueueThreaJob, type PersonaAgentJobData } from "../../lib/queue"
 import { OutboxRepository } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import {
@@ -130,7 +131,7 @@ export class AgentFollowUpService {
         return { ok: false, reason: "cap_reached", pendingCount, limit }
       }
 
-      const queueMessageId = await enqueueQueuedJob(client, {
+      const queueMessageId = await enqueueThreaJob(client, {
         queueName: JobQueues.AGENT_FOLLOW_UP_FIRE,
         workspaceId: params.workspaceId,
         payload: { workspaceId: params.workspaceId, followUpId: inserted.id },
@@ -339,7 +340,7 @@ export class AgentFollowUpService {
         if (updated.queueMessageId) {
           await QueueRepository.cancelById(client, updated.queueMessageId)
         }
-        const queueMessageId = await enqueueQueuedJob(client, {
+        const queueMessageId = await enqueueThreaJob(client, {
           queueName: JobQueues.AGENT_FOLLOW_UP_FIRE,
           workspaceId: params.workspaceId,
           payload: { workspaceId: params.workspaceId, followUpId: params.id },
@@ -436,7 +437,7 @@ export class AgentFollowUpService {
       triggeredBy: initiatingUserId,
       followUpId: followUp.id,
     }
-    await enqueueQueuedJob(client, {
+    await enqueueThreaJob(client, {
       queueName: JobQueues.PERSONA_AGENT,
       workspaceId: followUp.workspaceId,
       payload,

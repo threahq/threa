@@ -3,10 +3,10 @@ import { AuthorTypes, type AgentSessionRerunContext } from "@threahq/types"
 import { withTransaction } from "../../db"
 import { eventId } from "../../lib/id"
 import { logger } from "../../lib/logger"
-import { serializeBigInt } from "@threahq/backend-common"
+import { serializeBigInt, DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import { OutboxRepository } from "../../lib/outbox"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
-import { JobQueues, type QueueManager } from "../../lib/queue"
+import type { OutboxEvent } from "../../lib/outbox"
+import { JobQueues, type ThreaQueueManager } from "../../lib/queue"
 import type { EventService } from "../messaging"
 import { MessageVersionRepository } from "../messaging"
 import { StreamEventRepository, StreamRepository } from "../streams"
@@ -110,13 +110,13 @@ function parseMessageDeletedPayload(payload: unknown): NormalizedMessageDeletedP
  *   The rerun reconciles prior sent messages (edit/delete) on completion.
  * - In-flight edit/delete reconsideration is handled by runtime context polling (no extra dispatch here).
  */
-export class AgentMessageMutationHandler extends DebouncedOutboxHandler {
-  private readonly jobQueue: QueueManager
+export class AgentMessageMutationHandler extends DebouncedOutboxHandler<OutboxEvent> {
+  private readonly jobQueue: ThreaQueueManager
   private readonly eventService: EventService
 
   constructor(
     db: Pool,
-    jobQueue: QueueManager,
+    jobQueue: ThreaQueueManager,
     eventService: EventService,
     config?: AgentMessageMutationHandlerConfig
   ) {

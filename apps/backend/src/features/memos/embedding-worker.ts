@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
 import { AuthorTypes } from "@threahq/types"
-import type { EmbeddingJobData, JobHandler } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { EmbeddingJobData } from "../../lib/queue"
 import { MessageRepository } from "../messaging"
 import type { EmbeddingServiceLike } from "./embedding-service"
 import { embedMessageWithContext } from "./message-embedding-text"

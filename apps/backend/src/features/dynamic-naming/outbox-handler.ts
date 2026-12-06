@@ -1,9 +1,10 @@
 import type { Pool } from "pg"
 import { AuthorTypes, StreamTypes, TitleSources } from "@threahq/types"
 import { logger } from "../../lib/logger"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import { isOutboxEventType, parseMessagePayload } from "../../lib/outbox"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
-import { JobQueues, type QueueManager } from "../../lib/queue"
+import type { OutboxEvent } from "../../lib/outbox"
+import { JobQueues, type ThreaQueueManager } from "../../lib/queue"
 import { ConversationRepository } from "../conversations"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"
@@ -16,7 +17,7 @@ import type { DynamicNamingService } from "./service"
 import type { DynamicNamingJobScheduler, DynamicNamingTargetKind } from "./types"
 
 export class QueueDynamicNamingScheduler implements DynamicNamingJobScheduler {
-  constructor(private readonly queue: QueueManager) {}
+  constructor(private readonly queue: ThreaQueueManager) {}
 
   async schedule(
     data: { workspaceId: string; targetKind: DynamicNamingTargetKind; targetId: string },
@@ -33,7 +34,7 @@ export class QueueDynamicNamingScheduler implements DynamicNamingJobScheduler {
  * and not a fault. `dynamic_naming:requested` keeps its warn — someone asked
  * for a rename by hand and got nothing back.
  */
-export class DynamicNamingOutboxHandler extends DebouncedOutboxHandler {
+export class DynamicNamingOutboxHandler extends DebouncedOutboxHandler<OutboxEvent> {
   constructor(
     pool: Pool,
     private readonly scheduler: DynamicNamingJobScheduler,

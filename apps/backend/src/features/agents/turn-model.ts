@@ -1,5 +1,4 @@
-import type { ModelRegistry } from "@threahq/agent-runtime"
-import type { AIResidencyPolicy } from "../ai-usage"
+import type { ModelRegistry, AIResidencyPolicy } from "@threahq/agent-runtime"
 import type { TurnPurpose } from "./turn-purpose"
 
 /**

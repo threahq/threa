@@ -1,7 +1,7 @@
 import type { Request, Response } from "express"
 import { z } from "zod"
 import { HttpError } from "../lib/errors"
-import { isValidIanaTimezone } from "../lib/temporal"
+import { isValidIanaTimezone } from "@threahq/backend-common"
 import type { WorkspaceService } from "../features/workspaces"
 import { InvitationAcceptanceError, type InvitationService } from "../features/invitations"
 

@@ -1,4 +1,5 @@
-import type { AudioProcessJobData, JobHandler } from "../../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { AudioProcessJobData } from "../../../lib/queue"
 import type { AudioProcessingServiceLike } from "./service"
 
 export interface AudioProcessWorkerDeps {

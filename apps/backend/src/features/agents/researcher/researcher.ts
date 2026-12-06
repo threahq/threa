@@ -1,8 +1,14 @@
 import type { Pool } from "pg"
 import { z } from "zod"
 import { withClient, type Querier } from "../../../db"
-import { AISpendDeniedError, composeAbortSignal, isAbortError, type AI } from "@threahq/agent-runtime"
-import type { ConfigResolver, ResearcherConfig } from "../../../lib/ai/config-resolver"
+import {
+  AISpendDeniedError,
+  composeAbortSignal,
+  isAbortError,
+  type AI,
+  type ConfigResolver,
+} from "@threahq/agent-runtime"
+import type { ResearcherConfig } from "../../../lib/ai/config-resolver"
 import { COMPONENT_PATHS } from "../../../lib/ai/config-resolver"
 import { StreamTypes, type AuthoredByKind, type TraceSource } from "@threahq/types"
 import type { EmbeddingServiceLike, MemoAudience } from "../../memos"

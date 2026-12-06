@@ -1,5 +1,6 @@
 import type { Pool } from "pg"
-import type { ConversationStalenessSweepJobData, JobHandler } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { ConversationStalenessSweepJobData } from "../../lib/queue"
 import { withTransaction } from "../../db"
 import { StreamRepository } from "../streams"
 import { OutboxRepository } from "../../lib/outbox"

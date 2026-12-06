@@ -5,7 +5,7 @@
  */
 
 import { z } from "zod"
-import { formatDate } from "../../lib/temporal"
+import { formatDate } from "@threahq/backend-common"
 
 export const SUGGESTION_EXTRACTOR_MODEL_ID = "openrouter:openai/gpt-6-luna"
 

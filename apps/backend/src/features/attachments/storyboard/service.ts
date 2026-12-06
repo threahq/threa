@@ -7,7 +7,7 @@ import { withTransaction } from "../../../db"
 import { queueId } from "../../../lib/id"
 import { logger } from "../../../lib/logger"
 import { JobQueues } from "../../../lib/queue"
-import { enqueueQueuedJob } from "../../../lib/queue/enqueue-with-id-retry"
+import { enqueueThreaJob } from "../../../lib/queue"
 import type { StorageProvider } from "../../../lib/storage/s3-client"
 import { UndecodableMediaError, type MediaTools } from "../ffmpeg"
 import type { Attachment } from "../repository"
@@ -84,7 +84,7 @@ export class VideoStoryboardService {
     const created = await withTransaction(this.pool, async (client) => {
       const inserted = await VideoStoryboardRepository.insertPending(client, workspaceId, attachmentId)
       if (inserted) {
-        await enqueueQueuedJob(client, {
+        await enqueueThreaJob(client, {
           queueName: JobQueues.VIDEO_STORYBOARD,
           workspaceId,
           payload: { workspaceId, attachmentId },

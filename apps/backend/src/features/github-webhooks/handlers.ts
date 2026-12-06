@@ -1,10 +1,10 @@
 import type { Request, Response } from "express"
 import { HttpError } from "../../lib/errors"
-import { JobQueues, type QueueManager } from "../../lib/queue"
+import { JobQueues, type ThreaQueueManager } from "../../lib/queue"
 import { githubWebhookEventSchema } from "./config"
 
 interface GithubWebhookHandlerDeps {
-  jobQueue: QueueManager
+  jobQueue: ThreaQueueManager
 }
 
 /**

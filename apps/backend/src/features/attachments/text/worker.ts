@@ -1,4 +1,5 @@
-import type { TextProcessJobData, JobHandler } from "../../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { TextProcessJobData } from "../../../lib/queue"
 import type { TextProcessingServiceLike } from "./types"
 import { logger } from "../../../lib/logger"
 

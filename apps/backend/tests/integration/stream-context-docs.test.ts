@@ -16,7 +16,7 @@ import {
   StreamContextRepository,
 } from "../../src/features/stream-context"
 import { plan, processChunk } from "../../src/features/stream-context/backfill"
-import type { BackfillContext } from "../../src/lib/backfill"
+import type { BackfillContext } from "@threahq/backend-common"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupIsolatedTestDatabase, withTransaction } from "./setup"

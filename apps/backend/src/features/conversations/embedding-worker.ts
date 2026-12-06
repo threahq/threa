@@ -1,5 +1,6 @@
 import type { Pool } from "pg"
-import type { ConversationEmbeddingJobData, JobHandler } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { ConversationEmbeddingJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { writeEmbeddingWithSourceHashGuard, type EmbeddingServiceLike } from "../memos"

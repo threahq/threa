@@ -1,5 +1,5 @@
-import type { AI } from "@threahq/agent-runtime"
-import type { ConfigResolver, ImageCaptionConfig } from "../../../lib/ai/config-resolver"
+import type { AI, ConfigResolver } from "@threahq/agent-runtime"
+import type { ImageCaptionConfig } from "../../../lib/ai/config-resolver"
 import { COMPONENT_PATHS } from "../../../lib/ai/config-resolver"
 import { detectImageMediaType, imageAnalysisSchema, type ImageAnalysisOutput } from "./config"
 

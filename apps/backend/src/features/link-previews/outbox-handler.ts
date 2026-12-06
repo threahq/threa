@@ -1,9 +1,9 @@
 import type { Pool } from "pg"
 import { isOutboxEventType, parseMessagePayload } from "../../lib/outbox"
 import { JobQueues } from "../../lib/queue"
-import type { QueueManager } from "../../lib/queue"
-import { logger } from "@threahq/backend-common"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
+import type { ThreaQueueManager } from "../../lib/queue"
+import { logger, DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
+import type { OutboxEvent } from "../../lib/outbox"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"
 import { enqueueDocLinkFaviconEnsures } from "./favicon-ensure"
@@ -12,10 +12,10 @@ const LINK_PREVIEW_EVENT_TYPES = new Set(["message:created", "message:edited"])
 
 export type LinkPreviewHandlerConfig = DebouncedOutboxHandlerConfig
 
-export class LinkPreviewOutboxHandler extends DebouncedOutboxHandler {
-  private readonly jobQueue: QueueManager
+export class LinkPreviewOutboxHandler extends DebouncedOutboxHandler<OutboxEvent> {
+  private readonly jobQueue: ThreaQueueManager
 
-  constructor(db: Pool, jobQueue: QueueManager, config?: LinkPreviewHandlerConfig) {
+  constructor(db: Pool, jobQueue: ThreaQueueManager, config?: LinkPreviewHandlerConfig) {
     super(db, { listenerId: "link_preview", ...config })
     this.jobQueue = jobQueue
   }

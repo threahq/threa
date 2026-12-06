@@ -1,5 +1,5 @@
 import { sql, type Querier } from "../../db"
-import { detectSearchConfig } from "../../lib/text-search-config"
+import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
 import { stripNul, toJsonWithoutNul } from "./extraction-sanitization"
 import type {
   ExtractionContentType,

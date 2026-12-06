@@ -1,18 +1,12 @@
-export { QueueManager, type QueueManagerConfig, type TierConfig } from "./manager"
+import type { PoolClient } from "pg"
+import { AISpendDeniedError } from "@threahq/agent-runtime"
+import { enqueueQueuedJob, type EnqueueQueuedJobParams, type QueueManager } from "@threahq/backend-common"
+import type { JobDataMap, JobQueueName } from "./job-queue"
+
 export {
   JobQueues,
-  QueueTiers,
-  QueueFairness,
-  type QueueTier,
-  type QueueFairnessMode,
-  type Job,
   type JobQueueName,
   type JobDataMap,
-  type JobHandler,
-  type QueueMessageMeta,
-  type OnDLQHook,
-  type HandlerHooks,
-  type HandlerOptions,
   type PersonaAgentJobData,
   type DynamicNamingEvaluateJobData,
   type EmbeddingJobData,
@@ -49,8 +43,6 @@ export {
   type AgentEpisodeSummarizeJobData,
   type AgentReflectiveCaptureJobData,
   type ContextBagPrecomputeJobData,
-  type BackfillPlanJobData,
-  type BackfillChunkJobData,
   type GithubWebhookProcessJobData,
   type GithubPreviewRefreshJobData,
   type StreamConnectionPullJobData,
@@ -62,20 +54,17 @@ export {
   DocMentionSettleJobSchema,
   type DocMentionSettleJobData,
 } from "./job-queue"
-export { ScheduleManager, type ScheduleManagerConfig } from "./schedule-manager"
-export { CleanupWorker, type CleanupWorkerConfig } from "./cleanup-worker"
-export { QueueRetentionWorker, type QueueRetentionWorkerConfig } from "./retention-worker"
-export { QueueDepthSampler, type QueueDepthSamplerConfig } from "./depth-sampler"
-export { Ticker, type TickerConfig } from "@threahq/backend-common"
-export { QueueRepository } from "./repository"
-export type {
-  QueueMessage,
-  QueueClaim,
-  InsertQueueMessageParams,
-  QueueRetentionCategory,
-  QueueDepthRow,
-} from "./repository"
-export { enqueueQueuedJob } from "./enqueue-with-id-retry"
-export { TokenPoolRepository } from "./token-pool-repository"
-export { CronRepository } from "./cron-repository"
-export type { CronSchedule, CronTick } from "./cron-repository"
+
+export type ThreaQueueManager = QueueManager<JobDataMap>
+
+export const enqueueThreaJob: <Q extends JobQueueName>(
+  client: PoolClient,
+  params: EnqueueQueuedJobParams<JobDataMap, Q>
+) => Promise<string> = enqueueQueuedJob
+
+/** How long a job blocked by an AI spend limit waits before it asks again. */
+const SPEND_DENIAL_DEFER_MS = 30 * 60 * 1000
+
+export function deferSpendDeniedJob(error: Error): number | null {
+  return error instanceof AISpendDeniedError ? SPEND_DENIAL_DEFER_MS : null
+}

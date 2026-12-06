@@ -1,6 +1,5 @@
-import { leaseId } from "@threahq/backend-common"
-import type { Querier } from "../../db"
-import { sql } from "../../db"
+import { sql, type Querier } from "../db/index"
+import { leaseId } from "../id"
 
 /**
  * Short-lived authorization token for two-step batch operations, scoped to a

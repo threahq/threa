@@ -35,6 +35,8 @@ export {
   queueMessagesPending,
   queueOldestPendingAgeSeconds,
   queueMessagesDlq,
+  queueMetrics,
+  queueDepthMetrics,
   outboxBatchSize,
   outboxDispatchLagSeconds,
   outboxBatchProcessSeconds,

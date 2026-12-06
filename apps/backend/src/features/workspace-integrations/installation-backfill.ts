@@ -1,5 +1,5 @@
 import { sql } from "../../db"
-import { registerBackfill, type BackfillContext } from "../../lib/backfill"
+import { registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import { WorkspaceIntegrationProviders, WorkspaceIntegrationStatuses } from "@threahq/types"
 import type { WorkspaceIntegrationService } from "./service"
 

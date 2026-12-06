@@ -1,9 +1,10 @@
 import type { Pool } from "pg"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import { isOutboxEventType, parseMessagePayload } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import { JobQueues } from "../../lib/queue"
-import type { QueueManager } from "../../lib/queue"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
+import type { ThreaQueueManager } from "../../lib/queue"
+import type { OutboxEvent } from "../../lib/outbox"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"
 
@@ -15,10 +16,10 @@ export type EmbeddingHandlerConfig = DebouncedOutboxHandlerConfig
  * Conversation assignment/reassignment events re-embed the message with its
  * (now-known) conversation context.
  */
-export class EmbeddingHandler extends DebouncedOutboxHandler {
-  private readonly jobQueue: QueueManager
+export class EmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
+  private readonly jobQueue: ThreaQueueManager
 
-  constructor(db: Pool, jobQueue: QueueManager, config?: EmbeddingHandlerConfig) {
+  constructor(db: Pool, jobQueue: ThreaQueueManager, config?: EmbeddingHandlerConfig) {
     super(db, { listenerId: "embedding", ...config })
     this.jobQueue = jobQueue
   }

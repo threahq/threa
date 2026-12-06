@@ -5,8 +5,8 @@ import {
   type AI,
   type DecisionsAvailability,
   type ToolOutputScreen,
+  type AIResidencyPolicy,
 } from "@threahq/agent-runtime"
-import type { AIResidencyPolicy } from "../ai-usage"
 import { logger } from "../../lib/logger"
 import {
   INJECTION_SCREEN_CHUNK_CHARS,

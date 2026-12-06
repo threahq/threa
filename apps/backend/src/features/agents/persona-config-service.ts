@@ -1,6 +1,6 @@
 import type { Pool } from "pg"
 import { generateSlug } from "@threahq/backend-common"
-import type { ModelRegistry } from "@threahq/agent-runtime"
+import type { ModelRegistry, AIResidencyPolicy } from "@threahq/agent-runtime"
 import {
   AttachmentSafetyStatuses,
   personaConfigPatchSchema,
@@ -44,7 +44,6 @@ import {
 } from "./persona-attachment-repository"
 import { planPersonaKnowledge, type PersonaKnowledgePlan } from "./companion/prompt/persona-knowledge-plan"
 import type { StreamService } from "../streams"
-import type { AIResidencyPolicy } from "../ai-usage"
 import { AgentConfigOverrideRepository, type AgentConfigOverrideDetail } from "./agent-config-override-repository"
 import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
 import { PersonaConfigRevisionRepository } from "./persona-config-revision-repository"

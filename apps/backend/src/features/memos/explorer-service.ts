@@ -3,7 +3,7 @@ import type { AuthorType, KnowledgeType, MemoScope, MemoStatus, MemoType } from 
 import { MemoScopes, StreamReadOnlyReasons } from "@threahq/types"
 import { withTransaction } from "../../db"
 import { logger } from "../../lib/logger"
-import { detectSearchConfig } from "../../lib/text-search-config"
+import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
 import { ConversationRepository } from "../conversations"
 import { MessageRepository, type Message } from "../messaging"
 import { MemoRepository, memoSearchText, type Memo, type MemoSearchFilters } from "./repository"

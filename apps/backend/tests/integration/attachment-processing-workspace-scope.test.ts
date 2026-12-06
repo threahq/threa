@@ -33,13 +33,8 @@ import {
 } from "../../src/features/attachments"
 import { processAttachment } from "../../src/features/attachments/process-attachment"
 import { createAvatarProcessWorker, type AvatarProcessingService } from "../../src/features/workspaces"
-import {
-  JobQueues,
-  type JobHandler,
-  type OnDLQHook,
-  type PdfAssembleJobData,
-  type QueueManager,
-} from "../../src/lib/queue"
+import type { JobHandler, OnDLQHook } from "@threahq/backend-common"
+import { JobQueues, type PdfAssembleJobData, type ThreaQueueManager } from "../../src/lib/queue"
 import type { StorageProvider } from "../../src/lib/storage/s3-client"
 import { attachmentId, pdfJobId, pdfPageId, userId, videoTranscodeJobId, workspaceId } from "../../src/lib/id"
 
@@ -89,7 +84,7 @@ describe("Attachment processing workers, services and DLQ hooks stay inside the 
       sent.push({ queue, data })
       return null
     }),
-  } as unknown as QueueManager
+  } as unknown as ThreaQueueManager
 
   const asJob =
     <T>(queue: string, worker: JobHandler<T>) =>

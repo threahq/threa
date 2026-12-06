@@ -1,4 +1,5 @@
-import type { OnDLQHook, VideoStoryboardJobData } from "../../../lib/queue"
+import type { OnDLQHook } from "@threahq/backend-common"
+import type { VideoStoryboardJobData } from "../../../lib/queue"
 import { VideoStoryboardRepository } from "./repository"
 
 export function createVideoStoryboardOnDLQ(): OnDLQHook<VideoStoryboardJobData> {

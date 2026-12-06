@@ -1,22 +1,4 @@
-/**
- * Unified AI component configuration. Production uses StaticConfigResolver;
- * evals swap in EvalConfigResolver for programmatic overrides. Async to
- * support future DB/remote config sources.
- */
-
-/**
- * Base config shape shared by all AI components. The index signature allows
- * components to add custom properties while keeping core fields type-safe.
- */
-export interface ComponentConfig {
-  /** Model ID in provider:modelPath format */
-  modelId: string
-  /** Temperature for generation (0.0 to 2.0) */
-  temperature?: number
-  /** System prompt (optional, some components build dynamically) */
-  systemPrompt?: string
-  [key: string]: unknown
-}
+import type { ComponentConfig } from "@threahq/agent-runtime"
 
 export interface BoundaryExtractionConfig extends ComponentConfig {
   systemPrompt: string
@@ -102,11 +84,3 @@ export interface PathConfigMap {
 
 /** Every shape `resolve` can return: model-pinned components plus the researcher. */
 export type AnyComponentConfig = ComponentConfig | GeneralResearcherConfig
-
-export interface ConfigResolver {
-  /**
-   * Resolve config for a component path.
-   * @throws Error if path is unknown (fail loudly, no silent defaults; INV-11)
-   */
-  resolve<T extends AnyComponentConfig = ComponentConfig>(path: string): Promise<T>
-}

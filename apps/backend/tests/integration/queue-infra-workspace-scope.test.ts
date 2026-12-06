@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { ulid } from "ulid"
-import { createBackfillChunkWorker, registerBackfill } from "../../src/lib/backfill"
+import { createBackfillChunkWorker, registerBackfill } from "@threahq/backend-common"
 import { workspaceId } from "../../src/lib/id"
 import { setupTestDatabase } from "./setup"
 

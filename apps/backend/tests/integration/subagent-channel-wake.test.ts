@@ -19,7 +19,7 @@ import { AuthorTypes } from "@threahq/types"
 import { CompanionHandler } from "../../src/features/agents/companion-outbox-handler"
 import { AgentSessionRepository, SessionStatuses } from "../../src/features/agents"
 import { SubagentService } from "../../src/features/subagents"
-import { JobQueues, type QueueManager } from "../../src/lib/queue"
+import { JobQueues, type ThreaQueueManager } from "../../src/lib/queue"
 import { messageId, sessionId } from "../../src/lib/id"
 import type { OutboxEvent } from "../../src/lib/outbox"
 import { setupIsolatedTestDatabase, testMessageContent, withTransaction } from "./setup"
@@ -70,7 +70,7 @@ function userMessageEvent(streamId: string): OutboxEvent {
 
 function createHandler() {
   const send = mock(async () => "queue_1")
-  const handler = new TestCompanionHandler(pool, { send } as unknown as QueueManager)
+  const handler = new TestCompanionHandler(pool, { send } as unknown as ThreaQueueManager)
   return { handler, send }
 }
 

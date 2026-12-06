@@ -63,14 +63,8 @@ import type {
   CallInvitationCreatedOutboxPayload,
   CallInvitationSettledOutboxPayload,
 } from "../../lib/outbox"
-import {
-  JobQueues,
-  QueueRepository,
-  type InsertQueueMessageParams,
-  type PushDeliverJobData,
-  type QueueClaim,
-  type PushSessionExpiredJobData,
-} from "../../lib/queue"
+import { QueueRepository, type InsertQueueMessageParams, type QueueClaim } from "@threahq/backend-common"
+import { JobQueues, type PushDeliverJobData, type PushSessionExpiredJobData } from "../../lib/queue"
 import type { ActivityPushInvalidReason, ActivityPushResolution } from "../activity"
 import type { FiredReminderSource } from "../saved-messages"
 import { REWRAP_WEBPUSH_REEMIT_MS } from "../enclave-runtimes"

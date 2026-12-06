@@ -21,7 +21,7 @@ import {
 } from "../streams"
 import { AttachmentRepository, AttachmentReferenceRepository, AttachmentUploadRepository } from "../attachments"
 import { OutboxRepository } from "../../lib/outbox"
-import { OperationLeaseRepository } from "../../lib/operation-leases"
+import { OperationLeaseRepository } from "@threahq/backend-common"
 import * as db from "../../db"
 import { messagesTotal } from "../../lib/observability"
 import { StreamPersonaParticipantRepository } from "../agents"
