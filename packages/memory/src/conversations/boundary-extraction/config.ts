@@ -26,16 +26,12 @@ export const SETTLING_CONFIDENCE_THRESHOLD = 0.7
 export const SETTLING_MAX_AGE_SECONDS = 30 * 60
 
 /**
- * A waiting message sleeps this long per message ahead of it. A line's pace is the placement time rounded up to a
- * multiple of this, so it sits below the seconds a model placement takes; shorter only adds wake-ups.
+ * How long a waiting message sleeps before it checks its turn again. The message ahead wakes it on leaving the line,
+ * so this only bounds the stall after a wake that never came: a head that dead-lettered, or a wake that landed while
+ * the waiter was checking. Every waiting message checks once per interval, so 20,000 waiting cost about 33 checks a
+ * second at this value; a 30-day history backfill is the case that sets it.
  */
-export const PLACEMENT_WAIT_STEP_MS = 1_000
-
-/**
- * A message sleeps at most this long after the line ahead clears, such as when a head deferred to the next day by
- * the spend cap finally runs; 500 messages waiting behind a stall wake about eight times a second at this cap.
- */
-export const PLACEMENT_WAIT_CAP_MS = 60_000
+export const PLACEMENT_WAIT_FALLBACK_MS = 10 * 60_000
 
 /**
  * Per-attachment character budget when rendering extracted text in the prompt.

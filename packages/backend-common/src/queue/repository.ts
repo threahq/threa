@@ -393,7 +393,9 @@ export const QueueRepository = {
 
   /**
    * Release the claim and run again later without spending a retry: the work did
-   * not fail, it was not allowed to start yet.
+   * not fail, it was not allowed to start yet. A claim only takes a message whose
+   * `process_after` is at or before its `claimed_at`, so one past it was woken
+   * during this claim and runs again now.
    */
   async defer(db: Querier, params: DeferParams): Promise<void> {
     const result = await db.query(
@@ -402,7 +404,7 @@ export const QueueRepository = {
         UPDATE queue_messages
         SET
           last_error = ${params.reason},
-          process_after = ${params.processAfter},
+          process_after = CASE WHEN process_after > claimed_at THEN NOW() ELSE ${params.processAfter} END,
           claimed_by = NULL,
           claimed_until = NULL
         WHERE id = ${params.messageId}
@@ -415,6 +417,24 @@ export const QueueRepository = {
     if ((result.rowCount ?? 0) === 0) {
       throw new Error(`Failed to defer message ${params.messageId}: not found or wrong claimedBy`)
     }
+  },
+
+  /**
+   * Makes a waiting message claimable now. A deferred message has its deferral ended. A message a worker holds gets
+   * `process_after` moved past its `claimed_at`, the mark `defer` reads, so a wake that lands between a worker's
+   * decision to wait and its deferral is not slept through. A message already due and unclaimed is left as it is.
+   */
+  async wake(db: Querier, messageId: string): Promise<void> {
+    await db.query(
+      // eslint-disable-next-line threa/workspace-scoped-sql -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
+      sql`
+        UPDATE queue_messages
+        SET process_after = GREATEST(NOW(), claimed_at + INTERVAL '1 microsecond')
+        WHERE id = ${messageId}
+          AND (process_after > NOW() OR claimed_until > NOW())
+          AND ${unfinishedQueueMessageSql()}
+      `
+    )
   },
 
   /** Verifies claimedBy so only the claiming worker moves the message to DLQ. */

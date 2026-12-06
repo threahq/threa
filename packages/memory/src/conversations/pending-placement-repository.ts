@@ -4,7 +4,8 @@ import { sql, unfinishedQueueMessageSql } from "@threahq/backend-common"
 export interface PlacementTurn {
   rootStreamId: string
   position: string
-  ahead: number
+  /** An earlier message of the root stream still has an unfinished job. */
+  waits: boolean
 }
 
 /**
@@ -31,43 +32,58 @@ export const PendingPlacementRepository = {
   },
 
   /**
-   * How many earlier messages of the same root stream still have an unfinished job, or null when this job holds no
-   * place in a line. The row must be this job's own: a message enqueued again after its first job left the line has a
-   * row that belongs to the second job, and the first job's retry must not remove it.
+   * This job's place in its root stream's line, or null when it holds none. The row must be this job's own: a message
+   * enqueued again after its first job left the line has a row that belongs to the second job, and the first job's
+   * retry must not remove it.
    */
   async findTurn(
     db: Querier,
     params: { workspaceId: string; messageId: string; queueMessageId: string }
   ): Promise<PlacementTurn | null> {
-    const result = await db.query<{ root_stream_id: string; position: string; ahead: number }>(sql`
+    const result = await db.query<{ root_stream_id: string; position: string; waits: boolean }>(sql`
       SELECT
         mine.root_stream_id,
         mine.position,
-        (
-          SELECT COUNT(*)
+        EXISTS (
+          SELECT 1
           FROM boundary_pending_messages ahead
           JOIN queue_messages q ON q.id = ahead.queue_message_id AND q.workspace_id = ahead.workspace_id
           WHERE ahead.workspace_id = mine.workspace_id
             AND ahead.root_stream_id = mine.root_stream_id
             AND ahead.position < mine.position
             AND ${unfinishedQueueMessageSql("q")}
-        )::int AS ahead
+        ) AS waits
       FROM boundary_pending_messages mine
       WHERE mine.workspace_id = ${params.workspaceId}
         AND mine.message_id = ${params.messageId}
         AND mine.queue_message_id = ${params.queueMessageId}
     `)
     const row = result.rows[0]
-    return row ? { rootStreamId: row.root_stream_id, position: row.position, ahead: row.ahead } : null
+    return row ? { rootStreamId: row.root_stream_id, position: row.position, waits: row.waits } : null
   },
 
-  /** Removes this message's row and every earlier row of its root stream, all of whose jobs had finished. */
-  async leave(db: Querier, workspaceId: string, turn: PlacementTurn): Promise<void> {
-    await db.query(sql`
-      DELETE FROM boundary_pending_messages
-      WHERE workspace_id = ${workspaceId}
-        AND root_stream_id = ${turn.rootStreamId}
-        AND position <= ${turn.position}
+  /**
+   * Removes this message's row and every earlier row of its root stream, all of whose jobs had finished. Returns the
+   * job of the message now first in the line, or null when none waits.
+   */
+  async leave(db: Querier, workspaceId: string, turn: PlacementTurn): Promise<string | null> {
+    const result = await db.query<{ queue_message_id: string }>(sql`
+      WITH gone AS (
+        DELETE FROM boundary_pending_messages
+        WHERE workspace_id = ${workspaceId}
+          AND root_stream_id = ${turn.rootStreamId}
+          AND position <= ${turn.position}
+      )
+      SELECT next.queue_message_id
+      FROM boundary_pending_messages next
+      JOIN queue_messages q ON q.id = next.queue_message_id AND q.workspace_id = next.workspace_id
+      WHERE next.workspace_id = ${workspaceId}
+        AND next.root_stream_id = ${turn.rootStreamId}
+        AND next.position > ${turn.position}
+        AND ${unfinishedQueueMessageSql("q")}
+      ORDER BY next.position
+      LIMIT 1
     `)
+    return result.rows[0]?.queue_message_id ?? null
   },
 }

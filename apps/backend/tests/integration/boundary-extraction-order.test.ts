@@ -121,13 +121,19 @@ describe("boundary extraction order", () => {
     return sent.message.id
   }
 
-  const startQueue = (options: { maxRetries?: number } = {}) => {
+  /**
+   * A waiting message sleeps the production ten minutes unless `waitFallbackMs` shortens it, so a line that moves
+   * within a test's timeout moved because each message woke the next.
+   */
+  const startQueue = (options: { maxRetries?: number; waitFallbackMs?: number } = {}) => {
     jobQueue = new QueueManager<JobDataMap>({
       pool,
       queueRepository: QueueRepository,
       tokenPoolRepository: TokenPoolRepository,
-      // The production delay grows by seconds per message ahead; the test only needs the deferral itself.
-      deferFor: (error) => (deferWaitingPlacement(error) === null ? null : 20),
+      deferFor: (error) => {
+        const wait = deferWaitingPlacement(error)
+        return wait === null ? null : (options.waitFallbackMs ?? wait)
+      },
       pollIntervalMs: 25,
       refillDebounceMs: 10,
       baseBackoffMs: 10,
@@ -281,7 +287,7 @@ describe("boundary extraction order", () => {
     }).toEqual({
       whileHeld: {
         started: [`start ${a1}`, `start ${b1}`, `start ${b2}`].sort(),
-        a2Waiting: [`Placement waits: 1 ahead in root stream ${channelA}`],
+        a2Waiting: [`Placement waits its turn in root stream ${channelA}`],
       },
       channelA: placementLog([a1, a2]),
       channelB: placementLog([b1, b2]),
@@ -330,7 +336,7 @@ describe("boundary extraction order", () => {
         { messageId: anchor, rootStreamId: channelA },
         { messageId: reply, rootStreamId: channelA },
       ],
-      replyWhileHeld: [{ lastError: `Placement waits: 1 ahead in root stream ${channelA}`, completed: false }],
+      replyWhileHeld: [{ lastError: `Placement waits its turn in root stream ${channelA}`, completed: false }],
       replyPlaced: true,
       lineAfter: [],
     })
@@ -343,7 +349,8 @@ describe("boundary extraction order", () => {
     const releaseNext = extractor.hold(next)
     await enqueueWritten()
 
-    startQueue({ maxRetries: 2 })
+    // A dead head wakes nobody: the next message finds the line clear when its own sleep ends.
+    startQueue({ maxRetries: 2, waitFallbackMs: 20 })
     await until(() => extractor.log.includes(`start ${next}`), "the next message to start once the head is dead")
     const lineWhilePlacingNext = await line()
     releaseNext()
