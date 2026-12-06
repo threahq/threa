@@ -42,6 +42,7 @@ function createMockMessage(overrides: Partial<Message> = {}): Message {
     contentMarkdown,
     metadata: {},
     conversationIntent: null,
+    revision: 1,
     editedAt: null,
     deletedAt: null,
     createdAt: new Date(),

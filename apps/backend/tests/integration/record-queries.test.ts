@@ -48,6 +48,7 @@ function messageContract(message: Message | null | undefined): RecordMessage | n
     contentMarkdown: message.contentMarkdown,
     metadata: message.metadata,
     conversationIntent: message.conversationIntent,
+    revision: message.revision,
     editedAt: message.editedAt,
     deletedAt: message.deletedAt,
     createdAt: message.createdAt,

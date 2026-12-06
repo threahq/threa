@@ -12,6 +12,7 @@ interface RecordMessageRow {
   content_markdown: string
   metadata: Record<string, string>
   conversation_intent: string | null
+  revision: number
   edited_at: Date | null
   deleted_at: Date | null
   created_at: Date
@@ -33,6 +34,8 @@ export interface RecordMessage {
    * leaves it locked (never re-clusters or reassigns it).
    */
   conversationIntent: ConversationIntent | null
+  /** 1 for the original body, +1 on every edit and on deletion. */
+  revision: number
   editedAt: Date | null
   deletedAt: Date | null
   createdAt: Date
@@ -49,13 +52,13 @@ export interface RecordThreadTreeMessage {
 
 const SELECT_FIELDS = `
   id, stream_id, sequence, author_id, author_type,
-  content_json, content_markdown, metadata, conversation_intent,
+  content_json, content_markdown, metadata, conversation_intent, revision,
   edited_at, deleted_at, created_at
 `
 
 const QUALIFIED_SELECT_FIELDS = `
   m.id, m.stream_id, m.sequence, m.author_id, m.author_type,
-  m.content_json, m.content_markdown, m.metadata, m.conversation_intent,
+  m.content_json, m.content_markdown, m.metadata, m.conversation_intent, m.revision,
   m.edited_at, m.deleted_at, m.created_at
 `
 
@@ -70,6 +73,7 @@ function mapRowToRecordMessage(row: RecordMessageRow): RecordMessage {
     contentMarkdown: row.content_markdown,
     metadata: row.metadata ?? {},
     conversationIntent: row.conversation_intent as ConversationIntent | null,
+    revision: row.revision,
     editedAt: row.edited_at,
     deletedAt: row.deleted_at,
     createdAt: row.created_at,
@@ -113,6 +117,20 @@ export const RecordMessageRepository = {
       FOR UPDATE
     `)
     return result.rows.map(mapRowToRecordMessage)
+  },
+
+  /**
+   * Share-locks the messages no writer holds and returns their revisions, never
+   * waiting: a message an in-flight edit or delete holds is absent.
+   */
+  async shareLockRevisionsSkipLocked(db: Querier, workspaceId: string, ids: string[]): Promise<Map<string, number>> {
+    if (ids.length === 0) return new Map()
+    const result = await db.query<{ id: string; revision: number }>(sql`
+      SELECT id, revision FROM messages
+      WHERE workspace_id = ${workspaceId} AND id = ANY(${ids})
+      FOR SHARE SKIP LOCKED
+    `)
+    return new Map(result.rows.map((row) => [row.id, row.revision]))
   },
 
   /**
