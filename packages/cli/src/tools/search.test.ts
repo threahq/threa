@@ -90,8 +90,13 @@ test("search what=memos with mine filters on the key's user and names each owner
 
   const result = (await client.callTool({ name: "search", arguments: { what: "memos", mine: true } })) as CallToolResult
 
-  expect({ body: requestBody(fetchSpy, 1), payload: textPayload(result) }).toEqual({
+  expect({
+    body: requestBody(fetchSpy, 1),
+    version: (requestInit(fetchSpy, 1).headers as Record<string, string>)["Threa-Version"],
+    payload: textPayload(result),
+  }).toEqual({
     body: { ownerUserId: "usr_ada" },
+    version: "2026-12-06",
     payload: {
       data: [
         { ...owed, owner: { id: "usr_ada", name: "Synthetic Ada", slug: "ada" } },
