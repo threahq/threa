@@ -600,5 +600,16 @@ describe("Slack reconciler", () => {
         walkLatest: m4.ts,
       })
     })
+
+    test("17. a public channel shared with another organization since the last pass is reported on the next one", async () => {
+      await reconciler.reconcile()
+      fakeIngest.reset()
+      workspace.channels.set(GENERAL, { ...workspace.channels.get(GENERAL)!, is_ext_shared: true })
+      await reconciler.reconcile()
+
+      expect(
+        fakeIngest.batches.flat().filter((op) => op.op === "container.upsert" && op.externalId === GENERAL)
+      ).toEqual([expect.objectContaining({ external: true })])
+    })
   })
 })

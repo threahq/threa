@@ -230,7 +230,8 @@ export class Reconciler {
 
   /**
    * Reads the conversation when the mirror lacks it (so memory can list and switch it before any history is read),
-   * when the listing's visibility differs from the mirror's (a channel made private or public), or when a non-public
+   * when the listing's visibility or sharing differs from the mirror's (a channel made private or public, or shared
+   * with another organization, which memory must learn before any more history goes out), or when a non-public
    * conversation's member snapshot is six hours old (membership events can be lost too). False when memory refused
    * the fresh container, so no history goes out under the old one.
    */
@@ -242,7 +243,7 @@ export class Reconciler {
     const mirrored = await this.deps.channels.find(channelId)
     if (mirrored) {
       const visibility = conversationVisibility(mirrored)
-      const converted = visibility !== conversationVisibility(listed)
+      const converted = visibility !== conversationVisibility(listed) || mirrored.isExtShared !== listed.isExtShared
       if (!converted && (visibility === "public" || this.deps.channels.isFresh(mirrored))) return true
     }
     const result = await this.deps.planner.planContainer(session, channelId)
