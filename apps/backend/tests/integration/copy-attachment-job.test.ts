@@ -274,6 +274,21 @@ describe("Copying a shared channel's files", () => {
       }).toEqual({ status: "ready", body: "clean host bytes" })
     })
 
+    test("should sign a url that outlives the slowest copy of a large file", async () => {
+      const world = await seedWorld()
+      const oneGib = 1024 * 1024 * 1024
+      const file = await hostFile(world, { safetyStatus: AttachmentSafetyStatuses.CLEAN, sizeBytes: oneGib })
+      await sendWithFiles(world, world.channel.id, [file.id])
+
+      const answer = await exporter.getAttachment({ ...world.hostAddress, attachmentId: file.id })
+
+      // 1 GiB at the 256 KB/s floor takes 4194 s, plus the 60 s floor and 60 s for the answer to travel.
+      expect({
+        status: answer.status,
+        expiresSeconds: answer.status === "ready" ? new URL(answer.url).searchParams.get("X-Amz-Expires") : null,
+      }).toEqual({ status: "ready", expiresSeconds: "4315" })
+    })
+
     test("should answer ready when the file is on a message in a thread under the shared channel", async () => {
       const world = await seedWorld()
       const anchor = await sendWithFiles(world, world.channel.id, [])

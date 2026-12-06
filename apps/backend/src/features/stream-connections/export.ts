@@ -37,7 +37,11 @@ import { MessageRepository, deriveContentMarkdown, type Message } from "../messa
 import { BotRepository } from "../public-api"
 import { StreamEventRepository, StreamRepository, normalizeStreamDescription, type Stream } from "../streams"
 import { UserRepository, userAvatarToken } from "../workspaces"
+import { copyDownloadBudgetMs } from "./copy-attachment-worker"
 import { connectionNotFound, writeRefused } from "./errors"
+
+/** Covers the bridge answer's trip back before the copy's own clock starts. */
+const URL_SIGNING_MARGIN_SECONDS = 60
 import { namedAuthors } from "./named-authors"
 import { StreamConnectionRepository } from "./repository"
 
@@ -266,7 +270,13 @@ export class StreamConnectionExportService {
 
     switch (attachment.safetyStatus) {
       case AttachmentSafetyStatuses.CLEAN:
-        return { status: "ready", url: await this.storage.getSignedDownloadUrl(attachment.storagePath) }
+        // The copy asks for the file one range at a time, so the URL has to stay valid until its last range starts.
+        return {
+          status: "ready",
+          url: await this.storage.getSignedDownloadUrl(attachment.storagePath, {
+            expiresIn: Math.ceil(copyDownloadBudgetMs(attachment.sizeBytes) / 1000) + URL_SIGNING_MARGIN_SECONDS,
+          }),
+        }
       case AttachmentSafetyStatuses.PENDING_UPLOAD:
       case AttachmentSafetyStatuses.PENDING_SCAN:
         return upload?.status === AttachmentUploadStatuses.FAILED ||

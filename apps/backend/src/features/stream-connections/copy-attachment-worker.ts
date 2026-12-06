@@ -13,6 +13,11 @@ const DOWNLOAD_TIMEOUT_FLOOR_MS = 60_000
 /** ~256 KB/s. A transfer slower than this counts as stalled, so a large file gets a proportionally longer budget. */
 const MIN_DOWNLOAD_BYTES_PER_MS = 256
 
+/** How long one copy of a file this size may take. The other side signs its download URL to outlive it. */
+export function copyDownloadBudgetMs(sizeBytes: number): number {
+  return DOWNLOAD_TIMEOUT_FLOOR_MS + Math.ceil(sizeBytes / MIN_DOWNLOAD_BYTES_PER_MS)
+}
+
 interface Dependencies {
   pool: Pool
   bridgeClient: BridgeClient
@@ -94,7 +99,7 @@ export function createStreamConnectionCopyAttachmentOnDLQ(deps: {
 
 /** Throws on any length but the declared one, so a wrong-size source never completes an upload. */
 function openDownload(url: string, sizeBytes: number): AsyncIterable<Uint8Array> {
-  const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_FLOOR_MS + Math.ceil(sizeBytes / MIN_DOWNLOAD_BYTES_PER_MS))
+  const signal = AbortSignal.timeout(copyDownloadBudgetMs(sizeBytes))
   const wrongSize = (found: number) =>
     new Error(
       found > sizeBytes
