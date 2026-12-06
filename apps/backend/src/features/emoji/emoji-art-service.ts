@@ -35,6 +35,15 @@ function sourcePath(requestedStem: string): string {
     : `2D/png/128/emoji_u${stem}.png`
 }
 
+/** Answers every source request with one drawn square, so a stack that must not reach GitHub still serves images. */
+export const stubEmojiArtReader: GuardedReader = async (url) => ({
+  kind: "ok",
+  url,
+  bytes: await sharp({ create: { width: ART_SIZE, height: ART_SIZE, channels: 4, background: "#f5b800" } })
+    .png()
+    .toBuffer(),
+})
+
 export class EmojiArtService {
   private readonly storage: StorageProvider
   private readonly guardedReader: GuardedReader

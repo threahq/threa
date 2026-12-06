@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { countEmojiOnly } from "./jumbo-emoji"
+import { countEmojiOnly, presentedEmoji } from "./jumbo-emoji"
 
 const SHORTCODES: Record<string, string> = { smile: "😄", "+1": "👍", tada: "🎉" }
 const toEmoji = (shortcode: string) => SHORTCODES[shortcode] ?? null
@@ -64,6 +64,26 @@ describe("countEmojiOnly", () => {
       ["😄 :unknown:", null],
       ["", null],
       ["   \n", null],
+    ])
+  })
+})
+
+describe("presentedEmoji", () => {
+  it("presents pictographs newer than the engine and keeps text-presented characters as text", () => {
+    const cases = ["🫫", "🫹", "🫺", "🫌", "🫝", "🛙", "🪋", "🪌", "🪍", "★", "©", "1"]
+    expect(cases.map((text) => [text, presentedEmoji(text).length > 0])).toEqual([
+      ["🫫", true],
+      ["🫹", true],
+      ["🫺", true],
+      ["🫌", true],
+      ["🫝", true],
+      ["🛙", true],
+      ["🪋", true],
+      ["🪌", true],
+      ["🪍", true],
+      ["★", false],
+      ["©", false],
+      ["1", false],
     ])
   })
 })

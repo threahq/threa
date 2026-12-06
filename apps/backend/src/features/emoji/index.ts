@@ -8,7 +8,7 @@ export type { EmojiUsageHandlerConfig } from "./usage-outbox-handler"
 
 export { CustomEmojiService } from "./custom-emoji-service"
 export { EmojiImportService } from "./emoji-import-service"
-export { EmojiArtService } from "./emoji-art-service"
+export { EmojiArtService, stubEmojiArtReader } from "./emoji-art-service"
 export { createEmojiImportHandlers } from "./emoji-import-handlers"
 export {
   createEmojiImportReadWorker,
