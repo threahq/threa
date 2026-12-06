@@ -570,6 +570,7 @@ describe("ingest API", () => {
       ["a public dm", container("D0SYNTH01", "public", { kind: "dm" })],
       ["NUL in markdown", message(PUBLIC, 12, ADA, "nul \u0000 here")],
       ["NUL in a name", author(CY, "Synthetic \u0000 Cy", { version: at(1) })],
+      ["a lone surrogate in markdown", message(PUBLIC, 15, ADA, "lone \uD800 high")],
       ["year 0000", message(PUBLIC, 13, ADA, "ancient", { createdAt: "0000-01-01T00:00:00Z" })],
       ["markdown over 40,000 characters", message(PUBLIC, 14, ADA, "a".repeat(40_001))],
     ]
@@ -586,6 +587,7 @@ describe("ingest API", () => {
       "a public dm": { status: 400, code: "VALIDATION_ERROR", paths: ["ops.1.visibility"] },
       "NUL in markdown": { status: 400, code: "VALIDATION_ERROR", paths: ["ops.1.markdown"] },
       "NUL in a name": { status: 400, code: "VALIDATION_ERROR", paths: ["ops.1.name"] },
+      "a lone surrogate in markdown": { status: 400, code: "VALIDATION_ERROR", paths: ["ops.1.markdown"] },
       "year 0000": { status: 400, code: "VALIDATION_ERROR", paths: ["ops.1.createdAt"] },
       "markdown over 40,000 characters": { status: 400, code: "VALIDATION_ERROR", paths: ["ops.1.markdown"] },
     })

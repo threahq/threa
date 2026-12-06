@@ -8,6 +8,20 @@ import { createTestDatabase, type TestDatabase } from "./database"
 
 export const SYNTHETIC_TEAM_ID = "T0SYNTH00"
 
+const POLL_MS = 25
+const POLL_TIMEOUT_MS = 10_000
+
+/** Polls `read` until it returns a value other than null; throws after ten seconds. */
+export async function until<T>(read: () => Promise<T | null> | T | null): Promise<T> {
+  const deadline = Date.now() + POLL_TIMEOUT_MS
+  for (;;) {
+    const value = await read()
+    if (value !== null) return value
+    if (Date.now() > deadline) throw new Error("Condition not met in time")
+    await Bun.sleep(POLL_MS)
+  }
+}
+
 export interface SeedUserParams {
   workspaceId: string
   name: string
