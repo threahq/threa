@@ -510,7 +510,13 @@ describe("CoordinatedLoadingProvider", () => {
       </CoordinatedLoadingProvider>
     )
     await flushEffects()
-    expect(screen.getByTestId("phase").textContent).not.toBe("ready")
+    expect(screen.getByTestId("phase").textContent).toBe("loading")
+
+    // The wait is a loading state like any other: it shows the skeleton, not a blank page.
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(screen.getByTestId("phase").textContent).toBe("skeleton")
 
     act(() => setEmojiSheetStatusForTests("ready"))
     await flushEffects()

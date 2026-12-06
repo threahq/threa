@@ -5,8 +5,8 @@ import { useEmojiEntryLookup } from "@/lib/markdown/emoji-context"
 
 /**
  * In-composer emoji atom (TipTap NodeView). A custom emoji draws its live image from the
- * workspace emoji context; a legacy atom draws its stored character as its image; an unknown or
- * deleted emoji reads as its `:name:` token.
+ * workspace emoji context; an atom holding a character draws that character's Noto art; an unknown
+ * or deleted emoji reads as its `:name:` token.
  */
 export function EmojiAtomView({ node }: ReactNodeViewProps) {
   const { shortcode, emoji } = node.attrs as { shortcode: string | null; emoji: string | null }

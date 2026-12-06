@@ -22,54 +22,49 @@ export function resetRetainedImagesForTests(): void {
 }
 
 /**
- * Preload and decode image URLs; returns true once all are decoded (or failed)
- * or the timeout expires. Decodes at most MAX_CONCURRENT in parallel to avoid
- * saturating browser connections.
+ * Preload and decode image URLs; returns true for an empty list, and for a
+ * list once all are decoded (or failed) or the timeout expires. Decodes at most
+ * MAX_CONCURRENT in parallel to avoid saturating browser connections.
  */
 export function usePreloadImages(urls: string[]): boolean {
   const [resolved, setResolved] = useState(false)
   const resolvedRef = useRef(false)
-  const urlKeyRef = useRef("")
 
-  const urlKey = urls.join(",")
+  // A URL cannot hold a line break, so the joined list is the effect's identity and its input: a new array with the
+  // same URLs must not restart, or cancel, a load in flight.
+  const urlKey = urls.join("\n")
 
   useEffect(() => {
-    if (urls.length === 0) return
-
-    if (urlKey === urlKeyRef.current) return
-    urlKeyRef.current = urlKey
+    if (urlKey === "") return
+    const list = urlKey.split("\n")
 
     // Once resolved on initial load, don't block again; preload new URLs in the
     // background.
     if (resolvedRef.current) {
-      urls.forEach((url) => void decodeRetained(url))
+      list.forEach((url) => void decodeRetained(url))
       return
     }
 
     let cancelled = false
     let settled = 0
-    const total = urls.length
     let nextIndex = 0
 
     const resolve = () => {
-      if (!resolvedRef.current && !cancelled) {
-        resolvedRef.current = true
-        setResolved(true)
-      }
-    }
-
-    const settleOne = () => {
-      settled++
-      if (settled >= total) resolve()
-      else loadNext()
+      if (cancelled) return
+      resolvedRef.current = true
+      setResolved(true)
     }
 
     const loadNext = () => {
-      if (nextIndex >= total) return
-      void decodeRetained(urls[nextIndex++]).then(settleOne)
+      if (nextIndex >= list.length) return
+      void decodeRetained(list[nextIndex++]).then(() => {
+        settled++
+        if (settled >= list.length) resolve()
+        else loadNext()
+      })
     }
 
-    const initialBatch = Math.min(MAX_CONCURRENT, total)
+    const initialBatch = Math.min(MAX_CONCURRENT, list.length)
     for (let i = 0; i < initialBatch; i++) {
       loadNext()
     }
@@ -80,7 +75,7 @@ export function usePreloadImages(urls: string[]): boolean {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [urlKey, urls])
+  }, [urlKey])
 
   return urls.length === 0 || resolved
 }

@@ -51,4 +51,17 @@ describe("usePreloadImages", () => {
 
     expect(result.current).toBe(true)
   })
+
+  it("should become ready when the list is replaced by an equal one while its images decode", async () => {
+    const { result, rerender } = renderHook(({ urls }) => usePreloadImages(urls), {
+      initialProps: { urls: ["/a.webp"] },
+    })
+    rerender({ urls: ["/a.webp"] })
+
+    await act(async () => {
+      FakeImage.created[0].finishDecode()
+    })
+
+    expect(result.current).toBe(true)
+  })
 })

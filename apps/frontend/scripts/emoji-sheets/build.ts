@@ -19,9 +19,11 @@ export const CELL = 68
 const GUTTER = (CELL - TILE) / 2
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+// Written by `apps/backend/scripts/build-emoji-data.ts`, from the same Unicode listing as the emoji catalogue.
 const stemsPath = path.join(here, "stems.json")
 
-export type EmojiSheetName = "base" | "toned"
+export const EMOJI_SHEET_NAMES = ["base", "toned"] as const
+export type EmojiSheetName = (typeof EMOJI_SHEET_NAMES)[number]
 export interface EmojiSheetLayout {
   name: EmojiSheetName
   stems: string[]

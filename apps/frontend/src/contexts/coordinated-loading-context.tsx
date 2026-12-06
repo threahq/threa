@@ -240,9 +240,9 @@ export function CoordinatedLoadingProvider({ workspaceId, streamIds, children }:
   const serverStreamIds = useMemo(() => streamIds.filter(isServerStreamId), [streamIds])
 
   // When bypassing via IDB cache, verify the data is actually populated —
-  // don't just trust the loading flags. usePreloadImages resolves immediately
-  // for empty arrays (pre-cache) and then never blocks again, which can cause
-  // the gate to open before store hooks have data.
+  // don't just trust the loading flags. usePreloadImages is ready for an empty
+  // list, which is what it sees before the cache is read, so the gate could
+  // open before store hooks have data.
   const idbWorkspace = useWorkspaceFromStore(workspaceId)
   const idbStreams = useWorkspaceStreams(workspaceId)
   const idbUsers = useWorkspaceUsers(workspaceId)
@@ -338,6 +338,13 @@ export function CoordinatedLoadingProvider({ workspaceId, streamIds, children }:
   )
   const customEmojiSettled = usePreloadImages(customEmojiUrls)
 
+  // What the reveal waits for beyond data: the emoji sheets (application assets,
+  // so never bypassed), the workspace's custom emoji images (never bypassed
+  // either: after the first visit the service worker serves them locally) and,
+  // on a cold load, avatars — see `revealReady`.
+  const emojiSheetsSettled = useEmojiSheetStatus() !== "loading"
+  const imagesSettled = revealReady && emojiSheetsSettled && customEmojiSettled
+
   // After the initial coordinated load completes, stream-specific bootstraps
   // (triggered by navigating to a new stream) should not re-trigger the
   // top-bar loading indicator. Individual stream loading is handled by
@@ -348,7 +355,8 @@ export function CoordinatedLoadingProvider({ workspaceId, streamIds, children }:
     draftsLoading ||
     (!contentMounted && sealedNamesPending) ||
     (isReady && hasSettledInitialSyncRef.current && isAnySyncing)
-  const isLoading = dataLoading || (contentMounted && !isReady)
+  // Waiting on images is loading too: without it the wait is a blank page with no skeleton.
+  const isLoading = dataLoading || (contentMounted ? !isReady : !imagesSettled)
 
   const phase = useCoordinatedPhase({ isLoading, isReady })
 
@@ -407,14 +415,9 @@ export function CoordinatedLoadingProvider({ workspaceId, streamIds, children }:
     }
   }, [suppressedStreamErrors, workspaceId])
 
-  // Mount the content once data is ready, the emoji sheets have settled (they are
-  // application assets, so never bypassed), the workspace's custom emoji images
-  // have settled (never bypassed either: after the first visit the service worker
-  // serves them locally), and, on a cold load, avatars are preloaded — see `revealReady`.
-  const emojiSheetsSettled = useEmojiSheetStatus() !== "loading"
   useEffect(() => {
-    if (!dataLoading && revealReady && emojiSheetsSettled && customEmojiSettled) setContentMounted(true)
-  }, [dataLoading, revealReady, emojiSheetsSettled, customEmojiSettled])
+    if (!dataLoading && imagesSettled) setContentMounted(true)
+  }, [dataLoading, imagesSettled])
 
   const setRevealParticipant = useCallback((key: string, participant: RevealParticipantState | null) => {
     const participants = participantsRef.current

@@ -1379,19 +1379,10 @@ html[data-input="mouse"]
   }
 }
 
-/* A standard emoji's tile in the sprite sheets; the sheet custom properties are set on the root by `loadEmojiSheets`. */
-.emoji-sheet-0 {
-  --emoji-columns: var(--emoji-sheet-0-columns);
-  --emoji-rows: var(--emoji-sheet-0-rows);
-  background-image: var(--emoji-sheet-0);
-}
-
-.emoji-sheet-1 {
-  --emoji-columns: var(--emoji-sheet-1-columns);
-  --emoji-rows: var(--emoji-sheet-1-rows);
-  background-image: var(--emoji-sheet-1);
-}
-
+/*
+ * A standard emoji's tile in the sprite sheets. `loadEmojiSheets` adds the `.emoji-sheet-N` rule that carries each
+ * sheet's image and size, and the cell and gutter on the root.
+ */
 .emoji-sprite {
   display: inline-block;
   width: 1.2em;

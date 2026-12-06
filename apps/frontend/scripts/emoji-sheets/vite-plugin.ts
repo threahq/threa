@@ -1,12 +1,23 @@
 import { readFileSync } from "node:fs"
 import type { Plugin } from "vite"
-import { CELL, TILE, emojiSheetKey, emojiSheetLayout, ensureEmojiSheets, type EmojiSheetName } from "./build"
+import {
+  CELL,
+  EMOJI_SHEET_NAMES,
+  TILE,
+  emojiSheetKey,
+  emojiSheetLayout,
+  ensureEmojiSheets,
+  type EmojiSheetName,
+} from "./build"
 
 const VIRTUAL_ID = "virtual:emoji-sheets"
 const RESOLVED_ID = `\0${VIRTUAL_ID}`
 const DEV_PREFIX = "/@emoji-sheets/"
-const SHEET_NAMES: EmojiSheetName[] = ["base", "toned"]
-const EMITTED_SHEET = /(^|\/)emoji-(base|toned)-[^/]+\.webp$/
+const EMITTED_SHEET = new RegExp(`(^|/)emoji-(${EMOJI_SHEET_NAMES.join("|")})-[^/]+\\.webp$`)
+
+function isSheetName(name: string | undefined): name is EmojiSheetName {
+  return EMOJI_SHEET_NAMES.some((sheet) => sheet === name)
+}
 
 function moduleSource(urls: Record<EmojiSheetName, string>): string {
   const sheets = emojiSheetLayout().map(
@@ -24,7 +35,11 @@ export function emojiSheetsPlugin(): Plugin {
   let command: "build" | "serve" = "serve"
   let base = "/"
   let files: Promise<Record<EmojiSheetName, string>> | undefined
-  const sheetFiles = () => (files ??= ensureEmojiSheets())
+  const sheetFiles = () =>
+    (files ??= ensureEmojiSheets().catch((error) => {
+      files = undefined
+      throw error
+    }))
 
   return {
     name: "emoji-sheets",
@@ -63,7 +78,7 @@ export function emojiSheetsPlugin(): Plugin {
           ? Object.values(context.bundle)
               .filter((file) => file.type === "asset" && EMITTED_SHEET.test(file.fileName))
               .map((file) => `${base}${file.fileName}`)
-          : SHEET_NAMES.map((name) => `${DEV_PREFIX}${emojiSheetKey()}/${name}.webp`)
+          : EMOJI_SHEET_NAMES.map((name) => `${DEV_PREFIX}${emojiSheetKey()}/${name}.webp`)
         return hrefs.map((href) => ({
           tag: "link",
           attrs: { rel: "preload", as: "image", type: "image/webp", href },
@@ -77,11 +92,15 @@ export function emojiSheetsPlugin(): Plugin {
         if (!req.url?.startsWith(DEV_PREFIX)) return next()
         const [key, file] = req.url.slice(DEV_PREFIX.length).split("/")
         const name = file?.replace(/\.webp$/, "")
-        if (key !== emojiSheetKey() || (name !== "base" && name !== "toned")) return next()
-        const paths = await sheetFiles()
-        res.setHeader("Content-Type", "image/webp")
-        res.setHeader("Cache-Control", "public, max-age=31536000, immutable")
-        res.end(readFileSync(paths[name]))
+        if (key !== emojiSheetKey() || !isSheetName(name)) return next()
+        try {
+          const paths = await sheetFiles()
+          res.setHeader("Content-Type", "image/webp")
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable")
+          res.end(readFileSync(paths[name]))
+        } catch (error) {
+          next(error)
+        }
       })
     },
   }

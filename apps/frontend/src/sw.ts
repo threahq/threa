@@ -138,7 +138,7 @@ registerRoute(
   )
 )
 
-const ASSET_PATH_RE = /^\/assets\/[^/]+-[\w-]+\.(?:m?js|css|woff2?|png|svg|ico)$/
+const ASSET_PATH_RE = /^\/assets\/[^/]+-[\w-]+\.(?:m?js|css|woff2?|png|svg|ico|webp)$/
 
 /**
  * Fallback for a same-origin, content-hashed /assets/ URL that is not in this

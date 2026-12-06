@@ -41,7 +41,7 @@ describe("loadEmojiSheets", () => {
     )
   }
 
-  it("is ready once every sheet has decoded, with the sheets on the root for CSS", async () => {
+  it("is ready once every sheet has decoded, with an element in the page drawing from each", async () => {
     const decoded: string[] = []
     stubImages(async (src) => void decoded.push(src))
 
@@ -50,11 +50,13 @@ describe("loadEmojiSheets", () => {
     expect({
       status: getEmojiSheetStatus(),
       decoded,
-      sheet: document.documentElement.style.getPropertyValue("--emoji-sheet-1"),
+      drawn: emojiSheets.map(
+        (_, sheet) => getComputedStyle(document.querySelector(`.emoji-sheet-${sheet}`)!).backgroundImage
+      ),
     }).toEqual({
       status: "ready",
       decoded: emojiSheets.map((sheet) => sheet.url),
-      sheet: `url("${emojiSheets[1]!.url}")`,
+      drawn: emojiSheets.map((sheet) => `url("${sheet.url}")`),
     })
   })
 

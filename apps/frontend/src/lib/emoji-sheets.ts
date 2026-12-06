@@ -65,19 +65,40 @@ async function decodeSheet(url: string): Promise<void> {
 }
 
 /**
+ * One rule per sheet, and one element that always matches it. A browser keeps its loaded images apart for pages a
+ * service worker controls, so an emoji first drawn after a worker takes the page over would fetch and decode its
+ * sheet again, blank until it had. The rule owns the image it loaded at start, and the element keeps that image in
+ * use, so every later emoji draws from it.
+ */
+function installSheetStyles(): void {
+  const cell = EMOJI_SHEET_CELL / EMOJI_SHEET_TILE
+  const gutter = (EMOJI_SHEET_CELL - EMOJI_SHEET_TILE) / 2 / EMOJI_SHEET_TILE
+  const style = document.createElement("style")
+  style.textContent =
+    `:root{--emoji-cell:${cell};--emoji-gutter:${gutter}}` +
+    emojiSheets
+      .map(
+        ({ url, columns, rows }, sheet) =>
+          `.emoji-sheet-${sheet}{--emoji-columns:${columns};--emoji-rows:${rows};background-image:url("${url}")}`
+      )
+      .join("")
+  document.head.append(style)
+  emojiSheets.forEach((_, sheet) => {
+    const anchor = document.createElement("div")
+    anchor.className = `emoji-sheet-${sheet}`
+    anchor.setAttribute("aria-hidden", "true")
+    anchor.style.cssText = "position:fixed;width:1px;height:1px;visibility:hidden;pointer-events:none"
+    document.body.append(anchor)
+  })
+}
+
+/**
  * Decodes every sheet before anything draws from it: an image that has only loaded still paints text without its
  * emoji for a while in Firefox. Settles once per session, so emoji never switch between art and characters.
  */
 export function loadEmojiSheets(): Promise<void> {
   if (loading) return loading
-  const root = document.documentElement.style
-  root.setProperty("--emoji-cell", String(EMOJI_SHEET_CELL / EMOJI_SHEET_TILE))
-  root.setProperty("--emoji-gutter", String((EMOJI_SHEET_CELL - EMOJI_SHEET_TILE) / 2 / EMOJI_SHEET_TILE))
-  emojiSheets.forEach(({ url, columns, rows }, sheet) => {
-    root.setProperty(`--emoji-sheet-${sheet}`, `url("${url}")`)
-    root.setProperty(`--emoji-sheet-${sheet}-columns`, String(columns))
-    root.setProperty(`--emoji-sheet-${sheet}-rows`, String(rows))
-  })
+  installSheetStyles()
   loading = Promise.all(emojiSheets.map(({ url }) => decodeSheet(url))).then(
     () => setStatus("ready"),
     () => setStatus("failed")
