@@ -150,16 +150,19 @@ describe("agent memo provenance", () => {
       pool,
       classifier: { classifyConversation: async () => worthy } as never,
       memorizer: {
-        memorizeConversation: async () => [
-          {
-            title: "Rollout plan",
-            abstract: "The rollout starts on Monday with the flag off.",
-            keyPoints: [],
-            sourceMessageIds: [],
-            knowledgeType: "decision",
-            tags: [],
-          },
-        ],
+        memorizeConversation: async () => ({
+          memos: [
+            {
+              title: "Rollout plan",
+              abstract: "The rollout starts on Monday with the flag off.",
+              keyPoints: [],
+              sourceMessageIds: [],
+              knowledgeType: "decision",
+              tags: [],
+            },
+          ],
+          retiresMemoIds: [],
+        }),
       } as never,
       embeddingService: {
         embedBatch: async (texts: string[]) => texts.map(() => pinnedEmbedding ?? unitVector(embeddingsIssued++)),
@@ -358,17 +361,20 @@ describe("agent memo provenance", () => {
         context: { memoryContext: { id: string }[]; content: { id: string }[] }
       ) => {
         shownToMemorizer.push(context.memoryContext.map((memo) => memo.id).sort())
-        return [
-          {
-            title: "Rollout plan",
-            abstract: "The rollout starts on Monday with the flag off.",
-            keyPoints: [],
-            sourceMessageIds: context.content.map((message) => message.id),
-            knowledgeType: "decision",
-            tags: [],
-            supersedesMemoIds: supersedes,
-          },
-        ]
+        return {
+          memos: [
+            {
+              title: "Rollout plan",
+              abstract: "The rollout starts on Monday with the flag off.",
+              keyPoints: [],
+              sourceMessageIds: context.content.map((message) => message.id),
+              knowledgeType: "decision",
+              tags: [],
+              supersedesMemoIds: supersedes,
+            },
+          ],
+          retiresMemoIds: [],
+        }
       }
       pipeline = new MemoService({
         analyticsReporter: new DisabledAnalyticsReporter(),

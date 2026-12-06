@@ -16,6 +16,8 @@
  * - memo-count: within expected min/max (0 = must return nothing)
  * - coverage: durable facts are captured
  * - exclusion: banter/hot-take words never appear in memos
+ * - retirement: finished action items are retired with no successor memo
+ * - knowledge-type: expected types are emitted, forbidden ones never are
  * - over-capture-rate (run-level): memos emitted where none were warranted
  */
 
@@ -29,7 +31,9 @@ import {
   exclusionEvaluator,
   conclusionEvaluator,
   supersessionEvaluator,
+  retirementEvaluator,
   survivingClaimEvaluator,
+  knowledgeTypeEvaluator,
   accuracyEvaluator,
   overCaptureRateEvaluator,
 } from "./evaluators"
@@ -91,7 +95,7 @@ async function runMemorizerTask(input: MemorizerInput, ctx: EvalContext): Promis
   }
 
   try {
-    const memos =
+    const { memos, retiresMemoIds } =
       existingMemos.length > 0
         ? await memorizer.reviseMemo(formatted, context)
         : await memorizer.memorizeConversation(formatted, context)
@@ -106,9 +110,10 @@ async function runMemorizerTask(input: MemorizerInput, ctx: EvalContext): Promis
         tags: m.tags,
         supersedesTitles: m.supersedesMemoIds.map((id) => titles.get(id) ?? id),
       })),
+      retiresTitles: retiresMemoIds.map((id) => titles.get(id) ?? id),
     }
   } catch (error) {
-    return { input, memos: [], error: error instanceof Error ? error.message : String(error) }
+    return { input, memos: [], retiresTitles: [], error: error instanceof Error ? error.message : String(error) }
   }
 }
 
@@ -126,7 +131,9 @@ export const memorizerSuite: EvalSuite<MemorizerInput, MemorizerOutput, Memorize
     exclusionEvaluator,
     conclusionEvaluator,
     supersessionEvaluator,
+    retirementEvaluator,
     survivingClaimEvaluator,
+    knowledgeTypeEvaluator,
   ],
 
   runEvaluators: [accuracyEvaluator, overCaptureRateEvaluator],

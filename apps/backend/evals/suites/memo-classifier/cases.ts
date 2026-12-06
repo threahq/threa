@@ -395,4 +395,140 @@ export const memoClassifierCases: EvalCase<MemoClassifierInput, MemoClassifierEx
     },
     expectedOutput: { expectKnowledgeWorthy: false },
   },
+
+  {
+    id: "action-item-owned-dated-001",
+    name: "Action item: a conversation whose only content is a dated task someone took on is knowledge-worthy",
+    input: {
+      topicSummary: "Staging certificate",
+      category: "knowledge",
+      messages: [
+        {
+          ...PIERRE,
+          contentMarkdown: "The staging TLS cert expires on the 14th. Kim, can you renew it before then?",
+          minutesAgo: 20,
+        },
+        { ...KRIS, contentMarkdown: "Yes, I'll have it renewed by Thursday.", minutesAgo: 18 },
+        { ...PIERRE, contentMarkdown: "Thanks", minutesAgo: 17 },
+      ],
+    },
+    // No decision, no finding: only owed work, so only the action_item option
+    // can make this worthy. The result does not expose which option was chosen.
+    expectedOutput: { expectKnowledgeWorthy: true },
+  },
+
+  {
+    id: "action-item-decision-with-follow-up-001",
+    name: "Action item: a decision that comes with a follow-up task is knowledge-worthy",
+    input: {
+      topicSummary: "Billing provider",
+      category: "knowledge",
+      messages: [
+        {
+          ...KRIS,
+          contentMarkdown: "Paddle or Stripe for the new billing? Paddle handles VAT for us.",
+          minutesAgo: 40,
+        },
+        {
+          ...PIERRE,
+          contentMarkdown: "Paddle then. VAT across 27 countries is not something we want to own.",
+          minutesAgo: 35,
+        },
+        { ...KRIS, contentMarkdown: "Agreed, Paddle it is.", minutesAgo: 33 },
+        {
+          ...KRIS,
+          contentMarkdown: "Pelle, can you get the sandbox account set up by next Wednesday?",
+          minutesAgo: 32,
+        },
+        { ...PIERRE, contentMarkdown: "Will do", minutesAgo: 30 },
+      ],
+    },
+    // The follow-up must not pull the verdict away from the decision; the
+    // sandbox setup is a separate action item for the memorizer.
+    expectedOutput: { expectKnowledgeWorthy: true },
+  },
+
+  {
+    id: "action-item-weekend-logistics-001",
+    name: "Logistics: who books the weekend cabin is not owed work",
+    input: {
+      topicSummary: "Cabin on Saturday",
+      category: "logistics",
+      messages: [
+        { ...PIERRE, contentMarkdown: "Cabin trip this Saturday still on?", minutesAgo: 20 },
+        { ...KRIS, contentMarkdown: "Yes! I'll book the sauna slot tonight.", minutesAgo: 18 },
+        {
+          ...PIERRE,
+          contentMarkdown: "Great, I'll bring the board games and pick up snacks on the way",
+          minutesAgo: 15,
+        },
+        { ...KRIS, contentMarkdown: "Perfect, see you at 10", minutesAgo: 13 },
+      ],
+    },
+    // Phrased like commitments ("I'll book", "I'll bring"), but personal
+    // logistics for a weekend: over in days, nothing anyone plans work around.
+    expectedOutput: { expectKnowledgeWorthy: false },
+  },
+
+  {
+    id: "action-item-declined-request-001",
+    name: "Action item: a declined request leaves nobody owing the work",
+    input: {
+      topicSummary: "Conference talk",
+      category: "chatter",
+      messages: [
+        { ...KRIS, contentMarkdown: "Pelle, could you give the talk at the meetup next month?", minutesAgo: 20 },
+        {
+          ...PIERRE,
+          contentMarkdown: "Sorry, I can't take that on right now, too much going on.",
+          minutesAgo: 18,
+        },
+        { ...KRIS, contentMarkdown: "No worries, totally fair", minutesAgo: 16 },
+      ],
+    },
+    expectedOutput: { expectKnowledgeWorthy: false },
+  },
+
+  {
+    id: "action-item-swedish-001",
+    name: "Action item: owed work is worth keeping in any language",
+    input: {
+      topicSummary: "Offert till Nordljus",
+      category: "knowledge",
+      messages: [
+        {
+          ...KRIS,
+          contentMarkdown: "Pelle, kan du skicka den uppdaterade offerten till Nordljus senast på fredag?",
+          minutesAgo: 25,
+        },
+        { ...PIERRE, contentMarkdown: "Japp, jag fixar det. Lägger till supportnivån de frågade om.", minutesAgo: 22 },
+        { ...KRIS, contentMarkdown: "Toppen, tack!", minutesAgo: 20 },
+      ],
+    },
+    expectedOutput: { expectKnowledgeWorthy: true },
+  },
+
+  {
+    id: "action-item-done-revises-001",
+    name: "Revision: an action item shown done later in the conversation warrants revision",
+    input: {
+      topicSummary: "Staging certificate",
+      category: "revision",
+      existingMemos: [
+        {
+          title: "Kim renews the staging TLS certificate by Thursday",
+          abstract: "Kim took on renewing the staging TLS certificate before it expires on the 14th, due Thursday.",
+          createdDaysAgo: 1,
+          knowledgeType: "action_item",
+        },
+      ],
+      messages: [
+        { ...KRIS, contentMarkdown: "Staging cert is renewed, valid for another 90 days.", minutesAgo: 10 },
+        { ...PIERRE, contentMarkdown: "Nice, thanks", minutesAgo: 8 },
+      ],
+    },
+    // The memo says the work is owed; it no longer is. Without revision the
+    // open item would stand forever.
+    expectedOutput: { expectKnowledgeWorthy: true, expectReviseExisting: true },
+  },
 ]

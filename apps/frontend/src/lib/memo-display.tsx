@@ -1,4 +1,12 @@
-import { BookOpen, BookmarkIcon, Compass, Lightbulb, ListChecks } from "lucide-react"
+import type { KnowledgeType } from "@threahq/types"
+import { BookOpen, BookmarkIcon, CalendarClock, Compass, Lightbulb, ListChecks } from "lucide-react"
+
+interface KnowledgeDisplay {
+  icon: typeof BookOpen
+  label: string
+  className: string
+  accent: string
+}
 
 /**
  * Display config for a memo's `knowledgeType`. Shared by the memory explorer
@@ -9,10 +17,7 @@ import { BookOpen, BookmarkIcon, Compass, Lightbulb, ListChecks } from "lucide-r
  * per-type left border. The embed card uses only `icon` + `label` (its accent
  * is the app's gold thread-line, not the per-type color).
  */
-export const KNOWLEDGE_TYPE_CONFIG: Record<
-  string,
-  { icon: typeof BookOpen; label: string; className: string; accent: string }
-> = {
+export const KNOWLEDGE_TYPE_CONFIG: Record<string, KnowledgeDisplay> = {
   decision: {
     icon: Compass,
     label: "Decision",
@@ -43,13 +48,19 @@ export const KNOWLEDGE_TYPE_CONFIG: Record<
     className: "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800",
     accent: "border-l-slate-500",
   },
-}
+  action_item: {
+    icon: CalendarClock,
+    label: "Action item",
+    className: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800",
+    accent: "border-l-rose-500",
+  },
+} satisfies Record<KnowledgeType, KnowledgeDisplay>
 
 export function getKnowledgeConfig(type: string) {
   return KNOWLEDGE_TYPE_CONFIG[type] ?? KNOWLEDGE_TYPE_CONFIG.context
 }
 
-/** Capitalize a memo enum value (`memoType` / `knowledgeType`) for display. */
+/** Capitalize a memo's `memoType` for display; knowledge types take their label from the config above. */
 export function memoLabel(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1)
 }

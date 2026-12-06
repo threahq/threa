@@ -6,7 +6,7 @@ export const VISIBILITIES = ["public", "guest_public", "private"] as const
 export type Visibility = (typeof VISIBILITIES)[number]
 export const CONVERSATION_STATUSES = ["active", "stalled", "resolved"] as const
 export const MEMO_TYPES = ["message", "conversation"] as const
-export const KNOWLEDGE_TYPES = ["decision", "learning", "procedure", "context", "reference"] as const
+export const KNOWLEDGE_TYPES = ["decision", "learning", "procedure", "context", "reference", "action_item"] as const
 export const MEMO_SCOPES = ["user", "stream", "workspace"] as const
 export const EXTRACTION_CONTENT_TYPES = [
   "chart",

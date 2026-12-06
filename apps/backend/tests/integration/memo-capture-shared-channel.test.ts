@@ -76,16 +76,19 @@ describe("memo capture in a channel its workspace shares as host", () => {
             memoryContext: context.memoryContext.map((m) => m.abstract),
             existingTags: context.existingTags,
           })
-          return [
-            {
-              title: "Start with auth",
-              abstract: "The migration starts with the auth service.",
-              keyPoints: [],
-              sourceMessageIds: context.content.map((m) => m.id),
-              knowledgeType: "decision",
-              tags: [],
-            },
-          ]
+          return {
+            memos: [
+              {
+                title: "Start with auth",
+                abstract: "The migration starts with the auth service.",
+                keyPoints: [],
+                sourceMessageIds: context.content.map((m) => m.id),
+                knowledgeType: "decision",
+                tags: [],
+              },
+            ],
+            retiresMemoIds: [],
+          }
         },
       } as never,
       embeddingService: { embedBatch: async (texts: string[]) => texts.map(() => embedding()) } as never,

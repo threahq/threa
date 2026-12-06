@@ -23,7 +23,7 @@ const WORTHY = new Set<string>(WORTHY_CHOICES)
  * Belief that the conversation is worth capturing at all, which is what
  * `MEMO_GEM_CONFIDENCE_FLOOR` was authored to gate on.
  *
- * The answer's own `confidence` is confidence in ONE option out of nine, so a
+ * The answer's own `confidence` is confidence in ONE option out of ten, so a
  * belief split evenly between `decision` and `learning` reports ~0.45 while
  * being near-certain the conversation is worthy — and the caller's fingerprint
  * means a conversation dropped there is never re-asked. Summing the worthy
@@ -111,6 +111,7 @@ export class DecisionsMemoClassifier {
       messageCount,
       messages: formattedMessages,
       existingMemos: existingMemos.map((memo) => ({
+        knowledgeType: memo.knowledgeType,
         title: memo.title,
         abstract: memo.abstract,
         asOf: memo.latestSourceAt ? formatDate(memo.latestSourceAt, tz, "YYYY-MM-DD") : null,

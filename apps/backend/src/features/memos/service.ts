@@ -56,8 +56,7 @@ import {
   MEMO_DEDUP_DISTANCE,
   MEMO_SUPERSEDE_DISTANCE,
   MEMO_REFLECTIVE_MAX_MEMOS,
-  MEMO_REFLECTIVE_KNOWLEDGE_TYPES,
-  MEMO_REFLECTIVE_FALLBACK_KNOWLEDGE_TYPE,
+  MEMO_REFLECTIVE_KNOWLEDGE_TYPE,
 } from "./config"
 
 const MEMORY_CONTEXT_LIMIT = 20
@@ -376,7 +375,7 @@ export class MemoService implements MemoServiceLike {
   private recordCaptureOutcome(
     ids: { workspaceId: string; streamId: string; conversationId: string },
     outcome: CaptureOutcome,
-    extra?: { memoCount?: number; isRevision?: boolean; confidence?: number }
+    extra?: { memoCount?: number; retiredCount?: number; isRevision?: boolean; confidence?: number }
   ): void {
     logger.info({ ...ids, outcome, ...extra }, "Memo capture outcome")
     this.analyticsReporter.captureEvent({
@@ -586,6 +585,7 @@ export class MemoService implements MemoServiceLike {
     }
 
     const memosToCreate: MemoToCreate[] = []
+    const memosToRetire: { conversationId: string; memoIds: string[]; windowMessageIds: string[] }[] = []
     const deferredItemIds = new Set<string>()
     const failedItemIds = new Set<string>()
     const classifiedReads = new Map<string, { id: string; fingerprint: string | null; readThrough: Date | null }>()
@@ -707,9 +707,8 @@ export class MemoService implements MemoServiceLike {
           { workspaceId, authorTimezone }
         )
 
-        // To-do collection is independent of knowledge-worthiness (a
-        // "send me the deck by Friday" chat has action items but no durable
-        // knowledge), so it runs before the memo-only early-returns below.
+        // To-do collection is independent of knowledge-worthiness, so it runs
+        // before the memo-only early-returns below.
         // Isolated: a collector failure is logged and never breaks memo
         // extraction. The collector owns its own AI call + transaction.
         if (classification.containsActionItems && this.suggestionCollector) {
@@ -802,7 +801,7 @@ export class MemoService implements MemoServiceLike {
         // A conversation yields a set of single-topic memos. On revision the
         // memorizer sees the existing memos and emits only what is new or changed;
         // existing memos are left untouched (no supersession, no linking yet).
-        const contents = isRevision
+        const { memos: contents, retiresMemoIds } = isRevision
           ? await this.memorizer.reviseMemo(formattedMessages, {
               memoryContext,
               content: window.messages,
@@ -825,7 +824,7 @@ export class MemoService implements MemoServiceLike {
               now: this.now(),
             })
 
-        if (contents.length === 0) {
+        if (contents.length === 0 && retiresMemoIds.length === 0) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "empty", { isRevision })
           continue
         }
@@ -868,10 +867,18 @@ export class MemoService implements MemoServiceLike {
             supersedesMemoIds: content.supersedesMemoIds,
           })
         }
+        if (retiresMemoIds.length > 0) {
+          memosToRetire.push({
+            conversationId: conversation.id,
+            memoIds: retiresMemoIds,
+            windowMessageIds: window.messages.map((m) => m.id),
+          })
+        }
 
         this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "memorized", {
           isRevision,
           memoCount: contents.length,
+          retiredCount: retiresMemoIds.length,
         })
       } catch (error) {
         // Unrecorded, so the retry asks the model again over the same window
@@ -940,15 +947,19 @@ export class MemoService implements MemoServiceLike {
           m.cardVersion,
         ])
       )
+      const retirements = memoryOn ? memosToRetire : []
       const retirableByConversation = new Map<string, string[]>()
-      for (const memo of sourced) {
-        if (!memo.sourceConversationId) continue
-        const retirable = retirableByConversation.get(memo.sourceConversationId) ?? [
-          ...(fetchedData.existingConversationMemos.get(memo.sourceConversationId) ?? []).map((m) => m.id),
+      const addRetirable = (conversationId: string, ids: string[]) => {
+        const retirable = retirableByConversation.get(conversationId) ?? [
+          ...(fetchedData.existingConversationMemos.get(conversationId) ?? []).map((m) => m.id),
         ]
-        retirable.push(...(memo.supersedesMemoIds ?? []))
-        retirableByConversation.set(memo.sourceConversationId, retirable)
+        retirable.push(...ids)
+        retirableByConversation.set(conversationId, retirable)
       }
+      for (const memo of sourced) {
+        if (memo.sourceConversationId) addRetirable(memo.sourceConversationId, memo.supersedesMemoIds ?? [])
+      }
+      for (const retirement of retirements) addRetirable(retirement.conversationId, retirement.memoIds)
       const currentVersions = await MemoRepository.lockCardVersions(client, workspaceId, [
         ...new Set([...retirableByConversation.values()].flat()),
       ])
@@ -1164,6 +1175,36 @@ export class MemoService implements MemoServiceLike {
         createdMemos.push(memoData)
       }
       memosCreated = createdMemos.length
+
+      // An action item whose work is done or dropped leaves with no successor,
+      // under the guards a reversal runs: locked and version-checked above, and
+      // retired only by a conversation at least as new as the memo.
+      for (const retirement of retirements) {
+        if (
+          editedConversationIds.has(retirement.conversationId) ||
+          lostSourceConversationIds.has(retirement.conversationId)
+        ) {
+          continue
+        }
+        const retirable = await MemoRepository.filterSupersedable(client, workspaceId, retirement.memoIds, {
+          conversationId: retirement.conversationId,
+          sourceMessageIds: retirement.windowMessageIds,
+        })
+        const retiredIds = await MemoRepository.markSuperseded(
+          client,
+          workspaceId,
+          retirable,
+          `Action item done or dropped in conversation ${retirement.conversationId}`,
+          null
+        )
+        if (retiredIds.length === 0) continue
+        const retired = await MemoRepository.findByIdsInWorkspace(client, workspaceId, retiredIds)
+        await publishSharedMemoChanges(client, [...retired.values()])
+        logger.info(
+          { conversationId: retirement.conversationId, retiredIds },
+          "Retired action items whose work is done or dropped"
+        )
+      }
 
       // Memory capture is visible in situ (INV-69): one broadcast timeline
       // event per conversation that yielded memos, in the same transaction as
@@ -1545,33 +1586,31 @@ export class MemoService implements MemoServiceLike {
 
     // Phase 3: memorize. `content: []` — every reflective memo shares the sources
     // resolved in phase 1, so there is no per-memo source resolution.
-    // `supersedesMemoIds` is ignored: an agent's reflection never retires a
-    // memo; a human reversal lands through the conversation batch instead.
-    const contents = (
-      await this.memorizer.memorizeConversation(digest, {
-        memoryContext: context.existingMemos,
-        content: [],
-        existingTags: context.existingTags,
-        workspaceId,
-        streamId,
-        authorTimezone,
-        memoLanguage: context.memoLanguage,
-        now: this.now(),
-      })
-    )
-      .slice(0, MEMO_REFLECTIVE_MAX_MEMOS)
-      .map((content) => {
-        // Allowlist gate (see MEMO_REFLECTIVE_KNOWLEDGE_TYPES): an agent must
-        // not mint decision-authority memos from its own reflection.
-        if (MEMO_REFLECTIVE_KNOWLEDGE_TYPES.includes(content.knowledgeType)) {
-          return content
-        }
+    // `supersedesMemoIds` and `retiresMemoIds` are ignored: an agent's reflection
+    // never retires a memo; a human reversal lands through the conversation batch instead.
+    const { memos: generated } = await this.memorizer.memorizeConversation(digest, {
+      memoryContext: context.existingMemos,
+      content: [],
+      existingTags: context.existingTags,
+      workspaceId,
+      streamId,
+      authorTimezone,
+      memoLanguage: context.memoLanguage,
+      now: this.now(),
+    })
+    const contents = generated
+      .flatMap((content) => {
+        const knowledgeType = MEMO_REFLECTIVE_KNOWLEDGE_TYPE[content.knowledgeType]
+        if (knowledgeType === content.knowledgeType) return [content]
         logger.info(
-          { sessionId, streamId, title: content.title, knowledgeType: content.knowledgeType },
-          "reflective capture — disallowed knowledge type coerced"
+          { sessionId, streamId, title: content.title, knowledgeType: content.knowledgeType, storedAs: knowledgeType },
+          knowledgeType
+            ? "reflective capture — knowledge type relabelled"
+            : "reflective capture — knowledge type dropped"
         )
-        return { ...content, knowledgeType: MEMO_REFLECTIVE_FALLBACK_KNOWLEDGE_TYPE }
+        return knowledgeType ? [{ ...content, knowledgeType }] : []
       })
+      .slice(0, MEMO_REFLECTIVE_MAX_MEMOS)
     if (contents.length === 0) {
       logger.info({ sessionId, streamId }, "reflective capture — memorizer returned no memos")
       return { classified: true, captured: 0, deduped: 0 }
