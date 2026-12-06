@@ -41,12 +41,16 @@ export async function assignWithoutExtraction(
       confidence: 1,
       status: ConversationStatuses.ACTIVE,
       parentConversationId: await resolveEventAnchoredParentConversationId(client, context, stream),
+      lastActivityAt: message.createdAt,
     }))
 
   await ConversationRepository.addPrimaryMessage(client, workspaceId, conversation.id, message.id, message.authorId)
   await ConversationRepository.reactivateIfInactive(client, workspaceId, conversation.id)
-  await ConversationRepository.bumpActivityForIds(client, workspaceId, [conversation.id])
   const threadMoves = await moveThreadsWithAnchors(client, workspaceId, new Map([[message.id, conversation.id]]))
+  await ConversationRepository.advanceActivityToPlacedMessages(client, workspaceId, [
+    { conversationId: conversation.id, messageId: message.id },
+    ...threadMoves.map((move) => ({ conversationId: move.toConversationId, messageId: move.messageId })),
+  ])
 
   const assigned = await emitAssignmentEvents(client, {
     workspaceId,

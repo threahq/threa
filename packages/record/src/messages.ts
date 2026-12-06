@@ -156,16 +156,17 @@ export const RecordMessageRepository = {
   },
 
   /**
-   * Find the newest messages of each thread anchored on the given anchor ids:
-   * at least `minReplies`, then more up to `maxReplies` while their markdown
-   * fits `maxChars`. Keyed by anchorId in chronological order. Anchors may be
-   * message ids (`msg_…`) or card event ids (`event_…`).
+   * Find the newest messages of each thread anchored on the given anchor ids
+   * that were sent by `sentBy`: at least `minReplies`, then more up to
+   * `maxReplies` while their markdown fits `maxChars`. Keyed by anchorId in
+   * chronological order. Anchors may be message ids (`msg_…`) or card event
+   * ids (`event_…`).
    */
   async findThreadMessages(
     db: Querier,
     workspaceId: string,
     anchorIds: string[],
-    window: { minReplies: number; maxReplies: number; maxChars: number }
+    window: { minReplies: number; maxReplies: number; maxChars: number; sentBy: Date }
   ): Promise<Map<string, RecordMessage[]>> {
     if (anchorIds.length === 0) return new Map()
 
@@ -182,6 +183,7 @@ export const RecordMessageRepository = {
           AND s.parent_anchor_id = ANY(${anchorIds})
           AND s.type = 'thread'
           AND m.deleted_at IS NULL
+          AND m.created_at <= ${window.sentBy}
         WINDOW newest_first AS (
           PARTITION BY s.parent_anchor_id ORDER BY m.created_at DESC, m.id DESC
           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW

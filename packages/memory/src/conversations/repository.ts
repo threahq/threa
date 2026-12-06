@@ -84,6 +84,8 @@ export interface InsertConversationParams {
   parentConversationId?: string
   /** The shared channel this title and summary were written for, read as its partner reads it. */
   sharedRootStreamId?: string | null
+  /** The time of the message the conversation is minted for; omitted, the wall clock. */
+  lastActivityAt?: Date
 }
 
 export interface UpdateConversationParams {
@@ -391,7 +393,7 @@ export const ConversationRepository = {
         id, stream_id, workspace_id,
         topic_summary, topic_summary_source, topic_summary_revision, topic_summary_updated_by_user_id,
         topic_summary_shared_root_stream_id, summary, summary_shared_root_stream_id,
-        completeness_score, confidence, status, parent_conversation_id
+        completeness_score, confidence, status, parent_conversation_id, last_activity_at
       )
       VALUES (
         ${params.id},
@@ -407,7 +409,8 @@ export const ConversationRepository = {
         ${params.completenessScore ?? 1},
         ${params.confidence ?? 0.5},
         ${params.status ?? "active"},
-        ${params.parentConversationId ?? null}
+        ${params.parentConversationId ?? null},
+        COALESCE(${params.lastActivityAt ?? null}::timestamptz, NOW())
       )
       RETURNING ${sql.raw(SELECT_FIELDS)}
     `)
@@ -838,13 +841,46 @@ export const ConversationRepository = {
     return result.rows.map(mapRowToConversation)
   },
 
-  /** Bump last_activity_at on many conversations in one round-trip. Workspace-scoped (INV-8). */
+  /**
+   * A person acting now: stamps the wall clock on many conversations in one
+   * round-trip. Workspace-scoped (INV-8).
+   */
   async bumpActivityForIds(db: Querier, workspaceId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return
     await db.query(sql`
       UPDATE conversations
       SET last_activity_at = NOW(), updated_at = NOW()
       WHERE workspace_id = ${workspaceId} AND id = ANY(${ids}::text[])
+    `)
+  },
+
+  /**
+   * Placement is activity at the placed message's own time, not the wall
+   * clock, so a backfill reads as its history did. Each conversation advances
+   * to the newest of the messages it just gained, and never moves backwards.
+   * Workspace-scoped (INV-8).
+   */
+  async advanceActivityToPlacedMessages(
+    db: Querier,
+    workspaceId: string,
+    placements: Array<{ conversationId: string; messageId: string }>
+  ): Promise<void> {
+    if (placements.length === 0) return
+    await db.query(sql`
+      UPDATE conversations c
+      SET last_activity_at = placed.newest, updated_at = NOW()
+      FROM (
+        SELECT p.conversation_id, MAX(m.created_at) AS newest
+        FROM unnest(
+          ${placements.map((p) => p.conversationId)}::text[],
+          ${placements.map((p) => p.messageId)}::text[]
+        ) AS p(conversation_id, message_id)
+        JOIN messages m ON m.workspace_id = ${workspaceId} AND m.id = p.message_id
+        GROUP BY p.conversation_id
+      ) placed
+      WHERE c.workspace_id = ${workspaceId}
+        AND c.id = placed.conversation_id
+        AND placed.newest > c.last_activity_at
     `)
   },
 
