@@ -277,15 +277,23 @@ function ImportReview({
   const replacingIds = new Set(replacing.map(({ item }) => item.emojiId))
   const removingIds = new Set(removing.map(({ id }) => id))
   const named = selected.map((item) => ({ key: item.emojiId, name: nameOf(item) }))
-  const invalid = new Map(named.map((row) => [row.key, validationError(row, named, nameContext)]))
-  const room = Math.max(0, CUSTOM_EMOJI_MAX_PER_WORKSPACE - emojis.length + removing.length)
+  // The server removes before it adds, so what this confirm removes leaves its name, and its room, to what it adds.
+  const kept = emojis.filter((emoji) => !removingIds.has(emoji.id!))
+  const context = { ...nameContext, takenNames: new Set(kept.map((emoji) => emoji.shortcode)) }
+  const invalid = new Map(named.map((row) => [row.key, validationError(row, named, context)]))
+  const room = Math.max(0, CUSTOM_EMOJI_MAX_PER_WORKSPACE - kept.length)
   const overCap = selected.length > room
   const reading =
     selected.some((item) => item.status === "pending") ||
     open.some((item) => item.replacesEmojiId && item.status === "pending")
   const changing = replacing.length + removing.length
-  const changes = selected.length + changing
-  const blocked = changes === 0 || reading || overCap || [...invalid.values()].some((error) => error !== null)
+  // New files left out here for the first time: confirming remembers them, even with nothing else to confirm.
+  const skipping = skipped.filter((item) => !item.skippedBefore).length
+  const blocked =
+    selected.length + changing + skipping === 0 ||
+    reading ||
+    overCap ||
+    [...invalid.values()].some((error) => error !== null)
   const titled = skipped.length + changed.length + gone.length > 0
   const upToDate = listed !== null && !spent && open.length === 0 && gone.length === 0
 
@@ -425,7 +433,7 @@ function ImportReview({
             disabled={blocked || busy}
             aria-describedby={overCap ? capId : undefined}
           >
-            {submitLabel({ busy, adding: selected.length, changing })}
+            {submitLabel({ busy, adding: selected.length, changing, skipping })}
           </Button>
         )}
       </ResponsiveDialogFooter>
@@ -433,8 +441,22 @@ function ImportReview({
   )
 }
 
-/** A confirm that only adds says how many; one that also replaces or removes counts every change. */
-function submitLabel({ busy, adding, changing }: { busy: boolean; adding: number; changing: number }): string {
+/**
+ * A confirm that only adds says how many; one that also replaces or removes counts every change. One with nothing
+ * but new files left out says it skips them.
+ */
+function submitLabel({
+  busy,
+  adding,
+  changing,
+  skipping,
+}: {
+  busy: boolean
+  adding: number
+  changing: number
+  skipping: number
+}): string {
+  if (adding + changing === 0 && skipping > 0) return busy ? "Skipping…" : `Skip ${skipping}`
   if (changing === 0) {
     if (busy) return "Adding…"
     return adding > 0 ? `Add ${adding}` : "Add"

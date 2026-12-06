@@ -24,6 +24,7 @@ import { useSettings } from "@/contexts/settings-context"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { useActors } from "@/hooks/use-actors"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
+import { useLatest } from "@/hooks/use-latest"
 import {
   useCreateCustomEmoji,
   useCreateEmojiImport,
@@ -112,6 +113,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
   const focusAfterRemoval = useFocusAfterRemoval()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const currentSearch = useLatest(searchParams)
   const { linkHistory } = useSettings()
   const [adding, setAdding] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -152,9 +154,15 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
   // Reading a pack's link again is an import of it: the review then holds only what differs from what is here.
   const checkPack = (pack: EmojiPack) =>
     createImport.mutate(pack.url, {
-      onSuccess: (created) => navigate(emojiImportSearch(searchParams, created.id), { state: linkHistory.state }),
+      // The review opens where the check was asked for; a viewer who has opened something else since keeps it.
+      onSuccess: (created) => {
+        if (currentSearch().toString() !== searchParams.toString()) return
+        navigate(emojiImportSearch(searchParams, created.id), { state: linkHistory.state })
+      },
       onError: (failure) => toast.error(emojiImportErrorText(failure, "Couldn't check this pack. Try again.")),
     })
+  // One check at a time: its review takes the screen, and a second `mutate` would drop the first's answer.
+  const checkingUrl = createImport.isPending ? createImport.variables : null
 
   const item = (emoji: EmojiEntry) => (
     <CustomEmojiItem
@@ -239,7 +247,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
                   pack={group.pack}
                   count={group.emojis.length}
                   onCheck={viewer.canAdd ? checkPack : undefined}
-                  checking={createImport.isPending && createImport.variables === key}
+                  checkingUrl={checkingUrl}
                   open={!collapsed.has(key)}
                   onOpenChange={(open) =>
                     setCollapsed((current) => {
@@ -330,7 +338,7 @@ function EmojiGroup({
   pack,
   count,
   onCheck,
-  checking,
+  checkingUrl,
   open,
   onOpenChange,
   children,
@@ -339,7 +347,8 @@ function EmojiGroup({
   count: number
   /** Reads the pack's link again; absent for a viewer who can't add emoji. */
   onCheck?: (pack: EmojiPack) => void
-  checking: boolean
+  /** The link of the pack being read again, this one or another; no pack can be checked meanwhile. */
+  checkingUrl: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
   children: ReactNode
@@ -378,10 +387,13 @@ function EmojiGroup({
             size="icon"
             className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
             aria-label={`Check ${name} for updates`}
-            disabled={checking}
+            disabled={checkingUrl !== null}
             onClick={() => onCheck(pack)}
           >
-            <RefreshCw aria-hidden className={cn(checking && "animate-spin motion-reduce:animate-none")} />
+            <RefreshCw
+              aria-hidden
+              className={cn(checkingUrl === pack.url && "animate-spin motion-reduce:animate-none")}
+            />
           </Button>
         )}
         {pack && (

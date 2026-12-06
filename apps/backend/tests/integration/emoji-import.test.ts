@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test"
 import { createHash } from "node:crypto"
+import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import sharp from "sharp"
 import { CUSTOM_EMOJI_MAX_PER_WORKSPACE, WORKSPACE_ROLE_SLUGS, type EmojiImportItem } from "@threahq/types"
@@ -7,6 +8,7 @@ import { createTestStorage, setupTestDatabase, withTransaction } from "./setup"
 import {
   CustomEmojiService,
   EmojiImportService,
+  createEmojiImportHandlers,
   createEmojiImportReadOnDLQ,
   createEmojiImportStageOnDLQ,
   listCustomEmojiEntries,
@@ -211,6 +213,19 @@ describe("EmojiImportService", () => {
   /** A confirm that removes nothing, by someone who is no admin, unless it says otherwise. */
   function confirm(params: Omit<ConfirmParams, "isAdmin" | "remove"> & Partial<ConfirmParams>) {
     return service.confirm({ isAdmin: false, remove: [], ...params })
+  }
+
+  /** A member's confirm as the route takes it, body check included. */
+  async function confirmRequest(ws: string, importId: string, body: Pick<ConfirmParams, "items" | "remove">) {
+    let sent: Awaited<ReturnType<EmojiImportService["confirm"]>> | undefined
+    const res = {
+      json: (answer: typeof sent) => {
+        sent = answer
+      },
+    } as unknown as Response
+    const req = { workspaceId: ws, user: { id: USER, role: MEMBER }, params: { importId }, body } as unknown as Request
+    await createEmojiImportHandlers({ emojiImportService: service }).confirm(req, res)
+    return sent!
   }
 
   /** An import of `files` with every image staged. */
@@ -1324,6 +1339,56 @@ describe("EmojiImportService", () => {
         count: items.length,
         added: items.filter((item) => !item.replacesEmojiId).map((item) => [item.name, item.status]),
       }).toEqual({ count: 502, added: [["fresh", "pending"]] })
+    })
+
+    test("should replace every emoji of a pack that lists no content ids when more of them changed than one import's limit", async () => {
+      const ws = newWorkspaceId()
+      const base = "https://packs.example.com/dogs"
+      const held = Array.from({ length: 501 }, (_, i) => `held${i}`)
+      await pool.query(
+        `INSERT INTO custom_emojis (id, workspace_id, name, created_by, pack_source, pack_file)
+         SELECT 'custom_emoji_' || $1 || name, $1, name, $2, $3::jsonb, $4 || '/' || name || '.png'
+         FROM unnest($5::text[]) AS input(name)`,
+        [ws, USER, JSON.stringify({ kind: "url", url: `${base}/pack.yaml` }), base, held]
+      )
+      const entries = held.map((name) => `  - name: ${name}\n    src: ${name}.png\n`).join("")
+      const images = Object.fromEntries(held.map((name) => [`${base}/${name}.png`, png]))
+      freshService(null, new FakeWeb({ ...images, [`${base}/pack.yaml`]: `emojis:\n${entries}` }).read)
+      const listed = await startImport(ws, `${base}/pack.yaml`)
+      await Promise.all(listed.items.map((item) => service.stage(ws, item.emojiId)))
+
+      const result = await confirmRequest(ws, listed.import.id, {
+        items: listed.items.map((item) => ({ emojiId: item.emojiId, name: item.name })),
+        remove: [],
+      })
+
+      const replaced = await pool.query<{ count: string }>(
+        `SELECT count(*) FROM custom_emojis WHERE workspace_id = $1 AND image_id = ANY($2)`,
+        [ws, listed.items.map((item) => item.emojiId)]
+      )
+      expect({ answered: result.emojis.length, replaced: Number(replaced.rows[0].count) }).toEqual({
+        answered: 501,
+        replaced: 501,
+      })
+    }, 60_000)
+
+    test("should remember the new files left out when a confirm adds and changes nothing", async () => {
+      const ws = newWorkspaceId()
+      const first = await stagedImport(ws, ["fa.png", "fb.png"])
+
+      await confirmRequest(ws, first.import.id, { items: [], remove: [] })
+
+      const again = await readAgain(ws, [blob("fa.png"), blob("fb.png")])
+      expect({
+        emoji: await customEmoji(ws),
+        again: again.items.map((item) => [item.sourceRef, item.status, item.skippedBefore]),
+      }).toEqual({
+        emoji: [],
+        again: [
+          ["fa.png", "staged", true],
+          ["fb.png", "staged", true],
+        ],
+      })
     })
   })
 

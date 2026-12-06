@@ -963,6 +963,111 @@ describe("EmojiTab pack re-check", () => {
     })
   })
 
+  it("should take no other check while a pack is being read, and open that pack's review when it answers", async () => {
+    viewer("member")
+    fakeSocket()
+    const other = {
+      url: "https://github.com/acme/other-pack/tree/main",
+      repository: { ...PACK.repository, name: "other-pack" },
+    }
+    listEmojis([packed("kitty", "usr_me"), { ...custom("doggo", "usr_me"), pack: other }])
+    let answer!: (created: EmojiImport) => void
+    const create = vi
+      .spyOn(customEmojisApi, "createImport")
+      .mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    vi.spyOn(customEmojisApi, "getImport").mockResolvedValue({ import: IMPORT, items: [] })
+    const user = userEvent.setup()
+    renderTab()
+
+    await user.click(screen.getByRole("button", { name: "Check acme/emoji-pack for updates" }))
+    const waiting = screen.getByRole("button", { name: "Check acme/other-pack for updates" })
+    const disabled = waiting.hasAttribute("disabled")
+    await user.click(waiting)
+    answer({ ...IMPORT, status: "reading", foundCount: null })
+
+    await screen.findByRole("dialog", { name: "Import pack" })
+    expect({ disabled, created: create.mock.calls, location: screen.getByTestId("location").textContent }).toEqual({
+      disabled: true,
+      created: [["ws_1", PACK.url]],
+      location: `?settings=workspace-emoji&emoji-import=${IMPORT_ID}`,
+    })
+  })
+
+  it("should leave the link form open, with what was typed, when a check started before it answers", async () => {
+    viewer("member")
+    fakeSocket()
+    listEmojis([packed("kitty", "usr_me")])
+    let answer!: (created: EmojiImport) => void
+    vi.spyOn(customEmojisApi, "createImport").mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const user = userEvent.setup()
+    renderTab()
+    const check = screen.getByRole("button", { name: "Check acme/emoji-pack for updates" })
+
+    await user.click(check)
+    await user.click(screen.getByRole("link", { name: "Import pack" }))
+    const dialog = await screen.findByRole("dialog", { name: "Import pack" })
+    await user.type(within(dialog).getByLabelText("Pack link"), "https://github.com/acme/more")
+    answer({ ...IMPORT, status: "reading", foundCount: null })
+    await waitFor(() => expect(check).toBeEnabled())
+    // The router moves in a transition, so a navigation the answer started lands after the button is back.
+    await act(async () => {})
+
+    expect({
+      location: screen.getByTestId("location").textContent,
+      typed: (within(dialog).queryByLabelText("Pack link") as HTMLInputElement | null)?.value,
+    }).toEqual({
+      location: "?settings=workspace-emoji&emoji-import=new",
+      typed: "https://github.com/acme/more",
+    })
+  })
+
+  it("should let a new file take the name of an emoji the same confirm removes", async () => {
+    viewer("member")
+    fakeSocket()
+    const confirm = vi
+      .spyOn(customEmojisApi, "confirmImport")
+      .mockResolvedValue({ import: IMPORT, items: [], emojis: [], removedEmojiIds: [] })
+    const user = userEvent.setup()
+    const { dialog, old } = await openRecheck("usr_me")
+
+    const jam = within(dialog).getByRole("textbox", { name: "Name for emoji/kitty_jam.png" })
+    await user.clear(jam)
+    await user.type(jam, "kitty_old")
+    const takenBefore = within(dialog).queryByText("This name is taken.") !== null
+    await user.click(within(dialog).getByRole("checkbox", { name: "Remove :kitty_old:" }))
+    const takenAfter = within(dialog).queryByText("This name is taken.") !== null
+    await user.click(within(dialog).getByRole("button", { name: "Apply 3 changes" }))
+
+    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect({ takenBefore, takenAfter, sent: confirm.mock.calls[0][2] }).toEqual({
+      takenBefore: true,
+      takenAfter: false,
+      sent: {
+        items: [
+          { emojiId: "custom_emoji_kitty_jam", name: "kitty_old" },
+          { emojiId: "custom_emoji_kitty_nod", name: "kitty_nod" },
+        ],
+        remove: [old.id],
+      },
+    })
+  })
+
+  it("should save the new files left out when there is nothing else to confirm", async () => {
+    viewer("member")
+    fakeSocket()
+    const confirm = vi
+      .spyOn(customEmojisApi, "confirmImport")
+      .mockResolvedValue({ import: IMPORT, items: [], emojis: [], removedEmojiIds: [] })
+    const user = userEvent.setup()
+    const dialog = await openImport([importItem(0, "party_parrot", "staged")])
+
+    await user.click(within(dialog).getByRole("button", { name: "Remove emoji/party_parrot.png" }))
+    await user.click(within(dialog).getByRole("button", { name: "Skip 1" }))
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import pack" })).toBeNull())
+    expect(confirm.mock.calls).toEqual([["ws_1", IMPORT_ID, { items: [], remove: [] }]])
+  })
+
   it("should say so when nothing in the pack has changed", async () => {
     viewer("member")
     fakeSocket()
