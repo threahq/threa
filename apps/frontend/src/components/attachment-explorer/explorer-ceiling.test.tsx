@@ -5,6 +5,7 @@ import { render, screen, waitFor } from "@/test"
 import * as attachmentsApiModule from "@/api/attachments"
 import type { AttachmentSearchItem } from "@/api/attachments"
 import * as preferencesModule from "@/contexts/preferences-context"
+import { MARKDOWN_RENDER_MAX_BYTES } from "@/lib/attachment-kind"
 import { ExplorerPreview } from "./explorer-preview"
 import { ExplorerRow } from "./explorer-row"
 
@@ -75,8 +76,8 @@ describe("explorer over the processing cap", () => {
   })
 
   it.each([
-    ["in the viewer", MIB, true],
-    ["as a file with Open original", 2 * MIB, false],
+    ["in the viewer", MARKDOWN_RENDER_MAX_BYTES, true],
+    ["as a file with Open original", MARKDOWN_RENDER_MAX_BYTES + 1, false],
   ] as const)("should show a markdown file %s when it is %i bytes", async (_case, sizeBytes, previewed) => {
     vi.spyOn(attachmentsApiModule.attachmentsApi, "getDownloadUrl").mockResolvedValue("https://example.test/notes.md")
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("# Notes"))

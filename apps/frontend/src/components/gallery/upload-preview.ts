@@ -1,7 +1,11 @@
 import type { GalleryItem } from "@/components/image-gallery"
 import { pendingGalleryId } from "@/components/gallery/pending-gallery-id"
-import { galleryDocType } from "@/components/stream-context/stream-gallery-items"
-import { isImageAttachment, isRenderableImageAttachment, isVideoAttachment } from "@/lib/attachment-kind"
+import {
+  documentViewer,
+  isImageAttachment,
+  isRenderableImageAttachment,
+  isVideoAttachment,
+} from "@/lib/attachment-kind"
 
 /**
  * The gallery item types an *uploaded file* can produce. Every `GalleryItem`
@@ -19,7 +23,7 @@ export type UploadGalleryType = Exclude<GalleryItem["type"], "video-embed" | "au
 
 /**
  * Single source of truth for "does an uploaded file preview in the composer, and
- * as which gallery type." Reuses the canonical `is*Attachment` / `galleryDocType`
+ * as which gallery type." Reuses the canonical `is*Attachment` / `documentViewer`
  * classifiers that the timeline attachment list already uses, so a file previews
  * in the composer exactly when it would render in the timeline/board gallery.
  *
@@ -33,7 +37,7 @@ export function uploadGalleryType(a: {
 }): UploadGalleryType | null {
   if (isImageAttachment(a)) return isRenderableImageAttachment(a) ? "image" : null
   if (isVideoAttachment(a)) return "video"
-  return galleryDocType(a)
+  return documentViewer(a)
 }
 
 /**

@@ -26,7 +26,7 @@ const ALL_TYPES = Object.keys(FIXTURE_BY_TYPE) as GalleryItem["type"][]
 const MIB = 1024 * 1024
 
 function classify(a: { mimeType: string; filename: string; sizeBytes?: number | null }) {
-  return uploadGalleryType({ sizeBytes: MIB, ...a })
+  return uploadGalleryType({ sizeBytes: 64 * 1024, ...a })
 }
 
 describe("uploadGalleryType", () => {
