@@ -7,6 +7,7 @@ import { ShareMessageModal } from "@/components/share/share-message-modal"
 import type { SharedMessageAttrs } from "@/components/editor/shared-message-extension"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { resolveQuoteSelection, resolveShareSelection } from "@/lib/quote-selection"
+import { rangeText, selectionText } from "@/lib/range-text"
 import { getReferenceSource } from "@/stores/reference-source-store"
 import { useStreamFromStore } from "@/stores/stream-store"
 import { useQuoteReply } from "./quote-reply-context"
@@ -43,7 +44,7 @@ function textBeforeSelection(contentEl: Element, range: Range): string {
   const prefix = contentEl.ownerDocument.createRange()
   prefix.selectNodeContents(contentEl)
   prefix.setEnd(range.startContainer, range.startOffset)
-  return prefix.toString()
+  return rangeText(prefix)
 }
 
 /**
@@ -60,7 +61,7 @@ function rangeWithinContent(contentEl: Element, range: Range, selectedText: stri
   const clamped = range.cloneRange()
   clamped.setEnd(contentEl, contentEl.childNodes.length)
   const visible = (text: string) => text.replace(/\s+/g, "")
-  return visible(selectedText) === visible(clamped.toString()) ? clamped : null
+  return visible(selectedText) === visible(rangeText(clamped)) ? clamped : null
 }
 
 /**
@@ -138,7 +139,7 @@ export const TextSelectionQuote = memo(function TextSelectionQuote({
       return
     }
 
-    const text = sel.toString().trim()
+    const text = selectionText(sel, range).trim()
     if (!text) {
       setSelection(null)
       return

@@ -180,6 +180,8 @@ export interface Config {
   useStubBoundaryExtraction: boolean
   /** Stub all AI features (naming, embedding, memo processing) */
   useStubAI: boolean
+  /** Draw every standard emoji image from one stand-in instead of fetching Noto, for stacks that must not reach GitHub. */
+  useStubEmojiArt: boolean
   /** Allowed CORS origins. In production, must be explicitly configured. */
   corsAllowedOrigins: string[]
   rateLimits: {
@@ -257,6 +259,11 @@ export function loadConfig(): Config {
   const useStubCompanion = process.env.USE_STUB_COMPANION === "true"
   const useStubBoundaryExtraction = process.env.USE_STUB_BOUNDARY_EXTRACTION === "true"
   const useStubAI = process.env.USE_STUB_AI === "true"
+  const useStubEmojiArt = process.env.USE_STUB_EMOJI_ART === "true"
+  // The stand-in answers every emoji with the same blank square.
+  if (isProduction && useStubEmojiArt) {
+    throw new Error("USE_STUB_EMOJI_ART must be false in production")
+  }
   const fastShutdown = process.env.FAST_SHUTDOWN === "true"
 
   const corsAllowedOrigins = process.env.CORS_ALLOWED_ORIGINS
@@ -272,6 +279,7 @@ export function loadConfig(): Config {
     useStubCompanion,
     useStubBoundaryExtraction,
     useStubAI,
+    useStubEmojiArt,
     corsAllowedOrigins,
     sandboxRunner: parseSandboxRunner(process.env),
     rateLimits: {
@@ -504,6 +512,10 @@ export function loadConfig(): Config {
 
   if (useStubAI) {
     logger.warn("Using stub AI services (naming, embedding, memo) - NOT FOR PRODUCTION")
+  }
+
+  if (useStubEmojiArt) {
+    logger.warn("Using stub emoji art - NOT FOR PRODUCTION")
   }
 
   return config

@@ -1,8 +1,11 @@
 import { Extension } from "@tiptap/core"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state"
-import { Decoration, DecorationSet } from "@tiptap/pm/view"
-import { countEmojiOnly, emojiRuns } from "@/lib/jumbo-emoji"
+import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state"
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view"
+import { getEmojiArtUrl } from "@threahq/types"
+import { createImageProbes } from "@/lib/image-probes"
+import { countEmojiOnly, emojiRuns, presentedEmoji } from "@/lib/jumbo-emoji"
+import { diffRange } from "./diff-range"
 import { EmojiPluginKey } from "./triggers/emoji-extension"
 
 export const EMOJI_GLYPH_CLASS = "text-[2rem] leading-tight"
@@ -106,6 +109,151 @@ export const EmojiGlyphExtension = Extension.create<{ toEmoji: ToEmoji }>({
             last = { doc: state.doc, from: shortcode?.from, to: shortcode?.to, max, set }
             return set
           },
+        },
+      }),
+    ]
+  },
+})
+
+// INV-9 exception: every editor draws an emoji from one probe per image, so it is asked for once and its load
+// redraws every editor showing it.
+const emojiArt = createImageProbes()
+
+/** @internal Test-only reset of the shared probes. */
+export function resetEmojiArtForTests(): void {
+  emojiArt.clear()
+}
+
+/** The room a painted emoji takes, given before its image loads so the text beside it never moves when it does. */
+export const EMOJI_SPACE_CLASS = "editor-emoji"
+export const EMOJI_ART_CLASS = "editor-emoji-art"
+
+interface ArtState {
+  decorations: DecorationSet
+  /** Images of emoji drawn as their character because the image has not loaded. */
+  awaited: ReadonlySet<string>
+}
+
+export const emojiArtKey = new PluginKey<ArtState>("emojiArtDecoration")
+
+function decorateTextblock(block: ProseMirrorNode, pos: number, workspaceId: string, awaited: Set<string>) {
+  const decorations: Decoration[] = []
+  if (block.type.spec.code) return decorations
+  block.forEach((child, offset) => {
+    if (!child.isText || child.marks.some((mark) => mark.type.spec.code)) return
+    const text = child.text ?? ""
+    for (const { from, to } of presentedEmoji(text)) {
+      const src = getEmojiArtUrl(workspaceId, text.slice(from, to))
+      const start = pos + 1 + offset
+      if (!emojiArt.isLoaded(src)) {
+        awaited.add(src)
+        decorations.push(Decoration.inline(start + from, start + to, { class: EMOJI_SPACE_CLASS }))
+        continue
+      }
+      decorations.push(
+        Decoration.inline(start + from, start + to, {
+          class: `${EMOJI_SPACE_CLASS} ${EMOJI_ART_CLASS}`,
+          style: `--emoji-art: url("${src}")`,
+        })
+      )
+    }
+  })
+  return decorations
+}
+
+function textblocksBetween(doc: ProseMirrorNode, from: number, to: number): Array<[ProseMirrorNode, number]> {
+  const blocks: Array<[ProseMirrorNode, number]> = []
+  doc.nodesBetween(Math.max(0, from), Math.min(doc.content.size, to), (node, pos) => {
+    if (!node.isTextblock) return true
+    blocks.push([node, pos])
+    return false
+  })
+  return blocks
+}
+
+/**
+ * Redraws only the textblocks a transaction changed, so typing in a long document does not rescan it. The rest keeps
+ * its decorations through a map of the diff rather than of the steps, which may replace far more than they change.
+ */
+function updateArt(tr: Transaction, art: ArtState, workspaceId: string): ArtState {
+  const { from, to, mapping } = diffRange(tr.before, tr.doc)
+  const awaited = new Set(art.awaited)
+  let decorations = art.decorations.map(mapping, tr.doc)
+  for (const [block, pos] of textblocksBetween(tr.doc, from - 1, to + 1)) {
+    decorations = decorations
+      .remove(decorations.find(pos, pos + block.nodeSize))
+      .add(tr.doc, decorateTextblock(block, pos, workspaceId, awaited))
+  }
+  return { decorations, awaited }
+}
+
+function buildArt(doc: ProseMirrorNode, workspaceId: string): ArtState {
+  const awaited = new Set<string>()
+  const decorations = textblocksBetween(doc, 0, doc.content.size).flatMap(([block, pos]) =>
+    decorateTextblock(block, pos, workspaceId, awaited)
+  )
+  return { decorations: DecorationSet.create(doc, decorations), awaited }
+}
+
+/**
+ * Paints each standard emoji as its Noto image, the one sent messages show, while the document keeps the character.
+ * The image is the background of a class on the emoji's own text, so the caret, IME, copy and serialization never
+ * meet an extra node. An emoji is painted only once its image has loaded: CSS cannot bring back a hidden character
+ * when a background fails. Its room is there from the start, so it keeps its character in the same space.
+ */
+export const EmojiArtDecoration = Extension.create<{ workspaceId: string | null }>({
+  name: "emojiArtDecoration",
+
+  addOptions() {
+    return { workspaceId: null }
+  },
+
+  addProseMirrorPlugins() {
+    const { workspaceId } = this.options
+    if (!workspaceId) return []
+    let redrawFrame: number | null = null
+
+    const redrawSoon = (view: EditorView) => {
+      redrawFrame ??= requestAnimationFrame(() => {
+        redrawFrame = null
+        if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(emojiArtKey, true))
+      })
+    }
+
+    const requestAwaited = (view: EditorView) => {
+      emojiArtKey.getState(view.state)?.awaited.forEach(emojiArt.request)
+    }
+
+    return [
+      new Plugin<ArtState>({
+        key: emojiArtKey,
+        state: {
+          init: (_, state) => buildArt(state.doc, workspaceId),
+          apply: (tr, art) => {
+            if (tr.getMeta(emojiArtKey)) return buildArt(tr.doc, workspaceId)
+            return tr.docChanged ? updateArt(tr, art, workspaceId) : art
+          },
+        },
+        props: {
+          decorations: (state) => emojiArtKey.getState(state)?.decorations,
+        },
+        view: (view) => {
+          // An image that failed is asked for again by each editor that opens, as a sent message's own image is.
+          emojiArtKey.getState(view.state)?.awaited.forEach((src) => {
+            if (emojiArt.status(src) === "missing") emojiArt.probe(src)
+          })
+          requestAwaited(view)
+          const unsubscribe = emojiArt.subscribe(() => {
+            const awaited = emojiArtKey.getState(view.state)?.awaited
+            if (awaited && [...awaited].some(emojiArt.isLoaded)) redrawSoon(view)
+          })
+          return {
+            update: requestAwaited,
+            destroy: () => {
+              unsubscribe()
+              if (redrawFrame !== null) cancelAnimationFrame(redrawFrame)
+            },
+          }
         },
       }),
     ]

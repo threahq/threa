@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { EmojiText } from "@/components/workspace-emoji"
 import { keepEditorFocusProps } from "@/lib/keep-editor-focus"
 import { cn } from "@/lib/utils"
 import type { ComposerActionSide } from "@threahq/types"
@@ -247,7 +248,9 @@ export function EditorActionBar({
               onClick={handleKeyboardClick(() => editorHandle?.insertEmoji())}
               disabled={disabled}
             >
-              <span className="text-sm leading-none">😊</span>
+              <span className="text-sm leading-none">
+                <EmojiText>😊</EmojiText>
+              </span>
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top" className="text-xs">

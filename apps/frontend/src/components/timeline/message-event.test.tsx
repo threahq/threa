@@ -7,6 +7,8 @@ import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router-d
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { PanelProvider, ServicesProvider, type SavedService } from "@/contexts"
+import { getEmojiArtUrl } from "@threahq/types"
+import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import { MessageEvent } from "./message-event"
 import { EMPTY_ENQUEUE_ERROR } from "@/components/composer/use-composer-command-send"
 import { TimelineItemContent, type TimelineItemRenderContext } from "./event-list"
@@ -207,6 +209,26 @@ describe("MessageEvent", () => {
 
       const messageContainer = container.querySelector(".message-item")
       expect(messageContainer).not.toHaveClass("animate-highlight-flash")
+    })
+  })
+
+  it("should draw an emoji in the author's name as its image", () => {
+    vi.spyOn(hooksModule, "useActors").mockReturnValue({
+      getActorName: () => "Test User 🚀",
+      getActorAvatar: () => ({ fallback: "TU", slug: undefined }),
+    } as unknown as ReturnType<typeof hooksModule.useActors>)
+
+    render(
+      <EmojiProvider emojis={[]} workspaceId={workspaceId}>
+        <MessageEvent event={createMessageEvent("msg_123", "hello")} workspaceId={workspaceId} streamId={streamId} />
+      </EmojiProvider>,
+      { wrapper: Wrapper }
+    )
+
+    const img = screen.getByText("Test User", { exact: false, selector: "button, span" }).querySelector("img")
+    expect({ src: img?.getAttribute("src"), alt: img?.getAttribute("alt") }).toEqual({
+      src: getEmojiArtUrl(workspaceId, "🚀"),
+      alt: "🚀",
     })
   })
 

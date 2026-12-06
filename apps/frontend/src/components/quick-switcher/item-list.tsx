@@ -4,6 +4,7 @@ import { Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { MentionIndicator } from "@/components/mention-indicator"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useLongPress } from "@/hooks/use-long-press"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { URGENCY_COLORS } from "@/components/layout/sidebar/config"
@@ -280,7 +281,9 @@ function ItemRow({
       <div className="flex items-center gap-3 flex-1 min-w-0 px-3 py-3">
         {leadingVisual}
         <div className="flex flex-col flex-1 min-w-0">
-          <span className={cn("truncate", hasUnread ? "font-semibold" : "font-normal")}>{item.label}</span>
+          <span className={cn("truncate", hasUnread ? "font-semibold" : "font-normal")}>
+            <EmojiText>{item.label}</EmojiText>
+          </span>
           {item.description && <span className="text-xs text-muted-foreground truncate">{item.description}</span>}
         </div>
         {(item.mentionCount ?? 0) > 0 && <MentionIndicator count={item.mentionCount!} className="ml-auto" />}

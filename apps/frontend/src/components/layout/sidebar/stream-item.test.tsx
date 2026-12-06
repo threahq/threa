@@ -3,7 +3,8 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest"
 import { MemoryRouter, useLocation } from "react-router-dom"
 import { fireEvent, render, screen, spyOnExport } from "@/test"
 import { renderHook } from "@testing-library/react"
-import { StreamTypes, Visibilities, type ActiveAgentSession } from "@threahq/types"
+import { StreamTypes, Visibilities, getEmojiArtUrl, type ActiveAgentSession } from "@threahq/types"
+import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import { Hash } from "lucide-react"
 import { StreamItem, StreamItemAvatar } from "./stream-item"
 import { SidebarRowOpenersProvider } from "./sidebar-row-openers"
@@ -301,6 +302,28 @@ describe("StreamItem", () => {
     const preview = container.querySelector(".text-xs.text-muted-foreground")
     expect(preview).toHaveClass("hidden")
     expect(preview).not.toHaveClass("group-hover:flex")
+  })
+
+  it("draws an emoji in the stream's name as its image", () => {
+    const stream = createStream({
+      id: "stream_dm_1",
+      type: StreamTypes.DM,
+      displayName: "Taylor 🚀",
+      slug: null,
+      dmPeerUserId: "user_2",
+    })
+
+    renderWithRouter(
+      <EmojiProvider emojis={[]} workspaceId="workspace_1">
+        <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
+      </EmojiProvider>
+    )
+
+    const img = screen.getByText("Taylor", { exact: false, selector: "span.truncate" }).querySelector("img")
+    expect({ src: img?.getAttribute("src"), alt: img?.getAttribute("alt") }).toEqual({
+      src: getEmojiArtUrl("workspace_1", "🚀"),
+      alt: "🚀",
+    })
   })
 
   it("opens the action drawer for DMs on mobile", async () => {

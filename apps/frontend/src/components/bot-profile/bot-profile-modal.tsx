@@ -17,6 +17,7 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import { RelativeTime } from "@/components/relative-time"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { BotAvatar } from "@/components/workspace-settings/bot-avatar"
 import { BOT_TRAIT_LABELS } from "@/components/workspace-settings/bot-traits-picker"
@@ -130,7 +131,9 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
       <div className="flex flex-col items-center gap-3 pt-2">
         <BotAvatar bot={bot} workspaceId={workspaceId} size={96} />
         <div className="text-center">
-          <h2 className="text-xl font-semibold">{bot.name}</h2>
+          <h2 className="text-xl font-semibold">
+            <EmojiText>{bot.name}</EmojiText>
+          </h2>
           <p className="text-sm text-muted-foreground">@{bot.slug}</p>
           <div className="mt-1 flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
             <Badge variant="secondary">{bot.type === "personal" ? "Personal" : "Shared"}</Badge>
@@ -142,7 +145,7 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
                   onClick={() => onOpenUserProfile(bot.ownerUserId)}
                   className="font-medium text-foreground hover:underline"
                 >
-                  {ownerName}
+                  {ownerName && <EmojiText>{ownerName}</EmojiText>}
                 </button>
               </>
             )}

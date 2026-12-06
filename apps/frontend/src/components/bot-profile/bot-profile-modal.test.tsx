@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type { Bot, BotProfile } from "@threahq/types"
+import { getEmojiArtUrl, type Bot, type BotProfile } from "@threahq/types"
 import { render, screen, userEvent, within } from "@/test"
 import { seedWorkspaceUser } from "@/test/workspace-rows"
 import { botsApi } from "@/api/bots"
+import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import * as useFormattedDateModule from "@/hooks/use-formatted-date"
 import { resetWorkspaceStoreCache, seedWorkspaceCache } from "@/stores/workspace-store"
 import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
@@ -104,7 +105,9 @@ function renderModal(onOpenUserProfile = vi.fn()) {
             path="/w/:workspaceId/*"
             element={
               <>
-                <BotProfileModal botId={BOT_ID} open onOpenChange={() => {}} onOpenUserProfile={onOpenUserProfile} />
+                <EmojiProvider emojis={[]} workspaceId={WORKSPACE_ID}>
+                  <BotProfileModal botId={BOT_ID} open onOpenChange={() => {}} onOpenUserProfile={onOpenUserProfile} />
+                </EmojiProvider>
                 <LocationProbe />
               </>
             }
@@ -174,6 +177,18 @@ describe("BotProfileModal", () => {
       { text: "Deploy notes", href: `/w/${WORKSPACE_ID}/s/stream_pad` },
     ])
     expect(screen.queryByRole("link", { name: /Manage/ })).toBeNull()
+  })
+
+  it("should draw an emoji in the bot's name as its image", async () => {
+    vi.spyOn(botsApi, "getProfile").mockResolvedValue(profile({ bot: sharedBot({ name: "Helper 🌻" }) }))
+
+    renderModal()
+
+    const img = within(await screen.findByRole("heading", { name: /Helper/ })).getByRole("img")
+    expect({ src: img.getAttribute("src"), alt: img.getAttribute("alt") }).toEqual({
+      src: getEmojiArtUrl(WORKSPACE_ID, "🌻"),
+      alt: "🌻",
+    })
   })
 
   it("hides read-as-owner from anyone but the owner, and opens the owner's profile", async () => {

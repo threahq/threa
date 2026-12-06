@@ -3,7 +3,8 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { StreamTypes, Visibilities, type Stream } from "@threahq/types"
+import { StreamTypes, Visibilities, getEmojiArtUrl, type Stream } from "@threahq/types"
+import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import {
   SidebarProvider,
@@ -47,12 +48,15 @@ const CHANNEL = {
   archivedAt: null,
 } as Stream
 
+let openStream: Stream = CHANNEL
+
 function SearchProbe() {
   return <output data-testid="search">{useLocation().search}</output>
 }
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  openStream = CHANNEL
   vi.spyOn(syncEngineModule, "useSyncEngine").mockReturnValue({ joinStream: vi.fn(), leaveStream: vi.fn() } as never)
   spyOnExport(timelineModule, "StreamContent").mockReturnValue((() => <div data-testid="timeline" />) as never)
   spyOnExport(callModule, "useCallStart").mockReturnValue(() => ({
@@ -64,7 +68,7 @@ beforeEach(() => {
   spyOnExport(callModule, "CallStartMenu").mockReturnValue((() => null) as never)
   spyOnExport(callModule, "RejoinBar").mockReturnValue((() => null) as never)
   spyOnExport(hooksModule, "useStreamOrDraft").mockReturnValue(() => ({
-    stream: { ...CHANNEL, isDraft: false } as VirtualStream,
+    stream: { ...openStream, isDraft: false } as VirtualStream,
     isLoading: false,
     isDraft: false,
     error: null,
@@ -106,9 +110,11 @@ function renderStreamPage() {
                         <SidebarProvider>
                           <PanelProvider>
                             <CoordinatedLoadingProvider workspaceId={workspaceId} streamIds={[streamId]}>
-                              <Routes>
-                                <Route path="/w/:workspaceId/s/:streamId" element={<PanesPage />} />
-                              </Routes>
+                              <EmojiProvider emojis={[]} workspaceId={workspaceId}>
+                                <Routes>
+                                  <Route path="/w/:workspaceId/s/:streamId" element={<PanesPage />} />
+                                </Routes>
+                              </EmojiProvider>
                               <SearchProbe />
                             </CoordinatedLoadingProvider>
                           </PanelProvider>
@@ -143,6 +149,20 @@ describe("Stream header settings gear", () => {
     expect({ page: params.get(STREAM_SETTINGS_PARAM), sid: params.get(STREAM_SETTINGS_SID_PARAM) }).toEqual({
       page: "general",
       sid: streamId,
+    })
+  })
+})
+
+describe("Stream header title", () => {
+  it("draws an emoji in the stream's name as its image", () => {
+    openStream = { ...CHANNEL, displayName: "launch🚀", slug: "launch🚀" }
+    renderStreamPage()
+    const title = document.querySelector("header h1")
+
+    const img = title?.querySelector("img")
+    expect({ src: img?.getAttribute("src"), alt: img?.getAttribute("alt") }).toEqual({
+      src: getEmojiArtUrl(workspaceId, "🚀"),
+      alt: "🚀",
     })
   })
 })

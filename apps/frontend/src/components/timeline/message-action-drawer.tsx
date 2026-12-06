@@ -11,6 +11,7 @@ import { useMessageReactions, reactionShortcodes } from "@/hooks/use-message-rea
 import { useActors } from "@/hooks"
 import { getInitials } from "@/lib/initials"
 import type { QuoteSelection } from "@/lib/quote-selection"
+import { rangeText, selectionText } from "@/lib/range-text"
 import { cn } from "@/lib/utils"
 import { buildQuickEmojis, stripShortcodeColons } from "@/lib/emoji-picker"
 import { ActionDrawerList } from "@/components/actions/action-drawer-list"
@@ -126,11 +127,11 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
       const sel = window.getSelection()
       if (!sel || sel.isCollapsed || !sel.rangeCount) return clear()
 
-      const text = sel.toString().trim()
+      const selected = sel.getRangeAt(0)
+      const text = selectionText(sel, selected).trim()
       const contentEl = contentRef.current
       if (!text || !contentEl) return clear()
 
-      const selected = sel.getRangeAt(0)
       if (!contentEl.contains(selected.startContainer) || !contentEl.contains(selected.endContainer)) return clear()
 
       // Putting the selection back after a press on the pill raises a
@@ -142,7 +143,7 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
       const prefix = contentEl.ownerDocument.createRange()
       prefix.selectNodeContents(contentEl)
       prefix.setEnd(selected.startContainer, selected.startOffset)
-      setSelection({ text, prefixText: prefix.toString() })
+      setSelection({ text, prefixText: rangeText(prefix) })
       setRange(selected.cloneRange())
       setSettled(false)
       clearTimeout(settleTimer)

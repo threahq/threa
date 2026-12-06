@@ -33,6 +33,7 @@ import type { RichEditorHandle } from "@/components/editor"
 import { handleMobileInlineAttachmentPicker } from "@/components/editor/mobile-inline-attachment-picker"
 import { droppedFilesWithHandles, openFilesFor } from "@/lib/uploads/file-handles"
 import { Button } from "@/components/ui/button"
+import { EmojiText } from "@/components/workspace-emoji"
 import { PaneAttachTarget, carriesAttachment } from "@/components/panes"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { PendingAttachments } from "@/components/timeline/pending-attachments"
@@ -1544,7 +1545,9 @@ export function MessageComposer({
                         }}
                         disabled={controlsDisabled}
                       >
-                        <span className="text-sm leading-none">😊</span>
+                        <span className="text-sm leading-none">
+                          <EmojiText>😊</EmojiText>
+                        </span>
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent side="top" className="text-xs">
@@ -1804,7 +1807,7 @@ export function MessageComposer({
                     ) : (
                       <>
                         <span className="flex-1 min-w-0 truncate text-muted-foreground">
-                          {previewText || placeholder}
+                          {previewText ? <EmojiText>{previewText}</EmojiText> : placeholder}
                         </span>
                         {/* Focusing Send would open the chrome and unmount this row's
                             button before mouseup, so the tap's click never fires. */}

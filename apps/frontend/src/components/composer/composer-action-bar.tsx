@@ -4,6 +4,7 @@ import { AtSign, Maximize2, PanelRight, Paperclip, Plus, Slash } from "lucide-re
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useElementWidth } from "@/hooks/use-element-width"
 import { cn } from "@/lib/utils"
 import type { ComposerActionSide } from "@threahq/types"
@@ -176,7 +177,11 @@ export function ComposerActionBar({
       {
         key: "emoji",
         label: "Emoji",
-        icon: <span className="text-sm leading-none">😊</span>,
+        icon: (
+          <span className="text-sm leading-none">
+            <EmojiText>😊</EmojiText>
+          </span>
+        ),
         onSelect: onInsertEmoji,
         collapsePriority: 2,
       },

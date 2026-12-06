@@ -650,10 +650,10 @@ function WorkspaceLayoutContent() {
                 <CallLaunchProvider>
                   <SettingsProvider>
                     <PreferencesProvider workspaceId={workspaceId}>
-                      <UserProfileProvider>
-                        <MentionableWrapper>
-                          <WorkspaceCommandListProvider workspaceId={workspaceId}>
-                            <WorkspaceEmojiProvider workspaceId={workspaceId}>
+                      <WorkspaceEmojiProvider workspaceId={workspaceId}>
+                        <UserProfileProvider>
+                          <MentionableWrapper>
+                            <WorkspaceCommandListProvider workspaceId={workspaceId}>
                               <WorkspaceKeyboardHandler
                                 onOpenSwitcher={openSwitcher}
                                 currentStreamId={streamId}
@@ -711,10 +711,10 @@ function WorkspaceLayoutContent() {
                                   </QuickSwitcherProvider>
                                 </E2eUnlockProvider>
                               </WorkspaceKeyboardHandler>
-                            </WorkspaceEmojiProvider>
-                          </WorkspaceCommandListProvider>
-                        </MentionableWrapper>
-                      </UserProfileProvider>
+                            </WorkspaceCommandListProvider>
+                          </MentionableWrapper>
+                        </UserProfileProvider>
+                      </WorkspaceEmojiProvider>
                     </PreferencesProvider>
                     <CallDock />
                     <IncomingCallOverlay workspaceId={workspaceId} />
