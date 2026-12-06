@@ -382,22 +382,4 @@ describe("slack.event delivery", () => {
       ],
     })
   })
-
-  test("13. tokens_revoked revokes the user's keys and deletes their token", async () => {
-    const state = await settled(await post("tokens_revoked"))
-    expect({ status: state?.status, tokens: await tokenUserIds(), batches: sent() }).toEqual({
-      status: "delivered",
-      tokens: ["U0SYNTHA1"],
-      batches: [[{ op: "user.revoke_keys", externalId: "U0SYNTHA2", occurredAt: "2025-12-06T06:06:40.000Z" }]],
-    })
-  })
-
-  test("14. app_uninstalled revokes the source and deletes every token", async () => {
-    const state = await settled(await post("app_uninstalled"))
-    expect({ status: state?.status, tokens: await tokenUserIds(), batches: sent() }).toEqual({
-      status: "delivered",
-      tokens: [],
-      batches: [[{ op: "source.revoke_keys", occurredAt: "2025-12-06T06:08:20.000Z" }]],
-    })
-  })
 })

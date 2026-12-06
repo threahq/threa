@@ -38,14 +38,22 @@ Boot fails with a message naming the variable when a value is missing or malform
 
 The OAuth state cookie is `__Host-bridge_oauth_state`, `Secure`, when `BRIDGE_PUBLIC_URL` is `https`. Over plain `http`, which is only for local runs, it is `bridge_oauth_state` without `Secure`.
 
-## Create the Slack app
+## Deploy on Railway and create the Slack app
 
-A Slack workspace admin does this once, by hand. The bridge is an internal app: it is installed only in the workspace that created it, is never distributed, and so gets Tier 3 rate limits on `conversations.history` and `conversations.replies`.
+A Slack workspace admin does this once, by hand, in this order: the bridge refuses to boot without the Slack app's secrets, and Slack verifies the events request URL against a running bridge. The bridge is an internal app: it is installed only in the workspace that created it, is never distributed, and so gets Tier 3 rate limits on `conversations.history` and `conversations.replies`. The service is built from `Dockerfile.bridge`; `apps/bridge/railway.toml` sets the Dockerfile, watch paths, `healthcheckPath = "/health"` and one replica.
 
-1. Copy `apps/bridge/slack-app-manifest.yaml` and replace `bridge.example.com` in its two URLs with the bridge's public host.
-2. At https://api.slack.com/apps choose **Create New App**, then **From a manifest**, pick the workspace, and paste the manifest. The manifest sets `org_deploy_enabled: false`, so the app belongs to one workspace, never to a whole Enterprise Grid org.
-3. Deploy the bridge before you save the event subscription: Slack sends a `url_verification` request to `/slack/events` and only accepts the URL once the bridge answers it.
-4. Copy the client id, client secret and signing secret from **Basic Information** into the bridge's environment.
+1. Add a Postgres 17 database for the bridge. It needs no extensions.
+2. Add a service from this repository with config path `apps/bridge/railway.toml`, and generate a public domain for it under the service's **Settings**, **Networking**. `https://<that domain>` is `BRIDGE_PUBLIC_URL`. The deploy Railway starts now fails at boot for want of variables; step 7 fixes that.
+3. Copy `apps/bridge/slack-app-manifest.yaml` and replace `bridge.example.com` in its two URLs with that domain.
+4. At https://api.slack.com/apps choose **Create New App**, then **From a manifest**, pick the workspace, and paste the manifest. Slack creates the app without calling the bridge; the events request URL stays unverified until step 9. The manifest sets `org_deploy_enabled: false`, so the app belongs to one workspace, never to a whole Enterprise Grid org.
+5. From the app's **Basic Information**, **App Credentials**, copy the client id, client secret and signing secret.
+6. Run memory's `setup:workspace --source slack` (`docs/memory/runbook.md`) and keep its `MEMORY_INTEGRATION_KEY`.
+7. Set the bridge's variables from [Environment](#environment): `DATABASE_URL` from step 1, `BRIDGE_PUBLIC_URL` from step 2, the three Slack values from step 5, `MEMORY_INTEGRATION_KEY` from step 6, memory's private URL as `MEMORY_BASE_URL`, `SLACK_TENANT_ID` (the `T…` in the Slack web client's address, `app.slack.com/client/T…`), and a new random `SLACK_TOKEN_SECRET`, such as the output of `openssl rand -base64 48`.
+8. Deploy. The first boot runs the migrations: the platform tables from `packages/backend-common` (queue, cron schedules) and the bridge's own. `/health` turns green once it is up.
+9. In the Slack app's settings, open **App Manifest** and verify the events request URL. Slack sends a `url_verification` request to `/slack/events`, which the bridge answers now that it holds the signing secret.
+10. Set `MEMORY_AI_DAILY_BUDGET_USD` on memory (see [Backfill and its cost](#backfill-and-its-cost)), then [install](#install).
+
+**Run one replica only.** The reconcile cron is shared through the queue, but each process guards a running reconcile in memory, so two replicas can walk the same conversation at once. Cursor writes are compare-and-set, so a second walker stops rather than corrupting a cursor, but it still spends Slack calls and memory batches on duplicate work.
 
 ### Enterprise Grid
 
@@ -72,18 +80,6 @@ A conversation that fails (memory down or timing out, a Slack network error) end
 Slack calls are spaced per method to stay under Slack's limits (`apps/bridge/src/slack/limiter.ts`): about 50 history pages a minute, 200 messages each. A 429 pauses that method for its `Retry-After`.
 
 The cost is in memory, not in the bridge. Memory makes one boundary-extraction model call per top-level message it receives, plus classification, memorizing and embedding per conversation (memory runbook, Cost). A 30-day backfill of a busy workspace is thousands of model calls. **Set `MEMORY_AI_DAILY_BUDGET_USD` on memory before the first install.** With a cap, memory defers work past the budget to the next UTC day; the bridge's deliveries are unaffected.
-
-## Deploy on Railway
-
-The service is built from `Dockerfile.bridge`; `apps/bridge/railway.toml` sets the Dockerfile, watch paths, `healthcheckPath = "/health"` and one replica.
-
-1. Add a Postgres 17 database for the bridge. It needs no extensions.
-2. Add a service from this repository with config path `apps/bridge/railway.toml`, and give it a public domain.
-3. Set the variables in [Environment](#environment). Use memory's private URL for `MEMORY_BASE_URL`.
-4. Deploy. The first boot runs the migrations: the platform tables from `packages/backend-common` (queue, cron schedules) and the bridge's own.
-5. Create the Slack app as above, with the service's domain in the manifest.
-
-**Run one replica only.** The reconcile cron is shared through the queue, but each process guards a running reconcile in memory, so two replicas can walk the same conversation at once. Cursor writes are compare-and-set, so a second walker stops rather than corrupting a cursor, but it still spends Slack calls and memory batches on duplicate work.
 
 ## Run locally
 
@@ -142,7 +138,6 @@ The skip reasons:
 - `conversation_not_ingested`: a Slack Connect conversation while `INGEST_EXT_SHARED_CONVERSATIONS` in `apps/bridge/src/normalize/ops.ts` is `false`. It is `true`, so this does not happen today.
 - `public_conversation`: a member event for a public channel. Memory needs no member list for public channels.
 - `channel_id_changed`: Slack moved a channel to a new id. Not handled, see below.
-- `no_user_tokens_revoked`: a `tokens_revoked` event that named only bot tokens.
 - `unhandled:<type>`, `app_home`: an event type the bridge does not use.
 - `malformed:<type>`, `malformed_envelope`: the payload did not match the documented shape.
 

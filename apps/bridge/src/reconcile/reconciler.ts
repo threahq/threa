@@ -126,6 +126,7 @@ export class Reconciler {
         )
       }
     }
+    await this.syncUsers(session)
     const conversations = await this.discover(session, [slackUserId])
     await this.flushRevocations(session)
     const failed = await this.syncConversations(conversations)
