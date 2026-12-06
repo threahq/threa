@@ -23,12 +23,14 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamService, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
 import { DynamicNamingStreamTarget } from "../../src/features/dynamic-naming"
-import { MessageFormatter } from "../../src/lib/ai/message-formatter"
-import { MemoService, resolveMemoScopeForStreamId } from "../../src/features/memos"
-import type { EmbeddingServiceLike } from "../../src/features/memos"
+import { MessageFormatter, MemoService, resolveMemoScopeForStreamId, unpinnedResidency } from "@threahq/memory"
+import type { EmbeddingServiceLike } from "@threahq/memory"
+import { threaActorDirectory, createThreaMemoryHost } from "../../src/features/memos"
 import { resolveDeliveryGroups, userGroup, type OutboxEvent } from "../../src/lib/outbox"
 import { userId, workspaceId, messageId } from "../../src/lib/id"
 import { MemoScopes, StreamTypes, StreamErrorCodes, type Stream } from "@threahq/types"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 const EMBEDDING_DIMENSIONS = 1536
 
@@ -46,6 +48,7 @@ describe("Aside foundations", () => {
     pool = await setupTestDatabase()
     streamService = new StreamService(pool)
     memoService = new MemoService({
+      host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
       classifier: {} as never,
@@ -388,7 +391,7 @@ describe("Aside foundations", () => {
     const target = await asideOf(creator)
     await insertMessage(target.id, creator)
 
-    const context = await new DynamicNamingStreamTarget(pool, new MessageFormatter()).loadContext({
+    const context = await new DynamicNamingStreamTarget(pool, new MessageFormatter(threaActorDirectory)).loadContext({
       workspaceId: wsId,
       targetKind: "stream",
       targetId: target.id,

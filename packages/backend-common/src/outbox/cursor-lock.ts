@@ -106,10 +106,8 @@ export function compact(
   const ceilingCutoff = now.getTime() - (gapOptions?.gapCeilingMs ?? DEFAULT_GAP_CEILING_MS)
   // An entry observed at `readAt` proves gaps below it are dead only if every
   // transaction running now started after it (see CompactGapOptions).
-  const provenBefore = gapOptions
-    ? gapOptions.oldestRunningTxnStart === null
-      ? Number.POSITIVE_INFINITY
-      : gapOptions.oldestRunningTxnStart.getTime() - CLOCK_SKEW_PAD_MS
+  const provenBefore = gapOptions?.oldestRunningTxnStart
+    ? gapOptions.oldestRunningTxnStart.getTime() - CLOCK_SKEW_PAD_MS
     : Number.POSITIVE_INFINITY
   let maxExpired = cursor
   for (const [idStr, readAt] of Object.entries(merged)) {

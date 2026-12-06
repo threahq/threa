@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from "bun:test"
 import type { Request, Response } from "express"
 import { createPublicApiHandlers, type PublicApiDeps } from "./handlers"
-import type { PreparedRecall } from "../agents"
+import type { PreparedRecall } from "@threahq/memory"
 
 function createResponse(): { res: Response; getBody: () => unknown } {
   let body: unknown

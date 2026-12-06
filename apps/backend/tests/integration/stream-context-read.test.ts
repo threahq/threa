@@ -14,13 +14,13 @@
  * drops thread content.
  */
 
+import { MemoRepository } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamService } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
-import { MemoRepository } from "../../src/features/memos"
 import { LinkPreviewRepository, normalizeUrl } from "../../src/features/link-previews"
 import { createStreamContextService } from "../../src/features/stream-context"
 import { StreamContextRepository } from "../../src/features/stream-context/repository"

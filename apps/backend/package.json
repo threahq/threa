@@ -27,6 +27,7 @@
     "@socket.io/postgres-adapter": "^0.4",
     "@threahq/agent-runtime": "workspace:*",
     "@threahq/backend-common": "workspace:*",
+    "@threahq/memory": "workspace:*",
     "@threahq/prosemirror": "workspace:*",
     "@threahq/record": "workspace:*",
     "@threahq/types": "workspace:*",

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, spyOn, mock, test } from "bun:test"
 import type { PoolClient } from "pg"
 import { ConversationService } from "./service"
-import { ConversationRepository, type Conversation } from "./repository"
+import { ConversationRepository, type Conversation } from "@threahq/memory"
 import { ConversationFeedbackRepository } from "./feedback-repository"
-import * as delivery from "./conversation-delivery"
+import * as memory from "@threahq/memory"
 import { StreamRepository } from "../streams"
 import * as streamsModule from "../streams"
 import { MessageRepository, type Message } from "../messaging"
@@ -136,7 +136,7 @@ function setup(options: {
     messageMap(ids.filter((id) => workspaceId === WORKSPACE_ID && MESSAGES[id]))
   )
 
-  spyOn(delivery, "resolveConversationDelivery").mockResolvedValue({
+  spyOn(memory, "resolveConversationDelivery").mockResolvedValue({
     parentStreamId: "chan_1",
     streamVisibility: "public",
   })

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import { ExtractionContentTypes } from "@threahq/types"
 import { AttachmentExtractionRepository, type AttachmentExtraction } from "./extraction-repository"
 import { createAttachmentEmbeddingWorker } from "./embedding-worker"
-import type { EmbeddingServiceLike } from "../memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import type { Job } from "@threahq/backend-common"
 import type { AttachmentEmbeddingJobData } from "../../lib/queue"
 

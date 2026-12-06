@@ -23,23 +23,21 @@ import {
   BoundaryExtractionHandler,
   BoundaryExtractionService,
   ConversationEmbeddingHandler,
-  conversationAssigner,
   createBoundaryExtractionWorker,
   createBoundaryExtractor,
   createConversationEmbeddingWorker,
+  createConversationAssigner,
   createStalenessSweepWorker,
-} from "../../src/features/conversations"
-import {
-  EmbeddingHandler,
   EmbeddingService,
+  MessageFormatter,
   MemoAccumulatorHandler,
   MemoExplorerService,
   Reranker,
-  createEmbeddingWorker,
   createMemoBatchCheckWorker,
   createMemoBatchProcessWorker,
   createMemoService,
-} from "../../src/features/memos"
+} from "@threahq/memory"
+import { EmbeddingHandler, createEmbeddingWorker, createThreaMemoryHost } from "../../src/features/memos"
 import { DelegationService } from "../../src/features/delegations"
 import {
   LinkFaviconService,
@@ -50,7 +48,6 @@ import {
 import { EventService } from "../../src/features/messaging"
 import { StreamService } from "../../src/features/streams"
 import { WorkspaceIntegrationService } from "../../src/features/workspace-integrations"
-import { MessageFormatter } from "../../src/lib/ai/message-formatter"
 import { OutboxDispatcher } from "../../src/lib/outbox"
 import { JobQueues, deferSpendDeniedJob, type JobDataMap } from "../../src/lib/queue"
 import { SIM_CLOCK_POOL_CONFIG, type SimClock } from "../framework/sim-clock"
@@ -116,18 +113,20 @@ export async function startReplayPipeline(deps: {
   const aiResidency = new WorkspaceAIResidencyPolicy({ pool })
   const decisionsAvailability = new DecisionsAvailability()
   const embeddingService = new EmbeddingService({ ai })
-  const eventService = new EventService(pool, conversationAssigner, clock.now)
+  const memoryHost = createThreaMemoryHost({ residency: aiResidency })
+  const eventService = new EventService(pool, createConversationAssigner(memoryHost), clock.now)
   const streamService = new StreamService(pool)
   const boundaryExtractionService = new BoundaryExtractionService(
     pool,
-    createBoundaryExtractor({ ai, configResolver, aiResidency, decisionsAvailability })
+    createBoundaryExtractor({ ai, configResolver, aiResidency, decisionsAvailability }),
+    memoryHost
   )
   const memoService = createMemoService({
     pool,
     ai,
     configResolver,
-    messageFormatter: new MessageFormatter(),
-    aiResidency,
+    messageFormatter: new MessageFormatter(memoryHost.actors),
+    host: memoryHost,
     decisionsAvailability,
     embeddingService,
     analyticsReporter: new DisabledAnalyticsReporter(),
@@ -141,6 +140,7 @@ export async function startReplayPipeline(deps: {
     streamService,
     memoExplorerService: new MemoExplorerService({
       pool,
+      host: memoryHost,
       embeddingService,
       reranker: new Reranker({ ai, subject: "knowledge memos", functionId: "memo-rerank" }),
     }),
@@ -172,7 +172,7 @@ export async function startReplayPipeline(deps: {
   jobQueue.registerHandler(JobQueues.EMBEDDING_GENERATE, createEmbeddingWorker({ pool, embeddingService }), light)
   jobQueue.registerHandler(
     JobQueues.CONVERSATION_EMBEDDING_GENERATE,
-    createConversationEmbeddingWorker({ pool, embeddingService }),
+    createConversationEmbeddingWorker({ pool, embeddingService, streams: memoryHost.streams }),
     light
   )
   jobQueue.registerHandler(
@@ -194,9 +194,9 @@ export async function startReplayPipeline(deps: {
   const outboxDispatcher = new OutboxDispatcher({ listenPool, fallbackPollMs: 2000 })
   const handlers = [
     new EmbeddingHandler(pool, jobQueue),
-    new BoundaryExtractionHandler(pool, jobQueue),
-    new MemoAccumulatorHandler(pool),
-    new ConversationEmbeddingHandler(pool, jobQueue),
+    new BoundaryExtractionHandler(pool, jobQueue, memoryHost.streams),
+    new MemoAccumulatorHandler(pool, memoryHost.streams),
+    new ConversationEmbeddingHandler(pool, jobQueue, memoryHost.streams),
     new LinkPreviewOutboxHandler(pool, jobQueue),
   ]
   const listenerIds = handlers.map((handler) => handler.listenerId)

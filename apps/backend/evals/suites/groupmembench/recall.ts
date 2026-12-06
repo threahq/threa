@@ -25,7 +25,7 @@ import {
 } from "../../../src/features/agents"
 import { WorkspaceAIResidencyPolicy } from "../../../src/features/ai-usage"
 import { WORKSPACE_AGENT_TOTAL_BUDGET_MS } from "../../../src/features/agents/researcher/config"
-import { EmbeddingService } from "../../../src/features/memos"
+import { EmbeddingService } from "@threahq/memory"
 import { StreamRepository, StreamMemberRepository } from "../../../src/features/streams"
 import { streamId as generateStreamId } from "../../../src/lib/id"
 import { StreamTypes } from "@threahq/types"

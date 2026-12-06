@@ -7,20 +7,22 @@
  * `loc` is guest_public, so a guest passes the location filter for every memo here.
  */
 
+import {
+  MemoExplorerService,
+  MemoRepository,
+  StubEmbeddingService,
+  StubReranker,
+  type MemoAudience,
+  PreparedRecall,
+  unpinnedResidency,
+} from "@threahq/memory"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import { AuthoredByKinds, StreamTypes, Visibilities, type Visibility } from "@threahq/types"
-import { PreparedRecall, memoAudienceForSpec } from "../../src/features/agents"
-import {
-  MemoExplorerService,
-  MemoRepository,
-  createMemoHandlers,
-  StubEmbeddingService,
-  StubReranker,
-  type MemoAudience,
-} from "../../src/features/memos"
+import { memoAudienceForSpec } from "../../src/features/agents"
+import { createMemoHandlers, createThreaMemoryHost } from "../../src/features/memos"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { createStreamContextService, StreamContextRepository } from "../../src/features/stream-context"
@@ -29,6 +31,8 @@ import { getAppOrigins } from "../../src/features/link-previews/config"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { memoId, messageId, streamContextItemId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 const TOKEN = "zephyrquartz"
 
@@ -174,6 +178,7 @@ describe("memo readers pass their audience", () => {
     await seedMemo("leaksPrivate", [stream.priv])
 
     explorer = new MemoExplorerService({
+      host: memoryHost,
       pool,
       embeddingService: new StubEmbeddingService(),
       reranker: new StubReranker(),

@@ -1,5 +1,5 @@
+import type { MemoServiceLike } from "@threahq/memory"
 import type { Pool } from "pg"
-import type { MemoServiceLike } from "../memos"
 import { findMemoryModeStream, isMemoryAutomationOn } from "@threahq/record"
 import { AgentSessionRepository, SessionStatuses } from "./session-repository"
 import { buildSessionDigest } from "./session-digest"

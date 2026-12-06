@@ -16,7 +16,7 @@ import { getEffectiveReadState, type EffectiveReadState } from "./effective-read
 import { StreamEventRepository, type StreamEvent } from "./event-repository"
 import { SparseReadRepository } from "./sparse-read-repository"
 import { MessageRepository, type Message } from "../messaging"
-import { ConversationRepository } from "../conversations"
+import { ConversationRepository } from "@threahq/memory"
 import { StreamContextRepository, contextSnippet, hostedDocContextRow } from "../stream-context"
 import { OutboxRepository } from "../../lib/outbox"
 import { streamId, eventId, streamContextItemId } from "../../lib/id"

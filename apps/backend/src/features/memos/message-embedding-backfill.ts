@@ -3,8 +3,8 @@ import { composeSql, sql } from "../../db"
 import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import { logger } from "../../lib/logger"
 import { MessageRepository, type Message } from "../messaging"
-import type { EmbeddingServiceLike } from "./embedding-service"
-import { hashEmbeddingText } from "./embedding-write-guard"
+import type { EmbeddingServiceLike } from "@threahq/memory"
+import { hashEmbeddingText } from "@threahq/memory"
 import { loadMessageEmbeddingText } from "./message-embedding-text"
 
 /** The embeddings API caps tokens per request, and a chunk can hold up to 500 messages of up to 8k chars each. */

@@ -2,9 +2,14 @@ import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { ConversationStatuses, type StreamType, type Visibility } from "@threahq/types"
-import { ConversationRepository } from "../../src/features/conversations"
-import { MemoRepository, MemoService, PendingItemRepository } from "../../src/features/memos"
-import type { ConversationClassification } from "../../src/features/memos/classifier"
+import {
+  ConversationRepository,
+  MemoRepository,
+  MemoService,
+  PendingItemRepository,
+  type ConversationClassification,
+  unpinnedResidency,
+} from "@threahq/memory"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
@@ -19,6 +24,9 @@ import {
   workspaceId,
 } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 const worthy: ConversationClassification = {
   isKnowledgeWorthy: true,
@@ -48,6 +56,7 @@ describe("memo capture: model context honors memo scope", () => {
 
   function service(): MemoService {
     return new MemoService({
+      host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
       classifier: {

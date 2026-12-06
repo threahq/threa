@@ -1,7 +1,7 @@
 import { z } from "zod"
 import type { Request, Response } from "express"
 import type { ConversationService } from "./service"
-import type { BoundaryExtractionService } from "./boundary-extraction-service"
+import type { BoundaryExtractionService } from "@threahq/memory"
 import type { BoardExclusionService } from "./board-exclusion-service"
 import type { StreamService } from "../streams"
 import { setAuditSubjects } from "../access-log"

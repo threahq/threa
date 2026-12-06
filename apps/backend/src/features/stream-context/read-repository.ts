@@ -1,3 +1,5 @@
+import { memoAudienceVisibleSql } from "@threahq/memory"
+import { threaMemoryQueries } from "../memos"
 import type {
   FollowUpStatus,
   GitHubPrPreviewData,
@@ -13,7 +15,6 @@ import type {
 import { CONTEXT_CATEGORIES, StreamTypes, streamContextItemKey } from "@threahq/types"
 import { composeSql, type Querier } from "../../db"
 import { KEYSET_EPOCH, type KeysetCursor } from "../../lib/keyset-cursor"
-import { memoAudienceVisibleSql } from "../memos"
 import { streamAccessPredicateSql } from "../streams"
 
 export interface StreamContextFeedFilters {
@@ -331,7 +332,7 @@ function scopedSql(filters: StreamContextFeedFilters, extra?: { groupKey?: strin
       AND (
         sci.category <> 'memo'
         OR mem.id IS NULL
-        OR ${memoAudienceVisibleSql(filters.workspaceId, [{ kind: "users", userIds: [filters.viewerUserId] }], "mem")}
+        OR ${memoAudienceVisibleSql(threaMemoryQueries, filters.workspaceId, [{ kind: "users", userIds: [filters.viewerUserId] }], "mem")}
       )
       AND (
         sci.category <> 'doc'

@@ -7,17 +7,20 @@
  * `search_vector` is stored and GIN-indexed, so the query is parsed under every
  * config and OR-ed instead. Both shapes only exist in Postgres (INV-68).
  */
+import {
+  MemoExplorerService,
+  MemoRepository,
+  planMemoSearchConfigBackfill as planMemoConfigs,
+  processMemoSearchConfigChunk as processMemoConfigs,
+  unpinnedResidency,
+} from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { EventService, MessageRepository } from "../../src/features/messaging"
-import { MemoExplorerService, MemoRepository, type EmbeddingServiceLike } from "../../src/features/memos"
-import {
-  plan as planMemoConfigs,
-  processChunk as processMemoConfigs,
-} from "../../src/features/memos/search-config-backfill"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { AttachmentRepository, AttachmentExtractionRepository } from "../../src/features/attachments"
 import {
   plan as planExtractionConfigs,
@@ -25,6 +28,9 @@ import {
 } from "../../src/features/attachments/search-config-backfill"
 import { userId, workspaceId, streamId, messageId, memoId, attachmentId, extractionId } from "../../src/lib/id"
 import { AttachmentSafetyStatuses } from "@threahq/types"
+import { threaMemoryQueries, createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 function fakeEmbeddingService(): EmbeddingServiceLike {
   return { embed: async () => new Array(1536).fill(0), embedBatch: async () => [] }
@@ -74,6 +80,7 @@ describe("Per-row text-search config for memos and attachments", () => {
   describe("memos", () => {
     function makeExplorer() {
       return new MemoExplorerService({
+        host: memoryHost,
         pool,
         embeddingService: fakeEmbeddingService(),
         reranker: undefined,
@@ -132,7 +139,11 @@ describe("Per-row text-search config for memos and attachments", () => {
     }
 
     async function searchIds(testWorkspaceId: string, query: string): Promise<string[]> {
-      const results = await MemoRepository.fullTextSearch(pool, { workspaceId: testWorkspaceId, query, limit: 20 })
+      const results = await MemoRepository.fullTextSearch(pool, threaMemoryQueries, {
+        workspaceId: testWorkspaceId,
+        query,
+        limit: 20,
+      })
       return results.map((r) => r.memo.id)
     }
 

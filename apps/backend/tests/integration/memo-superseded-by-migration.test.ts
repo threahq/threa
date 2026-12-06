@@ -1,8 +1,8 @@
+import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 import type { Pool } from "pg"
 import { setupTestDatabase, withTestTransaction } from "./setup"
-import { MemoRepository } from "../../src/features/memos"
 
 const MIGRATION_PATH = resolve(import.meta.dir, "../../src/db/migrations/20261007052002_memo_superseded_by.sql")
 

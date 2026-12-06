@@ -1,6 +1,6 @@
 import type { Querier } from "../../../db"
 import { ConversationStatuses } from "@threahq/types"
-import { ConversationRepository, type Conversation } from "../../conversations"
+import { ConversationRepository, type Conversation } from "@threahq/memory"
 
 /**
  * Resolve the "Current Topic" highlight for a companion turn (agent-runtimes

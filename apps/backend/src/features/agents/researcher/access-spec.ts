@@ -1,10 +1,10 @@
+import type { MemoAudience } from "@threahq/memory"
 import type { Querier } from "../../../db"
 import type { StreamType } from "@threahq/types"
 import { DM_PARTICIPANT_COUNT, StreamTypes, Visibilities } from "@threahq/types"
 import { StreamRepository, type Stream } from "../../streams"
 import { StreamMemberRepository } from "../../streams"
 import type { PeopleViewer } from "../../workspaces"
-import type { MemoAudience } from "../../memos"
 
 /**
  * Specifies what streams an agent can access based on invocation context.

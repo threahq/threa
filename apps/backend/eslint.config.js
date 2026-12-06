@@ -61,7 +61,6 @@ export default [
   // INV-51: lib/ cannot import from features/ (infrastructure must not depend on domain logic)
   // Exceptions:
   //   static-config-resolver.ts — aggregates AI configs from all features
-  //   message-formatter — AI utility that resolves author names from member/persona repos
   //   outbox/broadcast-handler — resolves memberId→userId for socket routing and
   //     sequences client-routed events into the sync log (features/sync)
   //   outbox/audiences — reads which guests see a person (features/workspaces) for socket routing
@@ -73,8 +72,6 @@ export default [
     ignores: [
       "src/lib/ai/ai.ts",
       "src/lib/ai/static-config-resolver.ts",
-      "src/lib/ai/message-formatter.ts",
-      "src/lib/ai/message-formatter.test.ts",
       "src/lib/outbox/audiences.ts",
       "src/lib/outbox/audiences.test.ts",
       "src/lib/outbox/broadcast-handler.ts",

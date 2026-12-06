@@ -1,20 +1,28 @@
 import { z } from "zod"
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
-import { KNOWLEDGE_TYPES, MEMO_SCOPES, MEMO_STATUSES, MEMO_TYPES } from "@threahq/types"
-import { HttpError } from "../../lib/errors"
-import { MEMO_ABSTRACT_MAX_CHARS, MEMO_KEY_POINTS_MAX, MEMO_TAGS_MAX, MEMO_TITLE_MAX_CHARS } from "./config"
-import { resolveUserAccessibleStreamIds, SearchRepository } from "../search"
-import { computeAgentAccessSpec, memoAudienceForSpec } from "../agents"
-import { setAuditSubjects } from "../access-log"
-import { StreamRepository } from "../streams"
+import {
+  KNOWLEDGE_TYPES,
+  MEMO_ABSTRACT_MAX_CHARS,
+  MEMO_KEY_POINTS_MAX,
+  MEMO_SCOPES,
+  MEMO_STATUSES,
+  MEMO_TAGS_MAX,
+  MEMO_TITLE_MAX_CHARS,
+  MEMO_TYPES,
+} from "@threahq/types"
 import type {
+  Memo,
   MemoExplorerDetail,
   MemoExplorerPermissions,
   MemoExplorerResult,
   MemoExplorerService,
-} from "./explorer-service"
-import type { Memo } from "./repository"
+} from "@threahq/memory"
+import { HttpError } from "../../lib/errors"
+import { resolveUserAccessibleStreamIds, SearchRepository } from "../search"
+import { computeAgentAccessSpec, memoAudienceForSpec } from "../agents"
+import { setAuditSubjects } from "../access-log"
+import { StreamRepository } from "../streams"
 
 const memoSearchSchema = z.object({
   query: z.string().optional().default(""),

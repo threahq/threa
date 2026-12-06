@@ -1,3 +1,5 @@
+import { audienceBrowses, type MemoAudience, type MemoExplorerService, type PreparedRecall } from "@threahq/memory"
+import { threaMemoryQueries } from "../memos"
 import type { Pool } from "pg"
 import { z } from "zod"
 import { withClient, withTransaction, type Querier } from "../../db"
@@ -50,7 +52,6 @@ import type { SearchService } from "../search"
 import { docHostFor, type DocAgentService } from "../docs"
 import type { ConversationSummaryService } from "./conversation-summary-service"
 import type { AttachmentService } from "../attachments"
-import { audienceBrowses, type MemoAudience, type MemoExplorerService } from "../memos"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import type { DecisionsAvailability, ModelRegistry } from "@threahq/agent-runtime"
 import { WorkspaceAgent, type WorkspaceAgentResult } from "./researcher"
@@ -64,7 +65,6 @@ import {
   buildToolSet,
   withCompanionSession,
   type AgentContext,
-  type PreparedRecall,
   type WithSessionResult,
 } from "./companion"
 import { deriveTurnFlags, type TurnPurpose } from "./turn-purpose"
@@ -115,7 +115,10 @@ async function writesRequireBrowse(
   workspaceId: string,
   context: Pick<AgentContext, "memoAudienceBrowses" | "memoBrowseAudience">
 ): Promise<boolean> {
-  return context.memoAudienceBrowses || (await audienceBrowses(db, workspaceId, context.memoBrowseAudience))
+  return (
+    context.memoAudienceBrowses ||
+    (await audienceBrowses(db, threaMemoryQueries, workspaceId, context.memoBrowseAudience))
+  )
 }
 
 /**

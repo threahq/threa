@@ -23,20 +23,21 @@ import type { EvalSuite, EvalContext } from "../../framework/types"
 import { memoClassifierCases } from "./cases"
 import type { MemoClassifierInput, MemoClassifierOutput, MemoClassifierExpected } from "./types"
 import { worthinessEvaluator, revisionEvaluator, accuracyEvaluator, garbageLeakRateEvaluator } from "./evaluators"
+import { threaActorDirectory } from "../../../src/features/memos"
 import {
+  MessageFormatter,
   DecisionsMemoClassifier,
   MemoClassifier,
   MEMO_CLASSIFIER_MODEL_ID,
   MEMO_DECISIONS_MODEL_ID,
   MEMO_TEMPERATURES,
-} from "../../../src/features/memos"
-import { MessageFormatter } from "../../../src/lib/ai/message-formatter"
+} from "@threahq/memory"
 import { formatEvalMessages, toConversation, toMemo } from "../../fixtures/memo"
 
 async function runClassifierTask(input: MemoClassifierInput, ctx: EvalContext): Promise<MemoClassifierOutput> {
   const classifier = isDecisionsModel(ctx.permutation.model)
     ? new DecisionsMemoClassifier(ctx.ai, ctx.permutation.model)
-    : new MemoClassifier(ctx.ai, ctx.configResolver, new MessageFormatter())
+    : new MemoClassifier(ctx.ai, ctx.configResolver, new MessageFormatter(threaActorDirectory))
   const conversation = toConversation({
     topicSummary: input.topicSummary,
     participantIds: [...new Set(input.messages.map((m) => m.authorId))],

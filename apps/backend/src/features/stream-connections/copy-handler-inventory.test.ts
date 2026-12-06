@@ -3,6 +3,10 @@ import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 
 const SRC = resolve(import.meta.dir, "../..")
+const ROOTS: Record<string, string> = {
+  "": SRC,
+  "packages/memory/src/": resolve(SRC, "../../../packages/memory/src"),
+}
 
 type Treatment = "skips" | "serves" | "inert"
 
@@ -45,14 +49,6 @@ const COPY_TREATMENT: Record<string, { treatment: Treatment; why: string }> = {
     treatment: "serves",
     why: "a local member's own command; writes into the copy are refused by its write authority",
   },
-  "features/conversations/boundary-extraction-outbox-handler.ts": {
-    treatment: "skips",
-    why: "no AI extraction over host content",
-  },
-  "features/conversations/embedding-outbox-handler.ts": {
-    treatment: "inert",
-    why: "conversations come from boundary extraction, which skips copies",
-  },
   "features/docs/activity-outbox-handler.ts": {
     treatment: "inert",
     why: "the bridge withholds docs, and a copy's write authority refuses creating one under it",
@@ -72,7 +68,6 @@ const COPY_TREATMENT: Record<string, { treatment: Treatment; why: string }> = {
   },
   "features/invitations/shadow-sync-outbox-handler.ts": { treatment: "inert", why: "workspace invitations only" },
   "features/link-previews/outbox-handler.ts": { treatment: "skips", why: "no fetching on behalf of host content" },
-  "features/memos/accumulator-outbox-handler.ts": { treatment: "skips", why: "no memory over host content" },
   "features/memos/embedding-outbox-handler.ts": { treatment: "skips", why: "no memory over host content" },
   "features/push/call-ring-outbox-handler.ts": {
     treatment: "inert",
@@ -96,15 +91,26 @@ const COPY_TREATMENT: Record<string, { treatment: Treatment; why: string }> = {
     why: "workspace identity (name, icon) only",
   },
   "lib/outbox/broadcast-handler.ts": { treatment: "serves", why: "fans a copy's events out to local sockets" },
+  "packages/memory/src/conversations/boundary-extraction-outbox-handler.ts": {
+    treatment: "skips",
+    why: "no AI extraction over host content",
+  },
+  "packages/memory/src/conversations/embedding-outbox-handler.ts": {
+    treatment: "inert",
+    why: "conversations come from boundary extraction, which skips copies",
+  },
+  "packages/memory/src/memos/accumulator-outbox-handler.ts": { treatment: "skips", why: "no memory over host content" },
 }
 
 async function outboxHandlerFiles(): Promise<Map<string, string>> {
   const files = new Map<string, string>()
-  for await (const path of new Bun.Glob("**/*.ts").scan({ cwd: SRC })) {
-    if (path.endsWith(".test.ts")) continue
-    const source = await readFile(resolve(SRC, path), "utf-8")
-    if (/^export abstract class/m.test(source)) continue
-    if (/\b(extends DebouncedOutboxHandler|implements OutboxHandler)\b/.test(source)) files.set(path, source)
+  for (const [prefix, root] of Object.entries(ROOTS)) {
+    for await (const path of new Bun.Glob("**/*.ts").scan({ cwd: root })) {
+      if (path.endsWith(".test.ts")) continue
+      const source = await readFile(resolve(root, path), "utf-8")
+      if (/^export abstract class/m.test(source)) continue
+      if (/\b(extends DebouncedOutboxHandler|implements OutboxHandler)\b/.test(source)) files.set(prefix + path, source)
+    }
   }
   return files
 }
@@ -120,7 +126,8 @@ describe("outbox handler treatment of shared copies", () => {
     const unchecked = Object.entries(COPY_TREATMENT)
       .filter(
         ([path, { treatment }]) =>
-          treatment === "skips" && !/isSharedCopy|findSharedCopyRefs|originWorkspaceId/.test(files.get(path) ?? "")
+          treatment === "skips" &&
+          !/isSharedCopy|isMirror|findSharedCopyRefs|originWorkspaceId/.test(files.get(path) ?? "")
       )
       .map(([path]) => path)
     expect(unchecked).toEqual([])

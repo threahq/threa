@@ -14,8 +14,14 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { ConversationIntents, ConversationStatuses } from "@threahq/types"
 import { MessageRepository } from "../../src/features/messaging"
-import { ConversationRepository, conversationAssigner } from "../../src/features/conversations"
-import { BoundaryExtractionService, type BoundaryExtractor } from "../../src/features/conversations"
+import {
+  ConversationRepository,
+  BoundaryExtractionService,
+  createConversationAssigner,
+  type BoundaryExtractor,
+  unpinnedResidency,
+} from "@threahq/memory"
+import { createThreaMemoryHost } from "../../src/features/memos"
 import { SubagentService } from "../../src/features/subagents"
 import { StreamRepository } from "../../src/features/streams"
 import { conversationId, messageId } from "../../src/lib/id"
@@ -29,6 +35,8 @@ let ctx: SubagentTestContext
 let subagentService: SubagentService
 let extractionService: BoundaryExtractionService
 let sequence = 1
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
+const conversationAssigner = createConversationAssigner(memoryHost)
 
 /** Always "open a new topic" — the mint branch is what this suite is about. */
 const alwaysNewTopic: BoundaryExtractor = {
@@ -47,7 +55,7 @@ beforeAll(async () => {
   cleanup = db.cleanup
   ctx = await createSubagentTestContext(pool, "board-nesting")
   subagentService = new SubagentService({ pool, streamService: ctx.streamService })
-  extractionService = new BoundaryExtractionService(pool, alwaysNewTopic)
+  extractionService = new BoundaryExtractionService(pool, alwaysNewTopic, memoryHost)
 })
 
 afterAll(async () => {

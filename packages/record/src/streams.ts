@@ -68,6 +68,13 @@ export const RecordStreamRepository = {
     return result.rows[0] ? mapRowToRecordStream(result.rows[0]) : null
   },
 
+  async findByIdForShare(db: Querier, workspaceId: string, id: string): Promise<RecordStream | null> {
+    const result = await db.query<RecordStreamRow>(
+      sql`SELECT ${sql.raw(SELECT_FIELDS)} FROM streams WHERE workspace_id = ${workspaceId} AND id = ${id} FOR SHARE`
+    )
+    return result.rows[0] ? mapRowToRecordStream(result.rows[0]) : null
+  },
+
   async findByIds(db: Querier, workspaceId: string, ids: readonly string[]): Promise<RecordStream[]> {
     if (ids.length === 0) return []
     const result = await db.query<RecordStreamRow>(

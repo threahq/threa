@@ -2,19 +2,26 @@ import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import type { Pool, PoolClient } from "pg"
 import { ConversationStatuses, MemoryModes } from "@threahq/types"
-import { ConversationRepository } from "../../src/features/conversations"
-import { MemoRepository, MemoService, PendingItemRepository } from "../../src/features/memos"
 import {
+  ConversationRepository,
+  MemoRepository,
+  MemoService,
+  PendingItemRepository,
+  type ConversationClassification,
+  MEMO_CONVERSATION_WINDOW_CHARS,
+  MEMO_MAX_FAILED_ATTEMPTS,
   queueMemoConversations,
   retireMemosCitingDeletedMessage,
-} from "../../src/features/memos/accumulator-outbox-handler"
-import type { ConversationClassification } from "../../src/features/memos/classifier"
-import { MEMO_CONVERSATION_WINDOW_CHARS, MEMO_MAX_FAILED_ATTEMPTS } from "../../src/features/memos/config"
+  unpinnedResidency,
+} from "@threahq/memory"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { conversationId, messageId, pendingItemId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { threaMemoryQueries, createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 const worthy: ConversationClassification = {
   isKnowledgeWorthy: true,
@@ -62,6 +69,7 @@ describe("memo batch: pending items", () => {
       }
     }
     return new MemoService({
+      host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
       pool,
       classifier: { classifyConversation: overrides.classify ?? (async () => worthy) },
@@ -153,7 +161,8 @@ describe("memo batch: pending items", () => {
   }
 
   async function memoCount(convId: string): Promise<number> {
-    return (await MemoRepository.findActiveBySourceConversation(pool, testWorkspaceId, convId, [])).length
+    return (await MemoRepository.findActiveBySourceConversation(pool, threaMemoryQueries, testWorkspaceId, convId, []))
+      .length
   }
 
   beforeAll(async () => {

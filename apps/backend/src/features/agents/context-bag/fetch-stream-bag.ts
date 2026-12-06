@@ -3,7 +3,7 @@ import { ContextIntents, ContextRefKinds, type ContextIntent, type ContextRefKin
 import { HttpError } from "../../../lib/errors"
 import { StreamRepository, checkStreamAccess } from "../../streams"
 import { MessageRepository } from "../../messaging"
-import { ConversationRepository } from "../../conversations"
+import { ConversationRepository } from "@threahq/memory"
 import { logger } from "../../../lib/logger"
 import { ContextBagRepository } from "./repository"
 import { assertRefAccess } from "./registry"

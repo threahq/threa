@@ -1,13 +1,12 @@
 import { describe, test, expect, spyOn, beforeEach, afterEach, mock } from "bun:test"
 import { ConversationService } from "./service"
 import * as dbModule from "../../db"
-import { ConversationRepository, type Conversation } from "./repository"
-import { MessageConversationStateRepository } from "./settling-repository"
+import { ConversationRepository, type Conversation, MessageConversationStateRepository } from "@threahq/memory"
 import { StreamRepository } from "../streams"
 import * as streamsModule from "../streams"
 import * as streamConnectionsModule from "../stream-connections"
 import { MessageRepository, type Message } from "../messaging"
-import * as delivery from "./conversation-delivery"
+import * as memory from "@threahq/memory"
 import { OutboxRepository } from "../../lib/outbox"
 
 const POOL = {} as never
@@ -49,7 +48,7 @@ describe("ConversationService.updateConversation — user status lock", () => {
       fakeConversation({ topicSummary: "New title", topicSummarySource: "explicit", topicSummaryRevision: 1 })
     )
     spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_1" } as never)
-    spyOn(delivery, "resolveConversationDelivery").mockResolvedValue({
+    spyOn(memory, "resolveConversationDelivery").mockResolvedValue({
       parentStreamId: null,
       streamVisibility: "private",
     } as never)

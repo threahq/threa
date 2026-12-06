@@ -1,7 +1,7 @@
 import { ContextRefKinds, type ConversationContextRef } from "@threahq/types"
 import { HttpError } from "../../../../lib/errors"
 import { MessageRepository } from "../../../messaging"
-import { ConversationRepository } from "../../../conversations"
+import { ConversationRepository } from "@threahq/memory"
 import { checkStreamAccess } from "../../../streams"
 import { hydrateRenderableItems } from "../renderable-items"
 import type { Resolver } from "../types"

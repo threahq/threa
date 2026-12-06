@@ -1134,7 +1134,7 @@ export const sqlTextAssertionAllowlist = {
   "apps/backend/src/features/e2e-streams/rewrap-notifications-repository.test.ts": 7,
   "apps/backend/src/features/enclave-runtimes/invocations-repository.test.ts": 37,
   "apps/backend/src/features/enclave-runtimes/repository.test.ts": 12,
-  "apps/backend/src/features/memos/service.test.ts": 3,
+  "apps/backend/src/features/memos/threa-host-memo-service.test.ts": 3,
   "apps/backend/src/features/messaging/repository.test.ts": 2,
   "apps/backend/src/features/saved-messages/repository.test.ts": 48,
   "apps/backend/src/features/scheduled-messages/repository.test.ts": 51,
@@ -1187,6 +1187,41 @@ const threaPlugin = {
     "no-sql-text-assertion": noSqlTextAssertionRule,
     "workspace-scoped-sql": workspaceScopedSqlRule,
   },
+}
+
+/**
+ * Flat config for a backend package under `packages/` that lints from its own root: the backend rules that hold
+ * outside an Express app. The parser and the typescript-eslint plugin come from the package, which pins them.
+ */
+export function backendPackageLintConfig({ packageDir, parser, tsPlugin }) {
+  return [
+    {
+      files: ["src/**/*.ts"],
+      languageOptions: { parser, parserOptions: { ecmaVersion: "latest", sourceType: "module" } },
+      plugins: { "@typescript-eslint": tsPlugin, threa: threaPlugin },
+      rules: {
+        "no-nested-ternary": "error",
+        "no-restricted-imports": [
+          "error",
+          { patterns: [dotenvRestrictedImportPattern, providerSdkRestrictedImportPattern] },
+        ],
+      },
+    },
+    {
+      files: ["src/**/*.test.ts"],
+      rules: { "no-restricted-properties": ["error", ...testRestrictedProperties] },
+    },
+    {
+      files: ["src/**/*.test.ts"],
+      ignores: sqlTextAssertionExemptions(packageDir),
+      rules: { "threa/no-sql-text-assertion": "error" },
+    },
+    {
+      files: ["src/**/*.ts"],
+      ignores: ["src/**/*.test.ts", ...unscopedSqlExemptions(packageDir)],
+      rules: { "threa/workspace-scoped-sql": "error" },
+    },
+  ]
 }
 
 export default threaPlugin

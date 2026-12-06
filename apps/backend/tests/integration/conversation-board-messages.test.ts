@@ -14,7 +14,8 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
 import { AttachmentRepository } from "../../src/features/attachments"
-import { ConversationRepository, ConversationService } from "../../src/features/conversations"
+import { ConversationRepository } from "@threahq/memory"
+import { ConversationService } from "../../src/features/conversations"
 import { userId, workspaceId, streamId, messageId, conversationId, attachmentId } from "../../src/lib/id"
 
 describe("ConversationService.getBoardMessages", () => {

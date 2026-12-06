@@ -14,7 +14,7 @@ const baseResult: WorkspaceAgentResult = {
   ],
   memos: [
     {
-      memo: {} as unknown as import("../../memos").Memo,
+      memo: {} as unknown as import("@threahq/memory").Memo,
       distance: 0.1,
       sourceStream: null,
     },
@@ -96,12 +96,12 @@ describe("workspace_research tool", () => {
         ...baseResult,
         memos: [
           {
-            memo: { sourceStreamIds: ["stream_a", "stream_b"] } as unknown as import("../../memos").Memo,
+            memo: { sourceStreamIds: ["stream_a", "stream_b"] } as unknown as import("@threahq/memory").Memo,
             distance: 0.1,
             sourceStream: { id: "stream_capture", type: "channel", name: null },
           },
           {
-            memo: { sourceStreamIds: null } as unknown as import("../../memos").Memo,
+            memo: { sourceStreamIds: null } as unknown as import("@threahq/memory").Memo,
             distance: 0.2,
             sourceStream: { id: "stream_legacy", type: "channel", name: null },
           },

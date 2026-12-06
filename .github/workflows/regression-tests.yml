@@ -149,6 +149,7 @@ jobs:
           bun run --cwd packages/record test
           bun run --cwd packages/prosemirror test
           bun run --cwd packages/agent-runtime test
+          bun run --cwd packages/memory test
           bun run --cwd packages/user-guide test
 
   frontend-tests:
