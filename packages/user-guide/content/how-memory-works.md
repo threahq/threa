@@ -24,7 +24,7 @@ Threa groups related messages into conversations and looks at each one as a whol
 - Action item: work someone took on or was asked to do, with who owes it, what it is and the due date if one was set. Each one is its own memo.
 - Context: lasting background on why something is the way it is.
 
-An action item has no done checkbox. When later messages in the same conversation show it was done, dropped or handed to someone else, a newer memo replaces it.
+An action item has no done checkbox. When later messages in the same conversation show the work was done or dropped, the action item is retired and nothing replaces it. When they show it was handed to someone else, a new action item for the new owner replaces it.
 
 Passing status ("it's broken right now"), reactions to news, plans for the evening and conversations that were only chat usually produce nothing. One conversation can produce up to five memos. A memo has a title, an abstract, key points, tags and links back to the messages it came from.
 
@@ -48,6 +48,6 @@ Agents can save memos too. Those show a badge, either "AI-captured" or "Captured
 
 - Active: shown by default on the Memory page.
 - Archived: set aside but kept. You can restore it from the Memory page.
-- Superseded: replaced by a newer memo, or retired because one of its source messages was deleted. When there is a replacement, the older memo links to it with "Replaced by a newer memo".
+- Superseded: replaced by a newer memo, or retired because one of its source messages was deleted or, for an action item, because the work was done or dropped. When there is a replacement, the older memo links to it with "Replaced by a newer memo".
 
 Whether a conversation is saved at all is set by **Automatic memory**. See [Turning automatic memory off](/guide/automatic-memory-toggle).

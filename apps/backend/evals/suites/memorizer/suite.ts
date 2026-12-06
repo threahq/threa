@@ -23,7 +23,7 @@
 
 import { ulid } from "ulid"
 import type { EvalSuite, EvalContext } from "../../framework/types"
-import { memorizerCases } from "./cases"
+import { memorizerCases, MEMORIZER_EVAL_NOW } from "./cases"
 import type { MemorizerInput, MemorizerOutput, MemorizerExpected } from "./types"
 import {
   memoCountEvaluator,
@@ -79,7 +79,7 @@ function toMessages(input: MemorizerInput, now: Date): { messages: Message[]; fo
 
 async function runMemorizerTask(input: MemorizerInput, ctx: EvalContext): Promise<MemorizerOutput> {
   const memorizer = new Memorizer(ctx.ai, ctx.configResolver, new MessageFormatter())
-  const now = new Date()
+  const now = MEMORIZER_EVAL_NOW
   const { messages, formatted } = toMessages(input, now)
   const conversationId = `conv_${ulid()}`
   const existingMemos = (input.existingMemos ?? []).map((m) => toMemo(m, conversationId))

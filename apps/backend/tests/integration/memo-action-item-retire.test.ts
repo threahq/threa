@@ -87,7 +87,11 @@ describe("memo capture: a conversation showing an action item done retires it wi
     return id
   }
 
-  async function queueConversation(ws: string, author: string, channel: string): Promise<void> {
+  async function queueConversation(
+    ws: string,
+    author: string,
+    channel: string
+  ): Promise<{ id: string; messages: string[] }> {
     const id = conversationId()
     const messages = [await seedMessage(ws, author, channel), await seedMessage(ws, author, channel)]
     await withTransaction(pool, async (client) => {
@@ -104,12 +108,39 @@ describe("memo capture: a conversation showing an action item done retires it wi
         { id: pendingItemId(), workspaceId: ws, streamId: channel, itemType: "conversation", itemId: id },
       ])
     })
+    return { id, messages }
+  }
+
+  async function isQueued(ws: string, conversation: string): Promise<boolean> {
+    const { rows } = await pool.query<{ processed_at: Date | null }>(
+      "SELECT processed_at FROM memo_pending_items WHERE workspace_id = $1 AND item_id = $2",
+      [ws, conversation]
+    )
+    return rows.length === 1 && rows[0]?.processed_at === null
+  }
+
+  async function memoStatus(ws: string, id: string): Promise<string | undefined> {
+    return (await MemoRepository.findById(pool, ws, id))?.status
   }
 
   /** The production memorizer, behind a model that writes no memo and names `retiresMemoIds`. */
-  function serviceRetiring(retiresMemoIds: string[]): MemoService {
+  function serviceRetiring(retiresMemoIds: string[], whileModelRuns?: () => Promise<void>): MemoService {
+    return serviceAnswering(async () => {
+      await whileModelRuns?.()
+      return { memos: [], retiresMemoIds }
+    })
+  }
+
+  /** The production memorizer, behind a model that answers each conversation by its id. */
+  function serviceAnswering(answer: (conversationId: string) => Promise<unknown>): MemoService {
+    const generateObject = async (params: {
+      telemetry: { metadata: { subjectRefs: { type: string; id: string }[] } }
+    }) => {
+      const conversation = params.telemetry.metadata.subjectRefs.find((ref) => ref.type === "conversation")
+      return { value: await answer(conversation?.id ?? "") }
+    }
     const memorizer = new Memorizer(
-      { generateObject: async () => ({ value: { memos: [], retiresMemoIds } }) } as unknown as AI,
+      { generateObject } as unknown as AI,
       { resolve: async () => ({ modelId: "test:model", temperature: 0 }) } as unknown as ConfigResolver,
       new MessageFormatter()
     )
@@ -154,6 +185,56 @@ describe("memo capture: a conversation showing an action item done retires it wi
       todo: { status: "superseded", revisionReason: expect.stringContaining("Action item done or dropped") },
       decision: "active",
       memoCount: 2,
+    })
+  })
+
+  test("should keep the action item and requeue the conversation when a message it read is deleted while the model runs", async () => {
+    const { ws, author, channel } = await seedChannel()
+    const todo = await seedMemo(ws, author, channel, "Kim renews the staging certificate", "action_item")
+    const conversation = await queueConversation(ws, author, channel)
+
+    await serviceRetiring([todo], async () => {
+      await MessageRepository.softDelete(pool, ws, conversation.messages[1]!)
+    }).processBatch(ws, channel)
+
+    expect({ todo: await memoStatus(ws, todo), queued: await isQueued(ws, conversation.id) }).toEqual({
+      todo: "active",
+      queued: true,
+    })
+  })
+
+  test("should retire the memo an earlier conversation in the batch handed the action item on to", async () => {
+    const { ws, author, channel } = await seedChannel()
+    const todo = await seedMemo(ws, author, channel, "Kim renews the staging certificate", "action_item")
+    const handOver = await queueConversation(ws, author, channel)
+    const completion = await queueConversation(ws, author, channel)
+
+    await serviceAnswering(async (conversation) =>
+      conversation === handOver.id
+        ? {
+            memos: [
+              {
+                title: "Pelle renews the staging certificate",
+                abstract: "Pelle took over renewing the staging certificate from Kim.",
+                knowledgeType: "action_item",
+                keyPoints: [],
+                tags: [],
+                sourceMessageIds: handOver.messages,
+                supersedesMemoIds: [todo],
+              },
+            ],
+            retiresMemoIds: null,
+          }
+        : { memos: [], retiresMemoIds: [todo] }
+    ).processBatch(ws, channel)
+
+    const { rows } = await pool.query<{ status: string }>(
+      "SELECT status FROM memos WHERE workspace_id = $1 AND source_conversation_id = $2",
+      [ws, handOver.id]
+    )
+    expect({ todo: await memoStatus(ws, todo), successors: rows.map((row) => row.status) }).toEqual({
+      todo: "superseded",
+      successors: ["superseded"],
     })
   })
 })

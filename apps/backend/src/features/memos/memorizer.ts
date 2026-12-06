@@ -194,8 +194,9 @@ export class Memorizer {
       sourceMessageIds: resolveSourceMessageIds(memo.sourceMessageIds, messages),
       supersedesMemoIds: (memo.supersedesMemoIds ?? []).filter((id) => validSupersedeIds.has(id)),
     }))
-    // A memo that supersedes an action item hands it on; that successor link wins over a bare retirement.
-    const handedOn = new Set(memos.flatMap((memo) => memo.supersedesMemoIds))
+    // A memo that supersedes an action item hands it on; that successor link wins over a bare retirement,
+    // even when the memo cap dropped the successor.
+    const handedOn = new Set(value.memos.flatMap((memo) => memo.supersedesMemoIds ?? []))
     const retiresMemoIds = [...new Set(value.retiresMemoIds ?? [])].filter(
       (id) => retirableIds.has(id) && !handedOn.has(id)
     )

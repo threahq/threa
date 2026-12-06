@@ -42,6 +42,7 @@ import {
   AuthorTypes,
   AuthoredByKinds,
   ConversationStatuses,
+  KnowledgeTypes,
   type KnowledgeType,
   type MemoScope,
   type MemosCapturedEventPayload,
@@ -924,18 +925,17 @@ export class MemoService implements MemoServiceLike {
       // owns these items now.
       if (!(await StreamStateRepository.holdsBatchClaim(client, workspaceId, streamId, claimToken))) return false
 
-      // A source deleted while the model calls ran drops the memo; the deletion
-      // requeues the conversation to be read from the start, so the next batch
+      // A source deleted while the model calls ran drops the memo, and a message
+      // deleted from a retiring conversation's window drops the retirement; the
+      // deletion requeues the conversation to be read from the start, so the next batch
       // re-extracts from the rest. Its read here is left unrecorded, so a
       // deletion handled before this commit keeps its cleared watermark.
-      const sources = await MessageRepository.findByIds(
-        client,
-        workspaceId,
-        memosToCreate.flatMap((m) => m.sourceMessageIds)
-      )
-      const sourced = memoryOn
-        ? memosToCreate.filter((m) => m.sourceMessageIds.every((id) => !sources.get(id)?.deletedAt))
-        : []
+      const sources = await MessageRepository.findByIds(client, workspaceId, [
+        ...memosToCreate.flatMap((m) => m.sourceMessageIds),
+        ...memosToRetire.flatMap((r) => r.windowMessageIds),
+      ])
+      const isLive = (id: string) => !sources.get(id)?.deletedAt
+      const sourced = memoryOn ? memosToCreate.filter((m) => m.sourceMessageIds.every(isLive)) : []
 
       // A memo edited while the model ran was judged on its old text, so
       // retiring it would discard the edit. A conversation that could retire
@@ -970,9 +970,10 @@ export class MemoService implements MemoServiceLike {
           )
           .map(([conversationId]) => conversationId)
       )
-      const lostSourceConversationIds = new Set(
-        memoryOn ? memosToCreate.filter((m) => !sourced.includes(m)).map((m) => m.sourceConversationId) : []
-      )
+      const lostSourceConversationIds = new Set([
+        ...(memoryOn ? memosToCreate.filter((m) => !sourced.includes(m)).map((m) => m.sourceConversationId) : []),
+        ...retirements.filter((r) => !r.windowMessageIds.every(isLive)).map((r) => r.conversationId),
+      ])
       for (const item of fetchedData.pending) {
         if (item.itemType !== "conversation") continue
         if (!editedConversationIds.has(item.itemId) && !lostSourceConversationIds.has(item.itemId)) continue
@@ -1186,7 +1187,15 @@ export class MemoService implements MemoServiceLike {
         ) {
           continue
         }
-        const retirable = await MemoRepository.filterSupersedable(client, workspaceId, retirement.memoIds, {
+        // A batch-mate that handed the item on holds the work now, so its memo is what retires.
+        // A durable memo that replaced the item never retires this way.
+        const memoIds = retirement.memoIds
+          .map((id) => latestOf(id, retirement.conversationId))
+          .filter((id) => {
+            const successor = createdMemos.find((m) => m.id === id)
+            return !successor || successor.knowledgeType === KnowledgeTypes.ACTION_ITEM
+          })
+        const retirable = await MemoRepository.filterSupersedable(client, workspaceId, memoIds, {
           conversationId: retirement.conversationId,
           sourceMessageIds: retirement.windowMessageIds,
         })

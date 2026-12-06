@@ -237,6 +237,35 @@ describe("Memorizer — retiring finished action items", () => {
 
     expect(retiresMemoIds).toEqual([])
   })
+
+  it("should keep an action item open when the memo cap drops the memo handing it on", async () => {
+    const memo = (title: string, knowledgeType: string, supersedesMemoIds: string[] | null = null) => ({
+      title,
+      abstract: title,
+      knowledgeType,
+      keyPoints: [],
+      tags: [],
+      sourceMessageIds: [],
+      supersedesMemoIds,
+    })
+    const durable = Array.from({ length: MEMO_MAX_PER_CONVERSATION }, (_, i) => memo(`Decision ${i + 1}`, "decision"))
+    const memorizer = memorizerAnswering({
+      memos: [...durable, memo("Pelle sends the signed DPA", "action_item", ["memo_todo"])],
+      retiresMemoIds: ["memo_todo"],
+    })
+
+    const result = await memorizer.memorizeConversation("<message/>", {
+      memoryContext: [shownMemo("memo_todo", "action_item")],
+      content: [],
+      workspaceId: "ws_1",
+      now: NOW,
+    })
+
+    expect({ titles: result.memos.map((m) => m.title), retiresMemoIds: result.retiresMemoIds }).toEqual({
+      titles: durable.map((m) => m.title),
+      retiresMemoIds: [],
+    })
+  })
 })
 
 describe("Memorizer — shape clamps", () => {
