@@ -15,10 +15,6 @@ import { COMPONENT_PATHS } from "./config-resolver"
 
 import { DYNAMIC_NAMING_MODEL_ID, DYNAMIC_NAMING_TEMPERATURE } from "../../features/dynamic-naming"
 import {
-  SUGGESTION_EXTRACTOR_MODEL_ID,
-  SUGGESTION_EXTRACTOR_TEMPERATURE,
-} from "../../features/saved-suggestions/config"
-import {
   WORKSPACE_AGENT_MODEL_ID,
   WORKSPACE_AGENT_TEMPERATURE,
   WORKSPACE_AGENT_MAX_RESULTS_PER_SEARCH,
@@ -46,11 +42,6 @@ function buildDefaultConfigs(): Map<string, AnyComponentConfig> {
   configs.set(COMPONENT_PATHS.STREAM_NAMING, {
     modelId: DYNAMIC_NAMING_MODEL_ID,
     temperature: DYNAMIC_NAMING_TEMPERATURE,
-  })
-
-  configs.set(COMPONENT_PATHS.SUGGESTION_EXTRACTOR, {
-    modelId: SUGGESTION_EXTRACTOR_MODEL_ID,
-    temperature: SUGGESTION_EXTRACTOR_TEMPERATURE,
   })
 
   configs.set(COMPONENT_PATHS.COMPANION_AGENT, {

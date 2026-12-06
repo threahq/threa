@@ -51,7 +51,7 @@ const classify = (ai: AI, existingMemos: Memo[] = []) =>
 
 describe("DecisionsMemoClassifier", () => {
   test("a produced decision is knowledge-worthy and runs on the decision model", async () => {
-    const { ai, calls } = createAI({ worth: "decision", action_items: 0.1 }, 0.94)
+    const { ai, calls } = createAI({ worth: "decision" }, 0.94)
 
     expect({
       result: await classify(ai),
@@ -63,7 +63,6 @@ describe("DecisionsMemoClassifier", () => {
         shouldReviseExisting: false,
         revisionReason: null,
         confidence: 0.94,
-        containsActionItems: false,
       },
       model: MEMO_DECISIONS_MODEL_ID,
       functionId: "memo-classify-conversation",
@@ -94,16 +93,6 @@ describe("DecisionsMemoClassifier", () => {
     expect(result.isKnowledgeWorthy).toBe(true)
   })
 
-  test("a to-do belief carries only above the floor", async () => {
-    const above = createAI({ worth: "social", action_items: 0.7 })
-    const below = createAI({ worth: "social", action_items: 0.5 })
-
-    expect({
-      above: (await classify(above.ai)).containsActionItems,
-      below: (await classify(below.ai)).containsActionItems,
-    }).toEqual({ above: true, below: false })
-  })
-
   test("revision is asked only when memos exist, and only lands above the floor", async () => {
     const none = createAI({ worth: "decision" })
     const weak = createAI({ worth: "decision", revise: 0.6 })
@@ -120,8 +109,8 @@ describe("DecisionsMemoClassifier", () => {
       withMemosAsked: Object.keys(strong.calls[0].questions).sort(),
       revise: [results.noMemos, results.weak, results.strong].map((r) => r.shouldReviseExisting),
     }).toEqual({
-      noMemosAsked: ["worth", "action_items"],
-      withMemosAsked: ["action_items", "revise", "worth"],
+      noMemosAsked: ["worth"],
+      withMemosAsked: ["revise", "worth"],
       revise: [false, false, true],
     })
   })

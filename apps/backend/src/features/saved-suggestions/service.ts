@@ -1,16 +1,19 @@
-import type { Pool } from "pg"
-import { withClient, withTransaction } from "../../db"
+import type { Pool, PoolClient } from "pg"
+import { withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { OutboxRepository } from "../../lib/outbox"
-import { UserRepository } from "../workspaces"
-import { SavedSuggestionStatuses, type SavedSuggestionView, type SavedMessageView } from "@threahq/types"
-import { logger } from "../../lib/logger"
-import { SuggestionExtractor, type ExtractorParticipant } from "./extractor"
-import { SavedSuggestionsRepository, type SavedSuggestion, type InsertSuggestionParams } from "./repository"
+import { MemoRepository, type CapturedMemo } from "@threahq/memory"
+import {
+  KnowledgeTypes,
+  MemoStatuses,
+  SavedSuggestionStatuses,
+  type SavedSuggestionView,
+  type SavedMessageView,
+} from "@threahq/types"
+import { SavedSuggestionsRepository, type SavedSuggestion, type MemoSuggestionParams } from "./repository"
 import { toSuggestionView } from "./view"
-import { SUGGESTION_CONFIDENCE_FLOOR, SUGGESTION_DISMISSED_EXAMPLE_LIMIT } from "./config"
 
-/** Saved-item creation surface the collector needs on accept — the public slice of SavedMessagesService. */
+/** Saved-item creation surface needed on accept — the public slice of SavedMessagesService. */
 export interface SavedItemCreator {
   createStandalone(params: {
     workspaceId: string
@@ -21,122 +24,74 @@ export interface SavedItemCreator {
   }): Promise<SavedMessageView>
 }
 
-export interface CollectForConversationParams {
-  workspaceId: string
-  streamId: string
-  conversationId: string
-  participantIds: string[]
-  formattedMessages: string
-  authorTimezone?: string
-}
+/**
+ * Pages one list request reads while hidden pending rows (their action item
+ * retired) leave it short. Bounded so a user with a long run of retired items
+ * can't turn one request into an unbounded scan; past it the response comes
+ * back short and its cursor resumes where the reading stopped.
+ */
+const LIST_MAX_PAGES = 5
 
 export interface SavedSuggestionsServiceConfig {
   pool: Pool
-  extractor: SuggestionExtractor
   savedItemCreator: SavedItemCreator
 }
 
 /**
- * The quiet collector. Tier-1 capture rides the GAM classifier flag (no work
- * here unless a conversation is flagged); tier-2 extraction runs only for
- * flagged conversations and lands suggestions in a per-assignee pile that is
- * pull-only — no timeline event, no activity row, no badge. Accepting a
- * suggestion is the only path into the saved list.
+ * Suggests each captured action item to its owner, in the memo capture's
+ * transaction (INV-7). Pull-only: no timeline event, no activity row, no badge.
  */
+export async function suggestCapturedActionItems(
+  tx: PoolClient,
+  params: { workspaceId: string; streamId: string; memos: CapturedMemo[] }
+): Promise<void> {
+  const { workspaceId, streamId } = params
+  // A memo a batch-mate replaced suggests nothing; its replacer takes over the
+  // rows it would have moved, so an answer survives two revisions in one batch.
+  const captured = new Map(params.memos.map((memo) => [memo.memoId, memo]))
+  const replacedInBatch = new Set(params.memos.flatMap((memo) => memo.replacesMemoIds))
+  const replacedChain = (memo: CapturedMemo): string[] =>
+    memo.replacesMemoIds.flatMap((id) => {
+      const replaced = captured.get(id)
+      return replaced ? [id, ...replacedChain(replaced)] : [id]
+    })
+  const suggestions: MemoSuggestionParams[] = params.memos.flatMap((memo) =>
+    memo.knowledgeType === KnowledgeTypes.ACTION_ITEM &&
+    memo.ownerUserId &&
+    memo.conversationId &&
+    !replacedInBatch.has(memo.memoId)
+      ? [
+          {
+            userId: memo.ownerUserId,
+            streamId,
+            conversationId: memo.conversationId,
+            memoId: memo.memoId,
+            title: memo.title,
+            context: memo.abstract,
+            sourceMessageIds: memo.sourceMessageIds,
+            dueAt: memo.dueAt,
+            replacesMemoIds: replacedChain(memo),
+          },
+        ]
+      : []
+  )
+  const written = await SavedSuggestionsRepository.upsertFromMemos(tx, workspaceId, suggestions)
+  await OutboxRepository.insertMany(
+    tx,
+    written.map((row) => ({
+      eventType: "saved_suggestion:upserted" as const,
+      payload: { workspaceId, targetUserId: row.userId, suggestion: toSuggestionView(row) },
+    }))
+  )
+}
+
 export class SavedSuggestionsService {
   private pool: Pool
-  private extractor: SuggestionExtractor
   private savedItemCreator: SavedItemCreator
 
   constructor(config: SavedSuggestionsServiceConfig) {
     this.pool = config.pool
-    this.extractor = config.extractor
     this.savedItemCreator = config.savedItemCreator
-  }
-
-  /**
-   * Extract action items from one flagged conversation and persist the
-   * confidently-attributed ones. Three phases (INV-41): read participants and
-   * prior/dismissed titles, run the extractor with no connection held, then
-   * insert + broadcast. Returns the number of new suggestions inserted.
-   *
-   * Precision over recall: an item is kept only when its confidence clears the
-   * floor AND its assignee resolves to a listed participant. Unattributable or
-   * low-confidence items are dropped — a small accurate pile is the product.
-   */
-  async collectForConversation(params: CollectForConversationParams): Promise<number> {
-    const { workspaceId, streamId, conversationId, participantIds } = params
-
-    // Phase 1: reads (fast, no AI).
-    const { participants, existingTitles, dismissedTitles } = await withClient(this.pool, async (client) => {
-      const users = await UserRepository.findByIds(client, workspaceId, participantIds)
-      const participants: ExtractorParticipant[] = users.map((u) => ({ userId: u.id, name: u.name }))
-      const existingTitles = await SavedSuggestionsRepository.findTitlesByConversation(
-        client,
-        workspaceId,
-        conversationId
-      )
-      const dismissedTitles = await SavedSuggestionsRepository.findDismissedTitlesByStream(
-        client,
-        workspaceId,
-        streamId,
-        SUGGESTION_DISMISSED_EXAMPLE_LIMIT
-      )
-      return { participants, existingTitles, dismissedTitles }
-    })
-
-    if (participants.length === 0) return 0
-
-    // Phase 2: extraction (no connection held).
-    const items = await this.extractor.extract(params.formattedMessages, {
-      workspaceId,
-      conversationId,
-      participants,
-      existingSuggestionTitles: existingTitles,
-      dismissedTitles,
-      authorTimezone: params.authorTimezone,
-    })
-
-    const validUserIds = new Set(participants.map((p) => p.userId))
-    const toInsert: InsertSuggestionParams[] = []
-    for (const item of items) {
-      if (item.confidence < SUGGESTION_CONFIDENCE_FLOOR) continue
-      // Attribution gate: only surface items owned by a known participant, and
-      // only in that user's pile (INV-54 — the model resolves ownership).
-      if (!item.assigneeUserId || !validUserIds.has(item.assigneeUserId)) continue
-      const dueAt = item.dueAtIso ? parseDueDate(item.dueAtIso) : null
-      toInsert.push({
-        workspaceId,
-        userId: item.assigneeUserId,
-        streamId,
-        conversationId,
-        title: item.title,
-        context: item.context,
-        sourceMessageIds: item.sourceMessageIds,
-        dueAt,
-        confidence: item.confidence,
-      })
-    }
-
-    if (toInsert.length === 0) return 0
-
-    // Phase 3: insert (dedup) + broadcast to each assignee.
-    const inserted = await withTransaction(this.pool, async (client) => {
-      const rows = await SavedSuggestionsRepository.insertMany(client, toInsert)
-      for (const row of rows) {
-        await OutboxRepository.insert(client, "saved_suggestion:upserted", {
-          workspaceId,
-          targetUserId: row.userId,
-          suggestion: toSuggestionView(row),
-        })
-      }
-      return rows
-    })
-
-    if (inserted.length > 0) {
-      logger.info({ workspaceId, streamId, conversationId, suggested: inserted.length }, "Saved suggestions collected")
-    }
-    return inserted.length
   }
 
   async list(params: {
@@ -147,22 +102,44 @@ export class SavedSuggestionsService {
     cursor?: string
   }): Promise<{ suggestions: SavedSuggestionView[]; nextCursor: string | null }> {
     const limit = params.limit ?? 50
-    const rows = await SavedSuggestionsRepository.listByUser(this.pool, params.workspaceId, params.userId, {
-      status: params.status,
-      limit: limit + 1,
-      cursor: params.cursor,
-    })
-    const hasMore = rows.length > limit
-    const page = hasMore ? rows.slice(0, limit) : rows
-    const nextCursor = hasMore ? (page[page.length - 1]?.id ?? null) : null
-    return { suggestions: page.map(toSuggestionView), nextCursor }
+    const shown: SavedSuggestion[] = []
+    let cursor = params.cursor
+    for (let pages = 0; pages < LIST_MAX_PAGES; pages++) {
+      const rows = await SavedSuggestionsRepository.listByUser(this.pool, params.workspaceId, params.userId, {
+        status: params.status,
+        limit: limit + 1,
+        cursor,
+      })
+      const page = rows.slice(0, limit)
+      const visible =
+        params.status === SavedSuggestionStatuses.SUGGESTED ? await this.withOpenMemos(params.workspaceId, page) : page
+      const visibleIds = new Set(visible.map((row) => row.id))
+      for (const [index, row] of page.entries()) {
+        if (visibleIds.has(row.id)) shown.push(row)
+        if (shown.length === limit) {
+          const more = index < page.length - 1 || rows.length > limit
+          return { suggestions: shown.map(toSuggestionView), nextCursor: more ? row.id : null }
+        }
+      }
+      if (rows.length <= limit) return { suggestions: shown.map(toSuggestionView), nextCursor: null }
+      cursor = page[page.length - 1]!.id
+    }
+    return { suggestions: shown.map(toSuggestionView), nextCursor: cursor ?? null }
+  }
+
+  /** Drops pending rows whose action item is no longer open. */
+  private async withOpenMemos(workspaceId: string, rows: SavedSuggestion[]): Promise<SavedSuggestion[]> {
+    const memoIds = rows.flatMap((row) => (row.memoId ? [row.memoId] : []))
+    if (memoIds.length === 0) return rows
+    const memos = await MemoRepository.findByIdsInWorkspace(this.pool, workspaceId, memoIds)
+    return rows.filter((row) => !row.memoId || memos.get(row.memoId)?.status === MemoStatuses.ACTIVE)
   }
 
   /**
-   * Accept a suggestion: create a standalone saved item (title + extracted
-   * context as its note) and mark the suggestion accepted, pinning the new
-   * saved id. Idempotent via the `suggested`→`accepted` guard — a double
-   * accept finds no suggested row and 404s rather than creating a second item.
+   * Accept a suggestion: create a standalone saved item (title + context as
+   * its note) and mark the suggestion accepted, pinning the new saved id.
+   * Idempotent via the `suggested`→`accepted` guard — a double accept finds no
+   * suggested row and 404s rather than creating a second item.
    */
   async accept(params: {
     workspaceId: string
@@ -224,7 +201,6 @@ export class SavedSuggestionsService {
     return { suggestion: toSuggestionView(updated), saved }
   }
 
-  /** Dismiss a suggestion. Kept as a negative example for future extraction. */
   async dismiss(params: { workspaceId: string; userId: string; suggestionId: string }): Promise<SavedSuggestionView> {
     const updated = await withTransaction(this.pool, async (client) => {
       const row = await SavedSuggestionsRepository.updateStatus(
@@ -247,12 +223,6 @@ export class SavedSuggestionsService {
     }
     return toSuggestionView(updated)
   }
-}
-
-/** Parse an extractor-supplied ISO date/datetime; null on anything unparseable. */
-function parseDueDate(iso: string): Date | null {
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? null : d
 }
 
 export type { SavedSuggestion }

@@ -598,11 +598,13 @@ async function applyMemos(client: PoolClient, connection: ActivePartnerConnectio
       {
         memoId: memo.id,
         title: memo.title,
+        abstract: memo.abstract,
         knowledgeType: memo.knowledgeType,
         sourceMessageIds: memo.sourceMessageIds,
         conversationId: memo.conversationId,
         ownerUserId: null,
         dueAt: null,
+        replacesMemoIds: [],
       },
     ])
   }

@@ -47,7 +47,6 @@ export const AI_FUNCTIONS: Record<string, AIFunction> = {
   "memo-rerank": { category: "memory", stage: "enrichment" },
   "dynamic-naming-evaluate": { category: "other", stage: "enrichment" },
   "stream-naming": { category: "other", stage: "enrichment" },
-  "suggestion-extract": { category: "other", stage: "enrichment" },
 
   "boundary-extraction": { category: "conversation", stage: "core" },
   "boundary-naming": { category: "conversation", stage: "core" },

@@ -18,6 +18,7 @@ function makeSuggestion(overrides: Partial<SavedSuggestionView> = {}): SavedSugg
     userId: "usr_me",
     streamId: "stream_1",
     conversationId: "conv_1",
+    memoId: null,
     title: "Send the Q3 invoice",
     context: "Acme is waiting on it",
     sourceMessageIds: ["msg_1"],
@@ -76,6 +77,18 @@ describe("SuggestedTab", () => {
     mountTab([makeSuggestion()])
     expect(await screen.findByText("Send the Q3 invoice")).toBeTruthy()
     expect(screen.getByText("Acme is waiting on it")).toBeTruthy()
+  })
+
+  it("links a suggestion to the memo it came from, and shows no link without one", async () => {
+    mountTab([
+      makeSuggestion({ id: "sugg_memo", title: "Renew the domain", memoId: "memo_1" }),
+      makeSuggestion({ id: "sugg_old", title: "Send the Q3 invoice", memoId: null }),
+    ])
+    await screen.findByText("Renew the domain")
+
+    expect(screen.getAllByRole("link", { name: "Memo" }).map((link) => link.getAttribute("href"))).toEqual([
+      `/w/${WORKSPACE_ID}/memory?memo=memo_1`,
+    ])
   })
 
   it("accepts a suggestion through the service when Add is clicked", async () => {

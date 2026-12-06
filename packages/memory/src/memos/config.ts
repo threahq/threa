@@ -270,10 +270,6 @@ export function resolveMemoSearchMode(mode: MemoSearchMode = DEFAULT_MEMO_SEARCH
   return MEMO_SEARCH_MODES[mode]
 }
 
-/** Shared by the legacy and decision-model paths so the to-do flag means one thing on both. */
-const ACTION_ITEMS_JUDGED_ALONE =
-  "Judge this on its own, whatever the answer on knowledge-worthiness: a to-do counts even when it is short-lived personal logistics not worth remembering, and a recorded decision can carry no open task at all."
-
 /** What makes a to-do an `action_item` memo, shared by both classifier paths and the memorizer. */
 const OWED_WORK =
   "Owed work is a hand-off between people: someone asked for a specific piece of work and the owner took it on or did not decline, or the owner promised a result to others who are now waiting on it. None of these is owed work: a participant remarking they will look at something themselves later, unasked and with nobody waiting on the result; a question asking for information; short-lived personal logistics, such as who books or brings what for an evening or weekend; a hand-off that is over within the day."
@@ -289,12 +285,6 @@ export const conversationClassificationSchema = z.object({
     .nullable()
     .describe("What is new or changed relative to the existing memos (if shouldReviseExisting is true)"),
   confidence: z.number().min(0).max(1).nullable().describe("Confidence in this classification (0.0 to 1.0)"),
-  containsActionItems: z
-    .boolean()
-    .nullable()
-    .describe(
-      `Whether anyone in the conversation committed to do something or was directly asked to (a to-do, task, or follow-up). ${ACTION_ITEMS_JUDGED_ALONE}`
-    ),
 })
 
 export type ConversationClassificationOutput = z.infer<typeof conversationClassificationSchema>
@@ -390,8 +380,6 @@ ${OWED_WORK} Most to-dos are not owed work, and a to-do that is not owed work ad
 
 A conversation is not knowledge-worthy just because it is long or touches technical subjects. Judge what would actually be recalled in six months: if the durable core is "they chatted about X", there is no memo. Message tags carry a relative \`age\` (e.g. \`age="3 days ago"\`) — use it to gauge durability: a passing state described days ago has almost certainly gone stale, while a decision, a validated learning, or work someone still owes stays worth capturing regardless of age.
 
-Separately, flag containsActionItems true when someone committed to do something or was directly asked to (a task, to-do, or follow-up). ${ACTION_ITEMS_JUDGED_ALONE}
-
 When comparing to existing memos, recommend revision ONLY when the messages contain substantive new knowledge on their own — a changed conclusion or decision, an action_item memo whose work is now done, dropped, or handed on, or a genuinely new topic worth its own memo. More chat around an already-captured topic, restatements, agreement, or elaboration that leaves the captured conclusion intact is NOT a revision; when in doubt, do not revise.
 
 Output ONLY valid JSON matching the schema. Keep reasoning to ONE brief sentence.`
@@ -416,14 +404,6 @@ Set shouldReviseExisting true ONLY if the conversation now contains substantive 
 // --- Decision-model path (unpinned workspaces) ---
 
 export const MEMO_DECISIONS_MODEL_ID = "openrouter:typesafe/jev-1.13"
-
-/**
- * A to-do belief at or above this admits the conversation to the suggestion
- * collector, which runs its own AI call and extracts nothing when there is
- * nothing to extract — so a near-miss costs one cheap call, and the floor sits
- * below the revision floor on purpose.
- */
-export const MEMO_DECISION_ACTION_ITEMS_FLOOR = 0.6
 
 /** "When in doubt, do not revise" as a number. */
 export const MEMO_DECISION_REVISE_FLOOR = 0.7
@@ -475,10 +455,6 @@ Two tests decide it, and an option on the worthy side has to pass BOTH:
 - AGENCY: did the participants decide it, work it out, or validate it themselves, rather than voice a reaction to something outside their control? A first-hand fact about their own lives, or a deal they are party to, is theirs.
 
 A conversation is not worth capturing just because it is long or technical. If the durable core is "they chatted about X", pick the option on the unworthy side that names why. Message tags carry a relative \`age\` — a passing state described days ago has gone stale, while a decision, a validated learning, work someone still owes, or where their own deal or a commitment they plan around stands stays durable regardless of age.`
-
-export const ACTION_ITEMS_INSTRUCTIONS = `Did someone commit to doing something, or get directly asked to? A task, a to-do, a follow-up with an owner.
-
-${ACTION_ITEMS_JUDGED_ALONE}`
 
 export const REVISE_INSTRUCTIONS = `The memos listed in the state already cover this conversation. Do these messages now contain substantive knowledge those memos do not capture — a conclusion that changed, a decision reversed, a setup replaced, a fact corrected, an action_item memo whose work is now done, dropped, or handed to someone else, or a genuinely new topic that deserves its own memo?
 

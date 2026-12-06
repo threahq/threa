@@ -9,6 +9,7 @@ export function toSuggestionView(row: SavedSuggestion): SavedSuggestionView {
     userId: row.userId,
     streamId: row.streamId,
     conversationId: row.conversationId,
+    memoId: row.memoId,
     title: row.title,
     context: row.context,
     sourceMessageIds: row.sourceMessageIds,
