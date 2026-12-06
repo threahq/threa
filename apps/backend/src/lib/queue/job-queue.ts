@@ -1,5 +1,5 @@
 import { AgentTriggers, type AgentSessionRerunContext, type JSONContent } from "@threahq/types"
-import type { BackfillChunkJobData, BackfillPlanJobData } from "@threahq/backend-common"
+import { BackfillQueues, type BackfillChunkJobData, type BackfillPlanJobData } from "@threahq/backend-common"
 import { z } from "zod"
 import { MemoryJobQueues, type MemoryJobDataMap } from "@threahq/memory"
 import type { DynamicNamingEvaluateJobData } from "./dynamic-naming-contract"
@@ -36,8 +36,8 @@ export const JobQueues = {
   AGENT_EPISODE_SUMMARIZE: "agent.episode_summarize",
   AGENT_REFLECTIVE_CAPTURE: "agent.reflective_capture",
   CONTEXT_BAG_PRECOMPUTE: "context_bag.precompute",
-  BACKFILL_PLAN: "backfill.plan",
-  BACKFILL_CHUNK: "backfill.chunk",
+  BACKFILL_PLAN: BackfillQueues.PLAN,
+  BACKFILL_CHUNK: BackfillQueues.CHUNK,
   GITHUB_WEBHOOK_PROCESS: "github_webhook.process",
   GITHUB_PREVIEW_REFRESH: "github_preview.refresh",
   LINK_PREVIEW_VISIBLE_REFRESH: "link_preview.visible-refresh",

@@ -136,6 +136,8 @@ export class QueueManager<M extends QueueJobMap<M>> {
 
   // Track cron tick workers for graceful shutdown (separate from token processing)
   private readonly activeCronWorkers = new Set<Promise<void>>()
+  // Settle signals for polling cycles and slot refills, whose lease queries stop() must outwait
+  private readonly activePolls = new Set<Promise<void>>()
 
   constructor(config: QueueManagerConfig) {
     const {
@@ -345,7 +347,7 @@ export class QueueManager<M extends QueueJobMap<M>> {
 
     this.isStarted = true
     this.buildTierState()
-    this.runCycle()
+    this.trackPoll(() => this.runCycle())
 
     logger.info(
       {
@@ -379,6 +381,9 @@ export class QueueManager<M extends QueueJobMap<M>> {
         state.refillTimer = null
       }
     }
+
+    // A lease in flight hands its tokens and ticks over only once it returns, so it settles before the snapshot below.
+    await Promise.all(this.activePolls)
 
     const allActiveTokens: Promise<void>[] = []
     let activeTokenCount = 0
@@ -485,6 +490,11 @@ export class QueueManager<M extends QueueJobMap<M>> {
         fairnessMode: state.fairness,
       })
 
+      if (this.isStopping) {
+        await Promise.all(tokens.map((token) => this.releaseToken(token.id)))
+        return
+      }
+
       if (tokens.length === 0) {
         state.cycleExhausted = true
         logger.debug({ tier: state.tier, fairness: state.fairness }, "Tier exhausted for this cycle")
@@ -523,7 +533,7 @@ export class QueueManager<M extends QueueJobMap<M>> {
 
     state.refillTimer = setTimeout(() => {
       state.refillTimer = null
-      this.fillSlots(state).catch((err) => {
+      this.trackPoll(() => this.fillSlots(state)).catch((err) => {
         logger.error({ err, tier: state.tier }, "Error filling slots, marking tier exhausted")
         // Stop refilling this cycle to prevent hammering on persistent errors
         state.cycleExhausted = true
@@ -542,12 +552,24 @@ export class QueueManager<M extends QueueJobMap<M>> {
 
     this.pollTimer = setTimeout(() => {
       this.pollTimer = null
-      this.runCycle().catch((err) => {
+      this.trackPoll(() => this.runCycle()).catch((err) => {
         logger.error({ err }, "Error in polling cycle")
         // Schedule next cycle anyway to recover
         this.scheduleNextCycle(0)
       })
     }, sleepMs)
+  }
+
+  /** Runs `poll` with its settlement registered for stop(); the caller keeps its result and its rejection. */
+  private async trackPoll(poll: () => Promise<void>): Promise<void> {
+    const settled = Promise.withResolvers<void>()
+    this.activePolls.add(settled.promise)
+    try {
+      await poll()
+    } finally {
+      this.activePolls.delete(settled.promise)
+      settled.resolve()
+    }
   }
 
   private async processCronTicks(): Promise<void> {
