@@ -133,7 +133,7 @@ When a channel is made private or public, the next reconcile pass sees the new v
 
 ### Channels memory is off for
 
-People switch memory off for a channel, DM or group DM in memory (`memory channels off <ref>`), and Slack Connect conversations start off. The bridge still sends every conversation's container and members, so each can be listed and switched, but it reads no history or replies from one that is off and sends none of its messages.
+People switch memory off for a channel, DM or group DM in memory (`memory channels off <ref>`), and Slack Connect conversations start off. The bridge still sends every conversation's container and members, so each can be listed and switched, but it reads no history or replies from one that is off and sends none of its messages. A channel shared with another organization after the bridge first saw it is reported on the next reconcile pass, and memory switches it off then; messages posted in the up to 10 minutes before that pass are still ingested.
 
 Each reconcile pass sends the containers first, then asks memory which conversations are off (`GET /api/ingest/v1/containers/off`), stores the answer in `slack_channels.memory_off`, and reads history only for the rest. A change made in memory therefore reaches the bridge within one reconcile interval (10 minutes). Until then, events in a conversation just switched on are skipped `conversation_off`; the next pass reads them from history. When memory refuses a message with `container_off`, the bridge marks the conversation off at once and does not retry the message.
 
