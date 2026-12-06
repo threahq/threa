@@ -101,8 +101,11 @@ export function isTextPreviewableAttachment(a: AttachmentTypeShape): boolean {
   return TEXT_PREVIEW_EXTENSIONS.test(a.filename)
 }
 
-/** The markdown, html and text viewers lay the whole file out as one page: a 40 MiB CSV froze the tab for about 55 s. */
-export const TEXT_PREVIEW_MAX_BYTES = 5 * 1024 * 1024
+/**
+ * The markdown, html and text viewers lay the whole file out as one page. Opening a CSV froze the tab for about
+ * 1.4 s at 1 MiB, 7 s at 5 MiB and 55 s at 40 MiB.
+ */
+export const TEXT_PREVIEW_MAX_BYTES = 1024 * 1024
 
 /**
  * Documents (pdf, markdown, html, text) that open in the in-app viewers. Above its cap a document stays a file
