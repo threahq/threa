@@ -158,8 +158,9 @@ export const MEMO_SUPERSEDE_DISTANCE = 0.25
  *
  * Decisions/procedures are durable knowledge and rank above incidental
  * context; system streams are de-emphasised vs. human channels. An action item
- * carries no done flag, so one that was finished outside the conversation
- * stays active: it ranks with learnings, never above durable knowledge.
+ * is retired when a later conversation in its stream shows it settled, but one
+ * finished elsewhere stays active: it ranks with learnings, never above durable
+ * knowledge.
  */
 export const MEMO_KNOWLEDGE_TYPE_BOOST: Record<KnowledgeType, number> = {
   decision: 1.3,
@@ -289,6 +290,15 @@ export const conversationClassificationSchema = z.object({
 
 export type ConversationClassificationOutput = z.infer<typeof conversationClassificationSchema>
 
+/** Used only when the stream has open action items to list, so every other classify call keeps its schema. */
+export const conversationClassificationWithOpenItemsSchema = conversationClassificationSchema.extend({
+  settlesOpenActionItem: z
+    .boolean()
+    .describe(
+      "Whether these messages show the work of one of the listed open action items done, dropped, or handed on"
+    ),
+})
+
 /**
  * One conversation can yield several of these; each carries its own knowledge
  * type (a decision and a procedure from the same chat are distinct memos).
@@ -401,12 +411,26 @@ export const CLASSIFIER_EXISTING_MEMO_TEMPLATE = `## Existing Memos for this con
 
 Set shouldReviseExisting true ONLY if the conversation now contains substantive knowledge these memos do not capture — a changed conclusion, an action_item memo whose work is now done, dropped, or handed on, or a distinctly new topic worth its own memo. Continued chat about what the memos already say, rewordings, and reactions are NOT grounds for revision.`
 
+export const CLASSIFIER_OPEN_ACTION_ITEMS_TEMPLATE = `## Open action items in this stream
+Owed work recorded from other conversations in this stream. These are not memos of this conversation: judge isKnowledgeWorthy and shouldReviseExisting as if this list were absent.
+{{ITEMS}}
+
+Set settlesOpenActionItem true ONLY if these messages show the work of one of these items done, dropped, or handed to someone else. Messages about other work, or that mention an item without settling it, are false.`
+
 // --- Decision-model path (unpinned workspaces) ---
 
 export const MEMO_DECISIONS_MODEL_ID = "openrouter:typesafe/jev-1.13"
 
 /** "When in doubt, do not revise" as a number. */
 export const MEMO_DECISION_REVISE_FLOOR = 0.7
+
+/**
+ * A belief at or above this sends the conversation to the memorizer, which
+ * retires an item only when the messages show it settled and writes nothing
+ * otherwise. A near-miss costs one memorizer call while a miss leaves finished
+ * work open, so the floor sits below the revision floor on purpose.
+ */
+export const MEMO_DECISION_SETTLES_FLOOR = 0.6
 
 /**
  * The worthiness question is one pick-one over what the participants PRODUCED,
@@ -461,6 +485,10 @@ export const REVISE_INSTRUCTIONS = `The memos listed in the state already cover 
 An action_item memo states that work is still owed. Messages showing that work done, dropped, or handed to someone else make the memo untrue, so they are always a revision.
 
 More chat around a topic a memo already states is NOT a revision: restatements, agreement, rewordings, and elaboration that leaves the captured conclusion intact are all covered already. When in doubt, it is not a revision.`
+
+export const SETTLES_INSTRUCTIONS = `The openActionItems listed in the state are owed work recorded from other conversations in this stream. Do these messages show the work of one of them done, dropped, or handed to someone else?
+
+Messages about different work, or that mention one of these items without settling it, do not.`
 
 const MEMORIZER_SYSTEM_PROMPT_TEMPLATE = `You are a knowledge curator for a team chat application. From a conversation, you pull out only the things genuinely worth remembering later and write each as its own short, self-contained memo.
 

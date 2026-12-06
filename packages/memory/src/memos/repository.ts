@@ -636,12 +636,14 @@ export const MemoRepository = {
       scopeUserId: string | null
       audiences: readonly MemoAudience[]
       status?: MemoStatus
+      knowledgeType?: KnowledgeType
       limit?: number
       sharedRootStreamId?: string
     }
   ): Promise<Memo[]> {
     const filters = composeSql`(m.scope <> 'user' OR m.scope_user_id = ${options.scopeUserId})
         ${options.status ? composeSql`AND m.status = ${options.status}` : rawSql("")}
+        ${options.knowledgeType ? composeSql`AND m.knowledge_type = ${options.knowledgeType}` : rawSql("")}
         ${capturedWhileSharedSql(options.sharedRootStreamId, "m")}
         AND ${memoAudienceVisibleSql(host, workspaceId, options.audiences, "m")}`
 

@@ -5,9 +5,11 @@ import type { Conversation } from "../conversations/repository"
 import type { Memo } from "./repository"
 import {
   conversationClassificationSchema,
+  conversationClassificationWithOpenItemsSchema,
   CLASSIFIER_CONVERSATION_SYSTEM_PROMPT,
   CLASSIFIER_CONVERSATION_PROMPT,
   CLASSIFIER_EXISTING_MEMO_TEMPLATE,
+  CLASSIFIER_OPEN_ACTION_ITEMS_TEMPLATE,
 } from "./config"
 import { formatDate } from "@threahq/backend-common"
 import { memoRepair } from "./repair"
@@ -31,19 +33,26 @@ export interface ConversationClassification {
   shouldReviseExisting: boolean
   revisionReason: string | null
   confidence: number
+  /** Whether the conversation settles one of the stream's open action items it was shown; false when none were. */
+  settlesOpenActionItem: boolean
 }
 
 /** What the memo service depends on, so the path can be chosen per workspace. */
 export interface ConversationClassifier {
+  /**
+   * `openActionItems` are the stream's active action items from other
+   * conversations. With none, the prompt is exactly the one without them.
+   */
   classifyConversation(
     conversation: ClassifiableConversation,
     formattedMessages: string,
     existingMemos: Memo[],
+    openActionItems: Memo[],
     context: ClassifierContext
   ): Promise<ConversationClassification>
 }
 
-export class MemoClassifier {
+export class MemoClassifier implements ConversationClassifier {
   constructor(
     private ai: AI,
     private configResolver: ConfigResolver,
@@ -54,6 +63,7 @@ export class MemoClassifier {
     conversation: ClassifiableConversation,
     formattedMessages: string,
     existingMemos: Memo[],
+    openActionItems: Memo[],
     context: ClassifierContext
   ): Promise<ConversationClassification> {
     const config = await this.configResolver.resolve(COMPONENT_PATHS.MEMO_CLASSIFIER)
@@ -80,12 +90,20 @@ export class MemoClassifier {
       .replace("{{MESSAGES}}", formattedMessages)
       .replace("{{EXISTING_MEMO_SECTION}}", existingMemoSection)
 
+    const openItemsSection =
+      openActionItems.length > 0
+        ? CLASSIFIER_OPEN_ACTION_ITEMS_TEMPLATE.replace(
+            "{{ITEMS}}",
+            openActionItems.map((m, i) => `${i + 1}. ${m.title}\n   ${m.abstract}`).join("\n")
+          )
+        : null
+
     const { value } = await this.ai.generateObject({
       model: config.modelId,
-      schema: conversationClassificationSchema,
+      schema: openItemsSection ? conversationClassificationWithOpenItemsSchema : conversationClassificationSchema,
       messages: [
         { role: "system", content: CLASSIFIER_CONVERSATION_SYSTEM_PROMPT },
-        { role: "user", content: prompt },
+        { role: "user", content: openItemsSection ? `${prompt}\n\n${openItemsSection}` : prompt },
       ],
       temperature: config.temperature,
       repair: memoRepair,
@@ -95,6 +113,7 @@ export class MemoClassifier {
           conversationId: conversation.id,
           messageCount,
           existingMemoCount: existingMemos.length,
+          openActionItemCount: openActionItems.length,
         },
       },
       context: { workspaceId: context.workspaceId, origin: "system" },
@@ -105,6 +124,7 @@ export class MemoClassifier {
       shouldReviseExisting: existingMemos.length > 0 ? (value.shouldReviseExisting ?? false) : false,
       revisionReason: value.revisionReason ?? null,
       confidence: value.confidence ?? 0.5,
+      settlesOpenActionItem: "settlesOpenActionItem" in value && value.settlesOpenActionItem === true,
     }
   }
 }

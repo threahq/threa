@@ -531,4 +531,184 @@ export const memoClassifierCases: EvalCase<MemoClassifierInput, MemoClassifierEx
     // open item would stand forever.
     expectedOutput: { expectKnowledgeWorthy: true, expectReviseExisting: true },
   },
+
+  // Open action items of the stream, captured in other conversations. Whether
+  // a conversation that settles one is also worth a memo of its own is left
+  // unasserted: either way it reaches the memorizer, which retires the item.
+  {
+    id: "settles-done-elsewhere-001",
+    name: "Settles: a short report that a listed item is done settles it",
+    input: {
+      topicSummary: "Staging certificate",
+      category: "settles",
+      openActionItems: [
+        {
+          title: "Pelle renews the staging TLS certificate by Thursday",
+          abstract: "Pelle took on renewing the staging TLS certificate before it expires on the 14th, due Thursday.",
+          createdDaysAgo: 3,
+        },
+        {
+          title: "Kim sends the updated quote to Nordljus",
+          abstract: "Kim owes Nordljus an updated quote including the support tier they asked about.",
+          createdDaysAgo: 2,
+        },
+      ],
+      messages: [
+        { ...PIERRE, contentMarkdown: "Staging cert is renewed, good for another 90 days.", minutesAgo: 40 },
+        { ...KRIS, contentMarkdown: "Nice, thanks!", minutesAgo: 38 },
+      ],
+    },
+    expectedOutput: { expectSettlesOpenActionItem: true },
+  },
+
+  {
+    id: "settles-handed-over-swedish-001",
+    name: "Settles: handing a listed item to someone else settles it, in Swedish",
+    input: {
+      topicSummary: "Offerten till Nordljus",
+      category: "settles",
+      openActionItems: [
+        {
+          title: "Kim skickar den uppdaterade offerten till Nordljus senast fredag",
+          abstract:
+            "Kim lovade att skicka Nordljus en uppdaterad offert med supportnivån de frågade om, senast fredag.",
+          createdDaysAgo: 2,
+        },
+      ],
+      messages: [
+        {
+          ...KRIS,
+          contentMarkdown: "Jag hinner inte med offerten till Nordljus den här veckan. Pelle, kan du ta över den?",
+          minutesAgo: 50,
+        },
+        { ...PIERRE, contentMarkdown: "Absolut, jag tar den och skickar på fredag.", minutesAgo: 47 },
+      ],
+    },
+    expectedOutput: { expectSettlesOpenActionItem: true },
+  },
+
+  {
+    id: "settles-dropped-001",
+    name: "Settles: dropping the work of a listed item settles it",
+    input: {
+      topicSummary: "v2 API migration guide",
+      category: "settles",
+      openActionItems: [
+        {
+          title: "Kim writes the migration guide for the v2 API",
+          abstract: "Kim took on writing the customer migration guide for the v2 API before its launch.",
+          createdDaysAgo: 6,
+        },
+      ],
+      messages: [
+        {
+          ...PIERRE,
+          contentMarkdown: "We're not launching the v2 API after all, so the migration guide isn't needed anymore.",
+          minutesAgo: 35,
+        },
+        { ...KRIS, contentMarkdown: "Got it, I'll stop working on the guide then.", minutesAgo: 33 },
+      ],
+    },
+    expectedOutput: { expectSettlesOpenActionItem: true },
+  },
+
+  {
+    id: "settles-chatter-with-open-items-001",
+    name: "Settles: chatter in a stream with open items settles nothing",
+    input: {
+      topicSummary: "Lunch",
+      category: "settles",
+      openActionItems: [
+        {
+          title: "Pelle förnyar TLS-certifikatet för staging senast torsdag",
+          abstract: "Pelle åtog sig att förnya staging-certifikatet innan det går ut den 14:e.",
+          createdDaysAgo: 3,
+        },
+      ],
+      messages: [
+        { ...KRIS, contentMarkdown: "Lunch? Jag är sjukt hungrig", minutesAgo: 30 },
+        { ...PIERRE, contentMarkdown: "Ja! Thaistället på hörnet?", minutesAgo: 29 },
+        { ...KRIS, contentMarkdown: "Kör, ses vid hissen om fem", minutesAgo: 28 },
+      ],
+    },
+    expectedOutput: { expectKnowledgeWorthy: false, expectSettlesOpenActionItem: false },
+  },
+
+  {
+    id: "settles-done-unlisted-001",
+    name: "Settles: a 'done' about work that is not listed settles nothing",
+    input: {
+      topicSummary: "Demo slides",
+      category: "settles",
+      openActionItems: [
+        {
+          title: "Pelle renews the staging TLS certificate by Thursday",
+          abstract: "Pelle took on renewing the staging TLS certificate before it expires on the 14th, due Thursday.",
+          createdDaysAgo: 3,
+        },
+      ],
+      messages: [
+        { ...PIERRE, contentMarkdown: "Done with my slides for tomorrow's demo.", minutesAgo: 25 },
+        { ...KRIS, contentMarkdown: "Great!", minutesAgo: 24 },
+      ],
+    },
+    expectedOutput: { expectKnowledgeWorthy: false, expectSettlesOpenActionItem: false },
+  },
+
+  {
+    id: "settles-progress-only-001",
+    name: "Settles: progress on a listed item without finishing it settles nothing",
+    input: {
+      topicSummary: "Staging certificate",
+      category: "settles",
+      openActionItems: [
+        {
+          title: "Pelle renews the staging TLS certificate by Thursday",
+          abstract: "Pelle took on renewing the staging TLS certificate before it expires on the 14th, due Thursday.",
+          createdDaysAgo: 3,
+        },
+      ],
+      messages: [
+        { ...KRIS, contentMarkdown: "How's the staging cert going?", minutesAgo: 25 },
+        {
+          ...PIERRE,
+          contentMarkdown: "Halfway there, waiting on the DNS check. Still on track for Thursday.",
+          minutesAgo: 22,
+        },
+      ],
+    },
+    expectedOutput: { expectKnowledgeWorthy: false, expectSettlesOpenActionItem: false },
+  },
+
+  {
+    id: "settles-worthy-unrelated-swedish-001",
+    name: "Settles: a conversation worth its own memo that touches no listed item settles nothing, in Swedish",
+    input: {
+      topicSummary: "Val av kö för bakgrundsjobb",
+      category: "settles",
+      openActionItems: [
+        {
+          title: "Kim skickar den uppdaterade offerten till Nordljus senast fredag",
+          abstract:
+            "Kim lovade att skicka Nordljus en uppdaterad offert med supportnivån de frågade om, senast fredag.",
+          createdDaysAgo: 2,
+        },
+      ],
+      messages: [
+        {
+          ...PIERRE,
+          contentMarkdown: "Ska vi köra bakgrundsjobben på Postgres-kön eller sätta upp Redis?",
+          minutesAgo: 90,
+        },
+        {
+          ...KRIS,
+          contentMarkdown:
+            "Postgres. Vi har redan databasen, jobben kan skrivas i samma transaktion som datat, och volymen är låg.",
+          minutesAgo: 85,
+        },
+        { ...PIERRE, contentMarkdown: "Håller med, vi kör Postgres-kön och skippar Redis.", minutesAgo: 80 },
+      ],
+    },
+    expectedOutput: { expectKnowledgeWorthy: true, expectSettlesOpenActionItem: false },
+  },
 ]

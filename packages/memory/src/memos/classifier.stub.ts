@@ -1,6 +1,6 @@
 import type { ConversationClassification, ConversationClassifier } from "./classifier"
 
-/** Stub classifier for `useStubAI` hosts that still want memos: every conversation is worth one, and existing memos stand. */
+/** Stub classifier for `useStubAI` hosts that still want memos: every conversation is worth one, existing memos stand, and no open item is settled. */
 export class StubMemoClassifier implements ConversationClassifier {
   async classifyConversation(): Promise<ConversationClassification> {
     return {
@@ -8,6 +8,7 @@ export class StubMemoClassifier implements ConversationClassifier {
       shouldReviseExisting: false,
       revisionReason: null,
       confidence: 1,
+      settlesOpenActionItem: false,
     }
   }
 }
