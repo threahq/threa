@@ -69,6 +69,25 @@ describe("S3 object content", () => {
     expect(await read(emptyKey)).toEqual({ contentLength: 0, contentRange: undefined, sha256: sha256(Buffer.alloc(0)) })
   })
 
+  test("should fail the read when the object is replaced between windows", async () => {
+    const replacedKey = `${key}-replaced`
+    await storage.putObject(replacedKey, stored, "application/octet-stream")
+    try {
+      const content = await storage.getObjectContent(replacedKey)
+      const reading = (async () => {
+        let received = 0
+        for await (const chunk of content.stream) {
+          if (received === 0) await storage.putObject(replacedKey, randomBytes(size), "application/octet-stream")
+          received += chunk.length
+        }
+        return received
+      })()
+      await expect(reading).rejects.toThrow()
+    } finally {
+      await storage.delete(replacedKey)
+    }
+  })
+
   test("should refuse a range that starts past the end of the object", async () => {
     await expect(storage.getObjectContent(key, { range: `bytes=${size}-` })).rejects.toThrow("not satisfiable")
   })

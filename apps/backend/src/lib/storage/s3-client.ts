@@ -220,12 +220,13 @@ export function createS3Storage(config: S3Config): StorageProvider {
     },
 
     async getObjectContent(key: string, options?: { range?: string }): Promise<ObjectContent> {
-      const sizeBytes = await storage.getObjectSize(key)
+      const { sizeBytes, etag } = await storage.getObjectStat(key)
       const range = options?.range ? resolveByteRange(options.range, sizeBytes) : undefined
       const { start, end } = range ?? { start: 0, end: sizeBytes - 1 }
       const windows = readInWindows(start, end, async (from, to) => {
+        // Pinned to one version: an object replaced between windows fails the read instead of mixing bytes.
         const response = await client.send(
-          new GetObjectCommand({ Bucket: config.bucket, Key: key, Range: `bytes=${from}-${to}` })
+          new GetObjectCommand({ Bucket: config.bucket, Key: key, Range: `bytes=${from}-${to}`, IfMatch: `"${etag}"` })
         )
         if (!response.Body) throw new Error(`No body in S3 response for key: ${key}`)
         return response.Body as Readable
