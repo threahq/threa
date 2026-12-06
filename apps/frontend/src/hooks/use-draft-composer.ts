@@ -104,9 +104,12 @@ function useIsStashClaimant(scopeRegistryKey: string, token: string): boolean {
 let composerTokenSeq = 0
 
 /** Uploaded (non-temp, non-failed) attachments in the shape the draft row stores. */
-function persistableAttachments(pending: PendingAttachment[]): DraftAttachment[] {
+function persistableAttachments(
+  pending: PendingAttachment[],
+  sendingIds: ReadonlySet<string> | undefined
+): DraftAttachment[] {
   return pending
-    .filter((a) => a.status !== "error" && !a.id.startsWith("temp_"))
+    .filter((a) => a.status !== "error" && !a.id.startsWith("temp_") && !sendingIds?.has(a.id))
     .map((a) => ({ id: a.id, filename: a.filename, mimeType: a.mimeType, sizeBytes: a.sizeBytes }))
 }
 
@@ -123,6 +126,12 @@ export interface UseDraftComposerOptions {
    * client-side upload encryption and draft body sealing/decryption (Stage 4c).
    */
   e2eStreamId?: string | null
+  /**
+   * Attachments a send still in flight has taken. The composer keeps showing
+   * them until that send resolves, but never writes them into a draft row: the
+   * message owns them, and a draft holding them would bring them back.
+   */
+  sendingAttachmentIds?: ReadonlySet<string>
 }
 
 /** Check if a document is empty (no actual text content) */
@@ -229,6 +238,7 @@ export function useDraftComposer({
   scopeId,
   initialContent = EMPTY_DOC,
   e2eStreamId,
+  sendingAttachmentIds,
 }: UseDraftComposerOptions): DraftComposerState {
   // Which draft row the editor's current content came from (hydrated, or created
   // by the first save). Every save path addresses THIS row instead of re-reading
@@ -322,18 +332,16 @@ export function useDraftComposer({
   const savedAttachmentsRef = useRef(savedAttachments)
   savedAttachmentsRef.current = savedAttachments
 
-  // The row this composer's own send is resolving. Its pointer going null is
-  // that send's teardown, so the pointer effect keeps whatever the composer
-  // still holds: the sent attachments already left in `resolveDraft`.
-  const sendResolvingDraftIdRef = useRef<string | null>(null)
+  // Rows this composer's own sends removed. Their pointer going null is that
+  // send's teardown, so the pointer effect keeps whatever the composer still
+  // holds: the sent attachments already left in `resolveDraft`. A set, because
+  // the rendered pointer can lag behind several overlapping sends.
+  const ownResolvedDraftIdsRef = useRef(new Set<string>())
 
   const resolveDraft = useCallback(
     async (sentSnapshot?: { content: JSONContent; attachmentIds: string[] }) => {
-      if (sentSnapshot) {
-        sendResolvingDraftIdRef.current = contentDraftIdRef.current
-        forgetAttachments(sentSnapshot.attachmentIds)
-      }
-      await resolveLoadedDraft()
+      if (sentSnapshot) forgetAttachments(sentSnapshot.attachmentIds)
+      await resolveLoadedDraft(sentSnapshot ? (draftId) => ownResolvedDraftIdsRef.current.add(draftId) : undefined)
 
       // Typing can continue after send clears the editor but before its persistence
       // finishes. The resolved row belongs to the send; preserve newer editor state
@@ -341,7 +349,7 @@ export function useDraftComposer({
       if (!sentSnapshot) return
       const sentIds = new Set(sentSnapshot.attachmentIds)
       const currentContent = contentRef.current
-      const currentAttachments = persistableAttachments(getPendingAttachmentsSnapshot()).filter(
+      const currentAttachments = persistableAttachments(getPendingAttachmentsSnapshot(), sendingAttachmentIds).filter(
         (attachment) => !sentIds.has(attachment.id)
       )
       if (currentContent === sentSnapshot.content && currentAttachments.length === 0) return
@@ -350,7 +358,7 @@ export function useDraftComposer({
       const saved = await saveDraft(currentContent, currentAttachments)
       if (!saved) throw new Error("New draft content could not be persisted")
     },
-    [resolveLoadedDraft, saveDraft, getPendingAttachmentsSnapshot, forgetAttachments]
+    [resolveLoadedDraft, saveDraft, getPendingAttachmentsSnapshot, forgetAttachments, sendingAttachmentIds]
   )
 
   const scopeRegistryKey = `${workspaceId} ${draftKey}`
@@ -368,7 +376,7 @@ export function useDraftComposer({
   const flushDraftWithResult = useCallback(
     async (options?: { keepEmpty?: boolean; contentJson?: JSONContent }) => {
       const contentJson = options?.contentJson ?? contentRef.current
-      const attachments = persistableAttachments(getPendingAttachmentsSnapshot())
+      const attachments = persistableAttachments(getPendingAttachmentsSnapshot(), sendingAttachmentIds)
       if (options?.keepEmpty) {
         return (await saveDraft(contentJson, attachments, undefined, { keepEmpty: true })) !== null
       }
@@ -376,7 +384,7 @@ export function useDraftComposer({
       if (attachments.length > 0) return (await saveDraft(contentJson, attachments)) !== null
       return true
     },
-    [getPendingAttachmentsSnapshot, saveDraft]
+    [getPendingAttachmentsSnapshot, saveDraft, sendingAttachmentIds]
   )
   const flushDraft = useCallback(
     async (options?: { keepEmpty?: boolean; contentJson?: JSONContent }) => {
@@ -530,10 +538,8 @@ export function useDraftComposer({
     (prev: string | null, next: string | null): Promise<void> | null => {
       if (!next) {
         if (!prev) return null
-        const sendResolvingId = sendResolvingDraftIdRef.current
-        const isOwnSendTeardown =
-          sendResolvingId !== null && resolveMigratedDraftId(sendResolvingId) === prev && wasDraftResolvedLocally(prev)
-        if (isOwnSendTeardown) sendResolvingDraftIdRef.current = null
+        const ownResolved = ownResolvedDraftIdsRef.current
+        const isOwnSendTeardown = ownResolved.delete(prev) || ownResolved.delete(resolveMigratedDraftId(prev))
         // The row can move scopes before its host target catches up. The mounted
         // editor still owns this identity, so the old pointer going null is not
         // a removal.
@@ -554,7 +560,10 @@ export function useDraftComposer({
             // plain create under the now-empty scope: a sanctioned new row for
             // genuinely newer text, not a resurrection of the sent one.
             contentDraftIdRef.current = null
-            return saveDraft(contentRef.current, persistableAttachments(getPendingAttachmentsSnapshot())).then(
+            return saveDraft(
+              contentRef.current,
+              persistableAttachments(getPendingAttachmentsSnapshot(), sendingAttachmentIds)
+            ).then(
               () => undefined,
               (err) => {
                 console.error("Failed to persist draft rescued from a resolved row", err)
@@ -611,7 +620,7 @@ export function useDraftComposer({
       const owner = contentDraftIdRef.current
       return saveDraft(
         contentRef.current,
-        persistableAttachments(getPendingAttachmentsSnapshot()),
+        persistableAttachments(getPendingAttachmentsSnapshot(), sendingAttachmentIds),
         owner ?? generateLocalDraftId()
       ).then(
         (saved: CachedDraft | null) => {
@@ -634,6 +643,7 @@ export function useDraftComposer({
       getPendingAttachmentsSnapshot,
       contentDraftScope,
       draftKey,
+      sendingAttachmentIds,
     ]
   )
 
@@ -673,7 +683,7 @@ export function useDraftComposer({
   // uploading attachments persist too: their id is already real, and a draft
   // restore after a reload re-claims the resumed upload job by that id.
   useEffect(() => {
-    const uploaded = persistableAttachments(pendingAttachments)
+    const uploaded = persistableAttachments(pendingAttachments, sendingAttachmentIds)
 
     // After a scope change, keep skipping persistence until we have stopped
     // seeing any uploaded attachments that belonged to the previous scope.
@@ -696,7 +706,7 @@ export function useDraftComposer({
         addDraftAttachment(a)
       }
     }
-  }, [pendingAttachments, addDraftAttachment])
+  }, [pendingAttachments, addDraftAttachment, sendingAttachmentIds])
 
   // Handle content change with draft persistence
   const handleContentChange = useCallback(

@@ -537,7 +537,9 @@ export async function resolveLoadedDraft(
   scope: string,
   /** The row whose content was sent — lets the teardown follow it if a
    *  promotion rescope moved it (and its pointer) off `scope` mid-send. */
-  sentDraftId?: string | null
+  sentDraftId?: string | null,
+  /** Called with the removed row inside the teardown, before any reader sees its pointer go null. */
+  onResolved?: (draftId: string) => void
 ): Promise<void> {
   // Drop the staging buffer first (synchronous) so the just-sent content can't be
   // recovered by a reload, nor re-staged by a debounced flush racing the teardown
@@ -559,6 +561,7 @@ export async function resolveLoadedDraft(
       // resolve op drains, is dropped rather than resurrected as a stash entry. A
       // strictly newer version from another device is NOT suppressed (no-loss).
       markDraftResolved(loadedId, baseVersion ?? 0)
+      onResolved?.(loadedId)
       await syncDraftResolution(workspaceId, loadedId, baseVersion)
     },
     undefined,
@@ -1124,6 +1127,10 @@ export function useDraftMessage(
       // The row this attachment operation belongs to, captured ONCE at CALL
       // time: the ref can move on (a repoint) across the awaits below.
       const armedId = contentDraftId.current
+      // Read at call time, as `saveDraft` does: an add still queued when a send
+      // resolves the scope may name a file that send carried, and creating a
+      // row for it would bring the sent file back into the composer.
+      const observedResolveSeq = getScopeResolveSeq(workspaceId, draftKey)
       await chainWrite(async () => {
         // A null capture is re-read HERE, after the predecessor write settled —
         // `saveDraft`'s rule (its `expectedDraftId ?? ref` read) for the same
@@ -1173,9 +1180,14 @@ export function useDraftMessage(
               draftKey,
               { contentJson: body, attachments: [...currentSealed, attachment] },
               { senderId: gate.senderId, streamId: gate.streamId },
-              { expectedDraftId: effectiveTarget, createIfMissing: mintedDetachedId, onPointerClaimed: advanceIdentity }
+              {
+                observedResolveSeq,
+                expectedDraftId: effectiveTarget,
+                createIfMissing: mintedDetachedId,
+                onPointerClaimed: advanceIdentity,
+              }
             )
-            if (!saved) return
+            if (!saved || isStaleObservedResolve(workspaceId, draftKey, observedResolveSeq)) return
             advanceIdentity(saved.id)
             syncEngine?.kickOperationQueue()
           } catch (err) {
@@ -1202,9 +1214,14 @@ export function useDraftMessage(
             contextRefs: currentDraft?.contextRefs,
           },
           undefined,
-          { expectedDraftId: effectiveTarget, createIfMissing: mintedDetachedId, onPointerClaimed: advanceIdentity }
+          {
+            observedResolveSeq,
+            expectedDraftId: effectiveTarget,
+            createIfMissing: mintedDetachedId,
+            onPointerClaimed: advanceIdentity,
+          }
         )
-        if (!saved) return
+        if (!saved || isStaleObservedResolve(workspaceId, draftKey, observedResolveSeq)) return
         advanceIdentity(saved.id)
         syncEngine?.kickOperationQueue()
       })
@@ -1341,17 +1358,20 @@ export function useDraftMessage(
    * entry. Used by the send/schedule/command paths; plain discards use
    * `clearDraft`.
    */
-  const resolveDraft = useCallback(async () => {
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current)
-      debounceRef.current = null
-    }
-    pendingSaveRef.current = null
+  const resolveDraft = useCallback(
+    async (onResolved?: (draftId: string) => void) => {
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current)
+        debounceRef.current = null
+      }
+      pendingSaveRef.current = null
 
-    await resolveLoadedDraft(workspaceId, draftKey, contentDraftId.current)
-    contentDraftId.current = null
-    syncEngine?.kickOperationQueue()
-  }, [draftKey, workspaceId, syncEngine, contentDraftId])
+      await resolveLoadedDraft(workspaceId, draftKey, contentDraftId.current, onResolved)
+      contentDraftId.current = null
+      syncEngine?.kickOperationQueue()
+    },
+    [draftKey, workspaceId, syncEngine, contentDraftId]
+  )
 
   // Teardown FIRES the armed save rather than dropping it. Clearing the timer
   // was silent data loss: a composer that unmounts inside the debounce window

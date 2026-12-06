@@ -406,11 +406,24 @@ function MessageInputComponent({
   const composerScopeId =
     effectiveTarget ?? getDraftMessageKey({ type: "stream", streamId: promotedFromDraftId ?? streamId })
   const syncEngine = useOptionalSyncEngine()
+  // Submits go out one at a time, in the order they were made. One submitted
+  // while an earlier one is in flight leaves the editor at once and waits only
+  // for the earlier local write (`writes`); the draft bookkeeping after each
+  // write keeps the same order on its own chain (`resolves`). A failed send
+  // takes back every later submit from its stream, so nothing goes out on its own.
+  const sendLineRef = useRef({
+    writes: Promise.resolve(),
+    resolves: Promise.resolve(),
+    waiting: [] as Array<{ streamId: string; content: JSONContent }>,
+    claimedAttachmentIds: new Set<string>(),
+    inFlight: 0,
+  })
   const composer = useDraftComposer({
     workspaceId,
     draftKey,
     scopeId: composerScopeId,
     e2eStreamId: e2eRootStreamId,
+    sendingAttachmentIds: sendLineRef.current.claimedAttachmentIds,
   })
   const audienceTarget = referenceAudienceTargetFor(streamId, stream)
   const { sendWarning, audienceByStreamId, awaitSendWarning } = useReferenceAudience({
@@ -650,18 +663,6 @@ function MessageInputComponent({
     onConfirm: () => void handleSubmit(undefined, { confirmedPrivacyWarning: true }),
   })
 
-  // Submits go out one at a time, in the order they were made. One submitted
-  // while an earlier one is in flight leaves the editor at once and waits only
-  // for the earlier local write (`writes`); the draft bookkeeping after each
-  // write keeps the same order on its own chain (`resolves`). A failed send
-  // takes back every later submit from its stream, so nothing goes out on its own.
-  const sendLineRef = useRef({
-    writes: Promise.resolve(),
-    resolves: Promise.resolve(),
-    waiting: [] as Array<{ streamId: string; content: JSONContent }>,
-    claimedAttachmentIds: new Set<string>(),
-    inFlight: 0,
-  })
   const [sendsInFlight, setSendsInFlight] = useState(0)
   const changeSendsInFlight = (delta: number) => {
     const line = sendLineRef.current

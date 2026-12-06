@@ -26,7 +26,7 @@ import { spyOnExport } from "@/test"
 import * as draftMessageModule from "@/hooks/use-draft-message"
 import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-store"
 import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
-import { resetApplyWindow } from "@/stores/apply-window"
+import { beginApplyWindow, endApplyWindow, resetApplyWindow } from "@/stores/apply-window"
 import { setComposerTarget } from "@/hooks/use-composer-target"
 import {
   peekShareHandoff,
@@ -35,7 +35,7 @@ import {
   resetShareHandoffStoreCache,
 } from "@/stores/composer-handoff-store"
 // eslint-disable-next-line no-restricted-imports -- seeds/asserts the real draft + composer-target rows
-import { db, sequenceToNum } from "@/db"
+import { db, sequenceToNum, type CachedDraft } from "@/db"
 import { MessageInput } from "./message-input"
 import { attachmentsApi } from "@/api"
 import * as xhrTransport from "@/lib/uploads/xhr-upload"
@@ -931,6 +931,15 @@ describe("the timeline composer's durable target", () => {
 
 describe("a file picked while the previous message is sending", () => {
   const sendMessage = vi.fn()
+  const reservation = (input: { filename: string; mimeType: string; sizeBytes: number }) => ({
+    attachment: {
+      id: `attach_${input.filename.split(".")[0]}`,
+      filename: input.filename,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+    } as never,
+    upload: { method: "POST" as const, url: "/x", field: "file" as const },
+  })
 
   beforeEach(async () => {
     resetUploadManager()
@@ -938,15 +947,7 @@ describe("a file picked while the previous message is sending", () => {
     // The real attachment hook, over a reservation that answers at once and
     // bytes that never finish (send binds reserved ids while they stream).
     vi.mocked(useAttachmentsModule.useAttachments).mockRestore()
-    vi.spyOn(attachmentsApi, "reserve").mockImplementation(async (_ws, input) => ({
-      attachment: {
-        id: `attach_${input.filename.split(".")[0]}`,
-        filename: input.filename,
-        mimeType: input.mimeType,
-        sizeBytes: input.sizeBytes,
-      } as never,
-      upload: { method: "POST" as const, url: "/x", field: "file" as const },
-    }))
+    vi.spyOn(attachmentsApi, "reserve").mockImplementation(async (_ws, input) => reservation(input))
     vi.spyOn(xhrTransport, "xhrUpload").mockImplementation(() => new Promise(() => {}))
     sendMessage.mockReset()
     vi.spyOn(hooksModule, "useStreamOrDraft").mockImplementation(
@@ -995,6 +996,83 @@ describe("a file picked while the previous message is sending", () => {
     await userEvent.click(screen.getByRole("button", { name: "send" }))
     await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
     expect([sentAttachmentIds(0), sentAttachmentIds(1)]).toEqual([["attach_first"], ["attach_second"]])
+  })
+
+  it("keeps a file picked while two sends overlap, and never brings back a file one of them sent", async () => {
+    let finishFirstSend!: (value: object) => void
+    sendMessage.mockReturnValueOnce(new Promise((resolve) => (finishFirstSend = resolve))).mockResolvedValue({})
+    let reserveThird!: () => void
+    vi.spyOn(attachmentsApi, "reserve").mockImplementation(async (_ws, input) => {
+      if (input.filename === "third.png") await new Promise<void>((resolve) => (reserveThird = resolve))
+      return reservation(input)
+    })
+    const writesOfSentFile: string[] = []
+    let watchSentFile = false
+    const recordWrite = (row: { id?: string; attachments?: Array<{ id: string }> }) => {
+      if (watchSentFile && row.attachments?.some((attachment) => attachment.id === "attach_second")) {
+        writesOfSentFile.push(row.id ?? "?")
+      }
+    }
+    const onCreating = (_key: unknown, row: CachedDraft) => recordWrite(row)
+    const onUpdating = (changes: Partial<CachedDraft>, _key: unknown, row: CachedDraft) =>
+      recordWrite({ ...row, ...changes })
+    db.drafts.hook("creating", onCreating)
+    db.drafts.hook("updating", onUpdating)
+    try {
+      mount()
+      await settle()
+      // The first message, text only, is still sending...
+      await userEvent.click(screen.getByRole("button", { name: "type" }))
+      await userEvent.click(screen.getByRole("button", { name: "send" }))
+      // ...when a file is picked and goes out with the next message.
+      await userEvent.upload(screen.getByLabelText("attach"), new File(["b"], "second.csv", { type: "text/csv" }))
+      await waitFor(() => expect(chips()).toEqual(["second.csv"]))
+      await userEvent.click(screen.getByRole("button", { name: "type" }))
+      await userEvent.click(screen.getByRole("button", { name: "send" }))
+      const secondSubmit = lastSubmit
+      watchSentFile = true
+      // A sync sweep holds the rendered draft pointer while both sends land, as
+      // socket events for the sent messages do in a busy tab.
+      beginApplyWindow()
+      try {
+        // A third file is picked while both sends are in flight.
+        await userEvent.upload(screen.getByLabelText("attach"), new File(["c"], "third.png", { type: "image/png" }))
+        await act(async () => {
+          finishFirstSend({})
+          await secondSubmit
+        })
+        await settle()
+      } finally {
+        await act(async () => endApplyWindow())
+      }
+      await settle()
+      expect(chips()).toEqual(["third.png"])
+
+      await act(async () => reserveThird())
+      await waitFor(async () => {
+        const rows = await db.drafts.where("scope").equals(hostScope).toArray()
+        expect(rows.flatMap((row) => row.attachments?.map((attachment) => attachment.id) ?? [])).toEqual([
+          "attach_third",
+        ])
+      })
+      await userEvent.click(screen.getByRole("button", { name: "type" }))
+      await userEvent.click(screen.getByRole("button", { name: "send" }))
+      await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(3))
+      await settle()
+
+      expect({
+        sent: [0, 1, 2].map(sentAttachmentIds),
+        chips: chips(),
+        writesOfSentFile,
+      }).toEqual({
+        sent: [undefined, ["attach_second"], ["attach_third"]],
+        chips: [],
+        writesOfSentFile: [],
+      })
+    } finally {
+      db.drafts.hook("creating").unsubscribe(onCreating)
+      db.drafts.hook("updating").unsubscribe(onUpdating)
+    }
   })
 
   it("drops held files when the draft is removed elsewhere", async () => {

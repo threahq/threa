@@ -646,6 +646,25 @@ describe("useDraftMessage", () => {
       expect((await loadedDraft(draftKey))?.contentJson).toEqual(makeDoc("next message"))
     })
 
+    it("an attachment add queued before the send does NOT bring the sent file back when it finally runs", async () => {
+      // The composer re-adds an uploading file on every progress tick; one of
+      // those adds can still be queued when the send that carried the file
+      // resolves the scope.
+      const { result } = renderHook(() => useDraftMessage(workspaceId, draftKey))
+      const attachment = { id: "attach_sent", filename: "sent.png", mimeType: "image/png", sizeBytes: 100 }
+      await act(async () => {
+        const inFlight = result.current.addAttachment(attachment)
+        const queued = result.current.addAttachment(attachment)
+        await result.current.resolveDraft()
+        await Promise.all([inFlight, queued])
+      })
+
+      expect({
+        pointer: await db.composerLoaded.get([workspaceId, draftKey]),
+        rows: (await db.drafts.toArray()).filter((d) => d.scope === draftKey),
+      }).toEqual({ pointer: undefined, rows: [] })
+    })
+
     it("a create from a non-debounce path (no observed seq) is never blocked post-send", async () => {
       // share-target, attachments, DM-scope migration, etc. call upsertLoadedDraft
       // without an observed seq, so a just-resolved scope must not silently drop
