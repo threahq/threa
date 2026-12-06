@@ -35,6 +35,7 @@ import { LiveAgentSettings } from "@/components/stream-settings/live-agent-setti
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { EmojiText } from "@/components/workspace-emoji"
 import { Badge } from "@/components/ui/badge"
 import { SidebarActionMenu, type SidebarActionItem } from "@/components/layout/sidebar/sidebar-actions"
 import { cn } from "@/lib/utils"
@@ -754,6 +755,7 @@ export function StreamPane({
       group.map((action, i) => (i === 0 && groupIndex > 0 ? { ...action, separatorBefore: true } : action))
     )
 
+  const streamNameText = <EmojiText>{streamName}</EmojiText>
   let headerTitle: React.ReactNode
   if (isEditing) {
     headerTitle = (
@@ -796,7 +798,7 @@ export function StreamPane({
           {nameDecrypting && !pendingName ? (
             <Skeleton className="h-5 w-40" />
           ) : (
-            <h1 className="min-w-0 truncate font-semibold">{streamName}</h1>
+            <h1 className="min-w-0 truncate font-semibold">{streamNameText}</h1>
           )}
           {isEncryptedScratchpad && <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
           {isScratchpad && !isEncryptedScratchpad && !!activeBotPresence && (
@@ -829,7 +831,7 @@ export function StreamPane({
             <Skeleton className="h-5 w-40" />
           ) : (
             <h1 className="font-semibold truncate">
-              {streamName}
+              {streamNameText}
               {isDraft && <span className="ml-2 text-xs font-normal text-muted-foreground">(draft)</span>}
             </h1>
           )}
@@ -845,14 +847,14 @@ export function StreamPane({
           onClick={() => openUserProfile(dmPeerUserId)}
           className="font-semibold truncate hover:underline text-left"
         >
-          {streamName}
+          {streamNameText}
         </button>
       </StreamTitlePreview>
     )
   } else {
     headerTitle = (
       <StreamTitlePreview name={streamName}>
-        <h1 className="font-semibold truncate">{streamName}</h1>
+        <h1 className="font-semibold truncate">{streamNameText}</h1>
       </StreamTitlePreview>
     )
   }

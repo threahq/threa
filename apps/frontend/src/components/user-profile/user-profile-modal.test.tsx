@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { MemoryRouter, Routes, Route } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type { GuestDmPolicy, User, WorkspaceBootstrap } from "@threahq/types"
+import { getEmojiArtUrl, type GuestDmPolicy, type User, type WorkspaceBootstrap } from "@threahq/types"
+import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import { render, screen, userEvent, waitFor } from "@/test"
 import * as authModule from "@/auth"
 import * as workspacesModule from "@/hooks/use-workspaces"
@@ -97,12 +98,14 @@ function renderModal(manager: CallController, guestDmPolicy?: GuestDmPolicy) {
       <MemoryRouter initialEntries={[`/w/${WORKSPACE_ID}`]}>
         <CallManagerProvider manager={manager}>
           <CallLaunchProvider>
-            <Routes>
-              <Route
-                path="/w/:workspaceId"
-                element={<UserProfileModal userId={PEER_ID} open onOpenChange={() => {}} />}
-              />
-            </Routes>
+            <EmojiProvider emojis={[]} workspaceId={WORKSPACE_ID}>
+              <Routes>
+                <Route
+                  path="/w/:workspaceId"
+                  element={<UserProfileModal userId={PEER_ID} open onOpenChange={() => {}} />}
+                />
+              </Routes>
+            </EmojiProvider>
           </CallLaunchProvider>
         </CallManagerProvider>
       </MemoryRouter>
@@ -132,6 +135,18 @@ beforeEach(() => {
 })
 
 afterEach(() => vi.restoreAllMocks())
+
+describe("UserProfileModal — name", () => {
+  it("should draw an emoji in the user's name as its image", () => {
+    seed([], { name: "Grace 🚀" })
+    renderModal(makeManager())
+    const img = screen.getByText("Grace", { selector: "h2" }).querySelector("img")
+    expect({ src: img?.getAttribute("src"), alt: img?.getAttribute("alt") }).toEqual({
+      src: getEmojiArtUrl(WORKSPACE_ID, "🚀"),
+      alt: "🚀",
+    })
+  })
+})
 
 describe("UserProfileModal — Call entry point", () => {
   it("disables Call until a DM exists (v1 has no message-less DM materialization)", () => {

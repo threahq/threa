@@ -2,7 +2,9 @@ import { describe, it, expect, vi, afterEach } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
+import { getEmojiArtUrl } from "@threahq/types"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import * as elementWidthModule from "@/hooks/use-element-width"
 import { ComposerActionBar, planActionOverflow, planTriggerVisibility } from "./composer-action-bar"
 
@@ -229,6 +231,30 @@ describe("action side", () => {
     renderBar("left")
     await userEvent.click(screen.getByRole("button", { name: "More actions" }))
     expect(screen.getByRole("menu")).toHaveAttribute("data-align", "end")
+  })
+})
+
+describe("emoji action", () => {
+  it("should draw its icon as the standard emoji image", () => {
+    render(
+      <EmojiProvider emojis={[]} workspaceId="ws_1">
+        <TooltipProvider>
+          <ComposerActionBar
+            formatOpen={false}
+            onToggleFormat={() => {}}
+            onInsertEmoji={() => {}}
+            onInsertMention={() => {}}
+            onInsertCommand={() => {}}
+            sendButton={<button type="button">Send</button>}
+          />
+        </TooltipProvider>
+      </EmojiProvider>
+    )
+    const image = screen.getByRole("button", { name: "Emoji" }).querySelector("img")
+    expect({ src: image?.getAttribute("src"), alt: image?.getAttribute("alt") }).toEqual({
+      src: getEmojiArtUrl("ws_1", "😊"),
+      alt: "😊",
+    })
   })
 })
 

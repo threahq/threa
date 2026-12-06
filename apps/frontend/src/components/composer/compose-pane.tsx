@@ -7,6 +7,7 @@ import { PaneFocusContext, useComposeSlot, type ComposeSlot } from "@/components
 import { landFocus } from "@/components/layout/pane-shortcuts"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { EmojiText } from "@/components/workspace-emoji"
 import { useStableCallback } from "@/hooks/use-stable-callback"
 import { collapsedComposerPreview } from "@/lib/drafts/collapsed-composer-preview"
 import { panelIdsOf } from "@/lib/panel-tabs"
@@ -108,7 +109,9 @@ export function ComposingInPaneBar({
         onClick={onGoTo}
       >
         <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-        <span className="min-w-0 flex-1 truncate">{preview}</span>
+        <span className="min-w-0 flex-1 truncate">
+          <EmojiText>{preview}</EmojiText>
+        </span>
         <ArrowRight className="h-4 w-4 shrink-0" />
       </button>
       <Tooltip>
