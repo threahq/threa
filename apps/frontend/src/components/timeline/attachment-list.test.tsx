@@ -7,7 +7,7 @@ import { attachmentsApi } from "@/api"
 import { API_BASE } from "@/api/client"
 import { AttachmentList } from "./attachment-list"
 import { AttachmentProvider } from "@/lib/markdown/attachment-context"
-import { TEXT_PREVIEW_MAX_BYTES } from "@/lib/attachment-kind"
+import { MARKDOWN_RENDER_MAX_BYTES, TEXT_PREVIEW_MAX_BYTES } from "@/lib/attachment-kind"
 import * as xhrTransport from "@/lib/uploads/xhr-upload"
 import * as uploadManager from "@/lib/uploads/upload-manager"
 import { startUpload, resetUploadManager } from "@/lib/uploads/upload-manager"
@@ -597,6 +597,7 @@ describe("AttachmentList", () => {
       ["text/plain", "server.log", TEXT_PREVIEW_MAX_BYTES, true],
       ["text/plain", "server.log", TEXT_PREVIEW_MAX_BYTES + 1, false],
       ["text/csv", "rows.csv", 40 * 1024 * 1024, false],
+      ["text/markdown", "notes.md", MARKDOWN_RENDER_MAX_BYTES + 1, true],
       ["text/markdown", "notes.md", TEXT_PREVIEW_MAX_BYTES + 1, false],
       ["text/html", "page.html", TEXT_PREVIEW_MAX_BYTES + 1, false],
     ] as const)(

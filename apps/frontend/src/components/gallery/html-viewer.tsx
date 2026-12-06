@@ -1,4 +1,5 @@
 import { Loader2 } from "lucide-react"
+import { PlainTextPanel } from "./text-viewer"
 import { useTextContent } from "./use-text-content"
 
 interface HtmlViewerProps {
@@ -78,20 +79,7 @@ export function HtmlViewer({ url, filename, rawMode = false, variant = "gallery"
     )
   }
 
-  if (rawMode) {
-    return (
-      <div className="absolute inset-0 pb-16 pt-14 sm:py-16">
-        <div
-          data-gallery-text-viewer="true"
-          className="mx-auto h-full w-full max-w-[800px] overflow-auto overscroll-contain rounded-lg bg-card text-foreground sm:border sm:border-border sm:shadow-2xl"
-        >
-          <pre className="px-4 py-6 sm:px-8 sm:py-8 font-mono text-xs leading-relaxed whitespace-pre text-foreground">
-            {content ?? ""}
-          </pre>
-        </div>
-      </div>
-    )
-  }
+  if (rawMode) return <PlainTextPanel content={content ?? ""} />
 
   return (
     <div className="absolute inset-0 pb-16 pt-14 sm:py-16">
