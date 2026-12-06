@@ -43,7 +43,7 @@ Each item on the **Saved** tab has a bell button (**Set reminder**) with the sam
 - **Done** holds items you marked with **Mark done**.
 - **Archived** holds items you put away with **Archive**.
 
-Only work memory keeps becomes a suggestion. A quick to-do too short-lived to be worth a memo is not suggested, and neither is an action item where it is unclear who owes it. When later messages change an action item, its suggestion follows the new version, so one you dismissed stays dismissed. When later messages in the stream show the work done, dropped or handed to someone else, in the same conversation or a new one, the suggestion leaves your list.
+Only work memory keeps becomes a suggestion. A quick to-do too short-lived to be worth a memo is not suggested, and neither is an action item where it is unclear who owes it. When later messages change an action item, its suggestion follows the new version, so one you dismissed stays dismissed. When later messages in the stream show the work done, dropped or handed to someone else, in the same conversation or a new one, the suggestion leaves your list. A new conversation is checked against the stream's 20 newest open action items, so in a stream with more than that, a suggestion for an older one can stay until you dismiss it.
 
 On the Done and Archived tabs, **Restore to saved** moves an item back. On every tab, **Remove saved item** deletes it. Each saved message shows the stream it came from. If the original message was deleted, the item is tagged "deleted" and says "Original message was deleted". If you can no longer see the stream, it is tagged "no access" and says "You no longer have access to this message".
 
