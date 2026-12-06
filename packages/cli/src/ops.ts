@@ -276,20 +276,28 @@ export type MemoSearchArgs = Pick<
   "query" | "exact" | "memo_type" | "knowledge_type" | "tags" | "scope" | "before" | "after" | "limit" | "mine"
 > & { streams?: string[] }
 
+/** Threa drops `ownerUserId` from a key pinned to an earlier version, which would answer with everyone's memos. */
+const OWNER_FILTER_API_VERSION = "2026-12-06"
+
 export async function searchMemos(client: ThreaApiClient, args: MemoSearchArgs): Promise<unknown> {
-  return client.post("/memos/search", {
-    query: args.query,
-    exact: args.exact,
-    streams: args.streams,
-    memoType: args.memo_type,
-    knowledgeType: args.knowledge_type,
-    tags: args.tags,
-    scope: args.scope,
-    before: args.before,
-    after: args.after,
-    limit: args.limit,
-    ownerUserId: args.mine ? await callerUserId(client) : undefined,
-  })
+  const ownerUserId = args.mine ? await callerUserId(client) : undefined
+  return client.post(
+    "/memos/search",
+    {
+      query: args.query,
+      exact: args.exact,
+      streams: args.streams,
+      memoType: args.memo_type,
+      knowledgeType: args.knowledge_type,
+      tags: args.tags,
+      scope: args.scope,
+      before: args.before,
+      after: args.after,
+      limit: args.limit,
+      ownerUserId,
+    },
+    ownerUserId ? { "Threa-Version": OWNER_FILTER_API_VERSION } : undefined
+  )
 }
 
 export function getMemo(client: ThreaApiClient, memoId: string): Promise<unknown> {
