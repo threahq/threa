@@ -9,14 +9,14 @@ readonly project="threa-image-smoke-${$}-${RANDOM}"
 readonly compose=(docker compose --env-file /dev/null --project-name "$project" --file "$compose_file")
 
 case "$service" in
-  backend | control-plane | db-read-proxy | enclave | memory) ;;
+  backend | control-plane | db-read-proxy | enclave | memory | bridge) ;;
   *)
-    echo 'Usage: scripts/smoke-production-image.sh <backend|control-plane|db-read-proxy|enclave|memory> <local-image-tag>' >&2
+    echo 'Usage: scripts/smoke-production-image.sh <backend|control-plane|db-read-proxy|enclave|memory|bridge> <local-image-tag>' >&2
     exit 2
     ;;
 esac
 if [[ -z "$image" || $# -ne 2 ]]; then
-  echo 'Usage: scripts/smoke-production-image.sh <backend|control-plane|db-read-proxy|enclave|memory> <local-image-tag>' >&2
+  echo 'Usage: scripts/smoke-production-image.sh <backend|control-plane|db-read-proxy|enclave|memory|bridge> <local-image-tag>' >&2
   exit 2
 fi
 
@@ -69,6 +69,9 @@ case "$service" in
     ;;
   memory)
     readonly runtime=bun port=3030 path=/readyz expected='{"status":"ok"}'
+    ;;
+  bridge)
+    readonly runtime=bun port=3031 path=/health expected='{"status":"ok"}'
     ;;
 esac
 

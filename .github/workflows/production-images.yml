@@ -98,6 +98,11 @@ jobs:
               - 'packages/backend-common/**'
               - 'packages/record/**'
               - 'packages/memory/**'
+            bridge:
+              - 'Dockerfile.bridge'
+              - 'apps/bridge/**'
+              - 'packages/types/**'
+              - 'packages/backend-common/**'
       - id: select
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -108,9 +113,10 @@ jobs:
           DB_READ_PROXY: ${{ steps.paths.outputs.db-read-proxy }}
           ENCLAVE: ${{ steps.paths.outputs.enclave }}
           MEMORY: ${{ steps.paths.outputs.memory }}
+          BRIDGE: ${{ steps.paths.outputs.bridge }}
         run: |
           if [[ "$EVENT_NAME" == push ]]; then
-            for changed in "$COMMON" "$BACKEND" "$CONTROL_PLANE" "$DB_READ_PROXY" "$ENCLAVE" "$MEMORY"; do
+            for changed in "$COMMON" "$BACKEND" "$CONTROL_PLANE" "$DB_READ_PROXY" "$ENCLAVE" "$MEMORY" "$BRIDGE"; do
               if [[ "$changed" != true && "$changed" != false ]]; then
                 echo "Image selection returned an invalid result: $changed" >&2
                 exit 1
@@ -121,7 +127,7 @@ jobs:
           if [[ "$EVENT_NAME" == pull_request && "$PACKAGING" != true ]]; then
             services='[]'
           elif [[ "$EVENT_NAME" != push || "$COMMON" == true ]]; then
-            services='["backend","control-plane","db-read-proxy","enclave","memory"]'
+            services='["backend","control-plane","db-read-proxy","enclave","memory","bridge"]'
           else
             services=$(jq -cn \
               --arg backend "$BACKEND" \
@@ -129,12 +135,14 @@ jobs:
               --arg dbReadProxy "$DB_READ_PROXY" \
               --arg enclave "$ENCLAVE" \
               --arg memory "$MEMORY" \
+              --arg bridge "$BRIDGE" \
               '[
                 { id: "backend", changed: $backend },
                 { id: "control-plane", changed: $controlPlane },
                 { id: "db-read-proxy", changed: $dbReadProxy },
                 { id: "enclave", changed: $enclave },
-                { id: "memory", changed: $memory }
+                { id: "memory", changed: $memory },
+                { id: "bridge", changed: $bridge }
               ] | map(select(.changed == "true") | .id)')
           fi
 

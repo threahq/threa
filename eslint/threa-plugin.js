@@ -757,23 +757,21 @@ function readFromItem(tokens, start) {
 }
 
 /** `INSERT INTO t [AS a] (cols)`: the `(` after the table is a column list, not a function call. */
-function readInsertTarget(tokens, start) {
+function readInsertTarget(tokens, start, column) {
   if (tokens[start] === SQL_HIDDEN) return { hidden: true }
   if (!isFreeSqlWord(tokens[start])) return { table: null }
   const { name, next } = readQualifiedName(tokens, start)
   const { alias, next: afterAlias } = readAlias(tokens, next)
-  const namesWorkspaceId =
+  const namesScopeColumn =
     tokens[afterAlias] === "(" &&
-    tokens
-      .slice(afterAlias + 1, matchingParen(tokens, afterAlias))
-      .some((token) => token.toLowerCase() === "workspace_id")
-  return { table: name, alias, at: start, isInsert: true, namesWorkspaceId }
+    tokens.slice(afterAlias + 1, matchingParen(tokens, afterAlias)).some((token) => token.toLowerCase() === column)
+  return { table: name, alias, at: start, isInsert: true, namesScopeColumn }
 }
 
-/** The index of the `workspace_id` token when tokens[start, end) is exactly `[q.]workspace_id`, else -1. */
-function workspaceIdRef(tokens, start, end) {
+/** The index of the scope column's token when tokens[start, end) is exactly `[q.]<column>`, else -1. */
+function scopeColumnRef(tokens, start, end, column) {
   const index = end - 1
-  if (tokens[index]?.toLowerCase() !== "workspace_id") return -1
+  if (tokens[index]?.toLowerCase() !== column) return -1
   if (end - start === 1) return index
   return end - start === 3 && tokens[start + 1] === "." ? index : -1
 }
@@ -836,7 +834,7 @@ function sqlConditionEnd(tokens, pairs, start) {
  * its branches pins. A term under NOT or CASE, inside a function call, subquery or FILTER,
  * or in a select list, RETURNING or SET pins nothing.
  */
-function pinnedTables(tokens, tables) {
+function pinnedTables(tokens, tables, column) {
   const { scopes, parents } = sqlScopes(tokens)
   const pairs = sqlPairs(tokens)
   const keyOf = ({ table, alias, at }) => `${scopes[at]}:${(alias ?? table).toLowerCase()}`
@@ -867,7 +865,7 @@ function pinnedTables(tokens, tables) {
   const isValue = ([start, end]) => {
     for (let index = start; index < end; index++) {
       if (tokens[index] === "(" && SQL_SUBQUERY_STARTS.has(tokens[index + 1]?.toUpperCase())) index = pairs.get(index)
-      else if (tokens[index].toLowerCase() === "workspace_id") return false
+      else if (tokens[index].toLowerCase() === column) return false
       else if (tokens[index - 1] === "." && ownerOf(index) !== SQL_OUTSIDE_OWNER) return false
     }
     return true
@@ -879,8 +877,8 @@ function pinnedTables(tokens, tables) {
     const comparison = sqlComparison(tokens, pairs, from, to)
     if (!comparison) return { values: new Set(), edges: [] }
     const { left, right } = comparison
-    const leftRef = workspaceIdRef(tokens, ...left)
-    const rightRef = right ? workspaceIdRef(tokens, ...right) : -1
+    const leftRef = scopeColumnRef(tokens, ...left, column)
+    const rightRef = right ? scopeColumnRef(tokens, ...right, column) : -1
     if (leftRef !== -1 && rightRef !== -1) return { values: new Set(), edges: [[ownerOf(leftRef), ownerOf(rightRef)]] }
     const ref = leftRef === -1 ? rightRef : leftRef
     const other = leftRef === -1 ? left : right
@@ -944,7 +942,7 @@ function pinnedTables(tokens, tables) {
 }
 
 /** Every FROM, JOIN, UPDATE, INTO and USING item in the statement, in order. */
-function sqlTableReferences(tokens) {
+function sqlTableReferences(tokens, column) {
   const references = []
   const levels = [{ opener: undefined, inFromList: false }]
   for (let index = 0; index < tokens.length; index++) {
@@ -973,7 +971,7 @@ function sqlTableReferences(tokens) {
     if (keyword === "USING" && tokens[index + 1] === "(") continue
 
     if (keyword === "INTO" && previous === "INSERT") {
-      references.push(readInsertTarget(tokens, index + 1))
+      references.push(readInsertTarget(tokens, index + 1, column))
       continue
     }
     if (keyword === "FROM" || keyword === "USING") level.inFromList = true
@@ -982,19 +980,19 @@ function sqlTableReferences(tokens) {
   return references
 }
 
-/** Table references in one SQL statement whose `workspace_id` the statement never pins. */
-function findUnscopedTableReferences(text, extendsStatement) {
+/** Table references in one SQL statement whose scope column (`workspace_id` unless configured) the statement never pins. */
+function findUnscopedTableReferences(text, extendsStatement, column) {
   if (!SQL_STATEMENT_VERB.test(text) && !extendsStatement) return []
 
   const tokens = tokenizeSql(text)
   const cteNames = new Set([...text.matchAll(SQL_CTE_DEFINITION)].map((match) => match[1].toLowerCase()))
-  const references = sqlTableReferences(tokens)
+  const references = sqlTableReferences(tokens, column)
   const tables = references.filter((item) => item.table && !cteNames.has(item.table.toLowerCase()))
-  const pinned = pinnedTables(tokens, tables)
+  const pinned = pinnedTables(tokens, tables, column)
 
   const isUnscoped = (item) => {
     if (Object.hasOwn(workspaceIdExemptTables, item.table.toLowerCase())) return false
-    return item.isInsert ? !item.namesWorkspaceId : !pinned.has(item)
+    return item.isInsert ? !item.namesScopeColumn : !pinned.has(item)
   }
   return references.filter((item) => item.hidden || (tables.includes(item) && isUnscoped(item)))
 }
@@ -1010,14 +1008,16 @@ const workspaceScopedSqlRule = {
     docs: {
       description: "Require every workspace-scoped table in a SQL statement to be constrained by workspace_id (INV-8)",
     },
-    schema: [],
+    // `column` names the tenancy column for a service whose tables are scoped by something other than workspace_id.
+    schema: [{ type: "object", properties: { column: { type: "string" } }, additionalProperties: false }],
     messages: {
-      unscoped: `Table \`{{target}}\` is not pinned by \`{{column}}\` (compare it to a value, or to a pinned table's workspace_id). ${CONNECT_COPY_RISK} Constrain \`{{column}}\`, or, ${CROSS_WORKSPACE_ESCAPE}`,
-      unscopedInsert: `INSERT INTO \`{{target}}\` does not name workspace_id in its column list. ${CONNECT_COPY_RISK} Name workspace_id in the column list, or, ${CROSS_WORKSPACE_ESCAPE}`,
-      hiddenTable: `A table in this statement sits behind a \`\${…}\` that is not a constant in this file, so its workspace_id cannot be checked. ${CONNECT_COPY_RISK} Write the table name into the statement or a same-file \`const\`, or, ${CROSS_WORKSPACE_ESCAPE}`,
+      unscoped: `Table \`{{target}}\` is not pinned by \`{{column}}\` (compare it to a value, or to the same column of a pinned table). ${CONNECT_COPY_RISK} Constrain \`{{column}}\`, or, ${CROSS_WORKSPACE_ESCAPE}`,
+      unscopedInsert: `INSERT INTO \`{{target}}\` does not name \`{{column}}\` in its column list. ${CONNECT_COPY_RISK} Name it in the column list, or, ${CROSS_WORKSPACE_ESCAPE}`,
+      hiddenTable: `A table in this statement sits behind a \`\${…}\` that is not a constant in this file, so its scope column cannot be checked. ${CONNECT_COPY_RISK} Write the table name into the statement or a same-file \`const\`, or, ${CROSS_WORKSPACE_ESCAPE}`,
     },
   },
   create(context) {
+    const column = (context.options[0]?.column ?? "workspace_id").toLowerCase()
     return {
       TemplateLiteral(node) {
         const text = cleanSqlText(templateText(context.sourceCode, node, 0))
@@ -1029,7 +1029,7 @@ const workspaceScopedSqlRule = {
           node.parent.tag.type === "Identifier" &&
           (node.parent.tag.name === "sql" || node.parent.tag.name === "composeSql")
         const extendsStatement = opening === SQL_CHECKED_ELSEWHERE || (opening === SQL_HIDDEN && isSqlTagged)
-        for (const { table, alias, isInsert, hidden } of findUnscopedTableReferences(text, extendsStatement)) {
+        for (const { table, alias, isInsert, hidden } of findUnscopedTableReferences(text, extendsStatement, column)) {
           if (hidden) {
             context.report({ node, messageId: "hiddenTable" })
             continue
@@ -1038,7 +1038,7 @@ const workspaceScopedSqlRule = {
           context.report({
             node,
             messageId: isInsert ? "unscopedInsert" : "unscoped",
-            data: { target, column: `${alias ?? table}.workspace_id` },
+            data: { target, column: `${alias ?? table}.${column}` },
           })
         }
       },
@@ -1193,7 +1193,7 @@ const threaPlugin = {
  * Flat config for a backend package under `packages/` that lints from its own root: the backend rules that hold
  * outside an Express app. The parser and the typescript-eslint plugin come from the package, which pins them.
  */
-export function backendPackageLintConfig({ packageDir, parser, tsPlugin }) {
+export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeColumn = "workspace_id" }) {
   return [
     {
       files: ["src/**/*.ts"],
@@ -1219,7 +1219,7 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin }) {
     {
       files: ["src/**/*.ts"],
       ignores: ["src/**/*.test.ts", ...unscopedSqlExemptions(packageDir)],
-      rules: { "threa/workspace-scoped-sql": "error" },
+      rules: { "threa/workspace-scoped-sql": ["error", { column: scopeColumn }] },
     },
   ]
 }

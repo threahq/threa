@@ -244,6 +244,29 @@ Keys are minted with scripts, not over HTTP. Setup, environment and failure mode
 
 ---
 
+## Slack Bridge
+
+**What:** `apps/bridge` copies one Slack workspace into the memory service (untested on Enterprise Grid, see `docs/bridge/runbook.md`). People install the Slack app with their own user token; the bridge receives their Events API events, reads history with their tokens, and sends authors, channels, members, messages, edits and deletes to memory's ingest API. Read-only on Slack.
+
+**Deployed on:** Railway, one replica (Slack rate limits are paced in process). Docker image from `Dockerfile.bridge`, service config `apps/bridge/railway.toml`, health check `/health`.
+
+**Deploy trigger:** Automatic on merge to `main` once the Railway service exists.
+
+**Key infrastructure dependencies:**
+
+- PostgreSQL 17 (its own database) — sealed user tokens, the Slack mirror, received events, history cursors, OAuth states, job queue; migrations from `packages/backend-common` and `apps/bridge` run on boot
+- Slack Web API and Events API
+- Memory service — ingest API, with an integration key
+
+**Endpoints:**
+
+- `POST /slack/events` — Slack Events API (signed with the app's signing secret)
+- `GET /slack/install`, `GET /slack/oauth/callback` — a person installs their user token
+
+A 10-minute reconcile job heals events Slack failed to deliver; each install backfills 30 days. Setup, environment and failure modes: `docs/bridge/runbook.md`.
+
+---
+
 ## Backend
 
 **What:** Regional application server running core domain logic — messaging, streams, AI agents, search, memos, file processing, and real-time event delivery.
@@ -318,6 +341,7 @@ Browser -> Backend (WebSocket):      Cookie (`wos_session`)
 | AWS S3                   | Backend                                                    | File storage (per-region buckets)                                                                                                 |
 | OpenRouter               | Backend                                                    | AI model gateway                                                                                                                  |
 | Memory Service           | Sources pushing ingest, memo API callers                   | Standalone GAM engine on Railway with its own PostgreSQL 17 + pgvector database                                                   |
+| Slack Bridge             | Memory Service                                             | Slack-to-memory ingest on Railway with its own PostgreSQL 17 database                                                             |
 | WorkOS                   | Control Plane, Backend                                     | Authentication (OAuth/SSO) — backoffice uses the same client via `WORKOS_DEDICATED_REDIRECT_HOSTS` per-host redirect URI override |
 
 ---

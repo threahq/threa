@@ -1,0 +1,14 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile.bridge"
+watchPatterns = ["apps/bridge/**", "packages/types/**", "packages/backend-common/**", "Dockerfile.bridge", "bun.lock"]
+
+[deploy]
+healthcheckPath = "/health"
+healthcheckTimeout = 30
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
+
+# One replica: Slack's per-method rate limits are paced in process (docs/bridge/runbook.md).
+[deploy.multiRegionConfig.europe-west4-drams3a]
+numReplicas = 1
