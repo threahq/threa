@@ -102,6 +102,7 @@ export class WorkosAuthzPoller {
           drained = true
         }
       }
+      await this.lock.markHealthy()
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       logger.error({ err }, "WorkOS event poller tick failed")
