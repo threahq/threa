@@ -13,8 +13,13 @@
 | `POST /api/v1/workspaces/:workspaceId/memos/search` | personal    | Search memos (same body and response as Threa's public API) |
 | `POST /api/v1/workspaces/:workspaceId/memos/recall` | personal    | Recall memos relevant to a question                         |
 | `GET /api/v1/workspaces/:workspaceId/memos/:memoId` | personal    | One memo with its source messages and their permalinks      |
+| `POST /api/oauth/device_authorization`              | none        | Start a `memory connect` sign-in (RFC 8628)                 |
+| `POST /api/oauth/token`                             | none        | The device polls here for its personal key                  |
+| `GET /connect`, `POST /connect`                     | none        | The browser enters and confirms the code                    |
+| `GET /connect/finish`                               | none        | The browser lands here after signing in, and approves       |
+| `POST /api/ingest/v1/vouch`                         | integration | An identity integration vouches for a signed-in browser     |
 
-The path workspace must be the key's workspace. A memo the user cannot read is a 404, the same as a memo that does not exist.
+The path workspace must be the key's workspace. A memo the user cannot read is a 404, the same as a memo that does not exist. The sign-in routes are described under [Sign in with `memory connect`](#sign-in-with-memory-connect).
 
 ## Run locally
 
@@ -30,7 +35,7 @@ Without Docker, against any Postgres with the `vector` extension available:
 DATABASE_URL=postgresql://memory:memory@localhost:5460/memory USE_STUB_AI=true bun run --cwd apps/memory start
 ```
 
-The service runs its migrations on boot: the platform tables from `packages/backend-common`, the record tables from `packages/record`, the memory tables from `packages/memory`, then its own (`ingest_refs`, `ingest_users`, `integration_keys`, `personal_keys`, `ai_daily_spend`).
+The service runs its migrations on boot: the platform tables from `packages/backend-common`, the record tables from `packages/record`, the memory tables from `packages/memory`, then its own (`ingest_refs`, `ingest_users`, `integration_keys`, `personal_keys`, `ai_daily_spend`, `device_authorizations`).
 
 ## Environment
 
@@ -44,6 +49,8 @@ The service runs its migrations on boot: the platform tables from `packages/back
 | `SUBQ_API_KEY`               | no                        |         | SubQ provider; required only if an override selects a `subq:` model.                                 |
 | `MEMORY_MODEL_OVERRIDES`     | no                        | `{}`    | JSON object keyed by component path, each value `{ "modelId"?, "temperature"? }`. See below.         |
 | `MEMORY_AI_DAILY_BUDGET_USD` | no                        | no cap  | Spend cap per workspace per UTC day, in USD. See below.                                              |
+| `MEMORY_PUBLIC_URL`          | with `SIGN_IN_URL`        |         | This service's public origin, such as `https://memory.example.com`. Turns on `memory connect`.       |
+| `SIGN_IN_URL`                | with `MEMORY_PUBLIC_URL`  |         | The identity integration's sign-in page, such as the bridge's `https://…/slack/connect`.             |
 | `LOG_LEVEL`                  | no                        | `info`  | Pino log level.                                                                                      |
 | `NODE_ENV`                   | no                        |         | `production` switches logs to JSON. The image sets it.                                               |
 
@@ -84,6 +91,37 @@ DATABASE_URL=… bun run --cwd apps/memory rotate:integration-key --workspace ws
 
 A personal key can only be minted for a user the source has already ingested, and never for a guest, external or deactivated user. A user who later becomes one of those is refused on their next request, and ingesting that change revokes their keys.
 
+## Sign in with `memory connect`
+
+With `MEMORY_PUBLIC_URL` and `SIGN_IN_URL` both set, people get their own personal key without an operator running `setup:personal-key`. With neither set, every sign-in route answers 404 `CONNECT_NOT_CONFIGURED`. Both must be https; plain http is allowed only for `localhost` and `127.0.0.1`.
+
+```sh
+npx -y -p @threahq/cli memory connect --url https://memory.example.com
+```
+
+1. The CLI asks `POST /api/oauth/device_authorization` for a code pair, prints the link and the code, and polls `POST /api/oauth/token`.
+2. The person opens `/connect?code=…`. The page shows the code and the device's host name and says to continue only if the code matches the terminal. Continuing binds the grant to this browser with a cookie and sends it to `SIGN_IN_URL?link=<token>`.
+3. The identity integration signs the person in (the bridge runs its Slack install) and calls `POST /api/ingest/v1/vouch` with its integration key. Memory resolves the external user in the key's own workspace and source, refuses guests, external and deactivated users, and answers with a `finishUrl`.
+4. The integration redirects the browser to `finishUrl`. Memory approves the grant only if the browser still holds the cookie from step 2. Any other browser that opens `finishUrl` denies the grant instead: the link is spent, the CLI's poll gets `access_denied`, and the person runs `memory connect` again.
+5. The CLI's next poll gets a `mem_pk_` key, its workspace and user, and writes `~/.threa/memory.json` with mode 0600.
+
+A grant lasts 15 minutes and yields one key. The device code, the link token, the browser cookie and the finish nonce are stored only as SHA-256 hashes. The key row records the grant (`device_authorization_id`) and the integration key that vouched (`vouched_by_key_id`), so keys minted through a leaked integration key can be found after rotating it.
+
+The vouch contract, for an identity integration. The Slack bridge is the one that ships: point `SIGN_IN_URL` at its `<BRIDGE_PUBLIC_URL>/slack/connect` (`docs/bridge/runbook.md`).
+
+- Its sign-in page receives the link token as the `link` query parameter and keeps it server-side across its own sign-in.
+- After sign-in it calls `POST /api/ingest/v1/vouch` with `Authorization: Bearer mem_ik_…` and the JSON body `{ "linkToken", "externalUserId", "externalTeamId" }`, the user's ids at the source (for Slack, the user and team ids).
+- `200 { "finishUrl" }`: redirect the browser to `finishUrl` with a 302 or 303. It is always on `MEMORY_PUBLIC_URL`'s origin; refuse anything else.
+- `403 USER_NOT_ELIGIBLE`: the user is not ingested in this workspace, or is a guest, external or deactivated. Show that they cannot get a key.
+- `404 NOT_FOUND`: the link is unknown, already used or expired. Tell them to run `memory connect` again.
+- `400 VALIDATION_ERROR` for a malformed body; `401` for a bad key.
+
+Cookies are named `__Host-mem_csrf` and `__Host-mem_connect` and are `Secure` when `MEMORY_PUBLIC_URL` is https; on a plain-http localhost origin they drop the prefix and the `Secure` flag. The pages carry no script, and their CSP is `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'`.
+
+The OAuth routes allow 300 requests a minute and the pages 20 a minute per client address. The service trusts one proxy hop (`trust proxy 1`, Railway's edge), so the client address is the last `X-Forwarded-For` entry. Behind more than one proxy that setting must change, or every client shares the proxy's address.
+
+Residual risk: someone can send a person their own code and link, and if that person signs in anyway, the sender's device gets the person's key. The confirm page showing the code and host is the only defence, as in every device grant (RFC 8628 §5.4).
+
 ## Query memos
 
 The `memory` command in `@threahq/cli` is the client for these routes, and `memory mcp serve` gives an agent the same queries as MCP tools. `packages/cli/README.md` covers its config file and the MCP setup.
@@ -113,6 +151,7 @@ The service is built from `Dockerfile.memory`; `apps/memory/railway.toml` sets t
 3. Set `DATABASE_URL` to the database's private URL and `OPENROUTER_API_KEY`. Set `MEMORY_AI_DAILY_BUDGET_USD` before the first backfill.
 4. Deploy. The first boot runs every migration; `/readyz` turns green once the database answers.
 5. Run `setup:workspace` against the database (from a Railway shell or with its public URL) and give the integration key to the source.
+6. To let people sign in with `memory connect`, set `MEMORY_PUBLIC_URL` to the service's public domain and `SIGN_IN_URL` to the identity integration's sign-in page. Before launch, run one sign-in by hand in Chrome and in Safari: the binding cookie must survive the round trip through the identity provider.
 
 ## Database extensions
 

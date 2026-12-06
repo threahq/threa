@@ -50,6 +50,9 @@ describe("a user token Slack refuses as dead", () => {
         sent.push(...ops)
         return ops.map((_, index) => ({ index, status: "applied" as const, recordId: null }))
       },
+      vouch: async () => {
+        throw new Error("Nothing here signs anyone in")
+      },
     }
     delivery = new PlanDelivery({ pool: db.pool, tenantId: SYNTHETIC_TENANT_ID, target, planner, users, channels })
   })

@@ -42,6 +42,8 @@ import {
 import { deferSpendDeniedToNextUtcDay } from "./ai-spend"
 import { createApp } from "./app"
 import { KeyService } from "./auth/key-service"
+import type { ConnectConfig } from "./config"
+import { ConnectService } from "./connect/service"
 import { MEMORY_SERVICE_MIGRATION_DIRS } from "./db/migrations"
 import { createDrain } from "./drain"
 import { IngestService } from "./ingest/service"
@@ -67,7 +69,9 @@ export interface ComposeMemoryDeps {
   listenPool: Pool
   ai: MemoryAIParts
   analyticsReporter?: AnalyticsReporter
-  /** The memo service's clock for its quiet gates; tests move it forward instead of waiting. */
+  /** Sign-in with `memory connect`; without it the device-grant routes answer 404. */
+  connect?: ConnectConfig | null
+  /** The clock of the memo service's quiet gates and of device-grant expiry; tests move it forward instead of waiting. */
   now?: () => Date
   /** Queries one personal key may make per minute; tests lower it. */
   queryRateLimitMax?: number
@@ -98,6 +102,9 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
   })
   const preparedRecall = new PreparedRecall({ memoExplorerService, scorer: ai.recallScorer, analyticsReporter })
   const memoQueryService = new MemoQueryService({ pool, host, memoExplorerService, preparedRecall })
+  const connectService = deps.connect
+    ? new ConnectService({ pool, keys, config: deps.connect, now: deps.now ?? (() => new Date()) })
+    : null
   const memoService = ai.createMemoService({
     pool,
     embeddingService: ai.embeddingService,
@@ -189,6 +196,7 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
       keys,
       ingestService,
       memoQueryService,
+      connectService,
       analyticsReporter,
       queryRateLimitMax: deps.queryRateLimitMax,
     }),
