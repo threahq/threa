@@ -9,7 +9,8 @@ import {
 } from "@threahq/backend-common"
 import { openMemoryHost, type WritePrincipal } from "@threahq/memory"
 import { MEMORY_SERVICE_MIGRATION_DIRS } from "../../src/db/migrations"
-import { createTestDatabase, type TestDatabase } from "../database"
+import type { TestDatabase } from "@threahq/backend-common/test-database"
+import { createTestDatabase } from "../database"
 
 describe("standalone host: memo write authority", () => {
   let db: TestDatabase

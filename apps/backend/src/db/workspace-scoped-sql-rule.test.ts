@@ -629,6 +629,37 @@ ruleTester.run("workspace-scoped-sql", rule, {
   ],
 })
 
+ruleTester.run("workspace-scoped-sql with a configured scope column", rule, {
+  valid: [
+    {
+      name: "a statement pinned by the configured column",
+      options: [{ column: "tenant_id" }],
+      code: sqlTag(`
+        SELECT e.id FROM slack_events e JOIN slack_users u ON u.tenant_id = e.tenant_id
+        WHERE e.tenant_id = $1 AND e.event_id = $2`),
+    },
+    {
+      name: "an insert naming the configured column",
+      options: [{ column: "tenant_id" }],
+      code: sqlTag(`INSERT INTO slack_events (id, tenant_id, event_id) VALUES ($1, $2, $3)`),
+    },
+  ],
+  invalid: [
+    {
+      name: "workspace_id does not pin a table scoped by another column",
+      options: [{ column: "tenant_id" }],
+      code: sqlTag(`SELECT id FROM slack_events WHERE workspace_id = $1 AND event_id = $2`),
+      errors: [unscoped("slack_events", "slack_events.tenant_id")],
+    },
+    {
+      name: "an insert without the configured column",
+      options: [{ column: "tenant_id" }],
+      code: sqlTag(`INSERT INTO slack_events (id, workspace_id, event_id) VALUES ($1, $2, $3)`),
+      errors: [unscopedInsert("slack_events", "slack_events.tenant_id")],
+    },
+  ],
+})
+
 describe("the escape hatch the message names", () => {
   async function lint(code: string) {
     const eslint = new ESLint({

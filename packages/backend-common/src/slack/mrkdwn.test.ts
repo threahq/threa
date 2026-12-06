@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { slackPayloadToMarkdown, slackTextToMarkdown, type SlackPayloadResult } from "./slack-translator"
+import { slackPayloadToMarkdown, slackTextToMarkdown, type SlackMarkdownRefs, type SlackPayloadResult } from "./mrkdwn"
 import alertmanager from "./fixtures/alertmanager.json"
 import gitlab from "./fixtures/gitlab.json"
 import grafana from "./fixtures/grafana.json"
@@ -380,6 +380,53 @@ describe("slackPayloadToMarkdown attachments and blocks", () => {
       expect(slackPayloadToMarkdown(payload)).toEqual({ error: "no_text" })
     })
   }
+})
+
+describe("reference renderers", () => {
+  const refs: SlackMarkdownRefs = {
+    userRef: (id, label) => `[@${label ?? `name-of-${id}`}](user:${id})`,
+    channelRef: (id, label) => `[#${label ?? `name-of-${id}`}](channel:${id})`,
+  }
+
+  test("should render text references through the given renderers, with Slack's label when it sent one", () => {
+    expect(
+      slackTextToMarkdown("hi <@U0SYNTHA1> and <@U0SYNTHA2|ada> in <#C0SYNTH01|general> and <#C0SYNTH02|>", refs)
+    ).toBe(
+      "hi [@name-of-U0SYNTHA1](user:U0SYNTHA1) and [@ada](user:U0SYNTHA2) in [#general](channel:C0SYNTH01) and [#name-of-C0SYNTH02](channel:C0SYNTH02)"
+    )
+  })
+
+  test("should render rich_text user and channel elements through the given renderers", () => {
+    expect(
+      slackPayloadToMarkdown(
+        {
+          text: "fallback",
+          blocks: [
+            {
+              type: "rich_text",
+              elements: [
+                {
+                  type: "rich_text_section",
+                  elements: [
+                    { type: "user", user_id: "U0SYNTHA1" },
+                    { type: "text", text: " see " },
+                    { type: "channel", channel_id: "C0SYNTH01" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        refs
+      )
+    ).toEqual({ markdown: "[@name-of-U0SYNTHA1](user:U0SYNTHA1) see [#name-of-C0SYNTH01](channel:C0SYNTH01)" })
+  })
+
+  test("should keep the default rendering for the renderer that is not given", () => {
+    expect(slackTextToMarkdown("<@U0SYNTHA1> <#C0SYNTH01|general>", { userRef: refs.userRef })).toBe(
+      "[@name-of-U0SYNTHA1](user:U0SYNTHA1) #general"
+    )
+  })
 })
 
 describe("slackPayloadToMarkdown rich_text list layout", () => {

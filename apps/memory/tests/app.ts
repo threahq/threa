@@ -14,7 +14,8 @@ import { INTEGRATION_KEY_PREFIX } from "../src/auth/key-service"
 import { IntegrationKeyRepository } from "../src/auth/keys-repository"
 import { composeMemory, type ComposedMemory } from "../src/compose"
 import { createStubAIParts, type MemoryAIParts } from "../src/main-deps"
-import { createTestDatabase, type TestDatabase } from "./database"
+import type { TestDatabase } from "@threahq/backend-common/test-database"
+import { createTestDatabase } from "./database"
 
 export const SYNTHETIC_TEAM_ID = "T0SYNTH00"
 
@@ -69,9 +70,9 @@ export interface MemoryTestApp {
 /** The composed service with stub AI (or the parts given) on a migrated database of its own, listening on an ephemeral port. */
 export async function startMemoryTestApp(
   label: string,
-  options: { now?: () => Date; ai?: MemoryAIParts; queryRateLimitMax?: number } = {}
+  options: { now?: () => Date; ai?: MemoryAIParts; databaseUrl?: string; queryRateLimitMax?: number } = {}
 ): Promise<MemoryTestApp> {
-  const db = await createTestDatabase(label)
+  const db = await createTestDatabase(label, options.databaseUrl)
   const listenPool = createDatabasePool(db.connectionString, { max: 2, idleTimeoutMillis: 60000 })
   const memory = composeMemory({
     pool: db.pool,
@@ -83,7 +84,11 @@ export async function startMemoryTestApp(
   let server: Server | null = null
   const stop = async () => {
     const listening = server
-    if (listening) await new Promise<void>((resolve) => listening.close(() => resolve()))
+    if (listening) {
+      // An idle keep-alive connection otherwise holds `close` open until the hook times out.
+      listening.closeAllConnections()
+      await new Promise<void>((resolve) => listening.close(() => resolve()))
+    }
     await memory.stop()
     await listenPool.end()
     await db.cleanup()

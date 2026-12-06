@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { runMigrations } from "@threahq/backend-common"
 import { MEMORY_SERVICE_MIGRATION_DIRS } from "../../src/db/migrations"
-import { createTestDatabase, type TestDatabase } from "../database"
+import type { TestDatabase } from "@threahq/backend-common/test-database"
+import { createTestDatabase } from "../database"
 
 describe("memory service migrations", () => {
   let db: TestDatabase

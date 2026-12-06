@@ -1,0 +1,28 @@
+{
+  "token": "synthetic-verification-token",
+  "team_id": "T0SYNTH00",
+  "api_app_id": "A0SYNTH01",
+  "event": {
+    "type": "message",
+    "subtype": "channel_join",
+    "channel": "C0SYNTH01",
+    "user": "U0SYNTHA3",
+    "text": "<@U0SYNTHA3> has joined the channel",
+    "ts": "1765000600.000700",
+    "event_ts": "1765000600.000700",
+    "channel_type": "channel"
+  },
+  "type": "event_callback",
+  "event_id": "Ev0SYNTH0007",
+  "event_time": 1765000600,
+  "authorizations": [
+    {
+      "enterprise_id": null,
+      "team_id": "T0SYNTH00",
+      "user_id": "U0SYNTHA1",
+      "is_bot": false,
+      "is_enterprise_install": false
+    }
+  ],
+  "is_ext_shared_channel": false
+}

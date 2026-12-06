@@ -1,11 +1,10 @@
 import { z } from "zod"
 import type { ErrorRequestHandler, NextFunction, Request, RequestHandler, Response } from "express"
-import { HttpError } from "@threahq/backend-common"
+import { HttpError, slackPayloadToMarkdown } from "@threahq/backend-common"
 import { logger } from "../../lib/logger"
 import { validateRequest } from "../../lib/validation"
 import type { IncomingWebhookRow } from "./repository"
 import { MAX_WEBHOOK_MARKDOWN_LENGTH, type IncomingWebhookService } from "./service"
-import { slackPayloadToMarkdown } from "./slack-translator"
 
 declare global {
   namespace Express {

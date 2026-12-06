@@ -165,6 +165,8 @@ export {
   sandboxSessionTokenId,
   sandboxLeaseId,
   streamConnectionId,
+  slackEventId,
+  slackOAuthStateId,
 } from "./id"
 export {
   parseCookies,
@@ -296,3 +298,7 @@ export {
 } from "./temporal"
 export type { TemporalContext, ParticipantTemporal } from "./temporal"
 export { escapeXmlAttr } from "./xml"
+export { sealJson, openJson } from "./crypto/sealed-json"
+export type { SealedJson, SealContext } from "./crypto/sealed-json"
+export { slackPayloadToMarkdown, slackTextToMarkdown, escapeLinkLabel } from "./slack/mrkdwn"
+export type { SlackPayloadResult, SlackMarkdownRefs } from "./slack/mrkdwn"
