@@ -53,6 +53,7 @@ describe("a user token Slack refuses as dead", () => {
       vouch: async () => {
         throw new Error("Nothing here signs anyone in")
       },
+      listOffContainers: async () => [],
     }
     delivery = new PlanDelivery({ pool: db.pool, tenantId: SYNTHETIC_TENANT_ID, target, planner, users, channels })
   })

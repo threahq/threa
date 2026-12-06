@@ -75,7 +75,7 @@ export interface BridgeTestAppOptions {
 const noTarget = async (): Promise<never> => {
   throw new Error("This test app has no ingest target")
 }
-const unreachableTarget: IngestTarget = { deliver: noTarget, vouch: noTarget }
+const unreachableTarget: IngestTarget = { deliver: noTarget, vouch: noTarget, listOffContainers: noTarget }
 
 /** The composed bridge on a migrated database of its own, listening on an ephemeral port, its queue started. */
 export async function startBridgeTestApp(label: string, options: BridgeTestAppOptions = {}): Promise<BridgeTestApp> {

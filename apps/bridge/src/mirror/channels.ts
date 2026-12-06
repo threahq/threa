@@ -16,6 +16,8 @@ const CHANNEL_FRESH_MS = 6 * 60 * 60 * 1000
 
 export interface MirroredChannel extends ConversationFields {
   syncedAt: Date
+  /** Memory said its switch is off for this conversation: its history is not read and no message is sent. */
+  memoryOff: boolean
 }
 
 /** One read of a conversation from Slack, versioned by the bridge clock when the read started. */
@@ -47,6 +49,7 @@ interface SlackChannelDbRow {
   is_ext_shared: boolean
   name: string | null
   synced_at: Date
+  memory_off: boolean
 }
 
 function mapRow(row: SlackChannelDbRow): MirroredChannel {
@@ -57,6 +60,7 @@ function mapRow(row: SlackChannelDbRow): MirroredChannel {
     isExtShared: row.is_ext_shared,
     name: row.name,
     syncedAt: row.synced_at,
+    memoryOff: row.memory_off,
   }
 }
 
@@ -64,7 +68,7 @@ export const SlackChannelRepository = {
   async findMany(db: Querier, tenantId: string, channelIds: string[]): Promise<Map<string, MirroredChannel>> {
     if (channelIds.length === 0) return new Map()
     const result = await db.query<SlackChannelDbRow>(sql`
-      SELECT channel_id, kind, is_private, is_ext_shared, name, synced_at
+      SELECT channel_id, kind, is_private, is_ext_shared, name, synced_at, memory_off
       FROM slack_channels
       WHERE tenant_id = ${tenantId} AND channel_id = ANY(${channelIds}::text[])
     `)
@@ -73,12 +77,28 @@ export const SlackChannelRepository = {
 
   async listNonPublic(db: Querier, tenantId: string): Promise<MirroredChannel[]> {
     const result = await db.query<SlackChannelDbRow>(sql`
-      SELECT channel_id, kind, is_private, is_ext_shared, name, synced_at
+      SELECT channel_id, kind, is_private, is_ext_shared, name, synced_at, memory_off
       FROM slack_channels
       WHERE tenant_id = ${tenantId} AND (is_private OR kind <> 'channel')
       ORDER BY channel_id
     `)
     return result.rows.map(mapRow)
+  },
+
+  /** Every conversation of the tenant is off exactly when memory's list names it. */
+  async applyOffList(db: Querier, tenantId: string, offChannelIds: string[]): Promise<void> {
+    await db.query(sql`
+      UPDATE slack_channels SET memory_off = (channel_id = ANY(${offChannelIds}::text[]))
+      WHERE tenant_id = ${tenantId} AND memory_off IS DISTINCT FROM (channel_id = ANY(${offChannelIds}::text[]))
+    `)
+  },
+
+  async markOff(db: Querier, tenantId: string, channelIds: string[]): Promise<void> {
+    if (channelIds.length === 0) return
+    await db.query(sql`
+      UPDATE slack_channels SET memory_off = true
+      WHERE tenant_id = ${tenantId} AND channel_id = ANY(${channelIds}::text[])
+    `)
   },
 
   /** A row only moves forward: a snapshot read earlier than the stored one never overwrites it. */
@@ -157,5 +177,13 @@ export class ChannelMirror {
 
   record(snapshots: ChannelSnapshot[]): Promise<void> {
     return SlackChannelRepository.upsertMany(this.deps.pool, this.deps.tenantId, snapshots)
+  }
+
+  applyOffList(offChannelIds: string[]): Promise<void> {
+    return SlackChannelRepository.applyOffList(this.deps.pool, this.deps.tenantId, offChannelIds)
+  }
+
+  markOff(channelIds: string[]): Promise<void> {
+    return SlackChannelRepository.markOff(this.deps.pool, this.deps.tenantId, [...new Set(channelIds)])
   }
 }

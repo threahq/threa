@@ -4,18 +4,13 @@ import { conversationFromSlack, type ChannelMirror } from "../mirror/channels"
 import { SlackInstallationRepository } from "../mirror/installation"
 import type { UserMirror } from "../mirror/users"
 import { isTombstone } from "../normalize/message"
-import {
-  conversationVisibility,
-  isIngestedConversation,
-  microsToSlackTs,
-  slackTsToMicros,
-  type ConversationFields,
-} from "../normalize/ops"
+import { conversationVisibility, microsToSlackTs, slackTsToMicros, type ConversationFields } from "../normalize/ops"
 import type { IngestPlan, IngestPlanner } from "../normalize/plan"
 import { SlackApiError, SlackHttpError, type SlackClient } from "../slack/client"
 import { SlackTokenSession } from "../slack/tokens"
 import type { SlackMessage, SlackUser } from "../slack/types"
 import type { PlanDelivery } from "../target/deliver"
+import type { IngestTarget } from "../target/target"
 import { ConversationCursorRepository, ThreadCursorRepository, type ConversationCursor } from "./cursors"
 
 /** How far behind the high-water mark each walk starts again: edits whose events Slack lost heal within a day. */
@@ -33,6 +28,7 @@ interface ReconcilerDeps {
   delivery: PlanDelivery
   users: UserMirror
   channels: ChannelMirror
+  target: IngestTarget
 }
 
 /** A conversation as `users.conversations` listed it, with the installed user whose token listed it first. */
@@ -163,9 +159,8 @@ export class Reconciler {
           do {
             const page = await this.deps.slack.usersConversations(token, cursor)
             for (const listed of page.items) {
-              const conversation = conversationFromSlack(listed)
-              if (!conversations.has(listed.id) && isIngestedConversation(conversation)) {
-                conversations.set(listed.id, { slackUserId, conversation })
+              if (!conversations.has(listed.id)) {
+                conversations.set(listed.id, { slackUserId, conversation: conversationFromSlack(listed) })
               }
             }
             cursor = page.nextCursor
@@ -179,40 +174,65 @@ export class Reconciler {
     return conversations
   }
 
-  /** Each conversation in turn; one that fails ends alone and the rest go on. Answers how many failed. */
+  /**
+   * Every conversation's container first, then memory's off list, then the history and threads of each conversation
+   * memory has on. The list is read after the containers so a conversation memory switches off as it arrives is
+   * already in it. Without the list no history is read, and each conversation that would have been read counts as
+   * failed. One conversation that fails ends alone and the rest go on. Answers how many failed.
+   */
   private async syncConversations(conversations: Map<string, ListedConversation>): Promise<number> {
     let failed = 0
+    const ready: Array<[string, ListedConversation]> = []
     for (const [channelId, listed] of conversations) {
-      if (!(await this.syncConversation(channelId, listed))) failed += 1
+      const synced = await this.inConversation(channelId, listed, (session) =>
+        this.syncContainer(session, channelId, listed.conversation)
+      )
+      if (synced === null) failed += 1
+      else if (synced) ready.push([channelId, listed])
+    }
+
+    try {
+      await this.deps.channels.applyOffList(await this.deps.target.listOffContainers())
+    } catch (error) {
+      logger.error({ err: error }, "Memory's off list could not be read; no history is read this pass")
+      return failed + ready.length
+    }
+    const mirrored = await this.deps.channels.findMany(ready.map(([channelId]) => channelId))
+    for (const [channelId, listed] of ready) {
+      if (mirrored.get(channelId)?.memoryOff) continue
+      const synced = await this.inConversation(channelId, listed, (session) => this.syncHistory(session, channelId))
+      if (synced === null) failed += 1
     }
     return failed
   }
 
   /**
-   * One conversation: its container when it is out of date, then its history and threads. Any error ends this
-   * conversation only, with its cursor where the last acknowledged page left it; false when that happened.
+   * Runs one conversation's work with a session preferring the user who listed it. Any error ends this conversation
+   * only, with its cursor where the last acknowledged page left it; null when that happened.
    */
-  private async syncConversation(channelId: string, listed: ListedConversation): Promise<boolean> {
+  private async inConversation<T>(
+    channelId: string,
+    listed: ListedConversation,
+    work: (session: SlackTokenSession) => Promise<T>
+  ): Promise<T | null> {
     const session = this.session([listed.slackUserId])
     try {
       try {
-        if (await this.syncContainer(session, channelId, listed.conversation)) {
-          await this.syncHistory(session, channelId)
-        }
+        return await work(session)
       } finally {
         await this.flushRevocations(session)
       }
-      return true
     } catch (error) {
       logger.error({ channelId, err: error }, "Syncing a conversation failed; the next pass tries it again")
-      return false
+      return null
     }
   }
 
   /**
-   * Reads the conversation again when the listing's visibility differs from the mirror's (a channel made private or
-   * public), or when a non-public conversation's member snapshot is six hours old (membership events can be lost too).
-   * False when memory refused the fresh container, so no history goes out under the old one.
+   * Reads the conversation when the mirror lacks it (so memory can list and switch it before any history is read),
+   * when the listing's visibility differs from the mirror's (a channel made private or public), or when a non-public
+   * conversation's member snapshot is six hours old (membership events can be lost too). False when memory refused
+   * the fresh container, so no history goes out under the old one.
    */
   private async syncContainer(
     session: SlackTokenSession,
@@ -220,10 +240,11 @@ export class Reconciler {
     listed: ConversationFields
   ): Promise<boolean> {
     const mirrored = await this.deps.channels.find(channelId)
-    if (!mirrored) return true
-    const visibility = conversationVisibility(mirrored)
-    const converted = visibility !== conversationVisibility(listed)
-    if (!converted && (visibility === "public" || this.deps.channels.isFresh(mirrored))) return true
+    if (mirrored) {
+      const visibility = conversationVisibility(mirrored)
+      const converted = visibility !== conversationVisibility(listed)
+      if (!converted && (visibility === "public" || this.deps.channels.isFresh(mirrored))) return true
+    }
     const result = await this.deps.planner.planContainer(session, channelId)
     return result.kind === "skip" || (await this.delivered(session, result.plan, { channelId, what: "container" }))
   }
@@ -253,10 +274,7 @@ export class Reconciler {
       }
       const ascending = [...page.items].reverse()
       const kept = ascending.filter((message) => isNewOrEdited(message, cursor.historyTs))
-      if (kept.length > 0) {
-        const { plan } = await this.deps.planner.planMessages(session, channelId, kept)
-        if (plan && !(await this.delivered(session, plan, { channelId, what: "history" }))) return
-      }
+      if (!(await this.deliverPage(session, channelId, kept, { channelId, what: "history" }))) return
 
       const parents = ascending.filter(isThreadParent)
       const threadCursors = await ThreadCursorRepository.findMany(
@@ -326,10 +344,7 @@ export class Reconciler {
       if (!page) return false
       const replies = page.items.filter((message) => message.ts !== threadTs)
       const kept = replies.filter((message) => isNewOrEdited(message, storedTs))
-      if (kept.length > 0) {
-        const { plan } = await this.deps.planner.planMessages(session, channelId, kept)
-        if (plan && !(await this.delivered(session, plan, { channelId, threadTs, what: "replies" }))) return false
-      }
+      if (!(await this.deliverPage(session, channelId, kept, { channelId, threadTs, what: "replies" }))) return false
       const newest = this.highWater([latestReplyTs, ...replies.map((reply) => reply.ts)])
       if (newest !== null && newest !== latestReplyTs) {
         await ThreadCursorRepository.advance(this.deps.pool, {
@@ -378,6 +393,27 @@ export class Reconciler {
     if (plan) await this.delivered(session, plan, { what: "revocations" })
   }
 
+  /**
+   * A page of history or replies through the planner and the delivery. False when the caller's cursor must stay before
+   * it: memory refused it, or the conversation was switched off mid-walk, whose skipped messages a later walk must
+   * still read once it is on again. Its deletes and revocations go out either way.
+   */
+  private async deliverPage(
+    session: SlackTokenSession,
+    channelId: string,
+    messages: SlackMessage[],
+    context: Record<string, string>
+  ): Promise<boolean> {
+    if (messages.length === 0) return true
+    const { plan, skipped } = await this.deps.planner.planMessages(session, channelId, messages)
+    const delivered = plan === null || (await this.delivered(session, plan, context))
+    if (skipped.some(({ reason }) => reason === "conversation_off")) {
+      logger.info(context, "Memory has switched this conversation off; its cursor stays")
+      return false
+    }
+    return delivered
+  }
+
   /** Delivers; a refusal is logged and leaves the caller's cursor where it is, so the next pass sends it again. */
   private async delivered(
     session: SlackTokenSession,
@@ -386,6 +422,10 @@ export class Reconciler {
   ): Promise<boolean> {
     const outcome = await this.deps.delivery.deliver(session, plan)
     if (outcome.kind === "delivered") return true
+    if (outcome.kind === "off") {
+      logger.info(context, "Memory has switched this conversation off; its cursor stays")
+      return false
+    }
     logger.error(
       { ...context, code: outcome.code, details: outcome.details },
       "Memory refused reconciled work; its cursor stays and the next pass sends it again"

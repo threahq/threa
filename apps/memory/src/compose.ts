@@ -42,6 +42,7 @@ import {
 import { deferSpendDeniedToNextUtcDay } from "./ai-spend"
 import { createApp } from "./app"
 import { KeyService } from "./auth/key-service"
+import { ChannelService } from "./channels/service"
 import type { ConnectConfig } from "./config"
 import { ConnectService } from "./connect/service"
 import { MEMORY_SERVICE_MIGRATION_DIRS } from "./db/migrations"
@@ -196,6 +197,7 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
       keys,
       ingestService,
       memoQueryService,
+      channelService: new ChannelService({ pool, host }),
       connectService,
       analyticsReporter,
       queryRateLimitMax: deps.queryRateLimitMax,

@@ -4,14 +4,17 @@ import { renderWhoami } from "../commands/identity"
 import { getMemo, MEMO_LIMIT_MAX, recallMemos, searchMemos, whoami, type MemoSearchArgs } from "../ops"
 import {
   arrayFlag,
+  boolFlag,
   enumArrayFlag,
   instantFlag,
   intFlag,
+  renderList,
   UsageError,
   type CommandSpec,
   type ParseOptions,
 } from "../output"
 import { KNOWLEDGE_TYPES, MEMO_TYPES } from "../tools/constants"
+import { UnresolvedRefError } from "../tools/result"
 import type { MemoryConfig } from "./config"
 import { connectCommand, type MemoryIo } from "./connect"
 
@@ -173,12 +176,83 @@ const mcpCommand: MemoryCommand = {
   },
 }
 
+interface Channel {
+  id: string
+  kind: "channel" | "dm" | "group_dm"
+  name: string | null
+  external: boolean
+  memoryMode: "auto" | "off"
+  memberNames: string[]
+}
+
+function renderChannel(channel: Channel): string {
+  // A dm with nobody else in it is the caller's own.
+  const label = channel.kind === "channel" ? `#${channel.name ?? ""}` : channel.memberNames.join(", ") || "(you)"
+  const state = channel.memoryMode === "off" ? "off" : "on"
+  return [channel.id, state, channel.kind, label, ...(channel.external ? ["external"] : [])].join("  ")
+}
+
+async function switchChannel(ctx: MemoryContext, ref: string, memoryMode: Channel["memoryMode"]): Promise<unknown> {
+  const { data } = await ctx.client.get<{ data: Channel[] }>("/channels")
+  const name = ref.startsWith("#") ? ref.slice(1) : ref
+  const byId = data.filter((channel) => channel.id === ref)
+  const matches = byId.length > 0 ? byId : data.filter((channel) => channel.name === name)
+  if (matches.length > 1) {
+    throw new UsageError(`"${ref}" names ${matches.length} channels; pass one of their ids`, {
+      hint: matches.map(renderChannel).join("\n"),
+    })
+  }
+  const [channel] = matches
+  if (!channel) throw new UnresolvedRefError(`no channel you can see is named or has the id "${ref}"`)
+  return ctx.client.patch(`/channels/${encodeURIComponent(channel.id)}`, { memoryMode })
+}
+
+const channelsCommand: MemoryCommand = {
+  name: "channels",
+  summary: "List the channels and DMs memory can read, and switch memory on or off for one",
+  usage: "memory channels [--off|--on] | memory channels on|off <ref>",
+  help:
+    "memory channels [--off|--on]\n" +
+    "memory channels on <ref>\n" +
+    "memory channels off <ref>\n\n" +
+    "List every channel, DM and group DM you have access to, with its memory state, kind, name (members for a " +
+    "DM) and whether it is shared with another organization. Memory reads nothing from a channel that is off " +
+    "and keeps what it already captured. Switching applies for everyone in the workspace. <ref> is a channel id " +
+    "or its exact name, with or without a leading #.\n\n" +
+    "Flags:\n" +
+    "  --off     list only channels memory is off for\n" +
+    "  --on      list only channels memory is on for\n" +
+    "  --json    force JSON output\n" +
+    "  --help    show this help",
+  options: { off: { type: "boolean" }, on: { type: "boolean" } },
+  run: async (ctx, positionals, values) => {
+    const [verb, ref, ...rest] = positionals
+    const onOnly = boolFlag(values, "on")
+    const offOnly = boolFlag(values, "off")
+    if (verb === "on" || verb === "off") {
+      if (!ref || rest.length > 0) throw new UsageError(`memory channels ${verb} requires one <ref>`)
+      if (onOnly || offOnly) throw new UsageError("--on and --off filter the list; they do not switch")
+      return switchChannel(ctx, ref, verb === "on" ? "auto" : "off")
+    }
+    if (verb !== undefined) throw new UsageError(`unknown channels subcommand "${verb}"; use on, off, or none`)
+    if (onOnly && offOnly) throw new UsageError("pass --on or --off, not both")
+    const { data } = await ctx.client.get<{ data: Channel[] }>("/channels")
+    if (!onOnly && !offOnly) return { data }
+    return { data: data.filter((channel) => (channel.memoryMode === "off") === offOnly) }
+  },
+  render: (payload) => {
+    const { data } = payload as { data: Channel | Channel[] }
+    return Array.isArray(data) ? renderList(payload, renderChannel, { empty: "(no channels)" }) : renderChannel(data)
+  },
+}
+
 export const MEMORY_COMMANDS: MemoryCommand[] = [
   searchCommand,
   listCommand,
   getCommand,
   recallCommand,
   whoamiCommand,
+  channelsCommand,
   mcpCommand,
   connectCommand,
 ]

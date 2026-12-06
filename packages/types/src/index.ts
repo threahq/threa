@@ -1682,6 +1682,7 @@ export {
   toIngestText,
   type IngestBatch,
   type IngestBatchResponse,
+  type IngestOffContainersResponse,
   type IngestOp,
   type IngestOpResult,
   type IngestRejectionCode,
