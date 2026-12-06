@@ -2,6 +2,7 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm"
 import { createMirrorHandler } from "./handler"
 import { timeOpfsCalls } from "./opfs-timings"
 import type { WorkerEnvelope, WorkerResponse } from "./protocol"
+import { reuseVersionProbe } from "./version-probe"
 
 const DATABASE_FILE = "/mirror.sqlite3"
 const INSTALL_ATTEMPTS = 6
@@ -31,16 +32,18 @@ async function installPool(sqlite3: Awaited<typeof sqlite3Ready>["sqlite3"], idb
     file: FileSystemFileHandle.prototype,
     syncHandle: FileSystemSyncAccessHandle.prototype,
   }
-  const { result, timings } = await timeOpfsCalls(opfs, async () => {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return { pool: await sqlite3.installOpfsSAHPoolVfs(options), attempts: attempt }
-      } catch (error) {
-        if (attempt === INSTALL_ATTEMPTS) throw error
-        await new Promise((resolve) => setTimeout(resolve, FIRST_RETRY_MS * 2 ** (attempt - 1)))
+  const { result, timings } = await timeOpfsCalls(opfs, () =>
+    reuseVersionProbe(opfs.directory, name, async () => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return { pool: await sqlite3.installOpfsSAHPoolVfs(options), attempts: attempt }
+        } catch (error) {
+          if (attempt === INSTALL_ATTEMPTS) throw error
+          await new Promise((resolve) => setTimeout(resolve, FIRST_RETRY_MS * 2 ** (attempt - 1)))
+        }
       }
-    }
-  })
+    })
+  )
   return { ...result, opfs: timings }
 }
 
