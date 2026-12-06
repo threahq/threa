@@ -20,7 +20,6 @@ export function createInternalAuthMiddleware(internalApiKey: string) {
       next()
       return
     }
-    // A caller holding the right key has been refused on single requests; this says what the server received.
     logger.warn(
       {
         method: req.method,

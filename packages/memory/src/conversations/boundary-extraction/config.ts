@@ -27,9 +27,9 @@ export const SETTLING_MAX_AGE_SECONDS = 30 * 60
 
 /**
  * How long a waiting message sleeps before it checks its turn again. The message ahead wakes it on leaving the line,
- * so this only bounds the stall after a wake that never came: a head that dead-lettered, or a wake that landed while
- * the waiter was checking. Every waiting message checks once per interval, so 20,000 waiting cost about 33 checks a
- * second at this value; a 30-day history backfill is the case that sets it.
+ * so this only bounds the stall behind a head that dead-lettered and woke nobody. Every waiting message checks once
+ * per interval, so 20,000 waiting cost about 33 checks a second at this value; a 30-day history backfill is the case
+ * that sets it.
  */
 export const PLACEMENT_WAIT_FALLBACK_MS = 10 * 60_000
 
