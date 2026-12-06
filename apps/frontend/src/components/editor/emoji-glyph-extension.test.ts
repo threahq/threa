@@ -119,6 +119,11 @@ describe("EmojiArtDecoration", () => {
 
   const paintedAs = (glyph: string) => ({ text: glyph, tile: emojiTile(glyph) })
 
+  const spacing = (target: Editor) =>
+    Array.from(target.view.dom.querySelectorAll<HTMLElement>(`.${EMOJI_ART_CLASS}`), (span) =>
+      span.style.getPropertyValue("--emoji-spacing")
+    )
+
   it("paints a typed emoji with its tile", () => {
     const target = open("<p>hi</p>")
     target.commands.setTextSelection(target.state.doc.content.size - 1)
@@ -152,15 +157,30 @@ describe("EmojiArtDecoration", () => {
       measureText: (text: string) => ({ width: widths[text] }),
     } as unknown as CanvasRenderingContext2D)
     const target = open("<p>© ☺ ❤️</p>")
-    const spacing = Array.from(
-      target.view.dom.querySelectorAll<HTMLElement>(`.${EMOJI_ART_CLASS}`),
-      (span) => span.style.letterSpacing
-    )
 
-    expect({ painted: painted(target), spacing }).toEqual({
+    expect({ painted: painted(target), spacing: spacing(target) }).toEqual({
       painted: [paintedAs("©"), paintedAs("☺"), paintedAs("❤️")],
       spacing: ["0.300em", "", ""],
     })
+  })
+
+  it("should space a narrow character by its new width when a font finishes loading", () => {
+    const widths: Record<string, number> = { "©": 70 }
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      measureText: (text: string) => ({ width: widths[text] }),
+    } as unknown as CanvasRenderingContext2D)
+    const fonts = new EventTarget()
+    Object.defineProperty(document, "fonts", { value: fonts, configurable: true })
+    try {
+      const target = open("<p>©</p>")
+      const before = spacing(target)
+      widths["©"] = 80
+      fonts.dispatchEvent(new Event("loadingdone"))
+
+      expect({ before, after: spacing(target) }).toEqual({ before: ["0.300em"], after: ["0.200em"] })
+    } finally {
+      Reflect.deleteProperty(document, "fonts")
+    }
   })
 
   it("drops the tile when an edit puts the emoji in code, and paints an emoji typed elsewhere", () => {

@@ -148,7 +148,7 @@ function decorateTextblock(block: ProseMirrorNode, pos: number) {
       decorations.push(
         Decoration.inline(start + from, start + to, {
           class: `${EMOJI_ART_CLASS} ${emojiSheetClass(tile)}`,
-          style: `--emoji-column:${tile.column};--emoji-row:${tile.row}${spacing ? `;letter-spacing:${spacing.toFixed(3)}em` : ""}`,
+          style: `--emoji-column:${tile.column};--emoji-row:${tile.row}${spacing ? `;--emoji-spacing:${spacing.toFixed(3)}em` : ""}`,
         })
       )
     }
@@ -210,11 +210,20 @@ export const EmojiArtDecoration = Extension.create({
         props: {
           decorations: (state) => emojiArtKey.getState(state),
         },
-        view: (view) => ({
-          destroy: subscribeEmojiSheets(() => {
+        view: (view) => {
+          const redraw = () => {
             if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(emojiArtKey, true))
-          }),
-        }),
+          }
+          const unsubscribe = subscribeEmojiSheets(redraw)
+          // A font that arrives after the first draw changes the widths the spacing was measured from.
+          document.fonts?.addEventListener("loadingdone", redraw)
+          return {
+            destroy: () => {
+              unsubscribe()
+              document.fonts?.removeEventListener("loadingdone", redraw)
+            },
+          }
+        },
       }),
     ]
   },

@@ -4,8 +4,9 @@ import { resolveEmojiShortcodes } from "@/lib/markdown/strip"
 import { rangeText, selectionText } from "@/lib/range-text"
 
 /**
- * Attach a `copy` listener that writes the message's `contentMarkdown` to
- * the clipboard when the user has selected the whole message body.
+ * Attach a `copy` listener that writes the message's `contentMarkdown`,
+ * with each built-in emoji as its character, to the clipboard when the
+ * user has selected the whole message body.
  *
  * Native browser copy serialises the rendered text — the rendered output
  * intentionally hides or restyles the markdown links that carry the
@@ -62,7 +63,8 @@ export function useMessageMarkdownCopy(contentMarkdown: string) {
   }, [])
 }
 
-const VERBATIM = /(`+)[\s\S]*?\1|\]\([^)]*\)|https?:\/\/\S+/g
+// The link target is bounded so a message of unclosed `](` is scanned in linear time.
+const VERBATIM = /(`+)[\s\S]*?\1|\]\([^)]{0,2048}\)|https?:\/\/\S+/g
 
 /**
  * The markdown with each built-in `:shortcode:` as the emoji the message shows, so a paste outside Threa reads the
