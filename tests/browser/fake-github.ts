@@ -34,9 +34,43 @@ const images = NAMES.map((name, index) => ({
 
 export const FAKE_GITHUB_PACK = {
   url: `https://github.com/${OWNER}/${REPO}/tree/${BRANCH}/${FOLDER}`,
+  repository: `${OWNER}/${REPO}`,
   names: NAMES,
   /** Each image's path in the repository, which names its row in the review. */
   paths: images.map((image) => image.path),
+}
+
+/**
+ * Repositories a pack's maintainer goes on to change. One holds its first files until `PUT` on its `movePath`
+ * moves it to the second set: the first image as it was, the second with other content, the third gone, the
+ * fourth as it was and a fifth added. Each test names its own, so moving one leaves the others where they are.
+ */
+const MOVING_REPO_PREFIX = "emoji-pack-moving-"
+const MOVE_PREFIX = "/__fake/moved/"
+const movedRepos = new Set<string>()
+const [alpha, beta, cat, dog, echo] = images
+const betaChanged = { ...beta, sha: "b".repeat(40), content: makePng(COLOURS[7], COLOURS[0]) }
+const BEFORE_MOVE = [alpha, beta, cat, dog]
+const AFTER_MOVE = [alpha, betaChanged, dog, echo]
+
+export function fakeGithubMovingPack(id: string) {
+  const repo = `${MOVING_REPO_PREFIX}${id}`
+  return {
+    url: `https://github.com/${OWNER}/${repo}/tree/${BRANCH}/${FOLDER}`,
+    repository: `${OWNER}/${repo}`,
+    movePath: `${MOVE_PREFIX}${repo}`,
+    unchanged: alpha,
+    changed: beta,
+    gone: cat,
+    leftOut: dog,
+    added: echo,
+  }
+}
+
+function filesOf(repo: string): typeof images | null {
+  if (repo === REPO) return images
+  if (!repo.startsWith(MOVING_REPO_PREFIX)) return null
+  return movedRepos.has(repo) ? AFTER_MOVE : BEFORE_MOVE
 }
 
 function json(body: unknown, status = 200): Response {
@@ -48,27 +82,34 @@ const notFound = () => json({ message: "Not Found", status: "404" }, 404)
 export async function handleFakeGithubRequest(request: Request): Promise<Response> {
   const { pathname } = new URL(request.url)
   if (pathname === "/healthz") return new Response("ok")
+  if (request.method === "PUT" && pathname.startsWith(MOVE_PREFIX)) {
+    movedRepos.add(pathname.slice(MOVE_PREFIX.length))
+    return new Response(null, { status: 204 })
+  }
 
-  const repoPrefix = `/repos/${OWNER}/${REPO}`
-  if (pathname === repoPrefix) return json({ name: REPO, default_branch: BRANCH })
-  if (pathname === `${repoPrefix}/git/trees/${BRANCH}`) {
+  const [, repo, rest] = new RegExp(`^/repos/${OWNER}/([^/]+)(/.*)?$`).exec(pathname) ?? []
+  const files = repo ? filesOf(repo) : null
+  if (!files) return notFound()
+  if (!rest) return json({ name: repo, default_branch: BRANCH })
+  if (rest === `/git/trees/${BRANCH}`) {
     return json({
       sha: "f".repeat(40),
       truncated: false,
       tree: [
         { path: "README.md", type: "blob", sha: "e".repeat(40), size: 12 },
         { path: FOLDER, type: "tree", sha: "d".repeat(40) },
-        ...images.map((image) => ({ path: image.path, type: "blob", sha: image.sha, size: image.content.length })),
+        ...files.map((image) => ({ path: image.path, type: "blob", sha: image.sha, size: image.content.length })),
       ],
     })
   }
 
-  const blobPrefix = `${repoPrefix}/git/blobs/`
-  if (pathname.startsWith(blobPrefix)) {
-    const index = images.findIndex((candidate) => candidate.sha === pathname.slice(blobPrefix.length))
+  const blobPrefix = "/git/blobs/"
+  if (rest.startsWith(blobPrefix)) {
+    const index = files.findIndex((candidate) => candidate.sha === rest.slice(blobPrefix.length))
     if (index === -1) return notFound()
-    const image = images[index]
-    await new Promise((resolve) => setTimeout(resolve, (index + 1) * BLOB_DELAY_STEP_MS))
+    const image = files[index]
+    // Only the pack whose fill the specs watch answers slowly.
+    if (repo === REPO) await new Promise((resolve) => setTimeout(resolve, (index + 1) * BLOB_DELAY_STEP_MS))
     return json({
       sha: image.sha,
       size: image.content.length,

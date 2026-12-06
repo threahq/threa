@@ -4,11 +4,11 @@ import { renderHook, waitFor } from "@testing-library/react"
 import type { StreamEvent } from "@threahq/types"
 import { db, getActiveDb, type CachedEvent } from "@/db"
 import { useStreamEvents } from "@/stores/stream-store"
-import { MockSocket, asSocket, makeDeps } from "@/test/fixtures/sync-engine"
+import { MockSocket, asSocket, makeDeps, makeStreamBootstrap } from "@/test/fixtures/sync-engine"
 import { LIVE_WRITE_WINDOW_MS } from "./catch-up-batch"
 import { computeTimelineHoles } from "./contiguity"
 import { SocketEventGate } from "./socket-event-gate"
-import { registerStreamSocketHandlers } from "./stream-sync"
+import { applyStreamBootstrap, registerStreamSocketHandlers } from "./stream-sync"
 import { registerWorkspaceSocketHandlers } from "./workspace-sync"
 import { LiveWritesContext } from "./live-writes-context"
 import { SyncEngine } from "./sync-engine"
@@ -327,6 +327,69 @@ describe("batched live writes", () => {
     expect((row?.payload as { attachments?: unknown }).attachments).toEqual([
       { id: "attach_1", uploadStatus: "failed", safetyStatus: "failed" },
     ])
+  })
+
+  it("should land both videos' processing results on the open stream when they follow the send's echo", async () => {
+    const pending = [
+      { id: "attach_portrait", processingStatus: "pending" },
+      { id: "attach_landscape", processingStatus: "pending" },
+    ]
+    const skipped = pending.map((attachment) => ({ ...attachment, processingStatus: "skipped" }))
+    await db.events.put({
+      ...wireEvent("temp_clips", OPEN, 1),
+      payload: { messageId: "temp_clips", contentMarkdown: "clips", attachments: pending },
+      workspaceId: WS,
+      _sequenceNum: 1,
+      _cachedAt: 1,
+      _status: "pending",
+    })
+    const { emit } = wire(OPEN)
+    const workspace = createSource()
+    cleanups.push(
+      registerWorkspaceSocketHandlers(workspace.source, WS, deps.queryClient, {
+        getCurrentStreamId: () => OPEN,
+        getCurrentUser: () => null,
+        subscribeStream: vi.fn(),
+        refreshWorkspace: vi.fn(),
+        getLiveCommitBatch: () => engine.getLiveWrites(),
+      })
+    )
+    const echo = wireEvent("evt_clips", OPEN, 1)
+    const snapshotAt = new Date(Date.now() - 1).toISOString()
+    const transcoded = (attachmentId: string) => ({
+      workspaceId: WS,
+      attachmentId,
+      processingStatus: "skipped",
+      streamId: OPEN,
+      messageId: "msg_evt_clips",
+    })
+
+    // The stub transcoder commits both results right after the message, so all
+    // three events reach the client in one burst, unawaited, as the gate delivers them.
+    await Promise.all([
+      emit("message:created", {
+        workspaceId: WS,
+        streamId: OPEN,
+        event: {
+          ...echo,
+          payload: { ...(echo.payload as object), clientMessageId: "temp_clips", attachments: pending },
+        },
+      }),
+      workspace.emit("attachment:transcoded", transcoded("attach_portrait")),
+      workspace.emit("attachment:transcoded", transcoded("attach_landscape")),
+    ])
+    // A refetch the server answered after both results committed.
+    await applyStreamBootstrap(WS, OPEN, {
+      ...makeStreamBootstrap(OPEN, "1"),
+      events: [{ ...echo, payload: { ...(echo.payload as object), attachments: skipped } }],
+      latestSequence: "1",
+      snapshotAt,
+    })
+
+    expect({
+      rows: await rowIds(OPEN),
+      attachments: ((await db.events.get([WS, "evt_clips"]))?.payload as { attachments?: unknown }).attachments,
+    }).toEqual({ rows: ["evt_clips"], attachments: skipped })
   })
 
   it("should advance the sync cursor only once the waiting write commits", async () => {

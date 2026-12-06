@@ -11,6 +11,7 @@ interface EmojiImportRow {
   status: string
   failure_code: string | null
   found_count: number | null
+  gone_emoji_ids: string[]
   created_at: Date
 }
 
@@ -23,6 +24,8 @@ export interface EmojiImportRecord {
   status: EmojiImportStatus
   failureCode: string | null
   foundCount: number | null
+  /** The pack's emoji whose file the source no longer lists. */
+  goneEmojiIds: string[]
   createdAt: Date
 }
 
@@ -37,6 +40,9 @@ interface EmojiImportItemRow {
   name: string
   status: string
   failure_code: string | null
+  replaces_emoji_id: string | null
+  replaces_image_id: string | null
+  skipped_before: boolean
 }
 
 export interface EmojiImportItemRecord {
@@ -50,6 +56,12 @@ export interface EmojiImportItemRecord {
   name: string
   status: EmojiImportItemStatus
   failureCode: string | null
+  /** The emoji that already holds this file; confirming the item replaces its image. */
+  replacesEmojiId: string | null
+  /** The image that emoji had when the pack was read: the item replaces that image and no later one. */
+  replacesImageId: string | null
+  /** Somebody chose not to import this file before. */
+  skippedBefore: boolean
 }
 
 export type InsertEmojiImportItemParams = Omit<EmojiImportItemRecord, "workspaceId" | "importId">
@@ -71,6 +83,7 @@ function mapImport(row: EmojiImportRow): EmojiImportRecord {
     status: row.status as EmojiImportStatus,
     failureCode: row.failure_code,
     foundCount: row.found_count,
+    goneEmojiIds: row.gone_emoji_ids,
     createdAt: row.created_at,
   }
 }
@@ -87,15 +100,31 @@ function mapItem(row: EmojiImportItemRow): EmojiImportItemRecord {
     name: row.name,
     status: row.status as EmojiImportItemStatus,
     failureCode: row.failure_code,
+    replacesEmojiId: row.replaces_emoji_id,
+    replacesImageId: row.replaces_image_id,
+    skippedBefore: row.skipped_before,
   }
 }
 
 const IMPORT_FIELDS = sql.raw(
-  `id, workspace_id, created_by, source_url, source, status, failure_code, found_count, created_at`
+  `id, workspace_id, created_by, source_url, source, status, failure_code, found_count, gone_emoji_ids, created_at`
 )
-const ITEM_FIELDS = sql.raw(
-  `emoji_id, workspace_id, import_id, position, source_ref, source_sha, source_url, name, status, failure_code`
-)
+const ITEM_COLUMNS = [
+  "emoji_id",
+  "workspace_id",
+  "import_id",
+  "position",
+  "source_ref",
+  "source_sha",
+  "source_url",
+  "name",
+  "status",
+  "failure_code",
+  "replaces_emoji_id",
+  "replaces_image_id",
+  "skipped_before",
+]
+const ITEM_FIELDS = sql.raw(ITEM_COLUMNS.join(", "))
 
 export const EmojiImportRepository = {
   async insert(
@@ -136,6 +165,7 @@ export const EmojiImportRepository = {
       failureCode?: string | null
       foundCount?: number | null
       source?: EmojiImportSource
+      goneEmojiIds?: string[]
     }
   ): Promise<EmojiImportRecord | null> {
     const result = await db.query<EmojiImportRow>(sql`
@@ -144,6 +174,7 @@ export const EmojiImportRepository = {
         failure_code = ${to.failureCode ?? null},
         found_count = COALESCE(${to.foundCount ?? null}::int, found_count),
         source = COALESCE(${to.source ? JSON.stringify(to.source) : null}::jsonb, source),
+        gone_emoji_ids = COALESCE(${to.goneEmojiIds ?? null}::text[], gone_emoji_ids),
         updated_at = NOW()
       WHERE workspace_id = ${workspaceId} AND id = ${id} AND status = ${from}
       RETURNING ${IMPORT_FIELDS}
@@ -179,9 +210,10 @@ export const EmojiImportItemRepository = {
     if (items.length === 0) return []
     const result = await db.query<EmojiImportItemRow>(sql`
       INSERT INTO emoji_import_items
-        (emoji_id, workspace_id, import_id, position, source_ref, source_sha, source_url, name, status, failure_code)
+        (emoji_id, workspace_id, import_id, position, source_ref, source_sha, source_url, name, status, failure_code,
+         replaces_emoji_id, replaces_image_id, skipped_before)
       SELECT emoji_id, ${workspaceId}, ${importId}, position, source_ref, source_sha, source_url, name, status,
-        failure_code
+        failure_code, replaces_emoji_id, replaces_image_id, skipped_before
       FROM unnest(
         ${items.map((i) => i.emojiId)}::text[],
         ${items.map((i) => i.position)}::int[],
@@ -190,8 +222,12 @@ export const EmojiImportItemRepository = {
         ${items.map((i) => i.sourceUrl)}::text[],
         ${items.map((i) => i.name)}::text[],
         ${items.map((i) => i.status)}::text[],
-        ${items.map((i) => i.failureCode)}::text[]
-      ) AS input(emoji_id, position, source_ref, source_sha, source_url, name, status, failure_code)
+        ${items.map((i) => i.failureCode)}::text[],
+        ${items.map((i) => i.replacesEmojiId)}::text[],
+        ${items.map((i) => i.replacesImageId)}::text[],
+        ${items.map((i) => i.skippedBefore)}::boolean[]
+      ) AS input(emoji_id, position, source_ref, source_sha, source_url, name, status, failure_code,
+        replaces_emoji_id, replaces_image_id, skipped_before)
       RETURNING ${ITEM_FIELDS}
     `)
     return result.rows.map(mapItem).sort((a, b) => a.position - b.position)
@@ -235,10 +271,14 @@ export const EmojiImportItemRepository = {
     workspaceId: string,
     emojiId: string,
     from: EmojiImportItemStatus,
-    to: { status: EmojiImportItemStatus; failureCode: string | null }
+    to: { status: EmojiImportItemStatus; failureCode: string | null; sourceSha?: string }
   ): Promise<EmojiImportItemRecord | null> {
     const result = await db.query<EmojiImportItemRow>(sql`
-      UPDATE emoji_import_items SET status = ${to.status}, failure_code = ${to.failureCode}, updated_at = NOW()
+      UPDATE emoji_import_items SET
+        status = ${to.status},
+        failure_code = ${to.failureCode},
+        source_sha = COALESCE(${to.sourceSha ?? null}::text, source_sha),
+        updated_at = NOW()
       WHERE workspace_id = ${workspaceId} AND emoji_id = ${emojiId} AND status = ${from}
       RETURNING ${ITEM_FIELDS}
     `)
@@ -265,9 +305,7 @@ export const EmojiImportItemRepository = {
         ${updates.map((u) => u.failureCode)}::text[]
       ) AS input(emoji_id, name, status, failure_code)
       WHERE item.workspace_id = ${workspaceId} AND item.import_id = ${importId} AND item.emoji_id = input.emoji_id
-      RETURNING ${sql.raw(
-        "item.emoji_id, item.workspace_id, item.import_id, item.position, item.source_ref, item.source_sha, item.source_url, item.name, item.status, item.failure_code"
-      )}
+      RETURNING ${sql.raw(ITEM_COLUMNS.map((column) => `item.${column}`).join(", "))}
     `)
     return result.rows.map(mapItem).sort((a, b) => a.position - b.position)
   },

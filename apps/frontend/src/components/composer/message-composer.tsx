@@ -1256,7 +1256,7 @@ export function MessageComposer({
     />
   )
 
-  const sendAriaLabel = labelWithWarning(isSubmitting ? submittingLabel : submitLabel)
+  const sendAriaLabel = labelWithWarning(isSubmitting && !canSubmit ? submittingLabel : submitLabel)
   const sendBadge = sendWarning ? <SendWarningBadge tone={sendWarning.warning.tone} /> : null
   const askRow = question ? (
     <SendAskRow

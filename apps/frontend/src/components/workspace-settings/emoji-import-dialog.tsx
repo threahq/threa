@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react"
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
+import { ArrowRight, Plus } from "lucide-react"
 import {
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
   EMOJI_IMPORT_FAILURES,
   EMOJI_NAME_TAKEN_CODE,
+  type EmojiEntry,
   type EmojiImportItem,
 } from "@threahq/types"
 import { ApiError } from "@/api"
@@ -12,6 +14,7 @@ import { useCoverClose } from "@/hooks/use-cover-close"
 import { EMOJI_IMPORT_COVER } from "@/lib/covers"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
@@ -25,8 +28,9 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import { SETTING_CONTROL_HEIGHT, SettingFieldError } from "@/components/settings/setting-primitives"
-import { SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
+import { SETTING_ICON_BUTTON, SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
 import {
+  EmojiTile,
   MAX_COUNT_TEXT,
   PENDING_TILE,
   PendingEmojiItem,
@@ -34,6 +38,7 @@ import {
   UNKNOWN_SERVER_ERROR,
   validationError,
   type NameContext,
+  type TileImage,
 } from "./pending-emoji"
 
 /** The `?emoji-import=` value of the link step; any other value is an import id. */
@@ -46,7 +51,7 @@ export function emojiImportSearch(params: URLSearchParams, value: string): strin
   return `?${next.toString()}`
 }
 
-function errorText(error: unknown, fallback: string): string {
+export function emojiImportErrorText(error: unknown, fallback: string): string {
   if (!ApiError.isApiError(error)) return fallback
   if (error.status === 429) return "Too many imports in a short time. Try again in a few minutes."
   return SERVER_ERRORS[error.code] ?? fallback
@@ -57,11 +62,15 @@ const BODY_INSET = "px-4 sm:px-6"
 
 export function EmojiImportDialog({
   workspaceId,
-  existingCount,
+  emojis,
+  canChange,
   nameContext,
 }: {
   workspaceId: string
-  existingCount: number
+  /** The workspace's custom emoji. */
+  emojis: EmojiEntry[]
+  /** Whether the viewer may replace or remove the emoji. */
+  canChange: (emoji: EmojiEntry) => boolean
   nameContext: NameContext
 }) {
   const [searchParams] = useSearchParams()
@@ -88,7 +97,8 @@ export function EmojiImportDialog({
             key={value}
             workspaceId={workspaceId}
             importId={value}
-            existingCount={existingCount}
+            emojis={emojis}
+            canChange={canChange}
             nameContext={nameContext}
             busy={busy}
             onBusyChange={setBusy}
@@ -129,7 +139,7 @@ function ImportLinkForm({
       // The link step is spent: the review takes its entry, so Back and close both leave the dialog.
       navigate(emojiImportSearch(searchParams, created.id), { replace: true, state: location.state })
     } catch (failure) {
-      setError(errorText(failure, "Couldn't start the import. Try again."))
+      setError(emojiImportErrorText(failure, "Couldn't start the import. Try again."))
     } finally {
       onBusyChange(false)
     }
@@ -174,7 +184,8 @@ function ImportLinkForm({
 function ImportReview({
   workspaceId,
   importId,
-  existingCount,
+  emojis,
+  canChange,
   nameContext,
   busy,
   onBusyChange,
@@ -182,7 +193,8 @@ function ImportReview({
 }: {
   workspaceId: string
   importId: string
-  existingCount: number
+  emojis: EmojiEntry[]
+  canChange: (emoji: EmojiEntry) => boolean
   nameContext: NameContext
   busy: boolean
   onBusyChange: (busy: boolean) => void
@@ -191,18 +203,23 @@ function ImportReview({
   const query = useEmojiImport(workspaceId, importId)
   const confirm = useConfirmEmojiImport(workspaceId, importId)
   const [names, setNames] = useState<Readonly<Record<string, string>>>({})
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
+  // What the viewer switched from its default, by item id, or by emoji id for one gone from the pack.
+  const [chosen, setChosen] = useState<Readonly<Record<string, boolean>>>({})
   const [confirmError, setConfirmError] = useState<string | null>(null)
   const capId = useId()
   const rename = useCallback((key: string, name: string) => setNames((current) => ({ ...current, [key]: name })), [])
-  const remove = useCallback((key: string) => setRemoved((current) => new Set(current).add(key)), [])
+  const choose = useCallback((key: string, on: boolean) => setChosen((current) => ({ ...current, [key]: on })), [])
+  const leaveOut = useCallback((key: string) => choose(key, false), [choose])
+  const takeIn = useCallback((key: string) => choose(key, true), [choose])
+  const held = useMemo(() => new Map(emojis.map((emoji) => [emoji.id, emoji])), [emojis])
 
-  const listed = query.data?.import.status === "review" ? query.data.items : null
+  const review = query.data?.import.status === "review" ? query.data : null
+  const listed = review?.items ?? null
   // Confirmed with nothing left to add: reached by confirming here, in another tab, or by returning to a used link.
   const spent =
     listed !== null &&
     listed.some((item) => item.status === "imported") &&
-    listed.every((item) => item.status === "imported" || item.status === "failed")
+    listed.every((item) => item.status !== "pending" && item.status !== "staged")
   // A second close before the first commits would rewrite the entry underneath instead of this one.
   const left = useRef(false)
   const leave = useCallback(() => {
@@ -216,7 +233,10 @@ function ImportReview({
 
   if (query.isError) {
     return (
-      <ImportUnavailable reason={errorText(query.error, "Couldn't load this import. Try again.")} onClose={onClose} />
+      <ImportUnavailable
+        reason={emojiImportErrorText(query.error, "Couldn't load this import. Try again.")}
+        onClose={onClose}
+      />
     )
   }
   const state = query.data
@@ -233,15 +253,49 @@ function ImportReview({
   }
 
   const nameOf = (item: EmojiImportItem) => names[item.emojiId] ?? item.name
-  const rows = (listed ?? []).filter((item) => item.status !== "imported" && !removed.has(item.emojiId))
+  const isOn = (key: string, byDefault: boolean) => chosen[key] ?? byDefault
+  const open = (listed ?? []).filter((item) => item.status !== "imported" && item.status !== "unchanged")
+  const fresh = open.filter((item) => !item.replacesEmojiId)
+  // A file passed over before stays out until it is taken in; any other new file is in until it is left out.
+  const rows = fresh.filter((item) => isOn(item.emojiId, !item.skippedBefore))
+  const skipped = fresh.filter((item) => item.status !== "failed" && !isOn(item.emojiId, !item.skippedBefore))
+  // Listed once its image is in: a source without content ids only then knows whether the file changed at all.
+  const changed = open.flatMap((item) => {
+    const emoji = item.replacesEmojiId && item.status !== "pending" ? held.get(item.replacesEmojiId) : undefined
+    return emoji ? [{ item, emoji }] : []
+  })
+  const gone = (review?.import.goneEmojiIds ?? []).flatMap((id) => {
+    const emoji = held.get(id)
+    return emoji ? [{ id, emoji }] : []
+  })
+
   const selected = rows.filter((item) => item.status !== "failed")
+  const replacing = changed.filter(
+    ({ item, emoji }) => item.status === "staged" && canChange(emoji) && isOn(item.emojiId, true)
+  )
+  const removing = gone.filter(({ id, emoji }) => canChange(emoji) && isOn(id, false))
+  const replacingIds = new Set(replacing.map(({ item }) => item.emojiId))
+  const removingIds = new Set(removing.map(({ id }) => id))
   const named = selected.map((item) => ({ key: item.emojiId, name: nameOf(item) }))
-  const invalid = new Map(named.map((row) => [row.key, validationError(row, named, nameContext)]))
-  const room = Math.max(0, CUSTOM_EMOJI_MAX_PER_WORKSPACE - existingCount)
+  // The server removes before it adds, so what this confirm removes leaves its name, and its room, to what it adds.
+  const kept = emojis.filter((emoji) => !removingIds.has(emoji.id!))
+  const context = { ...nameContext, takenNames: new Set(kept.map((emoji) => emoji.shortcode)) }
+  const invalid = new Map(named.map((row) => [row.key, validationError(row, named, context)]))
+  const room = Math.max(0, CUSTOM_EMOJI_MAX_PER_WORKSPACE - kept.length)
   const overCap = selected.length > room
-  const reading = selected.some((item) => item.status === "pending")
-  const addLabel = selected.length > 0 ? `Add ${selected.length}` : "Add"
-  const blocked = selected.length === 0 || reading || overCap || [...invalid.values()].some((error) => error !== null)
+  const reading =
+    selected.some((item) => item.status === "pending") ||
+    open.some((item) => item.replacesEmojiId && item.status === "pending")
+  const changing = replacing.length + removing.length
+  // New files left out here for the first time: confirming remembers them, even with nothing else to confirm.
+  const skipping = skipped.filter((item) => !item.skippedBefore).length
+  const blocked =
+    selected.length + changing + skipping === 0 ||
+    reading ||
+    overCap ||
+    [...invalid.values()].some((error) => error !== null)
+  const titled = skipped.length + changed.length + gone.length > 0
+  const upToDate = listed !== null && !spent && open.length === 0 && gone.length === 0
 
   const errorOf = (item: EmojiImportItem): string | null => {
     if (item.status === "failed") return (item.failureCode && SERVER_ERRORS[item.failureCode]) || UNKNOWN_SERVER_ERROR
@@ -256,13 +310,19 @@ function ImportReview({
     setConfirmError(null)
     try {
       const sent = new Set(selected.map((item) => item.emojiId))
-      const result = await confirm.mutateAsync(selected.map((item) => ({ emojiId: item.emojiId, name: nameOf(item) })))
+      const result = await confirm.mutateAsync({
+        items: [
+          ...selected.map((item) => ({ emojiId: item.emojiId, name: nameOf(item) })),
+          ...replacing.map(({ item }) => ({ emojiId: item.emojiId, name: item.name })),
+        ],
+        remove: removing.map(({ id }) => id),
+      })
       const refused = result.items.some(
         (item) => sent.has(item.emojiId) && item.status === "staged" && item.failureCode === EMOJI_NAME_TAKEN_CODE
       )
       if (!refused) leave()
     } catch (failure) {
-      setConfirmError(errorText(failure, UNKNOWN_SERVER_ERROR))
+      setConfirmError(emojiImportErrorText(failure, UNKNOWN_SERVER_ERROR))
     } finally {
       onBusyChange(false)
     }
@@ -271,26 +331,90 @@ function ImportReview({
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit} noValidate>
       <ImportProgress items={listed} foundCount={state?.import.foundCount ?? null} />
-      <ResponsiveDialogBody className="min-h-0 pb-4 pt-1.5">
-        <ul aria-busy={listed === null || undefined}>
-          {listed === null
-            ? Array.from({ length: SKELETON_ROWS }, (_, index) => <PendingEmojiSkeleton key={index} />)
-            : rows.map((item) => (
-                <PendingEmojiItem
-                  key={item.emojiId}
-                  rowKey={item.emojiId}
-                  source={item.sourceRef}
-                  image={item.status === "pending" ? "loading" : item.imageUrl}
-                  name={nameOf(item)}
-                  note={item.sourceRef}
-                  error={errorOf(item)}
-                  disabled={busy}
-                  readOnly={item.status === "failed"}
-                  onRename={rename}
-                  onRemove={remove}
-                />
-              ))}
-        </ul>
+      <ResponsiveDialogBody className="min-h-0 space-y-3 pb-4 pt-1.5">
+        {listed === null && (
+          <ul aria-busy>
+            {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+              <PendingEmojiSkeleton key={index} />
+            ))}
+          </ul>
+        )}
+        {upToDate && <p className={SETTING_MUTED_NOTE_TEXT}>Nothing has changed in this pack.</p>}
+        {rows.length > 0 && (
+          <ReviewSection title={titled ? "New" : null} count={rows.length}>
+            {rows.map((item) => (
+              <PendingEmojiItem
+                key={item.emojiId}
+                rowKey={item.emojiId}
+                source={item.sourceRef}
+                image={tileImage(item)}
+                name={nameOf(item)}
+                note={item.sourceRef}
+                error={errorOf(item)}
+                disabled={busy}
+                readOnly={item.status === "failed"}
+                onRename={rename}
+                onRemove={leaveOut}
+              />
+            ))}
+          </ReviewSection>
+        )}
+        {changed.length > 0 && (
+          <ReviewSection title="Changed" count={changed.length}>
+            {changed.map(({ item, emoji }) => (
+              <HeldEmojiItem
+                key={item.emojiId}
+                rowKey={item.emojiId}
+                emoji={emoji}
+                replacement={item.imageUrl}
+                action="Replace"
+                note={item.sourceRef}
+                error={item.status === "failed" ? errorOf(item) : null}
+                permitted={canChange(emoji)}
+                checked={replacingIds.has(item.emojiId)}
+                disabled={busy}
+                onCheckedChange={choose}
+              />
+            ))}
+          </ReviewSection>
+        )}
+        {skipped.length > 0 && (
+          <ReviewSection title="Skipped" count={skipped.length}>
+            {skipped.map((item) => (
+              <SkippedEmojiItem
+                key={item.emojiId}
+                rowKey={item.emojiId}
+                source={item.sourceRef}
+                image={tileImage(item)}
+                name={nameOf(item)}
+                disabled={busy}
+                onAdd={takeIn}
+              />
+            ))}
+          </ReviewSection>
+        )}
+        {gone.length > 0 && (
+          <ReviewSection
+            title="No longer in the pack"
+            count={gone.length}
+            note="Messages that use a removed emoji show its name as text."
+          >
+            {gone.map(({ id, emoji }) => (
+              <HeldEmojiItem
+                key={id}
+                rowKey={id}
+                emoji={emoji}
+                action="Remove"
+                note={null}
+                error={null}
+                permitted={canChange(emoji)}
+                checked={removingIds.has(id)}
+                disabled={busy}
+                onCheckedChange={choose}
+              />
+            ))}
+          </ReviewSection>
+        )}
         {overCap && (
           <SettingFieldError id={capId}>
             {`A workspace holds up to ${MAX_COUNT_TEXT} emoji. There's room for ${room} more.`}
@@ -300,20 +424,175 @@ function ImportReview({
       </ResponsiveDialogBody>
       <ResponsiveDialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-          Cancel
+          {upToDate ? "Close" : "Cancel"}
         </Button>
-        <Button
-          type="submit"
-          className="min-w-24"
-          disabled={blocked || busy}
-          aria-describedby={overCap ? capId : undefined}
-        >
-          {busy ? "Adding…" : addLabel}
-        </Button>
+        {!upToDate && (
+          <Button
+            type="submit"
+            className="min-w-24"
+            disabled={blocked || busy}
+            aria-describedby={overCap ? capId : undefined}
+          >
+            {submitLabel({ busy, adding: selected.length, changing, skipping })}
+          </Button>
+        )}
       </ResponsiveDialogFooter>
     </form>
   )
 }
+
+/**
+ * A confirm that only adds says how many; one that also replaces or removes counts every change. One with nothing
+ * but new files left out says it skips them.
+ */
+function submitLabel({
+  busy,
+  adding,
+  changing,
+  skipping,
+}: {
+  busy: boolean
+  adding: number
+  changing: number
+  skipping: number
+}): string {
+  if (adding + changing === 0 && skipping > 0) return busy ? "Skipping…" : `Skip ${skipping}`
+  if (changing === 0) {
+    if (busy) return "Adding…"
+    return adding > 0 ? `Add ${adding}` : "Add"
+  }
+  if (busy) return "Applying…"
+  const changes = adding + changing
+  return `Apply ${changes} ${changes === 1 ? "change" : "changes"}`
+}
+
+function tileImage(item: EmojiImportItem): TileImage {
+  return item.status === "pending" ? "loading" : item.imageUrl
+}
+
+/** One kind of decision in a review. Untitled when it is the only kind there, where a heading would say nothing. */
+function ReviewSection({
+  title,
+  count,
+  note,
+  children,
+}: {
+  title: string | null
+  count: number
+  note?: string
+  children: ReactNode
+}) {
+  const headingId = useId()
+  if (title === null) return <ul>{children}</ul>
+  return (
+    <section aria-labelledby={headingId}>
+      <h3 id={headingId} className={cn("flex items-baseline gap-1.5", SETTING_MUTED_NOTE_TEXT)}>
+        <span className="font-medium text-foreground">{title}</span>
+        <span className="tabular-nums">{count}</span>
+      </h3>
+      {note && <p className={SETTING_MUTED_NOTE_TEXT}>{note}</p>}
+      <ul aria-labelledby={headingId}>{children}</ul>
+    </section>
+  )
+}
+
+const HELD_ROW = "flex min-h-11 items-center gap-3 py-2"
+
+/** A new file that stays out of this confirm unless it is taken in. */
+const SkippedEmojiItem = memo(function SkippedEmojiItem({
+  rowKey,
+  source,
+  image,
+  name,
+  disabled,
+  onAdd,
+}: {
+  rowKey: string
+  source: string
+  image: TileImage
+  name: string
+  disabled: boolean
+  onAdd: (rowKey: string) => void
+}) {
+  return (
+    <li data-slot="skipped-emoji" className={HELD_ROW}>
+      <EmojiTile image={image} />
+      <div className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">:{name}:</span>
+        <span className={cn("block truncate", SETTING_MUTED_NOTE_TEXT)}>{source}</span>
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
+        aria-label={`Add ${source}`}
+        disabled={disabled}
+        onClick={() => onAdd(rowKey)}
+      >
+        <Plus aria-hidden />
+      </Button>
+    </li>
+  )
+})
+
+/**
+ * An emoji the workspace already has, and what the pack now asks of it: `replacement` is the image its file holds
+ * now, absent for an emoji whose file is gone. Nothing happens to it unless its box is ticked.
+ */
+const HeldEmojiItem = memo(function HeldEmojiItem({
+  rowKey,
+  emoji,
+  replacement,
+  action,
+  note,
+  error,
+  permitted,
+  checked,
+  disabled,
+  onCheckedChange,
+}: {
+  rowKey: string
+  emoji: EmojiEntry
+  replacement?: TileImage
+  action: "Replace" | "Remove"
+  note: string | null
+  error: string | null
+  permitted: boolean
+  checked: boolean
+  disabled: boolean
+  onCheckedChange: (rowKey: string, checked: boolean) => void
+}) {
+  const token = `:${emoji.shortcode}:`
+  const reason = permitted ? null : "Only its uploader or an admin can change it."
+  return (
+    <li data-slot="held-emoji" className={HELD_ROW}>
+      <EmojiTile image={emoji.imageUrl ?? null} />
+      {replacement !== undefined && (
+        <>
+          <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <EmojiTile image={replacement} />
+        </>
+      )}
+      <div className="min-w-0 flex-1">
+        <span className="block text-sm font-medium leading-snug [overflow-wrap:anywhere]">{token}</span>
+        {error && <SettingFieldError>{error}</SettingFieldError>}
+        {!error && (reason ?? note) && (
+          <span className={cn("block", !reason && "truncate", SETTING_MUTED_NOTE_TEXT)}>{reason ?? note}</span>
+        )}
+      </div>
+      <label className="flex min-h-9 shrink-0 items-center gap-2 text-sm [@media(pointer:coarse)]:min-h-11">
+        <Checkbox
+          aria-label={`${action} ${token}`}
+          checked={checked}
+          disabled={disabled || !permitted || error !== null}
+          onCheckedChange={(next) => onCheckedChange(rowKey, next === true)}
+        />
+        {action}
+      </label>
+    </li>
+  )
+})
 
 /**
  * How far the read has got: nothing until the source is listed, then how many images are in. It holds its height
@@ -323,15 +602,21 @@ function ImportProgress({ items, foundCount }: { items: EmojiImportItem[] | null
   const total = items?.length ?? 0
   const read = items?.filter((item) => item.status !== "pending").length ?? 0
   const done = items !== null && read === total
+  const unchanged = items?.filter((item) => item.status === "unchanged").length ?? 0
   const truncated = foundCount !== null && foundCount > total
-  const left = items?.filter((item) => item.status !== "imported").length ?? 0
+  const left = items?.filter((item) => item.status !== "imported" && item.status !== "unchanged").length ?? 0
   let status = ""
-  if (items !== null) status = done ? `${left} ${left === 1 ? "image" : "images"}` : `${read} of ${total}`
+  if (items !== null && !done) status = `${read} of ${total}`
+  if (done) {
+    status = [left > 0 && `${left} ${left === 1 ? "image" : "images"}`, unchanged > 0 && `${unchanged} unchanged`]
+      .filter(Boolean)
+      .join(" · ")
+  }
   return (
     <div className={cn(BODY_INSET, "space-y-1.5 pb-2")}>
       <div className={cn("flex min-h-5 items-baseline justify-between gap-3 tabular-nums", SETTING_MUTED_NOTE_TEXT)}>
         <span aria-live="polite">{status}</span>
-        {truncated && <span>{`Found ${foundCount}, showing the first ${total}`}</span>}
+        {truncated && <span>{`Found ${foundCount! - unchanged}, showing ${total - unchanged}`}</span>}
       </div>
       <Progress
         aria-label="Images read"

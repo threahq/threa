@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test"
 import { createChannelViaApi, expectApiOk, joinWorkspace, loginAndCreateWorkspaceViaApi } from "./helpers"
-import { FAKE_GITHUB_PACK } from "./fake-github"
+import { FAKE_GITHUB_PACK, fakeGithubMovingPack } from "./fake-github"
 
 /**
  * Emoji pack import end to end against a stand-in GitHub (`fake-github.ts`): the review grid is server state the
@@ -34,6 +34,10 @@ function rows(dialog: Locator): Locator {
 
 function row(dialog: Locator, path: string): Locator {
   return rows(dialog).filter({ has: dialog.page().getByRole("textbox", { name: `Name for ${path}` }) })
+}
+
+function packGroup(section: Locator): Locator {
+  return section.getByRole("group", { name: FAKE_GITHUB_PACK.repository })
 }
 
 async function importViaLink(section: Locator): Promise<Locator> {
@@ -133,11 +137,69 @@ test.describe("Emoji pack import", () => {
     await expect(added.filter({ hasText: ":cat_nod:" })).toBeVisible()
     await expect(added.filter({ hasText: ":beta_blob:" })).toHaveCount(0)
     await expect(added.filter({ hasText: ":alpha_wave:" })).toHaveCount(0)
+    await expect(packGroup(section).getByRole("link")).toHaveAttribute("href", FAKE_GITHUB_PACK.url)
+    await expect(packGroup(section).locator('li[data-slot="custom-emoji"]')).toHaveCount(
+      FAKE_GITHUB_PACK.names.length - 1
+    )
 
-    await expect(peerSection.locator('li[data-slot="custom-emoji"]').filter({ hasText: ":alpha_party:" })).toBeVisible({
-      timeout: FILL_TIMEOUT,
-    })
+    await expect(
+      packGroup(peerSection).locator('li[data-slot="custom-emoji"]').filter({ hasText: ":alpha_party:" })
+    ).toBeVisible({ timeout: FILL_TIMEOUT })
     await peer.context.close()
+  })
+
+  test("should offer what changed when a pack is checked for updates, and apply what is confirmed", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(90_000)
+    const { workspaceId, streamId, testId } = await setup(page, "pack-recheck")
+    const pack = fakeGithubMovingPack(testId.toLowerCase())
+    const started = await page.request.post(`/api/workspaces/${workspaceId}/emoji-imports`, {
+      data: { url: pack.url },
+    })
+    await expectApiOk(started, "Start emoji import")
+    const importId = ((await started.json()) as { import: { id: string } }).import.id
+    const section = await openEmojiSettings(page, workspaceId, streamId, `&emoji-import=${importId}`)
+    const dialog = importDialog(page)
+    await expect(rows(dialog).locator("img")).toHaveCount(4, { timeout: FILL_TIMEOUT })
+    await dialog.getByRole("button", { name: `Remove ${pack.leftOut.path}` }).click()
+    await dialog.getByRole("button", { name: "Add 3" }).click()
+    await expect(dialog).toBeHidden({ timeout: FILL_TIMEOUT })
+
+    const group = section.getByRole("group", { name: pack.repository })
+    const imageOf = (name: string) =>
+      group
+        .locator('li[data-slot="custom-emoji"]')
+        .filter({ hasText: `:${name}:` })
+        .locator("img")
+    const changedBefore = await imageOf(pack.changed.name).getAttribute("src")
+    const moved = await page.request.put(`http://localhost:${process.env.FAKE_GITHUB_PORT}${pack.movePath}`)
+    expect(moved.status()).toBe(204)
+
+    await group.getByRole("button", { name: `Check ${pack.repository} for updates` }).click()
+    const part = (name: string) => dialog.getByRole("region", { name })
+    await expect(part("Changed").locator("img")).toHaveCount(2, { timeout: FILL_TIMEOUT })
+    const replace = part("Changed").getByRole("checkbox", { name: `Replace :${pack.changed.name}:` })
+    const remove = part("No longer in the pack").getByRole("checkbox", { name: `Remove :${pack.gone.name}:` })
+    await expect(part("New").getByRole("textbox", { name: `Name for ${pack.added.path}` })).toHaveValue(pack.added.name)
+    await expect(part("Skipped").getByRole("button", { name: `Add ${pack.leftOut.path}` })).toBeVisible()
+    await expect(replace).toBeChecked()
+    await expect(remove).not.toBeChecked()
+    await expect(dialog.getByText("1 unchanged")).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath("recheck-review-desktop.png") })
+
+    await remove.check()
+    await dialog.getByRole("button", { name: "Apply 3 changes" }).click()
+    await expect(dialog).toBeHidden({ timeout: FILL_TIMEOUT })
+
+    await expect(group.locator('li[data-slot="custom-emoji"]')).toHaveText([
+      new RegExp(`:${pack.unchanged.name}:`),
+      new RegExp(`:${pack.changed.name}:`),
+      new RegExp(`:${pack.added.name}:`),
+    ])
+    await expect(imageOf(pack.changed.name)).not.toHaveAttribute("src", changedBefore!)
+    await expect(imageOf(pack.changed.name)).toHaveJSProperty("complete", true)
+    expect(await imageOf(pack.changed.name).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   })
 
   test.describe("on a phone", () => {

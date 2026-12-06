@@ -7,6 +7,7 @@ import type {
   CompanionMode,
   ConversationDirective,
   E2eActor,
+  EmojiPack,
   EventType,
   FeatureFlagLayers,
   JSONContent,
@@ -1017,6 +1018,7 @@ export interface CachedWorkspaceMetadata {
     imageUrl?: string
     createdBy?: string
     createdAt?: string
+    pack?: EmojiPack
   }>
   emojiWeights: Record<string, number>
   /**

@@ -1779,6 +1779,16 @@ export interface EmojiEntry {
   imageUrl?: string
   createdBy?: string
   createdAt?: string
+  /** Imported custom emoji only. Absent on one uploaded by hand, and on every entry cached before packs shipped. */
+  pack?: EmojiPack
+}
+
+/** Where an imported custom emoji came from. Emoji imported from the same place share `url`. */
+export interface EmojiPack {
+  /** Opens the folder or manifest the emoji was imported from. */
+  url: string
+  /** The repository of a pack on GitHub; `path` is the folder or manifest in it, empty for the repository root. */
+  repository?: { owner: string; name: string; path: string }
 }
 
 export const CUSTOM_EMOJI_NAME_PATTERN = /^[a-z0-9_+-]+$/
@@ -1817,7 +1827,8 @@ export function emojiNameFromFilename(filename: string): string {
 export const EMOJI_IMPORT_MAX_ITEMS = 500
 export const EMOJI_IMPORT_STATUSES = ["reading", "review", "failed"] as const
 export type EmojiImportStatus = (typeof EMOJI_IMPORT_STATUSES)[number]
-export const EMOJI_IMPORT_ITEM_STATUSES = ["pending", "staged", "failed", "imported"] as const
+/** `unchanged`: the file is the one an emoji already holds, so there is nothing to confirm. */
+export const EMOJI_IMPORT_ITEM_STATUSES = ["pending", "staged", "failed", "imported", "unchanged"] as const
 export type EmojiImportItemStatus = (typeof EMOJI_IMPORT_ITEM_STATUSES)[number]
 
 /** Why an import or an item failed. An item's `failureCode` may also be a code of the single-emoji upload. */
@@ -1844,8 +1855,10 @@ export interface EmojiImport {
   sourceUrl: string
   status: EmojiImportStatus
   failureCode: string | null
-  /** How many images the source holds; only the first `EMOJI_IMPORT_MAX_ITEMS` become items. */
+  /** How many images the source holds. Of those that ask for a decision, `EMOJI_IMPORT_MAX_ITEMS` become items. */
   foundCount: number | null
+  /** Emoji imported from this source before whose file it no longer lists. A confirm may remove them. */
+  goneEmojiIds: string[]
   createdAt: string
 }
 
@@ -1860,6 +1873,10 @@ export interface EmojiImportItem {
   failureCode: string | null
   /** Set once the image is staged or imported. */
   imageUrl: string | null
+  /** The emoji that already holds this file. Confirming the item replaces that emoji's image and keeps its name. */
+  replacesEmojiId: string | null
+  /** Somebody chose not to import this file before. */
+  skippedBefore: boolean
 }
 
 /** Socket payload of `emoji_import:updated`, delivered to the importer only. `items` holds the items that changed. */
@@ -1870,7 +1887,7 @@ export interface EmojiImportUpdatedPayload {
   items: EmojiImportItem[]
 }
 
-/** Socket payload of `emoji:imported`: every emoji one confirm created. */
+/** Socket payload of `emoji:imported`: every emoji one confirm created, and every one whose image it replaced. */
 export interface EmojiImportedPayload {
   workspaceId: string
   emojis: EmojiEntry[]

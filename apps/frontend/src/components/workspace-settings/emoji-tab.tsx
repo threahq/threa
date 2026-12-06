@@ -1,21 +1,40 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react"
-import { Link, useSearchParams } from "react-router-dom"
-import { FolderDown, ImagePlus, Plus } from "lucide-react"
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+  type ReactNode,
+} from "react"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
+import { ChevronRight, ExternalLink, FolderDown, ImagePlus, Plus, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import {
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
   WORKSPACE_PERMISSION_SCOPES,
   emojiNameFromFilename,
   type EmojiEntry,
+  type EmojiPack,
 } from "@threahq/types"
 import { ApiError } from "@/api"
 import { useSettings } from "@/contexts/settings-context"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { useActors } from "@/hooks/use-actors"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
-import { useCreateCustomEmoji, useCustomEmojiViewer, useDeleteCustomEmoji } from "@/hooks/use-custom-emoji"
+import { useLatest } from "@/hooks/use-latest"
+import {
+  useCreateCustomEmoji,
+  useCreateEmojiImport,
+  useCustomEmojiViewer,
+  useDeleteCustomEmoji,
+} from "@/hooks/use-custom-emoji"
 import { EmojiGlyph } from "@/components/workspace-emoji"
+import { ExternalLinkIcon } from "@/components/external-link/external-link-icon"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import {
   ResponsiveDialog,
@@ -51,7 +70,7 @@ import {
   settingIds,
   useSettingDescribedBy,
 } from "@/components/settings/setting-primitives"
-import { SETTING_MUTED_NOTE_TEXT, SETTING_NOTE_TEXT } from "@/components/settings/setting-text"
+import { SETTING_ICON_BUTTON, SETTING_MUTED_NOTE_TEXT, SETTING_NOTE_TEXT } from "@/components/settings/setting-text"
 import {
   FOCUS_FALLBACK,
   FOCUS_ITEM,
@@ -70,7 +89,7 @@ import {
   validationError,
   type NameContext,
 } from "./pending-emoji"
-import { EmojiImportDialog, NEW_EMOJI_IMPORT, emojiImportSearch } from "./emoji-import-dialog"
+import { EmojiImportDialog, NEW_EMOJI_IMPORT, emojiImportErrorText, emojiImportSearch } from "./emoji-import-dialog"
 
 const SETTING = "custom-emoji-set"
 /** Below this many emoji the whole list fits in view; past it a filter earns its place. */
@@ -90,12 +109,19 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
   const admin = useWorkspaceAccess(workspaceId, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
   const { getActorName } = useActors(workspaceId)
   const deleteEmoji = useDeleteCustomEmoji(workspaceId)
+  const createImport = useCreateEmojiImport(workspaceId)
   const focusAfterRemoval = useFocusAfterRemoval()
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { linkHistory } = useSettings()
   const [adding, setAdding] = useState(false)
+  // What the viewer has open here: the upload form, or whatever the link names.
+  const view = `${adding}?${searchParams}`
+  const currentView = useLatest(view)
   const [uploading, setUploading] = useState(false)
   const [filter, setFilter] = useState("")
+  // Held here, by pack link: a filter that matches nothing in a group unmounts it.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [confirm, setConfirm] = useState<{ emoji: EmojiEntry; button: HTMLElement } | null>(null)
   const filterId = useId()
 
@@ -113,6 +139,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
   )
   const query = filter.trim().toLowerCase().replace(/:/g, "")
   const shown = query ? custom.filter((e) => e.shortcode.includes(query)) : custom
+  const packed = custom.some((e) => e.pack)
   const full = viewer.canAdd && custom.length >= CUSTOM_EMOJI_MAX_PER_WORKSPACE
   const addDescribedBy = useSettingDescribedBy(SETTING, { extra: [full && settingIds(SETTING).reason] })
 
@@ -125,6 +152,28 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
       onError: () => toast.error(`Couldn't remove :${emoji.shortcode}:`),
     })
   }
+
+  // Reading a pack's link again is an import of it: the review then holds only what differs from what is here.
+  const checkPack = (pack: EmojiPack) =>
+    createImport.mutate(pack.url, {
+      // The review opens where the check was asked for; a viewer who has opened something else since keeps it.
+      onSuccess: (created) => {
+        if (currentView() !== view) return
+        navigate(emojiImportSearch(searchParams, created.id), { state: linkHistory.state })
+      },
+      onError: (failure) => toast.error(emojiImportErrorText(failure, "Couldn't check this pack. Try again.")),
+    })
+  // One check at a time: its review takes the screen, and a second `mutate` would drop the first's answer.
+  const checkingUrl = createImport.isPending ? createImport.variables : null
+
+  const item = (emoji: EmojiEntry) => (
+    <CustomEmojiItem
+      key={emoji.id}
+      emoji={emoji}
+      addedBy={emoji.createdBy ? getActorName(emoji.createdBy, "user") : null}
+      onRemove={canRemove(emoji) ? (button) => setConfirm({ emoji, button }) : undefined}
+    />
+  )
 
   return (
     <SettingsSection section="custom-emoji">
@@ -185,20 +234,36 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
               />
             </div>
           )}
-          {custom.length === 0 ? (
-            <p className={cn("py-2", SETTING_MUTED_NOTE_TEXT)}>No custom emoji yet.</p>
-          ) : (
+          {custom.length === 0 && <p className={cn("py-2", SETTING_MUTED_NOTE_TEXT)}>No custom emoji yet.</p>}
+          {custom.length > 0 && !packed && (
             <ul aria-labelledby={settingIds(SETTING).label} className={SETTING_ITEM_DIVIDERS}>
-              {shown.map((emoji) => (
-                <CustomEmojiItem
-                  key={emoji.id}
-                  emoji={emoji}
-                  addedBy={emoji.createdBy ? getActorName(emoji.createdBy, "user") : null}
-                  onRemove={canRemove(emoji) ? (button) => setConfirm({ emoji, button }) : undefined}
-                />
-              ))}
+              {shown.map(item)}
             </ul>
           )}
+          {packed &&
+            groupByPack(shown).map((group) => {
+              const key = group.pack?.url ?? ""
+              return (
+                <EmojiGroup
+                  key={key}
+                  pack={group.pack}
+                  count={group.emojis.length}
+                  onCheck={viewer.canAdd ? checkPack : undefined}
+                  checkingUrl={checkingUrl}
+                  open={!collapsed.has(key)}
+                  onOpenChange={(open) =>
+                    setCollapsed((current) => {
+                      const next = new Set(current)
+                      if (open) next.delete(key)
+                      else next.add(key)
+                      return next
+                    })
+                  }
+                >
+                  {group.emojis.map(item)}
+                </EmojiGroup>
+              )
+            })}
         </SettingRow>
       </div>
 
@@ -226,7 +291,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
       </ResponsiveDialog>
 
       {viewer.canAdd && (
-        <EmojiImportDialog workspaceId={workspaceId} existingCount={custom.length} nameContext={nameContext} />
+        <EmojiImportDialog workspaceId={workspaceId} emojis={custom} canChange={canRemove} nameContext={nameContext} />
       )}
 
       <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
@@ -250,6 +315,108 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
         </AlertDialogContent>
       </AlertDialog>
     </SettingsSection>
+  )
+}
+
+interface PackGroup {
+  /** Null for emoji uploaded by hand. */
+  pack: EmojiPack | null
+  emojis: EmojiEntry[]
+}
+
+/** Emoji uploaded by hand first, then each pack by its link; emoji keep their order. */
+function groupByPack(emojis: EmojiEntry[]): PackGroup[] {
+  const groups = new Map<string, PackGroup>()
+  for (const emoji of emojis) {
+    const key = emoji.pack?.url ?? ""
+    const group = groups.get(key) ?? { pack: emoji.pack ?? null, emojis: [] }
+    group.emojis.push(emoji)
+    groups.set(key, group)
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "en")).map(([, group]) => group)
+}
+
+function EmojiGroup({
+  pack,
+  count,
+  onCheck,
+  checkingUrl,
+  open,
+  onOpenChange,
+  children,
+}: {
+  pack: EmojiPack | null
+  count: number
+  /** Reads the pack's link again; absent for a viewer who can't add emoji. */
+  onCheck?: (pack: EmojiPack) => void
+  /** The link of the pack being read again, this one or another; no pack can be checked meanwhile. */
+  checkingUrl: string | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
+}) {
+  const headingId = useId()
+  const repository = pack?.repository
+  let name = "Uploaded"
+  if (repository) name = `${repository.owner}/${repository.name}`
+  else if (pack) name = pack.url.replace(/^https?:\/\//, "")
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange} role="group" aria-labelledby={headingId} className="pt-2">
+      <div className="flex items-center gap-1">
+        <h4 id={headingId} className="min-w-0 flex-1">
+          <CollapsibleTrigger
+            className={cn(
+              "group flex min-h-9 w-full items-center gap-1.5 rounded-sm text-left transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11",
+              SETTING_MUTED_NOTE_TEXT
+            )}
+          >
+            <ChevronRight
+              aria-hidden
+              className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+            />
+            <span className="flex min-w-0 items-baseline">
+              {pack && <ExternalLinkIcon provider={repository ? "github" : null} faviconSrc={null} />}
+              <span className="truncate font-medium text-foreground">{name}</span>
+              {repository?.path && <span className="truncate">/{repository.path}</span>}
+            </span>
+            <span className="shrink-0 tabular-nums">{count}</span>
+          </CollapsibleTrigger>
+        </h4>
+        {pack && onCheck && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
+            aria-label={`Check ${name} for updates`}
+            disabled={checkingUrl !== null}
+            onClick={() => onCheck(pack)}
+          >
+            <RefreshCw
+              aria-hidden
+              className={cn(checkingUrl === pack.url && "animate-spin motion-reduce:animate-none")}
+            />
+          </Button>
+        )}
+        {pack && (
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
+          >
+            <a href={pack.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${name}`}>
+              <ExternalLink aria-hidden />
+            </a>
+          </Button>
+        )}
+      </div>
+      <CollapsibleContent asChild>
+        <ul aria-labelledby={headingId} className={SETTING_ITEM_DIVIDERS}>
+          {children}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
