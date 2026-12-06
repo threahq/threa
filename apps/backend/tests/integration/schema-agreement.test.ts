@@ -63,6 +63,7 @@ const CONTRACT_COLUMNS: Record<string, string[]> = {
     "content_markdown",
     "metadata",
     "conversation_intent",
+    "revision",
     "edited_at",
     "deleted_at",
     "created_at",
