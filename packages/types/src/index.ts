@@ -1687,7 +1687,6 @@ export {
 
 export {
   INGEST_MAX_OPS,
-  INGEST_SOURCES,
   ingestBatchSchema,
   ingestOpSchema,
   isIngestSource,
@@ -1696,5 +1695,4 @@ export {
   type IngestOp,
   type IngestOpResult,
   type IngestRejectionCode,
-  type IngestSource,
 } from "./ingest"

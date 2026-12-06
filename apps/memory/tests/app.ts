@@ -1,7 +1,17 @@
+import { randomBytes } from "node:crypto"
 import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
-import { createDatabasePool, sql, userId as mintUserId } from "@threahq/backend-common"
+import {
+  createDatabasePool,
+  hashApiKey,
+  integrationKeyId,
+  splitKeyPrefix,
+  sql,
+  userId as mintUserId,
+} from "@threahq/backend-common"
 import type { IngestBatchResponse, IngestOp } from "@threahq/types"
+import { INTEGRATION_KEY_PREFIX } from "../src/auth/key-service"
+import { IntegrationKeyRepository } from "../src/auth/keys-repository"
 import { composeMemory, type ComposedMemory } from "../src/compose"
 import { createStubAIParts, type MemoryAIParts } from "../src/main-deps"
 import { createTestDatabase, type TestDatabase } from "./database"
@@ -38,6 +48,8 @@ export interface MemoryTestApp {
   baseUrl: string
   /** A fresh workspace and its plaintext integration key for `slack`. */
   createWorkspace: () => Promise<{ workspaceId: string; integrationKey: string }>
+  /** Writes an active integration key for another source into an existing workspace; returns its plaintext. */
+  integrationKeyFor: (workspaceId: string, source: string) => Promise<string>
   /** Writes the record user and its ingest standing directly, as ingest would; returns the `usr_` id. */
   seedUser: (params: SeedUserParams) => Promise<string>
   personalKeyFor: (workspaceId: string, userId: string) => Promise<string>
@@ -57,11 +69,17 @@ export interface MemoryTestApp {
 /** The composed service with stub AI (or the parts given) on a migrated database of its own, listening on an ephemeral port. */
 export async function startMemoryTestApp(
   label: string,
-  options: { now?: () => Date; ai?: MemoryAIParts } = {}
+  options: { now?: () => Date; ai?: MemoryAIParts; queryRateLimitMax?: number } = {}
 ): Promise<MemoryTestApp> {
   const db = await createTestDatabase(label)
   const listenPool = createDatabasePool(db.connectionString, { max: 2, idleTimeoutMillis: 60000 })
-  const memory = composeMemory({ pool: db.pool, listenPool, ai: options.ai ?? createStubAIParts(), now: options.now })
+  const memory = composeMemory({
+    pool: db.pool,
+    listenPool,
+    ai: options.ai ?? createStubAIParts(),
+    now: options.now,
+    queryRateLimitMax: options.queryRateLimitMax,
+  })
   let server: Server | null = null
   const stop = async () => {
     const listening = server
@@ -87,6 +105,17 @@ export async function startMemoryTestApp(
     memory,
     baseUrl,
     createWorkspace: () => memory.keys.createWorkspace({ source: "slack" }),
+    integrationKeyFor: async (workspaceId, source) => {
+      const value = INTEGRATION_KEY_PREFIX + randomBytes(32).toString("base64url")
+      await IntegrationKeyRepository.insert(db.pool, {
+        id: integrationKeyId(),
+        workspaceId,
+        source,
+        keyPrefix: splitKeyPrefix(value, INTEGRATION_KEY_PREFIX),
+        keyHash: hashApiKey(value),
+      })
+      return value
+    },
     seedUser: async (params) => {
       const userId = mintUserId()
       await db.pool.query(sql`
