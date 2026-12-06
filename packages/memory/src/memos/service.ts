@@ -1001,12 +1001,13 @@ export class MemoService implements MemoServiceLike {
       // retiring it would discard the edit. A conversation that could retire
       // one is re-run against the edit instead. Row-locked so no edit lands
       // between this check and the supersede below (INV-20).
-      const observedVersions = new Map(
-        [...shownContextMemos.values(), ...[...fetchedData.existingConversationMemos.values()].flat()].map((m) => [
-          m.id,
-          m.cardVersion,
-        ])
-      )
+      // A memo read twice can have been edited between the reads, and each
+      // model saw its own read. The oldest version stands for all of them, so a
+      // conversation shown the older text never retires the newer.
+      const observedVersions = new Map<string, number>()
+      for (const m of [...shownContextMemos.values(), ...[...fetchedData.existingConversationMemos.values()].flat()]) {
+        observedVersions.set(m.id, Math.min(observedVersions.get(m.id) ?? m.cardVersion, m.cardVersion))
+      }
       const retirements = memoryOn ? memosToRetire.filter((r) => !heldBack(r.conversationId)) : []
       const retirableByConversation = new Map<string, string[]>()
       const addRetirable = (conversationId: string, ids: string[]) => {
