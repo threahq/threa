@@ -157,7 +157,7 @@ Every container has a memory state, `auto` or `off`. A person lists the containe
 
 A container shared with another organization (`external: true` on `container.upsert`) starts off: when it is first ingested, and when an upsert turns it from not external to external. Turning it on afterwards sticks; later upserts of it leave the state alone.
 
-While a container is off, memory stores no new message from it or its threads and the upsert is rejected `container_off`. Deletes still apply. Memos and messages captured before it went off stay and are still found by search and recall.
+While a container is off, memory stores no new message from it or its threads and the upsert is rejected `container_off`. A switch to off waits for an ingest batch that is already writing to the container, so nothing is stored after the switch has answered. Deletes still apply. Memos and messages captured before it went off stay and are still found by search and recall.
 
 For integration authors:
 
@@ -191,7 +191,7 @@ Check, in order:
    - `unknown_author`: the message's author, or the user in `user.revoke_keys`, has not been ingested, or their external id is linked in more than one team.
    - `unknown_member`: a members snapshot names a user that has not been ingested.
    - `order_key_conflict`: a new message's `orderKey` is already held by another message in the same container or thread.
-   - `placement_changed`: an upsert for an existing message names a different container or thread parent than the stored one. Messages do not move.
+   - `placement_changed`: an upsert names a different container or thread parent than the stored one, for a message already stored or for a reply whose thread already hangs under another container. Messages and threads do not move.
    - `container_off`: memory is off for the message's container. See [Channels and the memory switch](#channels-and-the-memory-switch).
 
    A body that fails validation is a 400 `VALIDATION_ERROR` and applies nothing; `details` names each failing op by index and field.

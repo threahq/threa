@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { sql } from "@threahq/backend-common"
 import { findMemoryModeStream, isMemoryAutomationOn } from "@threahq/record"
 import type { IngestOp, IngestOpResult } from "@threahq/types"
+import { IngestRepository } from "../../src/ingest/repository"
 import { startMemoryTestApp, type MemoryTestApp } from "../app"
 import { at, author, container, members, message, remove } from "../ingest-ops"
 
@@ -152,6 +153,69 @@ describe("channel memory switch", () => {
       deleted: ["applied"],
       replyDeleted: true,
     })
+  })
+
+  test("a reply to a thread under an off container that names an on container is refused placement_changed and stores nothing", async () => {
+    const ws = await setUpWorkspace()
+    const parent = message(PUBLIC, 10, ADA, "parent")
+    await ingest(ws.integrationKey, [
+      parent,
+      message(PUBLIC, 11, BEA, "first reply", { threadParentExternalId: parent.externalId }),
+    ])
+    const laterReply = message(PUBLIC, 12, ADA, "second reply", { threadParentExternalId: parent.externalId })
+    const accepted = await ingest(ws.integrationKey, [laterReply])
+    await app.query(ws.keys.ada, "PATCH", ws.workspaceId, `/channels/${ws.streams.public}`, { memoryMode: "off" })
+
+    const viaAnother = message(PRIVATE, 20, BEA, "reply while off", { threadParentExternalId: parent.externalId })
+    const refused = await ingest(ws.integrationKey, [viaAnother])
+
+    expect({
+      accepted: accepted.map((result) => result.status),
+      refused,
+      stored: await messageIdsIn(ws.workspaceId, [laterReply.externalId, viaAnother.externalId]),
+    }).toEqual({
+      accepted: ["applied"],
+      refused: [{ index: 0, status: "rejected", code: "placement_changed" }],
+      stored: [laterReply.externalId],
+    })
+  })
+
+  test("a switch to off returns only after a batch that read the container as on has committed", async () => {
+    const ws = await setUpWorkspace()
+    let answered = false
+    const switchIsWaiting = async () => {
+      while (!answered) {
+        const waiting = await app.db.pool.query(sql`
+          SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%UPDATE streams%'
+        `)
+        if (waiting.rows.length > 0) return "waiting"
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      return "answered"
+    }
+
+    const batch = await app.db.pool.connect()
+    try {
+      await batch.query("BEGIN")
+      const read = await IngestRepository.lockMemoryModes(batch, ws.workspaceId, [ws.streams.public])
+      const switched = app
+        .query(ws.keys.ada, "PATCH", ws.workspaceId, `/channels/${ws.streams.public}`, { memoryMode: "off" })
+        .then((response) => ({ status: response.status, memoryMode: response.body.data.memoryMode }))
+        .finally(() => {
+          answered = true
+        })
+      const beforeCommit = await switchIsWaiting()
+      await batch.query("COMMIT")
+
+      expect({ read: [...read], beforeCommit, switched: await switched }).toEqual({
+        read: [[ws.streams.public, "auto"]],
+        beforeCommit: "waiting",
+        switched: { status: 200, memoryMode: "off" },
+      })
+    } finally {
+      batch.release()
+    }
   })
 
   test("the off list holds only the key's own workspace and source", async () => {

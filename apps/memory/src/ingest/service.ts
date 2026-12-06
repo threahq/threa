@@ -8,7 +8,6 @@ import {
   withTransaction,
 } from "@threahq/backend-common"
 import {
-  findMemoryModeStream,
   isMemoryAutomationOn,
   RecordMessageRepository,
   RecordOutboxRepository,
@@ -113,6 +112,7 @@ class IngestBatch {
   private readonly authorVersions = new Map<string, number>()
   private readonly messageRows = new Map<string, { streamId: string; deleted: boolean }>()
   private readonly containerStreams = new Map<string, ContainerStream>()
+  private readonly threadContainers = new Map<string, string | null>()
   private readonly touchedStreamIds = new Set<string>()
   private readonly outbox: RecordOutboxEntry[] = []
 
@@ -204,8 +204,10 @@ class IngestBatch {
     for (const message of messages.values()) {
       this.messageRows.set(message.id, { streamId: message.streamId, deleted: message.deletedAt !== null })
     }
-    for (const stream of await RecordStreamRepository.findByIds(this.tx, this.workspaceId, refsOf("container"))) {
-      this.containerStreams.set(stream.id, { visibility: stream.visibility, rootStreamId: stream.rootStreamId })
+    const streamIds = [...refsOf("container"), ...refsOf("thread")]
+    for (const stream of await RecordStreamRepository.findByIds(this.tx, this.workspaceId, streamIds)) {
+      if (stream.type === StreamTypes.THREAD) this.threadContainers.set(stream.id, stream.parentStreamId)
+      else this.containerStreams.set(stream.id, { visibility: stream.visibility, rootStreamId: stream.rootStreamId })
     }
   }
 
@@ -364,13 +366,10 @@ class IngestBatch {
     await this.writeRefs(refWrites)
   }
 
-  /** Container record id → whether memory reads it, under the record's governing-stream rule. */
-  private async containersOn(containerIds: string[]): Promise<Map<string, boolean>> {
-    const on = new Map<string, boolean>()
-    for (const id of new Set(containerIds)) {
-      on.set(id, isMemoryAutomationOn(await findMemoryModeStream(this.tx, this.workspaceId, id)))
-    }
-    return on
+  /** The containers memory reads. A container is never a thread, so its own mode governs it and its threads. */
+  private async containersOn(containerIds: string[]): Promise<Set<string>> {
+    const modes = await IngestRepository.lockMemoryModes(this.tx, this.workspaceId, [...new Set(containerIds)])
+    return new Set([...modes].filter(([, memoryMode]) => isMemoryAutomationOn({ memoryMode })).map(([id]) => id))
   }
 
   private async applyMembers(entries: Indexed<OpOf<"container.members.set">>[]): Promise<void> {
@@ -415,8 +414,7 @@ class IngestBatch {
         this.rejected(index, "unknown_container")
         continue
       }
-      // A container is never a thread, so it is the stream governing its threads too.
-      if (!containerOn.get(container.recordId)) {
+      if (!containerOn.has(container.recordId)) {
         this.rejected(index, "container_off")
         continue
       }
@@ -431,10 +429,10 @@ class IngestBatch {
         continue
       }
       const row = ref ? this.messageRows.get(ref.recordId) : undefined
-      const namedStreamId = op.threadParentExternalId
-        ? this.refs.get(refKey("thread", op.threadParentExternalId))?.recordId
-        : container.recordId
-      if (row && row.streamId !== namedStreamId) {
+      const thread = op.threadParentExternalId ? this.refs.get(refKey("thread", op.threadParentExternalId)) : undefined
+      const namedStreamId = op.threadParentExternalId ? thread?.recordId : container.recordId
+      const threadElsewhere = thread !== undefined && this.threadContainers.get(thread.recordId) !== container.recordId
+      if (threadElsewhere || (row && row.streamId !== namedStreamId)) {
         this.rejected(index, "placement_changed")
         continue
       }
