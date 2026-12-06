@@ -2,7 +2,7 @@ import { createContext, useContext, useCallback, useMemo, useState, type ReactNo
 import { toast } from "sonner"
 import { collectInlineAttachmentIds, parseMarkdown } from "@threahq/prosemirror"
 import { attachmentsApi } from "@/api"
-import { triggerDownload } from "@/lib/image-utils"
+import { downloadAttachment } from "@/lib/image-utils"
 import { useMediaGallery } from "@/contexts"
 import { isPreviewableDocumentAttachment, isRenderableImageAttachment } from "@/lib/attachment-kind"
 import { attachmentPendingState, PENDING_STATE_LABELS } from "@/lib/attachments/pending-state"
@@ -125,8 +125,7 @@ export function AttachmentProvider({ workspaceId, attachments, contentMarkdown, 
         } else if (isRenderableImageAttachment(attachment) || isPlayableVideo || isPreviewableDocument) {
           openMedia(attachmentId)
         } else {
-          const url = await attachmentsApi.getDownloadUrl(workspaceId, attachmentId)
-          triggerDownload(url, attachment.filename)
+          await downloadAttachment(workspaceId, attachmentId, attachment.filename)
         }
       } catch (error) {
         console.error("Failed to get attachment URL:", error)
