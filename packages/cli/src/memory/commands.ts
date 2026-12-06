@@ -13,13 +13,16 @@ import {
 } from "../output"
 import { KNOWLEDGE_TYPES, MEMO_TYPES } from "../tools/constants"
 import type { MemoryConfig } from "./config"
+import { connectCommand, type MemoryIo } from "./connect"
 
-interface MemoryContext {
+/** `connect` is the one no-config command, and gets only `io`. */
+export interface MemoryContext {
   client: ThreaApiClient
   config: MemoryConfig
+  io: MemoryIo
 }
 
-type MemoryCommand = CommandSpec<MemoryContext>
+export type MemoryCommand = CommandSpec<MemoryContext>
 
 const FILTER_OPTIONS: ParseOptions = {
   "knowledge-type": { type: "string", multiple: true },
@@ -177,4 +180,5 @@ export const MEMORY_COMMANDS: MemoryCommand[] = [
   recallCommand,
   whoamiCommand,
   mcpCommand,
+  connectCommand,
 ]

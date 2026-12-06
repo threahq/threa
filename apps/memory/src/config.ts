@@ -13,6 +13,30 @@ const modelOverridesSchema = z.partialRecord(
 
 export type ModelOverrides = z.infer<typeof modelOverridesSchema>
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"])
+
+/** A connect URL carries codes and keys, so it must be https; plain http only on this machine. */
+function secureUrl(options: { originOnly: boolean }) {
+  return z.string().transform((value, ctx) => {
+    let url: URL
+    try {
+      url = new URL(value)
+    } catch {
+      ctx.addIssue({ code: "custom", message: "must be a URL" })
+      return z.NEVER
+    }
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname))) {
+      ctx.addIssue({ code: "custom", message: "must use https (http only for localhost or 127.0.0.1)" })
+      return z.NEVER
+    }
+    if (options.originOnly && (url.pathname !== "/" || url.search || url.hash)) {
+      ctx.addIssue({ code: "custom", message: "must be an origin with no path, such as https://memory.example.com" })
+      return z.NEVER
+    }
+    return options.originOnly ? url.origin : url.toString()
+  })
+}
+
 const envSchema = z
   .object({
     DATABASE_URL: z.string().min(1),
@@ -35,10 +59,20 @@ const envSchema = z
       })
       .pipe(modelOverridesSchema),
     MEMORY_AI_DAILY_BUDGET_USD: z.coerce.number().positive().optional(),
+    MEMORY_PUBLIC_URL: secureUrl({ originOnly: true }).optional(),
+    SIGN_IN_URL: secureUrl({ originOnly: false }).optional(),
   })
   .refine((env) => env.USE_STUB_AI === "true" || env.OPENROUTER_API_KEY, {
     message: "required unless USE_STUB_AI=true",
     path: ["OPENROUTER_API_KEY"],
+  })
+  .refine((env) => env.SIGN_IN_URL !== undefined || env.MEMORY_PUBLIC_URL === undefined, {
+    message: "required when MEMORY_PUBLIC_URL is set (sign-in needs both)",
+    path: ["SIGN_IN_URL"],
+  })
+  .refine((env) => env.MEMORY_PUBLIC_URL !== undefined || env.SIGN_IN_URL === undefined, {
+    message: "required when SIGN_IN_URL is set (sign-in needs both)",
+    path: ["MEMORY_PUBLIC_URL"],
   })
 
 export type MemoryAIConfig =
@@ -53,10 +87,19 @@ export type MemoryAIConfig =
       dailyBudgetMicroUsd: number | null
     }
 
+export interface ConnectConfig {
+  /** This service's public origin: where `memory connect` sends the browser, and the token response's `base_url`. */
+  publicUrl: string
+  /** The identity integration's sign-in page; the confirm page sends the browser there with `?link=` appended. */
+  signInUrl: string
+}
+
 export interface MemoryServiceConfig {
   databaseUrl: string
   port: number
   ai: MemoryAIConfig
+  /** Null when sign-in is not configured: the connect routes answer 404. */
+  connect: ConnectConfig | null
 }
 
 export function loadConfig(env: Record<string, string | undefined>): MemoryServiceConfig {
@@ -83,5 +126,9 @@ export function loadConfig(env: Record<string, string | undefined>): MemoryServi
                 ? null
                 : Math.round(values.MEMORY_AI_DAILY_BUDGET_USD * 1_000_000),
           },
+    connect:
+      values.MEMORY_PUBLIC_URL !== undefined && values.SIGN_IN_URL !== undefined
+        ? { publicUrl: values.MEMORY_PUBLIC_URL, signInUrl: values.SIGN_IN_URL }
+        : null,
   }
 }

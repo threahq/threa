@@ -35,6 +35,8 @@ export interface ComposeBridgeDeps {
   target: IngestTarget
   /** This service's public origin: the OAuth redirect and the cookie scheme follow it. */
   publicUrl: string
+  /** Memory's public origin, which a `memory connect` finish page must have; null turns `/slack/connect` off. */
+  memoryPublicUrl: string | null
   /** Slack's API origin; only tests set it, to a fake. */
   slackBaseUrl?: string
 }
@@ -116,7 +118,15 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
       signingSecret: slack.signingSecret,
       tenantId,
       publicUrl: deps.publicUrl,
-      oauth: new SlackOAuthService({ pool, slack: slackClient, config: slack, publicUrl: deps.publicUrl }),
+      oauth: new SlackOAuthService({
+        pool,
+        slack: slackClient,
+        config: slack,
+        publicUrl: deps.publicUrl,
+        target,
+        reconciler,
+        memoryPublicUrl: deps.memoryPublicUrl,
+      }),
     }),
     queue,
     reconciler,

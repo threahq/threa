@@ -10,6 +10,7 @@ import {
   verifyApiKey,
   withTransaction,
   workspaceId as mintWorkspaceId,
+  type Querier,
 } from "@threahq/backend-common"
 import { UserExternalIdentityRepository } from "@threahq/record"
 import { isIngestSource } from "@threahq/types"
@@ -100,7 +101,7 @@ export class KeyService {
   async createPersonalKey(params: {
     workspaceId: string
     user: string
-    createdVia: PersonalKeyCreatedVia
+    createdVia: Extract<PersonalKeyCreatedVia, "setup">
   }): Promise<{ userId: string; personalKey: string }> {
     const userId = await this.resolveUserId(params.workspaceId, params.user)
     const key = mintKey(PERSONAL_KEY_PREFIX)
@@ -111,6 +112,8 @@ export class KeyService {
       keyPrefix: key.keyPrefix,
       keyHash: key.keyHash,
       createdVia: params.createdVia,
+      deviceAuthorizationId: null,
+      vouchedByKeyId: null,
     })
     if (!inserted) {
       const standing = await IngestUserRepository.findStanding(this.pool, params.workspaceId, userId)
@@ -121,6 +124,25 @@ export class KeyService {
       })
     }
     return { userId, personalKey: key.value }
+  }
+
+  /** The key a device grant hands out, minted in the caller's claim transaction; null when the user is not eligible. */
+  async mintDeviceKey(
+    tx: Querier,
+    params: { workspaceId: string; userId: string; deviceAuthorizationId: string; vouchedByKeyId: string }
+  ): Promise<string | null> {
+    const key = mintKey(PERSONAL_KEY_PREFIX)
+    const inserted = await PersonalKeyRepository.insertForEligibleUser(tx, {
+      id: personalKeyId(),
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      keyPrefix: key.keyPrefix,
+      keyHash: key.keyHash,
+      createdVia: "device",
+      deviceAuthorizationId: params.deviceAuthorizationId,
+      vouchedByKeyId: params.vouchedByKeyId,
+    })
+    return inserted ? key.value : null
   }
 
   async validateIntegrationKey(value: string): Promise<IntegrationPrincipal | null> {

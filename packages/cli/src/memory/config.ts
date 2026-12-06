@@ -1,6 +1,6 @@
-import { readFileSync, statSync } from "node:fs"
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { assertSafeBaseUrl } from "../config"
 import { UsageError } from "../output"
 
@@ -29,6 +29,24 @@ function configError(message: string): UsageError {
 export function memoryConfigPath(env: NodeJS.ProcessEnv = process.env): string {
   // env.HOME first: Bun's homedir() ignores a runtime HOME override.
   return env.MEMORY_CONFIG || join(env.HOME ?? homedir(), ".threa", "memory.json")
+}
+
+/**
+ * Writes the config file, replacing any existing one: a new directory 0700, the file 0600, through a temp file and a
+ * rename so a reader never sees a partial file. Returns the path written.
+ */
+export function writeMemoryConfig(config: MemoryConfig, env: NodeJS.ProcessEnv = process.env): string {
+  const path = memoryConfigPath(env)
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`
+  writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600, flag: "wx" })
+  try {
+    renameSync(tmp, path)
+  } catch (error) {
+    rmSync(tmp, { force: true })
+    throw error
+  }
+  return path
 }
 
 /** Reads the config file and its mode; a missing default file is empty, a missing MEMORY_CONFIG file is refused. */

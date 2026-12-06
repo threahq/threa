@@ -14,7 +14,7 @@ import {
 import type { IngestPlan, IngestPlanner } from "../normalize/plan"
 import { SlackApiError, SlackHttpError, type SlackClient } from "../slack/client"
 import { SlackTokenSession } from "../slack/tokens"
-import type { SlackMessage } from "../slack/types"
+import type { SlackMessage, SlackUser } from "../slack/types"
 import type { PlanDelivery } from "../target/deliver"
 import { ConversationCursorRepository, ThreadCursorRepository, type ConversationCursor } from "./cursors"
 
@@ -108,14 +108,31 @@ export class Reconciler {
    * conversation they are in. Re-entrant: finished conversations cost one page, unfinished ones resume.
    */
   async backfill(slackUserId: string): Promise<void> {
+    if (!(await this.deliverInstaller(slackUserId))) return
+    const session = this.session([slackUserId])
+    await this.syncUsers(session)
+    const conversations = await this.discover(session, [slackUserId])
+    await this.flushRevocations(session)
+    const failed = await this.syncConversations(conversations)
+    if (failed > 0) {
+      throw new Error(`Backfill of ${slackUserId} failed in ${failed} of ${conversations.size} conversations`)
+    }
+  }
+
+  /**
+   * Delivers an installer's author, read with their own token, so memory knows them before any message names them or a
+   * sign-in vouches for them. Answers their profile; null when their token no longer works. Throws when memory refuses
+   * the author or cannot be reached.
+   */
+  async deliverInstaller(slackUserId: string): Promise<SlackUser | null> {
     const session = this.session([slackUserId])
     const installer = await session.withUserToken(slackUserId, ({ token }) =>
       this.deps.slack.usersInfo(token, slackUserId)
     )
     if (!installer) {
-      logger.warn({ slackUserId }, "The installer's token no longer works; nothing to backfill")
+      logger.warn({ slackUserId }, "The installer's token no longer works")
       await this.flushRevocations(session)
-      return
+      return null
     }
     const author = await this.deps.planner.planAuthor(session, installer)
     if (author.kind === "deliver") {
@@ -126,13 +143,7 @@ export class Reconciler {
         )
       }
     }
-    await this.syncUsers(session)
-    const conversations = await this.discover(session, [slackUserId])
-    await this.flushRevocations(session)
-    const failed = await this.syncConversations(conversations)
-    if (failed > 0) {
-      throw new Error(`Backfill of ${slackUserId} failed in ${failed} of ${conversations.size} conversations`)
-    }
+    return installer
   }
 
   private session(preferredUserIds: string[]): SlackTokenSession {
