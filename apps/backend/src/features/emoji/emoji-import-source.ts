@@ -1,6 +1,6 @@
 import { CUSTOM_EMOJI_ACCEPTED_MIME_TYPES, CUSTOM_EMOJI_NAME_MAX_LENGTH } from "@threahq/types"
 
-/** A folder of a repository (`github_folder`), or a manifest file in one (`github_file`). */
+/** A folder of a repository (`github_folder`), or a manifest or image file in one (`github_file`). */
 export interface GithubImportSource {
   kind: "github_folder" | "github_file"
   owner: string
@@ -12,7 +12,7 @@ export interface GithubImportSource {
   path?: string
 }
 
-/** A manifest file on any host, only ever requested through the URL guard. */
+/** A manifest or image file on any host, only ever requested through the URL guard. */
 export interface UrlImportSource {
   kind: "url"
   url: string
@@ -36,7 +36,7 @@ const REPO_PATTERN = /^[A-Za-z0-9._-]+$/
 
 /**
  * `https://github.com/{owner}/{repo}` or `…/tree/{ref}/{path}` (a folder), `…/blob/{ref}/{path}` (a manifest
- * in the repository), or any other http(s) URL (a manifest elsewhere); null for anything else.
+ * or image in the repository), or any other http(s) URL (a manifest or image elsewhere); null for anything else.
  */
 export function parseEmojiImportSource(input: string): EmojiImportSource | null {
   let url: URL
