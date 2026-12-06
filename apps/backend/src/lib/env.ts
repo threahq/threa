@@ -260,7 +260,7 @@ export function loadConfig(): Config {
   const useStubBoundaryExtraction = process.env.USE_STUB_BOUNDARY_EXTRACTION === "true"
   const useStubAI = process.env.USE_STUB_AI === "true"
   const useStubEmojiArt = process.env.USE_STUB_EMOJI_ART === "true"
-  // Stand-ins are stored under the real image keys, so every emoji would stay a blank square.
+  // The stand-in answers every emoji with the same blank square.
   if (isProduction && useStubEmojiArt) {
     throw new Error("USE_STUB_EMOJI_ART must be false in production")
   }

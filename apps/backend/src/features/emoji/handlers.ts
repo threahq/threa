@@ -6,7 +6,7 @@ import { HttpError } from "../../lib/errors"
 import { validateRequest } from "../../lib/validation"
 import { sessionHasPermission } from "../../middleware/workspace-permission"
 import type { CustomEmojiService } from "./custom-emoji-service"
-import type { EmojiArtService } from "./emoji-art-service"
+import type { EmojiArtProvider } from "./emoji-art-service"
 import { getEmojiList } from "./emoji"
 
 const createEmojiSchema = z.object({ name: z.string() })
@@ -41,7 +41,7 @@ export function createEmojiHandlers({
   emojiArtService,
 }: {
   customEmojiService: CustomEmojiService
-  emojiArtService: EmojiArtService
+  emojiArtService: EmojiArtProvider
 }) {
   return {
     async list(req: Request, res: Response) {

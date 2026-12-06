@@ -28,6 +28,14 @@ const ALLOWED_STEMS: ReadonlySet<string> = new Set(artStems)
 
 export type EmojiArt = { kind: "ok"; body: Readable | Buffer } | { kind: "not_found" } | { kind: "unavailable" }
 
+export interface EmojiArtProvider {
+  get(version: string, stem: string): Promise<EmojiArt>
+}
+
+function isKnownArt(version: string, stem: string): boolean {
+  return version === EMOJI_ART_VERSION && ALLOWED_STEMS.has(stem)
+}
+
 function sourcePath(requestedStem: string): string {
   const stem = SYMLINKED_STEMS.get(requestedStem) ?? requestedStem
   return SVG_ONLY_FLAG.test(stem)
@@ -35,16 +43,25 @@ function sourcePath(requestedStem: string): string {
     : `2D/png/128/emoji_u${stem}.png`
 }
 
-/** Answers every source request with one drawn square, so a stack that must not reach GitHub still serves images. */
-export const stubEmojiArtReader: GuardedReader = async (url) => ({
-  kind: "ok",
-  url,
-  bytes: await sharp({ create: { width: ART_SIZE, height: ART_SIZE, channels: 4, background: "#f5b800" } })
-    .png()
-    .toBuffer(),
-})
+/**
+ * Answers every known image with one drawn square, for a stack that must not reach GitHub. The square is
+ * held in memory: one typed shortcode asks for some 300 images, and a conversion and a storage write for
+ * each starves the rest of a browser-test stack.
+ */
+export class StubEmojiArtService implements EmojiArtProvider {
+  private readonly square = sharp({
+    create: { width: ART_SIZE, height: ART_SIZE, channels: 4, background: "#f5b800" },
+  })
+    .webp()
+    .toBuffer()
 
-export class EmojiArtService {
+  async get(version: string, stem: string): Promise<EmojiArt> {
+    if (!isKnownArt(version, stem)) return { kind: "not_found" }
+    return { kind: "ok", body: await this.square }
+  }
+}
+
+export class EmojiArtService implements EmojiArtProvider {
   private readonly storage: StorageProvider
   private readonly guardedReader: GuardedReader
 
@@ -54,7 +71,7 @@ export class EmojiArtService {
   }
 
   async get(version: string, stem: string): Promise<EmojiArt> {
-    if (version !== EMOJI_ART_VERSION || !ALLOWED_STEMS.has(stem)) return { kind: "not_found" }
+    if (!isKnownArt(version, stem)) return { kind: "not_found" }
 
     const key = `emoji-art/${version}/${stem}${EMOJI_ART_EXTENSION}`
     if (await this.storage.objectExists(key)) {

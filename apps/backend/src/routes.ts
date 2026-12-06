@@ -35,7 +35,7 @@ import {
   createEmojiImportHandlers,
   CustomEmojiService,
   type EmojiImportService,
-  type EmojiArtService,
+  type EmojiArtProvider,
   EMOJI_ART_ROUTE,
 } from "./features/emoji"
 import { createConversationHandlers, BoardExclusionService, BoundaryExtractionService } from "./features/conversations"
@@ -260,7 +260,7 @@ interface Dependencies {
   botRuntimeWriteOps: BotRuntimeWriteOps
   storage: StorageProvider
   emojiImportService: EmojiImportService
-  emojiArtService: EmojiArtService
+  emojiArtService: EmojiArtProvider
   ai: AI
   controlPlaneClient: ControlPlaneClient | null
   /** This backend's region; null in single-region dev. */
