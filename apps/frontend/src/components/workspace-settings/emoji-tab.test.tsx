@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Socket } from "socket.io-client"
-import { act, screen, spyOnExport, userEvent, waitFor, within } from "@/test"
+import { act, cleanup, screen, spyOnExport, userEvent, waitFor, within } from "@/test"
 import {
   CUSTOM_EMOJI_MAX_FILE_BYTES,
   WORKSPACE_PERMISSION_SCOPES,
@@ -444,7 +444,7 @@ describe("EmojiTab pack import", () => {
     await user.type(within(dialog).getByLabelText("Pack link"), "ftp://example.com/emoji.zip")
     await user.click(within(dialog).getByRole("button", { name: "Import" }))
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Use a link to a GitHub repository, folder or pack manifest."
+      "Use a link to a GitHub repository, folder, pack manifest or image."
     )
   })
 
@@ -722,6 +722,95 @@ describe("EmojiTab pack import", () => {
         },
       ],
     ])
+  })
+
+  it("should list only the images matching by name or by file, and still add the hidden ones, when filtered", async () => {
+    viewer("member")
+    fakeSocket()
+    const confirm = vi
+      .spyOn(customEmojisApi, "confirmImport")
+      .mockResolvedValue({ import: IMPORT, items: [], emojis: [], removedEmojiIds: [] })
+    const user = userEvent.setup()
+    const names = Array.from({ length: 13 }, (_, index) => `blob_${index}`)
+    const dialog = await openImport([
+      ...names.map((name, index) => importItem(index, name, "staged")),
+      { ...importItem(13, "cat_file", "staged"), name: "kitty" },
+    ])
+    const parrot = within(dialog).getByRole("textbox", { name: "Name for emoji/blob_0.png" })
+    await user.clear(parrot)
+    await user.type(parrot, "parrot")
+
+    await user.type(within(dialog).getByRole("searchbox", { name: "Filter images" }), ":CAT")
+    const byFile = nameInputs(dialog).map((input) => input.value)
+    await user.clear(within(dialog).getByRole("searchbox", { name: "Filter images" }))
+    await user.type(within(dialog).getByRole("searchbox", { name: "Filter images" }), "parrot")
+    const byName = nameInputs(dialog).map((input) => input.value)
+    await user.click(within(dialog).getByRole("button", { name: "Add 14" }))
+
+    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect({ byFile, byName, items: confirm.mock.calls[0][2].items.length }).toEqual({
+      byFile: ["kitty"],
+      byName: ["parrot"],
+      items: 14,
+    })
+  })
+
+  it("should take in only the listed images when all are skipped and a filter adds all", async () => {
+    viewer("member")
+    fakeSocket()
+    const confirm = vi
+      .spyOn(customEmojisApi, "confirmImport")
+      .mockResolvedValue({ import: IMPORT, items: [], emojis: [], removedEmojiIds: [] })
+    const user = userEvent.setup()
+    const dialog = await openImport([
+      ...Array.from({ length: 12 }, (_, index) => importItem(index, `blob_${index}`, "staged")),
+      importItem(12, "cat_jam", "staged"),
+      importItem(13, "cat_wave", "staged"),
+    ])
+
+    await user.click(within(dialog).getByRole("button", { name: "Skip all" }))
+    await user.type(within(dialog).getByRole("searchbox", { name: "Filter images" }), "cat")
+    await user.click(within(dialog).getByRole("button", { name: "Add all" }))
+    await user.click(within(dialog).getByRole("button", { name: "Add 2" }))
+
+    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect(confirm.mock.calls[0][2].items).toEqual([
+      { emojiId: "custom_emoji_cat_jam", name: "cat_jam" },
+      { emojiId: "custom_emoji_cat_wave", name: "cat_wave" },
+    ])
+  })
+
+  it("should keep a row with a name error listed when the filter does not match it", async () => {
+    viewer("member")
+    fakeSocket()
+    const user = userEvent.setup()
+    const dialog = await openImport([
+      ...Array.from({ length: 13 }, (_, index) => importItem(index, `blob_${index}`, "staged")),
+      { ...importItem(13, "broken", "staged"), name: "Bad Name" },
+    ])
+
+    await user.type(within(dialog).getByRole("searchbox", { name: "Filter images" }), "blob_1")
+    expect(nameInputs(dialog).map((input) => input.value)).toEqual([
+      "blob_1",
+      "blob_10",
+      "blob_11",
+      "blob_12",
+      "Bad Name",
+    ])
+  })
+
+  it("should show the filter only when the review has more than 12 rows", async () => {
+    viewer("member")
+    fakeSocket()
+    const twelve = Array.from({ length: 12 }, (_, index) => importItem(index, `blob_${index}`, "staged"))
+    const small = await openImport(twelve)
+    const atTwelve = within(small).queryByRole("searchbox", { name: "Filter images" }) !== null
+    cleanup()
+    const large = await openImport([...twelve, importItem(12, "cat_jam", "staged")])
+    expect({
+      atTwelve,
+      atThirteen: within(large).queryByRole("searchbox", { name: "Filter images" }) !== null,
+    }).toEqual({ atTwelve: false, atThirteen: true })
   })
 
   it("should keep a row whose name was taken, with the reason, while the rest leave", async () => {
