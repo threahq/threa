@@ -4,20 +4,23 @@
 
 ## Routes
 
-| Route                                               | Key         | Purpose                                                     |
-| --------------------------------------------------- | ----------- | ----------------------------------------------------------- |
-| `GET /health`                                       | none        | Process is up                                               |
-| `GET /readyz`                                       | none        | Database answers; Railway's health check                    |
-| `POST /api/ingest/v1/batch`                         | integration | Apply a batch of ingest ops; one result per op              |
-| `GET /api/v1/workspaces/:workspaceId/me`            | personal    | Who the key belongs to                                      |
-| `POST /api/v1/workspaces/:workspaceId/memos/search` | personal    | Search memos (same body and response as Threa's public API) |
-| `POST /api/v1/workspaces/:workspaceId/memos/recall` | personal    | Recall memos relevant to a question                         |
-| `GET /api/v1/workspaces/:workspaceId/memos/:memoId` | personal    | One memo with its source messages and their permalinks      |
-| `POST /api/oauth/device_authorization`              | none        | Start a `memory connect` sign-in (RFC 8628)                 |
-| `POST /api/oauth/token`                             | none        | The device polls here for its personal key                  |
-| `GET /connect`, `POST /connect`                     | none        | The browser enters and confirms the code                    |
-| `GET /connect/finish`                               | none        | The browser lands here after signing in, and approves       |
-| `POST /api/ingest/v1/vouch`                         | integration | An identity integration vouches for a signed-in browser     |
+| Route                                                | Key         | Purpose                                                     |
+| ---------------------------------------------------- | ----------- | ----------------------------------------------------------- |
+| `GET /health`                                        | none        | Process is up                                               |
+| `GET /readyz`                                        | none        | Database answers; Railway's health check                    |
+| `POST /api/ingest/v1/batch`                          | integration | Apply a batch of ingest ops; one result per op              |
+| `GET /api/ingest/v1/containers/off`                  | integration | External ids of this source's containers memory is off for  |
+| `GET /api/v1/workspaces/:workspaceId/me`             | personal    | Who the key belongs to                                      |
+| `GET /api/v1/workspaces/:workspaceId/channels`       | personal    | Containers the user can access, with their memory state     |
+| `PATCH /api/v1/workspaces/:workspaceId/channels/:id` | personal    | Switch memory on or off for one container                   |
+| `POST /api/v1/workspaces/:workspaceId/memos/search`  | personal    | Search memos (same body and response as Threa's public API) |
+| `POST /api/v1/workspaces/:workspaceId/memos/recall`  | personal    | Recall memos relevant to a question                         |
+| `GET /api/v1/workspaces/:workspaceId/memos/:memoId`  | personal    | One memo with its source messages and their permalinks      |
+| `POST /api/oauth/device_authorization`               | none        | Start a `memory connect` sign-in (RFC 8628)                 |
+| `POST /api/oauth/token`                              | none        | The device polls here for its personal key                  |
+| `GET /connect`, `POST /connect`                      | none        | The browser enters and confirms the code                    |
+| `GET /connect/finish`                                | none        | The browser lands here after signing in, and approves       |
+| `POST /api/ingest/v1/vouch`                          | integration | An identity integration vouches for a signed-in browser     |
 
 The path workspace must be the key's workspace. A memo the user cannot read is a 404, the same as a memo that does not exist. The sign-in routes are described under [Sign in with `memory connect`](#sign-in-with-memory-connect).
 
@@ -134,6 +137,7 @@ npx -y -p @threahq/cli memory whoami
 npx -y -p @threahq/cli memory search "offsite budget"
 npx -y -p @threahq/cli memory get memo_…        # source messages with their permalinks
 npx -y -p @threahq/cli memory recall "what is the offsite budget?"
+npx -y -p @threahq/cli memory channels --off   # containers memory is off for
 ```
 
 From a checkout, `bun packages/cli/src/memory-cli.ts` runs the same command. The routes take plain HTTP too:
@@ -143,6 +147,20 @@ curl -X POST "$MEMORY_BASE_URL/api/v1/workspaces/$MEMORY_WORKSPACE_ID/memos/sear
   -H "Authorization: Bearer $MEMORY_API_KEY" -H "Content-Type: application/json" \
   -d '{"query":"offsite budget"}'
 ```
+
+## Channels and the memory switch
+
+Every container has a memory state, `auto` or `off`. A person lists the containers they can access with `GET /channels` and switches one with `PATCH /channels/:id` and the body `{ "memoryMode": "off" }` or `{ "memoryMode": "auto" }`; `memory channels`, `memory channels off <ref>` and `memory channels on <ref>` do the same from the CLI. Each row has `id`, `kind` (`channel`, `dm` or `group_dm`), `name`, `visibility`, `external`, `memoryMode`, and `memberNames`, the other members' names (up to 8) for a DM or group DM. A container the person cannot access is a 404 `NOT_FOUND`, the same as one that does not exist. Anyone with access to a container may switch it for the whole workspace.
+
+A container shared with another organization (`external: true` on `container.upsert`) starts off: when it is first ingested, and when an upsert turns it from not external to external. Turning it on afterwards sticks; later upserts of it leave the state alone.
+
+While a container is off, memory stores no new message from it or its threads and the upsert is rejected `container_off`. Deletes still apply. Memos and messages captured before it went off stay and are still found by search and recall.
+
+For integration authors:
+
+- `container.upsert` requires `external`, a boolean: true when the container is shared with people outside the source's own organization.
+- A `message.upsert` into an off container is rejected `container_off`. Treat it as final for that message: do not retry it, and stop reading the container.
+- `GET /api/ingest/v1/containers/off` with the integration key answers `{ "externalIds": [...] }`, the containers of this key's workspace and source that are off. Ask it before reading a source's history, and read nothing from a container it names.
 
 ## Deploy on Railway
 
@@ -171,6 +189,7 @@ Check, in order:
    - `unknown_member`: a members snapshot names a user that has not been ingested.
    - `order_key_conflict`: a new message's `orderKey` is already held by another message in the same container or thread.
    - `placement_changed`: an upsert for an existing message names a different container or thread parent than the stored one. Messages do not move.
+   - `container_off`: memory is off for the message's container. See [Channels and the memory switch](#channels-and-the-memory-switch).
 
    A body that fails validation is a 400 `VALIDATION_ERROR` and applies nothing; `details` names each failing op by index and field.
 

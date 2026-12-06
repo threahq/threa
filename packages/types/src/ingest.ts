@@ -59,6 +59,8 @@ export const ingestOpSchema = z.discriminatedUnion("op", [
       kind: z.enum(["channel", "dm", "group_dm"]),
       visibility: z.enum(["public", "private"]),
       name: text.nullable(),
+      /** Shared with people outside the source's own organization; memory switches such a container off. */
+      external: z.boolean(),
       version,
     })
     .refine((container) => container.kind !== "dm" || container.visibility === "private", {
@@ -109,6 +111,7 @@ export type IngestRejectionCode =
   | "unknown_member"
   | "order_key_conflict"
   | "placement_changed"
+  | "container_off"
 
 export type IngestOpResult =
   | { index: number; status: "applied"; recordId: string | null }
@@ -117,4 +120,9 @@ export type IngestOpResult =
 
 export interface IngestBatchResponse {
   results: IngestOpResult[]
+}
+
+/** `GET /api/ingest/v1/containers/off`: the source's containers whose memory is switched off. */
+export interface IngestOffContainersResponse {
+  externalIds: string[]
 }

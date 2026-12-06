@@ -63,14 +63,19 @@ export const SlackEventRepository = {
 
   /**
    * Settles a received event: `delivered`, `skipped` (with why, in `last_error`) or `dead` (with the code and details).
-   * A settled event is never settled again.
+   * A settled event is never settled again. Only a `dead` event keeps its payload, for whoever has to work out why:
+   * the bridge holds message text no longer than it takes to hand it on or leave it out.
    */
   async settle(
     db: Querier,
     params: { tenantId: string; id: string; status: Exclude<SlackEventStatus, "received">; detail: string | null }
   ): Promise<void> {
     await db.query(sql`
-      UPDATE slack_events SET status = ${params.status}, last_error = ${params.detail}, processed_at = NOW()
+      UPDATE slack_events
+      SET status = ${params.status},
+          last_error = ${params.detail},
+          processed_at = NOW(),
+          payload = CASE WHEN ${params.status} = 'dead' THEN payload ELSE '{}'::jsonb END
       WHERE tenant_id = ${params.tenantId} AND id = ${params.id} AND status = 'received'
     `)
   },

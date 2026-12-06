@@ -1,5 +1,5 @@
 import type { IngestOp, IngestRejectionCode } from "@threahq/types"
-import type { ChannelMirror, ChannelSnapshot } from "../mirror/channels"
+import type { ChannelMirror, ChannelSnapshot, MirroredChannel } from "../mirror/channels"
 import type { InstallationMirror } from "../mirror/installation"
 import type { MirroredUser, UserMirror } from "../mirror/users"
 import type { SlackTokenSession, TokenGeneration } from "../slack/tokens"
@@ -10,7 +10,6 @@ import {
   bridgeClockVersion,
   containerUpsertOp,
   conversationVisibility,
-  isIngestedConversation,
   membersSetOp,
   type ConversationFields,
 } from "./ops"
@@ -56,7 +55,8 @@ export class IngestPlanner {
    * Ops for messages of one conversation: each kept message's `message.upsert`, preceded by the `author.upsert`s
    * memory is owed for their authors and mentioned users, and by the container (and, unless public, its members)
    * when the mirror has not delivered it in the last six hours or `snapshotMembers` asks for a fresh snapshot. A
-   * `tombstone` (a deleted thread parent, see `isTombstone`) becomes its message's delete at the bridge clock.
+   * `tombstone` (a deleted thread parent, see `isTombstone`) becomes its message's delete at the bridge clock. In a
+   * conversation memory has switched off only the deletes are planned, and every kept message is `conversation_off`.
    * `plan` is null when no message is kept; `skipped` says why each other message was left out.
    */
   async planMessages(
@@ -85,7 +85,20 @@ export class IngestPlanner {
     const deletedMicros = bridgeClockVersion(new Date())
     const deleteOps = tombstones.map((tombstone) => messageDeleteOp(channelId, tombstone.ts, deletedMicros))
 
-    const container = await this.container(session, channelId, options.snapshotMembers === true)
+    const mirrored = await this.deps.channels.find(channelId)
+    if (mirrored?.memoryOff) {
+      skipped.push(...kept.map(({ message }) => ({ ts: message.ts, reason: "conversation_off" })))
+      if (deleteOps.length === 0) return { plan: null, skipped }
+      const plan = this.compose(session, {
+        users: new Map(),
+        authorIds: [],
+        forced: new Set(),
+        snapshots: [],
+        ops: deleteOps,
+      })
+      return { plan, skipped }
+    }
+    const container = await this.container(session, channelId, mirrored, options.snapshotMembers === true)
     if ("skip" in container) return skipAll(container.skip)
     const teamUrl = await this.deps.installation.teamUrl(session)
     if (teamUrl === null) return skipAll("no_team_url")
@@ -161,7 +174,6 @@ export class IngestPlanner {
   ): Promise<PlanResult> {
     const snapshot = await this.deps.channels.snapshot(session, channelId)
     if (!snapshot) return { kind: "skip", reason: "conversation_not_visible" }
-    if (!isIngestedConversation(snapshot.conversation)) return { kind: "skip", reason: "conversation_not_ingested" }
     if (options.publicSkips && snapshot.memberIds === null) return { kind: "skip", reason: "public_conversation" }
     const memberIds = snapshot.memberIds ?? []
     const users = await this.deps.users.resolve(session, memberIds)
@@ -208,9 +220,7 @@ export class IngestPlanner {
     const snapshots: ChannelSnapshot[] = []
     for (const channel of await this.deps.channels.listNonPublic()) {
       const snapshot = await this.deps.channels.snapshot(session, channel.channelId)
-      if (snapshot?.memberIds?.includes(slackUserId) && isIngestedConversation(snapshot.conversation)) {
-        snapshots.push(snapshot)
-      }
+      if (snapshot?.memberIds?.includes(slackUserId)) snapshots.push(snapshot)
     }
     if (snapshots.length === 0) return null
     const memberIds = snapshots.flatMap((snapshot) => snapshot.memberIds ?? [])
@@ -239,7 +249,7 @@ export class IngestPlanner {
     const snapshots: ChannelSnapshot[] = []
     for (const channelId of containerIds) {
       const snapshot = await this.deps.channels.snapshot(session, channelId)
-      if (snapshot && isIngestedConversation(snapshot.conversation)) snapshots.push(snapshot)
+      if (snapshot) snapshots.push(snapshot)
     }
     for (const memberId of snapshots.flatMap((snapshot) => snapshot.memberIds ?? [])) userIds.add(memberId)
     const users = await this.deps.users.resolve(session, [...userIds], { refresh: true })
@@ -249,18 +259,15 @@ export class IngestPlanner {
   private async container(
     session: SlackTokenSession,
     channelId: string,
+    mirrored: MirroredChannel | null,
     snapshotMembers: boolean
   ): Promise<ContainerState> {
-    const mirrored = await this.deps.channels.find(channelId)
     const fromMirror = (): ContainerState =>
-      mirrored && isIngestedConversation(mirrored)
-        ? { conversation: mirrored, snapshot: null }
-        : { skip: mirrored ? "conversation_not_ingested" : "conversation_not_visible" }
+      mirrored ? { conversation: mirrored, snapshot: null } : { skip: "conversation_not_visible" }
     if (mirrored && !snapshotMembers && this.deps.channels.isFresh(mirrored)) return fromMirror()
 
     const snapshot = await this.deps.channels.snapshot(session, channelId)
     if (!snapshot) return fromMirror()
-    if (!isIngestedConversation(snapshot.conversation)) return { skip: "conversation_not_ingested" }
     return { conversation: snapshot.conversation, snapshot }
   }
 

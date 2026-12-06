@@ -73,7 +73,7 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
   const planner = new IngestPlanner({ users, channels, installation })
   const delivery = new PlanDelivery({ pool, tenantId, target, planner, users, channels })
   const workerDeps = { pool, tenantId, tokenSecret: slack.tokenSecret, planner, delivery }
-  const reconciler = new Reconciler({ ...workerDeps, slack: slackClient, users, channels })
+  const reconciler = new Reconciler({ ...workerDeps, slack: slackClient, users, channels, target })
   const heavy = { tier: QueueTiers.HEAVY, maxRetries: 5 }
 
   const events = createSlackEventWorker({ ...workerDeps, normalizer: new SlackEventNormalizer({ planner }) })
