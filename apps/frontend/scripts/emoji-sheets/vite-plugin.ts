@@ -5,6 +5,8 @@ import { CELL, TILE, emojiSheetKey, emojiSheetLayout, ensureEmojiSheets, type Em
 const VIRTUAL_ID = "virtual:emoji-sheets"
 const RESOLVED_ID = `\0${VIRTUAL_ID}`
 const DEV_PREFIX = "/@emoji-sheets/"
+const SHEET_NAMES: EmojiSheetName[] = ["base", "toned"]
+const EMITTED_SHEET = /(^|\/)emoji-(base|toned)-[^/]+\.webp$/
 
 function moduleSource(urls: Record<EmojiSheetName, string>): string {
   const sheets = emojiSheetLayout().map(
@@ -20,6 +22,7 @@ function moduleSource(urls: Record<EmojiSheetName, string>): string {
 
 export function emojiSheetsPlugin(): Plugin {
   let command: "build" | "serve" = "serve"
+  let base = "/"
   let files: Promise<Record<EmojiSheetName, string>> | undefined
   const sheetFiles = () => (files ??= ensureEmojiSheets())
 
@@ -27,6 +30,7 @@ export function emojiSheetsPlugin(): Plugin {
     name: "emoji-sheets",
     configResolved(config) {
       command = config.command
+      base = config.base
     },
     resolveId(id) {
       return id === VIRTUAL_ID ? RESOLVED_ID : null
@@ -49,6 +53,23 @@ export function emojiSheetsPlugin(): Plugin {
         base: JSON.stringify(`${DEV_PREFIX}${key}/base.webp`),
         toned: JSON.stringify(`${DEV_PREFIX}${key}/toned.webp`),
       })
+    },
+    // The sheets start downloading with the document instead of after the entry bundle has run.
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, context) {
+        if (process.env.VITEST) return []
+        const hrefs = context.bundle
+          ? Object.values(context.bundle)
+              .filter((file) => file.type === "asset" && EMITTED_SHEET.test(file.fileName))
+              .map((file) => `${base}${file.fileName}`)
+          : SHEET_NAMES.map((name) => `${DEV_PREFIX}${emojiSheetKey()}/${name}.webp`)
+        return hrefs.map((href) => ({
+          tag: "link",
+          attrs: { rel: "preload", as: "image", type: "image/webp", href },
+          injectTo: "head",
+        }))
+      },
     },
     configureServer(server) {
       if (process.env.VITEST) return

@@ -162,7 +162,7 @@ test.describe("Message Reactions", () => {
 
     // Click the first visible emoji result
     const emojiButton = emojiButtons.first()
-    const emoji = await emojiButton.getByRole("img").getAttribute("alt")
+    const emoji = await emojiButton.getByRole("img").getAttribute("aria-label")
     if (!emoji) {
       throw new Error("First emoji option rendered without visible emoji content")
     }
@@ -185,7 +185,7 @@ test.describe("Message Reactions", () => {
     // Add a reaction via toolbar
     const { emojiButtons } = await openReactionPickerGrid(page, messageContainer)
     const emojiButton = emojiButtons.first()
-    const emoji = await emojiButton.getByRole("img").getAttribute("alt")
+    const emoji = await emojiButton.getByRole("img").getAttribute("aria-label")
     if (!emoji) {
       throw new Error("First emoji option rendered without visible emoji content")
     }

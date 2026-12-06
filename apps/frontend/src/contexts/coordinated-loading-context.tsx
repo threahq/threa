@@ -329,6 +329,15 @@ export function CoordinatedLoadingProvider({ workspaceId, streamIds, children }:
   // loads. Only a genuine cold load (nothing cached) still waits on the preload.
   const revealReady = avatarsReady || idbCachePrimed
 
+  const customEmojiUrls = useMemo(
+    () =>
+      (idbMetadata?.emojis ?? [])
+        .map((entry) => entry.imageUrl)
+        .filter((url): url is string => url !== undefined && url !== null),
+    [idbMetadata]
+  )
+  const customEmojiSettled = usePreloadImages(customEmojiUrls)
+
   // After the initial coordinated load completes, stream-specific bootstraps
   // (triggered by navigating to a new stream) should not re-trigger the
   // top-bar loading indicator. Individual stream loading is handled by
@@ -399,12 +408,13 @@ export function CoordinatedLoadingProvider({ workspaceId, streamIds, children }:
   }, [suppressedStreamErrors, workspaceId])
 
   // Mount the content once data is ready, the emoji sheets have settled (they are
-  // application assets, so never bypassed), and, on a cold load, avatars are
-  // preloaded — see `revealReady`.
+  // application assets, so never bypassed), the workspace's custom emoji images
+  // have settled (never bypassed either: after the first visit the service worker
+  // serves them locally), and, on a cold load, avatars are preloaded — see `revealReady`.
   const emojiSheetsSettled = useEmojiSheetStatus() !== "loading"
   useEffect(() => {
-    if (!dataLoading && revealReady && emojiSheetsSettled) setContentMounted(true)
-  }, [dataLoading, revealReady, emojiSheetsSettled])
+    if (!dataLoading && revealReady && emojiSheetsSettled && customEmojiSettled) setContentMounted(true)
+  }, [dataLoading, revealReady, emojiSheetsSettled, customEmojiSettled])
 
   const setRevealParticipant = useCallback((key: string, participant: RevealParticipantState | null) => {
     const participants = participantsRef.current

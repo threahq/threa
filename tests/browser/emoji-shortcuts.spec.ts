@@ -7,6 +7,11 @@ import { DESKTOP_GRID_COLUMNS } from "../../apps/frontend/src/lib/emoji-picker"
 // natively. Assert the inserted grapheme rather than the legacy node.
 const EMOJI_RE = /\p{Extended_Pictographic}/u
 
+/** The emoji a picker cell offers: the cell draws it from the sheet, named by its character. */
+async function gridEmoji(cell: import("@playwright/test").Locator): Promise<string> {
+  return (await cell.getByRole("img").getAttribute("aria-label")) ?? ""
+}
+
 /**
  * Emoji shortcut E2E tests.
  *
@@ -202,13 +207,13 @@ test.describe("Emoji Shortcuts", () => {
     await page.keyboard.type(":")
     await expect(page.locator("[data-emoji-grid]")).toBeVisible({ timeout: 2000 })
     const buttons = page.locator("[data-emoji-grid] button")
-    const first = (await buttons.first().textContent())?.trim() ?? ""
+    const first = await gridEmoji(buttons.first())
 
     await page.keyboard.press("ArrowDown")
     await page.keyboard.press("ArrowRight")
     const target = buttons.nth(DESKTOP_GRID_COLUMNS + 1)
     await expect(target).toHaveAttribute("data-selected", "true")
-    const picked = (await target.textContent())?.trim() ?? ""
+    const picked = await gridEmoji(target)
     expect(picked).not.toBe(first)
 
     await page.keyboard.press("Enter")
@@ -233,7 +238,7 @@ test.describe("Emoji Shortcuts", () => {
     // End is still the caret's: back to the end of the query, the grid narrows to it
     await page.keyboard.press("End")
     await expect(page.locator("[data-emoji-grid]")).toContainText(":smile:")
-    const picked = (await page.locator("[data-emoji-grid] button").first().textContent())?.trim() ?? ""
+    const picked = await gridEmoji(page.locator("[data-emoji-grid] button").first())
     await page.keyboard.press("Enter")
     await expect(page.locator("[data-emoji-grid]")).not.toBeVisible()
     await expect(editor).toHaveText(picked)
@@ -385,33 +390,32 @@ test.describe("Emoji Shortcuts", () => {
     ).toBeVisible({ timeout: 5000 })
   })
 
-  test("should show an emoji's character in a sent message until its slow image arrives", async ({ page }) => {
+  test("should draw typed and sent emoji from the sheets the app fetches once", async ({ page }) => {
     const editor = await setupWorkspaceWithEditor(page)
-    let release = () => {}
-    const held = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    await page.route("**/emojis/art/*/1f525.webp", async (route) => {
-      await held
-      await route.continue()
-    })
+    const sheet = /emoji[^?"]*base[^/"]*\.webp/
 
     await page.keyboard.type(":fire:")
-    await expect(editor).toContainText(EMOJI_RE, { timeout: 2000 })
-    await page.keyboard.type(" Slow art")
+    await expect(editor.locator(".editor-emoji")).toHaveCSS("background-image", sheet)
+    await page.keyboard.type(" Sheet art")
     await page.getByRole("button", { name: "Send" }).click()
 
-    const emoji = page.getByRole("main").getByRole("paragraph").filter({ hasText: "Slow art" }).locator(".emoji-art")
-    const character = () =>
-      emoji.evaluate((box) => {
-        const drawn = getComputedStyle(box, "::before")
-        return { content: drawn.content, opacity: drawn.opacity }
-      })
-    await expect.poll(character, { timeout: 5000 }).toEqual({ content: expect.stringContaining("🔥"), opacity: "1" })
+    const emoji = page
+      .getByRole("main")
+      .getByRole("paragraph")
+      .filter({ hasText: "Sheet art" })
+      .getByRole("img", { name: "🔥" })
+    await expect(emoji).toHaveCSS("background-image", sheet)
 
-    release()
-    await expect(emoji).not.toHaveAttribute("data-pending")
-    await expect(emoji.getByRole("img", { name: "🔥" })).toHaveCSS("opacity", "1")
+    await page.reload()
+    await expect(emoji).toHaveCSS("background-image", sheet, { timeout: 15000 })
+    const fetched = await page.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .map((entry) => /emoji[^?]*(base|toned)[^/]*\.webp$/.exec(entry.name)?.[1])
+        .filter(Boolean)
+        .sort()
+    )
+    expect(fetched).toEqual(["base", "toned"])
   })
 
   test("should draw an emoji in a user's name as its image in their profile", async ({ page }) => {
