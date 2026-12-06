@@ -38,9 +38,6 @@ const OPS = "C0SYNTH02"
 
 interface CursorRow {
   history_ts: string | null
-  walk_floor_ts: string | null
-  walk_latest_ts: string | null
-  walk_top_ts: string | null
   backfill_done: boolean
   version: number
 }
@@ -152,8 +149,7 @@ describe("Slack reconciler", () => {
 
   async function cursor(): Promise<CursorRow | undefined> {
     const result = await db.pool.query<CursorRow>(sql`
-      SELECT history_ts, walk_floor_ts, walk_latest_ts, walk_top_ts, backfill_done_at IS NOT NULL AS backfill_done,
-             version
+      SELECT history_ts, backfill_done_at IS NOT NULL AS backfill_done, version
       FROM slack_conversation_cursors WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = ${GENERAL}
     `)
     return result.rows[0]
@@ -167,7 +163,7 @@ describe("Slack reconciler", () => {
     return result.rows[0]?.latest_reply_ts
   }
 
-  test("1. backfill sends the installer first, then 30 days of history page by page and every thread", async () => {
+  test("1. backfill sends the installer first, then 30 days of history oldest page first and every thread", async () => {
     await reconciler.backfill("U0SYNTHA1")
 
     const methods = fakeSlack.calls.map((call) => call.method)
@@ -183,15 +179,8 @@ describe("Slack reconciler", () => {
     }).toEqual({
       first: [expect.objectContaining({ op: "author.upsert", externalId: "U0SYNTHA1" })],
       directory: { listings: 1, listedBeforeHistory: true },
-      messages: [id(m4), id(m5), id(m2), id(m3), id(r1), id(r2)],
-      cursor: {
-        history_ts: m5.ts,
-        walk_floor_ts: null,
-        walk_latest_ts: null,
-        walk_top_ts: null,
-        backfill_done: true,
-        version: 2,
-      },
+      messages: [id(m2), id(m3), id(r1), id(r2), id(m4), id(m5)],
+      cursor: { history_ts: m5.ts, backfill_done: true, version: 2 },
       thread: r2.ts,
     })
   })
@@ -216,7 +205,7 @@ describe("Slack reconciler", () => {
       healed: sentMessageIds(),
       deletes: fakeIngest.batches.flat().filter((op) => op.op === "message.delete"),
       historyTs: (await cursor())?.history_ts,
-    }).toEqual({ quiet: [], healed: [id(m6), id(m4)], deletes: [], historyTs: m6.ts })
+    }).toEqual({ quiet: [], healed: [id(m4), id(m6)], deletes: [], historyTs: m6.ts })
   })
 
   test("3. a reply to a thread whose parent is older than the overlap is still picked up", async () => {
@@ -243,16 +232,16 @@ describe("Slack reconciler", () => {
       messages: sentMessageIds(),
       historyCalls: fakeSlack.callsOf("conversations.history").length,
       historyTs: (await cursor())?.history_ts,
-    }).toEqual({ messages: [id(m4), id(m5), id(m2), id(m3), id(r1), id(r2)], historyCalls: 3, historyTs: m5.ts })
+    }).toEqual({ messages: [id(m2), id(m3), id(r1), id(r2), id(m4), id(m5)], historyCalls: 3, historyTs: m5.ts })
   })
 
-  test("5. a walk cut short after its second page resumes at the third without resending the first two", async () => {
+  test("5. a walk cut short after its second delivered page leaves the cursor there, and the next sends only what is newer", async () => {
     workspace.pageSize = 1
     workspace.replies.clear()
     delete m3.latest_reply
     let failed = false
     beforeBatch = async (ops) => {
-      if (!failed && ops.some((op) => op.op === "message.upsert" && op.externalId === id(m3))) {
+      if (!failed && ops.some((op) => op.op === "message.upsert" && op.externalId === id(m4))) {
         failed = true
         throw new Error("memory went away")
       }
@@ -264,26 +253,13 @@ describe("Slack reconciler", () => {
     fakeIngest.reset()
     await reconciler.backfill("U0SYNTHA1")
 
+    // The next walk reads from a day before m3, so m3 is read again and dropped as unchanged.
     expect({ crashed, interrupted, firstRun, resumed: sentMessageIds(), final: await cursor() }).toEqual({
       crashed: "Backfill of U0SYNTHA1 failed in 1 of 1 conversations",
-      interrupted: {
-        history_ts: null,
-        walk_floor_ts: expect.any(String),
-        walk_latest_ts: m4.ts,
-        walk_top_ts: m5.ts,
-        backfill_done: false,
-        version: 2,
-      },
-      firstRun: [id(m5), id(m4)],
-      resumed: [id(m3), id(m2)],
-      final: {
-        history_ts: m5.ts,
-        walk_floor_ts: null,
-        walk_latest_ts: null,
-        walk_top_ts: null,
-        backfill_done: true,
-        version: 4,
-      },
+      interrupted: { history_ts: m3.ts, backfill_done: false, version: 2 },
+      firstRun: [id(m2), id(m3)],
+      resumed: [id(m4), id(m5)],
+      final: { history_ts: m5.ts, backfill_done: true, version: 5 },
     })
   })
 
@@ -314,15 +290,8 @@ describe("Slack reconciler", () => {
     await reconciler.backfill("U0SYNTHA1")
 
     expect({ messages: sentMessageIds(), cursor: await cursor() }).toEqual({
-      messages: [id(m4), id(m5)],
-      cursor: {
-        history_ts: null,
-        walk_floor_ts: null,
-        walk_latest_ts: null,
-        walk_top_ts: null,
-        backfill_done: false,
-        version: 1,
-      },
+      messages: [id(m2), id(m3), id(r1), id(r2)],
+      cursor: { history_ts: null, backfill_done: false, version: 1 },
     })
   })
 
@@ -353,14 +322,7 @@ describe("Slack reconciler", () => {
       }
     })
 
-    const untouched = {
-      history_ts: null,
-      walk_floor_ts: null,
-      walk_latest_ts: null,
-      walk_top_ts: null,
-      backfill_done: false,
-      version: 0,
-    }
+    const untouched = { history_ts: null, backfill_done: false, version: 0 }
 
     test("9. reconcile carries on with the next conversation and finishes", async () => {
       const outcome = await reconciler.reconcile().then(
@@ -520,7 +482,7 @@ describe("Slack reconciler", () => {
         },
         turnedOn: {
           history: [GENERAL, OPS],
-          messages: [id(m4), id(m5), id(m2), id(m3), id(r1), id(r2)],
+          messages: [id(m2), id(m3), id(r1), id(r2), id(m4), id(m5)],
           mirror: { [GENERAL]: false, [OPS]: false },
         },
       })
@@ -566,14 +528,16 @@ describe("Slack reconciler", () => {
     })
 
     test("16. switched off mid-walk, a later page still delivers its deletes while its cursor stays before the page", async () => {
-      const tombstone = syntheticMessage(m3.ts, "USLACKBOT", "This message was deleted.", {
+      workspace.replies.clear()
+      delete m3.latest_reply
+      const tombstone = syntheticMessage(m4.ts, "USLACKBOT", "This message was deleted.", {
         subtype: "tombstone",
         hidden: true,
-        thread_ts: m3.ts,
-        reply_count: 2,
-        latest_reply: r2.ts,
+        thread_ts: m4.ts,
+        reply_count: 1,
+        latest_reply: tsAgo(HOUR, 410),
       })
-      workspace.history.set(GENERAL, [m1, m2, tombstone, m4, m5])
+      workspace.history.set(GENERAL, [m1, m2, m3, tombstone, m5])
       beforeBatch = async (ops) => {
         if (!ops.some((op) => op.op === "message.upsert" && op.containerExternalId === GENERAL)) return
         await db.pool.query(sql`
@@ -593,11 +557,11 @@ describe("Slack reconciler", () => {
       expect({
         aboutGeneral,
         replies: readChannels("conversations.replies"),
-        walkLatest: (await cursor())?.walk_latest_ts,
+        historyTs: (await cursor())?.history_ts,
       }).toEqual({
-        aboutGeneral: [`message.upsert ${id(m4)}`, `message.upsert ${id(m5)}`, `message.delete ${id(m3)}`],
+        aboutGeneral: [`message.upsert ${id(m2)}`, `message.upsert ${id(m3)}`, `message.delete ${id(m4)}`],
         replies: [],
-        walkLatest: m4.ts,
+        historyTs: m3.ts,
       })
     })
 
@@ -610,6 +574,57 @@ describe("Slack reconciler", () => {
       expect(
         fakeIngest.batches.flat().filter((op) => op.op === "container.upsert" && op.externalId === GENERAL)
       ).toEqual([expect.objectContaining({ external: true })])
+    })
+  })
+
+  test("18. a conversation read in several pages reaches memory oldest first, each thread after its parent's page", async () => {
+    const early = syntheticMessage(tsAgo(4 * DAY, 250), "U0SYNTHA2", "Four days back")
+    const late = syntheticMessage(tsAgo(HOUR, 450), "U0SYNTHA1", "An hour back")
+    const r3 = syntheticMessage(tsAgo(10 * 60, 330), "U0SYNTHA2", "A reply newer than the last page", {
+      thread_ts: m3.ts,
+    })
+    workspace.replies.get(`${GENERAL}:${m3.ts}`)!.push(r3)
+    m3.reply_count = 3
+    m3.latest_reply = r3.ts
+    workspace.history.set(GENERAL, [m1, m2, early, m3, m4, late, m5])
+
+    await reconciler.backfill("U0SYNTHA1")
+
+    expect({
+      messages: sentMessageIds(),
+      historyCalls: fakeSlack.callsOf("conversations.history").length,
+      cursor: await cursor(),
+    }).toEqual({
+      messages: [id(m2), id(early), id(m3), id(m4), id(r1), id(r2), id(r3), id(late), id(m5)],
+      historyCalls: 3,
+      cursor: { history_ts: m5.ts, backfill_done: true, version: 3 },
+    })
+  })
+
+  test("19. a walk whose read fails on a later page delivers nothing and leaves its cursor untouched", async () => {
+    fakeSlack.replyOnce("conversations.history", {
+      ok: true,
+      messages: [m5, m4],
+      has_more: true,
+      response_metadata: { next_cursor: "2" },
+    })
+    fakeSlack.replyOnce("conversations.history", { ok: false, error: "internal_error" })
+
+    const outcome = await reconciler.backfill("U0SYNTHA1").then(
+      () => "finished",
+      (error: Error) => error.message
+    )
+
+    expect({
+      outcome,
+      messages: sentMessageIds(),
+      historyCalls: fakeSlack.callsOf("conversations.history").length,
+      cursor: await cursor(),
+    }).toEqual({
+      outcome: "Backfill of U0SYNTHA1 failed in 1 of 1 conversations",
+      messages: [],
+      historyCalls: 2,
+      cursor: { history_ts: null, backfill_done: false, version: 0 },
     })
   })
 })
