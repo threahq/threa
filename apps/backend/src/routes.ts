@@ -35,6 +35,8 @@ import {
   createEmojiImportHandlers,
   CustomEmojiService,
   type EmojiImportService,
+  type EmojiArtService,
+  EMOJI_ART_ROUTE,
 } from "./features/emoji"
 import { createConversationHandlers, BoardExclusionService, BoundaryExtractionService } from "./features/conversations"
 import { CommandAvailabilityService, createCommandHandlers } from "./features/commands"
@@ -258,6 +260,7 @@ interface Dependencies {
   botRuntimeWriteOps: BotRuntimeWriteOps
   storage: StorageProvider
   emojiImportService: EmojiImportService
+  emojiArtService: EmojiArtService
   ai: AI
   controlPlaneClient: ControlPlaneClient | null
   /** This backend's region; null in single-region dev. */
@@ -349,6 +352,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     botRuntimeWriteOps,
     storage,
     emojiImportService,
+    emojiArtService,
     ai,
     controlPlaneClient,
     region,
@@ -439,7 +443,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   })
   const search = createSearchHandlers({ pool, searchService, searchQueryLogService, featureFlagService })
   const memo = createMemoHandlers({ pool, memoExplorerService })
-  const emoji = createEmojiHandlers({ customEmojiService: new CustomEmojiService({ pool, storage }) })
+  const emoji = createEmojiHandlers({ customEmojiService: new CustomEmojiService({ pool, storage }), emojiArtService })
   const emojiImport = createEmojiImportHandlers({ emojiImportService })
   const boardExclusionService = new BoardExclusionService(pool)
   const conversation = createConversationHandlers({
@@ -746,6 +750,12 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     "/api/workspaces/:workspaceId/emojis/custom/:file",
     audit.none("unauthenticated custom emoji serve; keys carry unguessable ULIDs"),
     emoji.serve
+  )
+  app.get(
+    EMOJI_ART_ROUTE,
+    audit.none("unauthenticated standard emoji image serve; global, not workspace data"),
+    rateLimits.emojiArt,
+    emoji.serveArt
   )
 
   app.get("/api/workspaces/:workspaceId/preferences", ...authed, audit("preferences.get", "read"), preferences.get)

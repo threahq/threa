@@ -383,6 +383,12 @@ describe("Emoji Library", () => {
       expect(findMissing(expected)).toEqual([])
     })
 
+    // Emoji 18.0 (Sept 2026)
+    test("supports Emoji 18.0 (2026)", () => {
+      const expected = ["🫫", "🫹", "🫺", "🫌", "🫝", "🛙", "🪋", "🪌", "🪍"]
+      expect(findMissing(expected)).toEqual([])
+    })
+
     // Explicit guard for the rightwards-hand family. The version blocks
     // above could be reorganized or split; this test pins the specific
     // hand emojis and their canonical/aliased shortcode lookups.
@@ -399,13 +405,13 @@ describe("Emoji Library", () => {
       const byGroup: Record<string, number> = {}
       for (const { group } of emojiData.emojis) byGroup[group] = (byGroup[group] ?? 0) + 1
       expect(byGroup).toEqual({
-        smileys: 171,
-        people: 388,
-        animals: 160,
-        food: 131,
-        travel: 219,
+        smileys: 172,
+        people: 390,
+        animals: 161,
+        food: 132,
+        travel: 221,
         activities: 85,
-        objects: 266,
+        objects: 268,
         symbols: 224,
         flags: 270,
       })
@@ -450,6 +456,16 @@ describe("Emoji Library", () => {
 
     test("should leave existing shortcodes unchanged", () => {
       expect(normalizeMessage("Already :+1: normalized")).toBe("Already :+1: normalized")
+    })
+
+    test("should keep a subdivision flag's tag sequence with its black flag", () => {
+      const england = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"
+      const scotland = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
+      const wales = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}"
+
+      expect(normalizeMessage(`${england} ${scotland} ${wales} \u{1F3F4}`)).toBe(
+        ":england: :scotland: :wales: :black_flag:"
+      )
     })
 
     test("should handle emoji without variation selector", () => {

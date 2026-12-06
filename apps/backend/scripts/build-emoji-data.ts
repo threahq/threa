@@ -31,8 +31,9 @@
 
 import { readFileSync, writeFileSync } from "fs"
 import { join } from "path"
+import { emojiArtStem } from "@threahq/types"
 
-const EMOJIBASE_VERSION = "17.0.0"
+const EMOJIBASE_VERSION = "18.0.0"
 const EMOJIBASE_CDN = `https://cdn.jsdelivr.net/npm/emojibase-data@${EMOJIBASE_VERSION}/en`
 
 /**
@@ -42,7 +43,7 @@ const EMOJIBASE_CDN = `https://cdn.jsdelivr.net/npm/emojibase-data@${EMOJIBASE_V
  * lands as a loud failure here instead of a silent dataset change.
  */
 const EMOJI_TEST_URL = "https://unicode.org/Public/emoji/latest/emoji-test.txt"
-const EXPECTED_EMOJI_VERSION = "17.0"
+const EXPECTED_EMOJI_VERSION = "18.0"
 
 /** Ordered by how likely a user is to type the set's spelling first. */
 const SHORTCODE_SETS = ["github", "iamcal", "emojibase", "joypixels", "cldr"] as const
@@ -173,8 +174,11 @@ function toList(value: string | string[] | undefined): string[] {
   return Array.isArray(value) ? value : [value]
 }
 
-/** Every emoji Unicode lists, in listing order, with its group. */
-function parseEmojiTest(text: string): Array<{ emoji: string; group: string }> {
+/**
+ * Every fully-qualified emoji Unicode lists, in listing order: `entries` are the picker's (grouped, no skin
+ * tones), `artStems` the image stems the emoji art route may fetch (all of them).
+ */
+function parseEmojiTest(text: string): { entries: Array<{ emoji: string; group: string }>; artStems: string[] } {
   const version = text.match(/^# Version: ([0-9.]+)/m)?.[1]
   if (version !== EXPECTED_EMOJI_VERSION) {
     throw new Error(
@@ -184,6 +188,7 @@ function parseEmojiTest(text: string): Array<{ emoji: string; group: string }> {
   }
 
   const entries: Array<{ emoji: string; group: string }> = []
+  const artStems = new Set<string>()
   let group = ""
   for (const line of text.split("\n")) {
     if (line.startsWith("# group:")) {
@@ -193,11 +198,12 @@ function parseEmojiTest(text: string): Array<{ emoji: string; group: string }> {
     const match = line.match(/^[0-9A-F ]+;\s*fully-qualified\s*#\s*(\S+)/)
     if (!match) continue
     const emoji = match[1]
+    artStems.add(emojiArtStem(emoji))
     const mapped = GROUPS[group]
     if (!mapped || SKIN_TONE.test(emoji)) continue
     entries.push({ emoji, group: mapped })
   }
-  return entries
+  return { entries, artStems: [...artStems].sort() }
 }
 
 function indexByEmoji(emojis: EmojibaseEmoji[]): Map<string, EmojibaseEmoji> {
@@ -213,6 +219,7 @@ function indexByEmoji(emojis: EmojibaseEmoji[]): Map<string, EmojibaseEmoji> {
 
 async function main() {
   const dataPath = join(import.meta.dir, "../src/features/emoji/emoji-data.json")
+  const artStemsPath = join(import.meta.dir, "../src/features/emoji/emoji-art-stems.json")
   const existing: { emojis: EmojiEntry[] } = JSON.parse(readFileSync(dataPath, "utf-8"))
   console.log(`Loaded ${existing.emojis.length} emojis from emoji-data.json`)
 
@@ -222,7 +229,7 @@ async function main() {
     ...SHORTCODE_SETS.map((name) => fetchJson<ShortcodeSet>(`shortcodes/${name}.json`)),
   ])
 
-  const unicodeEmojis = parseEmojiTest(emojiTest)
+  const { entries: unicodeEmojis, artStems } = parseEmojiTest(emojiTest)
   const bySource = indexByEmoji(emojibase)
   const previous = new Map(existing.emojis.map((entry) => [normalizeEmoji(entry.emoji), entry]))
 
@@ -355,8 +362,10 @@ async function main() {
   const prettier = await import("prettier")
   const config = await prettier.resolveConfig(dataPath)
   writeFileSync(dataPath, await prettier.format(JSON.stringify({ emojis: entries }), { ...config, filepath: dataPath }))
+  writeFileSync(artStemsPath, await prettier.format(JSON.stringify(artStems), { ...config, filepath: artStemsPath }))
 
   console.log(`Wrote ${entries.length} emojis (${added.length} new), ${keywordCount} keywords`)
+  console.log(`Wrote ${artStems.length} emoji art stems`)
   console.log(`Claimed ${Object.values(claimed).reduce((sum, n) => sum + n, 0)} shortcodes`, claimed)
   console.log(`${contested.length} shortcodes were already claimed and dropped`)
 }

@@ -1,0 +1,89 @@
+import type { Readable } from "node:stream"
+import sharp from "sharp"
+import type { GuardedReader } from "@threahq/agent-runtime"
+import { EMOJI_ART_EXTENSION, EMOJI_ART_VERSION } from "@threahq/types"
+import { logger } from "../../lib/logger"
+import type { StorageProvider } from "../../lib/storage/s3-client"
+import artStems from "./emoji-art-stems.json"
+
+const NOTO_SOURCE = "https://raw.githubusercontent.com/googlefonts/noto-emoji/e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e"
+// These flags are git symlinks at the pinned commit; the raw host serves a symlink as its target's file name.
+const SYMLINKED_STEMS: ReadonlyMap<string, string> = new Map([
+  ["1f1e7_1f1fb", "1f1f3_1f1f4"],
+  ["1f1e8_1f1f5", "1f1eb_1f1f7"],
+  ["1f1e9_1f1ec", "1f1ee_1f1f4"],
+  ["1f1ea_1f1e6", "1f1ea_1f1f8"],
+  ["1f1ed_1f1f2", "1f1e6_1f1fa"],
+  ["1f1f2_1f1eb", "1f1eb_1f1f7"],
+  ["1f1f8_1f1ef", "1f1f3_1f1f4"],
+  ["1f1fa_1f1f2", "1f1fa_1f1f8"],
+])
+const ART_SIZE = 128
+const SOURCE_MAX_BYTES = 1024 * 1024
+const SOURCE_TIMEOUT_MS = 10_000
+const FLAG_SVG_DENSITY = 300
+const SVG_ONLY_FLAG = /^(1f1(e[6-9a-f]|f[0-9a-f])_1f1(e[6-9a-f]|f[0-9a-f])|1f3f4(_e00[2-7][0-9a-f])+_e007f)$/
+
+const ALLOWED_STEMS: ReadonlySet<string> = new Set(artStems)
+
+export type EmojiArt = { kind: "ok"; body: Readable | Buffer } | { kind: "not_found" } | { kind: "unavailable" }
+
+function sourcePath(requestedStem: string): string {
+  const stem = SYMLINKED_STEMS.get(requestedStem) ?? requestedStem
+  return SVG_ONLY_FLAG.test(stem)
+    ? `third_party/region-flags/waved-svg/emoji_u${stem}.svg`
+    : `2D/png/128/emoji_u${stem}.png`
+}
+
+export class EmojiArtService {
+  private readonly storage: StorageProvider
+  private readonly guardedReader: GuardedReader
+
+  constructor({ storage, guardedReader }: { storage: StorageProvider; guardedReader: GuardedReader }) {
+    this.storage = storage
+    this.guardedReader = guardedReader
+  }
+
+  async get(version: string, stem: string): Promise<EmojiArt> {
+    if (version !== EMOJI_ART_VERSION || !ALLOWED_STEMS.has(stem)) return { kind: "not_found" }
+
+    const key = `emoji-art/${version}/${stem}${EMOJI_ART_EXTENSION}`
+    if (await this.storage.objectExists(key)) {
+      return { kind: "ok", body: await this.storage.getObjectStream(key) }
+    }
+
+    const url = `${NOTO_SOURCE}/${sourcePath(stem)}`
+    let read: Awaited<ReturnType<GuardedReader>>
+    try {
+      read = await this.guardedReader(url, {
+        accept: "image/png, image/svg+xml",
+        maxBytes: SOURCE_MAX_BYTES,
+        timeoutMs: SOURCE_TIMEOUT_MS,
+      })
+    } catch (error) {
+      logger.error({ err: error, url }, "Emoji art source request failed")
+      return { kind: "unavailable" }
+    }
+    if (read.kind !== "ok") {
+      if (read.kind === "failed" && read.status === 404) {
+        logger.error({ url }, "Emoji art source has no image for an allowlisted stem")
+        return { kind: "not_found" }
+      }
+      logger.error({ url, read }, "Emoji art source answered without an image")
+      return { kind: "unavailable" }
+    }
+
+    let image: Buffer
+    try {
+      image = await sharp(read.bytes, { density: FLAG_SVG_DENSITY })
+        .resize(ART_SIZE, ART_SIZE, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+        .webp()
+        .toBuffer()
+    } catch (error) {
+      logger.error({ err: error, url }, "Emoji art source answered with an image that cannot be decoded")
+      return { kind: "unavailable" }
+    }
+    await this.storage.putObject(key, image, "image/webp")
+    return { kind: "ok", body: image }
+  }
+}

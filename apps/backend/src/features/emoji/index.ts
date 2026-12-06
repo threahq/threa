@@ -1,4 +1,4 @@
-export { createEmojiHandlers } from "./handlers"
+export { createEmojiHandlers, EMOJI_ART_ROUTE, isRoutableEmojiArtPath } from "./handlers"
 
 export { EmojiUsageRepository } from "./usage-repository"
 export type { EmojiUsage, InsertEmojiUsageParams } from "./usage-repository"
@@ -8,6 +8,7 @@ export type { EmojiUsageHandlerConfig } from "./usage-outbox-handler"
 
 export { CustomEmojiService } from "./custom-emoji-service"
 export { EmojiImportService } from "./emoji-import-service"
+export { EmojiArtService } from "./emoji-art-service"
 export { createEmojiImportHandlers } from "./emoji-import-handlers"
 export {
   createEmojiImportReadWorker,
