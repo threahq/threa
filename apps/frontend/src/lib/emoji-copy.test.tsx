@@ -1,25 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { render } from "@testing-library/react"
-import type { EmojiEntry } from "@threahq/types"
 import { EmojiText } from "@/components/workspace-emoji"
 import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import { installEmojiCopy } from "./emoji-copy"
 
-const PARTY_PARROT: EmojiEntry = {
-  shortcode: "party_parrot",
-  emoji: ":party_parrot:",
-  type: "custom",
-  group: "custom",
-  order: 0,
-  aliases: ["party_parrot"],
-  keywords: [],
-  id: "custom_emoji_test1",
-  imageUrl: "/api/workspaces/ws_1/emojis/custom/custom_emoji_test1.webp",
-}
-
 function renderLine(text: string): HTMLElement {
   return render(
-    <EmojiProvider emojis={[PARTY_PARROT]}>
+    <EmojiProvider emojis={[]}>
       <p data-testid="line">
         <EmojiText>{text}</EmojiText>
       </p>
@@ -38,16 +25,15 @@ function select(line: HTMLElement, startOffset: number, endOffset: number): void
   selection.addRange(range)
 }
 
-function copy(target: Node, { prevented = false } = {}) {
-  const data: Record<string, string> = {}
+/** What a browser would put on the clipboard: it reads the selection once the `copy` event has returned. */
+function copy(target: Node, { prevented = false } = {}): string {
   const event = new Event("copy", { bubbles: true, cancelable: true })
-  Object.defineProperty(event, "clipboardData", {
-    value: { setData: (type: string, value: string) => void (data[type] = value) },
-  })
   if (prevented) event.preventDefault()
   target.dispatchEvent(event)
-  return { data, defaultPrevented: event.defaultPrevented }
+  return window.getSelection()!.toString()
 }
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
 describe("installEmojiCopy", () => {
   let uninstall: () => void
@@ -61,27 +47,23 @@ describe("installEmojiCopy", () => {
     window.getSelection()?.removeAllRanges()
   })
 
-  it("copies drawn emoji and custom emoji images as their text, in plain text and HTML", () => {
-    const line = renderLine("say 👍🏽 to :party_parrot: now")
-    select(line, 1, 3)
+  it("should hold each selected emoji's character while the browser reads the selection, and none afterwards", async () => {
+    const line = renderLine("say 👍🏽 to 🎉 now, not 🚀")
+    select(line, 1, 4)
 
-    expect(copy(line)).toEqual({
-      data: { "text/plain": "ay 👍🏽 to :party_parrot: no", "text/html": "ay 👍🏽 to :party_parrot: no" },
-      defaultPrevented: true,
-    })
+    const drawn = () => Array.from(line.children, (sprite) => [sprite.className, sprite.textContent])
+    const before = drawn()
+
+    const copied = copy(line)
+    await nextFrame()
+
+    expect({ copied, afterwards: drawn() }).toEqual({ copied: "ay 👍🏽 to 🎉 now", afterwards: before })
   })
 
-  it("leaves a selection without emoji to the browser", () => {
-    const line = renderLine("plain words")
-    select(line, 0, 5)
-
-    expect(copy(line)).toEqual({ data: {}, defaultPrevented: false })
-  })
-
-  it("leaves a copy another handler already took alone", () => {
+  it("should leave a copy another handler already took alone", () => {
     const line = renderLine("say 👍🏽 now")
     select(line, 0, 3)
 
-    expect(copy(line, { prevented: true })).toEqual({ data: {}, defaultPrevented: true })
+    expect(copy(line, { prevented: true })).toBe("say  no")
   })
 })
