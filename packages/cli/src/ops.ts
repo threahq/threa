@@ -1,6 +1,6 @@
 import { ThreaApiError, type ThreaApiClient } from "./api-client"
 import type { ThreaConfig } from "./config"
-import { enrichConversation, enrichMessages, enrichStreamContext } from "./enrich"
+import { enrichConversation, enrichMemoOwners, enrichMessages, enrichStreamContext } from "./enrich"
 import type { RefResolver } from "./resolver"
 import type { SealedStreams } from "./sealed"
 import type { TokenStore } from "./token-store"
@@ -263,25 +263,41 @@ export function toIsoInstant(value: string): string | undefined {
   return Number.isNaN(instant.getTime()) ? undefined : instant.toISOString()
 }
 
+/** The user the key belongs to, for filters about the caller. */
+async function callerUserId(client: ThreaApiClient): Promise<string> {
+  const { data } = await client.get<{ data: Principal }>("/me")
+  if (data.kind === "user" && typeof data.userId === "string") return data.userId
+  throw new ToolInputError("INVALID_ARGUMENT", `mine needs a personal key; this key belongs to a ${data.kind}`)
+}
+
 /** `streams` are already-resolved stream ids; the memory service rejects the filter, so its client never sets it. */
 export type MemoSearchArgs = Pick<
   SearchArgs,
-  "query" | "exact" | "memo_type" | "knowledge_type" | "tags" | "scope" | "before" | "after" | "limit"
+  "query" | "exact" | "memo_type" | "knowledge_type" | "tags" | "scope" | "before" | "after" | "limit" | "mine"
 > & { streams?: string[] }
 
-export function searchMemos(client: ThreaApiClient, args: MemoSearchArgs): Promise<unknown> {
-  return client.post("/memos/search", {
-    query: args.query,
-    exact: args.exact,
-    streams: args.streams,
-    memoType: args.memo_type,
-    knowledgeType: args.knowledge_type,
-    tags: args.tags,
-    scope: args.scope,
-    before: args.before,
-    after: args.after,
-    limit: args.limit,
-  })
+/** Threa drops `ownerUserId` from a key pinned to an earlier version, which would answer with everyone's memos. */
+const OWNER_FILTER_API_VERSION = "2026-12-06"
+
+export async function searchMemos(client: ThreaApiClient, args: MemoSearchArgs): Promise<unknown> {
+  const ownerUserId = args.mine ? await callerUserId(client) : undefined
+  return client.post(
+    "/memos/search",
+    {
+      query: args.query,
+      exact: args.exact,
+      streams: args.streams,
+      memoType: args.memo_type,
+      knowledgeType: args.knowledge_type,
+      tags: args.tags,
+      scope: args.scope,
+      before: args.before,
+      after: args.after,
+      limit: args.limit,
+      ownerUserId,
+    },
+    ownerUserId ? { "Threa-Version": OWNER_FILTER_API_VERSION } : undefined
+  )
 }
 
 export function getMemo(client: ThreaApiClient, memoId: string): Promise<unknown> {
@@ -325,7 +341,19 @@ export const SEARCH_LIMIT_MAX: Record<SearchWhat, number> = { messages: 50, memo
 
 const ALLOWED_FILTERS: Record<SearchWhat, readonly string[]> = {
   messages: ["query", "semantic", "exact", "stream_ids", "type", "before", "after", "limit"],
-  memos: ["query", "exact", "stream_ids", "memo_type", "knowledge_type", "tags", "scope", "before", "after", "limit"],
+  memos: [
+    "query",
+    "exact",
+    "stream_ids",
+    "memo_type",
+    "knowledge_type",
+    "tags",
+    "scope",
+    "mine",
+    "before",
+    "after",
+    "limit",
+  ],
   attachments: ["query", "stream_ids", "content_types", "limit"],
 }
 
@@ -339,6 +367,7 @@ const FILTER_KEYS = [
   "knowledge_type",
   "tags",
   "scope",
+  "mine",
   "content_types",
   "before",
   "after",
@@ -356,6 +385,8 @@ export interface SearchArgs {
   knowledge_type?: (typeof KNOWLEDGE_TYPES)[number][]
   tags?: string[]
   scope?: (typeof MEMO_SCOPES)[number]
+  /** Only action items the caller owes. */
+  mine?: boolean
   content_types?: (typeof EXTRACTION_CONTENT_TYPES)[number][]
   before?: string
   after?: string
@@ -421,7 +452,8 @@ export async function search(client: ThreaApiClient, resolver: RefResolver, args
   }
   if (what === "memos") {
     const streams = args.stream_ids ? await resolver.resolveStreams(args.stream_ids) : undefined
-    return searchMemos(client, { ...args, streams })
+    const response = (await searchMemos(client, { ...args, streams })) as Envelope<unknown[]>
+    return { ...response, data: await enrichMemoOwners(response.data, resolver) }
   }
   const streams = args.stream_ids ? await resolver.resolveStreams(args.stream_ids) : undefined
   const response = await client.post<PagedEnvelope<unknown>>("/attachments/search", {

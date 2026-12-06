@@ -39,6 +39,7 @@ export const searchCommand: CommandSpec = {
     " (repeatable)  --tag t (repeatable)  --scope " +
     MEMO_SCOPES.join("|") +
     "\n" +
+    "          --mine (only action items you owe; needs a personal key)\n" +
     "attachments: --content-type " +
     EXTRACTION_CONTENT_TYPES.join("|") +
     " (repeatable)\n" +
@@ -54,6 +55,7 @@ export const searchCommand: CommandSpec = {
     "knowledge-type": { type: "string", multiple: true },
     tag: { type: "string", multiple: true },
     scope: { type: "string" },
+    mine: { type: "boolean" },
     "content-type": { type: "string", multiple: true },
     before: { type: "string" },
     after: { type: "string" },
@@ -82,6 +84,7 @@ export const searchCommand: CommandSpec = {
     if (tags) args.tags = tags
     const scope = stringFlag(values, "scope")
     if (scope) args.scope = scope as SearchArgs["scope"]
+    if (values.mine === true) args.mine = true
     const contentTypes = arrayFlag(values, "content-type")
     if (contentTypes) args.content_types = contentTypes as SearchArgs["content_types"]
     const before = instantFlag(values, "before")
@@ -128,12 +131,15 @@ export function renderMemoResult(r: Record<string, unknown>): string {
   const root = (r.rootStream ?? null) as { name?: string | null } | null
   const scope = [root?.name, source?.name].filter((n): n is string => Boolean(n))
   const scopeLabel = scope[0] === scope[1] ? scope[0] : scope.join(" › ")
+  const owner = (r.owner ?? null) as { name?: string } | null
   const header = joinFields([
     String(memo.id ?? "?"),
     typeof memo.knowledgeType === "string" ? memo.knowledgeType : undefined,
     typeof memo.status === "string" && memo.status !== "active" ? memo.status : undefined,
     fmtTimestamp(memo.latestSourceAt),
     scopeLabel || undefined,
+    typeof memo.ownerUserId === "string" ? `owner: ${owner?.name ?? memo.ownerUserId}` : undefined,
+    typeof memo.dueAt === "string" ? `due: ${fmtTimestamp(memo.dueAt)}` : undefined,
   ])
   const title = typeof memo.title === "string" ? memo.title : ""
   return `${header}\n  ${snippet(`${title}${title && memo.abstract ? " — " : ""}${String(memo.abstract ?? "")}`)}`

@@ -1,8 +1,10 @@
 import { MemoryRouter } from "react-router-dom"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen, spyOnExport } from "@/test"
 import { createMockMemoResult } from "@/test/fixtures/search"
 import * as relativeTimeModule from "@/components/relative-time"
+import * as contextsModule from "@/contexts"
+import * as hooks from "@/hooks"
 import { MemoResultItem } from "./memo-result-item"
 
 function renderItem(memo: Parameters<typeof createMockMemoResult>[0]) {
@@ -31,5 +33,33 @@ describe("MemoResultItem time", () => {
   it("shows no time when no source resolves", () => {
     renderItem({ latestSourceAt: null })
     expect(screen.queryByTestId("memo-time")).not.toBeInTheDocument()
+  })
+})
+
+describe("MemoResultItem action item owner and due date", () => {
+  const due = new Date(2026, 2, 13, 23, 59, 59).toISOString()
+
+  beforeEach(() => {
+    vi.spyOn(contextsModule, "usePreferences").mockReturnValue({ preferences: undefined } as never)
+    vi.spyOn(hooks, "useActors").mockReturnValue({
+      getActorName: (id: string) => (id === "usr_ada" ? "Synthetic Ada" : "Unknown"),
+    } as unknown as ReturnType<typeof hooks.useActors>)
+  })
+
+  it("names the owner and the due date of an action item", () => {
+    renderItem({ knowledgeType: "action_item", ownerUserId: "usr_ada", dueAt: due })
+    expect({
+      owner: screen.getByText("Synthetic Ada").textContent,
+      due: screen.getByText(/^Due /).textContent,
+    }).toEqual({ owner: "Synthetic Ada", due: "Due 2026-03-13" })
+  })
+
+  it("shows nothing extra for an action item with neither, or for another type that carries them", () => {
+    renderItem({ knowledgeType: "action_item" })
+    renderItem({ knowledgeType: "decision", ownerUserId: "usr_ada", dueAt: due })
+    expect({ owner: screen.queryByText("Synthetic Ada"), due: screen.queryByText(/^Due /) }).toEqual({
+      owner: null,
+      due: null,
+    })
   })
 })

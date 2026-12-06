@@ -326,6 +326,18 @@ export const memoItemSchema = z.object({
     .describe(
       "Ids of existing memos (from the Memory Context or Existing Memos list) whose conclusion this memo REPLACES or REVERSES — the retired memos are removed from active memory with every claim they hold, so list one only when this memo restates each of its claims that still holds. Null when this memo retires nothing"
     ),
+  ownerUserId: z
+    .string()
+    .nullable()
+    .describe(
+      "action_item only: the id of the participant who owes the work, from the Participants list. Only when the messages make it unambiguous who took the work on or was asked to do it; null otherwise, and null for every other type"
+    ),
+  dueAt: z
+    .string()
+    .nullable()
+    .describe(
+      'action_item only: when the work is due, as an ISO 8601 datetime with the UTC offset of the timezone given under "Timezone" (e.g. "2026-03-13T23:59:59+01:00"); the end of that day when only a day was stated. Only when a date or deadline was stated; null otherwise, and null for every other type'
+    ),
 })
 
 export type MemoItemOutput = z.infer<typeof memoItemSchema>
@@ -492,7 +504,7 @@ How to write the memos that clear both gates:
 9. ANCHOR DATES when possible - Convert relative dates ("yesterday", "next week") to actual dates using today's date, given under "Today" at the end of these instructions. Message tags also carry a relative \`age\` (e.g. \`age="3 days ago"\`) — use it to anchor dates and to judge durability: a passing state from days ago has gone stale, while a decision or validated learning stays durable regardless of age. If ambiguous, leave as-is.
 10. CAPTURE THE LANDING, NOT THE JOURNEY. When a conversation weighs options or swings back and forth, the memo records where it LANDED — the final position with the winning rationale. A stance the conversation itself later abandoned or reversed is the journey, not the knowledge; never emit a memo for it, and never present an intermediate lean as the decision.
 11. NEVER INVERT A CONCLUSION. State a decision only in the direction the messages actually commit to. Before writing a decision memo, locate the message where the choice is committed ("let's do X", "ok, we'll go with X", agreement right after X was proposed) and make the memo's headline match THAT side — a memo whose supporting rationale argues for X must not conclude Y. If you cannot tell which side was chosen, it is not a decision memo; capture nothing rather than guessing.
-12. ONE ACTION ITEM PER MEMO. ${OWED_WORK} Each piece of owed work is its own action_item memo — never folded into a decision memo, never merged with another person's item. State who owes it, what is owed and to whom, and the due date when one was stated, anchored per rule 9. A decision with two follow-ups owed by others is three memos. A participant volunteering the immediate next step of carrying out what was just decided, unasked or for the same day, owes no separate item: that step belongs to the decision memo, if anywhere. A to-do that is not owed work is not a memo of any type.
+12. ONE ACTION ITEM PER MEMO. ${OWED_WORK} Each piece of owed work is its own action_item memo — never folded into a decision memo, never merged with another person's item. State who owes it, what is owed and to whom, and the due date when one was stated. Also set the owner in ownerUserId, using an id from the Participants list and only when the messages make it unambiguous who took the work on or was asked to do it, and the due date in dueAt, only when a date or deadline was stated. Anchor a relative deadline ("by Friday", "end of month") to the date of the message that states it, read from that message's createdAt in the timezone under "Timezone", not to today. A hand-over names the new owner. A decision with two follow-ups owed by others is three memos. A participant volunteering the immediate next step of carrying out what was just decided, unasked or for the same day, owes no separate item: that step belongs to the decision memo, if anywhere. A to-do that is not owed work is not a memo of any type.
 13. ONLY WHAT IS STILL OWED. Work these messages show done or dropped is no longer owed: write no action item for it. When an action_item memo among the memos you are shown (each is listed with its type) covers that work, list its id in retiresMemoIds and write nothing for it — the work being finished is not itself a memo. Work handed to someone else is still owed: write it as a new action item under its new owner and list the old memo's id in supersedesMemoIds.
 
 CHOOSING knowledgeType — pick the tightest fit; if nothing fits, the memo probably should not exist:
@@ -507,7 +519,8 @@ Output ONLY valid JSON matching the schema.
 
 ---
 Output language: {{MEMO_LANGUAGE_RULE}}
-Today: {{CURRENT_DATE}}`
+Today: {{CURRENT_DATE}}
+Timezone: {{TIMEZONE}}`
 
 /**
  * Rule 5 of the memorizer prompt. With a canonical `memoLanguage` every memo is
@@ -529,10 +542,9 @@ export function getMemorizerSystemPrompt(
 ): string {
   const tz = timezone ?? "UTC"
   const today = formatDate(now, tz, "YYYY-MM-DD")
-  return MEMORIZER_SYSTEM_PROMPT_TEMPLATE.replace("{{CURRENT_DATE}}", today).replace(
-    "{{MEMO_LANGUAGE_RULE}}",
-    memoLanguageRule(memoLanguage)
-  )
+  return MEMORIZER_SYSTEM_PROMPT_TEMPLATE.replace("{{CURRENT_DATE}}", today)
+    .replace("{{TIMEZONE}}", tz)
+    .replace("{{MEMO_LANGUAGE_RULE}}", memoLanguageRule(memoLanguage))
 }
 
 export const MEMORIZER_CONVERSATION_PROMPT = `Extract the memos worth remembering from this conversation.
@@ -541,6 +553,9 @@ When the conversation REVERSES or replaces a conclusion a memory-context memo st
 
 ## Memory Context (prior memos in this stream)
 {{MEMORY_CONTEXT}}
+
+## Participants
+{{PARTICIPANTS}}
 
 ## Conversation Messages
 {{MESSAGES}}
@@ -560,6 +575,9 @@ When the conversation has REVERSED or replaced a conclusion an existing memo or 
 
 ## Existing Memos for this conversation
 {{EXISTING_MEMOS}}
+
+## Participants
+{{PARTICIPANTS}}
 
 ## Updated Conversation
 {{MESSAGES}}

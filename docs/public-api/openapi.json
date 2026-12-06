@@ -331,6 +331,7 @@
                   "scope": { "type": "string", "enum": ["user", "stream", "workspace"] },
                   "before": { "type": "string", "format": "date-time" },
                   "after": { "type": "string", "format": "date-time" },
+                  "ownerUserId": { "type": "string", "minLength": 1 },
                   "limit": { "default": 20, "type": "integer", "minimum": 1, "maximum": 100 }
                 },
                 "required": ["query", "limit"],
@@ -383,6 +384,8 @@
                               "sourceSessionId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                               "scope": { "type": "string", "enum": ["user", "stream", "workspace"] },
                               "scopeUserId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                              "ownerUserId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                              "dueAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                               "createdAt": { "type": "string", "format": "date-time" },
                               "updatedAt": { "type": "string", "format": "date-time" },
                               "archivedAt": {
@@ -416,6 +419,8 @@
                               "sourceSessionId",
                               "scope",
                               "scopeUserId",
+                              "ownerUserId",
+                              "dueAt",
                               "createdAt",
                               "updatedAt",
                               "archivedAt",
@@ -546,6 +551,8 @@
                             "enum": ["decision", "learning", "procedure", "context", "reference", "action_item"]
                           },
                           "sourceMessageIds": { "type": "array", "items": { "type": "string" } },
+                          "ownerUserId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "dueAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                           "createdAt": { "type": "string", "format": "date-time" },
                           "earliestSourceAt": {
                             "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
@@ -561,6 +568,8 @@
                           "abstract",
                           "knowledgeType",
                           "sourceMessageIds",
+                          "ownerUserId",
+                          "dueAt",
                           "createdAt",
                           "earliestSourceAt",
                           "latestSourceAt",
@@ -668,6 +677,8 @@
                             "sourceSessionId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                             "scope": { "type": "string", "enum": ["user", "stream", "workspace"] },
                             "scopeUserId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "ownerUserId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "dueAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                             "createdAt": { "type": "string", "format": "date-time" },
                             "updatedAt": { "type": "string", "format": "date-time" },
                             "archivedAt": {
@@ -701,6 +712,8 @@
                             "sourceSessionId",
                             "scope",
                             "scopeUserId",
+                            "ownerUserId",
+                            "dueAt",
                             "createdAt",
                             "updatedAt",
                             "archivedAt",

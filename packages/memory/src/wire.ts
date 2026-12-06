@@ -23,6 +23,7 @@ export const searchMemosSchema = z.object({
   scope: z.enum(MEMO_SCOPES).optional(),
   before: z.string().datetime().optional(),
   after: z.string().datetime().optional(),
+  ownerUserId: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(MEMO_SEARCH_MAX_LIMIT).optional().default(20),
 })
 
@@ -57,6 +58,8 @@ const memoSchema = z.object({
   sourceSessionId: z.string().nullable(),
   scope: z.enum(MEMO_SCOPES),
   scopeUserId: z.string().nullable(),
+  ownerUserId: z.string().nullable(),
+  dueAt: z.string().datetime().nullable(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   archivedAt: z.string().datetime().nullable(),
@@ -77,6 +80,8 @@ const recalledMemoSchema = z.object({
   abstract: z.string(),
   knowledgeType: z.enum(KNOWLEDGE_TYPES),
   sourceMessageIds: z.array(z.string()),
+  ownerUserId: z.string().nullable(),
+  dueAt: z.string().datetime().nullable(),
   createdAt: z.string().datetime(),
   earliestSourceAt: z.string().datetime().nullable(),
   latestSourceAt: z.string().datetime().nullable(),
@@ -140,6 +145,7 @@ function serializeMemo({
     createdAt: memo.createdAt.toISOString(),
     updatedAt: memo.updatedAt.toISOString(),
     archivedAt: memo.archivedAt?.toISOString() ?? null,
+    dueAt: memo.dueAt?.toISOString() ?? null,
     earliestSourceAt: memo.earliestSourceAt?.toISOString() ?? null,
     latestSourceAt: memo.latestSourceAt?.toISOString() ?? null,
   }
@@ -170,6 +176,7 @@ export function serializeMemoRecall({ outcome, memos }: RecallResult): WireMemoR
   return {
     data: memos.map((memo) => ({
       ...memo,
+      dueAt: memo.dueAt?.toISOString() ?? null,
       createdAt: memo.createdAt.toISOString(),
       earliestSourceAt: memo.earliestSourceAt?.toISOString() ?? null,
       latestSourceAt: memo.latestSourceAt?.toISOString() ?? null,

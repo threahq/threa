@@ -24,6 +24,8 @@ Threa groups related messages into conversations and looks at each one as a whol
 - Action item: work someone took on or was asked to do, with who owes it, what it is and the due date if one was set. Each one is its own memo.
 - Context: lasting background on why something is the way it is.
 
+When the conversation makes it clear, an action item names the person who owes it and its due date, and the memory page shows both on the memo. They are a suggestion read from the messages, not an assignment. Nobody is named when it is unclear who took the work on.
+
 An action item has no done checkbox. When later messages in the same conversation show the work was done or dropped, the action item is retired and nothing replaces it. When they show it was handed to someone else, a new action item for the new owner replaces it.
 
 Passing status ("it's broken right now"), reactions to news, plans for the evening and conversations that were only chat usually produce nothing. One conversation can produce up to five memos. A memo has a title, an abstract, key points, tags and links back to the messages it came from.

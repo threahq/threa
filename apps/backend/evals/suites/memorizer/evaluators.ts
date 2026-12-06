@@ -256,6 +256,51 @@ export const knowledgeTypeEvaluator: Evaluator<MemorizerOutput, MemorizerExpecte
   },
 }
 
+/**
+ * Scores one action-item field: a value means some action item must carry it, null means none may carry
+ * any, undefined skips. `read` maps an action item to the comparable value.
+ */
+function actionItemFieldEvaluator(
+  name: string,
+  pick: (expected: MemorizerExpected) => string | null | undefined,
+  read: (memo: MemorizerOutput["memos"][number], output: MemorizerOutput) => string | null
+): Evaluator<MemorizerOutput, MemorizerExpected> {
+  return {
+    name,
+    evaluate: (output, expected): EvaluatorResult => {
+      const want = pick(expected)
+      if (want === undefined) return { name, score: 1, passed: true, details: `No ${name} requirement` }
+      if (output.error) return { name, score: 0, passed: false, details: `Error: ${output.error}` }
+      const items = output.memos.filter((m) => m.knowledgeType === "action_item")
+      const got = items.map((m) => read(m, output))
+      const passed = want === null ? got.every((value) => value === null) : got.includes(want)
+      return {
+        name,
+        score: passed ? 1 : 0,
+        passed,
+        details: passed
+          ? undefined
+          : `expected ${want ?? "none"} — got ${items.map((m, i) => `"${m.title}" (${got[i] ?? "none"})`).join(" | ") || "no action items"}`,
+      }
+    },
+  }
+}
+
+export const ownerEvaluator = actionItemFieldEvaluator(
+  "owner",
+  (expected) => expected.expectOwner,
+  (memo) => memo.ownerUserId
+)
+
+export const dueDateEvaluator = actionItemFieldEvaluator(
+  "due-date",
+  (expected) => expected.expectDueDate,
+  (memo, output) =>
+    memo.dueAt === null
+      ? null
+      : new Intl.DateTimeFormat("en-CA", { timeZone: output.input.timezone ?? "UTC" }).format(new Date(memo.dueAt))
+)
+
 export const accuracyEvaluator: RunEvaluator<MemorizerOutput, MemorizerExpected> = {
   name: "accuracy",
   evaluate: (cases: CaseResult<MemorizerOutput, MemorizerExpected>[]): EvaluatorResult => {

@@ -55,16 +55,20 @@ export function registerSearchMemosTool(server: McpServer, client: ThreaApiClien
         "items captured from the team's conversations, each citing the source messages it came from. Search " +
         "this before asking a human. query is meaning-based and optional: leave it out to browse the most " +
         "recent memos. `exact: true` (or a query wrapped in double quotes) matches a literal phrase. Filters: " +
-        "memo_type (message vs. conversation source), knowledge_type, tags, before/after (ISO-8601 datetimes, " +
+        "memo_type (message vs. conversation source), knowledge_type, tags, `mine: true` (only action items " +
+        "the key's user owes), before/after (ISO-8601 datetimes, " +
         "matched against when the source messages were posted, not when the memo was captured), limit (≤100, " +
         "default 20). Results are { data: [{ memo, sourceStream, rootStream }] }; memo.sourceMessageIds lists " +
-        "the cited messages, and get_memo returns them with links back to the originals.",
+        "the cited messages, and get_memo returns them with links back to the originals. An action item's " +
+        "memo.ownerUserId and memo.dueAt (ISO-8601) name who owes it and when, when the conversation made " +
+        "that clear; the row's owner is { id, name } for an owner the service can name, otherwise null.",
       inputSchema: {
         query: z.string().optional(),
         exact: z.boolean().optional(),
         memo_type: z.array(z.enum(MEMO_TYPES)).optional(),
         knowledge_type: z.array(z.enum(KNOWLEDGE_TYPES)).optional(),
         tags: z.array(z.string()).optional(),
+        mine: z.boolean().optional(),
         before: z.string().optional(),
         after: z.string().optional(),
         limit: z.number().int().min(1).max(MEMO_LIMIT_MAX).optional(),

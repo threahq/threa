@@ -179,6 +179,8 @@ interface MemoToCreate {
   /** Inherited from the memos this one retires when any of them reached fewer readers than its location. */
   sourceStreamIds?: string[]
   requiresBrowse?: boolean
+  ownerUserId?: string | null
+  dueAt?: Date | null
 }
 
 /**
@@ -206,6 +208,8 @@ function toCapturedMemo(memo: MemoToCreate, conversationId: string): CapturedMem
     knowledgeType: memo.knowledgeType,
     sourceMessageIds: memo.sourceMessageIds,
     conversationId,
+    ownerUserId: memo.ownerUserId ?? null,
+    dueAt: memo.dueAt ?? null,
   }
 }
 
@@ -503,11 +507,13 @@ export class MemoService implements MemoServiceLike {
       }
 
       const authorTimezones = new Map<string, string | null>()
+      const userNames = new Map<string, string>()
       const localeCounts = new Map<string, number>()
       if (authorIds.size > 0) {
         const members = await UserRepository.findByIds(client, workspaceId, Array.from(authorIds))
         for (const member of members) {
           authorTimezones.set(member.id, member.timezone)
+          userNames.set(member.id, member.name)
           if (member.locale) localeCounts.set(member.locale, (localeCounts.get(member.locale) ?? 0) + 1)
         }
       }
@@ -530,6 +536,7 @@ export class MemoService implements MemoServiceLike {
         existingConversationMemos,
         formattedConversations,
         authorTimezones,
+        userNames,
         memoLanguage,
         memoScope,
         readerAudience,
@@ -791,6 +798,11 @@ export class MemoService implements MemoServiceLike {
         // recording that version would let this one retire text it never saw.
         for (const memo of memoryContext) if (!shownContextMemos.has(memo.id)) shownContextMemos.set(memo.id, memo)
 
+        const participants = conversation.participantIds.flatMap((id) => {
+          const name = fetchedData.userNames.get(id)
+          return name === undefined ? [] : [{ id, name }]
+        })
+
         // A conversation yields a set of single-topic memos. On revision the
         // memorizer sees the existing memos and emits only what is new or changed;
         // existing memos are left untouched (no supersession, no linking yet).
@@ -804,6 +816,7 @@ export class MemoService implements MemoServiceLike {
               conversationId: conversation.id,
               authorTimezone,
               memoLanguage: fetchedData.memoLanguage,
+              participants,
               now: this.now(),
             })
           : await this.memorizer.memorizeConversation(formattedMessages, {
@@ -814,6 +827,7 @@ export class MemoService implements MemoServiceLike {
               conversationId: conversation.id,
               authorTimezone,
               memoLanguage: fetchedData.memoLanguage,
+              participants,
               now: this.now(),
             })
 
@@ -858,6 +872,8 @@ export class MemoService implements MemoServiceLike {
             scopeUserId: fetchedData.memoScope.scopeUserId,
             sharedRootStreamId: fetchedData.sharedRootStreamId,
             supersedesMemoIds: content.supersedesMemoIds,
+            ownerUserId: content.ownerUserId,
+            dueAt: content.dueAt,
           })
         }
         if (retiresMemoIds.length > 0) {
@@ -1043,6 +1059,7 @@ export class MemoService implements MemoServiceLike {
           scopeUserId: memoData.scopeUserId,
           audiences: [fetchedData.readerAudience],
           sharedRootStreamId: memoData.sharedRootStreamId,
+          ownerUserId: memoData.ownerUserId,
         })
         if (duplicate && !explicitSupersedeIds.includes(duplicate.memo.id)) {
           // The reversed memos still retire even though the correction itself
@@ -1486,6 +1503,8 @@ export class MemoService implements MemoServiceLike {
               knowledgeType,
               sourceMessageIds: resolvedSourceIds,
               conversationId: sourceConversation?.id ?? null,
+              ownerUserId: null,
+              dueAt: null,
             },
           ],
         })
@@ -1702,6 +1721,8 @@ export class MemoService implements MemoServiceLike {
           title: content.title,
           knowledgeType: content.knowledgeType,
           sourceMessageIds: [anchorMessageId],
+          ownerUserId: null,
+          dueAt: null,
         })
       }
 
