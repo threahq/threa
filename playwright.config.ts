@@ -140,8 +140,6 @@ const sharedBackendEnv = {
   CALL_SWEEP_INTERVAL_MS: "1000",
   // GitHub reads (emoji pack imports) go to the stand-in API in fake-github.ts.
   GITHUB_API_URL: `http://localhost:${fakeGithubPort}`,
-  // Standard emoji images come from a stand-in, not from Noto's repository on GitHub.
-  USE_STUB_EMOJI_ART: "true",
   // MinIO S3-compatible storage for file uploads
   S3_BUCKET: "threa-browser-test",
   S3_REGION: "us-east-1",

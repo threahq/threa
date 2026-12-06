@@ -4,7 +4,6 @@ import { createRateLimit, getClientIp, type RateLimitRejection } from "@threahq/
 import { BOT_KEY_PREFIX } from "@threahq/types"
 import { isInboundWebhookUrl, isSlackWebhookUrl } from "../features/incoming-webhooks"
 import { isRoutablePushReceiptPath } from "../features/push"
-import { isRoutableEmojiArtPath } from "../features/emoji"
 
 export interface RateLimiterSet {
   globalBaseline: RequestHandler
@@ -17,7 +16,6 @@ export interface RateLimiterSet {
   commandDispatch: RequestHandler
   pushTest: RequestHandler
   pushReceipt: RequestHandler
-  emojiArt: RequestHandler
   calls: RequestHandler
   callsStart: RequestHandler
   perfCapture: RequestHandler
@@ -74,11 +72,8 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       // in JSON, where a Slack sender expects text/plain `rate_limited`.
       // Push receipts have their own per-IP ceiling too: a device reports every
       // notification it shows, so the baseline would drop them in a burst.
-      // Emoji art has its own per-IP ceiling: a picker asks for hundreds of images at once.
       skip: (req) =>
-        isInboundWebhookUrl(req.originalUrl) ||
-        (req.method === "POST" && isRoutablePushReceiptPath(req.path)) ||
-        (req.method === "GET" && isRoutableEmojiArtPath(req.path)),
+        isInboundWebhookUrl(req.originalUrl) || (req.method === "POST" && isRoutablePushReceiptPath(req.path)),
     }),
 
     auth: createRateLimit({
@@ -152,14 +147,6 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       name: "push-receipt",
       windowMs: 60_000,
       max: 240,
-      key: (req) => getClientIp(req, "unknown"),
-    }),
-
-    // The whole Noto set is 3,963 images and a browser asks for each once.
-    emojiArt: createRateLimit({
-      name: "emoji-art",
-      windowMs: 60_000,
-      max: 4_000,
       key: (req) => getClientIp(req, "unknown"),
     }),
 

@@ -149,10 +149,6 @@ export function getCustomEmojiUrl(workspaceId: string, emojiId: string): string 
   return `/api/workspaces/${workspaceId}/emojis/custom/${emojiId}.webp`
 }
 
-/** Changes whenever the pinned Noto source or the image conversion changes, so cached images are never reused. */
-export const EMOJI_ART_VERSION = "noto-18-1"
-export const EMOJI_ART_EXTENSION = ".webp"
-
 const VARIATION_SELECTOR_16 = 0xfe0f
 
 /** Noto's file stem for a glyph: its code points without U+FE0F, lowercase hex padded to 4, joined by `_`. */
@@ -161,10 +157,6 @@ export function emojiArtStem(glyph: string): string {
     .filter((codePoint) => codePoint !== VARIATION_SELECTOR_16)
     .map((codePoint) => codePoint.toString(16).padStart(4, "0"))
     .join("_")
-}
-
-export function getEmojiArtUrl(workspaceId: string, glyph: string): string {
-  return `/api/workspaces/${workspaceId}/emojis/art/${EMOJI_ART_VERSION}/${emojiArtStem(glyph)}${EMOJI_ART_EXTENSION}`
 }
 
 /**

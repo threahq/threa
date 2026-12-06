@@ -219,8 +219,6 @@ import {
   loadModelOffer,
 } from "./features/agents"
 import {
-  EmojiArtService,
-  StubEmojiArtService,
   EmojiImportService,
   EmojiUsageHandler,
   createEmojiImportReadOnDLQ,
@@ -1119,9 +1117,6 @@ export async function startServer(): Promise<ServerInstance> {
     botRuntimeWriteOps,
     storage,
     emojiImportService,
-    emojiArtService: config.useStubEmojiArt
-      ? new StubEmojiArtService()
-      : new EmojiArtService({ storage, guardedReader: createGuardedReader("Emoji Art") }),
     ai,
     controlPlaneClient,
     region: config.region,

@@ -448,16 +448,7 @@ export { matchesBoardLens, degradeBoardLens } from "./board-lens"
 export { summarizeSdpMSections } from "./sdp"
 
 // Domain entities (wire format)
-export {
-  getAvatarUrl,
-  getBotAvatarUrl,
-  getPersonaAvatarUrl,
-  getCustomEmojiUrl,
-  EMOJI_ART_VERSION,
-  EMOJI_ART_EXTENSION,
-  emojiArtStem,
-  getEmojiArtUrl,
-} from "./domain"
+export { getAvatarUrl, getBotAvatarUrl, getPersonaAvatarUrl, getCustomEmojiUrl, emojiArtStem } from "./domain"
 export type {
   Workspace,
   User,

@@ -171,40 +171,6 @@ describe("createRateLimiters upload", () => {
   })
 })
 
-describe("createRateLimiters emoji art", () => {
-  const artPath = "/api/workspaces/ws_1/emojis/art/noto-18-1/1f600.webp"
-
-  test("should skip the global baseline only for routable art GETs, which their own per-IP limit bounds", () => {
-    const { globalBaseline, emojiArt } = createRateLimiters({ globalMax: 1, authMax: 30 })
-    run(globalBaseline, createReq({ method: "GET", path: "/api/workspaces" }), createRes())
-
-    const baseline = Object.fromEntries(
-      Object.entries({
-        art: ["GET", artPath],
-        "mixed-case art": ["GET", artPath.toUpperCase()],
-        "POST on the art path": ["POST", artPath],
-        "nested art path": ["GET", `${artPath}/x`],
-        "encoded workspace segment": ["GET", "/api/workspaces/%zz/emojis/art/noto-18-1/1f600.webp"],
-      }).map(([name, [method, path]]) => [
-        name,
-        run(globalBaseline, createReq({ method, path }), createRes()).nextCalled,
-      ])
-    )
-    for (let i = 0; i < 4_000; i++) run(emojiArt, createReq({ path: artPath }), createRes())
-
-    expect({ baseline, overArtLimit: run(emojiArt, createReq({ path: artPath }), createRes()).nextCalled }).toEqual({
-      baseline: {
-        art: true,
-        "mixed-case art": true,
-        "POST on the art path": false,
-        "nested art path": false,
-        "encoded workspace segment": false,
-      },
-      overArtLimit: false,
-    })
-  })
-})
-
 interface TextResponse extends MockResponse {
   sentType: string | null
 }
