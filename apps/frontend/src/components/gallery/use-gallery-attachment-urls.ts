@@ -9,6 +9,22 @@ import { attachmentsApi } from "@/api"
 export type GalleryUrlKind = "video" | "document" | null
 
 /**
+ * A video's playable URL: the transcode, or the raw bytes when a transcode was skipped (no processed variant),
+ * which the <video> still streams through S3 Range support.
+ */
+export async function resolveVideoUrl(
+  workspaceId: string,
+  attachmentId: string,
+  options?: { fresh?: boolean }
+): Promise<string> {
+  try {
+    return await attachmentsApi.getDownloadUrl(workspaceId, attachmentId, { variant: "processed", ...options })
+  } catch {
+    return attachmentsApi.getDownloadUrl(workspaceId, attachmentId, options)
+  }
+}
+
+/**
  * Lazily resolve the presigned URL for the *currently selected* gallery item,
  * memoized per attachment id while the gallery stays open. Closing it (no
  * selection) drops them: presigned URLs expire, and `getDownloadUrl` owns that
@@ -44,13 +60,7 @@ export function useGalleryAttachmentUrls(
     async function resolve() {
       try {
         if (kind === "video") {
-          // Skipped transcodes have no processed variant; fall back to raw bytes
-          // so the <video> still streams (S3 Range support).
-          try {
-            store(await attachmentsApi.getDownloadUrl(workspaceId, id, { variant: "processed" }))
-          } catch {
-            store(await attachmentsApi.getDownloadUrl(workspaceId, id))
-          }
+          store(await resolveVideoUrl(workspaceId, id))
         } else {
           store(await attachmentsApi.getDownloadUrl(workspaceId, id))
         }

@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core"
 import type { UploadResult } from "@/hooks/use-attachments"
-import { isImageAttachment, isVideoAttachment } from "@/lib/attachment-kind"
+import { isRenderableImageAttachment, isVideoAttachment } from "@/lib/attachment-kind"
 import type { AttachmentDisplay, AttachmentReferenceAttrs } from "./attachment-reference-extension"
 
 /** Pasted images arrive as `image.png`; number them after the images already in the draft. */
@@ -48,7 +48,7 @@ export function insertFilesIntoEditor(
       imageIndex: null,
       error: null,
     }
-    if (mediaDisplay && (isImageAttachment(attrs) || isVideoAttachment(attrs))) attrs.display = mediaDisplay
+    if (mediaDisplay && (isRenderableImageAttachment(attrs) || isVideoAttachment(attrs))) attrs.display = mediaDisplay
     return { file, tempId, isImage: file.type.startsWith("image/"), attrs }
   })
 

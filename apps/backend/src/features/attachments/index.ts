@@ -13,6 +13,7 @@ export { AttachmentUploadRepository } from "./upload-repository"
 export type { AttachmentUpload, InsertAttachmentUploadParams } from "./upload-repository"
 
 export { createAttachmentUploadSweepWorker } from "./upload-sweep-worker"
+export { LARGE_UPLOAD_MAX_SIZE_BYTES, maxReservableSizeBytes } from "./multipart"
 
 // Fallback access helper — `getDownloadUrl` and create-message validation
 // both walk share-grant + inline-reference after their stream-access fast
@@ -22,6 +23,7 @@ export { isAttachmentReadableViaShareOrReference, unboundAttachmentBlockedForCal
 export { toAttachmentSummary, fetchUploadStatuses, hydrateAttachmentSummaries } from "./summary"
 
 export { AttachmentExtractionRepository } from "./extraction-repository"
+export { exceedsExtractionCeiling } from "./extraction-config"
 export {
   registerAttachmentExtractionSearchConfigBackfill,
   ATTACHMENT_EXTRACTION_SEARCH_CONFIG_BACKFILL_NAME,
@@ -45,7 +47,13 @@ export { PdfProcessingJobRepository } from "./pdf/job-repository"
 export type { PdfProcessingJob, InsertPdfProcessingJobParams } from "./pdf/job-repository"
 
 export { AttachmentService, buildContentDisposition, buildUploadParams, parseE2eUploadFlag } from "./service"
-export type { CopyOutcome, CreateAttachmentParams, UploadedFileFacts } from "./service"
+export type {
+  ClaimRefusal,
+  CompleteMultipartUploadResult,
+  CopyOutcome,
+  CreateAttachmentParams,
+  UploadedFileFacts,
+} from "./service"
 
 export { createAttachmentHandlers } from "./handlers"
 
@@ -60,7 +68,12 @@ export { isContentTypeEmbeddable, MIN_SUMMARY_LENGTH } from "./embedding-config"
 export { awaitAttachmentProcessing, hasPendingAttachmentProcessing } from "./await-processing"
 export type { AwaitAttachmentProcessingResult } from "./await-processing"
 
-export { createMalwareScanner, isAttachmentSafeForSharing, safetyStatusBlockReason } from "./upload-safety-policy"
+export {
+  createMalwareScanner,
+  isAttachmentSafeForSharing,
+  safetyStatusBlockReason,
+  storedContentType,
+} from "./upload-safety-policy"
 export type {
   AttachmentSafetyPolicy,
   MalwareScanner,

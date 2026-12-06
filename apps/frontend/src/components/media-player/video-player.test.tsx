@@ -172,6 +172,71 @@ describe("VideoPlayer in the gallery (mouse)", () => {
     expect(within(dialog()).getByRole("alert")).toHaveTextContent("Can't play this video")
   })
 
+  async function expireMidPlayback() {
+    const getDownloadUrl = vi
+      .spyOn(attachmentsApi, "getDownloadUrl")
+      .mockImplementation(async (_ws, _id, opts) =>
+        opts?.fresh ? "https://example.com/fresh" : "https://example.com/media"
+      )
+    const { video } = await openVideo()
+    fireEvent(video, new Event("loadedmetadata"))
+    video.currentTime = 42
+    Object.defineProperty(video, "paused", { configurable: true, get: () => false })
+    fireEvent(video, new Event("error"))
+    await waitFor(() => expect(video.getAttribute("src")).toBe("https://example.com/fresh"))
+    // A browser's load algorithm empties the element on a src swap; jsdom does not load media.
+    fireEvent(video, new Event("emptied"))
+    video.currentTime = 0
+    return { video, getDownloadUrl }
+  }
+
+  it("should resume from the same position on a fresh URL when the signed URL expires mid-playback", async () => {
+    const { video, getDownloadUrl } = await expireMidPlayback()
+    fireEvent(video, new Event("loadedmetadata"))
+
+    expect({
+      freshRequests: getDownloadUrl.mock.calls.filter(([, , opts]) => opts?.fresh).map(([, id, opts]) => [id, opts]),
+      time: video.currentTime,
+      resumed: vi.mocked(video.play).mock.calls.length,
+      alert: !!within(dialog()).queryByRole("alert"),
+    }).toEqual({
+      freshRequests: [["vid_1", { variant: "processed", fresh: true }]],
+      time: 42,
+      resumed: 1,
+      alert: false,
+    })
+  })
+
+  it("should say the video can't be played when the fresh URL fails too", async () => {
+    const { video, getDownloadUrl } = await expireMidPlayback()
+    fireEvent(video, new Event("error"))
+
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent("Can't play this video")
+    expect(getDownloadUrl.mock.calls.filter(([, , opts]) => opts?.fresh)).toHaveLength(1)
+  })
+
+  it("should say the video can't be played when the fresh URL loads its metadata and then fails", async () => {
+    const { video, getDownloadUrl } = await expireMidPlayback()
+    fireEvent(video, new Event("loadedmetadata"))
+    fireEvent(video, new Event("error"))
+
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent("Can't play this video")
+    expect(getDownloadUrl.mock.calls.filter(([, , opts]) => opts?.fresh)).toHaveLength(1)
+  })
+
+  it("should fetch another fresh URL when the refreshed one expires later in the session", async () => {
+    const now = vi.spyOn(Date, "now")
+    const start = Date.now()
+    const { video, getDownloadUrl } = await expireMidPlayback()
+    fireEvent(video, new Event("loadedmetadata"))
+    now.mockReturnValue(start + 16 * 60_000)
+    video.currentTime = 300
+    fireEvent(video, new Event("error"))
+
+    await waitFor(() => expect(getDownloadUrl.mock.calls.filter(([, , opts]) => opts?.fresh)).toHaveLength(2))
+    expect(within(dialog()).queryByRole("alert")).toBeNull()
+  })
+
   it("applies the chosen speed and keeps it for the next video", async () => {
     const { user, video } = await openVideo()
 

@@ -134,7 +134,7 @@ describe("VideoTranscodingService.checkStatus", () => {
     mock.restore()
   })
 
-  function spyOnSubmittedJob() {
+  function spyOnSubmittedJob({ createdAt = new Date(), sizeBytes = 1024 } = {}) {
     spyOn(db, "withTransaction").mockImplementation((async (_db: unknown, callback: (client: any) => Promise<any>) =>
       callback({})) as any)
     const findByAttachmentId = spyOn(VideoTranscodeJobRepository, "findByAttachmentId").mockResolvedValue({
@@ -148,12 +148,15 @@ describe("VideoTranscodingService.checkStatus", () => {
       errorMessage: null,
       submittedAt: new Date(),
       completedAt: null,
-      createdAt: new Date(),
+      createdAt,
     })
     return {
       findByAttachmentId,
       updateProcessingStatus: spyOn(AttachmentRepository, "updateProcessingStatus").mockResolvedValue(true),
-      findById: spyOn(AttachmentRepository, "findById").mockResolvedValue(buildAttachment("processing") as any),
+      findById: spyOn(AttachmentRepository, "findById").mockResolvedValue({
+        ...buildAttachment("processing"),
+        sizeBytes,
+      } as any),
       outboxInsert: spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as any),
     }
   }
@@ -226,5 +229,46 @@ describe("VideoTranscodingService.checkStatus", () => {
         ],
       ],
     })
+  })
+
+  it("should time out a small source that has been transcoding for 45 minutes", async () => {
+    const { updateProcessingStatus } = spyOnSubmittedJob({
+      createdAt: new Date(Date.now() - 45 * 60 * 1000),
+      sizeBytes: 100 * 1024 * 1024,
+    })
+    const updateFailed = spyOn(VideoTranscodeJobRepository, "updateFailed").mockResolvedValue(true)
+
+    const { service, mediaConvertClient } = createService()
+    const done = await service.checkStatus("ws_1", "attach_1")
+
+    expect({
+      done,
+      polls: mediaConvertClient.getJobStatus.mock.calls.length,
+      jobFailures: updateFailed.mock.calls.map((call) => call.slice(1)),
+      statusUpdates: updateProcessingStatus.mock.calls.map((call) => call.slice(1)),
+    }).toEqual({
+      done: true,
+      polls: 0,
+      jobFailures: [["ws_1", "vtj_1", "Transcoding timed out"]],
+      statusUpdates: [["ws_1", "attach_1", ProcessingStatuses.FAILED]],
+    })
+  })
+
+  it("should keep polling a large source that has been transcoding for 45 minutes", async () => {
+    const { updateProcessingStatus } = spyOnSubmittedJob({
+      createdAt: new Date(Date.now() - 45 * 60 * 1000),
+      sizeBytes: 3 * 1024 * 1024 * 1024,
+    })
+    const updateFailed = spyOn(VideoTranscodeJobRepository, "updateFailed").mockResolvedValue(true)
+
+    const { service, mediaConvertClient } = createService({ status: "PROGRESSING" })
+    const done = await service.checkStatus("ws_1", "attach_1")
+
+    expect({
+      done,
+      polls: mediaConvertClient.getJobStatus.mock.calls.length,
+      jobFailures: updateFailed.mock.calls.length,
+      statusUpdates: updateProcessingStatus.mock.calls.length,
+    }).toEqual({ done: false, polls: 1, jobFailures: 0, statusUpdates: 0 })
   })
 })

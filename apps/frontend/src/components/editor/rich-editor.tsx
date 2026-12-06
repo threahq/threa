@@ -88,6 +88,7 @@ import type {
   VoiceTranscriptReplacementSourceV4,
 } from "@threahq/types"
 import type { MentionStreamContext } from "@/hooks/use-mentionables"
+import { droppedFilesWithHandles } from "@/lib/uploads/file-handles"
 
 export interface RichEditorHandle {
   focus(): void
@@ -962,7 +963,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         if (files && files.length > 0) {
           if (onFileUploadRef.current && editorRef.current) {
             event.preventDefault()
-            handleFilesInsert(Array.from(files), editorRef.current)
+            handleFilesInsert(droppedFilesWithHandles(event.dataTransfer), editorRef.current)
             return true
           }
           // With nowhere to upload it, a bare file would open in place of the app. A file

@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test"
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, truncateSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { run } from "../cli"
@@ -348,6 +348,58 @@ test("attachments download streams the content route's bytes under the attachmen
   expect(await Bun.file(join(dir, "notes.txt")).text()).toBe("hello bytes")
 })
 
+const OVER_SINGLE_REQUEST = 100 * 1024 * 1024 + 1
+
+function largeAttachmentApi(storage: () => Response | Promise<Response>, requested: string[]): typeof fetch {
+  return (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    requested.push(`${url.host}${url.pathname}`)
+    if (url.host === "storage.test") return storage()
+    if (url.pathname.endsWith("/attachments/att_big"))
+      return jsonResponse(200, { data: { id: "att_big", filename: "talk.mp4", sizeBytes: OVER_SINGLE_REQUEST } })
+    if (url.pathname.endsWith("/attachments/att_big/url"))
+      return jsonResponse(200, {
+        data: { url: "https://storage.test/talk.mp4?X-Amz-Signature=secret", expiresIn: 900 },
+      })
+    return jsonResponse(404, { error: "unexpected", code: "NOT_FOUND" })
+  }) as unknown as typeof fetch
+}
+
+test("should download a file over 100 MB from its signed storage link, not the content route", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "threa-dl-big-"))
+  const requested: string[] = []
+  fetchSpy.mockImplementation(largeAttachmentApi(() => new Response("storage bytes"), requested))
+
+  const result = await run(["attachments", "download", "att_big", dir], { config: TEST_CONFIG })
+
+  expect({
+    exitCode: result.exitCode,
+    saved: await Bun.file(join(dir, "talk.mp4")).text(),
+    contentRouteCalls: requested.filter((entry) => entry.endsWith("/content")),
+    storageCalls: requested.filter((entry) => entry.startsWith("storage.test")),
+  }).toEqual({ exitCode: 0, saved: "storage bytes", contentRouteCalls: [], storageCalls: ["storage.test/talk.mp4"] })
+})
+
+test("should fail without printing the signed link when storage refuses or is unreachable", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "threa-dl-big-fail-"))
+  fetchSpy.mockImplementation(largeAttachmentApi(() => new Response("expired", { status: 403 }), []))
+  const refused = await run(["attachments", "download", "att_big", dir], { config: TEST_CONFIG })
+  fetchSpy.mockImplementation(
+    largeAttachmentApi(() => {
+      throw new TypeError("fetch failed: https://storage.test/talk.mp4?X-Amz-Signature=secret")
+    }, [])
+  )
+  const unreachable = await run(["attachments", "download", "att_big", dir], { config: TEST_CONFIG })
+
+  expect({
+    exitCodes: [refused.exitCode, unreachable.exitCode].map((code) => code !== 0),
+    refused: refused.stderr.includes("storage answered 403 for att_big"),
+    unreachable: unreachable.stderr.includes("could not reach storage for att_big"),
+    leaked: [refused, unreachable].some((r) => `${r.stdout}${r.stderr}`.includes("X-Amz-Signature")),
+    saved: existsSync(join(dir, "talk.mp4")),
+  }).toEqual({ exitCodes: [true, true], refused: true, unreachable: true, leaked: false, saved: false })
+})
+
 test("attachments download fails with the API error when the content route refuses", async () => {
   fetchSpy.mockImplementation(
     fetchByPath((path) =>
@@ -388,6 +440,75 @@ test("attachments upload posts the file as multipart with a type guessed from th
     name: "out.csv",
     type: "text/csv",
     body: "x,y\n1,2\n",
+  })
+})
+
+test("should upload a file over 100 MiB in parts and print the same output shape", async () => {
+  const sizeBytes = 101 * 1024 * 1024
+  const path = join(mkdtempSync(join(tmpdir(), "threa-ul-large-")), "big.bin")
+  writeFileSync(path, "")
+  truncateSync(path, sizeBytes)
+  const paths: string[] = []
+  fetchSpy.mockImplementation(
+    fetchByPath((path) => {
+      paths.push(path)
+      if (path.endsWith("/attachments/uploads")) {
+        return jsonResponse(201, {
+          data: { attachment: { id: "att_big" }, partSizeBytes: 64 * 1024 * 1024, partCount: 2 },
+        })
+      }
+      if (path.endsWith("/attachments/att_big/parts")) {
+        return jsonResponse(200, {
+          data: {
+            parts: [],
+            uploaded: [
+              { partNumber: 1, sizeBytes: 64 * 1024 * 1024 },
+              { partNumber: 2, sizeBytes: sizeBytes - 64 * 1024 * 1024 },
+            ],
+            expiresIn: 3600,
+          },
+        })
+      }
+      return jsonResponse(201, { data: { id: "att_big", filename: "big.bin", sizeBytes } })
+    })
+  )
+
+  const result = await run(["attachments", "upload", path], { config: TEST_CONFIG })
+
+  expect({ exitCode: result.exitCode, stdout: result.stdout.trim(), paths }).toEqual({
+    exitCode: 0,
+    stdout: `uploaded big.bin → att_big (${sizeBytes} bytes)`,
+    paths: [
+      "/api/v1/workspaces/ws_1/attachments/uploads",
+      "/api/v1/workspaces/ws_1/attachments/att_big/parts",
+      "/api/v1/workspaces/ws_1/attachments/att_big/complete",
+    ],
+  })
+})
+
+test("should report a rejected large upload through the CLI error contract", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "threa-ul-large-")), "big.bin")
+  writeFileSync(path, "")
+  truncateSync(path, 101 * 1024 * 1024)
+  fetchSpy.mockImplementation(
+    fetchByPath(() =>
+      jsonResponse(400, {
+        error: "File too large",
+        code: "ATTACHMENT_TOO_LARGE",
+        details: { maxSizeBytes: 100 * 1024 * 1024 },
+      })
+    )
+  )
+
+  const result = await run(["attachments", "upload", path], { config: TEST_CONFIG })
+
+  expect({ exitCode: result.exitCode, stderr: JSON.parse(result.stderr) }).toEqual({
+    exitCode: 1,
+    stderr: {
+      code: "ATTACHMENT_TOO_LARGE",
+      message: "Over the 100 MB limit",
+      details: { maxSizeBytes: 100 * 1024 * 1024 },
+    },
   })
 })
 

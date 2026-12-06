@@ -1,6 +1,8 @@
 import {
   THREA_CALLBACK_TOKEN_HEADER,
+  uploadFileInParts,
   type CreateDecisionRequestBody,
+  type LargeUploadFile,
   type DecisionRequest,
   type AttachmentRef,
   type ProvisionedWrap,
@@ -406,5 +408,10 @@ export class ThreaClient {
       body: form,
     })
     return body.data
+  }
+
+  /** Upload a file over the single-request limit from disk in parts. Requires `attachments:write`. */
+  uploadLargeAttachment(file: LargeUploadFile): Promise<AttachmentSummary> {
+    return uploadFileInParts({ workspaceUrl: `${this.base}${this.workspacePath("")}`, apiKey: this.opts.apiKey }, file)
   }
 }

@@ -1,4 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { ThreaApiClient, ThreaApiError } from "./api-client"
 import { jsonResponse } from "./test-support"
 import { toErrorShape } from "./tools/result"
@@ -80,6 +83,37 @@ test("404 carries the missing-scope hint", async () => {
   const error = (await client.get("/streams/stream_x").catch((e) => e)) as ThreaApiError
   expect(error.status).toBe(404)
   expect(error.hint).toMatch(/scope/i)
+})
+
+test("should not give the missing-scope hint when storage refuses a part with a 404", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cli-large-upload-"))
+  const path = join(dir, "big.bin")
+  writeFileSync(path, new Uint8Array(20))
+  fetchSpy.mockImplementation((async (input: string | URL | Request) => {
+    const url = String(input)
+    if (url.startsWith("https://storage.test/")) return new Response("no such upload", { status: 404 })
+    if (url.endsWith("/attachments/uploads")) {
+      return jsonResponse(201, {
+        data: { attachment: { id: "attach_1" }, partSizeBytes: 20, partCount: 1 },
+      })
+    }
+    return jsonResponse(200, {
+      data: { parts: [{ partNumber: 1, url: "https://storage.test/1", sizeBytes: 20 }], uploaded: [] },
+    })
+  }) as typeof fetch)
+
+  try {
+    const error = (await makeClient()
+      .uploadFileInParts({ path, filename: "big.bin", mimeType: "application/octet-stream", sizeBytes: 20 })
+      .catch((e) => e)) as ThreaApiError
+
+    expect({ message: error.message, hint: error.hint }).toEqual({
+      message: "Storage refused part 1 (404)",
+      hint: undefined,
+    })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test("429 retries with exponential backoff then succeeds", async () => {

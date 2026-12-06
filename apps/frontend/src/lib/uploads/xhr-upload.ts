@@ -6,10 +6,10 @@ import {
 } from "@/lib/connectivity-diagnostics/facade"
 
 /**
- * Multipart upload over XMLHttpRequest. `fetch` still has no upload-progress
- * events, so the upload manager's progress reporting rides XHR's
- * `upload.onprogress`. No timeout — large files on slow links legitimately
- * take minutes; the caller owns cancellation via `signal`.
+ * Uploads over XMLHttpRequest. `fetch` still has no upload-progress events,
+ * so the upload manager's progress reporting rides XHR's `upload.onprogress`.
+ * No timeout — large files on slow links legitimately take minutes; the
+ * caller owns cancellation via `signal`.
  */
 
 import { accountAssertionHeaders } from "@/api/account-assertion"
@@ -25,6 +25,19 @@ export interface XhrUploadParams {
   onProgress?: (fraction: number) => void
 }
 
+export interface XhrPutParams {
+  url: string
+  blob: Blob
+  signal?: AbortSignal
+  onProgress?: (fraction: number) => void
+}
+
+export interface XhrJsonParams {
+  url: string
+  body: unknown
+  signal?: AbortSignal
+}
+
 export interface XhrUploadResponse {
   status: number
   body: unknown
@@ -38,25 +51,32 @@ export class XhrNetworkError extends Error {
   }
 }
 
-export function xhrUpload({
+interface XhrRequest {
+  method: "POST" | "PUT"
+  url: string
+  body: XMLHttpRequestBodyInit
+  credentials: boolean
+  headers: Record<string, string>
+  signal?: AbortSignal
+  onProgress?: (fraction: number) => void
+}
+
+function sendXhr({
+  method,
   url,
-  blob,
-  filename,
-  fields,
+  body,
+  credentials,
+  headers,
   signal,
   onProgress,
-}: XhrUploadParams): Promise<XhrUploadResponse> {
+}: XhrRequest): Promise<XhrUploadResponse> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new DOMException("Aborted", "AbortError"))
       return
     }
 
-    const formData = new FormData()
-    for (const [name, value] of Object.entries(fields ?? {})) formData.append(name, value)
-    formData.append("file", blob, filename)
-
-    const observation = beginConnectivityObservation({ method: "POST", route: categorizeRoute(url), transport: "xhr" })
+    const observation = beginConnectivityObservation({ method, route: categorizeRoute(url), transport: "xhr" })
     const startedAt = performance.now()
     // Phase detail (headers/body) is only evidence for slow requests; fast ones
     // would triple telemetry volume without improving diagnosis.
@@ -65,12 +85,9 @@ export function xhrUpload({
     let uploadComplete = false
 
     const xhr = new XMLHttpRequest()
-    xhr.open("POST", url)
-    xhr.withCredentials = true
-    // No Content-Type header — the browser sets it with the multipart boundary.
-    // The account this transfer was formed for rides along as it does on `apiFetch`:
-    // the cookie alone can't say which signed-in account is streaming these bytes.
-    for (const [name, value] of Object.entries(accountAssertionHeaders())) xhr.setRequestHeader(name, value)
+    xhr.open(method, url)
+    xhr.withCredentials = credentials
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value)
 
     const onAbort = () => xhr.abort()
     signal?.addEventListener("abort", onAbort, { once: true })
@@ -96,7 +113,9 @@ export function xhrUpload({
     xhr.onreadystatechange = () => {
       if (xhr.readyState !== XMLHttpRequest.HEADERS_RECEIVED || headersRecorded) return
       headersRecorded = true
-      responseFields = { status: xhr.status, correlationId: xhr.getResponseHeader("x-railway-request-id") ?? undefined }
+      // Not getResponseHeader: it logs a console error for a header the response does not expose, which is every part sent to storage.
+      const correlationId = /^x-railway-request-id:\s*(.+)$/im.exec(xhr.getAllResponseHeaders())?.[1].trim()
+      responseFields = { status: xhr.status, correlationId }
       if (isSlow()) observation.record("http_headers", responseFields)
     }
     xhr.onload = () => {
@@ -105,7 +124,7 @@ export function xhrUpload({
       try {
         body = JSON.parse(xhr.responseText)
       } catch {
-        // Non-JSON body (proxy error page) — status alone drives handling.
+        // Non-JSON body (proxy error page, S3 XML) — status alone drives handling.
       }
       if (isSlow()) observation.record("http_body_complete", responseFields)
       if (xhr.status < 200 || xhr.status >= 300) {
@@ -126,6 +145,55 @@ export function xhrUpload({
       reject(new DOMException("Aborted", "AbortError"))
     }
 
-    xhr.send(formData)
+    xhr.send(body)
+  })
+}
+
+export function xhrUpload({
+  url,
+  blob,
+  filename,
+  fields,
+  signal,
+  onProgress,
+}: XhrUploadParams): Promise<XhrUploadResponse> {
+  const formData = new FormData()
+  for (const [name, value] of Object.entries(fields ?? {})) formData.append(name, value)
+  formData.append("file", blob, filename)
+  // No Content-Type header — the browser sets it with the multipart boundary.
+  // The account this transfer was formed for rides along as it does on `apiFetch`:
+  // the cookie alone can't say which signed-in account is streaming these bytes.
+  return sendXhr({
+    method: "POST",
+    url,
+    body: formData,
+    credentials: true,
+    headers: accountAssertionHeaders(),
+    signal,
+    onProgress,
+  })
+}
+
+/**
+ * PUT raw bytes to a presigned storage URL. No credentials and no headers: the
+ * URL signs the body's content-length, and any custom header would force a
+ * CORS preflight the bucket does not allow.
+ */
+export function xhrPut({ url, blob, signal, onProgress }: XhrPutParams): Promise<XhrUploadResponse> {
+  return sendXhr({ method: "PUT", url, body: blob, credentials: false, headers: {}, signal, onProgress })
+}
+
+/**
+ * Credentialed JSON POST that resolves `{ status, body }` for every HTTP status
+ * and has no timeout, so upload control calls report the way `xhrUpload` does.
+ */
+export function xhrPostJson({ url, body, signal }: XhrJsonParams): Promise<XhrUploadResponse> {
+  return sendXhr({
+    method: "POST",
+    url,
+    body: JSON.stringify(body),
+    credentials: true,
+    headers: { "Content-Type": "application/json", ...accountAssertionHeaders() },
+    signal,
   })
 }

@@ -67,6 +67,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -109,6 +110,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -145,6 +147,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -186,6 +189,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -224,6 +228,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -260,6 +265,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -295,6 +301,7 @@ describe("attachment handlers safety gating", () => {
         videoStoryboardService: {} as any,
         streamService,
         storage: {} as any,
+        featureFlagService: {} as any,
         pool: {} as any,
       })
 
@@ -325,6 +332,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -363,6 +371,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -408,6 +417,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -452,6 +462,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -495,6 +506,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -531,6 +543,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -557,6 +570,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -586,6 +600,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -611,6 +626,7 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -673,6 +689,7 @@ describe("attachment search handler", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
   }
@@ -888,6 +905,9 @@ function createStreamingResponse() {
     res.headers[name.toLowerCase()] = value
     return res
   })
+  res.removeHeader = mock((name: string) => {
+    delete res.headers[name.toLowerCase()]
+  })
   res.status = mock((code: number) => {
     res.statusCode = code
     return res
@@ -946,6 +966,7 @@ describe("attachment content handler", () => {
         videoStoryboardService: {} as any,
         streamService,
         storage,
+        featureFlagService: {} as any,
         pool: {} as any,
       }),
       storage,
@@ -1015,6 +1036,27 @@ describe("attachment content handler", () => {
     expect(storage.getObjectContent).toHaveBeenCalledWith("ws_1/attach_1/test.png", { range: undefined })
     expect(res.headers["cache-control"]).toBe("private, no-store")
     expect(res.headers).not.toHaveProperty("etag")
+  })
+
+  it("should answer 404 for a missing thumbnail when the original is over the processing ceiling", async () => {
+    const oversized = { ...buildAttachment(AttachmentSafetyStatuses.CLEAN), sizeBytes: 150 * 1024 * 1024 }
+    const jobSpy = spyOn(VideoTranscodeJobRepository, "findByAttachmentId").mockResolvedValue(null)
+    const image = makeHandlers({ attachment: oversized })
+    const video = makeHandlers({ attachment: { ...oversized, mimeType: "video/mp4", filename: "clip.mp4" } })
+    const url = makeHandlers({ attachment: oversized })
+    const responses = { image: createResponse(), video: createResponse(), url: createResponse() }
+
+    await image.handlers.getContent(contentRequest({ query: { variant: "thumbnail" } }), responses.image)
+    await video.handlers.getContent(contentRequest({ query: { variant: "thumbnail" } }), responses.video)
+    await url.handlers.getDownloadUrl(contentRequest({ query: { variant: "thumbnail" } }), responses.url)
+
+    expect({
+      image: responses.image.statusCode,
+      video: responses.video.statusCode,
+      url: responses.url.statusCode,
+      objectsRead: [image, video, url].map((h) => h.storage.getObjectContent.mock.calls.length),
+    }).toEqual({ image: 404, video: 404, url: 404, objectsRead: [0, 0, 0] })
+    jobSpy.mockRestore()
   })
 
   it("serves the processed video variant from the completed transcode job", async () => {
@@ -1101,6 +1143,7 @@ describe("attachment content handler", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createStreamingResponse()
@@ -1193,6 +1236,39 @@ describe("attachment content handler", () => {
     // abort rather than rewrite the status to 500.
     expect(res.statusCode).toBe(200)
   })
+
+  it("should answer a bare 500 when the object fails before its first byte", async () => {
+    async function* failingBytes(): AsyncGenerator<Buffer> {
+      throw new Error("S3 refused the first window")
+    }
+    const storage = {
+      getObjectContent: mock(async () => ({
+        stream: Readable.from(failingBytes()),
+        contentLength: 100,
+        contentRange: "bytes 0-99/100",
+      })),
+    } as any
+    const { handlers } = makeHandlers({ storage })
+    const res = createStreamingResponse()
+    const finished = new Promise<void>((resolve) => res.on("finish", resolve))
+
+    await handlers.getContent(contentRequest({ headers: { range: "bytes=0-99" } }), res)
+    await finished
+
+    expect({
+      status: res.statusCode,
+      contentLength: res.headers["content-length"],
+      contentRange: res.headers["content-range"],
+      cacheControl: res.headers["cache-control"],
+      sent: res.sentBytes().length,
+    }).toEqual({
+      status: 500,
+      contentLength: undefined,
+      contentRange: undefined,
+      cacheControl: "private, no-store",
+      sent: 0,
+    })
+  })
 })
 
 describe("attachment handlers delete", () => {
@@ -1211,6 +1287,7 @@ describe("attachment handlers delete", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -1233,6 +1310,7 @@ describe("attachment handlers delete", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
+      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()

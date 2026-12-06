@@ -7,9 +7,11 @@ import { attachmentsApi } from "@/api"
 import { API_BASE } from "@/api/client"
 import { AttachmentList } from "./attachment-list"
 import { AttachmentProvider } from "@/lib/markdown/attachment-context"
+import { TEXT_PREVIEW_MAX_BYTES } from "@/lib/attachment-kind"
 import * as xhrTransport from "@/lib/uploads/xhr-upload"
+import * as uploadManager from "@/lib/uploads/upload-manager"
 import { startUpload, resetUploadManager } from "@/lib/uploads/upload-manager"
-import type { AttachmentSummary } from "@threahq/types"
+import { ATTACHMENT_PROCESSING_MAX_BYTES, type AttachmentSummary } from "@threahq/types"
 
 const mockGetDownloadUrl = vi.fn()
 
@@ -505,14 +507,16 @@ describe("AttachmentList", () => {
         upload: { method: "POST", url: "/x", field: "file" },
       })
       vi.spyOn(attachmentsApi, "reportUploadFailure").mockResolvedValue(undefined)
-      const xhr = vi
-        .spyOn(xhrTransport, "xhrUpload")
-        .mockResolvedValueOnce({ status: 422, body: { error: "nope" } })
-        .mockResolvedValueOnce({ status: 201, body: {} })
+      const xhr = vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 503, body: null })
 
-      // A real local job that failed terminally.
-      startUpload(workspaceId, new File(["bytes"], "local.bin", { type: "application/octet-stream" }))
-      await waitFor(() => expect(xhr).toHaveBeenCalledTimes(1))
+      // A real local job whose network retry budget ran out.
+      vi.useFakeTimers()
+      const job = startUpload(workspaceId, new File(["bytes"], "local.bin", { type: "application/octet-stream" }))
+      await vi.waitFor(() => expect(xhr).toHaveBeenCalledTimes(1))
+      await vi.advanceTimersByTimeAsync(30_000)
+      vi.useRealTimers()
+      await waitFor(() => expect(uploadManager.findUploadJob(job.jobId)?.status).toBe("error"))
+      xhr.mockResolvedValueOnce({ status: 201, body: {} })
 
       const attachment = createAttachment({
         id: "attach_local_fail",
@@ -524,7 +528,112 @@ describe("AttachmentList", () => {
 
       const retry = await screen.findByRole("button", { name: /Upload failed — retry/ })
       fireEvent.click(retry)
-      await waitFor(() => expect(xhr).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(xhr).toHaveBeenCalledTimes(5))
+    })
+
+    it("should not offer a retry when the upload was rejected for good", () => {
+      vi.spyOn(uploadManager, "getUploadJobByAttachmentId").mockReturnValue({
+        jobId: "job_rejected",
+        workspaceId,
+        attachmentId: "attach_rejected",
+        filename: "big.bin",
+        mimeType: "application/octet-stream",
+        sizeBytes: 40 * 1024 * 1024,
+        e2e: false,
+        status: "error",
+        error: "Upload rejected (400)",
+        retryable: false,
+        progress: 0,
+        released: true,
+      })
+      const attachment = createAttachment({
+        id: "attach_rejected",
+        filename: "big.bin",
+        safetyStatus: "pending_upload",
+        uploadStatus: "failed",
+      })
+      render(<AttachmentList attachments={[attachment]} workspaceId={workspaceId} />, renderOpts)
+
+      expect({
+        retry: !!screen.queryByRole("button", { name: /Upload failed — retry/ }),
+        failed: !!screen.queryByText("Upload failed"),
+      }).toEqual({ retry: false, failed: true })
+    })
+
+    it("offers a resume, not a failure, when a multipart upload lost its bytes to a reload", async () => {
+      vi.spyOn(uploadManager, "getUploadJobByAttachmentId").mockReturnValue({
+        jobId: "job_paused",
+        workspaceId,
+        attachmentId: "attach_paused",
+        filename: "big.bin",
+        mimeType: "application/octet-stream",
+        sizeBytes: 40 * 1024 * 1024,
+        e2e: false,
+        status: "needs_file",
+        progress: 0,
+      } as uploadManager.UploadJob)
+      const attachment = createAttachment({
+        id: "attach_paused",
+        filename: "big.bin",
+        mimeType: "application/octet-stream",
+        safetyStatus: "pending_upload",
+        uploadStatus: "reserved",
+      })
+      render(<AttachmentList attachments={[attachment]} workspaceId={workspaceId} />, renderOpts)
+
+      expect({
+        resume: !!screen.queryByRole("button", { name: "Resume upload of big.bin" }),
+        paused: !!screen.queryByText("Upload paused"),
+        failed: !!screen.queryByText("Upload failed"),
+      }).toEqual({ resume: true, paused: true, failed: false })
+    })
+  })
+
+  describe("documents over their preview cap", () => {
+    it.each([
+      ["application/pdf", "report.pdf", 1024 * 1024, true],
+      ["application/pdf", "report.pdf", 40 * 1024 * 1024, true],
+      ["application/pdf", "report.pdf", 150 * 1024 * 1024, false],
+      ["text/plain", "server.log", TEXT_PREVIEW_MAX_BYTES, true],
+      ["text/plain", "server.log", TEXT_PREVIEW_MAX_BYTES + 1, false],
+      ["text/csv", "rows.csv", 40 * 1024 * 1024, false],
+      ["text/markdown", "notes.md", TEXT_PREVIEW_MAX_BYTES + 1, false],
+      ["text/html", "page.html", TEXT_PREVIEW_MAX_BYTES + 1, false],
+    ] as const)(
+      "should open %s %s in the gallery only when it is %i bytes",
+      async (mimeType, filename, sizeBytes, opens) => {
+        const user = userEvent.setup()
+        render(
+          <AttachmentList
+            attachments={[createAttachment({ mimeType, filename, sizeBytes })]}
+            workspaceId={workspaceId}
+          />,
+          renderOpts
+        )
+
+        await user.click(screen.getByRole("button", { name: new RegExp(filename.replace(".", "\\.")) }))
+
+        if (opens) await screen.findByRole("dialog")
+        else await waitFor(() => expect(mockGetDownloadUrl).toHaveBeenCalled())
+        expect({ gallery: !!screen.queryByRole("dialog") }).toEqual({ gallery: opens })
+      }
+    )
+  })
+
+  describe("images over the processing cap", () => {
+    it("renders as a downloadable file tile, never a thumbnail", () => {
+      const attachment = createAttachment({
+        id: "img_huge",
+        filename: "huge.png",
+        mimeType: "image/png",
+        sizeBytes: ATTACHMENT_PROCESSING_MAX_BYTES + 1,
+      })
+      render(<AttachmentList attachments={[attachment]} workspaceId={workspaceId} />, renderOpts)
+
+      expect({
+        thumbnail: !!screen.queryByAltText("huge.png"),
+        tile: !!screen.queryByRole("button", { name: /huge\.png/ }),
+      }).toEqual({ thumbnail: false, tile: true })
     })
   })
 })

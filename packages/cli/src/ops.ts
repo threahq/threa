@@ -267,6 +267,13 @@ export function uploadAttachment(client: ThreaApiClient, file: Blob, filename: s
   return client.postForm("/attachments", form, file.size)
 }
 
+export async function uploadAttachmentInParts(
+  client: ThreaApiClient,
+  file: { path: string; filename: string; mimeType: string; sizeBytes: number }
+): Promise<unknown> {
+  return { data: await client.uploadFileInParts(file) }
+}
+
 export const SEARCH_WHATS = ["messages", "memos", "attachments"] as const
 export type SearchWhat = (typeof SEARCH_WHATS)[number]
 

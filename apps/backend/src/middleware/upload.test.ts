@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net"
 import express from "express"
 import { createErrorHandler } from "@threahq/backend-common"
 import type { AnalyticsEvent, AnalyticsReporter, ExceptionContext } from "@threahq/backend-common"
-import { createAvatarUploadMiddleware, createUploadMiddleware, MAX_FILE_SIZE } from "./upload"
+import { createAvatarUploadMiddleware, createUploadMiddleware } from "./upload"
 
 function makeRecordingReporter(): AnalyticsReporter & { captured: unknown[] } {
   const captured: unknown[] = []
@@ -47,10 +47,6 @@ describe("upload middleware", () => {
     })
 
     expect(typeof handler).toBe("function")
-  })
-
-  it("enforces the 100MB max file size", () => {
-    expect(MAX_FILE_SIZE).toBe(100 * 1024 * 1024)
   })
 
   it("answers a disallowed file type with 400 and reports no exception", async () => {

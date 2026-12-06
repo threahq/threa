@@ -3,8 +3,9 @@ import { AttachmentSafetyStatuses, StreamConnectionStates } from "@threahq/types
 import type { JobHandler, OnDLQHook, StreamConnectionCopyAttachmentJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import type { StorageProvider } from "../../lib/storage/s3-client"
-import { MAX_FILE_SIZE } from "../../middleware/upload"
-import { AttachmentRepository, type AttachmentService } from "../attachments"
+import { readInWindows } from "../../lib/storage/windowed-read"
+import { AttachmentRepository, maxReservableSizeBytes, storedContentType, type AttachmentService } from "../attachments"
+import type { FeatureFlagService } from "../feature-flags"
 import type { BridgeClient } from "./bridge-client"
 import { StreamConnectionRepository } from "./repository"
 
@@ -12,11 +13,17 @@ const DOWNLOAD_TIMEOUT_FLOOR_MS = 60_000
 /** ~256 KB/s. A transfer slower than this counts as stalled, so a large file gets a proportionally longer budget. */
 const MIN_DOWNLOAD_BYTES_PER_MS = 256
 
+/** How long one copy of a file this size may take. The other side signs its download URL to outlive it. */
+export function copyDownloadBudgetMs(sizeBytes: number): number {
+  return DOWNLOAD_TIMEOUT_FLOOR_MS + Math.ceil(sizeBytes / MIN_DOWNLOAD_BYTES_PER_MS)
+}
+
 interface Dependencies {
   pool: Pool
   bridgeClient: BridgeClient
   attachmentService: AttachmentService
   storage: StorageProvider
+  featureFlagService: FeatureFlagService
 }
 
 /**
@@ -42,7 +49,8 @@ export function createStreamConnectionCopyAttachmentWorker(
       await deps.attachmentService.settleCopy(workspaceId, attachmentId, "failed")
       return
     }
-    if (attachment.sizeBytes > MAX_FILE_SIZE) {
+    const largeUploads = await deps.featureFlagService.getWorkspaceFlag(workspaceId, "largeUploads")
+    if (attachment.sizeBytes > maxReservableSizeBytes({ e2e: false, flagOn: largeUploads === "on" })) {
       logger.warn(
         { ...job.data, sizeBytes: attachment.sizeBytes },
         "Gave up a shared channel file copy: it is over this region's size cap"
@@ -65,8 +73,14 @@ export function createStreamConnectionCopyAttachmentWorker(
         await deps.attachmentService.settleCopy(workspaceId, attachmentId, "failed")
         return
       case "ready": {
-        const bytes = await download(answer.url, attachment.sizeBytes)
-        await deps.storage.putObject(attachment.storagePath, bytes, attachment.mimeType)
+        const body = openDownload(answer.url, attachment.sizeBytes)
+        const contentType = storedContentType(attachment.mimeType)
+        if (attachment.sizeBytes === 0) {
+          await Array.fromAsync(body)
+          await deps.storage.putObject(attachment.storagePath, Buffer.alloc(0), contentType)
+        } else {
+          await deps.storage.putObjectStream(attachment.storagePath, body, contentType)
+        }
         await deps.attachmentService.settleCopy(workspaceId, attachmentId, "clean")
         return
       }
@@ -83,22 +97,57 @@ export function createStreamConnectionCopyAttachmentOnDLQ(deps: {
   }
 }
 
-/** Reads the body, holding no more than the size the message declares and refusing any other length. */
-async function download(url: string, sizeBytes: number): Promise<Buffer> {
-  const timeoutMs = DOWNLOAD_TIMEOUT_FLOOR_MS + Math.ceil(sizeBytes / MIN_DOWNLOAD_BYTES_PER_MS)
-  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
-  if (!res.ok) throw new Error(`Remote storage answered ${res.status}`)
-  const tooLarge = new Error(`Remote file is larger than the ${sizeBytes} bytes its message declares`)
-  if (Number(res.headers.get("content-length") ?? 0) > sizeBytes) throw tooLarge
-  const body = res.body as unknown as AsyncIterable<Uint8Array> | null
-  const chunks: Uint8Array[] = []
-  let received = 0
-  for await (const chunk of body ?? []) {
-    received += chunk.byteLength
-    if (received > sizeBytes) throw tooLarge
-    chunks.push(chunk)
+/** Throws on any length but the declared one, so a wrong-size source never completes an upload. */
+function openDownload(url: string, sizeBytes: number): AsyncIterable<Uint8Array> {
+  const signal = AbortSignal.timeout(copyDownloadBudgetMs(sizeBytes))
+  const wrongSize = (found: number) =>
+    new Error(
+      found > sizeBytes
+        ? `Remote file is larger than the ${sizeBytes} bytes its message declares`
+        : `Remote file is ${found} bytes, not the ${sizeBytes} its message declares`
+    )
+  // Pinned to the first window's version: a source replaced mid-copy fails the job instead of mixing bytes.
+  let etag: string | null = null
+  const request = async (range?: string) => {
+    const headers: Record<string, string> = {}
+    if (range) headers.Range = range
+    if (etag) headers["If-Match"] = etag
+    const res = await fetch(url, { signal, headers })
+    const found = Number(range ? res.headers.get("content-range")?.split("/")[1] : res.headers.get("content-length"))
+    if (res.status === (range ? 206 : 200) && found === sizeBytes) {
+      etag ??= res.headers.get("etag")
+      return readBody(res)
+    }
+    await res.body?.cancel()
+    if (res.status === 206) throw wrongSize(found)
+    throw new Error(`Remote storage answered ${res.status}${range ? " to a range request" : ""}`)
   }
-  if (received !== sizeBytes)
-    throw new Error(`Remote file is ${received} bytes, not the ${sizeBytes} its message declares`)
-  return Buffer.concat(chunks)
+  return (async function* () {
+    // An empty file has no byte range to ask for.
+    const chunks =
+      sizeBytes === 0
+        ? await request()
+        : readInWindows(0, sizeBytes - 1, (start, end) => request(`bytes=${start}-${end}`))
+    let received = 0
+    for await (const chunk of chunks) {
+      received += chunk.byteLength
+      yield chunk
+    }
+    if (received !== sizeBytes) throw wrongSize(received)
+  })()
+}
+
+// Not `for await` over the body: Bun's ReadableStream async iterator intermittently throws while the consumer awaits a part upload.
+async function* readBody(res: Response): AsyncGenerator<Uint8Array> {
+  const reader = res.body?.getReader()
+  try {
+    while (reader) {
+      const { done, value } = await reader.read()
+      if (done) break
+      yield value
+    }
+  } finally {
+    await reader?.cancel()
+    reader?.releaseLock()
+  }
 }

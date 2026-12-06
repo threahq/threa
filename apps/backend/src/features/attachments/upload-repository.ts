@@ -8,6 +8,8 @@ interface AttachmentUploadRow {
   uploaded_by: string
   status: string
   expected_size_bytes: string
+  multipart_part_size_bytes: string | null
+  multipart_upload_id: string | null
   error_code: string | null
   error_message: string | null
   created_at: Date
@@ -21,6 +23,9 @@ export interface AttachmentUpload {
   uploadedBy: string
   status: AttachmentUploadStatus
   expectedSizeBytes: number
+  /** Null for a single-request upload. */
+  multipartPartSizeBytes: number | null
+  multipartUploadId: string | null
   errorCode: string | null
   errorMessage: string | null
   createdAt: Date
@@ -33,6 +38,7 @@ export interface InsertAttachmentUploadParams {
   attachmentId: string
   uploadedBy: string
   expectedSizeBytes: number
+  multipartPartSizeBytes?: number | null
 }
 
 /** A stale row swept into `failed` or `abandoned`, joined with its bind state. */
@@ -62,6 +68,8 @@ function mapRow(row: AttachmentUploadRow): AttachmentUpload {
     uploadedBy: row.uploaded_by,
     status: row.status as AttachmentUploadStatus,
     expectedSizeBytes: Number(row.expected_size_bytes),
+    multipartPartSizeBytes: row.multipart_part_size_bytes === null ? null : Number(row.multipart_part_size_bytes),
+    multipartUploadId: row.multipart_upload_id,
     errorCode: row.error_code,
     errorMessage: row.error_message,
     createdAt: row.created_at,
@@ -71,7 +79,8 @@ function mapRow(row: AttachmentUploadRow): AttachmentUpload {
 
 const SELECT_FIELDS = `
   id, workspace_id, attachment_id, uploaded_by, status,
-  expected_size_bytes, error_code, error_message, created_at, updated_at
+  expected_size_bytes, multipart_part_size_bytes, multipart_upload_id,
+  error_code, error_message, created_at, updated_at
 `
 
 /**
@@ -91,14 +100,53 @@ export const AttachmentUploadRepository = {
 
   async insert(client: Querier, params: InsertAttachmentUploadParams): Promise<AttachmentUpload> {
     const result = await client.query<AttachmentUploadRow>(sql`
-      INSERT INTO attachment_uploads (id, workspace_id, attachment_id, uploaded_by, status, expected_size_bytes)
+      INSERT INTO attachment_uploads (
+        id, workspace_id, attachment_id, uploaded_by, status, expected_size_bytes, multipart_part_size_bytes
+      )
       VALUES (
         ${params.id}, ${params.workspaceId}, ${params.attachmentId}, ${params.uploadedBy},
-        ${AttachmentUploadStatuses.RESERVED}, ${params.expectedSizeBytes}
+        ${AttachmentUploadStatuses.RESERVED}, ${params.expectedSizeBytes}, ${params.multipartPartSizeBytes ?? null}
       )
       RETURNING ${sql.raw(SELECT_FIELDS)}
     `)
     return mapRow(result.rows[0])
+  },
+
+  /**
+   * Store the S3 multipart upload id only if none is stored yet. Returns the
+   * id the row holds afterwards — a caller whose id differs lost the race and
+   * must abort its own upload. Null when the row is gone.
+   */
+  async setMultipartUploadId(
+    client: Querier,
+    workspaceId: string,
+    attachmentId: string,
+    uploadId: string
+  ): Promise<string | null> {
+    // One UPDATE, not a CTE + fallback SELECT: a blocked UPDATE re-reads the winner's committed
+    // row, while a plain SELECT in the same statement would see the pre-race snapshot (NULL).
+    const result = await client.query<{ multipart_upload_id: string }>(sql`
+      UPDATE attachment_uploads
+      SET multipart_upload_id = COALESCE(multipart_upload_id, ${uploadId}), updated_at = NOW()
+      WHERE workspace_id = ${workspaceId} AND attachment_id = ${attachmentId}
+      RETURNING multipart_upload_id
+    `)
+    return result.rows[0]?.multipart_upload_id ?? null
+  },
+
+  /** Clear a stored multipart upload id, only if it is still the one the caller saw. */
+  async clearMultipartUploadId(
+    client: Querier,
+    workspaceId: string,
+    attachmentId: string,
+    uploadId: string
+  ): Promise<void> {
+    await client.query(sql`
+      UPDATE attachment_uploads
+      SET multipart_upload_id = NULL, updated_at = NOW()
+      WHERE workspace_id = ${workspaceId} AND attachment_id = ${attachmentId}
+        AND multipart_upload_id = ${uploadId}
+    `)
   },
 
   async insertMany(client: Querier, rows: InsertAttachmentUploadParams[]): Promise<void> {
@@ -141,10 +189,13 @@ export const AttachmentUploadRepository = {
     return new Map(result.rows.map((row) => [row.attachment_id, mapRow(row)]))
   },
 
-  async deleteByAttachmentId(client: Querier, workspaceId: string, attachmentId: string): Promise<void> {
-    await client.query(
-      sql`DELETE FROM attachment_uploads WHERE workspace_id = ${workspaceId} AND attachment_id = ${attachmentId}`
-    )
+  /** Returns the deleted row's multipart upload id, if it held one. */
+  async deleteByAttachmentId(client: Querier, workspaceId: string, attachmentId: string): Promise<string | null> {
+    const result = await client.query<{ multipart_upload_id: string | null }>(sql`
+      DELETE FROM attachment_uploads WHERE workspace_id = ${workspaceId} AND attachment_id = ${attachmentId}
+      RETURNING multipart_upload_id
+    `)
+    return result.rows[0]?.multipart_upload_id ?? null
   },
 
   async deleteByAttachmentIds(client: Querier, workspaceId: string, attachmentIds: string[]): Promise<void> {
@@ -263,15 +314,17 @@ export const AttachmentUploadRepository = {
    * Sweep phase 2: failed rows idle past the (much longer) threshold flip to
    * `abandoned`. Bound rows stay as tombstones (the message still renders a
    * failed chip); the caller deletes unbound attachment rows + S3 objects.
+   * The stored multipart upload id is cleared and returned so the caller can
+   * abort it after commit.
    */
   async abandonStaleFailed(
     client: Querier,
     options: { olderThan: Date; limit: number }
-  ): Promise<SweptAttachmentUpload[]> {
+  ): Promise<(SweptAttachmentUpload & { multipartUploadId: string | null })[]> {
     // eslint-disable-next-line threa/workspace-scoped-sql -- the upload sweep covers every workspace
-    const result = await client.query<SweptUploadRow>(sql`
+    const result = await client.query<SweptUploadRow & { multipart_upload_id: string | null }>(sql`
       WITH stale AS (
-        SELECT id, workspace_id, attachment_id
+        SELECT id, workspace_id, attachment_id, multipart_upload_id
         FROM attachment_uploads
         WHERE status = ${AttachmentUploadStatuses.FAILED}
           AND updated_at < ${options.olderThan}
@@ -281,11 +334,13 @@ export const AttachmentUploadRepository = {
       )
       UPDATE attachment_uploads au
       SET status = ${AttachmentUploadStatuses.ABANDONED},
+          multipart_upload_id = NULL,
           updated_at = NOW()
       FROM stale
       LEFT JOIN attachments a ON a.workspace_id = stale.workspace_id AND a.id = stale.attachment_id
       WHERE au.workspace_id = stale.workspace_id AND au.id = stale.id
-      RETURNING au.attachment_id, au.workspace_id, au.status, a.message_id, a.stream_id, a.storage_path
+      RETURNING au.attachment_id, au.workspace_id, au.status, a.message_id, a.stream_id, a.storage_path,
+        stale.multipart_upload_id
     `)
     return result.rows.map((row) => ({
       attachmentId: row.attachment_id,
@@ -294,6 +349,7 @@ export const AttachmentUploadRepository = {
       messageId: row.message_id,
       streamId: row.stream_id,
       storagePath: row.storage_path,
+      multipartUploadId: row.multipart_upload_id,
     }))
   },
 

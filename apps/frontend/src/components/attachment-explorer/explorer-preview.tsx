@@ -11,13 +11,21 @@ import {
 } from "@/api/attachments"
 import { AudioPlayer, playableAudioVariant } from "@/components/media-player/audio-player"
 import { AudioScope } from "@/components/media-player/audio-session"
+import { useRecoverableSrc } from "@/components/media-player/use-recoverable-src"
+import { resolveVideoUrl } from "@/components/gallery/use-gallery-attachment-urls"
 import { Button } from "@/components/ui/button"
 import { HtmlViewer } from "@/components/gallery/html-viewer"
 import { MarkdownViewer } from "@/components/gallery/markdown-viewer"
 import { PdfViewer } from "@/components/gallery/pdf-viewer"
 import { ProgressiveImage } from "@/components/ui/progressive-image"
 import { useFormattedDate } from "@/hooks"
-import { isHtmlAttachment, isMarkdownAttachment, isPdfAttachment } from "@/lib/attachment-kind"
+import {
+  isHtmlAttachment,
+  isMarkdownAttachment,
+  isPdfAttachment,
+  isPreviewableDocumentAttachment,
+  isRenderableImageAttachment,
+} from "@/lib/attachment-kind"
 import { downloadAttachment } from "@/lib/image-utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { formatFileSize } from "@/lib/file-size"
@@ -27,6 +35,19 @@ import { attachmentSource } from "./source-link"
 interface ExplorerPreviewProps {
   workspaceId: string
   item: AttachmentSearchItem | null
+}
+
+function ExplorerVideo({ src, refreshSrc }: { src: string; refreshSrc: () => Promise<string> }) {
+  const source = useRecoverableSrc(src, refreshSrc)
+  return (
+    <video
+      src={source.src}
+      controls
+      className="block max-h-[50vh] min-w-0 max-w-full"
+      onLoadedMetadata={(e) => source.onLoadedMetadata(e.currentTarget)}
+      onError={(e) => source.onError(e.currentTarget)}
+    />
+  )
 }
 
 export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
@@ -119,6 +140,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
   }, [item, workspaceId, fullExtraction.data])
 
   const category = item ? categoryFromMime(item.mimeType) : null
+  const renderableImage = item ? isRenderableImageAttachment(item) : false
 
   useEffect(() => {
     setRawUrl(null)
@@ -127,7 +149,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
     setPreviewError(null)
     if (!item) return
     let cancelled = false
-    if (category === "image") {
+    if (renderableImage) {
       attachmentsApi
         .getDownloadUrl(workspaceId, item.id, { variant: "thumbnail" })
         .then((url) => {
@@ -160,7 +182,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
     return () => {
       cancelled = true
     }
-  }, [workspaceId, item, category])
+  }, [workspaceId, item, category, renderableImage])
 
   if (!item || !category) {
     return (
@@ -179,9 +201,10 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
   const source = attachmentSource(workspaceId, selected)
   // Browsers handle iPhone .mov source poorly; prefer the transcoded mp4 when ready.
   const playbackUrl = category === "video" ? (processedUrl ?? rawUrl) : rawUrl
-  const isMarkdown = isMarkdownAttachment(selected)
-  const isHtml = isHtmlAttachment(selected)
-  const isPdf = isPdfAttachment(selected)
+  const previewableDocument = isPreviewableDocumentAttachment(selected)
+  const isMarkdown = previewableDocument && isMarkdownAttachment(selected)
+  const isHtml = previewableDocument && isHtmlAttachment(selected)
+  const isPdf = previewableDocument && isPdfAttachment(selected)
   const canToggleRaw = isMarkdown || isHtml
 
   function renderMedia() {
@@ -191,7 +214,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
     // Images bypass the "no rawUrl yet" fallback so the thumbnail can paint as
     // soon as it lands — ProgressiveImage will then crossfade to the raw
     // variant when it arrives.
-    if (category === "image" && (rawUrl || thumbnailUrl)) {
+    if (renderableImage && (rawUrl || thumbnailUrl)) {
       return (
         <ProgressiveImage
           src={rawUrl}
@@ -235,7 +258,12 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
       )
     }
     if (category === "video") {
-      return <video src={playbackUrl ?? undefined} controls className="block max-h-[50vh] min-w-0 max-w-full" />
+      return (
+        <ExplorerVideo
+          src={playbackUrl ?? rawUrl}
+          refreshSrc={() => resolveVideoUrl(workspaceId, selected.id, { fresh: true })}
+        />
+      )
     }
     return (
       <a

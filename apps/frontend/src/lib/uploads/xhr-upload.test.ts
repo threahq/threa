@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import * as diagnostics from "@/lib/connectivity-diagnostics/facade"
-import { xhrUpload } from "./xhr-upload"
+import { xhrPut, xhrUpload } from "./xhr-upload"
 
 class FakeXhr {
   upload: { onprogress: ((event: ProgressEvent) => void) | null; onload: (() => void) | null } = {
@@ -17,8 +17,9 @@ class FakeXhr {
   withCredentials = false
   open = vi.fn()
   send = vi.fn()
+  setRequestHeader = vi.fn()
   abort = vi.fn(() => this.onabort?.())
-  getResponseHeader = vi.fn(() => "railway_1")
+  getAllResponseHeaders = vi.fn(() => "content-type: application/json\r\nx-railway-request-id: railway_1\r\n")
 }
 
 describe("xhrUpload connectivity phases", () => {
@@ -127,5 +128,34 @@ describe("xhrUpload connectivity phases", () => {
       operationId: "op_test",
     }
     expect(events).toEqual([{ event: "http_abort", fields: { ...base, reason: "abort" } }])
+  })
+
+  it("should PUT a part with no credentials and no custom headers, and report progress", async () => {
+    const part = new Blob(["part-bytes"])
+    const progress: number[] = []
+    const result = xhrPut({
+      url: "https://storage.test/bucket/key?partNumber=1&X-Amz-Signature=sig",
+      blob: part,
+      onProgress: (fraction) => progress.push(fraction),
+    })
+    xhr.upload.onprogress?.({ lengthComputable: true, loaded: 5, total: 10 } as ProgressEvent)
+    xhr.status = 200
+    xhr.responseText = ""
+    xhr.onload?.()
+
+    await expect(result).resolves.toEqual({ status: 200, body: null })
+    expect({
+      open: xhr.open.mock.calls,
+      withCredentials: xhr.withCredentials,
+      headers: xhr.setRequestHeader.mock.calls,
+      sent: xhr.send.mock.calls,
+      progress,
+    }).toEqual({
+      open: [["PUT", "https://storage.test/bucket/key?partNumber=1&X-Amz-Signature=sig"]],
+      withCredentials: false,
+      headers: [],
+      sent: [[part]],
+      progress: [0.5],
+    })
   })
 })

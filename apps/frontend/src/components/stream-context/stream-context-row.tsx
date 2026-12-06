@@ -31,7 +31,7 @@ import { FOLLOW_UP_STATUS_LABEL, FOLLOW_UP_TERMINAL, followUpStatusPillClass } f
 import { cn } from "@/lib/utils"
 import { resolveInternalAppPath } from "@/lib/internal-url"
 import { giphyGalleryId } from "@/components/gallery/giphy-gallery-id"
-import { galleryDocType } from "./stream-gallery-items"
+import { galleryDocType, isRenderableMediaItem } from "./stream-gallery-items"
 import { useLiveThread } from "./use-live-thread"
 import { AgentActivityDot } from "@/components/layout/sidebar/stream-item"
 import { UnreadBadge } from "@/components/unread-badge"
@@ -64,7 +64,9 @@ function MediaThumb({ workspaceId, item }: { workspaceId: string; item: MediaCon
   const [failed, setFailed] = useState(false)
   const src =
     item.giphyUrl ??
-    (item.attachmentId ? attachmentContentUrl(workspaceId, item.attachmentId, { variant: "thumbnail" }) : null)
+    (item.attachmentId && isRenderableMediaItem(item)
+      ? attachmentContentUrl(workspaceId, item.attachmentId, { variant: "thumbnail" })
+      : null)
 
   if (!src || failed) {
     const Icon = item.mediaKind === "video" ? Film : ImageIcon
@@ -264,7 +266,9 @@ export function StreamContextRow({
       primaryText = item.filename
       const mediaLabel = { image: "Image", gif: "GIF", video: "Video" }[item.mediaKind]
       secondaryText = item.snippet || mediaLabel
-      galleryKey = item.attachmentId ?? (item.giphyUrl ? giphyGalleryId(item.giphyUrl) : null)
+      if (isRenderableMediaItem(item)) {
+        galleryKey = item.attachmentId ?? (item.giphyUrl ? giphyGalleryId(item.giphyUrl) : null)
+      }
       const mediaKey = galleryKey
       primaryAction = mediaKey ? (
         <button
@@ -297,7 +301,7 @@ export function StreamContextRow({
       secondaryText = formatFileSize(item.sizeBytes)
       // Gallery-previewable documents (pdf/markdown/html/text) open in place;
       // everything else jumps to the message that posted it.
-      const previewable = galleryDocType({ mimeType: item.mimeType, filename: item.filename }) != null
+      const previewable = galleryDocType(item) != null
       galleryKey = previewable ? item.attachmentId : null
       const fileKey = galleryKey
       primaryAction = fileKey ? (

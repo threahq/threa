@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest"
-import { render as rtlRender, screen, fireEvent, act } from "@testing-library/react"
+import { render as rtlRender, screen, fireEvent, act, waitFor } from "@testing-library/react"
 import type { ReactElement } from "react"
 import { MemoryRouter } from "react-router-dom"
-import { StreamTypes } from "@threahq/types"
+import { ATTACHMENT_PROCESSING_MAX_BYTES, StreamTypes } from "@threahq/types"
+import { attachmentsApi } from "@/api"
 import { MentionProvider, type MentionType } from "@/lib/markdown/mention-context"
 import { ChannelLinkProvider } from "@/lib/markdown/channel-link-context"
 import type { Mentionable } from "@/components/editor/triggers/types"
@@ -793,6 +794,26 @@ Some **bold** and *italic* text with \`code\`.
 
       expect(screen.queryByRole("img")).toBeNull()
       expect(screen.getByRole("button", { name: /a\.png/ })).toBeInTheDocument()
+    })
+
+    it("should download an image over the processing cap when its chip is clicked", async () => {
+      const getDownloadUrl = vi
+        .spyOn(attachmentsApi, "getDownloadUrl")
+        .mockResolvedValue("https://storage.test/a.png?response-content-disposition=attachment")
+      try {
+        renderWithAttachments(`[a.png](attachment:attach_1 "${meta("a.png", "image/png")}")`, [
+          { ...image, sizeBytes: ATTACHMENT_PROCESSING_MAX_BYTES + 1 },
+        ])
+
+        fireEvent.click(screen.getByRole("button", { name: /a\.png/ }))
+
+        await waitFor(() =>
+          expect(getDownloadUrl.mock.calls).toEqual([["ws_1", "attach_1", { download: true, variant: undefined }]])
+        )
+        expect(screen.getByTestId("media")).toHaveTextContent("")
+      } finally {
+        vi.restoreAllMocks()
+      }
     })
 
     it("should keep a pill reference a chip when the same image is also inline", () => {

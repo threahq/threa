@@ -149,23 +149,26 @@ describe("Attachment sweeps and the unnest pair claim workspace scope (INV-8)", 
         "failStale",
         "reserved" as const,
         "failed" as const,
+        {},
         (olderThan: Date) => AttachmentUploadRepository.failStale(pool, { olderThan, limit: 100 }),
       ],
       [
         "abandonStaleFailed",
         "failed" as const,
         "abandoned" as const,
+        { multipartUploadId: null },
         (olderThan: Date) => AttachmentUploadRepository.abandonStaleFailed(pool, { olderThan, limit: 100 }),
       ],
       [
         "deleteStaleUploaded",
         "uploaded" as const,
         "uploaded" as const,
+        {},
         (olderThan: Date) => AttachmentUploadRepository.deleteStaleUploaded(pool, { olderThan, limit: 100 }),
       ],
     ])(
       "should not report the bind state of a workspace B attachment when %s sweeps a workspace A upload row naming its id",
-      async (_, seededStatus, sweptStatus, sweep) => {
+      async (_, seededStatus, sweptStatus, sweptExtra, sweep) => {
         const foreignAttachment = await addAttachment(wsB, { streamId: streamId(), messageId: messageId() })
         await addUpload(wsA, foreignAttachment, { status: seededStatus, updatedAt: LONG_AGO })
         const foreignBefore = await rowsOf("attachments", "id", foreignAttachment)
@@ -184,6 +187,7 @@ describe("Attachment sweeps and the unnest pair claim workspace scope (INV-8)", 
               messageId: null,
               streamId: null,
               storagePath: null,
+              ...sweptExtra,
             },
           ],
           foreignAttachment: foreignBefore,

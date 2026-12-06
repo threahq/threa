@@ -278,11 +278,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -481,11 +477,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -598,11 +590,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -810,11 +798,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -902,11 +886,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -916,6 +896,382 @@
           },
           "401": { "description": "Missing or invalid API key" },
           "403": { "description": "Insufficient permissions or inaccessible resource" }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/attachments/uploads": {
+      "post": {
+        "operationId": "startAttachmentUpload",
+        "summary": "Start a large attachment upload",
+        "tags": ["Attachments"],
+        "description": "Reserve an attachment for a file larger than 104,857,600 bytes (100 MiB), to be uploaded in parts. Files of that size or smaller use the single-request upload and are refused here with 400 `USE_SINGLE_REQUEST_UPLOAD`. Files over the caller's limit are refused with 400 `ATTACHMENT_TOO_LARGE` and `details.maxSizeBytes`. Upload each part with `signAttachmentUploadParts`, then call `completeAttachmentUpload`. The returned id can be linked in a message as `attachment:<id>` once the upload completes.",
+        "security": [{ "apiKey": ["attachments:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "filename": { "type": "string", "minLength": 1, "maxLength": 255 },
+                  "mimeType": {
+                    "default": "application/octet-stream",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "sizeBytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+                },
+                "required": ["filename", "mimeType", "sizeBytes"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "attachment": {
+                          "type": "object",
+                          "properties": {
+                            "id": { "type": "string" },
+                            "filename": { "type": "string" },
+                            "mimeType": { "type": "string" },
+                            "sizeBytes": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "processingStatus": {
+                              "type": "string",
+                              "enum": ["pending", "processing", "completed", "failed", "skipped"]
+                            },
+                            "createdAt": { "type": "string", "format": "date-time" }
+                          },
+                          "required": ["id", "filename", "mimeType", "sizeBytes", "processingStatus", "createdAt"],
+                          "additionalProperties": false
+                        },
+                        "partSizeBytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "partCount": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                      },
+                      "required": ["attachment", "partSizeBytes", "partCount"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/attachments/{attachmentId}/parts": {
+      "post": {
+        "operationId": "signAttachmentUploadParts",
+        "summary": "Sign attachment upload parts",
+        "tags": ["Attachments"],
+        "description": "Return presigned URLs for the given part numbers of a started upload. PUT each part's bytes to its URL with no Authorization header. `uploaded` lists the parts storage already holds, so a resumed upload can skip them; pass an empty list to only read it. Part numbers outside the upload are refused with 400 `INVALID_PART_NUMBERS` and `details.invalidPartNumbers`.",
+        "security": [{ "apiKey": ["attachments:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Attachment ID (prefixed ULID)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "partNumbers": {
+                    "maxItems": 40,
+                    "type": "array",
+                    "items": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                  }
+                },
+                "required": ["partNumbers"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "parts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "partNumber": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "url": { "type": "string" },
+                              "sizeBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["partNumber", "url", "sizeBytes"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "uploaded": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "partNumber": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "sizeBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["partNumber", "sizeBytes"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "expiresIn": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                      },
+                      "required": ["parts", "uploaded", "expiresIn"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" },
+          "409": {
+            "description": "Conflict: the resource is not in the state the operation requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/attachments/{attachmentId}/complete": {
+      "post": {
+        "operationId": "completeAttachmentUpload",
+        "summary": "Complete an attachment upload",
+        "tags": ["Attachments"],
+        "description": "Assemble the uploaded parts and scan the file. Repeating a completed call returns the same attachment. Missing parts are refused with 409 `PARTS_MISSING` and `details.missingPartNumbers`; upload those and complete again.",
+        "security": [{ "apiKey": ["attachments:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Attachment ID (prefixed ULID)"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "filename": { "type": "string" },
+                        "mimeType": { "type": "string" },
+                        "sizeBytes": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        "processingStatus": {
+                          "type": "string",
+                          "enum": ["pending", "processing", "completed", "failed", "skipped"]
+                        },
+                        "createdAt": { "type": "string", "format": "date-time" }
+                      },
+                      "required": ["id", "filename", "mimeType", "sizeBytes", "processingStatus", "createdAt"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" },
+          "409": {
+            "description": "Conflict: the resource is not in the state the operation requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -1016,11 +1372,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -1133,11 +1485,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -1213,11 +1561,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -1273,11 +1617,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -1462,11 +1802,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -1581,11 +1917,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -1609,11 +1941,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -1676,11 +2004,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -1799,11 +2123,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -1897,11 +2217,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -1999,11 +2315,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -2094,11 +2406,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -2187,11 +2495,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -2284,11 +2588,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -2598,11 +2898,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -2626,11 +2922,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -2919,11 +3211,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -3122,11 +3410,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -3150,11 +3434,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -3242,11 +3522,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -3270,11 +3546,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -3393,11 +3665,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -3503,11 +3771,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -3531,11 +3795,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -3687,11 +3947,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -3847,11 +4103,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -3982,11 +4234,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -4010,11 +4258,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -4154,11 +4398,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -4182,11 +4422,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -4605,11 +4841,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -4633,11 +4865,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -4724,11 +4952,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -4818,11 +5042,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -4920,11 +5140,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -5043,11 +5259,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -5071,11 +5283,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -5166,11 +5374,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -5250,11 +5454,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -5361,11 +5561,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -5485,11 +5681,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -5597,11 +5789,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -5687,11 +5875,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -5876,11 +6060,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -6004,11 +6184,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -6132,11 +6308,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -6258,11 +6430,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -6369,11 +6537,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -6494,11 +6658,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -6607,11 +6767,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -6720,11 +6876,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -6814,11 +6966,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -7150,11 +7298,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -7528,11 +7672,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -7666,11 +7806,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -7786,11 +7922,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -8123,11 +8255,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -8471,11 +8599,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -8797,11 +8921,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -8852,11 +8972,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -8916,11 +9032,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -8978,11 +9090,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -9068,11 +9176,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -9172,11 +9276,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -9274,11 +9374,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -9381,11 +9477,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -9475,11 +9567,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -9559,11 +9647,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -9673,11 +9757,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -9701,11 +9781,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -9916,11 +9992,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -10021,11 +10093,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -10049,11 +10117,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -10179,11 +10243,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -10291,11 +10351,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -10436,11 +10492,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -10502,11 +10554,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -10623,11 +10671,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -10678,11 +10722,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -10867,11 +10907,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -10978,11 +11014,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false
@@ -11088,11 +11120,7 @@
                       "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
                       "type": "string"
                     },
-                    "details": {
-                      "type": "object",
-                      "propertyNames": { "type": "string" },
-                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
-                    }
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
                   },
                   "required": ["error"],
                   "additionalProperties": false

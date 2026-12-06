@@ -41,6 +41,7 @@ import type { LoadedStoryboard } from "./storyboard"
 import { SCRUB_SELECTOR } from "./use-scrub"
 import { useFullscreen } from "./use-fullscreen"
 import { useMediaPlayback } from "./use-media-playback"
+import { useRecoverableSrc } from "./use-recoverable-src"
 
 const NUDGE_SECONDS = 10
 
@@ -56,6 +57,8 @@ export interface VideoPlayerProps {
   onActivity(playing: boolean): void
   /** Scrub-preview sprite; without one the scrub bar decodes preview frames itself. */
   storyboard?: LoadedStoryboard | null
+  /** A fresh URL for the same media, asked for once when the current one stops working mid-playback. */
+  refreshSrc?: () => Promise<string>
   ref?: React.Ref<MediaKeyHandle>
 }
 
@@ -213,8 +216,10 @@ export function VideoPlayer({
   onChromeTap,
   onActivity,
   storyboard,
+  refreshSrc,
   ref,
 }: VideoPlayerProps) {
+  const source = useRecoverableSrc(src, refreshSrc)
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const [controls, setControls] = useState<HTMLDivElement | null>(null)
@@ -313,7 +318,8 @@ export function VideoPlayer({
   const chromeHidden = !chromeVisible
   // Touch has no click-to-pause: its play/pause is the centre button, which comes and goes with the chrome.
   const centerHidden = playback.started && chromeHidden
-  const buffering = playback.busy && playback.started && !playback.failed
+  const failed = playback.failed && !source.recovering
+  const buffering = (playback.busy && playback.started && !playback.failed) || source.recovering
   const CenterIcon = playback.paused ? Play : Pause
   const durationLabel = formatClock(playback.duration)
   const VolumeIcon = volumeIcon(playback.muted ? 0 : playback.volume)
@@ -332,7 +338,7 @@ export function VideoPlayer({
       <div data-media-stage="" className={stageClass}>
         <video
           ref={setVideo}
-          src={src}
+          src={source.src}
           poster={poster}
           playsInline
           preload="metadata"
@@ -345,10 +351,12 @@ export function VideoPlayer({
           onLoadedMetadata={(e) => {
             const v = e.currentTarget
             if (v.videoWidth > 0 && v.videoHeight > 0) setAspect(v.videoWidth / v.videoHeight)
+            source.onLoadedMetadata(v)
           }}
+          onError={(e) => source.onError(e.currentTarget)}
         />
 
-        {playback.failed && (
+        {failed && (
           <div
             role="alert"
             className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 text-white/80"
@@ -358,7 +366,7 @@ export function VideoPlayer({
           </div>
         )}
 
-        {!playback.failed && (touch || !playback.started) && (
+        {!failed && (touch || !playback.started) && (
           <button
             type="button"
             data-gallery-chrome=""
@@ -408,7 +416,7 @@ export function VideoPlayer({
         {/* Only the controls own touches and clicks; the filename stays part of the video surface. */}
         <div ref={setControls} data-gallery-owns-touch="" data-media-controls="" className="flex flex-col">
           <ScrubBar
-            src={src}
+            src={source.src}
             aspect={aspect}
             time={playback.time}
             duration={playback.duration}

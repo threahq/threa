@@ -22,6 +22,7 @@ import {
 import { isServerStreamId } from "@/lib/stream-ids"
 import { isPinnedPagePane } from "@/lib/page-panes"
 import type { PaneDrop, PaneEdge } from "@/lib/panel-tabs"
+import { droppedFilesWithHandles } from "@/lib/uploads/file-handles"
 import { cn } from "@/lib/utils"
 
 /**
@@ -322,7 +323,7 @@ export function paneDropZone(drops: PaneDropState | null, of: string, edges: rea
         if (event.defaultPrevented) return
         event.preventDefault()
         hover(null)
-        attachTargetIn(paneUnder(event), event.target)?.attach(Array.from(event.dataTransfer.files))
+        attachTargetIn(paneUnder(event), event.target)?.attach(droppedFilesWithHandles(event.dataTransfer))
         return
       }
       const drop = dropAt(event)

@@ -436,6 +436,13 @@ export interface PendingMessage {
   e2eVersion?: number
 }
 
+export interface UploadFileFingerprint {
+  sizeBytes: number
+  lastModified: number
+  /** SHA-256 hex of the file's first part. */
+  headSha256: string
+}
+
 /**
  * A reserved background upload's durable job: the file bytes plus enough
  * metadata to resume the transfer after a reload or app reopen. Written when
@@ -451,7 +458,17 @@ export interface CachedUploadJob {
   mimeType: string
   sizeBytes: number
   e2e: boolean
-  blob: Blob
+  /** Absent for multipart uploads: a multi-GB file is never copied into IndexedDB. */
+  blob?: Blob
+  /** Unindexed. */
+  multipart?: { partSizeBytes: number; partCount: number }
+  /**
+   * What a reload compares a reopened or re-picked file against: size, modification time and a
+   * hash of the first part. Later parts are not hashed. Unindexed.
+   */
+  fingerprint?: UploadFileFingerprint
+  /** Where the browser can reopen a multipart upload's file after a reload. Unindexed. */
+  handle?: FileSystemFileHandle
   status: "pending" | "failed"
   error?: string
   /** Network-class failure — the online auto-heal may retry it. Unindexed. */
@@ -1882,6 +1899,9 @@ export class ThreaDatabase extends Dexie {
     // No later version may upgrade rows: SQLite holds the mirrored stores, and
     // IndexedDB's copies of them are empty once imported.
     this.version(59).stores({})
+
+    // v60: uploadJobs rows gain an unindexed `multipart` plan and file `fingerprint`, and may omit `blob`.
+    this.version(60).stores({})
 
     this.composerLoaded = this.table(COMPOSER_LOADED_STORE)
     this.composerTarget = this.table(COMPOSER_TARGET_STORE)

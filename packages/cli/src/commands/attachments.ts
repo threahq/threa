@@ -1,9 +1,18 @@
 import { createWriteStream, existsSync, rmSync, statSync } from "node:fs"
-import { readFile } from "node:fs/promises"
+import { readFile, stat } from "node:fs/promises"
 import { once } from "node:events"
 import { finished } from "node:stream/promises"
 import { basename, extname, join } from "node:path"
-import { getAttachment, getAttachmentContent, getAttachmentDownloadUrl, search, uploadAttachment } from "../ops"
+import {
+  getAttachment,
+  getAttachmentContent,
+  getAttachmentDownloadUrl,
+  search,
+  uploadAttachment,
+  uploadAttachmentInParts,
+} from "../ops"
+import type { ThreaApiClient } from "../api-client"
+import { SINGLE_REQUEST_UPLOAD_MAX_BYTES } from "../../../../extensions/bot-runtime-client/src/large-upload"
 import { arrayFlag, boolFlag, intFlag, stringFlag, UsageError, type NounSpec, type VerbSpec } from "../output"
 import { renderSearchResult } from "./search"
 
@@ -102,6 +111,25 @@ export async function saveDownload(body: ReadableStream<Uint8Array>, target: str
   }
 }
 
+/**
+ * A file past the single-request size comes straight from storage through a signed link: the
+ * platform closes a request through the API after 15 minutes, whatever is still left to send.
+ */
+async function openAttachmentBody(client: ThreaApiClient, id: string, sizeBytes: number) {
+  if (sizeBytes <= SINGLE_REQUEST_UPLOAD_MAX_BYTES) return (await getAttachmentContent(client, id)).body
+  const signed = (await getAttachmentDownloadUrl(client, id)) as { data: { url: string } }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), DOWNLOAD_IDLE_MS)
+  // The signed link is a credential: neither failure may carry it.
+  const response = await fetch(signed.data.url, { signal: controller.signal })
+    .catch((error: Error) => {
+      throw new Error(`download failed: could not reach storage for ${id} (${error.name})`)
+    })
+    .finally(() => clearTimeout(timer))
+  if (!response.ok) throw new Error(`download failed: storage answered ${response.status} for ${id}`)
+  return response.body
+}
+
 const downloadVerb: VerbSpec = {
   name: "download",
   summary: "Download an attachment's raw bytes to a local file",
@@ -118,13 +146,11 @@ const downloadVerb: VerbSpec = {
   run: async (ctx, positionals) => {
     const id = positionals[0]
     if (!id) throw new UsageError("attachments download requires a <id> (an att_ id)")
-    const [meta, response] = await Promise.all([
-      getAttachment(ctx.client, id) as Promise<{ data?: { filename?: string } }>,
-      getAttachmentContent(ctx.client, id),
-    ])
-    if (!response.body) throw new Error(`download failed: empty body for ${id}`)
+    const meta = (await getAttachment(ctx.client, id)) as { data?: { filename?: string; sizeBytes?: number } }
+    const body = await openAttachmentBody(ctx.client, id, meta.data?.sizeBytes ?? 0)
+    if (!body) throw new Error(`download failed: empty body for ${id}`)
     const target = resolveDownloadTarget(positionals[1] ?? ".", meta.data?.filename ?? id)
-    await saveDownload(response.body, target)
+    await saveDownload(body, target)
     return { downloaded: true, id, path: target, sizeBytes: statSync(target).size }
   },
   render: (payload) => {
@@ -173,6 +199,10 @@ const uploadVerb: VerbSpec = {
     const filename = stringFlag(values, "name") ?? basename(path)
     const type =
       stringFlag(values, "type") ?? MIME_BY_EXTENSION[extname(filename).toLowerCase()] ?? "application/octet-stream"
+    const { size } = await stat(path)
+    if (size > SINGLE_REQUEST_UPLOAD_MAX_BYTES) {
+      return uploadAttachmentInParts(ctx.client, { path, filename, mimeType: type, sizeBytes: size })
+    }
     return uploadAttachment(ctx.client, new Blob([await readFile(path)], { type }), filename)
   },
   render: (payload) => {

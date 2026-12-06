@@ -49,13 +49,17 @@ import {
   buildContentDisposition,
   buildUploadParams,
   parseE2eUploadFlag,
+  maxReservableSizeBytes,
   type Attachment,
+  type ClaimRefusal,
+  type CompleteMultipartUploadResult,
   type AttachmentExtraction,
   type AttachmentWithExtraction,
   type AttachmentService,
   toAttachmentSummary,
 } from "../attachments"
 import type { LabelService, LabelAssignmentService } from "../labels"
+import { FeatureFlagService } from "../feature-flags"
 import { BotRepository, serializeBot, type Bot } from "./bot-repository"
 import {
   AgentSessionStatuses,
@@ -70,8 +74,10 @@ import {
   MemoryModes,
   StreamTypes,
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
+  ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
   THREA_CALLBACK_TOKEN_HEADER,
   sentViaApiKey,
+  signUploadPartsSchema,
   type AuthorType,
   type JSONContent,
   type SealedTurnContext,
@@ -106,7 +112,7 @@ import {
 } from "../emoji"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
 import { randomUUID } from "crypto"
-import { botId, eventId } from "../../lib/id"
+import { attachmentId as generateAttachmentId, botId, eventId } from "../../lib/id"
 import { withTransaction } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
@@ -160,6 +166,7 @@ import { sealedEnvelopeSchema } from "./routes"
 import { API_VERSIONS, CURRENT_API_VERSION } from "./versions"
 import {
   publicSearchSchema,
+  startAttachmentUploadSchema,
   listStreamsSchema,
   listMessagesSchema,
   listConversationsSchema,
@@ -956,6 +963,8 @@ export interface PublicApiDeps {
   conversationService?: ConversationService
   labelService: LabelService
   labelAssignmentService: LabelAssignmentService
+  /** Production wires the shared instance (INV-13); omitted, one is built from `pool`, its only dependency. */
+  featureFlagService?: FeatureFlagService
   pool: Pool
   io: Server
 }
@@ -998,9 +1007,11 @@ export function createPublicApiHandlers({
   conversationService: providedConversationService,
   labelService,
   labelAssignmentService,
+  featureFlagService: providedFeatureFlagService,
   pool,
   io,
 }: PublicApiDeps) {
+  const featureFlagService = providedFeatureFlagService ?? new FeatureFlagService(pool)
   const botRuntimeWriteOps =
     providedWriteOps ?? createBotRuntimeWriteOps({ pool, io, botRuntimeService, botChannelService })
   const conversationService = providedConversationService ?? new ConversationService(pool)
@@ -1420,7 +1431,134 @@ export function createPublicApiHandlers({
     return access
   }
 
+  function largeUploader(req: Request): { uploadedBy: string; largeUploadsEnabled: () => Promise<boolean> } {
+    const workspaceId = req.workspaceId!
+    if (req.userApiKey) {
+      const { id, workosUserId } = req.user!
+      return {
+        uploadedBy: id,
+        largeUploadsEnabled: async () =>
+          (await featureFlagService.getFlag(workspaceId, workosUserId, "largeUploads")) === "on",
+      }
+    }
+    if (req.botApiKey) {
+      return {
+        uploadedBy: req.botApiKey.botId,
+        largeUploadsEnabled: async () =>
+          (await featureFlagService.getWorkspaceFlag(workspaceId, "largeUploads")) === "on",
+      }
+    }
+    throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
+  }
+
+  function claimRefusalError(refusal: ClaimRefusal): HttpError {
+    switch (refusal.status) {
+      case "reservation_not_found":
+      case "attachment_not_found":
+      case "forbidden":
+        return new HttpError("Attachment upload not found", { status: 404, code: "NOT_FOUND" })
+      case "not_multipart":
+        return new HttpError("Attachment upload is not a part upload", { status: 409, code: "NOT_MULTIPART" })
+      case "already_complete":
+        return new HttpError("Attachment upload is already complete", { status: 409, code: "UPLOAD_ALREADY_COMPLETE" })
+    }
+  }
+
+  function sendCompletedLargeUpload(res: Response, result: ClaimRefusal | CompleteMultipartUploadResult) {
+    switch (result.status) {
+      case "created":
+        return res.status(201).json({ data: serializeAttachmentUpload(result.attachment) })
+      case "parts_missing":
+        throw new HttpError("Upload is missing parts", {
+          status: 409,
+          code: "PARTS_MISSING",
+          details: { missingPartNumbers: result.missingPartNumbers },
+        })
+      case "blocked":
+        return res.status(400).json({ error: result.reason })
+      case "size_mismatch":
+        throw new HttpError(
+          `Uploaded size ${result.receivedSizeBytes} does not match reserved size ${result.expectedSizeBytes}`,
+          { status: 400, code: "SIZE_MISMATCH" }
+        )
+      case "conflict":
+        throw new HttpError(result.reason, { status: 409, code: "UPLOAD_CONFLICT" })
+      default:
+        throw claimRefusalError(result)
+    }
+  }
+
   return {
+    async startAttachmentUpload(req: Request, res: Response) {
+      const workspaceId = req.workspaceId!
+      const body = validateRequest(startAttachmentUploadSchema, req.body)
+      if (body.sizeBytes <= ATTACHMENT_SINGLE_REQUEST_MAX_BYTES) {
+        throw new HttpError(
+          `Files of ${ATTACHMENT_SINGLE_REQUEST_MAX_BYTES} bytes or less use the single-request upload (uploadAttachment)`,
+          { status: 400, code: "USE_SINGLE_REQUEST_UPLOAD" }
+        )
+      }
+      const uploader = largeUploader(req)
+      const largeUploadsEnabled = await uploader.largeUploadsEnabled()
+      const maxSizeBytes = maxReservableSizeBytes({ e2e: false, flagOn: largeUploadsEnabled })
+      if (body.sizeBytes > maxSizeBytes) {
+        throw new HttpError(`Files over ${maxSizeBytes} bytes cannot be uploaded`, {
+          status: 400,
+          code: "ATTACHMENT_TOO_LARGE",
+          details: { maxSizeBytes },
+        })
+      }
+      const { attachment, multipart } = await attachmentService.reserve({
+        id: generateAttachmentId(),
+        workspaceId,
+        uploadedBy: uploader.uploadedBy,
+        filename: body.filename,
+        mimeType: body.mimeType,
+        sizeBytes: body.sizeBytes,
+        e2e: false,
+        largeUploadsEnabled,
+      })
+      if (!multipart) {
+        throw new HttpError("Large upload was not offered parts", { status: 500, code: "INTERNAL_ERROR" })
+      }
+      res.status(201).json({
+        data: { attachment: serializeAttachmentUpload(attachment), ...multipart },
+      })
+    },
+
+    async signAttachmentUploadParts(req: Request, res: Response) {
+      const { partNumbers } = validateRequest(signUploadPartsSchema, req.body)
+      const claim = await attachmentService.claimReservedUpload({
+        workspaceId: req.workspaceId!,
+        attachmentId: req.params.attachmentId,
+        uploadedBy: largeUploader(req).uploadedBy,
+        multipart: true,
+      })
+      if (claim.status !== "claimed") throw claimRefusalError(claim)
+      const result = await attachmentService.signUploadParts({
+        attachment: claim.attachment,
+        upload: claim.upload,
+        partNumbers,
+      })
+      if (result.status === "invalid_part_numbers") {
+        throw new HttpError("Part numbers out of range", {
+          status: 400,
+          code: "INVALID_PART_NUMBERS",
+          details: { invalidPartNumbers: result.invalidPartNumbers },
+        })
+      }
+      res.json({ data: { parts: result.parts, uploaded: result.uploaded, expiresIn: result.expiresIn } })
+    },
+
+    async completeAttachmentUpload(req: Request, res: Response) {
+      const result = await attachmentService.completeMultipartReservation({
+        workspaceId: req.workspaceId!,
+        attachmentId: req.params.attachmentId,
+        uploadedBy: largeUploader(req).uploadedBy,
+      })
+      sendCompletedLargeUpload(res, result)
+    },
+
     async uploadAttachment(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const uploadedBy = req.sandboxSession?.personaId ?? (req.userApiKey ? req.user!.id : req.botApiKey?.botId)

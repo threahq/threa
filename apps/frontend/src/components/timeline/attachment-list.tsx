@@ -1,6 +1,8 @@
 import React, { useState, useCallback, useMemo, useSyncExternalStore } from "react"
-import { Download, FileText, File, Loader2, Play, Globe, RotateCcw, ShieldAlert } from "lucide-react"
+import { Download, FileText, File, Loader2, Pause, Play, Globe, RotateCcw, ShieldAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { pickFileToResume, RESUME_TOOLTIP } from "./resume-upload"
 import { PillProgressBar } from "@/components/composer/attachment-pill"
 import { attachmentPendingState, PENDING_STATE_LABELS } from "@/lib/attachments/pending-state"
 import { MediaGallery, type GalleryItem } from "@/components/image-gallery"
@@ -15,8 +17,11 @@ import { useMediaGallery } from "@/contexts"
 import { ThumbnailImg, imageTileStyle, useImageLongPressDrawer, useThumbnailLoadState } from "./attachment-thumbnail"
 import {
   isHtmlAttachment,
+  isImageAttachment,
   isMarkdownAttachment,
   isPdfAttachment,
+  isPreviewableDocumentAttachment,
+  isRenderableImageAttachment,
   isTextPreviewableAttachment,
 } from "@/lib/attachment-kind"
 import { isAudioAttachment, type AttachmentSummary } from "@threahq/types"
@@ -26,6 +31,7 @@ import {
   getUploadsVersion,
   getUploadJobByAttachmentId,
   retryUpload,
+  canRetryUpload,
 } from "@/lib/uploads/upload-manager"
 
 interface AttachmentListProps {
@@ -303,7 +309,7 @@ export { attachmentPendingState }
 
 export interface PendingChipInfo {
   attachment: AttachmentSummary
-  state: "uploading" | "scanning" | "failed" | "blocked"
+  state: "uploading" | "scanning" | "failed" | "blocked" | "paused"
   /** Bytes fraction when this device owns the transfer (the sender's tab). */
   progress?: number
   /** True when this device still holds the bytes and can restart the upload. */
@@ -320,7 +326,8 @@ export interface PendingChipInfo {
 export function resolveUploadChip(a: AttachmentSummary): PendingChipInfo | null {
   const job = getUploadJobByAttachmentId(a.id)
   if (job) {
-    if (job.status === "error") return { attachment: a, state: "failed", canRetry: true }
+    if (job.status === "error") return { attachment: a, state: "failed", canRetry: canRetryUpload(job) }
+    if (job.status === "needs_file") return { attachment: a, state: "paused", canRetry: false }
     if (job.status === "uploaded") return null // settled locally; render normally
     return { attachment: a, state: "uploading", progress: job.progress, canRetry: false }
   }
@@ -352,6 +359,29 @@ export function PendingAttachmentChip({ attachment, state, progress, canRetry }:
         <span className="min-w-0 flex-1 truncate">{attachment.filename}</span>
         <span className="shrink-0 text-destructive">Retry</span>
       </Button>
+    )
+  }
+  if (state === "paused") {
+    return (
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 max-w-full gap-2 text-xs"
+              onClick={() => pickFileToResume(attachment.id, attachment.filename)}
+              aria-label={`Resume upload of ${attachment.filename}`}
+            >
+              <Pause className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{attachment.filename}</span>
+              <span className="min-w-0 truncate text-muted-foreground">{PENDING_STATE_LABELS.paused}</span>
+              <span className="shrink-0 text-primary">Resume</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{RESUME_TOOLTIP}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     )
   }
   const ICONS = { uploading: Loader2, scanning: Loader2, failed: File, blocked: ShieldAlert }
@@ -462,9 +492,9 @@ function AudioAttachment({
  * transcode is terminal-and-playable, so a still-processing one answers false.
  */
 export function isGalleryPreviewableAttachment(a: AttachmentSummary): boolean {
-  if (a.mimeType.startsWith("image/")) return true
+  if (isImageAttachment(a)) return isRenderableImageAttachment(a)
   if (a.processingStatus) return a.processingStatus === "completed" || a.processingStatus === "skipped"
-  return isMarkdownAttachment(a) || isHtmlAttachment(a) || isPdfAttachment(a) || isTextPreviewableAttachment(a)
+  return isPreviewableDocumentAttachment(a)
 }
 
 export function AttachmentList({
@@ -506,7 +536,7 @@ export function AttachmentList({
   const pendingImagePlaceholders = useMemo(
     () =>
       pendingUploads.filter(
-        (p) => (p.state === "uploading" || p.state === "scanning") && p.attachment.mimeType.startsWith("image/")
+        (p) => (p.state === "uploading" || p.state === "scanning") && isRenderableImageAttachment(p.attachment)
       ),
     [pendingUploads]
   )
@@ -519,10 +549,7 @@ export function AttachmentList({
     return (attachments ?? []).filter((a) => !pendingIds.has(a.id))
   }, [attachments, pendingUploads])
 
-  const imageAttachments = useMemo(
-    () => settledAttachments.filter((a) => a.mimeType.startsWith("image/")),
-    [settledAttachments]
-  )
+  const imageAttachments = useMemo(() => settledAttachments.filter(isRenderableImageAttachment), [settledAttachments])
   // The message body renders inline images in place; the gallery below still
   // owns them, so only their strip tiles drop.
   const visibleImages = useMemo(
@@ -543,22 +570,14 @@ export function AttachmentList({
     () => settledAttachments.filter((a) => !a.mimeType.startsWith("image/") && a.processingStatus === "failed"),
     [settledAttachments]
   )
-  const markdownAttachments = useMemo(
-    () => settledAttachments.filter((a) => !a.processingStatus && isMarkdownAttachment(a)),
+  const documentAttachments = useMemo(
+    () => settledAttachments.filter((a) => !a.processingStatus && isPreviewableDocumentAttachment(a)),
     [settledAttachments]
   )
-  const htmlAttachments = useMemo(
-    () => settledAttachments.filter((a) => !a.processingStatus && isHtmlAttachment(a)),
-    [settledAttachments]
-  )
-  const pdfAttachments = useMemo(
-    () => settledAttachments.filter((a) => !a.processingStatus && isPdfAttachment(a)),
-    [settledAttachments]
-  )
-  const textAttachments = useMemo(
-    () => settledAttachments.filter((a) => !a.processingStatus && isTextPreviewableAttachment(a)),
-    [settledAttachments]
-  )
+  const markdownAttachments = useMemo(() => documentAttachments.filter(isMarkdownAttachment), [documentAttachments])
+  const htmlAttachments = useMemo(() => documentAttachments.filter(isHtmlAttachment), [documentAttachments])
+  const pdfAttachments = useMemo(() => documentAttachments.filter(isPdfAttachment), [documentAttachments])
+  const textAttachments = useMemo(() => documentAttachments.filter(isTextPreviewableAttachment), [documentAttachments])
   const audioAttachments = useMemo(
     () => settledAttachments.filter((a) => !a.processingStatus && isAudioAttachment(a.mimeType, a.filename)),
     [settledAttachments]
@@ -567,13 +586,10 @@ export function AttachmentList({
     () =>
       settledAttachments.filter(
         (a) =>
-          !a.mimeType.startsWith("image/") &&
-          !a.processingStatus &&
+          !isRenderableImageAttachment(a) &&
+          (isImageAttachment(a) || !a.processingStatus) &&
           !isAudioAttachment(a.mimeType, a.filename) &&
-          !isMarkdownAttachment(a) &&
-          !isHtmlAttachment(a) &&
-          !isPdfAttachment(a) &&
-          !isTextPreviewableAttachment(a)
+          !isPreviewableDocumentAttachment(a)
       ),
     [settledAttachments]
   )

@@ -230,6 +230,24 @@ describe("StreamContextRow gallery open", () => {
     expect(onOpenGallery).toHaveBeenCalledWith("att_img")
   })
 
+  it.each([
+    ["a picture that opens the gallery", 1024 * 1024, true],
+    ["a file row that jumps to its message", 150 * 1024 * 1024, false],
+  ] as const)("should render an uploaded image as %s when it is %i bytes", async (_case, sizeBytes, renderable) => {
+    const { onOpenGallery, onJumpToMessage } = renderRow(mediaItem({ sizeBytes }))
+    const thumbnail = document.querySelector("img")
+    await userEvent.click(screen.getByRole("button", { name: renderable ? /open shot\.png/i : /go to message/i }))
+    expect({
+      thumbnail: thumbnail?.getAttribute("src")?.includes("variant=thumbnail") ?? false,
+      gallery: onOpenGallery.mock.calls,
+      jumped: onJumpToMessage.mock.calls,
+    }).toEqual({
+      thumbnail: renderable,
+      gallery: renderable ? [["att_img"]] : [],
+      jumped: renderable ? [] : [["msg_1"]],
+    })
+  })
+
   it("opens an inline Giphy item in the gallery by its sentinel key", async () => {
     const { onOpenGallery } = renderRow(
       mediaItem({

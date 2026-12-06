@@ -34,8 +34,13 @@ export function isVideoAttachment(mimeType: string, filename: string): boolean {
   return VIDEO_EXTENSIONS.some((ext) => lowerFilename.endsWith(ext))
 }
 
-/** Maximum age for a transcode job before it's considered stuck and failed (30 minutes) */
-export const VIDEO_TRANSCODE_MAX_AGE_MS = 30 * 60 * 1000
+const THIRTY_MINUTES_MS = 30 * 60 * 1000
+const ONE_GIB = 1024 * 1024 * 1024
+
+/** Age after which a transcode job is considered stuck: 30 min plus 30 min per GiB of source */
+export function videoTranscodeMaxAgeMs(sizeBytes: number): number {
+  return THIRTY_MINUTES_MS + THIRTY_MINUTES_MS * (sizeBytes / ONE_GIB)
+}
 
 /** Delay between MediaConvert status check polls (10 seconds) */
 export const VIDEO_TRANSCODE_CHECK_DELAY_MS = 10_000

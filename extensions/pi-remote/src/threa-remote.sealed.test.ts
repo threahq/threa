@@ -83,6 +83,57 @@ describe("plaintext attachments (outbound)", () => {
   })
 })
 
+describe("large attachments", () => {
+  test("uploads a large file in parts through the workspace's upload routes with the bot key", async () => {
+    __testing.setConfigForTesting(BASE_CONFIG)
+    const path = join(tempDir(), "big.bin")
+    writeFileSync(path, "abcd")
+    const attachment = { id: "attach_1", filename: "big.bin", mimeType: "application/octet-stream", sizeBytes: 4 }
+    const seen: Array<{ url: string; auth: string | null }> = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      const url = String(input)
+      seen.push({ url, auth: new Headers(init?.headers).get("authorization") })
+      if (url.endsWith("/attachments/uploads")) {
+        return Response.json({ data: { attachment, partSizeBytes: 4, partCount: 1 } }, { status: 201 })
+      }
+      if (url.endsWith("/parts")) {
+        return Response.json({
+          data: {
+            parts: [{ partNumber: 1, url: "https://storage.test/1", sizeBytes: 4 }],
+            uploaded: [],
+            expiresIn: 60,
+          },
+        })
+      }
+      if (url.endsWith("/complete")) return Response.json({ data: attachment }, { status: 201 })
+      return new Response(null, { status: 200 })
+    }) as typeof fetch)
+
+    try {
+      const uploaded = await __testing.attachmentUploader.uploadLargeAttachment({
+        path,
+        filename: "big.bin",
+        mimeType: "application/octet-stream",
+        sizeBytes: 4,
+      })
+      expect({ id: uploaded.id, seen }).toEqual({
+        id: "attach_1",
+        seen: [
+          { url: "https://x/api/v1/workspaces/ws_1/attachments/uploads", auth: "Bearer k" },
+          { url: "https://x/api/v1/workspaces/ws_1/attachments/attach_1/parts", auth: "Bearer k" },
+          { url: "https://storage.test/1", auth: null },
+          { url: "https://x/api/v1/workspaces/ws_1/attachments/attach_1/complete", auth: "Bearer k" },
+        ],
+      })
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+})
+
 describe("sealed attachments (outbound)", () => {
   test("completeSealedWithMarkdown encrypts + uploads directives and seals the refs into the reply", async () => {
     __testing.setConfigForTesting(BASE_CONFIG)

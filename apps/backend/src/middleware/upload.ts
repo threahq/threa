@@ -2,12 +2,14 @@ import multer, { MulterError } from "multer"
 import multerS3 from "multer-s3"
 import { S3Client } from "@aws-sdk/client-s3"
 import { HttpError } from "@threahq/backend-common"
-import { CUSTOM_EMOJI_ACCEPTED_MIME_TYPES, CUSTOM_EMOJI_MAX_FILE_BYTES } from "@threahq/types"
+import {
+  ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
+  CUSTOM_EMOJI_ACCEPTED_MIME_TYPES,
+  CUSTOM_EMOJI_MAX_FILE_BYTES,
+} from "@threahq/types"
 import type { Request, RequestHandler } from "express"
 import type { S3Config } from "../lib/env"
 import { attachmentId } from "../lib/id"
-
-const MAX_FILE_SIZE = 100 * 1024 * 1024 // 100MB
 
 declare global {
   namespace Express {
@@ -98,7 +100,7 @@ export function createUploadMiddleware({ s3Config }: UploadMiddlewareConfig): Re
   const upload = multer({
     storage,
     limits: {
-      fileSize: MAX_FILE_SIZE,
+      fileSize: ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
       files: 1,
     },
   })
@@ -163,5 +165,3 @@ export function createEmojiUploadMiddleware(): RequestHandler {
 
   return asClientError(upload.single("image"))
 }
-
-export { MAX_FILE_SIZE }

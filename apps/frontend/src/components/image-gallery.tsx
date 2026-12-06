@@ -40,6 +40,7 @@ import { HtmlViewer } from "@/components/gallery/html-viewer"
 import { PdfViewer } from "@/components/gallery/pdf-viewer"
 import { TextViewer } from "@/components/gallery/text-viewer"
 import { fetchTextContent } from "@/components/gallery/use-text-content"
+import { resolveVideoUrl } from "@/components/gallery/use-gallery-attachment-urls"
 import { DownloadVariantsMenu } from "@/components/media-player/download-variants-menu"
 import { SCRUB_SELECTOR } from "@/components/media-player/use-scrub"
 import { AudioPlayer } from "@/components/media-player/audio-player"
@@ -150,6 +151,11 @@ function GalleryVideoPlayer({
       onChromeTap={bindings.onChromeTap}
       onActivity={bindings.onActivity}
       storyboard={storyboard}
+      refreshSrc={
+        isPendingGalleryId(item.attachmentId)
+          ? undefined
+          : () => resolveVideoUrl(bindings.workspaceId, item.attachmentId, { fresh: true })
+      }
     />
   )
 }

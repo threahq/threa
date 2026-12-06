@@ -66,6 +66,7 @@ export {
   formatInboundAttachmentManifest,
   ATTACHMENT_DIR,
   type DownloadedAttachment,
+  type InboundAttachments,
   type SelectedAttachment,
 } from "./attachments"
 export { StepBatcher, type StepRecorder } from "./step-batcher"

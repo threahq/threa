@@ -3,6 +3,8 @@
  *  markdown-link openAttachment dispatcher so a single source of truth decides
  *  whether a file opens in the gallery or downloads. */
 
+import { ATTACHMENT_PROCESSING_MAX_BYTES } from "@threahq/types"
+
 interface AttachmentTypeShape {
   mimeType: string
   filename: string
@@ -10,6 +12,19 @@ interface AttachmentTypeShape {
 
 export function isImageAttachment(a: AttachmentTypeShape): boolean {
   return a.mimeType.split(";")[0].trim().toLowerCase().startsWith("image/")
+}
+
+/** Unknown size counts as within: only a known size over the processing cap rules out an inline view. */
+export function isWithinProcessingCeiling(sizeBytes: number | null | undefined): boolean {
+  return sizeBytes == null || sizeBytes <= ATTACHMENT_PROCESSING_MAX_BYTES
+}
+
+/**
+ * Images drawn as pictures (thumbnail tile, inline body image, gallery). Above the processing cap the backend
+ * makes no thumbnail, and the thumbnail URL would stream the whole original on every view, so those stay file tiles.
+ */
+export function isRenderableImageAttachment(a: AttachmentTypeShape & { sizeBytes: number | null }): boolean {
+  return isImageAttachment(a) && isWithinProcessingCeiling(a.sizeBytes)
 }
 
 // Video extensions we can play from raw bytes in a <video> element. Excludes the
@@ -84,4 +99,21 @@ export function isTextPreviewableAttachment(a: AttachmentTypeShape): boolean {
   if (mime.startsWith("text/")) return true
   if (TEXT_APPLICATION_MIMES.has(mime)) return true
   return TEXT_PREVIEW_EXTENSIONS.test(a.filename)
+}
+
+/**
+ * The markdown, html and text viewers lay the whole file out as one page. Opening a CSV froze the tab for about
+ * 1.4 s at 1 MiB, 7 s at 5 MiB and 55 s at 40 MiB.
+ */
+export const TEXT_PREVIEW_MAX_BYTES = 1024 * 1024
+
+/**
+ * Documents (pdf, markdown, html, text) that open in the in-app viewers. Above its cap a document stays a file
+ * tile that downloads: the processing cap for a pdf, which renders page by page, and the text cap for the rest.
+ * Unknown size counts as within.
+ */
+export function isPreviewableDocumentAttachment(a: AttachmentTypeShape & { sizeBytes: number | null }): boolean {
+  if (isPdfAttachment(a)) return isWithinProcessingCeiling(a.sizeBytes)
+  const textDocument = isMarkdownAttachment(a) || isHtmlAttachment(a) || isTextPreviewableAttachment(a)
+  return textDocument && (a.sizeBytes == null || a.sizeBytes <= TEXT_PREVIEW_MAX_BYTES)
 }

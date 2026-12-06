@@ -89,6 +89,8 @@ export interface MediaContextItem extends ContextItemBase {
   /** Giphy CDN url; null for an uploaded attachment. */
   giphyUrl: string | null
   filename: string
+  /** Absent for Giphy references. */
+  sizeBytes?: number
   width?: number
   height?: number
 }

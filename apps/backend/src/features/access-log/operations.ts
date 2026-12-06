@@ -173,6 +173,8 @@ export const ACCESS_LOG_OPERATIONS = [
   "attachments.upload",
   "attachments.reserve",
   "attachments.complete_content",
+  "attachments.sign_parts",
+  "attachments.complete_multipart",
   "attachments.report_upload_failure",
   "attachments.search",
   "attachments.presign",

@@ -2,14 +2,9 @@ import { createContext, useContext, useCallback, useMemo, useState, type ReactNo
 import { toast } from "sonner"
 import { collectInlineAttachmentIds, parseMarkdown } from "@threahq/prosemirror"
 import { attachmentsApi } from "@/api"
-import { triggerDownload } from "@/lib/image-utils"
+import { downloadAttachment } from "@/lib/image-utils"
 import { useMediaGallery } from "@/contexts"
-import {
-  isHtmlAttachment,
-  isMarkdownAttachment,
-  isPdfAttachment,
-  isTextPreviewableAttachment,
-} from "@/lib/attachment-kind"
+import { isPreviewableDocumentAttachment, isRenderableImageAttachment } from "@/lib/attachment-kind"
 import { attachmentPendingState, PENDING_STATE_LABELS } from "@/lib/attachments/pending-state"
 
 interface Attachment {
@@ -36,7 +31,7 @@ function pendingStateOf(attachment: Attachment): AttachmentPendingState {
  * inline (pending, E2E octet-stream placeholders, non-images) stays a chip.
  */
 function resolveInlineImages(contentMarkdown: string, attachments: Attachment[]): ReadonlyMap<string, Attachment> {
-  const candidates = attachments.filter((a) => a.mimeType.startsWith("image/") && !pendingStateOf(a))
+  const candidates = attachments.filter((a) => isRenderableImageAttachment(a) && !pendingStateOf(a))
   // The serializer spells an inline reference with this token, so a body
   // without it has nothing to parse (the common pill-only image message).
   if (candidates.length === 0 || !contentMarkdown.includes("display=inline")) return new Map()
@@ -121,22 +116,16 @@ export function AttachmentProvider({ workspaceId, attachments, contentMarkdown, 
       // an inline link to one should open the preview — matches what the chip
       // below the message does. Without this, links from the same file would
       // download while the sibling chip previews, which felt inconsistent.
-      const isPreviewableDocument =
-        !attachment.processingStatus &&
-        (isMarkdownAttachment(attachment) ||
-          isHtmlAttachment(attachment) ||
-          isPdfAttachment(attachment) ||
-          isTextPreviewableAttachment(attachment))
+      const isPreviewableDocument = !attachment.processingStatus && isPreviewableDocumentAttachment(attachment)
 
       try {
         if (metaKey) {
           const url = await attachmentsApi.getDownloadUrl(workspaceId, attachmentId)
           window.open(url, "_blank")
-        } else if (isImage || isPlayableVideo || isPreviewableDocument) {
+        } else if (isRenderableImageAttachment(attachment) || isPlayableVideo || isPreviewableDocument) {
           openMedia(attachmentId)
         } else {
-          const url = await attachmentsApi.getDownloadUrl(workspaceId, attachmentId)
-          triggerDownload(url, attachment.filename)
+          await downloadAttachment(workspaceId, attachmentId, attachment.filename)
         }
       } catch (error) {
         console.error("Failed to get attachment URL:", error)

@@ -54,6 +54,17 @@ export function safetyStatusBlockReason(safetyStatus: AttachmentSafetyStatus): s
   }
 }
 
+/**
+ * The Content-Type storage keeps for bytes whose type the uploader declared. A signed link serves
+ * that type from the bucket's own origin, so only types a browser cannot run as a document keep
+ * theirs: HTML, XHTML and SVG are stored as a plain download.
+ */
+export function storedContentType(declaredMimeType: string): string {
+  const type = declaredMimeType.split(";")[0].trim().toLowerCase()
+  const isMedia = /^(video|audio|image)\//.test(type) && type !== "image/svg+xml"
+  return isMedia || type === "application/pdf" ? type : "application/octet-stream"
+}
+
 function containsMalwareSignature(buffer: Buffer): boolean {
   const preview = buffer.toString("utf8").toUpperCase()
   return MALWARE_SIGNATURES.some((signature) => preview.includes(signature))
