@@ -1,5 +1,4 @@
-import { logger } from "@threahq/backend-common"
-import type { Job, JobHandler } from "../../lib/queue"
+import { logger, type Job, type JobHandler } from "@threahq/backend-common"
 import type { LinkPreviewExtractJobData } from "../../lib/queue/job-queue"
 import type { LinkPreviewService } from "./service"
 import type { LinkFaviconService } from "./favicon-service"

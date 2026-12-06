@@ -1,4 +1,5 @@
-import type { JobHandler, AgentEpisodeSummarizeJobData } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { AgentEpisodeSummarizeJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import { EpisodeSummaryService } from "./episode-summary-service"
 

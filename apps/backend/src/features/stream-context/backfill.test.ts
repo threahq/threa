@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 import type { JSONContent } from "@threahq/types"
 import { plan, processChunk, type StreamContextChunk } from "./backfill"
 import { contextRowsForMessage } from "./extract"
-import type { BackfillContext } from "../../lib/backfill"
+import type { BackfillContext } from "@threahq/backend-common"
 
 /**
  * Fake pool that answers each query from a matcher list and applies the identity

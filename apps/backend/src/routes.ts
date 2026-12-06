@@ -155,7 +155,7 @@ import type { UserE2eKeysService } from "./features/user-e2e-keys"
 import type { AvatarService } from "./features/workspaces"
 import type { BotChannelService } from "./features/api-keys"
 import type { LinkFaviconService, LinkPreviewService } from "./features/link-previews"
-import type { QueueManager } from "./lib/queue"
+import type { ThreaQueueManager } from "./lib/queue"
 import type { GiphyService } from "./features/giphy"
 import type { WorkspaceIntegrationService } from "./features/workspace-integrations"
 import type { WorkosOrgService } from "@threahq/backend-common"
@@ -237,7 +237,7 @@ interface Dependencies {
   botChannelService: BotChannelService
   linkPreviewService: LinkPreviewService
   linkFaviconService: LinkFaviconService
-  jobQueue: QueueManager
+  jobQueue: ThreaQueueManager
   giphyService: GiphyService
   workspaceIntegrationService: WorkspaceIntegrationService
   workspaceAuthzService: WorkspaceAuthzService

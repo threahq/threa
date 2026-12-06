@@ -3,7 +3,7 @@ import { collectMentionActorRefs } from "@threahq/prosemirror"
 import { ActivityTypes, AuthorTypes, StreamTypes, markdownLines, type DocEditedEventPayload } from "@threahq/types"
 import { withTransaction, type Querier } from "../../db"
 import { logger } from "../../lib/logger"
-import { JobQueues, type DocMentionSettleJobData, type QueueManager } from "../../lib/queue"
+import { JobQueues, type DocMentionSettleJobData, type ThreaQueueManager } from "../../lib/queue"
 import { truncateCodePoints } from "../../lib/truncate"
 import { ActivityRepository, insertActivityCreatedEvents, type Activity } from "../activity"
 import { listUsersWithStreamAccess, StreamRepository } from "../streams"
@@ -42,9 +42,9 @@ export type DocMentionSettleResult =
  */
 export class DocMentionService {
   private readonly pool: Pool
-  private readonly jobQueue: Pick<QueueManager, "send">
+  private readonly jobQueue: Pick<ThreaQueueManager, "send">
 
-  constructor(deps: { pool: Pool; jobQueue: Pick<QueueManager, "send"> }) {
+  constructor(deps: { pool: Pool; jobQueue: Pick<ThreaQueueManager, "send"> }) {
     this.pool = deps.pool
     this.jobQueue = deps.jobQueue
   }

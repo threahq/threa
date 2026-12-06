@@ -3,7 +3,7 @@ import { withTransaction, type Querier } from "../../db"
 import { eventId, queueId, streamId, subagentKickoffId, subagentRunId } from "../../lib/id"
 import { OutboxRepository } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
-import { JobQueues, enqueueQueuedJob, type PersonaAgentJobData } from "../../lib/queue"
+import { JobQueues, enqueueThreaJob, type PersonaAgentJobData } from "../../lib/queue"
 import {
   AuthorTypes,
   SubagentStatuses,
@@ -364,7 +364,7 @@ export class SubagentService {
       triggeredBy: run.createdBy,
       subagentRunId: run.id,
     }
-    await enqueueQueuedJob(client, {
+    await enqueueThreaJob(client, {
       queueName: JobQueues.PERSONA_AGENT,
       workspaceId: run.workspaceId,
       payload,

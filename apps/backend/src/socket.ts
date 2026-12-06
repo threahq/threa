@@ -20,10 +20,10 @@ import {
   VISIBLE_REPORT_MIN_INTERVAL_MS,
 } from "./features/link-previews"
 import { DOC_AWARENESS_RATE_BURST, DOC_AWARENESS_RATE_REFILL_PER_SEC } from "./features/docs"
-import type { QueueManager } from "./lib/queue"
+import type { ThreaQueueManager } from "./lib/queue"
 import { createTokenBucket } from "./lib/token-bucket"
 import { docReadersGroup, groupToRoom, permissionRoomsFor } from "./lib/outbox"
-import { isValidIanaTimezone } from "./lib/temporal"
+import { isValidIanaTimezone } from "@threahq/backend-common"
 import { HttpError } from "./lib/errors"
 import { logger } from "./lib/logger"
 import { wsConnectionsActive, wsConnectionDuration, wsMessagesTotal } from "./lib/observability"
@@ -115,7 +115,7 @@ interface Dependencies {
   /** Registry for graceful tool cancellation (e.g. workspace_research) — in-process sessions. */
   sessionAbortRegistry: SessionAbortRegistry
   /** For fanning viewport-nudge frames into visible-refresh jobs. */
-  jobQueue: Pick<QueueManager, "send">
+  jobQueue: Pick<ThreaQueueManager, "send">
   accessLogService: AccessLogService
   subscribeCoalesceMs: number
 }

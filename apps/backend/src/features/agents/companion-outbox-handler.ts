@@ -5,12 +5,13 @@ import { resolveSealingContext } from "../e2e-streams"
 import { PersonaRepository } from "./persona-repository"
 import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
 import { AgentSessionRepository, SessionStatuses } from "./session-repository"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import { parseMessagePayload } from "../../lib/outbox"
 import { AuthorTypes, CompanionModes, StreamTypes } from "@threahq/types"
 import { logger } from "../../lib/logger"
 import { JobQueues } from "../../lib/queue"
-import type { QueueManager } from "../../lib/queue"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
+import type { ThreaQueueManager } from "../../lib/queue"
+import type { OutboxEvent } from "../../lib/outbox"
 import { SubagentRunRepository } from "../subagents"
 import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
@@ -29,10 +30,10 @@ export type CompanionHandlerConfig = DebouncedOutboxHandlerConfig
  * Uses time-based cursor locking for exclusive access without
  * holding database connections during processing.
  */
-export class CompanionHandler extends DebouncedOutboxHandler {
-  private readonly jobQueue: QueueManager
+export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
+  private readonly jobQueue: ThreaQueueManager
 
-  constructor(db: Pool, jobQueue: QueueManager, config?: CompanionHandlerConfig) {
+  constructor(db: Pool, jobQueue: ThreaQueueManager, config?: CompanionHandlerConfig) {
     super(db, { listenerId: "companion", ...config })
     this.jobQueue = jobQueue
   }

@@ -3,6 +3,7 @@ import { AuthorTypes } from "@threahq/types"
 import * as dbModule from "../../db"
 import { mockCursorLock } from "../../lib/outbox/cursor-lock.test-helper"
 import { OutboxRepository } from "../../lib/outbox"
+import { OutboxRepository as BaseOutboxRepository } from "@threahq/backend-common"
 import { BotInvocationRepository } from "../bot-runtimes"
 import { MessageVersionRepository } from "../messaging"
 import { StreamEventRepository, StreamRepository } from "../streams"
@@ -74,7 +75,7 @@ describe("AgentMessageMutationHandler", () => {
   it("supersedes completed invoking session on message edit and dispatches rerun", async () => {
     const editedAt = new Date("2026-02-19T12:00:00.000Z")
 
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -190,7 +191,7 @@ describe("AgentMessageMutationHandler", () => {
   it("does not dispatch rerun when concurrent supersede already won terminal transition", async () => {
     const editedAt = new Date("2026-02-19T12:00:00.000Z")
 
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -262,7 +263,7 @@ describe("AgentMessageMutationHandler", () => {
   })
 
   it("dispatches idempotent rerun send for superseded session replays", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -333,7 +334,7 @@ describe("AgentMessageMutationHandler", () => {
   it("re-dispatches rerun for superseded session replay when no successor exists", async () => {
     const editedAt = new Date("2026-02-19T12:00:00.000Z")
 
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -413,7 +414,7 @@ describe("AgentMessageMutationHandler", () => {
   it("supersedes failed invoking session on message edit and dispatches rerun", async () => {
     const editedAt = new Date("2026-02-19T12:00:00.000Z")
 
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -526,7 +527,7 @@ describe("AgentMessageMutationHandler", () => {
 
   it("does not rerun when edit happened before session completed", async () => {
     const editedAt = new Date("2026-02-19T12:00:00.000Z")
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -588,7 +589,7 @@ describe("AgentMessageMutationHandler", () => {
   })
 
   it("does not rerun when latest session already has current invoking revision", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -649,7 +650,7 @@ describe("AgentMessageMutationHandler", () => {
   })
 
   it("supersedes latest stream session when referenced message within context is edited and dispatches rerun", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -765,7 +766,7 @@ describe("AgentMessageMutationHandler", () => {
   })
 
   it("does not rerun for referenced edit outside agent context window", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -829,7 +830,7 @@ describe("AgentMessageMutationHandler", () => {
   })
 
   it("falls back to sequence check for pre-migration sessions without contextMessageIds", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -891,7 +892,7 @@ describe("AgentMessageMutationHandler", () => {
   })
 
   it("does not rerun when edited message event is authored by persona", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -929,7 +930,7 @@ describe("AgentMessageMutationHandler", () => {
 
   it("short-circuits message:edited on end-to-end encrypted streams without inspecting sessions", async () => {
     spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(true)
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -964,7 +965,7 @@ describe("AgentMessageMutationHandler", () => {
   })
 
   it("skips persona rerun for a bot-owned trigger session", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -996,7 +997,7 @@ describe("AgentMessageMutationHandler", () => {
 
   it("selects the latest persona trigger session behind newer bot-owned rows", async () => {
     const editedAt = new Date("2026-02-19T12:00:00.000Z")
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -1046,7 +1047,7 @@ describe("AgentMessageMutationHandler", () => {
 
   it("selects the latest persona context session behind newer bot-owned stream rows", async () => {
     const editedAt = new Date("2026-02-19T12:00:00.000Z")
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -1104,7 +1105,7 @@ describe("AgentMessageMutationHandler", () => {
   })
 
   it("skips persona rerun for a bot-owned session referencing the edited message", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:edited",
@@ -1134,7 +1135,7 @@ describe("AgentMessageMutationHandler", () => {
   })
 
   it("skips persona deletion and message cascade for bot-owned sessions", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:deleted",
@@ -1164,7 +1165,7 @@ describe("AgentMessageMutationHandler", () => {
       id: "stream_thread_1",
       rootStreamId: "stream_root_1",
     } as any)
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+    spyOn(BaseOutboxRepository, "fetchAfterId").mockResolvedValue([
       {
         id: 1n,
         eventType: "message:deleted",

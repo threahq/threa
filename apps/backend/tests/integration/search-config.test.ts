@@ -14,7 +14,7 @@ import { EventService } from "../../src/features/messaging"
 import { plan, processChunk } from "../../src/features/messaging/search-config-backfill"
 import { SearchService, resolveUserAccessibleStreamIds, type SearchPermissions } from "../../src/features/search"
 import type { EmbeddingServiceLike } from "../../src/features/memos"
-import { DEFAULT_SEARCH_CONFIG, SEARCH_TEXT_CONFIGS } from "../../src/lib/text-search-config"
+import { DEFAULT_SEARCH_CONFIG, SEARCH_TEXT_CONFIGS } from "@threahq/backend-common/text-search-config"
 import { userId, workspaceId, streamId } from "../../src/lib/id"
 import { StubRelevanceScorer } from "../../src/features/memos"
 

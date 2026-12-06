@@ -23,6 +23,18 @@ import {
   attachPostHogLogShipping,
   QueryCounter,
   type AnalyticsReporter,
+  type OnDLQHook,
+  QueueManager,
+  QueueTiers,
+  QueueFairness,
+  ScheduleManager,
+  CleanupWorker,
+  QueueRetentionWorker,
+  QueueDepthSampler,
+  QueueRepository,
+  TokenPoolRepository,
+  createBackfillPlanWorker,
+  createBackfillChunkWorker,
 } from "@threahq/backend-common"
 import { BotChannelService } from "./features/api-keys"
 import { UserApiKeyService as UserApiKeyServiceImpl } from "./features/user-api-keys"
@@ -321,7 +333,7 @@ import {
   createVideoStoryboardOnDLQ,
   createMalwareScanner,
 } from "./features/attachments"
-import { JobQueues, type OnDLQHook, type AgentFollowUpFireJobData } from "./lib/queue"
+import { JobQueues, type AgentFollowUpFireJobData } from "./lib/queue"
 import { AuthorTypes, resolveNotificationPause } from "@threahq/types"
 import { ulid } from "ulid"
 import { loadConfig } from "./lib/env"
@@ -337,22 +349,10 @@ import {
   DecisionsAvailability,
 } from "@threahq/agent-runtime"
 import { createStaticConfigResolver } from "./lib/ai/static-config-resolver"
-import {
-  QueueManager,
-  QueueTiers,
-  QueueFairness,
-  ScheduleManager,
-  CleanupWorker,
-  QueueRetentionWorker,
-  QueueDepthSampler,
-  QueueRepository,
-  TokenPoolRepository,
-  type PersonaAgentJobData,
-} from "./lib/queue"
+import { deferSpendDeniedJob, type JobDataMap, type PersonaAgentJobData, type ThreaQueueManager } from "./lib/queue"
 import { UserSocketRegistry } from "./lib/user-socket-registry"
-import { PoolMonitor } from "./lib/observability"
+import { PoolMonitor, queueMetrics, queueDepthMetrics } from "./lib/observability"
 import { ControlPlaneClient } from "./lib/control-plane-client"
-import { createBackfillPlanWorker, createBackfillChunkWorker } from "./lib/backfill"
 import { registerMentionBackfill } from "./features/mentions"
 import { registerStreamContextBackfill } from "./features/stream-context"
 import { E2eStreamsRepository } from "./features/e2e-streams"
@@ -361,7 +361,7 @@ export interface ServerInstance {
   server: Server
   io: SocketIOServer
   pools: DatabasePools
-  jobQueue: QueueManager
+  jobQueue: ThreaQueueManager
   poolMonitor: PoolMonitor
   port: number
   fastShutdown: boolean
@@ -520,10 +520,12 @@ export async function startServer(): Promise<ServerInstance> {
   // is 30, so realtime handlers on `pools.realtime` stay isolated. Fairness
   // defaults to `none` because region sharding already isolates tenants, so a
   // single workspace may use a tier's full budget.
-  const jobQueue = new QueueManager({
+  const jobQueue = new QueueManager<JobDataMap>({
     pool,
     queueRepository: QueueRepository,
     tokenPoolRepository: TokenPoolRepository,
+    metrics: queueMetrics,
+    deferFor: deferSpendDeniedJob,
     pollIntervalMs: Number(process.env.QUEUE_POLL_INTERVAL_MS) || 500,
     refillDebounceMs: 100,
     processingConcurrency: 3,
@@ -1884,10 +1886,14 @@ export async function startServer(): Promise<ServerInstance> {
   registerConversationEmbeddingBackfill({ embeddingService })
   registerGithubInstallationBackfill({ workspaceIntegrationService })
   registerLinkFaviconsBackfill({ linkFaviconService })
-  jobQueue.registerHandler(JobQueues.BACKFILL_PLAN, createBackfillPlanWorker({ pool }), {
-    tier: QueueTiers.LIGHT,
-    fairness: QueueFairness.NONE,
-  })
+  jobQueue.registerHandler(
+    JobQueues.BACKFILL_PLAN,
+    createBackfillPlanWorker({ pool, chunkQueueName: JobQueues.BACKFILL_CHUNK }),
+    {
+      tier: QueueTiers.LIGHT,
+      fairness: QueueFairness.NONE,
+    }
+  )
   jobQueue.registerHandler(JobQueues.BACKFILL_CHUNK, createBackfillChunkWorker({ pool }), {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
@@ -2136,7 +2142,7 @@ export async function startServer(): Promise<ServerInstance> {
   )
   perfCaptureRetentionWorker.start()
 
-  const queueDepthSampler = new QueueDepthSampler({ pool })
+  const queueDepthSampler = new QueueDepthSampler({ pool, metrics: queueDepthMetrics })
   queueDepthSampler.start()
 
   const orphanSessionCleanup = createOrphanSessionCleanup(pools.main, io, {

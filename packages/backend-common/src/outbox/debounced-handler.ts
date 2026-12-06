@@ -1,8 +1,9 @@
 import type { Pool } from "pg"
-import { CursorLock, ensureListenerFromLatest, DebounceWithMaxWait, type ProcessResult } from "@threahq/backend-common"
+import { DebounceWithMaxWait } from "../debounce"
 import { logger } from "../logger"
+import { CursorLock, ensureListenerFromLatest, type ProcessResult } from "./cursor-lock"
+import type { OutboxHandler } from "./dispatcher"
 import { OutboxRepository, type OutboxEvent } from "./repository"
-import type { OutboxHandler } from "@threahq/backend-common"
 
 /**
  * Tunables shared by every debounced outbox handler. All optional — omitted
@@ -61,8 +62,12 @@ const DEFAULT_CONFIG = {
  * `processEvents` is `protected` (not private) so a rare handler that needs a
  * different batch shape (pre-filtering, batch-level grouping) can override it
  * while still reusing the construction and wiring above.
+ *
+ * `E` is the host's typed view of an outbox row. Rows are read untyped and
+ * handed over as `E` unchecked, the same trust the host's own typed outbox
+ * repository places in what it wrote.
  */
-export abstract class DebouncedOutboxHandler implements OutboxHandler {
+export abstract class DebouncedOutboxHandler<E extends { id: bigint } = OutboxEvent> implements OutboxHandler {
   readonly listenerId: string
 
   protected readonly db: Pool
@@ -103,7 +108,12 @@ export abstract class DebouncedOutboxHandler implements OutboxHandler {
 
   protected async processEvents(): Promise<void> {
     await this.cursorLock.run(async (cursor, processedIds): Promise<ProcessResult> => {
-      const events = await OutboxRepository.fetchAfterId(this.db, cursor, this.batchSize, processedIds)
+      const events = (await OutboxRepository.fetchAfterId(
+        this.db,
+        cursor,
+        this.batchSize,
+        processedIds
+      )) as unknown as E[]
 
       if (events.length === 0) {
         return { status: "no_events" }
@@ -122,7 +132,7 @@ export abstract class DebouncedOutboxHandler implements OutboxHandler {
     })
   }
 
-  protected async processBatch(events: OutboxEvent[]): Promise<bigint[]> {
+  protected async processBatch(events: E[]): Promise<bigint[]> {
     const seen: bigint[] = []
     try {
       for (const event of events) {
@@ -142,5 +152,5 @@ export abstract class DebouncedOutboxHandler implements OutboxHandler {
    * event — the events already processed are persisted, this one and the rest
    * are retried.
    */
-  protected abstract processEvent(event: OutboxEvent): Promise<void>
+  protected abstract processEvent(event: E): Promise<void>
 }

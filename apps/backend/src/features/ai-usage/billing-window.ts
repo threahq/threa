@@ -1,7 +1,7 @@
 import { DEFAULT_WORKSPACE_SETTINGS, type WorkspaceSettings } from "@threahq/types"
 import type { Querier } from "../../db"
 import { WorkspaceSettingsRepository } from "../workspace-settings"
-import { isValidIanaTimezone, monthRangeInTimezone } from "../../lib/temporal"
+import { isValidIanaTimezone, monthRangeInTimezone } from "@threahq/backend-common"
 
 /** Type-checked against the interface so renaming the setting breaks the build (INV-33). */
 const BILLING_TIMEZONE_KEY = "billingTimezone" satisfies keyof WorkspaceSettings

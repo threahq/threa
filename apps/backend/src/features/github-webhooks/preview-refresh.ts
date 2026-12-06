@@ -1,5 +1,5 @@
-import { logger } from "@threahq/backend-common"
-import type { Job, JobHandler, QueueManager } from "../../lib/queue"
+import { logger, type Job, type JobHandler } from "@threahq/backend-common"
+import type { ThreaQueueManager } from "../../lib/queue"
 import { JobQueues } from "../../lib/queue"
 import type { GithubPreviewRefreshJobData } from "../../lib/queue/job-queue"
 import { DEFAULT_REFRESH_DEBOUNCE_MS, refreshLinkPreview, type RefreshLinkPreviewDeps } from "../link-previews"
@@ -22,7 +22,7 @@ const FETCH_EMPTY_RETRY_DELAYS_MS = [30_000, 120_000, 600_000] as const
 const FETCH_EMPTY_RETRY_CYCLE_MS = 10 * 60_000
 
 export interface GithubPreviewRefreshDeps extends RefreshLinkPreviewDeps {
-  jobQueue: Pick<QueueManager, "send">
+  jobQueue: Pick<ThreaQueueManager, "send">
 }
 
 /**

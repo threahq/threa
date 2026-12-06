@@ -1,5 +1,5 @@
 import { composeSql, withTransaction } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "../../lib/backfill"
+import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import { StreamEventRepository } from "./event-repository"
 
 const STREAM_MESSAGE_ORDINAL_BACKFILL_NAME = "stream-message-ordinal"

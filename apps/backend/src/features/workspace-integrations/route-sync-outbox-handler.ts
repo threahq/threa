@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
 import { WorkspaceIntegrationProviders } from "@threahq/types"
-import { DebouncedOutboxHandler, isOneOfOutboxEventType, isOutboxEventType, type OutboxEvent } from "../../lib/outbox"
+import { DebouncedOutboxHandler } from "@threahq/backend-common"
+import { isOneOfOutboxEventType, isOutboxEventType, type OutboxEvent } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import type { ControlPlaneClient } from "../../lib/control-plane-client"
 
@@ -17,7 +18,7 @@ const log = logger.child({ module: "github-route-sync" })
  * no-ops with a debug log — the integration write only emits these events when a
  * region is set, so in practice a null client never sees one.
  */
-export class GithubRouteSyncHandler extends DebouncedOutboxHandler {
+export class GithubRouteSyncHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly controlPlaneClient: ControlPlaneClient | null
 
   constructor(db: Pool, controlPlaneClient: ControlPlaneClient | null) {

@@ -1,14 +1,14 @@
 import type { Pool } from "pg"
 import type { AI } from "@threahq/agent-runtime"
 import type { StorageProvider } from "../../../lib/storage/s3-client"
-import type { QueueManager } from "../../../lib/queue"
+import type { ThreaQueueManager } from "../../../lib/queue"
 import type { PdfPageClassification, PdfSizeTier } from "@threahq/types"
 
 export interface PdfProcessingServiceDeps {
   pool: Pool
   ai: AI
   storage: StorageProvider
-  jobQueue: QueueManager
+  jobQueue: ThreaQueueManager
 }
 
 export interface PdfProcessingServiceLike {

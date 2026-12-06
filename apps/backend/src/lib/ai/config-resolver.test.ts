@@ -35,6 +35,13 @@ describe("StaticConfigResolver", () => {
     expect(embeddingConfig.modelId).toBe("openrouter:openai/text-embedding-3-small")
   })
 
+  test("should reject a config type that retypes the shared fields", async () => {
+    const resolver = createStaticConfigResolver()
+
+    // @ts-expect-error -- modelId is a string on every component config
+    await resolver.resolve<{ modelId: number }>(COMPONENT_PATHS.STREAM_NAMING)
+  })
+
   test("should throw for unknown paths", async () => {
     const resolver = createStaticConfigResolver()
 

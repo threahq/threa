@@ -1,4 +1,5 @@
-import type { JobHandler, AgentReflectiveCaptureJobData } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { AgentReflectiveCaptureJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import { ReflectiveCaptureService } from "./reflective-capture-service"
 

@@ -12,7 +12,7 @@ import {
 import { UserRepository } from "../workspaces"
 import { PersonaRepository } from "./persona-repository"
 import { logger } from "../../lib/logger"
-import { escapeXmlAttr } from "../../lib/xml"
+import { escapeXmlAttr } from "@threahq/backend-common"
 
 /**
  * Default maximum depth of quote-reply precursors to resolve.

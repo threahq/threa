@@ -1,5 +1,5 @@
 import { StreamTypes, type AgentSessionRerunContext } from "@threahq/types"
-import { formatCurrentTime } from "../../../../lib/temporal"
+import { formatCurrentTime } from "@threahq/backend-common"
 import type { StreamContext } from "../../context-builder"
 import type { TurnPurpose } from "../../turn-purpose"
 

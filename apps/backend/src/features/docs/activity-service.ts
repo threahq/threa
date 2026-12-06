@@ -10,7 +10,7 @@ import { withTransaction, type Querier } from "../../db"
 import { eventId } from "../../lib/id"
 import { logger } from "../../lib/logger"
 import { OutboxRepository } from "../../lib/outbox"
-import { JobQueues, type DocActivityRollupJobData, type QueueManager } from "../../lib/queue"
+import { JobQueues, type DocActivityRollupJobData, type ThreaQueueManager } from "../../lib/queue"
 import { StreamEventRepository, StreamRepository, listAccessibleStreamIds, type StreamEvent } from "../streams"
 import type { BotChannelService } from "../api-keys"
 import { DocActivityStateRepository } from "./activity-repository"
@@ -58,13 +58,13 @@ export async function listEditsAfter(
 
 export class DocActivityService {
   private readonly pool: Pool
-  private readonly jobQueue: Pick<QueueManager, "send">
+  private readonly jobQueue: Pick<ThreaQueueManager, "send">
   private readonly botChannelService: Pick<BotChannelService, "isStreamAccessibleForBot">
   private readonly now: () => Date
 
   constructor(deps: {
     pool: Pool
-    jobQueue: Pick<QueueManager, "send">
+    jobQueue: Pick<ThreaQueueManager, "send">
     botChannelService: Pick<BotChannelService, "isStreamAccessibleForBot">
     now?: () => Date
   }) {

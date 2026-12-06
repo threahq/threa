@@ -1,6 +1,5 @@
 import { NoObjectGeneratedError } from "ai"
-import type { AI } from "@threahq/agent-runtime"
-import type { ConfigResolver } from "../../../lib/ai/config-resolver"
+import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { COMPONENT_PATHS } from "../../../lib/ai/config-resolver"
 import type {
   AttachmentExtractContext,

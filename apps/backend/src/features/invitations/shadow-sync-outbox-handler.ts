@@ -1,13 +1,14 @@
 import type { Pool } from "pg"
+import { DebouncedOutboxHandler } from "@threahq/backend-common"
 import { isOneOfOutboxEventType, isOutboxEventType } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
-import { DebouncedOutboxHandler, type OutboxEvent } from "../../lib/outbox"
+import type { OutboxEvent } from "../../lib/outbox"
 import type { ControlPlaneClient } from "../../lib/control-plane-client"
 import { UserRepository } from "../workspaces"
 import { InvitationRepository } from "./repository"
 
 /** Syncs invitation lifecycle events to the control-plane as shadows. */
-export class InvitationShadowSyncHandler extends DebouncedOutboxHandler {
+export class InvitationShadowSyncHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly controlPlaneClient: ControlPlaneClient
   private readonly region: string
 

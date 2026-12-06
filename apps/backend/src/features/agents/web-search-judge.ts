@@ -8,8 +8,8 @@ import {
   type WebPage,
   type WebSearchJudge as WebSearchJudgeFn,
   type WebSearchVerdict,
+  type AIResidencyPolicy,
 } from "@threahq/agent-runtime"
-import type { AIResidencyPolicy } from "../ai-usage"
 import { logger } from "../../lib/logger"
 import {
   WEB_SEARCH_DISTINCT_AT,

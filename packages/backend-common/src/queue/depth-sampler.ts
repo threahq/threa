@@ -1,7 +1,7 @@
 import type { Pool } from "pg"
-import { Ticker } from "@threahq/backend-common"
+import { Ticker } from "../ticker"
 import { logger } from "../logger"
-import { queueMessagesPending, queueOldestPendingAgeSeconds, queueMessagesDlq } from "../observability"
+import type { QueueDepthMetrics } from "./metrics"
 import { QueueRepository } from "./repository"
 
 export interface QueueDepthSamplerConfig {
@@ -14,12 +14,14 @@ const DEFAULT_CONFIG = {
 
 export class QueueDepthSampler {
   private readonly pool: Pool
+  private readonly metrics: QueueDepthMetrics
   private readonly config: Required<QueueDepthSamplerConfig>
   private readonly ticker: Ticker
   private readonly knownQueues = new Set<string>()
 
-  constructor(deps: { pool: Pool }, config?: QueueDepthSamplerConfig) {
+  constructor(deps: { pool: Pool; metrics: QueueDepthMetrics }, config?: QueueDepthSamplerConfig) {
     this.pool = deps.pool
+    this.metrics = deps.metrics
     this.config = {
       intervalMs: config?.intervalMs ?? DEFAULT_CONFIG.intervalMs,
     }
@@ -50,9 +52,9 @@ export class QueueDepthSampler {
       for (const row of rows) {
         seen.add(row.queueName)
         this.knownQueues.add(row.queueName)
-        queueMessagesPending.set({ queue: row.queueName }, row.pending)
-        queueMessagesDlq.set({ queue: row.queueName }, row.dlq)
-        queueOldestPendingAgeSeconds.set(
+        this.metrics.pending.set({ queue: row.queueName }, row.pending)
+        this.metrics.dlq.set({ queue: row.queueName }, row.dlq)
+        this.metrics.oldestPendingAgeSeconds.set(
           { queue: row.queueName },
           row.oldestPendingAt ? Math.max(0, (now - row.oldestPendingAt.getTime()) / 1000) : 0
         )
@@ -62,17 +64,17 @@ export class QueueDepthSampler {
       // non-zero sample would sit in the registry forever.
       for (const queue of this.knownQueues) {
         if (seen.has(queue)) continue
-        queueMessagesPending.set({ queue }, 0)
-        queueMessagesDlq.set({ queue }, 0)
-        queueOldestPendingAgeSeconds.set({ queue }, 0)
+        this.metrics.pending.set({ queue }, 0)
+        this.metrics.dlq.set({ queue }, 0)
+        this.metrics.oldestPendingAgeSeconds.set({ queue }, 0)
       }
     } catch (err) {
       // Absence beats staleness: a replica that cannot sample must not keep
       // serving its last values — max() across replicas would pin the fleet
       // panel at this replica's stale reading.
-      queueMessagesPending.reset()
-      queueMessagesDlq.reset()
-      queueOldestPendingAgeSeconds.reset()
+      this.metrics.pending.reset()
+      this.metrics.dlq.reset()
+      this.metrics.oldestPendingAgeSeconds.reset()
       this.knownQueues.clear()
       logger.error({ err }, "queue depth sample failed")
     }

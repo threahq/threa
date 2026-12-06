@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
-import { QueueRepository } from "../../src/lib/queue"
+import { QueueRepository } from "@threahq/backend-common"
 import { setupTestDatabase, withTestTransaction } from "./setup"
 
 describe("QueueRepository", () => {

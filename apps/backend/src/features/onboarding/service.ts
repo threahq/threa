@@ -3,7 +3,7 @@ import { CompanionModes } from "@threahq/types"
 import { withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { onboardingGreetingId, queueId } from "../../lib/id"
-import { JobQueues, enqueueQueuedJob, type PersonaAgentJobData } from "../../lib/queue"
+import { JobQueues, enqueueThreaJob, type PersonaAgentJobData } from "../../lib/queue"
 import { PersonaRepository } from "../agents"
 import { StreamRepository, onboardingStreamUniquenessKey, type StreamService } from "../streams"
 
@@ -65,7 +65,7 @@ export class OnboardingService {
           triggeredBy: userId,
           onboardingGreeting: true,
         }
-        await enqueueQueuedJob(client, {
+        await enqueueThreaJob(client, {
           queueName: JobQueues.PERSONA_AGENT,
           workspaceId,
           payload,

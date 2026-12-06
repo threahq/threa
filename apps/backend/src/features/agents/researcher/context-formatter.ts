@@ -1,6 +1,6 @@
 import { StreamTypes, type AuthorType } from "@threahq/types"
 import type { Querier } from "../../../db"
-import { formatInstant } from "../../../lib/temporal"
+import { formatInstant } from "@threahq/backend-common"
 import { formatAttachWithStreamTag, formatMemoTag, formatMsgRefToken, formatRetrievedMessageTag } from "../pointer-tags"
 import { UserRepository } from "../../workspaces"
 import { StreamRepository, type Stream } from "../../streams"

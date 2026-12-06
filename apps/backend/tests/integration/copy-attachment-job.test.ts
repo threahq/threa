@@ -21,7 +21,7 @@ import {
   type BridgeConversationIndex,
   type BridgeConversations,
 } from "@threahq/types"
-import { streamConnectionId } from "@threahq/backend-common"
+import { streamConnectionId, type Job, type QueueMessageMeta } from "@threahq/backend-common"
 import { addTestMember, createTestStorage, setupIsolatedTestDatabase, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import {
@@ -44,7 +44,7 @@ import {
   createStreamConnectionCopyAttachmentOnDLQ,
   createStreamConnectionCopyAttachmentWorker,
 } from "../../src/features/stream-connections"
-import type { Job, QueueMessageMeta, StreamConnectionCopyAttachmentJobData } from "../../src/lib/queue"
+import type { StreamConnectionCopyAttachmentJobData } from "../../src/lib/queue"
 import {
   attachmentId,
   attachmentReferenceId,

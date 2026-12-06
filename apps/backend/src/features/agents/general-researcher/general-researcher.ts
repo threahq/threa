@@ -1,6 +1,6 @@
-import type { AI, CostContext } from "@threahq/agent-runtime"
+import type { AI, CostContext, ConfigResolver } from "@threahq/agent-runtime"
 import { runGeneralResearch, type AgentTool, type GeneralResearchResult } from "../runtime"
-import { COMPONENT_PATHS, type ConfigResolver, type GeneralResearcherConfig } from "../../../lib/ai/config-resolver"
+import { COMPONENT_PATHS, type GeneralResearcherConfig } from "../../../lib/ai/config-resolver"
 import { GENERAL_RESEARCH_MODEL_ID } from "./config"
 
 export type { GeneralResearchResult, GeneralResearchSubstep } from "@threahq/agent-runtime"

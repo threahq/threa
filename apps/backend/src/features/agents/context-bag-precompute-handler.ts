@@ -1,8 +1,10 @@
 import type { Pool } from "pg"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import { isOneOfOutboxEventType } from "../../lib/outbox"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
-import type { QueueManager, ContextBagPrecomputeJobData } from "../../lib/queue"
-import { JobQueues, type JobHandler } from "../../lib/queue"
+import type { OutboxEvent } from "../../lib/outbox"
+import type { JobHandler } from "@threahq/backend-common"
+import type { ThreaQueueManager, ContextBagPrecomputeJobData } from "../../lib/queue"
+import { JobQueues } from "../../lib/queue"
 import type { AI } from "@threahq/agent-runtime"
 import { CompanionModes, StreamTypes } from "@threahq/types"
 import { logger } from "../../lib/logger"
@@ -28,10 +30,10 @@ export const CONTEXT_BAG_PRECOMPUTE_QUEUE = JobQueues.CONTEXT_BAG_PRECOMPUTE
  * diff is correctly anchored. No kickoff message is posted — Ariadne stays
  * silent until the user sends their first message.
  */
-export class ContextBagPrecomputeHandler extends DebouncedOutboxHandler {
-  private readonly jobQueue: QueueManager
+export class ContextBagPrecomputeHandler extends DebouncedOutboxHandler<OutboxEvent> {
+  private readonly jobQueue: ThreaQueueManager
 
-  constructor(db: Pool, jobQueue: QueueManager, config?: ContextBagPrecomputeHandlerConfig) {
+  constructor(db: Pool, jobQueue: ThreaQueueManager, config?: ContextBagPrecomputeHandlerConfig) {
     super(db, { listenerId: "context-bag-precompute", ...HANDLER_CONFIG, ...config })
     this.jobQueue = jobQueue
   }

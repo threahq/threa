@@ -3,8 +3,7 @@ import type { Message } from "../../features/messaging"
 import type { AttachmentWithExtraction } from "../../features/attachments"
 import { UserRepository } from "../../features/workspaces"
 import { PersonaRepository } from "../../features/agents"
-import { escapeXmlAttr } from "../xml"
-import { formatRelativeDate } from "../temporal"
+import { formatRelativeDate, escapeXmlAttr } from "@threahq/backend-common"
 
 function escapeXml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")

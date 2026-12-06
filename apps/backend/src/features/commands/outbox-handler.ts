@@ -1,10 +1,11 @@
 import type { Pool } from "pg"
 import { CommandKinds } from "@threahq/types"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import type { CommandDispatchedOutboxPayload } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import { JobQueues } from "../../lib/queue"
-import type { QueueManager } from "../../lib/queue"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
+import type { ThreaQueueManager } from "../../lib/queue"
+import type { OutboxEvent } from "../../lib/outbox"
 
 interface CommandDispatchedEventPayload {
   commandId: string
@@ -20,10 +21,10 @@ export type CommandHandlerConfig = DebouncedOutboxHandlerConfig
  * Handler that dispatches command execution jobs when
  * `command:dispatched` events appear in the outbox.
  */
-export class CommandHandler extends DebouncedOutboxHandler {
-  private readonly jobQueue: QueueManager
+export class CommandHandler extends DebouncedOutboxHandler<OutboxEvent> {
+  private readonly jobQueue: ThreaQueueManager
 
-  constructor(db: Pool, jobQueue: QueueManager, config?: CommandHandlerConfig) {
+  constructor(db: Pool, jobQueue: ThreaQueueManager, config?: CommandHandlerConfig) {
     super(db, { listenerId: "command", ...config })
     this.jobQueue = jobQueue
   }

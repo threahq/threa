@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test"
+import { isValidIanaTimezone } from "./timezone"
 import {
-  isValidIanaTimezone,
   getUtcOffset,
   parseUtcOffsetMinutes,
   hasSameOffset,

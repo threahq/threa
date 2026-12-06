@@ -1,4 +1,5 @@
-import type { JobHandler, AgentFollowUpFireJobData } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { AgentFollowUpFireJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import { AgentFollowUpService } from "./follow-up-service"
 

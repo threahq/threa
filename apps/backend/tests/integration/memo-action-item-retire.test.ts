@@ -1,4 +1,4 @@
-import type { AI } from "@threahq/agent-runtime"
+import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
@@ -9,7 +9,6 @@ import type { ConversationClassification } from "../../src/features/memos/classi
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import type { ConfigResolver } from "../../src/lib/ai/config-resolver"
 import { MessageFormatter } from "../../src/lib/ai/message-formatter"
 import { conversationId, memoId, messageId, pendingItemId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"

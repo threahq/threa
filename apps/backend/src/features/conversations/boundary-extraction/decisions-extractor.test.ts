@@ -1,6 +1,6 @@
 import { describe, test, expect, mock } from "bun:test"
-import type { AI, DecisionQuestion, GenerateDecisionsOptions } from "@threahq/agent-runtime"
-import type { AnyComponentConfig, ConfigResolver } from "../../../lib/ai/config-resolver"
+import type { AI, DecisionQuestion, GenerateDecisionsOptions, ConfigResolver } from "@threahq/agent-runtime"
+import type { AnyComponentConfig } from "../../../lib/ai/config-resolver"
 import { DecisionsBoundaryExtractor } from "./decisions-extractor"
 import type { ConversationSummary, ExtractionContext } from "./types"
 import type { Message } from "../../messaging"

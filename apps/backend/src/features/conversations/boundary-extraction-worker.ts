@@ -1,4 +1,5 @@
-import type { BoundaryExtractionJobData, JobHandler } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { BoundaryExtractionJobData } from "../../lib/queue"
 import type { BoundaryExtractionService } from "./boundary-extraction-service"
 import { logger } from "../../lib/logger"
 

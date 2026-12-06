@@ -1,5 +1,6 @@
 import type { Pool } from "pg"
-import { DebouncedOutboxHandler, isOutboxEventType, type OutboxEvent } from "../../lib/outbox"
+import { DebouncedOutboxHandler } from "@threahq/backend-common"
+import { isOutboxEventType, type OutboxEvent } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import type { ControlPlaneClient } from "../../lib/control-plane-client"
 import { WorkspaceRepository } from "./repository"
@@ -9,7 +10,7 @@ import { WorkspaceRepository } from "./repository"
  * other workspaces see. Pushes the name read now, not the event's, so retries and out-of-order
  * replays all converge on the latest rename.
  */
-export class WorkspaceNameSyncHandler extends DebouncedOutboxHandler {
+export class WorkspaceNameSyncHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly controlPlaneClient: ControlPlaneClient
 
   constructor(db: Pool, controlPlaneClient: ControlPlaneClient) {

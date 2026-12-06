@@ -1,5 +1,5 @@
 import type { Pool } from "pg"
-import { serializeBigInt } from "@threahq/backend-common"
+import { serializeBigInt, QueueRepository } from "@threahq/backend-common"
 import {
   BRIDGE_PROFILES_MAX_IDS,
   StreamConnectionStates,
@@ -8,7 +8,7 @@ import {
 } from "@threahq/types"
 import { withTransaction, type Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
-import { JobQueues, QueueRepository, type StreamConnectionProfilesJobData } from "../../lib/queue"
+import { JobQueues, type StreamConnectionProfilesJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import type { FeatureFlagService } from "../feature-flags"
 import { UserRepository, userAvatarToken, type AvatarService, type CopyProfileUpdate, type User } from "../workspaces"

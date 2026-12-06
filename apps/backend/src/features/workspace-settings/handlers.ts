@@ -11,7 +11,7 @@ import {
 import type { WorkspaceSettingsService } from "./service"
 import { workScheduleSchema, statusPresetsSchema } from "../../lib/schemas"
 import { validateRequest } from "../../lib/validation"
-import { isValidIanaTimezone } from "../../lib/temporal"
+import { isValidIanaTimezone } from "@threahq/backend-common"
 
 const updateWorkspaceSettingsSchema = z
   .object({

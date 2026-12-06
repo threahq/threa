@@ -1,11 +1,12 @@
 import type { Pool } from "pg"
+import { DebouncedOutboxHandler } from "@threahq/backend-common"
 import type { BudgetAlertOutboxPayload, InvitationAcceptedOutboxPayload } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
-import { DebouncedOutboxHandler, type OutboxEvent } from "../../lib/outbox"
+import type { OutboxEvent } from "../../lib/outbox"
 import type { SystemMessageService } from "./service"
 
 /** Converts outbox events into system messages posted to each user's system stream. */
-export class SystemMessageOutboxHandler extends DebouncedOutboxHandler {
+export class SystemMessageOutboxHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly systemMessageService: SystemMessageService
 
   constructor(db: Pool, systemMessageService: SystemMessageService) {

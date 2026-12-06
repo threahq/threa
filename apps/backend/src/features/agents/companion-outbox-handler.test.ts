@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
 import { AuthorTypes, CompanionModes, StreamTypes } from "@threahq/types"
 import { mockCursorLock } from "../../lib/outbox/cursor-lock.test-helper"
-import { OutboxRepository } from "../../lib/outbox"
+import { OutboxRepository } from "@threahq/backend-common"
 import { StreamRepository } from "../streams"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { CompanionHandler } from "./companion-outbox-handler"

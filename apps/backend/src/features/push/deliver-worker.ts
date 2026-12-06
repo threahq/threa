@@ -1,4 +1,5 @@
-import type { JobHandler, OnDLQHook, PushDeliverJobData, PushSessionExpiredJobData } from "../../lib/queue"
+import type { JobHandler, OnDLQHook } from "@threahq/backend-common"
+import type { PushDeliverJobData, PushSessionExpiredJobData } from "../../lib/queue"
 import type { PushService } from "./service"
 
 /** `push.deliver`: one provider attempt per job, owned by the job's queue claim. Throws only on infrastructure failure (INV-34). */

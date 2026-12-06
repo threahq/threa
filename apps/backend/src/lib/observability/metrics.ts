@@ -1,4 +1,5 @@
 import { Registry, Gauge, Counter, Histogram } from "prom-client"
+import type { QueueDepthMetrics, QueueMetrics } from "@threahq/backend-common"
 
 // Dedicated registry, not prom-client's default.
 export const registry = new Registry()
@@ -285,6 +286,20 @@ export const queueMessagesDlq = new Gauge({
   labelNames: ["queue"],
   registers: [registry],
 })
+
+export const queueMetrics: QueueMetrics = {
+  enqueued: queueMessagesEnqueued,
+  inFlight: queueMessagesInFlight,
+  processed: queueMessagesProcessed,
+  duration: queueMessageDuration,
+  tokensStuck: queueTokensStuck,
+}
+
+export const queueDepthMetrics: QueueDepthMetrics = {
+  pending: queueMessagesPending,
+  dlq: queueMessagesDlq,
+  oldestPendingAgeSeconds: queueOldestPendingAgeSeconds,
+}
 
 // ── Outbox dispatch ──────────────────────────────────────────────────────────
 

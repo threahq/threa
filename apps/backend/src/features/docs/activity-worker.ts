@@ -1,5 +1,6 @@
 import { logger } from "../../lib/logger"
-import { DocActivityRollupJobSchema, type DocActivityRollupJobData, type JobHandler } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import { DocActivityRollupJobSchema, type DocActivityRollupJobData } from "../../lib/queue"
 import type { DocActivityService } from "./activity-service"
 
 export function createDocActivityWorker(service: DocActivityService): JobHandler<DocActivityRollupJobData> {

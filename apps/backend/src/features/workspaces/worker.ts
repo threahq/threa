@@ -1,6 +1,7 @@
 import { AvatarUploadRepository } from "./avatar-upload-repository"
 import { logger } from "../../lib/logger"
-import type { AvatarProcessJobData, JobHandler, OnDLQHook } from "../../lib/queue"
+import type { JobHandler, OnDLQHook } from "@threahq/backend-common"
+import type { AvatarProcessJobData } from "../../lib/queue"
 import type { AvatarProcessingService } from "./avatar-processing-service"
 
 export interface AvatarProcessWorkerDeps {

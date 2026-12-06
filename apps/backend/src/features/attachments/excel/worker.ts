@@ -1,4 +1,5 @@
-import type { ExcelProcessJobData, JobHandler } from "../../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { ExcelProcessJobData } from "../../../lib/queue"
 import type { ExcelProcessingServiceLike } from "./types"
 import { logger } from "../../../lib/logger"
 
