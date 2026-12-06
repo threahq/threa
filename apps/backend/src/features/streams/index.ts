@@ -15,9 +15,6 @@ export type { CreateScratchpadParams, CreateChannelParams, CreateThreadParams, M
 export { normalizeStreamDescription } from "./description"
 export type { NormalizedStreamDescription } from "./description"
 
-// Which stream's memoryMode governs automatic capture here (INV-62 thread → root)
-export { findMemoryModeStream, isMemoryAutomationOn } from "./memory-mode"
-
 // Canonical "can this user read this stream?" check (INV-8)
 export {
   checkStreamAccess,

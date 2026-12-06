@@ -1,5 +1,5 @@
-import type { Querier } from "../../db"
-import { sql } from "../../db"
+import type { Querier } from "@threahq/backend-common"
+import { sql } from "@threahq/backend-common"
 
 export interface ExternalIdentity {
   provider: string

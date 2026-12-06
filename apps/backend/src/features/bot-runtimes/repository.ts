@@ -23,7 +23,7 @@ import {
 } from "@threahq/types"
 import type { Pool, QueryConfig } from "pg"
 import { composeSql, sql, withTransaction, type Querier } from "../../db"
-import { effectivelyArchivedSql } from "../../lib/sql-filters"
+import { effectivelyArchivedSql } from "@threahq/record"
 
 export type RuntimeSessionLinkStatus = BotRuntimeSessionLinkStatus
 

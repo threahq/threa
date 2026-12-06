@@ -3,6 +3,7 @@ import { sql } from "../../db"
 import { ConversationRepository, distinctAuthors } from "./repository"
 import { MessageRepository } from "../messaging"
 import { StreamRepository } from "../streams"
+import { RecordMessageRepository } from "@threahq/record"
 import { OutboxRepository } from "../../lib/outbox"
 import { addStalenessFields } from "./staleness"
 import { MessageConversationStateRepository } from "./settling-repository"
@@ -39,7 +40,7 @@ export async function moveThreadsWithAnchors(
   workspaceId: string,
   placements: Map<string, string>
 ): Promise<ThreadMove[]> {
-  const tree = await MessageRepository.findThreadTrees(client, workspaceId, [...placements.keys()])
+  const tree = await RecordMessageRepository.findThreadTrees(client, workspaceId, [...placements.keys()])
   if (tree.length === 0) return []
 
   tree.sort((a, b) => a.depth - b.depth)

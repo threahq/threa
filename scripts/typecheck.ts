@@ -10,6 +10,7 @@ const allPackages = [
   "packages/prosemirror",
   "packages/crypto",
   "packages/backend-common",
+  "packages/record",
   "packages/agent-runtime",
   "packages/cli",
   "apps/backend",

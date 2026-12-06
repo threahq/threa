@@ -33,7 +33,7 @@ export type { WorkosConfig } from "./auth/types"
 export { sql, createDatabasePool, createDatabasePools, withTransaction, withClient, warmPool } from "./db/index"
 export type { Querier, DatabasePools } from "./db/index"
 export { composeSql } from "./db/compose"
-export { createMigrator, runMigrations } from "./db/migrations"
+export { createMigrator, runMigrations, PLATFORM_MIGRATIONS_DIR } from "./db/migrations"
 
 export { HttpError, isUniqueViolation, safeErrorCode } from "./errors"
 

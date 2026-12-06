@@ -17,16 +17,19 @@
  * script and the CI lint job).
  */
 import { readFile } from "node:fs/promises"
-import { resolve } from "node:path"
+import { basename, resolve } from "node:path"
 
 const REPO_ROOT = resolve(import.meta.dir, "..")
 
-/** Every migration `.sql` under `apps/<service>/src/db/migrations/`. */
+const MIGRATION_GLOBS = ["apps/*/src/db/migrations/*.sql", "packages/*/migrations/*.sql"]
+
+/** Every migration `.sql` under `apps/<service>/src/db/migrations/` and `packages/<package>/migrations/`. */
 async function findMigrations(): Promise<string[]> {
   const result: string[] = []
-  const glob = new Bun.Glob("apps/*/src/db/migrations/*.sql")
-  for await (const path of glob.scan({ cwd: REPO_ROOT })) {
-    result.push(path)
+  for (const pattern of MIGRATION_GLOBS) {
+    for await (const path of new Bun.Glob(pattern).scan({ cwd: REPO_ROOT })) {
+      result.push(path)
+    }
   }
   return result.sort()
 }
@@ -158,6 +161,21 @@ async function checkContent(migrations: string[]): Promise<string[]> {
 }
 
 /**
+ * The migrator merges its source directories by basename and records each migration by basename alone,
+ * so a basename in two sources would run once and skip the other.
+ */
+function checkUniqueBasenames(migrations: string[]): string[] {
+  const byName = new Map<string, string[]>()
+  for (const path of migrations) {
+    const filename = basename(path)
+    byName.set(filename, [...(byName.get(filename) ?? []), path])
+  }
+  return [...byName.entries()]
+    .filter(([, paths]) => paths.length > 1)
+    .map(([filename, paths]) => `  ❌ ${filename} — basename appears in more than one source: ${paths.join(", ")}.`)
+}
+
+/**
  * INV-17 exemptions, keyed by repository-relative path, with the reason each
  * one is safe.
  *
@@ -196,7 +214,7 @@ async function checkAppendOnly(): Promise<{ violations: string[]; exempted: stri
     return { violations: [], exempted: [], skipped: `no merge-base with ${base}` }
   }
 
-  const diff = await git(["diff", "--name-status", `${mergeBase}`, "HEAD", "--", "apps/*/src/db/migrations/*.sql"])
+  const diff = await git(["diff", "--name-status", `${mergeBase}`, "HEAD", "--", ...MIGRATION_GLOBS])
   if (diff === null) {
     return { violations: [], exempted: [], skipped: "git diff unavailable" }
   }
@@ -238,13 +256,13 @@ async function git(args: string[]): Promise<string | null> {
 async function main(): Promise<void> {
   const migrations = await findMigrations()
   if (migrations.length === 0) {
-    console.error("No migrations found under apps/*/src/db/migrations — repo layout changed?")
+    console.error(`No migrations found under ${MIGRATION_GLOBS.join(" or ")} — repo layout changed?`)
     process.exit(1)
   }
 
   const contentViolations = await checkContent(migrations)
   const { violations: appendOnlyViolations, exempted, skipped } = await checkAppendOnly()
-  const violations = [...contentViolations, ...appendOnlyViolations]
+  const violations = [...contentViolations, ...checkUniqueBasenames(migrations), ...appendOnlyViolations]
 
   for (const exemptionNotice of exempted) console.log(exemptionNotice)
 

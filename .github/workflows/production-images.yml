@@ -69,6 +69,7 @@ jobs:
               - 'packages/crypto/**'
               - 'packages/agent-runtime/**'
               - 'packages/backend-common/**'
+              - 'packages/record/**'
               - 'packages/cli/**'
             control-plane:
               - 'Dockerfile.control-plane'

@@ -2,11 +2,7 @@ import { Pool } from "pg"
 import { withTransaction, withClient, type Querier } from "../../db"
 import { WorkspaceRepository, Workspace } from "./repository"
 import { UserRepository, type User } from "./user-repository"
-import {
-  UserExternalIdentityRepository,
-  type ExternalIdentity,
-  type UserExternalIdentity,
-} from "./user-external-identity-repository"
+import { UserExternalIdentityRepository, type ExternalIdentity, type UserExternalIdentity } from "@threahq/record"
 import { PeoplePurposes, type PeopleViewer } from "./people"
 import { OutboxRepository } from "../../lib/outbox"
 import { StreamRepository, StreamMemberRepository, ReadStateRepository } from "../streams"

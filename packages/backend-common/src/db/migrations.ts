@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs"
+import path from "node:path"
 import { Umzug } from "umzug"
 import { Pool } from "pg"
 import { logger } from "../logger"
@@ -5,21 +7,40 @@ import { logger } from "../logger"
 // Advisory lock ID for migrations (arbitrary number, must be consistent)
 const MIGRATION_LOCK_ID = 1234567890
 
-export function createMigrator(pool: Pool, migrationsGlob: string) {
+/** The platform tables (outbox, queue, cron, leases, backfill tracking) for a host that is not Threa. */
+export const PLATFORM_MIGRATIONS_DIR = path.join(import.meta.dirname, "../../migrations")
+
+/**
+ * Every `.sql` file in `migrationDirs`, ordered by basename across directories. Umzug records a
+ * migration by basename alone, so a basename in two directories would run once and silently skip
+ * the other: that throws instead.
+ */
+function collectMigrationFiles(migrationDirs: readonly string[]): { name: string; filepath: string }[] {
+  const byName = new Map<string, string>()
+  for (const dir of migrationDirs) {
+    for (const name of readdirSync(dir).filter((entry) => entry.endsWith(".sql"))) {
+      const filepath = path.join(dir, name)
+      const existing = byName.get(name)
+      if (existing) throw new Error(`Migration ${name} exists in two sources: ${existing} and ${filepath}`)
+      byName.set(name, filepath)
+    }
+  }
+  return [...byName.keys()].sort().map((name) => ({ name, filepath: byName.get(name)! }))
+}
+
+export function createMigrator(pool: Pool, migrationDirs: readonly string[]) {
   return new Umzug({
-    migrations: {
-      glob: migrationsGlob,
-      resolve: ({ name, path: filepath }) => ({
-        name,
-        up: async () => {
-          const sql = await Bun.file(filepath!).text()
-          await pool.query(sql)
-        },
-        down: async () => {
-          throw new Error("Down migrations not supported")
-        },
-      }),
-    },
+    migrations: collectMigrationFiles(migrationDirs).map(({ name, filepath }) => ({
+      name,
+      path: filepath,
+      up: async () => {
+        const sql = await Bun.file(filepath).text()
+        await pool.query(sql)
+      },
+      down: async () => {
+        throw new Error("Down migrations not supported")
+      },
+    })),
     storage: {
       async executed() {
         await pool.query(`
@@ -45,7 +66,8 @@ export function createMigrator(pool: Pool, migrationsGlob: string) {
 /**
  * Run migrations with advisory lock to prevent concurrent execution
  */
-export async function runMigrations(pool: Pool, migrationsGlob: string): Promise<void> {
+export async function runMigrations(pool: Pool, migrationDirs: readonly string[]): Promise<void> {
+  const migrator = createMigrator(pool, migrationDirs)
   const maxAttempts = 30
   const retryDelayMs = 1000
 
@@ -59,7 +81,6 @@ export async function runMigrations(pool: Pool, migrationsGlob: string): Promise
     if (acquired) {
       try {
         logger.info("Acquired migration lock, running migrations...")
-        const migrator = createMigrator(pool, migrationsGlob)
         await migrator.up()
         logger.info("Database migrations complete")
         return

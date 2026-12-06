@@ -2,7 +2,7 @@ import { StreamTypes, type AuthorType, type DocSection, type JSONContent } from 
 import type { QueryConfig } from "pg"
 import { DocReferenceTypes, type DocReference } from "./projection"
 import { composeSql, sql, type Querier } from "../../db"
-import { archiveStatusSql } from "../../lib/sql-filters"
+import { archiveStatusSql } from "@threahq/record"
 
 interface DocHeadRow {
   workspace_id: string

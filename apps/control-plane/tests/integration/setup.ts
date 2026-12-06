@@ -11,7 +11,7 @@ import { Pool } from "pg"
 import { createDatabasePool, runMigrations } from "@threahq/backend-common"
 
 const DEFAULT_TEST_DATABASE_URL = "postgresql://threa:threa@localhost:5454/threa_control_plane_test"
-const MIGRATIONS_GLOB = path.resolve(import.meta.dirname, "../../src/db/migrations/*.sql")
+const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../../src/db/migrations")
 
 function effectiveTestDatabaseUrl(): string {
   return process.env.TEST_DATABASE_URL ?? DEFAULT_TEST_DATABASE_URL
@@ -39,6 +39,6 @@ export function createTestPool(): Pool {
 export async function setupTestDatabase(): Promise<Pool> {
   await ensureTestDatabaseExists()
   const pool = createTestPool()
-  await runMigrations(pool, MIGRATIONS_GLOB)
+  await runMigrations(pool, [MIGRATIONS_DIR])
   return pool
 }

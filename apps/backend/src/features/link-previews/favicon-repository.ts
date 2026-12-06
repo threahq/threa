@@ -1,5 +1,5 @@
 import { composeSql, sql, type Querier } from "../../db"
-import { escapeLikePattern } from "../../lib/sql-filters"
+import { escapeLikePattern } from "@threahq/record"
 import { DocReferenceTypes } from "../docs"
 import { streamAccessPredicateSql } from "../streams"
 

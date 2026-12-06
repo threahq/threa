@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
-import { escapeLikePattern } from "../../lib/sql-filters"
+import { escapeLikePattern } from "@threahq/record"
 import { findGithubPreviewMatches, githubTargetIdentity, refreshLinkPreview } from "./refresh"
 import { LinkPreviewRepository, type LinkPreview } from "./repository"
 import * as githubPreview from "./github-preview"
