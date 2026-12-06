@@ -2,6 +2,7 @@ const EMOJI_ATTRIBUTE = "data-emoji"
 /** Selects every element drawn in place of emoji text. */
 export const DRAWN_EMOJI = `[${EMOJI_ATTRIBUTE}]`
 const BLOCK = "p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,tr,div,br"
+const CELL = "td,th"
 
 /** Marks an element drawn in place of emoji text, so text read from the DOM keeps that text. */
 export function emojiMark(text: string): Record<typeof EMOJI_ATTRIBUTE, string> {
@@ -29,6 +30,7 @@ export function selectionText(selection: Selection, range: Range): string {
   const fragment = range.cloneContents()
   if (!fragment.querySelector(DRAWN_EMOJI)) return selection.toString()
   for (const block of fragment.querySelectorAll(BLOCK)) block.after("\n")
+  for (const cell of fragment.querySelectorAll(CELL)) cell.after("\t")
   replaceEmoji(fragment)
   return fragment.textContent ?? ""
 }

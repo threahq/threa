@@ -1,5 +1,7 @@
 import { DRAWN_EMOJI } from "@/lib/range-text"
 
+let restoreHeldEmoji: (() => void) | undefined
+
 /**
  * A drawn emoji is an empty element, which a copy would skip. The browser reads the selection after this event
  * returns, so each emoji in it holds its character until then, and the copy keeps every rule the browser has for
@@ -8,6 +10,8 @@ import { DRAWN_EMOJI } from "@/lib/range-text"
  * next paint: the character is never drawn.
  */
 function holdEmojiTextForCopy(event: ClipboardEvent): void {
+  // A second copy in the same frame would otherwise record the sprites without their class and restore them so.
+  restoreHeldEmoji?.()
   if (event.defaultPrevented) return
   const selection = document.getSelection()
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return
@@ -24,12 +28,14 @@ function holdEmojiTextForCopy(event: ClipboardEvent): void {
     sprite.textContent = sprite.dataset.emoji!
     sprite.removeAttribute("class")
   }
-  requestAnimationFrame(() => {
+  restoreHeldEmoji = () => {
+    restoreHeldEmoji = undefined
     sprites.forEach((sprite, index) => {
       sprite.textContent = ""
       sprite.className = classNames[index]
     })
-  })
+  }
+  requestAnimationFrame(() => restoreHeldEmoji?.())
 }
 
 export function installEmojiCopy(): () => void {

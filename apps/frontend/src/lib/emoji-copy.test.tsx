@@ -60,6 +60,23 @@ describe("installEmojiCopy", () => {
     expect({ copied, afterwards: drawn() }).toEqual({ copied: "ay 👍🏽 to 🎉 now", afterwards: before })
   })
 
+  it("should draw the emoji again when a second copy lands before the next frame", async () => {
+    const line = renderLine("say 👍🏽 now")
+    const sprite = line.querySelector("span")!
+    const drawn = sprite.className
+    select(line, 0, 3)
+
+    copy(line)
+    const copied = copy(line)
+    await nextFrame()
+
+    expect({ copied, className: sprite.className, text: sprite.textContent }).toEqual({
+      copied: "say 👍🏽 no",
+      className: drawn,
+      text: "",
+    })
+  })
+
   it("should leave a copy another handler already took alone", () => {
     const line = renderLine("say 👍🏽 now")
     select(line, 0, 3)
