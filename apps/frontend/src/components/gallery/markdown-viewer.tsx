@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react"
 import { MarkdownContent } from "@/components/ui/markdown-content"
+import { PlainTextPanel } from "./text-viewer"
 import { useTextContent } from "./use-text-content"
 
 interface MarkdownViewerProps {
@@ -63,6 +64,8 @@ export function MarkdownViewer({ url, filename, rawMode = false, variant = "gall
     )
   }
 
+  if (rawMode) return <PlainTextPanel content={content ?? ""} />
+
   return (
     // Mobile: panel goes edge-to-edge between top action bar and bottom filename
     // bar; rounded corners match the desktop card so the transition into the
@@ -75,15 +78,9 @@ export function MarkdownViewer({ url, filename, rawMode = false, variant = "gall
         data-gallery-text-viewer="true"
         className="mx-auto h-full w-full max-w-[800px] overflow-auto overscroll-contain rounded-lg bg-card text-foreground sm:border sm:border-border sm:shadow-2xl"
       >
-        {rawMode ? (
-          <pre className="px-4 py-6 sm:px-8 sm:py-8 font-mono text-xs leading-relaxed whitespace-pre text-foreground">
-            {content ?? ""}
-          </pre>
-        ) : (
-          <div className="px-4 py-6 sm:px-8 sm:py-8">
-            <MarkdownContent content={content ?? ""} />
-          </div>
-        )}
+        <div className="px-4 py-6 sm:px-8 sm:py-8">
+          <MarkdownContent content={content ?? ""} />
+        </div>
       </div>
     </div>
   )

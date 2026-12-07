@@ -31,7 +31,8 @@ import { FOLLOW_UP_STATUS_LABEL, FOLLOW_UP_TERMINAL, followUpStatusPillClass } f
 import { cn } from "@/lib/utils"
 import { resolveInternalAppPath } from "@/lib/internal-url"
 import { giphyGalleryId } from "@/components/gallery/giphy-gallery-id"
-import { galleryDocType, isRenderableMediaItem } from "./stream-gallery-items"
+import { documentViewer } from "@/lib/attachment-kind"
+import { isRenderableMediaItem } from "./stream-gallery-items"
 import { useLiveThread } from "./use-live-thread"
 import { AgentActivityDot } from "@/components/layout/sidebar/stream-item"
 import { UnreadBadge } from "@/components/unread-badge"
@@ -301,7 +302,7 @@ export function StreamContextRow({
       secondaryText = formatFileSize(item.sizeBytes)
       // Gallery-previewable documents (pdf/markdown/html/text) open in place;
       // everything else jumps to the message that posted it.
-      const previewable = galleryDocType(item) != null
+      const previewable = documentViewer(item) != null
       galleryKey = previewable ? item.attachmentId : null
       const fileKey = galleryKey
       primaryAction = fileKey ? (

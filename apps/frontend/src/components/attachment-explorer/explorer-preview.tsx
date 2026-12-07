@@ -20,13 +20,7 @@ import { MarkdownViewer } from "@/components/gallery/markdown-viewer"
 import { PdfViewer } from "@/components/gallery/pdf-viewer"
 import { ProgressiveImage } from "@/components/ui/progressive-image"
 import { useFormattedDate } from "@/hooks"
-import {
-  isHtmlAttachment,
-  isMarkdownAttachment,
-  isPdfAttachment,
-  isPreviewableDocumentAttachment,
-  isRenderableImageAttachment,
-} from "@/lib/attachment-kind"
+import { documentViewer, isRenderableImageAttachment } from "@/lib/attachment-kind"
 import { downloadAttachment } from "@/lib/image-utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { formatFileSize } from "@/lib/file-size"
@@ -202,10 +196,10 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
   const source = attachmentSource(workspaceId, selected)
   // Browsers handle iPhone .mov source poorly; prefer the transcoded mp4 when ready.
   const playbackUrl = category === "video" ? (processedUrl ?? rawUrl) : rawUrl
-  const previewableDocument = isPreviewableDocumentAttachment(selected)
-  const isMarkdown = previewableDocument && isMarkdownAttachment(selected)
-  const isHtml = previewableDocument && isHtmlAttachment(selected)
-  const isPdf = previewableDocument && isPdfAttachment(selected)
+  const viewer = documentViewer(selected)
+  const isMarkdown = viewer === "markdown"
+  const isHtml = viewer === "html"
+  const isPdf = viewer === "pdf"
   const canToggleRaw = isMarkdown || isHtml
 
   function renderMedia() {

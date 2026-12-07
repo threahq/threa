@@ -176,11 +176,13 @@ export const areas: Area[] = [
     sources: [
       `${fe}components/media-player/`,
       `${fe}components/image-gallery`,
+      `${fe}components/gallery/`,
       `${fe}components/timeline/attachment-list`,
+      `${fe}lib/attachment-kind`,
       `${fe}lib/uploads/`,
       `${be}attachments/`,
     ],
-    specs: ["video-player", "audio-player", "large-upload"],
+    specs: ["video-player", "audio-player", "large-upload", "text-viewer-large"],
   },
   {
     name: "invitations",

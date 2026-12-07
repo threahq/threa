@@ -15,15 +15,7 @@ import { formatFileSize } from "@/lib/file-size"
 import { useAttachmentContext } from "@/lib/markdown/attachment-context"
 import { useMediaGallery } from "@/contexts"
 import { ThumbnailImg, imageTileStyle, useImageLongPressDrawer, useThumbnailLoadState } from "./attachment-thumbnail"
-import {
-  isHtmlAttachment,
-  isImageAttachment,
-  isMarkdownAttachment,
-  isPdfAttachment,
-  isPreviewableDocumentAttachment,
-  isRenderableImageAttachment,
-  isTextPreviewableAttachment,
-} from "@/lib/attachment-kind"
+import { documentViewer, isHtmlAttachment, isImageAttachment, isRenderableImageAttachment } from "@/lib/attachment-kind"
 import { isAudioAttachment, type AttachmentSummary } from "@threahq/types"
 import { AudioPlayer, playableAudioVariant } from "@/components/media-player/audio-player"
 import {
@@ -494,7 +486,7 @@ function AudioAttachment({
 export function isGalleryPreviewableAttachment(a: AttachmentSummary): boolean {
   if (isImageAttachment(a)) return isRenderableImageAttachment(a)
   if (a.processingStatus) return a.processingStatus === "completed" || a.processingStatus === "skipped"
-  return isPreviewableDocumentAttachment(a)
+  return documentViewer(a) !== null
 }
 
 export function AttachmentList({
@@ -571,13 +563,25 @@ export function AttachmentList({
     [settledAttachments]
   )
   const documentAttachments = useMemo(
-    () => settledAttachments.filter((a) => !a.processingStatus && isPreviewableDocumentAttachment(a)),
+    () => settledAttachments.filter((a) => !a.processingStatus && documentViewer(a) !== null),
     [settledAttachments]
   )
-  const markdownAttachments = useMemo(() => documentAttachments.filter(isMarkdownAttachment), [documentAttachments])
-  const htmlAttachments = useMemo(() => documentAttachments.filter(isHtmlAttachment), [documentAttachments])
-  const pdfAttachments = useMemo(() => documentAttachments.filter(isPdfAttachment), [documentAttachments])
-  const textAttachments = useMemo(() => documentAttachments.filter(isTextPreviewableAttachment), [documentAttachments])
+  const markdownAttachments = useMemo(
+    () => documentAttachments.filter((a) => documentViewer(a) === "markdown"),
+    [documentAttachments]
+  )
+  const htmlAttachments = useMemo(
+    () => documentAttachments.filter((a) => documentViewer(a) === "html"),
+    [documentAttachments]
+  )
+  const pdfAttachments = useMemo(
+    () => documentAttachments.filter((a) => documentViewer(a) === "pdf"),
+    [documentAttachments]
+  )
+  const textAttachments = useMemo(
+    () => documentAttachments.filter((a) => documentViewer(a) === "text"),
+    [documentAttachments]
+  )
   const audioAttachments = useMemo(
     () => settledAttachments.filter((a) => !a.processingStatus && isAudioAttachment(a.mimeType, a.filename)),
     [settledAttachments]
@@ -589,7 +593,7 @@ export function AttachmentList({
           !isRenderableImageAttachment(a) &&
           (isImageAttachment(a) || !a.processingStatus) &&
           !isAudioAttachment(a.mimeType, a.filename) &&
-          !isPreviewableDocumentAttachment(a)
+          documentViewer(a) === null
       ),
     [settledAttachments]
   )
@@ -820,7 +824,7 @@ export function AttachmentList({
                   key={attachment.id}
                   attachment={attachment}
                   isHighlighted={attachment.id === hoveredAttachmentId}
-                  icon={FileText}
+                  icon={isHtmlAttachment(attachment) ? Globe : FileText}
                   onOpen={handleTextOpen}
                 />
               ))}

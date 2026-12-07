@@ -102,18 +102,29 @@ export function isTextPreviewableAttachment(a: AttachmentTypeShape): boolean {
 }
 
 /**
- * The markdown, html and text viewers lay the whole file out as one page. Opening a CSV froze the tab for about
- * 1.4 s at 1 MiB, 7 s at 5 MiB and 55 s at 40 MiB.
+ * The text viewer draws a screen of rows at a time, so opening stays quick (0.1 s at 20 MiB, 0.9 s at 100 MiB on a
+ * desktop). The cap is on what the whole file costs to download and hold in memory as one string, on a phone too.
  */
-export const TEXT_PREVIEW_MAX_BYTES = 1024 * 1024
+export const TEXT_PREVIEW_MAX_BYTES = 20 * 1024 * 1024
+
+/** Rendered markdown builds the whole document before it paints: 128 KiB froze the tab for 1.4 s, 256 KiB for 10 s. */
+export const MARKDOWN_RENDER_MAX_BYTES = 128 * 1024
+
+/** A rendered page is laid out whole: 1 MiB froze the tab for 0.5 s, 5 MiB for 8 s. */
+export const HTML_RENDER_MAX_BYTES = 1024 * 1024
+
+export type DocumentViewer = "pdf" | "markdown" | "html" | "text"
 
 /**
- * Documents (pdf, markdown, html, text) that open in the in-app viewers. Above its cap a document stays a file
- * tile that downloads: the processing cap for a pdf, which renders page by page, and the text cap for the rest.
- * Unknown size counts as within.
+ * The in-app viewer a document opens in, or null when it stays a file tile that downloads. Markdown and html past
+ * their render caps open as source in the text viewer. Unknown size counts as within every cap.
  */
-export function isPreviewableDocumentAttachment(a: AttachmentTypeShape & { sizeBytes: number | null }): boolean {
-  if (isPdfAttachment(a)) return isWithinProcessingCeiling(a.sizeBytes)
-  const textDocument = isMarkdownAttachment(a) || isHtmlAttachment(a) || isTextPreviewableAttachment(a)
-  return textDocument && (a.sizeBytes == null || a.sizeBytes <= TEXT_PREVIEW_MAX_BYTES)
+export function documentViewer(a: AttachmentTypeShape & { sizeBytes: number | null }): DocumentViewer | null {
+  const within = (cap: number) => a.sizeBytes == null || a.sizeBytes <= cap
+  if (isPdfAttachment(a)) return isWithinProcessingCeiling(a.sizeBytes) ? "pdf" : null
+  const markdown = isMarkdownAttachment(a)
+  const html = isHtmlAttachment(a)
+  if (markdown && within(MARKDOWN_RENDER_MAX_BYTES)) return "markdown"
+  if (html && within(HTML_RENDER_MAX_BYTES)) return "html"
+  return (markdown || html || isTextPreviewableAttachment(a)) && within(TEXT_PREVIEW_MAX_BYTES) ? "text" : null
 }

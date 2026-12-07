@@ -2,14 +2,7 @@ import { attachmentContentUrl } from "@/api"
 import type { GalleryItem } from "@/components/image-gallery"
 import { giphyGalleryId } from "@/components/gallery/giphy-gallery-id"
 import type { GalleryUrlKind } from "@/components/gallery/use-gallery-attachment-urls"
-import {
-  isHtmlAttachment,
-  isMarkdownAttachment,
-  isPdfAttachment,
-  isPreviewableDocumentAttachment,
-  isTextPreviewableAttachment,
-  isWithinProcessingCeiling,
-} from "@/lib/attachment-kind"
+import { documentViewer, isWithinProcessingCeiling } from "@/lib/attachment-kind"
 import type { ContextItem, MediaContextItem } from "@/lib/stream-context/types"
 
 /**
@@ -61,7 +54,7 @@ export function buildStreamGalleryItems(workspaceId: string, items: readonly Con
     }
 
     if (item.category === "file") {
-      const type = galleryDocType(item)
+      const type = documentViewer(item)
       if (!type) continue
       out.push({ type, url: "", filename: item.filename, attachmentId: item.attachmentId })
     }
@@ -73,19 +66,6 @@ export function buildStreamGalleryItems(workspaceId: string, items: readonly Con
 /** An uploaded image over the processing cap has no thumbnail and stays a file row: no picture, no gallery slide. */
 export function isRenderableMediaItem(item: MediaContextItem): boolean {
   return item.mediaKind === "video" || !item.attachmentId || isWithinProcessingCeiling(item.sizeBytes)
-}
-
-export function galleryDocType(shape: {
-  mimeType: string
-  filename: string
-  sizeBytes: number | null
-}): "pdf" | "markdown" | "html" | "text" | null {
-  if (!isPreviewableDocumentAttachment(shape)) return null
-  if (isPdfAttachment(shape)) return "pdf"
-  if (isMarkdownAttachment(shape)) return "markdown"
-  if (isHtmlAttachment(shape)) return "html"
-  if (isTextPreviewableAttachment(shape)) return "text"
-  return null
 }
 
 /** Which presigned URL the gallery item needs when selected (see the URL hook). */

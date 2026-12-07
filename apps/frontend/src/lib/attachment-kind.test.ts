@@ -1,5 +1,28 @@
 import { describe, expect, it } from "vitest"
-import { isTextPreviewableAttachment } from "./attachment-kind"
+import {
+  HTML_RENDER_MAX_BYTES,
+  MARKDOWN_RENDER_MAX_BYTES,
+  TEXT_PREVIEW_MAX_BYTES,
+  documentViewer,
+  isTextPreviewableAttachment,
+} from "./attachment-kind"
+
+describe("documentViewer", () => {
+  it.each([
+    ["text/markdown", "notes.md", MARKDOWN_RENDER_MAX_BYTES, "markdown"],
+    ["text/markdown", "notes.md", MARKDOWN_RENDER_MAX_BYTES + 1, "text"],
+    ["text/markdown", "notes.md", TEXT_PREVIEW_MAX_BYTES + 1, null],
+    ["text/html", "page.html", HTML_RENDER_MAX_BYTES, "html"],
+    ["text/html", "page.html", HTML_RENDER_MAX_BYTES + 1, "text"],
+    ["text/html", "page.html", TEXT_PREVIEW_MAX_BYTES + 1, null],
+    ["text/plain", "server.log", TEXT_PREVIEW_MAX_BYTES, "text"],
+    ["text/plain", "server.log", TEXT_PREVIEW_MAX_BYTES + 1, null],
+    ["text/markdown", "notes.md", null, "markdown"],
+    ["application/zip", "bundle.zip", 1024, null],
+  ] as const)("should open %s %s of %s bytes in the %s viewer", (mimeType, filename, sizeBytes, viewer) => {
+    expect(documentViewer({ mimeType, filename, sizeBytes })).toBe(viewer)
+  })
+})
 
 describe("isTextPreviewableAttachment", () => {
   it("matches text/* and known text-based application mimes", () => {
