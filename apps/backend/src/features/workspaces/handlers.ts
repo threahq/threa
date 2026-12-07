@@ -442,7 +442,6 @@ export function createWorkspaceHandlers({
         labels,
         labelAssignments,
         invitations,
-        viewerPermissions,
         viewerIsPlatformAdmin,
         configuredToolCategories,
         activeAgentSessions,

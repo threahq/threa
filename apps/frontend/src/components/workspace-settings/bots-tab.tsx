@@ -9,7 +9,7 @@ import { BotAvatar } from "./bot-avatar"
 import { BotDetail } from "./bot-detail"
 import { BotProfileDialog } from "./bot-profile-dialog"
 import { SETTINGS_BOT_PARAM, useSettings } from "@/contexts/settings-context"
-import { useCachedWorkspaceBootstrap, workspaceKeys } from "@/hooks/use-workspaces"
+import { useViewerPermissions, workspaceKeys } from "@/hooks/use-workspaces"
 import { hasPermission } from "@/lib/permissions"
 import { useWorkspaceBots } from "@/stores/workspace-store"
 import {
@@ -77,15 +77,12 @@ function BotList({
   onSelectBot: (id: string) => void
 }) {
   const queryClient = useQueryClient()
-  const bootstrap = useCachedWorkspaceBootstrap(workspaceId)
+  const viewerPermissions = useViewerPermissions(workspaceId)
   const allCachedBots = useWorkspaceBots(workspaceId)
 
-  const canManageShared = hasPermission(bootstrap?.viewerPermissions, WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE)
-  const canCreateShared = hasPermission(bootstrap?.viewerPermissions, WORKSPACE_PERMISSION_SCOPES.BOTS_CREATE_SHARED)
-  const canCreatePersonal = hasPermission(
-    bootstrap?.viewerPermissions,
-    WORKSPACE_PERMISSION_SCOPES.BOTS_CREATE_PERSONAL
-  )
+  const canManageShared = hasPermission(viewerPermissions, WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE)
+  const canCreateShared = hasPermission(viewerPermissions, WORKSPACE_PERMISSION_SCOPES.BOTS_CREATE_SHARED)
+  const canCreatePersonal = hasPermission(viewerPermissions, WORKSPACE_PERMISSION_SCOPES.BOTS_CREATE_PERSONAL)
 
   const showSharedSection = scope === "shared" && (canManageShared || canCreateShared)
   const showPersonalSection = scope === "personal" && canCreatePersonal
@@ -113,7 +110,7 @@ function BotList({
     },
   })
 
-  const loading = !bootstrap || (showSharedSection && sharedLoading)
+  const loading = !viewerPermissions || (showSharedSection && sharedLoading)
   const copy = BOT_SCOPE_COPY[scope]
   const visible = scope === "personal" ? showPersonalSection : showSharedSection
   const canCreate = scope === "personal" ? canCreatePersonal : canCreateShared

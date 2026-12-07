@@ -10,14 +10,15 @@ import {
   type WorkspacePermissionSlug,
   type WorkspaceSettings,
 } from "@threahq/types"
+import * as workspacesModule from "@/hooks/use-workspaces"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { workspaceSettingsApi } from "@/api"
 import { GuestDmPolicySection } from "./guest-dm-policy-section"
 
 function renderSection(viewerPermissions: WorkspacePermissionSlug[], guestDmPolicy: GuestDmPolicy) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
   queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    viewerPermissions,
     workspaceSettings: { guestDmPolicy } as WorkspaceSettings,
   } as unknown as WorkspaceBootstrap)
   render(

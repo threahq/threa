@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { StreamErrorCodes, WORKSPACE_ROLE_SLUGS, permissionsForRole } from "@threahq/types"
+import { StreamErrorCodes, WORKSPACE_ROLE_SLUGS } from "@threahq/types"
 import { createTestServerPool } from "../integration/setup"
 import {
   TestClient,
@@ -61,7 +61,7 @@ describe("guest workspace bootstrap", () => {
         fixtures: Object.entries(fixture)
           .filter(([, stream]) => ids.has(stream.id))
           .map(([name]) => name),
-        viewerPermissions: bootstrap.viewerPermissions,
+        viewerRole: bootstrap.users.find((user) => user.id === guest.id)?.role,
       }
     }
 
@@ -76,11 +76,11 @@ describe("guest workspace bootstrap", () => {
     expect({ asMember, asGuest }).toEqual({
       asMember: {
         fixtures: ["publicChannel", "openChannel", "sharedChannel", "guestScratchpad"],
-        viewerPermissions: permissionsForRole(WORKSPACE_ROLE_SLUGS.MEMBER),
+        viewerRole: WORKSPACE_ROLE_SLUGS.MEMBER,
       },
       asGuest: {
         fixtures: ["openChannel", "sharedChannel", "guestScratchpad"],
-        viewerPermissions: permissionsForRole(WORKSPACE_ROLE_SLUGS.GUEST),
+        viewerRole: WORKSPACE_ROLE_SLUGS.GUEST,
       },
     })
   })

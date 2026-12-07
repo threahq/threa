@@ -158,8 +158,6 @@ export interface CachedStream {
   archivedAt: string | null
   // Sidebar preview (from workspace bootstrap StreamWithPreview)
   lastMessagePreview?: { authorId: string; authorType: AuthorType; content: string; createdAt: string } | null
-  // User-specific state (from membership)
-  notificationLevel?: string | null
   /**
    * Persisted ContextBag attached to this stream. Mirrored into IDB by
    * `applyStreamBootstrap` so the timeline message-context badge can render
@@ -1048,6 +1046,8 @@ export interface CachedWorkspaceMetadata {
   onboardingStreamId?: string | null
   /** The bootstrap's `otherWorkspaces`, kept live by `workspace:other_workspace_updated`. Absent on rows cached before it shipped. */
   otherWorkspaces?: ConnectedWorkspace[]
+  /** Whether the viewer may open the backoffice. Absent on rows cached before it shipped. */
+  viewerIsPlatformAdmin?: boolean
   /**
    * Commands surfaced in the slash-command menu. `kind` defaults to "server"
    * for backwards compatibility with older cached rows; "client-action" items

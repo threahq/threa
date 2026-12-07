@@ -3,9 +3,11 @@ import { User as UserIcon } from "lucide-react"
 import { describe, expect, it, beforeEach, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type { User, WorkspaceBootstrap } from "@threahq/types"
+import type { User } from "@threahq/types"
 import { render, screen, userEvent, spyOnExport } from "@/test"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+// eslint-disable-next-line no-restricted-imports -- test seeds IDB directly to drive the real offline read path
+import { db } from "@/db"
+import { resetWorkspaceStoreCache } from "@/stores/workspace-store"
 import { SidebarFooter } from "./sidebar-footer"
 import * as authModule from "@/auth"
 import * as contextsModule from "@/contexts"
@@ -54,8 +56,10 @@ const currentUserFixture = {
 } satisfies User
 
 describe("SidebarFooter", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.restoreAllMocks()
+    await db.workspaceMetadata.clear()
+    resetWorkspaceStoreCache()
     logout.mockReset()
     openSettings.mockReset()
     collapseOnMobile.mockReset()
@@ -333,10 +337,15 @@ describe("SidebarFooter", () => {
 
   it("links platform admins to the admin portal in a new tab", async () => {
     const user = userEvent.setup()
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    queryClient.setQueryData(workspaceKeys.bootstrap("workspace_1"), {
+    await db.workspaceMetadata.put({
+      id: "workspace_1",
+      workspaceId: "workspace_1",
+      emojis: [],
+      emojiWeights: {},
+      commands: [],
       viewerIsPlatformAdmin: true,
-    } as WorkspaceBootstrap)
+      _cachedAt: 1,
+    })
 
     renderWithRouter(
       <SidebarFooter
@@ -344,13 +353,12 @@ describe("SidebarFooter", () => {
         onCreateScratchpad={vi.fn()}
         onCreateChannel={vi.fn()}
         currentUser={currentUserFixture}
-      />,
-      queryClient
+      />
     )
 
     await user.click(screen.getByRole("button", { name: /kris/i }))
 
-    const link = screen.getByRole("link", { name: "Admin portal" })
+    const link = await screen.findByRole("link", { name: "Admin portal" })
     // The dev/test fallback of getAdminPortalUrl (vitest runs with DEV=true).
     expect(link).toHaveAttribute("href", "http://localhost:3004")
     expect(link).toHaveAttribute("target", "_blank")
@@ -359,7 +367,6 @@ describe("SidebarFooter", () => {
   it("hides the admin portal entry from non-admins", async () => {
     const user = userEvent.setup()
 
-    // No viewerIsPlatformAdmin in the bootstrap cache (the common case).
     renderWithRouter(
       <SidebarFooter
         workspaceId="workspace_1"

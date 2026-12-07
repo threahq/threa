@@ -27,7 +27,7 @@ import {
   ResponsiveAlertDialogTitle,
 } from "@/components/ui/responsive-alert-dialog"
 import { useAddStreamMember, useRemoveStreamMember, streamKeys } from "@/hooks"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useViewerPermissions } from "@/hooks/use-workspaces"
 import { useInviteActor, useRevokeActor } from "@/hooks/use-e2e-actors"
 import { useStreamService } from "@/contexts"
 import { botsApi } from "@/api/bots"
@@ -66,15 +66,12 @@ export function MembersTab({ workspaceId, streamId, currentUserId }: MembersTabP
     queryFn: () => streamService.bootstrap(workspaceId, streamId),
     staleTime: Infinity,
   })
-  const workspaceBootstrap = useCachedWorkspaceBootstrap(workspaceId)
+  const viewerPermissions = useViewerPermissions(workspaceId)
   const workspaceUsers = useWorkspaceUsers(workspaceId)
 
   const streamType = bootstrap?.stream?.type
   const streamMembers = bootstrap?.members ?? []
-  const canManageMembers = hasPermission(
-    workspaceBootstrap?.viewerPermissions,
-    WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE
-  )
+  const canManageMembers = hasPermission(viewerPermissions, WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
   const channelLike = bootstrap?.stream ? isChannelLike(bootstrap.stream) : false
   const canAddUserMembers = canManageMembers && channelLike
 

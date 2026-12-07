@@ -4,7 +4,12 @@ import userEvent from "@testing-library/user-event"
 import { createElement, type ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { WORKSPACE_PERMISSION_SCOPES, type PersonaListItem, type Stream, type WorkspaceBootstrap } from "@threahq/types"
+import {
+  WORKSPACE_PERMISSION_SCOPES,
+  type PersonaListItem,
+  type Stream,
+  type WorkspacePermissionSlug,
+} from "@threahq/types"
 import * as workspacesHooks from "@/hooks/use-workspaces"
 import * as streamsHooks from "@/hooks/use-streams"
 import * as rosterHooks from "@/hooks/use-companion-roster"
@@ -176,7 +181,7 @@ describe("CompanionTab persona picker", () => {
 describe("CompanionTab channel settings for a guest", () => {
   const BROWSE = [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE]
 
-  function viewerWith(viewerPermissions: WorkspaceBootstrap["viewerPermissions"]) {
+  function viewerWith(viewerPermissions: WorkspacePermissionSlug[]) {
     vi.spyOn(workspacesHooks, "useViewerPermissions").mockReturnValue(viewerPermissions)
   }
 

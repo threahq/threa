@@ -124,7 +124,7 @@ describe("runBootstrapSync account routing", () => {
       workspaceId: "ws_1",
       type: "channel",
       slug: "general",
-      notificationLevel: "mentions",
+      connectedWorkspaceIds: ["ws_partner"],
       _cachedAt: 1,
     } as never)
 
@@ -141,10 +141,10 @@ describe("runBootstrapSync account routing", () => {
     await runBootstrapSync({ workspaceId: "ws_1", streamId, messageId: null, workosUserId })
 
     const row = (await accountDb.streams.get(["ws_1", streamId])) as {
-      notificationLevel?: string
+      connectedWorkspaceIds?: string[]
       lastMessagePreview?: unknown
     }
-    expect(row.notificationLevel).toBe("mentions")
+    expect(row.connectedWorkspaceIds).toEqual(["ws_partner"])
     expect(row.lastMessagePreview).toMatchObject({ authorId: "user_1" })
   })
 

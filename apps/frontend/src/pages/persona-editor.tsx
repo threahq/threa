@@ -9,7 +9,7 @@ import { usePaneToggle } from "@/components/stream-context"
 import { createPersonaTestPanelId, usePanel } from "@/contexts"
 import { panelIdsOf } from "@/lib/panel-tabs"
 import { hasPermission } from "@/lib/permissions"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useViewerPermissions } from "@/hooks/use-workspaces"
 import { useWorkspacePersonas } from "@/stores/workspace-store"
 import { usePersonaConfig } from "@/hooks/use-personas"
 import { PersonaEditorForm } from "@/components/persona-editor/persona-editor-form"
@@ -27,8 +27,8 @@ import { ApiError } from "@/api/client"
  */
 export function PersonaEditorPage() {
   const { workspaceId, personaId } = useParams<{ workspaceId: string; personaId: string }>()
-  const bootstrap = useCachedWorkspaceBootstrap(workspaceId ?? "")
-  const isAdmin = hasPermission(bootstrap?.viewerPermissions, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
+  const viewerPermissions = useViewerPermissions(workspaceId ?? "")
+  const isAdmin = hasPermission(viewerPermissions, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
   // A personal persona's store row reaches only its owner (server-scoped), so its
   // presence with `managedBy === "user"` proves ownership. A just-forked personal
   // persona is seeded into the store by the fork mutation, so this is already true
@@ -58,9 +58,9 @@ export function PersonaEditorPage() {
   const draft = useMemo(() => (testable ? { testStreamId, syncState } : null), [testable, testStreamId, syncState])
 
   if (!workspaceId || !personaId) return null
-  // Wait for the bootstrap to resolve before deciding; a viewer who is neither an
+  // Wait for the viewer's row before deciding; a viewer who is neither an
   // admin nor the persona's owner is bounced (the config routes reject them too).
-  if (bootstrap && !allowed) return <Navigate to={`/w/${workspaceId}`} replace />
+  if (viewerPermissions && !allowed) return <Navigate to={`/w/${workspaceId}`} replace />
 
   let body: ReactNode
   if (notFound) {

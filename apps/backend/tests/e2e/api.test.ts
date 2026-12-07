@@ -149,6 +149,8 @@ describe("API E2E Tests", () => {
       const foundMember = bootstrap.users.find((m) => m.workosUserId === user.id)
       expect(foundMember).toBeDefined()
       expect(foundMember?.name).toBe("WS Bootstrap Test")
+      // The client derives the viewer's permissions from this role.
+      expect(foundMember?.role).toBe("owner")
 
       // Should include system personas (Ariadne at minimum)
       expect(bootstrap.personas).toBeInstanceOf(Array)
@@ -156,10 +158,6 @@ describe("API E2E Tests", () => {
       const ariadne = bootstrap.personas.find((p) => p.slug === "ariadne")
       expect(ariadne).toBeDefined()
       expect(ariadne?.managedBy).toBe("system")
-
-      // Stub auth grants the full owner permission set so admin-gated UI is
-      // reachable in tests; assert presence rather than the exact list.
-      expect(bootstrap.viewerPermissions).toEqual(expect.arrayContaining(["members:write", "workspace:owner"]))
     })
   })
 

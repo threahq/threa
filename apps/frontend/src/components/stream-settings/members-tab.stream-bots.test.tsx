@@ -8,7 +8,7 @@ import {
   WORKSPACE_PERMISSION_SCOPES,
   type Bot,
   type Stream,
-  type WorkspaceBootstrap,
+  type WorkspacePermissionSlug,
 } from "@threahq/types"
 import { SettingsProvider } from "@/contexts/settings-context"
 import { MembersTab, StreamBotsSection } from "./members-tab"
@@ -236,7 +236,7 @@ describe("MembersTab roles", () => {
     vi.spyOn(servicesModule, "useStreamService").mockReturnValue(
       {} as ReturnType<typeof servicesModule.useStreamService>
     )
-    vi.spyOn(workspacesModule, "useCachedWorkspaceBootstrap").mockReturnValue(null)
+    vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(undefined)
     vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue([
       { id: "usr_guest", name: "Gus", slug: "gus", role: "guest" },
     ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceUsers>)
@@ -271,13 +271,8 @@ describe("MembersTab roles", () => {
   })
 })
 
-/** The viewer's workspace permissions, as the cached workspace bootstrap holds them. */
-function grantViewer(...viewerPermissions: string[]) {
-  const bootstrap = { viewerPermissions } as unknown as WorkspaceBootstrap
-  vi.spyOn(workspacesModule, "useCachedWorkspaceBootstrap").mockImplementation(((
-    _workspaceId: string,
-    select?: (value: WorkspaceBootstrap) => unknown
-  ) => (select ? select(bootstrap) : bootstrap)) as typeof workspacesModule.useCachedWorkspaceBootstrap)
+function grantViewer(...viewerPermissions: WorkspacePermissionSlug[]) {
+  vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
 }
 
 describe("MembersTab with nothing left to add", () => {

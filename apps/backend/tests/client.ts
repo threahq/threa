@@ -14,7 +14,6 @@ import {
   type MoveMessagesToThreadResponse,
   type ValidateMoveMessagesToThreadResponse,
   type WorkspaceInvitableRole,
-  type WorkspacePermissionSlug,
   type WorkspaceTier,
 } from "@threahq/types"
 
@@ -748,7 +747,6 @@ export interface WorkspaceBootstrapData {
   mentionCounts: Record<string, number>
   activityCounts: Record<string, number>
   unreadActivityCount: number
-  viewerPermissions: WorkspacePermissionSlug[]
   syncHead?: string
 }
 

@@ -7,6 +7,7 @@ import {
   type StreamEvent,
   type Stream,
   type StreamBootstrap,
+  type StreamMember,
   type StreamPreviewHistory,
   type StreamReadFrontier,
   type LinkPreviewSummary,
@@ -36,7 +37,8 @@ import { refreshUnsharedReferencesIf } from "@/hooks/use-unshared-references"
 import type { QueryClient } from "@tanstack/react-query"
 import type { Table } from "dexie"
 import { commitCounterMutation, type LiveCommitBatch } from "./catch-up-batch"
-import { effectiveFreshness } from "./bootstrap-diff"
+import { effectiveFreshness, rowConfirmedAt } from "./bootstrap-diff"
+import { persistRefreshedMutes } from "./muted-streams"
 import { mergeReadStateIntoBootstrapCache, putReadStateIdb, toStreamReadFrontier } from "./read-state"
 import {
   applyMovedSourceOrdinal,
@@ -581,7 +583,6 @@ async function writeBootstrapEventsAndStream(
   if (preservedReadState) bootstrap.readState = preservedReadState
   const incomingStreamData = {
     ...stream,
-    ...("membership" in bootstrap ? { notificationLevel: bootstrap.membership?.notificationLevel } : {}),
     ...("contextBag" in bootstrap ? { contextBag: bootstrap.contextBag } : {}),
     ...(bootstrap.connectedWorkspaces
       ? { connectedWorkspaceIds: bootstrap.connectedWorkspaces.map((workspace) => workspace.id) }
@@ -593,20 +594,56 @@ async function writeBootstrapEventsAndStream(
   bootstrap.stream = withStreamRevisions(bootstrap.stream, fullStreamData)
 
   const isDmWithNullName = stream.type === StreamTypes.DM && stream.displayName == null
-  if (isDmWithNullName) {
-    const { displayName: _, ...withoutDisplayName } = fullStreamData
-    const updated = await db.streams.update([workspaceId, stream.id], withoutDisplayName as never)
-    if (updated === 0) {
-      await db.streams.put(fullStreamData)
-    }
-    return preservedReadState
-  }
-
-  const updated = await db.streams.update([workspaceId, stream.id], fullStreamData as never)
+  const { displayName: _, ...withoutDisplayName } = fullStreamData
+  const updated = await db.streams.update(
+    [workspaceId, stream.id],
+    (isDmWithNullName ? withoutDisplayName : fullStreamData) as never
+  )
   if (updated === 0) {
     await db.streams.put(fullStreamData)
   }
+  if (bootstrap.membership !== undefined) {
+    await persistBootstrapMembership(workspaceId, streamId, bootstrap.membership, now, fetchStartedAt, db)
+  }
   return preservedReadState
+}
+
+/**
+ * Lands the viewer's membership from a stream bootstrap in `streamMemberships`.
+ * Same fetch-window gate as `persistBootstrapReadState`: a row written at/after
+ * `fetchStartedAt` (a join or level change in flight) postdates the snapshot
+ * and stays; a leave deletes the row, so its confirmation stamp stands in.
+ * Runs after the stream row is written so the mute re-derivation sees the
+ * stream's parent.
+ */
+async function persistBootstrapMembership(
+  workspaceId: string,
+  streamId: string,
+  membership: StreamMember | null,
+  now: number,
+  fetchStartedAt: number | undefined,
+  database: ThreaDatabase
+): Promise<void> {
+  const id = `${workspaceId}:${streamId}`
+  const existing = await database.streamMemberships.get(id)
+  const freshness = existing
+    ? effectiveFreshness(workspaceId, "streamMemberships", id, existing._cachedAt)
+    : rowConfirmedAt(workspaceId, "streamMemberships", id)
+  if (fetchStartedAt !== undefined && freshness !== undefined && freshness >= fetchStartedAt) return
+  if (!membership) {
+    if (!existing) return
+    await database.streamMemberships.delete(id)
+  } else {
+    if (
+      existing?.memberId === membership.memberId &&
+      existing.notificationLevel === membership.notificationLevel &&
+      existing.joinedAt === membership.joinedAt
+    ) {
+      return
+    }
+    await database.streamMemberships.put({ ...membership, id, workspaceId, _cachedAt: now })
+  }
+  await persistRefreshedMutes(workspaceId, [streamId], database)
 }
 
 /**
@@ -793,7 +830,16 @@ export async function applyStreamBootstrap(
   let appliedUnreadCount = false
   await db.transaction(
     "rw",
-    [db.events, db.streams, db.streamReadState, db.unreadState, db.pendingMessages, db.pendingOperations, db.slots],
+    [
+      db.events,
+      db.streams,
+      db.streamMemberships,
+      db.streamReadState,
+      db.unreadState,
+      db.pendingMessages,
+      db.pendingOperations,
+      db.slots,
+    ],
     async () => {
       preservedReadState = await writeBootstrapEventsAndStream(
         workspaceId,

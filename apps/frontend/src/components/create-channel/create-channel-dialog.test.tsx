@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, useLocation } from "react-router-dom"
 import { spyOnExport } from "@/test"
-import { WORKSPACE_PERMISSION_SCOPES, type WorkspaceBootstrap } from "@threahq/types"
+import { WORKSPACE_PERMISSION_SCOPES, type WorkspaceBootstrap, type WorkspacePermissionSlug } from "@threahq/types"
 import * as hooksModule from "@/hooks"
 import * as workspacesModule from "@/hooks/use-workspaces"
 import * as authModule from "@/auth"
@@ -19,8 +19,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function viewerWith(viewerPermissions: WorkspaceBootstrap["viewerPermissions"]) {
-  vi.spyOn(workspacesModule, "useCachedWorkspaceBootstrap").mockReturnValue({ viewerPermissions } as WorkspaceBootstrap)
+function viewerWith(viewerPermissions: WorkspacePermissionSlug[]) {
+  vi.spyOn(workspacesModule, "useCachedWorkspaceBootstrap").mockReturnValue({} as WorkspaceBootstrap)
   vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
 }
 
@@ -67,7 +67,7 @@ describe("CreateChannelDialog", () => {
       search: screen.getByTestId("search").textContent,
     }
     const browse = [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE]
-    bootstrap.mockReturnValue({ viewerPermissions: browse } as WorkspaceBootstrap)
+    bootstrap.mockReturnValue({} as WorkspaceBootstrap)
     permissions.mockReturnValue(browse)
     view.rerender(tree())
 

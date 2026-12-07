@@ -25,6 +25,7 @@ import {
   diffRows,
   diffSingleton,
   effectiveFreshness,
+  recordRowConfirmation,
   recordSkippedRowConfirmations,
   removeRowConfirmations,
   semanticEqual,
@@ -143,17 +144,17 @@ import {
   StreamPurposes,
   Visibilities,
   WORKSPACE_PERMISSION_SCOPES,
+  rolesGrant,
   normalizeSidebarConfig,
   isOpenVisibility,
   streamCapabilities,
   streamTypeCapabilities,
 } from "@threahq/types"
 import { workspacesApi } from "@/api/workspaces"
-import { hasPermission } from "@/lib/permissions"
 import { applyStreamBootstrapInCurrentTransaction, updateMessageEvent } from "./stream-sync"
 import { deleteStreamSlots, deleteSlotsForStreams } from "@/stores/slot-store"
 import { applyDraftDeleted, applyDraftUpserted } from "./draft-sync"
-import { muteSources, refreshMutedStreams } from "./muted-streams"
+import { muteSources, persistRefreshedMutes, refreshMutedStreams } from "./muted-streams"
 import {
   applyInboxHeld,
   applyStreamActivityOrdinal,
@@ -608,33 +609,6 @@ function withRefreshedMutes(bootstrap: WorkspaceBootstrap, changedStreamIds: str
     muteSources(bootstrap.streams, bootstrap.streamMemberships)
   )
   return refreshed.length > 0 ? { ...bootstrap, mutedStreamIds: Array.from(mutedStreamIds) } : bootstrap
-}
-
-/**
- * The IDB counterpart of {@link withRefreshedMutes}: `db.unreadState` is the
- * live source the Inbox and badge hooks read. Stamps `mutedTouchedAt` so an
- * in-flight bootstrap's merge keeps these streams' local mute membership
- * without freezing their counter triple.
- */
-async function persistRefreshedMutes(workspaceId: string, changedStreamIds: string[]): Promise<void> {
-  await db.transaction("rw", [db.streams, db.streamMemberships, db.unreadState], async () => {
-    const unread = await db.unreadState.get(workspaceId)
-    if (!unread) return
-    const [streams, memberships] = await Promise.all([
-      db.streams.where("workspaceId").equals(workspaceId).toArray(),
-      db.streamMemberships.where("workspaceId").equals(workspaceId).toArray(),
-    ])
-    const mutedStreamIds = new Set(unread.mutedStreamIds)
-    const refreshed = refreshMutedStreams(mutedStreamIds, changedStreamIds, muteSources(streams, memberships))
-    if (refreshed.length === 0) return
-    const now = Date.now()
-    await db.unreadState.put({
-      ...unread,
-      mutedStreamIds: Array.from(mutedStreamIds),
-      mutedTouchedAt: { ...unread.mutedTouchedAt, ...Object.fromEntries(refreshed.map((id) => [id, now])) },
-      _cachedAt: now,
-    })
-  })
 }
 
 interface ReconnectWorkspaceMergeParams {
@@ -1365,8 +1339,11 @@ export function registerWorkspaceSocketHandlers(
   const getGuestRoster = (): User[] | null => {
     const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))
     if (!bootstrap) return null
-    if (hasPermission(bootstrap.viewerPermissions, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE)) return null
-    return getWorkspaceUsers(bootstrap)
+    const users = getWorkspaceUsers(bootstrap)
+    const currentUser = refs.getCurrentUser()
+    const viewer = currentUser && users.find((u) => u.workosUserId === currentUser.id)
+    if (!viewer || rolesGrant([viewer.role], WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE)) return null
+    return users
   }
 
   const refreshRosterForUnknown = (roster: User[], userId: string): void => {
@@ -2144,8 +2121,10 @@ export function registerWorkspaceSocketHandlers(
         : current
     )
 
+    const membershipId = `${workspaceId}:${payload.streamId}`
+    recordRowConfirmation(workspaceId, "streamMemberships", membershipId, Date.now())
     await Promise.all([
-      db.streamMemberships.delete(`${workspaceId}:${payload.streamId}`),
+      db.streamMemberships.delete(membershipId),
       // Threads carry no access of their own (INV-62): a private root's revocation takes them along.
       ...(shouldRemoveFromSidebar
         ? [pruneUnreadableStreams((s) => s.id === payload.streamId || s.rootStreamId === payload.streamId)]
@@ -3228,7 +3207,6 @@ const BOOTSTRAP_NON_ROW_FIELDS = [
   "mutedStreamIds",
   "boardViews",
   "invitations",
-  "viewerPermissions",
   "viewerIsPlatformAdmin",
   "workspaceSettings",
   "analytics",
@@ -3329,9 +3307,6 @@ async function applyWorkspaceBootstrapOnce(
   const now = Date.now()
   const capture = getPerfCapture()
 
-  // Build membership lookup for O(1) access when merging onto streams
-  const membershipByStream = new Map(bootstrap.streamMemberships.map((sm) => [sm.streamId, sm]))
-
   // Effective sidebar config for the in-memory seed below. If a newer
   // `sidebar_config:updated` landed during the fetch window we keep the local
   // row (the IDB write is skipped) and must seed that value, not the older
@@ -3383,6 +3358,7 @@ async function applyWorkspaceBootstrapOnce(
     featureFlags: bootstrap.featureFlags,
     onboardingStreamId: bootstrap.onboardingStreamId ?? null,
     otherWorkspaces: bootstrap.otherWorkspaces,
+    viewerIsPlatformAdmin: bootstrap.viewerIsPlatformAdmin,
     _cachedAt: now,
   }
 
@@ -3477,11 +3453,9 @@ async function applyWorkspaceBootstrapOnce(
       const stopDiff = capture.time("bootstrap.diff")
       const streamCandidates = dedupeById([
         ...bootstrap.streams.map((s) => {
-          const membership = membershipByStream.get(s.id)
           const existing = existingByStreamId.get(s.id)
           const incoming = {
             ...s,
-            notificationLevel: membership?.notificationLevel,
             contextBag: existing?.contextBag,
             _cachedAt: now,
           }
@@ -3760,6 +3734,7 @@ async function applyWorkspaceBootstrapOnce(
         configuredToolCategories: bootstrap.configuredToolCategories,
         onboardingStreamId: metadataRow.onboardingStreamId,
         otherWorkspaces: metadataRow.otherWorkspaces,
+        viewerIsPlatformAdmin: metadataRow.viewerIsPlatformAdmin,
         _cachedAt: now,
       },
     },
@@ -3840,8 +3815,6 @@ export async function applyReconnectBootstrapBatch(
     fetchStartedAt,
   })
 
-  const membershipByStream = new Map(finalBootstrap.streamMemberships.map((sm) => [sm.streamId, sm]))
-
   // See applyWorkspaceBootstrap: preserve a sidebar config written by a
   // `sidebar_config:updated` event during the fetch window rather than seeding
   // (and returning) the older snapshot.
@@ -3852,11 +3825,9 @@ export async function applyReconnectBootstrapBatch(
   const localStreamById = byId(localStreams)
   const streamRows = dedupeById<CachedStream>([
     ...finalBootstrap.streams.map((stream) => {
-      const membership = membershipByStream.get(stream.id)
       const local = localStreamById.get(stream.id)
       return {
         ...stream,
-        notificationLevel: membership?.notificationLevel,
         // Preserve fields workspace-bootstrap doesn't carry but
         // stream-bootstrap mirrors locally (`contextBag` is the
         // canonical example — see `applyStreamBootstrap`).
@@ -3910,6 +3881,7 @@ export async function applyReconnectBootstrapBatch(
     featureFlags: finalBootstrap.featureFlags,
     onboardingStreamId: finalBootstrap.onboardingStreamId ?? null,
     otherWorkspaces: finalBootstrap.otherWorkspaces,
+    viewerIsPlatformAdmin: finalBootstrap.viewerIsPlatformAdmin,
     _cachedAt: now,
   }
 
@@ -4252,6 +4224,7 @@ export async function applyReconnectBootstrapBatch(
         configuredToolCategories: finalBootstrap.configuredToolCategories,
         onboardingStreamId: metadataRow.onboardingStreamId,
         otherWorkspaces: metadataRow.otherWorkspaces,
+        viewerIsPlatformAdmin: metadataRow.viewerIsPlatformAdmin,
         _cachedAt: now,
       },
     },

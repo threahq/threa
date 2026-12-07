@@ -12,7 +12,7 @@ import {
   Visibilities,
   WORKSPACE_PERMISSION_SCOPES,
   type Stream,
-  type WorkspaceBootstrap,
+  type WorkspacePermissionSlug,
 } from "@threahq/types"
 import { GeneralTab } from "./general-tab"
 
@@ -78,7 +78,7 @@ const channel = stream("chan", { type: StreamTypes.CHANNEL, slug: "general", cre
 const threadA = stream("thread_a", { parentStreamId: "chan", rootStreamId: "chan", createdBy: BYSTANDER })
 const threadB = stream("thread_b", { parentStreamId: "thread_a", rootStreamId: "chan" })
 
-function viewerWith(viewerPermissions: WorkspaceBootstrap["viewerPermissions"]) {
+function viewerWith(viewerPermissions: WorkspacePermissionSlug[]) {
   vi.spyOn(useWorkspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
 }
 

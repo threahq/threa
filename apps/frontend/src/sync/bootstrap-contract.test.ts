@@ -7,7 +7,6 @@ import {
   DEFAULT_USER_PREFERENCES,
   DEFAULT_WORKSPACE_SETTINGS,
   SMART_SIDEBAR_CONFIG,
-  WORKSPACE_PERMISSION_SCOPES,
   type ActivityCreatedPayload,
   type ActorCopy,
   type Bot,
@@ -53,16 +52,8 @@ type FieldContract<K, KnownGap> =
   | Only<{ memoryOnly: string }>
   | (K extends KnownGap ? Only<{ idb?: IdbHome; knownGap: string }> : never)
 
-type WorkspaceKnownGap =
-  | "commands"
-  | "configuredToolCategories"
-  | "emojiWeights"
-  | "viewerPermissions"
-  | "workspaceSettings"
-  | "boardViews"
-  | "viewerIsPlatformAdmin"
+type WorkspaceKnownGap = "configuredToolCategories" | "emojiWeights" | "workspaceSettings" | "boardViews"
 type StreamKnownGap =
-  | "membership"
   | "connectedWorkspaces"
   | "members"
   | "botMemberIds"
@@ -152,10 +143,7 @@ const WORKSPACE_BOOTSTRAP_CONTRACT = {
   labels: { idb: "labels rows", live: ["label:created", "label:updated", "label:deleted"] },
   labelAssignments: { idb: "labelAssignments rows", live: ["label:assigned", "label:unassigned", "label:deleted"] },
   archivedStreams: { idb: "streams rows with archivedAt", live: ["stream:archived", "stream:unarchived"] },
-  commands: {
-    idb: "workspaceMetadata.commands",
-    knownGap: "No live event; a changed command list waits for the next bootstrap.",
-  },
+  commands: { idb: "workspaceMetadata.commands", fixed: "Static server registry; changes only on deploy." },
   configuredToolCategories: {
     idb: "workspaceMetadata.configuredToolCategories",
     knownGap: "Connecting GitHub or Linear isn't live.",
@@ -164,10 +152,12 @@ const WORKSPACE_BOOTSTRAP_CONTRACT = {
     idb: "workspaceMetadata.emojiWeights",
     knownGap: "Other devices' reactions reach the ranking only on the next bootstrap.",
   },
-  viewerPermissions: { knownGap: "Not stored, and a role change doesn't update it until the next bootstrap." },
   workspaceSettings: { knownGap: "Query cache only; offline it falls back to defaults." },
   boardViews: { knownGap: "Query cache only; the lens picker can't load offline." },
-  viewerIsPlatformAdmin: { knownGap: "Query cache only; the backoffice link is hidden offline." },
+  viewerIsPlatformAdmin: {
+    idb: "workspaceMetadata.viewerIsPlatformAdmin",
+    fixed: "Refreshed per bootstrap; operator grants are rare and have no event.",
+  },
   syncHead: { memoryOnly: "Protocol watermark that seeds the sync cursor." },
   activeAgentSessions: { memoryOnly: "Transient; re-seeded on every reconnect." },
   activeCalls: { memoryOnly: "Transient; re-seeded on every reconnect." },
@@ -240,9 +230,8 @@ const STREAM_BOOTSTRAP_CONTRACT = {
   slots: { idb: "slots rows", live: ["pointer:invalidated", "message:created", "message:edited"] },
   contextBag: { idb: "streams.contextBag", fixed: "Set when the stream is created." },
   membership: {
-    idb: "streams.notificationLevel",
-    knownGap:
-      "Only the level is stored, on the streams row; the live notification-level event updates the streamMemberships row instead.",
+    idb: "streamMemberships row",
+    live: ["stream:notification_level_updated", "stream:member_added", "stream:member_removed"],
   },
   connectedWorkspaces: {
     idb: "streams.connectedWorkspaceIds",
@@ -579,7 +568,6 @@ const WORKSPACE_FIXTURE: Required<WorkspaceBootstrap> = {
       useCount: 0,
     },
   ],
-  viewerPermissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE, WORKSPACE_PERMISSION_SCOPES.STREAMS_WRITE],
   workspaceSettings: { ...DEFAULT_WORKSPACE_SETTINGS, workspaceId: WS, createdAt: T0, updatedAt: T0 },
   featureFlags: { workspace: { batchedLiveWrites: "on" }, user: { jumboEmoji: "off" } },
   analytics: { posthogToken: "phc_contract", posthogHost: "https://eu.posthog.example" },
@@ -661,7 +649,7 @@ const STREAM_FIXTURE: Required<StreamBootstrap> = {
 }
 
 const CACHE_COLUMNS = ["_cachedAt"]
-const STREAM_CACHE_COLUMNS = ["_cachedAt", "notificationLevel", "contextBag", "connectedWorkspaceIds"]
+const STREAM_CACHE_COLUMNS = ["_cachedAt", "contextBag", "connectedWorkspaceIds"]
 const THREAD_FIELDS = ["threadId", "replyCount", "threadSummary"]
 
 function omit(row: object, keys: readonly string[]): Record<string, unknown> {
@@ -813,6 +801,7 @@ const WORKSPACE_READERS: Record<PersistedField<typeof WORKSPACE_BOOTSTRAP_CONTRA
   emojis: fromMetadata("emojis"),
   emojiWeights: fromMetadata("emojiWeights"),
   commands: fromMetadata("commands"),
+  viewerIsPlatformAdmin: fromMetadata("viewerIsPlatformAdmin"),
   configuredToolCategories: fromMetadata("configuredToolCategories"),
   featureFlags: fromMetadata("featureFlags"),
   userPreferences: async (database) => ({
@@ -895,8 +884,8 @@ const STREAM_READERS: Record<PersistedField<typeof STREAM_BOOTSTRAP_CONTRACT>, R
     expected: STREAM_FIXTURE.contextBag,
   }),
   membership: async (database) => ({
-    stored: (await roadmapRow(database)).notificationLevel,
-    expected: ROADMAP_MEMBERSHIP.notificationLevel,
+    stored: omitRow(await database.streamMemberships.get(`${WS}:${STREAM_ID}`), ["id", "workspaceId", "_cachedAt"]),
+    expected: ROADMAP_MEMBERSHIP,
   }),
   connectedWorkspaces: async (database) => ({
     stored: (await roadmapRow(database)).connectedWorkspaceIds,
@@ -1208,6 +1197,11 @@ const STREAM_LIVE_CASES: LiveCases<typeof STREAM_BOOTSTRAP_CONTRACT> = {
         threadSummary: makeThreadSummary("third reply"),
       },
     ],
+  },
+  membership: {
+    event: "stream:notification_level_updated",
+    payload: { workspaceId: WS, authorId: ME, streamId: STREAM_ID, notificationLevel: "muted" },
+    expected: { ...ROADMAP_MEMBERSHIP, notificationLevel: "muted" },
   },
   unreadCount: { event: "stream:activity", payload: ROADMAP_ACTIVITY, expected: 4 },
   messageCount: { event: "stream:activity", payload: ROADMAP_ACTIVITY, expected: 21 },

@@ -51,7 +51,6 @@ import type { WorkspaceSettings } from "./workspace-settings"
 import type { FeatureFlagLayers } from "./feature-flags"
 import type { SidebarConfig } from "./sidebar"
 import type { ToolPrivacyCategory, ToolPrivacyPolicy } from "./tool-privacy"
-import type { WorkspacePermissionSlug } from "./workspace-permissions"
 
 /** Maximum quoted phrase filters accepted by message search. */
 export const MAX_SEARCH_PHRASES = 5
@@ -2100,12 +2099,6 @@ export interface WorkspaceBootstrap {
    */
   labelAssignments: LabelAssignment[]
   invitations?: WorkspaceInvitation[]
-  /**
-   * Effective workspace permissions for the viewer. Sourced from the WorkOS
-   * session JWT when the rollout is active, with a role-derived fallback for
-   * older tokens. Frontend uses this to gate UI affordances.
-   */
-  viewerPermissions: WorkspacePermissionSlug[]
   /** Workspace-wide settings (e.g. the default working schedule members inherit). */
   workspaceSettings: WorkspaceSettings
   /**

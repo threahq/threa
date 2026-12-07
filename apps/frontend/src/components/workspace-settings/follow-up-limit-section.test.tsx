@@ -8,6 +8,7 @@ import {
   type WorkspaceSettings,
   type WorkspacePermissionSlug,
 } from "@threahq/types"
+import * as workspacesModule from "@/hooks/use-workspaces"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { workspaceSettingsApi } from "@/api"
 import { FollowUpLimitSection } from "./follow-up-limit-section"
@@ -17,8 +18,8 @@ function seedBootstrap(
   viewerPermissions: WorkspacePermissionSlug[],
   maxPendingFollowUps: number
 ) {
+  vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
   queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    viewerPermissions,
     workspaceSettings: { maxPendingFollowUps } as WorkspaceSettings,
   } as unknown as WorkspaceBootstrap)
 }

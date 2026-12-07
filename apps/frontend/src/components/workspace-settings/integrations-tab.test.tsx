@@ -10,14 +10,14 @@ import {
   type WorkspacePermissionSlug,
 } from "@threahq/types"
 import { ApiError } from "@/api/client"
+import * as workspacesModule from "@/hooks/use-workspaces"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { integrationsApi } from "@/api/integrations"
 import { IntegrationsTab } from "./integrations-tab"
 
 function seedBootstrap(queryClient: QueryClient, viewerPermissions: WorkspacePermissionSlug[]) {
-  queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    viewerPermissions,
-  } as unknown as WorkspaceBootstrap)
+  vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
+  queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {} as unknown as WorkspaceBootstrap)
 }
 
 function githubInstall(overrides: Partial<GitHubWorkspaceIntegration>): GitHubWorkspaceIntegration {

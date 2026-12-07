@@ -12,7 +12,7 @@ import { applyWorkspaceBootstrap, applyWorkspaceIdentity } from "@/sync/workspac
 import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { syncLogCursorKey } from "@/sync/sync-log-cursor"
 import { useWorkspaceUsers, upsertWorkspaceUserInCache } from "@/stores/workspace-store"
-import type { WorkspaceBootstrap, User } from "@threahq/types"
+import { permissionsForRole, type WorkspaceBootstrap, type User, type WorkspacePermissionSlug } from "@threahq/types"
 import type { WorkspaceListResult } from "@/api/workspaces"
 
 export const workspaceKeys = {
@@ -184,7 +184,7 @@ export function useWorkspaceBootstrap<T = WorkspaceBootstrap>(
  * Cache-only observer for the workspace bootstrap. Returns the cached value
  * (or `null`) without ever fetching — pair with `useWorkspaceBootstrap` higher
  * in the tree to populate the cache. Use this in surfaces that only need to
- * read bootstrap-derived state (e.g. `viewerPermissions`, `streams`). The
+ * read bootstrap-derived state (e.g. `streams`). The
  * entry is rewritten on every message; an always-mounted reader passes `select`
  * so it re-renders only when its own slice changes.
  */
@@ -206,10 +206,10 @@ export function useCachedWorkspaceBootstrap<T = WorkspaceBootstrap>(
   return data ?? null
 }
 
-const selectViewerPermissions = (bootstrap: WorkspaceBootstrap) => bootstrap.viewerPermissions
-
-export function useViewerPermissions(workspaceId: string) {
-  return useCachedWorkspaceBootstrap(workspaceId, selectViewerPermissions) ?? undefined
+/** The viewer's permissions, derived from the stored viewer row's role; undefined until that row is cached. */
+export function useViewerPermissions(workspaceId: string): WorkspacePermissionSlug[] | undefined {
+  const role = useCurrentWorkspaceUser(workspaceId)?.role
+  return useMemo(() => (role ? permissionsForRole(role) : undefined), [role])
 }
 
 export function useRegions() {

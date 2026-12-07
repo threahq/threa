@@ -1608,6 +1608,71 @@ describe("applyStreamBootstrap — read-state freshness (stale response guard)",
   })
 })
 
+describe("applyStreamBootstrap — viewer membership", () => {
+  const STALE = 1_000
+  const membershipRow = (streamId: string, notificationLevel: StreamMember["notificationLevel"], cachedAt: number) => ({
+    id: `ws_1:${streamId}`,
+    workspaceId: "ws_1",
+    streamId,
+    memberId: "member_1",
+    notificationLevel,
+    joinedAt: "2026-01-01T00:00:00.000Z",
+    _cachedAt: cachedAt,
+  })
+
+  beforeEach(async () => {
+    await Promise.all([db.streams.clear(), db.streamMemberships.clear(), db.unreadState.clear()])
+  })
+
+  it("should store the response's membership, drop one it no longer reports, keep one written during the fetch, and re-derive mutes", async () => {
+    const fetchStartedAt = Date.now() - 5_000
+    await db.unreadState.put({
+      id: "ws_1",
+      workspaceId: "ws_1",
+      unreadCounts: {},
+      mentionCounts: {},
+      activityCounts: {},
+      unreadActivityCount: 0,
+      mutedStreamIds: ["stream_left"],
+      _cachedAt: STALE,
+    })
+    await db.streamMemberships.bulkPut([
+      membershipRow("stream_changed", null, STALE),
+      membershipRow("stream_left", null, STALE),
+      membershipRow("stream_touched", "muted", Date.now()),
+    ])
+    const membership: StreamMember = {
+      streamId: "stream_changed",
+      memberId: "member_1",
+      notificationLevel: "muted",
+      joinedAt: "2026-01-01T00:00:00.000Z",
+    }
+
+    await applyStreamBootstrap(
+      "ws_1",
+      "stream_changed",
+      { ...makeBootstrap([], "stream_changed"), membership },
+      {
+        fetchStartedAt,
+      }
+    )
+    await applyStreamBootstrap("ws_1", "stream_left", makeBootstrap([], "stream_left"), { fetchStartedAt })
+    await applyStreamBootstrap("ws_1", "stream_touched", makeBootstrap([], "stream_touched"), { fetchStartedAt })
+
+    const rows = await db.streamMemberships.toArray()
+    expect({
+      memberships: rows.map(({ streamId, notificationLevel }) => ({ streamId, notificationLevel })),
+      muted: (await db.unreadState.get("ws_1"))?.mutedStreamIds,
+    }).toEqual({
+      memberships: [
+        { streamId: "stream_changed", notificationLevel: "muted" },
+        { streamId: "stream_touched", notificationLevel: "muted" },
+      ],
+      muted: ["stream_changed"],
+    })
+  })
+})
+
 describe("updateMemoEmbedSummary", () => {
   const SUMMARY = {
     memoId: "memo_a",

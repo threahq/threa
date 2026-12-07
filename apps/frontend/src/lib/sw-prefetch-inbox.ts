@@ -58,8 +58,7 @@ export async function applyPrefetch(database: ThreaDatabase, payload: PrefetchPa
   // The stream bootstrap endpoint returns a plain Stream without
   // lastMessagePreview — a blind put would wipe the sidebar preview and
   // sink the stream into "Other". Merge via update() so lastMessagePreview
-  // and membership-derived fields (notificationLevel) from
-  // applyWorkspaceBootstrap survive.
+  // and other workspace-bootstrap fields survive.
   await database.transaction("rw", [database.events, database.streams, database.slots], async () => {
     await putEventsBounded(database.events, toCached(events))
 

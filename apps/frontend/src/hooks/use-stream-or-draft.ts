@@ -109,7 +109,6 @@ function toCachedStream(stream: Stream, previous: CachedStream | undefined): Cac
     ...previous,
     ...stream,
     lastMessagePreview: previous?.lastMessagePreview ?? null,
-    notificationLevel: previous?.notificationLevel ?? null,
     _cachedAt: Date.now(),
   }
 }

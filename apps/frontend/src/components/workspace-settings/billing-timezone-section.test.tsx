@@ -8,6 +8,7 @@ import {
   type WorkspaceSettings,
   type WorkspacePermissionSlug,
 } from "@threahq/types"
+import * as workspacesModule from "@/hooks/use-workspaces"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { workspaceSettingsApi } from "@/api"
 import { BillingTimezoneSection } from "./billing-timezone-section"
@@ -17,8 +18,8 @@ function seedBootstrap(
   viewerPermissions: WorkspacePermissionSlug[],
   billingTimezone: string
 ) {
+  vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
   queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    viewerPermissions,
     workspaceSettings: { billingTimezone } as WorkspaceSettings,
   } as unknown as WorkspaceBootstrap)
 }
@@ -104,8 +105,8 @@ describe("BillingTimezoneSection", () => {
 
   it("falls back to the code default when the workspace has stored no zone", () => {
     const queryClient = new QueryClient()
+    vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue([])
     queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-      viewerPermissions: [],
       workspaceSettings: {} as WorkspaceSettings,
     } as unknown as WorkspaceBootstrap)
 

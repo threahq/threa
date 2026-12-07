@@ -103,7 +103,6 @@ function makeBootstrap(): WorkspaceBootstrap {
     mutedStreamIds: [],
     labels: [],
     labelAssignments: [],
-    viewerPermissions: [],
     sidebarConfig: DEFAULT_SIDEBAR_CONFIG,
     userPreferences: {
       workspaceId: "ws_1",

@@ -144,7 +144,6 @@ export function makeWorkspaceBootstrap(): WorkspaceBootstrap {
     mutedStreamIds: [],
     labels: [],
     labelAssignments: [],
-    viewerPermissions: [],
     sidebarConfig: DEFAULT_SIDEBAR_CONFIG,
     userPreferences: {
       ...DEFAULT_USER_PREFERENCES,

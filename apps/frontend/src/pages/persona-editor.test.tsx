@@ -2,12 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type { PersonaConfigResponse, WorkspaceBootstrap, WorkspacePermissionSlug } from "@threahq/types"
+import type { PersonaConfigResponse, WorkspacePermissionSlug } from "@threahq/types"
 import * as contextsModule from "@/contexts"
 import { spyOnExport } from "@/test/spy"
 import { MediaGalleryProvider, PanelProvider, SidebarProvider, TraceProvider } from "@/contexts"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import * as workspacesModule from "@/hooks/use-workspaces"
 import { personasApi } from "@/api"
 import type { CachedPersona } from "@/stores/workspace-store"
 import * as storeModule from "@/stores/workspace-store"
@@ -73,10 +73,8 @@ function renderPage(options: { viewerPermissions: WorkspacePermissionSlug[]; sto
     preferences: null,
   } as unknown as ReturnType<typeof contextsModule.usePreferences>)
 
+  vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(options.viewerPermissions)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    viewerPermissions: options.viewerPermissions,
-  } as unknown as WorkspaceBootstrap)
 
   render(
     <QueryClientProvider client={queryClient}>

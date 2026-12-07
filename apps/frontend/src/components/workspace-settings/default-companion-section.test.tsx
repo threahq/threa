@@ -10,6 +10,7 @@ import {
   type WorkspaceSettings,
   type WorkspacePermissionSlug,
 } from "@threahq/types"
+import * as workspacesModule from "@/hooks/use-workspaces"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { workspaceSettingsApi } from "@/api"
 import * as personasHooks from "@/hooks/use-personas"
@@ -40,8 +41,8 @@ function seedBootstrap(
   viewerPermissions: WorkspacePermissionSlug[],
   defaultCompanionPersonaId: string | null
 ) {
+  vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
   queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    viewerPermissions,
     workspaceSettings: { defaultCompanionPersonaId } as WorkspaceSettings,
   } as unknown as WorkspaceBootstrap)
 }

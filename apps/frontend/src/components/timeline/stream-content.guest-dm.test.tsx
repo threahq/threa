@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { StreamTypes, WORKSPACE_PERMISSION_SCOPES, type GuestDmPolicy, type WorkspaceBootstrap } from "@threahq/types"
+import { StreamTypes, type GuestDmPolicy, type WorkspaceBootstrap } from "@threahq/types"
 import { spyOnExport } from "@/test"
 import { createMockStream } from "@/test/fixtures"
 import { createMockUser } from "@/test/fixtures/users"
@@ -29,7 +29,6 @@ function renderDm(policy: GuestDmPolicy, stream = DM_STREAM) {
   const readCommitQueue = new ReadCommitQueue({ commitRef: { current: vi.fn() } })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   queryClient.setQueryData(workspacesModule.workspaceKeys.bootstrap(WORKSPACE_ID), {
-    viewerPermissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE],
     workspaceSettings: { guestDmPolicy: policy },
   } as WorkspaceBootstrap)
   return render(

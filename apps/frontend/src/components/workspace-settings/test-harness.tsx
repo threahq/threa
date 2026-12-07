@@ -4,6 +4,8 @@ import { MemoryRouter, useLocation } from "react-router-dom"
 import type { WorkspaceBootstrap, WorkspacePermissionSlug, WorkspaceSettings } from "@threahq/types"
 import { render } from "@/test"
 import { SettingsProvider } from "@/contexts"
+import { vi } from "vitest"
+import * as workspacesModule from "@/hooks/use-workspaces"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 
 export const TEST_WORKSPACE_ID = "ws_1"
@@ -32,8 +34,8 @@ export function renderWorkspaceSettings(
   }
 ) {
   if (permissions !== null) {
+    vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(permissions)
     queryClient.setQueryData(workspaceKeys.bootstrap(TEST_WORKSPACE_ID), {
-      viewerPermissions: permissions,
       workspaceSettings: settings as WorkspaceSettings,
     } as unknown as WorkspaceBootstrap)
   }

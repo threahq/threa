@@ -8,14 +8,15 @@ import {
   type WorkspaceSettings,
   type WorkspacePermissionSlug,
 } from "@threahq/types"
+import * as workspacesModule from "@/hooks/use-workspaces"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { workspaceSettingsApi } from "@/api"
 import { SandboxInternetSection } from "./sandbox-internet-section"
 
 function renderSection(viewerPermissions: WorkspacePermissionSlug[], sandboxInternet: boolean) {
   const queryClient = new QueryClient()
+  vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
   queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    viewerPermissions,
     workspaceSettings: { sandboxInternet } as WorkspaceSettings,
   } as unknown as WorkspaceBootstrap)
   render(

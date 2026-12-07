@@ -9,7 +9,7 @@ import {
   Visibilities,
   WORKSPACE_PERMISSION_SCOPES,
   type Stream,
-  type WorkspaceBootstrap,
+  type WorkspacePermissionSlug,
 } from "@threahq/types"
 import * as workspacesModule from "@/hooks/use-workspaces"
 import { createMockStream } from "@/test/fixtures"
@@ -41,7 +41,7 @@ function renderTab(stream: Stream, update: ReturnType<typeof vi.fn>) {
   )
 }
 
-function viewerWith(viewerPermissions: WorkspaceBootstrap["viewerPermissions"]) {
+function viewerWith(viewerPermissions: WorkspacePermissionSlug[]) {
   vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
 }
 

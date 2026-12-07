@@ -25,6 +25,7 @@ import * as authModule from "@/auth"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as streamsApiModule from "@/api/streams"
 import { streamKeys } from "@/hooks/use-streams"
+import * as workspacesModule from "@/hooks/use-workspaces"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import * as contextsModule from "@/contexts"
 import * as streamSettingsModule from "@/components/stream-settings/use-stream-settings"
@@ -79,7 +80,6 @@ function createTestQueryClient(guestDmPolicy?: GuestDmPolicy) {
     },
   })
   queryClient.setQueryData(workspaceKeys.bootstrap("workspace_1"), {
-    viewerPermissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE],
     workspaceSettings: guestDmPolicy ? { guestDmPolicy } : undefined,
   } as WorkspaceBootstrap)
   return queryClient
@@ -348,6 +348,7 @@ describe("QuickSwitcher Integration Tests", () => {
 
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE])
     mockNavigate.mockReset()
     routerPathname = "/"
     // Reset configurable state that spies read from
@@ -1440,9 +1441,7 @@ describe("QuickSwitcher Integration Tests", () => {
 
     it("should not list New Channel when the viewer lacks browse", async () => {
       const queryClient = createTestQueryClient()
-      queryClient.setQueryData(workspaceKeys.bootstrap("workspace_1"), {
-        viewerPermissions: [],
-      } as unknown as WorkspaceBootstrap)
+      vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue([])
       renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" />, queryClient)
 
       await waitFor(() => {

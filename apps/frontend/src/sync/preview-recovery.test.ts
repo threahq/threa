@@ -1196,7 +1196,7 @@ describe("preview history recovery", () => {
     const result = response.results[0]
     if (result.status !== 200) throw new Error("fixture")
     const contextBag = { bag: null, refs: [] }
-    await db.streams.put({ ...result.history.stream, notificationLevel: "everything", contextBag, _cachedAt: 1 })
+    await db.streams.put({ ...result.history.stream, connectedWorkspaceIds: ["ws_partner"], contextBag, _cachedAt: 1 })
     const read = {
       id: "ws_1:stream_a",
       workspaceId: "ws_1",
@@ -1211,7 +1211,10 @@ describe("preview history recovery", () => {
     deps.streamService.previewHistory.mockClear()
     engine.warmStreams(["stream_a"])
     await vi.waitFor(async () => expect(await db.events.get(["ws_1", "evt_stream_a_2"])).toBeTruthy())
-    expect(await db.streams.get(["ws_1", "stream_a"])).toMatchObject({ notificationLevel: "everything", contextBag })
+    expect(await db.streams.get(["ws_1", "stream_a"])).toMatchObject({
+      connectedWorkspaceIds: ["ws_partner"],
+      contextBag,
+    })
     expect(await db.streamReadState.get(read.id)).toEqual(read)
     expect(await db.unreadState.get("ws_1")).toEqual(counters)
     expect(deps.queryClient.getQueryData(streamKeys.bootstrap("ws_1", "stream_a"))).toBeUndefined()

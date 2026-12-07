@@ -15,6 +15,7 @@ import {
   registerWorkspaceSocketHandlers,
 } from "./workspace-sync"
 import { SocketEventGate } from "./socket-event-gate"
+import { applyStreamBootstrap } from "./stream-sync"
 import { resetRowConfirmations, rowConfirmedAt } from "./bootstrap-diff"
 import { PerfCapture, armPerfCapture, NO_CAPTURE } from "@/lib/perf/capture"
 import { savedKeys } from "@/hooks/use-saved"
@@ -29,7 +30,6 @@ import {
   DEFAULT_SIDEBAR_CONFIG,
   DEFAULT_QUICK_LINKS,
   SIDEBAR_CONFIG_VERSION,
-  WORKSPACE_PERMISSION_SCOPES,
   type ActorCopy,
   type LabelAssignment,
   type SavedMessageView,
@@ -43,7 +43,6 @@ import {
   type StreamWithPreview,
   type User,
   type WorkspaceBootstrap,
-  type WorkspacePermissionSlug,
   type Activity,
   type ConnectedWorkspace,
 } from "@threahq/types"
@@ -93,7 +92,6 @@ function makeBootstrap(overrides: Partial<WorkspaceBootstrap> = {}): WorkspaceBo
     unreadActivityCount: 0,
     mutedStreamIds: [],
     featureFlags: { workspace: {}, user: {} },
-    viewerPermissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE],
     sidebarConfig: DEFAULT_SIDEBAR_CONFIG,
     userPreferences: {
       workspaceId: "ws_1",
@@ -6450,6 +6448,42 @@ describe("stream:member_removed board cleanup", () => {
     cleanup()
   })
 
+  it("keeps the membership gone when a stream bootstrap fetched before the removal lands after it", async () => {
+    await db.streamMemberships.put({
+      id: "ws_1:chan_x",
+      workspaceId: "ws_1",
+      streamId: "chan_x",
+      memberId: "member_1",
+      notificationLevel: null,
+      joinedAt: "2026-01-01T00:00:00.000Z",
+      _cachedAt: 1_000,
+    })
+    const fetchStartedAt = Date.now()
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", seededClient("public"), handlerRefs)
+
+    emit("stream:member_removed", { workspaceId: "ws_1", streamId: "chan_x", memberId: "member_1" })
+    await vi.waitFor(async () => {
+      expect(await db.streamMemberships.get("ws_1:chan_x")).toBeUndefined()
+    })
+    await applyStreamBootstrap(
+      "ws_1",
+      "chan_x",
+      makeStreamBootstrap("chan_x", {
+        membership: {
+          streamId: "chan_x",
+          memberId: "member_1",
+          notificationLevel: null,
+          joinedAt: "2026-01-01T00:00:00.000Z",
+        },
+      }),
+      { fetchStartedAt }
+    )
+
+    expect(await db.streamMemberships.get("ws_1:chan_x")).toBeUndefined()
+    cleanup()
+  })
+
   it("leaves the board alone when someone else is removed", async () => {
     await seedBoardRow("conv_x", "ws_1", "thread_x", "chan_x")
     const { socket, emit } = createTestSocket()
@@ -7000,11 +7034,8 @@ describe("workspace users and personas that share an id across workspaces (real 
 
 describe("a guest's people roster refresh (real IndexedDB)", () => {
   const OLD = 1_000
-  const GUEST_PERMISSIONS: WorkspacePermissionSlug[] = []
-  const MEMBER_PERMISSIONS = [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE]
-
   const person = (id: string): User => ({ ...makeWorkspaceUser(), id, workosUserId: null, slug: id, name: id })
-  const self = makeWorkspaceUser() as User
+  const self: User = { ...makeWorkspaceUser(), role: "guest" }
 
   const memberAdded = (memberId: string, actorType: "user" | "bot" = "user") => ({
     workspaceId: "ws_1",
@@ -7043,9 +7074,9 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
 
   let listUsers: MockInstance<typeof workspacesApi.listUsers>
 
-  function register(viewerPermissions: WorkspacePermissionSlug[], users: User[] = [self]) {
+  function register(users: User[] = [self]) {
     const queryClient = new QueryClient()
-    queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap({ users, viewerPermissions }))
+    queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap({ users }))
     const { socket, emit, emitAsync } = createTestSocket()
     const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, {
       getCurrentStreamId: () => undefined,
@@ -7084,7 +7115,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
       bots: [],
     })
     listUsers.mockResolvedValue(fetched)
-    const { emit, cleanup, bootstrapUsers } = register(GUEST_PERMISSIONS, [self, known, gone])
+    const { emit, cleanup, bootstrapUsers } = register([self, known, gone])
 
     emit("stream:member_added", memberAdded(newcomer.id))
 
@@ -7108,7 +7139,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
   ])("should request the roster when a guest %s", async (_name, event, payload) => {
     const newcomer = person("usr_new")
     listUsers.mockResolvedValue([self, newcomer])
-    const { emit, cleanup } = register(GUEST_PERMISSIONS)
+    const { emit, cleanup } = register()
 
     emit(event, payload())
 
@@ -7122,7 +7153,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
     ["a persona author", () => activity("persona_helper", "persona")],
     ["a bot author", () => activity("bot_helper", "bot")],
   ])("should not request the roster when a guest sees a stream:activity from %s", (_name, payload) => {
-    const { emit, cleanup } = register(GUEST_PERMISSIONS)
+    const { emit, cleanup } = register()
 
     emit("stream:activity", payload())
 
@@ -7131,7 +7162,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
   })
 
   it("should not request the roster when a bot is added to a stream a guest reads", () => {
-    const { emit, cleanup } = register(GUEST_PERMISSIONS)
+    const { emit, cleanup } = register()
 
     emit("stream:member_added", memberAdded("bot_helper", "bot"))
 
@@ -7144,7 +7175,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
     const other = person("usr_other")
     const later = person("usr_later")
     listUsers.mockResolvedValueOnce([self, other]).mockResolvedValueOnce([self, other, later])
-    const { emit, cleanup } = register(GUEST_PERMISSIONS)
+    const { emit, cleanup } = register()
 
     emit("stream:activity", activity(hidden.id))
     await vi.waitFor(async () => expect(await storedUsers()).toEqual(stored([self, other])))
@@ -7165,7 +7196,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
     async (_name, event, payload) => {
       const hidden = person("usr_hidden")
       listUsers.mockResolvedValueOnce([self]).mockResolvedValueOnce([self, hidden])
-      const { emit, cleanup } = register(GUEST_PERMISSIONS)
+      const { emit, cleanup } = register()
 
       emit("stream:activity", activity(hidden.id))
       await vi.waitFor(async () => expect(await storedUsers()).toEqual(stored([self])))
@@ -7182,7 +7213,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
     listUsers.mockResolvedValue([self, newcomer])
     const bulkPut = vi.spyOn(db.workspaceUsers, "bulkPut").mockRejectedValueOnce(new Error("quota exceeded"))
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
-    const { emit, cleanup, bootstrapUsers } = register(GUEST_PERMISSIONS)
+    const { emit, cleanup, bootstrapUsers } = register()
 
     emit("stream:activity", activity(newcomer.id))
     await vi.waitFor(() => expect(consoleError).toHaveBeenCalled())
@@ -7202,7 +7233,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
   it("should request the roster again when the author posts after a failed request", async () => {
     const newcomer = person("usr_new")
     listUsers.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([self, newcomer])
-    const { emit, cleanup } = register(GUEST_PERMISSIONS)
+    const { emit, cleanup } = register()
 
     emit("stream:activity", activity(newcomer.id))
     await settleTick()
@@ -7219,7 +7250,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
     const first = deferred<User[]>()
     const second = deferred<User[]>()
     listUsers.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
-    const { emit, cleanup } = register(GUEST_PERMISSIONS)
+    const { emit, cleanup } = register()
 
     emit("stream:member_added", memberAdded(a.id))
     emit("stream:activity", activity(b.id))
@@ -7240,7 +7271,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
     const newcomer = person("usr_new")
     const pending = deferred<User[]>()
     listUsers.mockReturnValueOnce(pending.promise)
-    const { emit, cleanup } = register(GUEST_PERMISSIONS)
+    const { emit, cleanup } = register()
 
     emit("stream:activity", activity(newcomer.id))
     emit("stream:activity", activity(newcomer.id))
@@ -7257,13 +7288,10 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
     const newcomer = person("usr_new")
     const first = deferred<User[]>()
     listUsers.mockReturnValueOnce(first.promise).mockResolvedValueOnce([self, newcomer])
-    const { emit, cleanup, bootstrapUsers, queryClient } = register(GUEST_PERMISSIONS, [self, leaver])
+    const { emit, cleanup, bootstrapUsers, queryClient } = register([self, leaver])
 
     emit("stream:activity", activity(newcomer.id))
-    queryClient.setQueryData(
-      workspaceKeys.bootstrap("ws_1"),
-      makeBootstrap({ users: [self], viewerPermissions: GUEST_PERMISSIONS })
-    )
+    queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap({ users: [self] }))
     first.resolve([self, leaver, newcomer])
 
     await vi.waitFor(async () => expect(await storedUsers()).toEqual(stored([self, newcomer])))
@@ -7281,7 +7309,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
     const first = deferred<User[]>()
     const second = deferred<User[]>()
     listUsers.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
-    const { emit, emitAsync, cleanup, bootstrapUsers } = register(GUEST_PERMISSIONS, [self, leaver])
+    const { emit, emitAsync, cleanup, bootstrapUsers } = register([self, leaver])
 
     emit("stream:activity", activity(newcomer.id))
     await emitAsync("workspace_user:removed", { workspaceId: "ws_1", removedUserId: leaver.id })
@@ -7303,7 +7331,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
     const newcomer = person("usr_new")
     const pending = deferred<User[]>()
     listUsers.mockReturnValueOnce(pending.promise)
-    const { emit, cleanup, bootstrapUsers } = register(GUEST_PERMISSIONS)
+    const { emit, cleanup, bootstrapUsers } = register()
 
     emit("stream:activity", activity(newcomer.id))
     cleanup()
@@ -7315,7 +7343,7 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
   })
 
   it("should not request the roster for any trigger when the viewer holds workspace:browse", () => {
-    const { emit, cleanup } = register(MEMBER_PERMISSIONS)
+    const { emit, cleanup } = register([{ ...self, role: "member" }])
 
     emit("stream:member_added", memberAdded("usr_new"))
     emit("stream:member_added", memberAdded(self.id))

@@ -6,6 +6,7 @@ import {
   type NotificationLevel,
   type Stream,
 } from "@threahq/types"
+import { db, type ThreaDatabase } from "@/db"
 
 type StreamLink = Pick<Stream, "id" | "type" | "parentStreamId" | "archivedAt">
 
@@ -100,4 +101,36 @@ export function refreshMutedStreams(
     refreshed.push(streamId)
   }
   return refreshed
+}
+
+/**
+ * The IDB counterpart of `withRefreshedMutes` (workspace-sync): `db.unreadState` is the
+ * live source the Inbox and badge hooks read. Stamps `mutedTouchedAt` so an
+ * in-flight bootstrap's merge keeps these streams' local mute membership
+ * without freezing their counter triple.
+ */
+export async function persistRefreshedMutes(
+  workspaceId: string,
+  changedStreamIds: string[],
+  database: ThreaDatabase = db
+): Promise<void> {
+  const db = database
+  await db.transaction("rw", [db.streams, db.streamMemberships, db.unreadState], async () => {
+    const unread = await db.unreadState.get(workspaceId)
+    if (!unread) return
+    const [streams, memberships] = await Promise.all([
+      db.streams.where("workspaceId").equals(workspaceId).toArray(),
+      db.streamMemberships.where("workspaceId").equals(workspaceId).toArray(),
+    ])
+    const mutedStreamIds = new Set(unread.mutedStreamIds)
+    const refreshed = refreshMutedStreams(mutedStreamIds, changedStreamIds, muteSources(streams, memberships))
+    if (refreshed.length === 0) return
+    const now = Date.now()
+    await db.unreadState.put({
+      ...unread,
+      mutedStreamIds: Array.from(mutedStreamIds),
+      mutedTouchedAt: { ...unread.mutedTouchedAt, ...Object.fromEntries(refreshed.map((id) => [id, now])) },
+      _cachedAt: now,
+    })
+  })
 }
