@@ -115,7 +115,8 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
   const toggleByEmoji = useCallback(
     async (emoji: string, reactions: Record<string, string[]>, currentUserId: string | null) => {
       if (!currentUserId) return
-      const shortcode = toShortcode(emoji)
+      // A deleted custom emoji resolves to no shortcode; its `:name:` still keys the reaction to remove.
+      const shortcode = toShortcode(emoji) ?? stripShortcodeColons(emoji)
       if (shortcode) {
         // Reactions dict keys are colon-wrapped (":laughing:"), check both formats
         const colonWrapped = `:${shortcode}:`

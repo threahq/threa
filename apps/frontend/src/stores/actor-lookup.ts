@@ -226,19 +226,13 @@ export function getActorLookup(
 
     if (actorType === "persona") {
       const persona = personaMap.get(actorId) ?? copyMap.get(actorId)
-      if (persona?.avatarEmoji) {
-        const emoji = toEmoji(persona.avatarEmoji)
-        if (emoji) return emoji
-      }
+      if (persona?.avatarEmoji) return toEmoji(persona.avatarEmoji) ?? persona.avatarEmoji
       return initialsFrom(persona?.name) ?? "AI"
     }
 
     if (actorType === "bot") {
       const bot = botMap.get(actorId) ?? copyMap.get(actorId)
-      if (bot?.avatarEmoji) {
-        const emoji = toEmoji(bot.avatarEmoji)
-        if (emoji) return emoji
-      }
+      if (bot?.avatarEmoji) return toEmoji(bot.avatarEmoji) ?? bot.avatarEmoji
       return initialsFrom(bot?.name) ?? "B"
     }
 

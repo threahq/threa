@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
 import { cn } from "@/lib/utils"
-import { EmojiText } from "@/components/workspace-emoji"
+import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useInviteActor } from "@/hooks/use-e2e-actors"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useWorkspaceBots, type CachedBot } from "@/stores/workspace-store"
@@ -122,7 +122,7 @@ export function InviteBotButton({ workspaceId, stream }: InviteBotButtonProps) {
             {candidates.map((bot) => (
               <DropdownMenuItem key={bot.id} onSelect={() => void invite("bot", bot.id)}>
                 <span className="mr-1">
-                  <EmojiText>{bot.avatarEmoji ?? "🤖"}</EmojiText>
+                  <WorkspaceEmoji workspaceId={workspaceId} emoji={bot.avatarEmoji ?? "🤖"} />
                 </span>
                 {bot.name}
               </DropdownMenuItem>

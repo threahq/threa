@@ -137,6 +137,7 @@ describe("useMessageReactions", () => {
 
   it("removes an own reaction whose custom emoji no longer resolves by its :name: key, without a toast", async () => {
     const errorToast = vi.spyOn(toast, "error").mockReturnValue("e3")
+    const add = vi.spyOn(messagesApi, "addReaction")
     const remove = vi
       .spyOn(messagesApi, "removeReaction")
       .mockResolvedValue(answer({ emoji: ":party_parrot:", userId: "usr_me" }))
@@ -145,11 +146,14 @@ describe("useMessageReactions", () => {
     await act(async () => {
       await reactions.current.toggleReaction("party_parrot", { ":party_parrot:": ["usr_me"] }, "usr_me")
       await reactions.current.toggleReaction(":party_parrot:", { ":party_parrot:": ["usr_me"] }, "usr_me")
+      await reactions.current.toggleByEmoji(":party_parrot:", { ":party_parrot:": ["usr_me"] }, "usr_me")
     })
 
-    expect({ errors: errorToast.mock.calls, removed: remove.mock.calls }).toEqual({
+    expect({ errors: errorToast.mock.calls, added: add.mock.calls, removed: remove.mock.calls }).toEqual({
       errors: [],
+      added: [],
       removed: [
+        ["ws_1", "msg_1", ":party_parrot:"],
         ["ws_1", "msg_1", ":party_parrot:"],
         ["ws_1", "msg_1", ":party_parrot:"],
       ],

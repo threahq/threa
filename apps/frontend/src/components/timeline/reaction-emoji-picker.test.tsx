@@ -79,6 +79,30 @@ it("leaves custom emoji out when built-in only", async () => {
   expect(screen.queryByRole("option", { name: ":party_parrot:" })).toBeNull()
 })
 
+it("should keep the viewer's own reaction as a placeholder they can tap to remove when its custom emoji was deleted", async () => {
+  const onSelect = vi.fn()
+  render(
+    <ReactionEmojiPicker
+      workspaceId="ws_1"
+      onSelect={onSelect}
+      activeShortcodes={new Set(["gone_parrot"])}
+      allReactionShortcodes={new Set(["gone_parrot", "tada", "others_gone"])}
+      open
+      onOpenChange={() => undefined}
+    />,
+    { wrapper: VirtuosoWrapper }
+  )
+  const option = await screen.findByRole("option", { name: ":gone_parrot:" })
+  const placeholder = option.querySelector('[role="img"]')?.getAttribute("aria-label")
+  fireEvent.click(option)
+  expect({
+    placeholder,
+    text: option.textContent,
+    othersDeleted: screen.queryByRole("option", { name: ":others_gone:" }),
+    selected: onSelect.mock.calls,
+  }).toEqual({ placeholder: ":gone_parrot:", text: "", othersDeleted: null, selected: [[":gone_parrot:"]] })
+})
+
 const SIGNED_IN = { user: { id: "workos_1" } } as unknown as ContextType<typeof AuthContext>
 
 function SettingsWrapper({ children }: { children: ReactNode }) {

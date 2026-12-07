@@ -20,7 +20,7 @@ import { STREAM_ICONS } from "@/lib/streams"
 import { toggleExclude, toggleInclude } from "@/components/board/board-filter-params"
 import { BOARD_STREAM_TYPE_LABELS as TYPE_LABELS } from "@/lib/board/stream-type-labels"
 import { cn } from "@/lib/utils"
-import { EmojiText } from "@/components/workspace-emoji"
+import { SlotEmoji } from "@/components/workspace-emoji"
 
 /** Stream types offered in the pickers: the board's root-stream grains (shared
  *  with the backend validator). */
@@ -467,7 +467,7 @@ export function BoardLabelPicker({
                   <span className={cn("flex-1 truncate", vetoed && "text-muted-foreground line-through")}>
                     {label.emoji && (
                       <>
-                        <EmojiText>{label.emoji}</EmojiText>{" "}
+                        <SlotEmoji emoji={label.emoji} />{" "}
                       </>
                     )}
                     {label.name}

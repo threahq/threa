@@ -6,7 +6,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { RelativeTime } from "@/components/relative-time"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
-import { WorkspaceEmoji } from "@/components/workspace-emoji"
+import { WorkspaceEmoji, answersTo, deletedEmojiEntries } from "@/components/workspace-emoji"
 import { useMessageReactions, reactionShortcodes } from "@/hooks/use-message-reactions"
 import { useActors } from "@/hooks"
 import { getInitials } from "@/lib/initials"
@@ -215,12 +215,12 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
   const allReactionShortcodes = useMemo(() => reactionShortcodes(context.reactions), [context.reactions])
 
   const activeEmojis = useMemo(
-    () => emojis.filter((e) => activeShortcodes.has(e.shortcode)),
+    () => [...emojis.filter((e) => answersTo(e, activeShortcodes)), ...deletedEmojiEntries(emojis, activeShortcodes)],
     [emojis, activeShortcodes]
   )
 
   const othersEmojis = useMemo(
-    () => emojis.filter((e) => allReactionShortcodes.has(e.shortcode) && !activeShortcodes.has(e.shortcode)),
+    () => emojis.filter((e) => answersTo(e, allReactionShortcodes) && !answersTo(e, activeShortcodes)),
     [emojis, allReactionShortcodes, activeShortcodes]
   )
 

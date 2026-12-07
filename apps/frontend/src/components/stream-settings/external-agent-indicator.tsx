@@ -1,6 +1,6 @@
 import { BotRuntimeStatuses } from "@threahq/types"
 import { cn } from "@/lib/utils"
-import { EmojiText } from "@/components/workspace-emoji"
+import { SlotEmoji } from "@/components/workspace-emoji"
 import { SettingLinkRow } from "@/components/settings/setting-primitives"
 import type { ActiveBotPresence } from "@/hooks/use-active-bot-presence"
 
@@ -34,7 +34,7 @@ export function ExternalAgentIndicator({ agent, compact = false }: ExternalAgent
           />
           {agent.bot.avatarEmoji && (
             <>
-              <EmojiText>{agent.bot.avatarEmoji}</EmojiText>{" "}
+              <SlotEmoji emoji={agent.bot.avatarEmoji} />{" "}
             </>
           )}
           {agent.bot.name}

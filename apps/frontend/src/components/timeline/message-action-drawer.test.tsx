@@ -6,6 +6,8 @@ import { SyncEngineContext } from "@/sync/sync-engine"
 import { SettingsProvider } from "@/contexts"
 import * as relativeTimeModule from "@/components/relative-time"
 import { spyOnExport } from "@/test/spy"
+import type { Message } from "@threahq/types"
+import { messagesApi } from "@/api/messages"
 import { MessageActionDrawer } from "./message-action-drawer"
 import type { MessageActionContext } from "./message-actions"
 
@@ -250,5 +252,29 @@ describe("MessageActionDrawer — offering the selection pill", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^quote$/i }))
 
     expect(onQuoteReplyWithSelection).toHaveBeenCalledWith({ text: "Wave 👋 to the team.", prefixText: "" })
+  })
+})
+
+describe("MessageActionDrawer — reactions", () => {
+  it("should keep the viewer's own reaction as a removable placeholder when its custom emoji was deleted", async () => {
+    const remove = vi.spyOn(messagesApi, "removeReaction").mockResolvedValue({
+      message: { id: "msg_1", streamId: "stream_1" } as Message,
+      reaction: { emoji: ":gone_parrot:", userId: "usr_me" },
+    })
+    mountDrawer({
+      onReact: vi.fn(),
+      currentUserId: "usr_me",
+      reactions: { ":gone_parrot:": ["usr_me"], ":others_gone:": ["usr_other"] },
+    })
+
+    const mine = await screen.findByRole("button", { name: ":gone_parrot:" })
+    fireEvent.click(mine)
+
+    await waitFor(() => expect(remove).toHaveBeenCalled())
+    expect({
+      text: mine.textContent,
+      othersDeleted: screen.queryByRole("button", { name: ":others_gone:" }),
+      removed: remove.mock.calls,
+    }).toEqual({ text: "", othersDeleted: null, removed: [["ws_1", "msg_1", ":gone_parrot:"]] })
   })
 })
