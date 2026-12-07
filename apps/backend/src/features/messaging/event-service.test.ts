@@ -24,6 +24,7 @@ import { OutboxRepository } from "../../lib/outbox"
 import { OperationLeaseRepository } from "../../lib/operation-leases"
 import * as db from "../../db"
 import { messagesTotal } from "../../lib/observability"
+import { HttpError } from "../../lib/errors"
 import { StreamPersonaParticipantRepository } from "../agents"
 import { DraftsRepository } from "../drafts"
 import { E2eStreamsRepository } from "../e2e-streams"
@@ -79,6 +80,27 @@ describe("EventService attachment safety checks", () => {
 
   afterEach(() => {
     mock.restore()
+  })
+
+  it("rejects an attachment id with no row as a 400, not a 500", async () => {
+    const service = new EventService({} as any)
+
+    const error = await service
+      .createMessage({
+        workspaceId: "ws_1",
+        streamId: "stream_1",
+        authorId: "usr_1",
+        authorType: "user",
+        contentJson: { type: "doc", content: [] },
+        contentMarkdown: "hello",
+        attachmentIds: ["attach_missing"],
+      })
+      .catch((err: unknown) => err)
+
+    expect(error).toBeInstanceOf(HttpError)
+    expect((error as HttpError).status).toBe(400)
+    expect((error as HttpError).code).toBe("MESSAGE_INVALID_ATTACHMENT_IDS")
+    expect(AttachmentRepository.attachToMessage).not.toHaveBeenCalled()
   })
 
   it("rejects attachments that are not malware-scan clean", async () => {
