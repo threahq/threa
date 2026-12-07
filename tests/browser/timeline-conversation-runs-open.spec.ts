@@ -9,14 +9,20 @@ import { createChannel, expectApiOk, loginAndCreateWorkspace } from "./helpers"
  *
  * Three messages by one author, each in its own conversation (the stub
  * boundary extractor gives every channel message its own). The conversations
- * request is held back so it lands well after the events, and a sampler
- * records every row's header state on every painted frame from the moment the
+ * request is held back so it lands after the events, and a sampler records
+ * every row's header state on every painted frame from the moment the
  * timeline shows content: no row may change after first paint.
  */
 
 test.describe.configure({ timeout: 180_000 })
 
-const CONVERSATIONS_DELAY_MS = 1_500
+// On a cold load the list request starts about when the events are ready
+// (both wait for the bootstraps to land locally; the slower stream bootstrap
+// keeps that order in dev and prod builds). Its answer then lands half a
+// second after the events: late enough that painting the events alone shows
+// the regroup, inside the second the first paint may wait for it.
+const BOOTSTRAP_DELAY_MS = 1_000
+const CONVERSATIONS_DELAY_MS = 700
 
 type Frames = Array<Record<string, boolean>>
 
@@ -25,12 +31,19 @@ function installRunSampler(): void {
   const frames: Array<Record<string, boolean>> = []
   ;(window as unknown as { __runFrames: typeof frames }).__runFrames = frames
   const visible = (element: Element) => element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+  // Hidden content (under a loading cover, or not yet revealed) lets the hit
+  // test fall through, so only rows a reader can see count.
+  const onTop = (row: Element) => {
+    const box = row.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 12))
+    return !!hit && row.contains(hit)
+  }
   const sample = () => {
     const timeline = document.querySelector('[data-testid="stream-timeline"]')
     const pane = timeline?.closest("[data-panel-tab]") ?? document.body
     if (timeline && visible(timeline) && !pane.querySelector('[data-testid="settle-mask"], .animate-pulse')) {
       const rows = [...timeline.querySelectorAll("[data-message-id]")].filter(visible)
-      if (rows.length > 0) {
+      if (rows.length > 0 && rows.every(onTop)) {
         const frame: Record<string, boolean> = {}
         for (const row of rows) {
           frame[row.getAttribute("data-message-id")!] = row.getAttribute("data-group-continuation") === "true"
@@ -46,16 +59,17 @@ function installRunSampler(): void {
 
 const SAMPLER_SOURCE = `${installRunSampler.toString()}\ninstallRunSampler()`
 
-async function holdConversations(page: Page): Promise<void> {
-  await page.route(/\/api\/workspaces\/[^/]+\/streams\/[^/]+\/conversations(\?|$)/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, CONVERSATIONS_DELAY_MS))
+async function delay(page: Page, path: RegExp, ms: number): Promise<void> {
+  await page.route(path, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, ms))
     await route.continue().catch(() => {})
   })
 }
 
 async function prepare(page: Page): Promise<Page> {
   await page.addInitScript({ content: SAMPLER_SOURCE })
-  await holdConversations(page)
+  await delay(page, /\/api\/workspaces\/[^/]+\/streams\/[^/]+\/bootstrap(\?|$)/, BOOTSTRAP_DELAY_MS)
+  await delay(page, /\/api\/workspaces\/[^/]+\/streams\/[^/]+\/conversations(\?|$)/, CONVERSATIONS_DELAY_MS)
   return page
 }
 
@@ -105,7 +119,12 @@ async function seed(page: Page) {
     )
     .toEqual([expect.any(String), expect.any(String), expect.any(String)])
 
-  await expect(page.getByTestId("stream-timeline").getByText("Something about the third topic")).toBeVisible()
+  // The warm reload must start from a saved copy of the settled list. The live
+  // list can lag the API (a socket update racing a refetch), so load it fresh.
+  await page.reload()
+  const timeline = page.getByTestId("stream-timeline")
+  await expect(timeline.getByText("Something about the third topic")).toBeVisible({ timeout: 20_000 })
+  await expect(timeline.locator('[data-message-id][data-group-continuation="true"]')).toHaveCount(0)
   return { workspaceId, streamId, otherId, runName, messageIds }
 }
 
