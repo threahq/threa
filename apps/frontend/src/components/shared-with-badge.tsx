@@ -1,8 +1,11 @@
+import { useMemo } from "react"
 import { Building2 } from "lucide-react"
 import type { ConnectedWorkspace } from "@threahq/types"
 import { Badge } from "@/components/ui/badge"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { useStreamBootstrap } from "@/hooks/use-streams"
+import { useOtherWorkspaces } from "@/lib/use-other-workspace"
+import { useStreamFromStore } from "@/stores/stream-store"
 import type { CachedStreamBootstrap } from "@/sync/stream-sync"
 import { cn } from "@/lib/utils"
 
@@ -17,6 +20,27 @@ interface SharedWithBadgeProps {
 
 function pickConnectedWorkspaces(bootstrap: CachedStreamBootstrap) {
   return bootstrap.connectedWorkspaces
+}
+
+function pickConnectedWorkspaceIds(row: { connectedWorkspaceIds?: string[] }) {
+  return { ids: row.connectedWorkspaceIds }
+}
+
+/**
+ * The channel's partners, named from the workspace's `otherWorkspaces` so a rename or new icon reaches every badge.
+ * The ids come from the stored stream row, which outlives a reload; the stream bootstrap fills in what neither holds.
+ */
+function resolveConnectedWorkspaces(
+  storedIds: string[] | undefined,
+  fromBootstrap: ConnectedWorkspace[] | undefined,
+  otherWorkspaces: ConnectedWorkspace[]
+): ConnectedWorkspace[] {
+  const ids = storedIds ?? fromBootstrap?.map((workspace) => workspace.id) ?? []
+  return ids.flatMap((id) => {
+    const workspace =
+      otherWorkspaces.find((other) => other.id === id) ?? fromBootstrap?.find((connected) => connected.id === id)
+    return workspace ? [workspace] : []
+  })
 }
 
 function WorkspaceIconStack({ workspaces }: { workspaces: ConnectedWorkspace[] }) {
@@ -37,10 +61,15 @@ function WorkspaceIconStack({ workspaces }: { workspaces: ConnectedWorkspace[] }
 
 /** Names the other workspaces a shared channel, or a thread in one, is connected to. */
 export function SharedWithBadge({ workspaceId, stream, className, wrap = false }: SharedWithBadgeProps) {
-  const { data: connectedWorkspaces } = useStreamBootstrap(workspaceId, stream.rootStreamId ?? stream.id, {
-    select: pickConnectedWorkspaces,
-  })
-  if (!connectedWorkspaces?.length) return null
+  const rootStreamId = stream.rootStreamId ?? stream.id
+  const storedIds = useStreamFromStore(workspaceId, rootStreamId, pickConnectedWorkspaceIds)?.ids
+  const { data: fromBootstrap } = useStreamBootstrap(workspaceId, rootStreamId, { select: pickConnectedWorkspaces })
+  const otherWorkspaces = useOtherWorkspaces(workspaceId)
+  const connectedWorkspaces = useMemo(
+    () => resolveConnectedWorkspaces(storedIds, fromBootstrap, otherWorkspaces),
+    [storedIds, fromBootstrap, otherWorkspaces]
+  )
+  if (connectedWorkspaces.length === 0) return null
 
   const label = `Shared with ${connectedWorkspaces.map((workspace) => workspace.name).join(", ")}`
   const iconWorkspaces = connectedWorkspaces.filter((workspace) => workspace.iconKey).slice(0, MAX_ICONS)

@@ -20,7 +20,7 @@ import { StreamConnectionImportService, StreamConnectionService } from "../../sr
 import { StreamConnectionRepository } from "../../src/features/stream-connections/repository"
 import { ControlPlaneClient } from "../../src/lib/control-plane-client"
 import { JobQueues } from "../../src/lib/queue"
-import type { StreamConnectionUpdatedOutboxPayload } from "../../src/lib/outbox"
+import type { OtherWorkspaceUpdatedOutboxPayload, StreamConnectionUpdatedOutboxPayload } from "../../src/lib/outbox"
 import { attachmentId, extractionId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { AttachmentExtractionRepository, AttachmentRepository } from "../../src/features/attachments"
 
@@ -94,6 +94,16 @@ describe("StreamConnectionService", () => {
        WHERE event_type = 'stream_connection:updated' AND payload->>'workspaceId' = ANY($1)
        ORDER BY id`,
       [workspaceIds]
+    )
+    return result.rows.map((row) => row.payload)
+  }
+
+  async function otherWorkspaceEvents(workspaceId: string) {
+    const result = await pool.query<{ payload: OtherWorkspaceUpdatedOutboxPayload }>(
+      `SELECT payload FROM outbox
+       WHERE event_type = 'workspace:other_workspace_updated' AND payload->>'workspaceId' = $1
+       ORDER BY id`,
+      [workspaceId]
     )
     return result.rows.map((row) => row.payload)
   }
@@ -673,6 +683,57 @@ describe("StreamConnectionService", () => {
     expect(listed.map((c) => ({ state: c.state, remote: c.remoteWorkspaceId }))).toEqual([
       { state: "active", remote: partner.id },
     ])
+  })
+
+  test("should tell each side the partner's new name and icon when a snapshot changes them", async () => {
+    const host = await seedWorkspace("Acme")
+    const partner = await seedWorkspace("Globex")
+    const stream = await seedStream(host.id, host.adminId)
+    const active = activated(snapshot(host, stream.id), partner)
+    const renamed = {
+      ...active,
+      revision: active.revision + 1,
+      hostWorkspaceName: "Acme Corp",
+      hostWorkspaceIconKey: `avatars/${host.id}/workspace/1700000000000`,
+    }
+
+    await service.applySnapshot(active)
+    await service.applySnapshot(renamed)
+
+    expect({
+      host: await otherWorkspaceEvents(host.id),
+      partner: await otherWorkspaceEvents(partner.id),
+    }).toEqual({
+      host: [{ workspaceId: host.id, otherWorkspace: { id: partner.id, name: "Globex", iconKey: null } }],
+      partner: [
+        { workspaceId: partner.id, otherWorkspace: { id: host.id, name: "Acme", iconKey: null } },
+        {
+          workspaceId: partner.id,
+          otherWorkspace: { id: host.id, name: "Acme Corp", iconKey: renamed.hostWorkspaceIconKey },
+        },
+      ],
+    })
+  })
+
+  test("should tell no one about the partner when a snapshot changes neither its name nor its icon", async () => {
+    const host = await seedWorkspace("Acme")
+    const partner = await seedWorkspace("Globex")
+    const stream = await seedStream(host.id, host.adminId)
+    const active = activated(snapshot(host, stream.id), partner)
+    const extended = {
+      ...active,
+      revision: active.revision + 1,
+      expiresAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+    }
+
+    await service.applySnapshot(active)
+    const before = { host: await otherWorkspaceEvents(host.id), partner: await otherWorkspaceEvents(partner.id) }
+    await service.applySnapshot(extended)
+
+    expect({
+      host: await otherWorkspaceEvents(host.id),
+      partner: await otherWorkspaceEvents(partner.id),
+    }).toEqual(before)
   })
 
   test("should drop the link from the list once the host revokes it", async () => {

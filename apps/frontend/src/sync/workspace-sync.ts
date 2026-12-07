@@ -54,13 +54,15 @@ import type { SyncEventSource } from "./socket-event-gate"
 import type { QueryClient } from "@tanstack/react-query"
 import { postClearNotifications } from "@/lib/sw-messages"
 import { decodeImages } from "@/hooks/use-preload-images"
-import { OWN_WORKSPACE_ICON_TILES, workspaceIconUrls } from "@/lib/workspace-icons"
+import { OTHER_WORKSPACE_ICON_TILES, OWN_WORKSPACE_ICON_TILES, workspaceIconUrls } from "@/lib/workspace-icons"
 import { streamKeys } from "@/hooks/use-streams"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import type { WorkspaceListResult } from "@/api/workspaces"
 import type {
   WorkspaceNameUpdatedPayload,
   WorkspaceIconUpdatedPayload,
+  OtherWorkspaceUpdatedPayload,
+  ConnectedWorkspace,
   Workspace,
   ActorCopy,
   Stream,
@@ -441,6 +443,45 @@ export async function applyWorkspaceIdentity(
       : old
   )
   await db.workspaces.update(workspaceId, patch)
+}
+
+const latestOtherWorkspacePatch = new Map<string, number>()
+
+/**
+ * A partner workspace's name and icon, replaced by id (or added) in the bootstrap's `otherWorkspaces` and the
+ * persisted workspace metadata. A new icon's tile is decoded first, so badges and profiles swap old for new in one frame.
+ */
+export async function applyOtherWorkspace(
+  queryClient: QueryClient,
+  workspaceId: string,
+  otherWorkspace: ConnectedWorkspace
+): Promise<void> {
+  const patchKey = `${workspaceId}/${otherWorkspace.id}`
+  const call = (latestOtherWorkspacePatch.get(patchKey) ?? 0) + 1
+  latestOtherWorkspacePatch.set(patchKey, call)
+  if (otherWorkspace.iconKey) {
+    await decodeImages(
+      workspaceIconUrls(
+        [{ workspaceId: otherWorkspace.id, iconKey: otherWorkspace.iconKey }],
+        OTHER_WORKSPACE_ICON_TILES
+      )
+    )
+    // A newer patch for this partner landed while this one decoded; applying this one now would undo it.
+    if (latestOtherWorkspacePatch.get(patchKey) !== call) return
+  }
+  const upsert = (workspaces: ConnectedWorkspace[] = []) =>
+    workspaces.some((workspace) => workspace.id === otherWorkspace.id)
+      ? workspaces.map((workspace) => (workspace.id === otherWorkspace.id ? otherWorkspace : workspace))
+      : [...workspaces, otherWorkspace]
+  updateBootstrapOrInvalidate(queryClient, workspaceId, (old) => ({
+    ...old,
+    otherWorkspaces: upsert(old.otherWorkspaces),
+  }))
+  await db.transaction("rw", db.workspaceMetadata, async () => {
+    const row = await db.workspaceMetadata.get(workspaceId)
+    if (!row) return
+    await db.workspaceMetadata.update(workspaceId, { otherWorkspaces: upsert(row.otherWorkspaces) })
+  })
 }
 
 /**
@@ -2182,6 +2223,11 @@ export function registerWorkspaceSocketHandlers(
     await applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: payload.iconKey })
   }
 
+  const handleOtherWorkspaceUpdated = async (payload: OtherWorkspaceUpdatedPayload) => {
+    if (payload.workspaceId !== workspaceId) return
+    await applyOtherWorkspace(queryClient, workspaceId, payload.otherWorkspace)
+  }
+
   // Handle feature flags updated (a platform admin toggled a flag from the
   // backoffice). Two scope-routed events, each patching only its own raw layer
   // and leaving the other intact; the hook re-resolves (INV-53 via the guard).
@@ -2865,6 +2911,7 @@ export function registerWorkspaceSocketHandlers(
   socket.on("workspace_settings:updated", handleWorkspaceSettingsUpdated)
   socket.on("workspace:name_updated", handleWorkspaceNameUpdated)
   socket.on("workspace:icon_updated", handleWorkspaceIconUpdated)
+  socket.on("workspace:other_workspace_updated", handleOtherWorkspaceUpdated)
   socket.on("feature_flags:updated", handleFeatureFlagsUpdated)
   socket.on("feature_flags:workspace_updated", handleFeatureFlagsWorkspaceUpdated)
   socket.on("bot:created", handleBotCreated)
@@ -2948,6 +2995,7 @@ export function registerWorkspaceSocketHandlers(
     socket.off("workspace_settings:updated", handleWorkspaceSettingsUpdated)
     socket.off("workspace:name_updated", handleWorkspaceNameUpdated)
     socket.off("workspace:icon_updated", handleWorkspaceIconUpdated)
+    socket.off("workspace:other_workspace_updated", handleOtherWorkspaceUpdated)
     socket.off("feature_flags:updated", handleFeatureFlagsUpdated)
     socket.off("feature_flags:workspace_updated", handleFeatureFlagsWorkspaceUpdated)
     socket.off("bot:created", handleBotCreated)
@@ -3337,6 +3385,7 @@ async function applyWorkspaceBootstrapOnce(
     configuredToolCategories: bootstrap.configuredToolCategories,
     featureFlags: bootstrap.featureFlags,
     onboardingStreamId: bootstrap.onboardingStreamId ?? null,
+    otherWorkspaces: bootstrap.otherWorkspaces,
     _cachedAt: now,
   }
 
@@ -3713,6 +3762,7 @@ async function applyWorkspaceBootstrapOnce(
         commands: bootstrap.commands,
         configuredToolCategories: bootstrap.configuredToolCategories,
         onboardingStreamId: metadataRow.onboardingStreamId,
+        otherWorkspaces: metadataRow.otherWorkspaces,
         _cachedAt: now,
       },
     },
@@ -3814,6 +3864,7 @@ export async function applyReconnectBootstrapBatch(
         // stream-bootstrap mirrors locally (`contextBag` is the
         // canonical example — see `applyStreamBootstrap`).
         contextBag: local?.contextBag,
+        connectedWorkspaceIds: local?.connectedWorkspaceIds,
         _cachedAt: now,
       }
     }),
@@ -3861,6 +3912,7 @@ export async function applyReconnectBootstrapBatch(
     configuredToolCategories: finalBootstrap.configuredToolCategories,
     featureFlags: finalBootstrap.featureFlags,
     onboardingStreamId: finalBootstrap.onboardingStreamId ?? null,
+    otherWorkspaces: finalBootstrap.otherWorkspaces,
     _cachedAt: now,
   }
 
@@ -4202,6 +4254,7 @@ export async function applyReconnectBootstrapBatch(
         commands: finalBootstrap.commands,
         configuredToolCategories: finalBootstrap.configuredToolCategories,
         onboardingStreamId: metadataRow.onboardingStreamId,
+        otherWorkspaces: metadataRow.otherWorkspaces,
         _cachedAt: now,
       },
     },

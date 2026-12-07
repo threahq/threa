@@ -45,8 +45,7 @@ import { ApiError } from "@/api/client"
 import { markInitialRevealComplete } from "@/sync/reveal-gate"
 import { createSelectorContext } from "@/lib/selector-context"
 import { isServerStreamId } from "@/lib/stream-ids"
-import { getAvatarUrl, type WorkspaceBootstrap } from "@threahq/types"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { getAvatarUrl } from "@threahq/types"
 import { OTHER_WORKSPACE_ICON_TILES, OWN_WORKSPACE_ICON_TILES, workspaceIconUrls } from "@/lib/workspace-icons"
 import { cn } from "@/lib/utils"
 
@@ -102,7 +101,6 @@ interface RevealParticipantState {
 }
 
 const pickUnreadStateId = (state: CachedUnreadState) => state.id
-const selectOtherWorkspaces = (bootstrap: WorkspaceBootstrap) => bootstrap.otherWorkspaces
 
 const CoordinatedLoadingContext = createSelectorContext<CoordinatedLoadingContextValue | null>(null)
 
@@ -341,8 +339,7 @@ export function CoordinatedLoadingProvider({ workspaceId, streamIds, children }:
   )
   const customEmojiSettled = usePreloadImages(customEmojiUrls)
 
-  // The bootstrap cache, not IDB, holds `otherWorkspaces`; a primed load reveals before it arrives rather than wait on the network.
-  const otherWorkspaces = useCachedWorkspaceBootstrap(workspaceId, selectOtherWorkspaces)
+  const otherWorkspaces = idbMetadata?.otherWorkspaces
   const ownIconKey = idbWorkspace?.iconKey
   const workspaceIconUrlList = useMemo(
     () => [

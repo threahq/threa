@@ -1581,6 +1581,7 @@ export {
   updateWorkspaceSchema,
   type WorkspaceNameUpdatedPayload,
   type WorkspaceIconUpdatedPayload,
+  type OtherWorkspaceUpdatedPayload,
 } from "./workspaces"
 
 // Org workspaces (Threa Connect: the unclaimed workspace for a counterpart org)

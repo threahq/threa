@@ -717,6 +717,19 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
     expect((await db.workspaceMetadata.get("ws_1"))?.onboardingStreamId).toBe("stream_meet")
   })
 
+  it("should persist the partner workspaces so their names and icons survive a reload", async () => {
+    const otherWorkspaces = [{ id: "ws_globex", name: "Globex", iconKey: "avatars/ws_globex/workspace/1" }]
+    await applyWorkspaceBootstrap("ws_1", makeBootstrap({ otherWorkspaces }))
+
+    const { renderHook } = await import("@testing-library/react")
+    const { useWorkspaceMetadata } = await import("@/stores/workspace-store")
+    const { result } = renderHook(() => useWorkspaceMetadata("ws_1"))
+    expect({
+      stored: (await db.workspaceMetadata.get("ws_1"))?.otherWorkspaces,
+      store: result.current?.otherWorkspaces,
+    }).toEqual({ stored: otherWorkspaces, store: otherWorkspaces })
+  })
+
   it("should keep the Meet Ariadne stream id when a snapshot fetched before the click lacks it", async () => {
     await applyWorkspaceBootstrap("ws_1", makeBootstrap({ onboardingStreamId: "stream_meet" }))
     await applyWorkspaceBootstrap("ws_1", makeBootstrap({ onboardingStreamId: null }))
@@ -2265,6 +2278,81 @@ describe("registerWorkspaceSocketHandlers", () => {
           stored: "avatars/ws_1/workspace/123",
         })
       )
+      cleanup()
+    })
+  })
+
+  describe("workspace:other_workspace_updated", () => {
+    const initech = { id: "ws_initech", name: "Initech", iconKey: null }
+    const globex = { id: "ws_globex", name: "Globex", iconKey: null }
+    const renamedGlobex = { id: "ws_globex", name: "Globex Corp", iconKey: "avatars/ws_globex/workspace/123" }
+
+    beforeEach(() => {
+      stubImageDecoding()
+    })
+
+    afterEach(async () => {
+      vi.unstubAllGlobals()
+      await db.workspaceMetadata.clear()
+    })
+
+    async function readOtherWorkspaces(queryClient: QueryClient) {
+      return {
+        bootstrap: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.otherWorkspaces,
+        stored: (await db.workspaceMetadata.get("ws_1"))?.otherWorkspaces,
+      }
+    }
+
+    it("should replace the partner in the bootstrap cache and the stored metadata once its icon has decoded", async () => {
+      const queryClient = new QueryClient()
+      queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap({ otherWorkspaces: [globex, initech] }))
+      await db.workspaceMetadata.put({
+        id: "ws_1",
+        workspaceId: "ws_1",
+        emojis: [],
+        emojiWeights: {},
+        commands: [],
+        otherWorkspaces: [globex, initech],
+        _cachedAt: 1,
+      })
+      const { socket, emit } = createTestSocket()
+      const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+      emit("workspace:other_workspace_updated", { workspaceId: "ws_1", otherWorkspace: renamedGlobex })
+      await vi.waitFor(() => expect(FakeImage.created).toHaveLength(1))
+      const whileDecoding = await readOtherWorkspaces(queryClient)
+      FakeImage.created[0].finishDecode()
+
+      await vi.waitFor(async () =>
+        expect({ whileDecoding, decoded: await readOtherWorkspaces(queryClient) }).toEqual({
+          whileDecoding: { bootstrap: [globex, initech], stored: [globex, initech] },
+          decoded: { bootstrap: [renamedGlobex, initech], stored: [renamedGlobex, initech] },
+        })
+      )
+      cleanup()
+    })
+
+    it("should add a partner the workspace did not know when one arrives without an icon", async () => {
+      const queryClient = new QueryClient()
+      queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap({ otherWorkspaces: [initech] }))
+      await db.workspaceMetadata.put({
+        id: "ws_1",
+        workspaceId: "ws_1",
+        emojis: [],
+        emojiWeights: {},
+        commands: [],
+        otherWorkspaces: [initech],
+        _cachedAt: 1,
+      })
+      const { socket, emitAsync } = createTestSocket()
+      const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+      await emitAsync("workspace:other_workspace_updated", { workspaceId: "ws_1", otherWorkspace: globex })
+
+      expect(await readOtherWorkspaces(queryClient)).toEqual({
+        bootstrap: [initech, globex],
+        stored: [initech, globex],
+      })
       cleanup()
     })
   })

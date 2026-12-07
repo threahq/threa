@@ -258,7 +258,7 @@ export class StreamConnectionService {
   }
 
   /**
-   * Writes the snapshots, an event for each row they changed, the copies they
+   * Writes the snapshots, an event for each row they changed and for each partner workspace they renamed, the copies they
    * froze or thawed, and a pull of each active partner row they changed, in one
    * transaction: a partner that just accepted reads the channel's history
    * without waiting for the host to post. Returns the local row count.
@@ -267,6 +267,7 @@ export class StreamConnectionService {
     return withTransaction(this.pool, async (client) => {
       const { localRows, changed } = await StreamConnectionRepository.applySnapshots(client, snapshots)
       await this.publishChanges(client, changed)
+      await this.publishOtherWorkspaces(client, changed)
       await this.syncCopies(client, changed)
       await enqueuePulls(
         client,
@@ -341,6 +342,28 @@ export class StreamConnectionService {
         },
       ]
     })
+    if (entries.length > 0) await OutboxRepository.insertMany(client, entries)
+  }
+
+  /** Every member's shared-with badges and external profiles, for each partner workspace a changed row now names differently. */
+  private async publishOtherWorkspaces(client: PoolClient, changed: AppliedStreamConnection[]): Promise<void> {
+    const remoteIdsByWorkspace = new Map<string, Set<string>>()
+    for (const { workspaceId, connection, remoteIdentityChanged } of changed) {
+      if (!remoteIdentityChanged || !connection.remoteWorkspaceId) continue
+      const ids = remoteIdsByWorkspace.get(workspaceId) ?? new Set<string>()
+      remoteIdsByWorkspace.set(workspaceId, ids.add(connection.remoteWorkspaceId))
+    }
+
+    const entries = []
+    for (const [workspaceId, ids] of remoteIdsByWorkspace) {
+      const otherWorkspaces = await StreamConnectionRepository.listOtherWorkspaces(client, workspaceId, [...ids])
+      for (const otherWorkspace of otherWorkspaces) {
+        entries.push({
+          eventType: "workspace:other_workspace_updated" as const,
+          payload: { workspaceId, otherWorkspace },
+        })
+      }
+    }
     if (entries.length > 0) await OutboxRepository.insertMany(client, entries)
   }
 

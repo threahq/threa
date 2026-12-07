@@ -36,6 +36,8 @@ const COLUMNS = `id, role, state, stream_id, remote_workspace_id, remote_workspa
 export interface AppliedStreamConnection {
   workspaceId: string
   connection: StreamConnection
+  /** The row is new, or now names a different remote workspace, name or icon than it did before this apply. */
+  remoteIdentityChanged: boolean
 }
 
 export interface ApplySnapshotsResult {
@@ -94,7 +96,9 @@ export const StreamConnectionRepository = {
    */
   async applySnapshots(db: Querier, snapshots: StreamConnectionSnapshot[]): Promise<ApplySnapshotsResult> {
     if (snapshots.length === 0) return { localRows: 0, changed: [] }
-    const result = await db.query<StreamConnectionRow & { local_rows: number; workspace_id: string | null }>(sql`
+    const result = await db.query<
+      StreamConnectionRow & { local_rows: number; workspace_id: string | null; remote_identity_changed: boolean }
+    >(sql`
       WITH snapshot AS (
         SELECT * FROM jsonb_to_recordset(${JSON.stringify(snapshots)}::jsonb) AS s (
           id text, revision integer, state text, "hostWorkspaceId" text, "hostWorkspaceName" text,
@@ -122,6 +126,14 @@ export const StreamConnectionRepository = {
       local_side AS (
         SELECT side.* FROM side JOIN workspaces w ON w.id = side.workspace_id
       ),
+      -- The stored rows before this apply, locked so a concurrent apply can't change them between this read and the write.
+      previous AS (
+        SELECT sc.workspace_id, sc.id, sc.remote_workspace_id, sc.remote_workspace_name, sc.remote_workspace_icon_key
+        FROM stream_connections sc
+        JOIN local_side ls ON sc.workspace_id = ls.workspace_id AND sc.id = ls.snapshot_id
+        ORDER BY sc.workspace_id, sc.id
+        FOR UPDATE OF sc
+      ),
       upserted AS (
         INSERT INTO stream_connections (
           workspace_id, id, role, state, stream_id, remote_workspace_id, remote_workspace_name,
@@ -132,6 +144,8 @@ export const StreamConnectionRepository = {
           ls.remote_workspace_icon_key, CASE WHEN ls.role = 'partner' THEN s."partnerVisibility" END, ls.invited_by, ls.accepted_by,
           s."expiresAt", s.revision
         FROM local_side ls JOIN snapshot s ON s.id = ls.snapshot_id
+        -- Joined only so the rows are locked before they are written.
+        LEFT JOIN previous p ON p.workspace_id = ls.workspace_id AND p.id = s.id
         -- Concurrent applies lock rows in one order, so they queue instead of deadlocking.
         ORDER BY ls.workspace_id, s.id
         ON CONFLICT (workspace_id, id) DO UPDATE SET
@@ -149,14 +163,27 @@ export const StreamConnectionRepository = {
         WHERE stream_connections.revision < EXCLUDED.revision
         RETURNING workspace_id, ${sql.raw(COLUMNS)}
       )
-      SELECT lc.local_rows, u.*
+      SELECT lc.local_rows, u.*,
+        (p.id IS NULL
+          OR p.remote_workspace_id IS DISTINCT FROM u.remote_workspace_id
+          OR p.remote_workspace_name IS DISTINCT FROM u.remote_workspace_name
+          OR p.remote_workspace_icon_key IS DISTINCT FROM u.remote_workspace_icon_key) AS remote_identity_changed
       FROM (SELECT COUNT(*)::int AS local_rows FROM local_side) lc
       LEFT JOIN upserted u ON true
+      LEFT JOIN previous p ON p.workspace_id = u.workspace_id AND p.id = u.id
     `)
     return {
       localRows: result.rows[0].local_rows,
       changed: result.rows.flatMap((row) =>
-        row.workspace_id === null ? [] : [{ workspaceId: row.workspace_id, connection: mapRow(row) }]
+        row.workspace_id === null
+          ? []
+          : [
+              {
+                workspaceId: row.workspace_id,
+                connection: mapRow(row),
+                remoteIdentityChanged: row.remote_identity_changed,
+              },
+            ]
       ),
     }
   },
@@ -244,12 +271,18 @@ export const StreamConnectionRepository = {
    * Every workspace this one shares or once shared a channel with, in any role, each named as its
    * freshest row has it. Only active connections receive identity re-syncs, so an active row wins,
    * then the most recently written; revisions count per connection and don't compare across them.
+   * Only the given remote workspaces, when given.
    */
-  async listOtherWorkspaces(db: Querier, workspaceId: string): Promise<ConnectedWorkspace[]> {
+  async listOtherWorkspaces(
+    db: Querier,
+    workspaceId: string,
+    remoteWorkspaceIds?: string[]
+  ): Promise<ConnectedWorkspace[]> {
     const result = await db.query<RemoteWorkspaceRow & { remote_workspace_name: string }>(sql`
       SELECT DISTINCT ON (remote_workspace_id) remote_workspace_id, remote_workspace_name, remote_workspace_icon_key
       FROM stream_connections
       WHERE workspace_id = ${workspaceId} AND remote_workspace_id IS NOT NULL AND remote_workspace_name IS NOT NULL
+        AND (${remoteWorkspaceIds ?? null}::text[] IS NULL OR remote_workspace_id = ANY(${remoteWorkspaceIds ?? null}::text[]))
       ORDER BY remote_workspace_id, (state = 'active') DESC, updated_at DESC, id
     `)
     return result.rows.map((row) => ({
