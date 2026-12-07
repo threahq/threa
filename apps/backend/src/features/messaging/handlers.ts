@@ -2,7 +2,7 @@ import { z } from "zod"
 import type { Request, Response } from "express"
 import type { Pool, PoolClient } from "pg"
 import type { EventService } from "./event-service"
-import type { Stream, StreamService } from "../streams"
+import { StreamEventRepository, type Stream, type StreamService } from "../streams"
 import type { Message } from "./repository"
 import { copyWriteUnsupported, type StreamConnectionForwardService } from "../stream-connections"
 import {
@@ -275,6 +275,17 @@ export function createMessageHandlers({
       target: { streamId: accessible.id },
     })
     return { stream, forward: requireForwardService() }
+  }
+
+  /** The copy's own reaction event for a forwarded change, so the actor's answer orders against its echo. */
+  async function forwardedReactionSequence(
+    workspaceId: string,
+    streamId: string,
+    reaction: { messageId: string; emoji: string; userId: string },
+    eventType: "reaction_added" | "reaction_removed"
+  ): Promise<string | undefined> {
+    const latest = await StreamEventRepository.findLatestReactionEvent(pool, workspaceId, streamId, reaction)
+    return latest?.eventType === eventType ? latest.sequence.toString() : undefined
   }
 
   async function assertDmSharesConfirmed(
@@ -628,7 +639,13 @@ export function createMessageHandlers({
           messageId,
           emoji: shortcode,
         })
-        return res.json({ message: serializeMessage(reacted), reaction: { emoji: shortcode, userId } })
+        const sequence = await forwardedReactionSequence(
+          workspaceId,
+          copy.stream.id,
+          { messageId, emoji: shortcode, userId },
+          "reaction_added"
+        )
+        return res.json({ message: serializeMessage(reacted), reaction: { emoji: shortcode, userId, sequence } })
       }
 
       const result = await eventService.addReactionForPrincipal(
@@ -681,7 +698,13 @@ export function createMessageHandlers({
           messageId,
           emoji: shortcode,
         })
-        return res.json({ message: serializeMessage(unreacted), reaction: { emoji: shortcode, userId } })
+        const sequence = await forwardedReactionSequence(
+          workspaceId,
+          copy.stream.id,
+          { messageId, emoji: shortcode, userId },
+          "reaction_removed"
+        )
+        return res.json({ message: serializeMessage(unreacted), reaction: { emoji: shortcode, userId, sequence } })
       }
 
       const result = await eventService.removeReactionForPrincipal(
