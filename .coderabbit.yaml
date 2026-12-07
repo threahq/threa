@@ -138,6 +138,18 @@ reviews:
         mutation can see its result, onSuccess writes the response into the query cache.
         Flag a mutation whose visible result reaches the actor's screen only through a
         socket event; the event is for other sessions. (INV-71)
+        Every bootstrap field works offline and stays live: a field added to
+        WorkspaceBootstrap or StreamBootstrap is stored in IndexedDB with socket events
+        that write IDB, or memory-only with the reason in its memoryOnly string, and is
+        declared in the contract tables in apps/frontend/src/sync/bootstrap-contract.test.ts.
+        Those tests prove stored fields round-trip through both the cold and reconnect
+        apply paths, every declared event is registered, and once the bootstrap is
+        applied one event per live field
+        writes IDB; the knownGap field list is frozen in the type. Flag a change that
+        widens the knownGap list, a surface that reads a stored field from the bootstrap
+        query cache instead of an IDB store hook (useWorkspaceMetadata,
+        useStreamFromStore), and a live handler that patches only the query cache for a
+        stored field. (INV-72)
     - path: "apps/backoffice/src/**/*.tsx"
       instructions: |
         Do not define React components inside other React components. Extract to separate
