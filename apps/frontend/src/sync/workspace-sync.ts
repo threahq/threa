@@ -410,6 +410,17 @@ function updateBootstrapOrInvalidate(
 const latestIconPatch = new Map<string, number>()
 
 /**
+ * Decodes an icon's tiles, then says whether this is still the newest icon patch for `key`. A patch that lost the
+ * race must not be applied: it would undo the newer one. Without urls (no icon) there is nothing to wait for.
+ */
+async function decodeIconIfLatest(key: string, urls: string[]): Promise<boolean> {
+  const call = (latestIconPatch.get(key) ?? 0) + 1
+  latestIconPatch.set(key, call)
+  if (urls.length > 0) await decodeImages(urls)
+  return latestIconPatch.get(key) === call
+}
+
+/**
  * A workspace's new name or icon, written everywhere the client keeps it: the store row the
  * in-workspace UI reads, the bootstrap cache, and the workspace list. Shared by the rename and icon
  * responses and the `workspace:name_updated` / `workspace:icon_updated` broadcasts. A new icon's tiles are
@@ -421,13 +432,8 @@ export async function applyWorkspaceIdentity(
   patch: Partial<Pick<Workspace, "name" | "iconKey">>
 ): Promise<void> {
   if (patch.iconKey !== undefined) {
-    const call = (latestIconPatch.get(workspaceId) ?? 0) + 1
-    latestIconPatch.set(workspaceId, call)
-    if (patch.iconKey) {
-      await decodeImages(workspaceIconUrls([{ workspaceId, iconKey: patch.iconKey }], OWN_WORKSPACE_ICON_TILES))
-      // A newer icon patch landed while this one decoded; applying this one now would undo it.
-      if (latestIconPatch.get(workspaceId) !== call) return
-    }
+    const urls = workspaceIconUrls([{ workspaceId, iconKey: patch.iconKey }], OWN_WORKSPACE_ICON_TILES)
+    if (!(await decodeIconIfLatest(workspaceId, urls))) return
   }
   queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) =>
     old ? { ...old, workspace: { ...old.workspace, ...patch } } : old
@@ -445,43 +451,33 @@ export async function applyWorkspaceIdentity(
   await db.workspaces.update(workspaceId, patch)
 }
 
-const latestOtherWorkspacePatch = new Map<string, number>()
-
 /**
- * A partner workspace's name and icon, replaced by id (or added) in the bootstrap's `otherWorkspaces` and the
- * persisted workspace metadata. A new icon's tile is decoded first, so badges and profiles swap old for new in one frame.
+ * A partner workspace's name and icon, replaced by id (or added) in the persisted workspace metadata's
+ * `otherWorkspaces`, the one copy partner identity is read from. A new icon's tile is decoded first, so badges and
+ * profiles swap old for new in one frame.
  */
 export async function applyOtherWorkspace(
   queryClient: QueryClient,
   workspaceId: string,
   otherWorkspace: ConnectedWorkspace
 ): Promise<void> {
-  const patchKey = `${workspaceId}/${otherWorkspace.id}`
-  const call = (latestOtherWorkspacePatch.get(patchKey) ?? 0) + 1
-  latestOtherWorkspacePatch.set(patchKey, call)
-  if (otherWorkspace.iconKey) {
-    await decodeImages(
-      workspaceIconUrls(
-        [{ workspaceId: otherWorkspace.id, iconKey: otherWorkspace.iconKey }],
-        OTHER_WORKSPACE_ICON_TILES
-      )
-    )
-    // A newer patch for this partner landed while this one decoded; applying this one now would undo it.
-    if (latestOtherWorkspacePatch.get(patchKey) !== call) return
-  }
+  const urls = workspaceIconUrls(
+    [{ workspaceId: otherWorkspace.id, iconKey: otherWorkspace.iconKey }],
+    OTHER_WORKSPACE_ICON_TILES
+  )
+  if (!(await decodeIconIfLatest(`${workspaceId}/${otherWorkspace.id}`, urls))) return
   const upsert = (workspaces: ConnectedWorkspace[] = []) =>
     workspaces.some((workspace) => workspace.id === otherWorkspace.id)
       ? workspaces.map((workspace) => (workspace.id === otherWorkspace.id ? otherWorkspace : workspace))
       : [...workspaces, otherWorkspace]
-  updateBootstrapOrInvalidate(queryClient, workspaceId, (old) => ({
-    ...old,
-    otherWorkspaces: upsert(old.otherWorkspaces),
-  }))
-  await db.transaction("rw", db.workspaceMetadata, async () => {
+  const stored = await db.transaction("rw", db.workspaceMetadata, async () => {
     const row = await db.workspaceMetadata.get(workspaceId)
-    if (!row) return
+    if (!row) return false
     await db.workspaceMetadata.update(workspaceId, { otherWorkspaces: upsert(row.otherWorkspaces) })
+    return true
   })
+  // No metadata row means no bootstrap has landed yet; refetching lists this partner as the server now has it.
+  if (!stored) void queryClient.invalidateQueries({ queryKey: workspaceKeys.bootstrap(workspaceId) })
 }
 
 /**

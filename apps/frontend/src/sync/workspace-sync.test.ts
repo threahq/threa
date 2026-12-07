@@ -45,6 +45,7 @@ import {
   type WorkspaceBootstrap,
   type WorkspacePermissionSlug,
   type Activity,
+  type ConnectedWorkspace,
 } from "@threahq/types"
 import { assignmentId } from "@/hooks/use-labels"
 import {
@@ -2296,62 +2297,61 @@ describe("registerWorkspaceSocketHandlers", () => {
       await db.workspaceMetadata.clear()
     })
 
-    async function readOtherWorkspaces(queryClient: QueryClient) {
-      return {
-        bootstrap: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.otherWorkspaces,
-        stored: (await db.workspaceMetadata.get("ws_1"))?.otherWorkspaces,
-      }
-    }
+    const readStored = async () => (await db.workspaceMetadata.get("ws_1"))?.otherWorkspaces
 
-    it("should replace the partner in the bootstrap cache and the stored metadata once its icon has decoded", async () => {
-      const queryClient = new QueryClient()
-      queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap({ otherWorkspaces: [globex, initech] }))
-      await db.workspaceMetadata.put({
+    function storeMetadata(otherWorkspaces: ConnectedWorkspace[]) {
+      return db.workspaceMetadata.put({
         id: "ws_1",
         workspaceId: "ws_1",
         emojis: [],
         emojiWeights: {},
         commands: [],
-        otherWorkspaces: [globex, initech],
+        otherWorkspaces,
         _cachedAt: 1,
       })
+    }
+
+    it("should replace the partner in the stored metadata once its icon has decoded", async () => {
+      await storeMetadata([globex, initech])
       const { socket, emit } = createTestSocket()
-      const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+      const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", new QueryClient(), handlerRefs)
 
       emit("workspace:other_workspace_updated", { workspaceId: "ws_1", otherWorkspace: renamedGlobex })
       await vi.waitFor(() => expect(FakeImage.created).toHaveLength(1))
-      const whileDecoding = await readOtherWorkspaces(queryClient)
+      const whileDecoding = await readStored()
       FakeImage.created[0].finishDecode()
 
       await vi.waitFor(async () =>
-        expect({ whileDecoding, decoded: await readOtherWorkspaces(queryClient) }).toEqual({
-          whileDecoding: { bootstrap: [globex, initech], stored: [globex, initech] },
-          decoded: { bootstrap: [renamedGlobex, initech], stored: [renamedGlobex, initech] },
+        expect({ whileDecoding, decoded: await readStored() }).toEqual({
+          whileDecoding: [globex, initech],
+          decoded: [renamedGlobex, initech],
         })
       )
       cleanup()
     })
 
     it("should add a partner the workspace did not know when one arrives without an icon", async () => {
+      await storeMetadata([initech])
+      const { socket, emitAsync } = createTestSocket()
+      const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", new QueryClient(), handlerRefs)
+
+      await emitAsync("workspace:other_workspace_updated", { workspaceId: "ws_1", otherWorkspace: globex })
+
+      expect(await readStored()).toEqual([initech, globex])
+      cleanup()
+    })
+
+    it("should refetch the workspace bootstrap when a partner arrives before any bootstrap was stored", async () => {
       const queryClient = new QueryClient()
-      queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap({ otherWorkspaces: [initech] }))
-      await db.workspaceMetadata.put({
-        id: "ws_1",
-        workspaceId: "ws_1",
-        emojis: [],
-        emojiWeights: {},
-        commands: [],
-        otherWorkspaces: [initech],
-        _cachedAt: 1,
-      })
+      const invalidate = vi.spyOn(queryClient, "invalidateQueries")
       const { socket, emitAsync } = createTestSocket()
       const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
 
       await emitAsync("workspace:other_workspace_updated", { workspaceId: "ws_1", otherWorkspace: globex })
 
-      expect(await readOtherWorkspaces(queryClient)).toEqual({
-        bootstrap: [initech, globex],
-        stored: [initech, globex],
+      expect({ stored: await db.workspaceMetadata.get("ws_1"), calls: invalidate.mock.calls }).toEqual({
+        stored: undefined,
+        calls: [[{ queryKey: workspaceKeys.bootstrap("ws_1") }]],
       })
       cleanup()
     })

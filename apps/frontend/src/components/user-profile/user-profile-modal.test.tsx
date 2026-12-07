@@ -1,7 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { MemoryRouter, Routes, Route } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { getWorkspaceIconUrl, type GuestDmPolicy, type User, type WorkspaceBootstrap } from "@threahq/types"
+import {
+  getWorkspaceIconUrl,
+  type ConnectedWorkspace,
+  type GuestDmPolicy,
+  type User,
+  type WorkspaceBootstrap,
+} from "@threahq/types"
 import { render, screen, userEvent, waitFor, within } from "@/test"
 import * as authModule from "@/auth"
 import * as workspacesModule from "@/hooks/use-workspaces"
@@ -50,8 +56,23 @@ function cachedUser(overrides: Partial<CachedWorkspaceUser>): CachedWorkspaceUse
   } as CachedWorkspaceUser
 }
 
-function seed(dmPeers: CachedDmPeer[], peer: Partial<CachedWorkspaceUser> = {}) {
+function seed(
+  dmPeers: CachedDmPeer[],
+  peer: Partial<CachedWorkspaceUser> = {},
+  otherWorkspaces?: ConnectedWorkspace[]
+) {
   seedWorkspaceCache(WORKSPACE_ID, {
+    metadata: otherWorkspaces
+      ? {
+          id: WORKSPACE_ID,
+          workspaceId: WORKSPACE_ID,
+          emojis: [],
+          emojiWeights: {},
+          commands: [],
+          otherWorkspaces,
+          _cachedAt: Date.now(),
+        }
+      : undefined,
     workspace: {
       id: WORKSPACE_ID,
       name: "Workspace",
@@ -87,15 +108,10 @@ function makeManager(): CallController {
   }
 }
 
-function renderModal(
-  manager: CallController,
-  guestDmPolicy?: GuestDmPolicy,
-  otherWorkspaces?: WorkspaceBootstrap["otherWorkspaces"]
-) {
+function renderModal(manager: CallController, guestDmPolicy?: GuestDmPolicy) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   queryClient.setQueryData(workspaceKeys.bootstrap(WORKSPACE_ID), {
     workspaceSettings: guestDmPolicy ? { guestDmPolicy } : undefined,
-    otherWorkspaces,
   } as unknown as WorkspaceBootstrap)
   return render(
     <QueryClientProvider client={queryClient}>
@@ -200,17 +216,17 @@ describe("UserProfileModal — host user copy", () => {
 })
 
 describe("UserProfileModal — origin workspace", () => {
-  it("should show the origin workspace's icon and name when the bootstrap knows that workspace", () => {
-    seed(withDm, { originWorkspaceId: "workspace_host" })
+  it("should show the origin workspace's icon and name when the workspace knows that workspace", () => {
     const iconKey = "avatars/workspace_host/workspace/1700000000000"
-    renderModal(makeManager(), undefined, [{ id: "workspace_host", name: "Harbor Co", iconKey }])
+    seed(withDm, { originWorkspaceId: "workspace_host" }, [{ id: "workspace_host", name: "Harbor Co", iconKey }])
+    renderModal(makeManager())
     expect(screen.getByText("Harbor Co")).toBeInTheDocument()
     expect(document.querySelector(`img[src="${getWorkspaceIconUrl("workspace_host", iconKey, 64)}"]`)).not.toBeNull()
   })
 
   it("should show the origin workspace's name and no image when that workspace has no icon", () => {
-    seed(withDm, { originWorkspaceId: "workspace_host" })
-    renderModal(makeManager(), undefined, [{ id: "workspace_host", name: "Harbor Co", iconKey: null }])
+    seed(withDm, { originWorkspaceId: "workspace_host" }, [{ id: "workspace_host", name: "Harbor Co", iconKey: null }])
+    renderModal(makeManager())
     const line = screen.getByText("Harbor Co").closest("p")!
     expect({ name: line.textContent, image: line.querySelector("img"), logo: line.querySelector("svg") }).toEqual({
       name: "Harbor Co",
@@ -219,9 +235,9 @@ describe("UserProfileModal — origin workspace", () => {
     })
   })
 
-  it("should show no workspace line when the origin workspace is not in the bootstrap", () => {
-    seed(withDm, { originWorkspaceId: "workspace_host" })
-    renderModal(makeManager(), undefined, [{ id: "workspace_other", name: "Harbor Co", iconKey: null }])
+  it("should show no workspace line when the workspace does not know the origin workspace", () => {
+    seed(withDm, { originWorkspaceId: "workspace_host" }, [{ id: "workspace_other", name: "Harbor Co", iconKey: null }])
+    renderModal(makeManager())
     expect(screen.queryByText("Harbor Co")).toBeNull()
   })
 })

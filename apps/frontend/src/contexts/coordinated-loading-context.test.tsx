@@ -499,9 +499,10 @@ describe("CoordinatedLoadingProvider", () => {
     expect(screen.getByTestId("phase").textContent).toBe("ready")
   })
 
-  it("should hold the reveal until the workspace's own icon and a persisted partner's icon have loaded when the cache is primed and no bootstrap has arrived", async () => {
+  /** The reveal phase before any icon decodes, once only the workspace's own icon has, and once the partner's has too. */
+  async function revealPhasesAsIconsDecode(primed: boolean) {
     makeReadyWorkspaceState()
-    mockSeedCacheFromIdbResult = true
+    mockSeedCacheFromIdbResult = primed
     mockWorkspace = { id: "workspace_1", iconKey: "avatars/workspace_1/workspace/100" }
     mockMetadata = {
       id: "workspace_1",
@@ -534,7 +535,19 @@ describe("CoordinatedLoadingProvider", () => {
     rerender(tree())
     await flushEffects()
 
-    expect({ beforeIcons, ownIconOnly, afterAll: screen.getByTestId("phase").textContent }).toEqual({
+    return { beforeIcons, ownIconOnly, afterAll: screen.getByTestId("phase").textContent }
+  }
+
+  it("should hold the reveal until the workspace's own icon and a persisted partner's icon have loaded when nothing is cached", async () => {
+    expect(await revealPhasesAsIconsDecode(false)).toEqual({
+      beforeIcons: "loading",
+      ownIconOnly: "loading",
+      afterAll: "ready",
+    })
+  })
+
+  it("should hold the reveal until the workspace's own icon and a persisted partner's icon have loaded when the cache is primed and no bootstrap has arrived", async () => {
+    expect(await revealPhasesAsIconsDecode(true)).toEqual({
       beforeIcons: "loading",
       ownIconOnly: "loading",
       afterAll: "ready",
