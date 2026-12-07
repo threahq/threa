@@ -8,6 +8,7 @@ import { getWorkspaceEmojiIndexes } from "@/stores/actor-lookup"
 import { SyncEngineContext } from "@/sync/sync-engine"
 import { spyOnExport } from "@/test/spy"
 import * as emojiModule from "@/hooks/use-workspace-emoji"
+import * as workspacesModule from "@/hooks/use-workspaces"
 import { MemoryRouter } from "react-router-dom"
 import { SettingsProvider } from "@/contexts"
 import { AuthContext } from "@/auth"
@@ -37,6 +38,7 @@ const TADA: EmojiEntry = {
 }
 
 beforeEach(() => {
+  vi.spyOn(workspacesModule, "useWorkspaceUserId").mockReturnValue("usr_me")
   spyOnExport(emojiModule, "useWorkspaceEmoji").mockReturnValue((() => ({
     emojis: [TADA, PARROT],
     emojiWeights: {},

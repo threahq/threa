@@ -9,6 +9,7 @@ import { spyOnExport } from "@/test/spy"
 import type { EmojiEntry, Message } from "@threahq/types"
 import { messagesApi } from "@/api/messages"
 import * as workspaceEmojiModule from "@/hooks/use-workspace-emoji"
+import * as workspacesModule from "@/hooks/use-workspaces"
 import { getWorkspaceEmojiIndexes } from "@/stores/actor-lookup"
 import { MessageActionDrawer } from "./message-action-drawer"
 import type { MessageActionContext } from "./message-actions"
@@ -75,6 +76,7 @@ function selectInBody(start: number, end: number) {
 }
 
 beforeEach(() => {
+  vi.spyOn(workspacesModule, "useWorkspaceUserId").mockReturnValue("usr_me")
   // The byline renders the send time through RelativeTime, which reads the
   // user's preference context — not mounted here. Key on the date it is handed
   // so the case can check the drawer passes the message's own timestamp.
