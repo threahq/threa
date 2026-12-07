@@ -1,7 +1,7 @@
 import { AuthorTypes, type LastMessagePreview, type StreamEvent } from "@threahq/types"
 import type { CachedEvent, CachedStream, ThreaDatabase } from "@/db/database"
 import { putEventsBounded } from "@/db/event-writes"
-import { readPendingReactions, withPendingReactions } from "@/sync/pending-reactions"
+import { transactionWithPendingReactions, withPendingReactions, type PendingReactions } from "@/sync/pending-reactions"
 import {
   PREFETCH_INBOX_MAX_AGE_MS,
   deletePrefetches,
@@ -37,17 +37,15 @@ function buildPreviewFromEvent(event: StreamEvent): LastMessagePreview {
 export async function applyPrefetch(database: ThreaDatabase, payload: PrefetchPayload): Promise<void> {
   const { workspaceId, streamId, fetchedAt: cachedAt } = payload
   const { sequenceToNum } = await import("@/db/database")
-  const toCached = async (events: StreamEvent[]): Promise<CachedEvent[]> => {
-    const pending = await readPendingReactions(database, workspaceId)
-    return events.map((e) =>
+  const toCached = (events: StreamEvent[], pending: PendingReactions): CachedEvent[] =>
+    events.map((e) =>
       withPendingReactions({ ...e, workspaceId, _sequenceNum: sequenceToNum(e.sequence), _cachedAt: cachedAt }, pending)
     )
-  }
 
   if (payload.kind === "eventsAround") {
     const { around } = payload
-    await database.transaction("rw", [database.events, database.slots, database.pendingOperations], async () => {
-      await putEventsBounded(database.events, await toCached(around.events))
+    await transactionWithPendingReactions(database, workspaceId, [database.events, database.slots], async (pending) => {
+      await putEventsBounded(database.events, toCached(around.events, pending))
       // Warm the pointer slots this prefetch exists to preserve; an
       // events-around window merges (it is not an authoritative snapshot).
       await writeSlotCarrier({ database, workspaceId, streamId, carrier: around, mode: "merge", cachedAt })
@@ -65,11 +63,12 @@ export async function applyPrefetch(database: ThreaDatabase, payload: PrefetchPa
   // sink the stream into "Other". Merge via update() so lastMessagePreview
   // and membership-derived fields (notificationLevel) from
   // applyWorkspaceBootstrap survive.
-  await database.transaction(
-    "rw",
-    [database.events, database.streams, database.slots, database.pendingOperations],
-    async () => {
-      await putEventsBounded(database.events, await toCached(events))
+  await transactionWithPendingReactions(
+    database,
+    workspaceId,
+    [database.events, database.streams, database.slots],
+    async (pending) => {
+      await putEventsBounded(database.events, toCached(events, pending))
 
       // Warm the bootstrap's pointer slots in the same transaction; a cold
       // notification tap otherwise persists events but discards the pointer

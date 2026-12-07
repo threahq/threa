@@ -14,7 +14,7 @@ import { writeSlotCarrier } from "@/stores/slot-store"
 import type { SlotCarrier } from "@/lib/slots"
 import { createStableSelect } from "@/lib/structural-sharing"
 import type { CachedStreamBootstrap } from "@/sync/stream-sync"
-import { readPendingReactions, withPendingReactions } from "@/sync/pending-reactions"
+import { transactionWithPendingReactions, withPendingReactions } from "@/sync/pending-reactions"
 import type { StreamEvent, EventsAroundResponse } from "@threahq/types"
 
 export const eventKeys = {
@@ -307,9 +307,8 @@ export async function cacheToIndexedDB(
   carrier?: SlotCarrier
 ) {
   const now = Date.now()
-  await db.transaction("rw", [db.events, db.slots, db.pendingOperations], async () => {
+  await transactionWithPendingReactions(db, workspaceId, [db.events, db.slots], async (pending) => {
     if (events.length > 0) {
-      const pending = await readPendingReactions(db, workspaceId)
       const existingRows = await db.events.bulkGet(events.map((e) => [workspaceId, e.id]))
       const existingById = new Map(
         existingRows.filter((row): row is NonNullable<typeof row> => row != null).map((row) => [row.id, row] as const)

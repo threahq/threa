@@ -1,4 +1,4 @@
-import type { DBCore, DBCoreTable, DBCoreTransaction, Middleware } from "dexie"
+import Dexie, { type DBCore, type DBCoreTable, type DBCoreTransaction, type Middleware } from "dexie"
 import { defaultFeatureFlagValue } from "@threahq/types"
 import { NO_CAPTURE, getPerfCapture, type PerfCaptureLike } from "@/lib/perf/capture"
 import { isSqliteMarksStore } from "./sqlite-mirror/marks"
@@ -28,13 +28,31 @@ export function setIdbRelaxedDurability(enabled: boolean): void {
   relaxedDurability = enabled
 }
 
+const READ_ONLY_STORES = "threaReadOnlyStores"
+type ReadOnlyZone = { env?: unknown; [READ_ONLY_STORES]?: ReadonlySet<string> }
+// Dexie's zone is the only per-transaction context that reaches the DBCore transaction call.
+const dexieZones = Dexie.Promise as unknown as {
+  PSD: ReadOnlyZone
+  newPSD: <T>(fn: () => T, props: ReadOnlyZone) => T
+}
+
+/**
+ * Opens the transaction `open` starts declaring `stores` only read in it: they
+ * don't count toward its durability, and a write to one of them throws.
+ */
+export function readingOnly<T>(stores: readonly string[], open: () => Promise<T>): Promise<T> {
+  // Keeping the caller's `env` stops Dexie swapping the global Promise inside the zone, which commits SQLite-mirrored transactions early.
+  return dexieZones.newPSD(open, { env: dexieZones.PSD.env, [READ_ONLY_STORES]: new Set(stores) })
+}
+
 function transactionDurability(
   stores: readonly string[],
   mode: "readonly" | "readwrite",
-  relaxed: boolean
+  relaxed: boolean,
+  readOnly: ReadonlySet<string> | undefined
 ): "relaxed" | undefined {
   if (!relaxed || mode !== "readwrite") return undefined
-  return stores.some((store) => DEVICE_ONLY_STORES.has(store)) ? undefined : "relaxed"
+  return stores.some((store) => DEVICE_ONLY_STORES.has(store) && !readOnly?.has(store)) ? undefined : "relaxed"
 }
 
 interface ObservedTransaction {
@@ -93,7 +111,11 @@ function settle(observed: WeakMap<DBCoreTransaction, ObservedTransaction>, tx: D
   state.lastSettledAt = at
 }
 
-function trackRequests(table: DBCoreTable, observed: WeakMap<DBCoreTransaction, ObservedTransaction>): DBCoreTable {
+function trackRequests(
+  table: DBCoreTable,
+  observed: WeakMap<DBCoreTransaction, ObservedTransaction>,
+  readOnly: WeakMap<DBCoreTransaction, ReadonlySet<string>>
+): DBCoreTable {
   const track =
     <R extends { trans: DBCoreTransaction }, T>(call: (req: R) => Promise<T>) =>
     (req: R): Promise<T> => {
@@ -102,7 +124,11 @@ function trackRequests(table: DBCoreTable, observed: WeakMap<DBCoreTransaction, 
     }
   return {
     ...table,
-    mutate: track((req) => table.mutate(req)),
+    mutate: track((req) =>
+      readOnly.get(req.trans)?.has(table.name)
+        ? Promise.reject(new Error(`${table.name} was declared read-only in this transaction`))
+        : table.mutate(req)
+    ),
     get: track((req) => table.get(req)),
     getMany: track((req) => table.getMany(req)),
     query: track((req) => table.query(req)),
@@ -126,16 +152,19 @@ export const transactionMiddleware: Middleware<DBCore> = {
       .filter((name) => !isSqliteMarksStore(name))
       .sort()
     const observed = new WeakMap<DBCoreTransaction, ObservedTransaction>()
+    const readOnly = new WeakMap<DBCoreTransaction, ReadonlySet<string>>()
     return {
       transaction(stores, mode, options) {
-        const durability = transactionDurability(stores, mode, relaxedDurability)
+        const declared = dexieZones.PSD[READ_ONLY_STORES]
+        const durability = transactionDurability(stores, mode, relaxedDurability, declared)
         const tx = down.transaction(stores, mode, durability ? { ...options, durability } : options)
+        if (declared) readOnly.set(tx, declared)
         const capture = getPerfCapture()
         if (capture !== NO_CAPTURE) observe(tx, stores, mode, storeOrder, capture, observed)
         return tx
       },
       table(name) {
-        return trackRequests(down.table(name), observed)
+        return trackRequests(down.table(name), observed, readOnly)
       },
     }
   },

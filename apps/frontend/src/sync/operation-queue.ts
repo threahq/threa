@@ -13,6 +13,7 @@ import { executeDraftDelete, executeDraftResolve, executeDraftUpsert, type Draft
 import { toast } from "sonner"
 import { applyQueuedReaction, bumpLaterOptimisticAnchors, type ReactionDelta } from "./stream-sync"
 import { newOperationStamp } from "./operation-stamp"
+import { isReactionOperation, isShownReaction } from "./pending-reactions"
 import { isPrivacyConfirmationError, surfacePrivacyConfirmToast } from "@/lib/share-privacy-toast"
 
 function getRetryDelay(retryCount: number): number {
@@ -64,14 +65,9 @@ async function reconcileRejectedOperation(op: PendingOperation, database: ThreaD
     case "remove_reaction": {
       const added = op.type === "add_reaction"
       toast.error(added ? "Couldn't add that reaction." : "Couldn't remove that reaction.")
-      const { streamId, messageId, key, userId } = op.payload
-      // An op without streamId/key/userId changed nothing on screen.
-      if (typeof streamId !== "string" || typeof key !== "string" || typeof userId !== "string") break
-      await applyQueuedReaction(
-        op.workspaceId,
-        { streamId, messageId: messageId as string, emoji: key, userId },
-        added ? "removed" : "added"
-      )
+      if (!isShownReaction(op)) break
+      const { messageId, key, userId } = op.payload
+      await applyQueuedReaction(op.workspaceId, { messageId, emoji: key, userId }, added ? "removed" : "added")
       break
     }
   }
@@ -79,7 +75,7 @@ async function reconcileRejectedOperation(op: PendingOperation, database: ThreaD
 
 /** An op queued by a build before `key` was stored can't say which key it changes, so it orders its whole message. */
 function reactionScope(op: PendingOperation): { message: string; key: string | null } | null {
-  if (op.type !== "add_reaction" && op.type !== "remove_reaction") return null
+  if (!isReactionOperation(op)) return null
   const message = `${op.workspaceId}:${op.payload.messageId}`
   return { message, key: typeof op.payload.key === "string" ? `${message}:${op.payload.key}` : null }
 }
@@ -122,7 +118,7 @@ export async function enqueueReaction(
   await db.transaction("rw", [db.events, db.pendingOperations, db.conversationMessages], async () => {
     await enqueueOperation(workspaceId, change === "added" ? "add_reaction" : "remove_reaction", payload)
     const { streamId, messageId, key, userId } = payload
-    if (streamId && userId) await applyQueuedReaction(workspaceId, { streamId, messageId, emoji: key, userId }, change)
+    if (streamId && userId) await applyQueuedReaction(workspaceId, { messageId, emoji: key, userId }, change)
   })
 }
 

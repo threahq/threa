@@ -120,6 +120,7 @@ beforeEach(async () => {
   mockKickOperationQueue.mockReset()
   await db.pendingOperations.clear()
   await db.events.clear()
+  await db.conversationMessages.clear()
   vi.spyOn(syncEngineModule, "useSyncEngine").mockReturnValue({
     kickOperationQueue: mockKickOperationQueue,
   } as unknown as ReturnType<typeof syncEngineModule.useSyncEngine>)
@@ -604,6 +605,63 @@ describe("useMessageReactions", () => {
         errors: errorToast.mock.calls,
         queued: await queuedOperations(),
       }).toEqual({ reactions: {}, errors: [["Couldn't add that reaction."]], queued: [] })
+    })
+
+    it("should show a queued add on a message held only in the conversation's copy, and undo it there when refused", async () => {
+      await seedConversationMessages("ws_1", "conv_1", [
+        {
+          id: "msg_1",
+          streamId,
+          authorId: "usr_author",
+          authorType: "user",
+          contentMarkdown: "hi",
+          reactions: {},
+          attachments: [],
+          linkPreviews: [],
+          createdAt: "2026-12-01T10:00:00.000Z",
+          editedAt: null,
+        },
+      ])
+      const add = vi.spyOn(messagesApi, "addReaction").mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      const reactions = setup()
+      const conversationReactions = async () => (await db.conversationMessages.get(["ws_1", "msg_1"]))?.reactions
+
+      await act(() => reactions.current.addReaction("👍"))
+      const shown = await conversationReactions()
+      add.mockRejectedValue(new ApiError(403, StreamConnectionErrorCodes.WRITE_REFUSED, "Refused"))
+      vi.spyOn(toast, "error").mockReturnValue("e6")
+      await replay()
+
+      expect({ shown, afterRefusal: await conversationReactions() }).toEqual({
+        shown: { ":thumbsup:": ["usr_me"] },
+        afterRefusal: {},
+      })
+    })
+
+    it("should show a queued add on the message's row in the thread it moved to, and undo it there when refused", async () => {
+      await db.events.put(cachedMessage({}))
+      const add = vi.spyOn(messagesApi, "addReaction").mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      const reactions = setup()
+      await act(() => reactions.current.addReaction("👍"))
+      const thread = `${streamId}_thread`
+      const source = bootstrapWith({})
+      const movedReactions = async () =>
+        ((await db.events.get(["ws_1", "evt_moved"]))?.payload as { reactions?: Record<string, string[]> }).reactions
+
+      await applyStreamBootstrap("ws_1", thread, {
+        ...source,
+        stream: { ...source.stream, id: thread },
+        events: source.events.map((event) => ({ ...event, id: "evt_moved", streamId: thread })),
+      })
+      const shown = await movedReactions()
+      add.mockRejectedValue(new ApiError(403, StreamConnectionErrorCodes.WRITE_REFUSED, "Refused"))
+      vi.spyOn(toast, "error").mockReturnValue("e7")
+      await replay()
+
+      expect({ shown, afterRefusal: await movedReactions() }).toEqual({
+        shown: { ":thumbsup:": ["usr_me"] },
+        afterRefusal: {},
+      })
     })
 
     it("should drop a refused reaction queued by an older build without the undo fields", async () => {

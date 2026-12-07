@@ -548,8 +548,8 @@ interface HoverCardReactionsProps {
 
 /** Pills update when the reaction's socket echo patches the message row, as in the timeline. */
 function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }: HoverCardReactionsProps) {
-  const { toEmoji, toShortcode } = useWorkspaceEmoji(workspaceId)
-  const { addReaction, removeReaction } = useMessageReactions(workspaceId, messageId)
+  const { toShortcode } = useWorkspaceEmoji(workspaceId)
+  const { toggleReaction } = useMessageReactions(workspaceId, messageId)
   const entries = Object.entries(reactions)
     .filter(([, userIds]) => userIds.length > 0)
     .sort(([, a], [, b]) => b.length - a.length)
@@ -576,20 +576,9 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
 
   const toggle = async (shortcode: string) => {
     if (!currentUserId) return
-    const emoji = toEmoji(shortcode)
     const key = `:${shortcode}:`
-    const reacted = reactions[key]?.includes(currentUserId) ?? false
-    if (reacted) {
-      pendingReveal.current = { key, reacted: false }
-      await removeReaction(emoji ?? key)
-      return
-    }
-    if (!emoji) {
-      toast.error("Could not resolve emoji")
-      return
-    }
-    pendingReveal.current = { key, reacted: true }
-    await addReaction(emoji)
+    pendingReveal.current = { key, reacted: !(reactions[key]?.includes(currentUserId) ?? false) }
+    await toggleReaction(shortcode, reactions, currentUserId)
   }
 
   const onPick = (emoji: string) => {

@@ -38,7 +38,12 @@ import type { QueryClient } from "@tanstack/react-query"
 import type { Table } from "dexie"
 import { commitCounterMutation, type LiveCommitBatch } from "./catch-up-batch"
 import { effectiveFreshness } from "./bootstrap-diff"
-import { readPendingReactions, withPendingReactions, withReactor } from "./pending-reactions"
+import {
+  readPendingReactions,
+  transactionWithPendingReactions,
+  withPendingReactions,
+  withReactor,
+} from "./pending-reactions"
 import { mergeReadStateIntoBootstrapCache, putReadStateIdb, toStreamReadFrontier } from "./read-state"
 import {
   applyMovedSourceOrdinal,
@@ -1221,6 +1226,8 @@ export interface ReactionChange {
   userId: string
 }
 
+export type QueuedReactionChange = Omit<ReactionChange, "streamId">
+
 /**
  * Applies one user's reaction delta to the cached message. Both the socket
  * event and the actor's own request answer land here, so whichever arrives
@@ -1230,33 +1237,48 @@ export interface ReactionChange {
  */
 async function applyReaction(
   workspaceId: string,
-  reaction: ReactionChange,
+  /** A null `streamId` patches the message wherever it lives now, as the queued overlay does. */
+  reaction: QueuedReactionChange & { streamId: string | null },
   change: "added" | "removed",
   claimed: boolean
 ): Promise<void> {
   const database = getActiveDb()
-  await database.transaction(
-    "rw",
-    [database.events, database.pendingOperations, database.conversationMessages],
-    async () => {
-      const pending = await readPendingReactions(database, workspaceId)
-      await updateMessageEvent(
-        workspaceId,
-        reaction.streamId,
-        reaction.messageId,
-        (p) => {
-          const reactions = (p.reactions as Record<string, string[]> | undefined) ?? {}
-          const next = pending(reaction.streamId, reaction.messageId, withReactor(reactions, reaction, change))
-          if (next !== reactions) return { ...p, reactions: next }
-          // A claimed change that found its state already shown (a queued reaction's
-          // replay) still marks the row fresh: its echo will be skipped, so a bootstrap
-          // snapshot older than this change must not overwrite it.
-          return claimed ? p : null
-        },
-        database
-      )
+  await transactionWithPendingReactions(
+    database,
+    workspaceId,
+    [database.events, database.conversationMessages],
+    async (pending) => {
+      const streamIds =
+        reaction.streamId !== null
+          ? [reaction.streamId]
+          : new Set(
+              (
+                await database.events
+                  .where("[workspaceId+payload.messageId]")
+                  .equals([workspaceId, reaction.messageId])
+                  .filter((event) => event.eventType === "message_created")
+                  .toArray()
+              ).map((event) => event.streamId)
+            )
+      for (const streamId of streamIds) {
+        await updateMessageEvent(
+          workspaceId,
+          streamId,
+          reaction.messageId,
+          (p) => {
+            const reactions = (p.reactions as Record<string, string[]> | undefined) ?? {}
+            const next = pending(reaction.messageId, withReactor(reactions, reaction, change))
+            if (next !== reactions) return { ...p, reactions: next }
+            // A claimed change that found its state already shown (a queued reaction's
+            // replay) still marks the row fresh: its echo will be skipped, so a bootstrap
+            // snapshot older than this change must not overwrite it.
+            return claimed ? p : null
+          },
+          database
+        )
+      }
       await patchConversationMessage(workspaceId, reaction.messageId, (row) => ({
-        reactions: pending(row.streamId, row.messageId, withReactor(row.reactions, reaction, change)) ?? {},
+        reactions: pending(row.messageId, withReactor(row.reactions, reaction, change)) ?? {},
       }))
     }
   )
@@ -1330,10 +1352,10 @@ export async function applyReactionAnswer(
  */
 export async function applyQueuedReaction(
   workspaceId: string,
-  reaction: ReactionChange,
+  reaction: QueuedReactionChange,
   change: ReactionDelta
 ): Promise<void> {
-  await applyReaction(workspaceId, reaction, change, false)
+  await applyReaction(workspaceId, { ...reaction, streamId: null }, change, false)
 }
 
 async function applyReactionEvent(

@@ -49,7 +49,7 @@ function answer(messageId: string, emoji: string): ReactionAnswer {
 function setup(reaction: ReactionAnswer) {
   vi.spyOn(workspaceStoreModule, "useWorkspaceMetadata").mockReturnValue({
     emojis: [
-      { shortcode: "+1", emoji: "👍", type: "native", group: "people", order: 1, aliases: [] },
+      { shortcode: "+1", emoji: "👍", type: "native", group: "people", order: 1, aliases: ["+1", "thumbsup"] },
       { shortcode: "fire", emoji: "🔥", type: "native", group: "nature", order: 2, aliases: [] },
     ],
     emojiWeights: {},
@@ -92,6 +92,7 @@ describe("StreamHoverCard", () => {
   beforeEach(async () => {
     vi.restoreAllMocks()
     await db.events.clear()
+    await db.pendingOperations.clear()
   })
 
   it("should show the stream's stored messages oldest first, skipping deleted and unsent ones, and follow new arrivals", async () => {
@@ -125,9 +126,22 @@ describe("StreamHoverCard", () => {
     const { removeReaction } = setup(answer("msg_a", ":fire:"))
 
     await userEvent.click(await screen.findByRole("button", { name: /🔥\s*1/ }))
-    expect(removeReaction).toHaveBeenCalledWith(WS, "msg_a", "🔥")
+    expect(removeReaction).toHaveBeenCalledWith(WS, "msg_a", ":fire:")
 
     await waitFor(() => expect(screen.queryByRole("button", { name: /🔥/ })).not.toBeInTheDocument())
     expect(screen.getByRole("button", { name: "Add reaction" })).toBeInTheDocument()
+  })
+
+  it("should take back the viewer's reaction stored under an alias at once while offline", async () => {
+    await db.events.put(messageRow(1, "msg_a", { reactions: { ":thumbsup:": ["usr_me"] } }))
+    const { removeReaction } = setup(answer("msg_a", ":thumbsup:"))
+    removeReaction.mockRejectedValue(new TypeError("Failed to fetch"))
+
+    await userEvent.click(await screen.findByRole("button", { name: /👍\s*1/ }))
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: /👍/ })).not.toBeInTheDocument())
+    expect((await db.pendingOperations.toArray()).map(({ type, payload }) => ({ type, key: payload.key }))).toEqual([
+      { type: "remove_reaction", key: ":thumbsup:" },
+    ])
   })
 })

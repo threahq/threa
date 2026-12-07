@@ -3,8 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { ThreaDatabase } from "./database"
 import { sqliteMarksStore } from "./sqlite-mirror/marks"
 import { isMirroredStore } from "./sqlite-mirror/stores"
-import { setIdbRelaxedDurability } from "./transaction-middleware"
+import { readingOnly, setIdbRelaxedDurability } from "./transaction-middleware"
 import { NO_CAPTURE, PerfCapture, armPerfCapture } from "@/lib/perf/capture"
+import type { ReactionAnswer } from "@/api/messages"
+import { db as appDb } from "@/db"
+import { cacheToIndexedDB } from "@/hooks/use-events"
+import { applyPrefetch } from "@/lib/sw-prefetch-inbox"
+import { seedConversationMessages } from "@/stores/conversation-messages-store"
+import { enqueueReaction } from "@/sync/operation-queue"
+import { applyReactionAnswer } from "@/sync/stream-sync"
 
 let counter = 0
 function freshDb(): ThreaDatabase {
@@ -64,6 +71,88 @@ describe("transaction durability", () => {
 
     expect(writes).toEqual([{ stores: ["syncCursors", "docStates"], durability: "default" }])
     db.close()
+  })
+
+  it("relaxes a write that declares a device-only store read-only, and refuses a write to it", async () => {
+    const { db, writes } = await openRecording()
+
+    await readingOnly(["pendingOperations"], () =>
+      db.transaction("rw", db.syncCursors, db.pendingOperations, async () => {
+        await db.pendingOperations.count()
+        await db.syncCursors.put({ key: "cursor_1", value: "1", updatedAt: 1 } as never)
+      })
+    )
+    const refused = readingOnly(["pendingOperations"], () =>
+      db.transaction("rw", db.syncCursors, db.pendingOperations, async () => {
+        await db.pendingOperations.put({ id: "op_1", workspaceId: "ws", type: "add_reaction", createdAt: 1 } as never)
+      })
+    )
+
+    await expect(refused).rejects.toThrow("pendingOperations was declared read-only in this transaction")
+    expect({ writes, queued: await db.pendingOperations.count() }).toEqual({
+      writes: [
+        { stores: ["syncCursors", "pendingOperations"], durability: "relaxed" },
+        { stores: ["syncCursors", "pendingOperations"], durability: "relaxed" },
+      ],
+      queued: 0,
+    })
+    db.close()
+  })
+
+  it("relaxes the writers that only read queued reactions, and keeps queueing a reaction strict", async () => {
+    setIdbRelaxedDurability(true)
+    const queueDurabilities: string[] = []
+    const transaction = IDBDatabase.prototype.transaction
+    vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementation(function (
+      this: IDBDatabase,
+      stores,
+      mode,
+      options
+    ) {
+      if (mode === "readwrite" && [stores].flat().includes("pendingOperations"))
+        queueDurabilities.push(options?.durability ?? "default")
+      return transaction.call(this, stores, mode, options)
+    })
+    const durabilities = async (write: () => Promise<unknown>) => {
+      queueDurabilities.length = 0
+      await write()
+      return [...queueDurabilities]
+    }
+    const answer = {
+      message: { id: "msg_1", streamId: "stream_1" },
+      reaction: { emoji: ":fire:", userId: "usr_me", sequence: "1" },
+    } as ReactionAnswer
+
+    expect({
+      answer: await durabilities(() => applyReactionAnswer("ws_1", answer, "added")),
+      page: await durabilities(() => cacheToIndexedDB("ws_1", "stream_1", [])),
+      prefetch: await durabilities(() =>
+        applyPrefetch(appDb, {
+          kind: "eventsAround",
+          workspaceId: "ws_1",
+          streamId: "stream_1",
+          fetchedAt: 1,
+          around: { events: [], slots: {} },
+        })
+      ),
+      conversation: await durabilities(() => seedConversationMessages("ws_1", "conv_1", [])),
+      queued: await durabilities(() =>
+        enqueueReaction("ws_1", "added", {
+          messageId: "msg_1",
+          emoji: "🔥",
+          key: ":fire:",
+          streamId: "stream_1",
+          userId: "usr_me",
+        })
+      ),
+    }).toEqual({
+      answer: ["relaxed"],
+      page: ["relaxed"],
+      prefetch: ["relaxed"],
+      conversation: ["relaxed"],
+      queued: ["default"],
+    })
+    await appDb.pendingOperations.clear()
   })
 
   it("leaves every write on the browser default when the flag is off", async () => {

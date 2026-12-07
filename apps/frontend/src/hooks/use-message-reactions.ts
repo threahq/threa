@@ -43,11 +43,13 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
    */
   const queueReaction = useCallback(
     async (change: ReactionDelta, emoji: string, key: string, keyIsStored: boolean) => {
-      const row = await db.events
-        .where("[workspaceId+payload.messageId]")
-        .equals([workspaceId, messageId])
-        .filter((event) => event.eventType === "message_created")
-        .first()
+      // Older leads on a board card exist only in the conversation's copy.
+      const row =
+        (await db.events
+          .where("[workspaceId+payload.messageId]")
+          .equals([workspaceId, messageId])
+          .filter((event) => event.eventType === "message_created")
+          .first()) ?? (await db.conversationMessages.get([workspaceId, messageId]))
       const local = keyIsStored && row && userId ? { streamId: row.streamId, userId } : null
       await enqueueReaction(workspaceId, change, { messageId, emoji, key, ...local })
       syncEngine.kickOperationQueue()
