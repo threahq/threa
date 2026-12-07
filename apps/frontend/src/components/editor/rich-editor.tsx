@@ -21,6 +21,7 @@ import { countAttachmentReferences } from "./attachment-reference-counts"
 import { buildImageIndexByAttachment } from "@/components/timeline/attachment-image-index"
 import { findUploadJob } from "@/lib/uploads/upload-manager"
 import { createEditorExtensions } from "./editor-extensions"
+import { FileDropCaret, focusDropPoint } from "./file-drop-caret-extension"
 import { insertFilesIntoEditor, namePastedImages } from "./insert-files"
 import { EDITOR_CONTENT_CLASS } from "./editor-content-class"
 import { applyExternalEditorContent } from "./apply-external-content"
@@ -609,6 +610,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         emoticonToEmoji: enableEmoji ? emoticonToEmoji : undefined,
         workspaceId,
       }),
+      FileDropCaret.configure({ takesFiles: () => onFileUploadRef.current !== undefined }),
       EditorBehaviors.configure({
         sendModeRef: messageSendModeRef,
         onSubmitRef: onSubmitRef,
@@ -963,6 +965,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         if (files && files.length > 0) {
           if (onFileUploadRef.current && editorRef.current) {
             event.preventDefault()
+            focusDropPoint(editorRef.current, event)
             handleFilesInsert(droppedFilesWithHandles(event.dataTransfer), editorRef.current)
             return true
           }

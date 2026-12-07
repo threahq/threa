@@ -1,5 +1,18 @@
 import { test, expect, type Locator, type Page } from "@playwright/test"
-import { loginAndCreateWorkspace, createChannel, expectApiOk, panesSettled, at, drag } from "./helpers"
+import {
+  loginAndCreateWorkspace,
+  createChannel,
+  createChannelViaApi,
+  createDocViaApi,
+  workspaceIdFromUrl,
+  openChannel,
+  anchorRow,
+  docEditor,
+  expectApiOk,
+  panesSettled,
+  at,
+  drag,
+} from "./helpers"
 
 /**
  * A sidebar row or a tab dropped on the stream page lands where it was
@@ -503,4 +516,76 @@ test("should attach a file dropped beside the text of a draft opened in its own 
     },
   })
   await expect(attachment(tabPane(page, compose), "draft.txt")).toBeVisible()
+})
+
+/** A pixel inside the first letter of `word` in `editor`, where a drop lands just before it. */
+const wordStart = (editor: Locator, word: string) =>
+  editor.evaluate((node, word) => {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+    for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
+      const at = text.data.indexOf(word)
+      if (at === -1) continue
+      const range = document.createRange()
+      range.setStart(text, at)
+      range.setEnd(text, at + 1)
+      const box = range.getBoundingClientRect()
+      return { x: box.left + 1, y: box.top + box.height / 2 }
+    }
+    throw new Error(`"${word}" is not in the editor`)
+  }, word)
+
+test("should attach a file dropped on the composer's text where it fell, marking the spot while it hovers", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1200 })
+  await seed(page)
+  const editor = mainPane(page).locator('[data-message-composer-root] [contenteditable="true"]').first()
+  await editor.click()
+  await page.keyboard.type("before after")
+
+  await dropFile(page, await wordStart(editor, "after"), "middle.txt", {
+    hovering: async () => {
+      await expect(page.getByTestId("pane-drop-indicator")).toHaveAttribute("data-over", "true")
+      await expect(editor.getByTestId("file-drop-caret")).toBeAttached()
+    },
+  })
+  await expect(attachment(editor, "middle.txt")).toBeVisible()
+  await expect(editor).toHaveText(/before.*middle\.txt.*after/s)
+  await expect(editor.getByTestId("file-drop-caret")).toHaveCount(0)
+})
+
+test("should attach a file dropped on a doc's text where it fell, and one dropped on its header at the end", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1200 })
+  await loginAndCreateWorkspace(page, "doc-drops")
+  const workspaceId = workspaceIdFromUrl(page)
+  const channelId = await createChannelViaApi(page, workspaceId, `doc-drops-${Date.now().toString(36)}`, "private")
+  const docId = await createDocViaApi(page, workspaceId, channelId)
+  await openChannel(page, workspaceId, channelId)
+  await anchorRow(page, docId).click()
+  const editor = docEditor(page, docId)
+  await expect(editor).toHaveAttribute("contenteditable", "true", { timeout: 15_000 })
+  await editor.click()
+  await page.keyboard.type("alpha omega")
+
+  await dropFile(page, await wordStart(editor, "omega"), "middle.txt", {
+    hovering: async () => {
+      await expect(page.getByTestId("pane-drop-indicator")).toHaveAttribute("data-over", "true")
+      await expect(editor.getByTestId("file-drop-caret")).toBeAttached()
+    },
+  })
+  await expect(attachment(editor, "middle.txt")).toBeVisible()
+  await expect(editor).toHaveText(/alpha.*middle\.txt.*omega/s)
+
+  // The header sits outside the doc's body, which would take the files itself.
+  const header = (await tabPane(page, docId).boundingBox())!
+  await dropFile(page, { x: header.x + header.width / 2, y: header.y + 20 }, "end.txt", {
+    hovering: async () => {
+      await expect(page.getByTestId("pane-drop-indicator")).toHaveAttribute("data-drop", "attach")
+      await expect(page.getByTestId("pane-drop-indicator")).not.toHaveAttribute("data-over")
+    },
+  })
+  await expect(attachment(editor, "end.txt")).toBeVisible()
+  await expect(editor).toHaveText(/alpha.*middle\.txt.*omega.*end\.txt/s)
 })
