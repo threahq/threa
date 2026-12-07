@@ -32,6 +32,7 @@ interface Hit {
 interface SearchBody {
   results: Hit[]
   clusters: Array<{ hits: Hit[] }>
+  memos: Array<{ memo: { title: string } }>
   semantic: string
 }
 
@@ -149,6 +150,24 @@ describe("message search through the memory service", () => {
     expect({ outsider: readableTo(outsider), member: readableTo(member) }).toEqual({
       outsider: { results: publicOnly, clusterHits: publicOnly },
       member: { results: everything, clusterHits: everything },
+    })
+  })
+
+  test("a stream type filter narrows the messages, the clusters and the memos alike", async () => {
+    const foundIn = async (type: string) => {
+      const found = await search(app, keys.ada, workspaceId, { query: "Synthetic", type: [type] })
+      return {
+        results: contentsOf(found.results),
+        clusterHits: contentsOf(found.clusters.flatMap((cluster) => cluster.hits)),
+        memos: found.memos.map((result) => result.memo.title).toSorted(),
+      }
+    }
+    const parents = [publicParent.markdown, privateParent.markdown].toSorted()
+    const replies = [publicReply.markdown, privateReply.markdown].toSorted()
+    // The stub writes one memo per conversation, titled by its first message, on the channel the conversation is in.
+    expect({ channel: await foundIn("channel"), thread: await foundIn("thread") }).toEqual({
+      channel: { results: parents, clusterHits: parents, memos: parents },
+      thread: { results: replies, clusterHits: replies, memos: [] },
     })
   })
 

@@ -84,7 +84,8 @@ export class MemoQueryService {
 
   /** Threa's search-page pipeline over the streams the user may read. */
   async searchMessages(principal: UserPrincipal, query: MessageSearchQuery): Promise<MessageSearchAnswer> {
-    const { permissions } = await this.permissionsFor(principal)
+    // The pipeline filters only its message leg by type; its conversation and memo legs read every stream handed in.
+    const { permissions } = await this.permissionsFor(principal, query.filters?.streamTypes)
     const search = await this.searchService.searchClusters({
       workspaceId: principal.workspaceId,
       permissions: { accessibleStreamIds: permissions.accessibleStreamIds, userId: principal.userId },
@@ -195,13 +196,15 @@ export class MemoQueryService {
   }
 
   private async permissionsFor(
-    principal: UserPrincipal
+    principal: UserPrincipal,
+    streamTypes?: StreamType[]
   ): Promise<{ permissions: MemoExplorerPermissions; audience: MemoAudience }> {
     const accessibleStreamIds = await QueryRepository.listReadableStreamIds(
       this.pool,
       this.host.access,
       principal.workspaceId,
-      principal.userId
+      principal.userId,
+      streamTypes
     )
     const audience: MemoAudience = { kind: "users", userIds: [principal.userId] }
     return { permissions: { accessibleStreamIds, userId: principal.userId, audiences: [audience] }, audience }
