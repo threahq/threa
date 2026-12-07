@@ -1236,12 +1236,17 @@ function withReactor(
 async function applyReaction(
   workspaceId: string,
   reaction: ReactionChange,
-  change: "added" | "removed"
+  change: "added" | "removed",
+  claimed: boolean
 ): Promise<void> {
   await updateMessageEvent(workspaceId, reaction.streamId, reaction.messageId, (p) => {
     const reactions = (p.reactions as Record<string, string[]> | undefined) ?? {}
     const next = withReactor(reactions, reaction, change)
-    return next === reactions ? null : { ...p, reactions: next }
+    if (next !== reactions) return { ...p, reactions: next }
+    // A claimed change that found its state already shown (a queued reaction's
+    // replay) still marks the row fresh: its echo will be skipped, so a bootstrap
+    // snapshot older than this change must not overwrite it.
+    return claimed ? p : null
   })
   await patchConversationMessage(workspaceId, reaction.messageId, (row) => ({
     reactions: withReactor(row.reactions, reaction, change),
@@ -1255,6 +1260,15 @@ async function applyReaction(
  * already applied never lands.
  */
 const appliedReactionSequences = new Map<string, bigint>()
+const MAX_APPLIED_REACTION_SEQUENCES = 2000
+
+function rememberReactionSequence(key: string, sequence: bigint): void {
+  appliedReactionSequences.delete(key)
+  appliedReactionSequences.set(key, sequence)
+  if (appliedReactionSequences.size <= MAX_APPLIED_REACTION_SEQUENCES) return
+  const oldest = appliedReactionSequences.keys().next().value
+  if (oldest !== undefined) appliedReactionSequences.delete(oldest)
+}
 
 /**
  * Applies a sequenced reaction change once. A failed write releases its claim,
@@ -1270,13 +1284,13 @@ async function applyClaimedReaction(
   const next = BigInt(sequence)
   const previous = appliedReactionSequences.get(key)
   if (previous !== undefined && previous >= next) return
-  appliedReactionSequences.set(key, next)
+  rememberReactionSequence(key, next)
   try {
-    await applyReaction(workspaceId, reaction, change)
+    await applyReaction(workspaceId, reaction, change, true)
   } catch (error) {
     if (appliedReactionSequences.get(key) === next) {
       if (previous === undefined) appliedReactionSequences.delete(key)
-      else appliedReactionSequences.set(key, previous)
+      else rememberReactionSequence(key, previous)
     }
     throw error
   }
@@ -1310,7 +1324,7 @@ export async function applyQueuedReaction(
   reaction: ReactionChange,
   change: ReactionDelta
 ): Promise<void> {
-  await applyReaction(workspaceId, reaction, change)
+  await applyReaction(workspaceId, reaction, change, false)
 }
 
 async function applyReactionEvent(
@@ -1318,7 +1332,7 @@ async function applyReactionEvent(
   { sequence, ...reaction }: ReactionChange & { sequence?: string },
   change: ReactionDelta
 ) {
-  if (sequence === undefined) await applyReaction(workspaceId, reaction, change)
+  if (sequence === undefined) await applyReaction(workspaceId, reaction, change, false)
   else await applyClaimedReaction(workspaceId, reaction, sequence, change)
 }
 

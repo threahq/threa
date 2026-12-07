@@ -5,7 +5,7 @@ import { messagesApi, type ReactionAnswer } from "@/api/messages"
 import { applyQueuedReaction, applyReactionAnswer, type ReactionDelta } from "@/sync/stream-sync"
 import { useWorkspaceUserId } from "./use-workspaces"
 import { useWorkspaceEmoji } from "./use-workspace-emoji"
-import { enqueueOperation } from "@/sync/operation-queue"
+import { enqueueOperation, hasPendingReaction } from "@/sync/operation-queue"
 import { useSyncEngine } from "@/sync/sync-engine"
 import { db } from "@/db"
 import { stripShortcodeColons } from "@/lib/emoji-picker"
@@ -37,57 +37,64 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
   const syncEngine = useSyncEngine()
   const userId = useWorkspaceUserId(workspaceId)
 
-  /**
-   * Queues a reaction the request couldn't deliver and shows it at once. The
-   * opposite change still waiting in the queue is cancelled instead, so replay
-   * never shows a reaction the user already took back.
-   */
+  /** Queues a reaction and shows it at once; the queue replays it after any earlier change to the same reaction. */
   const queueReaction = useCallback(
-    async (change: ReactionDelta, emoji: string) => {
-      const shortcode = toShortcode(emoji)
-      const key = shortcode ? `:${shortcode}:` : emoji
+    async (change: ReactionDelta, emoji: string, key: string) => {
       const row = await db.events
         .where("[workspaceId+payload.messageId]")
         .equals([workspaceId, messageId])
         .filter((event) => event.eventType === "message_created")
         .first()
-      const opposite = change === "added" ? "remove_reaction" : "add_reaction"
-      const cancelled = await db.pendingOperations
-        .where("workspaceId")
-        .equals(workspaceId)
-        .filter(
-          (op) => op.type === opposite && !op.startedAt && op.payload.messageId === messageId && op.payload.key === key
-        )
-        .delete()
-      if (cancelled === 0) {
-        const local = row && userId ? { streamId: row.streamId, key, userId } : {}
-        await enqueueOperation(workspaceId, change === "added" ? "add_reaction" : "remove_reaction", {
-          messageId,
-          emoji,
-          ...local,
-        })
-        syncEngine.kickOperationQueue()
-      }
-      if (row && userId) {
-        await applyQueuedReaction(workspaceId, { streamId: row.streamId, messageId, emoji: key, userId }, change)
-      }
+      const local = row && userId ? { streamId: row.streamId, userId } : null
+      // Shown before it can replay, so an instant refusal undoes it rather than landing first.
+      if (local) await applyQueuedReaction(workspaceId, { ...local, messageId, emoji: key }, change)
+      await enqueueOperation(workspaceId, change === "added" ? "add_reaction" : "remove_reaction", {
+        messageId,
+        emoji,
+        key,
+        ...local,
+      })
+      syncEngine.kickOperationQueue()
     },
-    [workspaceId, messageId, userId, syncEngine, toShortcode]
+    [workspaceId, messageId, userId, syncEngine]
+  )
+
+  /**
+   * Sends a reaction change, or queues it when the request fails without a
+   * verdict or an earlier change to the same reaction is still queued, which a
+   * direct request would overtake. Resolves false when the server refused it.
+   */
+  const sendReaction = useCallback(
+    async (change: ReactionDelta, emoji: string): Promise<boolean> => {
+      const shortcode = toShortcode(emoji)
+      const key = shortcode ? `:${shortcode}:` : emoji
+      if (!(await hasPendingReaction(workspaceId, messageId, key))) {
+        let answer: ReactionAnswer | null = null
+        try {
+          answer =
+            change === "added"
+              ? await messagesApi.addReaction(workspaceId, messageId, emoji)
+              : await messagesApi.removeReaction(workspaceId, messageId, emoji)
+        } catch (err) {
+          if (isPermanentApiError(err)) {
+            toast.error(change === "added" ? "Couldn't add that reaction." : "Couldn't remove that reaction.")
+            return false
+          }
+        }
+        if (answer) {
+          await applyReactionAnswer(workspaceId, answer, change)
+          return true
+        }
+      }
+      await queueReaction(change, emoji, key)
+      return true
+    },
+    [workspaceId, messageId, queueReaction, toShortcode]
   )
 
   const addReaction = useCallback(
     async (emoji: string) => {
-      let answer: ReactionAnswer | null = null
-      try {
-        answer = await messagesApi.addReaction(workspaceId, messageId, emoji)
-      } catch (err) {
-        if (isPermanentApiError(err)) {
-          toast.error("Couldn't add that reaction.")
-          return
-        }
-        await queueReaction("added", emoji)
-      }
-      if (answer) await applyReactionAnswer(workspaceId, answer, "added")
+      if (!(await sendReaction("added", emoji))) return
 
       // Bump the local emoji weight once the reaction is made or queued, so the
       // quick-bar re-ranks without needing a page reload. Fire-and-forget — non-critical.
@@ -101,25 +108,14 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
         })
       }
     },
-    [workspaceId, messageId, queueReaction, toShortcode]
+    [workspaceId, sendReaction, toShortcode]
   )
 
   const removeReaction = useCallback(
     async (emoji: string) => {
-      let answer: ReactionAnswer
-      try {
-        answer = await messagesApi.removeReaction(workspaceId, messageId, emoji)
-      } catch (err) {
-        if (isPermanentApiError(err)) {
-          toast.error("Couldn't remove that reaction.")
-          return
-        }
-        await queueReaction("removed", emoji)
-        return
-      }
-      await applyReactionAnswer(workspaceId, answer, "removed")
+      await sendReaction("removed", emoji)
     },
-    [workspaceId, messageId, queueReaction]
+    [sendReaction]
   )
 
   /**

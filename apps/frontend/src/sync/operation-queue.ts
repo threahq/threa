@@ -77,6 +77,39 @@ async function reconcileRejectedOperation(op: PendingOperation, database: ThreaD
   }
 }
 
+/** Ops queued by builds before `key` was stored order by their emoji. */
+function reactionOrderKey(op: PendingOperation): string | null {
+  if (op.type !== "add_reaction" && op.type !== "remove_reaction") return null
+  const { messageId, key, emoji } = op.payload
+  return `${op.workspaceId}:${messageId}:${typeof key === "string" ? key : emoji}`
+}
+
+/**
+ * Changes to one reaction replay in the order they were made: an op waits while
+ * an older one for the same message and key is pending, even one in backoff.
+ */
+function withoutHeldReactions(opsByCreatedAt: PendingOperation[]): PendingOperation[] {
+  const pending = new Set<string>()
+  return opsByCreatedAt.filter((op) => {
+    const orderKey = reactionOrderKey(op)
+    if (orderKey === null) return true
+    if (pending.has(orderKey)) return false
+    pending.add(orderKey)
+    return true
+  })
+}
+
+/** Whether a change to this reaction is still queued, so a new one must queue behind it. */
+export async function hasPendingReaction(workspaceId: string, messageId: string, key: string): Promise<boolean> {
+  const orderKey = `${workspaceId}:${messageId}:${key}`
+  const count = await db.pendingOperations
+    .where("workspaceId")
+    .equals(workspaceId)
+    .filter((op) => reactionOrderKey(op) === orderKey)
+    .count()
+  return count > 0
+}
+
 /** Asks again on every drain, so a reload or a swiped-away toast doesn't strand the row. */
 function askBlockedSchedule(op: PendingOperation, database: ThreaDatabase, kick: () => void): void {
   const dismiss = surfacePrivacyConfirmToast(`schedule-privacy-${op.id}`, {
@@ -205,7 +238,7 @@ export async function processOperationQueue(
       if (fence.isRetired()) break
 
       const candidates = await database.pendingOperations.orderBy("createdAt").toArray()
-      const next = candidates.find(
+      const next = withoutHeldReactions(candidates).find(
         (op) => !skipped.has(op.id) && op.blockedOnPrivacy !== true && (op.retryAfter ?? 0) <= now
       )
       if (!next) break
@@ -236,8 +269,12 @@ export async function processOperationQueue(
           // here or it refires on every queue kick forever (the prod
           // send-now denial loop of 2026-07-19). A doc edit's 401 is the
           // session, not the payload: it waits for sign-in, being the only copy.
+          // Changes queued behind a refused reaction go with it, as the server
+          // refuses them for the same reason; the undo restores the state it holds.
+          const orderKey = reactionOrderKey(next)
+          const rejected = orderKey === null ? [next] : candidates.filter((op) => reactionOrderKey(op) === orderKey)
           await reconcileRejectedOperation(next, database)
-          await database.pendingOperations.delete(next.id)
+          await database.pendingOperations.bulkDelete(rejected.map((op) => op.id))
         } else {
           const retryCount = next.retryCount + 1
           await database.pendingOperations.update(next.id, {
@@ -262,7 +299,10 @@ export async function processOperationQueue(
   })
 
   if (!isOnline()) return null
-  const remaining = await database.pendingOperations.filter((op) => op.blockedOnPrivacy !== true).toArray()
+  // A held reaction runs when its holder is done, so the holder's retry time is the one that counts.
+  const remaining = withoutHeldReactions(await database.pendingOperations.orderBy("createdAt").toArray()).filter(
+    (op) => op.blockedOnPrivacy !== true
+  )
   if (remaining.length === 0) return null
   return remaining.reduce((next, operation) => Math.min(next, operation.retryAfter ?? Date.now()), Infinity)
 }
