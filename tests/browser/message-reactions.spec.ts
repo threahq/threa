@@ -202,6 +202,45 @@ test.describe("Message Reactions", () => {
     await expect(reactionPill).not.toBeVisible({ timeout: 5000 })
   })
 
+  test("should show a reaction made offline at once and keep it once it reaches the server", async ({ page }) => {
+    test.setTimeout(60000)
+    const messageText = `Offline reaction ${Date.now().toString(36)}`
+    const { workspaceId, streamId, messageContainer } = await setupSingleUserReactionMessage(
+      page,
+      "offreact",
+      messageText
+    )
+    const reactionRoute = "**/api/workspaces/*/messages/*/reactions**"
+    await page.route(reactionRoute, (route) => route.abort("internetdisconnected"))
+
+    const { emojiButtons } = await openReactionPickerGrid(page, messageContainer)
+    const emojiButton = emojiButtons.first()
+    const emoji = await emojiButton.getByRole("img").getAttribute("aria-label")
+    if (!emoji) throw new Error("First emoji option rendered without visible emoji content")
+    await emojiButton.click()
+
+    const reactionPill = reactionPillOf(messageContainer, emoji)
+    await expect(reactionPill).toContainText("1", { timeout: 2000 })
+    await page.screenshot({ path: "/tmp/claude/offline-reaction.png" })
+
+    await page.unroute(reactionRoute)
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await expect
+      .poll(
+        async () => {
+          const res = await page.request.get(`/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap`)
+          const { data } = (await res.json()) as {
+            data: { events: Array<{ eventType: string; payload?: { reactions?: Record<string, string[]> } }> }
+          }
+          const message = data.events.find((e) => e.eventType === "message_created")
+          return Object.keys(message?.payload?.reactions ?? {}).length
+        },
+        { timeout: 15000 }
+      )
+      .toBe(1)
+    await expect(reactionPillOf(getTimelineMessage(page, messageText), emoji)).toContainText("1")
+  })
+
   test("should show reaction from another user in real-time", async ({ browser }) => {
     test.setTimeout(60000)
 

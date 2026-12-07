@@ -1204,9 +1204,9 @@ export async function updateMessageEvent(
   return patched
 }
 
-type ReactionDelta = "added" | "removed"
+export type ReactionDelta = "added" | "removed"
 
-interface ReactionChange {
+export interface ReactionChange {
   streamId: string
   messageId: string
   emoji: string
@@ -1299,6 +1299,18 @@ export async function applyReactionAnswer(
   } catch (error) {
     console.error("[applyReactionAnswer] Writing the reaction answer failed", error)
   }
+}
+
+/**
+ * Shows a reaction the server hasn't seen yet. It claims no sequence, so the
+ * later answer or echo still lands and is a no-op.
+ */
+export async function applyQueuedReaction(
+  workspaceId: string,
+  reaction: ReactionChange,
+  change: ReactionDelta
+): Promise<void> {
+  await applyReaction(workspaceId, reaction, change)
 }
 
 async function applyReactionEvent(

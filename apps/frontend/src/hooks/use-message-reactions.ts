@@ -2,7 +2,8 @@ import { useCallback } from "react"
 import { toast } from "sonner"
 import { isPermanentApiError } from "@/api"
 import { messagesApi, type ReactionAnswer } from "@/api/messages"
-import { applyReactionAnswer } from "@/sync/stream-sync"
+import { applyQueuedReaction, applyReactionAnswer, type ReactionDelta } from "@/sync/stream-sync"
+import { useWorkspaceUserId } from "./use-workspaces"
 import { useWorkspaceEmoji } from "./use-workspace-emoji"
 import { enqueueOperation } from "@/sync/operation-queue"
 import { useSyncEngine } from "@/sync/sync-engine"
@@ -34,6 +35,45 @@ interface UseMessageReactionsResult {
 export function useMessageReactions(workspaceId: string, messageId: string): UseMessageReactionsResult {
   const { toEmoji, toShortcode, getEmoji } = useWorkspaceEmoji(workspaceId)
   const syncEngine = useSyncEngine()
+  const userId = useWorkspaceUserId(workspaceId)
+
+  /**
+   * Queues a reaction the request couldn't deliver and shows it at once. The
+   * opposite change still waiting in the queue is cancelled instead, so replay
+   * never shows a reaction the user already took back.
+   */
+  const queueReaction = useCallback(
+    async (change: ReactionDelta, emoji: string) => {
+      const shortcode = toShortcode(emoji)
+      const key = shortcode ? `:${shortcode}:` : emoji
+      const row = await db.events
+        .where("[workspaceId+payload.messageId]")
+        .equals([workspaceId, messageId])
+        .filter((event) => event.eventType === "message_created")
+        .first()
+      const opposite = change === "added" ? "remove_reaction" : "add_reaction"
+      const cancelled = await db.pendingOperations
+        .where("workspaceId")
+        .equals(workspaceId)
+        .filter(
+          (op) => op.type === opposite && !op.startedAt && op.payload.messageId === messageId && op.payload.key === key
+        )
+        .delete()
+      if (cancelled === 0) {
+        const local = row && userId ? { streamId: row.streamId, key, userId } : {}
+        await enqueueOperation(workspaceId, change === "added" ? "add_reaction" : "remove_reaction", {
+          messageId,
+          emoji,
+          ...local,
+        })
+        syncEngine.kickOperationQueue()
+      }
+      if (row && userId) {
+        await applyQueuedReaction(workspaceId, { streamId: row.streamId, messageId, emoji: key, userId }, change)
+      }
+    },
+    [workspaceId, messageId, userId, syncEngine, toShortcode]
+  )
 
   const addReaction = useCallback(
     async (emoji: string) => {
@@ -45,9 +85,7 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
           toast.error("Couldn't add that reaction.")
           return
         }
-        // Enqueue for retry when back online
-        await enqueueOperation(workspaceId, "add_reaction", { messageId, emoji })
-        syncEngine.kickOperationQueue()
+        await queueReaction("added", emoji)
       }
       if (answer) await applyReactionAnswer(workspaceId, answer, "added")
 
@@ -63,7 +101,7 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
         })
       }
     },
-    [workspaceId, messageId, syncEngine, toShortcode]
+    [workspaceId, messageId, queueReaction, toShortcode]
   )
 
   const removeReaction = useCallback(
@@ -76,13 +114,12 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
           toast.error("Couldn't remove that reaction.")
           return
         }
-        await enqueueOperation(workspaceId, "remove_reaction", { messageId, emoji })
-        syncEngine.kickOperationQueue()
+        await queueReaction("removed", emoji)
         return
       }
       await applyReactionAnswer(workspaceId, answer, "removed")
     },
-    [workspaceId, messageId, syncEngine]
+    [workspaceId, messageId, queueReaction]
   )
 
   /**

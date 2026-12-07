@@ -10,7 +10,8 @@ import { deliverQueuedDocUpdate } from "@/lib/docs/doc-delivery"
 import { dexieDocLocalCopies } from "@/lib/docs/doc-local-copy"
 import { persistScheduledRows, removeScheduledRow, replaceLocalScheduledRow } from "@/hooks/use-scheduled"
 import { executeDraftDelete, executeDraftResolve, executeDraftUpsert, type DraftsServiceLike } from "./draft-sync"
-import { bumpLaterOptimisticAnchors } from "./stream-sync"
+import { toast } from "sonner"
+import { applyQueuedReaction, bumpLaterOptimisticAnchors } from "./stream-sync"
 import { newOperationStamp } from "./operation-stamp"
 import { isPrivacyConfirmationError, surfacePrivacyConfirmToast } from "@/lib/share-privacy-toast"
 
@@ -59,6 +60,20 @@ async function reconcileRejectedOperation(op: PendingOperation, database: ThreaD
       // The doc's local copy holds the refused bytes too; reopening would show edits the server never took.
       await database.docStates.delete([op.workspaceId, op.payload.docId as string])
       break
+    case "add_reaction":
+    case "remove_reaction": {
+      const added = op.type === "add_reaction"
+      toast.error(added ? "Couldn't add that reaction." : "Couldn't remove that reaction.")
+      const { streamId, messageId, key, userId } = op.payload
+      // Ops queued by builds before the local write carry no streamId/key/userId and changed nothing on screen.
+      if (typeof streamId !== "string" || typeof key !== "string" || typeof userId !== "string") break
+      await applyQueuedReaction(
+        op.workspaceId,
+        { streamId, messageId: messageId as string, emoji: key, userId },
+        added ? "removed" : "added"
+      )
+      break
+    }
   }
 }
 

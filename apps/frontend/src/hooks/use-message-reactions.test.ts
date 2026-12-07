@@ -9,7 +9,9 @@ import { messagesApi, type ReactionAnswer } from "@/api/messages"
 import { db, type CachedEvent } from "@/db"
 import { applyReactionAnswer, registerStreamSocketHandlers } from "@/sync/stream-sync"
 import * as syncEngineModule from "@/sync/sync-engine"
+import { enqueueOperation, processOperationQueue } from "@/sync/operation-queue"
 import * as workspaceEmojiModule from "./use-workspace-emoji"
+import * as workspacesModule from "./use-workspaces"
 import { useMessageReactions } from "./use-message-reactions"
 
 const mockKickOperationQueue = vi.fn()
@@ -86,6 +88,7 @@ beforeEach(async () => {
   vi.spyOn(syncEngineModule, "useSyncEngine").mockReturnValue({
     kickOperationQueue: mockKickOperationQueue,
   } as unknown as ReturnType<typeof syncEngineModule.useSyncEngine>)
+  vi.spyOn(workspacesModule, "useWorkspaceUserId").mockReturnValue("usr_me")
   vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue({
     emojis: [],
     emojiWeights: {},
@@ -130,15 +133,146 @@ describe("useMessageReactions", () => {
     const reactions = setup()
     await act(async () => {
       await reactions.current.addReaction("👍")
-      await reactions.current.removeReaction("👍")
+      await reactions.current.removeReaction("👎")
     })
 
     expect({ errors: errorToast.mock.calls, queued: await queuedOperations() }).toEqual({
       errors: [],
       queued: [
         { type: "add_reaction", payload: { messageId: "msg_1", emoji: "👍" } },
-        { type: "remove_reaction", payload: { messageId: "msg_1", emoji: "👍" } },
+        { type: "remove_reaction", payload: { messageId: "msg_1", emoji: "👎" } },
       ],
+    })
+  })
+
+  describe("offline", () => {
+    const replayService = {
+      add: async (wid: string, mid: string, emoji: string) =>
+        applyReactionAnswer(wid, await messagesApi.addReaction(wid, mid, emoji), "added"),
+      remove: async (wid: string, mid: string, emoji: string) =>
+        applyReactionAnswer(wid, await messagesApi.removeReaction(wid, mid, emoji), "removed"),
+    }
+
+    function replay() {
+      return processOperationQueue(
+        { update: vi.fn(), delete: vi.fn() },
+        replayService,
+        undefined,
+        undefined,
+        () => true,
+        () => {}
+      )
+    }
+
+    beforeEach(() => {
+      vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue({
+        emojis: [],
+        emojiWeights: {},
+        toEmoji: () => null,
+        fromEmoticon: () => null,
+        toShortcode: (emoji) => (emoji === "👍" ? "thumbsup" : null),
+        getEmoji: () => undefined,
+      })
+    })
+
+    it("should show a queued add at once and queue what its undo needs", async () => {
+      await db.events.put(cachedMessage({}))
+      vi.spyOn(messagesApi, "addReaction").mockRejectedValue(new TypeError("Failed to fetch"))
+      const reactions = setup()
+
+      await act(() => reactions.current.addReaction("👍"))
+
+      expect({ reactions: await cachedReactions(), queued: await queuedOperations() }).toEqual({
+        reactions: { ":thumbsup:": ["usr_me"] },
+        queued: [
+          {
+            type: "add_reaction",
+            payload: { messageId: "msg_1", emoji: "👍", streamId, key: ":thumbsup:", userId: "usr_me" },
+          },
+        ],
+      })
+    })
+
+    it("should hide a queued removal of an own reaction at once", async () => {
+      await db.events.put(cachedMessage({ ":thumbsup:": ["usr_me", "usr_other"] }))
+      vi.spyOn(messagesApi, "removeReaction").mockRejectedValue(new TypeError("Failed to fetch"))
+      const reactions = setup()
+
+      await act(() => reactions.current.removeReaction(":thumbsup:"))
+
+      expect(await cachedReactions()).toEqual({ ":thumbsup:": ["usr_other"] })
+    })
+
+    it("should keep a queued add through its replay answer and echo", async () => {
+      await db.events.put(cachedMessage({}))
+      const add = vi.spyOn(messagesApi, "addReaction").mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      const reactions = setup()
+      await act(() => reactions.current.addReaction("👍"))
+      add.mockResolvedValue(answer({ emoji: ":thumbsup:", userId: "usr_me", sequence: "2" }))
+      const { socket, emit } = createTestSocket()
+      const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, new QueryClient())
+
+      await replay()
+      const afterReplay = await cachedReactions()
+      await emit("reaction:added", reactionEvent({ emoji: ":thumbsup:", userId: "usr_me", sequence: "2" }))
+      cleanup()
+
+      expect({ afterReplay, afterEcho: await cachedReactions(), queued: await queuedOperations() }).toEqual({
+        afterReplay: { ":thumbsup:": ["usr_me"] },
+        afterEcho: { ":thumbsup:": ["usr_me"] },
+        queued: [],
+      })
+    })
+
+    it("should cancel a queued add when it is taken back before replay", async () => {
+      await db.events.put(cachedMessage({}))
+      vi.spyOn(messagesApi, "addReaction").mockRejectedValue(new TypeError("Failed to fetch"))
+      vi.spyOn(messagesApi, "removeReaction").mockRejectedValue(new TypeError("Failed to fetch"))
+      const reactions = setup()
+
+      await act(() => reactions.current.addReaction("👍"))
+      const afterAdd = await cachedReactions()
+      await act(() => reactions.current.removeReaction(":thumbsup:"))
+
+      expect({ afterAdd, afterRemove: await cachedReactions(), queued: await queuedOperations() }).toEqual({
+        afterAdd: { ":thumbsup:": ["usr_me"] },
+        afterRemove: {},
+        queued: [],
+      })
+    })
+
+    it("should undo a queued add and say so when the server refuses its replay", async () => {
+      await db.events.put(cachedMessage({}))
+      const add = vi.spyOn(messagesApi, "addReaction").mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      const reactions = setup()
+      await act(() => reactions.current.addReaction("👍"))
+      add.mockRejectedValue(new ApiError(403, StreamConnectionErrorCodes.WRITE_REFUSED, "Refused"))
+      const errorToast = vi.spyOn(toast, "error").mockReturnValue("e4")
+
+      await replay()
+
+      expect({
+        reactions: await cachedReactions(),
+        errors: errorToast.mock.calls,
+        queued: await queuedOperations(),
+      }).toEqual({ reactions: {}, errors: [["Couldn't add that reaction."]], queued: [] })
+    })
+
+    it("should drop a refused reaction queued by an older build without the undo fields", async () => {
+      await db.events.put(cachedMessage({ ":thumbsup:": ["usr_other"] }))
+      await enqueueOperation("ws_1", "add_reaction", { messageId: "msg_1", emoji: "👍" })
+      vi.spyOn(messagesApi, "addReaction").mockRejectedValue(
+        new ApiError(403, StreamConnectionErrorCodes.WRITE_REFUSED, "Refused")
+      )
+      const errorToast = vi.spyOn(toast, "error").mockReturnValue("e5")
+
+      await expect(replay()).resolves.toBeNull()
+
+      expect({
+        reactions: await cachedReactions(),
+        errors: errorToast.mock.calls,
+        queued: await queuedOperations(),
+      }).toEqual({ reactions: { ":thumbsup:": ["usr_other"] }, errors: [["Couldn't add that reaction."]], queued: [] })
     })
   })
 
