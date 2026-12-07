@@ -1,9 +1,8 @@
 import { Link } from "react-router-dom"
 import { AtSign, Bell } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { EmojiText } from "@/components/workspace-emoji"
+import { AvatarFallbackText, WorkspaceEmoji } from "@/components/workspace-emoji"
 import { buildConversationPanelPath } from "@/lib/stream-links"
-import { resolveEmojiShortcodes } from "@/lib/markdown"
 import { isActivityUnread } from "@/hooks/use-activity-sections"
 import { URGENCY_COLORS } from "@/components/layout/sidebar/config"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -73,10 +72,7 @@ export function ActivityItem({
   const isReminder = activity.activityType === "saved_reminder"
   const href = resolveActivityHref(workspaceId, activity)
   const urgency = activityUrgency(activity)
-  // The reaction's own glyph, resolved: the wire carries either a raw character
-  // or a `:shortcode:` (both shapes are emitted — see the activity service).
-  const reactionEmoji =
-    activity.activityType === "reaction" && activity.emoji ? resolveEmojiShortcodes(activity.emoji, toEmoji) : null
+  const reactionEmoji = activity.activityType === "reaction" ? activity.emoji : null
 
   return (
     <Link
@@ -103,7 +99,7 @@ export function ActivityItem({
       <div className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 sm:px-4 sm:py-3">
         <div className="relative shrink-0">
           {renderAvatar({ isReminder, isPersona, isSystem, isBot, actorAvatar, actorName })}
-          {renderTypeGlyph(activity.activityType, reactionEmoji)}
+          {renderTypeGlyph(workspaceId, activity.activityType, reactionEmoji)}
         </div>
         <ActivityContent
           actorName={actorName}
@@ -143,7 +139,7 @@ function resolveActivityHref(workspaceId: string, activity: Activity): string {
  * one thing the caption can't say — and a mention shows an @. Every other type
  * is already unambiguous in the verb line, so it gets nothing.
  */
-function renderTypeGlyph(activityType: string, reactionEmoji: string | null) {
+function renderTypeGlyph(workspaceId: string, activityType: string, reactionEmoji: string | null | undefined) {
   const badge =
     "absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full ring-2 ring-background"
   if (activityType === "reaction") {
@@ -152,7 +148,7 @@ function renderTypeGlyph(activityType: string, reactionEmoji: string | null) {
     // line ("reacted to a message in …") can't carry it.
     return (
       <span className={cn(badge, "bg-background text-[10px] leading-none")}>
-        <EmojiText>{reactionEmoji}</EmojiText>
+        <WorkspaceEmoji workspaceId={workspaceId} emoji={reactionEmoji} />
       </span>
     )
   }
@@ -205,7 +201,7 @@ function renderAvatar(params: {
           !isSystem && !isBot && "bg-muted"
         )}
       >
-        {actorAvatar.fallback}
+        <AvatarFallbackText>{actorAvatar.fallback}</AvatarFallbackText>
       </AvatarFallback>
     </Avatar>
   )

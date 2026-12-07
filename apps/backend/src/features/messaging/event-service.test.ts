@@ -1196,7 +1196,7 @@ describe("EventService.addReactionInternal inbox clear mode", () => {
     spyOn(db, "withTransaction").mockImplementation(((_db: unknown, callback: (client: any) => Promise<unknown>) =>
       callback({})) as any)
     spyOn(MessageRepository, "findByIdForUpdate").mockResolvedValue({ id: "msg_1", streamId: "stream_1" } as any)
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({} as any)
+    spyOn(StreamEventRepository, "insert").mockResolvedValue({ sequence: 1n } as any)
     spyOn(MessageRepository, "addReaction").mockResolvedValue({ message: { id: "msg_1" }, changed: true } as any)
     spyOn(MessageConversationStateRepository, "settle").mockResolvedValue([])
     spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as any)

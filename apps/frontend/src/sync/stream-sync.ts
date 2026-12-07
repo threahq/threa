@@ -26,6 +26,7 @@ import { seedDecryption } from "@/lib/crypto/decrypt-cache"
 import type { AttachmentRef } from "@/lib/crypto/attachment-crypto"
 import type { SyncEventSource } from "./socket-event-gate"
 import { commandsApi } from "@/api"
+import type { ReactionAnswer } from "@/api/messages"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { streamKeys } from "@/hooks/use-streams"
 import { delegationKeys } from "@/hooks/use-stream-delegations"
@@ -37,6 +38,12 @@ import type { QueryClient } from "@tanstack/react-query"
 import type { Table } from "dexie"
 import { commitCounterMutation, type LiveCommitBatch } from "./catch-up-batch"
 import { effectiveFreshness } from "./bootstrap-diff"
+import {
+  readPendingReactions,
+  transactionWithPendingReactions,
+  withPendingReactions,
+  withReactor,
+} from "./pending-reactions"
 import { mergeReadStateIntoBootstrapCache, putReadStateIdb, toStreamReadFrontier } from "./read-state"
 import {
   applyMovedSourceOrdinal,
@@ -410,6 +417,7 @@ async function writeBootstrapEventsAndStream(
     // Every other event type's payload IS immutable post-creation, so a plain
     // overwrite is equivalent for them.
     const snapshotMs = bootstrap.snapshotAt ? Date.parse(bootstrap.snapshotAt) : null
+    const pendingReactions = await readPendingReactions(db, workspaceId)
     const existingRows = await db.events.bulkGet(bootstrap.events.map((e) => [workspaceId, e.id]))
     const existingById = new Map(
       existingRows.filter((row): row is NonNullable<typeof row> => row != null).map((row) => [row.id, row] as const)
@@ -491,12 +499,15 @@ async function writeBootstrapEventsAndStream(
           optimisticByRealEventId.get(e.id)?.payload as { conversationId?: string } | undefined
         )?.conversationId
         toWrite.push(
-          carriedConversationId && !(base.payload as { conversationId?: string }).conversationId
-            ? {
-                ...base,
-                payload: { ...(base.payload as Record<string, unknown>), conversationId: carriedConversationId },
-              }
-            : base
+          withPendingReactions(
+            carriedConversationId && !(base.payload as { conversationId?: string }).conversationId
+              ? {
+                  ...base,
+                  payload: { ...(base.payload as Record<string, unknown>), conversationId: carriedConversationId },
+                }
+              : base,
+            pendingReactions
+          )
         )
         continue
       }
@@ -504,16 +515,19 @@ async function writeBootstrapEventsAndStream(
         // Skip the put — existing row is fresher than this snapshot.
         continue
       }
-      const merged: CachedEvent = {
-        ...base,
-        payload: {
-          ...(existing.payload as Record<string, unknown>),
-          ...(e.payload as Record<string, unknown>),
+      const merged = withPendingReactions(
+        {
+          ...base,
+          payload: {
+            ...(existing.payload as Record<string, unknown>),
+            ...(e.payload as Record<string, unknown>),
+          },
+          // Preserve the patch watermark so subsequent bootstraps still see
+          // that this row has been touched by socket activity.
+          _patchedAt: existing._patchedAt,
         },
-        // Preserve the patch watermark so subsequent bootstraps still see
-        // that this row has been touched by socket activity.
-        _patchedAt: existing._patchedAt,
-      }
+        pendingReactions
+      )
       if (!isNoOpRewrite(existing, merged)) {
         toWrite.push(merged)
       }
@@ -1026,6 +1040,8 @@ interface ReactionPayload {
   messageId: string
   emoji: string
   userId: string
+  /** Stream sequence of the reaction event; absent from backends deployed before it was sent. */
+  sequence?: string
 }
 
 export interface StreamCreatedPayload {
@@ -1161,7 +1177,8 @@ export async function updateMessageEvent(
   workspaceId: string,
   streamId: string,
   messageId: string,
-  updater: (payload: Record<string, unknown>) => Record<string, unknown>,
+  /** Returning `null` leaves the row untouched: no write, no liveQuery wake. */
+  updater: (payload: Record<string, unknown>) => Record<string, unknown> | null,
   database: ThreaDatabase = getActiveDb()
 ): Promise<boolean> {
   // modify() runs the callback inside a readwrite cursor so the read and write
@@ -1169,9 +1186,10 @@ export async function updateMessageEvent(
   // (messages:moved, stream:created, thread:updated) update the same parent
   // message concurrently — the second transaction sees the first's writes.
   let patched = false
-  const patch = (event: CachedEvent) => {
+  const patch = (event: CachedEvent): false | void => {
     patched = true
     const updatedPayload = updater(event.payload as Record<string, unknown>)
+    if (updatedPayload === null) return false
     const now = Date.now()
     event.payload = updatedPayload
     event._cachedAt = now
@@ -1196,10 +1214,160 @@ export async function updateMessageEvent(
     .equals([workspaceId, messageId])
     .modify((event) => {
       if (event.streamId !== streamId || event.eventType !== "message_created") return false
-      patch(event)
+      return patch(event)
     })
     .finally(stop)
   return patched
+}
+
+export type ReactionDelta = "added" | "removed"
+
+export interface ReactionChange {
+  streamId: string
+  messageId: string
+  emoji: string
+  userId: string
+}
+
+export type QueuedReactionChange = Omit<ReactionChange, "streamId">
+
+/**
+ * Applies one user's reaction delta to the cached message. Both the socket
+ * event and the actor's own request answer land here, so whichever arrives
+ * second is a no-op and neither can drop another user's concurrent reaction.
+ * The user's queued changes are laid back over it, so a replay's answer or echo
+ * never shows a state the user has already changed.
+ */
+async function applyReaction(
+  workspaceId: string,
+  /** A null `streamId` patches the message wherever it lives now, as the queued overlay does. */
+  reaction: QueuedReactionChange & { streamId: string | null },
+  change: "added" | "removed",
+  claimed: boolean
+): Promise<void> {
+  const database = getActiveDb()
+  await transactionWithPendingReactions(
+    database,
+    workspaceId,
+    [database.events, database.conversationMessages],
+    async (pending) => {
+      const streamIds =
+        reaction.streamId !== null
+          ? [reaction.streamId]
+          : new Set(
+              (
+                await database.events
+                  .where("[workspaceId+payload.messageId]")
+                  .equals([workspaceId, reaction.messageId])
+                  .filter((event) => event.eventType === "message_created")
+                  .toArray()
+              ).map((event) => event.streamId)
+            )
+      for (const streamId of streamIds) {
+        await updateMessageEvent(
+          workspaceId,
+          streamId,
+          reaction.messageId,
+          (p) => {
+            const reactions = (p.reactions as Record<string, string[]> | undefined) ?? {}
+            const next = pending(reaction.messageId, withReactor(reactions, reaction, change))
+            if (next !== reactions) return { ...p, reactions: next }
+            // A claimed change that found its state already shown (a queued reaction's
+            // replay) still marks the row fresh: its echo will be skipped, so a bootstrap
+            // snapshot older than this change must not overwrite it.
+            return claimed ? p : null
+          },
+          database
+        )
+      }
+      await patchConversationMessage(workspaceId, reaction.messageId, (row) => ({
+        reactions: pending(row.messageId, withReactor(row.reactions, reaction, change)) ?? {},
+      }))
+    }
+  )
+}
+
+/**
+ * Highest applied reaction-event sequence per stream, message, emoji and user.
+ * An answer and its socket echo arrive in either order, so arrival order says
+ * nothing; the event's stream sequence decides, and a change older than one
+ * already applied never lands.
+ */
+const appliedReactionSequences = new Map<string, bigint>()
+const MAX_APPLIED_REACTION_SEQUENCES = 2000
+
+function rememberReactionSequence(key: string, sequence: bigint): void {
+  appliedReactionSequences.delete(key)
+  appliedReactionSequences.set(key, sequence)
+  if (appliedReactionSequences.size <= MAX_APPLIED_REACTION_SEQUENCES) return
+  const oldest = appliedReactionSequences.keys().next().value
+  if (oldest !== undefined) appliedReactionSequences.delete(oldest)
+}
+
+/**
+ * Applies a sequenced reaction change once. A failed write releases its claim,
+ * unless a newer change claimed meanwhile, so the matching echo can still land.
+ */
+async function applyClaimedReaction(
+  workspaceId: string,
+  reaction: ReactionChange,
+  sequence: string,
+  change: ReactionDelta
+): Promise<void> {
+  const key = `${workspaceId}:${reaction.streamId}:${reaction.messageId}:${reaction.emoji}:${reaction.userId}`
+  const next = BigInt(sequence)
+  const previous = appliedReactionSequences.get(key)
+  if (previous !== undefined && previous >= next) return
+  rememberReactionSequence(key, next)
+  try {
+    await applyReaction(workspaceId, reaction, change, true)
+  } catch (error) {
+    if (appliedReactionSequences.get(key) === next) {
+      if (previous === undefined) appliedReactionSequences.delete(key)
+      else rememberReactionSequence(key, previous)
+    }
+    throw error
+  }
+}
+
+/**
+ * Lands the actor's own reaction from the request's answer. An answer without
+ * a sequence changed nothing on the server. A failed local write is logged,
+ * never thrown: the server change already committed, so no caller may retry it.
+ */
+export async function applyReactionAnswer(
+  workspaceId: string,
+  { message, reaction }: ReactionAnswer,
+  change: ReactionDelta
+): Promise<void> {
+  if (!reaction?.sequence) return
+  const applied = { streamId: message.streamId, messageId: message.id, emoji: reaction.emoji, userId: reaction.userId }
+  try {
+    await applyClaimedReaction(workspaceId, applied, reaction.sequence, change)
+  } catch (error) {
+    console.error("[applyReactionAnswer] Writing the reaction answer failed", error)
+  }
+}
+
+/**
+ * Shows a reaction the server hasn't seen yet. It claims no sequence, so the
+ * later answer or echo still lands and is a no-op.
+ */
+export async function applyQueuedReaction(
+  workspaceId: string,
+  reaction: QueuedReactionChange,
+  change: ReactionDelta
+): Promise<void> {
+  await applyReaction(workspaceId, { ...reaction, streamId: null }, change, false)
+}
+
+async function applyReactionEvent(
+  workspaceId: string,
+  { sequence, ...reaction }: ReactionChange & { sequence?: string },
+  change: ReactionDelta
+) {
+  if (sequence === undefined) await applyReaction(workspaceId, reaction, change, false)
+  else await applyClaimedReaction(workspaceId, reaction, sequence, change)
 }
 
 /**
@@ -1829,41 +1997,11 @@ function bindStreamSocketHandlers(
   }
 
   const handleReactionAdded = async (payload: ReactionPayload) => {
-    await updateMessageEvent(workspaceId, streamId, payload.messageId, (p) => {
-      const reactions = { ...((p.reactions as Record<string, string[]>) ?? {}) }
-      const existing = reactions[payload.emoji] || []
-      if (!existing.includes(payload.userId)) {
-        reactions[payload.emoji] = [...existing, payload.userId]
-      }
-      return { ...p, reactions }
-    })
-    await patchConversationMessage(workspaceId, payload.messageId, (row) => {
-      const reactions = { ...row.reactions }
-      const existing = reactions[payload.emoji] || []
-      if (existing.includes(payload.userId)) return {}
-      reactions[payload.emoji] = [...existing, payload.userId]
-      return { reactions }
-    })
+    await applyReactionEvent(workspaceId, { ...payload, streamId }, "added")
   }
 
   const handleReactionRemoved = async (payload: ReactionPayload) => {
-    await updateMessageEvent(workspaceId, streamId, payload.messageId, (p) => {
-      const reactions = { ...((p.reactions as Record<string, string[]>) ?? {}) }
-      if (reactions[payload.emoji]) {
-        reactions[payload.emoji] = reactions[payload.emoji].filter((id) => id !== payload.userId)
-        if (reactions[payload.emoji].length === 0) {
-          delete reactions[payload.emoji]
-        }
-      }
-      return { ...p, reactions }
-    })
-    await patchConversationMessage(workspaceId, payload.messageId, (row) => {
-      const reactions = { ...row.reactions }
-      if (!reactions[payload.emoji]) return {}
-      reactions[payload.emoji] = reactions[payload.emoji].filter((id) => id !== payload.userId)
-      if (reactions[payload.emoji].length === 0) delete reactions[payload.emoji]
-      return { reactions }
-    })
+    await applyReactionEvent(workspaceId, { ...payload, streamId }, "removed")
 
     // Drop the held activity row this reaction produced (D4): the server deleted
     // the user_activity row without a counter event, so the derived activity/

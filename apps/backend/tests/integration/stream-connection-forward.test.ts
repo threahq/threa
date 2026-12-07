@@ -505,6 +505,43 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
     expect({ added, removed: removed.reactions }).toEqual({ added: { ":+1:": [world.pat.id] }, removed: {} })
   })
 
+  test("should find each forwarded reaction change as the copy's latest reaction event, carrying the replica's outbox sequence, when the partner adds then removes a reaction", async () => {
+    const world = await seedWorld()
+    const forward = forwardVia(world.bridge)
+    const target = (await hostSays(world.host, world.channel.id, "react to me")).id
+    const reaction = { messageId: target, emoji: ":+1:", userId: world.pat.id }
+    const latestReaction = async (outboxType: string) => {
+      const latest = await StreamEventRepository.findLatestReactionEvent(
+        pool,
+        world.partner.id,
+        world.channelCopy.id,
+        reaction
+      )
+      const { rows } = await pool.query(
+        `SELECT payload->>'sequence' AS sequence FROM outbox
+         WHERE event_type = $1 AND payload->>'workspaceId' = $2 AND payload->>'streamId' = $3
+         ORDER BY id DESC LIMIT 1`,
+        [outboxType, world.partner.id, world.channelCopy.id]
+      )
+      return { eventType: latest?.eventType, sequence: latest?.sequence, outboxSequence: rows[0]?.sequence }
+    }
+
+    await forward.addReaction({ ...asPat(world), messageId: target, emoji: ":+1:" })
+    const added = await latestReaction("reaction:added")
+    await forward.removeReaction({ ...asPat(world), messageId: target, emoji: ":+1:" })
+    const removed = await latestReaction("reaction:removed")
+
+    expect({
+      added: { eventType: added.eventType, matchesOutbox: added.sequence?.toString() === added.outboxSequence },
+      removed: { eventType: removed.eventType, matchesOutbox: removed.sequence?.toString() === removed.outboxSequence },
+      removedAfterAdded: removed.sequence! > added.sequence!,
+    }).toEqual({
+      added: { eventType: "reaction_added", matchesOutbox: true },
+      removed: { eventType: "reaction_removed", matchesOutbox: true },
+      removedAfterAdded: true,
+    })
+  })
+
   test("should refuse the write without calling the host when the stream is not a shared channel's copy", async () => {
     const world = await seedWorld()
     const local = await StreamRepository.insert(pool, {

@@ -74,6 +74,7 @@ import { useWorkspaceStreamsSelect, type CachedStream } from "@/stores/workspace
 import { isLinkableStreamType } from "@/lib/streams"
 import { SyncEngine, SyncEngineContext } from "@/sync/sync-engine"
 import { LiveWritesContext } from "@/sync/live-writes-context"
+import { applyReactionAnswer } from "@/sync/stream-sync"
 import { useFeatureFlag } from "@/hooks/use-feature-flags"
 import { useIdbDurabilityFlag } from "@/hooks/use-idb-durability-flag"
 import { ReadCommitQueue, ReadCommitQueueContext } from "@/sync/read-commit-queue"
@@ -289,8 +290,10 @@ export function WorkspaceSyncHandler({
       streamService,
       messageService,
       reactionService: {
-        add: (wid: string, mid: string, emoji: string) => messagesApi.addReaction(wid, mid, emoji),
-        remove: (wid: string, mid: string, emoji: string) => messagesApi.removeReaction(wid, mid, emoji),
+        add: async (wid: string, mid: string, emoji: string) =>
+          applyReactionAnswer(wid, await messagesApi.addReaction(wid, mid, emoji), "added"),
+        remove: async (wid: string, mid: string, emoji: string) =>
+          applyReactionAnswer(wid, await messagesApi.removeReaction(wid, mid, emoji), "removed"),
       },
       scheduledService: {
         create: scheduledService.create,

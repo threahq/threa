@@ -560,6 +560,27 @@ export const StreamEventRepository = {
     return result.rows[0] ? mapRowToEvent(result.rows[0]) : null
   },
 
+  async findLatestReactionEvent(
+    db: Querier,
+    workspaceId: string,
+    streamId: string,
+    reaction: { messageId: string; emoji: string; userId: string }
+  ): Promise<StreamEvent | null> {
+    const result = await db.query<StreamEventRow>(sql`
+      SELECT id, stream_id, sequence, broadcast_sequence, event_type, payload, actor_id, actor_type, created_at
+      FROM stream_events
+      WHERE workspace_id = ${workspaceId}
+        AND stream_id = ${streamId}
+        AND event_type IN ('reaction_added', 'reaction_removed')
+        AND payload->>'messageId' = ${reaction.messageId}
+        AND payload->>'emoji' = ${reaction.emoji}
+        AND payload->>'userId' = ${reaction.userId}
+      ORDER BY sequence DESC
+      LIMIT 1
+    `)
+    return result.rows[0] ? mapRowToEvent(result.rows[0]) : null
+  },
+
   /**
    * The lowest-sequence `message_created` event among `messageIds` in a stream —
    * the earliest affected message for a conversation mark-unread regress. Null

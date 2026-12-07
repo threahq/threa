@@ -36,7 +36,7 @@ import { Separator } from "@/components/ui/separator"
 import { useOptionalSidebarControls } from "@/contexts"
 import { groupVisibleActions } from "@/components/actions/action-model"
 import { cn } from "@/lib/utils"
-import { EmojiText } from "@/components/workspace-emoji"
+import { EmojiText, SlotEmoji } from "@/components/workspace-emoji"
 import { useContextMenuHoldGuard } from "@/hooks/use-context-menu-hold-guard"
 import { streamThreadsHref } from "@/components/stream-directory/directory"
 
@@ -136,7 +136,7 @@ function SidebarActionContent({ action, iconClassName }: { action: SidebarAction
           className={cn(iconClassName, "inline-flex items-center justify-center text-base leading-none")}
           aria-hidden
         >
-          <EmojiText>{action.emoji}</EmojiText>
+          <SlotEmoji emoji={action.emoji} />
         </span>
       ) : (
         <Icon className={iconClassName} />

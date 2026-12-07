@@ -3,7 +3,7 @@ import { Tag } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { badgeVariants } from "@/components/ui/badge"
 import { hexToRgba } from "@/lib/labels"
-import { EmojiText } from "@/components/workspace-emoji"
+import { SlotEmoji } from "@/components/workspace-emoji"
 
 /**
  * Minimal shape a chip needs to render a label. `CachedLabel` / `Label` satisfy
@@ -41,7 +41,7 @@ export function LabelGlyph({
     ) : (
       <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: label.color }} />
     )
-  const mark = label.emoji ? <EmojiText>{label.emoji}</EmojiText> : emptyMark
+  const mark = label.emoji ? <SlotEmoji emoji={label.emoji} /> : emptyMark
   return (
     <span
       className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded text-[11px] leading-none", className)}

@@ -65,11 +65,28 @@ export function withEmojiImages(text: string, key?: Key): ReactNode {
   return <Fragment key={key}>{parts}</Fragment>
 }
 
-/** One emoji: a custom emoji's image or the standard emoji's image. */
+/** One emoji: a custom emoji's image, the standard emoji's image, or the placeholder for a custom emoji with no art. */
 export function EmojiGlyph({ entry }: EmojiGlyphProps) {
   if (entry.type !== "custom") return <StandardEmojiImage key={entry.emoji} glyph={entry.emoji} />
-  if (!entry.imageUrl) return <>{entry.emoji}</>
+  if (!entry.imageUrl) return <EmojiPlaceholder shortcode={entry.shortcode} />
   return <CustomEmojiImage key={entry.imageUrl} shortcode={entry.shortcode} imageUrl={entry.imageUrl} />
+}
+
+/** A custom emoji with no art, so `EmojiGlyph` draws the placeholder, still carrying its shortcode. */
+function deletedEmojiEntry(name: string): EmojiEntry {
+  return { type: "custom", shortcode: name, emoji: `:${name}:`, group: "custom", order: 0, aliases: [name] }
+}
+
+/** Whether `entry` answers to one of `shortcodes`, by its shortcode or an alias. */
+export function answersTo(entry: EmojiEntry, shortcodes: ReadonlySet<string>): boolean {
+  return shortcodes.has(entry.shortcode) || entry.aliases.some((a) => shortcodes.has(a))
+}
+
+/** A placeholder entry for each of `shortcodes` no emoji answers to, such as a deleted custom emoji. */
+export function deletedEmojiEntries(emojis: EmojiEntry[], shortcodes: ReadonlySet<string>): EmojiEntry[] {
+  if (shortcodes.size === 0) return []
+  const known = new Set(emojis.flatMap((e) => [e.shortcode, ...e.aliases]))
+  return [...shortcodes].filter((s) => !known.has(s)).map(deletedEmojiEntry)
 }
 
 const SHORTCODE_TOKEN = /^:?[a-z0-9_+-]+:?$/
@@ -101,7 +118,21 @@ interface WorkspaceEmojiProps {
  * Running text keeps the `:name:` instead (`EmojiText`).
  */
 export function WorkspaceEmoji({ workspaceId, emoji }: WorkspaceEmojiProps) {
-  const entry = useWorkspaceEmoji(workspaceId).getEmoji(emoji)
+  return slotEmoji(emoji, useWorkspaceEmoji(workspaceId).getEmoji(emoji))
+}
+
+/** `WorkspaceEmoji` resolved through the surrounding `EmojiProvider`, for slots that carry no workspace id. */
+export function SlotEmoji({ emoji }: { emoji: string }) {
+  return slotEmoji(emoji, useEmojiEntryLookup()(emoji))
+}
+
+/** An avatar's fallback: a `:name:` emoji drawn in the emoji slot, initials as text. */
+export function AvatarFallbackText({ children }: { children: string }) {
+  if (children.startsWith(":")) return <SlotEmoji emoji={children} />
+  return <EmojiText>{children}</EmojiText>
+}
+
+function slotEmoji(emoji: string, entry: EmojiEntry | undefined): ReactNode {
   if (entry) return <EmojiGlyph entry={entry} />
   if (SHORTCODE_TOKEN.test(emoji)) return <EmojiPlaceholder shortcode={emoji} />
   return withEmojiImages(emoji)

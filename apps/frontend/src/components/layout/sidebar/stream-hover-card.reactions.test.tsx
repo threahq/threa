@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
-import type { StreamWithPreview } from "@threahq/types"
+import type { Message, StreamWithPreview } from "@threahq/types"
 import { render, screen, userEvent, waitFor } from "@/test"
-import { messagesApi } from "@/api/messages"
+import { messagesApi, type ReactionAnswer } from "@/api/messages"
 // eslint-disable-next-line no-restricted-imports -- test seeds IDB directly to drive the card's real live read
 import { db, type CachedEvent } from "@/db"
 import * as contextsModule from "@/contexts"
@@ -10,7 +10,6 @@ import * as hooksModule from "@/hooks"
 import * as useWorkspacesModule from "@/hooks/use-workspaces"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as syncEngineModule from "@/sync/sync-engine"
-import { updateMessageEvent } from "@/sync/stream-sync"
 import { StreamHoverCard, type SidebarHoverIntent } from "./stream-hover-card"
 
 const WS = "ws_1"
@@ -38,21 +37,19 @@ function messageRow(
   } as CachedEvent
 }
 
-/** The socket echo of a reaction, as the sync handler patches it onto the message row. */
-async function echoReaction(messageId: string, emoji: string, userId: string, added: boolean) {
-  await updateMessageEvent(WS, STREAM.id, messageId, (payload) => {
-    const current = payload.reactions as Record<string, string[]>
-    const users = (current[emoji] ?? []).filter((id) => id !== userId)
-    const reactions = { ...current, [emoji]: added ? [...users, userId] : users }
-    if (reactions[emoji].length === 0) delete reactions[emoji]
-    return { ...payload, reactions }
-  })
+let sequence = 0
+
+function answer(messageId: string, emoji: string): ReactionAnswer {
+  return {
+    message: { id: messageId, streamId: STREAM.id } as Message,
+    reaction: { emoji, userId: "usr_me", sequence: String(++sequence) },
+  }
 }
 
-function setup() {
+function setup(reaction: ReactionAnswer) {
   vi.spyOn(workspaceStoreModule, "useWorkspaceMetadata").mockReturnValue({
     emojis: [
-      { shortcode: "+1", emoji: "👍", type: "native", group: "people", order: 1, aliases: [] },
+      { shortcode: "+1", emoji: "👍", type: "native", group: "people", order: 1, aliases: ["+1", "thumbsup"] },
       { shortcode: "fire", emoji: "🔥", type: "native", group: "nature", order: 2, aliases: [] },
     ],
     emojiWeights: {},
@@ -73,8 +70,8 @@ function setup() {
   vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
     preferences: null,
   } as unknown as ReturnType<typeof contextsModule.usePreferences>)
-  const addReaction = vi.spyOn(messagesApi, "addReaction").mockResolvedValue(undefined as never)
-  const removeReaction = vi.spyOn(messagesApi, "removeReaction").mockResolvedValue(undefined as never)
+  const addReaction = vi.spyOn(messagesApi, "addReaction").mockResolvedValue(reaction)
+  const removeReaction = vi.spyOn(messagesApi, "removeReaction").mockResolvedValue(reaction)
 
   const hover = { enabled: true, open: true, setOpen: vi.fn(), close: vi.fn() } as unknown as SidebarHoverIntent
   render(
@@ -95,6 +92,7 @@ describe("StreamHoverCard", () => {
   beforeEach(async () => {
     vi.restoreAllMocks()
     await db.events.clear()
+    await db.pendingOperations.clear()
   })
 
   it("should show the stream's stored messages oldest first, skipping deleted and unsent ones, and follow new arrivals", async () => {
@@ -105,7 +103,7 @@ describe("StreamHoverCard", () => {
       messageRow(1700000000000, "msg_pending", {}, { _status: "pending" }),
       { ...messageRow(4, "msg_other"), id: "evt_other", streamId: "stream_other" },
     ])
-    setup()
+    setup(answer("msg_a", ":+1:"))
 
     await waitFor(() => expect(messageIds()).toEqual(["msg_a", "msg_b"]))
 
@@ -113,26 +111,50 @@ describe("StreamHoverCard", () => {
     await waitFor(() => expect(messageIds()).toEqual(["msg_a", "msg_b", "msg_c"]))
   })
 
-  it("should count the viewer's reaction once its echo lands on the stored message", async () => {
+  it("should count the viewer's reaction from the request's answer, before any event from the server", async () => {
     await db.events.put(messageRow(1, "msg_a", { reactions: { ":+1:": ["usr_ana"] } }))
-    const { addReaction } = setup()
+    const { addReaction } = setup(answer("msg_a", ":+1:"))
 
     await userEvent.click(await screen.findByRole("button", { name: /👍\s*1/ }))
     expect(addReaction).toHaveBeenCalledWith(WS, "msg_a", "👍")
 
-    await echoReaction("msg_a", ":+1:", "usr_me", true)
     expect(await screen.findByRole("button", { name: /👍\s*2/ })).toBeInTheDocument()
   })
 
-  it("should remove the pill when the viewer takes back the only reaction", async () => {
+  it("should remove the pill from the request's answer when the viewer takes back the only reaction, before any event from the server", async () => {
     await db.events.put(messageRow(1, "msg_a", { reactions: { ":fire:": ["usr_me"] } }))
-    const { removeReaction } = setup()
+    const { removeReaction } = setup(answer("msg_a", ":fire:"))
 
     await userEvent.click(await screen.findByRole("button", { name: /🔥\s*1/ }))
-    expect(removeReaction).toHaveBeenCalledWith(WS, "msg_a", "🔥")
+    expect(removeReaction).toHaveBeenCalledWith(WS, "msg_a", ":fire:")
 
-    await echoReaction("msg_a", ":fire:", "usr_me", false)
     await waitFor(() => expect(screen.queryByRole("button", { name: /🔥/ })).not.toBeInTheDocument())
     expect(screen.getByRole("button", { name: "Add reaction" })).toBeInTheDocument()
+  })
+
+  it("should take back the viewer's reaction stored under an alias at once while offline", async () => {
+    await db.events.put(messageRow(1, "msg_a", { reactions: { ":thumbsup:": ["usr_me"] } }))
+    const { removeReaction } = setup(answer("msg_a", ":thumbsup:"))
+    removeReaction.mockRejectedValue(new TypeError("Failed to fetch"))
+
+    await userEvent.click(await screen.findByRole("button", { name: /👍\s*1/ }))
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: /👍/ })).not.toBeInTheDocument())
+    expect((await db.pendingOperations.toArray()).map(({ type, payload }) => ({ type, key: payload.key }))).toEqual([
+      { type: "remove_reaction", key: ":thumbsup:" },
+    ])
+  })
+
+  it("should add to the pill the viewer clicked, not take back their reaction stored under its alias", async () => {
+    await db.events.put(messageRow(1, "msg_a", { reactions: { ":+1:": ["usr_ana"], ":thumbsup:": ["usr_me"] } }))
+    const { addReaction, removeReaction } = setup(answer("msg_a", ":+1:"))
+
+    const pills = await screen.findAllByRole("button", { name: /👍\s*1/ })
+    await userEvent.click(pills[0])
+
+    expect({ added: addReaction.mock.calls, removed: removeReaction.mock.calls }).toEqual({
+      added: [[WS, "msg_a", "👍"]],
+      removed: [],
+    })
   })
 })

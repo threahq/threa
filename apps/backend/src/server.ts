@@ -691,17 +691,19 @@ export async function startServer(): Promise<ServerInstance> {
     emoji: string
     actorId: string
   }) =>
-    eventService.addReactionForPrincipal(
-      { kind: "user", userId: params.initiatingUserId },
-      {
-        workspaceId: params.workspaceId,
-        streamId: params.streamId,
-        messageId: params.messageId,
-        emoji: params.emoji,
-        userId: params.actorId,
-        actorType: "persona",
-      }
-    )
+    eventService
+      .addReactionForPrincipal(
+        { kind: "user", userId: params.initiatingUserId },
+        {
+          workspaceId: params.workspaceId,
+          streamId: params.streamId,
+          messageId: params.messageId,
+          emoji: params.emoji,
+          userId: params.actorId,
+          actorType: "persona",
+        }
+      )
+      .then((result) => result?.message ?? null)
   const removeReaction = (params: {
     initiatingUserId: string
     workspaceId: string
@@ -710,17 +712,19 @@ export async function startServer(): Promise<ServerInstance> {
     emoji: string
     actorId: string
   }) =>
-    eventService.removeReactionForPrincipal(
-      { kind: "user", userId: params.initiatingUserId },
-      {
-        workspaceId: params.workspaceId,
-        streamId: params.streamId,
-        messageId: params.messageId,
-        emoji: params.emoji,
-        userId: params.actorId,
-        actorType: "persona",
-      }
-    )
+    eventService
+      .removeReactionForPrincipal(
+        { kind: "user", userId: params.initiatingUserId },
+        {
+          workspaceId: params.workspaceId,
+          streamId: params.streamId,
+          messageId: params.messageId,
+          emoji: params.emoji,
+          userId: params.actorId,
+          actorType: "persona",
+        }
+      )
+      .then((result) => result?.message ?? null)
   const createThread = (
     params: Parameters<typeof streamService.createThreadInternal>[0] & { initiatingUserId: string }
   ) => {

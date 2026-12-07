@@ -1,9 +1,11 @@
 import { useCallback } from "react"
 import { toast } from "sonner"
 import { isPermanentApiError } from "@/api"
-import { messagesApi } from "@/api/messages"
+import { messagesApi, type ReactionAnswer } from "@/api/messages"
+import { applyReactionAnswer, type ReactionDelta } from "@/sync/stream-sync"
+import { useWorkspaceUserId } from "./use-workspaces"
 import { useWorkspaceEmoji } from "./use-workspace-emoji"
-import { enqueueOperation } from "@/sync/operation-queue"
+import { enqueueReaction, hasPendingReaction } from "@/sync/operation-queue"
 import { useSyncEngine } from "@/sync/sync-engine"
 import { db } from "@/db"
 import { stripShortcodeColons } from "@/lib/emoji-picker"
@@ -25,28 +27,75 @@ interface UseMessageReactionsResult {
     reactions: Record<string, string[]>,
     currentUserId: string | null
   ) => Promise<void>
+  /** Toggle the reaction stored under `key`, as a pill shows it: remove it if the user is in it, add its emoji otherwise */
+  toggleReactionKey: (key: string, reactions: Record<string, string[]>, currentUserId: string | null) => Promise<void>
   /** Toggle by emoji character: looks up the shortcode in the reactions dict,
    *  removes if user already reacted, adds otherwise */
   toggleByEmoji: (emoji: string, reactions: Record<string, string[]>, currentUserId: string | null) => Promise<void>
 }
 
 export function useMessageReactions(workspaceId: string, messageId: string): UseMessageReactionsResult {
-  const { toEmoji, toShortcode } = useWorkspaceEmoji(workspaceId)
+  const { toEmoji, toShortcode, getEmoji } = useWorkspaceEmoji(workspaceId)
   const syncEngine = useSyncEngine()
+  const userId = useWorkspaceUserId(workspaceId)
+
+  /**
+   * Queues a reaction, shown at once when `key` is the key the server stores it
+   * under; the queue replays it after any earlier change to the same reaction.
+   */
+  const queueReaction = useCallback(
+    async (change: ReactionDelta, emoji: string, key: string, keyIsStored: boolean) => {
+      // Older leads on a board card exist only in the conversation's copy.
+      const row =
+        (await db.events
+          .where("[workspaceId+payload.messageId]")
+          .equals([workspaceId, messageId])
+          .filter((event) => event.eventType === "message_created")
+          .first()) ?? (await db.conversationMessages.get([workspaceId, messageId]))
+      const local = keyIsStored && row && userId ? { streamId: row.streamId, userId } : null
+      await enqueueReaction(workspaceId, change, { messageId, emoji, key, ...local })
+      syncEngine.kickOperationQueue()
+    },
+    [workspaceId, messageId, userId, syncEngine]
+  )
+
+  /**
+   * Sends a reaction change, or queues it when the request fails without a
+   * verdict or an earlier change to the same reaction is still queued, which a
+   * direct request would overtake. Resolves false when the server refused it.
+   */
+  const sendReaction = useCallback(
+    async (change: ReactionDelta, emoji: string): Promise<boolean> => {
+      const shortcode = toShortcode(emoji)
+      const key = shortcode ? `:${shortcode}:` : emoji
+      if (!(await hasPendingReaction(workspaceId, messageId, key))) {
+        let answer: ReactionAnswer | null = null
+        try {
+          answer =
+            change === "added"
+              ? await messagesApi.addReaction(workspaceId, messageId, emoji)
+              : await messagesApi.removeReaction(workspaceId, messageId, emoji)
+        } catch (err) {
+          if (isPermanentApiError(err)) {
+            toast.error(change === "added" ? "Couldn't add that reaction." : "Couldn't remove that reaction.")
+            return false
+          }
+        }
+        if (answer) {
+          await applyReactionAnswer(workspaceId, answer, change)
+          return true
+        }
+      }
+      // A removal names the key as stored; an add without a shortcode is stored under one only the server knows.
+      await queueReaction(change, emoji, key, change === "removed" || shortcode !== null)
+      return true
+    },
+    [workspaceId, messageId, queueReaction, toShortcode]
+  )
 
   const addReaction = useCallback(
     async (emoji: string) => {
-      try {
-        await messagesApi.addReaction(workspaceId, messageId, emoji)
-      } catch (err) {
-        if (isPermanentApiError(err)) {
-          toast.error("Couldn't add that reaction.")
-          return
-        }
-        // Enqueue for retry when back online
-        await enqueueOperation(workspaceId, "add_reaction", { messageId, emoji })
-        syncEngine.kickOperationQueue()
-      }
+      if (!(await sendReaction("added", emoji))) return
 
       // Bump the local emoji weight once the reaction is made or queued, so the
       // quick-bar re-ranks without needing a page reload. Fire-and-forget — non-critical.
@@ -60,40 +109,57 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
         })
       }
     },
-    [workspaceId, messageId, syncEngine, toShortcode]
+    [workspaceId, sendReaction, toShortcode]
   )
 
   const removeReaction = useCallback(
     async (emoji: string) => {
-      try {
-        await messagesApi.removeReaction(workspaceId, messageId, emoji)
-      } catch (err) {
-        if (isPermanentApiError(err)) {
-          toast.error("Couldn't remove that reaction.")
-          return
-        }
-        await enqueueOperation(workspaceId, "remove_reaction", { messageId, emoji })
-        syncEngine.kickOperationQueue()
-      }
+      await sendReaction("removed", emoji)
     },
-    [workspaceId, messageId, syncEngine]
+    [sendReaction]
+  )
+
+  /**
+   * The reactions key the user's reaction to `shortcode` is stored under. API
+   * and bridge callers can store an alias (`:thumbsup:` for `+1`), and removal
+   * must name the key as stored. Keys may carry colons or not.
+   */
+  const ownReactionKey = useCallback(
+    (shortcode: string, reactions: Record<string, string[]>, userId: string): string | null => {
+      const name = stripShortcodeColons(shortcode)
+      const entry = getEmoji(name)
+      const names = entry ? [entry.shortcode, ...entry.aliases] : [name]
+      const keys = names.flatMap((n) => [`:${n}:`, n])
+      return keys.find((key) => reactions[key]?.includes(userId)) ?? null
+    },
+    [getEmoji]
   )
 
   const toggleReaction = useCallback(
     async (shortcode: string, reactions: Record<string, string[]>, currentUserId: string | null) => {
       if (!currentUserId) return
-      const emoji = toEmoji(shortcode)
-      // Reactions dict keys are colon-wrapped (":laughing:"), check both formats
-      const colonWrapped = `:${stripShortcodeColons(shortcode)}:`
-      const userIds = reactions[colonWrapped] ?? reactions[shortcode] ?? []
-      const hasReacted = userIds.includes(currentUserId)
-      if (hasReacted) {
-        await removeReaction(emoji ?? colonWrapped)
-      } else if (!emoji) {
-        toast.error("Could not resolve emoji")
-      } else {
-        await addReaction(emoji)
+      const storedKey = ownReactionKey(shortcode, reactions, currentUserId)
+      if (storedKey) {
+        await removeReaction(storedKey)
+        return
       }
+      const emoji = toEmoji(shortcode)
+      if (!emoji) toast.error("Could not resolve emoji")
+      else await addReaction(emoji)
+    },
+    [ownReactionKey, toEmoji, addReaction, removeReaction]
+  )
+
+  const toggleReactionKey = useCallback(
+    async (key: string, reactions: Record<string, string[]>, currentUserId: string | null) => {
+      if (!currentUserId) return
+      if (reactions[key]?.includes(currentUserId)) {
+        await removeReaction(key)
+        return
+      }
+      const emoji = toEmoji(stripShortcodeColons(key))
+      if (!emoji) toast.error("Could not resolve emoji")
+      else await addReaction(emoji)
     },
     [toEmoji, addReaction, removeReaction]
   )
@@ -101,20 +167,13 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
   const toggleByEmoji = useCallback(
     async (emoji: string, reactions: Record<string, string[]>, currentUserId: string | null) => {
       if (!currentUserId) return
-      const shortcode = toShortcode(emoji)
-      if (shortcode) {
-        // Reactions dict keys are colon-wrapped (":laughing:"), check both formats
-        const colonWrapped = `:${shortcode}:`
-        const userIds = reactions[colonWrapped] ?? reactions[shortcode] ?? []
-        if (userIds.includes(currentUserId)) {
-          await removeReaction(emoji)
-          return
-        }
-      }
-      await addReaction(emoji)
+      // A deleted custom emoji resolves to no shortcode; its `:name:` still keys the reaction to remove.
+      const storedKey = ownReactionKey(toShortcode(emoji) ?? emoji, reactions, currentUserId)
+      if (storedKey) await removeReaction(storedKey)
+      else await addReaction(emoji)
     },
-    [toShortcode, addReaction, removeReaction]
+    [ownReactionKey, toShortcode, addReaction, removeReaction]
   )
 
-  return { addReaction, removeReaction, toggleReaction, toggleByEmoji }
+  return { addReaction, removeReaction, toggleReaction, toggleReactionKey, toggleByEmoji }
 }

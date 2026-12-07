@@ -548,8 +548,8 @@ interface HoverCardReactionsProps {
 
 /** Pills update when the reaction's socket echo patches the message row, as in the timeline. */
 function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }: HoverCardReactionsProps) {
-  const { toEmoji, toShortcode } = useWorkspaceEmoji(workspaceId)
-  const { addReaction, removeReaction } = useMessageReactions(workspaceId, messageId)
+  const { toShortcode } = useWorkspaceEmoji(workspaceId)
+  const { toggleReaction, toggleReactionKey } = useMessageReactions(workspaceId, messageId)
   const entries = Object.entries(reactions)
     .filter(([, userIds]) => userIds.length > 0)
     .sort(([, a], [, b]) => b.length - a.length)
@@ -574,22 +574,14 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
     pillsRef.current?.scrollIntoView({ block: "nearest" })
   }, [reactions, currentUserId])
 
-  const toggle = async (shortcode: string) => {
+  const revealOnEcho = (key: string) => {
     if (!currentUserId) return
-    const emoji = toEmoji(shortcode)
-    const key = `:${shortcode}:`
-    const reacted = reactions[key]?.includes(currentUserId) ?? false
-    if (reacted) {
-      pendingReveal.current = { key, reacted: false }
-      await removeReaction(emoji ?? key)
-      return
-    }
-    if (!emoji) {
-      toast.error("Could not resolve emoji")
-      return
-    }
-    pendingReveal.current = { key, reacted: true }
-    await addReaction(emoji)
+    pendingReveal.current = { key, reacted: !(reactions[key]?.includes(currentUserId) ?? false) }
+  }
+
+  const togglePill = async (key: string) => {
+    revealOnEcho(key)
+    await toggleReactionKey(key, reactions, currentUserId)
   }
 
   const onPick = (emoji: string) => {
@@ -598,7 +590,8 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
       toast.error("Could not resolve emoji")
       return
     }
-    void toggle(shortcode)
+    revealOnEcho(`:${shortcode}:`)
+    void toggleReaction(shortcode, reactions, currentUserId)
   }
 
   return (
@@ -612,7 +605,7 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
               shortcode={key}
               userIds={userIds}
               currentUserId={currentUserId}
-              onToggle={() => void toggle(stripShortcodeColons(key))}
+              onToggle={() => void togglePill(key)}
             />
           ))}
         </div>

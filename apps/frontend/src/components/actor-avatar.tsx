@@ -7,7 +7,7 @@ import { useActors } from "@/hooks"
 import { useRerenderAt } from "@/hooks/use-rerender-at"
 import { formatNotificationPauseLabel, formatStatusClearLabel } from "@/lib/status"
 import { cn } from "@/lib/utils"
-import { EmojiText, WorkspaceEmoji } from "@/components/workspace-emoji"
+import { AvatarFallbackText, WorkspaceEmoji } from "@/components/workspace-emoji"
 
 type ActorAvatarSize = "xs" | "sm" | "md" | "lg"
 
@@ -106,7 +106,7 @@ export const ActorAvatar = memo(function ActorAvatar({
     <Avatar className={cn(SIZE_CLASSES[size], "shrink-0", className)}>
       {info.avatarUrl && <AvatarImage src={info.avatarUrl} alt={alt} />}
       <AvatarFallback className={cn(fallbackTint, FALLBACK_TEXT_CLASSES[size])}>
-        <EmojiText>{info.fallback}</EmojiText>
+        <AvatarFallbackText>{info.fallback}</AvatarFallbackText>
       </AvatarFallback>
     </Avatar>
   )

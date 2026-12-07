@@ -387,6 +387,8 @@ export interface ReactionOutboxPayload extends StreamScopedPayload {
    * treat a missing value as "user".
    */
   actorType?: AuthorType
+  /** Stream sequence of the reaction's stream event, as a string. Optional while un-upgraded producers drain. */
+  sequence?: string
 }
 
 export interface StreamDisplayNameUpdatedPayload extends StreamScopedPayload {

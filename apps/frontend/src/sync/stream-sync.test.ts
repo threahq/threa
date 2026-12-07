@@ -5902,6 +5902,33 @@ describe("registerStreamSocketHandlers — workspace isolation", () => {
     ])
   })
 
+  it("should apply a reaction change in one workspace after a later-sequenced change to the same message in another", async () => {
+    await db.events.bulkPut([
+      cachedMessage("ws_a", "from a", { reactions: { "👍": ["usr_x"] } }),
+      cachedMessage("ws_b", "from b"),
+    ])
+    const change = { streamId: STREAM_ID, messageId: "msg_copied", emoji: "👍", userId: "usr_x" }
+
+    const b = createTestSocket()
+    const cleanupB = registerStreamSocketHandlers(b.socket, "ws_b", STREAM_ID, new QueryClient())
+    await b.emit("reaction:added", { ...change, workspaceId: "ws_b", sequence: "100" })
+    cleanupB()
+    const a = createTestSocket()
+    const cleanupA = registerStreamSocketHandlers(a.socket, "ws_a", STREAM_ID, new QueryClient())
+    await a.emit("reaction:removed", { ...change, workspaceId: "ws_a", sequence: "12" })
+    cleanupA()
+
+    const rows = await db.events.toArray()
+    expect(
+      Object.fromEntries(
+        rows.map((row) => [row.workspaceId, (row.payload as { reactions: Record<string, string[]> }).reactions])
+      )
+    ).toEqual({
+      ws_a: {},
+      ws_b: { "👍": ["usr_x"] },
+    })
+  })
+
   it("should patch only this workspace's copy when message:edited arrives and another workspace holds the same message id", async () => {
     const rowA = cachedMessage("ws_a", "from a")
     const rowB = cachedMessage("ws_b", "from b")

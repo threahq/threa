@@ -25,7 +25,7 @@ import {
   type GridGeometry,
 } from "@/lib/emoji-picker"
 import type { EmojiEntry } from "@threahq/types"
-import { EmojiGlyph } from "@/components/workspace-emoji"
+import { EmojiGlyph, answersTo, deletedEmojiEntries } from "@/components/workspace-emoji"
 import { AddCustomEmojiLink } from "@/components/add-custom-emoji-link"
 import { useAddCustomEmojiHref } from "@/hooks/use-custom-emoji"
 
@@ -153,9 +153,9 @@ function EmojiGridContent({
   }, [isMobile, open])
 
   const activeEmojis = useMemo(() => {
-    if (allReactionShortcodes.size === 0) return []
-    return emojis.filter((e) => allReactionShortcodes.has(e.shortcode))
-  }, [emojis, allReactionShortcodes])
+    const reacted = emojis.filter((e) => answersTo(e, allReactionShortcodes))
+    return [...reacted, ...deletedEmojiEntries(emojis, activeShortcodes)]
+  }, [emojis, allReactionShortcodes, activeShortcodes])
 
   const recentBase = useMemo(
     () => pickRecentlyUsed(emojis, emojiWeights, columns * MAX_RECENTLY_USED_ROWS),

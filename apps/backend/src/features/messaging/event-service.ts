@@ -291,6 +291,12 @@ export interface AddReactionParams {
   actorType?: AuthorType
 }
 
+export interface ReactionResult {
+  message: Message
+  /** Stream sequence of the inserted reaction event; null when the reaction was already in that state. */
+  sequence: bigint | null
+}
+
 export interface RemoveReactionParams {
   workspaceId: string
   messageId: string
@@ -2378,18 +2384,21 @@ export class EventService {
     })
   }
 
-  async addReactionInternal(params: AddReactionParams): Promise<Message | null> {
+  async addReactionInternal(params: AddReactionParams): Promise<ReactionResult | null> {
     return this.addReactionWithAuthority({ kind: "internal" }, params)
   }
 
-  async addReactionForPrincipal(principal: StreamWritePrincipal, params: AddReactionParams): Promise<Message | null> {
+  async addReactionForPrincipal(
+    principal: StreamWritePrincipal,
+    params: AddReactionParams
+  ): Promise<ReactionResult | null> {
     return this.addReactionWithAuthority({ kind: "principal", principal }, params)
   }
 
   private async addReactionWithAuthority(
     authority: MessageMutationAuthority,
     params: AddReactionParams
-  ): Promise<Message | null> {
+  ): Promise<ReactionResult | null> {
     const actorType = params.actorType ?? AuthorTypes.USER
     let streamId =
       authority.kind === "principal"
@@ -2420,21 +2429,21 @@ export class EventService {
             params.emoji,
             params.userId
           )
-          if (changed) {
-            await StreamEventRepository.insert(client, {
-              id: eventId(),
-              workspaceId: params.workspaceId,
-              streamId: params.streamId,
-              eventType: "reaction_added",
-              payload: {
-                messageId: params.messageId,
-                emoji: params.emoji,
-                userId: params.userId,
-              } satisfies ReactionPayload,
-              actorId: params.userId,
-              actorType,
-            })
-          }
+          const event = changed
+            ? await StreamEventRepository.insert(client, {
+                id: eventId(),
+                workspaceId: params.workspaceId,
+                streamId: params.streamId,
+                eventType: "reaction_added",
+                payload: {
+                  messageId: params.messageId,
+                  emoji: params.emoji,
+                  userId: params.userId,
+                } satisfies ReactionPayload,
+                actorId: params.userId,
+                actorType,
+              })
+            : null
 
           if (message && actorType === AuthorTypes.USER) {
             // Reacting is engagement: a provisional conversation placement the
@@ -2452,7 +2461,7 @@ export class EventService {
             }
           }
 
-          if (changed) {
+          if (event) {
             await OutboxRepository.insert(client, "reaction:added", {
               workspaceId: params.workspaceId,
               streamId: params.streamId,
@@ -2460,10 +2469,11 @@ export class EventService {
               emoji: params.emoji,
               userId: params.userId,
               actorType,
+              sequence: event.sequence.toString(),
             })
           }
 
-          return { kind: "done" as const, value: message }
+          return { kind: "done" as const, value: message && { message, sequence: event?.sequence ?? null } }
         }
       )
       if (result.kind === "done") return result.value
@@ -2472,21 +2482,21 @@ export class EventService {
     throw new Error(`Message ${params.messageId} placement changed too many times`)
   }
 
-  async removeReactionInternal(params: RemoveReactionParams): Promise<Message | null> {
+  async removeReactionInternal(params: RemoveReactionParams): Promise<ReactionResult | null> {
     return this.removeReactionWithAuthority({ kind: "internal" }, params)
   }
 
   async removeReactionForPrincipal(
     principal: StreamWritePrincipal,
     params: RemoveReactionParams
-  ): Promise<Message | null> {
+  ): Promise<ReactionResult | null> {
     return this.removeReactionWithAuthority({ kind: "principal", principal }, params)
   }
 
   private async removeReactionWithAuthority(
     authority: MessageMutationAuthority,
     params: RemoveReactionParams
-  ): Promise<Message | null> {
+  ): Promise<ReactionResult | null> {
     const actorType = params.actorType ?? AuthorTypes.USER
     let streamId =
       authority.kind === "principal"
@@ -2518,7 +2528,7 @@ export class EventService {
             params.userId
           )
           if (changed) {
-            await StreamEventRepository.insert(client, {
+            const event = await StreamEventRepository.insert(client, {
               id: eventId(),
               workspaceId: params.workspaceId,
               streamId: params.streamId,
@@ -2531,9 +2541,6 @@ export class EventService {
               actorId: params.userId,
               actorType,
             })
-          }
-
-          if (changed) {
             await OutboxRepository.insert(client, "reaction:removed", {
               workspaceId: params.workspaceId,
               streamId: params.streamId,
@@ -2541,10 +2548,12 @@ export class EventService {
               emoji: params.emoji,
               userId: params.userId,
               actorType,
+              sequence: event.sequence.toString(),
             })
+            return { kind: "done" as const, value: message && { message, sequence: event.sequence } }
           }
 
-          return { kind: "done" as const, value: message }
+          return { kind: "done" as const, value: message && { message, sequence: null } }
         }
       )
       if (result.kind === "done") return result.value

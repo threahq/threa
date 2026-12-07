@@ -16,7 +16,7 @@ import { LabelGlyph } from "@/components/labels/label-chip"
 import { LabelEditForm } from "@/components/labels/label-edit-form"
 import { MessageItem } from "@/components/message/message-item"
 import { cn } from "@/lib/utils"
-import { EmojiText } from "@/components/workspace-emoji"
+import { SlotEmoji } from "@/components/workspace-emoji"
 import { hexToRgba } from "@/lib/labels"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { truncateContent } from "@/components/layout/sidebar/utils"
@@ -232,7 +232,7 @@ function LabelHero({
           style={{ backgroundColor: hexToRgba(label.color, 0.14), color: label.color }}
           aria-hidden
         >
-          {label.emoji ? <EmojiText>{label.emoji}</EmojiText> : <Tag className="h-6 w-6" />}
+          {label.emoji ? <SlotEmoji emoji={label.emoji} /> : <Tag className="h-6 w-6" />}
         </div>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-xl font-semibold leading-tight">{label.name}</h2>

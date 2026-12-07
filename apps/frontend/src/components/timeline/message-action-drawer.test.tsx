@@ -6,10 +6,24 @@ import { SyncEngineContext } from "@/sync/sync-engine"
 import { SettingsProvider } from "@/contexts"
 import * as relativeTimeModule from "@/components/relative-time"
 import { spyOnExport } from "@/test/spy"
+import type { EmojiEntry, Message } from "@threahq/types"
+import { messagesApi } from "@/api/messages"
+import * as workspaceEmojiModule from "@/hooks/use-workspace-emoji"
+import * as workspacesModule from "@/hooks/use-workspaces"
+import { getWorkspaceEmojiIndexes } from "@/stores/actor-lookup"
 import { MessageActionDrawer } from "./message-action-drawer"
 import type { MessageActionContext } from "./message-actions"
 
 const BODY = "Hello there, this is the body."
+const THUMBS_UP: EmojiEntry = {
+  shortcode: "+1",
+  emoji: "👍",
+  type: "native",
+  group: "people",
+  order: 0,
+  aliases: ["+1", "thumbsup"],
+  keywords: [],
+}
 const SENT_AT = "2026-06-01T12:35:00.000Z"
 
 function mountDrawer(context: Partial<MessageActionContext>) {
@@ -62,6 +76,7 @@ function selectInBody(start: number, end: number) {
 }
 
 beforeEach(() => {
+  vi.spyOn(workspacesModule, "useWorkspaceUserId").mockReturnValue("usr_me")
   // The byline renders the send time through RelativeTime, which reads the
   // user's preference context — not mounted here. Key on the date it is handed
   // so the case can check the drawer passes the message's own timestamp.
@@ -250,5 +265,48 @@ describe("MessageActionDrawer — offering the selection pill", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^quote$/i }))
 
     expect(onQuoteReplyWithSelection).toHaveBeenCalledWith({ text: "Wave 👋 to the team.", prefixText: "" })
+  })
+})
+
+describe("MessageActionDrawer — reactions", () => {
+  it("should keep the viewer's own reaction as a removable placeholder when its custom emoji was deleted", async () => {
+    const remove = vi.spyOn(messagesApi, "removeReaction").mockResolvedValue({
+      message: { id: "msg_1", streamId: "stream_1" } as Message,
+      reaction: { emoji: ":gone_parrot:", userId: "usr_me" },
+    })
+    mountDrawer({
+      onReact: vi.fn(),
+      currentUserId: "usr_me",
+      reactions: { ":gone_parrot:": ["usr_me"], ":others_gone:": ["usr_other"] },
+    })
+
+    const mine = await screen.findByRole("button", { name: ":gone_parrot:" })
+    fireEvent.click(mine)
+
+    await waitFor(() => expect(remove).toHaveBeenCalled())
+    expect({
+      text: mine.textContent,
+      othersDeleted: screen.queryByRole("button", { name: ":others_gone:" }),
+      removed: remove.mock.calls,
+    }).toEqual({ text: "", othersDeleted: null, removed: [["ws_1", "msg_1", ":gone_parrot:"]] })
+  })
+
+  it("should remove the viewer's reaction under the alias it was stored as", async () => {
+    const emoji = getWorkspaceEmojiIndexes("ws_1", [THUMBS_UP], {})
+    spyOnExport(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue(() => emoji)
+    const add = vi.spyOn(messagesApi, "addReaction")
+    const remove = vi.spyOn(messagesApi, "removeReaction").mockResolvedValue({
+      message: { id: "msg_1", streamId: "stream_1" } as Message,
+      reaction: { emoji: ":thumbsup:", userId: "usr_me" },
+    })
+    mountDrawer({ onReact: vi.fn(), currentUserId: "usr_me", reactions: { ":thumbsup:": ["usr_me"] } })
+
+    fireEvent.click(screen.getAllByTitle(":+1:")[0])
+
+    await waitFor(() => expect(remove).toHaveBeenCalled())
+    expect({ added: add.mock.calls, removed: remove.mock.calls }).toEqual({
+      added: [],
+      removed: [["ws_1", "msg_1", ":thumbsup:"]],
+    })
   })
 })

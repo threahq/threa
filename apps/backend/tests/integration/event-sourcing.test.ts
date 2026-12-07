@@ -434,7 +434,7 @@ describe("Event Sourcing", () => {
       })
 
       expect(updated).not.toBeNull()
-      expect(updated!.reactions).toEqual({
+      expect(updated!.message.reactions).toEqual({
         "👍": [testUserId],
       })
 
@@ -526,7 +526,7 @@ describe("Event Sourcing", () => {
       })
 
       // Reaction should be gone from projection
-      expect(afterRemove!.reactions["👍"]).toBeUndefined()
+      expect(afterRemove!.message.reactions["👍"]).toBeUndefined()
 
       // Both events should exist (add and remove)
       const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
@@ -534,6 +534,50 @@ describe("Event Sourcing", () => {
 
       expect(eventTypes).toContain("reaction_added")
       expect(eventTypes).toContain("reaction_removed")
+    })
+
+    test("should carry each reaction event's sequence in the result and the outbox payload", async () => {
+      const testStreamId = streamId()
+      const testWorkspaceId = workspaceId()
+      const testUserId = userId()
+      const reaction = {
+        workspaceId: testWorkspaceId,
+        streamId: testStreamId,
+        emoji: "👍",
+        userId: testUserId,
+      }
+
+      const message = await eventService.createMessage({
+        workspaceId: testWorkspaceId,
+        streamId: testStreamId,
+        authorId: testUserId,
+        authorType: "user",
+        ...testMessageContent("Sequenced reactions"),
+      })
+
+      const added = await eventService.addReactionInternal({ ...reaction, messageId: message.id })
+      const repeated = await eventService.addReactionInternal({ ...reaction, messageId: message.id })
+      const removed = await eventService.removeReactionInternal({ ...reaction, messageId: message.id })
+      const repeatedRemove = await eventService.removeReactionInternal({ ...reaction, messageId: message.id })
+
+      const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
+      const sequenceOf = (eventType: string) => events.find((e) => e.eventType === eventType)!.sequence
+      const outbox = await pool.query<{ event_type: string; sequence: string }>(
+        `SELECT event_type, payload->>'sequence' AS sequence FROM outbox
+         WHERE event_type IN ('reaction:added', 'reaction:removed') AND payload->>'messageId' = $1 ORDER BY id`,
+        [message.id]
+      )
+
+      expect({
+        sequences: [added?.sequence, repeated?.sequence, removed?.sequence, repeatedRemove?.sequence],
+        outbox: outbox.rows,
+      }).toEqual({
+        sequences: [sequenceOf("reaction_added"), null, sequenceOf("reaction_removed"), null],
+        outbox: [
+          { event_type: "reaction:added", sequence: sequenceOf("reaction_added").toString() },
+          { event_type: "reaction:removed", sequence: sequenceOf("reaction_removed").toString() },
+        ],
+      })
     })
 
     test("should handle duplicate reaction gracefully", async () => {

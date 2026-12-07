@@ -58,4 +58,24 @@ describe("ActivityItem", () => {
       preview: "Ping @peer about rotation",
     })
   })
+
+  it("should draw the placeholder in the reaction badge when the custom emoji was deleted", () => {
+    render(
+      <MemoryRouter>
+        <ActivityItem
+          activity={{ ...docMention, activityType: "reaction", emoji: ":gone_parrot:", context: {} }}
+          actorName="Alice"
+          actorAvatar={{ fallback: "A" }}
+          streamName="Rotation plan"
+          workspaceId="ws_1"
+          onMarkAsRead={() => {}}
+        />
+      </MemoryRouter>
+    )
+
+    expect({
+      placeholder: screen.getByRole("img", { name: ":gone_parrot:" }).tagName,
+      literal: screen.queryByText(":gone_parrot:"),
+    }).toEqual({ placeholder: "SPAN", literal: null })
+  })
 })

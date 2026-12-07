@@ -485,7 +485,7 @@ async function writeReaction(
   change: "added" | "removed"
 ): Promise<void> {
   const actorType = reactorType(userId)
-  await StreamEventRepository.insert(client, {
+  const event = await StreamEventRepository.insert(client, {
     id: eventId(),
     workspaceId,
     streamId,
@@ -506,6 +506,7 @@ async function writeReaction(
     emoji,
     userId,
     actorType,
+    sequence: event.sequence.toString(),
   })
 }
 

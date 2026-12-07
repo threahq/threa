@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label as UiLabel } from "@/components/ui/label"
 import { ReactionEmojiPicker } from "@/components/timeline/reaction-emoji-picker"
 import { cn } from "@/lib/utils"
-import { EmojiText } from "@/components/workspace-emoji"
+import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useUpdateLabel, type CachedLabel } from "@/hooks"
 
 // A curated palette of saturated, distinct colors that read well as full-bleed
@@ -92,7 +92,11 @@ export function EmojiField({
             className="flex h-9 w-9 items-center justify-center rounded-lg border text-lg leading-none transition-colors hover:border-foreground/30"
             aria-label="Search emoji"
           >
-            {value ? <EmojiText>{value}</EmojiText> : <SmilePlus className="h-4 w-4 text-muted-foreground" />}
+            {value ? (
+              <WorkspaceEmoji workspaceId={workspaceId} emoji={value} />
+            ) : (
+              <SmilePlus className="h-4 w-4 text-muted-foreground" />
+            )}
           </button>
         }
       />
