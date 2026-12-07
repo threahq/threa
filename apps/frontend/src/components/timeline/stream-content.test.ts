@@ -3,6 +3,7 @@ import {
   classifyDeepLinkScrollTick,
   shouldStartHighlightClear,
   shouldHoldForDeepLink,
+  shouldHoldForConversationList,
   canActOnDeepLinkNavigation,
   computeScrollEdges,
   shouldPrefetchOlderHistory,
@@ -205,6 +206,31 @@ describe("shouldHoldForDeepLink", () => {
     expect(shouldHoldForDeepLink({ ...base, isLoading: true })).toBe(false)
     expect(shouldHoldForDeepLink({ ...base, isConfirmedEmpty: true })).toBe(false)
     expect(shouldHoldForDeepLink({ ...base, hasEvents: false })).toBe(false)
+  })
+})
+
+describe("shouldHoldForConversationList", () => {
+  const base = { isDraft: false, streamKnown: true, listPending: true, holdExpired: false }
+
+  it("holds the first paint while the conversation list is pending", () => {
+    expect(shouldHoldForConversationList(base)).toBe(true)
+  })
+
+  it("holds while the stream, and so which list applies, is still unknown", () => {
+    expect(shouldHoldForConversationList({ ...base, streamKnown: false, listPending: false })).toBe(true)
+  })
+
+  it("paints at once when the list is in, cached, or the request failed", () => {
+    expect(shouldHoldForConversationList({ ...base, listPending: false })).toBe(false)
+  })
+
+  it("releases once the hold expires, so a slow request never holds the timeline", () => {
+    expect(shouldHoldForConversationList({ ...base, holdExpired: true })).toBe(false)
+    expect(shouldHoldForConversationList({ ...base, streamKnown: false, holdExpired: true })).toBe(false)
+  })
+
+  it("never holds a draft", () => {
+    expect(shouldHoldForConversationList({ ...base, isDraft: true })).toBe(false)
   })
 })
 

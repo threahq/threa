@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -528,6 +528,90 @@ export function useConversationBoardPost(workspaceId: string, conversationId: st
   return { post: null, isLoading, notFound, loadFailed: failed && !notFound, refetch: () => void refetch() }
 }
 
+/** The stream a timeline's conversation membership comes from: a thread's root, a channel or DM itself, nothing for other types. */
+export function conversationMembershipStreamId(
+  stream: { id: string; type: string; rootStreamId?: string | null } | undefined
+): string | null {
+  if (!stream) return null
+  if (stream.type === StreamTypes.THREAD) return stream.rootStreamId ?? null
+  return stream.type === StreamTypes.CHANNEL || stream.type === StreamTypes.DM ? stream.id : null
+}
+
+function streamConversationsQuery(
+  conversationService: ReturnType<typeof useConversationService>,
+  workspaceId: string,
+  streamId: string,
+  filter: { status?: ConversationStatus; limit?: number }
+) {
+  return {
+    queryKey: conversationKeys.list(workspaceId, streamId, filter),
+    queryFn: () => conversationService.listByStream(workspaceId, streamId, filter),
+    // Reconnect-driven refetch is owned by the INV-53 effect in
+    // `useConversations`, which listens to socket reconnects (the authoritative
+    // signal — a socket can resubscribe without `navigator.onLine` flipping).
+    // Suppress TanStack's network-online refetch so a coincident wake-from-sleep
+    // doesn't fire two HTTP requests for the same recovery.
+    refetchOnReconnect: false,
+  }
+}
+
+/** Only the unfiltered list is the stream's whole list, so only it is persisted and read back. */
+function isWholeStreamList(filter: unknown): boolean {
+  const { status, limit } = (filter ?? {}) as { status?: unknown; limit?: unknown }
+  return status === undefined && limit === undefined
+}
+
+/**
+ * Keeps `db.streamConversations` equal to each stream's whole list in the query
+ * cache. Every write lands here — the fetch, the `conversation:*` handlers and
+ * the mutations' `setQueryData` — so none of them writes the store itself.
+ */
+export function usePersistStreamConversations() {
+  const queryClient = useQueryClient()
+  useEffect(
+    () =>
+      queryClient.getQueryCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "success") return
+        const [root, kind, workspaceId, streamId, filter] = event.query.queryKey as readonly unknown[]
+        if (root !== conversationKeysRoot[0] || kind !== "list" || !isWholeStreamList(filter)) return
+        const conversations = event.query.state.data as StreamConversation[] | undefined
+        if (!conversations) return
+        void db.streamConversations.put({
+          workspaceId: workspaceId as string,
+          streamId: streamId as string,
+          conversations,
+          _cachedAt: Date.now(),
+        })
+      }),
+    [queryClient]
+  )
+}
+
+/**
+ * Starts the whole-list fetch for the streams on screen alongside their
+ * bootstraps, so an open with nothing cached is not waiting on a request that
+ * only began when its timeline mounted.
+ */
+export function usePrefetchStreamConversations(workspaceId: string, streamIds: string[]) {
+  const conversationService = useConversationService()
+  const queryClient = useQueryClient()
+  const streams = useWorkspaceStreams(workspaceId)
+  const targets = useMemo(() => {
+    const onScreen = new Set(streamIds)
+    const ids = streams
+      .filter((stream) => onScreen.has(stream.id))
+      .map((stream) => conversationMembershipStreamId(stream))
+      .filter((id): id is string => id !== null)
+    return [...new Set(ids)].sort().join(",")
+  }, [streams, streamIds])
+  useEffect(() => {
+    if (!targets) return
+    for (const streamId of targets.split(",")) {
+      void queryClient.prefetchQuery(streamConversationsQuery(conversationService, workspaceId, streamId, {}))
+    }
+  }, [targets, workspaceId, queryClient, conversationService])
+}
+
 export function useConversations(workspaceId: string, streamId: string, options?: UseConversationsOptions) {
   const { status, limit, enabled = true } = options ?? {}
   const conversationService = useConversationService()
@@ -536,27 +620,59 @@ export function useConversations(workspaceId: string, streamId: string, options?
   const reconnectCount = useSocketReconnectCount()
   // Optional: conversation overlays can mount outside the workspace SyncEngine provider.
   const syncEngine = useOptionalSyncEngine()
+  const queryEnabled = enabled && !!workspaceId && !!streamId
+
+  // The persisted whole list stands in until the request answers, so the first
+  // paint already has the membership the last session saw.
+  const readsLocalCopy = queryEnabled && isWholeStreamList({ status, limit })
+  const localCopyKey = `${workspaceId}:${streamId}`
+  const [localCopy, setLocalCopy] = useState<{ key: string; conversations: StreamConversation[] | null } | null>(null)
+  useEffect(() => {
+    if (!readsLocalCopy) return
+    if (queryClient.getQueryData(conversationKeys.list(workspaceId, streamId, {})) !== undefined) return
+    let cancelled = false
+    const settle = (conversations: StreamConversation[] | null) => {
+      if (!cancelled) setLocalCopy({ key: `${workspaceId}:${streamId}`, conversations })
+    }
+    db.streamConversations.get([workspaceId, streamId]).then(
+      (row) => settle(row?.conversations ?? null),
+      (error) => {
+        console.error("[useConversations] Reading the stream's cached conversation list failed", error)
+        settle(null)
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [readsLocalCopy, workspaceId, streamId, queryClient])
+  const cachedConversations = localCopy?.key === localCopyKey ? localCopy.conversations : undefined
 
   const {
-    // Stable empty fallback: a fresh `[]` here would change identity every
-    // render while the query is disabled/loading, defeating downstream
-    // `useMemo`s keyed on the list (e.g. the overlay model rebuild) and
-    // re-rendering every consumer of the derived map.
-    data: conversations = EMPTY_CONVERSATIONS,
+    data: list,
     isLoading,
     error,
     refetch,
+    status: queryStatus,
+    fetchStatus,
   } = useQuery({
-    queryKey: conversationKeys.list(workspaceId, streamId, { status, limit }),
-    queryFn: () => conversationService.listByStream(workspaceId, streamId, { status, limit }),
-    enabled: enabled && !!workspaceId && !!streamId,
-    // Reconnect-driven refetch is owned by the INV-53 effect below, which
-    // listens to socket reconnects (the authoritative signal — a socket can
-    // resubscribe without `navigator.onLine` flipping). Suppress TanStack's
-    // network-online refetch so a coincident wake-from-sleep doesn't fire two
-    // HTTP requests for the same recovery.
-    refetchOnReconnect: false,
+    ...streamConversationsQuery(conversationService, workspaceId, streamId, { status, limit }),
+    enabled: queryEnabled,
   })
+  // The local copy also covers a failed or offline request. Stable empty
+  // fallback: a fresh `[]` here would change identity every render while the
+  // query is disabled/loading, defeating downstream `useMemo`s keyed on the
+  // list (e.g. the overlay model rebuild) and re-rendering every consumer of
+  // the derived map.
+  const conversations = list ?? cachedConversations ?? EMPTY_CONVERSATIONS
+
+  // Pending until there is a list to group by: the local copy, or the
+  // request's answer when nothing is cached. A failed or paused (offline)
+  // request with nothing cached has nothing more to wait for.
+  const listPending =
+    queryEnabled &&
+    list === undefined &&
+    !cachedConversations &&
+    ((readsLocalCopy && cachedConversations === undefined) || (queryStatus !== "error" && fetchStatus !== "paused"))
 
   // INV-53: invalidate bootstrap on resubscribe (reconnect) so any events
   // missed during the disconnect are reconciled from the server.
@@ -585,7 +701,9 @@ export function useConversations(workspaceId: string, streamId: string, options?
       queryClient.setQueryData(
         conversationKeys.list(workspaceId, streamId, { status, limit }),
         (old: StreamConversation[] | undefined) => {
-          if (!old) return [created]
+          // No list yet: a one-row list is not the stream's list, and the
+          // store would persist it as the whole one.
+          if (!old) return old
           if (old.some((c) => c.id === created.id)) return old
           return [...old, created]
         }
@@ -677,6 +795,7 @@ export function useConversations(workspaceId: string, streamId: string, options?
   return {
     conversations,
     isLoading,
+    listPending,
     error,
     refetch,
   }

@@ -723,7 +723,10 @@ export function useTimelineScroll({
   // at the footer-INCLUSIVE bottom, so the last message sits above the composer.
   // virtua re-applies that target as items measure, and the cold-load settle
   // (settleToBottom) re-pins each frame behind the skeleton mask until the
-  // height — composer spacer included — converges.
+  // height — composer spacer included — converges. Keyed on `scrollerEl` too:
+  // the rows can be in before the scroller mounts (the open still held behind
+  // its loading skeleton), and nothing else would start the settle that lifts
+  // the mask.
   useLayoutEffect(() => {
     if (skipInitialScroll || didInitialScrollRef.current || itemCount === 0) return
     const el = scrollerRef.current
@@ -737,7 +740,7 @@ export function useTimelineScroll({
     }
     pinToBottom()
     settleToBottom(2000)
-  }, [itemCount, skipInitialScroll, resetKey, pinToBottom, settleToBottom, composerHeightVar])
+  }, [itemCount, scrollerEl, skipInitialScroll, resetKey, pinToBottom, settleToBottom, composerHeightVar])
 
   // A tail replace pinned by the ResizeObserver alone converges over several
   // frames: each pin scrolls into estimated space, virtua renders and measures

@@ -65,6 +65,7 @@ import {
 } from "@/hooks"
 import { useDecryptStreamNames } from "@/hooks/use-decrypt-stream-names"
 import { usePageResume } from "@/hooks/use-page-resume"
+import { usePersistStreamConversations, usePrefetchStreamConversations } from "@/hooks/use-conversations"
 import { setLastWorkspaceId } from "@/lib/last-workspace"
 import { useCapturePageviews } from "@/lib/analytics/use-capture-pageviews"
 import { isServerStreamId } from "@/lib/stream-ids"
@@ -446,6 +447,12 @@ function NotificationSweeper({ workspaceId }: { workspaceId: string }) {
   return null
 }
 
+function StreamConversationLists({ workspaceId, streamIds }: { workspaceId: string; streamIds: string[] }) {
+  usePersistStreamConversations()
+  usePrefetchStreamConversations(workspaceId, streamIds)
+  return null
+}
+
 /**
  * Publishes the main stream for push suppression. Panel panes register their
  * own streams while they show: a covered or folded tab is in the URL but not
@@ -645,6 +652,7 @@ function WorkspaceLayoutContent() {
             <FreshnessWatchers />
             <MessageQueueHandler workspaceId={workspaceId} />
             <StreamNameDecryptor workspaceId={workspaceId} />
+            <StreamConversationLists workspaceId={workspaceId} streamIds={coordinatedStreamIds} />
             <CoordinatedLoadingProvider workspaceId={workspaceId} streamIds={coordinatedStreamIds}>
               <WorkspaceChannelLinkProvider workspaceId={workspaceId}>
                 <CallLaunchProvider>

@@ -136,7 +136,11 @@ import { buildMessageConversationMap } from "./conversation-overlay/model"
 import type { ConversationOverlayContext } from "./conversation-overlay/model"
 import { MessageConversationProvider } from "./conversation-overlay/message-conversation-context"
 import { useConversationMembershipHeal } from "./conversation-overlay/use-conversation-membership-heal"
-import { useConversations, useReassignMessagesToConversation } from "@/hooks/use-conversations"
+import {
+  conversationMembershipStreamId,
+  useConversations,
+  useReassignMessagesToConversation,
+} from "@/hooks/use-conversations"
 import { conversationColor } from "./conversation-overlay/model"
 import {
   DropdownMenu,
@@ -317,6 +321,31 @@ export function shouldStartHighlightClear(args: {
  * anchor/highlight the target when it lands.
  */
 export const DEEP_LINK_HOLD_MAX_MS = 600
+
+/**
+ * Max time the first paint may wait, once the events are in, for the
+ * conversation list that splits author runs, when no local copy exists and the
+ * request is still out. The request starts with the stream's bootstrap, so it
+ * has usually answered by then; past this bound a later regroup is better than
+ * a timeline held behind a slow network.
+ */
+export const CONVERSATION_LIST_HOLD_MAX_MS = 1000
+
+/**
+ * Whether the timeline's first paint waits for the conversation membership
+ * its author runs split on. Waits while the stream (and so which list applies)
+ * is still unknown, and while the list is pending — never past
+ * `CONVERSATION_LIST_HOLD_MAX_MS` (`holdExpired`).
+ */
+export function shouldHoldForConversationList(args: {
+  isDraft: boolean
+  streamKnown: boolean
+  listPending: boolean
+  holdExpired: boolean
+}): boolean {
+  if (args.isDraft || args.holdExpired) return false
+  return !args.streamKnown || args.listPending
+}
 
 // Top-spacer heights, in px. These are handed to virtua as `startMargin` and
 // also size the spacer element itself, so they are numbers this component knows
@@ -760,14 +789,13 @@ export function StreamContent({
   // thread's replies live as secondary members and the opener as primary), not
   // the thread's own list (which has none). A channel/DM uses its own list. The
   // query key matches the overlay's when both are live, so they dedupe.
-  const conversationMembershipStreamId = isThread ? (stream?.rootStreamId ?? null) : streamId
-  const conversationMembershipEnabled =
-    !isDraft && !!conversationMembershipStreamId && (isThread || supportsConversationOverlay)
-  const { conversations: streamConversations, refetch: refetchStreamConversations } = useConversations(
-    workspaceId,
-    conversationMembershipStreamId ?? "",
-    { enabled: conversationMembershipEnabled }
-  )
+  const membershipStreamId = isDraft ? null : conversationMembershipStreamId(stream)
+  const conversationMembershipEnabled = membershipStreamId !== null
+  const {
+    conversations: streamConversations,
+    listPending: conversationListPending,
+    refetch: refetchStreamConversations,
+  } = useConversations(workspaceId, membershipStreamId ?? "", { enabled: conversationMembershipEnabled })
   const conversationIdByMessageId = useMemo(
     () => buildMessageConversationMap(streamConversations),
     [streamConversations]
@@ -895,7 +923,7 @@ export function StreamContent({
   const {
     events,
     holes,
-    isLoading,
+    isLoading: eventsLoading,
     isConfirmedEmpty,
     isResolved,
     error,
@@ -913,6 +941,25 @@ export function StreamContent({
     currentJumpGeneration,
     isJumpMode,
   } = useEvents(workspaceId, streamId, { enabled: !isDraft, loadAll: isThread })
+
+  // The first paint already splits author runs at conversation boundaries:
+  // until the membership is in, the timeline reads as still loading, so the
+  // landing, the settle and the reveal all wait on it as on the events.
+  const [conversationListHoldExpiredFor, setConversationListHoldExpiredFor] = useState<string | null>(null)
+  const holdForConversationList =
+    !error &&
+    shouldHoldForConversationList({
+      isDraft,
+      streamKnown: !!stream,
+      listPending: conversationListPending,
+      holdExpired: conversationListHoldExpiredFor === streamId,
+    })
+  const isLoading = eventsLoading || holdForConversationList
+  useEffect(() => {
+    if (!holdForConversationList || eventsLoading) return
+    const timer = setTimeout(() => setConversationListHoldExpiredFor(streamId), CONVERSATION_LIST_HOLD_MAX_MS)
+    return () => clearTimeout(timer)
+  }, [holdForConversationList, eventsLoading, streamId])
 
   // The viewer's newest message the server holds in this stream — drives the
   // "Show in conversation" membership heal below. An unsent row has no
