@@ -256,7 +256,9 @@ function SettingsWindow({
   const streamLoading = useStreamSettingsScopeLoading(workspaceId, scopeStreamId)
   const anyStreamTabs = useAnyStreamSettingsTabs(workspaceId)
   const summaries = useSettingsSummaries(workspaceId, stream, { overview: true })
-  const shortcutBindings = usePreferencesOptional()?.preferences?.keyboardShortcuts
+  const preferencesState = usePreferencesOptional()
+  const shortcutBindings = preferencesState?.preferences?.keyboardShortcuts
+  const preferencesPending = preferencesState !== null && preferencesState.preferences === null
   const [content, setContent] = useState<HTMLDivElement | null>(null)
 
   // A page this viewer can't see (an admin page, before or without admin
@@ -371,7 +373,7 @@ function SettingsWindow({
   }
 
   let body: ReactNode
-  if (pendingPermissions || streamPending || overviewPending) {
+  if (pendingPermissions || streamPending || overviewPending || preferencesPending) {
     body = <SettingsPageSkeleton />
   } else if (picking) {
     body = (
