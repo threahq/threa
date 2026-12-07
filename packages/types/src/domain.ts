@@ -169,6 +169,11 @@ export function getWorkspaceIconUrl(
   return `/api/workspaces/${workspaceId}/icon/${timestamp}.${size}.webp`
 }
 
+/** The tile to draw a workspace icon from at `displaySize` CSS px: 64 stays sharp up to 32 px on a 2x screen. */
+export function workspaceIconTileFor(displaySize: number): 256 | 64 {
+  return displaySize <= 32 ? 64 : 256
+}
+
 export function getCustomEmojiUrl(workspaceId: string, emojiId: string): string {
   return `/api/workspaces/${workspaceId}/emojis/custom/${emojiId}.webp`
 }

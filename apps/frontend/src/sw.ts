@@ -89,6 +89,12 @@ const IMMUTABLE_IMAGE_CACHES = [
     // Room for a full workspace's set plus a second workspace's, so a full set is never evicted.
     maxEntries: CUSTOM_EMOJI_MAX_PER_WORKSPACE * 2,
   },
+  {
+    cacheName: "threa-workspace-icons-v1",
+    pathPattern: /^\/api\/workspaces\/[^/]+\/icon\/[^/]+$/,
+    // Two tiles per joined workspace and one per partner workspace.
+    maxEntries: 200,
+  },
 ]
 
 /**

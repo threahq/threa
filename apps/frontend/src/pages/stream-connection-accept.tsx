@@ -21,6 +21,7 @@ import {
   type StreamConnectionLookupResponse,
   type Visibility,
   type Workspace,
+  workspaceIconTileFor,
 } from "@threahq/types"
 import { ApiError } from "@/api/client"
 import { streamConnectionsApi } from "@/api/stream-connections"
@@ -32,7 +33,9 @@ import { VisibilityPicker } from "@/components/ui/visibility-picker"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { useAuth } from "@/auth"
 import { useWorkspaces } from "@/hooks"
+import { usePreloadImages } from "@/hooks/use-preload-images"
 import { formatRegion } from "@/lib/regions"
+import { workspaceIconUrls } from "@/lib/workspace-icons"
 import { streamLabel } from "@/lib/streams"
 
 const LINK_CLASS = "inline-flex h-11 items-center px-4 text-sm text-foreground underline-offset-4 hover:underline"
@@ -118,14 +121,37 @@ function PartnerList({
   const remaining = [...partners]
   return LIST_FORMAT.formatToParts(partners.map((p) => p.workspaceName)).map((part) => {
     const partner = part.type === "element" ? remaining.shift() : undefined
-    if (!partner) return part.value
+    if (!partner?.workspaceIconKey) return part.value
     return (
       <span key={partner.workspaceId} className="inline-flex items-center gap-1 align-bottom">
-        <WorkspaceIcon workspaceId={partner.workspaceId} iconKey={partner.workspaceIconKey} size={16} />
+        <WorkspaceIcon workspaceId={partner.workspaceId} iconKey={partner.workspaceIconKey} size={PARTNER_ICON_SIZE} />
         {partner.workspaceName}
       </span>
     )
   })
+}
+
+const HOST_ICON_SIZE = 24
+const PARTNER_ICON_SIZE = 16
+const OPTION_ICON_SIZE = 20
+
+/** The icons the accept form draws: the host's, the partners' and each workspace on offer. */
+function acceptFormIconUrls(invite: PendingInvite | null, candidates: Workspace[]): string[] {
+  if (!invite) return []
+  return [
+    ...workspaceIconUrls(
+      [{ workspaceId: invite.hostWorkspaceId, iconKey: invite.hostWorkspaceIconKey }],
+      [workspaceIconTileFor(HOST_ICON_SIZE)]
+    ),
+    ...workspaceIconUrls(
+      invite.partners.map((partner) => ({ workspaceId: partner.workspaceId, iconKey: partner.workspaceIconKey })),
+      [workspaceIconTileFor(PARTNER_ICON_SIZE)]
+    ),
+    ...workspaceIconUrls(
+      candidates.map((workspace) => ({ workspaceId: workspace.id, iconKey: workspace.iconKey })),
+      [workspaceIconTileFor(OPTION_ICON_SIZE)]
+    ),
+  ]
 }
 
 function lookupKey(token: string) {
@@ -178,6 +204,7 @@ function SignedInAccept({ token }: { token: string }) {
       retry: false,
     })),
   })
+  const iconsReady = usePreloadImages(acceptFormIconUrls(invite, candidates))
 
   if (lookup.isPending || workspacesLoading) return <LoadingInvite />
 
@@ -237,7 +264,7 @@ function SignedInAccept({ token }: { token: string }) {
     )
   }
 
-  if (canAccept.some((q) => q.isPending)) return <LoadingInvite />
+  if (canAccept.some((q) => q.isPending) || !iconsReady) return <LoadingInvite />
   // A failed check keeps its workspace on offer: the accept itself says what went wrong.
   const acceptable = candidates.filter((_, i) => canAccept[i]?.data !== false)
   if (acceptable.length === 0) {
@@ -286,10 +313,18 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
         <HaloIcon icon={Link2} tone="primary" />
         <h1 className="text-2xl font-medium leading-tight">
           <span className="text-primary">{channel}</span> from{" "}
-          <span className="inline-flex items-center gap-2 align-bottom">
-            <WorkspaceIcon workspaceId={lookup.hostWorkspaceId} iconKey={lookup.hostWorkspaceIconKey} size={24} />
-            {lookup.hostWorkspaceName}
-          </span>
+          {lookup.hostWorkspaceIconKey ? (
+            <span className="inline-flex items-center gap-2 align-bottom">
+              <WorkspaceIcon
+                workspaceId={lookup.hostWorkspaceId}
+                iconKey={lookup.hostWorkspaceIconKey}
+                size={HOST_ICON_SIZE}
+              />
+              {lookup.hostWorkspaceName}
+            </span>
+          ) : (
+            lookup.hostWorkspaceName
+          )}
         </h1>
         <p className="text-sm text-muted-foreground">
           Hosted in {formatRegion(lookup.hostRegion)}. Messages your workspace posts in this channel are stored there
@@ -327,7 +362,10 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
             <SelectContent>
               {workspaces.map((w) => (
                 <SelectItem key={w.id} value={w.id}>
-                  {w.name}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <WorkspaceIcon workspaceId={w.id} iconKey={w.iconKey} size={OPTION_ICON_SIZE} />
+                    <span className="truncate">{w.name}</span>
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>

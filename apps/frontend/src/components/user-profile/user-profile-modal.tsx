@@ -144,7 +144,9 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
               {user.pronouns && <p className="text-sm text-muted-foreground">{user.pronouns}</p>}
               {originWorkspace && (
                 <p className="mt-1 flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-                  <WorkspaceIcon workspaceId={originWorkspace.id} iconKey={originWorkspace.iconKey} size={16} />
+                  {originWorkspace.iconKey && (
+                    <WorkspaceIcon workspaceId={originWorkspace.id} iconKey={originWorkspace.iconKey} size={16} />
+                  )}
                   <span>{originWorkspace.name}</span>
                 </p>
               )}

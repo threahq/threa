@@ -45,7 +45,9 @@ import { ApiError } from "@/api/client"
 import { markInitialRevealComplete } from "@/sync/reveal-gate"
 import { createSelectorContext } from "@/lib/selector-context"
 import { isServerStreamId } from "@/lib/stream-ids"
-import { getAvatarUrl } from "@threahq/types"
+import { getAvatarUrl, type WorkspaceBootstrap } from "@threahq/types"
+import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { OTHER_WORKSPACE_ICON_TILES, OWN_WORKSPACE_ICON_TILES, workspaceIconUrls } from "@/lib/workspace-icons"
 import { cn } from "@/lib/utils"
 
 /**
@@ -100,6 +102,7 @@ interface RevealParticipantState {
 }
 
 const pickUnreadStateId = (state: CachedUnreadState) => state.id
+const selectOtherWorkspaces = (bootstrap: WorkspaceBootstrap) => bootstrap.otherWorkspaces
 
 const CoordinatedLoadingContext = createSelectorContext<CoordinatedLoadingContextValue | null>(null)
 
@@ -338,12 +341,27 @@ export function CoordinatedLoadingProvider({ workspaceId, streamIds, children }:
   )
   const customEmojiSettled = usePreloadImages(customEmojiUrls)
 
+  // The bootstrap cache, not IDB, holds `otherWorkspaces`; a primed load reveals before it arrives rather than wait on the network.
+  const otherWorkspaces = useCachedWorkspaceBootstrap(workspaceId, selectOtherWorkspaces)
+  const ownIconKey = idbWorkspace?.iconKey
+  const workspaceIconUrlList = useMemo(
+    () => [
+      ...workspaceIconUrls([{ workspaceId, iconKey: ownIconKey }], OWN_WORKSPACE_ICON_TILES),
+      ...workspaceIconUrls(
+        (otherWorkspaces ?? []).map((workspace) => ({ workspaceId: workspace.id, iconKey: workspace.iconKey })),
+        OTHER_WORKSPACE_ICON_TILES
+      ),
+    ],
+    [workspaceId, ownIconKey, otherWorkspaces]
+  )
+  const workspaceIconsSettled = usePreloadImages(workspaceIconUrlList)
+
   // What the reveal waits for beyond data: the emoji sheets (application assets,
-  // so never bypassed), the workspace's custom emoji images (never bypassed
-  // either: after the first visit the service worker serves them locally) and,
-  // on a cold load, avatars — see `revealReady`.
+  // so never bypassed), the workspace's custom emoji images and workspace icons
+  // (never bypassed either: after the first visit the service worker serves them
+  // locally) and, on a cold load, avatars — see `revealReady`.
   const emojiSheetsSettled = useEmojiSheetStatus() !== "loading"
-  const imagesSettled = revealReady && emojiSheetsSettled && customEmojiSettled
+  const imagesSettled = revealReady && emojiSheetsSettled && customEmojiSettled && workspaceIconsSettled
 
   // After the initial coordinated load completes, stream-specific bootstraps
   // (triggered by navigating to a new stream) should not re-trigger the

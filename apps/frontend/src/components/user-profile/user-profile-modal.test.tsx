@@ -208,6 +208,17 @@ describe("UserProfileModal — origin workspace", () => {
     expect(document.querySelector(`img[src="${getWorkspaceIconUrl("workspace_host", iconKey, 64)}"]`)).not.toBeNull()
   })
 
+  it("should show the origin workspace's name and no image when that workspace has no icon", () => {
+    seed(withDm, { originWorkspaceId: "workspace_host" })
+    renderModal(makeManager(), undefined, [{ id: "workspace_host", name: "Harbor Co", iconKey: null }])
+    const line = screen.getByText("Harbor Co").closest("p")!
+    expect({ name: line.textContent, image: line.querySelector("img"), logo: line.querySelector("svg") }).toEqual({
+      name: "Harbor Co",
+      image: null,
+      logo: null,
+    })
+  })
+
   it("should show no workspace line when the origin workspace is not in the bootstrap", () => {
     seed(withDm, { originWorkspaceId: "workspace_host" })
     renderModal(makeManager(), undefined, [{ id: "workspace_other", name: "Harbor Co", iconKey: null }])

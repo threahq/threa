@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, userEvent, waitFor } from "@/test"
@@ -10,6 +10,7 @@ import * as hooksModule from "@/hooks"
 import { botConnectApi } from "@/api/bot-connect"
 import { botsApi } from "@/api/bots"
 import { ApiError } from "@/api/client"
+import { stubImageLoading } from "@/test/image"
 
 const mockUseAuth = vi.fn()
 const mockUseWorkspaces = vi.fn()
@@ -61,7 +62,9 @@ describe("ConnectPage", () => {
       workspaces: [makeWorkspace("ws_1", "Acme"), makeWorkspace("ws_2", "Side")],
       isLoading: false,
     })
+    stubImageLoading()
   })
+  afterEach(() => vi.unstubAllGlobals())
 
   it("normalizes typed codes and derives bot slugs", () => {
     expect(normalizeCode("bcdf ghjk")).toBe("BCDF-GHJK")

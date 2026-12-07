@@ -2,7 +2,7 @@ import { useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Bot, Check, Hourglass, SearchX } from "lucide-react"
-import { BotTraits, type Workspace } from "@threahq/types"
+import { BotTraits, workspaceIconTileFor, type Workspace } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -16,6 +16,10 @@ import { botsApi } from "@/api/bots"
 import { useAuth } from "@/auth"
 import { useWorkspaces } from "@/hooks"
 import { CONNECTED_BOT_SCOPES } from "@/components/workspace-settings/api-key-scopes"
+import { usePreloadImages } from "@/hooks/use-preload-images"
+import { workspaceIconUrls } from "@/lib/workspace-icons"
+
+const OPTION_ICON_SIZE = 20
 
 export function normalizeCode(raw: string): string {
   const compact = raw
@@ -270,7 +274,7 @@ function ApproveForm({
               {workspaces.map((w) => (
                 <SelectItem key={w.id} value={w.id}>
                   <span className="flex min-w-0 items-center gap-2">
-                    <WorkspaceIcon workspaceId={w.id} iconKey={w.iconKey} size={20} />
+                    <WorkspaceIcon workspaceId={w.id} iconKey={w.iconKey} size={OPTION_ICON_SIZE} />
                     <span className="truncate">{w.name}</span>
                   </span>
                 </SelectItem>
@@ -380,6 +384,12 @@ function SignedInConnect() {
     enabled: code.length === 9,
     retry: false,
   })
+  const iconsReady = usePreloadImages(
+    workspaceIconUrls(
+      (workspaces ?? []).map((w) => ({ workspaceId: w.id, iconKey: w.iconKey })),
+      [workspaceIconTileFor(OPTION_ICON_SIZE)]
+    )
+  )
 
   if (done === "denied") {
     return (
@@ -426,7 +436,7 @@ function SignedInConnect() {
     )
   }
 
-  if (lookup.isLoading || workspacesLoading) {
+  if (lookup.isLoading || workspacesLoading || !iconsReady) {
     return (
       <StandalonePage>
         <p className="text-sm text-muted-foreground">Looking up {code}…</p>

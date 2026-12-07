@@ -381,6 +381,18 @@ describe("ConnectTab", () => {
     ])
   })
 
+  it("should show the building glyph and no image when the connected workspace has no icon", async () => {
+    vi.spyOn(streamConnectionsApi, "list").mockResolvedValue([makePartner("strconn_1", "Beta")])
+
+    render(<DialogHarness stream={makeStream()} showTab />)
+
+    const row = (await screen.findByText("Beta")).closest("li")!
+    expect({ glyph: row.querySelector("svg.lucide") !== null, image: row.querySelector("img") }).toEqual({
+      glyph: true,
+      image: null,
+    })
+  })
+
   it("should still list the partners and explain why there is no new link when the shared channel is archived", async () => {
     vi.spyOn(streamConnectionsApi, "list").mockResolvedValue([makePartner("strconn_1", "Beta")])
 

@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter, Route, Routes, useParams } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, userEvent } from "@/test"
+import { act, render, screen, userEvent } from "@/test"
+import { FakeImage, stubImageDecoding, stubImageLoading } from "@/test/image"
 import { WorkspaceSelectPage } from "./workspace-select"
 import type { Workspace } from "@threahq/types"
 import { ApiError } from "@/api/client"
@@ -93,6 +94,11 @@ describe("WorkspaceSelectPage", () => {
       mutateAsync: vi.fn(),
       isPending: false,
     })
+    stubImageLoading()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it("should redirect to the only workspace when user has one workspace", async () => {
@@ -191,7 +197,33 @@ describe("WorkspaceSelectPage", () => {
     expect(screen.getByRole("link", { name: "Beta" })).toHaveAttribute("href", "/w/workspace_2")
   })
 
-  it("should show each workspace's icon before its name when it has one", () => {
+  it("should not render the rows until their icons are decoded", async () => {
+    stubImageDecoding()
+    mockUseWorkspaces.mockReturnValue({
+      workspaces: [
+        { ...makeWorkspace("workspace_1", "Alpha"), iconKey: "avatars/workspace_1/workspace/1700000000000" },
+        makeWorkspace("workspace_2", "Beta"),
+      ],
+      pendingInvitations: [],
+      isLoading: false,
+      error: null,
+    })
+
+    renderPage()
+    const whileDecoding = {
+      rows: screen.queryAllByRole("link").length,
+      loading: screen.queryByText("Loading...") !== null,
+    }
+
+    await act(async () => FakeImage.created.forEach((image) => image.finishDecode()))
+
+    expect({ whileDecoding, rows: screen.getAllByRole("link").map((link) => link.textContent) }).toEqual({
+      whileDecoding: { rows: 0, loading: true },
+      rows: ["Alpha", "Beta"],
+    })
+  })
+
+  it("should show each workspace's icon before its name when it has one", async () => {
     mockUseWorkspaces.mockReturnValue({
       workspaces: [
         { ...makeWorkspace("workspace_1", "Alpha"), iconKey: "avatars/workspace_1/workspace/1700000000000" },
@@ -212,7 +244,7 @@ describe("WorkspaceSelectPage", () => {
 
     renderPage()
 
-    expect(screen.getByRole("link", { name: "Alpha" }).querySelector("img")).toHaveAttribute(
+    expect((await screen.findByRole("link", { name: "Alpha" })).querySelector("img")).toHaveAttribute(
       "src",
       "/api/workspaces/workspace_1/icon/1700000000000.64.webp"
     )

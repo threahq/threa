@@ -228,14 +228,16 @@ export function ConnectTab({ workspaceId, stream, inviteLinks, onInviteLinkCreat
             <ul className={SETTING_ITEM_DIVIDERS}>
               {connected.map((connection) => (
                 <li key={connection.id} className="flex min-h-11 items-center gap-3 px-4 py-2">
-                  {connection.remoteWorkspaceId ? (
+                  {connection.remoteWorkspaceId && connection.remoteWorkspaceIconKey ? (
                     <WorkspaceIcon
                       workspaceId={connection.remoteWorkspaceId}
                       iconKey={connection.remoteWorkspaceIconKey}
                       size={20}
                     />
                   ) : (
-                    <Building2 aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span aria-hidden className="flex size-5 shrink-0 items-center justify-center">
+                      <Building2 className="size-4 text-muted-foreground" />
+                    </span>
                   )}
                   <span
                     id={`${nameIdPrefix}-${connection.id}`}

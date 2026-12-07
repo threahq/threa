@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen } from "@/test"
+import { stubImageLoading } from "@/test/image"
 import { ApiError } from "@/api/client"
 import { invitationsApi } from "@/api/invitations"
 import { JoinPage } from "./join"
@@ -20,7 +21,11 @@ function renderPage() {
 }
 
 describe("JoinPage", () => {
-  beforeEach(() => vi.restoreAllMocks())
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    stubImageLoading()
+  })
+  afterEach(() => vi.unstubAllGlobals())
 
   it("should render a link with no expiration and no workspace image when the workspace has no icon", async () => {
     vi.spyOn(invitationsApi, "lookupLink").mockResolvedValue({

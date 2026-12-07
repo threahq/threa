@@ -61,7 +61,7 @@ describe("WorkspaceDetailLayout", () => {
     await waitFor(() =>
       expect(heading.querySelector("img")).toHaveAttribute(
         "src",
-        "https://app.example.com/api/workspaces/ws_abc/icon/1700000000000.64.webp"
+        "https://app.example.com/api/workspaces/ws_abc/icon/1700000000000.256.webp"
       )
     )
   })

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { getWorkspaceIconUrl } from "@threahq/types"
+import { getWorkspaceIconUrl, workspaceIconTileFor } from "@threahq/types"
 import { ThreaLogo } from "@/components/threa-logo"
 import { cn } from "@/lib/utils"
 
@@ -17,7 +17,7 @@ interface WorkspaceIconProps {
  */
 export function WorkspaceIcon({ workspaceId, iconKey, size, className }: WorkspaceIconProps) {
   const [failedKey, setFailedKey] = useState<string | null>(null)
-  const src = getWorkspaceIconUrl(workspaceId, iconKey, size <= 32 ? 64 : 256)
+  const src = getWorkspaceIconUrl(workspaceId, iconKey, workspaceIconTileFor(size))
   const imageKey = `${workspaceId}:${iconKey}`
   const showImage = src !== undefined && failedKey !== imageKey
 
@@ -34,7 +34,6 @@ export function WorkspaceIcon({ workspaceId, iconKey, size, className }: Workspa
           width={size}
           height={size}
           draggable={false}
-          decoding="async"
           className="h-full w-full object-cover"
           onError={() => setFailedKey(imageKey)}
         />

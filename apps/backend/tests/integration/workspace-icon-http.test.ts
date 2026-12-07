@@ -74,6 +74,7 @@ describe("workspace icon over HTTP", () => {
       served: {
         status: served.status,
         cacheControl: served.headers.get("cache-control"),
+        resourcePolicy: served.headers.get("cross-origin-resource-policy"),
         format: metadata.format,
         width: metadata.width,
         height: metadata.height,
@@ -87,6 +88,7 @@ describe("workspace icon over HTTP", () => {
       served: {
         status: 200,
         cacheControl: "public, max-age=31536000, immutable",
+        resourcePolicy: "cross-origin",
         format: "webp",
         width: 256,
         height: 256,

@@ -451,6 +451,7 @@ export { summarizeSdpMSections } from "./sdp"
 export {
   getAvatarUrl,
   getWorkspaceIconUrl,
+  workspaceIconTileFor,
   getBotAvatarUrl,
   getPersonaAvatarUrl,
   getCustomEmojiUrl,

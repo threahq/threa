@@ -10,6 +10,7 @@ import { streamKeys } from "@/hooks/use-streams"
 import {
   applyReconnectBootstrapBatch,
   applyWorkspaceBootstrap,
+  applyWorkspaceIdentity,
   mergeReconnectWorkspaceBootstrap,
   registerWorkspaceSocketHandlers,
 } from "./workspace-sync"
@@ -61,6 +62,7 @@ import {
 } from "@/stores/workspace-store"
 import type { Socket } from "socket.io-client"
 import { SW_MSG_CLEAR_NOTIFICATIONS } from "@/lib/sw-messages"
+import { FakeImage, stubImageDecoding, stubImageLoading } from "@/test/image"
 
 function makeBootstrap(overrides: Partial<WorkspaceBootstrap> = {}): WorkspaceBootstrap {
   return {
@@ -2164,38 +2166,107 @@ describe("registerWorkspaceSocketHandlers", () => {
     cleanup()
   })
 
-  it("should write the new key to the bootstrap cache, the workspace list and the stored row when workspace:icon_updated arrives", async () => {
-    const queryClient = new QueryClient()
-    const bootstrap = makeBootstrap()
-    queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), bootstrap)
-    queryClient.setQueryData(workspaceKeys.list(), {
-      workspaces: [bootstrap.workspace, { ...bootstrap.workspace, id: "ws_other" }],
-      pendingInvitations: [],
-      canCreateWorkspace: true,
+  describe("workspace:icon_updated", () => {
+    beforeEach(() => {
+      stubImageDecoding()
     })
-    await db.workspaces.put({ ...bootstrap.workspace, _cachedAt: Date.now() })
-    const { socket, emit } = createTestSocket()
-    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
 
-    emit("workspace:icon_updated", { workspaceId: "ws_1", iconKey: "avatars/ws_1/workspace/123" })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
 
-    await vi.waitFor(async () =>
-      expect({
+    async function receiveIcon(iconKey: string) {
+      const queryClient = new QueryClient()
+      const bootstrap = makeBootstrap()
+      queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), bootstrap)
+      await db.workspaces.put({ ...bootstrap.workspace, _cachedAt: Date.now() })
+      const { socket, emit } = createTestSocket()
+      const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+      emit("workspace:icon_updated", { workspaceId: "ws_1", iconKey })
+      await vi.waitFor(() => expect(FakeImage.created).toHaveLength(2))
+      const readKeys = async () => ({
         bootstrap: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.workspace.iconKey,
-        list: queryClient
-          .getQueryData<{ workspaces: { id: string; iconKey?: string | null }[] }>(workspaceKeys.list())
-          ?.workspaces.map((w) => [w.id, w.iconKey ?? null]),
         stored: (await db.workspaces.get("ws_1"))?.iconKey,
-      }).toEqual({
-        bootstrap: "avatars/ws_1/workspace/123",
-        list: [
-          ["ws_1", "avatars/ws_1/workspace/123"],
-          ["ws_other", null],
-        ],
-        stored: "avatars/ws_1/workspace/123",
       })
-    )
-    cleanup()
+      return { queryClient, cleanup, readKeys }
+    }
+
+    it("should not write the new key while its tiles decode, then write it when they have", async () => {
+      const { cleanup, readKeys } = await receiveIcon("avatars/ws_1/workspace/123")
+      const whileDecoding = await readKeys()
+
+      FakeImage.created.forEach((image) => image.finishDecode())
+
+      await vi.waitFor(async () =>
+        expect({ whileDecoding, decoded: await readKeys() }).toEqual({
+          whileDecoding: { bootstrap: null, stored: null },
+          decoded: { bootstrap: "avatars/ws_1/workspace/123", stored: "avatars/ws_1/workspace/123" },
+        })
+      )
+      cleanup()
+    })
+
+    it("should keep the icon removed when an earlier upload's tiles finish decoding after the removal", async () => {
+      const { queryClient, cleanup, readKeys } = await receiveIcon("avatars/ws_1/workspace/789")
+      await applyWorkspaceIdentity(queryClient, "ws_1", { iconKey: null })
+
+      FakeImage.created.forEach((image) => image.finishDecode())
+      await Promise.all(FakeImage.created.map((image) => image.decode()))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+
+      expect(await readKeys()).toEqual({ bootstrap: null, stored: null })
+      cleanup()
+    })
+
+    it("should write the new key when a tile fails to load", async () => {
+      const { cleanup, readKeys } = await receiveIcon("avatars/ws_1/workspace/456")
+
+      FakeImage.created[0].failDecode()
+      FakeImage.created[1].finishDecode()
+
+      await vi.waitFor(async () =>
+        expect(await readKeys()).toEqual({
+          bootstrap: "avatars/ws_1/workspace/456",
+          stored: "avatars/ws_1/workspace/456",
+        })
+      )
+      cleanup()
+    })
+
+    it("should write the new key to the bootstrap cache, the workspace list and the stored row when workspace:icon_updated arrives", async () => {
+      stubImageLoading()
+      const queryClient = new QueryClient()
+      const bootstrap = makeBootstrap()
+      queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), bootstrap)
+      queryClient.setQueryData(workspaceKeys.list(), {
+        workspaces: [bootstrap.workspace, { ...bootstrap.workspace, id: "ws_other" }],
+        pendingInvitations: [],
+        canCreateWorkspace: true,
+      })
+      await db.workspaces.put({ ...bootstrap.workspace, _cachedAt: Date.now() })
+      const { socket, emit } = createTestSocket()
+      const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+      emit("workspace:icon_updated", { workspaceId: "ws_1", iconKey: "avatars/ws_1/workspace/123" })
+
+      await vi.waitFor(async () =>
+        expect({
+          bootstrap: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.workspace.iconKey,
+          list: queryClient
+            .getQueryData<{ workspaces: { id: string; iconKey?: string | null }[] }>(workspaceKeys.list())
+            ?.workspaces.map((w) => [w.id, w.iconKey ?? null]),
+          stored: (await db.workspaces.get("ws_1"))?.iconKey,
+        }).toEqual({
+          bootstrap: "avatars/ws_1/workspace/123",
+          list: [
+            ["ws_1", "avatars/ws_1/workspace/123"],
+            ["ws_other", null],
+          ],
+          stored: "avatars/ws_1/workspace/123",
+        })
+      )
+      cleanup()
+    })
   })
 
   it("revision-orders stream title events and ignores another workspace", async () => {

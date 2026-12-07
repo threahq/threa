@@ -15,6 +15,11 @@ import {
   type InvitationErrorCode,
 } from "@/api/invitations"
 import { formatDisplayDate } from "@/lib/dates"
+import { usePreloadImages } from "@/hooks/use-preload-images"
+import { workspaceIconUrls } from "@/lib/workspace-icons"
+import { workspaceIconTileFor } from "@threahq/types"
+
+const ICON_SIZE = 56
 
 interface LookupErrorCopy {
   title: string
@@ -88,6 +93,14 @@ export function JoinPage() {
     enabled: !!token,
     retry: false,
   })
+  const iconReady = usePreloadImages(
+    lookupQuery.data
+      ? workspaceIconUrls(
+          [{ workspaceId: lookupQuery.data.workspaceId, iconKey: lookupQuery.data.workspaceIconKey }],
+          [workspaceIconTileFor(ICON_SIZE)]
+        )
+      : []
+  )
 
   const claimMutation = useMutation({
     mutationFn: (claimEmail: string) => invitationsApi.claimLink({ token: token!, email: claimEmail }),
@@ -113,7 +126,7 @@ export function JoinPage() {
     )
   }
 
-  if (lookupQuery.isLoading) {
+  if (lookupQuery.isLoading || !iconReady) {
     return (
       <StandalonePage>
         <div className="text-center">
@@ -159,7 +172,7 @@ export function JoinPage() {
       <div className="w-full space-y-8">
         <div className="flex flex-col items-center gap-3 text-center">
           {data.workspaceIconKey && (
-            <WorkspaceIcon workspaceId={data.workspaceId} iconKey={data.workspaceIconKey} size={56} />
+            <WorkspaceIcon workspaceId={data.workspaceId} iconKey={data.workspaceIconKey} size={ICON_SIZE} />
           )}
           <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Workspace invitation</span>
           <h1 className="text-2xl font-medium leading-tight">

@@ -51,7 +51,7 @@ export function WorkspacesPage() {
           loading={workspacesQ.isLoading}
           workspaces={filtered}
           query={query}
-          appBaseUrl={configQ.data?.workspaceAppBaseUrl ?? ""}
+          appBaseUrl={configQ.isPending ? undefined : (configQ.data?.workspaceAppBaseUrl ?? "")}
         />
       </div>
     </Page>
@@ -67,7 +67,7 @@ function WorkspaceList({
   loading: boolean
   workspaces: WorkspaceSummary[]
   query: string
-  appBaseUrl: string
+  appBaseUrl: string | undefined
 }) {
   if (loading) return <ListPlaceholder>Loading workspaces…</ListPlaceholder>
   if (workspaces.length === 0) {

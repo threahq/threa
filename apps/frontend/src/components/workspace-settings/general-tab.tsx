@@ -8,6 +8,7 @@ import {
 } from "@threahq/types"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { Button } from "@/components/ui/button"
+import { ApiError } from "@/api/client"
 import { useWorkspaceFromStore } from "@/stores/workspace-store"
 import { useRemoveWorkspaceIcon, useRenameWorkspace, useUploadWorkspaceIcon } from "@/hooks/use-workspaces"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
@@ -132,6 +133,17 @@ function WorkspaceNameField({ workspaceId, name, disabled }: { workspaceId: stri
 const ICON_PREVIEW_SIZE = 40
 const ICON_ACCEPT = WORKSPACE_ICON_ACCEPTED_MIME_TYPES.join(",")
 const IDLE: SaveState = { kind: "idle" }
+const ICON_FILE_SIZE_ERROR = `That image is too large. The limit is ${formatSizeLimit(WORKSPACE_ICON_MAX_FILE_BYTES)}.`
+const ICON_UPLOAD_ERRORS: Record<string, string> = {
+  WORKSPACE_ICON_INVALID: "That file isn't an image Threa can read.",
+  WORKSPACE_ICON_TOO_LARGE: "That image is too large to process.",
+  INVALID_FILE_TYPE: "Use a JPEG, PNG, WebP, GIF or SVG image.",
+  LIMIT_FILE_SIZE: ICON_FILE_SIZE_ERROR,
+}
+
+function iconUploadFailure(error: unknown): string {
+  return (ApiError.isApiError(error) && ICON_UPLOAD_ERRORS[error.code]) || "Couldn't upload the icon"
+}
 
 function WorkspaceIconField({
   workspaceId,
@@ -150,13 +162,16 @@ function WorkspaceIconField({
   const [state, setState] = useState<SaveState>(IDLE)
   const busy = state.kind === "saving"
 
-  const run = async (action: () => Promise<unknown>, failureMessage: string) => {
+  const uploadId = `${ids.control}-upload`
+  const removeId = `${ids.control}-remove`
+
+  const run = async (action: () => Promise<unknown>, describeFailure: (error: unknown) => string) => {
     setState({ kind: "saving" })
     try {
       await action()
       setState(IDLE)
-    } catch {
-      setState({ kind: "error", message: failureMessage })
+    } catch (error) {
+      setState({ kind: "error", message: describeFailure(error) })
     }
   }
 
@@ -165,13 +180,10 @@ function WorkspaceIconField({
     event.target.value = ""
     if (!file) return
     if (file.size > WORKSPACE_ICON_MAX_FILE_BYTES) {
-      setState({
-        kind: "error",
-        message: `That image is too large. The limit is ${formatSizeLimit(WORKSPACE_ICON_MAX_FILE_BYTES)}.`,
-      })
+      setState({ kind: "error", message: ICON_FILE_SIZE_ERROR })
       return
     }
-    void run(() => upload.mutateAsync(file), "Couldn't upload the icon")
+    void run(() => upload.mutateAsync(file), iconUploadFailure)
   }
 
   return (
@@ -188,9 +200,11 @@ function WorkspaceIconField({
           onChange={handleFile}
         />
         <Button
+          id={uploadId}
           variant="outline"
           size="sm"
           className={SETTING_CONTROL_HEIGHT}
+          aria-labelledby={`${ids.label} ${uploadId}`}
           aria-describedby={state.kind === "error" ? errorId : undefined}
           disabled={disabled || busy}
           aria-busy={busy || undefined}
@@ -200,11 +214,18 @@ function WorkspaceIconField({
         </Button>
         {iconKey && (
           <Button
+            id={removeId}
             variant="ghost"
             size="sm"
             className={cn("text-muted-foreground", SETTING_CONTROL_HEIGHT)}
+            aria-labelledby={`${ids.label} ${removeId}`}
             disabled={disabled || busy}
-            onClick={() => void run(() => remove.mutateAsync(), "Couldn't remove the icon")}
+            onClick={() =>
+              void run(
+                () => remove.mutateAsync(),
+                () => "Couldn't remove the icon"
+              )
+            }
           >
             Remove
           </Button>

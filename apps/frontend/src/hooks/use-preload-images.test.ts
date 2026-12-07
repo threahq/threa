@@ -1,30 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, renderHook } from "@testing-library/react"
+import { FakeImage, stubImageDecoding } from "@/test/image"
 import { resetRetainedImagesForTests, usePreloadImages } from "./use-preload-images"
-
-class FakeImage {
-  static created: FakeImage[] = []
-  src = ""
-  private settle!: () => void
-  private readonly decoded = new Promise<void>((resolve) => {
-    this.settle = resolve
-  })
-  constructor() {
-    FakeImage.created.push(this)
-  }
-  decode(): Promise<void> {
-    return this.decoded
-  }
-  finishDecode(): void {
-    this.settle()
-  }
-}
 
 describe("usePreloadImages", () => {
   beforeEach(() => {
-    FakeImage.created = []
-    resetRetainedImagesForTests()
-    vi.stubGlobal("Image", FakeImage)
+    stubImageDecoding()
   })
 
   afterEach(() => {

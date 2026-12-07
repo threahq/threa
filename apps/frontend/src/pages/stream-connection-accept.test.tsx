@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import {
@@ -10,6 +10,7 @@ import {
   type Workspace,
 } from "@threahq/types"
 import { render, screen, userEvent, waitFor, within } from "@/test"
+import { stubImageLoading } from "@/test/image"
 import { ApiError, api } from "@/api/client"
 import { streamConnectionsApi } from "@/api/stream-connections"
 import * as authModule from "@/auth"
@@ -107,6 +108,11 @@ describe("StreamConnectionAcceptPage", () => {
     login.mockReset()
     refetchWorkspaces.mockReset()
     vi.spyOn(api, "get").mockResolvedValue(undefined)
+    stubImageLoading()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it.each(["/connections/tok_1", "/connections/a%7Cb%2Fc"])(
@@ -341,6 +347,33 @@ describe("StreamConnectionAcceptPage", () => {
       host: getWorkspaceIconUrl("ws_acme", ACME_ICON, 64),
       partners: [getWorkspaceIconUrl("ws_beta", BETA_ICON, 64)],
     })
+  })
+
+  it("should draw no workspace image in the heading or partner line when no workspace has an icon", async () => {
+    mockSession({ id: "user_1" }, [makeWorkspace("ws_zeta", "Zeta")])
+    vi.spyOn(streamConnectionsApi, "lookup").mockResolvedValue(makeLookup({ partners: makePartners("Beta", "Gamma") }))
+
+    renderPage()
+    const heading = await screen.findByRole("heading", { name: "#design from Acme" })
+    const partnerLine = screen.getByText(/already in this channel/)
+
+    expect({
+      heading: heading.querySelectorAll("img, svg").length,
+      partners: partnerLine.querySelectorAll("img, svg").length,
+      line: partnerLine.textContent,
+    }).toEqual({ heading: 0, partners: 0, line: "Beta and Gamma are already in this channel." })
+  })
+
+  it("should draw each offered workspace's icon in the picker when it has one", async () => {
+    const zetaIcon = "avatars/ws_zeta/workspace/1700000000000"
+    mockSession({ id: "user_1" }, [{ ...makeWorkspace("ws_zeta", "Zeta"), iconKey: zetaIcon }])
+    vi.spyOn(streamConnectionsApi, "lookup").mockResolvedValue(makeLookup())
+
+    renderPage()
+
+    expect((await screen.findByRole("combobox")).querySelector("img")?.getAttribute("src")).toBe(
+      getWorkspaceIconUrl("ws_zeta", zetaIcon, 64)
+    )
   })
 
   it("should point the viewer elsewhere when every workspace they have is already in the channel", async () => {

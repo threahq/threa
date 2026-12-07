@@ -41,7 +41,8 @@ let mockStreamsLoadState: QueryLoadState = QUERY_LOAD_STATE.PENDING
 let mockStreamResults: MockQueryResult[] = []
 let mockSeedCacheFromIdbResult = false
 let mockHasSeededWorkspaceCache = false
-let mockWorkspace: { id: string } | undefined
+let mockWorkspace: { id: string; iconKey?: string | null } | undefined
+let mockBootstrapCache: WorkspaceBootstrap | null = null
 let mockUsers: Array<{ id: string; avatarUrl: string | null }> = []
 let mockStreams: Array<{
   id: string
@@ -63,6 +64,7 @@ let mockSyncStatuses = new Map<string, string>()
 let mockSyncErrors = new Map<string, { status: number | null; error: Error }>()
 
 function installSpies() {
+  mockBootstrapCache = null
   vi.spyOn(syncStatusModule, "useSyncStatus").mockImplementation(() => {
     if (mockWorkspaceLoadState === QUERY_LOAD_STATE.PENDING || mockWorkspaceLoadState === QUERY_LOAD_STATE.FETCHING)
       return "syncing"
@@ -121,6 +123,9 @@ function installSpies() {
   // The sealed-name reveal gate reads the current user's session; default to a
   // no-key (non-E2E) workspace so existing cases are unaffected.
   vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue("user_1")
+  vi.spyOn(useWorkspacesModule, "useCachedWorkspaceBootstrap").mockImplementation((_workspaceId, select) =>
+    mockBootstrapCache && select ? select(mockBootstrapCache) : null
+  )
   vi.spyOn(e2eSessionModule, "useE2eSession").mockImplementation(
     () =>
       ({
@@ -497,6 +502,48 @@ describe("CoordinatedLoadingProvider", () => {
     )
     await flushEffects()
     expect(screen.getByTestId("phase").textContent).toBe("ready")
+  })
+
+  it("should hold the reveal until the workspace's own icon and a partner's icon have loaded when nothing is cached", async () => {
+    makeReadyWorkspaceState()
+    mockSeedCacheFromIdbResult = false
+    mockWorkspace = { id: "workspace_1", iconKey: "avatars/workspace_1/workspace/100" }
+    mockBootstrapCache = {
+      ...makeWorkspaceBootstrap(),
+      otherWorkspaces: [
+        { id: "ws_partner", name: "Partner", iconKey: "avatars/ws_partner/workspace/200" },
+        { id: "ws_plain", name: "Plain", iconKey: null },
+      ],
+    }
+    const decoded = new Set<string>()
+    vi.spyOn(usePreloadImagesModule, "usePreloadImages").mockImplementation((urls) =>
+      urls.every((url) => decoded.has(url))
+    )
+    const tree = () => (
+      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
+        <TestConsumer />
+      </CoordinatedLoadingProvider>
+    )
+
+    const { rerender } = render(tree())
+    await flushEffects()
+    const beforeIcons = screen.getByTestId("phase").textContent
+
+    decoded.add("/api/workspaces/workspace_1/icon/100.64.webp")
+    decoded.add("/api/workspaces/workspace_1/icon/100.256.webp")
+    rerender(tree())
+    await flushEffects()
+    const ownIconOnly = screen.getByTestId("phase").textContent
+
+    decoded.add("/api/workspaces/ws_partner/icon/200.64.webp")
+    rerender(tree())
+    await flushEffects()
+
+    expect({ beforeIcons, ownIconOnly, afterAll: screen.getByTestId("phase").textContent }).toEqual({
+      beforeIcons: "loading",
+      ownIconOnly: "loading",
+      afterAll: "ready",
+    })
   })
 
   it("holds content until the emoji sheets have settled, even with a primed cache", async () => {
@@ -1019,6 +1066,7 @@ describe("CoordinatedLoadingProvider store publication", () => {
     vi.spyOn(draftStoreModule, "seedDraftCacheFromIdb").mockImplementation(async () => undefined)
     vi.spyOn(draftStoreModule, "hasSeededDraftCache").mockReturnValue(true)
     vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue("user_1")
+    vi.spyOn(useWorkspacesModule, "useCachedWorkspaceBootstrap").mockReturnValue(null)
     vi.spyOn(e2eSessionModule, "useE2eSession").mockImplementation(
       () =>
         ({

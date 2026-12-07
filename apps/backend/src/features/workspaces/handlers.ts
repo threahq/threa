@@ -167,6 +167,8 @@ export function createWorkspaceHandlers({
       if (!workspaceId || !file) {
         return res.status(404).end()
       }
+      // The backoffice draws workspace icons from its own origin.
+      res.set("Cross-Origin-Resource-Policy", "cross-origin")
       await serveImmutableWebp(res, () => avatarService.streamWorkspaceIconFile({ workspaceId, file }))
     },
 

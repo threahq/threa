@@ -321,8 +321,8 @@ export class InvitationShadowService {
   }
 
   /**
-   * Resolve a public-surface link token. Returns workspace name + expiry only —
-   * never the email, role, note, or inviter identity.
+   * Resolve a public-surface link token. Returns the workspace's id, name and icon
+   * plus the expiry — never the email, role, note, or inviter identity.
    */
   async lookupByToken(token: string): Promise<InvitationLinkLookupResponse> {
     const tokenHash = hashToken(token)

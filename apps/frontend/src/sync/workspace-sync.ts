@@ -53,6 +53,8 @@ import type { CallStartedEventPayload } from "@threahq/types"
 import type { SyncEventSource } from "./socket-event-gate"
 import type { QueryClient } from "@tanstack/react-query"
 import { postClearNotifications } from "@/lib/sw-messages"
+import { decodeImages } from "@/hooks/use-preload-images"
+import { OWN_WORKSPACE_ICON_TILES, workspaceIconUrls } from "@/lib/workspace-icons"
 import { streamKeys } from "@/hooks/use-streams"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import type { WorkspaceListResult } from "@/api/workspaces"
@@ -403,16 +405,28 @@ function updateBootstrapOrInvalidate(
   return true
 }
 
+const latestIconPatch = new Map<string, number>()
+
 /**
  * A workspace's new name or icon, written everywhere the client keeps it: the store row the
  * in-workspace UI reads, the bootstrap cache, and the workspace list. Shared by the rename and icon
- * responses and the `workspace:name_updated` / `workspace:icon_updated` broadcasts.
+ * responses and the `workspace:name_updated` / `workspace:icon_updated` broadcasts. A new icon's tiles are
+ * decoded first, so every surface swaps old for new in one frame.
  */
 export async function applyWorkspaceIdentity(
   queryClient: QueryClient,
   workspaceId: string,
   patch: Partial<Pick<Workspace, "name" | "iconKey">>
 ): Promise<void> {
+  if (patch.iconKey !== undefined) {
+    const call = (latestIconPatch.get(workspaceId) ?? 0) + 1
+    latestIconPatch.set(workspaceId, call)
+    if (patch.iconKey) {
+      await decodeImages(workspaceIconUrls([{ workspaceId, iconKey: patch.iconKey }], OWN_WORKSPACE_ICON_TILES))
+      // A newer icon patch landed while this one decoded; applying this one now would undo it.
+      if (latestIconPatch.get(workspaceId) !== call) return
+    }
+  }
   queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) =>
     old ? { ...old, workspace: { ...old.workspace, ...patch } } : old
   )

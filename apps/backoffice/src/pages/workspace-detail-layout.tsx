@@ -49,7 +49,7 @@ export function WorkspaceDetailLayout() {
           error={query.error}
           workspace={query.data}
           workspaceId={id}
-          appBaseUrl={configQ.data?.workspaceAppBaseUrl ?? ""}
+          appBaseUrl={configQ.isPending ? undefined : (configQ.data?.workspaceAppBaseUrl ?? "")}
         />
       </div>
     </Page>
@@ -67,7 +67,7 @@ function Body({
   error: unknown
   workspace: WorkspaceDetail | undefined
   workspaceId: string | undefined
-  appBaseUrl: string
+  appBaseUrl: string | undefined
 }) {
   if (loading) return <ListPlaceholder>Loading workspace…</ListPlaceholder>
   if (error) {

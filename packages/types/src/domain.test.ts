@@ -1,5 +1,5 @@
 import { describe, test, expect, spyOn } from "bun:test"
-import { emojiArtStem, getAvatarUrl, getWorkspaceIconUrl } from "./domain"
+import { emojiArtStem, getAvatarUrl, getWorkspaceIconUrl, workspaceIconTileFor } from "./domain"
 
 describe("emojiArtStem", () => {
   test("should name Noto's file when given single, FE0F, toned, keycap, flag and ZWJ glyphs", () => {
@@ -77,5 +77,11 @@ describe("getWorkspaceIconUrl", () => {
     ]).toEqual([undefined, undefined])
     expect(spy).toHaveBeenCalledTimes(2)
     spy.mockRestore()
+  })
+})
+
+describe("workspaceIconTileFor", () => {
+  test("should pick the small tile up to 32 px and the large one above it when given display sizes", () => {
+    expect([16, 32, 33, 64].map(workspaceIconTileFor)).toEqual([64, 64, 256, 256])
   })
 })
