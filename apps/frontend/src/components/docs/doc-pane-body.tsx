@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Skeleton } from "@/components/ui/skeleton"
 import { carriesAttachment } from "@/components/panes/pane-drop"
 import { createDocumentExtensions } from "@/components/editor/editor-extensions"
+import { FileDropCaret, focusDropPoint } from "@/components/editor/file-drop-caret-extension"
 import { EDITOR_CONTENT_CLASS } from "@/components/editor/editor-content-class"
 import { EditorBehaviors, handleBeforeInput } from "@/components/editor/editor-behaviors"
 import { isProseMirrorClipboardEvent } from "@/components/editor/editor-markdown"
@@ -241,6 +242,7 @@ function DocEditor({
         workspaceId,
       }),
       EditorBehaviors.configure({ sendModeRef: DOC_SEND_MODE, onSubmitRef: NO_SUBMIT, keyBindingsRef }),
+      FileDropCaret.configure({ takesFiles: () => true }),
     ],
     [
       ydoc,
@@ -290,6 +292,7 @@ function DocEditor({
         if (moved) return false
         const files = droppedFilesWithHandles(event.dataTransfer)
         if (files.length === 0) return false
+        if (editorRef.current) focusDropPoint(editorRef.current, event)
         const handled = insertFiles(files)
         if (handled) event.preventDefault()
         return handled
