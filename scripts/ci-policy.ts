@@ -182,7 +182,7 @@ export const areas: Area[] = [
       `${fe}lib/uploads/`,
       `${be}attachments/`,
     ],
-    specs: ["video-player", "audio-player", "large-upload", "text-viewer-large"],
+    specs: ["video-player", "audio-player", "large-upload", "text-viewer-large", "gallery-send-settle"],
   },
   {
     name: "invitations",
