@@ -17,28 +17,39 @@ export const MessageIndexRepository = {
    * Store embeddings, each guarded on the source hash the caller observed before
    * embedding (`expectedSourceHash`, null for a never-hashed row). A row whose
    * stored hash moved in the meantime is left alone, so a slow embed of older
-   * text can never overwrite a newer one (INV-20). One UNNEST statement per
-   * batch (INV-56). Returns the number of rows written.
+   * text can never overwrite a newer one (INV-20). The hash orders embedding
+   * writes only; an edit moves the text without touching it, so a row that
+   * names the message text it embedded (`observedContent`) is written only
+   * while the message still holds that text. One UNNEST statement per batch
+   * (INV-56). Returns the number of rows written.
    */
   async updateEmbeddings(
     db: Querier,
     workspaceId: string,
-    rows: Array<{ id: string; embedding: number[]; sourceHash: string; expectedSourceHash: string | null }>
+    rows: Array<{
+      id: string
+      embedding: number[]
+      sourceHash: string
+      expectedSourceHash: string | null
+      observedContent?: string
+    }>
   ): Promise<number> {
     if (rows.length === 0) return 0
     const ids = rows.map((row) => row.id)
     const embeddingLiterals = rows.map((row) => `[${row.embedding.join(",")}]`)
     const hashes = rows.map((row) => row.sourceHash)
     const expected = rows.map((row) => row.expectedSourceHash)
+    const observed = rows.map((row) => row.observedContent ?? null)
     const result = await db.query(sql`
       UPDATE messages m
       SET embedding = v.embedding::vector, embedding_source_hash = v.source_hash
-      FROM UNNEST(${ids}::text[], ${embeddingLiterals}::text[], ${hashes}::text[], ${expected}::text[])
-        AS v(id, embedding, source_hash, expected_hash)
+      FROM UNNEST(${ids}::text[], ${embeddingLiterals}::text[], ${hashes}::text[], ${expected}::text[], ${observed}::text[])
+        AS v(id, embedding, source_hash, expected_hash, observed_content)
       WHERE m.workspace_id = ${workspaceId}
         AND m.id = v.id
         AND m.embedding_source_hash IS NOT DISTINCT FROM v.expected_hash
         AND m.embedding_source_hash IS DISTINCT FROM v.source_hash
+        AND (v.observed_content IS NULL OR m.content_markdown = v.observed_content)
     `)
     return result.rowCount ?? 0
   },

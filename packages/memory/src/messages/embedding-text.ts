@@ -126,7 +126,10 @@ export async function embedMessageWithContext(
     readExpectedHash: async () =>
       (await MessageIndexRepository.findEmbeddingSourceHashes(pool, workspaceId, [message.id])).get(message.id) ?? null,
     embed: (text) => embeddingService.embed(text, { workspaceId, functionId: "message-embedding" }),
-    write: (row) => MessageIndexRepository.updateEmbeddings(pool, workspaceId, [{ id: message.id, ...row }]),
+    write: (row) =>
+      MessageIndexRepository.updateEmbeddings(pool, workspaceId, [
+        { id: message.id, observedContent: message.contentMarkdown, ...row },
+      ]),
   })
 
   if (outcome === "text-missing") {

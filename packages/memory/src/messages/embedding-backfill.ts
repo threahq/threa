@@ -107,6 +107,7 @@ export async function processChunk(
         embedding: embeddings[index]!,
         sourceHash: entry.sourceHash,
         expectedSourceHash: entry.expectedSourceHash,
+        observedContent: entry.message.contentMarkdown,
       }))
     )
   }

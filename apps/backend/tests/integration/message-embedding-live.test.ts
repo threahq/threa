@@ -120,4 +120,29 @@ describe("embedMessageWithContext hash guard", () => {
       row: { embedding: `[${unitVector(2).join(",")}]`, embedding_source_hash: hashEmbeddingText(text!) },
     })
   })
+
+  test("should not write the embedding of text the message was edited away from while the model call was in flight", async () => {
+    const shortened = "Moved"
+    const embeddingService: EmbeddingServiceLike = {
+      async embed() {
+        await pool.query("UPDATE messages SET content_markdown = $1 WHERE id = $2", [shortened, message.id])
+        await MessageIndexRepository.clearEmbedding(pool, wsId, message.id, shortened)
+        return unitVector(3)
+      },
+      async embedBatch(texts) {
+        return texts.map(() => unitVector(3))
+      },
+    }
+    await pool.query("UPDATE messages SET embedding_source_hash = 'older-text' WHERE id = $1", [message.id])
+
+    const outcome = await embedMessageWithContext({ pool, embeddingService }, wsId, message).then(
+      () => "written",
+      () => "handed back to the queue"
+    )
+
+    expect({ outcome, row: await readRow() }).toEqual({
+      outcome: "handed back to the queue",
+      row: { embedding: null, embedding_source_hash: null },
+    })
+  })
 })
