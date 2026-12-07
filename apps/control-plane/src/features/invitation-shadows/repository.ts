@@ -26,6 +26,7 @@ export interface PendingInvitationRow {
   id: string
   workspace_id: string
   workspace_name: string
+  workspace_icon_key: string | null
   expires_at: Date | null
 }
 
@@ -33,6 +34,7 @@ export interface LinkLookupRow {
   id: string
   workspace_id: string
   workspace_name: string
+  workspace_icon_key: string | null
   status: string
   expires_at: Date | null
   max_uses: number | null
@@ -75,7 +77,7 @@ export const InvitationShadowRepository = {
 
   async findPendingByEmailWithWorkspace(db: Querier, email: string): Promise<PendingInvitationRow[]> {
     const result = await db.query<PendingInvitationRow>(
-      `SELECT s.id, s.workspace_id, wr.name AS workspace_name,
+      `SELECT s.id, s.workspace_id, wr.name AS workspace_name, wr.icon_key AS workspace_icon_key,
               CASE WHEN p.id IS NULL THEN s.expires_at ELSE p.expires_at END AS expires_at
        FROM invitation_shadows s
        JOIN workspace_registry wr ON wr.id = s.workspace_id
@@ -212,7 +214,7 @@ export const InvitationShadowRepository = {
 
   async findByTokenHashWithWorkspace(db: Querier, tokenHash: string): Promise<LinkLookupRow | null> {
     const result = await db.query<LinkLookupRow>(
-      `SELECT s.id, s.workspace_id, wr.name AS workspace_name, s.status, s.expires_at, s.max_uses, s.use_count, s.revision
+      `SELECT s.id, s.workspace_id, wr.name AS workspace_name, wr.icon_key AS workspace_icon_key, s.status, s.expires_at, s.max_uses, s.use_count, s.revision
        FROM invitation_shadows s
        JOIN workspace_registry wr ON wr.id = s.workspace_id
        WHERE s.token_hash = $1 AND s.kind = 'link' AND s.parent_link_id IS NULL

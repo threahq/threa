@@ -86,6 +86,7 @@ export interface WorkspaceSummary {
   tier: WorkspaceTier
   createdByWorkosUserId: string | null
   workosOrganizationId: string | null
+  iconKey: string | null
   memberCount: number
   createdAt: string
   updatedAt: string
@@ -556,6 +557,7 @@ export class BackofficeService {
     tier: WorkspaceTier
     created_by_workos_user_id: string | null
     workos_organization_id: string | null
+    icon_key: string | null
     member_count: number
     created_at: Date
     updated_at: Date
@@ -568,6 +570,7 @@ export class BackofficeService {
       tier: row.tier,
       createdByWorkosUserId: row.created_by_workos_user_id,
       workosOrganizationId: row.workos_organization_id,
+      iconKey: row.icon_key,
       memberCount: row.member_count,
       createdAt: row.created_at.toISOString(),
       updatedAt: row.updated_at.toISOString(),

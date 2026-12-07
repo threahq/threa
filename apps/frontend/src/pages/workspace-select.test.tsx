@@ -191,6 +191,40 @@ describe("WorkspaceSelectPage", () => {
     expect(screen.getByRole("link", { name: "Beta" })).toHaveAttribute("href", "/w/workspace_2")
   })
 
+  it("should show each workspace's icon before its name when it has one", () => {
+    mockUseWorkspaces.mockReturnValue({
+      workspaces: [
+        { ...makeWorkspace("workspace_1", "Alpha"), iconKey: "avatars/workspace_1/workspace/1700000000000" },
+        makeWorkspace("workspace_2", "Beta"),
+      ],
+      pendingInvitations: [
+        {
+          id: "inv_1",
+          workspaceId: "workspace_3",
+          workspaceName: "Invited WS",
+          workspaceIconKey: "avatars/workspace_3/workspace/1700000000001",
+          expiresAt: null,
+        },
+      ],
+      isLoading: false,
+      error: null,
+    })
+
+    renderPage()
+
+    expect(screen.getByRole("link", { name: "Alpha" }).querySelector("img")).toHaveAttribute(
+      "src",
+      "/api/workspaces/workspace_1/icon/1700000000000.64.webp"
+    )
+    const beta = screen.getByRole("link", { name: "Beta" })
+    expect(beta.querySelector("img")).toBeNull()
+    expect(beta.querySelector("svg")).not.toBeNull()
+    expect(screen.getByText("Invited WS").parentElement?.querySelector("img")).toHaveAttribute(
+      "src",
+      "/api/workspaces/workspace_3/icon/1700000000001.64.webp"
+    )
+  })
+
   it("renders the IDB-cached workspaces instead of a spinner while the list query is still loading", () => {
     mockUseWorkspaces.mockReturnValue({
       workspaces: undefined,

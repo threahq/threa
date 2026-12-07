@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { WORKSPACE_NAME_MAX_LENGTH, type Workspace } from "@threahq/types"
-import { WorkspaceNameSyncHandler } from "../../src/features/workspaces"
+import { WorkspaceIdentitySyncHandler, WorkspaceRepository } from "../../src/features/workspaces"
 import type { ControlPlaneClient } from "../../src/lib/control-plane-client"
 import type { OutboxEvent } from "../../src/lib/outbox"
 import { TestClient, createWorkspace, joinWorkspace, loginAs } from "../client"
@@ -121,26 +121,29 @@ describe("workspace rename", () => {
     })
   })
 
-  test("the control-plane mirror pushes the current name, even for an older event", async () => {
+  test("should push the current name and icon when an older name or icon event is processed", async () => {
     const { owner, workspaceId } = await newWorkspace()
     await rename(owner, workspaceId, { name: "First" })
     await rename(owner, workspaceId, { name: "Second" })
+    const iconKey = `avatars/${workspaceId}/workspace/1700000000000`
+    await WorkspaceRepository.updateIconKey(pool, workspaceId, iconKey)
 
     const pushed: unknown[] = []
     const controlPlaneClient = {
-      async syncWorkspaceName(params: unknown) {
-        pushed.push(params)
+      async syncWorkspaceIdentity(id: string, identity: unknown) {
+        pushed.push({ id, identity })
       },
     } as unknown as ControlPlaneClient
-    const handler = new WorkspaceNameSyncHandler(pool, controlPlaneClient)
-    const staleEvent = {
-      id: 1n,
-      eventType: "workspace:name_updated",
-      payload: { workspaceId, name: "First" },
-      createdAt: new Date(),
-    } as unknown as OutboxEvent
-    await (handler as unknown as { processEvent(event: OutboxEvent): Promise<void> }).processEvent(staleEvent)
+    const handler = new WorkspaceIdentitySyncHandler(pool, controlPlaneClient)
+    const staleEvents = [
+      { eventType: "workspace:name_updated", payload: { workspaceId, name: "First" } },
+      { eventType: "workspace:icon_updated", payload: { workspaceId, iconKey: null } },
+    ].map((e, i) => ({ ...e, id: BigInt(i + 1), createdAt: new Date() }) as unknown as OutboxEvent)
+    for (const event of staleEvents) {
+      await (handler as unknown as { processEvent(event: OutboxEvent): Promise<void> }).processEvent(event)
+    }
 
-    expect(pushed).toEqual([{ workspaceId, name: "Second" }])
+    const expected = { id: workspaceId, identity: { name: "Second", iconKey } }
+    expect(pushed).toEqual([expected, expected])
   })
 })

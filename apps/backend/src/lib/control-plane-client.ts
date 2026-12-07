@@ -217,22 +217,22 @@ export class ControlPlaneClient {
     }
   }
 
-  /** Mirror the workspace's current name into the control-plane registry. Throws so the outbox retries. */
-  async syncWorkspaceName(params: { workspaceId: string; name: string }): Promise<void> {
-    const url = `${this.baseUrl}/internal/workspaces/${encodeURIComponent(params.workspaceId)}/name`
+  /** Mirror the workspace's current name and icon into the control-plane registry. Throws so the outbox retries. */
+  async syncWorkspaceIdentity(workspaceId: string, identity: { name: string; iconKey: string | null }): Promise<void> {
+    const url = `${this.baseUrl}/internal/workspaces/${encodeURIComponent(workspaceId)}/identity`
     const res = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         [INTERNAL_API_KEY_HEADER]: this.internalApiKey,
       },
-      body: JSON.stringify({ name: params.name }),
+      body: JSON.stringify(identity),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
 
     if (!res.ok) {
       const body = await res.text().catch(() => "")
-      logger.error({ workspaceId: params.workspaceId, status: res.status, body }, "Failed to sync workspace name")
+      logger.error({ workspaceId, status: res.status, body }, "Failed to sync workspace identity")
       throw new Error(`Control-plane returned ${res.status}: ${body}`)
     }
   }

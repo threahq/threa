@@ -95,7 +95,7 @@ export class WorkspaceService {
 
   /**
    * The region owns the name once the workspace exists. The event both reaches open clients and
-   * drives `WorkspaceNameSyncHandler`, which mirrors the name into the control-plane registry.
+   * drives `WorkspaceIdentitySyncHandler`, which mirrors name and icon into the control-plane registry.
    */
   async renameWorkspace(workspaceId: string, name: string): Promise<Workspace> {
     return withTransaction(this.pool, async (client) => {

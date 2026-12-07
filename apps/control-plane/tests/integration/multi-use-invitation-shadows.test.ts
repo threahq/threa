@@ -50,6 +50,7 @@ describe("multi-use invitation shadows", () => {
 
   const workspaceId = "ws_multi_shadow"
   const future = new Date(Date.now() + 86_400_000)
+  const iconKey = `avatars/${workspaceId}/workspace/1700000000000`
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
@@ -63,9 +64,9 @@ describe("multi-use invitation shadows", () => {
     await pool.query("TRUNCATE invitation_shadows, workspace_memberships, workspace_registry CASCADE")
     await pool.query(
       `INSERT INTO workspace_registry
-         (id, name, slug, region, created_by_workos_user_id, workos_organization_id)
-       VALUES ($1, 'Multi shadow', 'multi-shadow', 'local', 'user_owner', 'org_multi_shadow')`,
-      [workspaceId]
+         (id, name, slug, region, created_by_workos_user_id, workos_organization_id, icon_key)
+       VALUES ($1, 'Multi shadow', 'multi-shadow', 'local', 'user_owner', 'org_multi_shadow', $2)`,
+      [workspaceId, iconKey]
     )
     workos = new StubWorkosOrgService()
     regional = new TestRegionalClient()
@@ -391,7 +392,13 @@ describe("multi-use invitation shadows", () => {
     })
 
     expect(await service.listPendingForEmail("expiry@example.com")).toEqual([
-      { id: "inv_child_expiry", workspaceId, workspaceName: "Multi shadow", expiresAt: null },
+      {
+        id: "inv_child_expiry",
+        workspaceId,
+        workspaceName: "Multi shadow",
+        workspaceIconKey: iconKey,
+        expiresAt: null,
+      },
     ])
   })
 
@@ -444,6 +451,21 @@ describe("multi-use invitation shadows", () => {
         ])
       ).rowCount
     ).toBe(0)
+  })
+
+  test("should answer the workspace name and icon when a pending link token is looked up", async () => {
+    await createParent()
+    const token = "parent-lookup-token"
+    await pool.query("UPDATE invitation_shadows SET token_hash = $1 WHERE id = 'inv_parent_multi'", [
+      createHash("sha256").update(token).digest("hex"),
+    ])
+
+    expect(await service.lookupByToken(token)).toEqual({
+      workspaceId,
+      workspaceName: "Multi shadow",
+      workspaceIconKey: iconKey,
+      expiresAt: future.toISOString(),
+    })
   })
 
   test("keeps revision-zero accepted roots unavailable with the legacy error", async () => {

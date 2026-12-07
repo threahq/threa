@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ThreaLogo } from "@/components/threa-logo"
+import { WorkspaceIcon } from "@/components/workspace-icon"
 import { LogoutScopeDialog, useLogout } from "@/components/account-switcher"
 import { ApiError } from "@/api/client"
 import { formatRegion } from "@/lib/regions"
@@ -175,7 +176,10 @@ export function WorkspaceSelectPage() {
             <p className="text-sm font-medium text-muted-foreground">Pending invitations</p>
             {pendingInvitations.map((invitation) => (
               <div key={invitation.id} className="flex items-center justify-between rounded-md border px-3 py-2">
-                <span className="truncate text-sm">{invitation.workspaceName}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <WorkspaceIcon workspaceId={invitation.workspaceId} iconKey={invitation.workspaceIconKey} size={20} />
+                  <span className="truncate text-sm">{invitation.workspaceName}</span>
+                </span>
                 <Button
                   size="sm"
                   variant="default"
@@ -193,8 +197,9 @@ export function WorkspaceSelectPage() {
         {displayWorkspaces && displayWorkspaces.length > 0 && (
           <div className="flex flex-col gap-2">
             {displayWorkspaces.map((workspace) => (
-              <Button key={workspace.id} asChild variant="outline" className="w-64 justify-start">
+              <Button key={workspace.id} asChild variant="outline" className="w-64 justify-start [&_svg]:size-5">
                 <Link to={`/w/${workspace.id}`}>
+                  <WorkspaceIcon workspaceId={workspace.id} iconKey={workspace.iconKey} size={20} />
                   <span className="truncate">{workspace.name}</span>
                 </Link>
               </Button>

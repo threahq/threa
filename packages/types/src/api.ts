@@ -2244,6 +2244,7 @@ export interface PendingInvitation {
   id: string
   workspaceId: string
   workspaceName: string
+  workspaceIconKey: string | null
   expiresAt: string | null
 }
 
@@ -2287,7 +2288,9 @@ export interface CreateInvitationLinkResponse {
 }
 
 export interface InvitationLinkLookupResponse {
+  workspaceId: string
   workspaceName: string
+  workspaceIconKey: string | null
   expiresAt: string | null
 }
 

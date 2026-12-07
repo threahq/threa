@@ -91,6 +91,7 @@ export class InvitationShadowService {
       id: row.id,
       workspaceId: row.workspace_id,
       workspaceName: row.workspace_name,
+      workspaceIconKey: row.workspace_icon_key,
       expiresAt: row.expires_at?.toISOString() ?? null,
     }))
   }
@@ -343,7 +344,9 @@ export class InvitationShadowService {
     }
 
     return {
+      workspaceId: row.workspace_id,
       workspaceName: row.workspace_name,
+      workspaceIconKey: row.workspace_icon_key,
       expiresAt: row.expires_at?.toISOString() ?? null,
     }
   }

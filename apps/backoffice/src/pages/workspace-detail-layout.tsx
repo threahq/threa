@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/page-header"
 import { ListPlaceholder, MetaLine } from "@/components/layout/rows"
 import { backofficeKeys, getBackofficeConfig, getWorkspace, type WorkspaceDetail } from "@/api/backoffice"
 import { ApiError } from "@/api/client"
+import { WorkspaceIcon } from "@/components/workspace-icon"
 import { cn } from "@/lib/utils"
 
 /**
@@ -27,7 +28,7 @@ export function WorkspaceDetailLayout() {
 
   // Backoffice config is loaded here so the overview tab can render external-id
   // links without re-fetching. Cached forever — config rarely changes.
-  useQuery({
+  const configQ = useQuery({
     queryKey: backofficeKeys.config,
     queryFn: getBackofficeConfig,
     staleTime: Infinity,
@@ -43,7 +44,13 @@ export function WorkspaceDetailLayout() {
           <ChevronLeft aria-hidden className="size-4" />
           Workspaces
         </Link>
-        <Body loading={query.isLoading} error={query.error} workspace={query.data} workspaceId={id} />
+        <Body
+          loading={query.isLoading}
+          error={query.error}
+          workspace={query.data}
+          workspaceId={id}
+          appBaseUrl={configQ.data?.workspaceAppBaseUrl ?? ""}
+        />
       </div>
     </Page>
   )
@@ -54,11 +61,13 @@ function Body({
   error,
   workspace,
   workspaceId,
+  appBaseUrl,
 }: {
   loading: boolean
   error: unknown
   workspace: WorkspaceDetail | undefined
   workspaceId: string | undefined
+  appBaseUrl: string
 }) {
   if (loading) return <ListPlaceholder>Loading workspace…</ListPlaceholder>
   if (error) {
@@ -70,7 +79,18 @@ function Body({
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-6">
         <PageHeader
-          title={workspace.name}
+          title={
+            <span className="flex min-w-0 items-center gap-3">
+              <WorkspaceIcon
+                workspaceId={workspace.id}
+                name={workspace.name}
+                iconKey={workspace.iconKey}
+                appBaseUrl={appBaseUrl}
+                size={36}
+              />
+              <span className="truncate">{workspace.name}</span>
+            </span>
+          }
           description={<MetaLine parts={[`@${workspace.slug}`, workspace.region]} />}
         />
         {workspaceId ? <TabNav id={workspaceId} /> : null}

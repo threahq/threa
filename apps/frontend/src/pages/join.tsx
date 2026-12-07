@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { HaloIcon, StandalonePage } from "@/components/standalone-page"
+import { WorkspaceIcon } from "@/components/workspace-icon"
 import { ApiError } from "@/api/client"
 import {
   invitationsApi,
@@ -157,6 +158,9 @@ export function JoinPage() {
     <StandalonePage>
       <div className="w-full space-y-8">
         <div className="flex flex-col items-center gap-3 text-center">
+          {data.workspaceIconKey && (
+            <WorkspaceIcon workspaceId={data.workspaceId} iconKey={data.workspaceIconKey} size={56} />
+          )}
           <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Workspace invitation</span>
           <h1 className="text-2xl font-medium leading-tight">
             You're invited to <span className="text-primary">{data.workspaceName}</span>

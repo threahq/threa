@@ -5,7 +5,8 @@ import { PageHeader } from "@/components/layout/page-header"
 import { LinkRow, ListPlaceholder, MetaLine, RowList, RowText } from "@/components/layout/rows"
 import { SearchField } from "@/components/search-field"
 import { formatDate } from "@/lib/format"
-import { backofficeKeys, listWorkspaces, type WorkspaceSummary } from "@/api/backoffice"
+import { WorkspaceIcon } from "@/components/workspace-icon"
+import { backofficeKeys, getBackofficeConfig, listWorkspaces, type WorkspaceSummary } from "@/api/backoffice"
 
 function matches(workspace: WorkspaceSummary, q: string): boolean {
   if (!q) return true
@@ -22,6 +23,11 @@ export function WorkspacesPage() {
   const workspacesQ = useQuery({
     queryKey: backofficeKeys.workspaces,
     queryFn: listWorkspaces,
+  })
+  const configQ = useQuery({
+    queryKey: backofficeKeys.config,
+    queryFn: getBackofficeConfig,
+    staleTime: Infinity,
   })
 
   const [query, setQuery] = useState("")
@@ -41,7 +47,12 @@ export function WorkspacesPage() {
           placeholder="Search by name, slug, id, or region"
           count={countLabel}
         />
-        <WorkspaceList loading={workspacesQ.isLoading} workspaces={filtered} query={query} />
+        <WorkspaceList
+          loading={workspacesQ.isLoading}
+          workspaces={filtered}
+          query={query}
+          appBaseUrl={configQ.data?.workspaceAppBaseUrl ?? ""}
+        />
       </div>
     </Page>
   )
@@ -51,10 +62,12 @@ function WorkspaceList({
   loading,
   workspaces,
   query,
+  appBaseUrl,
 }: {
   loading: boolean
   workspaces: WorkspaceSummary[]
   query: string
+  appBaseUrl: string
 }) {
   if (loading) return <ListPlaceholder>Loading workspaces…</ListPlaceholder>
   if (workspaces.length === 0) {
@@ -65,6 +78,7 @@ function WorkspaceList({
     <RowList>
       {workspaces.map((w) => (
         <LinkRow key={w.id} to={`/workspaces/${w.id}`}>
+          <WorkspaceIcon workspaceId={w.id} name={w.name} iconKey={w.iconKey} appBaseUrl={appBaseUrl} size={32} />
           <RowText
             title={w.name}
             meta={

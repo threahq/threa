@@ -156,6 +156,7 @@ export class ControlPlaneWorkspaceService {
       slug: row.slug,
       region: row.region,
       tier: row.tier,
+      iconKey: row.icon_key,
       createdBy: row.created_by_workos_user_id,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -227,6 +228,7 @@ export class ControlPlaneWorkspaceService {
       slug: workspace.slug,
       region: workspace.region,
       tier: workspace.tier,
+      iconKey: workspace.icon_key,
       createdBy: workspace.created_by_workos_user_id,
       createdAt: workspace.created_at,
       updatedAt: workspace.updated_at,
@@ -388,17 +390,20 @@ export class ControlPlaneWorkspaceService {
   }
 
   /**
-   * Mirror a rename made in the workspace's region, which owns the name after creation, here and
-   * on its WorkOS organization. A missing row answers 404 and a WorkOS failure throws, so the
-   * region's outbox retries both until they land.
+   * Mirror the name and icon owned by the workspace's region here, and the name on its WorkOS
+   * organization. WorkOS is renamed on every call, so a retry after a partial failure still lands it.
+   * A missing row answers 404 and a WorkOS failure throws, so the region's outbox retries both.
    */
-  async syncName(workspaceId: string, name: string): Promise<void> {
-    const updated = await WorkspaceRegistryRepository.updateName(this.pool, workspaceId, name)
+  async syncIdentity(workspaceId: string, identity: { name: string; iconKey: string | null }): Promise<void> {
+    const updated = await WorkspaceRegistryRepository.updateIdentity(this.pool, workspaceId, identity)
     if (!updated) {
       throw new HttpError("Workspace not found", { status: 404, code: "NOT_FOUND" })
     }
     if (updated.workosOrganizationId) {
-      await this.workosOrgService.renameOrganization({ organizationId: updated.workosOrganizationId, name })
+      await this.workosOrgService.renameOrganization({
+        organizationId: updated.workosOrganizationId,
+        name: identity.name,
+      })
     }
   }
 

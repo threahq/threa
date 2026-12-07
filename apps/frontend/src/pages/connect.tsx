@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { HaloIcon, StandalonePage } from "@/components/standalone-page"
+import { WorkspaceIcon } from "@/components/workspace-icon"
 import { ApiError } from "@/api/client"
 import { botConnectApi, type BotConnectLookup } from "@/api/bot-connect"
 import { botsApi } from "@/api/bots"
@@ -268,7 +269,10 @@ function ApproveForm({
             <SelectContent>
               {workspaces.map((w) => (
                 <SelectItem key={w.id} value={w.id}>
-                  {w.name}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <WorkspaceIcon workspaceId={w.id} iconKey={w.iconKey} size={20} />
+                    <span className="truncate">{w.name}</span>
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>

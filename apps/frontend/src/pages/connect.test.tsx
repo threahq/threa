@@ -76,6 +76,26 @@ describe("ConnectPage", () => {
     expect(signedIn.login).toHaveBeenCalledWith("/connect?code=BCDF-GHJK")
   })
 
+  it("should show the chosen workspace's icon beside its name when it has one", async () => {
+    mockUseWorkspaces.mockReturnValue({
+      workspaces: [{ ...makeWorkspace("ws_1", "Acme"), iconKey: "avatars/ws_1/workspace/1700000000000" }],
+      isLoading: false,
+    })
+    vi.spyOn(botConnectApi, "lookup").mockResolvedValue({
+      userCode: "BCDF-GHJK",
+      requestedName: "my-agent",
+      requestedHost: "laptop",
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    })
+
+    renderPage()
+    await screen.findByRole("heading", { name: /Connect my-agent from laptop/ })
+
+    const trigger = screen.getByRole("combobox", { name: "Workspace" })
+    expect(trigger).toHaveTextContent("Acme")
+    expect(trigger.querySelector("img")).toHaveAttribute("src", "/api/workspaces/ws_1/icon/1700000000000.64.webp")
+  })
+
   it("creates the bot and key in the chosen workspace and hands the key to the waiting device", async () => {
     vi.spyOn(botConnectApi, "lookup").mockResolvedValue({
       userCode: "BCDF-GHJK",
