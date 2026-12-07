@@ -17,6 +17,7 @@ import type {
   StreamContextBagPayload,
   StreamContextItem,
   StreamConnection,
+  StreamConversation,
   StreamPurpose,
   StreamType,
   ThreaDocument,
@@ -1079,6 +1080,19 @@ export interface CachedBoardPost extends BoardPost {
 }
 
 /**
+ * A stream's whole conversation list (`GET /streams/:id/conversations`) as the
+ * query cache last held it, so a stream open splits its author runs at
+ * conversation boundaries from the first painted frame instead of when the
+ * request answers.
+ */
+export interface CachedStreamConversations {
+  workspaceId: string
+  streamId: string
+  conversations: StreamConversation[]
+  _cachedAt: number
+}
+
+/**
  * One message of a conversation's server backfill (`GET /conversations/:id/
  * board-messages`), cached so the expanded card and the panel render it from IDB
  * instead of from a response body. Deliberately NOT `db.events`: row presence
@@ -1235,6 +1249,7 @@ export class ThreaDatabase extends Dexie {
   streamContextItems!: Table<CachedStreamContextItem, [string, string]>
   streamConnections!: Table<CachedStreamConnection, [string, string]>
   docStates!: Table<CachedDocState, [string, string]>
+  streamConversations!: Table<CachedStreamConversations, [string, string]>
   cacheOwnership!: EntityTable<CacheOwnership, "id">
 
   /** SQLite storage serving this database's mirrored stores, once this tab's boot started it. */
@@ -1903,6 +1918,12 @@ export class ThreaDatabase extends Dexie {
     // v60: uploadJobs rows gain an unindexed `multipart` plan and file `fingerprint`, and may omit `blob`.
     this.version(60).stores({})
 
+    // v61: each stream's conversation list, so a stream open groups its runs before the network answers.
+    this.version(61).stores({
+      streamConversations: "[workspaceId+streamId], workspaceId",
+      ...sqliteMarksSchema(["streamConversations"]),
+    })
+
     this.composerLoaded = this.table(COMPOSER_LOADED_STORE)
     this.composerTarget = this.table(COMPOSER_TARGET_STORE)
     this.workspaceUsers = this.table(WORKSPACE_USERS_STORE)
@@ -2130,6 +2151,7 @@ export async function clearAllCachedData(): Promise<void> {
       db.sidebarConfigs.clear(),
       db.conversations.clear(),
       db.conversationMessages.clear(),
+      db.streamConversations.clear(),
       db.streamContextItems.clear(),
       db.slots.clear(),
       db.streamConnections.clear(),
