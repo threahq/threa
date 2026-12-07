@@ -574,7 +574,10 @@ export function useDraftComposer({
         }
         userEngagedRef.current = false
         contentDraftIdRef.current = null
-        setContent(initialContent)
+        // `contentRef` can trail the editor: a paste or keystroke may land between
+        // the render that cleared the pointer and this effect. Blanking an already
+        // empty composer removes nothing of the draft and overwrites that input.
+        if (hasDocContent(contentRef.current)) setContent(initialContent)
         // Anything still held after its own send was added once that send began.
         if (!isOwnSendTeardown) clearAttachments()
         return null
