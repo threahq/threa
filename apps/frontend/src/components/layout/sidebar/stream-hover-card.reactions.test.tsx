@@ -37,8 +37,13 @@ function messageRow(
   } as CachedEvent
 }
 
+let sequence = 0
+
 function answer(messageId: string, emoji: string): ReactionAnswer {
-  return { message: { id: messageId, streamId: STREAM.id } as Message, reaction: { emoji, userId: "usr_me" } }
+  return {
+    message: { id: messageId, streamId: STREAM.id } as Message,
+    reaction: { emoji, userId: "usr_me", sequence: String(++sequence) },
+  }
 }
 
 function setup(reaction: ReactionAnswer) {

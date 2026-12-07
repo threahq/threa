@@ -631,7 +631,7 @@ export function createMessageHandlers({
         return res.json({ message: serializeMessage(reacted), reaction: { emoji: shortcode, userId } })
       }
 
-      const message = await eventService.addReactionForPrincipal(
+      const result = await eventService.addReactionForPrincipal(
         { kind: "user", userId },
         {
           workspaceId,
@@ -642,11 +642,14 @@ export function createMessageHandlers({
         }
       )
 
-      if (!message) {
+      if (!result) {
         throw new MessageNotFoundError()
       }
 
-      res.json({ message: serializeMessage(message), reaction: { emoji: shortcode, userId } })
+      res.json({
+        message: serializeMessage(result.message),
+        reaction: { emoji: shortcode, userId, sequence: result.sequence?.toString() },
+      })
     },
 
     async removeReaction(req: Request, res: Response) {
@@ -681,7 +684,7 @@ export function createMessageHandlers({
         return res.json({ message: serializeMessage(unreacted), reaction: { emoji: shortcode, userId } })
       }
 
-      const message = await eventService.removeReactionForPrincipal(
+      const result = await eventService.removeReactionForPrincipal(
         { kind: "user", userId },
         {
           workspaceId,
@@ -692,11 +695,14 @@ export function createMessageHandlers({
         }
       )
 
-      if (!message) {
+      if (!result) {
         throw new MessageNotFoundError()
       }
 
-      res.json({ message: serializeMessage(message), reaction: { emoji: shortcode, userId } })
+      res.json({
+        message: serializeMessage(result.message),
+        reaction: { emoji: shortcode, userId, sequence: result.sequence?.toString() },
+      })
     },
 
     async getHistory(req: Request, res: Response) {

@@ -19,7 +19,8 @@ export type { CreateMessageInput, CreateDmMessageInput, UpdateMessageInput, Move
 /** `reaction.emoji` is the server-resolved shortcode, the same key the reaction socket events carry. */
 export interface ReactionAnswer {
   message: Message
-  reaction?: { emoji: string; userId: string }
+  /** `sequence` is the reaction event's stream sequence; absent when the request changed nothing. */
+  reaction?: { emoji: string; userId: string; sequence?: string }
 }
 
 export const messageKeys = {

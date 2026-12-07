@@ -393,7 +393,7 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
     }
 
     const addReaction: PersonaAgentDeps["addReaction"] = async (params) => {
-      const message = await evalEventService.addReactionInternal({
+      const result = await evalEventService.addReactionInternal({
         workspaceId: params.workspaceId,
         streamId: params.streamId,
         messageId: params.messageId,
@@ -401,11 +401,11 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
         userId: params.actorId,
         actorType: "persona",
       })
-      return message ? { id: message.id } : null
+      return result ? { id: result.message.id } : null
     }
 
     const removeReaction: PersonaAgentDeps["removeReaction"] = async (params) => {
-      const message = await evalEventService.removeReactionInternal({
+      const result = await evalEventService.removeReactionInternal({
         workspaceId: params.workspaceId,
         streamId: params.streamId,
         messageId: params.messageId,
@@ -413,7 +413,7 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
         userId: params.actorId,
         actorType: "persona",
       })
-      return message ? { id: message.id } : null
+      return result ? { id: result.message.id } : null
     }
 
     const createThread: PersonaAgentDeps["createThread"] = async (params) => {

@@ -31,14 +31,6 @@ interface UseMessageReactionsResult {
   toggleByEmoji: (emoji: string, reactions: Record<string, string[]>, currentUserId: string | null) => Promise<void>
 }
 
-async function applyAnswer(workspaceId: string, answer: ReactionAnswer, change: "added" | "removed") {
-  try {
-    await applyReactionAnswer(workspaceId, answer, change)
-  } catch (error) {
-    console.error("[useMessageReactions] Applying the reaction answer failed", error)
-  }
-}
-
 export function useMessageReactions(workspaceId: string, messageId: string): UseMessageReactionsResult {
   const { toEmoji, toShortcode } = useWorkspaceEmoji(workspaceId)
   const syncEngine = useSyncEngine()
@@ -57,7 +49,7 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
         await enqueueOperation(workspaceId, "add_reaction", { messageId, emoji })
         syncEngine.kickOperationQueue()
       }
-      if (answer) await applyAnswer(workspaceId, answer, "added")
+      if (answer) await applyReactionAnswer(workspaceId, answer, "added")
 
       // Bump the local emoji weight once the reaction is made or queued, so the
       // quick-bar re-ranks without needing a page reload. Fire-and-forget — non-critical.
@@ -88,7 +80,7 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
         syncEngine.kickOperationQueue()
         return
       }
-      await applyAnswer(workspaceId, answer, "removed")
+      await applyReactionAnswer(workspaceId, answer, "removed")
     },
     [workspaceId, messageId, syncEngine]
   )

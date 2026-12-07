@@ -231,7 +231,7 @@ describe("stream write lock statements", () => {
           userId,
           actorType: "user",
         })
-      )?.streamId
+      )?.message.streamId
     ).toBe(currentId)
     spyOn(MessageRepository, "findById").mockResolvedValueOnce(staleSnapshot(reactionMessage))
     expect(
@@ -244,7 +244,7 @@ describe("stream write lock statements", () => {
           userId,
           actorType: "user",
         })
-      )?.streamId
+      )?.message.streamId
     ).toBe(currentId)
 
     const deniedMessages = await Promise.all([makeMessage(), makeMessage(), makeMessage(), makeMessage()])

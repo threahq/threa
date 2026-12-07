@@ -7,27 +7,33 @@ import { toast } from "sonner"
 import { ApiError } from "@/api"
 import { messagesApi, type ReactionAnswer } from "@/api/messages"
 import { db, type CachedEvent } from "@/db"
-import { registerStreamSocketHandlers } from "@/sync/stream-sync"
+import { applyReactionAnswer, registerStreamSocketHandlers } from "@/sync/stream-sync"
 import * as syncEngineModule from "@/sync/sync-engine"
 import * as workspaceEmojiModule from "./use-workspace-emoji"
 import { useMessageReactions } from "./use-message-reactions"
 
 const mockKickOperationQueue = vi.fn()
-const STREAM_ID = "stream_1"
+// Applied reaction sequences are remembered per stream for the module's lifetime, so each test reacts in a fresh stream.
+let streamId = ""
+let streamCount = 0
 
 function setup() {
   return renderHook(() => useMessageReactions("ws_1", "msg_1")).result
 }
 
 function answer(reaction: ReactionAnswer["reaction"]): ReactionAnswer {
-  return { message: { id: "msg_1", streamId: STREAM_ID } as Message, reaction }
+  return { message: { id: "msg_1", streamId: streamId } as Message, reaction }
+}
+
+function reactionEvent(reaction: { emoji: string; userId: string; sequence?: string }) {
+  return { workspaceId: "ws_1", streamId, messageId: "msg_1", ...reaction }
 }
 
 function cachedMessage(reactions: Record<string, string[]>): CachedEvent {
   return {
     id: "evt_1",
     workspaceId: "ws_1",
-    streamId: STREAM_ID,
+    streamId: streamId,
     sequence: "1",
     _sequenceNum: 1,
     eventType: "message_created",
@@ -73,6 +79,7 @@ async function queuedOperations() {
 
 beforeEach(async () => {
   vi.restoreAllMocks()
+  streamId = `stream_${++streamCount}`
   mockKickOperationQueue.mockReset()
   await db.pendingOperations.clear()
   await db.events.clear()
@@ -162,8 +169,12 @@ describe("useMessageReactions", () => {
 
   it("should show the actor's reaction from the request's answer, before any event from the server", async () => {
     await db.events.put(cachedMessage({ ":fire:": ["usr_other"] }))
-    vi.spyOn(messagesApi, "addReaction").mockResolvedValue(answer({ emoji: ":thumbsup:", userId: "usr_me" }))
-    vi.spyOn(messagesApi, "removeReaction").mockResolvedValue(answer({ emoji: ":thumbsup:", userId: "usr_me" }))
+    vi.spyOn(messagesApi, "addReaction").mockResolvedValue(
+      answer({ emoji: ":thumbsup:", userId: "usr_me", sequence: "2" })
+    )
+    vi.spyOn(messagesApi, "removeReaction").mockResolvedValue(
+      answer({ emoji: ":thumbsup:", userId: "usr_me", sequence: "3" })
+    )
     const reactions = setup()
 
     await act(() => reactions.current.addReaction("👍"))
@@ -178,27 +189,17 @@ describe("useMessageReactions", () => {
 
   it("should keep another user's reaction that landed before the answer, and leave the row alone on the actor's own later event", async () => {
     await db.events.put(cachedMessage({}))
-    vi.spyOn(messagesApi, "addReaction").mockResolvedValue(answer({ emoji: ":thumbsup:", userId: "usr_me" }))
+    vi.spyOn(messagesApi, "addReaction").mockResolvedValue(
+      answer({ emoji: ":thumbsup:", userId: "usr_me", sequence: "3" })
+    )
     const { socket, emit } = createTestSocket()
-    const cleanup = registerStreamSocketHandlers(socket, "ws_1", STREAM_ID, new QueryClient())
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, new QueryClient())
     const reactions = setup()
 
-    await emit("reaction:added", {
-      workspaceId: "ws_1",
-      streamId: STREAM_ID,
-      messageId: "msg_1",
-      emoji: ":thumbsup:",
-      userId: "usr_other",
-    })
+    await emit("reaction:added", reactionEvent({ emoji: ":thumbsup:", userId: "usr_other", sequence: "2" }))
     await act(() => reactions.current.addReaction("👍"))
     const afterAnswer = await cachedRow()
-    await emit("reaction:added", {
-      workspaceId: "ws_1",
-      streamId: STREAM_ID,
-      messageId: "msg_1",
-      emoji: ":thumbsup:",
-      userId: "usr_me",
-    })
+    await emit("reaction:added", reactionEvent({ emoji: ":thumbsup:", userId: "usr_me", sequence: "3" }))
     cleanup()
 
     expect({ reactions: await cachedReactions(), row: await cachedRow() }).toEqual({
@@ -209,23 +210,22 @@ describe("useMessageReactions", () => {
 
   it("should keep a reaction removed right after adding it while the late events arrive", async () => {
     await db.events.put(cachedMessage({}))
-    const wave = answer({ emoji: ":wave:", userId: "usr_me" })
-    vi.spyOn(messagesApi, "addReaction").mockResolvedValue(wave)
-    vi.spyOn(messagesApi, "removeReaction").mockResolvedValue(wave)
+    const wave = { emoji: ":wave:", userId: "usr_me" }
+    vi.spyOn(messagesApi, "addReaction").mockResolvedValue(answer({ ...wave, sequence: "2" }))
+    vi.spyOn(messagesApi, "removeReaction").mockResolvedValue(answer({ ...wave, sequence: "3" }))
     const { socket, emit } = createTestSocket()
-    const cleanup = registerStreamSocketHandlers(socket, "ws_1", STREAM_ID, new QueryClient())
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, new QueryClient())
     const reactions = setup()
-    const event = { workspaceId: "ws_1", streamId: STREAM_ID, messageId: "msg_1", emoji: ":wave:", userId: "usr_me" }
 
     await act(() => reactions.current.addReaction("👋"))
     const afterAddAnswer = await cachedReactions()
     await act(() => reactions.current.removeReaction("👋"))
     const afterRemoveAnswer = await cachedReactions()
-    await emit("reaction:added", event)
+    await emit("reaction:added", reactionEvent({ ...wave, sequence: "2" }))
     const afterAddEvent = await cachedReactions()
-    await emit("reaction:removed", event)
+    await emit("reaction:removed", reactionEvent({ ...wave, sequence: "3" }))
     const afterRemoveEvent = await cachedReactions()
-    await emit("reaction:added", { ...event, emoji: ":tada:", userId: "usr_other" })
+    await emit("reaction:added", reactionEvent({ emoji: ":tada:", userId: "usr_other", sequence: "4" }))
     cleanup()
 
     expect({
@@ -241,5 +241,73 @@ describe("useMessageReactions", () => {
       afterRemoveEvent: {},
       afterOtherSession: { ":tada:": ["usr_other"] },
     })
+  })
+
+  it("should keep a reaction removed when the add's answer arrives after its own event and the removal", async () => {
+    await db.events.put(cachedMessage({}))
+    const wave = { emoji: ":wave:", userId: "usr_me" }
+    let answerAdd: (answer: ReactionAnswer) => void = () => {}
+    vi.spyOn(messagesApi, "addReaction").mockReturnValue(new Promise((resolve) => (answerAdd = resolve)))
+    vi.spyOn(messagesApi, "removeReaction").mockResolvedValue(answer({ ...wave, sequence: "3" }))
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, new QueryClient())
+    const reactions = setup()
+
+    let adding: Promise<void> = Promise.resolve()
+    act(() => {
+      adding = reactions.current.addReaction("👋")
+    })
+    await emit("reaction:added", reactionEvent({ ...wave, sequence: "2" }))
+    const afterAddEvent = await cachedReactions()
+    await act(() => reactions.current.removeReaction("👋"))
+    const afterRemoveAnswer = await cachedReactions()
+    await emit("reaction:removed", reactionEvent({ ...wave, sequence: "3" }))
+    const afterRemoveEvent = await cachedReactions()
+    await act(async () => {
+      answerAdd(answer({ ...wave, sequence: "2" }))
+      await adding
+    })
+    cleanup()
+
+    expect({ afterAddEvent, afterRemoveAnswer, afterRemoveEvent, afterLateAddAnswer: await cachedReactions() }).toEqual(
+      {
+        afterAddEvent: { ":wave:": ["usr_me"] },
+        afterRemoveAnswer: {},
+        afterRemoveEvent: {},
+        afterLateAddAnswer: {},
+      }
+    )
+  })
+
+  it("should apply an event without a sequence and ignore an answer without one", async () => {
+    await db.events.put(cachedMessage({}))
+    vi.spyOn(messagesApi, "addReaction").mockResolvedValue(answer({ emoji: ":wave:", userId: "usr_me" }))
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, new QueryClient())
+    const reactions = setup()
+
+    await act(() => reactions.current.addReaction("👋"))
+    const afterUnsequencedAnswer = await cachedReactions()
+    await emit("reaction:added", reactionEvent({ emoji: ":tada:", userId: "usr_other" }))
+    cleanup()
+
+    expect({ afterUnsequencedAnswer, afterUnsequencedEvent: await cachedReactions() }).toEqual({
+      afterUnsequencedAnswer: {},
+      afterUnsequencedEvent: { ":tada:": ["usr_other"] },
+    })
+  })
+
+  it("should resolve and log when writing the answer locally fails", async () => {
+    await db.events.put(cachedMessage({}))
+    const failure = new Error("idb write failed")
+    vi.spyOn(db.events, "where").mockImplementation(() => {
+      throw failure
+    })
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    await expect(
+      applyReactionAnswer("ws_1", answer({ emoji: ":wave:", userId: "usr_me", sequence: "2" }), "added")
+    ).resolves.toBeUndefined()
+    expect(logged.mock.calls).toEqual([["[applyReactionAnswer] Writing the reaction answer failed", failure]])
   })
 })

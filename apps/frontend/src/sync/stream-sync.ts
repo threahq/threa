@@ -1024,6 +1024,8 @@ interface ReactionPayload {
   messageId: string
   emoji: string
   userId: string
+  /** Stream sequence of the reaction event; absent from backends deployed before it was sent. */
+  sequence?: string
 }
 
 export interface StreamCreatedPayload {
@@ -1246,38 +1248,49 @@ async function applyReaction(
   }))
 }
 
-export function applyReactionAnswer(
-  workspaceId: string,
-  { message, reaction }: ReactionAnswer,
-  change: "added" | "removed"
-): Promise<void> {
-  // A backend deployed before the answer carried its delta: the socket event still lands it.
-  if (!reaction) return Promise.resolve()
-  const key = reactionKey(message.id, reaction)
-  answeredReactionChanges.set(key, [...(answeredReactionChanges.get(key) ?? []), change])
-  return applyReaction(workspaceId, { streamId: message.streamId, messageId: message.id, ...reaction }, change)
-}
+/**
+ * Highest applied reaction-event sequence per stream, message, emoji and user.
+ * An answer and its socket echo arrive in either order, so arrival order says
+ * nothing; the event's stream sequence decides, and a change older than one
+ * already applied never lands.
+ */
+const appliedReactionSequences = new Map<string, bigint>()
 
-const answeredReactionChanges = new Map<string, ReactionDelta[]>()
-
-function reactionKey(messageId: string, { emoji, userId }: { emoji: string; userId: string }): string {
-  return `${messageId}:${emoji}:${userId}`
+function claimReactionSequence({ streamId, messageId, emoji, userId }: ReactionChange, sequence: string): boolean {
+  const key = `${streamId}:${messageId}:${emoji}:${userId}`
+  const next = BigInt(sequence)
+  const applied = appliedReactionSequences.get(key)
+  if (applied !== undefined && applied >= next) return false
+  appliedReactionSequences.set(key, next)
+  return true
 }
 
 /**
- * Lands a socket reaction event. An event echoing a change this client already
- * applied from its answer is consumed; it applies only when no later answer
- * for the same key is still awaiting its echo, since that answer is newer
- * state and re-applying the stale echo would flash the pill back.
+ * Lands the actor's own reaction from the request's answer. An answer without
+ * a sequence changed nothing on the server. A failed local write is logged,
+ * never thrown: the server change already committed, so no caller may retry it.
  */
-async function applyReactionEvent(workspaceId: string, reaction: ReactionChange, change: ReactionDelta) {
-  const key = reactionKey(reaction.messageId, reaction)
-  const pending = answeredReactionChanges.get(key)
-  if (pending?.[0] === change) {
-    pending.shift()
-    if (pending.length > 0) return
-    answeredReactionChanges.delete(key)
+export async function applyReactionAnswer(
+  workspaceId: string,
+  { message, reaction }: ReactionAnswer,
+  change: ReactionDelta
+): Promise<void> {
+  if (!reaction?.sequence) return
+  const applied = { streamId: message.streamId, messageId: message.id, emoji: reaction.emoji, userId: reaction.userId }
+  if (!claimReactionSequence(applied, reaction.sequence)) return
+  try {
+    await applyReaction(workspaceId, applied, change)
+  } catch (error) {
+    console.error("[applyReactionAnswer] Writing the reaction answer failed", error)
   }
+}
+
+async function applyReactionEvent(
+  workspaceId: string,
+  { sequence, ...reaction }: ReactionChange & { sequence?: string },
+  change: ReactionDelta
+) {
+  if (sequence !== undefined && !claimReactionSequence(reaction, sequence)) return
   await applyReaction(workspaceId, reaction, change)
 }
 
