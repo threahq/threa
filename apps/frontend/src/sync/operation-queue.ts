@@ -11,7 +11,7 @@ import { dexieDocLocalCopies } from "@/lib/docs/doc-local-copy"
 import { persistScheduledRows, removeScheduledRow, replaceLocalScheduledRow } from "@/hooks/use-scheduled"
 import { executeDraftDelete, executeDraftResolve, executeDraftUpsert, type DraftsServiceLike } from "./draft-sync"
 import { toast } from "sonner"
-import { applyQueuedReaction, bumpLaterOptimisticAnchors } from "./stream-sync"
+import { applyQueuedReaction, bumpLaterOptimisticAnchors, type ReactionDelta } from "./stream-sync"
 import { newOperationStamp } from "./operation-stamp"
 import { isPrivacyConfirmationError, surfacePrivacyConfirmToast } from "@/lib/share-privacy-toast"
 
@@ -65,7 +65,7 @@ async function reconcileRejectedOperation(op: PendingOperation, database: ThreaD
       const added = op.type === "add_reaction"
       toast.error(added ? "Couldn't add that reaction." : "Couldn't remove that reaction.")
       const { streamId, messageId, key, userId } = op.payload
-      // Ops queued by builds before the local write carry no streamId/key/userId and changed nothing on screen.
+      // An op without streamId/key/userId changed nothing on screen.
       if (typeof streamId !== "string" || typeof key !== "string" || typeof userId !== "string") break
       await applyQueuedReaction(
         op.workspaceId,
@@ -77,11 +77,11 @@ async function reconcileRejectedOperation(op: PendingOperation, database: ThreaD
   }
 }
 
-/** Ops queued by builds before `key` was stored order by their emoji. */
-function reactionOrderKey(op: PendingOperation): string | null {
+/** An op queued by a build before `key` was stored can't say which key it changes, so it orders its whole message. */
+function reactionScope(op: PendingOperation): { message: string; key: string | null } | null {
   if (op.type !== "add_reaction" && op.type !== "remove_reaction") return null
-  const { messageId, key, emoji } = op.payload
-  return `${op.workspaceId}:${messageId}:${typeof key === "string" ? key : emoji}`
+  const message = `${op.workspaceId}:${op.payload.messageId}`
+  return { message, key: typeof op.payload.key === "string" ? `${message}:${op.payload.key}` : null }
 }
 
 /**
@@ -91,23 +91,39 @@ function reactionOrderKey(op: PendingOperation): string | null {
 function withoutHeldReactions(opsByCreatedAt: PendingOperation[]): PendingOperation[] {
   const pending = new Set<string>()
   return opsByCreatedAt.filter((op) => {
-    const orderKey = reactionOrderKey(op)
-    if (orderKey === null) return true
-    if (pending.has(orderKey)) return false
-    pending.add(orderKey)
-    return true
+    const scope = reactionScope(op)
+    if (scope === null) return true
+    const held = pending.has(scope.message) || (scope.key !== null && pending.has(scope.key))
+    pending.add(scope.key ?? scope.message)
+    return !held
   })
 }
 
 /** Whether a change to this reaction is still queued, so a new one must queue behind it. */
 export async function hasPendingReaction(workspaceId: string, messageId: string, key: string): Promise<boolean> {
-  const orderKey = `${workspaceId}:${messageId}:${key}`
+  const message = `${workspaceId}:${messageId}`
   const count = await db.pendingOperations
     .where("workspaceId")
     .equals(workspaceId)
-    .filter((op) => reactionOrderKey(op) === orderKey)
+    .filter((op) => {
+      const scope = reactionScope(op)
+      return scope?.message === message && (scope.key === null || scope.key === `${message}:${key}`)
+    })
     .count()
   return count > 0
+}
+
+/** Queues a reaction change and shows it, in one transaction, so a drain can't refuse it before it shows. */
+export async function enqueueReaction(
+  workspaceId: string,
+  change: ReactionDelta,
+  payload: { messageId: string; emoji: string; key: string; streamId?: string; userId?: string }
+): Promise<void> {
+  await db.transaction("rw", [db.events, db.pendingOperations, db.conversationMessages], async () => {
+    await enqueueOperation(workspaceId, change === "added" ? "add_reaction" : "remove_reaction", payload)
+    const { streamId, messageId, key, userId } = payload
+    if (streamId && userId) await applyQueuedReaction(workspaceId, { streamId, messageId, emoji: key, userId }, change)
+  })
 }
 
 /** Asks again on every drain, so a reload or a swiped-away toast doesn't strand the row. */
@@ -269,12 +285,19 @@ export async function processOperationQueue(
           // here or it refires on every queue kick forever (the prod
           // send-now denial loop of 2026-07-19). A doc edit's 401 is the
           // session, not the payload: it waits for sign-in, being the only copy.
-          // Changes queued behind a refused reaction go with it, as the server
-          // refuses them for the same reason; the undo restores the state it holds.
-          const orderKey = reactionOrderKey(next)
-          const rejected = orderKey === null ? [next] : candidates.filter((op) => reactionOrderKey(op) === orderKey)
+          // Changes queued behind a refused reaction go with it, including those
+          // made while it was in flight, as the server refuses them for the same
+          // reason. They leave the queue before the undo, which restores the
+          // server's state, so it lays none of them back over that state.
+          const key = reactionScope(next)?.key ?? null
+          await database.transaction("rw", database.pendingOperations, async () => {
+            const rejected =
+              key === null
+                ? [next]
+                : await database.pendingOperations.filter((op) => reactionScope(op)?.key === key).toArray()
+            await database.pendingOperations.bulkDelete(rejected.map((op) => op.id))
+          })
           await reconcileRejectedOperation(next, database)
-          await database.pendingOperations.bulkDelete(rejected.map((op) => op.id))
         } else {
           const retryCount = next.retryCount + 1
           await database.pendingOperations.update(next.id, {

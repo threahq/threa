@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { db, type CachedConversationMessage } from "@/db"
 import type { BoardPostMessage } from "@threahq/types"
 import { workspaceScopedKey } from "@/lib/workspace-scoped-key"
+import { readPendingReactions } from "@/sync/pending-reactions"
 
 const EMPTY: CachedConversationMessage[] = []
 
@@ -30,9 +31,15 @@ export async function seedConversationMessages(
   conversationId: string,
   messages: BoardPostMessage[]
 ): Promise<void> {
-  await db.transaction("rw", db.conversationMessages, async () => {
+  await db.transaction("rw", [db.conversationMessages, db.pendingOperations], async () => {
+    const pending = await readPendingReactions(db, workspaceId)
     await db.conversationMessages.where("[workspaceId+conversationId]").equals([workspaceId, conversationId]).delete()
-    await db.conversationMessages.bulkPut(messages.map((message) => toCached(workspaceId, conversationId, message)))
+    await db.conversationMessages.bulkPut(
+      messages.map((message) => ({
+        ...toCached(workspaceId, conversationId, message),
+        reactions: pending(message.streamId, message.id, message.reactions) ?? {},
+      }))
+    )
   })
 }
 

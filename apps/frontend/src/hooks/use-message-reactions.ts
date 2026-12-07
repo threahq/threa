@@ -2,10 +2,10 @@ import { useCallback } from "react"
 import { toast } from "sonner"
 import { isPermanentApiError } from "@/api"
 import { messagesApi, type ReactionAnswer } from "@/api/messages"
-import { applyQueuedReaction, applyReactionAnswer, type ReactionDelta } from "@/sync/stream-sync"
+import { applyReactionAnswer, type ReactionDelta } from "@/sync/stream-sync"
 import { useWorkspaceUserId } from "./use-workspaces"
 import { useWorkspaceEmoji } from "./use-workspace-emoji"
-import { enqueueOperation, hasPendingReaction } from "@/sync/operation-queue"
+import { enqueueReaction, hasPendingReaction } from "@/sync/operation-queue"
 import { useSyncEngine } from "@/sync/sync-engine"
 import { db } from "@/db"
 import { stripShortcodeColons } from "@/lib/emoji-picker"
@@ -37,23 +37,19 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
   const syncEngine = useSyncEngine()
   const userId = useWorkspaceUserId(workspaceId)
 
-  /** Queues a reaction and shows it at once; the queue replays it after any earlier change to the same reaction. */
+  /**
+   * Queues a reaction, shown at once when `key` is the key the server stores it
+   * under; the queue replays it after any earlier change to the same reaction.
+   */
   const queueReaction = useCallback(
-    async (change: ReactionDelta, emoji: string, key: string) => {
+    async (change: ReactionDelta, emoji: string, key: string, keyIsStored: boolean) => {
       const row = await db.events
         .where("[workspaceId+payload.messageId]")
         .equals([workspaceId, messageId])
         .filter((event) => event.eventType === "message_created")
         .first()
-      const local = row && userId ? { streamId: row.streamId, userId } : null
-      // Shown before it can replay, so an instant refusal undoes it rather than landing first.
-      if (local) await applyQueuedReaction(workspaceId, { ...local, messageId, emoji: key }, change)
-      await enqueueOperation(workspaceId, change === "added" ? "add_reaction" : "remove_reaction", {
-        messageId,
-        emoji,
-        key,
-        ...local,
-      })
+      const local = keyIsStored && row && userId ? { streamId: row.streamId, userId } : null
+      await enqueueReaction(workspaceId, change, { messageId, emoji, key, ...local })
       syncEngine.kickOperationQueue()
     },
     [workspaceId, messageId, userId, syncEngine]
@@ -86,7 +82,8 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
           return true
         }
       }
-      await queueReaction(change, emoji, key)
+      // A removal names the key as stored; an add without a shortcode is stored under one only the server knows.
+      await queueReaction(change, emoji, key, change === "removed" || shortcode !== null)
       return true
     },
     [workspaceId, messageId, queueReaction, toShortcode]

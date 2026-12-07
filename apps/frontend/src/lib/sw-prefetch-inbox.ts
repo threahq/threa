@@ -1,6 +1,7 @@
 import { AuthorTypes, type LastMessagePreview, type StreamEvent } from "@threahq/types"
 import type { CachedEvent, CachedStream, ThreaDatabase } from "@/db/database"
 import { putEventsBounded } from "@/db/event-writes"
+import { readPendingReactions, withPendingReactions } from "@/sync/pending-reactions"
 import {
   PREFETCH_INBOX_MAX_AGE_MS,
   deletePrefetches,
@@ -36,13 +37,17 @@ function buildPreviewFromEvent(event: StreamEvent): LastMessagePreview {
 export async function applyPrefetch(database: ThreaDatabase, payload: PrefetchPayload): Promise<void> {
   const { workspaceId, streamId, fetchedAt: cachedAt } = payload
   const { sequenceToNum } = await import("@/db/database")
-  const toCached = (events: StreamEvent[]): CachedEvent[] =>
-    events.map((e) => ({ ...e, workspaceId, _sequenceNum: sequenceToNum(e.sequence), _cachedAt: cachedAt }))
+  const toCached = async (events: StreamEvent[]): Promise<CachedEvent[]> => {
+    const pending = await readPendingReactions(database, workspaceId)
+    return events.map((e) =>
+      withPendingReactions({ ...e, workspaceId, _sequenceNum: sequenceToNum(e.sequence), _cachedAt: cachedAt }, pending)
+    )
+  }
 
   if (payload.kind === "eventsAround") {
     const { around } = payload
-    await database.transaction("rw", [database.events, database.slots], async () => {
-      await putEventsBounded(database.events, toCached(around.events))
+    await database.transaction("rw", [database.events, database.slots, database.pendingOperations], async () => {
+      await putEventsBounded(database.events, await toCached(around.events))
       // Warm the pointer slots this prefetch exists to preserve; an
       // events-around window merges (it is not an authoritative snapshot).
       await writeSlotCarrier({ database, workspaceId, streamId, carrier: around, mode: "merge", cachedAt })
@@ -60,30 +65,34 @@ export async function applyPrefetch(database: ThreaDatabase, payload: PrefetchPa
   // sink the stream into "Other". Merge via update() so lastMessagePreview
   // and membership-derived fields (notificationLevel) from
   // applyWorkspaceBootstrap survive.
-  await database.transaction("rw", [database.events, database.streams, database.slots], async () => {
-    await putEventsBounded(database.events, toCached(events))
+  await database.transaction(
+    "rw",
+    [database.events, database.streams, database.slots, database.pendingOperations],
+    async () => {
+      await putEventsBounded(database.events, await toCached(events))
 
-    // Warm the bootstrap's pointer slots in the same transaction; a cold
-    // notification tap otherwise persists events but discards the pointer
-    // state this store exists to preserve (Amendment A2). A replace prefetch
-    // can land against a live scrolled-up session, so it scopes its delete
-    // to the fetched window's events (B2) — out-of-window keys survive.
-    await writeSlotCarrier(
-      bootstrap.syncMode === "append"
-        ? { database, workspaceId, streamId, carrier: bootstrap, mode: "merge", cachedAt }
-        : { database, workspaceId, streamId, carrier: bootstrap, mode: "replace", windowEvents: events, cachedAt }
-    )
+      // Warm the bootstrap's pointer slots in the same transaction; a cold
+      // notification tap otherwise persists events but discards the pointer
+      // state this store exists to preserve (Amendment A2). A replace prefetch
+      // can land against a live scrolled-up session, so it scopes its delete
+      // to the fetched window's events (B2) — out-of-window keys survive.
+      await writeSlotCarrier(
+        bootstrap.syncMode === "append"
+          ? { database, workspaceId, streamId, carrier: bootstrap, mode: "merge", cachedAt }
+          : { database, workspaceId, streamId, carrier: bootstrap, mode: "replace", windowEvents: events, cachedAt }
+      )
 
-    if (!bootstrap.stream) return
+      if (!bootstrap.stream) return
 
-    const patch: { _cachedAt: number; lastMessagePreview?: LastMessagePreview } = { _cachedAt: cachedAt }
-    if (derivedPreview) patch.lastMessagePreview = derivedPreview
+      const patch: { _cachedAt: number; lastMessagePreview?: LastMessagePreview } = { _cachedAt: cachedAt }
+      if (derivedPreview) patch.lastMessagePreview = derivedPreview
 
-    const updated = await database.streams.update([workspaceId, bootstrap.stream.id], patch)
-    if (updated === 0) {
-      await database.streams.put({ ...bootstrap.stream, ...patch, workspaceId } as CachedStream)
+      const updated = await database.streams.update([workspaceId, bootstrap.stream.id], patch)
+      if (updated === 0) {
+        await database.streams.put({ ...bootstrap.stream, ...patch, workspaceId } as CachedStream)
+      }
     }
-  })
+  )
 }
 
 /**

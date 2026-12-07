@@ -14,6 +14,7 @@ import { writeSlotCarrier } from "@/stores/slot-store"
 import type { SlotCarrier } from "@/lib/slots"
 import { createStableSelect } from "@/lib/structural-sharing"
 import type { CachedStreamBootstrap } from "@/sync/stream-sync"
+import { readPendingReactions, withPendingReactions } from "@/sync/pending-reactions"
 import type { StreamEvent, EventsAroundResponse } from "@threahq/types"
 
 export const eventKeys = {
@@ -306,8 +307,9 @@ export async function cacheToIndexedDB(
   carrier?: SlotCarrier
 ) {
   const now = Date.now()
-  await db.transaction("rw", [db.events, db.slots], async () => {
+  await db.transaction("rw", [db.events, db.slots, db.pendingOperations], async () => {
     if (events.length > 0) {
+      const pending = await readPendingReactions(db, workspaceId)
       const existingRows = await db.events.bulkGet(events.map((e) => [workspaceId, e.id]))
       const existingById = new Map(
         existingRows.filter((row): row is NonNullable<typeof row> => row != null).map((row) => [row.id, row] as const)
@@ -328,7 +330,13 @@ export async function cacheToIndexedDB(
           _patchedAt: existing._patchedAt,
         }
       })
-      await putEventsBounded(db.events, skipNoOpEventRewrites(existingById, candidates))
+      await putEventsBounded(
+        db.events,
+        skipNoOpEventRewrites(
+          existingById,
+          candidates.map((candidate) => withPendingReactions(candidate, pending))
+        )
+      )
     }
     // Persist the page's slot carrier alongside its events so pointers in pages
     // older than the bootstrap window hydrate from the store (Amendment A2).

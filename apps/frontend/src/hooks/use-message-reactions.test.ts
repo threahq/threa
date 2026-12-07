@@ -10,6 +10,7 @@ import { db, type CachedEvent } from "@/db"
 import { applyReactionAnswer, applyStreamBootstrap, registerStreamSocketHandlers } from "@/sync/stream-sync"
 import * as syncEngineModule from "@/sync/sync-engine"
 import { enqueueOperation, processOperationQueue } from "@/sync/operation-queue"
+import { seedConversationMessages } from "@/stores/conversation-messages-store"
 import * as workspaceEmojiModule from "./use-workspace-emoji"
 import * as workspacesModule from "./use-workspaces"
 import { useMessageReactions } from "./use-message-reactions"
@@ -266,6 +267,8 @@ describe("useMessageReactions", () => {
           online: false,
           loseNextResponse: false,
           events: [] as Array<{ name: "reaction:added" | "reaction:removed"; sequence: string }>,
+          /** The screen as each request leaves and as each event lands. */
+          screens: [] as Array<Record<string, string[]> | undefined>,
         }
         let sequence = 10
         const respond = (change: "added" | "removed"): ReactionAnswer => {
@@ -284,8 +287,14 @@ describe("useMessageReactions", () => {
           }
           return answer(reaction)
         }
-        vi.spyOn(messagesApi, "addReaction").mockImplementation(async () => respond("added"))
-        vi.spyOn(messagesApi, "removeReaction").mockImplementation(async () => respond("removed"))
+        vi.spyOn(messagesApi, "addReaction").mockImplementation(async () => {
+          server.screens.push(await cachedReactions())
+          return respond("added")
+        })
+        vi.spyOn(messagesApi, "removeReaction").mockImplementation(async () => {
+          server.screens.push(await cachedReactions())
+          return respond("removed")
+        })
         return server
       }
 
@@ -294,6 +303,7 @@ describe("useMessageReactions", () => {
         const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, new QueryClient())
         for (const { name, sequence } of server.events) {
           await emit(name, reactionEvent({ emoji: ":thumbsup:", userId: "usr_me", sequence }))
+          server.screens.push(await cachedReactions())
         }
         cleanup()
       }
@@ -428,6 +438,154 @@ describe("useMessageReactions", () => {
           errors: errorToast.mock.calls,
           queued: await queuedOperations(),
         }).toEqual({ screen: {}, errors: [["Couldn't add that reaction."]], queued: [] })
+      })
+
+      it("should never show a reaction added and taken back offline while both replay and echo", async () => {
+        await db.events.put(cachedMessage({}))
+        const server = createServer(false)
+        const reactions = setup()
+        await act(async () => {
+          await reactions.current.addReaction("👍")
+          await reactions.current.removeReaction(":thumbsup:")
+        })
+        server.online = true
+        server.screens = []
+
+        await replay()
+        await emitServerEvents(server)
+
+        expect({ screens: server.screens, ...(await outcome(server)) }).toEqual({
+          screens: [{}, {}, {}, {}],
+          screen: {},
+          server: false,
+          queued: [],
+        })
+      })
+
+      it("should never hide a reaction removed and taken back offline while both replay and echo", async () => {
+        await db.events.put(cachedMessage({ ":thumbsup:": ["usr_me"] }))
+        const server = createServer(true)
+        const reactions = setup()
+        await act(async () => {
+          await reactions.current.removeReaction(":thumbsup:")
+          await reactions.current.addReaction("👍")
+        })
+        server.online = true
+        server.screens = []
+
+        await replay()
+        await emitServerEvents(server)
+
+        const reacted = { ":thumbsup:": ["usr_me"] }
+        expect({ screens: server.screens, ...(await outcome(server)) }).toEqual({
+          screens: [reacted, reacted, reacted, reacted],
+          screen: reacted,
+          server: true,
+          queued: [],
+        })
+      })
+
+      it("should keep a queued add and a queued removal through a bootstrap snapshot taken after them", async () => {
+        await db.events.put(cachedMessage({ ":heart:": ["usr_me", "usr_other"] }))
+        createServer(false)
+        const reactions = setup()
+        await act(async () => {
+          await reactions.current.addReaction("👍")
+          await reactions.current.removeReaction(":heart:")
+        })
+        await ticks()
+
+        await applyStreamBootstrap("ws_1", streamId, {
+          ...bootstrapWith({ ":heart:": ["usr_me", "usr_other"] }),
+          snapshotAt: new Date().toISOString(),
+        })
+
+        expect(await cachedReactions()).toEqual({ ":heart:": ["usr_other"], ":thumbsup:": ["usr_me"] })
+      })
+
+      it("should keep a queued add on the conversation's copy of the message when the server's copy lands", async () => {
+        await db.events.put(cachedMessage({}))
+        createServer(false)
+        const reactions = setup()
+        await act(() => reactions.current.addReaction("👍"))
+
+        await seedConversationMessages("ws_1", "conv_1", [
+          {
+            id: "msg_1",
+            streamId,
+            authorId: "usr_author",
+            authorType: "user",
+            contentMarkdown: "hi",
+            reactions: {},
+            attachments: [],
+            linkPreviews: [],
+            createdAt: "2026-12-01T10:00:00.000Z",
+            editedAt: null,
+          },
+        ])
+
+        expect((await db.conversationMessages.get(["ws_1", "msg_1"]))?.reactions).toEqual({
+          ":thumbsup:": ["usr_me"],
+        })
+      })
+
+      it("should drop changes made while a refused reaction was in flight, with one notice", async () => {
+        await db.events.put(cachedMessage({}))
+        const server = createServer(false)
+        const reactions = setup()
+        await act(() => reactions.current.addReaction("👍"))
+        server.online = true
+        const refused = new ApiError(403, StreamConnectionErrorCodes.WRITE_REFUSED, "Refused")
+        vi.spyOn(messagesApi, "addReaction")
+          .mockImplementationOnce(async () => {
+            await reactions.current.removeReaction(":thumbsup:")
+            await reactions.current.addReaction("👍")
+            throw refused
+          })
+          .mockRejectedValue(refused)
+        const errorToast = vi.spyOn(toast, "error").mockReturnValue("e7")
+
+        await replay()
+
+        expect({
+          screen: await cachedReactions(),
+          errors: errorToast.mock.calls,
+          queued: await queuedOperations(),
+        }).toEqual({ screen: {}, errors: [["Couldn't add that reaction."]], queued: [] })
+      })
+
+      it("should hold every newer change to a message behind a change queued by an older build", async () => {
+        await db.events.put(cachedMessage({ ":thumbsup:": ["usr_me"] }))
+        const server = createServer(true)
+        server.online = true
+        await enqueueOperation("ws_1", "add_reaction", { messageId: "msg_1", emoji: "👍" })
+        await db.pendingOperations.toCollection().modify({ retryCount: 4, retryAfter: Date.now() + 5_000 })
+        const reactions = setup()
+
+        await act(() => reactions.current.removeReaction(":thumbsup:"))
+        await replay()
+
+        expect({
+          sent: vi.mocked(messagesApi.removeReaction).mock.calls.length,
+          queued: (await queuedOperations()).map(({ type }) => type),
+        }).toEqual({ sent: 0, queued: ["add_reaction", "remove_reaction"] })
+      })
+    })
+
+    it("should show an add without a shortcode once the server answers with its stored key, and only that", async () => {
+      await db.events.put(cachedMessage({}))
+      const add = vi.spyOn(messagesApi, "addReaction").mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      const reactions = setup()
+      await act(() => reactions.current.addReaction("🦄"))
+      const beforeReplay = await cachedReactions()
+      add.mockResolvedValue(answer({ emoji: ":unicorn:", userId: "usr_me", sequence: "3" }))
+
+      await replay()
+
+      expect({ beforeReplay, afterReplay: await cachedReactions(), queued: await queuedOperations() }).toEqual({
+        beforeReplay: {},
+        afterReplay: { ":unicorn:": ["usr_me"] },
+        queued: [],
       })
     })
 

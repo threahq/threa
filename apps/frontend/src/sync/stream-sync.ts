@@ -38,6 +38,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import type { Table } from "dexie"
 import { commitCounterMutation, type LiveCommitBatch } from "./catch-up-batch"
 import { effectiveFreshness } from "./bootstrap-diff"
+import { readPendingReactions, withPendingReactions, withReactor } from "./pending-reactions"
 import { mergeReadStateIntoBootstrapCache, putReadStateIdb, toStreamReadFrontier } from "./read-state"
 import {
   applyMovedSourceOrdinal,
@@ -411,6 +412,7 @@ async function writeBootstrapEventsAndStream(
     // Every other event type's payload IS immutable post-creation, so a plain
     // overwrite is equivalent for them.
     const snapshotMs = bootstrap.snapshotAt ? Date.parse(bootstrap.snapshotAt) : null
+    const pendingReactions = await readPendingReactions(db, workspaceId)
     const existingRows = await db.events.bulkGet(bootstrap.events.map((e) => [workspaceId, e.id]))
     const existingById = new Map(
       existingRows.filter((row): row is NonNullable<typeof row> => row != null).map((row) => [row.id, row] as const)
@@ -492,12 +494,15 @@ async function writeBootstrapEventsAndStream(
           optimisticByRealEventId.get(e.id)?.payload as { conversationId?: string } | undefined
         )?.conversationId
         toWrite.push(
-          carriedConversationId && !(base.payload as { conversationId?: string }).conversationId
-            ? {
-                ...base,
-                payload: { ...(base.payload as Record<string, unknown>), conversationId: carriedConversationId },
-              }
-            : base
+          withPendingReactions(
+            carriedConversationId && !(base.payload as { conversationId?: string }).conversationId
+              ? {
+                  ...base,
+                  payload: { ...(base.payload as Record<string, unknown>), conversationId: carriedConversationId },
+                }
+              : base,
+            pendingReactions
+          )
         )
         continue
       }
@@ -505,16 +510,19 @@ async function writeBootstrapEventsAndStream(
         // Skip the put — existing row is fresher than this snapshot.
         continue
       }
-      const merged: CachedEvent = {
-        ...base,
-        payload: {
-          ...(existing.payload as Record<string, unknown>),
-          ...(e.payload as Record<string, unknown>),
+      const merged = withPendingReactions(
+        {
+          ...base,
+          payload: {
+            ...(existing.payload as Record<string, unknown>),
+            ...(e.payload as Record<string, unknown>),
+          },
+          // Preserve the patch watermark so subsequent bootstraps still see
+          // that this row has been touched by socket activity.
+          _patchedAt: existing._patchedAt,
         },
-        // Preserve the patch watermark so subsequent bootstraps still see
-        // that this row has been touched by socket activity.
-        _patchedAt: existing._patchedAt,
-      }
+        pendingReactions
+      )
       if (!isNoOpRewrite(existing, merged)) {
         toWrite.push(merged)
       }
@@ -1213,25 +1221,12 @@ export interface ReactionChange {
   userId: string
 }
 
-function withReactor(
-  reactions: Record<string, string[]>,
-  { emoji, userId }: ReactionChange,
-  change: "added" | "removed"
-): Record<string, string[]> {
-  const existing = reactions[emoji] ?? []
-  if (existing.includes(userId) === (change === "added")) return reactions
-  const next = { ...reactions }
-  const others = existing.filter((id) => id !== userId)
-  if (change === "added") next[emoji] = [...existing, userId]
-  else if (others.length > 0) next[emoji] = others
-  else delete next[emoji]
-  return next
-}
-
 /**
  * Applies one user's reaction delta to the cached message. Both the socket
  * event and the actor's own request answer land here, so whichever arrives
  * second is a no-op and neither can drop another user's concurrent reaction.
+ * The user's queued changes are laid back over it, so a replay's answer or echo
+ * never shows a state the user has already changed.
  */
 async function applyReaction(
   workspaceId: string,
@@ -1239,18 +1234,32 @@ async function applyReaction(
   change: "added" | "removed",
   claimed: boolean
 ): Promise<void> {
-  await updateMessageEvent(workspaceId, reaction.streamId, reaction.messageId, (p) => {
-    const reactions = (p.reactions as Record<string, string[]> | undefined) ?? {}
-    const next = withReactor(reactions, reaction, change)
-    if (next !== reactions) return { ...p, reactions: next }
-    // A claimed change that found its state already shown (a queued reaction's
-    // replay) still marks the row fresh: its echo will be skipped, so a bootstrap
-    // snapshot older than this change must not overwrite it.
-    return claimed ? p : null
-  })
-  await patchConversationMessage(workspaceId, reaction.messageId, (row) => ({
-    reactions: withReactor(row.reactions, reaction, change),
-  }))
+  const database = getActiveDb()
+  await database.transaction(
+    "rw",
+    [database.events, database.pendingOperations, database.conversationMessages],
+    async () => {
+      const pending = await readPendingReactions(database, workspaceId)
+      await updateMessageEvent(
+        workspaceId,
+        reaction.streamId,
+        reaction.messageId,
+        (p) => {
+          const reactions = (p.reactions as Record<string, string[]> | undefined) ?? {}
+          const next = pending(reaction.streamId, reaction.messageId, withReactor(reactions, reaction, change))
+          if (next !== reactions) return { ...p, reactions: next }
+          // A claimed change that found its state already shown (a queued reaction's
+          // replay) still marks the row fresh: its echo will be skipped, so a bootstrap
+          // snapshot older than this change must not overwrite it.
+          return claimed ? p : null
+        },
+        database
+      )
+      await patchConversationMessage(workspaceId, reaction.messageId, (row) => ({
+        reactions: pending(row.streamId, row.messageId, withReactor(row.reactions, reaction, change)) ?? {},
+      }))
+    }
+  )
 }
 
 /**
