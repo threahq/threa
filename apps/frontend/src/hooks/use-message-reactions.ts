@@ -27,6 +27,8 @@ interface UseMessageReactionsResult {
     reactions: Record<string, string[]>,
     currentUserId: string | null
   ) => Promise<void>
+  /** Toggle the reaction stored under `key`, as a pill shows it: remove it if the user is in it, add its emoji otherwise */
+  toggleReactionKey: (key: string, reactions: Record<string, string[]>, currentUserId: string | null) => Promise<void>
   /** Toggle by emoji character: looks up the shortcode in the reactions dict,
    *  removes if user already reacted, adds otherwise */
   toggleByEmoji: (emoji: string, reactions: Record<string, string[]>, currentUserId: string | null) => Promise<void>
@@ -148,6 +150,20 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
     [ownReactionKey, toEmoji, addReaction, removeReaction]
   )
 
+  const toggleReactionKey = useCallback(
+    async (key: string, reactions: Record<string, string[]>, currentUserId: string | null) => {
+      if (!currentUserId) return
+      if (reactions[key]?.includes(currentUserId)) {
+        await removeReaction(key)
+        return
+      }
+      const emoji = toEmoji(stripShortcodeColons(key))
+      if (!emoji) toast.error("Could not resolve emoji")
+      else await addReaction(emoji)
+    },
+    [toEmoji, addReaction, removeReaction]
+  )
+
   const toggleByEmoji = useCallback(
     async (emoji: string, reactions: Record<string, string[]>, currentUserId: string | null) => {
       if (!currentUserId) return
@@ -159,5 +175,5 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
     [ownReactionKey, toShortcode, addReaction, removeReaction]
   )
 
-  return { addReaction, removeReaction, toggleReaction, toggleByEmoji }
+  return { addReaction, removeReaction, toggleReaction, toggleReactionKey, toggleByEmoji }
 }

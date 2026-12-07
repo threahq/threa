@@ -144,4 +144,17 @@ describe("StreamHoverCard", () => {
       { type: "remove_reaction", key: ":thumbsup:" },
     ])
   })
+
+  it("should add to the pill the viewer clicked, not take back their reaction stored under its alias", async () => {
+    await db.events.put(messageRow(1, "msg_a", { reactions: { ":+1:": ["usr_ana"], ":thumbsup:": ["usr_me"] } }))
+    const { addReaction, removeReaction } = setup(answer("msg_a", ":+1:"))
+
+    const pills = await screen.findAllByRole("button", { name: /👍\s*1/ })
+    await userEvent.click(pills[0])
+
+    expect({ added: addReaction.mock.calls, removed: removeReaction.mock.calls }).toEqual({
+      added: [[WS, "msg_a", "👍"]],
+      removed: [],
+    })
+  })
 })

@@ -739,6 +739,7 @@ describe("useMessageReactions", () => {
     await emit("reaction:added", reactionEvent({ emoji: ":thumbsup:", userId: "usr_other", sequence: "2" }))
     await act(() => reactions.current.addReaction("👍"))
     const afterAnswer = await cachedRow()
+    vi.spyOn(Date, "now").mockReturnValue((afterAnswer?._cachedAt ?? 0) + 60_000)
     await emit("reaction:added", reactionEvent({ emoji: ":thumbsup:", userId: "usr_me", sequence: "3" }))
     cleanup()
 

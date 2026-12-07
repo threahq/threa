@@ -11,15 +11,16 @@ import type { EmojiEntry } from "@threahq/types"
 import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import { getWorkspaceEmojiIndexes } from "@/stores/actor-lookup"
 
-const mockToggleReaction = vi.fn()
+const mockToggleReactionKey = vi.fn()
 const mockToggleByEmoji = vi.fn()
 
 beforeEach(() => {
   vi.restoreAllMocks()
-  mockToggleReaction.mockReset()
+  mockToggleReactionKey.mockReset()
   mockToggleByEmoji.mockReset()
   vi.spyOn(hooksModule, "useMessageReactions").mockReturnValue({
-    toggleReaction: mockToggleReaction,
+    toggleReaction: vi.fn(),
+    toggleReactionKey: mockToggleReactionKey,
     toggleByEmoji: mockToggleByEmoji,
   } as unknown as ReturnType<typeof hooksModule.useMessageReactions>)
   vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue({
@@ -279,7 +280,7 @@ describe("MessageReactions custom emoji", () => {
   it("should not offer adding to a deleted custom reaction the viewer has not made", () => {
     const { pill } = renderPill([])
     pill.click()
-    expect({ disabled: pill.getAttribute("aria-disabled"), toggled: mockToggleReaction.mock.calls }).toEqual({
+    expect({ disabled: pill.getAttribute("aria-disabled"), toggled: mockToggleReactionKey.mock.calls }).toEqual({
       disabled: "true",
       toggled: [],
     })
@@ -288,7 +289,7 @@ describe("MessageReactions custom emoji", () => {
   it("should let the viewer remove their own deleted custom reaction", () => {
     const { pill } = renderPill([], ["user_me"])
     pill.click()
-    expect({ disabled: pill.getAttribute("aria-disabled"), toggled: mockToggleReaction.mock.calls }).toEqual({
+    expect({ disabled: pill.getAttribute("aria-disabled"), toggled: mockToggleReactionKey.mock.calls }).toEqual({
       disabled: null,
       toggled: [[":party_parrot:", { ":party_parrot:": ["user_me"] }, "user_me"]],
     })

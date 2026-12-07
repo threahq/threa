@@ -160,7 +160,7 @@ function ReactionRow({
   shown,
   overflowCount,
 }: MessageReactionsProps & { shown: ShownReaction[]; overflowCount: number }) {
-  const { toggleReaction, toggleByEmoji } = useMessageReactions(workspaceId, messageId)
+  const { toggleReactionKey, toggleByEmoji } = useMessageReactions(workspaceId, messageId)
 
   const activeShortcodes = useMemo(() => {
     if (!currentUserId) return new Set<string>()
@@ -176,8 +176,8 @@ function ReactionRow({
   const allReactionShortcodes = useMemo(() => reactionShortcodes(reactions), [reactions])
 
   const handleToggleReaction = useCallback(
-    (shortcode: string) => toggleReaction(shortcode, reactions, currentUserId),
-    [toggleReaction, reactions, currentUserId]
+    (key: string) => toggleReactionKey(key, reactions, currentUserId),
+    [toggleReactionKey, reactions, currentUserId]
   )
 
   return (
