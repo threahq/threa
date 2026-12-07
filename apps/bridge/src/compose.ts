@@ -17,6 +17,7 @@ import { createMemberSnapshotsWorker, createSlackEventWorker } from "./events/wo
 import { BridgeJobQueues, type BridgeJobDataMap } from "./jobs"
 import { ChannelMirror } from "./mirror/channels"
 import { InstallationMirror } from "./mirror/installation"
+import { ChannelRemovals } from "./mirror/removals"
 import { UserMirror } from "./mirror/users"
 import { SlackEventNormalizer } from "./normalize/events"
 import { IngestPlanner } from "./normalize/plan"
@@ -47,7 +48,7 @@ export interface ComposedBridge {
   app: Express
   queue: QueueManager<BridgeJobDataMap>
   reconciler: Reconciler
-  /** Migrates, then starts the queue, the reconcile cron and queue retention. */
+  /** Migrates, takes the conversations off the allowlist out of memory, then starts the queue, the reconcile cron and queue retention. */
   start: () => Promise<void>
   stop: () => Promise<void>
 }
@@ -74,8 +75,17 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
   const installation = new InstallationMirror({ pool, slack: slackClient, tenantId })
   const planner = new IngestPlanner({ users, channels, installation, channelAllowlist })
   const delivery = new PlanDelivery({ pool, tenantId, target, planner, users, channels })
+  const removals = new ChannelRemovals({ pool, tenantId, channelAllowlist, delivery })
   const workerDeps = { pool, tenantId, tokenSecret: slack.tokenSecret, planner, delivery }
-  const reconciler = new Reconciler({ ...workerDeps, slack: slackClient, users, channels, target, channelAllowlist })
+  const reconciler = new Reconciler({
+    ...workerDeps,
+    slack: slackClient,
+    users,
+    channels,
+    target,
+    channelAllowlist,
+    removals,
+  })
   const heavy = { tier: QueueTiers.HEAVY, maxRetries: 5 }
 
   const events = createSlackEventWorker({
@@ -97,6 +107,7 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
 
   const start = async () => {
     await runMigrations(pool, BRIDGE_MIGRATION_DIRS)
+    await removals.run()
     queue.start()
     await queue.schedule(
       BridgeJobQueues.SLACK_RECONCILE,

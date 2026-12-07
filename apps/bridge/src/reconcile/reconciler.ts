@@ -2,6 +2,7 @@ import type { Pool } from "pg"
 import { logger } from "@threahq/backend-common"
 import { conversationFromSlack, type ChannelMirror } from "../mirror/channels"
 import { SlackInstallationRepository } from "../mirror/installation"
+import type { ChannelRemovals } from "../mirror/removals"
 import type { UserMirror } from "../mirror/users"
 import { isTombstone } from "../normalize/message"
 import { conversationVisibility, microsToSlackTs, slackTsToMicros, type ConversationFields } from "../normalize/ops"
@@ -31,6 +32,7 @@ interface ReconcilerDeps {
   channels: ChannelMirror
   target: IngestTarget
   channelAllowlist: ChannelAllowlist
+  removals: ChannelRemovals
 }
 
 /** A conversation as `users.conversations` listed it, with the installed user whose token listed it first. */
@@ -82,7 +84,10 @@ export class Reconciler {
 
   constructor(private readonly deps: ReconcilerDeps) {}
 
-  /** `slack.reconcile`: every conversation any installed user is in, plus the directory every six hours. */
+  /**
+   * `slack.reconcile`: the conversations taken off or put back on the allowlist, every conversation any installed
+   * user is in, plus the directory every six hours.
+   */
   async reconcile(): Promise<void> {
     if (this.reconciling) {
       logger.info("A reconcile pass is already running in this process; skipping this one")
@@ -90,6 +95,7 @@ export class Reconciler {
     }
     this.reconciling = true
     try {
+      await this.deps.removals.run()
       const session = this.session([])
       await this.syncUsers(session)
       const conversations = await this.discover(session, await session.userIds())

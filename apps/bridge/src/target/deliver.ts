@@ -16,6 +16,11 @@ const FINAL_REJECTIONS = new Set<IngestRejectionCode>(["order_key_conflict", "pl
 /** `off`: memory has switched the conversation off and refused its messages; everything else in the plan landed. */
 export type DeliveryOutcome = { kind: "delivered" } | { kind: "off" } | { kind: "dead"; code: string; details: unknown }
 
+export interface SentOps {
+  rejected: RejectedOp[]
+  applied: Array<{ op: IngestOp; recordId: string | null }>
+}
+
 const isOff = ({ code }: RejectedOp) => code === "container_off"
 
 function dead(rejected: RejectedOp[]): DeliveryOutcome {
@@ -57,14 +62,14 @@ export class PlanDelivery {
   async deliver(session: SlackTokenSession, plan: IngestPlan): Promise<DeliveryOutcome> {
     try {
       const plans = [plan]
-      const rejected = await this.send(plan.ops)
+      const { rejected } = await this.send(plan.ops)
       const off = rejected.filter(isOff)
       let curable = rejected.filter((entry) => !isOff(entry))
       if (curable.some(({ code }) => FINAL_REJECTIONS.has(code))) return dead(curable)
 
       if (curable.length > 0) {
         const refresh = await this.deps.planner.planRefresh(session, curable)
-        const stillRejected = await this.send([...refresh.ops, ...curable.map(({ op }) => op)])
+        const { rejected: stillRejected } = await this.send([...refresh.ops, ...curable.map(({ op }) => op)])
         off.push(...stillRejected.filter(isOff))
         curable = stillRejected.filter((entry) => !isOff(entry))
         if (curable.length > 0) return dead(curable)
@@ -83,15 +88,21 @@ export class PlanDelivery {
     }
   }
 
-  private async send(ops: IngestOp[]): Promise<RejectedOp[]> {
-    const rejected: RejectedOp[] = []
+  /**
+   * Sends ops in dependency-ordered batches and answers the rejected ones and the applied ones with the record each
+   * landed on; every other op was stale.
+   */
+  async send(ops: IngestOp[]): Promise<SentOps> {
+    const sent: SentOps = { rejected: [], applied: [] }
     for (const batch of toBatches(ops, { maxOps: INGEST_MAX_OPS, maxBytes: MAX_BATCH_BYTES })) {
       const results = await this.deps.target.deliver(batch.map((entry) => entry.op))
       for (const result of results) {
-        if (result.status === "rejected") rejected.push({ op: batch[result.index]!.op, code: result.code })
+        const op = batch[result.index]!.op
+        if (result.status === "rejected") sent.rejected.push({ op, code: result.code })
+        if (result.status === "applied") sent.applied.push({ op, recordId: result.recordId })
       }
     }
-    return rejected
+    return sent
   }
 
   private async acknowledge(plans: IngestPlan[]): Promise<void> {

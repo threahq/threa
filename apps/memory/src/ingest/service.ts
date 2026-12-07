@@ -72,8 +72,8 @@ export class IngestService {
   }
 
   /**
-   * Applies a batch in one transaction under the source's lock: ops run by phase (authors, containers, members,
-   * messages, deletes, key revocations), never in array order. An op that cannot apply is `rejected` without failing
+   * Applies a batch in one transaction under the source's lock: ops run by phase (authors, containers, hidden flags,
+   * members, messages, deletes, purges, key revocations), never in array order. An op that cannot apply is `rejected` without failing
    * the rest; a database error fails the whole batch with nothing applied.
    */
   async applyBatch(principal: IntegrationPrincipal, ops: IngestOp[]): Promise<IngestBatchResponse> {
@@ -130,9 +130,11 @@ class IngestBatch {
     await this.load()
     await this.applyAuthors(opsOf(this.ops, "author.upsert"))
     await this.applyContainers(opsOf(this.ops, "container.upsert"))
+    await this.applyHidden(opsOf(this.ops, "container.hidden.set"))
     await this.applyMembers(opsOf(this.ops, "container.members.set"))
     await this.applyMessages(opsOf(this.ops, "message.upsert"))
     await this.applyDeletes(opsOf(this.ops, "message.delete"))
+    await this.applyPurges(opsOf(this.ops, "container.purge"))
     await IngestRepository.refreshReplyCounts(this.tx, this.workspaceId, [...this.touchedStreamIds])
     await this.applyRevocations(opsOf(this.ops, "user.revoke_keys"), opsOf(this.ops, "source.revoke_keys"))
     await RecordOutboxRepository.insertMany(this.tx, this.outbox)
@@ -150,6 +152,8 @@ class IngestBatch {
           externalUserIds.add(op.externalId)
           break
         case "container.upsert":
+        case "container.hidden.set":
+        case "container.purge":
           containerIds.add(op.externalId)
           break
         case "container.members.set":
@@ -261,7 +265,9 @@ class IngestBatch {
   }
 
   private setRef(write: IngestRefWrite, membersVersion: number): void {
-    this.refs.set(refKey(write.kind, write.externalId), {
+    const key = refKey(write.kind, write.externalId)
+    const prior = this.refs.get(key)
+    this.refs.set(key, {
       kind: write.kind,
       externalId: write.externalId,
       recordId: write.recordId,
@@ -269,6 +275,8 @@ class IngestBatch {
       externalVersion: write.version,
       membersVersion,
       external: write.container?.external ?? false,
+      hidden: prior?.hidden ?? false,
+      hiddenVersion: prior?.hiddenVersion ?? 0,
     })
   }
 
@@ -366,6 +374,46 @@ class IngestBatch {
     await this.writeRefs(refWrites)
   }
 
+  /** An unknown container has nothing to hide; the source repeats the flag once the container exists. */
+  private async applyHidden(entries: Indexed<OpOf<"container.hidden.set">>[]): Promise<void> {
+    const writes: Array<{ externalId: string; hidden: boolean; version: number }> = []
+    for (const { index, op } of this.latest(entries, (op) => op.externalId)) {
+      const ref = this.refs.get(refKey("container", op.externalId))
+      if (!ref) {
+        this.applied(index, null)
+        continue
+      }
+      if (ref.hiddenVersion >= op.version) {
+        this.stale(index)
+        continue
+      }
+      writes.push({ externalId: op.externalId, hidden: op.hidden, version: op.version })
+      ref.hidden = op.hidden
+      ref.hiddenVersion = op.version
+      this.applied(index, ref.recordId)
+    }
+    await IngestRepository.setHidden(this.tx, this.workspaceId, this.source, writes)
+  }
+
+  /** A purge is terminal and repeatable: a container already gone, or never seen, is applied with nothing removed. */
+  private async applyPurges(entries: Indexed<OpOf<"container.purge">>[]): Promise<void> {
+    const containerIds = new Set<string>()
+    for (const { index, op } of entries) {
+      const key = refKey("container", op.externalId)
+      const ref = this.refs.get(key)
+      if (ref) containerIds.add(ref.recordId)
+      this.refs.delete(key)
+      this.applied(index, null)
+    }
+    const purged = new Set(
+      await IngestRepository.purgeContainers(this.tx, this.workspaceId, this.source, [...containerIds])
+    )
+    if (purged.size === 0) return
+    const kept = this.outbox.filter((entry) => !purged.has(entry.payload.streamId))
+    this.outbox.splice(0, this.outbox.length, ...kept)
+    for (const streamId of purged) this.touchedStreamIds.delete(streamId)
+  }
+
   /** The containers memory reads. A container is never a thread, so its own mode governs it and its threads. */
   private async containersOn(containerIds: string[]): Promise<Set<string>> {
     const modes = await IngestRepository.lockMemoryModes(this.tx, this.workspaceId, [...new Set(containerIds)])
@@ -414,7 +462,7 @@ class IngestBatch {
         this.rejected(index, "unknown_container")
         continue
       }
-      if (!containerOn.has(container.recordId)) {
+      if (container.hidden || !containerOn.has(container.recordId)) {
         this.rejected(index, "container_off")
         continue
       }

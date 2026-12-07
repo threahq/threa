@@ -24,6 +24,8 @@ export interface FakeIngest {
   answerNextVouch: (status: number, body?: unknown) => void
   /** Answers `rejected` with `code` for ops matching `match`, `times` times (every time when omitted). */
   reject: (match: (op: IngestOp) => boolean, code: IngestRejectionCode, times?: number) => void
+  /** Records memory no longer has, as after a purge: ops naming them are applied to no record. */
+  forget: (externalIds: string[]) => void
   /** The off list's answer from now on; empty until set. */
   setOffList: (externalIds: string[]) => void
   /** Answers the next off-list request with `status` and no list. */
@@ -35,7 +37,8 @@ export interface FakeIngest {
 
 /**
  * A real HTTP server on an ephemeral port standing in for the memory service's ingest routes. It applies nothing: each
- * op is `applied` unless a rejection rule matches it, and each vouch succeeds unless an answer is scripted.
+ * op is `applied` unless a rejection rule matches it, to a synthetic record unless its external id was forgotten, and
+ * each vouch succeeds unless an answer is scripted.
  */
 export function startFakeIngest(): FakeIngest {
   const batches: IngestOp[][] = []
@@ -43,6 +46,7 @@ export function startFakeIngest(): FakeIngest {
   const answers: Array<{ status: number; body: unknown }> = []
   const vouchAnswers: Array<{ status: number; body: unknown }> = []
   const rejections: Rejection[] = []
+  const forgotten = new Set<string>()
   let offList: string[] = []
   const offListFailures: number[] = []
   const scripted = (answer: { status: number; body: unknown }) =>
@@ -81,7 +85,10 @@ export function startFakeIngest(): FakeIngest {
 
       const results = ops.map((op, index): IngestOpResult => {
         const rejection = rejections.find((rule) => rule.remaining > 0 && rule.match(op))
-        if (!rejection) return { index, status: "applied", recordId: null }
+        if (!rejection) {
+          const known = "externalId" in op && !forgotten.has(op.externalId)
+          return { index, status: "applied", recordId: known ? `rec_synthetic_${op.externalId}` : null }
+        }
         rejection.remaining -= 1
         return { index, status: "rejected", code: rejection.code }
       })
@@ -96,6 +103,9 @@ export function startFakeIngest(): FakeIngest {
     answerNext: (status, body) => answers.push({ status, body }),
     answerNextVouch: (status, body) => vouchAnswers.push({ status, body }),
     reject: (match, code, times = Number.POSITIVE_INFINITY) => rejections.push({ match, code, remaining: times }),
+    forget: (externalIds) => {
+      for (const externalId of externalIds) forgotten.add(externalId)
+    },
     setOffList: (externalIds) => {
       offList = externalIds
     },
@@ -106,6 +116,7 @@ export function startFakeIngest(): FakeIngest {
       answers.length = 0
       vouchAnswers.length = 0
       rejections.length = 0
+      forgotten.clear()
       offList = []
       offListFailures.length = 0
     },

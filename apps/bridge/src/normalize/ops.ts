@@ -87,17 +87,19 @@ export function membersSetOp(channelId: string, memberIds: string[], version: nu
 const PHASES: Record<IngestOp["op"], number> = {
   "author.upsert": 0,
   "container.upsert": 1,
-  "container.members.set": 2,
-  "message.upsert": 3,
-  "message.delete": 4,
-  "user.revoke_keys": 5,
-  "source.revoke_keys": 5,
+  "container.hidden.set": 2,
+  "container.members.set": 3,
+  "message.upsert": 4,
+  "message.delete": 5,
+  "container.purge": 6,
+  "user.revoke_keys": 7,
+  "source.revoke_keys": 7,
 }
 
 /**
  * Splits ops into batches memory accepts, each at most `maxOps` ops and about `maxBytes` of JSON, in dependency order
- * (authors, containers, members, messages, deletes, revocations), so a later batch only ever names what an earlier
- * one created. Each op keeps its index into `ops`.
+ * (authors, containers, hiding, members, messages, deletes, purges, revocations), so a later batch only ever names what
+ * an earlier one created. Each op keeps its index into `ops`.
  */
 export function toBatches(
   ops: IngestOp[],

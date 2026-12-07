@@ -366,6 +366,7 @@ export class BoundaryExtractionService {
       return this.assignOnce(
         message,
         workspaceId,
+        stream.id,
         (client) => assignThreadReply(client, { workspaceId, message, thread: stream, context: this.host.context }),
         stream.parentAnchorId!
       )
@@ -475,6 +476,31 @@ export class BoundaryExtractionService {
         }
       }
 
+      const reassignmentMessageIds = validReassignmentMessageIds ?? new Set<string>()
+      const candidateReassignments = decision.reassignments.filter((r) => reassignmentMessageIds.has(r.messageId))
+      const skippedOutOfWindow = decision.reassignments.length - candidateReassignments.length
+      if (skippedOutOfWindow > 0) {
+        logger.warn(
+          { skipped: skippedOutOfWindow, streamId },
+          "Dropped reassignments targeting messages outside the extraction window or placed by their thread"
+        )
+      }
+
+      // INV-20 race safety: lock the message rows we're about to (re)assign so
+      // two concurrent boundary extractions can't both write the same message
+      // into two different conversations. Taken before anything is written: a
+      // message deleted while the model ran gets nothing written back.
+      const lockMessageIds = [messageId, ...candidateReassignments.map((r) => r.messageId)]
+      const lockedMessages = await client.query<{ id: string }>(sql`
+        SELECT id FROM messages
+        WHERE workspace_id = ${workspaceId} AND id = ANY(${lockMessageIds}::text[])
+        FOR UPDATE
+      `)
+      if (!lockedMessages.rows.some((row) => row.id === messageId)) {
+        logger.info({ messageId, streamId }, "Message deleted during boundary extraction; nothing written")
+        return null
+      }
+
       let newConversation: Conversation | null = null
       const resolvedAssignments: { conversationId: string; isPrimary: boolean }[] = []
       for (const a of decision.assignments) {
@@ -518,26 +544,6 @@ export class BoundaryExtractionService {
       // out of their old conversation before we write the new message — that
       // way `message_ids` is never transiently doubled when the same message
       // appears in two conversations.
-      const reassignmentMessageIds = validReassignmentMessageIds ?? new Set<string>()
-      const candidateReassignments = decision.reassignments.filter((r) => reassignmentMessageIds.has(r.messageId))
-      const skippedOutOfWindow = decision.reassignments.length - candidateReassignments.length
-      if (skippedOutOfWindow > 0) {
-        logger.warn(
-          { skipped: skippedOutOfWindow, streamId },
-          "Dropped reassignments targeting messages outside the extraction window or placed by their thread"
-        )
-      }
-
-      // INV-20 race safety: lock the message rows we're about to (re)assign so
-      // two concurrent boundary extractions can't both write the same message
-      // into two different conversations.
-      const lockMessageIds = [messageId, ...candidateReassignments.map((r) => r.messageId)]
-      await client.query(sql`
-        SELECT id FROM messages
-        WHERE workspace_id = ${workspaceId} AND id = ANY(${lockMessageIds}::text[])
-        FOR UPDATE
-      `)
-
       const existingPrimariesByMessageId = await ConversationRepository.findPrimariesByMessageIds(
         client,
         workspaceId,
@@ -894,7 +900,7 @@ export class BoundaryExtractionService {
    * none yet.
    */
   private assignAgentReply(message: Message, stream: Stream, workspaceId: string): Promise<Conversation | null> {
-    return this.assignOnce(message, workspaceId, (client) =>
+    return this.assignOnce(message, workspaceId, stream.id, (client) =>
       assignWithoutExtraction(client, {
         workspaceId,
         message,
@@ -916,26 +922,36 @@ export class BoundaryExtractionService {
 
   /**
    * Runs a deterministic assignment unless the message already has a primary
-   * (re-delivery, or the send placed it). The message row is locked first so a
-   * concurrent re-delivery can't double-assign (INV-20). A thread reply's anchor
-   * is share-locked before that: a pass moving the anchor's thread locks anchor
-   * then replies, and taking them in the other order deadlocks against it.
+   * (re-delivery, or the send placed it). Locks are taken stream first, then
+   * messages, the order a stream delete takes them in: the placement stream, a
+   * thread reply's anchor (a pass moving the anchor's thread locks anchor then
+   * replies), then the message itself, so a concurrent re-delivery can't
+   * double-assign (INV-20). A stream or message deleted since it was read gets
+   * nothing written.
    */
   private async assignOnce(
     message: Message,
     workspaceId: string,
+    streamId: string,
     assign: (client: PoolClient) => Promise<Conversation>,
     anchorId?: string
   ): Promise<Conversation | null> {
     return withTransaction(this.pool, async (client) => {
+      const stream = await client.query(
+        sql`SELECT id FROM streams WHERE id = ${streamId} AND workspace_id = ${workspaceId} FOR UPDATE`
+      )
       if (anchorId) {
         await client.query(
           sql`SELECT id FROM messages WHERE id = ${anchorId} AND workspace_id = ${workspaceId} FOR SHARE`
         )
       }
-      await client.query(
+      const locked = await client.query(
         sql`SELECT id FROM messages WHERE id = ${message.id} AND workspace_id = ${workspaceId} FOR UPDATE`
       )
+      if (stream.rows.length === 0 || locked.rows.length === 0) {
+        logger.info({ messageId: message.id, streamId }, "Stream or message deleted before placement; nothing written")
+        return null
+      }
       const existingPrimary = await ConversationRepository.findPrimaryByMessageId(client, workspaceId, message.id)
       if (existingPrimary) return existingPrimary
 

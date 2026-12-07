@@ -19,8 +19,10 @@ export type {
   WriteAuthority,
 } from "./host"
 export {
+  openStreamAccessPolicy,
   openStreamAccess,
   openStreamGate,
+  openWriteAuthorityFor,
   identityPartnerView,
   emptyContextEnrichment,
   openActorDirectory,

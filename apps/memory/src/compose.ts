@@ -37,7 +37,6 @@ import {
   MemoryJobQueues,
   MessageEmbeddingHandler,
   MessageFormatter,
-  openMemoryHost,
   PreparedRecall,
   registerMemoryBackfills,
   SearchService,
@@ -51,6 +50,7 @@ import type { ConnectConfig } from "./config"
 import { ConnectService } from "./connect/service"
 import { MEMORY_SERVICE_MIGRATION_DIRS } from "./db/migrations"
 import { createDrain } from "./drain"
+import { memoryServiceHost } from "./host"
 import { IngestService } from "./ingest/service"
 import type { MemoryAIParts } from "./main-deps"
 import { MemoQueryService } from "./query/service"
@@ -95,7 +95,7 @@ export interface ComposedMemory {
 
 export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
   const { pool, listenPool, ai } = deps
-  const host = openMemoryHost
+  const host = memoryServiceHost
   const analyticsReporter = deps.analyticsReporter ?? new DisabledAnalyticsReporter()
 
   const keys = new KeyService({ pool })

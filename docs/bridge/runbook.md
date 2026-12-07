@@ -121,12 +121,12 @@ The script signs each envelope with the given secret, prints the status of each 
 
 ## Jobs
 
-| Queue                    | Started by                         | Does                                                                                                                  |
-| ------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `slack.event`            | `POST /slack/events`               | Turns one stored event into ops and delivers them                                                                     |
-| `slack.reconcile`        | Cron, every 10 minutes             | User directory (every 6 hours), conversation discovery, private membership, the off list, history and thread catch-up |
-| `slack.backfill`         | OAuth callback                     | The installer's profile, then their conversations, from the cursor or 30 days back                                    |
-| `slack.member-snapshots` | A reactivated user's `user_change` | Fresh member lists of the non-public conversations they are in                                                        |
+| Queue                    | Started by                         | Does                                                                                                                                                                        |
+| ------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slack.event`            | `POST /slack/events`               | Turns one stored event into ops and delivers them                                                                                                                           |
+| `slack.reconcile`        | Cron, every 10 minutes             | Conversations taken off or put back on the allowlist, user directory (every 6 hours), conversation discovery, private membership, the off list, history and thread catch-up |
+| `slack.backfill`         | OAuth callback                     | The installer's profile, then their conversations, from the cursor or 30 days back                                                                                          |
+| `slack.member-snapshots` | A reactivated user's `user_change` | Fresh member lists of the non-public conversations they are in                                                                                                              |
 
 Each conversation's progress is in `slack_conversation_cursors`; `history_ts` is the newest message memory has acknowledged, and every top-level message at or before it is in memory. A walk reads every page from 24 hours before `history_ts` (30 days back for a conversation never read) up to now, then sends what is new or edited oldest page first, moving `history_ts` after each page memory acknowledges, so a walk cut short starts the next one from the last acknowledged page. A walk holds its whole window in the bridge's memory while it sends. Thread progress is in `slack_thread_cursors`.
 
@@ -161,7 +161,23 @@ What the list does not do:
 - The user directory is still synced: the bridge stores every Slack user's profile in its database every 6 hours, and sends memory the profile changes of people memory already has.
 - `users.conversations` still returns every channel of each installed user. The bridge goes through that list in its process memory and stores nothing of the channels not on it.
 - An event for a listed conversation is stored whole until it is handled, usually within seconds, so a quote from an unlisted conversation sits in the bridge's `slack_events` table for that long. An event that ends `dead` keeps its payload.
-- What memory already holds from a conversation taken off the list stays there, as with `memory channels off`. Narrowing the list only stops new reads. A conversation added to the list is read on the next reconcile pass, from its cursor or 30 days back.
+
+A conversation added to the list is read on the next reconcile pass, from its cursor or 30 days back.
+
+#### Taking a conversation off the list
+
+A conversation the bridge has mirrored that is not on the list is hidden in memory at once and deleted 24 hours later. The 24 hours are the undo window. The bridge checks on boot and at the start of every reconcile pass.
+
+- Hidden: the conversation, its threads, and the memos written from them disappear from search, memos, recall, the channel list and every other read in memory. Memory takes no new messages for it. Nothing is deleted yet.
+- Put back on the list within the 24 hours (which takes a redeploy), it is shown again on boot with everything memory had, and reading continues from its cursor.
+- Still off the list after 24 hours, it is deleted from memory: the conversation, its threads, their messages and conversations, and every memo citing any of their messages, including memos that also cite other conversations. Once memory confirms, the bridge deletes its own rows for it: the `slack_channels` row, its cursors, and the stored events that name it. Put back on the list after that, it is read from scratch with the 30-day backfill. If the bridge stopped between memory's delete and its own, the next pass that finds the conversation back on the list sees memory no longer has it and deletes the bridge's rows then.
+- Stored events from conversations still on the list that quote the removed one are kept. The quote filter drops the quote when those events are delivered. Any of them that are `dead` stay in `slack_events` until removed by hand.
+
+The 24 hours count from the first pass that saw the conversation off the list. A DM or group DM an earlier install mirrored is never on the list, so with a list set it is hidden and deleted the same way. Each pass sends the hide again, so a crash or memory being down only delays a step; a failed pass logs `Removing conversations off the allowlist failed` and the next pass tries again. To see what is waiting:
+
+```sql
+SELECT channel_id, marked_at, purge_after FROM slack_channel_removals WHERE tenant_id = 'T…' ORDER BY purge_after;
+```
 
 To find a conversation's id, open it in Slack in a browser: the address ends in the id, `app.slack.com/client/T…/C…`. For a channel the id is also at the bottom of the channel details, opened by clicking the channel name.
 

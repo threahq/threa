@@ -4,6 +4,7 @@ import type { TestDatabase } from "@threahq/backend-common/test-database"
 import type { IngestOp } from "@threahq/types"
 import { ChannelMirror } from "../../src/mirror/channels"
 import { InstallationMirror } from "../../src/mirror/installation"
+import { ChannelRemovals } from "../../src/mirror/removals"
 import { UserMirror } from "../../src/mirror/users"
 import { IngestPlanner } from "../../src/normalize/plan"
 import { Reconciler } from "../../src/reconcile/reconciler"
@@ -113,6 +114,7 @@ describe("Slack reconciler", () => {
           channels,
           target,
           channelAllowlist,
+          removals: new ChannelRemovals({ pool: db.pool, tenantId: SYNTHETIC_TENANT_ID, channelAllowlist, delivery }),
         }),
       }
     }
@@ -128,7 +130,7 @@ describe("Slack reconciler", () => {
   beforeEach(async () => {
     await db.pool.query(sql`
       TRUNCATE slack_users, slack_channels, slack_installation, slack_user_tokens, slack_conversation_cursors,
-        slack_thread_cursors
+        slack_thread_cursors, slack_channel_removals
     `)
     await installSyntheticTokens(db.pool, ["U0SYNTHA1"])
     workspace = routeSyntheticWorkspace(fakeSlack)
@@ -714,6 +716,17 @@ describe("Slack reconciler", () => {
         conversationsRead: ["G0SYNTH01"],
         planned: ["container.upsert G0SYNTH01", "container.members.set G0SYNTH01"],
       })
+    })
+
+    test("23. a pass hides a mirrored conversation off the list in memory before it reads anything", async () => {
+      const { reconciler: restricted } = compose(new ChannelAllowlist(new Set([GENERAL])))
+      await mirror([{ channelId: OPS, kind: "channel", isPrivate: false, name: "ops" }])
+
+      await restricted.reconcile()
+
+      expect(fakeIngest.batches[0]).toEqual([
+        { op: "container.hidden.set", externalId: OPS, hidden: true, version: expect.any(Number) },
+      ])
     })
   })
 

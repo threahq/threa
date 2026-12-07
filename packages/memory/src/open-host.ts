@@ -1,5 +1,11 @@
 import { HttpError, sql } from "@threahq/backend-common"
-import { createStreamAccess, RecordStreamRepository, RecordUserRepository } from "@threahq/record"
+import {
+  createStreamAccess,
+  RecordStreamRepository,
+  RecordUserRepository,
+  type RecordStream,
+  type StreamAccessPolicy,
+} from "@threahq/record"
 import { AuthorTypes } from "@threahq/types"
 import type { AIResidencyPolicy } from "@threahq/agent-runtime"
 import type {
@@ -13,13 +19,16 @@ import type {
   WriteAuthority,
 } from "./host"
 
-export const openStreamAccess = createStreamAccess({
+/** Public roots read by every workspace user, others by members. */
+export const openStreamAccessPolicy: StreamAccessPolicy<RecordStream, never> = {
   streams: RecordStreamRepository,
   viewerLacksOpenReadSql: () => sql`FALSE`,
   anyUserLacksOpenReadSql: () => sql`FALSE`,
   findUsersLackingOpenRead: async () => new Set<string>(),
   extraReadLegSql: () => sql`FALSE`,
-})
+}
+
+export const openStreamAccess = createStreamAccess(openStreamAccessPolicy)
 
 export const openStreamGate: StreamGate = {
   isSealed: async () => false,
@@ -60,16 +69,20 @@ export const nullSessionSql: MemorySqlExtensions = {
   sessionStartedAtSql: () => sql`NULL::timestamptz`,
 }
 
-/** A user writes memos into the streams they can read; the open host has no bots. */
-export const openWriteAuthority: WriteAuthority = {
-  async assertWritable(tx, { workspaceId, streamId, principal }) {
-    const readable =
-      principal.kind === "user" &&
-      (await openStreamAccess.checkStreamAccess(tx, streamId, workspaceId, principal.userId)) !== null
-    if (!readable) throw new HttpError("Stream not found", { status: 404, code: "STREAM_NOT_FOUND" })
-  },
-  readOnlyCopyError: () => new HttpError("This memo is a read-only copy", { status: 403, code: "MEMO_READ_ONLY" }),
+/** A user writes memos into the streams they can read under `access`; the open host has no bots. */
+export function openWriteAuthorityFor(access: MemoryHost["access"]): WriteAuthority {
+  return {
+    async assertWritable(tx, { workspaceId, streamId, principal }) {
+      const readable =
+        principal.kind === "user" &&
+        (await access.checkStreamAccess(tx, streamId, workspaceId, principal.userId)) !== null
+      if (!readable) throw new HttpError("Stream not found", { status: 404, code: "STREAM_NOT_FOUND" })
+    },
+    readOnlyCopyError: () => new HttpError("This memo is a read-only copy", { status: 403, code: "MEMO_READ_ONLY" }),
+  }
 }
+
+export const openWriteAuthority = openWriteAuthorityFor(openStreamAccess)
 
 export const unpinnedResidency: AIResidencyPolicy = { isPinned: async () => false }
 

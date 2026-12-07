@@ -4,26 +4,32 @@
 
 ## Routes
 
-| Route                                                | Key         | Purpose                                                     |
-| ---------------------------------------------------- | ----------- | ----------------------------------------------------------- |
-| `GET /health`                                        | none        | Process is up                                               |
-| `GET /readyz`                                        | none        | Database answers; Railway's health check                    |
-| `POST /api/ingest/v1/batch`                          | integration | Apply a batch of ingest ops; one result per op              |
-| `GET /api/ingest/v1/containers/off`                  | integration | External ids of this source's containers memory is off for  |
-| `GET /api/v1/workspaces/:workspaceId/me`             | personal    | Who the key belongs to                                      |
-| `GET /api/v1/workspaces/:workspaceId/channels`       | personal    | Containers the user can access, with their memory state     |
-| `PATCH /api/v1/workspaces/:workspaceId/channels/:id` | personal    | Switch memory on or off for one container                   |
-| `POST /api/v1/workspaces/:workspaceId/search`        | personal    | Search messages, each hit with its source and permalink     |
-| `POST /api/v1/workspaces/:workspaceId/memos/search`  | personal    | Search memos (same body and response as Threa's public API) |
-| `POST /api/v1/workspaces/:workspaceId/memos/recall`  | personal    | Recall memos relevant to a question                         |
-| `GET /api/v1/workspaces/:workspaceId/memos/:memoId`  | personal    | One memo with its source messages and their permalinks      |
-| `POST /api/oauth/device_authorization`               | none        | Start a `memory connect` sign-in (RFC 8628)                 |
-| `POST /api/oauth/token`                              | none        | The device polls here for its personal key                  |
-| `GET /connect`, `POST /connect`                      | none        | The browser enters and confirms the code                    |
-| `GET /connect/finish`                                | none        | The browser lands here after signing in, and approves       |
-| `POST /api/ingest/v1/vouch`                          | integration | An identity integration vouches for a signed-in browser     |
+| Route                                                               | Key         | Purpose                                                     |
+| ------------------------------------------------------------------- | ----------- | ----------------------------------------------------------- |
+| `GET /health`                                                       | none        | Process is up                                               |
+| `GET /readyz`                                                       | none        | Database answers; Railway's health check                    |
+| `POST /api/ingest/v1/batch`                                         | integration | Apply a batch of ingest ops; one result per op              |
+| `GET /api/ingest/v1/containers/off`                                 | integration | External ids of this source's containers memory is off for  |
+| `GET /api/v1/workspaces/:workspaceId/me`                            | personal    | Who the key belongs to                                      |
+| `GET /api/v1/workspaces/:workspaceId/channels`                      | personal    | Containers the user can access, with their memory state     |
+| `PATCH /api/v1/workspaces/:workspaceId/channels/:id`                | personal    | Switch memory on or off for one container                   |
+| `POST /api/v1/workspaces/:workspaceId/search`                       | personal    | Search messages, each hit with its source and permalink     |
+| `POST /api/v1/workspaces/:workspaceId/memos/search`                 | personal    | Search memos (same body and response as Threa's public API) |
+| `POST /api/v1/workspaces/:workspaceId/memos/recall`                 | personal    | Recall memos relevant to a question                         |
+| `GET /api/v1/workspaces/:workspaceId/memos/:memoId`                 | personal    | One memo with its source messages and their permalinks      |
+| `GET /api/v1/workspaces/:workspaceId/conversations`                 | personal    | Conversations the user can read, newest activity first      |
+| `GET /api/v1/workspaces/:workspaceId/conversations/:conversationId` | personal    | One conversation with its messages and their permalinks     |
+| `POST /api/oauth/device_authorization`                              | none        | Start a `memory connect` sign-in (RFC 8628)                 |
+| `POST /api/oauth/token`                                             | none        | The device polls here for its personal key                  |
+| `GET /connect`, `POST /connect`                                     | none        | The browser enters and confirms the code                    |
+| `GET /connect/finish`                                               | none        | The browser lands here after signing in, and approves       |
+| `POST /api/ingest/v1/vouch`                                         | integration | An identity integration vouches for a signed-in browser     |
 
 The path workspace must be the key's workspace. A memo the user cannot read is a 404, the same as a memo that does not exist. The sign-in routes are described under [Sign in with `memory connect`](#sign-in-with-memory-connect).
+
+### Conversations
+
+Memory groups messages into conversations, and message search names the conversation of each hit. `GET …/conversations` lists the conversations in containers the user can read, newest activity first, as `{ data, hasMore, cursor? }`. `stream` keeps one container and its threads (a thread id narrows to its container), `limit` is 1 to 100 (default 50), and `cursor` is the value the previous page returned. Each row names its stream, and the channel a thread hangs under, the way a search hit does. `GET …/conversations/:conversationId` returns the conversation with its first 100 messages, oldest first, each with its author and permalink, and `hasMoreMessages` when there are more. A conversation the user cannot read is a 404, the same as one that does not exist. `memory conversations list|read` and the MCP tools `list_conversations` and `read_conversation` call these routes.
 
 ## Run locally
 
@@ -260,7 +266,17 @@ For integration authors:
 
 - `container.upsert` requires `external`, a boolean: true when the container is shared with people outside the source's own organization.
 - A `message.upsert` into an off container is rejected `container_off`. Treat it as final for that message: do not retry it, and stop reading the container.
-- `GET /api/ingest/v1/containers/off` with the integration key answers `{ "externalIds": [...] }`, the containers of this key's workspace and source that are off. Ask it before reading a source's history, and read nothing from a container it names.
+- `GET /api/ingest/v1/containers/off` with the integration key answers `{ "externalIds": [...] }`, the containers of this key's workspace and source that are off or hidden. Ask it before reading a source's history, and read nothing from a container it names.
+
+## Hiding and deleting a container
+
+A source takes a container out of memory in two steps. The Slack bridge uses them for a channel taken off its allowlist: hidden at once, deleted 24 hours later (see `docs/bridge/runbook.md`).
+
+`container.hidden.set` with `hidden: true` hides the container and its threads from every reader: message search, memo search and lists, recall, `GET /memos/:id`, `GET /channels`. Memos from the container, and memos that list it among their source streams, are hidden too. A memo from another container that cites one of its messages stays visible until the purge; the extraction pipeline does not write memos like that. Memory stores no new message for it (`container_off`), lists it as off, and starts no extraction from it. Nothing is deleted, and `hidden: false` restores all of it. The op carries a `version`; an op whose version is not newer than the last one applied is `stale`.
+
+`container.purge` deletes the container in one transaction: the container, its threads, their messages and embeddings, their conversations, every memo citing any of their messages or conversations (mixed memos included), their extraction state, members, the source's refs for all of them, and the outbox events about them, which carry message text. It runs after the batch's deletes. Purging a container memory does not have, or one already purged, is `applied`. A later `container.upsert` with the same external id creates a new, empty container. A worker already holding one of the deleted events finds nothing and finishes.
+
+Work memory started before a hide, such as an extraction already calling the model, may still finish. What it writes is hidden with the rest, and a purge removes it. Extraction and message embeddings skipped while a container was hidden are not run again when it is shown.
 
 ## Deploy on Railway
 
@@ -289,7 +305,7 @@ Check, in order:
    - `unknown_member`: a members snapshot names a user that has not been ingested.
    - `order_key_conflict`: a new message's `orderKey` is already held by another message in the same container or thread.
    - `placement_changed`: an upsert names a different container or thread parent than the stored one, for a message already stored or for a reply whose thread already hangs under another container. Messages and threads do not move.
-   - `container_off`: memory is off for the message's container. See [Channels and the memory switch](#channels-and-the-memory-switch).
+   - `container_off`: memory is off for the message's container, or the container is hidden. See [Channels and the memory switch](#channels-and-the-memory-switch) and [Hiding and deleting a container](#hiding-and-deleting-a-container).
 
    A body that fails validation is a 400 `VALIDATION_ERROR` and applies nothing; `details` names each failing op by index and field.
 
@@ -298,7 +314,7 @@ Check, in order:
 2. **Who wrote it.** Only top-level messages from user authors start boundary extraction. Thread replies and bot authors join a conversation but make no extraction call of their own.
 3. **The queue.** Look in `queue_messages` for the workspace: jobs on `boundary.extract`, `memo.batch-process`, `conversation-embedding.generate` or `embedding.generate` (message embeddings, for message search) with `dlq_at` set have failed for good, and their `last_error` says why. A job with `process_after` at the next UTC midnight was deferred by the spend cap.
 4. **The pending items.** `memo_pending_items` rows without `processed_at` are conversations waiting for their stream's next batch, at most 5 minutes away.
-5. **Access.** Search, recall and get only return memos whose every source container the user can read. A user who is not a member of a private container does not see its memos, and gets 404 on them.
+5. **Access.** Search, recall and get only return memos whose every source container the user can read. A user who is not a member of a private container does not see its memos, and gets 404 on them. Nobody sees the memos of a hidden container: `SELECT external_id, hidden_at FROM ingest_refs WHERE workspace_id = '…' AND hidden_at IS NOT NULL` lists them.
 
 ## Cost
 
