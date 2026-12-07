@@ -307,6 +307,7 @@ describe("resolveDeliveryGroups — workspace people and guest-safe events", () 
       "workspace_settings:updated",
       "feature_flags:workspace_updated",
       "workspace:name_updated",
+      "workspace:other_workspace_updated",
       "emoji:created",
       "emoji:deleted",
       "emoji:imported",

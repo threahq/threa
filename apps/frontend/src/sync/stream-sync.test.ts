@@ -122,6 +122,21 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
     expect(ids).toEqual(["evt_A", "evt_B", "evt_X"])
   })
 
+  it("should store which workspaces the channel is shared with so its badge survives a reload", async () => {
+    const streamId = "stream_shared"
+    const bootstrap = {
+      ...makeBootstrap([], streamId),
+      connectedWorkspaces: [
+        { id: "ws_globex", name: "Globex", iconKey: null },
+        { id: "ws_initech", name: "Initech", iconKey: null },
+      ],
+    }
+
+    await applyStreamBootstrap("ws_1", streamId, bootstrap)
+
+    expect((await db.streams.get(["ws_1", streamId]))?.connectedWorkspaceIds).toEqual(["ws_globex", "ws_initech"])
+  })
+
   it("hands back the newer count and title IndexedDB kept over an older snapshot", async () => {
     const streamId = "stream_revision"
     const bootstrap = makeBootstrap([], streamId)

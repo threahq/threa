@@ -16,11 +16,13 @@ interface SnapshotRow {
   state: StreamConnectionState
   host_workspace_id: string
   host_workspace_name: string
+  host_workspace_icon_key: string | null
   host_region: string
   host_stream_id: string
   invited_by: string
   partner_workspace_id: string | null
   partner_workspace_name: string | null
+  partner_workspace_icon_key: string | null
   partner_region: string | null
   partner_visibility: Visibility | null
   accepted_by: string | null
@@ -41,6 +43,7 @@ export interface ChannelPartner {
   connectionId: string
   workspaceId: string
   workspaceName: string
+  workspaceIconKey: string | null
 }
 
 export interface InsertStreamConnectionParams {
@@ -68,6 +71,7 @@ const SNAPSHOT_SELECT = `
   SELECT sc.id, sc.revision, sc.state, sc.host_workspace_id, hw.name AS host_workspace_name,
          hw.region AS host_region, sc.host_stream_id, sc.invited_by, sc.partner_workspace_id, pw.name AS partner_workspace_name, pw.region AS partner_region,
          sc.partner_visibility, sc.accepted_by, sc.expires_at,
+         hw.icon_key AS host_workspace_icon_key, pw.icon_key AS partner_workspace_icon_key,
          ARRAY(
            SELECT peer.partner_workspace_id FROM stream_connections peer
            WHERE peer.host_workspace_id = sc.host_workspace_id AND peer.host_stream_id = sc.host_stream_id
@@ -106,6 +110,8 @@ function mapSnapshot(row: SnapshotRow): StreamConnectionSnapshot {
     acceptedBy: row.accepted_by,
     peerWorkspaceIds: row.peer_workspace_ids,
     expiresAt: row.expires_at.toISOString(),
+    hostWorkspaceIconKey: row.host_workspace_icon_key,
+    partnerWorkspaceIconKey: row.partner_workspace_icon_key,
   }
 }
 
@@ -186,10 +192,24 @@ export const StreamConnectionRepository = {
     )
   },
 
+  /**
+   * A workspace's name or icon is in every snapshot of the connections it is on, so a change to
+   * either moves their revisions. Settled connections keep what they showed when they ended.
+   */
+  async bumpActiveRevisionsForWorkspace(db: Querier, workspaceId: string): Promise<string[]> {
+    const result = await db.query<{ id: string }>(
+      `UPDATE stream_connections SET revision = revision + 1, updated_at = NOW()
+       WHERE state = 'active' AND (host_workspace_id = $1 OR partner_workspace_id = $1)
+       RETURNING id`,
+      [workspaceId]
+    )
+    return result.rows.map((row) => row.id)
+  },
+
   /** The workspaces that have accepted an invite to the channel, by name. */
   async listPartners(db: Querier, hostWorkspaceId: string, hostStreamId: string): Promise<ChannelPartner[]> {
-    const result = await db.query<{ id: string; partner_workspace_id: string; name: string }>(
-      `SELECT sc.id, sc.partner_workspace_id, pw.name
+    const result = await db.query<{ id: string; partner_workspace_id: string; name: string; icon_key: string | null }>(
+      `SELECT sc.id, sc.partner_workspace_id, pw.name, pw.icon_key
        FROM stream_connections sc
        JOIN workspace_registry pw ON pw.id = sc.partner_workspace_id
        WHERE sc.host_workspace_id = $1 AND sc.host_stream_id = $2 AND sc.state = 'active'
@@ -200,6 +220,7 @@ export const StreamConnectionRepository = {
       connectionId: row.id,
       workspaceId: row.partner_workspace_id,
       workspaceName: row.name,
+      workspaceIconKey: row.icon_key,
     }))
   },
 

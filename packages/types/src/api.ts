@@ -1798,6 +1798,15 @@ export const CUSTOM_EMOJI_MAX_FILE_BYTES = 50 * 1024 * 1024
 export const CUSTOM_EMOJI_ACCEPTED_MIME_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const
 export const CUSTOM_EMOJI_SIZE = 128
 
+export const WORKSPACE_ICON_MAX_FILE_BYTES = 50 * 1024 * 1024
+export const WORKSPACE_ICON_ACCEPTED_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/svg+xml",
+] as const
+
 /** Socket payload of `emoji:created`. */
 export interface EmojiCreatedPayload {
   workspaceId: string
@@ -2032,6 +2041,11 @@ export interface WorkspaceBootstrap {
   bots: Bot[]
   /** Host personas and bots that wrote in a shared channel copy here, by name only. Optional: payloads cached before this field shipped lack it. */
   actorCopies?: ActorCopy[]
+  /**
+   * Every workspace this one shares or once shared a channel with, so a person copied from it keeps its name and
+   * icon after a disconnect. Optional: payloads cached before this field shipped lack it.
+   */
+  otherWorkspaces?: ConnectedWorkspace[]
   emojis: EmojiEntry[]
   emojiWeights: Record<string, number>
   commands: CommandInfo[]
@@ -2235,6 +2249,7 @@ export interface PendingInvitation {
   id: string
   workspaceId: string
   workspaceName: string
+  workspaceIconKey: string | null
   expiresAt: string | null
 }
 
@@ -2278,7 +2293,9 @@ export interface CreateInvitationLinkResponse {
 }
 
 export interface InvitationLinkLookupResponse {
+  workspaceId: string
   workspaceName: string
+  workspaceIconKey: string | null
   expiresAt: string | null
 }
 

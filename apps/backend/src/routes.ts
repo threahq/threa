@@ -3,7 +3,12 @@ import express, { type Express, type RequestHandler } from "express"
 import type { Server } from "socket.io"
 import { createAuthMiddleware } from "@threahq/backend-common"
 import { createWorkspaceUserMiddleware } from "./middleware/workspace"
-import { createUploadMiddleware, createAvatarUploadMiddleware, createEmojiUploadMiddleware } from "./middleware/upload"
+import {
+  createUploadMiddleware,
+  createAvatarUploadMiddleware,
+  createEmojiUploadMiddleware,
+  createWorkspaceIconUploadMiddleware,
+} from "./middleware/upload"
 import { createRateLimiters, type RateLimiterConfig } from "./middleware/rate-limit"
 import { createOpsAccessMiddleware } from "./middleware/ops-access"
 import { createRequireBotManagement } from "./middleware/bot-management"
@@ -706,6 +711,26 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit("workspace.rename", "write"),
     requireWorkspaceAdmin,
     workspace.update
+  )
+  app.post(
+    "/api/workspaces/:workspaceId/icon",
+    ...authed,
+    audit("workspace.upload_icon", "write"),
+    requireWorkspaceAdmin,
+    createWorkspaceIconUploadMiddleware(),
+    workspace.uploadIcon
+  )
+  app.delete(
+    "/api/workspaces/:workspaceId/icon",
+    ...authed,
+    audit("workspace.remove_icon", "write"),
+    requireWorkspaceAdmin,
+    workspace.removeIcon
+  )
+  app.get(
+    "/api/workspaces/:workspaceId/icon/:file",
+    audit.none("unauthenticated workspace icon serve; the icon is shown on invitation and sign-in surfaces"),
+    workspace.serveIconFile
   )
   app.get(
     "/api/workspaces/:workspaceId/bootstrap",

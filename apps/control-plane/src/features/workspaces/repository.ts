@@ -10,6 +10,7 @@ export interface WorkspaceRegistryRow {
   /** Null for an org workspace nobody has claimed yet. */
   created_by_workos_user_id: string | null
   workos_organization_id: string | null
+  icon_key: string | null
   created_at: Date
   updated_at: Date
 }
@@ -23,7 +24,7 @@ export interface WorkspaceMembershipRow {
 export const WorkspaceRegistryRepository = {
   async findById(db: Querier, id: string): Promise<WorkspaceRegistryRow | null> {
     const result = await db.query<WorkspaceRegistryRow>(
-      `SELECT id, name, slug, region, tier, created_by_workos_user_id, workos_organization_id, created_at, updated_at
+      `SELECT id, name, slug, region, tier, created_by_workos_user_id, workos_organization_id, icon_key, created_at, updated_at
        FROM workspace_registry WHERE id = $1`,
       [id]
     )
@@ -37,7 +38,7 @@ export const WorkspaceRegistryRepository = {
   async findByIds(db: Querier, ids: string[]): Promise<WorkspaceRegistryRow[]> {
     if (ids.length === 0) return []
     const result = await db.query<WorkspaceRegistryRow>(
-      `SELECT id, name, slug, region, tier, created_by_workos_user_id, workos_organization_id, created_at, updated_at
+      `SELECT id, name, slug, region, tier, created_by_workos_user_id, workos_organization_id, icon_key, created_at, updated_at
        FROM workspace_registry WHERE id = ANY($1::text[])`,
       [ids]
     )
@@ -51,7 +52,7 @@ export const WorkspaceRegistryRepository = {
   ): Promise<(WorkspaceRegistryRow & { member_count: number }) | null> {
     const result = await db.query<WorkspaceRegistryRow & { member_count: string }>(
       `SELECT wr.id, wr.name, wr.slug, wr.region, wr.tier, wr.created_by_workos_user_id, wr.workos_organization_id,
-              wr.created_at, wr.updated_at,
+              wr.icon_key, wr.created_at, wr.updated_at,
               COALESCE(COUNT(wm.workspace_id), 0)::text AS member_count
        FROM workspace_registry wr
        LEFT JOIN workspace_memberships wm ON wm.workspace_id = wr.id
@@ -109,7 +110,7 @@ export const WorkspaceRegistryRepository = {
   async listAllWithMemberCounts(db: Querier): Promise<Array<WorkspaceRegistryRow & { member_count: number }>> {
     const result = await db.query<WorkspaceRegistryRow & { member_count: string }>(
       `SELECT wr.id, wr.name, wr.slug, wr.region, wr.tier, wr.created_by_workos_user_id, wr.workos_organization_id,
-              wr.created_at, wr.updated_at,
+              wr.icon_key, wr.created_at, wr.updated_at,
               COALESCE(COUNT(wm.workspace_id), 0)::text AS member_count
        FROM workspace_registry wr
        LEFT JOIN workspace_memberships wm ON wm.workspace_id = wr.id
@@ -164,7 +165,7 @@ export const WorkspaceRegistryRepository = {
 
   async listByUser(db: Querier, workosUserId: string): Promise<WorkspaceRegistryRow[]> {
     const result = await db.query<WorkspaceRegistryRow>(
-      `SELECT wr.id, wr.name, wr.slug, wr.region, wr.tier, wr.created_by_workos_user_id, wr.workos_organization_id, wr.created_at, wr.updated_at
+      `SELECT wr.id, wr.name, wr.slug, wr.region, wr.tier, wr.created_by_workos_user_id, wr.workos_organization_id, wr.icon_key, wr.created_at, wr.updated_at
        FROM workspace_registry wr
        JOIN workspace_memberships wm ON wm.workspace_id = wr.id
        WHERE wm.workos_user_id = $1
@@ -183,7 +184,7 @@ export const WorkspaceRegistryRepository = {
 
   async findBySlug(db: Querier, slug: string): Promise<WorkspaceRegistryRow | null> {
     const result = await db.query<WorkspaceRegistryRow>(
-      `SELECT id, name, slug, region, tier, created_by_workos_user_id, workos_organization_id, created_at, updated_at
+      `SELECT id, name, slug, region, tier, created_by_workos_user_id, workos_organization_id, icon_key, created_at, updated_at
        FROM workspace_registry WHERE slug = $1`,
       [slug]
     )
@@ -205,7 +206,7 @@ export const WorkspaceRegistryRepository = {
     const result = await db.query<WorkspaceRegistryRow>(
       `INSERT INTO workspace_registry (id, name, slug, region, created_by_workos_user_id)
        VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, name, slug, region, tier, created_by_workos_user_id, workos_organization_id, created_at, updated_at`,
+       RETURNING id, name, slug, region, tier, created_by_workos_user_id, workos_organization_id, icon_key, created_at, updated_at`,
       [workspace.id, workspace.name, workspace.slug, workspace.region, workspace.createdByWorkosUserId]
     )
     return result.rows[0]
@@ -228,7 +229,7 @@ export const WorkspaceRegistryRepository = {
 
   async findByOrgKey(db: Querier, orgKey: string): Promise<WorkspaceRegistryRow | null> {
     const result = await db.query<WorkspaceRegistryRow>(
-      `SELECT id, name, slug, region, tier, created_by_workos_user_id, workos_organization_id, created_at, updated_at
+      `SELECT id, name, slug, region, tier, created_by_workos_user_id, workos_organization_id, icon_key, created_at, updated_at
        FROM workspace_registry WHERE org_key = $1`,
       [orgKey]
     )
@@ -246,14 +247,25 @@ export const WorkspaceRegistryRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** Null when no workspace has the id; otherwise its WorkOS organization, if one exists yet. */
-  async updateName(db: Querier, id: string, name: string): Promise<{ workosOrganizationId: string | null } | null> {
-    const result = await db.query<{ workos_organization_id: string | null }>(
-      "UPDATE workspace_registry SET name = $2, updated_at = NOW() WHERE id = $1 RETURNING workos_organization_id",
-      [id, name]
+  /**
+   * Null when no workspace has the id; otherwise its WorkOS organization, if one exists yet, and
+   * whether the name or icon differed from what was stored.
+   */
+  async updateIdentity(
+    db: Querier,
+    id: string,
+    identity: { name: string; iconKey: string | null }
+  ): Promise<{ workosOrganizationId: string | null; changed: boolean } | null> {
+    const result = await db.query<{ workos_organization_id: string | null; changed: boolean }>(
+      `UPDATE workspace_registry w SET name = $2, icon_key = $3, updated_at = NOW()
+       FROM (SELECT name, icon_key FROM workspace_registry WHERE id = $1 FOR UPDATE) old
+       WHERE w.id = $1
+       RETURNING w.workos_organization_id,
+                 (old.name IS DISTINCT FROM w.name OR old.icon_key IS DISTINCT FROM w.icon_key) AS changed`,
+      [id, identity.name, identity.iconKey]
     )
     const row = result.rows[0]
-    return row ? { workosOrganizationId: row.workos_organization_id } : null
+    return row ? { workosOrganizationId: row.workos_organization_id, changed: row.changed } : null
   },
 
   async updateTier(db: Querier, id: string, tier: WorkspaceTier): Promise<boolean> {

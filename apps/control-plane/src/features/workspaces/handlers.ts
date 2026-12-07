@@ -1,7 +1,7 @@
 import type { Request, Response } from "express"
 import { z } from "zod/v4"
 import { HttpError, isValidIanaTimezone } from "@threahq/backend-common"
-import { WORKSPACE_TIER_VALUES, updateWorkspaceSchema, workspaceNameSchema } from "@threahq/types"
+import { WORKSPACE_TIER_VALUES, workspaceNameSchema } from "@threahq/types"
 import type { ControlPlaneWorkspaceService } from "./service"
 import type { InvitationShadowService } from "../invitation-shadows"
 
@@ -21,6 +21,8 @@ const createWorkspaceSchema = z.object({
 })
 
 const setTierSchema = z.object({ tier: z.enum(WORKSPACE_TIER_VALUES) }).strict()
+
+const syncIdentitySchema = z.object({ name: workspaceNameSchema, iconKey: z.string().min(1).nullable() }).strict()
 
 export { createWorkspaceSchema }
 
@@ -87,13 +89,13 @@ export function createWorkspaceHandlers({ workspaceService, shadowService }: Dep
       res.json({ region })
     },
 
-    /** Region → control plane: the workspace's current name, so replays converge. */
-    async syncName(req: Request, res: Response) {
-      const parsed = updateWorkspaceSchema.safeParse(req.body)
+    /** Region → control plane: the workspace's current name and icon, so replays converge. */
+    async syncIdentity(req: Request, res: Response) {
+      const parsed = syncIdentitySchema.safeParse(req.body)
       if (!parsed.success) {
         throw new HttpError("Invalid request body", { status: 400, code: "VALIDATION_ERROR" })
       }
-      await workspaceService.syncName(req.params.workspaceId, parsed.data.name)
+      await workspaceService.syncIdentity(req.params.workspaceId, parsed.data)
       res.status(204).send()
     },
 

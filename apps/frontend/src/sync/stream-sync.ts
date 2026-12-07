@@ -303,7 +303,7 @@ type BootstrapHistory = Pick<
   StreamBootstrap,
   "stream" | "events" | "latestSequence" | "hasOlderEvents" | "syncMode" | "snapshotAt" | "slots" | "sharedMessages"
 > &
-  Partial<Pick<StreamBootstrap, "membership" | "contextBag" | "readState" | "threadStates">>
+  Partial<Pick<StreamBootstrap, "membership" | "contextBag" | "readState" | "threadStates" | "connectedWorkspaces">>
 
 async function pruneBootstrapReplaceWindow(
   workspaceId: string,
@@ -583,6 +583,9 @@ async function writeBootstrapEventsAndStream(
     ...stream,
     ...("membership" in bootstrap ? { notificationLevel: bootstrap.membership?.notificationLevel } : {}),
     ...("contextBag" in bootstrap ? { contextBag: bootstrap.contextBag } : {}),
+    ...(bootstrap.connectedWorkspaces
+      ? { connectedWorkspaceIds: bootstrap.connectedWorkspaces.map((workspace) => workspace.id) }
+      : {}),
     _cachedAt: now,
   }
   const fullStreamData = cachedStream ? mergeStreamByRevision(cachedStream, incomingStreamData) : incomingStreamData

@@ -14,6 +14,10 @@ export function userAvatarToken(avatarKey: string): string {
   return match[1]
 }
 
+function workspaceIconPrefix(workspaceId: string): string {
+  return `avatars/${workspaceId}/workspace`
+}
+
 export class AvatarService {
   private storage: StorageProvider
 
@@ -165,6 +169,17 @@ export class AvatarService {
     file: string
   }): Promise<Readable | null> {
     return this.streamProcessed(`avatars/${params.workspaceId}/personas/${params.personaId}`, params.file)
+  }
+
+  /** Uploads processed workspace icon tiles and returns their key base. */
+  async uploadWorkspaceIcon(workspaceId: string, tiles: Map<number, Buffer>): Promise<string> {
+    const basePath = `${workspaceIconPrefix(workspaceId)}/${Date.now()}`
+    await this.uploadImages(basePath, tiles)
+    return basePath
+  }
+
+  async streamWorkspaceIconFile(params: { workspaceId: string; file: string }): Promise<Readable | null> {
+    return this.streamProcessed(workspaceIconPrefix(params.workspaceId), params.file)
   }
 
   /**

@@ -61,6 +61,18 @@ async function seedMembership(input: {
   }
 }
 
+async function setIdentity(workspaceId: string, identity: { name: string; iconKey: string | null }): Promise<void> {
+  const pool = new Pool({
+    connectionString:
+      process.env.TEST_DATABASE_URL || "postgresql://threa:threa@localhost:5454/threa_control_plane_test",
+  })
+  try {
+    await WorkspaceRegistryRepository.updateIdentity(pool, workspaceId, identity)
+  } finally {
+    await pool.end()
+  }
+}
+
 /** Insert a single waitlist signup directly, mirroring the public signup path. */
 async function seedWaitlistEntry(email: string, source: string | null): Promise<void> {
   const pool = new Pool({
@@ -204,17 +216,25 @@ describe("Backoffice", () => {
       expect(res.data.code).toBe("NOT_PLATFORM_ADMIN")
     })
 
-    test("returns an array for a platform admin", async () => {
+    test("should carry the icon key in the list and detail when the workspace has one", async () => {
       const client = new TestClient()
       const user = await loginAs(client, "workspaces-list-admin@example.com", "Workspaces Admin")
       await grantAdmin(user.id)
+      const ws = await createWorkspace(client, "Backoffice Icon")
+      const iconKey = `avatars/${ws.id}/workspace/1700000000000`
+      await setIdentity(ws.id, { name: "Backoffice Icon", iconKey })
 
-      const res = await client.get<{
-        workspaces: Array<{ id: string; name: string; slug: string; region: string; memberCount: number }>
-      }>("/api/backoffice/workspaces")
+      const list = await client.get<{ workspaces: Array<{ id: string; iconKey: string | null }> }>(
+        "/api/backoffice/workspaces"
+      )
+      const detail = await client.get<{ workspace: { iconKey: string | null } }>(`/api/backoffice/workspaces/${ws.id}`)
 
-      expect(res.status).toBe(200)
-      expect(Array.isArray(res.data.workspaces)).toBe(true)
+      expect({
+        listStatus: list.status,
+        listed: list.data.workspaces.find((w) => w.id === ws.id)?.iconKey,
+        detailStatus: detail.status,
+        detail: detail.data.workspace?.iconKey,
+      }).toEqual({ listStatus: 200, listed: iconKey, detailStatus: 200, detail: iconKey })
     })
   })
 

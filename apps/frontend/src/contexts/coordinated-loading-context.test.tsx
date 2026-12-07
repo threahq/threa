@@ -41,7 +41,7 @@ let mockStreamsLoadState: QueryLoadState = QUERY_LOAD_STATE.PENDING
 let mockStreamResults: MockQueryResult[] = []
 let mockSeedCacheFromIdbResult = false
 let mockHasSeededWorkspaceCache = false
-let mockWorkspace: { id: string } | undefined
+let mockWorkspace: { id: string; iconKey?: string | null } | undefined
 let mockUsers: Array<{ id: string; avatarUrl: string | null }> = []
 let mockStreams: Array<{
   id: string
@@ -497,6 +497,61 @@ describe("CoordinatedLoadingProvider", () => {
     )
     await flushEffects()
     expect(screen.getByTestId("phase").textContent).toBe("ready")
+  })
+
+  /** The reveal phase before any icon decodes, once only the workspace's own icon has, and once the partner's has too. */
+  async function revealPhasesAsIconsDecode(primed: boolean) {
+    makeReadyWorkspaceState()
+    mockSeedCacheFromIdbResult = primed
+    mockWorkspace = { id: "workspace_1", iconKey: "avatars/workspace_1/workspace/100" }
+    mockMetadata = {
+      id: "workspace_1",
+      otherWorkspaces: [
+        { id: "ws_partner", name: "Partner", iconKey: "avatars/ws_partner/workspace/200" },
+        { id: "ws_plain", name: "Plain", iconKey: null },
+      ],
+    } as typeof mockMetadata
+    const decoded = new Set<string>()
+    vi.spyOn(usePreloadImagesModule, "usePreloadImages").mockImplementation((urls) =>
+      urls.every((url) => decoded.has(url))
+    )
+    const tree = () => (
+      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
+        <TestConsumer />
+      </CoordinatedLoadingProvider>
+    )
+
+    const { rerender } = render(tree())
+    await flushEffects()
+    const beforeIcons = screen.getByTestId("phase").textContent
+
+    decoded.add("/api/workspaces/workspace_1/icon/100.64.webp")
+    decoded.add("/api/workspaces/workspace_1/icon/100.256.webp")
+    rerender(tree())
+    await flushEffects()
+    const ownIconOnly = screen.getByTestId("phase").textContent
+
+    decoded.add("/api/workspaces/ws_partner/icon/200.64.webp")
+    rerender(tree())
+    await flushEffects()
+
+    return { beforeIcons, ownIconOnly, afterAll: screen.getByTestId("phase").textContent }
+  }
+
+  it("should hold the reveal until the workspace's own icon and a persisted partner's icon have loaded when nothing is cached", async () => {
+    expect(await revealPhasesAsIconsDecode(false)).toEqual({
+      beforeIcons: "loading",
+      ownIconOnly: "loading",
+      afterAll: "ready",
+    })
+  })
+
+  it("should hold the reveal until the workspace's own icon and a persisted partner's icon have loaded when the cache is primed and no bootstrap has arrived", async () => {
+    expect(await revealPhasesAsIconsDecode(true)).toEqual({
+      beforeIcons: "loading",
+      ownIconOnly: "loading",
+      afterAll: "ready",
+    })
   })
 
   it("holds content until the emoji sheets have settled, even with a primed cache", async () => {
@@ -1083,6 +1138,7 @@ describe("CoordinatedLoadingProvider store publication", () => {
         slug: "clp",
         tier: "full",
         createdBy: "user_1",
+        iconKey: null,
         createdAt: now,
         updatedAt: now,
       },

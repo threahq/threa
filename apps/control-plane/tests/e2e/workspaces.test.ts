@@ -1,5 +1,7 @@
 import { describe, test, expect } from "bun:test"
+import { Pool } from "pg"
 import { TestClient, loginAs, createWorkspace } from "../client"
+import { WorkspaceRegistryRepository } from "../../src/features/workspaces"
 
 describe("Workspaces", () => {
   test("GET /api/workspaces returns 401 without auth", async () => {
@@ -55,15 +57,28 @@ describe("Workspaces", () => {
     const client = new TestClient()
     await loginAs(client, "ws-list@example.com", "WS Lister")
 
-    await createWorkspace(client, "Listed WS 1")
+    const first = await createWorkspace(client, "Listed WS 1")
     await createWorkspace(client, "Listed WS 2")
+    const iconKey = `avatars/${first.id}/workspace/1700000000000`
+    const pool = new Pool({
+      connectionString:
+        process.env.TEST_DATABASE_URL || "postgresql://threa:threa@localhost:5454/threa_control_plane_test",
+    })
+    try {
+      await WorkspaceRegistryRepository.updateIdentity(pool, first.id, { name: "Listed WS 1", iconKey })
+    } finally {
+      await pool.end()
+    }
 
-    const res = await client.get<{ workspaces: Array<{ name: string; region: string }> }>("/api/workspaces")
+    const res = await client.get<{ workspaces: Array<{ name: string; iconKey: string | null }> }>("/api/workspaces")
     expect(res.status).toBe(200)
 
-    const names = res.data.workspaces.map((w) => w.name)
-    expect(names).toContain("Listed WS 1")
-    expect(names).toContain("Listed WS 2")
+    expect(res.data.workspaces.map(({ name, iconKey }) => ({ name, iconKey }))).toEqual(
+      expect.arrayContaining([
+        { name: "Listed WS 1", iconKey },
+        { name: "Listed WS 2", iconKey: null },
+      ])
+    )
   })
 
   test("workspaces are scoped to user", async () => {

@@ -16,6 +16,18 @@ function decodeRetained(url: string): Promise<void> {
   return img.decode().catch(() => {})
 }
 
+/** Resolves once every URL is decoded or has failed, or after the preload timeout. */
+export function decodeImages(urls: string[]): Promise<void> {
+  if (urls.length === 0) return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, PRELOAD_TIMEOUT_MS)
+    void Promise.all(urls.map(decodeRetained)).then(() => {
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+}
+
 /** @internal Test-only: forget every retained image. */
 export function resetRetainedImagesForTests(): void {
   retainedImages.clear()

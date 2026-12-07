@@ -84,6 +84,7 @@ export {
   type CallInvitationSettledOutboxPayload,
   type StreamCallStartedOutboxPayload,
   type StreamConnectionUpdatedOutboxPayload,
+  type OtherWorkspaceUpdatedOutboxPayload,
   type StreamCallEndedOutboxPayload,
   type CallParticipantsChangedOutboxPayload,
   type UserScopedEventType,

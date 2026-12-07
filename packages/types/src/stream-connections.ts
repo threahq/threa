@@ -78,6 +78,9 @@ export const streamConnectionSnapshotSchema = z.object({
   /** The channel's other partners, each holding a peer row for this connection. Empty while the invite is pending. */
   peerWorkspaceIds: z.array(z.string().min(1)),
   expiresAt: z.iso.datetime(),
+  /** Absent from a control plane that predates workspace icons. */
+  hostWorkspaceIconKey: z.string().nullable().default(null),
+  partnerWorkspaceIconKey: z.string().nullable().default(null),
 })
 export type StreamConnectionSnapshot = z.infer<typeof streamConnectionSnapshotSchema>
 
@@ -96,6 +99,7 @@ export type StreamConnectionChannel = z.infer<typeof streamConnectionChannelSche
 export interface ConnectedWorkspace {
   id: string
   name: string
+  iconKey: string | null
 }
 
 /** One side's view of a connection, as the regional API returns it. */
@@ -109,6 +113,7 @@ export interface StreamConnection {
   streamId: string
   remoteWorkspaceId: string | null
   remoteWorkspaceName: string | null
+  remoteWorkspaceIconKey: string | null
   /** The partner admin's choice at accept. Null until accepted. */
   partnerVisibility: Visibility | null
   /** Who minted the link. Only on the host's row, since the id names a user of the host workspace. */
@@ -153,6 +158,7 @@ export type AcceptStreamConnectionInput = z.infer<typeof acceptStreamConnectionS
 interface StreamConnectionLookupBase {
   hostWorkspaceId: string
   hostWorkspaceName: string
+  hostWorkspaceIconKey: string | null
   /** Where the host's data lives. Accepting agrees to the partner's copy being served from there too. */
   hostRegion: string
   streamDisplayName: string | null
@@ -162,6 +168,7 @@ interface StreamConnectionLookupBase {
 interface StreamConnectionLookupPartner {
   workspaceId: string
   workspaceName: string
+  workspaceIconKey: string | null
 }
 
 /**
@@ -173,6 +180,7 @@ export type StreamConnectionLookupResponse =
       state: typeof StreamConnectionStates.INVITED
       partnerWorkspaceId: null
       partnerWorkspaceName: null
+      partnerWorkspaceIconKey: null
       /** Workspaces already in the channel, who will see what the accepting workspace's members post. */
       partners: StreamConnectionLookupPartner[]
     })
@@ -180,6 +188,7 @@ export type StreamConnectionLookupResponse =
       state: typeof StreamConnectionStates.ACTIVE
       partnerWorkspaceId: string
       partnerWorkspaceName: string
+      partnerWorkspaceIconKey: string | null
     })
 
 // The bridge: how a partner's region reads a shared channel from the host's

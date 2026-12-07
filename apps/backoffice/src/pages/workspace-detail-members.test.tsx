@@ -32,6 +32,7 @@ function makeWorkspace(overrides: Partial<WorkspaceDetail> = {}): WorkspaceDetai
     tier: "full",
     createdByWorkosUserId: "user_01",
     workosOrganizationId: "org_01",
+    iconKey: null,
     memberCount: 0,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),

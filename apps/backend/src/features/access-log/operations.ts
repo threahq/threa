@@ -35,6 +35,8 @@ export const ACCESS_LOG_OPERATIONS = [
   "workspace.create",
   "workspace.get",
   "workspace.rename",
+  "workspace.upload_icon",
+  "workspace.remove_icon",
   "workspace.bootstrap",
   "workspace.list_users",
   "workspace.slug_available",

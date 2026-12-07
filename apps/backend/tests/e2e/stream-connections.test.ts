@@ -87,6 +87,8 @@ describe("Stream connections E2E", () => {
       acceptedBy: null,
       peerWorkspaceIds: [],
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      hostWorkspaceIconKey: null,
+      partnerWorkspaceIconKey: null,
     }
   }
 

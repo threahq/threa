@@ -1,4 +1,4 @@
-import { api, postAvatarUpload } from "./client"
+import { api, postAvatarUpload, postMultipartFile } from "./client"
 import { BOOTSTRAP_ACCOUNT_PARAM, BOOTSTRAP_FRESH_PARAM } from "@/lib/sw-bootstrap-prefetch"
 import type {
   Workspace,
@@ -48,6 +48,19 @@ export const workspacesApi = {
 
   async rename(workspaceId: string, name: string): Promise<Workspace> {
     const res = await api.patch<{ workspace: Workspace }>(`/api/workspaces/${workspaceId}`, { name })
+    return res.workspace
+  },
+
+  async uploadIcon(workspaceId: string, file: File): Promise<Workspace> {
+    const res = await postMultipartFile<{ workspace: Workspace }>(`/api/workspaces/${workspaceId}/icon`, file, "icon", {
+      code: "WORKSPACE_ICON_UPLOAD_ERROR",
+      message: "Couldn't upload the icon",
+    })
+    return res.workspace
+  },
+
+  async removeIcon(workspaceId: string): Promise<Workspace> {
+    const res = await api.delete<{ workspace: Workspace }>(`/api/workspaces/${workspaceId}/icon`)
     return res.workspace
   },
 

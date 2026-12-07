@@ -54,6 +54,8 @@ describe("Stream connection wake", () => {
       acceptedBy: "usr_accepter",
       peerWorkspaceIds: [],
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      hostWorkspaceIconKey: null,
+      partnerWorkspaceIconKey: null,
     }
     await syncConnection(hostClient, connection)
     // Activating the connection queues the partner's first pull; tests start from an empty queue.

@@ -14,7 +14,7 @@ import { useQuickSwitcher, usePreferences, useSettings, useSidebar } from "@/con
 import { SETTINGS_ENTRY_ATTRIBUTE } from "@/contexts/settings-context"
 import { useSearchPanel } from "@/components/search/search-panel-context"
 import { useInputMode } from "@/hooks/use-input-mode"
-import { ThreaLogo } from "@/components/threa-logo"
+import { WorkspaceIcon } from "@/components/workspace-icon"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -29,9 +29,10 @@ import { SidebarActionMenu, browseStreamsAction, type SidebarActionItem } from "
 interface SidebarHeaderProps {
   workspaceName: string
   workspaceId: string
+  iconKey: string | null
 }
 
-export const SidebarHeader = memo(function SidebarHeader({ workspaceName, workspaceId }: SidebarHeaderProps) {
+export const SidebarHeader = memo(function SidebarHeader({ workspaceName, workspaceId, iconKey }: SidebarHeaderProps) {
   const { openSwitcher } = useQuickSwitcher()
   const { openSearch } = useSearchPanel()
   const { collapseOnMobile } = useSidebar()
@@ -107,7 +108,7 @@ export const SidebarHeader = memo(function SidebarHeader({ workspaceName, worksp
         className="flex min-w-0 items-center gap-2 truncate transition-opacity hover:opacity-80"
         onClick={collapseOnMobile}
       >
-        <ThreaLogo size="sm" />
+        <WorkspaceIcon workspaceId={workspaceId} iconKey={iconKey} size={24} />
         <span className="truncate text-sm font-semibold">{workspaceName}</span>
       </Link>
       <div className="ml-auto flex items-center">

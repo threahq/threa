@@ -16,6 +16,7 @@ const workspace: WorkspaceDetail = {
   tier: "full",
   createdByWorkosUserId: "user_01",
   workosOrganizationId: null,
+  iconKey: null,
   memberCount: 0,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),

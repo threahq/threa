@@ -18,6 +18,8 @@ export interface WorkspaceService {
   listRegions: typeof workspacesApi.listRegions
   get: typeof workspacesApi.get
   rename: typeof workspacesApi.rename
+  uploadIcon: typeof workspacesApi.uploadIcon
+  removeIcon: typeof workspacesApi.removeIcon
   bootstrap: typeof workspacesApi.bootstrap
   create: typeof workspacesApi.create
   markAllAsRead: typeof workspacesApi.markAllAsRead

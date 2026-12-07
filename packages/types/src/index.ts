@@ -448,7 +448,15 @@ export { matchesBoardLens, degradeBoardLens } from "./board-lens"
 export { summarizeSdpMSections } from "./sdp"
 
 // Domain entities (wire format)
-export { getAvatarUrl, getBotAvatarUrl, getPersonaAvatarUrl, getCustomEmojiUrl, emojiArtStem } from "./domain"
+export {
+  getAvatarUrl,
+  getWorkspaceIconUrl,
+  workspaceIconTileFor,
+  getBotAvatarUrl,
+  getPersonaAvatarUrl,
+  getCustomEmojiUrl,
+  emojiArtStem,
+} from "./domain"
 export type {
   Workspace,
   User,
@@ -920,6 +928,8 @@ export {
   CUSTOM_EMOJI_MAX_FILE_BYTES,
   CUSTOM_EMOJI_ACCEPTED_MIME_TYPES,
   CUSTOM_EMOJI_SIZE,
+  WORKSPACE_ICON_MAX_FILE_BYTES,
+  WORKSPACE_ICON_ACCEPTED_MIME_TYPES,
   emojiNameFromFilename,
   emojiNameFromText,
   EMOJI_IMPORT_MAX_ITEMS,
@@ -1570,6 +1580,8 @@ export {
   workspaceNameSchema,
   updateWorkspaceSchema,
   type WorkspaceNameUpdatedPayload,
+  type WorkspaceIconUpdatedPayload,
+  type OtherWorkspaceUpdatedPayload,
 } from "./workspaces"
 
 // Org workspaces (Threa Connect: the unclaimed workspace for a counterpart org)

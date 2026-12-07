@@ -5,6 +5,7 @@ import type {
   BoardPost,
   BoardPostMessage,
   CompanionMode,
+  ConnectedWorkspace,
   ConversationDirective,
   E2eActor,
   EmojiPack,
@@ -55,6 +56,8 @@ export interface CachedWorkspace {
   slug: string
   /** Where the workspace's data lives; absent in single-region dev. */
   region?: string
+  /** Absent on rows cached before workspace icons shipped. */
+  iconKey?: string | null
   createdAt: string
   updatedAt: string
   _cachedAt: number
@@ -165,6 +168,11 @@ export interface CachedStream {
    * optional on the type so older cached records still parse.
    */
   contextBag?: StreamContextBagPayload
+  /**
+   * The other workspaces this channel is shared with, from its stream bootstrap's `connectedWorkspaces`; their names
+   * and icons live in the workspace metadata's `otherWorkspaces`. Absent until the stream bootstraps.
+   */
+  connectedWorkspaceIds?: string[]
   /**
    * End-to-end encryption markers. Present iff this stream is in
    * `e2e_streams`. Drives the send-path encrypt branch and the inbound
@@ -1038,6 +1046,8 @@ export interface CachedWorkspaceMetadata {
   featureFlags?: FeatureFlagLayers
   /** The user's Meet Ariadne scratchpad; set means the checklist item is done. Absent on rows cached before it shipped. */
   onboardingStreamId?: string | null
+  /** The bootstrap's `otherWorkspaces`, kept live by `workspace:other_workspace_updated`. Absent on rows cached before it shipped. */
+  otherWorkspaces?: ConnectedWorkspace[]
   /**
    * Commands surfaced in the slash-command menu. `kind` defaults to "server"
    * for backwards compatibility with older cached rows; "client-action" items
@@ -1922,6 +1932,10 @@ export class ThreaDatabase extends Dexie {
       streamConversations: "[workspaceId+streamId], workspaceId",
       ...sqliteMarksSchema(["streamConversations"]),
     })
+
+    // v62: workspaceMetadata gains optional `otherWorkspaces` and streams optional `connectedWorkspaceIds`, both
+    // unindexed, no schema delta (see v40).
+    this.version(62).stores({})
 
     this.composerLoaded = this.table(COMPOSER_LOADED_STORE)
     this.composerTarget = this.table(COMPOSER_TARGET_STORE)

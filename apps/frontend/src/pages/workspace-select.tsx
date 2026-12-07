@@ -6,10 +6,16 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ThreaLogo } from "@/components/threa-logo"
+import { WorkspaceIcon } from "@/components/workspace-icon"
 import { LogoutScopeDialog, useLogout } from "@/components/account-switcher"
 import { ApiError } from "@/api/client"
 import { formatRegion } from "@/lib/regions"
 import { INVITATION_ERROR_CODES, isInvitationErrorCode, type InvitationErrorCode } from "@/api/invitations"
+import { usePreloadImages } from "@/hooks/use-preload-images"
+import { workspaceIconUrls } from "@/lib/workspace-icons"
+import { workspaceIconTileFor } from "@threahq/types"
+
+const ROW_ICON_SIZE = 20
 
 const ACCEPT_INVITATION_ERRORS: Record<InvitationErrorCode, string> = {
   [INVITATION_ERROR_CODES.REVOKED]: "This invitation was revoked.",
@@ -72,6 +78,26 @@ export function WorkspaceSelectPage() {
   const [acceptError, setAcceptError] = useState<string | null>(null)
   const createWorkspaceErrorMessage = getCreateWorkspaceErrorMessage(createWorkspace.error)
   const showRegionPicker = regions && regions.length > 1
+  const iconsReady = usePreloadImages(
+    workspaceIconUrls(
+      [
+        ...pendingInvitations.map((invitation) => ({
+          workspaceId: invitation.workspaceId,
+          iconKey: invitation.workspaceIconKey,
+        })),
+        ...(displayWorkspaces ?? []).map((workspace) => ({ workspaceId: workspace.id, iconKey: workspace.iconKey })),
+      ],
+      [workspaceIconTileFor(ROW_ICON_SIZE)]
+    )
+  )
+  const loadingScreen = (
+    <div className="flex min-h-screen items-center justify-center bg-background">
+      <div className="flex flex-col items-center gap-4">
+        <ThreaLogo size="lg" className="animate-pulse" />
+        <p className="text-muted-foreground text-sm">Loading...</p>
+      </div>
+    </div>
+  )
 
   const handleCreateWorkspace = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -112,16 +138,7 @@ export function WorkspaceSelectPage() {
     }
     // Genuine cold visit: auth still resolving, or the IDB cache resolved
     // empty and we're still waiting on the network. Nothing to show → spinner.
-    if (authLoading || workspacesLoading) {
-      return (
-        <div className="flex min-h-screen items-center justify-center bg-background">
-          <div className="flex flex-col items-center gap-4">
-            <ThreaLogo size="lg" className="animate-pulse" />
-            <p className="text-muted-foreground text-sm">Loading...</p>
-          </div>
-        </div>
-      )
-    }
+    if (authLoading || workspacesLoading) return loadingScreen
   }
 
   // A failed revalidation must not blank out a usable cached list (offline /
@@ -152,6 +169,9 @@ export function WorkspaceSelectPage() {
     return <Navigate to={`/w/${workspaces[0].id}`} replace />
   }
 
+  // The rows appear with their icons: a cached list keeps its blank first frame, a fetched one its spinner.
+  if (!iconsReady) return cachedWorkspaces?.length ? null : loadingScreen
+
   const hasNothingToJoin = !displayWorkspaces?.length && pendingInvitations.length === 0
 
   return (
@@ -175,7 +195,14 @@ export function WorkspaceSelectPage() {
             <p className="text-sm font-medium text-muted-foreground">Pending invitations</p>
             {pendingInvitations.map((invitation) => (
               <div key={invitation.id} className="flex items-center justify-between rounded-md border px-3 py-2">
-                <span className="truncate text-sm">{invitation.workspaceName}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <WorkspaceIcon
+                    workspaceId={invitation.workspaceId}
+                    iconKey={invitation.workspaceIconKey}
+                    size={ROW_ICON_SIZE}
+                  />
+                  <span className="truncate text-sm">{invitation.workspaceName}</span>
+                </span>
                 <Button
                   size="sm"
                   variant="default"
@@ -193,8 +220,9 @@ export function WorkspaceSelectPage() {
         {displayWorkspaces && displayWorkspaces.length > 0 && (
           <div className="flex flex-col gap-2">
             {displayWorkspaces.map((workspace) => (
-              <Button key={workspace.id} asChild variant="outline" className="w-64 justify-start">
+              <Button key={workspace.id} asChild variant="outline" className="w-64 justify-start [&_svg]:size-5">
                 <Link to={`/w/${workspace.id}`}>
+                  <WorkspaceIcon workspaceId={workspace.id} iconKey={workspace.iconKey} size={ROW_ICON_SIZE} />
                   <span className="truncate">{workspace.name}</span>
                 </Link>
               </Button>

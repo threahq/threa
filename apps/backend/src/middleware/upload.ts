@@ -6,6 +6,8 @@ import {
   ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
   CUSTOM_EMOJI_ACCEPTED_MIME_TYPES,
   CUSTOM_EMOJI_MAX_FILE_BYTES,
+  WORKSPACE_ICON_ACCEPTED_MIME_TYPES,
+  WORKSPACE_ICON_MAX_FILE_BYTES,
 } from "@threahq/types"
 import type { Request, RequestHandler } from "express"
 import type { S3Config } from "../lib/env"
@@ -108,26 +110,28 @@ export function createUploadMiddleware({ s3Config }: UploadMiddlewareConfig): Re
   return asClientError(upload.single("file"))
 }
 
-const AVATAR_MAX_FILE_SIZE = 50 * 1024 * 1024 // 50MB
-const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
-
 /**
  * Memory storage is correct here: the size cap keeps memory bounded,
  * and we need the buffer for sharp processing before uploading to S3.
  */
-export function createAvatarUploadMiddleware(): RequestHandler {
+function createImageUploadMiddleware(params: {
+  field: string
+  maxBytes: number
+  mimeTypes: readonly string[]
+}): RequestHandler {
+  const accepted = new Set(params.mimeTypes)
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: {
-      fileSize: AVATAR_MAX_FILE_SIZE,
+      fileSize: params.maxBytes,
       files: 1,
     },
     fileFilter: (_req, file, cb) => {
-      if (ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
+      if (accepted.has(file.mimetype)) {
         cb(null, true)
       } else {
         cb(
-          new HttpError(`Invalid file type: ${file.mimetype}. Allowed: JPEG, PNG, GIF, WebP`, {
+          new HttpError(`Invalid file type: ${file.mimetype}. Allowed: ${params.mimeTypes.join(", ")}`, {
             status: 400,
             code: "INVALID_FILE_TYPE",
           })
@@ -136,32 +140,29 @@ export function createAvatarUploadMiddleware(): RequestHandler {
     },
   })
 
-  return asClientError(upload.single("avatar"))
+  return asClientError(upload.single(params.field))
 }
 
-const CUSTOM_EMOJI_MIME_TYPES = new Set<string>(CUSTOM_EMOJI_ACCEPTED_MIME_TYPES)
-
-/** Memory storage for the same reason as avatars: sharp needs the buffer, and the size cap bounds it. */
-export function createEmojiUploadMiddleware(): RequestHandler {
-  const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: {
-      fileSize: CUSTOM_EMOJI_MAX_FILE_BYTES,
-      files: 1,
-    },
-    fileFilter: (_req, file, cb) => {
-      if (CUSTOM_EMOJI_MIME_TYPES.has(file.mimetype)) {
-        cb(null, true)
-      } else {
-        cb(
-          new HttpError(`Invalid file type: ${file.mimetype}. Allowed: JPEG, PNG, GIF, WebP`, {
-            status: 400,
-            code: "INVALID_FILE_TYPE",
-          })
-        )
-      }
-    },
+export function createAvatarUploadMiddleware(): RequestHandler {
+  return createImageUploadMiddleware({
+    field: "avatar",
+    maxBytes: 50 * 1024 * 1024,
+    mimeTypes: ["image/jpeg", "image/png", "image/webp"],
   })
+}
 
-  return asClientError(upload.single("image"))
+export function createEmojiUploadMiddleware(): RequestHandler {
+  return createImageUploadMiddleware({
+    field: "image",
+    maxBytes: CUSTOM_EMOJI_MAX_FILE_BYTES,
+    mimeTypes: CUSTOM_EMOJI_ACCEPTED_MIME_TYPES,
+  })
+}
+
+export function createWorkspaceIconUploadMiddleware(): RequestHandler {
+  return createImageUploadMiddleware({
+    field: "icon",
+    maxBytes: WORKSPACE_ICON_MAX_FILE_BYTES,
+    mimeTypes: WORKSPACE_ICON_ACCEPTED_MIME_TYPES,
+  })
 }

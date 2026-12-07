@@ -1,8 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { WORKSPACE_PERMISSION_SCOPES, type Workspace, type WorkspaceBootstrap } from "@threahq/types"
+import {
+  WORKSPACE_ICON_MAX_FILE_BYTES,
+  WORKSPACE_PERMISSION_SCOPES,
+  type Workspace,
+  type WorkspaceBootstrap,
+} from "@threahq/types"
 import { workspacesApi } from "@/api/workspaces"
+import { ApiError } from "@/api/client"
+import { stubImageLoading } from "@/test/image"
 import * as contextsModule from "@/contexts"
 import { ServicesProvider } from "@/contexts"
 import { formatTimezoneLabel } from "@/components/ui/timezone-picker"
@@ -13,12 +20,13 @@ import { GeneralTab } from "./general-tab"
 import { TEST_WORKSPACE_ID, renderWorkspaceSettings } from "./test-harness"
 import { toast } from "sonner"
 
-async function seedWorkspace(region?: string, createdAt = new Date().toISOString()) {
+async function seedWorkspace(region?: string, createdAt = new Date().toISOString(), iconKey: string | null = null) {
   await db.workspaces.put({
     id: TEST_WORKSPACE_ID,
     name: "Acme",
     slug: "acme",
     region,
+    iconKey,
     createdAt,
     updatedAt: createdAt,
     _cachedAt: Date.now(),
@@ -162,5 +170,111 @@ describe("GeneralTab", () => {
     renderTab(ADMIN)
 
     expect(await screen.findByRole("combobox")).toHaveTextContent(/Asia\/Tokyo/)
+  })
+
+  describe("icon", () => {
+    const ICON_KEY = `avatars/${TEST_WORKSPACE_ID}/workspace/123`
+    const iconSrc = () => document.querySelector("img")?.getAttribute("src") ?? null
+
+    beforeEach(() => {
+      stubImageLoading()
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    async function uploadFile(container: HTMLElement) {
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole("button", { name: "Icon Upload" }))
+      const file = new File(["png"], "logo.png", { type: "image/png" })
+      await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, file)
+      return file
+    }
+
+    it("should show the uploaded icon when the upload answers, before any event from the server", async () => {
+      await seedWorkspace()
+      const upload = vi
+        .spyOn(workspacesApi, "uploadIcon")
+        .mockResolvedValue({ id: TEST_WORKSPACE_ID, name: "Acme", iconKey: ICON_KEY } as Workspace)
+      const { container } = renderTab(ADMIN)
+
+      const file = await uploadFile(container)
+
+      await waitFor(() => expect(iconSrc()).toBe("/api/workspaces/ws_1/icon/123.256.webp"))
+      expect({
+        calls: upload.mock.calls,
+        replace: screen.getByRole("button", { name: "Icon Replace" }) !== null,
+        remove: screen.getByRole("button", { name: "Icon Remove" }) !== null,
+      }).toEqual({ calls: [[TEST_WORKSPACE_ID, file]], replace: true, remove: true })
+    })
+
+    it("should say the file is unreadable when the server rejects it as an invalid icon", async () => {
+      await seedWorkspace()
+      vi.spyOn(workspacesApi, "uploadIcon").mockRejectedValue(
+        new ApiError(400, "WORKSPACE_ICON_INVALID", "Unsupported image")
+      )
+      const { container } = renderTab(ADMIN)
+
+      await uploadFile(container)
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("That file isn't an image Threa can read.")
+    })
+
+    it("should fall back to the generic sentence when the upload fails for an unknown reason", async () => {
+      await seedWorkspace()
+      vi.spyOn(workspacesApi, "uploadIcon").mockRejectedValue(new ApiError(500, "INTERNAL_ERROR", "boom"))
+      const { container } = renderTab(ADMIN)
+
+      await uploadFile(container)
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't upload the icon")
+    })
+
+    it("should return to the Threa logo when the icon is removed", async () => {
+      await seedWorkspace(undefined, undefined, ICON_KEY)
+      vi.spyOn(workspacesApi, "removeIcon").mockResolvedValue({
+        id: TEST_WORKSPACE_ID,
+        name: "Acme",
+        iconKey: null,
+      } as Workspace)
+      const user = userEvent.setup()
+      renderTab(ADMIN)
+
+      await user.click(await screen.findByRole("button", { name: "Icon Remove" }))
+
+      await waitFor(() => expect(iconSrc()).toBeNull())
+      expect({
+        upload: screen.getByRole("button", { name: "Icon Upload" }) !== null,
+        remove: screen.queryByRole("button", { name: /Remove/ }),
+      }).toEqual({ upload: true, remove: null })
+    })
+
+    it("should offer no upload or remove control when the viewer is not an admin", async () => {
+      await seedWorkspace(undefined, undefined, ICON_KEY)
+      renderTab([])
+
+      expect(await screen.findByText("Only admins can change the icon.")).toBeInTheDocument()
+      expect({
+        image: iconSrc(),
+        upload: screen.queryByRole("button", { name: /Upload|Replace/ }),
+        remove: screen.queryByRole("button", { name: /Remove/ }),
+      }).toEqual({ image: "/api/workspaces/ws_1/icon/123.256.webp", upload: null, remove: null })
+    })
+
+    it("should refuse a file larger than the limit without calling the API", async () => {
+      await seedWorkspace()
+      const upload = vi.spyOn(workspacesApi, "uploadIcon")
+      const user = userEvent.setup()
+      const { container } = renderTab(ADMIN)
+      await screen.findByRole("button", { name: "Icon Upload" })
+
+      const file = new File(["x"], "huge.png", { type: "image/png" })
+      Object.defineProperty(file, "size", { value: WORKSPACE_ICON_MAX_FILE_BYTES + 1 })
+      await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, file)
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("That image is too large. The limit is 50 MB.")
+      expect(upload).not.toHaveBeenCalled()
+    })
   })
 })

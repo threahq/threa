@@ -91,6 +91,7 @@ export class InvitationShadowService {
       id: row.id,
       workspaceId: row.workspace_id,
       workspaceName: row.workspace_name,
+      workspaceIconKey: row.workspace_icon_key,
       expiresAt: row.expires_at?.toISOString() ?? null,
     }))
   }
@@ -320,8 +321,8 @@ export class InvitationShadowService {
   }
 
   /**
-   * Resolve a public-surface link token. Returns workspace name + expiry only —
-   * never the email, role, note, or inviter identity.
+   * Resolve a public-surface link token. Returns the workspace's id, name and icon
+   * plus the expiry — never the email, role, note, or inviter identity.
    */
   async lookupByToken(token: string): Promise<InvitationLinkLookupResponse> {
     const tokenHash = hashToken(token)
@@ -343,7 +344,9 @@ export class InvitationShadowService {
     }
 
     return {
+      workspaceId: row.workspace_id,
       workspaceName: row.workspace_name,
+      workspaceIconKey: row.workspace_icon_key,
       expiresAt: row.expires_at?.toISOString() ?? null,
     }
   }

@@ -80,6 +80,8 @@ export interface Workspace {
   tier: WorkspaceTier
   /** Null for an org workspace nobody has claimed yet. */
   createdBy: string | null
+  /** S3 key base (avatars/{workspaceId}/workspace/{timestamp}); null shows the Threa logo. */
+  iconKey: string | null
   createdAt: string
   updatedAt: string
 }
@@ -143,6 +145,33 @@ export function getAvatarUrl(
   }
 
   return `/api/workspaces/${workspaceId}/users/${userId}/avatar/${timestamp}.${size}.webp`
+}
+
+export function getWorkspaceIconUrl(
+  workspaceId: string,
+  iconKey: string | null | undefined,
+  size: 256 | 64
+): string | undefined {
+  if (!iconKey) return undefined
+
+  const match = iconKey.match(/^avatars\/([^/]+)\/workspace\/(\d+)$/)
+  if (!match) {
+    console.error(`Malformed iconKey: "${iconKey}" (expected avatars/{workspaceId}/workspace/{timestamp})`)
+    return undefined
+  }
+
+  const [, embeddedWorkspaceId, timestamp] = match
+  if (embeddedWorkspaceId !== workspaceId) {
+    console.error(`iconKey workspaceId mismatch: key has "${embeddedWorkspaceId}" but received "${workspaceId}"`)
+    return undefined
+  }
+
+  return `/api/workspaces/${workspaceId}/icon/${timestamp}.${size}.webp`
+}
+
+/** The tile to draw a workspace icon from at `displaySize` CSS px: 64 stays sharp up to 32 px on a 2x screen. */
+export function workspaceIconTileFor(displaySize: number): 256 | 64 {
+  return displaySize <= 32 ? 64 : 256
 }
 
 export function getCustomEmojiUrl(workspaceId: string, emojiId: string): string {

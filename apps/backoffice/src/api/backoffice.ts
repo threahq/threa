@@ -15,6 +15,7 @@ export interface WorkspaceSummary {
   tier: WorkspaceTier
   createdByWorkosUserId: string | null
   workosOrganizationId: string | null
+  iconKey: string | null
   memberCount: number
   createdAt: string
   updatedAt: string

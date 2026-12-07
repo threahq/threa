@@ -1,3 +1,4 @@
+import type { Readable } from "node:stream"
 import { z } from "zod"
 import type { Request, Response } from "express"
 import { setAuditSubjects } from "../access-log"
@@ -24,6 +25,7 @@ import { BotRepository, serializeBot } from "../public-api"
 import { AgentSessionRepository } from "../agents"
 import { projectActiveAgentSessions } from "./active-agent-sessions"
 import { ActorCopyRepository } from "./actor-copy-repository"
+import { StreamConnectionRepository } from "../stream-connections"
 import { displayNameFromWorkos, type WorkosOrgService } from "@threahq/backend-common"
 import { HttpError } from "../../lib/errors"
 import { validateRequest } from "../../lib/validation"
@@ -147,6 +149,29 @@ export function createWorkspaceHandlers({
       res.json({ workspace: withRegion(workspace) })
     },
 
+    async uploadIcon(req: Request, res: Response) {
+      if (!req.file) {
+        throw new HttpError("No file uploaded", { status: 400, code: "NO_FILE" })
+      }
+      const workspace = await workspaceService.setIcon(req.workspaceId!, req.file.buffer)
+      res.json({ workspace: withRegion(workspace) })
+    },
+
+    async removeIcon(req: Request, res: Response) {
+      const workspace = await workspaceService.removeIcon(req.workspaceId!)
+      res.json({ workspace: withRegion(workspace) })
+    },
+
+    async serveIconFile(req: Request, res: Response) {
+      const { workspaceId, file } = req.params
+      if (!workspaceId || !file) {
+        return res.status(404).end()
+      }
+      // The backoffice draws workspace icons from its own origin.
+      res.set("Cross-Origin-Resource-Policy", "cross-origin")
+      await serveImmutableWebp(res, () => avatarService.streamWorkspaceIconFile({ workspaceId, file }))
+    },
+
     async create(req: Request, res: Response) {
       // Pre-workspace route: uses WorkOS identity (no workspace user context yet)
       const workosUserId = req.workosUserId!
@@ -213,6 +238,7 @@ export function createWorkspaceHandlers({
         inboxHeldStreamIds,
         onboardingStreamId,
         customEmojis,
+        otherWorkspaces,
       ] = await Promise.all([
         workspaceService.getWorkspaceById(workspaceId),
         workspaceService.getUsers(workspaceId, { kind: "user", userId }),
@@ -242,6 +268,7 @@ export function createWorkspaceHandlers({
         streamService.listInboxHeldStreamIds(workspaceId, userId),
         onboardingService.findMeetAriadneStreamId(workspaceId, userId),
         listCustomEmojiEntries(pool, workspaceId),
+        StreamConnectionRepository.listOtherWorkspaces(pool, workspaceId),
       ])
 
       if (!workspace) {
@@ -394,6 +421,7 @@ export function createWorkspaceHandlers({
         personas,
         bots: bots.map(serializeBot),
         actorCopies,
+        otherWorkspaces,
         emojis: [...getEmojiList(), ...customEmojis],
         emojiWeights,
         commands,
@@ -548,25 +576,28 @@ export function createWorkspaceHandlers({
       if (!workspaceId || !userId || !file) {
         return res.status(404).end()
       }
-
-      try {
-        const stream = await avatarService.streamAvatarFile({ workspaceId, userId, file })
-        if (!stream) return res.status(404).end()
-
-        res.set("Content-Type", "image/webp")
-        res.set("Cache-Control", "public, max-age=31536000, immutable")
-        stream.on("error", () => {
-          if (!res.headersSent) {
-            res.status(500).end()
-          } else {
-            // Aborting keeps a truncated body from reading as a complete, immutably cached file.
-            res.destroy()
-          }
-        })
-        stream.pipe(res)
-      } catch {
-        res.status(404).end()
-      }
+      await serveImmutableWebp(res, () => avatarService.streamAvatarFile({ workspaceId, userId, file }))
     },
+  }
+}
+
+async function serveImmutableWebp(res: Response, open: () => Promise<Readable | null>) {
+  try {
+    const stream = await open()
+    if (!stream) return res.status(404).end()
+
+    res.set("Content-Type", "image/webp")
+    res.set("Cache-Control", "public, max-age=31536000, immutable")
+    stream.on("error", () => {
+      if (!res.headersSent) {
+        res.status(500).end()
+      } else {
+        // Aborting keeps a truncated body from reading as a complete, immutably cached file.
+        res.destroy()
+      }
+    })
+    stream.pipe(res)
+  } catch {
+    res.status(404).end()
   }
 }

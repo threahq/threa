@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, userEvent, waitFor } from "@/test"
@@ -10,6 +10,7 @@ import * as hooksModule from "@/hooks"
 import { botConnectApi } from "@/api/bot-connect"
 import { botsApi } from "@/api/bots"
 import { ApiError } from "@/api/client"
+import { stubImageLoading } from "@/test/image"
 
 const mockUseAuth = vi.fn()
 const mockUseWorkspaces = vi.fn()
@@ -21,6 +22,7 @@ function makeWorkspace(id: string, name: string): Workspace {
     slug: name.toLowerCase(),
     tier: "full",
     createdBy: "user_1",
+    iconKey: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   }
@@ -60,7 +62,9 @@ describe("ConnectPage", () => {
       workspaces: [makeWorkspace("ws_1", "Acme"), makeWorkspace("ws_2", "Side")],
       isLoading: false,
     })
+    stubImageLoading()
   })
+  afterEach(() => vi.unstubAllGlobals())
 
   it("normalizes typed codes and derives bot slugs", () => {
     expect(normalizeCode("bcdf ghjk")).toBe("BCDF-GHJK")
@@ -73,6 +77,26 @@ describe("ConnectPage", () => {
     renderPage()
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }))
     expect(signedIn.login).toHaveBeenCalledWith("/connect?code=BCDF-GHJK")
+  })
+
+  it("should show the chosen workspace's icon beside its name when it has one", async () => {
+    mockUseWorkspaces.mockReturnValue({
+      workspaces: [{ ...makeWorkspace("ws_1", "Acme"), iconKey: "avatars/ws_1/workspace/1700000000000" }],
+      isLoading: false,
+    })
+    vi.spyOn(botConnectApi, "lookup").mockResolvedValue({
+      userCode: "BCDF-GHJK",
+      requestedName: "my-agent",
+      requestedHost: "laptop",
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    })
+
+    renderPage()
+    await screen.findByRole("heading", { name: /Connect my-agent from laptop/ })
+
+    const trigger = screen.getByRole("combobox", { name: "Workspace" })
+    expect(trigger).toHaveTextContent("Acme")
+    expect(trigger.querySelector("img")).toHaveAttribute("src", "/api/workspaces/ws_1/icon/1700000000000.64.webp")
   })
 
   it("creates the bot and key in the chosen workspace and hands the key to the waiting device", async () => {

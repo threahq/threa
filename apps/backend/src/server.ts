@@ -75,7 +75,7 @@ import {
   createAvatarProcessWorker,
   createAvatarProcessOnDLQ,
   UserRepository,
-  WorkspaceNameSyncHandler,
+  WorkspaceIdentitySyncHandler,
 } from "./features/workspaces"
 import { InvitationService, InvitationShadowSyncHandler } from "./features/invitations"
 import { WorkosOrgServiceImpl, StubWorkosOrgService } from "@threahq/backend-common"
@@ -2024,7 +2024,9 @@ export async function startServer(): Promise<ServerInstance> {
     )
   }
   const githubRouteSyncHandler = config.region ? new GithubRouteSyncHandler(pool, controlPlaneClient) : null
-  const workspaceNameSyncHandler = controlPlaneClient ? new WorkspaceNameSyncHandler(pool, controlPlaneClient) : null
+  const workspaceIdentitySyncHandler = controlPlaneClient
+    ? new WorkspaceIdentitySyncHandler(pool, controlPlaneClient)
+    : null
   const outboxHandlers: (OutboxHandler & { ensureListener(): Promise<void> })[] = [
     broadcastHandler,
     companionHandler,
@@ -2051,7 +2053,7 @@ export async function startServer(): Promise<ServerInstance> {
     ...(callRingPushHandler ? [callRingPushHandler] : []),
     ...(shadowSyncHandler ? [shadowSyncHandler] : []),
     ...(githubRouteSyncHandler ? [githubRouteSyncHandler] : []),
-    ...(workspaceNameSyncHandler ? [workspaceNameSyncHandler] : []),
+    ...(workspaceIdentitySyncHandler ? [workspaceIdentitySyncHandler] : []),
     ...(analyticsOutboxHandler ? [analyticsOutboxHandler] : []),
     ...(bridgeClient ? [new StreamConnectionPokeHandler(pool, bridgeClient)] : []),
   ]

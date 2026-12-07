@@ -76,6 +76,7 @@ function makeBootstrap(): WorkspaceBootstrap {
       slug: "workspace",
       tier: "full",
       createdBy: "member_1",
+      iconKey: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },

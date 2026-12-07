@@ -124,6 +124,7 @@ export function makeWorkspaceBootstrap(): WorkspaceBootstrap {
       slug: "test",
       tier: "full",
       createdBy: "user_1",
+      iconKey: null,
       createdAt: now,
       updatedAt: now,
     },
