@@ -2,9 +2,8 @@ import { z } from "zod"
 import type { Request, Response } from "express"
 import type { Pool, PoolClient } from "pg"
 import type { Server } from "socket.io"
-import type { SearchService } from "../search"
 import { setAuditSubjects } from "../access-log"
-import { serializeSearchResult, resolveUserAccessibleStreamIds, SearchRepository } from "../search"
+import { resolveUserAccessibleStreamIds, SearchRepository } from "../search"
 import { BotChannelAccessRepository, type BotChannelService } from "../api-keys"
 import { MessageRepository, type CreateMessageParams, type EventService, type Message } from "../messaging"
 import {
@@ -34,10 +33,12 @@ import {
   serializeMemoDetail,
   serializeMemoRecall,
   serializeMemoSearchResult,
+  serializeSearchResult,
   type Conversation,
   type MemoAudience,
   type MemoExplorerService,
   type PreparedRecall,
+  type SearchService,
 } from "@threahq/memory"
 import { ConversationBoardRepository, ConversationService } from "../conversations"
 import {

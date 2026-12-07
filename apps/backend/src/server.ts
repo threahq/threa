@@ -116,14 +116,7 @@ import {
   createDocMentionWorker,
 } from "./features/docs"
 import { AttachmentService, createAttachmentUploadSweepWorker } from "./features/attachments"
-import {
-  SearchService,
-  SearchQueryLogService,
-  SearchQueryExpander,
-  StubQueryExpander,
-  SearchRefiner,
-  StubSearchRefiner,
-} from "./features/search"
+import { SearchQueryLogService } from "./features/search"
 import { createThreaMemoryHost } from "./features/memos"
 import {
   BoundaryExtractionService,
@@ -155,6 +148,11 @@ import {
   PreparedRecall,
   PREPARED_RECALL_QUESTION,
   memoryCronSchedules,
+  SearchService,
+  SearchQueryExpander,
+  StubQueryExpander,
+  SearchRefiner,
+  StubSearchRefiner,
 } from "@threahq/memory"
 import { ConversationService } from "./features/conversations"
 import { UserPreferencesService } from "./features/user-preferences"
@@ -495,6 +493,7 @@ export async function startServer(): Promise<ServerInstance> {
     relevanceScorer: messageRelevanceScorer,
     memoSearch: memoExplorerService,
     refiner: searchRefiner,
+    streams: memoryHost.streams,
   })
   const searchQueryLogService = new SearchQueryLogService(pool)
 

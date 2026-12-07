@@ -1,4 +1,4 @@
-import { classifyMemoQueryIntent, type MemoQueryIntent } from "@threahq/memory"
+import { classifyMemoQueryIntent, type MemoQueryIntent } from "../memos/query-intent"
 import { z } from "zod"
 
 /**

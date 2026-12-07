@@ -25,6 +25,7 @@ export const openStreamGate: StreamGate = {
   isSealed: async () => false,
   isMirror: async () => false,
   sealedStreamSql: () => sql`FALSE`,
+  filterSealed: async () => [],
 }
 
 export const identityPartnerView: PartnerView = {

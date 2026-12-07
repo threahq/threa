@@ -6,10 +6,12 @@
  * config function and the OR-ed tsquery only exist in Postgres (INV-68).
  */
 import {
+  SearchService,
   StubRelevanceScorer,
   planMessageSearchConfigBackfill as plan,
   processMessageSearchConfigChunk as processChunk,
   type EmbeddingServiceLike,
+  type SearchPermissions,
 } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
@@ -17,7 +19,8 @@ import { setupTestDatabase, withTransaction, addTestMember, testMessageContent }
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
-import { SearchService, resolveUserAccessibleStreamIds, type SearchPermissions } from "../../src/features/search"
+import { resolveUserAccessibleStreamIds } from "../../src/features/search"
+import { threaStreamGate } from "../../src/features/memos"
 import { DEFAULT_SEARCH_CONFIG, SEARCH_TEXT_CONFIGS } from "@threahq/backend-common/text-search-config"
 import { userId, workspaceId, streamId } from "../../src/lib/id"
 
@@ -47,6 +50,7 @@ describe("Per-message text-search config", () => {
       memoSearch: { search: async () => [] },
       refiner: { refine: async () => null },
       relevanceScorer: new StubRelevanceScorer(),
+      streams: threaStreamGate,
     })
   }
 

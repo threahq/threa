@@ -54,9 +54,8 @@ import {
   ConversationSummaryService,
   buildAgentMessageContent,
 } from "../../../src/features/agents"
-import { SearchService, SearchQueryExpander, SearchRefiner } from "../../../src/features/search"
 import { UserPreferencesService } from "../../../src/features/user-preferences"
-import { createThreaMemoryHost } from "../../../src/features/memos"
+import { createThreaMemoryHost, threaStreamGate } from "../../../src/features/memos"
 import {
   EmbeddingService,
   DecisionsRelevanceScorer,
@@ -64,6 +63,9 @@ import {
   PreparedRecall,
   PREPARED_RECALL_QUESTION,
   Reranker,
+  SearchService,
+  SearchQueryExpander,
+  SearchRefiner,
 } from "@threahq/memory"
 import { StreamRepository, StreamMemberRepository } from "../../../src/features/streams"
 import { MessageRepository, EventService } from "../../../src/features/messaging"
@@ -342,6 +344,7 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
       }),
       memoSearch: memoExplorerService,
       refiner: new SearchRefiner({ ai: ctx.ai }),
+      streams: threaStreamGate,
     })
 
     // Mock storage provider that returns our test images

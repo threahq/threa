@@ -1,4 +1,4 @@
-import type { MemoExplorerResult } from "@threahq/memory"
+import type { MemoExplorerResult } from "../memos/explorer-service"
 import type { SearchClusterMatch } from "@threahq/types"
 import type { ConversationForMessage, ConversationSearchResult, SearchResult } from "./repository"
 

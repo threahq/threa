@@ -3,9 +3,8 @@ import { WorkspaceAgent, type WorkspaceAgentDeps, type WorkspaceAgentInput } fro
 import { WORKSPACE_AGENT_MAX_PLANNED_QUERIES } from "./config"
 import { buildBaselineQueries, type BaselineQuery } from "./query/baseline-queries"
 import type { Pool } from "pg"
-import { SearchRepository } from "../../search"
 import { AISpendDeniedError, type AI, type ConfigResolver } from "@threahq/agent-runtime"
-import type { EmbeddingServiceLike } from "@threahq/memory"
+import { MessageSearchRepository, type EmbeddingServiceLike } from "@threahq/memory"
 import { UserRepository } from "../../workspaces"
 import { MessageRepository, type Message } from "../../messaging"
 import { StreamRepository, type Stream } from "../../streams"
@@ -475,7 +474,7 @@ describe("WorkspaceAgent searchMessages workspace scope", () => {
   }
 
   test("passes the invocation's workspace to the keyword-only search when there is no embedding", async () => {
-    const fullTextSearch = spyOn(SearchRepository, "fullTextSearch").mockResolvedValue([])
+    const fullTextSearch = spyOn(MessageSearchRepository, "fullTextSearch").mockResolvedValue([])
 
     await searchMessages([])
 
@@ -483,8 +482,8 @@ describe("WorkspaceAgent searchMessages workspace scope", () => {
   })
 
   test("passes the invocation's workspace to the hybrid search and to its keyword fallback", async () => {
-    const hybridSearch = spyOn(SearchRepository, "hybridSearch").mockResolvedValue([])
-    const fullTextSearch = spyOn(SearchRepository, "fullTextSearch").mockResolvedValue([])
+    const hybridSearch = spyOn(MessageSearchRepository, "hybridSearch").mockResolvedValue([])
+    const fullTextSearch = spyOn(MessageSearchRepository, "fullTextSearch").mockResolvedValue([])
 
     await searchMessages([0.1])
 

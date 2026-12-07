@@ -1,4 +1,10 @@
-import { type MemoAudience, MemoRepository, classifyMemoQueryIntent } from "@threahq/memory"
+import {
+  type MemoAudience,
+  MemoRepository,
+  MessageSearchRepository,
+  classifyMemoQueryIntent,
+  hybridWeightsForQuery,
+} from "@threahq/memory"
 import { threaMemoryQueries } from "../../memos"
 import type { Pool } from "pg"
 import { z } from "zod"
@@ -45,7 +51,6 @@ import {
 import { logger } from "../../../lib/logger"
 import { truncateCodePoints } from "../../../lib/truncate"
 import { workspaceHomeUrl, workspaceMemoUrl, workspaceMessageUrl, workspaceStreamUrl } from "../workspace-links"
-import { hybridWeightsForQuery } from "../../search"
 import {
   PEOPLE_MAX_AUTHOR_SEARCHES,
   PEOPLE_MAX_REFERENCES,
@@ -1013,15 +1018,15 @@ Respond with:
           const params = { workspaceId, query: normalizedQuery, streamIds, filters, limit: limit + skip.size }
           const primary =
             hasQuery && hasEmbedding
-              ? await SearchRepository.hybridSearch(client, {
+              ? await MessageSearchRepository.hybridSearch(client, {
                   ...params,
                   embedding,
                   ...hybridWeightsForQuery(normalizedQuery),
                 })
-              : await SearchRepository.fullTextSearch(client, params)
+              : await MessageSearchRepository.fullTextSearch(client, params)
           const results =
             hasQuery && hasEmbedding && primary.length === 0
-              ? await SearchRepository.fullTextSearch(client, params)
+              ? await MessageSearchRepository.fullTextSearch(client, params)
               : primary
           return results.filter((result) => !skip.has(result.id)).slice(0, limit)
         }

@@ -1,10 +1,19 @@
-import type { MemoExplorerResult, MemoExplorerSearchParams, RelevanceScorerLike } from "@threahq/memory"
+import type { MemoExplorerResult, MemoExplorerSearchParams } from "../memos/explorer-service"
+import type { RelevanceScorerLike } from "../memos/relevance-scorer"
 import { Pool } from "pg"
-import { SearchRepository, type ConversationSearchResult, type SearchResult, type ResolvedFilters } from "./repository"
-import type { EmbeddingServiceLike } from "@threahq/memory"
+import {
+  MessageSearchRepository,
+  type ConversationSearchResult,
+  type SearchResult,
+  type ResolvedFilters,
+} from "./repository"
+import type { EmbeddingServiceLike } from "../memos/embedding-service"
 import { buildSearchClusters, type SearchCluster } from "./clusters"
-import { logger } from "../../lib/logger"
+import { logger } from "@threahq/backend-common"
+import { AISpendDeniedError } from "@threahq/agent-runtime"
+import type { ArchiveStatus } from "@threahq/record"
 import type { SearchRefinement, StreamType } from "@threahq/types"
+import type { StreamGate } from "../host"
 import {
   CONVERSATION_SEARCH_LIMIT,
   CONVERSATION_SEARCH_MAX_DISTANCE,
@@ -16,11 +25,11 @@ import {
   SEARCH_SCORE_CANDIDATE_POOL,
   SEARCH_SCORE_SNIPPET_CHARS,
 } from "./config"
-import { E2eStreamsRepository } from "../e2e-streams"
 import type { QueryExpanderLike } from "./query-expansion"
 import type { SearchRefinerLike } from "./refine"
 
-export type ArchiveStatus = "active" | "archived"
+/** Whether the semantic leg ran; `ai_budget_spent` and `embedding_failed` mean the answer is keyword only (INV-11). */
+export type SemanticOutcome = "applied" | "not_requested" | "ai_budget_spent" | "embedding_failed"
 
 /**
  * Client-provided filters with pre-resolved IDs.
@@ -79,6 +88,7 @@ export interface SearchResponse {
    * its local index.
    */
   excludedE2eStreamCount: number
+  semantic: SemanticOutcome
 }
 
 export interface SearchClustersResponse extends SearchResponse {
@@ -111,6 +121,7 @@ export interface SearchServiceDependencies {
   relevanceScorer: RelevanceScorerLike
   memoSearch: MemoSearchLike
   refiner: SearchRefinerLike
+  streams: StreamGate
 }
 
 const DEFAULT_LIMIT = 20
@@ -156,6 +167,7 @@ export class SearchService {
   private relevanceScorer: RelevanceScorerLike
   private memoSearch: MemoSearchLike
   private refiner: SearchRefinerLike
+  private streams: StreamGate
 
   constructor(deps: SearchServiceDependencies) {
     this.pool = deps.pool
@@ -164,6 +176,7 @@ export class SearchService {
     this.relevanceScorer = deps.relevanceScorer
     this.memoSearch = deps.memoSearch
     this.refiner = deps.refiner
+    this.streams = deps.streams
   }
 
   /**
@@ -182,8 +195,8 @@ export class SearchService {
    * This keeps SearchService auth-agnostic — it works for session auth, API keys, and agents.
    */
   async search(params: SearchParams): Promise<SearchResponse> {
-    const { results, conversations, excludedE2eStreamCount } = await this.runLegs(params, { memos: false })
-    return { results, conversations, excludedE2eStreamCount }
+    const { results, conversations, excludedE2eStreamCount, semantic } = await this.runLegs(params, { memos: false })
+    return { results, conversations, excludedE2eStreamCount, semantic }
   }
 
   /**
@@ -220,6 +233,7 @@ export class SearchService {
       conversations: legs.conversations.filter((conversation) => keptConversationIds.has(conversation.id)),
       memos: legs.memos.filter((result) => keptMemoIds.has(result.memo.id)),
       excludedE2eStreamCount: legs.excludedE2eStreamCount,
+      semantic: legs.semantic,
       clusters: kept,
       refine: { applied: true, note: refined.note || null },
     }
@@ -248,7 +262,7 @@ export class SearchService {
     // Partition out E2E streams: the server can't read their ciphertext, so
     // we exclude them from the SQL search and report the count so the
     // frontend can surface the gap and run its own client-side search.
-    const e2eStreamIds = await E2eStreamsRepository.filterE2eStreamIds(this.pool, workspaceId, candidateStreamIds)
+    const e2eStreamIds = await this.streams.filterSealed(this.pool, workspaceId, candidateStreamIds)
     const excludedE2eStreamCount = e2eStreamIds.length
     const streamIds =
       excludedE2eStreamCount === 0
@@ -260,7 +274,14 @@ export class SearchService {
 
     if (streamIds.length === 0) {
       logger.debug({ workspaceId, excludedE2eStreamCount }, "No accessible plaintext streams")
-      return { results: [], conversations: [], memos: [], excludedE2eStreamCount, streamIds: [] }
+      return {
+        results: [],
+        conversations: [],
+        memos: [],
+        excludedE2eStreamCount,
+        semantic: "not_requested",
+        streamIds: [],
+      }
     }
 
     const repoFilters: ResolvedFilters = {
@@ -272,7 +293,7 @@ export class SearchService {
 
     // For exact matching, skip embedding generation - use ILIKE directly (INV-30: single query, pass pool)
     if (exact) {
-      const results = await SearchRepository.exactSearch(this.pool, {
+      const results = await MessageSearchRepository.exactSearch(this.pool, {
         workspaceId,
         query,
         phrases,
@@ -280,7 +301,7 @@ export class SearchService {
         filters: repoFilters,
         limit,
       })
-      return { results, conversations: [], memos: [], excludedE2eStreamCount, streamIds }
+      return { results, conversations: [], memos: [], excludedE2eStreamCount, semantic: "not_requested", streamIds }
     }
 
     const normalizedQuery = query.trim()
@@ -290,18 +311,14 @@ export class SearchService {
 
     // One query embedding serves the message leg, the conversation leg and
     // deep mode's original-query variant (INV-41: no connection held yet).
-    let queryEmbedding: number[] = []
-    if (!skipEmbedding && normalizedQuery) {
-      try {
-        queryEmbedding = await this.embeddingService.embed(normalizedQuery, { workspaceId, functionId: "search-query" })
-      } catch (error) {
-        logger.warn({ error }, "Failed to generate embedding, falling back to keyword-only search")
-      }
-    }
+    const { embedding: queryEmbedding, semantic } =
+      !skipEmbedding && normalizedQuery
+        ? await this.embedQuery(normalizedQuery, workspaceId)
+        : { embedding: [], semantic: "not_requested" as const }
 
     const conversationLeg =
       queryEmbedding.length > 0
-        ? SearchRepository.conversationSearch(this.pool, {
+        ? MessageSearchRepository.conversationSearch(this.pool, {
             workspaceId,
             embedding: queryEmbedding,
             streamIds,
@@ -358,7 +375,20 @@ export class SearchService {
         : Promise.resolve([])
 
     const [results, conversations, memos] = await Promise.all([messageLeg, conversationLeg, memoLeg])
-    return { results, conversations, memos, excludedE2eStreamCount, streamIds }
+    return { results, conversations, memos, excludedE2eStreamCount, semantic, streamIds }
+  }
+
+  private async embedQuery(
+    query: string,
+    workspaceId: string
+  ): Promise<{ embedding: number[]; semantic: SemanticOutcome }> {
+    try {
+      const embedding = await this.embeddingService.embed(query, { workspaceId, functionId: "search-query" })
+      return { embedding, semantic: "applied" }
+    } catch (error) {
+      logger.warn({ error }, "Failed to generate embedding, falling back to keyword-only search")
+      return { embedding: [], semantic: error instanceof AISpendDeniedError ? "ai_budget_spent" : "embedding_failed" }
+    }
   }
 
   /**
@@ -378,12 +408,12 @@ export class SearchService {
     const resultIds = new Set(results.map((r) => r.id))
     const sourceIds = new Set(memos.flatMap((m) => m.memo.sourceMessageIds))
     const [conversationByMessageId, sourceMessages] = await Promise.all([
-      SearchRepository.conversationsForMessages(this.pool, {
+      MessageSearchRepository.conversationsForMessages(this.pool, {
         workspaceId,
         messageIds: [...new Set([...resultIds, ...sourceIds])],
         streamIds,
       }),
-      SearchRepository.messagesByIds(this.pool, {
+      MessageSearchRepository.messagesByIds(this.pool, {
         workspaceId,
         ids: [...sourceIds].filter((id) => !resultIds.has(id)),
         streamIds,
@@ -416,7 +446,7 @@ export class SearchService {
     const hasEmbedding = embedding.length > 0
 
     if (!hasQuery || !hasEmbedding) {
-      return SearchRepository.fullTextSearch(this.pool, {
+      return MessageSearchRepository.fullTextSearch(this.pool, {
         workspaceId,
         query: normalizedQuery,
         phrases,
@@ -426,7 +456,7 @@ export class SearchService {
       })
     }
 
-    const candidates = await SearchRepository.hybridSearch(this.pool, {
+    const candidates = await MessageSearchRepository.hybridSearch(this.pool, {
       workspaceId,
       query: normalizedQuery,
       phrases,
@@ -507,7 +537,7 @@ export class SearchService {
     // INV-30: one statement per variant on the pool; concurrent is fine.
     const lists = await Promise.all(
       queries.map((q, i) =>
-        SearchRepository.hybridSearch(this.pool, {
+        MessageSearchRepository.hybridSearch(this.pool, {
           workspaceId,
           query: q,
           phrases,

@@ -6,10 +6,18 @@ import {
   MEMO_RECALL_OUTCOMES,
   MEMO_SCOPES,
   MEMO_TYPES,
+  MAX_SEARCH_PHRASES,
+  MAX_SEARCH_REFINES,
+  MAX_SEARCH_REFINE_CHARS,
+  SEARCH_REFINEMENT_KINDS,
+  STREAM_TYPES,
+  type SearchRefinement,
 } from "@threahq/types"
 import type { MemoExplorerDetail, MemoExplorerResult } from "./memos/explorer-service"
 import type { Memo } from "./memos/repository"
 import type { RecallResult } from "./recall/prepared-recall"
+import type { SearchCluster } from "./search/clusters"
+import type { ConversationForMessage, SearchResult } from "./search/repository"
 
 const MEMO_SEARCH_MAX_LIMIT = 100
 
@@ -182,5 +190,71 @@ export function serializeMemoRecall({ outcome, memos }: RecallResult): WireMemoR
       latestSourceAt: memo.latestSourceAt?.toISOString() ?? null,
     })),
     outcome,
+  }
+}
+
+const ARCHIVE_STATUSES = ["active", "archived"] as const
+
+const searchRefinementSchema = z.union([
+  z.string().trim().min(1).max(MAX_SEARCH_REFINE_CHARS),
+  z.object({ kind: z.enum(SEARCH_REFINEMENT_KINDS), conversationId: z.string().min(1) }),
+]) satisfies z.ZodType<SearchRefinement>
+
+export const searchQuerySchema = z.object({
+  query: z.string().optional().default(""),
+  phrases: z.array(z.string().min(1)).max(MAX_SEARCH_PHRASES).optional(),
+  from: z.string().optional(), // Single author ID
+  with: z.array(z.string()).optional(), // User or persona IDs (AND logic)
+  in: z.array(z.string()).optional(), // Stream IDs
+  type: z.array(z.enum(STREAM_TYPES)).optional(), // Stream types (OR logic)
+  status: z.array(z.enum(ARCHIVE_STATUSES)).optional(), // Archive status (active, archived)
+  before: z.string().datetime().optional(), // Exclusive (<)
+  after: z.string().datetime().optional(), // Inclusive (>=)
+  exact: z.boolean().optional(), // Use ILIKE substring matching instead of full-text
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  deep: z.boolean().optional(), // Rewrite into alternative phrasings, fuse, and rerank
+  refine: z.array(searchRefinementSchema).max(MAX_SEARCH_REFINES).optional(),
+})
+
+export function serializeSearchResult(result: SearchResult) {
+  return {
+    id: result.id,
+    streamId: result.streamId,
+    sequence: result.sequence.toString(),
+    content: result.content,
+    authorId: result.authorId,
+    authorType: result.authorType,
+    replyCount: result.replyCount,
+    // Always include metadata (empty object when unset) to match other message responses.
+    metadata: result.metadata ?? {},
+    ...(result.editedAt != null && { editedAt: result.editedAt.toISOString() }),
+    createdAt: result.createdAt.toISOString(),
+    rank: result.rank,
+  }
+}
+
+export function serializeConversationForMessage(result: ConversationForMessage) {
+  return {
+    id: result.id,
+    streamId: result.streamId,
+    topicSummary: result.topicSummary,
+    summary: result.summary,
+    status: result.status,
+    messageCount: result.messageCount,
+    participantIds: result.participantIds,
+    firstMessageId: result.firstMessageId,
+    firstMessageAt: result.firstMessageAt?.toISOString() ?? null,
+    lastMessageAt: result.lastMessageAt?.toISOString() ?? null,
+  }
+}
+
+export function serializeSearchCluster(cluster: SearchCluster) {
+  return {
+    conversation: cluster.conversation ? serializeConversationForMessage(cluster.conversation) : null,
+    streamId: cluster.streamId,
+    matchedVia: cluster.matchedVia,
+    hits: cluster.hits.map(serializeSearchResult),
+    memoIds: cluster.memoIds,
+    score: cluster.score,
   }
 }

@@ -278,6 +278,22 @@ export type { RecalledMemo, RecallSurface, PreparedRecallParams, RecallResult } 
 export { PREPARED_RECALL_QUESTION } from "./recall/config"
 export type { RecallAsker } from "./recall/config"
 
+export { MessageSearchRepository } from "./search/repository"
+export type { SearchResult, ResolvedFilters, MessageHybridSearchParams } from "./search/repository"
+export { SearchService } from "./search/service"
+export type {
+  SemanticOutcome,
+  SearchFilters,
+  SearchParams,
+  SearchPermissions,
+  SearchServiceDependencies,
+} from "./search/service"
+export { hybridWeightsForQuery, SEARCH_HYBRID_LEG_LIMIT, SEARCH_RRF_K } from "./search/config"
+export { SearchQueryExpander } from "./search/query-expansion"
+export { StubQueryExpander } from "./search/query-expansion.stub"
+export { SearchRefiner } from "./search/refine"
+export { StubSearchRefiner } from "./search/refine.stub"
+
 export {
   searchMemosSchema,
   recallMemosSchema,
@@ -288,5 +304,9 @@ export {
   serializeMemoSearchResult,
   serializeMemoDetail,
   serializeMemoRecall,
+  searchQuerySchema,
+  serializeSearchResult,
+  serializeConversationForMessage,
+  serializeSearchCluster,
 } from "./wire"
 export type { WireMemoSearchResult, WireMemoRecall, WireMemoDetail, WireMemoSourceMessage } from "./wire"

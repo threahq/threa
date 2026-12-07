@@ -1,7 +1,7 @@
 import { describe, expect, it, mock, spyOn } from "bun:test"
 import { SearchQueryExpander } from "./query-expansion"
 import { StubQueryExpander } from "./query-expansion.stub"
-import { logger } from "../../lib/logger"
+import { logger } from "@threahq/backend-common"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 
 describe("SearchQueryExpander", () => {

@@ -3,7 +3,7 @@ import type { Pool } from "pg"
 import { createSearchHandlers } from "./handlers"
 import * as accessModule from "./access"
 import { readAuditSubjects } from "../access-log"
-import type { SearchService } from "./service"
+import type { SearchService } from "@threahq/memory"
 import type { SearchQueryLogService } from "./query-log-service"
 import type { FeatureFlagService } from "../feature-flags"
 

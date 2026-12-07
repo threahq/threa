@@ -5,8 +5,14 @@ import { setupTestDatabase, withTransaction, addTestMember, testMessageContent }
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
-import { SearchService, resolveUserAccessibleStreamIds, type SearchPermissions } from "../../src/features/search"
-import { MessageIndexRepository, type EmbeddingServiceLike } from "@threahq/memory"
+import { resolveUserAccessibleStreamIds } from "../../src/features/search"
+import { threaStreamGate } from "../../src/features/memos"
+import {
+  MessageIndexRepository,
+  SearchService,
+  type EmbeddingServiceLike,
+  type SearchPermissions,
+} from "@threahq/memory"
 import { messageId, userId, workspaceId, streamId } from "../../src/lib/id"
 import { Visibilities, StreamTypes } from "@threahq/types"
 
@@ -47,6 +53,7 @@ function makeService(pool: Pool, vector: number[] = unit(0)) {
     memoSearch: { search: async () => [] },
     refiner: { refine: async () => null },
     relevanceScorer: new StubRelevanceScorer(),
+    streams: threaStreamGate,
   })
 }
 
@@ -427,5 +434,32 @@ describe("Message hybrid search retrieval", () => {
     })
 
     expect(results.map((r) => r.id)).toEqual([twoTermMatch.id])
+  })
+
+  test("should match LIKE wildcards in an exact query and an exact phrase literally", async () => {
+    const { workspaceId: wsId, userId: uid, streamId: sid } = await seedWorkspaceWithStream()
+    const literal = await postMessage({
+      workspaceId: wsId,
+      streamId: sid,
+      authorId: uid,
+      text: "rollout at 100% on job_42",
+    })
+    await postMessage({ workspaceId: wsId, streamId: sid, authorId: uid, text: "rollout at 1000 on jobX42" })
+
+    const service = makeService(pool)
+    const permissions = await permissionsFor(wsId, uid)
+    const exactQuery = await service.search({ workspaceId: wsId, permissions, query: "100% on job_42", exact: true })
+    const phraseOnly = await service.search({
+      workspaceId: wsId,
+      permissions,
+      query: "",
+      phrases: ["job_42"],
+      exact: true,
+    })
+
+    expect({
+      exactQuery: exactQuery.results.map((r) => r.id),
+      phraseOnly: phraseOnly.results.map((r) => r.id),
+    }).toEqual({ exactQuery: [literal.id], phraseOnly: [literal.id] })
   })
 })

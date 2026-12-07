@@ -1,6 +1,6 @@
 import type { AI, CostContext } from "@threahq/agent-runtime"
 import { AISpendDeniedError, isAbortError } from "@threahq/agent-runtime"
-import { logger } from "../../lib/logger"
+import { logger } from "@threahq/backend-common"
 import {
   SEARCH_EXPANSION_MODEL_ID,
   SEARCH_EXPANSION_SYSTEM_PROMPT,
