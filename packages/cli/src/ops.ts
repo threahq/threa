@@ -300,6 +300,29 @@ export async function searchMemos(client: ThreaApiClient, args: MemoSearchArgs):
   )
 }
 
+export const MESSAGE_SEARCH_LIMIT_MAX = 100
+
+export interface MessageSearchArgs {
+  query: string
+  /** Literal phrases every hit must contain. */
+  phrases?: string[]
+  /** An author's user id. */
+  from?: string
+  type?: (typeof STREAM_TYPES)[number][]
+  before?: string
+  after?: string
+  exact?: boolean
+  limit?: number
+  deep?: boolean
+  /** Plain-language refinements of the answer, oldest first. */
+  refine?: string[]
+}
+
+/** The memory service's message search, which only it serves; `threa` searches messages through `search`. */
+export function searchMessages(client: ThreaApiClient, args: MessageSearchArgs): Promise<unknown> {
+  return client.post("/search", args)
+}
+
 export function getMemo(client: ThreaApiClient, memoId: string): Promise<unknown> {
   return client.get(`/memos/${encodeURIComponent(memoId)}`)
 }

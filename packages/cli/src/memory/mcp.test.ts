@@ -4,7 +4,14 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { ISO_INSTANT_FORMAT } from "../ops"
 import { textPayload } from "../test-support"
-import { FAKE_DETAIL, FAKE_OWED_RESULT, FAKE_RECALL, FAKE_SEARCH_RESULT, startFakeMemoryService } from "./fake-service"
+import {
+  FAKE_DETAIL,
+  FAKE_MESSAGE_SEARCH,
+  FAKE_OWED_RESULT,
+  FAKE_RECALL,
+  FAKE_SEARCH_RESULT,
+  startFakeMemoryService,
+} from "./fake-service"
 import { createMemoryMcpServer } from "./mcp"
 
 let fake: ReturnType<typeof startFakeMemoryService>
@@ -28,10 +35,52 @@ afterAll(async () => {
 const call = async (name: string, args: Record<string, unknown> = {}) =>
   (await client.callTool({ name, arguments: args })) as CallToolResult
 
-test("the server exposes exactly search_memos, get_memo, recall_memos and whoami", async () => {
+test("the server exposes exactly search_memos, search_messages, get_memo, recall_memos and whoami", async () => {
   const { tools } = await client.listTools()
 
-  expect(tools.map((tool) => tool.name).toSorted()).toEqual(["get_memo", "recall_memos", "search_memos", "whoami"])
+  expect(tools.map((tool) => tool.name).toSorted()).toEqual([
+    "get_memo",
+    "recall_memos",
+    "search_memos",
+    "search_messages",
+    "whoami",
+  ])
+})
+
+test("search_messages sends its inputs to /search, dates as UTC instants, and passes the answer through", async () => {
+  fake.requests.length = 0
+
+  const result = await call("search_messages", {
+    query: "launch",
+    phrases: ["second week"],
+    from: "usr_ada",
+    type: ["thread"],
+    after: "2026-03-01",
+    deep: true,
+    refine: ["only the final decision"],
+    limit: 5,
+  })
+
+  expect({ isError: result.isError, payload: textPayload(result), requests: fake.requests }).toEqual({
+    isError: undefined,
+    payload: FAKE_MESSAGE_SEARCH,
+    requests: [
+      {
+        method: "POST",
+        path: "/api/v1/workspaces/ws_mem/search",
+        body: {
+          query: "launch",
+          phrases: ["second week"],
+          from: "usr_ada",
+          type: ["thread"],
+          after: "2026-03-01T00:00:00.000Z",
+          limit: 5,
+          deep: true,
+          refine: ["only the final decision"],
+        },
+      },
+    ],
+  })
 })
 
 test("each tool passes the service's response through, and search sends no streams filter", async () => {
