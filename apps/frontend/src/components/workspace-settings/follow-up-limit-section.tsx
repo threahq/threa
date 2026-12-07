@@ -1,5 +1,5 @@
 import { DEFAULT_MAX_PENDING_FOLLOW_UPS, MAX_PENDING_FOLLOW_UPS_MIN, MAX_PENDING_FOLLOW_UPS_MAX } from "@threahq/types"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { NumberField, SettingRow, settingIds, useSettingDescribedBy } from "@/components/settings/setting-primitives"
 import { GatedControl, accessDescription, useWorkspaceAccess } from "./workspace-permission"
@@ -14,7 +14,7 @@ interface FollowUpLimitSectionProps {
  */
 export function FollowUpLimitSection({ workspaceId }: FollowUpLimitSectionProps) {
   const access = useWorkspaceAccess(workspaceId)
-  const settings = useCachedWorkspaceBootstrap(workspaceId)?.workspaceSettings ?? null
+  const settings = useWorkspaceSettings(workspaceId)
   const savedValue = settings?.maxPendingFollowUps ?? DEFAULT_MAX_PENDING_FOLLOW_UPS
   const mutation = useWorkspaceSettingMutation(workspaceId, "maxPendingFollowUps", "Failed to save the follow-up limit")
   const describedBy = useSettingDescribedBy("follow-up-limit")

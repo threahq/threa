@@ -1,5 +1,5 @@
 import { DEFAULT_WORKSPACE_SETTINGS } from "@threahq/types"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { TimezonePicker, formatTimezoneLabel } from "@/components/ui/timezone-picker"
 import { SETTING_CONTROL_CLASS, SettingRow, settingIds } from "@/components/settings/setting-primitives"
@@ -12,9 +12,8 @@ interface BillingTimezoneSectionProps {
 
 export function BillingTimezoneSection({ workspaceId }: BillingTimezoneSectionProps) {
   const ids = settingIds("workspace-timezone")
-  const bootstrap = useCachedWorkspaceBootstrap(workspaceId)
   const access = useWorkspaceAccess(workspaceId)
-  const settings = bootstrap?.workspaceSettings ?? null
+  const settings = useWorkspaceSettings(workspaceId)
   const savedValue = settings?.billingTimezone ?? DEFAULT_WORKSPACE_SETTINGS.billingTimezone
 
   const mutation = useWorkspaceSettingMutation(workspaceId, "billingTimezone", "Failed to save the workspace timezone")

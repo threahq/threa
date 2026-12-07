@@ -1,6 +1,6 @@
 import { DEFAULT_SUBAGENT_MODELS, SUBAGENT_MODEL_CATALOG } from "@threahq/types"
 import { usePreferences } from "@/contexts"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { modelDisplayName, subagentModelPrice } from "@/lib/model-display"
 import { CircleAlert } from "lucide-react"
 import { SettingNotice, SettingsDisclosure, settingIds } from "./setting-primitives"
@@ -54,9 +54,8 @@ export function subagentModelsState(
 
 export function PersonalSubagentModelsSection({ workspaceId }: { workspaceId: string }) {
   const { preferences, updatePreference, isLoading } = usePreferences()
-  const bootstrap = useCachedWorkspaceBootstrap(workspaceId)
-  const workspaceSettings = bootstrap?.workspaceSettings ?? null
-  // The shipped default stands in until the bootstrap resolves, so a mid-load
+  const workspaceSettings = useWorkspaceSettings(workspaceId)
+  // The shipped default stands in until settings are stored, so a mid-load
   // render never claims the workspace allows nothing (`FollowUpLimitSection`'s
   // `?? DEFAULT` shape); the boxes stay disabled until the real set arrives.
   const workspaceModels = workspaceSettings?.subagentModels ?? DEFAULT_SUBAGENT_MODELS

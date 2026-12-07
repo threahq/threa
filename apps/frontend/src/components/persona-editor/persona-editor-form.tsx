@@ -11,7 +11,7 @@ import { MarkdownContent } from "@/components/ui/markdown-content"
 import { cn } from "@/lib/utils"
 import { PersonaAvatar } from "@/components/persona-avatar"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { personaKeys, useUpdatePersonaOverride } from "@/hooks/use-personas"
 import { ModelSelectItem } from "./model-select-item"
 import { BUILTIN_EDITABLE_FIELDS, buildModelOptions, isFieldOverridden } from "./persona-form"
@@ -45,7 +45,7 @@ interface PersonaEditorFormProps {
 export function PersonaEditorForm({ workspaceId, personaId, config, onSyncStateChange }: PersonaEditorFormProps) {
   const queryClient = useQueryClient()
   const { toEmoji } = useWorkspaceEmoji(workspaceId)
-  const bootstrap = useCachedWorkspaceBootstrap(workspaceId)
+  const workspaceSettings = useWorkspaceSettings(workspaceId)
   const defaults = config.defaults!
   const [promptOpen, setPromptOpen] = useState(false)
 
@@ -71,10 +71,9 @@ export function PersonaEditorForm({ workspaceId, personaId, config, onSyncStateC
   // Escalation answers to the workspace's delegation set, not the whole registry
   // — the backend rejects anything else. The persona's own current and default
   // values are folded in so a set narrowed after the fact still renders and saves.
-  // An unresolved bootstrap falls back to the shipped default set rather than an
+  // Unresolved settings fall back to the shipped default set rather than an
   // empty one: "no models are governed" is a claim, not a loading state, and the
   // picker is disabled until the real set lands anyway.
-  const workspaceSettings = bootstrap?.workspaceSettings ?? null
   const governedModels = workspaceSettings?.subagentModels ?? DEFAULT_SUBAGENT_MODELS
   const escalationOptions = useMemo(
     () =>

@@ -1,6 +1,6 @@
 import type { AIBudgetConfig } from "@threahq/types"
 import { useAIBudget } from "@/hooks"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { formatCurrency } from "@/components/ai-usage/metrics"
 import { buildAIUsagePath } from "@/lib/stream-links"
 import { SettingLinkRow } from "./setting-primitives"
@@ -12,7 +12,7 @@ function spendValue(budget: AIBudgetConfig, usedUsd: number): string {
 }
 
 export function SpendLimitsSetting({ workspaceId }: { workspaceId: string }) {
-  const timezone = useCachedWorkspaceBootstrap(workspaceId)?.workspaceSettings?.billingTimezone ?? null
+  const timezone = useWorkspaceSettings(workspaceId)?.billingTimezone ?? null
   const { data } = useAIBudget(workspaceId, timezone)
 
   return (

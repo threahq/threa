@@ -1,4 +1,10 @@
-import { db, type CachedStream, type CachedStreamMembership, type CachedWorkspaceUser } from "@/db"
+import {
+  db,
+  type CachedStream,
+  type CachedStreamMembership,
+  type CachedWorkspaceUser,
+  type StoredWorkspaceSettings,
+} from "@/db"
 
 /**
  * Shared workspace-row seeding for component tests. `workspaceUsersTable()`
@@ -114,4 +120,26 @@ export async function clearStreamMemberships(): Promise<void> {
 export function withoutWorkspace<T extends { workspaceId: string }>(row: T): Omit<T, "workspaceId"> {
   const { workspaceId: _omitted, ...rest } = row
   return rest
+}
+
+export async function clearWorkspaceMetadata(): Promise<void> {
+  await db.workspaceMetadata.clear()
+}
+
+/** Workspace settings as a bootstrap stores them on the metadata row, keeping the row's other fields. */
+export async function seedWorkspaceSettings(
+  workspaceId: string,
+  settings: Partial<StoredWorkspaceSettings>
+): Promise<void> {
+  const row = await db.workspaceMetadata.get(workspaceId)
+  await db.workspaceMetadata.put({
+    id: workspaceId,
+    workspaceId,
+    emojis: [],
+    emojiWeights: {},
+    commands: [],
+    _cachedAt: 1,
+    ...row,
+    workspaceSettings: settings as StoredWorkspaceSettings,
+  })
 }

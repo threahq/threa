@@ -50,6 +50,7 @@ import {
   isPickableUser,
   useWorkspaceBots,
   useWorkspaceFromStore,
+  useWorkspaceSettings,
   useWorkspaceStreamMemberships,
   useWorkspaceUsers,
 } from "@/stores/workspace-store"
@@ -420,9 +421,7 @@ export function useSettingsSummaries(
   const callPrefs = useCallPrefs()
   const ownHours = useEffectiveWorkSchedule(workspaceId)
   const workspaceHours = useWorkspaceDefaultWorkSchedule(workspaceId)
-  const workspaceSubagentModels =
-    useCachedWorkspaceBootstrap(workspaceId, (bootstrap) => bootstrap.workspaceSettings?.subagentModels) ??
-    DEFAULT_SUBAGENT_MODELS
+  const workspaceSubagentModels = useWorkspaceSettings(workspaceId)?.subagentModels ?? DEFAULT_SUBAGENT_MODELS
   const workspaceName = useWorkspaceFromStore(workspaceId)?.name
   const bots = useWorkspaceBots(workspaceId).filter((bot) => !bot.archivedAt)
   const earlyFeatures = useOverriddenFeatureFlags(workspaceId).length

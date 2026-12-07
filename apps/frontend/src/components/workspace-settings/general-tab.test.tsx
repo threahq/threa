@@ -16,6 +16,9 @@ import { formatTimezoneLabel } from "@/components/ui/timezone-picker"
 // eslint-disable-next-line no-restricted-imports -- test seeds IDB directly to drive the real workspace store read
 import { clearAllCachedData, db } from "@/db"
 import { workspaceKeys } from "@/hooks/use-workspaces"
+import { resetWorkspaceStoreCache } from "@/stores/workspace-store"
+import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
+import { seedWorkspaceSettings } from "@/test/workspace-rows"
 import { GeneralTab } from "./general-tab"
 import { TEST_WORKSPACE_ID, renderWorkspaceSettings } from "./test-harness"
 import { toast } from "sonner"
@@ -38,7 +41,7 @@ function renderTab(permissions: string[]) {
     <ServicesProvider>
       <GeneralTab workspaceId={TEST_WORKSPACE_ID} />
     </ServicesProvider>,
-    { permissions: permissions as never, settings: { billingTimezone: "Asia/Tokyo" }, route: "/?settings=workspace" }
+    { permissions: permissions as never, route: "/?settings=workspace" }
   )
 }
 
@@ -51,6 +54,9 @@ describe("GeneralTab", () => {
       preferences: { dateFormat: "DD/MM/YYYY" },
     } as unknown as ReturnType<typeof contextsModule.usePreferences>)
     await clearAllCachedData()
+    resetWorkspaceStoreCache()
+    resetWorkspaceTableRegistry()
+    await seedWorkspaceSettings(TEST_WORKSPACE_ID, { billingTimezone: "Asia/Tokyo" })
   })
 
   it("renames on Enter with the trimmed name and shows it everywhere the workspace is read", async () => {
@@ -160,7 +166,7 @@ describe("GeneralTab", () => {
 
     expect(await screen.findByText("14/03/2025")).toBeInTheDocument()
     expect({
-      timezone: screen.getByText(formatTimezoneLabel("Asia/Tokyo")).tagName,
+      timezone: (await screen.findByText(formatTimezoneLabel("Asia/Tokyo"))).tagName,
       picker: screen.queryByRole("combobox"),
     }).toEqual({ timezone: "SPAN", picker: null })
   })
@@ -169,7 +175,8 @@ describe("GeneralTab", () => {
     await seedWorkspace()
     renderTab(ADMIN)
 
-    expect(await screen.findByRole("combobox")).toHaveTextContent(/Asia\/Tokyo/)
+    const picker = await screen.findByRole("combobox")
+    await waitFor(() => expect(picker).toHaveTextContent(/Asia\/Tokyo/))
   })
 
   describe("icon", () => {

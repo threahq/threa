@@ -27,6 +27,8 @@ import type {
   ToolPrivacyPolicy,
   Visibility,
   WorkspaceRoleSlug,
+  WorkspaceSettingKey,
+  WorkspaceSettings,
 } from "@threahq/types"
 import type { KdfParams } from "@/lib/crypto/passphrase"
 import type { DraftContextRef } from "@/lib/context-bag/types"
@@ -1008,6 +1010,9 @@ export interface CachedE2eDeviceKey {
   trustedAt: string
 }
 
+/** The settings without the server's per-read `workspaceId`/`createdAt`/`updatedAt` stamps, which would make every bootstrap rewrite the row. */
+export type StoredWorkspaceSettings = Pick<WorkspaceSettings, WorkspaceSettingKey>
+
 export interface CachedWorkspaceMetadata {
   id: string // workspaceId
   workspaceId: string
@@ -1048,6 +1053,8 @@ export interface CachedWorkspaceMetadata {
   otherWorkspaces?: ConnectedWorkspace[]
   /** Whether the viewer may open the backoffice. Absent on rows cached before it shipped. */
   viewerIsPlatformAdmin?: boolean
+  /** Workspace settings, kept live by `workspace_settings:updated`. Absent on rows cached before it shipped. */
+  workspaceSettings?: StoredWorkspaceSettings
   /**
    * Commands surfaced in the slash-command menu. `kind` defaults to "server"
    * for backwards compatibility with older cached rows; "client-action" items

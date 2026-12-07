@@ -29,6 +29,7 @@ import {
   type CachedUserPreferences,
   type CachedSidebarConfig,
   type CachedWorkspaceMetadata,
+  type StoredWorkspaceSettings,
 } from "@/db"
 
 // Re-exported so components/pages can type the values these store hooks return
@@ -739,4 +740,20 @@ export function useWorkspaceSidebarConfig(workspaceId: string | undefined): Cach
 export function useWorkspaceMetadata(workspaceId: string | undefined): CachedWorkspaceMetadata | undefined {
   const cached = workspaceId ? cache.metadata.get(workspaceId) : undefined
   return useSingletonStoreHook(workspaceId, "metadata", cached)
+}
+
+const pickWorkspaceSettings = (row: CachedWorkspaceMetadata) => row.workspaceSettings ?? null
+
+/** The stored workspace settings, or null until a bootstrap has stored them. */
+export function useWorkspaceSettings(workspaceId: string | undefined): StoredWorkspaceSettings | null {
+  const cached = workspaceId ? cache.metadata.get(workspaceId) : undefined
+  return useSingletonStoreHook(workspaceId, "metadata", cached, pickWorkspaceSettings) ?? null
+}
+
+/**
+ * The stored workspace settings, read once from IDB rather than the store snapshot: the read queues behind any write
+ * already issued, so an edit built on it includes an optimistic save the snapshot hasn't caught up with yet.
+ */
+export async function readWorkspaceSettings(workspaceId: string): Promise<StoredWorkspaceSettings | null> {
+  return (await getActiveDb().workspaceMetadata.get(workspaceId))?.workspaceSettings ?? null
 }

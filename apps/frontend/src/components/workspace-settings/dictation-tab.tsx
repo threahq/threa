@@ -1,4 +1,4 @@
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { SteeringWordsEditor } from "@/components/settings/steering-words-editor"
 import { SettingsSection } from "@/components/settings/setting-primitives"
@@ -10,7 +10,7 @@ interface DictationTabProps {
 
 export function DictationTab({ workspaceId }: DictationTabProps) {
   const access = useWorkspaceAccess(workspaceId)
-  const settings = useCachedWorkspaceBootstrap(workspaceId)?.workspaceSettings ?? null
+  const settings = useWorkspaceSettings(workspaceId)
   const mutation = useWorkspaceSettingMutation(
     workspaceId,
     "voiceSteeringWords",

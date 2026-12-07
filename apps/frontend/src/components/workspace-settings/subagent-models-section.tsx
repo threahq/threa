@@ -1,5 +1,5 @@
 import { DEFAULT_SUBAGENT_MODELS, SUBAGENT_MODEL_CATALOG, type SubagentModelCatalogEntry } from "@threahq/types"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { modelDisplayName, subagentModelPrice } from "@/lib/model-display"
 import { badgeVariants } from "@/components/ui/badge"
@@ -31,9 +31,9 @@ function pickerRows(selected: string[]): Array<{ id: string; label: string; entr
  */
 export function SubagentModelsSection({ workspaceId }: { workspaceId: string }) {
   const access = useWorkspaceAccess(workspaceId)
-  const settings = useCachedWorkspaceBootstrap(workspaceId)?.workspaceSettings ?? null
-  // Show the shipped default until the bootstrap resolves — an unresolved
-  // bootstrap is not the same claim as "this workspace allows nothing", and the
+  const settings = useWorkspaceSettings(workspaceId)
+  // Show the shipped default until settings are stored — unresolved
+  // settings are not the same claim as "this workspace allows nothing", and the
   // rows below say exactly that when the set is empty. Same `?? DEFAULT` shape
   // as `FollowUpLimitSection`; edits stay disabled until `settings` is real.
   const selected = settings?.subagentModels ?? DEFAULT_SUBAGENT_MODELS

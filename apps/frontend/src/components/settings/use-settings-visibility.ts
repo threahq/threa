@@ -2,7 +2,8 @@ import { useMemo } from "react"
 import { DEFAULT_SUBAGENT_MODELS, SETTINGS_TABS, WORKSPACE_PERMISSION_SCOPES, type SettingsTab } from "@threahq/types"
 import { usePreferencesOptional } from "@/contexts"
 import { useOverriddenFeatureFlags } from "@/hooks/use-feature-flags"
-import { useCachedWorkspaceBootstrap, useViewerPermissions } from "@/hooks/use-workspaces"
+import { useViewerPermissions } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { hasPermission } from "@/lib/permissions"
 import { SETTINGS_PAGE_CONFIG, type SettingId, type SettingsVisibility } from "./settings-registry"
 import { subagentModelsState } from "./subagent-models-settings"
@@ -26,10 +27,7 @@ export function useSettingsVisibility(workspaceId: string): ViewerSettingsVisibi
   const isAdmin = hasPermission(permissions, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
   const hasOverriddenFlags = useOverriddenFeatureFlags(workspaceId).length > 0
   const permissionsLoaded = permissions !== undefined
-  const workspaceModels = useCachedWorkspaceBootstrap(
-    workspaceId,
-    (bootstrap) => bootstrap.workspaceSettings?.subagentModels
-  )
+  const workspaceModels = useWorkspaceSettings(workspaceId)?.subagentModels
   const storedModels = usePreferencesOptional()?.preferences?.subagentModels
   const subagentModelsAvailable = subagentModelsState(
     workspaceModels ?? DEFAULT_SUBAGENT_MODELS,

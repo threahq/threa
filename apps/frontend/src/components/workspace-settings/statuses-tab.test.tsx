@@ -6,14 +6,27 @@ import {
   SYSTEM_DEFAULT_STATUSES,
   WORKSPACE_PERMISSION_SCOPES,
   presetPausesNotifications,
+  type StatusPreset,
+  type WorkspacePermissionSlug,
   type WorkspaceSettings,
 } from "@threahq/types"
 import { workspaceSettingsApi } from "@/api"
 import { settingDef } from "@/components/settings/settings-registry"
 import { StatusesTab } from "./statuses-tab"
+import { clearWorkspaceMetadata, seedWorkspaceSettings } from "@/test/workspace-rows"
 import { renderWorkspaceSettings } from "./test-harness"
 
 afterEach(() => vi.restoreAllMocks())
+
+async function renderTab(permissions: WorkspacePermissionSlug[], userStatusPresets?: StatusPreset[]) {
+  await clearWorkspaceMetadata()
+  if (userStatusPresets) await seedWorkspaceSettings("ws_1", { userStatusPresets })
+  const result = renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, { permissions })
+  if (userStatusPresets) {
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(userStatusPresets.length))
+  }
+  return result
+}
 
 describe("StatusesTab", () => {
   it("adds a status from the dialog, refusing one with neither emoji nor name", async () => {
@@ -21,10 +34,7 @@ describe("StatusesTab", () => {
       .spyOn(workspaceSettingsApi, "update")
       .mockImplementation(async (_ws, input) => input as WorkspaceSettings)
     const user = userEvent.setup()
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: SYSTEM_DEFAULT_STATUSES },
-    })
+    await renderTab([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], SYSTEM_DEFAULT_STATUSES)
 
     await user.click(screen.getByRole("button", { name: "New status" }))
     const dialog = await screen.findByRole("dialog", { name: "New status" })
@@ -47,10 +57,7 @@ describe("StatusesTab", () => {
       .spyOn(workspaceSettingsApi, "update")
       .mockImplementation(async (_ws, input) => input as WorkspaceSettings)
     const user = userEvent.setup()
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: SYSTEM_DEFAULT_STATUSES },
-    })
+    await renderTab([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], SYSTEM_DEFAULT_STATUSES)
     const [first, ...rest] = SYSTEM_DEFAULT_STATUSES
 
     await user.click(screen.getByRole("button", { name: `Edit ${first.text}` }))
@@ -75,10 +82,7 @@ describe("StatusesTab", () => {
     vi.spyOn(workspaceSettingsApi, "update").mockRejectedValue(new Error("offline"))
     const toastError = vi.spyOn(toast, "error")
     const user = userEvent.setup()
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: SYSTEM_DEFAULT_STATUSES },
-    })
+    await renderTab([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], SYSTEM_DEFAULT_STATUSES)
     const [first] = SYSTEM_DEFAULT_STATUSES
 
     await user.click(screen.getByRole("button", { name: `Edit ${first.text}` }))
@@ -96,10 +100,7 @@ describe("StatusesTab", () => {
       .spyOn(workspaceSettingsApi, "update")
       .mockImplementation(async (_ws, input) => input as WorkspaceSettings)
     const user = userEvent.setup()
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: SYSTEM_DEFAULT_STATUSES },
-    })
+    await renderTab([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], SYSTEM_DEFAULT_STATUSES)
 
     const [first, ...rest] = SYSTEM_DEFAULT_STATUSES
     await user.click(screen.getByRole("button", { name: `Remove ${first.text}` }))
@@ -116,10 +117,7 @@ describe("StatusesTab", () => {
         (_ws, input) => new Promise((resolve) => resolvers.push(() => resolve(input as WorkspaceSettings)))
       )
     const user = userEvent.setup()
-    const { queryClient } = renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: SYSTEM_DEFAULT_STATUSES },
-    })
+    const { queryClient } = await renderTab([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], SYSTEM_DEFAULT_STATUSES)
     const [first, second, ...rest] = SYSTEM_DEFAULT_STATUSES
 
     await user.click(screen.getByRole("button", { name: `Remove ${first!.text}` }))
@@ -146,10 +144,7 @@ describe("StatusesTab", () => {
     vi.spyOn(workspaceSettingsApi, "update").mockImplementation(async (_ws, input) => input as WorkspaceSettings)
     const user = userEvent.setup()
     const [first, second] = SYSTEM_DEFAULT_STATUSES
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: [first!, second!] },
-    })
+    await renderTab([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], [first!, second!])
 
     await user.click(screen.getByRole("button", { name: `Remove ${first!.text}` }))
     await waitFor(() => expect(screen.queryByRole("button", { name: `Remove ${first!.text}` })).toBeNull())
@@ -163,17 +158,15 @@ describe("StatusesTab", () => {
     })
   })
 
-  it("says in words which statuses pause notifications", () => {
+  it("says in words which statuses pause notifications", async () => {
     const [first, second] = SYSTEM_DEFAULT_STATUSES
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: {
-        userStatusPresets: [
-          { ...first!, defaultDuration: null, pausesNotifications: true },
-          { ...second!, defaultDuration: null, pausesNotifications: false },
-        ],
-      },
-    })
+    await renderTab(
+      [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+      [
+        { ...first!, defaultDuration: null, pausesNotifications: true },
+        { ...second!, defaultDuration: null, pausesNotifications: false },
+      ]
+    )
 
     expect(
       [first!, second!].map((preset) =>
@@ -191,10 +184,7 @@ describe("StatusesTab", () => {
       .spyOn(workspaceSettingsApi, "update")
       .mockImplementation(async (_ws, input) => input as WorkspaceSettings)
     const user = userEvent.setup()
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: custom },
-    })
+    await renderTab([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], custom)
 
     await user.click(screen.getByRole("button", { name: "Reset to defaults" }))
     expect(update).not.toHaveBeenCalled()
@@ -205,15 +195,13 @@ describe("StatusesTab", () => {
 
   it("keeps New status in reach at the limit, saying why it adds nothing", async () => {
     const user = userEvent.setup()
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: {
-        userStatusPresets: Array.from({ length: MAX_STATUS_PRESETS }, (_, index) => ({
-          ...SYSTEM_DEFAULT_STATUSES[0]!,
-          id: `status_${index}`,
-        })),
-      },
-    })
+    await renderTab(
+      [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+      Array.from({ length: MAX_STATUS_PRESETS }, (_, index) => ({
+        ...SYSTEM_DEFAULT_STATUSES[0]!,
+        id: `status_${index}`,
+      }))
+    )
     const button = screen.getByRole("button", { name: "New status" })
     await user.click(button)
 
@@ -227,12 +215,9 @@ describe("StatusesTab", () => {
     )
   })
 
-  it("should hold a deleted custom emoji's slot with a placeholder named by it", () => {
+  it("should hold a deleted custom emoji's slot with a placeholder named by it", async () => {
     const preset = { ...SYSTEM_DEFAULT_STATUSES[0], emoji: "party_parrot" }
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: [preset] },
-    })
+    await renderTab([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], [preset])
     const row = screen.getByRole("button", { name: `Edit ${preset.text}` }).closest("li")!
     expect(within(row).getByRole("img", { name: ":party_parrot:", hidden: true })).toHaveAttribute(
       "title",
@@ -240,11 +225,8 @@ describe("StatusesTab", () => {
     )
   })
 
-  it("shows the presets read-only with the reason to a non-admin", () => {
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [],
-      settings: { userStatusPresets: SYSTEM_DEFAULT_STATUSES },
-    })
+  it("shows the presets read-only with the reason to a non-admin", async () => {
+    await renderTab([], SYSTEM_DEFAULT_STATUSES)
 
     expect({
       reason: screen.queryByText("Only workspace admins can change this.") !== null,
@@ -253,8 +235,8 @@ describe("StatusesTab", () => {
     }).toEqual({ reason: true, buttons: [], firstPreset: true })
   })
 
-  it("links to the personal status setting", () => {
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, { permissions: [] })
+  it("links to the personal status setting", async () => {
+    await renderTab([])
 
     expect(screen.getByRole("link", { name: settingDef("status").label })).toHaveAttribute(
       "href",

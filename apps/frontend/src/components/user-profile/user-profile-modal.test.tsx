@@ -17,6 +17,7 @@ import { clearCallState, setCallPhase } from "@/stores/call-store"
 import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
 
 type SeedData = Parameters<typeof seedWorkspaceCache>[1]
+type StoredSettings = NonNullable<SeedData["metadata"]>["workspaceSettings"]
 type CachedWorkspaceUser = SeedData["users"][number]
 type CachedDmPeer = SeedData["dmPeers"][number]
 import type { CallController } from "@/calls/call-manager"
@@ -59,20 +60,23 @@ function cachedUser(overrides: Partial<CachedWorkspaceUser>): CachedWorkspaceUse
 function seed(
   dmPeers: CachedDmPeer[],
   peer: Partial<CachedWorkspaceUser> = {},
-  otherWorkspaces?: ConnectedWorkspace[]
+  otherWorkspaces?: ConnectedWorkspace[],
+  guestDmPolicy?: GuestDmPolicy
 ) {
   seedWorkspaceCache(WORKSPACE_ID, {
-    metadata: otherWorkspaces
-      ? {
-          id: WORKSPACE_ID,
-          workspaceId: WORKSPACE_ID,
-          emojis: [],
-          emojiWeights: {},
-          commands: [],
-          otherWorkspaces,
-          _cachedAt: Date.now(),
-        }
-      : undefined,
+    metadata:
+      otherWorkspaces || guestDmPolicy
+        ? {
+            id: WORKSPACE_ID,
+            workspaceId: WORKSPACE_ID,
+            emojis: [],
+            emojiWeights: {},
+            commands: [],
+            otherWorkspaces,
+            workspaceSettings: guestDmPolicy ? ({ guestDmPolicy } as StoredSettings) : undefined,
+            _cachedAt: Date.now(),
+          }
+        : undefined,
     workspace: {
       id: WORKSPACE_ID,
       name: "Workspace",
@@ -108,11 +112,9 @@ function makeManager(): CallController {
   }
 }
 
-function renderModal(manager: CallController, guestDmPolicy?: GuestDmPolicy) {
+function renderModal(manager: CallController) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  queryClient.setQueryData(workspaceKeys.bootstrap(WORKSPACE_ID), {
-    workspaceSettings: guestDmPolicy ? { guestDmPolicy } : undefined,
-  } as unknown as WorkspaceBootstrap)
+  queryClient.setQueryData(workspaceKeys.bootstrap(WORKSPACE_ID), {} as WorkspaceBootstrap)
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[`/w/${WORKSPACE_ID}`]}>
@@ -244,9 +246,9 @@ describe("UserProfileModal — origin workspace", () => {
 
 describe("UserProfileModal — guest DM policy", () => {
   it("should offer Message to a guest only when the guest DM policy is open", () => {
-    seed(withDm, { role: "guest" })
     const offered = (policy: GuestDmPolicy) => {
-      const { unmount } = renderModal(makeManager(), policy)
+      seed(withDm, { role: "guest" }, undefined, policy)
+      const { unmount } = renderModal(makeManager())
       const message = screen.queryByRole("link", { name: /Message/i }) !== null
       unmount()
       return message
@@ -260,8 +262,8 @@ describe("UserProfileModal — guest DM policy", () => {
   })
 
   it("should offer Message to a member whatever the guest DM policy is", () => {
-    seed(withDm)
-    renderModal(makeManager(), "off")
+    seed(withDm, {}, undefined, "off")
+    renderModal(makeManager())
     expect(screen.getByRole("link", { name: /Message/i })).toBeInTheDocument()
   })
 })

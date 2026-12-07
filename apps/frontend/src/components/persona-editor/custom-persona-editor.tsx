@@ -45,7 +45,7 @@ import { EmojiField } from "@/components/labels/label-edit-form"
 import { PersonaAvatar } from "@/components/persona-avatar"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { cn } from "@/lib/utils"
 import { formatFileSize } from "@/lib/file-size"
 import {
@@ -134,7 +134,7 @@ export function CustomPersonaEditor({
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { toEmoji, toShortcode } = useWorkspaceEmoji(workspaceId)
-  const bootstrap = useCachedWorkspaceBootstrap(workspaceId)
+  const workspaceSettings = useWorkspaceSettings(workspaceId)
   const disableSelectionToolbar = useInputMode() === "touch"
   const promptEditorRef = useRef<RichEditorHandle>(null)
   const [promptFormatOpen, setPromptFormatOpen] = useState(false)
@@ -192,9 +192,8 @@ export function CustomPersonaEditor({
   // Escalation is governed workspace-wide, personal personas included — the
   // backend refuses anything outside the delegation set. The row's own current
   // value stays offered so a set narrowed after the fact still saves; an
-  // unresolved bootstrap falls back to the shipped default rather than claiming
+  // unresolved settings fall back to the shipped default rather than claiming
   // nothing is governed.
-  const workspaceSettings = bootstrap?.workspaceSettings ?? null
   const governedModels = workspaceSettings?.subagentModels ?? DEFAULT_SUBAGENT_MODELS
   const escalationOptions = useMemo(
     () =>

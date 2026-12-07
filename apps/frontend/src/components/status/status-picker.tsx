@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { BellOff, Smile, X } from "lucide-react"
 import { toast } from "sonner"
 import {
   type StatusPreset,
-  type WorkspaceBootstrap,
   MAX_STATUS_PRESETS,
   STATUS_TEXT_MAX_LENGTH,
   isStatusContentful,
@@ -30,12 +28,12 @@ import {
   type CustomDurationUnit,
 } from "@/components/scheduling/custom-duration-picker"
 import { ReactionEmojiPicker } from "@/components/timeline/reaction-emoji-picker"
-import { useSetStatus, useClearStatus, workspaceKeys } from "@/hooks"
+import { useSetStatus, useClearStatus } from "@/hooks"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
 import { usePreferencesOptional } from "@/contexts"
-import { useWorkspaceUsers } from "@/stores/workspace-store"
+import { useWorkspaceSettings, useWorkspaceUsers } from "@/stores/workspace-store"
 import { useAuth } from "@/auth"
 import { toDateInputValue, toTimeInputValue, parseLocalDateTime } from "@/lib/dates"
 import { STATUS_DURATION_OPTIONS, durationsEqual, mergeStatusPresets, statusDurationToExpiry } from "@/lib/status"
@@ -448,19 +446,9 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
 }
 
 /**
- * Read the workspace's configured status presets from the bootstrap cache via
- * the cache-only observer pattern (mirrors `useWorkspaceDefaultWorkSchedule`).
- * Undefined until the bootstrap lands; `mergeStatusPresets` falls back to the
- * system presets in that gap.
+ * The workspace's configured status presets. Undefined until settings are
+ * stored; `mergeStatusPresets` falls back to the system presets in that gap.
  */
 function useWorkspacePresets(workspaceId: string): StatusPreset[] | undefined {
-  const queryClient = useQueryClient()
-  const { data } = useQuery({
-    queryKey: workspaceKeys.bootstrap(workspaceId),
-    queryFn: () => queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId)) ?? null,
-    enabled: false,
-    staleTime: Infinity,
-    select: (bootstrap) => bootstrap?.workspaceSettings?.userStatusPresets ?? null,
-  })
-  return data ?? undefined
+  return useWorkspaceSettings(workspaceId)?.userStatusPresets
 }

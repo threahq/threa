@@ -52,7 +52,7 @@ type FieldContract<K, KnownGap> =
   | Only<{ memoryOnly: string }>
   | (K extends KnownGap ? Only<{ idb?: IdbHome; knownGap: string }> : never)
 
-type WorkspaceKnownGap = "configuredToolCategories" | "emojiWeights" | "workspaceSettings" | "boardViews"
+type WorkspaceKnownGap = "configuredToolCategories" | "emojiWeights" | "boardViews"
 type StreamKnownGap =
   | "connectedWorkspaces"
   | "members"
@@ -152,7 +152,7 @@ const WORKSPACE_BOOTSTRAP_CONTRACT = {
     idb: "workspaceMetadata.emojiWeights",
     knownGap: "Other devices' reactions reach the ranking only on the next bootstrap.",
   },
-  workspaceSettings: { knownGap: "Query cache only; offline it falls back to defaults." },
+  workspaceSettings: { idb: "workspaceMetadata.workspaceSettings", live: ["workspace_settings:updated"] },
   boardViews: { knownGap: "Query cache only; the lens picker can't load offline." },
   viewerIsPlatformAdmin: {
     idb: "workspaceMetadata.viewerIsPlatformAdmin",
@@ -568,7 +568,13 @@ const WORKSPACE_FIXTURE: Required<WorkspaceBootstrap> = {
       useCount: 0,
     },
   ],
-  workspaceSettings: { ...DEFAULT_WORKSPACE_SETTINGS, workspaceId: WS, createdAt: T0, updatedAt: T0 },
+  workspaceSettings: {
+    ...DEFAULT_WORKSPACE_SETTINGS,
+    billingTimezone: "Europe/Stockholm",
+    workspaceId: WS,
+    createdAt: T0,
+    updatedAt: T0,
+  },
   featureFlags: { workspace: { batchedLiveWrites: "on" }, user: { jumboEmoji: "off" } },
   analytics: { posthogToken: "phc_contract", posthogHost: "https://eu.posthog.example" },
   viewerIsPlatformAdmin: true,
@@ -804,6 +810,10 @@ const WORKSPACE_READERS: Record<PersistedField<typeof WORKSPACE_BOOTSTRAP_CONTRA
   viewerIsPlatformAdmin: fromMetadata("viewerIsPlatformAdmin"),
   configuredToolCategories: fromMetadata("configuredToolCategories"),
   featureFlags: fromMetadata("featureFlags"),
+  workspaceSettings: async (database) => ({
+    stored: (await metadataRow(database)).workspaceSettings,
+    expected: omit(WORKSPACE_FIXTURE.workspaceSettings, ["workspaceId", "createdAt", "updatedAt"]),
+  }),
   userPreferences: async (database) => ({
     stored: omitRow(await database.userPreferences.get(WS), ["id", "_cachedAt"]),
     expected: WORKSPACE_FIXTURE.userPreferences,
@@ -1125,6 +1135,17 @@ const WORKSPACE_LIVE_CASES: LiveCases<typeof WORKSPACE_BOOTSTRAP_CONTRACT> = {
     event: "feature_flags:updated",
     payload: { workspaceId: WS, targetUserId: ME, overrides: { jumboEmoji: "on" } },
     expected: { workspace: WORKSPACE_FIXTURE.featureFlags.workspace, user: { jumboEmoji: "on" } },
+  },
+  workspaceSettings: {
+    event: "workspace_settings:updated",
+    payload: {
+      workspaceId: WS,
+      settings: { ...WORKSPACE_FIXTURE.workspaceSettings, sandboxInternet: false, updatedAt: T1 },
+    },
+    expected: {
+      ...omit(WORKSPACE_FIXTURE.workspaceSettings, ["workspaceId", "createdAt", "updatedAt"]),
+      sandboxInternet: false,
+    },
   },
   userPreferences: {
     event: "user_preferences:updated",

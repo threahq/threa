@@ -15,6 +15,7 @@ import {
   type CachedUnreadState,
   type CachedWorkspace,
   type CachedWorkspaceUser,
+  type StoredWorkspaceSettings,
 } from "@/db"
 import { getAccountGeneration } from "@/db/event-writes"
 import { rerunWhileOwnerLost } from "@/db/sqlite-mirror/client"
@@ -497,6 +498,15 @@ export async function changeCachedCustomEmojis(
     if (!row) return
     await db.workspaceMetadata.update(workspaceId, { emojis: patch(row.emojis as EmojiEntry[]) })
   })
+}
+
+function toStoredWorkspaceSettings({
+  workspaceId: _workspaceId,
+  createdAt: _createdAt,
+  updatedAt: _updatedAt,
+  ...settings
+}: WorkspaceSettings): StoredWorkspaceSettings {
+  return settings
 }
 
 function getWorkspaceUsers(bootstrap: WorkspaceBootstrap): User[] {
@@ -2178,15 +2188,15 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  // Handle workspace settings updated (an admin changed the workspace default
-  // schedule). Workspace-scoped, so every member receives it. Lives only in the
-  // bootstrap query cache — no IDB table — matching how it's read.
-  const handleWorkspaceSettingsUpdated = (payload: WorkspaceSettingsUpdatedPayload) => {
+  const handleWorkspaceSettingsUpdated = async (payload: WorkspaceSettingsUpdatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
-
-    // Invalidate (forcing a refetch) when the bootstrap isn't cached yet so the
-    // event isn't dropped if it lands before the bootstrap fetch settles (INV-53).
-    updateBootstrapOrInvalidate(queryClient, workspaceId, (old) => ({ ...old, workspaceSettings: payload.settings }))
+    const stored = await db.transaction("rw", db.workspaceMetadata, async () => {
+      if (!(await db.workspaceMetadata.get(workspaceId))) return false
+      await db.workspaceMetadata.update(workspaceId, { workspaceSettings: toStoredWorkspaceSettings(payload.settings) })
+      return true
+    })
+    // No metadata row means no bootstrap has landed yet; refetching picks the new settings up (INV-53).
+    if (!stored) void queryClient.invalidateQueries({ queryKey: workspaceKeys.bootstrap(workspaceId) })
   }
 
   const handleWorkspaceNameUpdated = async (payload: WorkspaceNameUpdatedPayload) => {
@@ -3166,7 +3176,8 @@ export interface AppliedWorkspaceBootstrap {
 // re-introduce the deep walk this gate exists to avoid. That delegation is
 // sound only while every writer that mutates these rows in IDB also patches
 // the bootstrap query cache — an IDB-only writer would leave the query cache
-// permanently stale behind an anyChanged=false apply.
+// permanently stale behind an anyChanged=false apply. `workspaceSettings` is
+// the exception: its writers are IDB-only, and nothing reads its query-cache copy.
 type BootstrapRowCoveredField =
   | "workspace"
   | "users"
@@ -3180,6 +3191,7 @@ type BootstrapRowCoveredField =
   | "labelAssignments"
   | "emojis"
   | "userPreferences"
+  | "workspaceSettings"
 
 type BootstrapNonRowField = Exclude<keyof WorkspaceBootstrap, BootstrapRowCoveredField>
 
@@ -3208,7 +3220,6 @@ const BOOTSTRAP_NON_ROW_FIELDS = [
   "boardViews",
   "invitations",
   "viewerIsPlatformAdmin",
-  "workspaceSettings",
   "analytics",
   "otherWorkspaces",
 ] as const satisfies readonly BootstrapNonRowField[]
@@ -3219,17 +3230,9 @@ type UnclassifiedBootstrapField = Exclude<BootstrapNonRowField, (typeof BOOTSTRA
 const _bootstrapFieldsExhaustive: UnclassifiedBootstrapField extends never ? true : false = true
 void _bootstrapFieldsExhaustive
 
-/**
- * Whether two bootstraps agree on every field the row diff cannot speak for.
- * `workspaceSettings` carries server-synthesized stamps like the preferences
- * row, so it compares under the same ignore set.
- */
+/** Whether two bootstraps agree on every field the row diff cannot speak for. */
 export function bootstrapNonRowFieldsEqual(a: WorkspaceBootstrap, b: WorkspaceBootstrap): boolean {
-  return BOOTSTRAP_NON_ROW_FIELDS.every((field) =>
-    field === "workspaceSettings"
-      ? semanticEqual(a[field], b[field], SERVER_STAMP_IGNORED_KEYS)
-      : semanticEqual(a[field], b[field])
-  )
+  return BOOTSTRAP_NON_ROW_FIELDS.every((field) => semanticEqual(a[field], b[field]))
 }
 
 /**
@@ -3359,6 +3362,7 @@ async function applyWorkspaceBootstrapOnce(
     onboardingStreamId: bootstrap.onboardingStreamId ?? null,
     otherWorkspaces: bootstrap.otherWorkspaces,
     viewerIsPlatformAdmin: bootstrap.viewerIsPlatformAdmin,
+    workspaceSettings: toStoredWorkspaceSettings(bootstrap.workspaceSettings),
     _cachedAt: now,
   }
 
@@ -3735,6 +3739,7 @@ async function applyWorkspaceBootstrapOnce(
         onboardingStreamId: metadataRow.onboardingStreamId,
         otherWorkspaces: metadataRow.otherWorkspaces,
         viewerIsPlatformAdmin: metadataRow.viewerIsPlatformAdmin,
+        workspaceSettings: metadataRow.workspaceSettings,
         _cachedAt: now,
       },
     },
@@ -3882,6 +3887,7 @@ export async function applyReconnectBootstrapBatch(
     onboardingStreamId: finalBootstrap.onboardingStreamId ?? null,
     otherWorkspaces: finalBootstrap.otherWorkspaces,
     viewerIsPlatformAdmin: finalBootstrap.viewerIsPlatformAdmin,
+    workspaceSettings: toStoredWorkspaceSettings(finalBootstrap.workspaceSettings),
     _cachedAt: now,
   }
 
@@ -4225,6 +4231,7 @@ export async function applyReconnectBootstrapBatch(
         onboardingStreamId: metadataRow.onboardingStreamId,
         otherWorkspaces: metadataRow.otherWorkspaces,
         viewerIsPlatformAdmin: metadataRow.viewerIsPlatformAdmin,
+        workspaceSettings: metadataRow.workspaceSettings,
         _cachedAt: now,
       },
     },

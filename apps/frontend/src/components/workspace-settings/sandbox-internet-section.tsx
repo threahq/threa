@@ -1,5 +1,5 @@
 import { DEFAULT_WORKSPACE_SETTINGS } from "@threahq/types"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { SwitchSetting } from "@/components/settings/setting-primitives"
 import { accessDescription, useWorkspaceAccess } from "./workspace-permission"
@@ -10,7 +10,7 @@ interface SandboxInternetSectionProps {
 
 export function SandboxInternetSection({ workspaceId }: SandboxInternetSectionProps) {
   const access = useWorkspaceAccess(workspaceId)
-  const settings = useCachedWorkspaceBootstrap(workspaceId)?.workspaceSettings ?? null
+  const settings = useWorkspaceSettings(workspaceId)
   const enabled = settings?.sandboxInternet ?? DEFAULT_WORKSPACE_SETTINGS.sandboxInternet
   const mutation = useWorkspaceSettingMutation(
     workspaceId,

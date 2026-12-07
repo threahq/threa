@@ -2,16 +2,10 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { renderHook } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import {
-  GUEST_DM_POLICIES,
-  WORKSPACE_ROLE_SLUGS,
-  type GuestDmPolicy,
-  type User,
-  type WorkspaceBootstrap,
-} from "@threahq/types"
+import { GUEST_DM_POLICIES, WORKSPACE_ROLE_SLUGS, type GuestDmPolicy, type User } from "@threahq/types"
+import type { StoredWorkspaceSettings } from "@/db"
 import * as workspacesModule from "@/hooks/use-workspaces"
 import * as workspaceStoreModule from "@/stores/workspace-store"
-import { workspaceKeys } from "@/hooks/use-workspaces"
 import { useGuestDmOpen } from "./use-guest-dm-open"
 
 const WORKSPACE_ID = "ws_1"
@@ -22,9 +16,11 @@ const users = [
   { id: "usr_guest", role: WORKSPACE_ROLE_SLUGS.GUEST },
 ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceUsers>
 
-function openWith(seedBootstrap: (queryClient: QueryClient) => void, viewerId: string | null, peerId: string) {
+function openWith(policy: GuestDmPolicy | null, viewerId: string | null, peerId: string) {
   const queryClient = new QueryClient()
-  seedBootstrap(queryClient)
+  vi.spyOn(workspaceStoreModule, "useWorkspaceSettings").mockReturnValue(
+    policy ? ({ guestDmPolicy: policy } as StoredWorkspaceSettings) : null
+  )
   vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue(users)
   vi.spyOn(workspacesModule, "useCurrentWorkspaceUser").mockReturnValue(viewerId ? ({ id: viewerId } as User) : null)
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -33,15 +29,8 @@ function openWith(seedBootstrap: (queryClient: QueryClient) => void, viewerId: s
   return renderHook(() => useGuestDmOpen(WORKSPACE_ID), { wrapper }).result.current([peerId])
 }
 
-function seedPolicy(policy: GuestDmPolicy | null) {
-  return (queryClient: QueryClient) =>
-    queryClient.setQueryData(workspaceKeys.bootstrap(WORKSPACE_ID), {
-      workspaceSettings: policy ? { guestDmPolicy: policy } : undefined,
-    } as WorkspaceBootstrap)
-}
-
 function open(policy: GuestDmPolicy | null, viewerId: string, peerId: string) {
-  return openWith(seedPolicy(policy), viewerId, peerId)
+  return openWith(policy, viewerId, peerId)
 }
 
 afterEach(() => {
@@ -105,18 +94,16 @@ describe("useGuestDmOpen", () => {
     })
   })
 
-  it("should close a pair with a guest and keep a member pair open when the bootstrap is not cached", () => {
-    const noBootstrap = () => undefined
-
+  it("should close a pair with a guest and keep a member pair open when no settings are stored", () => {
     expect({
-      memberMember: openWith(noBootstrap, "usr_member", "usr_member_2"),
-      memberGuest: openWith(noBootstrap, "usr_member", "usr_guest"),
-      adminGuest: openWith(noBootstrap, "usr_admin", "usr_guest"),
+      memberMember: openWith(null, "usr_member", "usr_member_2"),
+      memberGuest: openWith(null, "usr_member", "usr_guest"),
+      adminGuest: openWith(null, "usr_admin", "usr_guest"),
     }).toEqual({ memberMember: true, memberGuest: false, adminGuest: false })
   })
 
   it("should close a pair with a guest peer when the viewer has not resolved, even under admins", () => {
-    const admins = seedPolicy(GUEST_DM_POLICIES.ADMINS)
+    const admins = GUEST_DM_POLICIES.ADMINS
 
     expect({
       memberPeer: openWith(admins, null, "usr_member"),

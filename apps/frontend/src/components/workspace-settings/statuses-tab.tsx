@@ -1,5 +1,4 @@
-import { useId, useMemo, useState, type FormEvent } from "react"
-import { useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useId, useState, type FormEvent } from "react"
 import { Pencil, RotateCcw, Smile } from "lucide-react"
 import {
   SYSTEM_DEFAULT_STATUSES,
@@ -8,9 +7,8 @@ import {
   isStatusContentful,
   presetPausesNotifications,
   type StatusPreset,
-  type WorkspaceBootstrap,
 } from "@threahq/types"
-import { useCachedWorkspaceBootstrap, workspaceKeys } from "@/hooks/use-workspaces"
+import { readWorkspaceSettings, useWorkspaceSettings } from "@/stores/workspace-store"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { WorkspaceEmoji } from "@/components/workspace-emoji"
@@ -79,13 +77,6 @@ function presetMeta(preset: StatusPreset): string {
   return presetPausesNotifications(preset) ? `${duration} · Pauses notifications` : duration
 }
 
-function cachedPresets(queryClient: QueryClient, workspaceId: string): StatusPreset[] {
-  return (
-    queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))?.workspaceSettings
-      ?.userStatusPresets ?? SYSTEM_DEFAULT_STATUSES
-  )
-}
-
 interface PresetEditor {
   preset: StatusPreset
   isNew: boolean
@@ -93,7 +84,7 @@ interface PresetEditor {
 }
 
 export function StatusesTab({ workspaceId }: StatusesTabProps) {
-  const bootstrap = useCachedWorkspaceBootstrap(workspaceId)
+  const storedPresets = useWorkspaceSettings(workspaceId)?.userStatusPresets
   const access = useWorkspaceAccess(workspaceId)
   const canManage = access.allowed
   const save = useWorkspaceSettingMutation(workspaceId, "userStatusPresets", "Couldn't save the statuses")
@@ -103,12 +94,8 @@ export function StatusesTab({ workspaceId }: StatusesTabProps) {
   const [editor, setEditor] = useState<PresetEditor | null>(null)
   const [confirmDefaults, setConfirmDefaults] = useState(false)
   const focusAfterRemoval = useFocusAfterRemoval()
-  const queryClient = useQueryClient()
 
-  const saved = useMemo<StatusPreset[]>(
-    () => bootstrap?.workspaceSettings?.userStatusPresets ?? SYSTEM_DEFAULT_STATUSES,
-    [bootstrap?.workspaceSettings?.userStatusPresets]
-  )
+  const saved = storedPresets ?? SYSTEM_DEFAULT_STATUSES
   const usingDefaults = JSON.stringify(saved) === JSON.stringify(SYSTEM_DEFAULT_STATUSES)
   const full = canManage && saved.length >= MAX_STATUS_PRESETS
   const addDescribedBy = useSettingDescribedBy("status-presets", {
@@ -122,19 +109,20 @@ export function StatusesTab({ workspaceId }: StatusesTabProps) {
   const closeEditor = (presetId: string) =>
     setEditor((current) => (current?.preset.id === presetId ? { ...current, open: false } : current))
 
-  // Edits derive from the cache, not this render's `saved`: the optimistic write
-  // lands there before a second click can, the re-render showing it may not.
-  const latestPresets = () => cachedPresets(queryClient, workspaceId)
+  // Edits derive from IDB, not this render's `saved`: a second click can land
+  // before the re-render showing the first click's optimistic write.
+  const latestPresets = async () =>
+    (await readWorkspaceSettings(workspaceId))?.userStatusPresets ?? SYSTEM_DEFAULT_STATUSES
 
   const savePreset = async (next: StatusPreset, isNew: boolean) => {
-    const current = latestPresets()
+    const current = await latestPresets()
     await saveFromDialog.mutateAsync(isNew ? [...current, next] : current.map((p) => (p.id === next.id ? next : p)))
     closeEditor(next.id)
   }
 
-  const removePreset = (id: string, button: HTMLElement) => {
+  const removePreset = async (id: string, button: HTMLElement) => {
     focusAfterRemoval(button)
-    save.mutate(latestPresets().filter((p) => p.id !== id))
+    save.mutate((await latestPresets()).filter((p) => p.id !== id))
   }
 
   return (

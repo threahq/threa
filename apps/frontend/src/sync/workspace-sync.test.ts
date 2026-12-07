@@ -45,6 +45,7 @@ import {
   type WorkspaceBootstrap,
   type Activity,
   type ConnectedWorkspace,
+  DEFAULT_WORKSPACE_SETTINGS,
 } from "@threahq/types"
 import { assignmentId } from "@/hooks/use-labels"
 import {
@@ -106,6 +107,12 @@ function makeBootstrap(overrides: Partial<WorkspaceBootstrap> = {}): WorkspaceBo
         highContrast: false,
       },
       keyboardShortcuts: {},
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+    workspaceSettings: {
+      ...DEFAULT_WORKSPACE_SETTINGS,
+      workspaceId: "ws_1",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },

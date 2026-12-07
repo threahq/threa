@@ -1,7 +1,6 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { ARIADNE_PERSONA_SLUG, type WorkspaceBootstrap } from "@threahq/types"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import { ARIADNE_PERSONA_SLUG } from "@threahq/types"
 import { usePreferencesOptional } from "@/contexts"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
 import type { CompanionPersona } from "@/components/stream-settings/companion-agent-select"
 
@@ -29,7 +28,7 @@ export interface DefaultCompanionResolution {
  */
 export function useDefaultCompanionPersona(workspaceId: string): DefaultCompanionResolution {
   const userDefaultId = usePreferencesOptional()?.preferences?.defaultCompanionPersonaId ?? null
-  const workspaceDefaultId = useWorkspaceDefaultCompanionPersonaId(workspaceId)
+  const workspaceDefaultId = useWorkspaceSettings(workspaceId)?.defaultCompanionPersonaId ?? null
   const personas = useCompanionRoster(workspaceId)
   return resolveDefaultCompanionPersona(personas, userDefaultId, workspaceDefaultId)
 }
@@ -46,22 +45,4 @@ export function resolveDefaultCompanionPersona(
   const userPersona = userDefaultId ? personas?.find((p) => p.id === userDefaultId) : undefined
   const effectiveDefault = userPersona ?? workspaceDefault
   return { effectiveDefault, workspaceDefault, personalDefault: userPersona }
-}
-
-/**
- * The workspace-wide default companion persona id (read from the bootstrap cache
- * via the cache-only observer pattern). Rides `WorkspaceBootstrap.workspaceSettings`,
- * so a `workspace_settings:updated` broadcast re-renders callers with no extra
- * fetch. Mirrors `useWorkspaceDefaultWorkSchedule`.
- */
-function useWorkspaceDefaultCompanionPersonaId(workspaceId: string): string | null {
-  const queryClient = useQueryClient()
-  const { data } = useQuery({
-    queryKey: workspaceKeys.bootstrap(workspaceId),
-    queryFn: () => queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId)) ?? null,
-    enabled: false,
-    staleTime: Infinity,
-    select: (bootstrap) => bootstrap?.workspaceSettings?.defaultCompanionPersonaId ?? null,
-  })
-  return data ?? null
 }

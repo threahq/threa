@@ -1,5 +1,5 @@
 import { DEFAULT_WORKSPACE_SETTINGS, GUEST_DM_POLICIES, type GuestDmPolicy } from "@threahq/types"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { ChoiceSetting, type ChoiceOption } from "@/components/settings/setting-primitives"
 import { accessDescription, useWorkspaceAccess } from "./workspace-permission"
@@ -16,7 +16,7 @@ const POLICY_OPTIONS: readonly ChoiceOption<GuestDmPolicy>[] = [
 
 export function GuestDmPolicySection({ workspaceId }: GuestDmPolicySectionProps) {
   const access = useWorkspaceAccess(workspaceId)
-  const settings = useCachedWorkspaceBootstrap(workspaceId)?.workspaceSettings ?? null
+  const settings = useWorkspaceSettings(workspaceId)
   const policy = settings?.guestDmPolicy ?? DEFAULT_WORKSPACE_SETTINGS.guestDmPolicy
   const mutation = useWorkspaceSettingMutation(
     workspaceId,

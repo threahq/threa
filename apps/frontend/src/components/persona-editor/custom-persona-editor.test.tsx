@@ -12,10 +12,10 @@ import {
   type JSONContent,
   type PersonaConfigResponse,
   type PersonaResolvedConfig,
-  type WorkspaceBootstrap,
-  type WorkspaceSettings,
 } from "@threahq/types"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import { resetWorkspaceStoreCache } from "@/stores/workspace-store"
+import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
+import { clearWorkspaceMetadata, seedWorkspaceSettings } from "@/test/workspace-rows"
 import { personasApi } from "@/api"
 import { ApiError } from "@/api/client"
 import * as attachmentsApiModule from "@/api/attachments"
@@ -143,6 +143,12 @@ beforeEach(() => {
   spyOnExport(editorModule, "EditorActionBar").mockReturnValue(MockEditorActionBar)
 })
 
+beforeEach(async () => {
+  await clearWorkspaceMetadata()
+  resetWorkspaceStoreCache()
+  resetWorkspaceTableRegistry()
+})
+
 afterEach(() => vi.restoreAllMocks())
 
 function resolved(): PersonaResolvedConfig {
@@ -208,11 +214,8 @@ function attachmentInput(container: HTMLElement): HTMLInputElement {
   return input
 }
 
-function renderEditor(cfg: PersonaConfigResponse = config(), governedModels: string[] = []) {
+function renderEditor(cfg: PersonaConfigResponse = config()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    workspaceSettings: { subagentModels: governedModels } as WorkspaceSettings,
-  } as unknown as WorkspaceBootstrap)
   const tree = (next: PersonaConfigResponse) => (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -241,9 +244,12 @@ describe("CustomPersonaEditor", () => {
         { id: "openrouter:anthropic/claude-opus-5", label: "Claude Opus 5", singleRegion: false },
       ],
     })
-    renderEditor(withTwoModels, ["openrouter:anthropic/claude-opus-5"])
+    await seedWorkspaceSettings("ws_1", { subagentModels: ["openrouter:anthropic/claude-opus-5"] })
+    renderEditor(withTwoModels)
 
-    await user.click(screen.getByRole("combobox", { name: /Escalation model/ }))
+    const escalation = screen.getByRole("combobox", { name: /Escalation model/ })
+    await waitFor(() => expect(escalation).toBeEnabled())
+    await user.click(escalation)
     const escalationOptions = await screen.findAllByRole("option")
     expect(escalationOptions.map((option) => option.textContent)).toEqual(["None (no escalation)", "Claude Opus 5"])
     await user.keyboard("{Escape}")

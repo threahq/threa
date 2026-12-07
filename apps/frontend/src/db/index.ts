@@ -24,6 +24,7 @@ export type {
   CachedUserPreferences,
   CachedSidebarConfig,
   CachedWorkspaceMetadata,
+  StoredWorkspaceSettings,
   PendingOperation,
   PendingMessage,
   PendingStreamCreation,

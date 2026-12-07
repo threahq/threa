@@ -72,6 +72,7 @@ const mockWorkspaceBootstrap = {
   },
 }
 
+type StoredSettings = NonNullable<ReturnType<typeof workspaceStoreModule.useWorkspaceSettings>>
 function createTestQueryClient(guestDmPolicy?: GuestDmPolicy) {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -79,9 +80,10 @@ function createTestQueryClient(guestDmPolicy?: GuestDmPolicy) {
       mutations: { retry: false },
     },
   })
-  queryClient.setQueryData(workspaceKeys.bootstrap("workspace_1"), {
-    workspaceSettings: guestDmPolicy ? { guestDmPolicy } : undefined,
-  } as WorkspaceBootstrap)
+  queryClient.setQueryData(workspaceKeys.bootstrap("workspace_1"), {} as WorkspaceBootstrap)
+  vi.spyOn(workspaceStoreModule, "useWorkspaceSettings").mockReturnValue(
+    guestDmPolicy ? ({ guestDmPolicy } as StoredSettings) : null
+  )
   return queryClient
 }
 

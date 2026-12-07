@@ -1,11 +1,19 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { screen, userEvent, waitFor } from "@/test"
 import { WORKSPACE_PERMISSION_SCOPES, type WorkspaceSettings } from "@threahq/types"
 import { workspaceSettingsApi } from "@/api"
+import { resetWorkspaceStoreCache } from "@/stores/workspace-store"
+import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
+import { clearWorkspaceMetadata, seedWorkspaceSettings } from "@/test/workspace-rows"
 import { settingDef } from "@/components/settings/settings-registry"
 import { ScheduleTab } from "./schedule-tab"
 import { renderWorkspaceSettings } from "./test-harness"
 
+beforeEach(async () => {
+  await clearWorkspaceMetadata()
+  resetWorkspaceStoreCache()
+  resetWorkspaceTableRegistry()
+})
 afterEach(() => vi.restoreAllMocks())
 
 const REASON = "Only workspace admins can change this."
@@ -28,6 +36,7 @@ describe("ScheduleTab", () => {
       .spyOn(workspaceSettingsApi, "update")
       .mockImplementation(async (_ws, input) => input as WorkspaceSettings)
     const user = userEvent.setup()
+    await seedWorkspaceSettings("ws_1", {})
     renderWorkspaceSettings(<ScheduleTab workspaceId="ws_1" />, {
       permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
     })
@@ -37,11 +46,11 @@ describe("ScheduleTab", () => {
     await user.click(saturday)
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(saturday).toHaveAttribute("aria-checked", "true"))
     expect({
       saturday: update.mock.calls[0][1].defaultWorkSchedule?.days[6]?.length,
-      checked: saturday.getAttribute("aria-checked"),
       saveButton: screen.queryByRole("button", { name: /save/i }),
-    }).toEqual({ saturday: 1, checked: "true", saveButton: null })
+    }).toEqual({ saturday: 1, saveButton: null })
   })
 
   it("shows the week on one line, with the day-by-day editor behind it", async () => {

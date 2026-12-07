@@ -1,17 +1,20 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type {
-  PersonaConfigResponse,
-  PersonaResolvedConfig,
-  WorkspaceBootstrap,
-  WorkspaceSettings,
-} from "@threahq/types"
+import type { PersonaConfigResponse, PersonaResolvedConfig } from "@threahq/types"
 import { personasApi } from "@/api"
 import { ApiError } from "@/api/client"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import { resetWorkspaceStoreCache } from "@/stores/workspace-store"
+import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
+import { clearWorkspaceMetadata, seedWorkspaceSettings } from "@/test/workspace-rows"
 import { PersonaEditorForm } from "./persona-editor-form"
+
+beforeEach(async () => {
+  await clearWorkspaceMetadata()
+  resetWorkspaceStoreCache()
+  resetWorkspaceTableRegistry()
+})
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -59,11 +62,8 @@ function config(overrides: Partial<PersonaConfigResponse> = {}): PersonaConfigRe
   }
 }
 
-function renderForm(cfg: PersonaConfigResponse = config(), governedModels: string[] = []) {
+function renderForm(cfg: PersonaConfigResponse = config()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    workspaceSettings: { subagentModels: governedModels } as WorkspaceSettings,
-  } as unknown as WorkspaceBootstrap)
   const utils = render(
     <QueryClientProvider client={queryClient}>
       <PersonaEditorForm workspaceId="ws_1" personaId="persona_system_ariadne" config={cfg} />
@@ -76,6 +76,14 @@ function renderForm(cfg: PersonaConfigResponse = config(), governedModels: strin
       </QueryClientProvider>
     )
   return { ...utils, rerenderWith }
+}
+
+/** Renders with a stored delegation set, once the escalation picker has picked it up. */
+async function renderGoverned(governedModels: string[]) {
+  await seedWorkspaceSettings("ws_1", { subagentModels: governedModels })
+  const result = renderForm()
+  await waitFor(() => expect(screen.getByRole("combobox", { name: /Escalation model/ })).toBeEnabled())
+  return result
 }
 
 describe("PersonaEditorForm (restricted built-in editor)", () => {
@@ -100,7 +108,7 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
 
   it("offers only the workspace's delegation models as escalation targets, plus the current value and None", async () => {
     const user = userEvent.setup()
-    renderForm(config(), ["openrouter:anthropic/claude-sonnet-4.6"])
+    await renderGoverned(["openrouter:anthropic/claude-sonnet-4.6"])
 
     await user.click(screen.getByRole("combobox", { name: /Escalation model/ }))
 
@@ -140,7 +148,7 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
       .spyOn(personasApi, "putOverride")
       .mockResolvedValue({ persona: { id: "persona_system_ariadne" } as never, updatedAt: "2026-07-11T00:00:00Z" })
     const user = userEvent.setup()
-    renderForm(config(), ["openrouter:anthropic/claude-sonnet-4.6"])
+    await renderGoverned(["openrouter:anthropic/claude-sonnet-4.6"])
 
     await user.click(screen.getByRole("combobox", { name: /Escalation model/ }))
     await user.click(await screen.findByRole("option", { name: "Claude Sonnet 4.6" }))

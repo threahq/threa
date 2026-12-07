@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { StreamTypes, type GuestDmPolicy, type WorkspaceBootstrap } from "@threahq/types"
+import { StreamTypes, type GuestDmPolicy } from "@threahq/types"
 import { spyOnExport } from "@/test"
 import { createMockStream } from "@/test/fixtures"
 import { createMockUser } from "@/test/fixtures/users"
@@ -11,7 +11,6 @@ import * as authModule from "@/auth"
 import * as contextsModule from "@/contexts"
 import { CoordinatedLoadingProvider, PanelProvider, PendingMessagesProvider, ServicesProvider } from "@/contexts"
 import { SyncStatusContext, SyncStatusStore } from "@/sync/sync-status"
-import * as workspacesModule from "@/hooks/use-workspaces"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import { ReadCommitQueue, ReadCommitQueueContext } from "@/sync/read-commit-queue"
 import * as messageInputModule from "./message-input"
@@ -23,14 +22,15 @@ const viewer = createMockUser({ id: "usr_viewer", workosUserId: "workos_viewer",
 const guest = createMockUser({ id: "usr_guest", workosUserId: "workos_guest", role: "guest" })
 
 type StoreUsers = ReturnType<typeof workspaceStoreModule.useWorkspaceUsers>
+type StoredSettings = NonNullable<ReturnType<typeof workspaceStoreModule.useWorkspaceSettings>>
 type StoreDmPeers = ReturnType<typeof workspaceStoreModule.useWorkspaceDmPeers>
 
 function renderDm(policy: GuestDmPolicy, stream = DM_STREAM) {
   const readCommitQueue = new ReadCommitQueue({ commitRef: { current: vi.fn() } })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  queryClient.setQueryData(workspacesModule.workspaceKeys.bootstrap(WORKSPACE_ID), {
-    workspaceSettings: { guestDmPolicy: policy },
-  } as WorkspaceBootstrap)
+  vi.spyOn(workspaceStoreModule, "useWorkspaceSettings").mockReturnValue({
+    guestDmPolicy: policy,
+  } as StoredSettings)
   return render(
     <QueryClientProvider client={queryClient}>
       <ServicesProvider>

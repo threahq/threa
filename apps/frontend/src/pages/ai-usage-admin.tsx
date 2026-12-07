@@ -4,9 +4,8 @@ import { DollarSign, Settings2 } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useAIBudget, useAIUsage, useAIUserLimits, useUpdateAIBudget } from "@/hooks"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
 import { useSettingHref } from "@/hooks/use-setting-href"
-import { useWorkspaceUsers } from "@/stores/workspace-store"
+import { useWorkspaceSettings, useWorkspaceUsers } from "@/stores/workspace-store"
 import { UsageTimezoneSelector } from "@/components/ai-usage/timezone-selector"
 import {
   USAGE_ZONE_PARAM,
@@ -38,14 +37,13 @@ export function AIUsageAdminPage() {
     [setSearchParams]
   )
 
-  const bootstrap = useCachedWorkspaceBootstrap(workspaceId ?? "")
+  const workspaceSettings = useWorkspaceSettings(workspaceId)
   const spendSettingsHref = useSettingHref("spend-limits")
   const deviceTimezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
-  // null while bootstrap is still in flight — the dashboard can mount off the IDB
-  // read model before that query lands, and defaulting to "UTC" here would render
-  // a whole month of the wrong window under a "Workspace timezone" label, then
+  // null until settings are stored — defaulting to "UTC" here would render a
+  // whole month of the wrong window under a "Workspace timezone" label, then
   // silently swap once it resolved (INV-11). Unknown holds the fetch instead.
-  const workspaceTimezone = bootstrap?.workspaceSettings?.billingTimezone ?? null
+  const workspaceTimezone = workspaceSettings?.billingTimezone ?? null
   const timezone = tzMode === "workspace" ? workspaceTimezone : deviceTimezone
 
   const { data: usage, isLoading: usageLoading } = useAIUsage(workspaceId ?? "", timezone)

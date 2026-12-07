@@ -3,14 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { ReactNode } from "react"
-import {
-  DEFAULT_SUBAGENT_MODELS,
-  SUBAGENT_MODEL_CATALOG,
-  type WorkspaceBootstrap,
-  type WorkspaceSettings,
-} from "@threahq/types"
+import { DEFAULT_SUBAGENT_MODELS, SUBAGENT_MODEL_CATALOG } from "@threahq/types"
 import * as contextsModule from "@/contexts"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import { resetWorkspaceStoreCache } from "@/stores/workspace-store"
+import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
+import { clearWorkspaceMetadata, seedWorkspaceSettings } from "@/test/workspace-rows"
 import { PersonalSubagentModelsSection } from "./subagent-models-settings"
 
 const TERRA = "openrouter:openai/gpt-5.6-terra"
@@ -27,16 +24,22 @@ function mockPreferences(subagentModels: string[]) {
   } as unknown as ReturnType<typeof contextsModule.usePreferences>)
 }
 
-function renderSection(workspaceModels: string[]) {
+async function renderSection(workspaceModels: string[]) {
+  await seedWorkspaceSettings("ws_1", { subagentModels: workspaceModels })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    workspaceSettings: { subagentModels: workspaceModels } as WorkspaceSettings,
-  } as unknown as WorkspaceBootstrap)
   function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   }
   const view = render(<PersonalSubagentModelsSection workspaceId="ws_1" />, { wrapper: Wrapper })
   openModels()
+  // Until the stored settings resolve, every box is disabled; once they have, the
+  // section is either gone or offers at least one box to change.
+  await waitFor(() =>
+    expect(
+      view.container.childElementCount === 0 ||
+        screen.queryAllByRole("checkbox").some((box) => !box.hasAttribute("disabled"))
+    ).toBe(true)
+  )
   return view
 }
 
@@ -47,23 +50,26 @@ function openModels() {
 }
 
 describe("PersonalSubagentModelsSection", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.restoreAllMocks()
     updatePreference.mockClear()
+    await clearWorkspaceMetadata()
+    resetWorkspaceStoreCache()
+    resetWorkspaceTableRegistry()
   })
 
-  it("offers the workspace's models, all ticked, when the user has narrowed nothing", () => {
+  it("offers the workspace's models, all ticked, when the user has narrowed nothing", async () => {
     mockPreferences([])
-    renderSection([TERRA, SONNET])
+    await renderSection([TERRA, SONNET])
 
     expect(screen.getByLabelText("GPT-5.6 Terra")).toHaveAttribute("data-state", "checked")
     expect(screen.getByLabelText("Claude Sonnet 5")).toHaveAttribute("data-state", "checked")
     expect(screen.getByRole("button", { name: /Your subagent models/ })).toHaveTextContent("Same as the workspace")
   })
 
-  it("renders nothing when the workspace offers fewer than two models — there is nothing to subset", () => {
+  it("renders nothing when the workspace offers fewer than two models — there is nothing to subset", async () => {
     mockPreferences([])
-    const { container } = renderSection([TERRA])
+    const { container } = await renderSection([TERRA])
 
     expect(container).toBeEmptyDOMElement()
   })
@@ -71,7 +77,7 @@ describe("PersonalSubagentModelsSection", () => {
   it("stays visible for a one-model workspace when a stale subset turned delegation off, and re-picking recovers", async () => {
     mockPreferences([OPUS])
     const user = userEvent.setup()
-    renderSection([TERRA])
+    await renderSection([TERRA])
 
     expect(screen.getByText(/nothing can be delegated for you/)).toBeInTheDocument()
 
@@ -81,9 +87,9 @@ describe("PersonalSubagentModelsSection", () => {
     await waitFor(() => expect(updatePreference).toHaveBeenCalledWith("subagentModels", []))
   })
 
-  it("renders nothing for an empty workspace set even with a stale subset — delegation is off workspace-wide", () => {
+  it("renders nothing for an empty workspace set even with a stale subset — delegation is off workspace-wide", async () => {
     mockPreferences([OPUS])
-    const { container } = renderSection([])
+    const { container } = await renderSection([])
 
     expect(container).toBeEmptyDOMElement()
   })
@@ -91,7 +97,7 @@ describe("PersonalSubagentModelsSection", () => {
   it("unticking one stores the rest as the personal subset", async () => {
     mockPreferences([])
     const user = userEvent.setup()
-    renderSection([TERRA, SONNET])
+    await renderSection([TERRA, SONNET])
 
     await user.click(screen.getByLabelText("GPT-5.6 Terra"))
 
@@ -101,7 +107,7 @@ describe("PersonalSubagentModelsSection", () => {
   it("ticking the last missing model back stores an empty list, so a widened workspace set still reaches the user", async () => {
     mockPreferences([SONNET])
     const user = userEvent.setup()
-    renderSection([TERRA, SONNET])
+    await renderSection([TERRA, SONNET])
 
     await user.click(screen.getByLabelText("GPT-5.6 Terra"))
 
@@ -111,7 +117,7 @@ describe("PersonalSubagentModelsSection", () => {
   it("keeps the last ticked model on, since an empty list would mean every model", async () => {
     mockPreferences([SONNET])
     const user = userEvent.setup()
-    renderSection([TERRA, SONNET])
+    await renderSection([TERRA, SONNET])
 
     const last = screen.getByLabelText("Claude Sonnet 5")
     expect(last).toBeDisabled()
@@ -123,7 +129,7 @@ describe("PersonalSubagentModelsSection", () => {
   it("drops a stored model the workspace no longer offers on the next edit", async () => {
     mockPreferences([SONNET, OPUS])
     const user = userEvent.setup()
-    renderSection([TERRA, SONNET])
+    await renderSection([TERRA, SONNET])
 
     expect(screen.queryByLabelText("Claude Opus 5")).toBeNull()
     expect(screen.getByLabelText("GPT-5.6 Terra")).toHaveAttribute("data-state", "unchecked")
@@ -133,9 +139,9 @@ describe("PersonalSubagentModelsSection", () => {
     await waitFor(() => expect(updatePreference).toHaveBeenCalledWith("subagentModels", []))
   })
 
-  it("says delegation is off when the stored subset no longer names a workspace model", () => {
+  it("says delegation is off when the stored subset no longer names a workspace model", async () => {
     mockPreferences([OPUS])
-    renderSection([TERRA, SONNET])
+    await renderSection([TERRA, SONNET])
 
     // Ticks come from the STORED preference, so nothing is ticked — the picker
     // must not claim the full set the user does not actually have.
@@ -148,14 +154,14 @@ describe("PersonalSubagentModelsSection", () => {
   it("re-picking from the emptied state stores just that model", async () => {
     mockPreferences([OPUS])
     const user = userEvent.setup()
-    renderSection([TERRA, SONNET])
+    await renderSection([TERRA, SONNET])
 
     await user.click(screen.getByLabelText("GPT-5.6 Terra"))
 
     await waitFor(() => expect(updatePreference).toHaveBeenCalledWith("subagentModels", [TERRA]))
   })
 
-  it("falls back to the shipped default set and stays read-only while the bootstrap is unresolved", () => {
+  it("falls back to the shipped default set and stays read-only while the bootstrap is unresolved", async () => {
     mockPreferences([])
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     function Wrapper({ children }: { children: ReactNode }) {
@@ -171,7 +177,7 @@ describe("PersonalSubagentModelsSection", () => {
     }
   })
 
-  it("makes no claim about the user's subset while the bootstrap is unresolved", () => {
+  it("makes no claim about the user's subset while the bootstrap is unresolved", async () => {
     // Opus is opt-in, so it is outside the shipped default the mid-load render
     // stands in with; the amber "nothing can be delegated" line must wait for
     // the workspace's real set rather than flash against the placeholder.

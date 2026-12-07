@@ -1,4 +1,4 @@
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useWorkspaceSettings } from "@/stores/workspace-store"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { usePersonas } from "@/hooks/use-personas"
 import { CompanionAgentSelect, resolveCompanionSelection } from "@/components/stream-settings/companion-agent-select"
@@ -18,7 +18,7 @@ interface DefaultCompanionSectionProps {
 /** A scratchpad pins its agent when it's created, so a change only reaches new scratchpads. */
 export function DefaultCompanionSection({ workspaceId }: DefaultCompanionSectionProps) {
   const access = useWorkspaceAccess(workspaceId)
-  const settings = useCachedWorkspaceBootstrap(workspaceId)?.workspaceSettings ?? null
+  const settings = useWorkspaceSettings(workspaceId)
   const { data: personas } = usePersonas(workspaceId)
 
   // Resolve the stored id (null = Ariadne) against the roster so the trigger and

@@ -6,31 +6,24 @@ import {
   DEFAULT_SUBAGENT_MODELS,
   SUBAGENT_MODEL_CATALOG,
   WORKSPACE_PERMISSION_SCOPES,
-  type WorkspaceBootstrap,
   type WorkspacePermissionSlug,
   type WorkspaceSettings,
 } from "@threahq/types"
 import * as workspacesModule from "@/hooks/use-workspaces"
-import { workspaceKeys } from "@/hooks/use-workspaces"
 import { workspaceSettingsApi } from "@/api"
+import { clearWorkspaceMetadata, seedWorkspaceSettings } from "@/test/workspace-rows"
 import { SubagentModelsSection } from "./subagent-models-section"
 
 const PREMIUM = SUBAGENT_MODEL_CATALOG.find((entry) => entry.tier === "premium")!
 
-function seedBootstrap(
-  queryClient: QueryClient,
-  viewerPermissions: WorkspacePermissionSlug[],
-  subagentModels: string[]
-) {
+async function seedSettings(viewerPermissions: WorkspacePermissionSlug[], subagentModels: string[]) {
   vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
-  queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    workspaceSettings: { subagentModels } as WorkspaceSettings,
-  } as unknown as WorkspaceBootstrap)
+  await seedWorkspaceSettings("ws_1", { subagentModels })
 }
 
-function renderSection(queryClient: QueryClient, { open = true } = {}) {
+function renderSection({ open = true } = {}) {
   const result = render(
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={new QueryClient()}>
       <SubagentModelsSection workspaceId="ws_1" />
     </QueryClientProvider>
   )
@@ -38,16 +31,21 @@ function renderSection(queryClient: QueryClient, { open = true } = {}) {
   return result
 }
 
+/** An admin's boxes stay disabled until the stored settings resolve. */
+async function waitForEditable() {
+  await waitFor(() => expect(screen.getByLabelText(new RegExp(PREMIUM.label))).toBeEnabled())
+}
+
 describe("SubagentModelsSection", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.restoreAllMocks()
+    await clearWorkspaceMetadata()
   })
 
-  it("folds the price list behind a count of allowed models", () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], DEFAULT_SUBAGENT_MODELS)
+  it("folds the price list behind a count of allowed models", async () => {
+    await seedSettings([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], DEFAULT_SUBAGENT_MODELS)
 
-    renderSection(queryClient, { open: false })
+    renderSection({ open: false })
 
     expect({
       summary: screen.getByRole("button", { name: /Workspace subagent models/ }).textContent,
@@ -58,11 +56,10 @@ describe("SubagentModelsSection", () => {
     })
   })
 
-  it("shows every catalog model with its rates and marks the premium tier opt-in", () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], DEFAULT_SUBAGENT_MODELS)
+  it("shows every catalog model with its rates and marks the premium tier opt-in", async () => {
+    await seedSettings([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], DEFAULT_SUBAGENT_MODELS)
 
-    renderSection(queryClient)
+    renderSection()
 
     for (const entry of SUBAGENT_MODEL_CATALOG) {
       expect(screen.getByLabelText(new RegExp(entry.label))).toBeInTheDocument()
@@ -76,11 +73,11 @@ describe("SubagentModelsSection", () => {
     )
   })
 
-  it("ticks exactly the workspace's stored set", () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], DEFAULT_SUBAGENT_MODELS)
+  it("ticks exactly the workspace's stored set", async () => {
+    await seedSettings([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], DEFAULT_SUBAGENT_MODELS)
 
-    renderSection(queryClient)
+    renderSection()
+    await waitForEditable()
 
     for (const entry of SUBAGENT_MODEL_CATALOG) {
       expect(screen.getByLabelText(new RegExp(entry.label))).toHaveAttribute(
@@ -91,14 +88,14 @@ describe("SubagentModelsSection", () => {
   })
 
   it("adding a premium model saves the whole list with it appended", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], DEFAULT_SUBAGENT_MODELS)
+    await seedSettings([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], DEFAULT_SUBAGENT_MODELS)
     const update = vi
       .spyOn(workspaceSettingsApi, "update")
       .mockResolvedValue({ subagentModels: [...DEFAULT_SUBAGENT_MODELS, PREMIUM.id] } as WorkspaceSettings)
     const user = userEvent.setup()
 
-    renderSection(queryClient)
+    renderSection()
+    await waitForEditable()
     await user.click(screen.getByLabelText(new RegExp(PREMIUM.label)))
 
     await waitFor(() =>
@@ -107,14 +104,14 @@ describe("SubagentModelsSection", () => {
   })
 
   it("unticking a model saves the list without it", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], DEFAULT_SUBAGENT_MODELS)
+    await seedSettings([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], DEFAULT_SUBAGENT_MODELS)
     const update = vi
       .spyOn(workspaceSettingsApi, "update")
       .mockResolvedValue({ subagentModels: [DEFAULT_SUBAGENT_MODELS[1]] } as WorkspaceSettings)
     const user = userEvent.setup()
 
-    renderSection(queryClient)
+    renderSection()
+    await waitForEditable()
     const first = SUBAGENT_MODEL_CATALOG.find((entry) => entry.id === DEFAULT_SUBAGENT_MODELS[0])!
     await user.click(screen.getByLabelText(new RegExp(first.label)))
 
@@ -122,12 +119,11 @@ describe("SubagentModelsSection", () => {
   })
 
   it("a non-admin sees the set but cannot change it", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [], DEFAULT_SUBAGENT_MODELS)
+    await seedSettings([], DEFAULT_SUBAGENT_MODELS)
     const update = vi.spyOn(workspaceSettingsApi, "update")
     const user = userEvent.setup()
 
-    renderSection(queryClient)
+    renderSection()
     const checkbox = screen.getByLabelText(new RegExp(PREMIUM.label))
     expect(checkbox).toBeDisabled()
     await user.click(checkbox)
@@ -136,16 +132,16 @@ describe("SubagentModelsSection", () => {
   })
 
   it("round-trips an untick and retick to the canonical order, so the default elides again", async () => {
-    const queryClient = new QueryClient()
     // Stored in an order no admin would have arranged by hand — the shape a
     // naive append leaves behind, and the one that stops the default eliding.
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], [DEFAULT_SUBAGENT_MODELS[1]])
+    await seedSettings([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], [DEFAULT_SUBAGENT_MODELS[1]])
     const update = vi
       .spyOn(workspaceSettingsApi, "update")
       .mockResolvedValue({ subagentModels: DEFAULT_SUBAGENT_MODELS } as WorkspaceSettings)
     const user = userEvent.setup()
 
-    renderSection(queryClient)
+    renderSection()
+    await waitForEditable()
     const first = SUBAGENT_MODEL_CATALOG.find((entry) => entry.id === DEFAULT_SUBAGENT_MODELS[0])!
     await user.click(screen.getByLabelText(new RegExp(first.label)))
 
@@ -153,8 +149,7 @@ describe("SubagentModelsSection", () => {
   })
 
   it("falls back to the shipped default set while the bootstrap is unresolved, and claims nothing", () => {
-    const queryClient = new QueryClient()
-    renderSection(queryClient)
+    renderSection()
 
     for (const entry of SUBAGENT_MODEL_CATALOG) {
       const box = screen.getByLabelText(new RegExp(entry.label))
@@ -164,25 +159,24 @@ describe("SubagentModelsSection", () => {
     expect(screen.queryByText(/agents can.t delegate/)).toBeNull()
   })
 
-  it("says so once an empty set is genuinely what the workspace stored", () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], [])
+  it("says so once an empty set is genuinely what the workspace stored", async () => {
+    await seedSettings([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], [])
 
-    renderSection(queryClient)
+    renderSection()
 
-    expect(screen.getByText(/agents can.t delegate/)).toBeInTheDocument()
+    expect(await screen.findByText(/agents can.t delegate/)).toBeInTheDocument()
   })
 
   it("keeps a stored model the catalog no longer lists tickable, so it can be dropped", async () => {
-    const queryClient = new QueryClient()
     const retired = "openrouter:anthropic/claude-sonnet-4.6"
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], [...DEFAULT_SUBAGENT_MODELS, retired])
+    await seedSettings([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], [...DEFAULT_SUBAGENT_MODELS, retired])
     const update = vi
       .spyOn(workspaceSettingsApi, "update")
       .mockResolvedValue({ subagentModels: DEFAULT_SUBAGENT_MODELS } as WorkspaceSettings)
     const user = userEvent.setup()
 
-    renderSection(queryClient)
+    renderSection()
+    await waitForEditable()
     await user.click(screen.getByLabelText(/Claude Sonnet 4.6/))
 
     await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", { subagentModels: DEFAULT_SUBAGENT_MODELS }))

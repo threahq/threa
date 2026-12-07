@@ -1,12 +1,14 @@
 import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
-import type { WorkSchedule, WorkspaceBootstrap } from "@threahq/types"
+import type { WorkSchedule } from "@threahq/types"
 import * as contexts from "@/contexts"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import { resetWorkspaceStoreCache } from "@/stores/workspace-store"
+import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
+import { clearWorkspaceMetadata, seedWorkspaceSettings } from "@/test/workspace-rows"
 import { DateTimeSettings } from "./datetime-settings"
 import { ScheduleSettings } from "./schedule-settings"
 import { settingDef } from "./settings-registry"
@@ -36,9 +38,6 @@ function mount(ui: ReactNode, preferences: Record<string, unknown>) {
     preferencesValue as unknown as ReturnType<typeof contexts.usePreferencesOptional>
   )
   const queryClient = new QueryClient()
-  queryClient.setQueryData(workspaceKeys.bootstrap(WS), {
-    workspaceSettings: { defaultWorkSchedule: workspaceHours },
-  } as unknown as WorkspaceBootstrap)
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[`/w/${WS}`]}>
@@ -50,9 +49,13 @@ function mount(ui: ReactNode, preferences: Record<string, unknown>) {
   )
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.restoreAllMocks()
   updatePreference.mockClear()
+  await clearWorkspaceMetadata()
+  resetWorkspaceStoreCache()
+  resetWorkspaceTableRegistry()
+  await seedWorkspaceSettings(WS, { defaultWorkSchedule: workspaceHours })
 })
 
 describe("DateTimeSettings", () => {
@@ -99,7 +102,9 @@ describe("ScheduleSettings", () => {
     mount(<ScheduleSettings />, { workSchedule: null, timeFormat: "12h" })
 
     const trigger = screen.getByRole("button", { name: new RegExp(`^${settingDef("working-hours").label}`) })
-    expect(trigger).toHaveTextContent("Workspace hours · Mon–Thu 8:00 AM–4:00 PM · Fri 8:00 AM–12:00 PM")
+    await waitFor(() =>
+      expect(trigger).toHaveTextContent("Workspace hours · Mon–Thu 8:00 AM–4:00 PM · Fri 8:00 AM–12:00 PM")
+    )
     await user.click(trigger)
     expect(screen.getByText("Using the workspace's hours.")).toBeInTheDocument()
     expect(screen.queryByRole("combobox")).toBeNull()

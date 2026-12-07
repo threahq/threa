@@ -1,9 +1,11 @@
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen, within } from "@/test"
-import type { AIBudgetResponse, WorkspaceBootstrap } from "@threahq/types"
+import { render, screen, waitFor, within } from "@/test"
+import type { AIBudgetResponse } from "@threahq/types"
 import * as hooksModule from "@/hooks"
-import * as useWorkspacesModule from "@/hooks/use-workspaces"
+import { resetWorkspaceStoreCache } from "@/stores/workspace-store"
+import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
+import { clearWorkspaceMetadata, seedWorkspaceSettings } from "@/test/workspace-rows"
 import { SpendLimitsSetting } from "./spend-limits-setting"
 
 function budget(overrides: Partial<AIBudgetResponse["budget"]> = {}): AIBudgetResponse {
@@ -29,16 +31,18 @@ function renderRow(data: AIBudgetResponse | undefined) {
 }
 
 describe("SpendLimitsSetting", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.restoreAllMocks()
-    vi.spyOn(useWorkspacesModule, "useCachedWorkspaceBootstrap").mockReturnValue({
-      workspaceSettings: { billingTimezone: "Europe/Stockholm" },
-    } as WorkspaceBootstrap)
+    await clearWorkspaceMetadata()
+    resetWorkspaceStoreCache()
+    resetWorkspaceTableRegistry()
+    await seedWorkspaceSettings("ws_1", { billingTimezone: "Europe/Stockholm" })
   })
 
-  it("shows this month's spend against the limit that applies, linking to where limits are managed", () => {
+  it("shows this month's spend against the limit that applies, linking to where limits are managed", async () => {
     renderRow(budget({ operatorCeilingUsd: 40 }))
 
+    await waitFor(() => expect(hooksModule.useAIBudget).toHaveBeenCalledWith("ws_1", "Europe/Stockholm"))
     const link = screen.getByRole("link", { name: /^Budget and limits/ })
     expect({
       href: link.getAttribute("href"),
@@ -47,7 +51,6 @@ describe("SpendLimitsSetting", () => {
       href: "/w/ws_1/admin/ai-usage",
       value: true,
     })
-    expect(hooksModule.useAIBudget).toHaveBeenCalledWith("ws_1", "Europe/Stockholm")
   })
 
   it("says AI is off rather than a spend figure when it is turned off", () => {

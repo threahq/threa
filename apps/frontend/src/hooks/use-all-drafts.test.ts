@@ -2,7 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { renderHook, act, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createElement, type ReactNode } from "react"
-import { DEFAULT_SIDEBAR_CONFIG, type JSONContent, type Stream, type WorkspaceBootstrap } from "@threahq/types"
+import {
+  DEFAULT_SIDEBAR_CONFIG,
+  DEFAULT_WORKSPACE_SETTINGS,
+  type JSONContent,
+  type Stream,
+  type WorkspaceBootstrap,
+} from "@threahq/types"
 import { db, type CachedDraft } from "@/db"
 import { applyWorkspaceBootstrap } from "@/sync/workspace-sync"
 import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-store"
@@ -165,6 +171,12 @@ function makeReloadBootstrap(archivedStreams: Stream[], streams: Stream[] = []):
       messageDisplay: "default",
       accessibility: { fontSize: "medium", fontFamily: "default", reducedMotion: false, highContrast: false },
       keyboardShortcuts: {},
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+    workspaceSettings: {
+      ...DEFAULT_WORKSPACE_SETTINGS,
+      workspaceId,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },
