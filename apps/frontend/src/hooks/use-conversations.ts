@@ -558,20 +558,21 @@ const listsFromStore = new WeakSet<StreamConversation[]>()
  */
 export function usePersistStreamConversations() {
   const queryClient = useQueryClient()
-  useEffect(
-    () =>
-      queryClient.getQueryCache().subscribe((event) => {
-        if (event.type !== "updated" || event.action.type !== "success") return
-        const { queryKey } = event.query
-        if (!isStreamListKey(queryKey)) return
-        const [, , workspaceId, streamId, filter] = queryKey
-        if (!isWholeStreamList(filter)) return
-        const conversations = event.query.state.data as StreamConversation[] | undefined
-        if (!conversations || listsFromStore.has(conversations)) return
-        void db.streamConversations.put({ workspaceId, streamId, conversations, _cachedAt: Date.now() })
-      }),
-    [queryClient]
-  )
+  useEffect(() => {
+    // A cache write that changed nothing keeps the same array: no put for it.
+    const lastWritten = new WeakMap<object, StreamConversation[]>()
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "success") return
+      const { query } = event
+      if (!isStreamListKey(query.queryKey)) return
+      const [, , workspaceId, streamId, filter] = query.queryKey
+      if (!isWholeStreamList(filter)) return
+      const conversations = query.state.data as StreamConversation[] | undefined
+      if (!conversations || listsFromStore.has(conversations) || lastWritten.get(query) === conversations) return
+      lastWritten.set(query, conversations)
+      void db.streamConversations.put({ workspaceId, streamId, conversations, _cachedAt: Date.now() })
+    })
+  }, [queryClient])
 }
 
 export function useConversations(workspaceId: string, streamId: string, options?: UseConversationsOptions) {
@@ -599,13 +600,13 @@ export function useConversations(workspaceId: string, streamId: string, options?
     db.streamConversations
       .get([workspaceId, streamId])
       .then((row) => {
-        if (cancelled || !row) return
+        // The request may have answered while the store was read; its list wins.
+        if (cancelled || !row || queryClient.getQueryData(listKey) !== undefined) return
         listsFromStore.add(row.conversations)
-        const unlessAnswered = (answered: StreamConversation[] | undefined) => answered ?? row.conversations
-        queryClient.setQueryData(listKey, unlessAnswered, { updatedAt: row._cachedAt })
+        queryClient.setQueryData(listKey, row.conversations, { updatedAt: row._cachedAt })
       })
       .catch((error) => console.error("[useConversations] Reading the stream's cached conversation list failed", error))
-      .then(() => {
+      .finally(() => {
         if (!cancelled) setLocalCopyReadFor(localCopyKey)
       })
     return () => {
@@ -638,13 +639,10 @@ export function useConversations(workspaceId: string, streamId: string, options?
   // consumer of the derived map.
   const conversations = list ?? EMPTY_CONVERSATIONS
 
-  // Pending until there is a list to group by: the local copy, or the
-  // request's answer when nothing is cached. A failed or paused (offline)
-  // request with nothing cached has nothing more to wait for.
-  const listPending =
-    queryEnabled &&
-    list === undefined &&
-    ((readsLocalCopy && !localCopyRead) || (queryStatus !== "error" && fetchStatus !== "paused"))
+  // Pending until there is a list to group by: the local copy, or the request's answer.
+  const awaitingLocalCopy = readsLocalCopy && !localCopyRead
+  const requestCanStillAnswer = queryStatus !== "error" && fetchStatus !== "paused"
+  const listPending = queryEnabled && list === undefined && (awaitingLocalCopy || requestCanStillAnswer)
 
   // INV-53: invalidate bootstrap on resubscribe (reconnect) so any events
   // missed during the disconnect are reconciled from the server.

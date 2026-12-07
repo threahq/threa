@@ -793,13 +793,9 @@ export function StreamContent({
     streamId,
     enabled: conversationOverlayActive,
   })
-  // Always-on membership for the per-message "Show in conversation" action — it
-  // should open the conversation panel without the user first painting the
-  // overlay. A conversation spans its root + the root's threads (one root), so a
-  // THREAD view resolves membership from the ROOT's conversation list (where the
-  // thread's replies live as secondary members and the opener as primary), not
-  // the thread's own list (which has none). A channel/DM uses its own list. The
-  // query key matches the overlay's when both are live, so they dedupe.
+  // Always-on membership for the per-message "Show in conversation" action, so it
+  // opens the conversation panel without the overlay painted. Same query key as
+  // the overlay's, so they dedupe.
   const membershipStreamId = isDraft ? null : conversationMembershipStreamId(stream)
   const conversationMembershipEnabled = membershipStreamId !== null
   const {
@@ -960,7 +956,8 @@ export function StreamContent({
     streamId,
     enabled: !isDraft && !error,
     streamKnown: !!stream,
-    listPending: conversationListPending,
+    // An empty timeline has no runs to split; its empty state shows at once.
+    listPending: conversationListPending && !isConfirmedEmpty,
     eventsLoading,
   })
   const isLoading = eventsLoading || holdForConversationList

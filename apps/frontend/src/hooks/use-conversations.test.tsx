@@ -501,6 +501,38 @@ describe("useConversations list for the first paint", () => {
     await waitFor(async () => expect(await stored()).toEqual(cachedList))
   })
 
+  it("should not write the store again when a cache write changes nothing", async () => {
+    serveList(() => Promise.resolve(fetchedList))
+    const stored = vi.spyOn(db.streamConversations, "put")
+    const { queryClient } = renderStreamList()
+    await waitFor(() => expect(stored).toHaveBeenCalledTimes(1))
+
+    act(() => {
+      queryClient.setQueryData(listKey(), (old: StreamConversation[] | undefined) => old)
+    })
+    expect(stored).toHaveBeenCalledTimes(1)
+  })
+
+  it("should keep the request's answer fresh when the store read finishes after it", async () => {
+    await cacheList(cachedList)
+    let finishRead!: () => void
+    const read = new Promise<void>((resolve) => (finishRead = resolve))
+    const realGet = db.streamConversations.get.bind(db.streamConversations)
+    vi.spyOn(db.streamConversations, "get").mockImplementation(((key: [string, string]) =>
+      read.then(() => realGet(key))) as typeof db.streamConversations.get)
+    serveList(() => Promise.resolve(fetchedList))
+    const { queryClient, firstPaint } = renderStreamList()
+    await waitFor(() => expect(queryClient.getQueryData(listKey())).toEqual(fetchedList))
+    const answeredAt = queryClient.getQueryState(listKey())!.dataUpdatedAt
+
+    await act(async () => finishRead())
+    await waitFor(() => expect(firstPaint().listPending).toBe(false))
+    expect({
+      conversations: firstPaint().conversations,
+      dataUpdatedAt: queryClient.getQueryState(listKey())!.dataUpdatedAt,
+    }).toEqual({ conversations: fetchedList, dataUpdatedAt: answeredAt })
+  })
+
   it("should never persist a filtered list as the stream's list", async () => {
     serveList(() => Promise.resolve(fetchedList))
     const { queryClient, wrapper } = createWrapper()
