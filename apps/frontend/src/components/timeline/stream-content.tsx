@@ -330,19 +330,27 @@ export const DEEP_LINK_HOLD_MAX_MS = 600
 export const CONVERSATION_LIST_HOLD_MAX_MS = 1000
 
 /**
- * Whether the timeline's first paint waits for the conversation membership
- * its author runs split on. Waits while the stream (and so which list applies)
- * is still unknown, and while the list is pending — never past
- * `CONVERSATION_LIST_HOLD_MAX_MS` (`holdExpired`).
+ * Whether the timeline's first paint waits for the conversation membership its
+ * author runs split on: while the stream (and so which list applies) is still
+ * unknown, and while the list is pending. The bound runs from when the events
+ * are in and is spent once per stream.
  */
-export function shouldHoldForConversationList(args: {
-  isDraft: boolean
+export function useConversationListHold(args: {
+  streamId: string
+  enabled: boolean
   streamKnown: boolean
   listPending: boolean
-  holdExpired: boolean
+  eventsLoading: boolean
 }): boolean {
-  if (args.isDraft || args.holdExpired) return false
-  return !args.streamKnown || args.listPending
+  const { streamId, eventsLoading } = args
+  const [expiredFor, setExpiredFor] = useState<string | null>(null)
+  const holding = args.enabled && expiredFor !== streamId && (!args.streamKnown || args.listPending)
+  useEffect(() => {
+    if (!holding || eventsLoading) return
+    const timer = setTimeout(() => setExpiredFor(streamId), CONVERSATION_LIST_HOLD_MAX_MS)
+    return () => clearTimeout(timer)
+  }, [holding, eventsLoading, streamId])
+  return holding
 }
 
 // Top-spacer heights, in px. These are handed to virtua as `startMargin` and
@@ -943,21 +951,14 @@ export function StreamContent({
   // The first paint already splits author runs at conversation boundaries:
   // until the membership is in, the timeline reads as still loading, so the
   // landing, the settle and the reveal all wait on it as on the events.
-  const [conversationListHoldExpiredFor, setConversationListHoldExpiredFor] = useState<string | null>(null)
-  const holdForConversationList =
-    !error &&
-    shouldHoldForConversationList({
-      isDraft,
-      streamKnown: !!stream,
-      listPending: conversationListPending,
-      holdExpired: conversationListHoldExpiredFor === streamId,
-    })
+  const holdForConversationList = useConversationListHold({
+    streamId,
+    enabled: !isDraft && !error,
+    streamKnown: !!stream,
+    listPending: conversationListPending,
+    eventsLoading,
+  })
   const isLoading = eventsLoading || holdForConversationList
-  useEffect(() => {
-    if (!holdForConversationList || eventsLoading) return
-    const timer = setTimeout(() => setConversationListHoldExpiredFor(streamId), CONVERSATION_LIST_HOLD_MAX_MS)
-    return () => clearTimeout(timer)
-  }, [holdForConversationList, eventsLoading, streamId])
 
   // The viewer's newest message the server holds in this stream — drives the
   // "Show in conversation" membership heal below. An unsent row has no

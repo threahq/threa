@@ -629,7 +629,9 @@ describe("useTimelineScroll — observer attaches when the scroller mounts late"
       // Keyboard opens → scroller resizes → observer fires. Following (default at
       // mount), it pins the tail synchronously to the footer-inclusive bottom.
       expect(harness.current.isFollowingTailRef.current).toBe(true)
-      expect(el.scrollTop).toBe(1000)
+      // Registering over rows that are already in ran the initial pin; move off
+      // the bottom so the observer's own pin shows.
+      el.scrollTop = 1000
       act(() => observers[0].cb([], observers[0] as unknown as ResizeObserver))
       expect(el.scrollTop).toBe(5000)
     } finally {
@@ -663,6 +665,7 @@ describe("useTimelineScroll — observer attaches when the scroller mounts late"
       const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 2000 })
       act(() => harness.current.registerScroller(el))
       act(() => harness.current.disableAutoScroll())
+      el.scrollTop = 2000
       // Keyboard opens: the scroller shrinks 800 → 500 and the observer fires
       // with a viewport entry.
       Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 500 })
@@ -706,6 +709,16 @@ describe("useTimelineScroll — gesture stamp attaches when the scroller mounts 
 })
 
 describe("useTimelineScroll — deferred re-check after a resize skipped for an active scroll", () => {
+  /** Registers the scroller and lets the cold-load settle it starts converge, so no settle frame pins later. */
+  function registerSettled(harness: { current: HookApi }, el: HTMLDivElement) {
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb(performance.now())
+      return 0
+    })
+    act(() => harness.current.registerScroller(el))
+    raf.mockRestore()
+  }
+
   it("catches up once the grace window elapses if a resize was skipped for a just-landed scroller gesture", () => {
     // Regression: a content resize (new message, session card, composer growth)
     // that lands within USER_SCROLL_GRACE_MS (300ms) of a genuine scroller
@@ -738,8 +751,9 @@ describe("useTimelineScroll — deferred re-check after a resize skipped for an 
       const content = document.createElement("div")
       harness.current.contentRef.current = content
       const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 800 })
-      act(() => harness.current.registerScroller(el))
+      registerSettled(harness, el)
       expect(harness.current.isFollowingTailRef.current).toBe(true)
+      el.scrollTop = 800
 
       // A genuine scroller gesture just landed.
       userInteractedAtRef.current = performance.now()
@@ -788,7 +802,8 @@ describe("useTimelineScroll — deferred re-check after a resize skipped for an 
       const content = document.createElement("div")
       harness.current.contentRef.current = content
       const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 800 })
-      act(() => harness.current.registerScroller(el))
+      registerSettled(harness, el)
+      el.scrollTop = 800
 
       userInteractedAtRef.current = performance.now()
       Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 5200 })
@@ -1141,6 +1156,25 @@ describe("useTimelineScroll — cold-load settle mask", () => {
     expect(harness.current.isInitialSettling).toBe(false)
     harness.rerender(opts({ resetKey: "stream_2", rowKeys: rows(3, "e0") }))
     expect(harness.current.isInitialSettling).toBe(true)
+  })
+
+  it("should pin to the bottom and lift the mask when the scroller mounts after the rows are in", () => {
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb(performance.now())
+      return 0
+    })
+    try {
+      const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10") }))
+      expect(harness.current.isInitialSettling).toBe(true)
+      const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 0 })
+      act(() => harness.current.registerScroller(el))
+      expect({ scrollTop: el.scrollTop, isInitialSettling: harness.current.isInitialSettling }).toEqual({
+        scrollTop: 5000,
+        isInitialSettling: false,
+      })
+    } finally {
+      raf.mockRestore()
+    }
   })
 })
 

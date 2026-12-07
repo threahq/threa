@@ -1081,9 +1081,8 @@ export interface CachedBoardPost extends BoardPost {
 
 /**
  * A stream's whole conversation list (`GET /streams/:id/conversations`) as the
- * query cache last held it, so a stream open splits its author runs at
- * conversation boundaries from the first painted frame instead of when the
- * request answers.
+ * query cache last held it. The timeline reads it on open to split author runs
+ * at conversation boundaries before the request answers.
  */
 export interface CachedStreamConversations {
   workspaceId: string

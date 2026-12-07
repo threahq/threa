@@ -538,9 +538,14 @@ export function conversationMembershipStreamId(
 }
 
 /** Only the unfiltered list is the stream's whole list, so only it is persisted and read back. */
-function isWholeStreamList(filter: unknown): boolean {
-  const { status, limit } = (filter ?? {}) as { status?: unknown; limit?: unknown }
-  return status === undefined && limit === undefined
+function isWholeStreamList(filter: { status?: string; limit?: number }): boolean {
+  return filter.status === undefined && filter.limit === undefined
+}
+
+type StreamListKey = ReturnType<typeof conversationKeys.list>
+
+function isStreamListKey(key: readonly unknown[]): key is StreamListKey {
+  return key[0] === conversationKeysRoot[0] && key[1] === "list"
 }
 
 /**
@@ -554,16 +559,13 @@ export function usePersistStreamConversations() {
     () =>
       queryClient.getQueryCache().subscribe((event) => {
         if (event.type !== "updated" || event.action.type !== "success") return
-        const [root, kind, workspaceId, streamId, filter] = event.query.queryKey as readonly unknown[]
-        if (root !== conversationKeysRoot[0] || kind !== "list" || !isWholeStreamList(filter)) return
+        const { queryKey } = event.query
+        if (!isStreamListKey(queryKey)) return
+        const [, , workspaceId, streamId, filter] = queryKey
+        if (!isWholeStreamList(filter)) return
         const conversations = event.query.state.data as StreamConversation[] | undefined
         if (!conversations) return
-        void db.streamConversations.put({
-          workspaceId: workspaceId as string,
-          streamId: streamId as string,
-          conversations,
-          _cachedAt: Date.now(),
-        })
+        void db.streamConversations.put({ workspaceId, streamId, conversations, _cachedAt: Date.now() })
       }),
     [queryClient]
   )
@@ -589,7 +591,7 @@ export function useConversations(workspaceId: string, streamId: string, options?
     if (queryClient.getQueryData(conversationKeys.list(workspaceId, streamId, {})) !== undefined) return
     let cancelled = false
     const settle = (conversations: StreamConversation[] | null) => {
-      if (!cancelled) setLocalCopy({ key: `${workspaceId}:${streamId}`, conversations })
+      if (!cancelled) setLocalCopy({ key: localCopyKey, conversations })
     }
     db.streamConversations.get([workspaceId, streamId]).then(
       (row) => settle(row?.conversations ?? null),
@@ -601,8 +603,9 @@ export function useConversations(workspaceId: string, streamId: string, options?
     return () => {
       cancelled = true
     }
-  }, [readsLocalCopy, workspaceId, streamId, queryClient])
-  const cachedConversations = localCopy?.key === localCopyKey ? localCopy.conversations : undefined
+  }, [readsLocalCopy, workspaceId, streamId, localCopyKey, queryClient])
+  const localCopyRead = localCopy?.key === localCopyKey
+  const cachedConversations = localCopyRead ? localCopy.conversations : null
 
   const {
     data: list,
@@ -636,7 +639,7 @@ export function useConversations(workspaceId: string, streamId: string, options?
     queryEnabled &&
     list === undefined &&
     !cachedConversations &&
-    ((readsLocalCopy && cachedConversations === undefined) || (queryStatus !== "error" && fetchStatus !== "paused"))
+    ((readsLocalCopy && !localCopyRead) || (queryStatus !== "error" && fetchStatus !== "paused"))
 
   // INV-53: invalidate bootstrap on resubscribe (reconnect) so any events
   // missed during the disconnect are reconciled from the server.
