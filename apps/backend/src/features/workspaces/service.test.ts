@@ -34,6 +34,7 @@ describe("WorkspaceService.createWorkspace invite gating", () => {
     slug: "test-workspace",
     tier: WORKSPACE_TIERS.FULL,
     createdBy: "usr_1",
+    iconKey: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   }

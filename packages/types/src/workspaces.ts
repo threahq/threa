@@ -12,3 +12,9 @@ export interface WorkspaceNameUpdatedPayload {
   workspaceId: string
   name: string
 }
+
+/** Socket payload of `workspace:icon_updated`. */
+export interface WorkspaceIconUpdatedPayload {
+  workspaceId: string
+  iconKey: string | null
+}

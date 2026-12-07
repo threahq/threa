@@ -68,6 +68,7 @@ function makeBootstrap(overrides: Partial<WorkspaceBootstrap> = {}): WorkspaceBo
       id: "ws_1",
       name: "Test",
       slug: "test",
+      iconKey: null,
       createdBy: "user_1",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -2160,6 +2161,40 @@ describe("registerWorkspaceSocketHandlers", () => {
       { id: "attach_a", processingStatus: "completed" },
       { id: "attach_b", processingStatus: "completed" },
     ])
+    cleanup()
+  })
+
+  it("should write the new key to the bootstrap cache, the workspace list and the stored row when workspace:icon_updated arrives", async () => {
+    const queryClient = new QueryClient()
+    const bootstrap = makeBootstrap()
+    queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), bootstrap)
+    queryClient.setQueryData(workspaceKeys.list(), {
+      workspaces: [bootstrap.workspace, { ...bootstrap.workspace, id: "ws_other" }],
+      pendingInvitations: [],
+      canCreateWorkspace: true,
+    })
+    await db.workspaces.put({ ...bootstrap.workspace, _cachedAt: Date.now() })
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+    emit("workspace:icon_updated", { workspaceId: "ws_1", iconKey: "avatars/ws_1/workspace/123" })
+
+    await vi.waitFor(async () =>
+      expect({
+        bootstrap: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.workspace.iconKey,
+        list: queryClient
+          .getQueryData<{ workspaces: { id: string; iconKey?: string | null }[] }>(workspaceKeys.list())
+          ?.workspaces.map((w) => [w.id, w.iconKey ?? null]),
+        stored: (await db.workspaces.get("ws_1"))?.iconKey,
+      }).toEqual({
+        bootstrap: "avatars/ws_1/workspace/123",
+        list: [
+          ["ws_1", "avatars/ws_1/workspace/123"],
+          ["ws_other", null],
+        ],
+        stored: "avatars/ws_1/workspace/123",
+      })
+    )
     cleanup()
   })
 

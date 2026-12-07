@@ -1798,6 +1798,15 @@ export const CUSTOM_EMOJI_MAX_FILE_BYTES = 50 * 1024 * 1024
 export const CUSTOM_EMOJI_ACCEPTED_MIME_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const
 export const CUSTOM_EMOJI_SIZE = 128
 
+export const WORKSPACE_ICON_MAX_FILE_BYTES = 50 * 1024 * 1024
+export const WORKSPACE_ICON_ACCEPTED_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/svg+xml",
+] as const
+
 /** Socket payload of `emoji:created`. */
 export interface EmojiCreatedPayload {
   workspaceId: string

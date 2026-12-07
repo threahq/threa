@@ -1,3 +1,4 @@
+import type { Readable } from "node:stream"
 import { z } from "zod"
 import type { Request, Response } from "express"
 import { setAuditSubjects } from "../access-log"
@@ -145,6 +146,27 @@ export function createWorkspaceHandlers({
       const { name } = validateRequest(updateWorkspaceSchema, req.body)
       const workspace = await workspaceService.renameWorkspace(req.workspaceId!, name)
       res.json({ workspace: withRegion(workspace) })
+    },
+
+    async uploadIcon(req: Request, res: Response) {
+      if (!req.file) {
+        throw new HttpError("No file uploaded", { status: 400, code: "NO_FILE" })
+      }
+      const workspace = await workspaceService.setIcon(req.workspaceId!, req.file.buffer)
+      res.json({ workspace: withRegion(workspace) })
+    },
+
+    async removeIcon(req: Request, res: Response) {
+      const workspace = await workspaceService.removeIcon(req.workspaceId!)
+      res.json({ workspace: withRegion(workspace) })
+    },
+
+    async serveIconFile(req: Request, res: Response) {
+      const { workspaceId, file } = req.params
+      if (!workspaceId || !file) {
+        return res.status(404).end()
+      }
+      await serveImmutableWebp(res, () => avatarService.streamWorkspaceIconFile({ workspaceId, file }))
     },
 
     async create(req: Request, res: Response) {
@@ -548,25 +570,28 @@ export function createWorkspaceHandlers({
       if (!workspaceId || !userId || !file) {
         return res.status(404).end()
       }
-
-      try {
-        const stream = await avatarService.streamAvatarFile({ workspaceId, userId, file })
-        if (!stream) return res.status(404).end()
-
-        res.set("Content-Type", "image/webp")
-        res.set("Cache-Control", "public, max-age=31536000, immutable")
-        stream.on("error", () => {
-          if (!res.headersSent) {
-            res.status(500).end()
-          } else {
-            // Aborting keeps a truncated body from reading as a complete, immutably cached file.
-            res.destroy()
-          }
-        })
-        stream.pipe(res)
-      } catch {
-        res.status(404).end()
-      }
+      await serveImmutableWebp(res, () => avatarService.streamAvatarFile({ workspaceId, userId, file }))
     },
+  }
+}
+
+async function serveImmutableWebp(res: Response, open: () => Promise<Readable | null>) {
+  try {
+    const stream = await open()
+    if (!stream) return res.status(404).end()
+
+    res.set("Content-Type", "image/webp")
+    res.set("Cache-Control", "public, max-age=31536000, immutable")
+    stream.on("error", () => {
+      if (!res.headersSent) {
+        res.status(500).end()
+      } else {
+        // Aborting keeps a truncated body from reading as a complete, immutably cached file.
+        res.destroy()
+      }
+    })
+    stream.pipe(res)
+  } catch {
+    res.status(404).end()
   }
 }

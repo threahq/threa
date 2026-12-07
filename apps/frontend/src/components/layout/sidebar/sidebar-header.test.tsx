@@ -15,10 +15,10 @@ const openSearch = vi.fn()
 const collapseOnMobile = vi.fn()
 const isTouch = { value: false }
 
-function renderHeader() {
+function renderHeader(iconKey: string | null = null) {
   return render(
     <MemoryRouter>
-      <SidebarHeader workspaceName="Threa" workspaceId="ws_1" />
+      <SidebarHeader workspaceName="Threa" workspaceId="ws_1" iconKey={iconKey} />
     </MemoryRouter>
   )
 }
@@ -56,6 +56,18 @@ describe("SidebarHeader", () => {
     vi.spyOn(workspaceStoreModule, "useWorkspaceDmPeers").mockReturnValue([])
     localStorage.clear()
     resetJournalCacheForTests()
+  })
+
+  it("should draw the workspace's icon when it has one and the Threa logo when it has none", () => {
+    const withIcon = renderHeader("avatars/ws_1/workspace/123")
+    const iconSrc = withIcon.container.querySelector("img")?.getAttribute("src")
+    withIcon.unmount()
+    const without = renderHeader(null)
+
+    expect({ iconSrc, imageWithout: without.container.querySelector("img") }).toEqual({
+      iconSrc: "/api/workspaces/ws_1/icon/123.64.webp",
+      imageWithout: null,
+    })
   })
 
   it("opens the search panel from the header's icon button", async () => {

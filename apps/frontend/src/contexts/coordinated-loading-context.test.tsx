@@ -1083,6 +1083,7 @@ describe("CoordinatedLoadingProvider store publication", () => {
         slug: "clp",
         tier: "full",
         createdBy: "user_1",
+        iconKey: null,
         createdAt: now,
         updatedAt: now,
       },

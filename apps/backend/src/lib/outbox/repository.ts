@@ -100,6 +100,7 @@ export type OutboxEventType =
   | "sidebar_config:updated"
   | "workspace_settings:updated"
   | "workspace:name_updated"
+  | "workspace:icon_updated"
   | "feature_flags:updated"
   | "feature_flags:workspace_updated"
   | "agent_config:updated"
@@ -943,6 +944,11 @@ export interface WorkspaceNameUpdatedOutboxPayload extends WorkspaceScopedPayloa
   name: string
 }
 
+// Every member and guest sees the workspace icon, so the broadcast goes to the workspace room.
+export interface WorkspaceIconUpdatedOutboxPayload extends WorkspaceScopedPayload {
+  iconKey: string | null
+}
+
 // Persona config override event payload (workspace-scoped — every member
 // inherits the built-in persona, so a config change falls through to the
 // workspace room; carries the resolved light persona so display name/avatar
@@ -1567,6 +1573,7 @@ export interface OutboxEventPayloadMap {
   "sidebar_config:updated": SidebarConfigUpdatedOutboxPayload
   "workspace_settings:updated": WorkspaceSettingsUpdatedOutboxPayload
   "workspace:name_updated": WorkspaceNameUpdatedOutboxPayload
+  "workspace:icon_updated": WorkspaceIconUpdatedOutboxPayload
   "feature_flags:updated": FeatureFlagsUpdatedOutboxPayload
   "feature_flags:workspace_updated": FeatureFlagsWorkspaceUpdatedOutboxPayload
   "agent_config:updated": AgentConfigUpdatedOutboxPayload

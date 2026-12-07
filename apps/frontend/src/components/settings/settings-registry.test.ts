@@ -31,6 +31,7 @@ describe("searchSettings", () => {
     ["dark", "theme"],
     ["left handed", "send-side"],
     ["rename workspace", "workspace-name"],
+    ["workspace logo", "workspace-icon"],
     ["quiet", "quiet-hours"],
     ["channel notifications", "notification-level"],
     ["tiemzone", "timezone"],

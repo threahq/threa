@@ -22,6 +22,7 @@ import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
+import { WorkspaceIcon } from "@/components/workspace-icon"
 import { usePreferencesOptional, useSettings } from "@/contexts"
 import { SETTINGS_ENTRY_ATTRIBUTE, type SettingsScope, type StreamSettingsTab } from "@/contexts/settings-context"
 import { StreamSettingsPage } from "@/components/stream-settings/stream-settings-dialog"
@@ -359,7 +360,7 @@ function SettingsWindow({
   const indexProps: IndexProps = {
     visibility,
     summaries,
-    workspaceName: workspace?.name,
+    workspace,
     stream,
     anyStreamTabs,
     scope: streamIndex ? "stream" : null,
@@ -511,7 +512,7 @@ function SettingsWindow({
           tab={searching ? undefined : tab}
           streamTab={searching ? undefined : streamTab}
           visibility={visibility}
-          workspaceName={workspace?.name}
+          workspace={workspace}
           stream={stream}
           getSettingsUrl={getSettingsUrl}
           getStreamSettingsUrl={getStreamSettingsUrl}
@@ -815,13 +816,19 @@ function SectionJumpList({
 /** A scope's own name after its label, as written: an uppercase heading doesn't recase it. */
 const GROUP_NAME_CLASS = "font-normal normal-case tracking-normal"
 
+interface GroupWorkspace {
+  id: string
+  name: string
+  iconKey?: string | null
+}
+
 function GroupLabelText({
   group,
-  workspaceName,
+  workspace,
   stream,
 }: {
   group: SettingsScope
-  workspaceName: string | undefined
+  workspace: GroupWorkspace | undefined
   stream: StreamSettingsScope | null
 }) {
   if (group === "stream") {
@@ -835,10 +842,21 @@ function GroupLabelText({
   return (
     <>
       {SETTINGS_GROUP_LABELS[group]}
-      {group === "workspace" && workspaceName && (
+      {group === "workspace" && workspace?.name && (
         <>
           {" "}
-          <span className={GROUP_NAME_CLASS}>· {workspaceName}</span>
+          <span className={GROUP_NAME_CLASS}>
+            ·{" "}
+            {workspace.iconKey && (
+              <WorkspaceIcon
+                workspaceId={workspace.id}
+                iconKey={workspace.iconKey}
+                size={16}
+                className="mr-1 align-text-bottom"
+              />
+            )}
+            {workspace.name}
+          </span>
         </>
       )}
     </>
@@ -869,7 +887,7 @@ function DesktopNav({
   tab,
   streamTab,
   visibility,
-  workspaceName,
+  workspace,
   stream,
   getSettingsUrl,
   getStreamSettingsUrl,
@@ -879,7 +897,7 @@ function DesktopNav({
   tab: SettingsTab | null | undefined
   streamTab: StreamSettingsTab | null | undefined
   visibility: ViewerSettingsVisibility
-  workspaceName: string | undefined
+  workspace: GroupWorkspace | undefined
   stream: StreamSettingsScope | null
   getSettingsUrl: (tab?: SettingsTab) => string
   getStreamSettingsUrl: (streamId: string, tab?: StreamSettingsTab) => string
@@ -941,7 +959,7 @@ function DesktopNav({
           return (
             <div key={group} className="mt-1.5">
               <p id={labelId} className="truncate px-2 pb-0.5 text-xs font-medium leading-4 text-muted-foreground">
-                <GroupLabelText group={group} workspaceName={workspaceName} stream={stream} />
+                <GroupLabelText group={group} workspace={workspace} stream={stream} />
               </p>
               <ul aria-labelledby={labelId}>
                 {items.map((item) => {
@@ -971,7 +989,7 @@ function DesktopNav({
 interface IndexProps {
   visibility: ViewerSettingsVisibility
   summaries: SettingsSummaries
-  workspaceName: string | undefined
+  workspace: GroupWorkspace | undefined
   stream: StreamSettingsScope | null
   /** Without a stream: the stream pages some stream of the viewer's has, each asking which stream. */
   anyStreamTabs: readonly StreamSettingsTab[]
@@ -993,14 +1011,14 @@ function groupAnchor(group: SettingsScope): string {
 function OverviewGroup({
   group,
   items,
-  workspaceName,
+  workspace,
   stream,
   linkHistory,
   columns,
 }: {
   group: SettingsScope
   items: SettingsIndexItem[]
-  workspaceName: string | undefined
+  workspace: GroupWorkspace | undefined
   stream: StreamSettingsScope | null
   linkHistory: SettingsLinkHistory
   columns: boolean
@@ -1009,7 +1027,7 @@ function OverviewGroup({
   return (
     <section aria-labelledby={headingId} className="scroll-mt-4 space-y-2">
       <h3 id={headingId} className={cn("py-1", SETTING_SECTION_HEADING_TEXT)}>
-        <GroupLabelText group={group} workspaceName={workspaceName} stream={stream} />
+        <GroupLabelText group={group} workspace={workspace} stream={stream} />
       </h3>
       <SettingsIndexRows items={items} history={linkHistory} columns={columns} />
     </section>
@@ -1157,7 +1175,7 @@ function useScrollToScope(
  * scope's rows run two across, so no scope's column runs long beside a short one.
  */
 function Overview({ singleColumn, ...props }: IndexProps & { singleColumn: boolean }) {
-  const { stream, workspaceName, linkHistory, scope, container } = props
+  const { stream, workspace, linkHistory, scope, container } = props
   useScrollToScope(singleColumn ? null : container, scope, stream)
   const items: Record<SettingsScope, SettingsIndexItem[]> = {
     you: pageItems(props, "you"),
@@ -1172,7 +1190,7 @@ function Overview({ singleColumn, ...props }: IndexProps & { singleColumn: boole
           key={group}
           group={group}
           items={items[group]}
-          workspaceName={workspaceName}
+          workspace={workspace}
           stream={stream}
           linkHistory={linkHistory}
           columns={!singleColumn}

@@ -742,6 +742,11 @@ export const SETTINGS = {
     keywords: ["beta", "experiments", "rollout", "feature flags"],
   },
 
+  "workspace-icon": {
+    section: "workspace-identity",
+    label: "Icon",
+    keywords: ["workspace icon", "logo", "image", "picture", "brand", "avatar"],
+  },
   "workspace-name": {
     section: "workspace-identity",
     label: "Workspace name",

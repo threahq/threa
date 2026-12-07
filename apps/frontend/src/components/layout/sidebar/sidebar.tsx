@@ -826,7 +826,13 @@ const SidebarBody = memo(function SidebarBody({
   return (
     <>
       <SidebarShell
-        header={<SidebarHeader workspaceName={workspace?.name ?? ""} workspaceId={workspaceId} />}
+        header={
+          <SidebarHeader
+            workspaceName={workspace?.name ?? ""}
+            workspaceId={workspaceId}
+            iconKey={workspace?.iconKey ?? null}
+          />
+        }
         body={
           <SidebarStreamList
             workspaceId={workspaceId}

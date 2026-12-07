@@ -55,6 +55,8 @@ export interface CachedWorkspace {
   slug: string
   /** Where the workspace's data lives; absent in single-region dev. */
   region?: string
+  /** Absent on rows cached before workspace icons shipped. */
+  iconKey?: string | null
   createdAt: string
   updatedAt: string
   _cachedAt: number

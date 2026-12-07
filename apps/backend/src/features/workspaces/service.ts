@@ -32,6 +32,7 @@ import type { WorkosOrgService } from "@threahq/backend-common"
 import { UserApiKeyRepository } from "../user-api-keys"
 import { AvatarUploadRepository } from "./avatar-upload-repository"
 import type { AvatarService } from "./avatar-service"
+import { processWorkspaceIcon } from "./workspace-icon-image"
 
 /** Type-checked against the interface so renaming the setting breaks the build (INV-33). */
 const BILLING_TIMEZONE_KEY = "billingTimezone" satisfies keyof WorkspaceSettings
@@ -105,6 +106,39 @@ export class WorkspaceService {
       await OutboxRepository.insert(client, "workspace:name_updated", { workspaceId, name: workspace.name })
       return workspace
     })
+  }
+
+  async setIcon(workspaceId: string, buffer: Buffer): Promise<Workspace> {
+    const tiles = await processWorkspaceIcon(buffer)
+    const iconKey = await this.avatarService.uploadWorkspaceIcon(workspaceId, tiles)
+    try {
+      return await this.writeIconKey(workspaceId, iconKey)
+    } catch (error) {
+      await this.avatarService.deleteAvatarFiles(iconKey)
+      throw error
+    }
+  }
+
+  async removeIcon(workspaceId: string): Promise<Workspace> {
+    return this.writeIconKey(workspaceId, null)
+  }
+
+  private async writeIconKey(workspaceId: string, iconKey: string | null): Promise<Workspace> {
+    const { workspace, previousKey } = await withTransaction(this.pool, async (client) => {
+      const current = await WorkspaceRepository.findByIdForUpdate(client, workspaceId)
+      if (!current) {
+        throw new HttpError("Workspace not found", { status: 404, code: "WORKSPACE_NOT_FOUND" })
+      }
+      if (current.iconKey === iconKey) return { workspace: current, previousKey: null }
+      const updated = await WorkspaceRepository.updateIconKey(client, workspaceId, iconKey)
+      if (!updated) {
+        throw new HttpError("Workspace not found", { status: 404, code: "WORKSPACE_NOT_FOUND" })
+      }
+      await OutboxRepository.insert(client, "workspace:icon_updated", { workspaceId, iconKey })
+      return { workspace: updated, previousKey: current.iconKey }
+    })
+    if (previousKey) void this.avatarService.deleteAvatarFiles(previousKey)
+    return workspace
   }
 
   /**

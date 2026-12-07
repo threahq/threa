@@ -8,7 +8,7 @@ import { getQueryLoadState, isTerminalBootstrapError } from "@/lib/query-load-st
 import { db, getActiveDb } from "@/db"
 import { getAccountGeneration } from "@/db/event-writes"
 import { joinRoomBestEffort } from "@/lib/socket-room"
-import { applyWorkspaceBootstrap, applyWorkspaceName } from "@/sync/workspace-sync"
+import { applyWorkspaceBootstrap, applyWorkspaceIdentity } from "@/sync/workspace-sync"
 import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { syncLogCursorKey } from "@/sync/sync-log-cursor"
 import { useWorkspaceUsers, upsertWorkspaceUserInCache } from "@/stores/workspace-store"
@@ -254,7 +254,28 @@ export function useRenameWorkspace(workspaceId: string) {
 
   return useMutation({
     mutationFn: (name: string) => workspaceService.rename(workspaceId, name),
-    onSuccess: (workspace) => applyWorkspaceName(queryClient, workspaceId, workspace.name),
+    onSuccess: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { name: workspace.name }),
+  })
+}
+
+/** Admin icon upload; the answer carries the new key, so the actor's screen updates without the socket event. */
+export function useUploadWorkspaceIcon(workspaceId: string) {
+  const workspaceService = useWorkspaceService()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (file: File) => workspaceService.uploadIcon(workspaceId, file),
+    onSuccess: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: workspace.iconKey }),
+  })
+}
+
+export function useRemoveWorkspaceIcon(workspaceId: string) {
+  const workspaceService = useWorkspaceService()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: () => workspaceService.removeIcon(workspaceId),
+    onSuccess: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: workspace.iconKey }),
   })
 }
 

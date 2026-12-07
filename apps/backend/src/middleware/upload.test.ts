@@ -57,7 +57,10 @@ describe("upload middleware", () => {
 
     expect({ status, body, captured }).toEqual({
       status: 400,
-      body: { error: "Invalid file type: application/pdf. Allowed: JPEG, PNG, GIF, WebP", code: "INVALID_FILE_TYPE" },
+      body: {
+        error: "Invalid file type: application/pdf. Allowed: image/jpeg, image/png, image/webp",
+        code: "INVALID_FILE_TYPE",
+      },
       captured: [],
     })
   })

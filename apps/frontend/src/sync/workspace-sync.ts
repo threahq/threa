@@ -58,6 +58,8 @@ import { workspaceKeys } from "@/hooks/use-workspaces"
 import type { WorkspaceListResult } from "@/api/workspaces"
 import type {
   WorkspaceNameUpdatedPayload,
+  WorkspaceIconUpdatedPayload,
+  Workspace,
   ActorCopy,
   Stream,
   StreamWithPreview,
@@ -402,25 +404,29 @@ function updateBootstrapOrInvalidate(
 }
 
 /**
- * A workspace's new name, written everywhere the client keeps it: the store row the in-workspace UI
- * reads, the bootstrap cache, and the workspace list. Shared by the rename response and the
- * `workspace:name_updated` broadcast.
+ * A workspace's new name or icon, written everywhere the client keeps it: the store row the
+ * in-workspace UI reads, the bootstrap cache, and the workspace list. Shared by the rename and icon
+ * responses and the `workspace:name_updated` / `workspace:icon_updated` broadcasts.
  */
-export async function applyWorkspaceName(queryClient: QueryClient, workspaceId: string, name: string): Promise<void> {
+export async function applyWorkspaceIdentity(
+  queryClient: QueryClient,
+  workspaceId: string,
+  patch: Partial<Pick<Workspace, "name" | "iconKey">>
+): Promise<void> {
   queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) =>
-    old ? { ...old, workspace: { ...old.workspace, name } } : old
+    old ? { ...old, workspace: { ...old.workspace, ...patch } } : old
   )
   queryClient.setQueryData<WorkspaceListResult>(workspaceKeys.list(), (old) =>
     old
       ? {
           ...old,
           workspaces: old.workspaces.map((workspace) =>
-            workspace.id === workspaceId ? { ...workspace, name } : workspace
+            workspace.id === workspaceId ? { ...workspace, ...patch } : workspace
           ),
         }
       : old
   )
-  await db.workspaces.update(workspaceId, { name })
+  await db.workspaces.update(workspaceId, patch)
 }
 
 /**
@@ -2154,7 +2160,12 @@ export function registerWorkspaceSocketHandlers(
 
   const handleWorkspaceNameUpdated = async (payload: WorkspaceNameUpdatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    await applyWorkspaceName(queryClient, workspaceId, payload.name)
+    await applyWorkspaceIdentity(queryClient, workspaceId, { name: payload.name })
+  }
+
+  const handleWorkspaceIconUpdated = async (payload: WorkspaceIconUpdatedPayload) => {
+    if (payload.workspaceId !== workspaceId) return
+    await applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: payload.iconKey })
   }
 
   // Handle feature flags updated (a platform admin toggled a flag from the
@@ -2839,6 +2850,7 @@ export function registerWorkspaceSocketHandlers(
   socket.on("sidebar_config:updated", handleSidebarConfigUpdated)
   socket.on("workspace_settings:updated", handleWorkspaceSettingsUpdated)
   socket.on("workspace:name_updated", handleWorkspaceNameUpdated)
+  socket.on("workspace:icon_updated", handleWorkspaceIconUpdated)
   socket.on("feature_flags:updated", handleFeatureFlagsUpdated)
   socket.on("feature_flags:workspace_updated", handleFeatureFlagsWorkspaceUpdated)
   socket.on("bot:created", handleBotCreated)
@@ -2921,6 +2933,7 @@ export function registerWorkspaceSocketHandlers(
     socket.off("sidebar_config:updated", handleSidebarConfigUpdated)
     socket.off("workspace_settings:updated", handleWorkspaceSettingsUpdated)
     socket.off("workspace:name_updated", handleWorkspaceNameUpdated)
+    socket.off("workspace:icon_updated", handleWorkspaceIconUpdated)
     socket.off("feature_flags:updated", handleFeatureFlagsUpdated)
     socket.off("feature_flags:workspace_updated", handleFeatureFlagsWorkspaceUpdated)
     socket.off("bot:created", handleBotCreated)

@@ -8,6 +8,7 @@ interface WorkspaceRow {
   slug: string
   tier: WorkspaceTier
   created_by: string | null
+  icon_key: string | null
   created_at: Date
   updated_at: Date
 }
@@ -19,6 +20,8 @@ export interface Workspace {
   tier: WorkspaceTier
   /** Null for an org workspace nobody has claimed yet. */
   createdBy: string | null
+  /** S3 key base of the processed icon files (avatars/{workspaceId}/workspace/{timestamp}). */
+  iconKey: string | null
   createdAt: Date
   updatedAt: Date
 }
@@ -37,6 +40,7 @@ function mapRowToWorkspace(row: WorkspaceRow): Workspace {
     slug: row.slug,
     tier: row.tier,
     createdBy: row.created_by,
+    iconKey: row.icon_key,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -45,7 +49,7 @@ function mapRowToWorkspace(row: WorkspaceRow): Workspace {
 export const WorkspaceRepository = {
   async findById(db: Querier, id: string): Promise<Workspace | null> {
     const result = await db.query<WorkspaceRow>(sql`
-      SELECT id, name, slug, tier, created_by, created_at, updated_at
+      SELECT id, name, slug, tier, created_by, icon_key, created_at, updated_at
       FROM workspaces WHERE id = ${id}
     `)
     return result.rows[0] ? mapRowToWorkspace(result.rows[0]) : null
@@ -53,7 +57,7 @@ export const WorkspaceRepository = {
 
   async findBySlug(db: Querier, slug: string): Promise<Workspace | null> {
     const result = await db.query<WorkspaceRow>(sql`
-      SELECT id, name, slug, tier, created_by, created_at, updated_at
+      SELECT id, name, slug, tier, created_by, icon_key, created_at, updated_at
       FROM workspaces WHERE slug = ${slug}
     `)
     return result.rows[0] ? mapRowToWorkspace(result.rows[0]) : null
@@ -63,7 +67,7 @@ export const WorkspaceRepository = {
     const result = await db.query<WorkspaceRow>(
       // eslint-disable-next-line threa/workspace-scoped-sql -- the WorkOS identity discovers every workspace it belongs to
       sql`
-        SELECT w.id, w.name, w.slug, w.tier, w.created_by, w.created_at, w.updated_at
+        SELECT w.id, w.name, w.slug, w.tier, w.created_by, w.icon_key, w.created_at, w.updated_at
         FROM workspaces w
         JOIN users u ON u.workspace_id = w.id
         WHERE u.workos_user_id = ${filters.workosUserId}
@@ -77,7 +81,7 @@ export const WorkspaceRepository = {
     const result = await db.query<WorkspaceRow>(sql`
       INSERT INTO workspaces (id, name, slug, created_by)
       VALUES (${params.id}, ${params.name}, ${params.slug}, ${params.createdBy})
-      RETURNING id, name, slug, tier, created_by, created_at, updated_at
+      RETURNING id, name, slug, tier, created_by, icon_key, created_at, updated_at
     `)
     return mapRowToWorkspace(result.rows[0])
   },
@@ -95,7 +99,7 @@ export const WorkspaceRepository = {
 
   async findByIdForUpdate(db: Querier, id: string): Promise<Workspace | null> {
     const result = await db.query<WorkspaceRow>(sql`
-      SELECT id, name, slug, tier, created_by, created_at, updated_at
+      SELECT id, name, slug, tier, created_by, icon_key, created_at, updated_at
       FROM workspaces WHERE id = ${id}
       FOR UPDATE
     `)
@@ -128,7 +132,15 @@ export const WorkspaceRepository = {
   async updateName(db: Querier, workspaceId: string, name: string): Promise<Workspace | null> {
     const result = await db.query<WorkspaceRow>(sql`
       UPDATE workspaces SET name = ${name}, updated_at = NOW() WHERE id = ${workspaceId}
-      RETURNING id, name, slug, tier, created_by, created_at, updated_at
+      RETURNING id, name, slug, tier, created_by, icon_key, created_at, updated_at
+    `)
+    return result.rows[0] ? mapRowToWorkspace(result.rows[0]) : null
+  },
+
+  async updateIconKey(db: Querier, workspaceId: string, iconKey: string | null): Promise<Workspace | null> {
+    const result = await db.query<WorkspaceRow>(sql`
+      UPDATE workspaces SET icon_key = ${iconKey}, updated_at = NOW() WHERE id = ${workspaceId}
+      RETURNING id, name, slug, tier, created_by, icon_key, created_at, updated_at
     `)
     return result.rows[0] ? mapRowToWorkspace(result.rows[0]) : null
   },
