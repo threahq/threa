@@ -188,7 +188,7 @@ The MCP tools mirror the commands: `whoami`, `list_streams`, `read_stream`, `lis
 
 It works against two services that serve the same paths and response shapes: the standalone memory service (`apps/memory` in this repository) with a `mem_pk_` personal key, and Threa itself with a `threa_uk_` key that has `memos:read`. On the memory service, each source message carries a `permalink` back to the original message (null when the source gave none).
 
-`memory` ships from `@threahq/cli` 0.4.0; until that version is on npm, run it from a checkout with `bun packages/cli/src/memory-cli.ts <command>`.
+`memory` ships from `@threahq/cli` 0.4.0, and `memory messages` from 0.4.1. To run a newer version than npm has, use a checkout: `bun packages/cli/src/memory-cli.ts <command>`.
 
 ### Configuration
 
