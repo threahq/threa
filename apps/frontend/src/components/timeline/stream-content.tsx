@@ -333,7 +333,9 @@ export const CONVERSATION_LIST_HOLD_MAX_MS = 1000
  * Whether the timeline's first paint waits for the conversation membership its
  * author runs split on: while the stream (and so which list applies) is still
  * unknown, and while the list is pending. The bound runs from when the events
- * are in and is spent once per stream.
+ * are in. A stream's hold releases once: a list that goes pending again later
+ * (a paused request resuming on reconnect) must not put the skeleton back over
+ * rows already on screen.
  */
 export function useConversationListHold(args: {
   streamId: string
@@ -343,11 +345,14 @@ export function useConversationListHold(args: {
   eventsLoading: boolean
 }): boolean {
   const { streamId, eventsLoading } = args
-  const [expiredFor, setExpiredFor] = useState<string | null>(null)
-  const holding = args.enabled && expiredFor !== streamId && (!args.streamKnown || args.listPending)
+  const [releasedFor, setReleasedFor] = useState<string | null>(null)
+  const pending = !args.streamKnown || args.listPending
+  // Set while rendering, not in an effect: the release costs no extra commit.
+  if (args.enabled && !pending && releasedFor !== streamId) setReleasedFor(streamId)
+  const holding = args.enabled && pending && releasedFor !== streamId
   useEffect(() => {
     if (!holding || eventsLoading) return
-    const timer = setTimeout(() => setExpiredFor(streamId), CONVERSATION_LIST_HOLD_MAX_MS)
+    const timer = setTimeout(() => setReleasedFor(streamId), CONVERSATION_LIST_HOLD_MAX_MS)
     return () => clearTimeout(timer)
   }, [holding, eventsLoading, streamId])
   return holding
@@ -2546,6 +2551,12 @@ export function StreamContent({
       dividerEventId,
     })
     if (landing === "wait") return
+    // A positional landing takes the cold-load settle over, so the settle must
+    // have started first. It starts once the scroller is attached, which is one
+    // commit after the rows when the open was held behind its skeleton; a
+    // landing engaged before that would be pinned over at the tail.
+    const positional = landing.kind === "restore" || landing.kind === "marker"
+    if (useVirtualized && positional && !virtualScrollerEl) return
     landingRef.current.decided = true
     landingPendingRef.current = false
     // "tail" is the cold-load settle's own landing (it is already pinning
@@ -2604,6 +2615,7 @@ export function StreamContent({
     }
   }, [
     useVirtualized,
+    virtualScrollerEl,
     workspaceId,
     streamId,
     navigationType,

@@ -548,6 +548,9 @@ function isStreamListKey(key: readonly unknown[]): key is StreamListKey {
   return key[0] === conversationKeysRoot[0] && key[1] === "list"
 }
 
+/** Lists the query cache got from `db.streamConversations`, which the store does not write back. */
+const listsFromStore = new WeakSet<StreamConversation[]>()
+
 /**
  * Keeps `db.streamConversations` equal to each stream's whole list in the query
  * cache. Every write lands here — the fetch, the `conversation:*` handlers and
@@ -564,7 +567,7 @@ export function usePersistStreamConversations() {
         const [, , workspaceId, streamId, filter] = queryKey
         if (!isWholeStreamList(filter)) return
         const conversations = event.query.state.data as StreamConversation[] | undefined
-        if (!conversations) return
+        if (!conversations || listsFromStore.has(conversations)) return
         void db.streamConversations.put({ workspaceId, streamId, conversations, _cachedAt: Date.now() })
       }),
     [queryClient]
@@ -581,31 +584,35 @@ export function useConversations(workspaceId: string, streamId: string, options?
   const syncEngine = useOptionalSyncEngine()
   const queryEnabled = enabled && !!workspaceId && !!streamId
 
-  // The persisted whole list stands in until the request answers, so the first
-  // paint already has the membership the last session saw.
+  // The persisted whole list goes into the query cache until the request
+  // answers, so the first paint already has the membership the last session
+  // saw, and the mutations and `conversation:*` handlers that write the cache
+  // reach it like any other list. `_cachedAt` keeps it as stale as it is.
   const readsLocalCopy = queryEnabled && isWholeStreamList({ status, limit })
   const localCopyKey = `${workspaceId}:${streamId}`
-  const [localCopy, setLocalCopy] = useState<{ key: string; conversations: StreamConversation[] | null } | null>(null)
+  const [localCopyReadFor, setLocalCopyReadFor] = useState<string | null>(null)
   useEffect(() => {
     if (!readsLocalCopy) return
-    if (queryClient.getQueryData(conversationKeys.list(workspaceId, streamId, {})) !== undefined) return
+    const listKey = conversationKeys.list(workspaceId, streamId, {})
+    if (queryClient.getQueryData(listKey) !== undefined) return
     let cancelled = false
-    const settle = (conversations: StreamConversation[] | null) => {
-      if (!cancelled) setLocalCopy({ key: localCopyKey, conversations })
-    }
-    db.streamConversations.get([workspaceId, streamId]).then(
-      (row) => settle(row?.conversations ?? null),
-      (error) => {
-        console.error("[useConversations] Reading the stream's cached conversation list failed", error)
-        settle(null)
-      }
-    )
+    db.streamConversations
+      .get([workspaceId, streamId])
+      .then((row) => {
+        if (cancelled || !row) return
+        listsFromStore.add(row.conversations)
+        const unlessAnswered = (answered: StreamConversation[] | undefined) => answered ?? row.conversations
+        queryClient.setQueryData(listKey, unlessAnswered, { updatedAt: row._cachedAt })
+      })
+      .catch((error) => console.error("[useConversations] Reading the stream's cached conversation list failed", error))
+      .then(() => {
+        if (!cancelled) setLocalCopyReadFor(localCopyKey)
+      })
     return () => {
       cancelled = true
     }
   }, [readsLocalCopy, workspaceId, streamId, localCopyKey, queryClient])
-  const localCopyRead = localCopy?.key === localCopyKey
-  const cachedConversations = localCopyRead ? localCopy.conversations : null
+  const localCopyRead = localCopyReadFor === localCopyKey
 
   const {
     data: list,
@@ -625,12 +632,11 @@ export function useConversations(workspaceId: string, streamId: string, options?
     // HTTP requests for the same recovery.
     refetchOnReconnect: false,
   })
-  // The local copy also covers a failed or offline request. Stable empty
-  // fallback: a fresh `[]` here would change identity every render while the
-  // query is disabled/loading, defeating downstream `useMemo`s keyed on the
-  // list (e.g. the overlay model rebuild) and re-rendering every consumer of
-  // the derived map.
-  const conversations = list ?? cachedConversations ?? EMPTY_CONVERSATIONS
+  // Stable empty fallback: a fresh `[]` here would change identity every render
+  // while the query is disabled/loading, defeating downstream `useMemo`s keyed
+  // on the list (e.g. the overlay model rebuild) and re-rendering every
+  // consumer of the derived map.
+  const conversations = list ?? EMPTY_CONVERSATIONS
 
   // Pending until there is a list to group by: the local copy, or the
   // request's answer when nothing is cached. A failed or paused (offline)
@@ -638,7 +644,6 @@ export function useConversations(workspaceId: string, streamId: string, options?
   const listPending =
     queryEnabled &&
     list === undefined &&
-    !cachedConversations &&
     ((readsLocalCopy && !localCopyRead) || (queryStatus !== "error" && fetchStatus !== "paused"))
 
   // INV-53: invalidate bootstrap on resubscribe (reconnect) so any events
@@ -665,16 +670,18 @@ export function useConversations(workspaceId: string, streamId: string, options?
         ...payload.conversation,
         settlingMessageIds: payload.settlingMessageIds ?? [],
       }
-      queryClient.setQueryData(
-        conversationKeys.list(workspaceId, streamId, { status, limit }),
-        (old: StreamConversation[] | undefined) => {
-          // No list yet: a one-row list is not the stream's list, and the
-          // store would persist it as the whole one.
-          if (!old) return old
-          if (old.some((c) => c.id === created.id)) return old
-          return [...old, created]
-        }
-      )
+      const listKey = conversationKeys.list(workspaceId, streamId, { status, limit })
+      // No list to add to: a one-row list is not the stream's list, and the
+      // store would persist it as the whole one. Ask for the list instead; a
+      // request already out is left to answer.
+      if (queryClient.getQueryData(listKey) === undefined) {
+        void queryClient.invalidateQueries({ queryKey: listKey }, { cancelRefetch: false })
+        return
+      }
+      queryClient.setQueryData(listKey, (old: StreamConversation[] | undefined) => {
+        if (!old || old.some((c) => c.id === created.id)) return old
+        return [...old, created]
+      })
     }
 
     const handleUpdated = (payload: ConversationUpdatedPayload) => {

@@ -246,6 +246,14 @@ describe("useConversationListHold", () => {
     expect(hold.result.current).toBe(false)
   })
 
+  it("should stay released when the list goes pending again on the same stream", () => {
+    const hold = renderHold({ ...pending, listPending: false })
+    expect(hold.result.current).toBe(false)
+
+    hold.rerender(pending)
+    expect(hold.result.current).toBe(false)
+  })
+
   it("should hold again for the next stream after the wait ran out on this one", () => {
     vi.useFakeTimers()
     const hold = renderHold(pending)
