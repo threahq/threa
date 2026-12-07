@@ -34,6 +34,8 @@ class RecordingExtractor implements BoundaryExtractor {
   readonly joins = new Map<string, string>()
   /** New message id → a conversation it joins whatever the context showed. */
   readonly forced = new Map<string, string>()
+  /** New message id → another message it asks to pull into the conversation it opens. */
+  readonly pulls = new Map<string, string>()
 
   async extract(context: ExtractionContext): Promise<ExtractionResult> {
     const id = context.newMessage.id
@@ -45,6 +47,9 @@ class RecordingExtractor implements BoundaryExtractor {
     return {
       assignments: [{ conversationId: target ?? null, isPrimary: true }],
       newConversationTopic: target ? undefined : `Topic of ${id}`,
+      reassignments: this.pulls.has(id)
+        ? [{ messageId: this.pulls.get(id)!, toConversationId: null, reason: "same topic" }]
+        : undefined,
       confidence: 0.95,
     }
   }
@@ -249,7 +254,7 @@ describe("placement at the message's own time", () => {
     }).toEqual({ members: [older, newer].sort(), lastActivityAt: await sentAt(newer) })
   })
 
-  test("a later message hidden from the model keeps its send-time provisional row settling", async () => {
+  test("a later message hidden from the model is neither settled nor moved by it", async () => {
     const now = Date.now()
     const placed = await store("Deploy is blocked on the flaky test", new Date(now - 5 * 60_000))
     const hidden = await store("Unblocked, the test passes now", new Date(now - 3 * 60_000))
@@ -269,6 +274,7 @@ describe("placement at the message's own time", () => {
         conversationId: provisionalId,
       })
     })
+    extractor.pulls.set(placed, hidden)
 
     await place(placed)
 

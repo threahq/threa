@@ -796,6 +796,11 @@ export const ConversationRepository = {
    * message window, so anything that scrolls out would otherwise stay "active"
    * forever — this sweep is the out-of-window counterpart.
    *
+   * A conversation written to within `stalledAfterSeconds` is left alone
+   * whatever its activity says: a backfill places messages that are days old,
+   * and fading their conversations while the channel is still being placed
+   * would show the extractor a "resolved" status nobody gave them.
+   *
    * Set-based (INV-56) and cross-workspace by design: it is a system
    * maintenance job like queue internals, and every returned row still carries
    * its workspace for scoped event emission. `SKIP LOCKED` keeps the sweep
@@ -817,13 +822,15 @@ export const ConversationRepository = {
             ELSE ${ConversationStatuses.STALLED}
           END AS next_status
         FROM conversations
-        WHERE origin_workspace_id IS NULL AND ((
-          status = ${ConversationStatuses.ACTIVE}
-            AND last_activity_at < NOW() - make_interval(secs => ${params.stalledAfterSeconds})
-        ) OR (
-          status = ${ConversationStatuses.STALLED}
-            AND last_activity_at < NOW() - make_interval(secs => ${params.resolvedAfterSeconds})
-        ))
+        WHERE origin_workspace_id IS NULL
+          AND updated_at < NOW() - make_interval(secs => ${params.stalledAfterSeconds})
+          AND ((
+            status = ${ConversationStatuses.ACTIVE}
+              AND last_activity_at < NOW() - make_interval(secs => ${params.stalledAfterSeconds})
+          ) OR (
+            status = ${ConversationStatuses.STALLED}
+              AND last_activity_at < NOW() - make_interval(secs => ${params.resolvedAfterSeconds})
+          ))
         ORDER BY last_activity_at
         LIMIT ${params.limit}
         FOR UPDATE SKIP LOCKED

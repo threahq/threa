@@ -1096,7 +1096,11 @@ describe("ConversationRepository", () => {
     const DAY_SECONDS = 24 * 60 * 60
     const WEEK_SECONDS = 7 * DAY_SECONDS
 
-    async function insertIdleConversation(status: string, idleHours: number): Promise<string> {
+    async function insertIdleConversation(
+      status: string,
+      idleHours: number,
+      writtenHoursAgo = idleHours
+    ): Promise<string> {
       const convId = conversationId()
       await withTransaction(pool, async (client) => {
         await ConversationRepository.insert(client, {
@@ -1107,7 +1111,8 @@ describe("ConversationRepository", () => {
         })
         await client.query(sql`
           UPDATE conversations
-          SET last_activity_at = NOW() - make_interval(hours => ${idleHours})
+          SET last_activity_at = NOW() - make_interval(hours => ${idleHours}),
+              updated_at = NOW() - make_interval(hours => ${writtenHoursAgo})
           WHERE id = ${convId}
         `)
       })
@@ -1145,6 +1150,17 @@ describe("ConversationRepository", () => {
         ConversationRepository.findById(client, testWorkspaceId, liveActive)
       )
       expect(untouched?.status).toBe(ConversationStatuses.ACTIVE)
+    })
+
+    test("should leave a conversation of old messages alone while it is still being written to, and fade it a day after the last write", async () => {
+      const beingBackfilled = await insertIdleConversation(ConversationStatuses.ACTIVE, 10 * 24, 0)
+      const backfilledYesterday = await insertIdleConversation(ConversationStatuses.ACTIVE, 10 * 24, 25)
+
+      const swept = await sweep()
+
+      expect(
+        swept.filter((c) => [beingBackfilled, backfilledYesterday].includes(c.id)).map((c) => [c.id, c.status])
+      ).toEqual([[backfilledYesterday, ConversationStatuses.RESOLVED]])
     })
 
     test("is idempotent: a second sweep transitions nothing new", async () => {

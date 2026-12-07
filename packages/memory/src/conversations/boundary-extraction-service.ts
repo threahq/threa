@@ -279,9 +279,6 @@ export class BoundaryExtractionService {
         ...surroundingMessages,
         ...allThreadMessages,
       ])
-      const windowMessageIds = windowMessages.map((m) => m.id)
-      // Settling still covers the whole window, so hiding a later message from
-      // the model never settles it early.
       const shownMessages = windowMessages.filter((m) => m.createdAt <= sentBy)
       const shownMessageIds = shownMessages.map((m) => m.id)
 
@@ -337,7 +334,7 @@ export class BoundaryExtractionService {
         newMessageAttachmentIds,
         attachmentTargetIds: [message.id, ...shownMessageIds],
         validUpdateTargets,
-        validReassignmentMessageIds: new Set(windowMessageIds.filter((id) => !structurallyPlacedIds.has(id))),
+        validReassignmentMessageIds: new Set(shownMessageIds.filter((id) => !structurallyPlacedIds.has(id))),
         sharedRootStreamId: sharedTree?.rootStreamId ?? null,
       }
     })
