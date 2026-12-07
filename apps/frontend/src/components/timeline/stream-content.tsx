@@ -324,10 +324,8 @@ export const DEEP_LINK_HOLD_MAX_MS = 600
 
 /**
  * Max time the first paint may wait, once the events are in, for the
- * conversation list that splits author runs, when no local copy exists and the
- * request is still out. The request starts with the stream's bootstrap, so it
- * has usually answered by then; past this bound a later regroup is better than
- * a timeline held behind a slow network.
+ * conversation list that splits author runs. Past this bound a later regroup is
+ * better than a timeline held behind a slow network.
  */
 export const CONVERSATION_LIST_HOLD_MAX_MS = 1000
 

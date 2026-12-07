@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -537,24 +537,6 @@ export function conversationMembershipStreamId(
   return stream.type === StreamTypes.CHANNEL || stream.type === StreamTypes.DM ? stream.id : null
 }
 
-function streamConversationsQuery(
-  conversationService: ReturnType<typeof useConversationService>,
-  workspaceId: string,
-  streamId: string,
-  filter: { status?: ConversationStatus; limit?: number }
-) {
-  return {
-    queryKey: conversationKeys.list(workspaceId, streamId, filter),
-    queryFn: () => conversationService.listByStream(workspaceId, streamId, filter),
-    // Reconnect-driven refetch is owned by the INV-53 effect in
-    // `useConversations`, which listens to socket reconnects (the authoritative
-    // signal — a socket can resubscribe without `navigator.onLine` flipping).
-    // Suppress TanStack's network-online refetch so a coincident wake-from-sleep
-    // doesn't fire two HTTP requests for the same recovery.
-    refetchOnReconnect: false,
-  }
-}
-
 /** Only the unfiltered list is the stream's whole list, so only it is persisted and read back. */
 function isWholeStreamList(filter: unknown): boolean {
   const { status, limit } = (filter ?? {}) as { status?: unknown; limit?: unknown }
@@ -585,31 +567,6 @@ export function usePersistStreamConversations() {
       }),
     [queryClient]
   )
-}
-
-/**
- * Starts the whole-list fetch for the streams on screen alongside their
- * bootstraps, so an open with nothing cached is not waiting on a request that
- * only began when its timeline mounted.
- */
-export function usePrefetchStreamConversations(workspaceId: string, streamIds: string[]) {
-  const conversationService = useConversationService()
-  const queryClient = useQueryClient()
-  const streams = useWorkspaceStreams(workspaceId)
-  const targets = useMemo(() => {
-    const onScreen = new Set(streamIds)
-    const ids = streams
-      .filter((stream) => onScreen.has(stream.id))
-      .map((stream) => conversationMembershipStreamId(stream))
-      .filter((id): id is string => id !== null)
-    return [...new Set(ids)].sort().join(",")
-  }, [streams, streamIds])
-  useEffect(() => {
-    if (!targets) return
-    for (const streamId of targets.split(",")) {
-      void queryClient.prefetchQuery(streamConversationsQuery(conversationService, workspaceId, streamId, {}))
-    }
-  }, [targets, workspaceId, queryClient, conversationService])
 }
 
 export function useConversations(workspaceId: string, streamId: string, options?: UseConversationsOptions) {
@@ -655,8 +612,15 @@ export function useConversations(workspaceId: string, streamId: string, options?
     status: queryStatus,
     fetchStatus,
   } = useQuery({
-    ...streamConversationsQuery(conversationService, workspaceId, streamId, { status, limit }),
+    queryKey: conversationKeys.list(workspaceId, streamId, { status, limit }),
+    queryFn: () => conversationService.listByStream(workspaceId, streamId, { status, limit }),
     enabled: queryEnabled,
+    // Reconnect-driven refetch is owned by the INV-53 effect below, which
+    // listens to socket reconnects (the authoritative signal — a socket can
+    // resubscribe without `navigator.onLine` flipping). Suppress TanStack's
+    // network-online refetch so a coincident wake-from-sleep doesn't fire two
+    // HTTP requests for the same recovery.
+    refetchOnReconnect: false,
   })
   // The local copy also covers a failed or offline request. Stable empty
   // fallback: a fresh `[]` here would change identity every render while the

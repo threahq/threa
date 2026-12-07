@@ -65,7 +65,7 @@ import {
 } from "@/hooks"
 import { useDecryptStreamNames } from "@/hooks/use-decrypt-stream-names"
 import { usePageResume } from "@/hooks/use-page-resume"
-import { usePersistStreamConversations, usePrefetchStreamConversations } from "@/hooks/use-conversations"
+import { usePersistStreamConversations } from "@/hooks/use-conversations"
 import { setLastWorkspaceId } from "@/lib/last-workspace"
 import { useCapturePageviews } from "@/lib/analytics/use-capture-pageviews"
 import { isServerStreamId } from "@/lib/stream-ids"
@@ -447,9 +447,8 @@ function NotificationSweeper({ workspaceId }: { workspaceId: string }) {
   return null
 }
 
-function StreamConversationLists({ workspaceId, streamIds }: { workspaceId: string; streamIds: string[] }) {
+function StreamConversationPersister() {
   usePersistStreamConversations()
-  usePrefetchStreamConversations(workspaceId, streamIds)
   return null
 }
 
@@ -652,7 +651,7 @@ function WorkspaceLayoutContent() {
             <FreshnessWatchers />
             <MessageQueueHandler workspaceId={workspaceId} />
             <StreamNameDecryptor workspaceId={workspaceId} />
-            <StreamConversationLists workspaceId={workspaceId} streamIds={coordinatedStreamIds} />
+            <StreamConversationPersister />
             <CoordinatedLoadingProvider workspaceId={workspaceId} streamIds={coordinatedStreamIds}>
               <WorkspaceChannelLinkProvider workspaceId={workspaceId}>
                 <CallLaunchProvider>
