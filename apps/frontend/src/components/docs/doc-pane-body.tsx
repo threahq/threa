@@ -8,7 +8,7 @@ import { Archive, Paperclip } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Skeleton } from "@/components/ui/skeleton"
-import { carriesAttachment } from "@/components/panes/pane-drop"
+import { PaneAttachTarget, carriesAttachment } from "@/components/panes/pane-drop"
 import { createDocumentExtensions } from "@/components/editor/editor-extensions"
 import { FileDropCaret, focusDropPoint } from "@/components/editor/file-drop-caret-extension"
 import { EDITOR_CONTENT_CLASS } from "@/components/editor/editor-content-class"
@@ -177,6 +177,7 @@ function DocEditor({
   const latestLookups = useLatest({ getMentionType, toEmoji, parseOptions: markdownParseOptions })
   const latestUpload = useLatest({ uploadFile, imageCount })
   const editorRef = useRef<Editor | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const placeholderIdsRef = useRef(new Set<string>())
   const { preferences } = usePreferences()
   const customBindings = preferences?.keyboardShortcuts
@@ -352,12 +353,14 @@ function DocEditor({
     insertFiles(files)
   }
 
+  const attachAtEnd = (files: File[]) => {
+    editor?.commands.focus("end")
+    return insertFiles(files)
+  }
   const onDrop = (event: DragEvent) => {
     if (event.defaultPrevented || !carriesAttachment(event.dataTransfer)) return
     if (canWrite && editor) {
-      const files = droppedFilesWithHandles(event.dataTransfer)
-      editor.commands.focus("end")
-      if (insertFiles(files)) {
+      if (attachAtEnd(droppedFilesWithHandles(event.dataTransfer))) {
         event.preventDefault()
         return
       }
@@ -369,6 +372,7 @@ function DocEditor({
     <MediaViewerContext.Provider value={mediaViewer}>
       <ComposerPillDndProvider editor={editor}>
         <div
+          ref={rootRef}
           className="flex h-full flex-col"
           data-suppress-pull-refresh="true"
           data-refuses-files={canWrite ? undefined : ""}
@@ -450,6 +454,7 @@ function DocEditor({
             </div>
           </div>
         </div>
+        <PaneAttachTarget root={rootRef} attach={canWrite && editor ? attachAtEnd : null} />
         {canWrite && <ComposerPillActions editor={editor} />}
         <DocGallery editor={editor} workspaceId={workspaceId} />
       </ComposerPillDndProvider>

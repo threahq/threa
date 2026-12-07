@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type RefObject,
 } from "react"
@@ -139,6 +140,43 @@ const REFUSED = "refused"
 /** Files dropped anywhere in a pane go to one of its composers, picked by {@link PaneDropState.attachTargetIn} on drop. */
 interface AttachDrop {
   kind: "attach"
+  /** The composer's box in the pane, ringed and left clear of the dim so a drop on its text shows where it lands. */
+  ring: Box | null
+  /** Whether the drag is over the composer itself. */
+  over: boolean
+  pane: { width: number; height: number }
+}
+
+interface Box {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/** How far the ring stands off the composer's card. */
+const RING_GAP = 6
+/** How far inside the pane's edge the ring stays: a doc fills its pane edge to edge. */
+const RING_INSET = 4
+
+function attachDrop(pane: Element, composer: AttachTarget, target: EventTarget | null): AttachDrop {
+  const box = pane.getBoundingClientRect()
+  const size = { width: Math.round(box.width), height: Math.round(box.height) }
+  const root = composer.root()
+  const card = root?.querySelector("[data-composer-card]") ?? root
+  if (!card) return { kind: "attach", ring: null, over: false, pane: size }
+  const at = card.getBoundingClientRect()
+  const left = Math.round(Math.max(at.left - box.left - RING_GAP, RING_INSET))
+  const top = Math.round(Math.max(at.top - box.top - RING_GAP, RING_INSET))
+  const right = Math.round(Math.min(at.right - box.left + RING_GAP, size.width - RING_INSET))
+  const bottom = Math.round(Math.min(at.bottom - box.top + RING_GAP, size.height - RING_INSET))
+  return {
+    kind: "attach",
+    // A card laid out outside the pane has nothing to ring.
+    ring: right > left && bottom > top ? { left, top, width: right - left, height: bottom - top } : null,
+    over: target instanceof Node && card.contains(target),
+    pane: size,
+  }
 }
 
 interface AttachTarget {
@@ -294,7 +332,7 @@ export function paneDropZone(drops: PaneDropState | null, of: string, edges: rea
           hover(refused ? { drop: REFUSED, via: "pane", of: pane.dataset.panelTab ?? of } : null)
           return
         }
-        const drop = composer ? { kind: "attach" as const } : REFUSED
+        const drop = composer ? attachDrop(pane, composer, event.target) : REFUSED
         hover({ drop, via: "pane", of: pane.dataset.panelTab ?? of })
         if (event.defaultPrevented) return
         event.preventDefault()
@@ -436,27 +474,91 @@ const FRAMED_DROPS = {
   [REFUSED]: { frame: "border-muted-foreground/40 bg-muted/40", badge: "bg-muted text-muted-foreground", Icon: Ban },
 }
 
-/** A drop that fills the whole pane: dimmed under a dashed frame, with its outcome in a badge. */
-function FramedDrop({ drop }: { drop: keyof typeof FRAMED_DROPS }) {
+const DIM = "bg-background/95 backdrop-blur-md"
+
+/** The space a frame needs to hold its badge. */
+const BADGE_ROOM = 112
+
+function DropFrame({
+  drop,
+  className,
+  style,
+}: {
+  drop: keyof typeof FRAMED_DROPS
+  className?: string
+  style?: CSSProperties
+}) {
   const { frame, badge, Icon } = FRAMED_DROPS[drop]
   return (
     <div
-      data-testid="pane-drop-indicator"
-      data-drop={drop}
-      className="absolute inset-0 bg-background/95 p-3 backdrop-blur-md"
+      className={cn("flex items-center justify-center rounded-2xl border-2 border-dashed", frame, className)}
+      style={style}
     >
-      <div className={cn("flex h-full items-center justify-center rounded-2xl border-2 border-dashed", frame)}>
-        <div className={cn("flex size-20 items-center justify-center rounded-full", badge)}>
-          <Icon className="size-9" />
-        </div>
+      <div className={cn("flex size-20 items-center justify-center rounded-full", badge)}>
+        <Icon className="size-9" />
       </div>
+    </div>
+  )
+}
+
+/** A drop that fills the whole pane: dimmed under a dashed frame, with its outcome in a badge. */
+function FramedDrop({ drop }: { drop: keyof typeof FRAMED_DROPS }) {
+  return (
+    <div data-testid="pane-drop-indicator" data-drop={drop} className={cn("absolute inset-0 p-3", DIM)}>
+      <DropFrame drop={drop} className="h-full" />
+    </div>
+  )
+}
+
+const RING_RADIUS = 22
+
+/** The frame's gap from the pane's edges and from the ring below it, as the full frame's `p-3`. */
+const FRAME_GAP = 12
+
+function roundedRect({ left: x, top: y, width: w, height: h }: Box, r: number) {
+  return (
+    `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}` +
+    `H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`
+  )
+}
+
+/**
+ * Files over a pane with a composer: the pane dims around the composer, which stays in view under a ring so a
+ * drop on its text shows its caret. The frame holds the space above it, where there is room for the badge.
+ */
+function RingedDrop({ drop }: { drop: AttachDrop }) {
+  const { ring, over, pane } = drop
+  if (!ring) return <FramedDrop drop="attach" />
+  const room = ring.top - 2 * FRAME_GAP
+  return (
+    <div
+      data-testid="pane-drop-indicator"
+      data-drop="attach"
+      data-over={over || undefined}
+      className="absolute inset-0"
+    >
+      <div
+        className={cn("absolute inset-0", DIM)}
+        style={{ clipPath: `path(evenodd, "M0 0H${pane.width}V${pane.height}H0Z${roundedRect(ring, RING_RADIUS)}")` }}
+      />
+      {room >= BADGE_ROOM && (
+        <DropFrame
+          drop="attach"
+          className="absolute"
+          style={{ left: FRAME_GAP, right: FRAME_GAP, top: FRAME_GAP, height: room }}
+        />
+      )}
+      <div
+        className={cn("absolute border-2 border-primary/70", over ? "border-solid" : "border-dashed")}
+        style={{ ...ring, borderRadius: RING_RADIUS }}
+      />
     </div>
   )
 }
 
 function PaneDropShape({ drop, width }: { drop: PaneDropTarget["drop"]; width: number | null }) {
   if (drop === REFUSED) return <FramedDrop drop={REFUSED} />
-  if (drop.kind === "attach") return <FramedDrop drop="attach" />
+  if (drop.kind === "attach") return <RingedDrop drop={drop} />
   const beside = drop.kind === "edge" && (drop.side === "left" || drop.side === "right")
   return (
     <div
