@@ -1256,13 +1256,30 @@ async function applyReaction(
  */
 const appliedReactionSequences = new Map<string, bigint>()
 
-function claimReactionSequence({ streamId, messageId, emoji, userId }: ReactionChange, sequence: string): boolean {
-  const key = `${streamId}:${messageId}:${emoji}:${userId}`
+/**
+ * Applies a sequenced reaction change once. A failed write releases its claim,
+ * unless a newer change claimed meanwhile, so the matching echo can still land.
+ */
+async function applyClaimedReaction(
+  workspaceId: string,
+  reaction: ReactionChange,
+  sequence: string,
+  change: ReactionDelta
+): Promise<void> {
+  const key = `${reaction.streamId}:${reaction.messageId}:${reaction.emoji}:${reaction.userId}`
   const next = BigInt(sequence)
-  const applied = appliedReactionSequences.get(key)
-  if (applied !== undefined && applied >= next) return false
+  const previous = appliedReactionSequences.get(key)
+  if (previous !== undefined && previous >= next) return
   appliedReactionSequences.set(key, next)
-  return true
+  try {
+    await applyReaction(workspaceId, reaction, change)
+  } catch (error) {
+    if (appliedReactionSequences.get(key) === next) {
+      if (previous === undefined) appliedReactionSequences.delete(key)
+      else appliedReactionSequences.set(key, previous)
+    }
+    throw error
+  }
 }
 
 /**
@@ -1277,9 +1294,8 @@ export async function applyReactionAnswer(
 ): Promise<void> {
   if (!reaction?.sequence) return
   const applied = { streamId: message.streamId, messageId: message.id, emoji: reaction.emoji, userId: reaction.userId }
-  if (!claimReactionSequence(applied, reaction.sequence)) return
   try {
-    await applyReaction(workspaceId, applied, change)
+    await applyClaimedReaction(workspaceId, applied, reaction.sequence, change)
   } catch (error) {
     console.error("[applyReactionAnswer] Writing the reaction answer failed", error)
   }
@@ -1290,8 +1306,8 @@ async function applyReactionEvent(
   { sequence, ...reaction }: ReactionChange & { sequence?: string },
   change: ReactionDelta
 ) {
-  if (sequence !== undefined && !claimReactionSequence(reaction, sequence)) return
-  await applyReaction(workspaceId, reaction, change)
+  if (sequence === undefined) await applyReaction(workspaceId, reaction, change)
+  else await applyClaimedReaction(workspaceId, reaction, sequence, change)
 }
 
 /**

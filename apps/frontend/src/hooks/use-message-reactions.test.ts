@@ -310,4 +310,24 @@ describe("useMessageReactions", () => {
     ).resolves.toBeUndefined()
     expect(logged.mock.calls).toEqual([["[applyReactionAnswer] Writing the reaction answer failed", failure]])
   })
+
+  it("should apply the matching event after writing the answer locally failed", async () => {
+    await db.events.put(cachedMessage({}))
+    vi.spyOn(db.events, "where").mockImplementationOnce(() => {
+      throw new Error("idb write failed")
+    })
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, new QueryClient())
+
+    await applyReactionAnswer("ws_1", answer({ emoji: ":wave:", userId: "usr_me", sequence: "2" }), "added")
+    const afterFailedAnswer = await cachedReactions()
+    await emit("reaction:added", reactionEvent({ emoji: ":wave:", userId: "usr_me", sequence: "2" }))
+    cleanup()
+
+    expect({ afterFailedAnswer, afterEvent: await cachedReactions() }).toEqual({
+      afterFailedAnswer: {},
+      afterEvent: { ":wave:": ["usr_me"] },
+    })
+  })
 })
