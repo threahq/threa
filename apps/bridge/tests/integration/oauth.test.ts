@@ -74,7 +74,7 @@ describe("Slack OAuth install", () => {
     return result.rows
   }
 
-  test("1. install redirects to Slack's authorize page with the nine user scopes and a state bound by cookie", async () => {
+  test("1. install redirects to Slack's authorize page with the five user scopes and a state bound by cookie", async () => {
     const { response, state } = await install()
     const location = new URL(response.headers.get("location") ?? "")
 

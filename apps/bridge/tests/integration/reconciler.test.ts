@@ -644,26 +644,35 @@ describe("Slack reconciler", () => {
     })
   })
 
-  describe("with a channel allowlist", () => {
-    const conversationOf = (op: IngestOp): string | null => {
-      if (op.op === "container.upsert" || op.op === "container.members.set") return op.externalId
-      if (op.op === "message.upsert" || op.op === "message.delete") return op.containerExternalId
-      return null
+  const conversationOf = (op: IngestOp): string | null => {
+    if (op.op === "container.upsert" || op.op === "container.members.set") return op.externalId
+    if (op.op === "message.upsert" || op.op === "message.delete") return op.containerExternalId
+    return null
+  }
+  const plannedPerConversation = (ops: IngestOp[]) =>
+    ops.flatMap((op) => {
+      const conversation = conversationOf(op)
+      return conversation === null ? [] : [`${op.op} ${conversation}`]
+    })
+  const conversationsRead = () => [
+    ...new Set(
+      fakeSlack.calls.filter((call) => call.method.startsWith("conversations.")).map((call) => call.params.channel)
+    ),
+  ]
+  const installerSession = () =>
+    new SlackTokenSession({ pool: db.pool, tenantId: SYNTHETIC_TENANT_ID, tokenSecret: SYNTHETIC_SLACK.tokenSecret }, [
+      "U0SYNTHA1",
+    ])
+  async function mirror(rows: Array<{ channelId: string; kind: string; isPrivate: boolean; name: string | null }>) {
+    for (const row of rows) {
+      await db.pool.query(sql`
+        INSERT INTO slack_channels (tenant_id, channel_id, kind, is_private, is_ext_shared, name, synced_at)
+        VALUES (${SYNTHETIC_TENANT_ID}, ${row.channelId}, ${row.kind}, ${row.isPrivate}, false, ${row.name}, NOW())
+      `)
     }
-    const conversationsRead = () => [
-      ...new Set(
-        fakeSlack.calls.filter((call) => call.method.startsWith("conversations.")).map((call) => call.params.channel)
-      ),
-    ]
-    async function mirror(rows: Array<{ channelId: string; kind: string; isPrivate: boolean; name: string | null }>) {
-      for (const row of rows) {
-        await db.pool.query(sql`
-          INSERT INTO slack_channels (tenant_id, channel_id, kind, is_private, is_ext_shared, name, synced_at)
-          VALUES (${SYNTHETIC_TENANT_ID}, ${row.channelId}, ${row.kind}, ${row.isPrivate}, false, ${row.name}, NOW())
-        `)
-      }
-    }
+  }
 
+  describe("with a channel allowlist", () => {
     test("20. backfill and reconcile read and deliver only listed conversations; a mention of another shows its id", async () => {
       const { reconciler: restricted } = compose(new ChannelAllowlist(new Set([GENERAL])))
       workspace.channels.set(OPS, syntheticChannels().get(OPS)!)
@@ -689,32 +698,44 @@ describe("Slack reconciler", () => {
       })
     })
 
-    test("21. member snapshots skip a non-public conversation mirrored before it left the allowlist", async () => {
+    test("21. member snapshots skip a private channel mirrored before it left the allowlist", async () => {
       const { planner } = compose(new ChannelAllowlist(new Set([GENERAL, "G0SYNTH01"])))
       const all = syntheticChannels()
       workspace.channels.set("C0SYNTH03", all.get("C0SYNTH03")!)
       workspace.channels.set("G0SYNTH01", all.get("G0SYNTH01")!)
       await mirror([
         { channelId: "C0SYNTH03", kind: "channel", isPrivate: true, name: "secret-plans" },
-        { channelId: "G0SYNTH01", kind: "group_dm", isPrivate: true, name: null },
+        { channelId: "G0SYNTH01", kind: "channel", isPrivate: true, name: "old-planning" },
       ])
-      const session = new SlackTokenSession(
-        { pool: db.pool, tenantId: SYNTHETIC_TENANT_ID, tokenSecret: SYNTHETIC_SLACK.tokenSecret },
-        ["U0SYNTHA1"]
-      )
 
-      const plan = await planner.planMemberSnapshots(session, "U0SYNTHA1")
+      const plan = await planner.planMemberSnapshots(installerSession(), "U0SYNTHA1")
 
-      expect({
-        conversationsRead: conversationsRead(),
-        planned: plan?.ops.flatMap((op) => {
-          const conversation = conversationOf(op)
-          return conversation === null ? [] : [`${op.op} ${conversation}`]
-        }),
-      }).toEqual({
+      expect({ conversationsRead: conversationsRead(), planned: plannedPerConversation(plan?.ops ?? []) }).toEqual({
         conversationsRead: ["G0SYNTH01"],
         planned: ["container.upsert G0SYNTH01", "container.members.set G0SYNTH01"],
       })
+    })
+  })
+
+  test("22. a DM or group DM an earlier install mirrored is never read again; listing asks Slack for channels only", async () => {
+    workspace.channels.set("C0SYNTH03", syntheticChannels().get("C0SYNTH03")!)
+    await mirror([
+      { channelId: "C0SYNTH03", kind: "channel", isPrivate: true, name: "secret-plans" },
+      { channelId: "D0SYNTH09", kind: "dm", isPrivate: true, name: null },
+      { channelId: "G0SYNTH09", kind: "group_dm", isPrivate: true, name: null },
+    ])
+
+    const plan = await compose(new ChannelAllowlist(null)).planner.planMemberSnapshots(installerSession(), "U0SYNTHA1")
+    await reconciler.reconcile()
+
+    expect({
+      conversationsRead: conversationsRead().sort(),
+      planned: plannedPerConversation(plan?.ops ?? []),
+      listedTypes: [...new Set(fakeSlack.callsOf("users.conversations").map((call) => call.params.types))],
+    }).toEqual({
+      conversationsRead: [GENERAL, "C0SYNTH03"],
+      planned: ["container.upsert C0SYNTH03", "container.members.set C0SYNTH03"],
+      listedTypes: ["public_channel,private_channel"],
     })
   })
 })

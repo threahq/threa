@@ -10,11 +10,11 @@ const channelAllowlist = z
       .split(",")
       .map((entry) => entry.trim())
       .filter((entry) => entry !== "")
-    const invalid = entries.filter((entry) => !/^[CGD][A-Z0-9]+$/.test(entry))
+    const invalid = entries.filter((entry) => !/^[CG][A-Z0-9]+$/.test(entry))
     if (entries.length === 0 || invalid.length > 0) {
       ctx.addIssue({
         code: "custom",
-        message: `must be comma-separated Slack conversation ids (C…, G… or D…)${invalid.length > 0 ? `; not ${invalid.join(", ")}` : ""}`,
+        message: `must be comma-separated Slack channel ids (C… or G…)${invalid.length > 0 ? `; not ${invalid.join(", ")}` : ""}`,
       })
       return z.NEVER
     }

@@ -55,28 +55,25 @@ export function authorUpsertOp(user: AuthorFields): OpOf<"author.upsert"> {
   }
 }
 
-export type ContainerKind = "channel" | "dm" | "group_dm"
-
+/** A public or private Slack channel: the only conversations the bridge reads. */
 export interface ConversationFields {
   channelId: string
-  kind: ContainerKind
   isPrivate: boolean
   isExtShared: boolean
   name: string | null
 }
 
-/** A dm or group dm is always private; a channel is private when Slack says so. */
 export function conversationVisibility(conversation: ConversationFields): "public" | "private" {
-  return conversation.kind !== "channel" || conversation.isPrivate ? "private" : "public"
+  return conversation.isPrivate ? "private" : "public"
 }
 
 export function containerUpsertOp(conversation: ConversationFields, version: number): OpOf<"container.upsert"> {
   return {
     op: "container.upsert",
     externalId: conversation.channelId,
-    kind: conversation.kind,
+    kind: "channel",
     visibility: conversationVisibility(conversation),
-    name: conversation.kind === "channel" ? conversation.name : null,
+    name: conversation.name,
     external: conversation.isExtShared,
     version,
   }

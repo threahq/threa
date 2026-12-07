@@ -3,7 +3,6 @@ import { sql } from "@threahq/backend-common"
 import { SlackEventRepository } from "../../src/events/repository"
 import { ChannelAllowlist } from "../../src/slack/allowlist"
 import { slackHeaders, startBridgeTestApp, SYNTHETIC_TENANT_ID, type BridgeTestApp } from "../app"
-import messageImEvent from "../fixtures/events/message_im.json"
 import messageEvent from "../fixtures/events/message.json"
 import reactionEvent from "../fixtures/events/reaction_added.json"
 import userChangeEvent from "../fixtures/events/user_change.json"
@@ -202,7 +201,7 @@ describe("POST /slack/events with a channel allowlist", () => {
   test("9. stores and enqueues events of listed conversations and those naming none; acknowledges the rest unstored", async () => {
     const posts = {
       listed: eventWith("Ev0SYNTHALW1"),
-      unlistedDm: JSON.stringify({ ...messageImEvent, event_id: "Ev0SYNTHALW2" }),
+      unlistedMessage: eventWith("Ev0SYNTHALW2", { event: { ...messageEvent.event, channel: "C0SYNTH02" } }),
       unlistedReaction: JSON.stringify({
         ...reactionEvent,
         event_id: "Ev0SYNTHALW3",
@@ -220,7 +219,7 @@ describe("POST /slack/events with a channel allowlist", () => {
     for (const [name, body] of Object.entries(posts)) statuses[name] = (await app.postEvent(body)).status
 
     expect({ statuses, stored: await storedAndQueued() }).toEqual({
-      statuses: { listed: 200, unlistedDm: 200, unlistedReaction: 200, unlistedRename: 200, noConversation: 200 },
+      statuses: { listed: 200, unlistedMessage: 200, unlistedReaction: 200, unlistedRename: 200, noConversation: 200 },
       stored: {
         Ev0SYNTHALW1: { eventType: "message", queued: true },
         Ev0SYNTHALW5: { eventType: "user_change", queued: true },

@@ -58,30 +58,30 @@ describe("bridge configuration", () => {
     expect(load({ PORT: "not-a-port" })).toThrow("PORT")
   })
 
-  test("SLACK_CHANNEL_ALLOWLIST: unset or blank allows every conversation; set, only the listed ones", () => {
+  test("SLACK_CHANNEL_ALLOWLIST: unset or blank allows every channel; set, only the listed ones", () => {
     const allowed = (allowlist: string | undefined) => {
       const { channelAllowlist } = loadConfig({ ...env, SLACK_CHANNEL_ALLOWLIST: allowlist })
-      return ["C0SYNTH01", "G0SYNTH01", "D0SYNTH01", "C0SYNTH02"].filter((id) => channelAllowlist.allows(id))
+      return ["C0SYNTH01", "G0SYNTH01", "C0SYNTH02"].filter((id) => channelAllowlist.allows(id))
     }
     expect({
       unset: allowed(undefined),
       empty: allowed(""),
       blank: allowed("  "),
-      listed: allowed(" C0SYNTH01, G0SYNTH01 ,D0SYNTH01,C0SYNTH01,"),
+      listed: allowed(" C0SYNTH01, G0SYNTH01 ,C0SYNTH01,"),
     }).toEqual({
-      unset: ["C0SYNTH01", "G0SYNTH01", "D0SYNTH01", "C0SYNTH02"],
-      empty: ["C0SYNTH01", "G0SYNTH01", "D0SYNTH01", "C0SYNTH02"],
-      blank: ["C0SYNTH01", "G0SYNTH01", "D0SYNTH01", "C0SYNTH02"],
-      listed: ["C0SYNTH01", "G0SYNTH01", "D0SYNTH01"],
+      unset: ["C0SYNTH01", "G0SYNTH01", "C0SYNTH02"],
+      empty: ["C0SYNTH01", "G0SYNTH01", "C0SYNTH02"],
+      blank: ["C0SYNTH01", "G0SYNTH01", "C0SYNTH02"],
+      listed: ["C0SYNTH01", "G0SYNTH01"],
     })
   })
 
-  test("SLACK_CHANNEL_ALLOWLIST refuses anything but conversation ids, naming the bad entries", () => {
+  test("SLACK_CHANNEL_ALLOWLIST refuses anything but channel ids, a DM's D id included, naming the bad entries", () => {
     const load = (allowlist: string) => () => loadConfig({ ...env, SLACK_CHANNEL_ALLOWLIST: allowlist })
-    expect(load("C0SYNTH01, general, U0SYNTHA1")).toThrow(
-      "SLACK_CHANNEL_ALLOWLIST: must be comma-separated Slack conversation ids (C…, G… or D…); not general, U0SYNTHA1"
+    expect(load("C0SYNTH01, general, U0SYNTHA1, D0SYNTH01")).toThrow(
+      "SLACK_CHANNEL_ALLOWLIST: must be comma-separated Slack channel ids (C… or G…); not general, U0SYNTHA1, D0SYNTH01"
     )
-    expect(load("c0synth01")).toThrow("SLACK_CHANNEL_ALLOWLIST: must be comma-separated Slack conversation ids")
-    expect(load(" , ")).toThrow("SLACK_CHANNEL_ALLOWLIST: must be comma-separated Slack conversation ids")
+    expect(load("c0synth01")).toThrow("SLACK_CHANNEL_ALLOWLIST: must be comma-separated Slack channel ids")
+    expect(load(" , ")).toThrow("SLACK_CHANNEL_ALLOWLIST: must be comma-separated Slack channel ids")
   })
 })

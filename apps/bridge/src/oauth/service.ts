@@ -17,17 +17,16 @@ import { sealSlackToken, SlackTokenRepository } from "../slack/tokens"
 import type { IngestTarget, VouchOutcome } from "../target/target"
 import { SlackOAuthStateRepository } from "./state-repository"
 
-/** The user-token scopes the bridge asks for; `slack-app-manifest.yaml` lists the same nine. Read-only on Slack. */
+/**
+ * The user-token scopes the bridge asks for; `slack-app-manifest.yaml` lists the same five. Read-only on Slack, and
+ * public and private channels only: no DM or group DM scope.
+ */
 export const SLACK_USER_SCOPES = [
   "channels:history",
   "groups:history",
-  "im:history",
-  "mpim:history",
   "users:read",
   "channels:read",
   "groups:read",
-  "im:read",
-  "mpim:read",
 ] as const
 
 /** /authentication/installing-with-oauth: the authorize page asks the installing user for `user_scope`. */

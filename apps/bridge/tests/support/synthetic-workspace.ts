@@ -43,8 +43,7 @@ export function syntheticChannels(): Map<string, Record<string, unknown>> {
       { id: "C0SYNTH02", name: "ops", is_channel: true, is_private: false, is_ext_shared: false },
       { id: "C0SYNTH03", name: "secret-plans", is_channel: true, is_private: true, is_ext_shared: false },
       { id: "C0SYNTH04", name: "partners", is_channel: true, is_private: false, is_ext_shared: true },
-      { id: "D0SYNTH01", is_im: true, is_private: true, user: "U0SYNTHA2" },
-      { id: "G0SYNTH01", name: "mpdm-ada--bo--cy-1", is_mpim: true, is_private: true },
+      { id: "G0SYNTH01", name: "old-planning", is_channel: false, is_group: true, is_private: true },
     ].map((channel) => [channel.id, channel])
   )
 }
@@ -153,8 +152,11 @@ export function routeSyntheticWorkspace(fake: FakeSlack): SyntheticWorkspace {
       return { ok: true, members: page.items, response_metadata: { next_cursor: page.next_cursor } }
     })
   )
+  // The installed tokens hold no im or mpim scope, so Slack refuses a listing that asks for those types.
   fake.route("users.conversations", (params, token) =>
     answer(token, () => {
+      const types = (params.types ?? "").split(",")
+      if (types.includes("im") || types.includes("mpim")) return { ok: false, error: "missing_scope" }
       const owner = tokenOwner(token) ?? ""
       const joined = [...workspace.channels.values()].filter(
         (channel) => isPublic(channel) || (workspace.members.get(channel.id as string) ?? []).includes(owner)

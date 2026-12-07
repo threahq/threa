@@ -224,38 +224,20 @@ describe("Slack event normalizer", () => {
     ])
   })
 
-  test("7. a dm is a private container whose members are the token's user and the other party", async () => {
-    expect(opsOf(await planEvent(await fixture("message_im")))).toEqual([
-      BO,
-      ADA,
-      {
-        op: "container.upsert",
-        externalId: "D0SYNTH01",
-        kind: "dm",
-        visibility: "private",
-        name: null,
-        external: false,
-        version: READ_VERSION,
-      },
-      {
-        op: "container.members.set",
-        externalId: "D0SYNTH01",
-        memberExternalIds: ["U0SYNTHA1", "U0SYNTHA2"],
-        version: READ_VERSION,
-      },
-      {
-        ...HELLO,
-        externalId: "D0SYNTH01:1765000800.000900",
-        containerExternalId: "D0SYNTH01",
-        authorExternalId: "U0SYNTHA2",
-        createdAt: "2025-12-06T06:00:00.000Z",
-        orderKey: 1765000800000900,
-        markdown: "Can you review my draft?",
-        permalink: "https://synthetic-team.slack.com/archives/D0SYNTH01/p1765000800000900",
-        version: 1765000800000900,
-      },
-    ])
-    expect(fakeSlack.callsOf("conversations.members")).toEqual([])
+  test("7. a message from a DM or group DM is skipped not_a_channel without asking Slack anything", async () => {
+    const dm = { channel: "D0SYNTH01", channel_type: "im" }
+    const groupDm = { channel: "G0SYNTH09", channel_type: "mpim" }
+    const results = {
+      dm: await planEvent(withEvent(await fixture("message"), dm)),
+      groupDm: await planEvent(withEvent(await fixture("message"), groupDm)),
+      dmEdit: await planEvent(withEvent(await fixture("message_changed"), dm)),
+      groupDmDelete: await planEvent(withEvent(await fixture("message_deleted"), groupDm)),
+    }
+    const skipped: PlanResult = { kind: "skip", reason: "not_a_channel" }
+    expect({ results, calls: fakeSlack.calls }).toEqual({
+      results: { dm: skipped, groupDm: skipped, dmEdit: skipped, groupDmDelete: skipped },
+      calls: [],
+    })
   })
 
   test("8. a Slack Connect channel goes to memory as external, and its other-team author is external", async () => {
@@ -324,7 +306,7 @@ describe("Slack event normalizer", () => {
       ["no_text", withEvent(await fixture("file_share"), { text: "" })],
       ["bot_message", withEvent(message, { user: "U0SYNTHB1" })],
       ["no_author", withEvent(message, { user: undefined })],
-      ["app_home", withEvent(message, { channel: "D0SYNTH09", channel_type: "app_home" })],
+      ["not_a_channel", withEvent(message, { channel: "D0SYNTH09", channel_type: "app_home" })],
       ["conversation_not_visible", withEvent(message, { channel: "C0SYNTH99" })],
       ["author_unavailable", withEvent(message, { user: "U0SYNTHZ9" })],
       ["malformed:message", withEvent(message, { channel: undefined })],
@@ -427,13 +409,7 @@ describe("Slack event normalizer", () => {
         authors: [{ slackUserId: "U0SYNTHA1", version: 1764000001 }],
         channels: [
           {
-            conversation: {
-              channelId: "C0SYNTH01",
-              kind: "channel",
-              isPrivate: false,
-              isExtShared: false,
-              name: "general",
-            },
+            conversation: { channelId: "C0SYNTH01", isPrivate: false, isExtShared: false, name: "general" },
             version: READ_VERSION,
             readAt: READ_AT,
             memberIds: null,

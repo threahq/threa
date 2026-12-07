@@ -1,12 +1,7 @@
 import type { Pool } from "pg"
 import { sql, type Querier } from "@threahq/backend-common"
 import { toIngestText } from "@threahq/types"
-import {
-  bridgeClockVersion,
-  conversationVisibility,
-  type ContainerKind,
-  type ConversationFields,
-} from "../normalize/ops"
+import { bridgeClockVersion, conversationVisibility, type ConversationFields } from "../normalize/ops"
 import type { SlackClient } from "../slack/client"
 import type { SlackTokenSession } from "../slack/tokens"
 import type { SlackConversation } from "../slack/types"
@@ -30,13 +25,9 @@ export interface ChannelSnapshot {
 }
 
 export function conversationFromSlack(conversation: SlackConversation): ConversationFields {
-  let kind: ContainerKind = "channel"
-  if (conversation.is_im) kind = "dm"
-  else if (conversation.is_mpim) kind = "group_dm"
   return {
     channelId: conversation.id,
-    kind,
-    isPrivate: kind !== "channel" || conversation.is_private === true || conversation.is_group === true,
+    isPrivate: conversation.is_private === true || conversation.is_group === true,
     isExtShared: conversation.is_ext_shared === true,
     name: conversation.name ? toIngestText(conversation.name) : null,
   }
@@ -44,7 +35,6 @@ export function conversationFromSlack(conversation: SlackConversation): Conversa
 
 interface SlackChannelDbRow {
   channel_id: string
-  kind: ContainerKind
   is_private: boolean
   is_ext_shared: boolean
   name: string | null
@@ -55,7 +45,6 @@ interface SlackChannelDbRow {
 function mapRow(row: SlackChannelDbRow): MirroredChannel {
   return {
     channelId: row.channel_id,
-    kind: row.kind,
     isPrivate: row.is_private,
     isExtShared: row.is_ext_shared,
     name: row.name,
@@ -64,22 +53,26 @@ function mapRow(row: SlackChannelDbRow): MirroredChannel {
   }
 }
 
+/**
+ * Reads see `kind = 'channel'` rows only: a `dm` or `group_dm` row left by an earlier install that read DMs is never
+ * read, so no DM id reaches a Slack call this bridge has no scope for.
+ */
 export const SlackChannelRepository = {
   async findMany(db: Querier, tenantId: string, channelIds: string[]): Promise<Map<string, MirroredChannel>> {
     if (channelIds.length === 0) return new Map()
     const result = await db.query<SlackChannelDbRow>(sql`
-      SELECT channel_id, kind, is_private, is_ext_shared, name, synced_at, memory_off
+      SELECT channel_id, is_private, is_ext_shared, name, synced_at, memory_off
       FROM slack_channels
-      WHERE tenant_id = ${tenantId} AND channel_id = ANY(${channelIds}::text[])
+      WHERE tenant_id = ${tenantId} AND kind = 'channel' AND channel_id = ANY(${channelIds}::text[])
     `)
     return new Map(result.rows.map((row) => [row.channel_id, mapRow(row)]))
   },
 
   async listNonPublic(db: Querier, tenantId: string): Promise<MirroredChannel[]> {
     const result = await db.query<SlackChannelDbRow>(sql`
-      SELECT channel_id, kind, is_private, is_ext_shared, name, synced_at, memory_off
+      SELECT channel_id, is_private, is_ext_shared, name, synced_at, memory_off
       FROM slack_channels
-      WHERE tenant_id = ${tenantId} AND (is_private OR kind <> 'channel')
+      WHERE tenant_id = ${tenantId} AND kind = 'channel' AND is_private
       ORDER BY channel_id
     `)
     return result.rows.map(mapRow)
@@ -107,15 +100,14 @@ export const SlackChannelRepository = {
     const rows = snapshots.map((snapshot) => ({ ...snapshot.conversation, syncedAt: snapshot.readAt }))
     await db.query(sql`
       INSERT INTO slack_channels (tenant_id, channel_id, kind, is_private, is_ext_shared, name, synced_at)
-      SELECT ${tenantId}, c.channel_id, c.kind, c.is_private, c.is_ext_shared, c.name, c.synced_at
+      SELECT ${tenantId}, c.channel_id, 'channel', c.is_private, c.is_ext_shared, c.name, c.synced_at
       FROM unnest(
         ${rows.map((row) => row.channelId)}::text[],
-        ${rows.map((row) => row.kind)}::text[],
         ${rows.map((row) => row.isPrivate)}::boolean[],
         ${rows.map((row) => row.isExtShared)}::boolean[],
         ${rows.map((row) => row.name)}::text[],
         ${rows.map((row) => row.syncedAt)}::timestamptz[]
-      ) AS c(channel_id, kind, is_private, is_ext_shared, name, synced_at)
+      ) AS c(channel_id, is_private, is_ext_shared, name, synced_at)
       ON CONFLICT (tenant_id, channel_id) DO UPDATE SET
         kind = EXCLUDED.kind,
         is_private = EXCLUDED.is_private,
@@ -151,19 +143,15 @@ export class ChannelMirror {
   }
 
   /**
-   * Reads a conversation and, unless it is a public channel, everyone in it, all with the first token that can see it.
-   * A dm's members are the token's own user and the other party. Null when no installed user can see it.
+   * Reads a channel and, unless it is public, everyone in it, all with the first token that can see it. Null when no
+   * installed user can see it.
    */
   snapshot(session: SlackTokenSession, channelId: string): Promise<ChannelSnapshot | null> {
     const readAt = new Date()
-    return session.withToken(async ({ token, slackUserId }) => {
-      const info = await this.deps.slack.conversationsInfo(token, channelId)
-      const conversation = conversationFromSlack(info)
+    return session.withToken(async ({ token }) => {
+      const conversation = conversationFromSlack(await this.deps.slack.conversationsInfo(token, channelId))
       const snapshot = { conversation, version: bridgeClockVersion(readAt), readAt }
       if (conversationVisibility(conversation) === "public") return { ...snapshot, memberIds: null }
-      if (conversation.kind === "dm") {
-        return { ...snapshot, memberIds: [...new Set([slackUserId, info.user ?? slackUserId])] }
-      }
       const memberIds: string[] = []
       let cursor: string | null = null
       do {

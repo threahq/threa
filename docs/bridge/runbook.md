@@ -1,8 +1,10 @@
 # Slack bridge runbook
 
-`apps/bridge` copies one Slack workspace into the memory service (`docs/memory/runbook.md`). It holds a user token for each person who installed it, receives their Events API deliveries, and turns messages, channels, members and people into memory ingest ops. Every 10 minutes it also reconciles: it reads recent history and the user directory, and sends memory whatever an event missed. When someone installs, it backfills the last 30 days of every conversation they can read.
+`apps/bridge` copies one Slack workspace into the memory service (`docs/memory/runbook.md`). It holds a user token for each person who installed it, receives their Events API deliveries, and turns messages, channels, members and people into memory ingest ops. Every 10 minutes it also reconciles: it reads recent history and the user directory, and sends memory whatever an event missed. When someone installs, it backfills the last 30 days of every channel they can read.
 
-The bridge never posts to Slack and has no bot user. It reads only what the installers can read, and with `SLACK_CHANNEL_ALLOWLIST` set only the conversations on that list (see [Limit the bridge to listed channels](#limit-the-bridge-to-listed-channels)). A private channel, DM or group DM reaches memory only while one of its members has installed the bridge.
+The bridge reads public and private channels, Slack Connect channels included. It never reads DMs or group DMs: the Slack app asks for no DM scope, and a message event from a DM or group DM is skipped with `not_a_channel` before any Slack call. A bridge installed when it still read DMs keeps their rows in `slack_channels` but never reads them again, and memory keeps what it already received from them.
+
+The bridge never posts to Slack and has no bot user. It reads only what the installers can read, and with `SLACK_CHANNEL_ALLOWLIST` set only the channels on that list (see [Limit the bridge to listed channels](#limit-the-bridge-to-listed-channels)). A private channel reaches memory only while one of its members has installed the bridge.
 
 ## Routes
 
@@ -20,22 +22,22 @@ The three OAuth routes are rate limited to 20 requests a minute per client IP. A
 
 ## Environment
 
-| Variable                  | Required | Default | Purpose                                                                                                                                                                 |
-| ------------------------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`            | yes      |         | Postgres 17 connection string. The bridge's own database, not memory's or Threa's.                                                                                      |
-| `PORT`                    | no       | `3031`  | HTTP port.                                                                                                                                                              |
-| `BRIDGE_PUBLIC_URL`       | yes      |         | Public origin, no path, such as `https://bridge.example.com`. Builds the OAuth redirect URL.                                                                            |
-| `SLACK_TENANT_ID`         | yes      |         | The workspace id (`T…`). See [Enterprise Grid](#enterprise-grid) before using an org id (`E…`).                                                                         |
-| `SLACK_CLIENT_ID`         | yes      |         | From the Slack app's Basic Information page.                                                                                                                            |
-| `SLACK_CLIENT_SECRET`     | yes      |         | From the same page.                                                                                                                                                     |
-| `SLACK_SIGNING_SECRET`    | yes      |         | From the same page. Verifies every event delivery.                                                                                                                      |
-| `SLACK_TOKEN_SECRET`      | yes      |         | At least 32 characters. Encrypts the stored user tokens. Changing it makes every token unreadable.                                                                      |
-| `MEMORY_BASE_URL`         | yes      |         | The memory service's origin, such as `http://memory.railway.internal:3030`.                                                                                             |
-| `MEMORY_INTEGRATION_KEY`  | yes      |         | `mem_ik_…`, from memory's `setup:workspace`.                                                                                                                            |
-| `MEMORY_PUBLIC_URL`       | no       |         | Memory's public origin, the same value as memory's own `MEMORY_PUBLIC_URL`. Turns on `/slack/connect`.                                                                  |
-| `SLACK_CHANNEL_ALLOWLIST` | no       |         | Comma-separated conversation ids (`C…`, `G…`, `D…`). Set, the bridge reads only these. See [Limit the bridge to listed channels](#limit-the-bridge-to-listed-channels). |
-| `LOG_LEVEL`               | no       | `info`  | Pino log level.                                                                                                                                                         |
-| `NODE_ENV`                | no       |         | `production` switches logs to JSON. The image sets it.                                                                                                                  |
+| Variable                  | Required | Default | Purpose                                                                                                                                                      |
+| ------------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`            | yes      |         | Postgres 17 connection string. The bridge's own database, not memory's or Threa's.                                                                           |
+| `PORT`                    | no       | `3031`  | HTTP port.                                                                                                                                                   |
+| `BRIDGE_PUBLIC_URL`       | yes      |         | Public origin, no path, such as `https://bridge.example.com`. Builds the OAuth redirect URL.                                                                 |
+| `SLACK_TENANT_ID`         | yes      |         | The workspace id (`T…`). See [Enterprise Grid](#enterprise-grid) before using an org id (`E…`).                                                              |
+| `SLACK_CLIENT_ID`         | yes      |         | From the Slack app's Basic Information page.                                                                                                                 |
+| `SLACK_CLIENT_SECRET`     | yes      |         | From the same page.                                                                                                                                          |
+| `SLACK_SIGNING_SECRET`    | yes      |         | From the same page. Verifies every event delivery.                                                                                                           |
+| `SLACK_TOKEN_SECRET`      | yes      |         | At least 32 characters. Encrypts the stored user tokens. Changing it makes every token unreadable.                                                           |
+| `MEMORY_BASE_URL`         | yes      |         | The memory service's origin, such as `http://memory.railway.internal:3030`.                                                                                  |
+| `MEMORY_INTEGRATION_KEY`  | yes      |         | `mem_ik_…`, from memory's `setup:workspace`.                                                                                                                 |
+| `MEMORY_PUBLIC_URL`       | no       |         | Memory's public origin, the same value as memory's own `MEMORY_PUBLIC_URL`. Turns on `/slack/connect`.                                                       |
+| `SLACK_CHANNEL_ALLOWLIST` | no       |         | Comma-separated channel ids (`C…`, `G…`). Set, the bridge reads only these. See [Limit the bridge to listed channels](#limit-the-bridge-to-listed-channels). |
+| `LOG_LEVEL`               | no       | `info`  | Pino log level.                                                                                                                                              |
+| `NODE_ENV`                | no       |         | `production` switches logs to JSON. The image sets it.                                                                                                       |
 
 Boot fails with a message naming the variable when a value is missing or malformed.
 
@@ -62,15 +64,15 @@ A Slack workspace admin does this once, by hand, in this order: the bridge refus
 
 The bridge is untested on Enterprise Grid. A workspace inside a Grid org reports the org's id (`E…`) as its tenant, so `SLACK_TENANT_ID` must be that id, and then every member of the org counts as internal, not only members of this workspace. Memory lets every key holder read a `public` container, so a member of another workspace in the same org who holds a memory key could read this workspace's public channels.
 
-The manifest asks for user scopes only and subscribes only to user events: `message.channels`, `message.groups`, `message.im`, `message.mpim`, `member_joined_channel`, `member_left_channel`, `channel_left`, `group_left` and `user_change`. `app_uninstalled` and `tokens_revoked` are bot events, which need the `bot` scope and a bot user, so they are left out. A revoked or uninstalled token is found instead the next time a Slack call with it answers `invalid_auth`, `token_revoked` or `account_inactive`: the bridge revokes that user's memory keys, then deletes the token once memory acknowledges. If the person installed again after the work read the old token, the call is retried with the new token and nothing is revoked or deleted.
+The manifest asks for five user scopes, `channels:history`, `groups:history`, `channels:read`, `groups:read` and `users:read`, and subscribes only to user events: `message.channels`, `message.groups`, `member_joined_channel`, `member_left_channel`, `channel_left`, `group_left` and `user_change`. `app_uninstalled` and `tokens_revoked` are bot events, which need the `bot` scope and a bot user, so they are left out. A revoked or uninstalled token is found instead the next time a Slack call with it answers `invalid_auth`, `token_revoked` or `account_inactive`: the bridge revokes that user's memory keys, then deletes the token once memory acknowledges. If the person installed again after the work read the old token, the call is retried with the new token and nothing is revoked or deleted.
 
 `member_joined_channel` is documented as a bot-user subscription. If Slack refuses it as a user event when the manifest is saved, remove it; the reconciler refreshes private channel membership every 6 hours (see [Known gaps](#known-gaps)).
 
 ## Install
 
-Each person who wants their Slack conversations in memory opens `https://<bridge host>/slack/install` and approves. The callback stores their token, encrypted with `SLACK_TOKEN_SECRET`, and queues a `slack.backfill` job. Installing again replaces the token and queues another backfill, which sends only what memory does not have yet.
+Each person who wants their Slack channels in memory opens `https://<bridge host>/slack/install` and approves. The callback stores their token, encrypted with `SLACK_TOKEN_SECRET`, and queues a `slack.backfill` job. Installing again replaces the token and queues another backfill, which sends only what memory does not have yet.
 
-Public channels need one installer in total. A private channel, DM or group DM needs one of its own members to install.
+Public channels need one installer in total. A private channel needs one of its own members to install.
 
 Before the first install, make sure memory's integration key is set (`MEMORY_INTEGRATION_KEY`) and memory is reachable from the bridge.
 
@@ -93,7 +95,7 @@ When the sign-in cannot finish, the install still stands and the token stays sto
 
 ## Backfill and its cost
 
-The backfill job reads the installer's profile, then every conversation they can read (`users.conversations`), and for each conversation the last 30 days of history and the replies of every thread whose parent message is in those 30 days. A reply in the window under a parent older than 30 days is not read: Slack has no method that lists threads by reply time. Replies posted after the install arrive as events. It sends the messages to memory in pages of up to 200. A conversation already backfilled by an earlier installer is not read again from the start; it continues from its cursor.
+The backfill job reads the installer's profile, then every public and private channel they are in (`users.conversations`), and for each one the last 30 days of history and the replies of every thread whose parent message is in those 30 days. A reply in the window under a parent older than 30 days is not read: Slack has no method that lists threads by reply time. Replies posted after the install arrive as events. It sends the messages to memory in pages of up to 200. A conversation already backfilled by an earlier installer is not read again from the start; it continues from its cursor.
 
 A conversation that fails (memory down or timing out, a Slack network error) ends alone and the backfill goes on with the rest, then fails once at the end so the queue retries it; conversations already finished cost one page on the retry.
 
@@ -134,7 +136,7 @@ When a channel is made private or public, the next reconcile pass sees the new v
 
 ### Channels memory is off for
 
-People switch memory off for a channel, DM or group DM in memory (`memory channels off <ref>`), and Slack Connect conversations start off. The bridge still sends every conversation's container and members, so each can be listed and switched, but it reads no history or replies from one that is off and sends none of its messages. A channel shared with another organization after the bridge first saw it is reported on the next reconcile pass, and memory switches it off then; messages posted in the up to 10 minutes before that pass are still ingested.
+People switch memory off for a channel in memory (`memory channels off <ref>`), and Slack Connect conversations start off. The bridge still sends every conversation's container and members, so each can be listed and switched, but it reads no history or replies from one that is off and sends none of its messages. A channel shared with another organization after the bridge first saw it is reported on the next reconcile pass, and memory switches it off then; messages posted in the up to 10 minutes before that pass are still ingested.
 
 Each reconcile pass sends the containers first, then asks memory which conversations are off (`GET /api/ingest/v1/containers/off`), stores the answer in `slack_channels.memory_off`, and reads history only for the rest. A change made in memory therefore reaches the bridge within one reconcile interval (10 minutes). Until then, events in a conversation just switched on are skipped `conversation_off`; the next pass reads them from history. When memory refuses a message with `container_off`, the bridge marks the conversation off at once and does not retry the message.
 
@@ -144,7 +146,7 @@ If memory cannot answer which conversations are off, the pass reads no history f
 
 ### Limit the bridge to listed channels
 
-By default the bridge reads every conversation its installers can read. Set `SLACK_CHANNEL_ALLOWLIST` to a comma-separated list of conversation ids, such as `C0123ABCD,G0456EFGH`, and it reads only those. Spaces around the ids are ignored. An entry that is not a channel (`C…`), private channel or group DM (`G…`) or DM (`D…`) id stops the bridge at boot with a message naming it. Unset or empty means no list. The list is read at boot, so a change takes a redeploy.
+By default the bridge reads every channel its installers can read. Set `SLACK_CHANNEL_ALLOWLIST` to a comma-separated list of channel ids, such as `C0123ABCD,G0456EFGH`, and it reads only those. Spaces around the ids are ignored. Channel ids start with `C`, and private channels created long ago have `G` ids. Any other entry stops the bridge at boot with a message naming it, a DM's `D…` id included, since the bridge never reads DMs. Unset or empty means no list. The list is read at boot, so a change takes a redeploy.
 
 With a list set, for a conversation not on it:
 
@@ -156,7 +158,7 @@ With a list set, for a conversation not on it:
 What the list does not do:
 
 - The user directory is still synced: the bridge stores every Slack user's profile in its database every 6 hours, and sends memory the profile changes of people memory already has.
-- `users.conversations` still returns every conversation of each installed user. The bridge goes through that list in its process memory and stores nothing of the conversations not on it.
+- `users.conversations` still returns every channel of each installed user. The bridge goes through that list in its process memory and stores nothing of the channels not on it.
 - What memory already holds from a conversation taken off the list stays there, as with `memory channels off`. Narrowing the list only stops new reads. A conversation added to the list is read on the next reconcile pass, from its cursor or 30 days back.
 
 To find a conversation's id, open it in Slack in a browser: the address ends in the id, `app.slack.com/client/T…/C…`. For a channel the id is also at the bottom of the channel details, opened by clicking the channel name.
@@ -192,7 +194,8 @@ The skip reasons:
 - `conversation_not_allowed`: the event, stored before the conversation left `SLACK_CHANNEL_ALLOWLIST`, names a conversation not on it. Delete events included.
 - `public_conversation`: a member event for a public channel. Memory needs no member list for public channels.
 - `channel_id_changed`: Slack moved a channel to a new id. Not handled, see below.
-- `unhandled:<type>`, `app_home`: an event type the bridge does not use.
+- `not_a_channel`: a message from a DM, a group DM or an app's home tab. The bridge reads channels only.
+- `unhandled:<type>`: an event type the bridge does not use.
 - `malformed:<type>`, `malformed_envelope`: the payload did not match the documented shape.
 
 Channel names and kinds are cached in `slack_channels` and read again from Slack once older than 6 hours, so a rename reaches memory with the first message after that, or at once for a non-public conversation when someone joins or leaves it. A change of visibility is followed sooner, see [Jobs](#jobs). A mention of another channel that Slack sent without a label gets the cached name only when that channel is public; otherwise it shows the channel id, as Slack shows non-members only "private channel".

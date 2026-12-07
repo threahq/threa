@@ -31,13 +31,9 @@ export const slackConversationSchema = z.looseObject({
   name: z.string().optional(),
   is_channel: z.boolean().optional(),
   is_group: z.boolean().optional(),
-  is_im: z.boolean().optional(),
-  is_mpim: z.boolean().optional(),
   is_private: z.boolean().optional(),
   is_ext_shared: z.boolean().optional(),
   is_archived: z.boolean().optional(),
-  /** The other member of an im. */
-  user: z.string().optional(),
 })
 export type SlackConversation = z.infer<typeof slackConversationSchema>
 

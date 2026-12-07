@@ -14,7 +14,8 @@ const REQUEST_TIMEOUT_MS = 30_000
 /** Used only when a 429 arrives without a readable `Retry-After`, which Slack documents it always sends. */
 const MISSING_RETRY_AFTER_MS = 30_000
 const DEAD_TOKEN_CODES = new Set(["invalid_auth", "token_revoked", "account_inactive"])
-const CONVERSATION_TYPES = "public_channel,private_channel,mpim,im"
+/** Channels only: the bridge holds no DM or group DM scope, and Slack answers `missing_scope` to `im` or `mpim`. */
+const CONVERSATION_TYPES = "public_channel,private_channel"
 
 /** Slack answered `ok: false`; `code` is its `error` string, such as `not_in_channel`. */
 export class SlackApiError extends Error {
@@ -96,7 +97,7 @@ export class SlackClient {
     return page(response.members, response.response_metadata)
   }
 
-  /** The conversations the token's user is a member of. */
+  /** The public and private channels the token's user is a member of. */
   async usersConversations(token: string, cursor: string | null): Promise<SlackPage<SlackConversation>> {
     const response = await this.call(
       "users.conversations",

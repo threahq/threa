@@ -6,7 +6,6 @@ import { BridgeJobQueues } from "../../src/jobs"
 import { ChannelAllowlist } from "../../src/slack/allowlist"
 import { MemoryIngestClient } from "../../src/target/memory-ingest-client"
 import { startBridgeTestApp, SYNTHETIC_TENANT_ID, type BridgeTestApp } from "../app"
-import messageImEvent from "../fixtures/events/message_im.json"
 import messageEvent from "../fixtures/events/message.json"
 import { FAKE_INTEGRATION_KEY, startFakeIngest, type FakeIngest } from "../support/fake-ingest"
 import { startFakeSlack, type FakeSlack } from "../support/fake-slack"
@@ -347,8 +346,8 @@ describe("slack.event delivery", () => {
       (all) => all.length >= 4,
       "the member snapshots"
     )
-    const groupDm = container("G0SYNTH01", { kind: "group_dm", visibility: "private", name: null })
-    const groupMembers = {
+    const oldPlanning = container("G0SYNTH01", { kind: "channel", visibility: "private", name: "old-planning" })
+    const oldPlanningMembers = {
       op: "container.members.set",
       externalId: "G0SYNTH01",
       memberExternalIds: ["U0SYNTHA1", "U0SYNTHA2", "U0SYNTHA3"],
@@ -363,9 +362,9 @@ describe("slack.event delivery", () => {
       status: "delivered",
       batches: [
         [{ ...ADA, externalId: "U0SYNTHA3", name: "Cy", deactivated: true, guest: true, version: 1765001000 }],
-        [ADA, { ...ADA, externalId: "U0SYNTHA2", name: "Bo", version: 1764000002 }, groupDm, groupMembers],
+        [ADA, { ...ADA, externalId: "U0SYNTHA2", name: "Bo", version: 1764000002 }, oldPlanning, oldPlanningMembers],
         [{ ...cy, version: 1765001100 }],
-        [{ ...cy, version: 1765001100 }, groupDm, groupMembers],
+        [{ ...cy, version: 1765001100 }, oldPlanning, oldPlanningMembers],
       ],
     })
   })
@@ -515,7 +514,7 @@ describe("slack.event delivery with a channel allowlist", () => {
   }
 
   /** Stores and enqueues an envelope as the route did before the allowlist left its conversation out. */
-  async function storeAsBeforeTheList(envelope: typeof messageImEvent): Promise<void> {
+  async function storeAsBeforeTheList(envelope: typeof messageEvent): Promise<void> {
     const { token: _verificationToken, ...payload } = envelope
     const stored = await SlackEventRepository.insertIfAbsent(app.db.pool, {
       id: slackEventId(),
@@ -535,8 +534,13 @@ describe("slack.event delivery with a channel allowlist", () => {
     expect((await app.postEvent(JSON.stringify(messageEvent))).status).toBe(200)
     const listed = await settled(messageEvent.event_id)
     const callsBefore = fakeSlack.calls.length
-    await storeAsBeforeTheList(messageImEvent)
-    const unlisted = await settled(messageImEvent.event_id)
+    const unlistedEnvelope = {
+      ...messageEvent,
+      event_id: "Ev0SYNTHALW9",
+      event: { ...messageEvent.event, channel: "C0SYNTH02" },
+    }
+    await storeAsBeforeTheList(unlistedEnvelope)
+    const unlisted = await settled(unlistedEnvelope.event_id)
 
     expect({
       listed: { status: listed?.status, lastError: listed?.last_error },
