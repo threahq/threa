@@ -20,18 +20,25 @@ import {
   PREPARED_RECALL_QUESTION,
   Reranker,
   ResidencyRoutedRelevanceScorer,
+  SearchQueryExpander,
+  SearchRefiner,
   StubAcceptingRelevanceScorer,
   StubBoundaryExtractor,
   StubEmbeddingService,
   StubMemoClassifier,
   StubMemorizer,
+  StubQueryExpander,
+  StubRelevanceScorer,
   StubReranker,
+  StubSearchRefiner,
   unpinnedResidency,
   type BoundaryExtractor,
   type EmbeddingServiceLike,
   type MemoServiceConfig,
+  type QueryExpanderLike,
   type RelevanceScorerLike,
   type RerankerLike,
+  type SearchRefinerLike,
 } from "@threahq/memory"
 import { DailyBudgetGate, DailySpendRecorder } from "./ai-spend"
 import type { MemoryAIConfig } from "./config"
@@ -45,6 +52,9 @@ export interface MemoryAIParts {
   embeddingService: EmbeddingServiceLike
   reranker: RerankerLike
   recallScorer: RelevanceScorerLike
+  messageScorer: RelevanceScorerLike
+  queryExpander: QueryExpanderLike
+  searchRefiner: SearchRefinerLike
   boundaryExtractor: BoundaryExtractor
   createMemoService: (base: MemoServiceBase) => MemoService
 }
@@ -54,6 +64,9 @@ export function createStubAIParts(overrides: Partial<MemoryAIParts> = {}): Memor
     embeddingService: new StubEmbeddingService(),
     reranker: new StubReranker(),
     recallScorer: new StubAcceptingRelevanceScorer(),
+    messageScorer: new StubRelevanceScorer(),
+    queryExpander: new StubQueryExpander(),
+    searchRefiner: new StubSearchRefiner(),
     boundaryExtractor: new StubBoundaryExtractor(),
     createMemoService: (base) =>
       new MemoService({ ...base, classifier: new StubMemoClassifier(), memorizer: new StubMemorizer() }),
@@ -133,6 +146,13 @@ export async function createAIParts(config: MemoryAIConfig, pool: Pool): Promise
       }),
       availability: decisionsAvailability,
     }),
+    messageScorer: new ResidencyRoutedRelevanceScorer({
+      residency: unpinnedResidency,
+      decisions: new DecisionsRelevanceScorer({ ai, subject: "chat messages", functionId: "search-score" }),
+      availability: decisionsAvailability,
+    }),
+    queryExpander: new SearchQueryExpander({ ai }),
+    searchRefiner: new SearchRefiner({ ai }),
     boundaryExtractor: createBoundaryExtractor({
       ai,
       configResolver,

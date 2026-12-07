@@ -10,8 +10,12 @@ import type {
   PreparedRecall,
   RecalledMemo,
   RecallResult,
+  SearchClustersResponse,
+  SearchParams,
+  SearchService,
 } from "@threahq/memory"
-import { AuthorTypes } from "@threahq/types"
+import { RecordStreamRepository, type RecordStream } from "@threahq/record"
+import { AuthorTypes, type StreamType } from "@threahq/types"
 import type { UserPrincipal } from "../auth/key-service"
 import { IngestRepository } from "../ingest/repository"
 import { QueryRepository } from "./repository"
@@ -32,23 +36,98 @@ export interface MemoWithPermalinks {
   permalinks: Map<string, string>
 }
 
+export type MessageSearchQuery = Omit<SearchParams, "workspaceId" | "permissions" | "skipEmbedding">
+
+interface StreamRef {
+  id: string
+  type: StreamType
+  name: string | null
+}
+
+/** Where a message hit came from, so a reader can name it and open it in its source. */
+export interface HitSource {
+  /** The source's link to the message; null when it was ingested without one. */
+  permalink: string | null
+  authorName: string | null
+  stream: StreamRef | null
+  /** The channel a thread hangs under; null when the hit's stream is not a thread. */
+  rootStream: StreamRef | null
+}
+
+export interface MessageSearchAnswer {
+  search: Omit<SearchClustersResponse, "memos"> & { memos: Owned<MemoExplorerResult>[] }
+  /** Keyed by message id, for every hit in `results` and in every cluster. */
+  sources: Map<string, HitSource>
+}
+
 /** Memo reads for one user: every source stream of a returned memo is readable by that user under the record access rule. */
 export class MemoQueryService {
   private readonly pool: Pool
   private readonly host: MemoryHost
   private readonly memoExplorerService: MemoExplorerService
   private readonly preparedRecall: PreparedRecall
+  private readonly searchService: SearchService
 
   constructor(deps: {
     pool: Pool
     host: MemoryHost
     memoExplorerService: MemoExplorerService
     preparedRecall: PreparedRecall
+    searchService: SearchService
   }) {
     this.pool = deps.pool
     this.host = deps.host
     this.memoExplorerService = deps.memoExplorerService
     this.preparedRecall = deps.preparedRecall
+    this.searchService = deps.searchService
+  }
+
+  /** Threa's search-page pipeline over the streams the user may read. */
+  async searchMessages(principal: UserPrincipal, query: MessageSearchQuery): Promise<MessageSearchAnswer> {
+    const { permissions } = await this.permissionsFor(principal)
+    const search = await this.searchService.searchClusters({
+      workspaceId: principal.workspaceId,
+      permissions: { accessibleStreamIds: permissions.accessibleStreamIds, userId: principal.userId },
+      ...query,
+    })
+    const { workspaceId } = principal
+    const hits = [...search.results, ...search.clusters.flatMap((cluster) => cluster.hits)]
+    const [memos, permalinks, authorNames, streams] = await Promise.all([
+      this.withOwners(workspaceId, search.memos, (result) => result.memo.ownerUserId),
+      IngestRepository.findMessagePermalinks(this.pool, workspaceId, [...new Set(hits.map((hit) => hit.id))]),
+      this.host.actors.displayNames(
+        this.pool,
+        workspaceId,
+        hits.map((hit) => ({ kind: hit.authorType, id: hit.authorId }))
+      ),
+      this.streamsWithRoots(
+        workspaceId,
+        hits.map((hit) => hit.streamId)
+      ),
+    ])
+    const streamRef = (id: string | null | undefined): StreamRef | null => {
+      const stream = id ? streams.get(id) : undefined
+      return stream ? { id: stream.id, type: stream.type, name: stream.displayName ?? stream.slug } : null
+    }
+    const sources = new Map(
+      hits.map((hit): [string, HitSource] => [
+        hit.id,
+        {
+          permalink: permalinks.get(hit.id) ?? null,
+          authorName: authorNames.get(hit.authorId) ?? null,
+          stream: streamRef(hit.streamId),
+          rootStream: streamRef(streams.get(hit.streamId)?.rootStreamId),
+        },
+      ])
+    )
+    return { search: { ...search, memos }, sources }
+  }
+
+  private async streamsWithRoots(workspaceId: string, streamIds: string[]): Promise<Map<string, RecordStream>> {
+    const streams = await RecordStreamRepository.findByIds(this.pool, workspaceId, [...new Set(streamIds)])
+    const rootIds = new Set(streams.flatMap((stream) => stream.rootStreamId ?? []))
+    const roots = await RecordStreamRepository.findByIds(this.pool, workspaceId, [...rootIds])
+    return new Map([...streams, ...roots].map((stream) => [stream.id, stream]))
   }
 
   async search(principal: UserPrincipal, search: MemoSearchQuery): Promise<Owned<MemoExplorerResult>[]> {

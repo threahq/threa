@@ -287,11 +287,14 @@ export type {
   SearchParams,
   SearchPermissions,
   SearchServiceDependencies,
+  SearchClustersResponse,
 } from "./search/service"
 export { hybridWeightsForQuery, SEARCH_HYBRID_LEG_LIMIT, SEARCH_RRF_K } from "./search/config"
 export { SearchQueryExpander } from "./search/query-expansion"
+export type { QueryExpanderLike } from "./search/query-expansion"
 export { StubQueryExpander } from "./search/query-expansion.stub"
 export { SearchRefiner } from "./search/refine"
+export type { SearchRefinerLike } from "./search/refine"
 export { StubSearchRefiner } from "./search/refine.stub"
 
 export {

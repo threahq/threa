@@ -1,13 +1,19 @@
 import type { Request, Response } from "express"
 import { z } from "zod"
+import { AISpendDeniedError } from "@threahq/agent-runtime"
 import { HttpError } from "@threahq/backend-common"
 import {
   normalizeMemoSearchMode,
   recallMemosSchema,
   searchMemosSchema,
+  searchQuerySchema,
   serializeMemoDetail,
   serializeMemoRecall,
   serializeMemoSearchResult,
+  serializeSearchCluster,
+  serializeSearchResult,
+  type SearchResult,
+  type SemanticOutcome,
   type WireMemoDetail,
   type WireMemoRecall,
   type WireMemoSearchResult,
@@ -15,11 +21,23 @@ import {
 } from "@threahq/memory"
 import { principalOf } from "../auth/middleware"
 import { parseRequest } from "../validation"
-import type { MemoQueryService, Owned } from "./service"
+import type { HitSource, MemoQueryService, MessageSearchAnswer, Owned } from "./service"
 
 /** Threa's memo detail, each source message carrying the link back to it in its source (null when the source gave none). */
 interface StandaloneMemoDetail extends Owned<Omit<WireMemoDetail, "sourceMessages">> {
   sourceMessages: Array<WireMemoSourceMessage & { permalink: string | null }>
+}
+
+/** Threa's search-page hit, naming its author and stream and carrying the link back to it in its source. */
+type StandaloneSearchHit = ReturnType<typeof serializeSearchResult> & HitSource
+
+/** Threa's search-page answer with its source on every message hit; `semantic` says when it is keyword only (INV-11). */
+interface StandaloneSearchResponse {
+  results: StandaloneSearchHit[]
+  clusters: Array<Omit<ReturnType<typeof serializeSearchCluster>, "hits"> & { hits: StandaloneSearchHit[] }>
+  memos: Owned<WireMemoSearchResult>[]
+  refine: { applied: boolean; note: string | null } | null
+  semantic: SemanticOutcome
 }
 
 const memoParamsSchema = z.object({ workspaceId: z.string(), memoId: z.string().min(1) })
@@ -65,6 +83,58 @@ export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }
         owner: result.memos[index]!.owner,
       }))
       res.json({ data: owned, outcome })
+    },
+
+    async searchMessages(req: Request, res: Response) {
+      const {
+        with: withParticipants,
+        in: inStreams,
+        status,
+        from,
+        type,
+        before,
+        after,
+        ...pipeline
+      } = parseRequest(searchQuerySchema, req.body, "body")
+      if (withParticipants !== undefined || inStreams !== undefined || status !== undefined) {
+        throw new HttpError("The with, in and status filters are not supported by the memory service", {
+          status: 400,
+          code: "UNSUPPORTED_FILTER",
+        })
+      }
+      let answer: MessageSearchAnswer
+      try {
+        answer = await memoQueryService.searchMessages(principalOf(req, "user"), {
+          ...pipeline,
+          filters: {
+            authorId: from,
+            streamTypes: type,
+            before: before ? new Date(before) : undefined,
+            after: after ? new Date(after) : undefined,
+          },
+        })
+      } catch (error) {
+        if (error instanceof AISpendDeniedError) {
+          throw new HttpError("The workspace's AI budget for today is spent", { status: 429, code: "AI_BUDGET_SPENT" })
+        }
+        throw error
+      }
+      const { search, sources } = answer
+      const withSource = (hit: SearchResult): StandaloneSearchHit => ({
+        ...serializeSearchResult(hit),
+        ...sources.get(hit.id)!,
+      })
+      const data: StandaloneSearchResponse = {
+        results: search.results.map(withSource),
+        clusters: search.clusters.map((cluster) => ({
+          ...serializeSearchCluster(cluster),
+          hits: cluster.hits.map(withSource),
+        })),
+        memos: search.memos.map((result) => ({ ...serializeMemoSearchResult(result), owner: result.owner })),
+        refine: search.refine,
+        semantic: search.semantic,
+      }
+      res.json(data)
     },
 
     async getMemo(req: Request, res: Response) {
