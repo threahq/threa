@@ -243,6 +243,7 @@ WebSocket connections bypass the router entirely. The frontend fetches `/api/wor
 - `GET /api/v1/workspaces/:workspaceId/me` — key identity (personal key)
 - `POST /api/v1/workspaces/:workspaceId/memos/search`, `POST …/memos/recall`, `GET …/memos/:memoId` — memo queries in Threa's public API shape (personal key), limited to containers the user can read
 - `POST /api/v1/workspaces/:workspaceId/search` — message search with the pipeline of Threa's search page (personal key), limited to containers the user can read; each hit carries its author, channel and permalink
+- `GET /api/v1/workspaces/:workspaceId/conversations`, `GET …/conversations/:conversationId`: the conversations GAM grouped messages into, and one with its messages (personal key), limited to containers the user can read
 
 Integration keys are minted with scripts; personal keys with a script or by `memory connect`. Setup, environment and failure modes: `docs/memory/runbook.md`.
 

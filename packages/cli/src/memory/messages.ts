@@ -9,7 +9,7 @@ import { instantArg } from "../tools/memos"
 import { runTool } from "../tools/result"
 import type { MemoryCommand } from "./commands"
 
-interface StreamRef {
+export interface StreamRef {
   id: string
   type: string
   name: string | null
@@ -26,7 +26,7 @@ interface MessageHit extends Record<string, unknown> {
 interface MessageSearchAnswer {
   results: MessageHit[]
   clusters: Array<{
-    conversation: { topicSummary: string | null; summary: string | null } | null
+    conversation: { id: string; topicSummary: string | null; summary: string | null } | null
     hits: Array<{ id: string }>
   }>
   memos: Array<Record<string, unknown>>
@@ -50,31 +50,40 @@ function refineNotice(refine: MessageSearchAnswer["refine"]): string | undefined
   return refine.note ? `refined: ${refine.note}` : undefined
 }
 
-/** The hit in the shape `renderSearchResult` reads; a thread has no name of its own, so its channel names it. */
-function asSearchRow(hit: MessageHit): Record<string, unknown> {
-  const streamName = hit.stream?.name ?? (hit.rootStream ? hit.stream?.type : undefined)
+/** The stream refs in the shape `streamLabel` reads; a thread has no name of its own, so its type names it under its channel. */
+export function namedStreams(row: { stream: StreamRef | null; rootStream: StreamRef | null }) {
+  const streamName = row.stream?.name ?? (row.rootStream ? row.stream?.type : undefined)
   return {
-    ...hit,
-    author: hit.authorName === null ? undefined : { name: hit.authorName },
-    stream: hit.stream ? { id: hit.stream.id, name: streamName } : undefined,
-    rootStream: hit.rootStream ? { id: hit.rootStream.id, name: hit.rootStream.name ?? undefined } : undefined,
+    stream: row.stream ? { id: row.stream.id, name: streamName } : undefined,
+    rootStream: row.rootStream ? { id: row.rootStream.id, name: row.rootStream.name ?? undefined } : undefined,
   }
 }
 
-/** Each ranked hit once, with its conversation's topic and its permalink, then the memos in the answer. */
+/** The hit in the shape `renderSearchResult` reads. */
+function asSearchRow(hit: MessageHit): Record<string, unknown> {
+  return {
+    ...hit,
+    author: hit.authorName === null ? undefined : { name: hit.authorName },
+    ...namedStreams(hit),
+  }
+}
+
+/** Each ranked hit once, with its conversation's id and topic and its permalink, then the memos in the answer. */
 export function renderMessageSearch(payload: unknown): string {
   const answer = payload as MessageSearchAnswer
-  const topics = new Map(
-    answer.clusters.flatMap((cluster) => {
-      const topic = cluster.conversation?.topicSummary ?? cluster.conversation?.summary
-      return topic ? cluster.hits.map((hit) => [hit.id, topic] as const) : []
+  const conversations = new Map(
+    answer.clusters.flatMap(({ conversation, hits }) => {
+      if (!conversation) return []
+      const topic = snippet(conversation.topicSummary ?? conversation.summary ?? "")
+      const line = `  conversation ${conversation.id}${topic ? `: ${topic}` : ""}`
+      return hits.map((hit) => [hit.id, line] as const)
     })
   )
   const hits = answer.results.map((hit) => {
-    const topic = topics.get(hit.id)
+    const conversation = conversations.get(hit.id)
     return [
       renderSearchResult(asSearchRow(hit)),
-      ...(topic ? [`  topic: ${snippet(topic)}`] : []),
+      ...(conversation ? [conversation] : []),
       ...(hit.permalink ? [`  ${hit.permalink}`] : []),
     ].join("\n")
   })
@@ -96,7 +105,8 @@ export const messagesCommand: MemoryCommand = {
   help:
     "memory messages <query> [flags]\n\n" +
     "Search the messages in every channel, DM and thread you can read, by their words and by meaning. Each hit " +
-    "shows who wrote it, where, when and its text, then a link that opens it in its source when the source gave " +
+    "shows who wrote it, where, when and its text, the conversation it belongs to (open it with " +
+    "`memory conversations read <id>`), then a link that opens it in its source when the source gave " +
     "one. Messages are the raw record; for the decisions and other knowledge captured from them, use " +
     "`memory search`. The first line says when the answer is keyword only, and why.\n\n" +
     "Flags:\n" +
@@ -158,7 +168,8 @@ export function registerSearchMessagesTool(server: McpServer, client: ThreaApiCl
         "are the ranked hits, each with content, createdAt, authorName, stream { id, type, name }, rootStream " +
         "(the channel a thread reply hangs under, else null) and permalink, a link that opens the message in its " +
         "source (null when the source gave none): give it to the person so they can open the message. clusters " +
-        "group the same hits by conversation, with its topicSummary; memos are memos near the query (get_memo " +
+        "group the same hits by conversation, with its id and topicSummary; read_conversation with that id opens " +
+        "the whole conversation around a hit. memos are memos near the query (get_memo " +
         "for their sources). semantic 'ai_budget_spent' or 'embedding_failed' means the answer is keyword only; " +
         "refine.applied false means the refinement failed and the list is unrefined.",
       inputSchema: {

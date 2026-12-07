@@ -44,6 +44,7 @@ export { composeSql } from "./db/compose"
 export { createMigrator, runMigrations, PLATFORM_MIGRATIONS_DIR } from "./db/migrations"
 
 export { HttpError, isUniqueViolation, safeErrorCode } from "./errors"
+export { encodeCursor, decodeCursor } from "./cursor"
 
 export { createErrorHandler, sanitizeRoutePath } from "./middleware/error-handler"
 export { createInternalAuthMiddleware, INTERNAL_API_KEY_HEADER } from "./middleware/internal-auth"

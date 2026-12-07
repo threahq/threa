@@ -1,7 +1,7 @@
 import type { Request, Response } from "express"
 import { z } from "zod"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
-import { HttpError } from "@threahq/backend-common"
+import { decodeCursor, encodeCursor, HttpError } from "@threahq/backend-common"
 import {
   normalizeMemoSearchMode,
   recallMemosSchema,
@@ -21,7 +21,15 @@ import {
 } from "@threahq/memory"
 import { principalOf } from "../auth/middleware"
 import { parseRequest } from "../validation"
-import type { HitSource, MemoQueryService, MessageSearchAnswer, Owned } from "./service"
+import type {
+  ConversationMessage,
+  HitSource,
+  LocatedConversation,
+  MemoQueryService,
+  MessageSearchAnswer,
+  Owned,
+  StreamLocation,
+} from "./service"
 
 /** Threa's memo detail, each source message carrying the link back to it in its source (null when the source gave none). */
 interface StandaloneMemoDetail extends Owned<Omit<WireMemoDetail, "sourceMessages">> {
@@ -40,7 +48,73 @@ interface StandaloneSearchResponse {
   semantic: SemanticOutcome
 }
 
+/** A conversation GAM grouped messages into, named by its stream and the channel a thread hangs under. */
+interface StandaloneConversation extends StreamLocation {
+  id: string
+  streamId: string
+  topicSummary: string | null
+  summary: string | null
+  status: string
+  participantIds: string[]
+  messageCount: number
+  lastActivityAt: string
+  createdAt: string
+}
+
+/** A conversation's message, carrying its author's name and the link back to it in its source like a search hit. */
+interface StandaloneConversationMessage {
+  id: string
+  streamId: string
+  content: string
+  authorId: string
+  authorType: string
+  authorName: string | null
+  createdAt: string
+  editedAt?: string
+  permalink: string | null
+}
+
 const memoParamsSchema = z.object({ workspaceId: z.string(), memoId: z.string().min(1) })
+const conversationParamsSchema = z.object({ workspaceId: z.string(), conversationId: z.string().min(1) })
+const listConversationsSchema = z.object({
+  stream: z.string().min(1).optional(),
+  cursor: z.string().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+})
+
+function serializeConversation(conversation: LocatedConversation): StandaloneConversation {
+  return {
+    id: conversation.id,
+    streamId: conversation.streamId,
+    stream: conversation.stream,
+    rootStream: conversation.rootStream,
+    topicSummary: conversation.topicSummary,
+    summary: conversation.summary,
+    status: conversation.status,
+    participantIds: conversation.participantIds,
+    messageCount: conversation.messageIds.length,
+    lastActivityAt: conversation.lastActivityAt.toISOString(),
+    createdAt: conversation.createdAt.toISOString(),
+  }
+}
+
+function serializeConversationMessage({
+  message,
+  authorName,
+  permalink,
+}: ConversationMessage): StandaloneConversationMessage {
+  return {
+    id: message.id,
+    streamId: message.streamId,
+    content: message.contentMarkdown,
+    authorId: message.authorId,
+    authorType: message.authorType,
+    authorName,
+    createdAt: message.createdAt.toISOString(),
+    ...(message.editedAt !== null && { editedAt: message.editedAt.toISOString() }),
+    permalink,
+  }
+}
 
 export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }) {
   const { memoQueryService } = deps
@@ -151,6 +225,36 @@ export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }
         })),
       }
       res.json({ data })
+    },
+
+    async listConversations(req: Request, res: Response) {
+      const { stream, cursor, limit } = parseRequest(listConversationsSchema, req.query, "query")
+      const after = cursor === undefined ? undefined : decodeCursor(cursor)
+      const page = await memoQueryService.listConversations(principalOf(req, "user"), {
+        streamId: stream,
+        limit,
+        after: after && { lastActivityAt: after.sortKey, id: after.id },
+      })
+      if (!page) throw new HttpError("Stream not found", { status: 404, code: "NOT_FOUND" })
+      const last = page.conversations.at(-1)
+      res.json({
+        data: page.conversations.map(serializeConversation),
+        hasMore: page.hasMore,
+        ...(page.hasMore && last && { cursor: encodeCursor(last.lastActivityAt, last.id) }),
+      })
+    },
+
+    async getConversation(req: Request, res: Response) {
+      const { conversationId } = parseRequest(conversationParamsSchema, req.params, "params")
+      const found = await memoQueryService.getConversation(principalOf(req, "user"), conversationId)
+      if (!found) throw new HttpError("Conversation not found", { status: 404, code: "NOT_FOUND" })
+      res.json({
+        data: {
+          ...serializeConversation(found.conversation),
+          messages: found.messages.map(serializeConversationMessage),
+          hasMoreMessages: found.hasMoreMessages,
+        },
+      })
     },
   }
 }

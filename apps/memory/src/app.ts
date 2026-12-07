@@ -87,6 +87,8 @@ export function createApp(deps: {
   workspace.post("/memos/search", query.searchMemos)
   workspace.post("/memos/recall", query.recallMemos)
   workspace.get("/memos/:memoId", query.getMemo)
+  workspace.get("/conversations", query.listConversations)
+  workspace.get("/conversations/:conversationId", query.getConversation)
   workspace.get("/channels", channels.list)
   workspace.patch("/channels/:channelId", channels.setMemoryMode)
   app.use("/api/v1/workspaces/:workspaceId", requirePrincipal("user"), queryLimit, workspace)

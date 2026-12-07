@@ -202,6 +202,49 @@ export const FAKE_KEYWORD_ONLY_SEARCH = {
   semantic: "ai_budget_spent",
 }
 
+const FAKE_CONVERSATION = {
+  id: "conv_1",
+  streamId: GENERAL.id,
+  stream: GENERAL,
+  rootStream: null as typeof GENERAL | null,
+  topicSummary: "Launch date",
+  summary: "The team moves the synthetic launch to March." as string | null,
+  status: "active",
+  participantIds: ["usr_ada", "usr_bea"],
+  messageCount: 2,
+  lastActivityAt: "2026-03-02T09:01:00.000Z",
+  createdAt: "2026-03-02T09:00:00.000Z",
+}
+
+/** A conversation in a thread, with no summary yet. */
+const FAKE_THREAD_CONVERSATION = {
+  ...FAKE_CONVERSATION,
+  id: "conv_2",
+  streamId: "stream_thread",
+  stream: { id: "stream_thread", type: "thread", name: null },
+  rootStream: GENERAL,
+  topicSummary: "Partners first",
+  summary: null,
+  participantIds: ["usr_bea"],
+  messageCount: 1,
+  lastActivityAt: "2026-03-02T09:05:00.000Z",
+}
+
+/** The service's first page of `GET /conversations`: two conversations and the cursor to the next page. */
+export const FAKE_CONVERSATIONS = {
+  data: [FAKE_THREAD_CONVERSATION, FAKE_CONVERSATION],
+  hasMore: true,
+  cursor: "cursor_page_2",
+}
+
+/** `GET /conversations/conv_1`: two of its messages, the second ingested without a link. */
+export const FAKE_CONVERSATION_DETAIL = {
+  ...FAKE_CONVERSATION,
+  messageCount: 3,
+  messages: FAKE_DETAIL.sourceMessages.map(({ streamName: _streamName, ...message }) => message),
+  hasMoreMessages: true,
+}
+
 export const FAKE_USER_CODE = "BCDF-GHJK"
 
 const fakeChannel = (id: string, name: string | null, fields: Record<string, unknown> = {}) => ({
@@ -227,7 +270,7 @@ export const FAKE_CHANNELS = [
 
 export interface FakeMemoryService {
   config: MemoryConfig
-  /** Every request the fake answered, with its parsed JSON or form body. */
+  /** Every request the fake answered, with its path and query string and its parsed JSON or form body. */
   requests: Array<{ method: string; path: string; body: unknown }>
   /** Fields merged over the device authorization response; an `undefined` value drops the field. */
   authorizationOverrides: Record<string, unknown>
@@ -266,7 +309,7 @@ export function startFakeMemoryService(): FakeMemoryService {
       const url = new URL(req.url)
       const path = url.pathname
       const body = await readBody(req)
-      requests.push({ method: req.method, path, body })
+      requests.push({ method: req.method, path: path + url.search, body })
       if (req.method === "POST" && path === "/api/oauth/device_authorization") {
         const verificationUri = `${url.origin}/connect`
         return json(200, {
@@ -305,6 +348,11 @@ export function startFakeMemoryService(): FakeMemoryService {
       if (route === "GET /memos/memo_0") return json(200, { data: FAKE_SUPERSEDED_DETAIL })
       if (route === "GET /memos/memo_large") return json(200, { data: FAKE_LARGE_DETAIL })
       if (route === "GET /memos/memo_unavailable") return new Response("upstream down", { status: 502 })
+      if (route === "GET /conversations") return json(200, FAKE_CONVERSATIONS)
+      if (route === "GET /conversations/conv_1") return json(200, { data: FAKE_CONVERSATION_DETAIL })
+      if (route.startsWith("GET /conversations/")) {
+        return json(404, { error: "Conversation not found", code: "NOT_FOUND" })
+      }
       if (route === "GET /channels") return json(200, { data: FAKE_CHANNELS })
       const patched = FAKE_CHANNELS.find((channel) => route === `PATCH /channels/${channel.id}`)
       if (patched) return json(200, { data: { ...patched, ...(body as object) } })

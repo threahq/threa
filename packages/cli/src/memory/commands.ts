@@ -17,6 +17,7 @@ import { KNOWLEDGE_TYPES, MEMO_TYPES } from "../tools/constants"
 import { UnresolvedRefError } from "../tools/result"
 import type { MemoryConfig } from "./config"
 import { connectCommand, type MemoryIo } from "./connect"
+import { conversationsCommand } from "./conversations"
 import { messagesCommand } from "./messages"
 
 /** `connect` is the one no-config command, and gets only `io`. */
@@ -161,7 +162,8 @@ const whoamiCommand: MemoryCommand = {
 const mcpCommand: MemoryCommand = {
   name: "mcp",
   summary:
-    "Serve search_memos, search_messages, get_memo, recall_memos and whoami over MCP on stdio (`memory mcp serve`)",
+    "Serve search_memos, search_messages, get_memo, recall_memos, list_conversations, read_conversation and " +
+    "whoami over MCP on stdio (`memory mcp serve`)",
   usage: "memory mcp serve",
   help:
     "memory mcp serve\n\n" +
@@ -257,6 +259,7 @@ export const MEMORY_COMMANDS: MemoryCommand[] = [
   getCommand,
   recallCommand,
   messagesCommand,
+  conversationsCommand,
   whoamiCommand,
   channelsCommand,
   mcpCommand,

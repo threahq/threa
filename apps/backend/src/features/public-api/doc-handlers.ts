@@ -15,7 +15,7 @@ import type {
   DocAgentWriteResult,
 } from "../docs"
 import { principalActorId } from "../streams"
-import { decodeCursor, encodeCursor } from "./cursor"
+import { decodeCursor, encodeCursor } from "@threahq/backend-common"
 import type { EventService } from "../messaging"
 import { createMessageAsKey, plaintextMessageBody } from "./handlers"
 import { apiKeyPrincipal } from "./principal"

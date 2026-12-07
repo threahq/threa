@@ -323,6 +323,25 @@ export function searchMessages(client: ThreaApiClient, args: MessageSearchArgs):
   return client.post("/search", args)
 }
 
+export const MEMORY_CONVERSATION_LIMIT_MAX = 100
+
+export interface MemoryConversationListArgs {
+  /** A stream id; a thread narrows to its channel. */
+  stream?: string
+  cursor?: string
+  limit?: number
+}
+
+/** The memory service's conversation list; `threa` lists conversations through `listConversations`. */
+export function listMemoryConversations(client: ThreaApiClient, args: MemoryConversationListArgs): Promise<unknown> {
+  return client.get(`/conversations${buildQuery({ stream: args.stream, cursor: args.cursor, limit: args.limit })}`)
+}
+
+/** One conversation with its oldest messages, from the memory service. */
+export function readMemoryConversation(client: ThreaApiClient, conversationId: string): Promise<unknown> {
+  return client.get(`/conversations/${encodeURIComponent(conversationId)}`)
+}
+
 export function getMemo(client: ThreaApiClient, memoId: string): Promise<unknown> {
   return client.get(`/memos/${encodeURIComponent(memoId)}`)
 }
