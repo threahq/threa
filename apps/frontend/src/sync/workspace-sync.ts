@@ -842,6 +842,7 @@ export function mergeReconnectWorkspaceBootstrap({
     }
 
     unreadCounts[streamId] = bootstrap.unreadCount
+    if (bootstrap.messageCount !== undefined) messageCounts[streamId] = bootstrap.messageCount
   }
   refreshMutedStreams(
     mutedStreamIds,
