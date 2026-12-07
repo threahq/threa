@@ -132,6 +132,45 @@ describe("v48 composer target + conversation messageIds index", () => {
   })
 })
 
+describe("v61 stream conversation lists", () => {
+  it("opens a v60 database with the new store and round-trips a stream's list by workspace and stream", async () => {
+    const name = `threa_test_${Math.random().toString(36).slice(2)}`
+
+    const legacy = new Dexie(name)
+    legacy.version(60).stores({ docStates: "[workspaceId+docId], workspaceId" })
+    await legacy.open()
+    await legacy.table("docStates").put({ workspaceId: "ws_1", docId: "doc_1", state: "synthetic" })
+    legacy.close()
+
+    const db = new ThreaDatabase(name)
+    await db.open()
+
+    const list = {
+      workspaceId: "ws_1",
+      streamId: "stream_1",
+      conversations: [{ id: "conv_1", messageIds: ["msg_a"] }],
+      _cachedAt: 2000,
+    } as unknown as Parameters<typeof db.streamConversations.put>[0]
+    const otherWorkspace = { ...list, workspaceId: "ws_2", conversations: [] }
+    await db.streamConversations.bulkPut([list, otherWorkspace])
+
+    expect({
+      stored: await db.streamConversations.get(["ws_1", "stream_1"]),
+      inWorkspace: (await db.streamConversations.where("workspaceId").equals("ws_1").toArray()).map(
+        (row) => row.workspaceId
+      ),
+      existingRow: await db.docStates.get(["ws_1", "doc_1"]),
+    }).toEqual({
+      stored: list,
+      inWorkspace: ["ws_1"],
+      existingRow: { workspaceId: "ws_1", docId: "doc_1", state: "synthetic" },
+    })
+
+    db.close()
+    await Dexie.delete(name)
+  })
+})
+
 describe("one-way-door recovery", () => {
   it("a versionchange from another tab closes the connection and reloads", async () => {
     const name = `threa_test_${Math.random().toString(36).slice(2)}`

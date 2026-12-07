@@ -1,8 +1,11 @@
-import { describe, it, expect } from "vitest"
+import { afterEach, describe, it, expect, vi } from "vitest"
+import { act, renderHook } from "@testing-library/react"
 import {
   classifyDeepLinkScrollTick,
   shouldStartHighlightClear,
   shouldHoldForDeepLink,
+  useConversationListHold,
+  CONVERSATION_LIST_HOLD_MAX_MS,
   canActOnDeepLinkNavigation,
   computeScrollEdges,
   shouldPrefetchOlderHistory,
@@ -205,6 +208,65 @@ describe("shouldHoldForDeepLink", () => {
     expect(shouldHoldForDeepLink({ ...base, isLoading: true })).toBe(false)
     expect(shouldHoldForDeepLink({ ...base, isConfirmedEmpty: true })).toBe(false)
     expect(shouldHoldForDeepLink({ ...base, hasEvents: false })).toBe(false)
+  })
+})
+
+describe("useConversationListHold", () => {
+  const pending = { streamId: "stream_1", enabled: true, streamKnown: true, listPending: true, eventsLoading: false }
+  const renderHold = (initial: typeof pending) =>
+    renderHook((args: typeof pending) => useConversationListHold(args), { initialProps: initial })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("should hold the first paint until the conversation list is in", () => {
+    const hold = renderHold(pending)
+    expect(hold.result.current).toBe(true)
+
+    hold.rerender({ ...pending, listPending: false })
+    expect(hold.result.current).toBe(false)
+  })
+
+  it("should hold while the stream, and so which list applies, is still unknown", () => {
+    const hold = renderHold({ ...pending, streamKnown: false, listPending: false })
+    expect(hold.result.current).toBe(true)
+  })
+
+  it("should stop holding a second after the events are in, however slow the list is", () => {
+    vi.useFakeTimers()
+    const hold = renderHold({ ...pending, eventsLoading: true })
+    act(() => vi.advanceTimersByTime(CONVERSATION_LIST_HOLD_MAX_MS * 5))
+    expect(hold.result.current).toBe(true)
+
+    hold.rerender(pending)
+    act(() => vi.advanceTimersByTime(CONVERSATION_LIST_HOLD_MAX_MS - 1))
+    expect(hold.result.current).toBe(true)
+    act(() => vi.advanceTimersByTime(1))
+    expect(hold.result.current).toBe(false)
+  })
+
+  it("should stay released when the list goes pending again on the same stream", () => {
+    const hold = renderHold({ ...pending, listPending: false })
+    expect(hold.result.current).toBe(false)
+
+    hold.rerender(pending)
+    expect(hold.result.current).toBe(false)
+  })
+
+  it("should hold again for the next stream after the wait ran out on this one", () => {
+    vi.useFakeTimers()
+    const hold = renderHold(pending)
+    act(() => vi.advanceTimersByTime(CONVERSATION_LIST_HOLD_MAX_MS))
+    expect(hold.result.current).toBe(false)
+
+    hold.rerender({ ...pending, streamId: "stream_2" })
+    expect(hold.result.current).toBe(true)
+  })
+
+  it("should never hold a draft or a stream that failed to load", () => {
+    const hold = renderHold({ ...pending, enabled: false })
+    expect(hold.result.current).toBe(false)
   })
 })
 

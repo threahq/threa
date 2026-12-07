@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { renderHook, act, waitFor } from "@testing-library/react"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query"
 import { createElement, type ReactNode } from "react"
 import type { Socket } from "socket.io-client"
 import { StreamTypes, type ConversationWithStaleness, type StreamConversation } from "@threahq/types"
@@ -16,8 +16,11 @@ import {
   useCreateBoardPost,
   useReplyToBoardPost,
   useSettleConversationMessage,
+  useReassignMessagesToConversation,
+  usePersistStreamConversations,
   conversationKeys,
 } from "./use-conversations"
+import { db } from "@/db"
 import { planBoardReply } from "@/lib/board/reply-plan"
 
 const WORKSPACE_ID = "ws_1"
@@ -309,6 +312,244 @@ describe("useConversations event registration", () => {
     const updated = queryClient.getQueryData<ConversationWithStaleness[]>(listKey())![0]
     expect(updated.secondaryMessageIds).toEqual(["msg_thread"])
     expect(updated.messageIds).toEqual(["msg_1"])
+  })
+})
+
+describe("useConversations list for the first paint", () => {
+  const cachedList = [{ id: "conv_cached", messageIds: ["msg_1", "msg_2"] }] as unknown as StreamConversation[]
+  const fetchedList = [
+    { id: "conv_a", messageIds: ["msg_1"] },
+    { id: "conv_b", messageIds: ["msg_2"] },
+  ] as unknown as StreamConversation[]
+
+  function serveList(listByStream: (...args: unknown[]) => Promise<StreamConversation[]>) {
+    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
+      listByStream,
+    } as unknown as contextsModule.ConversationService)
+  }
+
+  function renderStreamList() {
+    const { queryClient, wrapper } = createWrapper()
+    const { result } = renderHook(
+      () => {
+        usePersistStreamConversations()
+        return useConversations(WORKSPACE_ID, STREAM_ID)
+      },
+      { wrapper }
+    )
+    const firstPaint = () => ({ listPending: result.current.listPending, conversations: result.current.conversations })
+    return { queryClient, firstPaint }
+  }
+
+  async function cacheList(conversations: StreamConversation[]) {
+    await db.streamConversations.put({ workspaceId: WORKSPACE_ID, streamId: STREAM_ID, conversations, _cachedAt: 1 })
+  }
+
+  beforeEach(async () => {
+    vi.restoreAllMocks()
+    vi.spyOn(contextsModule, "useSocket").mockReturnValue(createTestSocket().socket)
+    vi.spyOn(contextsModule, "useSocketReconnectCount").mockReturnValue(0)
+    vi.spyOn(syncEngineModule, "useOptionalSyncEngine").mockReturnValue(null)
+    await db.streamConversations.clear()
+  })
+
+  it("should group by the cached list while the request is still out", async () => {
+    await cacheList(cachedList)
+    serveList(() => new Promise(() => {}))
+    const { firstPaint } = renderStreamList()
+
+    await waitFor(() => expect(firstPaint()).toEqual({ listPending: false, conversations: cachedList }))
+  })
+
+  it("should stay pending with nothing cached until the request answers", async () => {
+    let answer!: (list: StreamConversation[]) => void
+    serveList(() => new Promise((resolve) => (answer = resolve)))
+    const localRead = vi.spyOn(db.streamConversations, "get")
+    const { firstPaint } = renderStreamList()
+
+    await waitFor(() => expect(localRead).toHaveBeenCalled())
+    await act(async () => {
+      await localRead.mock.results[0]!.value
+    })
+    expect(firstPaint()).toEqual({ listPending: true, conversations: [] })
+
+    await act(async () => answer(fetchedList))
+    await waitFor(() => expect(firstPaint()).toEqual({ listPending: false, conversations: fetchedList }))
+  })
+
+  it("should stop waiting when the request fails with nothing cached", async () => {
+    serveList(() => Promise.reject(new Error("network down")))
+    const { firstPaint } = renderStreamList()
+
+    await waitFor(() => expect(firstPaint()).toEqual({ listPending: false, conversations: [] }))
+  })
+
+  it("should keep grouping by the cached list when the request fails", async () => {
+    await cacheList(cachedList)
+    let fail!: (error: Error) => void
+    serveList(() => new Promise((_, reject) => (fail = reject)))
+    const { queryClient, firstPaint } = renderStreamList()
+    await waitFor(() => expect(firstPaint()).toEqual({ listPending: false, conversations: cachedList }))
+
+    await act(async () => fail(new Error("network down")))
+    await waitFor(() => expect(queryClient.getQueryState(listKey())?.status).toBe("error"))
+    expect(firstPaint()).toEqual({ listPending: false, conversations: cachedList })
+  })
+
+  it("should never report an empty list as settled before the cached list is in, when offline", async () => {
+    await cacheList(cachedList)
+    serveList(() => new Promise(() => {}))
+    onlineManager.setOnline(false)
+    try {
+      const { wrapper } = createWrapper()
+      const paints: { listPending: boolean; conversations: StreamConversation[] }[] = []
+      renderHook(
+        () => {
+          const { listPending, conversations } = useConversations(WORKSPACE_ID, STREAM_ID)
+          paints.push({ listPending, conversations })
+        },
+        { wrapper }
+      )
+
+      await waitFor(() => expect(paints.at(-1)).toEqual({ listPending: false, conversations: cachedList }))
+      expect(paints).not.toContainEqual({ listPending: false, conversations: [] })
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it("should show a reassignment on the cached list while the request is still out", async () => {
+    await cacheList(cachedList)
+    const moved = [
+      { id: "conv_cached", messageIds: ["msg_1"] },
+      { id: "conv_new", messageIds: ["msg_2"] },
+    ] as unknown as StreamConversation[]
+    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
+      listByStream: () => new Promise(() => {}),
+      reassignMessages: vi.fn().mockResolvedValue({ conversation: moved[1], sourceConversations: [moved[0]] }),
+    } as unknown as contextsModule.ConversationService)
+    const stored = vi.spyOn(db.streamConversations, "put")
+    const { wrapper } = createWrapper()
+    const { result } = renderHook(
+      () => {
+        usePersistStreamConversations()
+        return {
+          list: useConversations(WORKSPACE_ID, STREAM_ID),
+          reassign: useReassignMessagesToConversation(WORKSPACE_ID, STREAM_ID),
+        }
+      },
+      { wrapper }
+    )
+
+    await waitFor(() => expect(result.current.list.conversations).toEqual(cachedList))
+    // What came from the store is not written back to it.
+    expect(stored).not.toHaveBeenCalled()
+
+    await act(async () => {
+      await result.current.reassign.mutateAsync({ messageIds: ["msg_2"], targetConversationId: null })
+    })
+
+    await waitFor(() => expect(result.current.list.conversations).toEqual(moved))
+    await waitFor(async () =>
+      expect((await db.streamConversations.get([WORKSPACE_ID, STREAM_ID]))?.conversations).toEqual(moved)
+    )
+  })
+
+  it("should never show the stream's cached whole list as a filtered one", async () => {
+    await cacheList(cachedList)
+    serveList(() => new Promise(() => {}))
+    const { wrapper } = createWrapper()
+    const { result, rerender } = renderHook(
+      (filter: { status?: "active" }) => useConversations(WORKSPACE_ID, STREAM_ID, filter),
+      { wrapper, initialProps: {} }
+    )
+    await waitFor(() => expect(result.current.conversations).toEqual(cachedList))
+
+    rerender({ status: "active" })
+    expect(result.current.conversations).toEqual([])
+  })
+
+  it("should ask for the list again when a conversation is created after the request failed", async () => {
+    const listByStream = vi.fn().mockRejectedValueOnce(new Error("network down")).mockResolvedValue(fetchedList)
+    serveList(listByStream)
+    const { socket, emit } = createTestSocket()
+    vi.spyOn(contextsModule, "useSocket").mockReturnValue(socket)
+    const { queryClient, firstPaint } = renderStreamList()
+    await waitFor(() => expect(queryClient.getQueryState(listKey())?.status).toBe("error"))
+
+    act(() => {
+      emit("conversation:created", {
+        workspaceId: WORKSPACE_ID,
+        streamId: STREAM_ID,
+        conversation: makeConversation("conv_a"),
+      })
+    })
+
+    await waitFor(() => expect(firstPaint()).toEqual({ listPending: false, conversations: fetchedList }))
+  })
+
+  it("should persist the stream's whole list when the request answers, and each later cache write", async () => {
+    serveList(() => Promise.resolve(fetchedList))
+    const { queryClient } = renderStreamList()
+    const stored = async () => (await db.streamConversations.get([WORKSPACE_ID, STREAM_ID]))?.conversations
+
+    await waitFor(async () => expect(await stored()).toEqual(fetchedList))
+
+    act(() => {
+      queryClient.setQueryData(listKey(), cachedList)
+    })
+    await waitFor(async () => expect(await stored()).toEqual(cachedList))
+  })
+
+  it("should not write the store again when a cache write changes nothing", async () => {
+    serveList(() => Promise.resolve(fetchedList))
+    const stored = vi.spyOn(db.streamConversations, "put")
+    const { queryClient } = renderStreamList()
+    await waitFor(() => expect(stored).toHaveBeenCalledTimes(1))
+
+    act(() => {
+      queryClient.setQueryData(listKey(), (old: StreamConversation[] | undefined) => old)
+    })
+    expect(stored).toHaveBeenCalledTimes(1)
+  })
+
+  it("should keep the request's answer fresh when the store read finishes after it", async () => {
+    await cacheList(cachedList)
+    let finishRead!: () => void
+    const read = new Promise<void>((resolve) => (finishRead = resolve))
+    const realGet = db.streamConversations.get.bind(db.streamConversations)
+    vi.spyOn(db.streamConversations, "get").mockImplementation(((key: [string, string]) =>
+      read.then(() => realGet(key))) as typeof db.streamConversations.get)
+    serveList(() => Promise.resolve(fetchedList))
+    const { queryClient, firstPaint } = renderStreamList()
+    await waitFor(() => expect(queryClient.getQueryData(listKey())).toEqual(fetchedList))
+    const answeredAt = queryClient.getQueryState(listKey())!.dataUpdatedAt
+
+    await act(async () => finishRead())
+    await waitFor(() => expect(firstPaint().listPending).toBe(false))
+    expect({
+      conversations: firstPaint().conversations,
+      dataUpdatedAt: queryClient.getQueryState(listKey())!.dataUpdatedAt,
+    }).toEqual({ conversations: fetchedList, dataUpdatedAt: answeredAt })
+  })
+
+  it("should never persist a filtered list as the stream's list", async () => {
+    serveList(() => Promise.resolve(fetchedList))
+    const { queryClient, wrapper } = createWrapper()
+    renderHook(
+      () => {
+        usePersistStreamConversations()
+        return useConversations(WORKSPACE_ID, STREAM_ID, { status: "active" })
+      },
+      { wrapper }
+    )
+
+    await waitFor(() =>
+      expect(queryClient.getQueryData(conversationKeys.list(WORKSPACE_ID, STREAM_ID, { status: "active" }))).toEqual(
+        fetchedList
+      )
+    )
+    expect(await db.streamConversations.toArray()).toEqual([])
   })
 })
 

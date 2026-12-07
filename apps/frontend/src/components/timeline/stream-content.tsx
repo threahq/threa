@@ -136,7 +136,11 @@ import { buildMessageConversationMap } from "./conversation-overlay/model"
 import type { ConversationOverlayContext } from "./conversation-overlay/model"
 import { MessageConversationProvider } from "./conversation-overlay/message-conversation-context"
 import { useConversationMembershipHeal } from "./conversation-overlay/use-conversation-membership-heal"
-import { useConversations, useReassignMessagesToConversation } from "@/hooks/use-conversations"
+import {
+  conversationMembershipStreamId,
+  useConversations,
+  useReassignMessagesToConversation,
+} from "@/hooks/use-conversations"
 import { conversationColor } from "./conversation-overlay/model"
 import {
   DropdownMenu,
@@ -317,6 +321,42 @@ export function shouldStartHighlightClear(args: {
  * anchor/highlight the target when it lands.
  */
 export const DEEP_LINK_HOLD_MAX_MS = 600
+
+/**
+ * Max time the first paint may wait, once the events are in, for the
+ * conversation list that splits author runs. Past this bound a later regroup is
+ * better than a timeline held behind a slow network.
+ */
+export const CONVERSATION_LIST_HOLD_MAX_MS = 1000
+
+/**
+ * Whether the timeline's first paint waits for the conversation membership its
+ * author runs split on: while the stream (and so which list applies) is still
+ * unknown, and while the list is pending. The bound runs from when the events
+ * are in. A stream's hold releases once: a list that goes pending again later
+ * (a paused request resuming on reconnect) must not put the skeleton back over
+ * rows already on screen.
+ */
+export function useConversationListHold(args: {
+  streamId: string
+  enabled: boolean
+  streamKnown: boolean
+  listPending: boolean
+  eventsLoading: boolean
+}): boolean {
+  const { streamId, eventsLoading } = args
+  const [releasedFor, setReleasedFor] = useState<string | null>(null)
+  const pending = !args.streamKnown || args.listPending
+  // Set while rendering, not in an effect: the release costs no extra commit.
+  if (args.enabled && !pending && releasedFor !== streamId) setReleasedFor(streamId)
+  const holding = args.enabled && pending && releasedFor !== streamId
+  useEffect(() => {
+    if (!holding || eventsLoading) return
+    const timer = setTimeout(() => setReleasedFor(streamId), CONVERSATION_LIST_HOLD_MAX_MS)
+    return () => clearTimeout(timer)
+  }, [holding, eventsLoading, streamId])
+  return holding
+}
 
 // Top-spacer heights, in px. These are handed to virtua as `startMargin` and
 // also size the spacer element itself, so they are numbers this component knows
@@ -753,21 +793,16 @@ export function StreamContent({
     streamId,
     enabled: conversationOverlayActive,
   })
-  // Always-on membership for the per-message "Show in conversation" action — it
-  // should open the conversation panel without the user first painting the
-  // overlay. A conversation spans its root + the root's threads (one root), so a
-  // THREAD view resolves membership from the ROOT's conversation list (where the
-  // thread's replies live as secondary members and the opener as primary), not
-  // the thread's own list (which has none). A channel/DM uses its own list. The
-  // query key matches the overlay's when both are live, so they dedupe.
-  const conversationMembershipStreamId = isThread ? (stream?.rootStreamId ?? null) : streamId
-  const conversationMembershipEnabled =
-    !isDraft && !!conversationMembershipStreamId && (isThread || supportsConversationOverlay)
-  const { conversations: streamConversations, refetch: refetchStreamConversations } = useConversations(
-    workspaceId,
-    conversationMembershipStreamId ?? "",
-    { enabled: conversationMembershipEnabled }
-  )
+  // Always-on membership for the per-message "Show in conversation" action, so it
+  // opens the conversation panel without the overlay painted. Same query key as
+  // the overlay's, so they dedupe.
+  const membershipStreamId = isDraft ? null : conversationMembershipStreamId(stream)
+  const conversationMembershipEnabled = membershipStreamId !== null
+  const {
+    conversations: streamConversations,
+    listPending: conversationListPending,
+    refetch: refetchStreamConversations,
+  } = useConversations(workspaceId, membershipStreamId ?? "", { enabled: conversationMembershipEnabled })
   const conversationIdByMessageId = useMemo(
     () => buildMessageConversationMap(streamConversations),
     [streamConversations]
@@ -895,7 +930,7 @@ export function StreamContent({
   const {
     events,
     holes,
-    isLoading,
+    isLoading: eventsLoading,
     isConfirmedEmpty,
     isResolved,
     error,
@@ -913,6 +948,19 @@ export function StreamContent({
     currentJumpGeneration,
     isJumpMode,
   } = useEvents(workspaceId, streamId, { enabled: !isDraft, loadAll: isThread })
+
+  // The first paint already splits author runs at conversation boundaries:
+  // until the membership is in, the timeline reads as still loading, so the
+  // landing, the settle and the reveal all wait on it as on the events.
+  const holdForConversationList = useConversationListHold({
+    streamId,
+    enabled: !isDraft && !error,
+    streamKnown: !!stream,
+    // An empty timeline has no runs to split; its empty state shows at once.
+    listPending: conversationListPending && !isConfirmedEmpty,
+    eventsLoading,
+  })
+  const isLoading = eventsLoading || holdForConversationList
 
   // The viewer's newest message the server holds in this stream — drives the
   // "Show in conversation" membership heal below. An unsent row has no
@@ -2500,6 +2548,12 @@ export function StreamContent({
       dividerEventId,
     })
     if (landing === "wait") return
+    // A positional landing takes the cold-load settle over, so the settle must
+    // have started first. It starts once the scroller is attached, which is one
+    // commit after the rows when the open was held behind its skeleton; a
+    // landing engaged before that would be pinned over at the tail.
+    const positional = landing.kind === "restore" || landing.kind === "marker"
+    if (useVirtualized && positional && !virtualScrollerEl) return
     landingRef.current.decided = true
     landingPendingRef.current = false
     // "tail" is the cold-load settle's own landing (it is already pinning
@@ -2558,6 +2612,7 @@ export function StreamContent({
     }
   }, [
     useVirtualized,
+    virtualScrollerEl,
     workspaceId,
     streamId,
     navigationType,

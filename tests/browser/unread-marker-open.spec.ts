@@ -255,6 +255,65 @@ test.describe("Unread marker open", () => {
     await otherContext.close()
   })
 
+  test("should paint at the divider when the open waited for the conversation list", async ({ page, browser }) => {
+    // The rows are in before the scroller mounts: the open is held for a
+    // conversation list this device never saved and the server answers late.
+    const conversationList = /\/api\/workspaces\/[^/]+\/streams\/[^/]+\/conversations(\?|$)/
+    await page.route(conversationList, (route) => route.abort())
+    const { prefix, workspaceId, streamId, otherContext } = await setUpUnreadChannel(browser, page)
+    await page.setViewportSize({ width: 1024, height: 500 })
+    await page.unroute(conversationList)
+    await page.route(conversationList, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      await route.continue()
+    })
+
+    await page.addInitScript(() => {
+      const frames = { revealed: 0, atTail: 0 }
+      ;(window as unknown as { __landingFrames: typeof frames }).__landingFrames = frames
+      const tick = () => {
+        const scroller = document.querySelector<HTMLElement>("[data-suppress-pull-refresh]")
+        const revealed =
+          scroller?.querySelector("[data-message-id]") && !document.querySelector('[data-testid="settle-mask"]')
+        if (scroller && revealed) {
+          frames.revealed++
+          if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40) frames.atTail++
+        }
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await page.goto(`/w/${workspaceId}/s/${streamId}`)
+
+    const firstUnread = page
+      .getByRole("main")
+      .locator(".message-item")
+      .filter({ hasText: `${prefix}-unread msg-001` })
+      .first()
+    await expect(firstUnread).toBeVisible({ timeout: 20000 })
+    await expect(page.getByTestId("settle-mask")).toHaveCount(0, { timeout: 20000 })
+    const scrollerBox = await page.locator("[data-suppress-pull-refresh]").boundingBox()
+    expect(scrollerBox).not.toBeNull()
+    await expect
+      .poll(
+        async () => {
+          const box = await firstUnread.boundingBox()
+          return box ? Math.round(box.y - scrollerBox!.y) : -9999
+        },
+        { timeout: 10000, message: "first unread should sit near the viewport top" }
+      )
+      .toBeLessThan(200)
+
+    await page.waitForTimeout(500)
+    const frames = await page.evaluate(
+      () => (window as unknown as { __landingFrames: { revealed: number; atTail: number } }).__landingFrames
+    )
+    expect(frames.revealed).toBeGreaterThan(0)
+    expect(frames.atTail, "no revealed frame may show the tail").toBe(0)
+
+    await otherContext.close()
+  })
+
   test("a stale saved anchor falls through to the marker — same atomic decision, no race", async ({
     page,
     browser,
