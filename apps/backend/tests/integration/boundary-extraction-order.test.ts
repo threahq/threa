@@ -452,6 +452,57 @@ describe("boundary extraction order", () => {
     })
   }, 60_000)
 
+  test("a message that joins the line while the head's departure waits behind a turn check is woken", async () => {
+    const head = await send(channelA, "Head, about to leave the line")
+    await enqueueWritten()
+    const headRow = await pool.query<{ position: string }>(sql`
+      SELECT position FROM boundary_pending_messages
+      WHERE workspace_id = ${testWorkspaceId} AND message_id = ${head}
+    `)
+    const service = new BoundaryExtractionService(pool, extractor, memoryHost)
+    // Holds the head's row the way a turn check does.
+    const checking = await pool.connect()
+    await checking.query("BEGIN")
+    await checking.query(sql`
+      SELECT 1 FROM boundary_pending_messages
+      WHERE workspace_id = ${testWorkspaceId} AND message_id = ${head}
+      FOR SHARE
+    `)
+
+    const left = service.leaveLine(testWorkspaceId, {
+      rootStreamId: channelA,
+      position: headRow.rows[0]!.position,
+      waits: false,
+    })
+    await until(async () => {
+      const waiting = await pool.query(sql`
+        SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND pid <> pg_backend_pid()
+          AND wait_event_type = 'Lock' AND query LIKE '%boundary_pending_messages%'
+      `)
+      return (waiting.rowCount ?? 0) > 0
+    }, "the departure to wait on the head's row")
+    const joined = await send(channelA, "Joins while the head is leaving")
+    await enqueueWritten()
+    // As its own turn check leaves it: asleep for the fallback.
+    await pool.query(sql`
+      UPDATE queue_messages SET process_after = NOW() + INTERVAL '10 minutes'
+      WHERE workspace_id = ${testWorkspaceId} AND payload->>'messageId' = ${joined}
+    `)
+    await checking.query("COMMIT")
+    checking.release()
+    await left
+
+    const joinedJob = await pool.query<{ due: boolean }>(sql`
+      SELECT process_after <= NOW() AS due FROM queue_messages
+      WHERE workspace_id = ${testWorkspaceId} AND payload->>'messageId' = ${joined}
+    `)
+    expect({ joinedIsDue: joinedJob.rows[0]!.due, line: await line() }).toEqual({
+      joinedIsDue: true,
+      line: [{ messageId: joined, rootStreamId: channelA }],
+    })
+  }, 60_000)
+
   test("a job enqueued without a line row, as by the previous deploy, is placed", async () => {
     const id = await send(channelA, "Queued by the previous deploy")
 

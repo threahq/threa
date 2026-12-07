@@ -36,9 +36,10 @@ export const PendingPlacementRepository = {
    * enqueued again after its first job left the line has a row that belongs to the second job, and the first job's
    * retry must not remove it.
    *
-   * The row ahead is read with a lock. A message leaving the line picks whom to wake before its departure commits, so
-   * a message that joined in between was not picked and would still see the leaving row. The lock waits for that
-   * commit and then finds the row gone, instead of sleeping the whole fallback behind it.
+   * The row ahead is read with a lock, and `leave` locks its rows before it picks whom to wake. A check that got its
+   * lock first belongs to a message already committed to the line, so the pick sees it. A check that came second waits
+   * for the departure to commit and finds the row gone. Without the pair a message joining mid-departure is neither
+   * picked nor let through, and sleeps the whole fallback with its channel behind it.
    */
   async findTurn(
     db: Querier,
@@ -68,9 +69,18 @@ export const PendingPlacementRepository = {
 
   /**
    * Removes this message's row and every earlier row of its root stream, all of whose jobs had finished. Returns the
-   * job of the message now first in the line, or null when none waits.
+   * job of the message now first in the line, or null when none waits. Runs in the caller's transaction: the rows are
+   * locked in a statement of their own, so the statement that picks the next message reads the line as it stands
+   * after every turn check that saw them.
    */
   async leave(db: Querier, workspaceId: string, turn: PlacementTurn): Promise<string | null> {
+    await db.query(sql`
+      SELECT 1 FROM boundary_pending_messages
+      WHERE workspace_id = ${workspaceId}
+        AND root_stream_id = ${turn.rootStreamId}
+        AND position <= ${turn.position}
+      FOR UPDATE
+    `)
     const result = await db.query<{ queue_message_id: string }>(sql`
       WITH gone AS (
         DELETE FROM boundary_pending_messages
