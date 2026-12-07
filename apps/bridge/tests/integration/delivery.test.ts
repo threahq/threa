@@ -554,4 +554,42 @@ describe("slack.event delivery with a channel allowlist", () => {
       batches: [[ADA, GENERAL, HELLO]],
     })
   })
+
+  test("17. a listed conversation's message loses the messages it quotes from unlisted conversations", async () => {
+    const ts = "1765000100.000200"
+    const quoting = {
+      ...messageEvent,
+      event_id: "Ev0SYNTHALW8",
+      event: {
+        ...messageEvent.event,
+        ts,
+        event_ts: ts,
+        text: "Take a look",
+        attachments: [
+          { is_share: true, channel_id: "C0SYNTH03", author_name: "Bo", text: "Synthetic secret plan" },
+          { is_msg_unfurl: true, text: "Synthetic quote that names no source" },
+          { is_share: true, channel_id: "C0SYNTH01", author_name: "Ada", text: "Synthetic earlier hello" },
+          { title: "Synthetic docs", title_link: "https://example.com/docs", text: "Synthetic page summary" },
+        ],
+      },
+    }
+    expect((await app.postEvent(JSON.stringify(quoting))).status).toBe(200)
+    const event = await settled(quoting.event_id)
+
+    expect({ status: event?.status, batch: fakeIngest.batches.at(-1) as unknown[] }).toEqual({
+      status: "delivered",
+      batch: [
+        {
+          ...HELLO,
+          externalId: `C0SYNTH01:${ts}`,
+          createdAt: "2025-12-06T05:48:20.000Z",
+          orderKey: 1765000100000200,
+          markdown:
+            "Take a look\n\nAda\nSynthetic earlier hello\n\n**[Synthetic docs](https://example.com/docs)**\nSynthetic page summary",
+          permalink: "https://synthetic-team.slack.com/archives/C0SYNTH01/p1765000100000200",
+          version: 1765000100000200,
+        },
+      ],
+    })
+  })
 })

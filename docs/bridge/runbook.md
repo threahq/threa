@@ -2,7 +2,7 @@
 
 `apps/bridge` copies one Slack workspace into the memory service (`docs/memory/runbook.md`). It holds a user token for each person who installed it, receives their Events API deliveries, and turns messages, channels, members and people into memory ingest ops. Every 10 minutes it also reconciles: it reads recent history and the user directory, and sends memory whatever an event missed. When someone installs, it backfills the last 30 days of every channel they can read.
 
-The bridge reads public and private channels, Slack Connect channels included. It never reads DMs or group DMs: the Slack app asks for no DM scope, and a message event from a DM or group DM is skipped with `not_a_channel` before any Slack call. A bridge installed when it still read DMs keeps their rows in `slack_channels` but never reads them again, and memory keeps what it already received from them.
+The bridge reads public and private channels, Slack Connect channels included. It never reads DMs or group DMs: the Slack app asks for no DM scope, and a message event from a DM or group DM is skipped with `not_a_channel` before any Slack call. A bridge installed when it still read DMs keeps their rows in `slack_channels` but never reads them again. Memory keeps what it already received from them, and their member lists are no longer refreshed, so someone deactivated and reactivated in Slack does not get their old DMs back in memory. A token issued then keeps its DM scopes until it is revoked in Slack: revoke it and install again to drop them.
 
 The bridge never posts to Slack and has no bot user. It reads only what the installers can read, and with `SLACK_CHANNEL_ALLOWLIST` set only the channels on that list (see [Limit the bridge to listed channels](#limit-the-bridge-to-listed-channels)). A private channel reaches memory only while one of its members has installed the bridge.
 
@@ -154,11 +154,13 @@ With a list set, for a conversation not on it:
 - Reconcile and backfill do not read it: no `conversations.info`, `conversations.members`, `conversations.history` or `conversations.replies` call, and nothing about it (container, members, messages) is sent to memory.
 - An event stored before the list was set or narrowed is skipped without a Slack call and ends `skipped` with `conversation_not_allowed`. The member refresh after a reactivated user's `user_change` also leaves it out.
 - A mention of it in a message from a listed conversation shows its id, never its name.
+- A message from it that someone shares, forwards or links into a listed conversation is left out of that message, which keeps only its own text. A quote that names no source conversation is left out too.
 
 What the list does not do:
 
 - The user directory is still synced: the bridge stores every Slack user's profile in its database every 6 hours, and sends memory the profile changes of people memory already has.
 - `users.conversations` still returns every channel of each installed user. The bridge goes through that list in its process memory and stores nothing of the channels not on it.
+- An event for a listed conversation is stored whole until it is handled, usually within seconds, so a quote from an unlisted conversation sits in the bridge's `slack_events` table for that long. An event that ends `dead` keeps its payload.
 - What memory already holds from a conversation taken off the list stays there, as with `memory channels off`. Narrowing the list only stops new reads. A conversation added to the list is read on the next reconcile pass, from its cursor or 30 days back.
 
 To find a conversation's id, open it in Slack in a browser: the address ends in the id, `app.slack.com/client/T…/C…`. For a channel the id is also at the bottom of the channel details, opened by clicking the channel name.

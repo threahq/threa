@@ -77,8 +77,9 @@ export class IngestPlanner {
     for (const message of messages) {
       const verdict = classifyMessage(message)
       if (isTombstone(message)) tombstones.push(message)
-      else if (verdict.ingest) kept.push({ message, authorId: verdict.authorId })
-      else skipped.push({ ts: message.ts, reason: verdict.reason })
+      else if (verdict.ingest) {
+        kept.push({ message: this.deps.channelAllowlist.withoutUnlistedQuotes(message), authorId: verdict.authorId })
+      } else skipped.push({ ts: message.ts, reason: verdict.reason })
     }
     const skipAll = (reason: string) => ({
       plan: null,
