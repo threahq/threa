@@ -44,7 +44,16 @@ function reassignmentEvent(overrides: Partial<Record<string, unknown>> = {}): Ou
   } as unknown as OutboxEvent
 }
 
-describe("MessageEmbeddingHandler conversation assignment events", () => {
+function editedEvent(): OutboxEvent {
+  return {
+    id: 3n,
+    eventType: "message:edited",
+    createdAt: new Date(),
+    payload: { workspaceId: "ws_1", streamId: "stream_x", event: { payload: { messageId: "msg_1" } } },
+  } as unknown as OutboxEvent
+}
+
+describe("MessageEmbeddingHandler", () => {
   afterEach(() => mock.restore())
 
   function arrange(isSealed: boolean) {
@@ -84,6 +93,16 @@ describe("MessageEmbeddingHandler conversation assignment events", () => {
     expect(jobQueue.send.mock.calls[0]).toEqual([
       JobQueues.MESSAGE_EMBEDDING_GENERATE,
       { messageId: "msg_1", workspaceId: "ws_1" },
+    ])
+  })
+
+  it("should enqueue an embedding job when a message is edited", async () => {
+    const { handler, jobQueue } = arrange(false)
+
+    await handler.run(editedEvent())
+
+    expect(jobQueue.send.mock.calls).toEqual([
+      [JobQueues.MESSAGE_EMBEDDING_GENERATE, { messageId: "msg_1", workspaceId: "ws_1" }],
     ])
   })
 

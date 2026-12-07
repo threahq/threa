@@ -7,7 +7,7 @@ import type { IngestOp, IngestOpResult } from "@threahq/types"
 import { DailyBudgetGate, DailySpendRecorder } from "../../src/ai-spend"
 import { createStubAIParts } from "../../src/main-deps"
 import { startMemoryTestApp, type MemoryTestApp } from "../app"
-import { author, container, members, message } from "../ingest-ops"
+import { author, container, edit, members, message } from "../ingest-ops"
 
 const ADA = "U0SYNTHA1"
 const BEA = "U0SYNTHB2"
@@ -61,6 +61,7 @@ async function seedWorkspace(app: MemoryTestApp, ops: IngestOp[]) {
   const [ada, bea] = body.results.map(recordIdOf)
   return {
     workspaceId,
+    integrationKey,
     keys: { ada: await app.personalKeyFor(workspaceId, ada!), bea: await app.personalKeyFor(workspaceId, bea!) },
   }
 }
@@ -271,6 +272,28 @@ describe("message search backfill", () => {
         { backfill_name: "message-search-config", delayed: true },
       ],
       backfilled: [{ search_config: indexed.rows[0]!.search_config, embedded: true }],
+    })
+  })
+
+  test("an ingested edit re-embeds the message from its new text", async () => {
+    const original = message(PUBLIC, 10, ADA, "Synthetic lighthouse inspection is booked for Friday")
+    const { workspaceId, integrationKey } = await seedWorkspace(app, [original])
+    const sourceHash = async () => {
+      const { rows } = await app.db.pool.query<{ embedding_source_hash: string | null }>(sql`
+        SELECT embedding_source_hash FROM messages WHERE workspace_id = ${workspaceId}
+      `)
+      return rows[0]!.embedding_source_hash
+    }
+    const before = await sourceHash()
+
+    await app.ingest(integrationKey, [edit(original, 30, "Synthetic lighthouse inspection moved to Monday")])
+    await app.memory.drain()
+    const after = await sourceHash()
+
+    expect({ embeddedBefore: before !== null, embeddedAfter: after !== null, reEmbedded: after !== before }).toEqual({
+      embeddedBefore: true,
+      embeddedAfter: true,
+      reEmbedded: true,
     })
   })
 })

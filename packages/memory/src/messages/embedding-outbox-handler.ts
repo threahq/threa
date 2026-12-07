@@ -13,8 +13,9 @@ import type { StreamGate } from "../host"
 /**
  * Embedding generation runs async - messages are immediately searchable via
  * keyword search, and become semantically searchable once the embedding is ready.
- * Conversation assignment/reassignment events re-embed the message with its
- * (now-known) conversation context.
+ * An edit re-embeds the message with its new text, and conversation
+ * assignment/reassignment events re-embed it with its (now-known)
+ * conversation context.
  */
 export class MessageEmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly jobQueue: MemoryJobSender
@@ -27,7 +28,7 @@ export class MessageEmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent>
   }
 
   protected async processEvent(event: OutboxEvent): Promise<void> {
-    if (event.eventType === "message:created") {
+    if (event.eventType === "message:created" || event.eventType === "message:edited") {
       const payload = parseMessagePayload(event.payload)
       if (!payload) {
         logger.debug({ eventId: event.id.toString() }, "MessageEmbeddingHandler: malformed event, skipping")
