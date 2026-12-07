@@ -5904,7 +5904,11 @@ describe("registerStreamSocketHandlers — workspace isolation", () => {
     cleanupA()
 
     const rows = await db.events.toArray()
-    expect(Object.fromEntries(rows.map((row) => [row.workspaceId, row.payload.reactions]))).toEqual({
+    expect(
+      Object.fromEntries(
+        rows.map((row) => [row.workspaceId, (row.payload as { reactions: Record<string, string[]> }).reactions])
+      )
+    ).toEqual({
       ws_a: {},
       ws_b: { "👍": ["usr_x"] },
     })
