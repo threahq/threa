@@ -35,7 +35,7 @@ describe("createInternalAuthMiddleware", () => {
     const request = { method: "GET", path: "/internal/thing", expectedLength: 8 }
     expect(logged).toEqual([
       [{ ...request, header: "absent" }, "Internal API key refused"],
-      [{ ...request, header: "different", providedLength: 9 }, "Internal API key refused"],
+      [{ ...request, header: "different", providedLength: 9, timesOnWire: 1 }, "Internal API key refused"],
       [{ ...request, header: "repeated", providedLengths: [8, 9], timesOnWire: 2 }, "Internal API key refused"],
     ])
   })

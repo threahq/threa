@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from "pg"
-import { sql, withTransaction, withClient } from "@threahq/backend-common"
+import { sql, withTransaction, withClient, QueueRepository } from "@threahq/backend-common"
 import { ConversationRepository, distinctAuthors, type Conversation } from "./repository"
+import { PendingPlacementRepository, type PlacementTurn } from "./pending-placement-repository"
 import {
   RecordMessageRepository as MessageRepository,
   RecordStreamRepository,
@@ -65,6 +66,17 @@ export class BoundaryExtractionService {
     private extractor: BoundaryExtractor,
     private host: Pick<MemoryHost, "partner" | "context">
   ) {}
+
+  /**
+   * Takes a placed message out of its root stream's line and wakes the message now first in it. One transaction: a
+   * wake that fails takes the departure back with it, so the retry still has a row to leave by.
+   */
+  async leaveLine(workspaceId: string, turn: PlacementTurn): Promise<void> {
+    await withTransaction(this.pool, async (client) => {
+      const next = await PendingPlacementRepository.leave(client, workspaceId, turn)
+      if (next) await QueueRepository.wake(client, next)
+    })
+  }
 
   /**
    * On-demand, read-only: ask the clustering model how an existing conversation

@@ -586,8 +586,7 @@ describe("QueueRepository", () => {
     // own millisecond would find it in the future. Each claim reads a clock a
     // second further on.
     let claims = 0
-    const claim = async (claimedBy: string, leaseMs = 10_000) => {
-      const now = new Date(Date.now() + ++claims * 1_000)
+    const claim = async (claimedBy: string, leaseMs = 10_000, now = new Date(Date.now() + ++claims * 1_000)) => {
       const claimed = await QueueRepository.batchClaimMessages(pool, {
         queueName: "test.wake",
         workspaceId: "ws_test_wake",
@@ -632,8 +631,9 @@ describe("QueueRepository", () => {
     })
 
     test("should not sleep through a wake that lands after the worker's lease ran out", async () => {
-      await insert("queue_test_woken", new Date())
-      await claim("worker_a", 0)
+      const aMinuteAgo = new Date(Date.now() - 60_000)
+      await insert("queue_test_woken", aMinuteAgo)
+      await claim("worker_a", 0, aMinuteAgo)
 
       await QueueRepository.wake(pool, "queue_test_woken")
       await defer("queue_test_woken", "worker_a")

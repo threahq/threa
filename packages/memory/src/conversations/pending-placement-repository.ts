@@ -35,25 +35,29 @@ export const PendingPlacementRepository = {
    * This job's place in its root stream's line, or null when it holds none. The row must be this job's own: a message
    * enqueued again after its first job left the line has a row that belongs to the second job, and the first job's
    * retry must not remove it.
+   *
+   * The row ahead is read with a lock. A message leaving the line picks whom to wake before its departure commits, so
+   * a message that joined in between was not picked and would still see the leaving row. The lock waits for that
+   * commit and then finds the row gone, instead of sleeping the whole fallback behind it.
    */
   async findTurn(
     db: Querier,
     params: { workspaceId: string; messageId: string; queueMessageId: string }
   ): Promise<PlacementTurn | null> {
     const result = await db.query<{ root_stream_id: string; position: string; waits: boolean }>(sql`
-      SELECT
-        mine.root_stream_id,
-        mine.position,
-        EXISTS (
-          SELECT 1
-          FROM boundary_pending_messages ahead
-          JOIN queue_messages q ON q.id = ahead.queue_message_id AND q.workspace_id = ahead.workspace_id
-          WHERE ahead.workspace_id = mine.workspace_id
-            AND ahead.root_stream_id = mine.root_stream_id
-            AND ahead.position < mine.position
-            AND ${unfinishedQueueMessageSql("q")}
-        ) AS waits
+      SELECT mine.root_stream_id, mine.position, ahead.message_id IS NOT NULL AS waits
       FROM boundary_pending_messages mine
+      LEFT JOIN LATERAL (
+        SELECT earlier.message_id
+        FROM boundary_pending_messages earlier
+        JOIN queue_messages q ON q.id = earlier.queue_message_id AND q.workspace_id = earlier.workspace_id
+        WHERE earlier.workspace_id = mine.workspace_id
+          AND earlier.root_stream_id = mine.root_stream_id
+          AND earlier.position < mine.position
+          AND ${unfinishedQueueMessageSql("q")}
+        LIMIT 1
+        FOR SHARE OF earlier
+      ) ahead ON true
       WHERE mine.workspace_id = ${params.workspaceId}
         AND mine.message_id = ${params.messageId}
         AND mine.queue_message_id = ${params.queueMessageId}

@@ -9,16 +9,20 @@ export { INTERNAL_API_KEY_HEADER }
 /**
  * The shape of what arrived in place of the key, never the key. A header that
  * is neither absent nor one string has been seen once, from a caller that sent
- * the right key once, so that case also says how often the name was on the wire.
+ * the right key once. A runtime may also join a repeated header into one
+ * string, so every refusal says how often the name was on the wire.
  */
 function describeProvided(req: Request, provided: unknown) {
   if (provided === undefined) return { header: "absent" }
-  if (typeof provided === "string") return { header: "different", providedLength: Buffer.byteLength(provided) }
   const name = INTERNAL_API_KEY_HEADER.toLowerCase()
+  const timesOnWire = req.rawHeaders.filter((raw, index) => index % 2 === 0 && raw.toLowerCase() === name).length
+  if (typeof provided === "string") {
+    return { header: "different", providedLength: Buffer.byteLength(provided), timesOnWire }
+  }
   return {
     header: Array.isArray(provided) ? "repeated" : typeof provided,
     providedLengths: Array.isArray(provided) ? provided.map((value) => String(value).length) : undefined,
-    timesOnWire: req.rawHeaders.filter((raw, index) => index % 2 === 0 && raw.toLowerCase() === name).length,
+    timesOnWire,
   }
 }
 

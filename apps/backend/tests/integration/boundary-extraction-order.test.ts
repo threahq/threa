@@ -415,6 +415,43 @@ describe("boundary extraction order", () => {
     })
   }, 60_000)
 
+  test("a message that checks its turn while the head's departure is uncommitted is placed, not sent back to sleep", async () => {
+    const head = await send(channelA, "Head, leaving the line")
+    const next = await send(channelA, "Checks its turn while the head leaves")
+    await enqueueWritten()
+    const nextJob = await pool.query<{ id: string }>(sql`
+      SELECT queue_message_id AS id FROM boundary_pending_messages
+      WHERE workspace_id = ${testWorkspaceId} AND message_id = ${next}
+    `)
+    const worker = createBoundaryExtractionWorker({
+      pool,
+      service: new BoundaryExtractionService(pool, extractor, memoryHost),
+    })
+    const leaving = await pool.connect()
+    await leaving.query("BEGIN")
+    await leaving.query(sql`
+      DELETE FROM boundary_pending_messages WHERE workspace_id = ${testWorkspaceId} AND message_id = ${head}
+    `)
+
+    const outcome = worker({
+      id: nextJob.rows[0]!.id,
+      name: JobQueues.BOUNDARY_EXTRACT,
+      data: { messageId: next, streamId: channelA, workspaceId: testWorkspaceId },
+    }).then(
+      () => "placed",
+      (error: Error) => error.name
+    )
+    await leaving.query("SELECT pg_sleep(0.3)")
+    await leaving.query("COMMIT")
+    leaving.release()
+
+    expect({ outcome: await outcome, placements: extractor.log, line: await line() }).toEqual({
+      outcome: "placed",
+      placements: placementLog([next]),
+      line: [],
+    })
+  }, 60_000)
+
   test("a job enqueued without a line row, as by the previous deploy, is placed", async () => {
     const id = await send(channelA, "Queued by the previous deploy")
 
