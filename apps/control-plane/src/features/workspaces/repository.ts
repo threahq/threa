@@ -247,19 +247,25 @@ export const WorkspaceRegistryRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** Null when no workspace has the id; otherwise its WorkOS organization, if one exists yet. */
+  /**
+   * Null when no workspace has the id; otherwise its WorkOS organization, if one exists yet, and
+   * whether the name or icon differed from what was stored.
+   */
   async updateIdentity(
     db: Querier,
     id: string,
     identity: { name: string; iconKey: string | null }
-  ): Promise<{ workosOrganizationId: string | null } | null> {
-    const result = await db.query<{ workos_organization_id: string | null }>(
-      `UPDATE workspace_registry SET name = $2, icon_key = $3, updated_at = NOW() WHERE id = $1
-       RETURNING workos_organization_id`,
+  ): Promise<{ workosOrganizationId: string | null; changed: boolean } | null> {
+    const result = await db.query<{ workos_organization_id: string | null; changed: boolean }>(
+      `UPDATE workspace_registry w SET name = $2, icon_key = $3, updated_at = NOW()
+       FROM (SELECT name, icon_key FROM workspace_registry WHERE id = $1 FOR UPDATE) old
+       WHERE w.id = $1
+       RETURNING w.workos_organization_id,
+                 (old.name IS DISTINCT FROM w.name OR old.icon_key IS DISTINCT FROM w.icon_key) AS changed`,
       [id, identity.name, identity.iconKey]
     )
     const row = result.rows[0]
-    return row ? { workosOrganizationId: row.workos_organization_id } : null
+    return row ? { workosOrganizationId: row.workos_organization_id, changed: row.changed } : null
   },
 
   async updateTier(db: Querier, id: string, tier: WorkspaceTier): Promise<boolean> {

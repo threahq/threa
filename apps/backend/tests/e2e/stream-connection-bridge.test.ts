@@ -89,6 +89,8 @@ describe("Stream connection bridge", () => {
       acceptedBy: "usr_accepter",
       peerWorkspaceIds: [],
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      hostWorkspaceIconKey: null,
+      partnerWorkspaceIconKey: null,
     }
     const share = () => syncConnection(client, connection)
     if (!options.deferShare) await share()

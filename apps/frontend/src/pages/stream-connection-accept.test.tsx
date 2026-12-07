@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import {
   StreamConnectionErrorCodes,
+  getWorkspaceIconUrl,
   type StreamConnection,
   type StreamConnectionLookupResponse,
   type Workspace,
@@ -31,6 +32,9 @@ function makeWorkspace(id: string, name: string): Workspace {
   }
 }
 
+const ACME_ICON = "avatars/ws_acme/workspace/1700000000000"
+const BETA_ICON = "avatars/ws_beta/workspace/1700000000000"
+
 type PendingLookup = Extract<StreamConnectionLookupResponse, { state: "invited" }>
 
 function makeLookup(overrides: Partial<PendingLookup> = {}): PendingLookup {
@@ -43,13 +47,15 @@ function makeLookup(overrides: Partial<PendingLookup> = {}): PendingLookup {
     streamSlug: "design",
     partnerWorkspaceId: null,
     partnerWorkspaceName: null,
+    partnerWorkspaceIconKey: null,
+    hostWorkspaceIconKey: null,
     partners: [],
     ...overrides,
   }
 }
 
 function makePartners(...names: string[]): PendingLookup["partners"] {
-  return names.map((name) => ({ workspaceId: `ws_${name.toLowerCase()}`, workspaceName: name }))
+  return names.map((name) => ({ workspaceId: `ws_${name.toLowerCase()}`, workspaceName: name, workspaceIconKey: null }))
 }
 
 function makeAcceptedLookup(): StreamConnectionLookupResponse {
@@ -62,6 +68,8 @@ function makeAcceptedLookup(): StreamConnectionLookupResponse {
     streamSlug: "design",
     partnerWorkspaceId: "ws_beta",
     partnerWorkspaceName: "Beta",
+    hostWorkspaceIconKey: null,
+    partnerWorkspaceIconKey: null,
   }
 }
 
@@ -310,6 +318,31 @@ describe("StreamConnectionAcceptPage", () => {
     expect(screen.queryByText(/already in this channel/)?.textContent ?? null).toBe(line)
   })
 
+  it("should show the host's and a partner's icons when the invite carries their icon keys", async () => {
+    mockSession({ id: "user_1" }, [makeWorkspace("ws_zeta", "Zeta")])
+    vi.spyOn(streamConnectionsApi, "lookup").mockResolvedValue(
+      makeLookup({
+        hostWorkspaceIconKey: ACME_ICON,
+        partners: [
+          { workspaceId: "ws_beta", workspaceName: "Beta", workspaceIconKey: BETA_ICON },
+          { workspaceId: "ws_gamma", workspaceName: "Gamma", workspaceIconKey: null },
+        ],
+      })
+    )
+
+    renderPage()
+    const heading = await screen.findByRole("heading", { name: "#design from Acme" })
+    const partnerLine = screen.getByText(/already in this channel/)
+
+    expect({
+      host: heading.querySelector("img")?.getAttribute("src"),
+      partners: Array.from(partnerLine.querySelectorAll("img")).map((img) => img.getAttribute("src")),
+    }).toEqual({
+      host: getWorkspaceIconUrl("ws_acme", ACME_ICON, 64),
+      partners: [getWorkspaceIconUrl("ws_beta", BETA_ICON, 64)],
+    })
+  })
+
   it("should point the viewer elsewhere when every workspace they have is already in the channel", async () => {
     mockSession({ id: "user_1" }, [
       makeWorkspace("ws_acme", "Acme"),
@@ -341,7 +374,7 @@ describe("StreamConnectionAcceptPage", () => {
     expect(await screen.findByRole("combobox")).toHaveTextContent("Beta")
     await userEvent.click(screen.getByRole("button", { name: "Accept" }))
 
-    expect(await screen.findByText("Beta is already in this channel.")).toBeInTheDocument()
+    expect(await screen.findByText(/already in this channel/)).toHaveTextContent("Beta is already in this channel.")
     expect({
       selected: screen.getByRole("combobox").textContent,
       alert: screen.queryByRole("alert"),

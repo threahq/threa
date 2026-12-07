@@ -22,6 +22,8 @@ import { getAvatarUrl, resolveActiveStatus, type User } from "@threahq/types"
 import { getInitials } from "@/lib/initials"
 import { formatStatusClearLabel } from "@/lib/status"
 import { useGuestDmOpen } from "@/lib/use-guest-dm-open"
+import { useOtherWorkspace } from "@/lib/use-other-workspace"
+import { WorkspaceIcon } from "@/components/workspace-icon"
 
 /**
  * The profile Call button. A call needs a real DM stream (v1 has no message-less
@@ -114,6 +116,7 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
   const messageStreamId = existingDmStreamId ?? createDmDraftId(userId)
   const messageHref = workspaceId ? `/w/${workspaceId}/s/${messageStreamId}` : undefined
   const guestDmOpen = useGuestDmOpen(workspaceId ?? "")
+  const originWorkspace = useOtherWorkspace(workspaceId ?? "", user?.originWorkspaceId)
 
   const { launch: launchCall, callActive } = useCallLaunch()
 
@@ -139,6 +142,12 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
                 <EmojiText>{user.name}</EmojiText>
               </h2>
               {user.pronouns && <p className="text-sm text-muted-foreground">{user.pronouns}</p>}
+              {originWorkspace && (
+                <p className="mt-1 flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
+                  <WorkspaceIcon workspaceId={originWorkspace.id} iconKey={originWorkspace.iconKey} size={16} />
+                  <span>{originWorkspace.name}</span>
+                </p>
+              )}
               {activeStatus && (
                 <>
                   <p className="mt-1 flex items-center justify-center gap-1.5 text-sm text-muted-foreground">

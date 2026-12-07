@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { VisibilityPicker } from "@/components/ui/visibility-picker"
+import { WorkspaceIcon } from "@/components/workspace-icon"
 import { useAuth } from "@/auth"
 import { useWorkspaces } from "@/hooks"
 import { formatRegion } from "@/lib/regions"
@@ -108,6 +109,24 @@ function isHostUnavailable(error: unknown): boolean {
 }
 
 const LIST_FORMAT = new Intl.ListFormat("en", { style: "long", type: "conjunction" })
+
+function PartnerList({
+  partners,
+}: {
+  partners: Extract<StreamConnectionLookupResponse, { state: "invited" }>["partners"]
+}) {
+  const remaining = [...partners]
+  return LIST_FORMAT.formatToParts(partners.map((p) => p.workspaceName)).map((part) => {
+    const partner = part.type === "element" ? remaining.shift() : undefined
+    if (!partner) return part.value
+    return (
+      <span key={partner.workspaceId} className="inline-flex items-center gap-1 align-bottom">
+        <WorkspaceIcon workspaceId={partner.workspaceId} iconKey={partner.workspaceIconKey} size={16} />
+        {partner.workspaceName}
+      </span>
+    )
+  })
+}
 
 function lookupKey(token: string) {
   return ["stream-connection-lookup", token] as const
@@ -266,7 +285,11 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
       <div className="flex flex-col items-center gap-3 text-center">
         <HaloIcon icon={Link2} tone="primary" />
         <h1 className="text-2xl font-medium leading-tight">
-          <span className="text-primary">{channel}</span> from {lookup.hostWorkspaceName}
+          <span className="text-primary">{channel}</span> from{" "}
+          <span className="inline-flex items-center gap-2 align-bottom">
+            <WorkspaceIcon workspaceId={lookup.hostWorkspaceId} iconKey={lookup.hostWorkspaceIconKey} size={24} />
+            {lookup.hostWorkspaceName}
+          </span>
         </h1>
         <p className="text-sm text-muted-foreground">
           Hosted in {formatRegion(lookup.hostRegion)}. Messages your workspace posts in this channel are stored there
@@ -274,8 +297,8 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
         </p>
         {lookup.partners.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            {LIST_FORMAT.format(lookup.partners.map((p) => p.workspaceName))}{" "}
-            {lookup.partners.length === 1 ? "is" : "are"} already in this channel.
+            <PartnerList partners={lookup.partners} /> {lookup.partners.length === 1 ? "is" : "are"} already in this
+            channel.
           </p>
         )}
       </div>

@@ -25,6 +25,7 @@ import { BotRepository, serializeBot } from "../public-api"
 import { AgentSessionRepository } from "../agents"
 import { projectActiveAgentSessions } from "./active-agent-sessions"
 import { ActorCopyRepository } from "./actor-copy-repository"
+import { StreamConnectionRepository } from "../stream-connections"
 import { displayNameFromWorkos, type WorkosOrgService } from "@threahq/backend-common"
 import { HttpError } from "../../lib/errors"
 import { validateRequest } from "../../lib/validation"
@@ -235,6 +236,7 @@ export function createWorkspaceHandlers({
         inboxHeldStreamIds,
         onboardingStreamId,
         customEmojis,
+        otherWorkspaces,
       ] = await Promise.all([
         workspaceService.getWorkspaceById(workspaceId),
         workspaceService.getUsers(workspaceId, { kind: "user", userId }),
@@ -264,6 +266,7 @@ export function createWorkspaceHandlers({
         streamService.listInboxHeldStreamIds(workspaceId, userId),
         onboardingService.findMeetAriadneStreamId(workspaceId, userId),
         listCustomEmojiEntries(pool, workspaceId),
+        StreamConnectionRepository.listOtherWorkspaces(pool, workspaceId),
       ])
 
       if (!workspace) {
@@ -416,6 +419,7 @@ export function createWorkspaceHandlers({
         personas,
         bots: bots.map(serializeBot),
         actorCopies,
+        otherWorkspaces,
         emojis: [...getEmojiList(), ...customEmojis],
         emojiWeights,
         commands,

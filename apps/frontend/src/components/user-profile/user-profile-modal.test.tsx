@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { MemoryRouter, Routes, Route } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type { GuestDmPolicy, User, WorkspaceBootstrap } from "@threahq/types"
+import { getWorkspaceIconUrl, type GuestDmPolicy, type User, type WorkspaceBootstrap } from "@threahq/types"
 import { render, screen, userEvent, waitFor, within } from "@/test"
 import * as authModule from "@/auth"
 import * as workspacesModule from "@/hooks/use-workspaces"
@@ -87,10 +87,15 @@ function makeManager(): CallController {
   }
 }
 
-function renderModal(manager: CallController, guestDmPolicy?: GuestDmPolicy) {
+function renderModal(
+  manager: CallController,
+  guestDmPolicy?: GuestDmPolicy,
+  otherWorkspaces?: WorkspaceBootstrap["otherWorkspaces"]
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   queryClient.setQueryData(workspaceKeys.bootstrap(WORKSPACE_ID), {
     workspaceSettings: guestDmPolicy ? { guestDmPolicy } : undefined,
+    otherWorkspaces,
   } as unknown as WorkspaceBootstrap)
   return render(
     <QueryClientProvider client={queryClient}>
@@ -191,6 +196,22 @@ describe("UserProfileModal — host user copy", () => {
     expect(screen.getByRole("heading", { name: "Grace" })).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: /Message/i })).toBeNull()
     expect(screen.queryByRole("button", { name: /^Call$/i })).toBeNull()
+  })
+})
+
+describe("UserProfileModal — origin workspace", () => {
+  it("should show the origin workspace's icon and name when the bootstrap knows that workspace", () => {
+    seed(withDm, { originWorkspaceId: "workspace_host" })
+    const iconKey = "avatars/workspace_host/workspace/1700000000000"
+    renderModal(makeManager(), undefined, [{ id: "workspace_host", name: "Harbor Co", iconKey }])
+    expect(screen.getByText("Harbor Co")).toBeInTheDocument()
+    expect(document.querySelector(`img[src="${getWorkspaceIconUrl("workspace_host", iconKey, 64)}"]`)).not.toBeNull()
+  })
+
+  it("should show no workspace line when the origin workspace is not in the bootstrap", () => {
+    seed(withDm, { originWorkspaceId: "workspace_host" })
+    renderModal(makeManager(), undefined, [{ id: "workspace_other", name: "Harbor Co", iconKey: null }])
+    expect(screen.queryByText("Harbor Co")).toBeNull()
   })
 })
 

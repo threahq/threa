@@ -12,6 +12,7 @@ function connection(id: string, overrides: Partial<StreamConnection> = {}): Stre
     streamId: "stream_1",
     remoteWorkspaceId: null,
     remoteWorkspaceName: null,
+    remoteWorkspaceIconKey: null,
     partnerVisibility: null,
     invitedBy: "user_1",
     acceptedBy: null,

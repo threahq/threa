@@ -119,6 +119,8 @@ describe("StreamConnectionService", () => {
       acceptedBy: null,
       peerWorkspaceIds: [],
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      hostWorkspaceIconKey: null,
+      partnerWorkspaceIconKey: null,
       ...overrides,
     }
   }
@@ -145,7 +147,7 @@ describe("StreamConnectionService", () => {
   function seenBy(
     connection: StreamConnectionSnapshot,
     role: "host" | "partner" | "peer",
-    remote: { id: string; name: string } | null
+    remote: { id: string; name: string; iconKey?: string | null } | null
   ) {
     return {
       id: connection.id,
@@ -155,6 +157,7 @@ describe("StreamConnectionService", () => {
       streamId: connection.hostStreamId,
       remoteWorkspaceId: remote?.id ?? null,
       remoteWorkspaceName: remote?.name ?? null,
+      remoteWorkspaceIconKey: remote?.iconKey ?? null,
       partnerVisibility: role === "partner" ? connection.partnerVisibility : null,
       invitedBy: role === "host" ? connection.invitedBy : null,
       acceptedBy: role === "partner" ? connection.acceptedBy : null,
@@ -434,14 +437,25 @@ describe("StreamConnectionService", () => {
       visibility: "private",
       createdBy: second.adminId,
     })
+    const icons = {
+      host: `avatars/${host.id}/workspace/1700000000001`,
+      second: `avatars/${second.id}/workspace/1700000000002`,
+    }
     await StreamConnectionRepository.applySnapshots(pool, [
-      { ...activated(snapshot(host, channel.id), second), peerWorkspaceIds: [third.id] },
-      { ...activated(snapshot(host, channel.id), third), peerWorkspaceIds: [second.id] },
+      {
+        ...activated(snapshot(host, channel.id, { hostWorkspaceIconKey: icons.host }), second),
+        partnerWorkspaceIconKey: icons.second,
+        peerWorkspaceIds: [third.id],
+      },
+      {
+        ...activated(snapshot(host, channel.id, { hostWorkspaceIconKey: icons.host }), third),
+        peerWorkspaceIds: [second.id],
+      },
     ])
 
     const partners = [
-      { id: second.id, name: "Globex" },
-      { id: third.id, name: "Initech" },
+      { id: second.id, name: "Globex", iconKey: icons.second },
+      { id: third.id, name: "Initech", iconKey: null },
     ].toSorted((a, b) => a.id.localeCompare(b.id))
     expect({
       channel: await service.listConnectedWorkspaces({ workspaceId: host.id, stream: channel }),
@@ -450,8 +464,131 @@ describe("StreamConnectionService", () => {
     }).toEqual({
       channel: partners,
       thread: partners,
-      copy: [{ id: host.id, name: "Acme" }],
+      copy: [{ id: host.id, name: "Acme", iconKey: icons.host }],
     })
+  })
+
+  test("should project the remote workspace's icon on host, partner and peer rows, and take a later revision's new name and icon", async () => {
+    const host = await seedWorkspace("Acme")
+    const second = await seedWorkspace("Globex")
+    const third = await seedWorkspace("Initech")
+    const stream = await seedStream(host.id, host.adminId)
+    const icon = (wsId: string, at: number) => `avatars/${wsId}/workspace/${at}`
+    const toSecond = {
+      ...activated(snapshot(host, stream.id, { hostWorkspaceIconKey: icon(host.id, 1) }), second, [third.id]),
+      partnerWorkspaceIconKey: icon(second.id, 1),
+    }
+    const toThird = {
+      ...activated(snapshot(host, stream.id, { hostWorkspaceIconKey: icon(host.id, 1) }), third, [second.id]),
+      partnerWorkspaceIconKey: icon(third.id, 1),
+    }
+    await StreamConnectionRepository.applySnapshots(pool, [toSecond, toThird])
+    const before = await viewsOf(toSecond.id)
+
+    const changed = {
+      ...toSecond,
+      revision: toSecond.revision + 1,
+      hostWorkspaceName: "Acme Corp",
+      hostWorkspaceIconKey: icon(host.id, 2),
+      partnerWorkspaceName: "Globex Corp",
+      partnerWorkspaceIconKey: null,
+    }
+    await StreamConnectionRepository.applySnapshots(pool, [changed])
+    const after = await viewsOf(toSecond.id)
+
+    async function viewsOf(connectionId: string) {
+      const rows = await Promise.all(
+        [host, second, third].map((ws) => StreamConnectionRepository.findById(pool, ws.id, connectionId))
+      )
+      return rows.map((row) => row && [row.role, row.remoteWorkspaceName, row.remoteWorkspaceIconKey])
+    }
+
+    expect({ before, after }).toEqual({
+      before: [
+        ["host", "Globex", icon(second.id, 1)],
+        ["partner", "Acme", icon(host.id, 1)],
+        ["peer", "Globex", icon(second.id, 1)],
+      ],
+      after: [
+        ["host", "Globex Corp", null],
+        ["partner", "Acme Corp", icon(host.id, 2)],
+        ["peer", "Globex Corp", null],
+      ],
+    })
+  })
+
+  test("should project no icon from a control plane that predates workspace icons", async () => {
+    const host = await seedWorkspace("Acme")
+    const stream = await seedStream(host.id, host.adminId)
+    const remotePartner = { id: workspaceId(), name: "Globex" }
+    const {
+      hostWorkspaceIconKey: _host,
+      partnerWorkspaceIconKey: _partner,
+      ...legacy
+    } = {
+      ...activated(snapshot(host, stream.id), remotePartner),
+      partnerRegion: "us",
+    }
+    cp.respond(200, { snapshots: [legacy] })
+
+    const listed = await service.listForStream({ workspaceId: host.id, streamId: stream.id, userId: host.adminId })
+
+    expect(listed).toEqual([
+      seenBy({ ...legacy, hostWorkspaceIconKey: null, partnerWorkspaceIconKey: null }, "host", remotePartner),
+    ])
+  })
+
+  test("should list every workspace this one shares or shared a channel with once, named by an active row over a higher-revision ended one, else the latest written, and no other workspace's", async () => {
+    const host = await seedWorkspace("Acme")
+    const stranger = await seedWorkspace("Umbrella")
+    const strangerStream = await seedStream(stranger.id, stranger.adminId)
+    const [first, second] = [await seedStream(host.id, host.adminId), await seedStream(host.id, host.adminId)]
+    const active = { id: workspaceId(), name: "Globex" }
+    const disconnected = { id: workspaceId(), name: "Initech" }
+    const icon = (wsId: string, at: number) => `avatars/${wsId}/workspace/${at}`
+    const remote = (s: StreamConnectionSnapshot) => ({ ...s, partnerRegion: "us" })
+    const endedLongAgo = remote({
+      ...activated(snapshot(host, first.id), active),
+      revision: 9,
+      state: "revoked" as const,
+      partnerWorkspaceIconKey: icon(active.id, 1),
+    })
+    const activeNow = remote({
+      ...activated(snapshot(host, second.id), active),
+      partnerWorkspaceName: "Globex Corp",
+      partnerWorkspaceIconKey: icon(active.id, 2),
+    })
+    const endedFirst = remote({
+      ...activated(snapshot(host, first.id), disconnected),
+      revision: 7,
+      state: "revoked" as const,
+      partnerWorkspaceIconKey: icon(disconnected.id, 1),
+    })
+    const endedLast = remote({
+      ...activated(snapshot(host, second.id), disconnected),
+      revision: 3,
+      state: "revoked" as const,
+      partnerWorkspaceName: "Initech Corp",
+      partnerWorkspaceIconKey: icon(disconnected.id, 2),
+    })
+    await StreamConnectionRepository.applySnapshots(pool, [
+      endedLongAgo,
+      activeNow,
+      endedFirst,
+      snapshot(host, second.id),
+      remote(activated(snapshot(stranger, strangerStream.id), { id: workspaceId(), name: "Hooli" })),
+    ])
+    await pool.query("SELECT pg_sleep(0.01)")
+    await StreamConnectionRepository.applySnapshots(pool, [endedLast])
+
+    const listed = await StreamConnectionRepository.listOtherWorkspaces(pool, host.id)
+
+    expect(byId(listed)).toEqual(
+      byId([
+        { id: active.id, name: "Globex Corp", iconKey: icon(active.id, 2) },
+        { id: disconnected.id, name: "Initech Corp", iconKey: icon(disconnected.id, 2) },
+      ])
+    )
   })
 
   test("should list no workspaces when the channel has only an invite, a revoked connection, or no connection", async () => {

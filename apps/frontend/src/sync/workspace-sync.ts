@@ -3173,6 +3173,7 @@ const BOOTSTRAP_NON_ROW_FIELDS = [
   "viewerIsPlatformAdmin",
   "workspaceSettings",
   "analytics",
+  "otherWorkspaces",
 ] as const satisfies readonly BootstrapNonRowField[]
 
 // A new `WorkspaceBootstrap` field must be classified: either add it to

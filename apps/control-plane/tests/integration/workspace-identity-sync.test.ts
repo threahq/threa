@@ -3,6 +3,7 @@ import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import { StubWorkosOrgService } from "@threahq/backend-common"
 import type { InvitationShadowService } from "../../src/features/invitation-shadows"
+import { OUTBOX_STREAM_CONNECTION_SYNC } from "../../src/features/stream-connections"
 import type { PlatformAdminSyncService } from "../../src/features/platform-admin"
 import {
   ControlPlaneWorkspaceService,
@@ -17,6 +18,7 @@ import { setupTestDatabase } from "./setup"
 describe("workspace identity sync", () => {
   let pool: Pool
   const workspaceIds: string[] = []
+  const connectionIds: string[] = []
   let workos: StubWorkosOrgService
 
   function handlers() {
@@ -72,6 +74,40 @@ describe("workspace identity sync", () => {
     }
   }
 
+  async function seedConnection(params: {
+    host: string
+    partner: string | null
+    state: "invited" | "active" | "revoked"
+  }): Promise<string> {
+    const id = `strconn_${crypto.randomUUID().replaceAll("-", "")}`
+    connectionIds.push(id)
+    await pool.query(
+      `INSERT INTO stream_connections (id, host_workspace_id, host_stream_id, invited_by, state, token_hash, expires_at,
+                                       partner_workspace_id)
+       VALUES ($1, $2, $3, 'usr_inviter', $4, $5, NOW() + INTERVAL '1 day', $6)`,
+      [id, params.host, `stream_${id}`, params.state, `hash_${id}`, params.partner]
+    )
+    return id
+  }
+
+  async function revisions(ids: string[]): Promise<number[]> {
+    const result = await pool.query<{ id: string; revision: number }>(
+      "SELECT id, revision FROM stream_connections WHERE id = ANY($1)",
+      [ids]
+    )
+    const byId = new Map(result.rows.map((row) => [row.id, row.revision]))
+    return ids.map((id) => byId.get(id) ?? -1)
+  }
+
+  async function syncEvents(ids: string[]): Promise<string[]> {
+    const result = await pool.query<{ connection_id: string }>(
+      `SELECT payload->>'connectionId' AS connection_id FROM outbox
+       WHERE event_type = $1 AND payload->>'connectionId' = ANY($2)`,
+      [OUTBOX_STREAM_CONNECTION_SYNC, ids]
+    )
+    return result.rows.map((row) => row.connection_id).toSorted()
+  }
+
   async function storedName(workspaceId: string) {
     return (await WorkspaceRegistryRepository.findById(pool, workspaceId))?.name
   }
@@ -85,6 +121,11 @@ describe("workspace identity sync", () => {
   })
 
   afterAll(async () => {
+    await pool.query("DELETE FROM stream_connections WHERE id = ANY($1)", [connectionIds])
+    await pool.query("DELETE FROM outbox WHERE event_type = $1 AND payload->>'connectionId' = ANY($2)", [
+      OUTBOX_STREAM_CONNECTION_SYNC,
+      connectionIds,
+    ])
     await pool.query("DELETE FROM workspace_registry WHERE id = ANY($1)", [workspaceIds])
     await pool.end()
   })
@@ -118,6 +159,40 @@ describe("workspace identity sync", () => {
       stored: { name: "After", iconKey },
       organizationName: "After",
       renameCalls: 2,
+    })
+  })
+
+  test("should re-sync only the workspace's active connections, on both sides, when its name or icon changes", async () => {
+    const { workspaceId, organizationId } = await seedWorkspaceWithOrganization()
+    const other = `ws_other_${crypto.randomUUID().replaceAll("-", "")}`
+    const asHost = await seedConnection({ host: workspaceId, partner: other, state: "active" })
+    const asPartner = await seedConnection({ host: other, partner: workspaceId, state: "active" })
+    const invited = await seedConnection({ host: workspaceId, partner: null, state: "invited" })
+    const disconnected = await seedConnection({ host: other, partner: workspaceId, state: "revoked" })
+    const ids = [asHost, asPartner, invited, disconnected]
+    const iconKey = `avatars/${workspaceId}/workspace/1700000000000`
+    const rename = spyOn(workos, "renameOrganization")
+
+    const snapshot = async () => ({ revisions: await revisions(ids), events: await syncEvents(ids) })
+    await sync(workspaceId, { name: "Before", iconKey: null })
+    const unchanged = await snapshot()
+    await sync(workspaceId, { name: "After", iconKey: null })
+    const renamed = await snapshot()
+    await sync(workspaceId, { name: "After", iconKey })
+    const iconChanged = await snapshot()
+
+    expect({
+      unchanged,
+      renamed,
+      iconChanged,
+      renameCalls: rename.mock.calls.length,
+      organizationName: workos.organizationNames.get(organizationId),
+    }).toEqual({
+      unchanged: { revisions: [1, 1, 1, 1], events: [] },
+      renamed: { revisions: [2, 2, 1, 1], events: [asHost, asPartner].toSorted() },
+      iconChanged: { revisions: [3, 3, 1, 1], events: [asHost, asHost, asPartner, asPartner].toSorted() },
+      renameCalls: 3,
+      organizationName: "After",
     })
   })
 

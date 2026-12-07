@@ -15,6 +15,7 @@ interface StreamConnectionRow {
   stream_id: string
   remote_workspace_id: string | null
   remote_workspace_name: string | null
+  remote_workspace_icon_key: string | null
   partner_visibility: Visibility | null
   invited_by: string | null
   accepted_by: string | null
@@ -22,7 +23,13 @@ interface StreamConnectionRow {
   revision: number
 }
 
-const COLUMNS = `id, role, state, stream_id, remote_workspace_id, remote_workspace_name,
+interface RemoteWorkspaceRow {
+  remote_workspace_id: string
+  remote_workspace_name: string | null
+  remote_workspace_icon_key: string | null
+}
+
+const COLUMNS = `id, role, state, stream_id, remote_workspace_id, remote_workspace_name, remote_workspace_icon_key,
   partner_visibility, invited_by, accepted_by, expires_at, revision`
 
 /** A projected row this apply wrote, with the workspace that holds it. */
@@ -68,6 +75,7 @@ function mapRow(row: StreamConnectionRow): StreamConnection {
     streamId: row.stream_id,
     remoteWorkspaceId: row.remote_workspace_id,
     remoteWorkspaceName: row.remote_workspace_name,
+    remoteWorkspaceIconKey: row.remote_workspace_icon_key,
     partnerVisibility: row.partner_visibility,
     invitedBy: row.invited_by,
     acceptedBy: row.accepted_by,
@@ -91,17 +99,24 @@ export const StreamConnectionRepository = {
         SELECT * FROM jsonb_to_recordset(${JSON.stringify(snapshots)}::jsonb) AS s (
           id text, revision integer, state text, "hostWorkspaceId" text, "hostWorkspaceName" text,
           "hostStreamId" text, "invitedBy" text, "partnerWorkspaceId" text, "partnerWorkspaceName" text,
-          "partnerVisibility" text, "acceptedBy" text, "peerWorkspaceIds" jsonb, "expiresAt" timestamptz
+          "partnerVisibility" text, "acceptedBy" text, "peerWorkspaceIds" jsonb, "expiresAt" timestamptz,
+          "hostWorkspaceIconKey" text, "partnerWorkspaceIconKey" text
         )
       ),
-      side (snapshot_id, role, workspace_id, remote_workspace_id, remote_workspace_name, invited_by, accepted_by) AS (
-        SELECT id, 'host', "hostWorkspaceId", "partnerWorkspaceId", "partnerWorkspaceName", "invitedBy", NULL
+      side (
+        snapshot_id, role, workspace_id, remote_workspace_id, remote_workspace_name, remote_workspace_icon_key,
+        invited_by, accepted_by
+      ) AS (
+        SELECT id, 'host', "hostWorkspaceId", "partnerWorkspaceId", "partnerWorkspaceName", "partnerWorkspaceIconKey",
+          "invitedBy", NULL
         FROM snapshot
         UNION ALL
-        SELECT id, 'partner', "partnerWorkspaceId", "hostWorkspaceId", "hostWorkspaceName", NULL, "acceptedBy"
+        SELECT id, 'partner', "partnerWorkspaceId", "hostWorkspaceId", "hostWorkspaceName", "hostWorkspaceIconKey",
+          NULL, "acceptedBy"
         FROM snapshot WHERE "partnerWorkspaceId" IS NOT NULL
         UNION ALL
-        SELECT id, 'peer', peer.workspace_id, "partnerWorkspaceId", "partnerWorkspaceName", NULL, NULL
+        SELECT id, 'peer', peer.workspace_id, "partnerWorkspaceId", "partnerWorkspaceName", "partnerWorkspaceIconKey",
+          NULL, NULL
         FROM snapshot CROSS JOIN jsonb_array_elements_text("peerWorkspaceIds") AS peer (workspace_id)
       ),
       local_side AS (
@@ -110,11 +125,11 @@ export const StreamConnectionRepository = {
       upserted AS (
         INSERT INTO stream_connections (
           workspace_id, id, role, state, stream_id, remote_workspace_id, remote_workspace_name,
-          partner_visibility, invited_by, accepted_by, expires_at, revision
+          remote_workspace_icon_key, partner_visibility, invited_by, accepted_by, expires_at, revision
         )
         SELECT
           ls.workspace_id, s.id, ls.role, s.state, s."hostStreamId", ls.remote_workspace_id, ls.remote_workspace_name,
-          CASE WHEN ls.role = 'partner' THEN s."partnerVisibility" END, ls.invited_by, ls.accepted_by,
+          ls.remote_workspace_icon_key, CASE WHEN ls.role = 'partner' THEN s."partnerVisibility" END, ls.invited_by, ls.accepted_by,
           s."expiresAt", s.revision
         FROM local_side ls JOIN snapshot s ON s.id = ls.snapshot_id
         -- Concurrent applies lock rows in one order, so they queue instead of deadlocking.
@@ -124,6 +139,7 @@ export const StreamConnectionRepository = {
           state = EXCLUDED.state,
           remote_workspace_id = EXCLUDED.remote_workspace_id,
           remote_workspace_name = EXCLUDED.remote_workspace_name,
+          remote_workspace_icon_key = EXCLUDED.remote_workspace_icon_key,
           partner_visibility = EXCLUDED.partner_visibility,
           invited_by = EXCLUDED.invited_by,
           accepted_by = EXCLUDED.accepted_by,
@@ -209,8 +225,8 @@ export const StreamConnectionRepository = {
 
   /** The workspaces this channel is actively shared with, seen from either side: the host's partners, or a partner's host. */
   async listConnectedWorkspaces(db: Querier, workspaceId: string, rootStreamId: string): Promise<ConnectedWorkspace[]> {
-    const result = await db.query<{ remote_workspace_id: string; remote_workspace_name: string | null }>(sql`
-      SELECT DISTINCT ON (remote_workspace_id) remote_workspace_id, remote_workspace_name
+    const result = await db.query<RemoteWorkspaceRow>(sql`
+      SELECT DISTINCT ON (remote_workspace_id) remote_workspace_id, remote_workspace_name, remote_workspace_icon_key
       FROM stream_connections
       WHERE workspace_id = ${workspaceId} AND stream_id = ${rootStreamId}
         AND state = 'active' AND role <> 'peer' AND remote_workspace_id IS NOT NULL
@@ -220,8 +236,27 @@ export const StreamConnectionRepository = {
       if (!row.remote_workspace_name) {
         throw new Error(`Stream ${rootStreamId} is shared with workspace ${row.remote_workspace_id}, which has no name`)
       }
-      return { id: row.remote_workspace_id, name: row.remote_workspace_name }
+      return { id: row.remote_workspace_id, name: row.remote_workspace_name, iconKey: row.remote_workspace_icon_key }
     })
+  },
+
+  /**
+   * Every workspace this one shares or once shared a channel with, in any role, each named as its
+   * freshest row has it. Only active connections receive identity re-syncs, so an active row wins,
+   * then the most recently written; revisions count per connection and don't compare across them.
+   */
+  async listOtherWorkspaces(db: Querier, workspaceId: string): Promise<ConnectedWorkspace[]> {
+    const result = await db.query<RemoteWorkspaceRow & { remote_workspace_name: string }>(sql`
+      SELECT DISTINCT ON (remote_workspace_id) remote_workspace_id, remote_workspace_name, remote_workspace_icon_key
+      FROM stream_connections
+      WHERE workspace_id = ${workspaceId} AND remote_workspace_id IS NOT NULL AND remote_workspace_name IS NOT NULL
+      ORDER BY remote_workspace_id, (state = 'active') DESC, updated_at DESC, id
+    `)
+    return result.rows.map((row) => ({
+      id: row.remote_workspace_id,
+      name: row.remote_workspace_name,
+      iconKey: row.remote_workspace_icon_key,
+    }))
   },
 
   /** The active connections whose shared tree holds any of these streams, seen from each host workspace. */

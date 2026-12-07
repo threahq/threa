@@ -91,6 +91,8 @@ describe("Stream connection pull", () => {
       acceptedBy: accepterId,
       peerWorkspaceIds: [],
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      hostWorkspaceIconKey: null,
+      partnerWorkspaceIconKey: null,
     }
     const share = () => syncConnection(hostClient, connection)
     const ref = { workspaceId: partner.id, connectionId: connection.id }
@@ -620,6 +622,41 @@ describe("Stream connection pull", () => {
         },
       ],
       listedAsPersona: false,
+    })
+  }, 30_000)
+
+  test("should name the host with its icon in the copy's bootstrap, and list every workspace the partner shares or shared a channel with in its workspace bootstrap", async () => {
+    const { partnerClient, partner, host, channel, connection, ref } = await setup()
+    const hostIcon = `avatars/${host.id}/workspace/1700000000001`
+    const ended = { id: `ws_ended_${testRunId}_${n}`, name: "Ended Partner Host" }
+    await syncConnection(partnerClient, { ...connection, hostWorkspaceIconKey: hostIcon })
+    await pullService.pull(ref)
+    await syncConnection(partnerClient, {
+      ...connection,
+      id: streamConnectionId(),
+      revision: 3,
+      state: "revoked",
+      hostWorkspaceId: ended.id,
+      hostWorkspaceName: ended.name,
+      hostRegion: "elsewhere",
+      hostStreamId: `stream_ended_${testRunId}_${n}`,
+      hostWorkspaceIconKey: null,
+    })
+
+    const [copy, workspace] = await Promise.all([
+      getBootstrap(partnerClient, partner.id, channel.id),
+      getWorkspaceBootstrap(partnerClient, partner.id),
+    ])
+
+    expect({
+      connected: copy.connectedWorkspaces,
+      others: workspace.otherWorkspaces.toSorted((a, b) => a.id.localeCompare(b.id)),
+    }).toEqual({
+      connected: [{ id: host.id, name: host.name, iconKey: hostIcon }],
+      others: [
+        { id: host.id, name: host.name, iconKey: hostIcon },
+        { id: ended.id, name: ended.name, iconKey: null },
+      ].toSorted((a, b) => a.id.localeCompare(b.id)),
     })
   }, 30_000)
 

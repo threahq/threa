@@ -21,6 +21,7 @@ import {
 } from "@threahq/types"
 import { z } from "zod"
 import { WorkspaceRegistryRepository } from "./repository"
+import { resyncWorkspaceConnections } from "../stream-connections"
 import { parseRequest } from "../../lib/validation"
 import type { WorkosOrganizationProvisioner } from "./workos-organization"
 import type { RegionalClient } from "../../lib/regional-client"
@@ -391,11 +392,16 @@ export class ControlPlaneWorkspaceService {
 
   /**
    * Mirror the name and icon owned by the workspace's region here, and the name on its WorkOS
-   * organization. WorkOS is renamed on every call, so a retry after a partial failure still lands it.
+   * organization. A changed name or icon re-syncs every active shared channel the workspace is on,
+   * in the same transaction, so partners see it. WorkOS is renamed on every call, so a retry after a partial failure still lands it.
    * A missing row answers 404 and a WorkOS failure throws, so the region's outbox retries both.
    */
   async syncIdentity(workspaceId: string, identity: { name: string; iconKey: string | null }): Promise<void> {
-    const updated = await WorkspaceRegistryRepository.updateIdentity(this.pool, workspaceId, identity)
+    const updated = await withTransaction(this.pool, async (client) => {
+      const result = await WorkspaceRegistryRepository.updateIdentity(client, workspaceId, identity)
+      if (result?.changed) await resyncWorkspaceConnections(client, workspaceId)
+      return result
+    })
     if (!updated) {
       throw new HttpError("Workspace not found", { status: 404, code: "NOT_FOUND" })
     }

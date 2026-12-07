@@ -76,6 +76,8 @@ describe("Stream connection partner writes", () => {
       acceptedBy: accepterId,
       peerWorkspaceIds: [],
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      hostWorkspaceIconKey: null,
+      partnerWorkspaceIconKey: null,
     }
     const root = await sendMessage(hostClient, host.id, channel.id, "root")
     const { status } = await hostClient.internalRequest("POST", "/internal/stream-connections", connection)

@@ -113,11 +113,13 @@ describe("StreamConnectionService", () => {
         state: "invited",
         hostWorkspaceId: host,
         hostWorkspaceName: "Acme",
+        hostWorkspaceIconKey: null,
         hostRegion: "eu",
         streamDisplayName: "Launch",
         streamSlug: "launch",
         partnerWorkspaceId: null,
         partnerWorkspaceName: null,
+        partnerWorkspaceIconKey: null,
         partners: [],
       },
     })
@@ -304,6 +306,45 @@ describe("StreamConnectionService", () => {
         { workspaceId: partners[0], workspaceName: "Globex" },
         { workspaceId: partners[1], workspaceName: "Initech" },
       ],
+    })
+  })
+
+  test("should carry both workspaces' icons from the registry in the snapshot and on both invite page variants", async () => {
+    const host = await seedWorkspace("eu", "Acme")
+    const partner = await seedWorkspace("us", "Globex")
+    const hostIcon = `avatars/${host}/workspace/1700000000001`
+    const partnerIcon = `avatars/${partner}/workspace/1700000000002`
+    await WorkspaceRegistryRepository.updateIdentity(pool, host, { name: "Acme", iconKey: hostIcon })
+    await WorkspaceRegistryRepository.updateIdentity(pool, partner, { name: "Globex", iconKey: partnerIcon })
+    await WorkspaceRegistryRepository.insertMembership(pool, partner, "workos_icon_member")
+    const stream = `stream_icons_${crypto.randomUUID()}`
+    const { token } = await invite(host, stream)
+    const accepted = await accept(token, partner)
+    const next = await invite(host, stream)
+
+    const invited = await service.lookup(next.token, "workos_viewer")
+    const used = await service.lookup(token, "workos_icon_member")
+
+    expect({
+      snapshot: {
+        host: accepted.hostWorkspaceIconKey,
+        partner: accepted.partnerWorkspaceIconKey,
+        pendingPartner: next.snapshot.partnerWorkspaceIconKey,
+      },
+      invited: {
+        host: invited.hostWorkspaceIconKey,
+        partner: invited.partnerWorkspaceIconKey,
+        partners: invited.state === "invited" ? invited.partners : null,
+      },
+      used: { host: used.hostWorkspaceIconKey, partner: used.partnerWorkspaceIconKey },
+    }).toEqual({
+      snapshot: { host: hostIcon, partner: partnerIcon, pendingPartner: null },
+      invited: {
+        host: hostIcon,
+        partner: null,
+        partners: [{ workspaceId: partner, workspaceName: "Globex", workspaceIconKey: partnerIcon }],
+      },
+      used: { host: hostIcon, partner: partnerIcon },
     })
   })
 

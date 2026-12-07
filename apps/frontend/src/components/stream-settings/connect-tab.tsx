@@ -26,6 +26,7 @@ import {
   ResponsiveAlertDialogTitle,
 } from "@/components/ui/responsive-alert-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { WorkspaceIcon } from "@/components/workspace-icon"
 import { usePreferences } from "@/contexts"
 import { formatFutureTime, formatTime, type TimePrefs } from "@/lib/dates"
 import { buildStreamConnectionInviteLink } from "@/lib/stream-links"
@@ -227,7 +228,15 @@ export function ConnectTab({ workspaceId, stream, inviteLinks, onInviteLinkCreat
             <ul className={SETTING_ITEM_DIVIDERS}>
               {connected.map((connection) => (
                 <li key={connection.id} className="flex min-h-11 items-center gap-3 px-4 py-2">
-                  <Building2 aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  {connection.remoteWorkspaceId ? (
+                    <WorkspaceIcon
+                      workspaceId={connection.remoteWorkspaceId}
+                      iconKey={connection.remoteWorkspaceIconKey}
+                      size={20}
+                    />
+                  ) : (
+                    <Building2 aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  )}
                   <span
                     id={`${nameIdPrefix}-${connection.id}`}
                     className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]"

@@ -2300,6 +2300,7 @@ describe("registerWorkspaceSocketHandlers", () => {
       streamId: "stream_shared",
       remoteWorkspaceId: "ws_partner",
       remoteWorkspaceName: "Partner",
+      remoteWorkspaceIconKey: null,
       partnerVisibility: "public",
       invitedBy: "member_1",
       acceptedBy: null,
@@ -2322,7 +2323,7 @@ describe("registerWorkspaceSocketHandlers", () => {
 
   it("should refetch a cached stream bootstrap when stream:updated changes its disconnectedAt, and only then", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const host = { id: "ws_host", name: "Acme" }
+    const host = { id: "ws_host", name: "Acme", iconKey: null }
     const shared = makeStreamBootstrap("stream_copy", { connectedWorkspaces: [host] })
     const disconnectedAt = "2026-10-05T07:00:00.000Z"
     const queryFn = vi.fn(async () => ({

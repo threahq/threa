@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useState } from "react"
-import { StreamConnectionErrorCodes, StreamTypes, type Stream, type StreamConnection } from "@threahq/types"
+import {
+  StreamConnectionErrorCodes,
+  StreamTypes,
+  getWorkspaceIconUrl,
+  type Stream,
+  type StreamConnection,
+} from "@threahq/types"
 import { act, render, screen, userEvent, waitFor, within } from "@/test"
 import { clearStreamConnections, clearWorkspaceActorTables, seedWorkspaceUser } from "@/test/workspace-rows"
 import { ApiError } from "@/api/client"
@@ -38,6 +44,7 @@ function makeConnection(overrides: Partial<StreamConnection> = {}): StreamConnec
     revision: 1,
     streamId: "stream_design",
     remoteWorkspaceId: null,
+    remoteWorkspaceIconKey: null,
     remoteWorkspaceName: null,
     partnerVisibility: null,
     invitedBy: "user_1",
@@ -357,6 +364,21 @@ describe("ConnectTab", () => {
     expect(screen.getByText("Gamma")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Revoke" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Create invite link" })).toBeEnabled()
+  })
+
+  it("should show a connected workspace's icon and none for a pending invite when the connection has an icon", async () => {
+    vi.spyOn(streamConnectionsApi, "list").mockResolvedValue([
+      makeConnection({ id: "strconn_pending" }),
+      { ...makePartner("strconn_1", "Beta"), remoteWorkspaceIconKey: "avatars/ws_beta/workspace/1700000000000" },
+    ])
+
+    const { container } = render(<DialogHarness stream={makeStream()} showTab />)
+
+    await screen.findByText("Beta")
+    await screen.findByText(WAITING)
+    expect(Array.from(container.querySelectorAll("img")).map((img) => img.getAttribute("src"))).toEqual([
+      getWorkspaceIconUrl("ws_beta", "avatars/ws_beta/workspace/1700000000000", 64),
+    ])
   })
 
   it("should still list the partners and explain why there is no new link when the shared channel is archived", async () => {

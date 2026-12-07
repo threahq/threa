@@ -119,10 +119,30 @@ function lookupBase(snapshot: StreamConnectionSnapshot, channel: StreamConnectio
   return {
     hostWorkspaceId: snapshot.hostWorkspaceId,
     hostWorkspaceName: snapshot.hostWorkspaceName,
+    hostWorkspaceIconKey: snapshot.hostWorkspaceIconKey,
     hostRegion: snapshot.hostRegion,
     streamDisplayName: channel.displayName,
     streamSlug: channel.slug,
   }
+}
+
+async function enqueueSync(client: PoolClient, connectionIds: string[]): Promise<void> {
+  await OutboxRepository.insertMany(
+    client,
+    connectionIds.map((connectionId) => ({
+      eventType: OUTBOX_STREAM_CONNECTION_SYNC,
+      payload: { connectionId } satisfies StreamConnectionSyncPayload,
+    }))
+  )
+}
+
+/**
+ * The workspace's name or icon changed: every active connection it is on, as host or partner,
+ * carries the new identity to every region holding it. Call in the transaction that wrote it.
+ */
+export async function resyncWorkspaceConnections(client: PoolClient, workspaceId: string): Promise<void> {
+  const ids = await StreamConnectionRepository.bumpActiveRevisionsForWorkspace(client, workspaceId)
+  await enqueueSync(client, ids)
 }
 
 /** Source of truth for shared channels. Every state change bumps the revision and fans out a snapshot. */
@@ -160,7 +180,7 @@ export class StreamConnectionService {
         tokenHash: hashToken(token),
         expiresAt: new Date(Date.now() + INVITE_TTL_MS),
       })
-      await this.enqueueSync(client, [id])
+      await enqueueSync(client, [id])
     })
     return { snapshot: await this.requireSnapshot(id), token }
   }
@@ -173,7 +193,7 @@ export class StreamConnectionService {
       if (record.state === StreamConnectionStates.ACTIVE) throw alreadyAccepted()
       if (record.state === StreamConnectionStates.INVITED) {
         await StreamConnectionRepository.revoke(client, record.id)
-        await this.enqueueSync(client, [record.id])
+        await enqueueSync(client, [record.id])
       }
     })
     return this.requireSnapshot(params.connectionId)
@@ -204,7 +224,7 @@ export class StreamConnectionService {
       )
       const partnerConnectionIds = partners.map((p) => p.connectionId)
       await StreamConnectionRepository.bumpRevisions(client, partnerConnectionIds)
-      await this.enqueueSync(client, [record.id, ...partnerConnectionIds])
+      await enqueueSync(client, [record.id, ...partnerConnectionIds])
     })
     return this.requireSnapshot(params.connectionId)
   }
@@ -259,7 +279,7 @@ export class StreamConnectionService {
       // Every partner already in the channel gains a peer, so their connections fan out again too.
       const partnerConnectionIds = partners.map((p) => p.connectionId)
       await StreamConnectionRepository.bumpRevisions(client, partnerConnectionIds)
-      await this.enqueueSync(client, [record.id, ...partnerConnectionIds])
+      await enqueueSync(client, [record.id, ...partnerConnectionIds])
       return record.id
     })
     return this.requireSnapshot(connectionId)
@@ -297,7 +317,12 @@ export class StreamConnectionService {
         state: snapshot.state,
         partnerWorkspaceId: null,
         partnerWorkspaceName: null,
-        partners: partners.map(({ workspaceId, workspaceName }) => ({ workspaceId, workspaceName })),
+        partnerWorkspaceIconKey: null,
+        partners: partners.map(({ workspaceId, workspaceName, workspaceIconKey }) => ({
+          workspaceId,
+          workspaceName,
+          workspaceIconKey,
+        })),
       }
     }
 
@@ -315,6 +340,7 @@ export class StreamConnectionService {
       state: snapshot.state,
       partnerWorkspaceId,
       partnerWorkspaceName,
+      partnerWorkspaceIconKey: snapshot.partnerWorkspaceIconKey,
     }
   }
 
@@ -368,16 +394,6 @@ export class StreamConnectionService {
       )
       throw hostRegionUnavailable()
     }
-  }
-
-  private async enqueueSync(client: PoolClient, connectionIds: string[]): Promise<void> {
-    await OutboxRepository.insertMany(
-      client,
-      connectionIds.map((connectionId) => ({
-        eventType: OUTBOX_STREAM_CONNECTION_SYNC,
-        payload: { connectionId } satisfies StreamConnectionSyncPayload,
-      }))
-    )
   }
 
   private async requireSnapshot(id: string): Promise<StreamConnectionSnapshot> {

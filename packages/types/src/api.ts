@@ -2041,6 +2041,11 @@ export interface WorkspaceBootstrap {
   bots: Bot[]
   /** Host personas and bots that wrote in a shared channel copy here, by name only. Optional: payloads cached before this field shipped lack it. */
   actorCopies?: ActorCopy[]
+  /**
+   * Every workspace this one shares or once shared a channel with, so a person copied from it keeps its name and
+   * icon after a disconnect. Optional: payloads cached before this field shipped lack it.
+   */
+  otherWorkspaces?: ConnectedWorkspace[]
   emojis: EmojiEntry[]
   emojiWeights: Record<string, number>
   commands: CommandInfo[]

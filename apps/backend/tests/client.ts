@@ -9,6 +9,7 @@ import {
   WORKSPACE_ROLE_SLUGS,
   type ActorCopy,
   type CommandInfo,
+  type ConnectedWorkspace,
   type Visibility,
   type MoveMessagesToThreadResponse,
   type ValidateMoveMessagesToThreadResponse,
@@ -596,6 +597,7 @@ export interface BootstrapData {
   mentionCount: number
   activityCount: number
   commands?: CommandInfo[]
+  connectedWorkspaces?: ConnectedWorkspace[]
 }
 
 export async function getBootstrap(
@@ -739,6 +741,7 @@ export interface WorkspaceBootstrapData {
   streamMemberships: StreamMember[]
   personas: Persona[]
   actorCopies: ActorCopy[]
+  otherWorkspaces: ConnectedWorkspace[]
   emojis: EmojiEntry[]
   emojiWeights: Record<string, number>
   unreadCounts: Record<string, number>
