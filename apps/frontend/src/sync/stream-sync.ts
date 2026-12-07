@@ -1311,7 +1311,7 @@ async function applyClaimedReaction(
   sequence: string,
   change: ReactionDelta
 ): Promise<void> {
-  const key = `${reaction.streamId}:${reaction.messageId}:${reaction.emoji}:${reaction.userId}`
+  const key = `${workspaceId}:${reaction.streamId}:${reaction.messageId}:${reaction.emoji}:${reaction.userId}`
   const next = BigInt(sequence)
   const previous = appliedReactionSequences.get(key)
   if (previous !== undefined && previous >= next) return
