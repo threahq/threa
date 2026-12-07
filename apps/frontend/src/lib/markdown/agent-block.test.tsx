@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
+import * as hooks from "@/hooks"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MarkdownContent } from "@/components/ui/markdown-content"
@@ -18,6 +19,10 @@ function renderMarkdown(content: string) {
 }
 
 const AGENT_BLOCK = "> — [Ariadne](agent:persona_01ARIADNE)\n>\n> Two options.\n>\n> - keep it\n> - drop it"
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe("MarkdownContent — agent block", () => {
   it("renders a received agent block as an attributed frame, not a blockquote", () => {
@@ -41,5 +46,18 @@ describe("MarkdownContent — agent block", () => {
   it("does not credit a non-agent id as an agent", () => {
     renderMarkdown("> — [Alice](agent:usr_01HUMAN)\n>\n> not an agent")
     expect(document.querySelector('[data-type="agent-block"]')).toBeNull()
+  })
+
+  it("should draw a bot's avatar emoji that no longer resolves as the placeholder, not as its :name:", () => {
+    vi.spyOn(hooks, "useActors").mockReturnValue({
+      getActorAvatar: () => ({ fallback: ":gone_parrot:", slug: undefined, avatarUrl: undefined }),
+    } as unknown as ReturnType<typeof hooks.useActors>)
+
+    renderMarkdown("> — [Parrot](agent:bot_01PARROT)\n>\n> Squawk.")
+
+    expect({
+      placeholder: screen.getByRole("img", { name: ":gone_parrot:" }).textContent,
+      rawName: screen.queryByText(":gone_parrot:"),
+    }).toEqual({ placeholder: "", rawName: null })
   })
 })

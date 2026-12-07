@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom"
 import { useActors } from "@/hooks"
 import { PersonaAvatar } from "@/components/persona-avatar"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { AvatarFallbackText } from "@/components/workspace-emoji"
 import { cn } from "@/lib/utils"
 
 interface AgentBlockProps {
@@ -40,7 +41,9 @@ export function AgentBlock({ authorId, authorName, children }: AgentBlockProps) 
         ) : (
           <Avatar className="h-4 w-4 shrink-0 rounded-[4px]">
             {avatarUrl && <AvatarImage src={avatarUrl} alt={authorName} />}
-            <AvatarFallback className="bg-emerald-500/10 text-[8px] text-emerald-600">{fallback}</AvatarFallback>
+            <AvatarFallback className="bg-emerald-500/10 text-[8px] text-emerald-600">
+              <AvatarFallbackText>{fallback}</AvatarFallbackText>
+            </AvatarFallback>
           </Avatar>
         )}
         <span className={cn("truncate text-xs font-medium", actorType === "bot" ? "text-emerald-600" : "text-primary")}>

@@ -8,6 +8,7 @@ import { UnsharedReferencePrompt } from "@/components/shared-messages/unshared-r
 import { useUserProfile } from "@/components/user-profile"
 import { PersonaAvatar } from "@/components/persona-avatar"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
+import { AvatarFallbackText } from "@/components/workspace-emoji"
 import { SettingsGearLink } from "@/components/in-context-settings/settings-gear-link"
 import { cn } from "@/lib/utils"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
@@ -229,7 +230,7 @@ function QuoteAuthor({
             !isSystem && !isBot && "bg-muted text-foreground"
           )}
         >
-          {fallback}
+          <AvatarFallbackText>{fallback}</AvatarFallbackText>
         </AvatarFallback>
       </Avatar>
     )
