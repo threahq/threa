@@ -239,7 +239,7 @@ For integration authors:
 
 ## Deploy on Railway
 
-The service is built from `Dockerfile.memory`; `apps/memory/railway.toml` sets the Dockerfile, watch paths and `healthcheckPath = "/readyz"`.
+The service is built from `Dockerfile.memory`; `apps/memory/railway.toml` sets the Dockerfile, watch paths and `healthcheckPath = "/readyz"`. For Google Cloud (Cloud Run and Cloud SQL), with the Slack bridge, see `docs/memory/gcp.md`.
 
 1. Add a Postgres 17 database with pgvector (the `pgvector/pgvector:pg17` image or Railway's pgvector template). The service needs its own database; it does not share Threa's.
 2. Add a service from this repository with config path `apps/memory/railway.toml`.
