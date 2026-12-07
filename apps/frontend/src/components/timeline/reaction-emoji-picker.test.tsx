@@ -7,6 +7,7 @@ import { reactionShortcodes, useMessageReactions } from "@/hooks/use-message-rea
 import { getWorkspaceEmojiIndexes } from "@/stores/actor-lookup"
 import { SyncEngineContext } from "@/sync/sync-engine"
 import { spyOnExport } from "@/test/spy"
+import { workspaceUsersTable } from "@/test/workspace-rows"
 import * as emojiModule from "@/hooks/use-workspace-emoji"
 import * as workspacesModule from "@/hooks/use-workspaces"
 import { MemoryRouter } from "react-router-dom"
@@ -53,7 +54,8 @@ function VirtuosoWrapper({ children }: { children: ReactNode }) {
   )
 }
 
-afterEach(() => {
+afterEach(async () => {
+  await workspaceUsersTable().clear()
   resetWorkspaceStoreCache()
   cleanup()
   vi.restoreAllMocks()
@@ -172,12 +174,18 @@ function SettingsWrapper({ children }: { children: ReactNode }) {
   )
 }
 
-function viewerCanAdd(canAdd: boolean) {
+// The live IDB table outranks the seeded cache once a subscription has read it, so the viewer lives in both.
+async function viewerCanAdd(canAdd: boolean) {
+  const viewer = {
+    id: "usr_1",
+    workspaceId: "ws_1",
+    workosUserId: "workos_1",
+    role: canAdd ? "member" : "guest",
+  } as Parameters<typeof seedWorkspaceCache>[1]["users"][number]
+  await workspaceUsersTable().put(viewer)
   seedWorkspaceCache("ws_1", {
     workspace: { id: "ws_1" } as Parameters<typeof seedWorkspaceCache>[1]["workspace"],
-    users: [
-      { id: "usr_1", workspaceId: "ws_1", workosUserId: "workos_1", role: canAdd ? "member" : "guest" },
-    ] as Parameters<typeof seedWorkspaceCache>[1]["users"],
+    users: [viewer],
     streams: [],
     memberships: [],
     dmPeers: [],
@@ -202,21 +210,21 @@ function renderOpenPicker(props: { builtInOnly?: boolean } = {}) {
 }
 
 it("links a member to the Emoji settings page", async () => {
-  viewerCanAdd(true)
+  await viewerCanAdd(true)
   renderOpenPicker()
   const link = await screen.findByRole("link", { name: "Add emoji" })
   expect(new URLSearchParams(link.getAttribute("href")!.split("?")[1]).get("settings")).toBe("workspace-emoji")
 })
 
 it("offers a guest no link to add emoji", async () => {
-  viewerCanAdd(false)
+  await viewerCanAdd(false)
   renderOpenPicker()
   await screen.findByRole("option", { name: ":tada:" })
   expect(screen.queryByRole("link", { name: "Add emoji" })).toBeNull()
 })
 
 it("offers no link to add emoji when built-in only", async () => {
-  viewerCanAdd(true)
+  await viewerCanAdd(true)
   renderOpenPicker({ builtInOnly: true })
   await screen.findByRole("option", { name: ":tada:" })
   expect(screen.queryByRole("link", { name: "Add emoji" })).toBeNull()
