@@ -151,6 +151,7 @@ describe("org workspaces", () => {
       tier: "connect",
       created_by_workos_user_id: null,
       workos_organization_id: null,
+      icon_key: null,
       created_at: expect.any(Date),
       updated_at: expect.any(Date),
     })
@@ -278,6 +279,7 @@ describe("org workspaces", () => {
         region: "eu",
         tier: "full",
         createdBy: workosUserId,
+        iconKey: null,
         createdAt: expect.any(Date),
         updatedAt: expect.any(Date),
       },
@@ -289,6 +291,7 @@ describe("org workspaces", () => {
         tier: "full",
         created_by_workos_user_id: workosUserId,
         workos_organization_id: org!.id,
+        icon_key: null,
         created_at: expect.any(Date),
         updated_at: expect.any(Date),
       },
