@@ -190,6 +190,7 @@ function WorkspaceIconField({
     <div className={cn("space-y-1.5", SETTING_CONTROL_WIDTH)}>
       <div className="flex flex-wrap items-center gap-3">
         <WorkspaceIcon workspaceId={workspaceId} iconKey={iconKey} size={ICON_PREVIEW_SIZE} />
+        <SaveIndicator state={state} />
         <input
           ref={fileInputRef}
           id={ids.control}
@@ -203,7 +204,7 @@ function WorkspaceIconField({
           id={uploadId}
           variant="outline"
           size="sm"
-          className={SETTING_CONTROL_HEIGHT}
+          className={cn("ml-auto", SETTING_CONTROL_HEIGHT)}
           aria-labelledby={`${ids.label} ${uploadId}`}
           aria-describedby={state.kind === "error" ? errorId : undefined}
           disabled={disabled || busy}
@@ -230,7 +231,6 @@ function WorkspaceIconField({
             Remove
           </Button>
         )}
-        <SaveIndicator state={state} />
       </div>
       <SaveError state={state} id={errorId} />
     </div>
