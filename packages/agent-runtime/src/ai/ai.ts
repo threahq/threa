@@ -86,7 +86,7 @@ export interface AIConfig {
   anthropic?: { apiKey: string }
   /** SubQ's OpenAI-compatible API for `subq:subq-savant-*` language models, which run in one region only. */
   subq?: { apiKey: string }
-  /** Direct OpenAI API for `openai:text-embedding-*` embedding models only. */
+  /** Direct OpenAI API for `openai:` embedding and language models. */
   openai?: { apiKey: string }
   /** Direct TypeSafe API for `typesafe:jev-*` decisions models. */
   typesafe?: { apiKey: string }
@@ -667,8 +667,17 @@ const SUBQ_PRICES: Record<string, TokenPrice> = {
   "subq-savant-1.4": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.1 },
 }
 
-/** Neither reports cached prompt tokens, so cache reads and writes are priced as input. TypeSafe bills no output. */
-const OPENAI_PRICES: Record<string, TokenPrice> = {
+/**
+ * Past 1024 prompt tokens OpenAI bills every uncached input token as a cache write ($0.125), and the SDK drops the
+ * write count from the usage it returns. Uncached input is therefore priced at the write rate, which over-counts a
+ * shorter prompt ($0.10) by a quarter and never under-counts the daily budget.
+ */
+const OPENAI_LANGUAGE_PRICES: Record<string, TokenPrice> = {
+  "gpt-6-luna": { input: 0.125, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+}
+
+/** Embeddings and TypeSafe report no cached tokens, so cache reads and writes are priced as input. TypeSafe bills no output. */
+const OPENAI_EMBEDDING_PRICES: Record<string, TokenPrice> = {
   "text-embedding-3-small": { input: 0.02, output: 0, cacheRead: 0.02, cacheWrite: 0.02 },
 }
 
@@ -678,21 +687,21 @@ const TYPESAFE_PRICES: Record<string, TokenPrice> = {
 
 export type ModelKind = "language" | "embedding" | "decisions"
 
-/** Each directly called provider serves one kind of model, so its price table is also the list of models it can run. */
-const LOCAL_PRICES: Record<string, { kind: ModelKind; models: Record<string, TokenPrice> }> = {
-  anthropic: { kind: "language", models: ANTHROPIC_PRICES },
-  subq: { kind: "language", models: SUBQ_PRICES },
-  openai: { kind: "embedding", models: OPENAI_PRICES },
-  typesafe: { kind: "decisions", models: TYPESAFE_PRICES },
-}
+/** A directly called provider's price tables are also the list of models it can run, one table per kind. */
+const LOCAL_PRICES: ReadonlyArray<{ provider: string; kind: ModelKind; models: Record<string, TokenPrice> }> = [
+  { provider: "anthropic", kind: "language", models: ANTHROPIC_PRICES },
+  { provider: "subq", kind: "language", models: SUBQ_PRICES },
+  { provider: "openai", kind: "language", models: OPENAI_LANGUAGE_PRICES },
+  { provider: "openai", kind: "embedding", models: OPENAI_EMBEDDING_PRICES },
+  { provider: "typesafe", kind: "decisions", models: TYPESAFE_PRICES },
+]
 
 /** Providers whose responses carry token counts and no dollar amount. */
-const isLocallyPriced = (provider: string) => Object.hasOwn(LOCAL_PRICES, provider)
+const isLocallyPriced = (provider: string) => LOCAL_PRICES.some((table) => table.provider === provider)
 
 function localPriceEntry(provider: string, modelId: string): { kind: ModelKind; price: TokenPrice } | undefined {
-  const table = isLocallyPriced(provider) ? LOCAL_PRICES[provider]! : undefined
-  if (!table || !Object.hasOwn(table.models, modelId)) return undefined
-  return { kind: table.kind, price: table.models[modelId]! }
+  const table = LOCAL_PRICES.find((entry) => entry.provider === provider && Object.hasOwn(entry.models, modelId))
+  return table && { kind: table.kind, price: table.models[modelId]! }
 }
 
 function localPrice(provider: string, modelId: string) {
@@ -720,9 +729,17 @@ export function modelKind(modelString: string, registry: ModelRegistry): ModelKi
   return undefined
 }
 
-/** SubQ models run at a fixed temperature and reject a request that sets one. */
+/**
+ * SubQ models run at a fixed temperature and reject a request that sets one. So do OpenAI's reasoning models, and the
+ * installed `@ai-sdk/openai` only knows ids up to GPT-5 as reasoning models, so it would send GPT-6's on.
+ */
+export function acceptsTemperature(modelString: string): boolean {
+  const { provider } = parseModelId(modelString)
+  return provider !== "subq" && provider !== "openai"
+}
+
 const temperatureFor = (modelString: string, temperature: number | undefined) =>
-  parseModelId(modelString).provider === "subq" ? undefined : temperature
+  acceptsTemperature(modelString) ? temperature : undefined
 
 function locallyPricedUsage(
   modelString: string,
@@ -861,8 +878,17 @@ export function createAI(config: AIConfig): AI {
         localPrice(provider, modelId)
         logger.debug({ provider, modelId }, "Creating language model instance")
         return providers.subq.chat(modelId)
+      case "openai":
+        if (!providers.openai) {
+          throw new Error("OpenAI not configured. Set OPENAI_API_KEY or provide openai.apiKey in config.")
+        }
+        localPrice(provider, modelId)
+        logger.debug({ provider, modelId }, "Creating language model instance")
+        // Chat Completions rather than the SDK's default Responses API, which stores every response unless each
+        // call sets `store: false`.
+        return providers.openai.chat(modelId)
       default:
-        throw new Error(`Unsupported provider: "${provider}". Currently supported: openrouter, anthropic, subq`)
+        throw new Error(`Unsupported provider: "${provider}". Currently supported: openrouter, anthropic, subq, openai`)
     }
   }
 

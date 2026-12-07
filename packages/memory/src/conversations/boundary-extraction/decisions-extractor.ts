@@ -3,6 +3,7 @@ import { choiceAnswer, noulAnswer, rescaleScore, scoreAnswer } from "@threahq/ag
 import type { ConversationStatus } from "@threahq/types"
 import { CONVERSATION_STATUSES } from "@threahq/types"
 import { MEMORY_COMPONENT_PATHS as COMPONENT_PATHS } from "../../config-paths"
+import { DECISIONS_MODEL_ID } from "../../decisions-model"
 import type {
   AttachmentExtractContext,
   CompletenessUpdate,
@@ -17,7 +18,6 @@ import { renderLinkPreviewContext } from "../../link-preview-context"
 import { logger } from "@threahq/backend-common"
 import { coldStartThreadResult, cutText, formatRelativeAge, isColdStartThread, truncateAsTopic } from "./shared"
 import {
-  BOUNDARY_DECISIONS_MODEL_ID,
   BOUNDARY_NAMING_PROMPT,
   BOUNDARY_NAMING_SYSTEM_PROMPT,
   boundaryNamingResponseSchema,
@@ -70,7 +70,7 @@ export class DecisionsBoundaryExtractor {
   constructor(
     private ai: AI,
     private configResolver: ConfigResolver,
-    private modelId: string = BOUNDARY_DECISIONS_MODEL_ID
+    private modelId: string = DECISIONS_MODEL_ID
   ) {}
 
   async extract(context: ExtractionContext): Promise<ExtractionResult> {

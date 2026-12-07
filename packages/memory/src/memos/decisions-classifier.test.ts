@@ -2,7 +2,7 @@ import { describe, test, expect, mock } from "bun:test"
 import type { AI, DecisionQuestion, GenerateDecisionsOptions } from "@threahq/agent-runtime"
 import { KNOWLEDGE_TYPES } from "@threahq/types"
 import { DecisionsMemoClassifier } from "./decisions-classifier"
-import { MEMO_DECISIONS_MODEL_ID } from "./config"
+import { DECISIONS_MODEL_ID } from "../decisions-model"
 import type { ClassifiableConversation } from "./classifier"
 import type { Memo } from "./repository"
 
@@ -74,7 +74,7 @@ describe("DecisionsMemoClassifier", () => {
         confidence: 0.94,
         settlesOpenActionItem: false,
       },
-      model: MEMO_DECISIONS_MODEL_ID,
+      model: DECISIONS_MODEL_ID,
       functionId: "memo-classify-conversation",
     })
   })

@@ -47,7 +47,7 @@ import {
   averageConfidenceEvaluator,
 } from "./evaluators"
 import {
-  BOUNDARY_DECISIONS_MODEL_ID,
+  DECISIONS_MODEL_ID,
   BOUNDARY_EXTRACTION_MODEL_ID,
   BOUNDARY_EXTRACTION_TEMPERATURE,
   DecisionsBoundaryExtractor,
@@ -225,7 +225,7 @@ export const boundaryExtractionSuite: EvalSuite<
   // The decision model first: it is what every unpinned workspace runs, which
   // is every workspace today. The inference model is the residency-pinned path.
   defaultPermutations: [
-    { model: BOUNDARY_DECISIONS_MODEL_ID },
+    { model: DECISIONS_MODEL_ID },
     { model: BOUNDARY_EXTRACTION_MODEL_ID, temperature: BOUNDARY_EXTRACTION_TEMPERATURE },
   ],
 }

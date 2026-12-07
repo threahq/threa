@@ -4,10 +4,10 @@ import { logger } from "@threahq/backend-common"
 import type { Memo } from "./repository"
 import type { ClassifiableConversation, ClassifierContext, ConversationClassification } from "./classifier"
 import { formatDate } from "@threahq/backend-common"
+import { DECISIONS_MODEL_ID } from "../decisions-model"
 import {
   MEMO_DECISION_REVISE_FLOOR,
   MEMO_DECISION_SETTLES_FLOOR,
-  MEMO_DECISIONS_MODEL_ID,
   REVISE_INSTRUCTIONS,
   SETTLES_INSTRUCTIONS,
   WORTHINESS_CRITERIA,
@@ -56,7 +56,7 @@ function worthinessConfidence(worth: ChoiceAnswer): number {
 export class DecisionsMemoClassifier {
   constructor(
     private ai: AI,
-    private modelId: string = MEMO_DECISIONS_MODEL_ID
+    private modelId: string = DECISIONS_MODEL_ID
   ) {}
 
   async classifyConversation(

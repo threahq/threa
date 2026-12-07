@@ -81,7 +81,7 @@ describe("memory service AI configuration", () => {
       ["embedding", "openrouter:openai/gpt-5.4-mini", "language", "embedding"],
       ["memo:classifier", "openrouter:openai/text-embedding-3-small", "embedding", "language"],
       ["memo:reranker", "openai:text-embedding-3-small", "embedding", "language"],
-      ["decisions", "anthropic:claude-haiku-5-5", "language", "decisions"],
+      ["decisions", "openai:text-embedding-3-small", "embedding", "decisions or language"],
       ["search:refine", "typesafe:jev-1.13.0", "decisions", "language"],
     ]
     for (const [path, modelId, kind, expected] of refusals) {
@@ -120,6 +120,24 @@ describe("memory service AI configuration", () => {
     )
     await expect(partsWith(withoutAnthropic, allDirect)).rejects.toThrow(
       `"boundary-extraction" runs anthropic:claude-haiku-5-5, which needs ANTHROPIC_API_KEY`
+    )
+  })
+
+  test("takes a language model on the decisions path, and names its key when that is unset", async () => {
+    const onLuna = {
+      "boundary-extraction": "openai:gpt-6-luna",
+      "memo:classifier": "openai:gpt-6-luna",
+      "memo:memorizer": "openai:gpt-6-luna",
+      "memo:reranker": "openai:gpt-6-luna",
+      "search:expansion": "openai:gpt-6-luna",
+      "search:refine": "openai:gpt-6-luna",
+      embedding: "openai:text-embedding-3-small",
+    }
+    const openaiOnly = { OPENAI_API_KEY: "synthetic-openai-key" }
+
+    await expect(partsWith(openaiOnly, { ...onLuna, decisions: "openai:gpt-6-luna" })).resolves.toBeDefined()
+    await expect(partsWith(openaiOnly, { ...onLuna, decisions: "anthropic:claude-haiku-5-5" })).rejects.toThrow(
+      `"decisions" runs anthropic:claude-haiku-5-5, which needs ANTHROPIC_API_KEY`
     )
   })
 })

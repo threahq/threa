@@ -15,6 +15,7 @@ import {
   type StreamType,
 } from "@threahq/types"
 import { formatDate } from "@threahq/backend-common"
+import { SEARCH_REFINE_TIMEOUT_MS } from "../search/config"
 
 // Re-exported so the edit-validation caps sit with the other memo config the
 // handlers import (source of truth is @threahq/types — INV-33).
@@ -201,11 +202,17 @@ export type MemoRerankResult = z.infer<typeof memoRerankSchema>
  * Cheap enough to score a whole candidate pool on every search: measured over
  * GAM's own (memo title -> source messages) labels, one call scoring 60
  * candidates ran 572 ms p50 against 4.6 s for the luna permutation, for 92% of
- * its nDCG@10.
+ * its nDCG@10. Measured p95 for a 60-candidate call is ~720 ms; past this
+ * timeout the search is better served unscored.
  */
-export const RELEVANCE_SCORER_MODEL_ID = "openrouter:typesafe/jev-1.13"
-/** Measured p95 for a 60-candidate call is ~720 ms; past this the search is better served unscored. */
 export const RELEVANCE_SCORER_TIMEOUT_MS = 3000
+
+/**
+ * The language-model scorer, for deployments that run no decision model. One call returns a rung for each of up to 60
+ * candidates; direct `openai:gpt-6-luna` took 2.8 to 3.8 s for 60 candidates of 600 characters. It shares the budget
+ * of search refine, the other language-model pass over a whole result list.
+ */
+export const LLM_RELEVANCE_SCORER_TIMEOUT_MS = SEARCH_REFINE_TIMEOUT_MS
 
 /**
  * The relevance ladder, lowest rung first. The answer lands between rungs when
@@ -399,8 +406,6 @@ Owed work recorded from other conversations in this stream. These are not memos 
 Set settlesOpenActionItem true ONLY if these messages show the work of one of these items done, dropped, or handed to someone else. Messages about other work, or that mention an item without settling it, are false.`
 
 // --- Decision-model path (unpinned workspaces) ---
-
-export const MEMO_DECISIONS_MODEL_ID = "openrouter:typesafe/jev-1.13"
 
 /** "When in doubt, do not revise" as a number. */
 export const MEMO_DECISION_REVISE_FLOOR = 0.7

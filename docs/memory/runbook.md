@@ -51,7 +51,7 @@ The service runs its migrations on boot: the platform tables from `packages/back
 | `OPENROUTER_API_KEY`         | for `openrouter:` models |         | Provider key for every default model. Not needed once overrides move every path off OpenRouter.      |
 | `ANTHROPIC_API_KEY`          | for `anthropic:` models  |         | Direct Anthropic provider, for language models.                                                      |
 | `SUBQ_API_KEY`               | for `subq:` models       |         | SubQ provider, for language models.                                                                  |
-| `OPENAI_API_KEY`             | for `openai:` models     |         | Direct OpenAI provider, for the embedding model only.                                                |
+| `OPENAI_API_KEY`             | for `openai:` models     |         | Direct OpenAI provider, for the embedding model and language models.                                 |
 | `TYPESAFE_API_KEY`           | for `typesafe:` models   |         | Direct TypeSafe provider, for the decisions model only.                                              |
 | `MEMORY_MODEL_OVERRIDES`     | no                       | `{}`    | JSON object keyed by component path, each value `{ "modelId"?, "temperature"? }`. See below.         |
 | `MEMORY_AI_DAILY_BUDGET_USD` | no                       | no cap  | Spend cap per workspace per UTC day, in USD. See below.                                              |
@@ -66,16 +66,16 @@ Boot fails with a message naming the variable when a value is missing or malform
 
 Every model the service calls has a component path. The defaults are the package defaults in `packages/memory`.
 
-| Path                  | Kind      | Default                                    | Used for                                                                             |
-| --------------------- | --------- | ------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `boundary-extraction` | language  | `openrouter:openai/gpt-6-luna`             | Conversation names and summaries; placing messages when the decisions model is down. |
-| `memo:classifier`     | language  | `openrouter:openai/gpt-6-luna`             | Judging what is worth a memo when the decisions model is down.                       |
-| `memo:memorizer`      | language  | `openrouter:openai/gpt-6-luna`             | Writing memos.                                                                       |
-| `memo:reranker`       | language  | `openrouter:openai/gpt-6-luna`             | Reranking memo search results.                                                       |
-| `search:expansion`    | language  | `openrouter:openai/gpt-6-luna`             | Rewriting the query in `deep` message search.                                        |
-| `search:refine`       | language  | `openrouter:openai/gpt-6-luna`             | `refine` in message search.                                                          |
-| `decisions`           | decisions | `openrouter:typesafe/jev-1.13`             | Placing messages, judging memos, recall scoring and message search scoring.          |
-| `embedding`           | embedding | `openrouter:openai/text-embedding-3-small` | Memo, conversation, message and query embeddings.                                    |
+| Path                  | Kind                  | Default                                    | Used for                                                                             |
+| --------------------- | --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `boundary-extraction` | language              | `openrouter:openai/gpt-6-luna`             | Conversation names and summaries; placing messages when the decisions model is down. |
+| `memo:classifier`     | language              | `openrouter:openai/gpt-6-luna`             | Judging what is worth a memo when the decisions model is down.                       |
+| `memo:memorizer`      | language              | `openrouter:openai/gpt-6-luna`             | Writing memos.                                                                       |
+| `memo:reranker`       | language              | `openrouter:openai/gpt-6-luna`             | Reranking memo search results.                                                       |
+| `search:expansion`    | language              | `openrouter:openai/gpt-6-luna`             | Rewriting the query in `deep` message search.                                        |
+| `search:refine`       | language              | `openrouter:openai/gpt-6-luna`             | `refine` in message search.                                                          |
+| `decisions`           | decisions or language | `openrouter:typesafe/jev-1.13`             | Placing messages, judging memos, recall scoring and message search scoring.          |
+| `embedding`           | embedding             | `openrouter:openai/text-embedding-3-small` | Memo, conversation, message and query embeddings.                                    |
 
 Example:
 
@@ -85,7 +85,7 @@ MEMORY_MODEL_OVERRIDES='{"memo:memorizer":{"modelId":"openrouter:openai/gpt-6-lu
 
 Only `boundary-extraction`, `memo:classifier` and `memo:memorizer` take a `temperature`; their components are the ones that read it.
 
-These stop boot: an unknown path or field, bad JSON, a model id not written as `provider:model`, a `temperature` on a path that does not take one, a model the service cannot run and price, a model of the wrong kind for its path, and a model whose provider has no key. A model can run when it is an OpenRouter model in the model registry (`packages/agent-runtime/src/ai/models.yaml`), an OpenRouter decisions model (`openrouter:typesafe/...`), or a direct model listed in a price table in `packages/agent-runtime/src/ai/ai.ts`. Pick model ids from `docs/model-reference.md`; the service does not read that file.
+These stop boot: an unknown path or field, bad JSON, a model id not written as `provider:model`, a `temperature` on a path that does not take one, a model the service cannot run and price, a model of the wrong kind for its path, a model whose provider has no key, and a `temperature` for an `openai:` or `subq:` model, which take none (a component's default temperature is left out for them). A model can run when it is an OpenRouter model in the model registry (`packages/agent-runtime/src/ai/models.yaml`), an OpenRouter decisions model (`openrouter:typesafe/...`), or a direct model listed in a price table in `packages/agent-runtime/src/ai/ai.ts`. Pick model ids from `docs/model-reference.md`; the service does not read that file.
 
 Do not change the embedding model away from `text-embedding-3-small`. That is unsupported: the distance cutoffs for search and memo dedup are calibrated to it and the vector columns are `vector(1536)`, so another model needs the cutoffs recalibrated and a schema change. `openai:text-embedding-3-small` and `openrouter:openai/text-embedding-3-small` are the same model, so either works.
 
@@ -110,6 +110,31 @@ MEMORY_MODEL_OVERRIDES='{
 ```
 
 Leave `OPENROUTER_API_KEY` unset. The service prices each direct call itself, so the spend cap below works the same.
+
+#### Without a decision model
+
+A language model on the `decisions` path replaces the decision model everywhere it would run, so a deployment can run on OpenAI alone:
+
+```sh
+OPENAI_API_KEY=...
+MEMORY_MODEL_OVERRIDES='{
+  "boundary-extraction": {"modelId": "openai:gpt-6-luna"},
+  "memo:classifier": {"modelId": "openai:gpt-6-luna"},
+  "memo:memorizer": {"modelId": "openai:gpt-6-luna"},
+  "memo:reranker": {"modelId": "openai:gpt-6-luna"},
+  "search:expansion": {"modelId": "openai:gpt-6-luna"},
+  "search:refine": {"modelId": "openai:gpt-6-luna"},
+  "decisions": {"modelId": "openai:gpt-6-luna"},
+  "embedding": {"modelId": "openai:text-embedding-3-small"}
+}'
+```
+
+With a language model there:
+
+- Placing messages always runs on the `boundary-extraction` model, and judging memos on the `memo:classifier` model.
+- Recall scoring and message search scoring ask the `decisions` model for one whole rung per candidate, on the ladder the decision model answers. The relevance cutoffs were tuned on the decision model, which can also land between rungs, and have not been re-tuned for a language model.
+- Message search scoring stops after 8 seconds and recall scoring after 4 seconds. A timeout or a failed call leaves the results unscored: message search returns its candidates unfiltered, and recall answers `unscored` with no memos. Measured on direct `openai:gpt-6-luna`: 2.8 to 3.8 seconds for 60 search candidates of 600 characters, about 2 seconds for 30 memos.
+- A scoring call over 60 candidates costs about $0.0012 on `gpt-6-luna`, against about $0.0004 for the decision model. Only a repeat of the same query over the same candidates hits OpenAI's prompt cache.
 
 ### Spend cap
 

@@ -907,11 +907,83 @@ describe("direct OpenAI embeddings", () => {
     }
   })
 
-  it("refuses an unpriced embedding model, a missing key, and OpenAI language models", () => {
+  it("refuses an unpriced model of either kind and a missing key", () => {
     const ai = createAI({ openai: { apiKey: "test-key" } })
     expect(() => ai.getEmbeddingModel("openai:text-embedding-3-large")).toThrow(/No price for openai model/)
+    expect(() => ai.getLanguageModel("openai:gpt-6-sol")).toThrow(/No price for openai model/)
     expect(() => createAI({}).getEmbeddingModel(SMALL)).toThrow(/OPENAI_API_KEY.*openai\.apiKey/)
-    expect(() => ai.getLanguageModel("openai:gpt-6-luna")).toThrow(/Unsupported provider: "openai"/)
+    expect(() => createAI({}).getLanguageModel("openai:gpt-6-luna")).toThrow(/OPENAI_API_KEY.*openai\.apiKey/)
+  })
+})
+
+describe("direct OpenAI language models", () => {
+  const LUNA_DIRECT = "openai:gpt-6-luna"
+
+  it("generates structured output on Chat Completions without a temperature and prices it, cached input included", async () => {
+    const calls: Array<{ url: string; body: Record<string, any> }> = []
+    const recordUsage = mock<CostRecorder["recordUsage"]>(async () => {})
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: Parameters<typeof fetch>[0],
+      init: Parameters<typeof fetch>[1]
+    ) => {
+      calls.push({ url: String(input instanceof Request ? input.url : input), body: JSON.parse(String(init?.body)) })
+      return new Response(
+        JSON.stringify({
+          id: "chatcmpl_test",
+          object: "chat.completion",
+          created: 0,
+          model: "gpt-6-luna",
+          choices: [{ index: 0, message: { role: "assistant", content: '{"answer":"ok"}' }, finish_reason: "stop" }],
+          usage: {
+            prompt_tokens: 3000,
+            completion_tokens: 500,
+            total_tokens: 3500,
+            prompt_tokens_details: { cached_tokens: 2000 },
+            completion_tokens_details: { reasoning_tokens: 200 },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    }) as unknown as typeof globalThis.fetch)
+    try {
+      const ai = createAI({ openai: { apiKey: "test-key" }, costRecorder: { recordUsage } })
+      const result = await ai.generateObject({
+        model: LUNA_DIRECT,
+        schema: z.object({ answer: z.string() }),
+        messages: [{ role: "user", content: "answer" }],
+        temperature: 0.1,
+        context: TEST_COST_CONTEXT,
+      })
+
+      const [call] = calls
+      // 1000 × $0.125 + 2000 × $0.01 + 500 × $0.50, per 1M tokens
+      expect({
+        value: result.value,
+        url: call?.url,
+        model: call?.body.model,
+        temperature: call?.body.temperature,
+        responseFormat: call?.body.response_format?.type,
+        usage: { ...result.usage, cost: Number(result.usage.cost?.toFixed(9)) },
+        recorded: recordUsage.mock.calls.map(([params]) => ({ provider: params.provider, model: params.model })),
+      }).toEqual({
+        value: { answer: "ok" },
+        url: "https://api.openai.com/v1/chat/completions",
+        model: "gpt-6-luna",
+        temperature: undefined,
+        responseFormat: "json_schema",
+        usage: {
+          promptTokens: 3000,
+          completionTokens: 500,
+          totalTokens: 3500,
+          cachedPromptTokens: 2000,
+          reasoningTokens: 200,
+          cost: 0.000395,
+        },
+        recorded: [{ provider: "openai", model: "gpt-6-luna" }],
+      })
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 })
 
@@ -923,12 +995,13 @@ describe("modelKind", () => {
       "anthropic:claude-haiku-5-5",
       "subq:subq-savant-1.4",
       "openai:text-embedding-3-small",
+      "openai:gpt-6-luna",
       "typesafe:jev-1.13.0",
       "openrouter:openai/gpt-6-luna",
       "openrouter:openai/text-embedding-3-small",
       "openrouter:typesafe/jev-1.13",
       "anthropic:claude-fable-5-1",
-      "openai:gpt-6-luna",
+      "openai:gpt-6-sol",
       "typesafe:jev-1.13",
       "openrouter:synthetic/not-a-model",
       "deepgram:nova-3",
@@ -937,12 +1010,13 @@ describe("modelKind", () => {
       "anthropic:claude-haiku-5-5": "language",
       "subq:subq-savant-1.4": "language",
       "openai:text-embedding-3-small": "embedding",
+      "openai:gpt-6-luna": "language",
       "typesafe:jev-1.13.0": "decisions",
       "openrouter:openai/gpt-6-luna": "language",
       "openrouter:openai/text-embedding-3-small": "embedding",
       "openrouter:typesafe/jev-1.13": "decisions",
       "anthropic:claude-fable-5-1": undefined,
-      "openai:gpt-6-luna": undefined,
+      "openai:gpt-6-sol": undefined,
       "typesafe:jev-1.13": undefined,
       "openrouter:synthetic/not-a-model": undefined,
       "deepgram:nova-3": undefined,

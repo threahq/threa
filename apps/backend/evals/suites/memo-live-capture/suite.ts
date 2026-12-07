@@ -10,7 +10,7 @@
  * so the per-stream debounce is not exercised.
  *
  * Production config exercised: the eval workspace is unpinned, so the
- * classifier is the decision model (`MEMO_DECISIONS_MODEL_ID`), falling back
+ * classifier is the decision model (`DECISIONS_MODEL_ID`), falling back
  * to the configured LLM classifier only when the decision model is
  * unavailable; the memorizer runs its configured model. The permutation
  * model labels the run; `-m` overrides every component that reads its model

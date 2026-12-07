@@ -136,6 +136,7 @@ export {
 export { createKeepResponseTool } from "./tools/keep-response-tool"
 
 export {
+  acceptsTemperature,
   createAI,
   extractUsageWithCost,
   modelKind,

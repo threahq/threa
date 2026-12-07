@@ -19,18 +19,23 @@ export function createMemoService(deps: {
   decisionsAvailability: DecisionsAvailability
   embeddingService: EmbeddingServiceLike
   analyticsReporter: AnalyticsReporter
-  decisionsModel?: string
+  /** The decision model unpinned workspaces classify with; null when the deployment runs none, so all take inference. */
+  decisionsModel?: string | null
   now?: () => Date
 }): MemoService {
+  const inference = new MemoClassifier(deps.ai, deps.configResolver, deps.messageFormatter)
   return new MemoService({
     pool: deps.pool,
     analyticsReporter: deps.analyticsReporter,
-    classifier: new ResidencyRoutedMemoClassifier({
-      residency: deps.host.residency,
-      decisions: new DecisionsMemoClassifier(deps.ai, deps.decisionsModel),
-      inference: new MemoClassifier(deps.ai, deps.configResolver, deps.messageFormatter),
-      availability: deps.decisionsAvailability,
-    }),
+    classifier:
+      deps.decisionsModel === null
+        ? inference
+        : new ResidencyRoutedMemoClassifier({
+            residency: deps.host.residency,
+            decisions: new DecisionsMemoClassifier(deps.ai, deps.decisionsModel),
+            inference,
+            availability: deps.decisionsAvailability,
+          }),
     memorizer: new Memorizer(deps.ai, deps.configResolver, deps.messageFormatter),
     embeddingService: deps.embeddingService,
     messageFormatter: deps.messageFormatter,

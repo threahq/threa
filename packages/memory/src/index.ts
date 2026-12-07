@@ -123,8 +123,8 @@ export type {
   SplitProposal,
   SplitGroup,
 } from "./conversations/boundary-extraction/types"
+export { DECISIONS_MODEL_ID } from "./decisions-model"
 export {
-  BOUNDARY_DECISIONS_MODEL_ID,
   BOUNDARY_EXTRACTION_MODEL_ID,
   BOUNDARY_EXTRACTION_TEMPERATURE,
   SETTLING_CONFIDENCE_THRESHOLD,
@@ -202,7 +202,6 @@ export { StubMemorizer } from "./memos/memorizer.stub"
 
 export {
   MEMO_CLASSIFIER_MODEL_ID,
-  MEMO_DECISIONS_MODEL_ID,
   MEMO_MEMORIZER_MODEL_ID,
   MEMO_TEMPERATURES,
   MEMO_GEM_CONFIDENCE_FLOOR,
@@ -248,7 +247,7 @@ export type {
 export { Reranker } from "./memos/reranker"
 export type { RerankerLike, RerankCandidate, RerankContext, RerankerServiceConfig } from "./memos/reranker"
 export { StubReranker } from "./memos/reranker.stub"
-export { DecisionsRelevanceScorer } from "./memos/relevance-scorer"
+export { DecisionsRelevanceScorer, LLMRelevanceScorer } from "./memos/relevance-scorer"
 export type { RelevanceScorerLike, RelevanceQuestion } from "./memos/relevance-scorer"
 export { ResidencyRoutedRelevanceScorer } from "./memos/residency-routed-relevance-scorer"
 export { StubAcceptingRelevanceScorer, StubRelevanceScorer } from "./memos/relevance-scorer.stub"
@@ -275,7 +274,7 @@ export {
 
 export { PreparedRecall, PREPARED_RECALL_EVENT, formatRecalledMemosBlock } from "./recall/prepared-recall"
 export type { RecalledMemo, RecallSurface, PreparedRecallParams, RecallResult } from "./recall/prepared-recall"
-export { PREPARED_RECALL_QUESTION } from "./recall/config"
+export { PREPARED_RECALL_LLM_SCORER_TIMEOUT_MS, PREPARED_RECALL_QUESTION } from "./recall/config"
 export type { RecallAsker } from "./recall/config"
 
 export { MessageSearchRepository } from "./search/repository"

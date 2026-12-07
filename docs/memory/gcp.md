@@ -1,6 +1,6 @@
 # Run memory and the Slack bridge on Google Cloud
 
-This sets up the memory service (`docs/memory/runbook.md`) and the Slack bridge (`docs/bridge/runbook.md`) in one Google Cloud project, calling Anthropic, TypeSafe and OpenAI with your own keys, and reading only the Slack channels you list.
+This sets up the memory service (`docs/memory/runbook.md`) and the Slack bridge (`docs/bridge/runbook.md`) in one Google Cloud project, calling Anthropic and OpenAI with your own keys, and reading only the Slack channels you list.
 
 What it creates:
 
@@ -8,7 +8,7 @@ What it creates:
 - One Cloud SQL for PostgreSQL 17 instance with two databases, `memory` and `bridge`.
 - Secrets in Secret Manager and two images in Artifact Registry.
 
-Slack messages from the listed channels are stored in Cloud SQL. Their text is sent to Anthropic (conversation summaries, memos, search rewrites), TypeSafe (placement and relevance decisions) and OpenAI (embeddings), and nowhere else.
+Slack messages from the listed channels are stored in Cloud SQL. Their text is sent to Anthropic (placing messages into conversations, memos, search rewrites) and OpenAI (relevance scoring and embeddings), and nowhere else.
 
 The commands follow Google's documentation. The setup has not yet been run end to end on Google Cloud; the services themselves run in production on another host.
 
@@ -18,7 +18,7 @@ You need:
 
 - `gcloud`, `docker` and `bun` on your machine, the [Cloud SQL Auth Proxy](https://cloud.google.com/sql/docs/postgres/connect-auth-proxy), and a checkout of this repository.
 - A Google Cloud project where you can create Cloud Run services, Cloud SQL instances, secrets and service accounts.
-- API keys for Anthropic, TypeSafe and OpenAI.
+- API keys for Anthropic and OpenAI.
 - Permission to create an app in the Slack workspace, and the ids of the channels to read. A channel's id is at the bottom of its details in Slack, opened by clicking the channel name.
 
 Both services must be reachable from the internet without Google sign-in: Slack posts events to the bridge, and people's `memory` CLI calls memory. Every route is protected by a Slack signature or a memory key. If your organization's policy forbids `allUsers` on Cloud Run, sort that out first.
@@ -83,7 +83,6 @@ The two services open up to 62 connections between them. An instance with 3.75 G
 
 ```sh
 put_secret anthropic-api-key
-put_secret typesafe-api-key
 put_secret openai-api-key
 ```
 
@@ -113,9 +112,11 @@ MEMORY_MODEL_OVERRIDES: >-
   "memo:reranker":{"modelId":"anthropic:claude-haiku-5-5"},
   "search:expansion":{"modelId":"anthropic:claude-haiku-5-5"},
   "search:refine":{"modelId":"anthropic:claude-haiku-5-5"},
-  "decisions":{"modelId":"typesafe:jev-1.13.0"},
+  "decisions":{"modelId":"openai:gpt-6-luna"},
   "embedding":{"modelId":"openai:text-embedding-3-small"}}
 ```
+
+`decisions` here is a language model, which keeps the deployment to two providers (memory runbook, Without a decision model). To run TypeSafe's decision model instead, set it to `typesafe:jev-1.13.0`, store a `typesafe-api-key` secret, and add `TYPESAFE_API_KEY=typesafe-api-key:latest` to `--set-secrets` below.
 
 `MEMORY_AI_DAILY_BUDGET_USD` caps model spend per UTC day. Work past the cap waits for the next day. Set it before the first Slack install: a backfill of 30 days is thousands of model calls (memory runbook, Cost).
 
@@ -124,7 +125,7 @@ gcloud run deploy memory --image="$IMAGES/memory:$TAG" --region="$REGION" \
   --service-account="$RUN_SA" --add-cloudsql-instances="$INSTANCE" \
   --min-instances=1 --max-instances=1 --no-cpu-throttling --cpu=1 --memory=1Gi \
   --allow-unauthenticated --env-vars-file=memory.env.yaml \
-  --set-secrets=DATABASE_URL=memory-database-url:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest,TYPESAFE_API_KEY=typesafe-api-key:latest,OPENAI_API_KEY=openai-api-key:latest
+  --set-secrets=DATABASE_URL=memory-database-url:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest,OPENAI_API_KEY=openai-api-key:latest
 
 curl "$MEMORY_URL/health"
 ```
@@ -137,9 +138,10 @@ gcloud run services logs read memory --region="$REGION" --limit=50
 
 ## 6. Create the workspace and its integration key
 
-In a second terminal, open a tunnel to the database:
+In a second terminal, open a tunnel to the database. The proxy signs in with Application Default Credentials, which the first command sets up:
 
 ```sh
+gcloud auth application-default login
 cloud-sql-proxy --port 5433 "$INSTANCE"
 ```
 
