@@ -82,8 +82,10 @@ describe("ActivityPage sections", () => {
       getActorName: (id: string) => `actor ${id}`,
       getActorAvatar: () => ({ fallback: "A" }),
     } as unknown as ReturnType<typeof hooksModule.useActors>)
+    const heart = { type: "native", shortcode: "heart", emoji: "❤️", group: "smileys", order: 0, aliases: ["heart"] }
     vi.spyOn(emojiModule, "useWorkspaceEmoji").mockReturnValue({
-      toEmoji: (shortcode: string) => (shortcode === "heart" ? "❤️" : null),
+      toEmoji: (shortcode: string) => (shortcode.replace(/:/g, "") === "heart" ? "❤️" : null),
+      getEmoji: (shortcode: string) => (shortcode.replace(/:/g, "") === "heart" ? heart : undefined),
     } as unknown as ReturnType<typeof emojiModule.useWorkspaceEmoji>)
     vi.spyOn(countsModule, "useActivityCounts").mockReturnValue({ unreadActivityCount: 0 } as unknown as ReturnType<
       typeof countsModule.useActivityCounts
