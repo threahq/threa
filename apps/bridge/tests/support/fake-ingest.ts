@@ -8,7 +8,8 @@ export const FAKE_FINISH_URL = `${FAKE_MEMORY_PUBLIC_URL}/connect/finish?nonce=s
 
 interface Rejection {
   match: (op: IngestOp) => boolean
-  code: IngestRejectionCode
+  /** null answers `stale`. */
+  code: IngestRejectionCode | null
   remaining: number
 }
 
@@ -24,6 +25,8 @@ export interface FakeIngest {
   answerNextVouch: (status: number, body?: unknown) => void
   /** Answers `rejected` with `code` for ops matching `match`, `times` times (every time when omitted). */
   reject: (match: (op: IngestOp) => boolean, code: IngestRejectionCode, times?: number) => void
+  /** Answers `stale` for ops matching `match`, `times` times (every time when omitted). */
+  stale: (match: (op: IngestOp) => boolean, times?: number) => void
   /** Records memory no longer has, as after a purge: ops naming them are applied to no record. */
   forget: (externalIds: string[]) => void
   /** The off list's answer from now on; empty until set. */
@@ -90,7 +93,9 @@ export function startFakeIngest(): FakeIngest {
           return { index, status: "applied", recordId: known ? `rec_synthetic_${op.externalId}` : null }
         }
         rejection.remaining -= 1
-        return { index, status: "rejected", code: rejection.code }
+        return rejection.code === null
+          ? { index, status: "stale" }
+          : { index, status: "rejected", code: rejection.code }
       })
       return Response.json({ results })
     },
@@ -103,6 +108,7 @@ export function startFakeIngest(): FakeIngest {
     answerNext: (status, body) => answers.push({ status, body }),
     answerNextVouch: (status, body) => vouchAnswers.push({ status, body }),
     reject: (match, code, times = Number.POSITIVE_INFINITY) => rejections.push({ match, code, remaining: times }),
+    stale: (match, times = Number.POSITIVE_INFINITY) => rejections.push({ match, code: null, remaining: times }),
     forget: (externalIds) => {
       for (const externalId of externalIds) forgotten.add(externalId)
     },

@@ -126,8 +126,6 @@ export class ChannelRemovals {
       ...due.map(({ channelId }): IngestOp => ({ op: "container.purge", externalId: channelId })),
     ]
     const { rejected, applied } = await delivery.send(ops)
-    const refused = (kind: IngestOp["op"]) =>
-      new Set(rejected.flatMap(({ op }) => (op.op === kind && "externalId" in op ? [op.externalId] : [])))
     if (rejected.length > 0) {
       logger.error(
         { rejected: rejected.map(({ op, code }) => ({ op: op.op, code })) },
@@ -137,19 +135,18 @@ export class ChannelRemovals {
 
     // Memory no longer having a conversation it is asked to show means a purge landed and the bridge's delete did
     // not; deleting the bridge's rows now makes the conversation backfill fresh.
-    const purgedBefore = new Set(
-      applied.flatMap(({ op, recordId }) =>
-        op.op === "container.hidden.set" && !op.hidden && recordId === null ? [op.externalId] : []
-      )
+    // A refused or stale show keeps its mark, so the next pass sends it again with a newer version.
+    const appliedShows = applied.flatMap(({ op, recordId }) =>
+      op.op === "container.hidden.set" && !op.hidden ? [{ channelId: op.externalId, recordId }] : []
     )
-    const unhideRefused = refused("container.hidden.set")
-    const shown = relisted
-      .map(({ channelId }) => channelId)
-      .filter((channelId) => !unhideRefused.has(channelId) && !purgedBefore.has(channelId))
+    const purgedBefore = new Set(
+      appliedShows.flatMap(({ channelId, recordId }) => (recordId === null ? [channelId] : []))
+    )
+    const shown = appliedShows.flatMap(({ channelId, recordId }) => (recordId === null ? [] : [channelId]))
     await ChannelRemovalRepository.clear(pool, tenantId, shown)
     if (shown.length > 0) logger.info({ channelIds: shown }, "Conversations back on the allowlist are shown in memory")
 
-    const purgeRefused = refused("container.purge")
+    const purgeRefused = new Set(rejected.flatMap(({ op }) => (op.op === "container.purge" ? [op.externalId] : [])))
     const purged = due.map(({ channelId }) => channelId).filter((channelId) => !purgeRefused.has(channelId))
     const deleted = [...purged, ...purgedBefore]
     if (deleted.length === 0) return

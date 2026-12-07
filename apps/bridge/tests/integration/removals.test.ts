@@ -193,6 +193,25 @@ describe("conversations taken off the allowlist", () => {
     })
   })
 
+  test("a show memory answers stale keeps the mark, and the next pass sends it again", async () => {
+    await removals([GENERAL]).run(T0)
+    fakeIngest.reset()
+    fakeIngest.stale((op) => op.op === "container.hidden.set" && !op.hidden, 1)
+    await removals([GENERAL, OPS]).run(later(HOUR_MS))
+    const afterStale = await marks()
+    fakeIngest.reset()
+    await removals([GENERAL, OPS]).run(later(2 * HOUR_MS))
+
+    expect({ afterStale, batches: fakeIngest.batches, marks: await marks() }).toEqual({
+      afterStale: [
+        { channelId: OPS, purgeAfter: later(CHANNEL_REMOVAL_DELAY_MS).toISOString() },
+        { channelId: OLD_DM, purgeAfter: later(CHANNEL_REMOVAL_DELAY_MS).toISOString() },
+      ],
+      batches: [[hidden(OLD_DM, later(2 * HOUR_MS)), hidden(OPS, later(2 * HOUR_MS), false)]],
+      marks: [{ channelId: OLD_DM, purgeAfter: later(CHANNEL_REMOVAL_DELAY_MS).toISOString() }],
+    })
+  })
+
   test("a due mark sends the purge, and only once memory applied it are the bridge's rows for the conversation deleted", async () => {
     await removals([GENERAL, OLD_DM]).run(T0)
     fakeIngest.reset()
