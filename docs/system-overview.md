@@ -242,6 +242,7 @@ WebSocket connections bypass the router entirely. The frontend fetches `/api/wor
 - `GET /connect`, `POST /connect`, `GET /connect/finish` — the browser pages that confirm a device code, hand off to the source's sign-in and finish in the browser that confirmed
 - `GET /api/v1/workspaces/:workspaceId/me` — key identity (personal key)
 - `POST /api/v1/workspaces/:workspaceId/memos/search`, `POST …/memos/recall`, `GET …/memos/:memoId` — memo queries in Threa's public API shape (personal key), limited to containers the user can read
+- `POST /api/v1/workspaces/:workspaceId/search` — message search with the pipeline of Threa's search page (personal key), limited to containers the user can read; each hit carries its author, channel and permalink
 
 Integration keys are minted with scripts; personal keys with a script or by `memory connect`. Setup, environment and failure modes: `docs/memory/runbook.md`.
 
@@ -310,9 +311,9 @@ A 10-minute reconcile job heals events Slack failed to deliver; each install bac
 | Event sourcing          | `stream_events` as append-only log, `messages` as read projection                |
 | AI wrapper (`createAI`) | Unified interface over Vercel AI SDK + LangChain, with cost tracking and budgets |
 
-**Feature domains:** messaging, streams, agents (companion/persona/researcher), subagents (a thread pinned to a stronger model; `SubagentService`, `subagent_runs`, `subagent:created` / `subagent:status_changed` events), memos (GAM), search (semantic + text), attachments, conversations, invitations, activity feed, commands, emoji, AI usage tracking, user preferences, workspaces.
+**Feature domains:** messaging, streams, agents (companion/persona/researcher), subagents (a thread pinned to a stronger model; `SubagentService`, `subagent_runs`, `subagent:created` / `subagent:status_changed` events), memos (GAM), search (access, filters and the query log; the search pipeline is in `packages/memory`), attachments, conversations, invitations, activity feed, commands, emoji, AI usage tracking, user preferences, workspaces.
 
-**Packages it runs in-process:** `packages/memory` is the GAM engine — conversation boundaries, memo extraction, recall, and the memory tables, whose migrations (`packages/memory/migrations`) run alongside the backend's own. It reads streams, messages, members and access through `packages/record`. Both sit on `packages/backend-common`.
+**Packages it runs in-process:** `packages/memory` is the GAM engine — conversation boundaries, memo extraction, recall, message search and the message index, and the memory tables, whose migrations (`packages/memory/migrations`) run alongside the backend's own. It reads streams, messages, members and access through `packages/record`. Both sit on `packages/backend-common`.
 
 ---
 
