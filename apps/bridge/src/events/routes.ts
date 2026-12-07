@@ -4,6 +4,7 @@ import { z } from "zod"
 import { HttpError, logger, slackEventId, type QueueManager } from "@threahq/backend-common"
 import { toIngestText } from "@threahq/types"
 import { BridgeJobQueues, type BridgeJobDataMap } from "../jobs"
+import type { ChannelAllowlist } from "../slack/allowlist"
 import { SlackEventRepository } from "./repository"
 import { checkSlackSignature } from "./signature"
 
@@ -58,6 +59,7 @@ export function createSlackEventHandlers(deps: {
   queue: QueueManager<BridgeJobDataMap>
   signingSecret: string
   tenantId: string
+  channelAllowlist: ChannelAllowlist
 }) {
   return {
     receive: async (req: Request, res: Response) => {
@@ -95,6 +97,15 @@ export function createSlackEventHandlers(deps: {
       if (tenantId !== deps.tenantId) {
         logger.warn({ tenantId, eventId: envelope.event_id }, "Refused a Slack event for another tenant")
         res.set("x-slack-no-retry", "1").status(200).end()
+        return
+      }
+      // Before the insert, so no text of a conversation off the allowlist is ever written.
+      if (!deps.channelAllowlist.allowsEvent(envelope.event)) {
+        logger.info(
+          { eventId: envelope.event_id, eventType: envelope.event.type },
+          "Dropped a Slack event for a conversation off the allowlist"
+        )
+        res.status(200).end()
         return
       }
 

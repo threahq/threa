@@ -1,4 +1,25 @@
 import { z } from "zod"
+import { ChannelAllowlist } from "./slack/allowlist"
+
+const channelAllowlist = z
+  .string()
+  .optional()
+  .transform((value, ctx) => {
+    if (value === undefined || value.trim() === "") return new ChannelAllowlist(null)
+    const entries = value
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry !== "")
+    const invalid = entries.filter((entry) => !/^[CGD][A-Z0-9]+$/.test(entry))
+    if (entries.length === 0 || invalid.length > 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: `must be comma-separated Slack conversation ids (C…, G… or D…)${invalid.length > 0 ? `; not ${invalid.join(", ")}` : ""}`,
+      })
+      return z.NEVER
+    }
+    return new ChannelAllowlist(new Set(entries))
+  })
 
 const origin = z.url({ protocol: /^https?$/ }).transform((value, ctx) => {
   const url = new URL(value)
@@ -23,6 +44,7 @@ const envSchema = z.object({
   MEMORY_BASE_URL: origin,
   MEMORY_INTEGRATION_KEY: z.string().regex(/^mem_ik_/, "must be a memory integration key (mem_ik_…)"),
   MEMORY_PUBLIC_URL: origin.optional(),
+  SLACK_CHANNEL_ALLOWLIST: channelAllowlist,
 })
 
 export interface SlackAppConfig {
@@ -41,6 +63,7 @@ export interface BridgeConfig {
   /** This service's public origin, where Slack sends events and OAuth redirects. */
   publicUrl: string
   slack: SlackAppConfig
+  channelAllowlist: ChannelAllowlist
   /** `publicUrl` is null when `memory connect` sign-in through this bridge is off. */
   memory: { baseUrl: string; integrationKey: string; publicUrl: string | null }
 }
@@ -63,6 +86,7 @@ export function loadConfig(env: Record<string, string | undefined>): BridgeConfi
       signingSecret: values.SLACK_SIGNING_SECRET,
       tokenSecret: values.SLACK_TOKEN_SECRET,
     },
+    channelAllowlist: values.SLACK_CHANNEL_ALLOWLIST,
     memory: {
       baseUrl: values.MEMORY_BASE_URL,
       integrationKey: values.MEMORY_INTEGRATION_KEY,

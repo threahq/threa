@@ -12,6 +12,7 @@ import { createSlackEventHandlers } from "./events/routes"
 import type { BridgeJobDataMap } from "./jobs"
 import { createOAuthHandlers } from "./oauth/routes"
 import type { SlackOAuthService } from "./oauth/service"
+import type { ChannelAllowlist } from "./slack/allowlist"
 
 /** Slack caps an event payload well below this; the limit only stops a forged body before its signature is checked. */
 const EVENT_BODY_LIMIT = "1mb"
@@ -21,6 +22,7 @@ export function createApp(deps: {
   queue: QueueManager<BridgeJobDataMap>
   signingSecret: string
   tenantId: string
+  channelAllowlist: ChannelAllowlist
   oauth: SlackOAuthService
   publicUrl: string
 }): Express {

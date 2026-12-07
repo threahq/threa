@@ -2,6 +2,7 @@ import type { IngestOp, IngestRejectionCode } from "@threahq/types"
 import type { ChannelMirror, ChannelSnapshot, MirroredChannel } from "../mirror/channels"
 import type { InstallationMirror } from "../mirror/installation"
 import type { MirroredUser, UserMirror } from "../mirror/users"
+import type { ChannelAllowlist } from "../slack/allowlist"
 import type { SlackTokenSession, TokenGeneration } from "../slack/tokens"
 import type { SlackMessage, SlackUser } from "../slack/types"
 import { classifyMessage, isTombstone, messageDeleteOp, messageReferences, messageUpsertOp } from "./message"
@@ -48,7 +49,12 @@ type ContainerState = { conversation: ConversationFields; snapshot: ChannelSnaps
  */
 export class IngestPlanner {
   constructor(
-    private readonly deps: { users: UserMirror; channels: ChannelMirror; installation: InstallationMirror }
+    private readonly deps: {
+      users: UserMirror
+      channels: ChannelMirror
+      installation: InstallationMirror
+      channelAllowlist: ChannelAllowlist
+    }
   ) {}
 
   /**
@@ -119,7 +125,10 @@ export class IngestPlanner {
     }
     const names = {
       user: (id: string) => users.get(id)?.name ?? null,
-      channel: (id: string) => (id === channelId ? container.conversation.name : publicName(id)),
+      channel: (id: string, label: string | null) => {
+        if (!this.deps.channelAllowlist.allows(id)) return null
+        return label ?? (id === channelId ? container.conversation.name : publicName(id))
+      },
     }
 
     const messageOps: IngestOp[] = []
@@ -214,11 +223,12 @@ export class IngestPlanner {
   /**
    * New member snapshots of every mirrored non-public conversation `slackUserId` is in, with that user's author op
    * ahead of them in the same batch: memory skips deactivated users in a snapshot, so the reactivation must land first.
-   * Null when no such conversation is visible.
+   * Null when no such conversation is visible. A conversation mirrored before it left the allowlist is not read.
    */
   async planMemberSnapshots(session: SlackTokenSession, slackUserId: string): Promise<IngestPlan | null> {
     const snapshots: ChannelSnapshot[] = []
     for (const channel of await this.deps.channels.listNonPublic()) {
+      if (!this.deps.channelAllowlist.allows(channel.channelId)) continue
       const snapshot = await this.deps.channels.snapshot(session, channel.channelId)
       if (snapshot?.memberIds?.includes(slackUserId)) snapshots.push(snapshot)
     }

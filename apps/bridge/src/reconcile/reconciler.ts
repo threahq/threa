@@ -6,6 +6,7 @@ import type { UserMirror } from "../mirror/users"
 import { isTombstone } from "../normalize/message"
 import { conversationVisibility, microsToSlackTs, slackTsToMicros, type ConversationFields } from "../normalize/ops"
 import type { IngestPlan, IngestPlanner } from "../normalize/plan"
+import type { ChannelAllowlist } from "../slack/allowlist"
 import { SlackApiError, SlackHttpError, type SlackClient } from "../slack/client"
 import { SlackTokenSession } from "../slack/tokens"
 import type { SlackMessage, SlackUser } from "../slack/types"
@@ -29,6 +30,7 @@ interface ReconcilerDeps {
   users: UserMirror
   channels: ChannelMirror
   target: IngestTarget
+  channelAllowlist: ChannelAllowlist
 }
 
 /** A conversation as `users.conversations` listed it, with the installed user whose token listed it first. */
@@ -152,7 +154,10 @@ export class Reconciler {
     )
   }
 
-  /** The conversations each user's own token lists, each as the first user that listed it saw it. */
+  /**
+   * The allowed conversations each user's own token lists, each as the first user that listed it saw it. Nothing else
+   * in a pass reads a conversation, so one left out here is not read at all.
+   */
   private async discover(session: SlackTokenSession, slackUserIds: string[]): Promise<Map<string, ListedConversation>> {
     const conversations = new Map<string, ListedConversation>()
     for (const slackUserId of slackUserIds) {
@@ -162,7 +167,7 @@ export class Reconciler {
           do {
             const page = await this.deps.slack.usersConversations(token, cursor)
             for (const listed of page.items) {
-              if (!conversations.has(listed.id)) {
+              if (!conversations.has(listed.id) && this.deps.channelAllowlist.allows(listed.id)) {
                 conversations.set(listed.id, { slackUserId, conversation: conversationFromSlack(listed) })
               }
             }

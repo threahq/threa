@@ -23,6 +23,7 @@ import { IngestPlanner } from "./normalize/plan"
 import { SlackOAuthService } from "./oauth/service"
 import { Reconciler } from "./reconcile/reconciler"
 import { SlackClient } from "./slack/client"
+import type { ChannelAllowlist } from "./slack/allowlist"
 import { MethodLimiter } from "./slack/limiter"
 import { PlanDelivery } from "./target/deliver"
 import type { IngestTarget } from "./target/target"
@@ -32,6 +33,7 @@ const RECONCILE_INTERVAL_SECONDS = 600
 export interface ComposeBridgeDeps {
   pool: Pool
   slack: SlackAppConfig
+  channelAllowlist: ChannelAllowlist
   target: IngestTarget
   /** This service's public origin: the OAuth redirect and the cookie scheme follow it. */
   publicUrl: string
@@ -51,7 +53,7 @@ export interface ComposedBridge {
 }
 
 export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
-  const { pool, slack, target } = deps
+  const { pool, slack, target, channelAllowlist } = deps
   const tenantId = slack.tenantId
 
   // Events on up to four tokens, history work on one. A token still runs the jobs it claimed side by side, so two
@@ -70,13 +72,16 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
   const users = new UserMirror({ pool, slack: slackClient, tenantId })
   const channels = new ChannelMirror({ pool, slack: slackClient, tenantId })
   const installation = new InstallationMirror({ pool, slack: slackClient, tenantId })
-  const planner = new IngestPlanner({ users, channels, installation })
+  const planner = new IngestPlanner({ users, channels, installation, channelAllowlist })
   const delivery = new PlanDelivery({ pool, tenantId, target, planner, users, channels })
   const workerDeps = { pool, tenantId, tokenSecret: slack.tokenSecret, planner, delivery }
-  const reconciler = new Reconciler({ ...workerDeps, slack: slackClient, users, channels, target })
+  const reconciler = new Reconciler({ ...workerDeps, slack: slackClient, users, channels, target, channelAllowlist })
   const heavy = { tier: QueueTiers.HEAVY, maxRetries: 5 }
 
-  const events = createSlackEventWorker({ ...workerDeps, normalizer: new SlackEventNormalizer({ planner }) })
+  const events = createSlackEventWorker({
+    ...workerDeps,
+    normalizer: new SlackEventNormalizer({ planner, channelAllowlist }),
+  })
   queue.registerHandler(BridgeJobQueues.SLACK_EVENT, events.handle, {
     tier: QueueTiers.LIGHT,
     maxRetries: 12,
@@ -117,6 +122,7 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
       queue,
       signingSecret: slack.signingSecret,
       tenantId,
+      channelAllowlist,
       publicUrl: deps.publicUrl,
       oauth: new SlackOAuthService({
         pool,

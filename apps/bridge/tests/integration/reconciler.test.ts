@@ -7,8 +7,10 @@ import { InstallationMirror } from "../../src/mirror/installation"
 import { UserMirror } from "../../src/mirror/users"
 import { IngestPlanner } from "../../src/normalize/plan"
 import { Reconciler } from "../../src/reconcile/reconciler"
+import { ChannelAllowlist } from "../../src/slack/allowlist"
 import { SlackClient } from "../../src/slack/client"
 import { MethodLimiter, SLACK_METHOD_SPACING_MS } from "../../src/slack/limiter"
+import { SlackTokenSession } from "../../src/slack/tokens"
 import type { SlackMethod } from "../../src/slack/types"
 import { PlanDelivery } from "../../src/target/deliver"
 import { MemoryIngestClient } from "../../src/target/memory-ingest-client"
@@ -48,6 +50,8 @@ describe("Slack reconciler", () => {
   let fakeIngest: FakeIngest
   let workspace: SyntheticWorkspace
   let reconciler: Reconciler
+  /** A planner and reconciler over the shared database and fakes, reading only what `channelAllowlist` allows. */
+  let compose: (channelAllowlist: ChannelAllowlist) => { planner: IngestPlanner; reconciler: Reconciler }
   /** Runs before each batch reaches the fake ingest; a test sets it to fail or race a batch. */
   let beforeBatch: ((ops: IngestOp[]) => Promise<void>) | null = null
 
@@ -79,28 +83,40 @@ describe("Slack reconciler", () => {
       listOffContainers: () => client.listOffContainers(),
     }
     const deps = { pool: db.pool, slack, tenantId: SYNTHETIC_TENANT_ID }
-    const users = new UserMirror(deps)
-    const channels = new ChannelMirror(deps)
-    const planner = new IngestPlanner({ users, channels, installation: new InstallationMirror(deps) })
-    const delivery = new PlanDelivery({
-      pool: db.pool,
-      tenantId: SYNTHETIC_TENANT_ID,
-      target,
-      planner,
-      users,
-      channels,
-    })
-    reconciler = new Reconciler({
-      pool: db.pool,
-      tenantId: SYNTHETIC_TENANT_ID,
-      tokenSecret: SYNTHETIC_SLACK.tokenSecret,
-      slack,
-      planner,
-      delivery,
-      users,
-      channels,
-      target,
-    })
+    compose = (channelAllowlist) => {
+      const users = new UserMirror(deps)
+      const channels = new ChannelMirror(deps)
+      const planner = new IngestPlanner({
+        users,
+        channels,
+        installation: new InstallationMirror(deps),
+        channelAllowlist,
+      })
+      const delivery = new PlanDelivery({
+        pool: db.pool,
+        tenantId: SYNTHETIC_TENANT_ID,
+        target,
+        planner,
+        users,
+        channels,
+      })
+      return {
+        planner,
+        reconciler: new Reconciler({
+          pool: db.pool,
+          tenantId: SYNTHETIC_TENANT_ID,
+          tokenSecret: SYNTHETIC_SLACK.tokenSecret,
+          slack,
+          planner,
+          delivery,
+          users,
+          channels,
+          target,
+          channelAllowlist,
+        }),
+      }
+    }
+    reconciler = compose(new ChannelAllowlist(null)).reconciler
   })
 
   afterAll(async () => {
@@ -625,6 +641,80 @@ describe("Slack reconciler", () => {
       messages: [],
       historyCalls: 2,
       cursor: { history_ts: null, backfill_done: false, version: 0 },
+    })
+  })
+
+  describe("with a channel allowlist", () => {
+    const conversationOf = (op: IngestOp): string | null => {
+      if (op.op === "container.upsert" || op.op === "container.members.set") return op.externalId
+      if (op.op === "message.upsert" || op.op === "message.delete") return op.containerExternalId
+      return null
+    }
+    const conversationsRead = () => [
+      ...new Set(
+        fakeSlack.calls.filter((call) => call.method.startsWith("conversations.")).map((call) => call.params.channel)
+      ),
+    ]
+    async function mirror(rows: Array<{ channelId: string; kind: string; isPrivate: boolean; name: string | null }>) {
+      for (const row of rows) {
+        await db.pool.query(sql`
+          INSERT INTO slack_channels (tenant_id, channel_id, kind, is_private, is_ext_shared, name, synced_at)
+          VALUES (${SYNTHETIC_TENANT_ID}, ${row.channelId}, ${row.kind}, ${row.isPrivate}, false, ${row.name}, NOW())
+        `)
+      }
+    }
+
+    test("20. backfill and reconcile read and deliver only listed conversations; a mention of another shows its id", async () => {
+      const { reconciler: restricted } = compose(new ChannelAllowlist(new Set([GENERAL])))
+      workspace.channels.set(OPS, syntheticChannels().get(OPS)!)
+      workspace.history.set(OPS, [syntheticMessage(tsAgo(HOUR, 900), "U0SYNTHA2", "In a conversation off the list")])
+      await mirror([{ channelId: OPS, kind: "channel", isPrivate: false, name: "ops" }])
+      const mention = syntheticMessage(tsAgo(20 * 60, 600), "U0SYNTHA1", `See <#${OPS}|ops> and <#${GENERAL}>`)
+      workspace.history.get(GENERAL)!.push(mention)
+
+      await restricted.backfill("U0SYNTHA1")
+      await restricted.reconcile()
+
+      const ops = fakeIngest.batches.flat()
+      expect({
+        conversationsRead: conversationsRead(),
+        delivered: [...new Set(ops.flatMap((op) => conversationOf(op) ?? []))],
+        mention: ops.find((op) => op.op === "message.upsert" && op.externalId === id(mention)),
+      }).toEqual({
+        conversationsRead: [GENERAL],
+        delivered: [GENERAL],
+        mention: expect.objectContaining({
+          markdown: `See [#${OPS}](channel:${OPS}) and [#general](channel:${GENERAL})`,
+        }),
+      })
+    })
+
+    test("21. member snapshots skip a non-public conversation mirrored before it left the allowlist", async () => {
+      const { planner } = compose(new ChannelAllowlist(new Set([GENERAL, "G0SYNTH01"])))
+      const all = syntheticChannels()
+      workspace.channels.set("C0SYNTH03", all.get("C0SYNTH03")!)
+      workspace.channels.set("G0SYNTH01", all.get("G0SYNTH01")!)
+      await mirror([
+        { channelId: "C0SYNTH03", kind: "channel", isPrivate: true, name: "secret-plans" },
+        { channelId: "G0SYNTH01", kind: "group_dm", isPrivate: true, name: null },
+      ])
+      const session = new SlackTokenSession(
+        { pool: db.pool, tenantId: SYNTHETIC_TENANT_ID, tokenSecret: SYNTHETIC_SLACK.tokenSecret },
+        ["U0SYNTHA1"]
+      )
+
+      const plan = await planner.planMemberSnapshots(session, "U0SYNTHA1")
+
+      expect({
+        conversationsRead: conversationsRead(),
+        planned: plan?.ops.flatMap((op) => {
+          const conversation = conversationOf(op)
+          return conversation === null ? [] : [`${op.op} ${conversation}`]
+        }),
+      }).toEqual({
+        conversationsRead: ["G0SYNTH01"],
+        planned: ["container.upsert G0SYNTH01", "container.members.set G0SYNTH01"],
+      })
     })
   })
 })

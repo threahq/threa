@@ -1,8 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
-import { sql } from "@threahq/backend-common"
+import { slackEventId, sql } from "@threahq/backend-common"
 import type { IngestOp } from "@threahq/types"
+import { SlackEventRepository } from "../../src/events/repository"
+import { BridgeJobQueues } from "../../src/jobs"
+import { ChannelAllowlist } from "../../src/slack/allowlist"
 import { MemoryIngestClient } from "../../src/target/memory-ingest-client"
 import { startBridgeTestApp, SYNTHETIC_TENANT_ID, type BridgeTestApp } from "../app"
+import messageImEvent from "../fixtures/events/message_im.json"
+import messageEvent from "../fixtures/events/message.json"
 import { FAKE_INTEGRATION_KEY, startFakeIngest, type FakeIngest } from "../support/fake-ingest"
 import { startFakeSlack, type FakeSlack } from "../support/fake-slack"
 import {
@@ -59,6 +64,16 @@ interface EventState {
   last_error: string | null
 }
 
+async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, what: string): Promise<T> {
+  const deadline = Date.now() + 20_000
+  for (;;) {
+    const value = await read()
+    if (done(value)) return value
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}; last saw ${JSON.stringify(value)}`)
+    await Bun.sleep(50)
+  }
+}
+
 describe("slack.event delivery", () => {
   let app: BridgeTestApp
   let fakeSlack: FakeSlack
@@ -101,16 +116,6 @@ describe("slack.event delivery", () => {
     const response = await app.postEvent(JSON.stringify(body))
     expect(response.status).toBe(200)
     return body.event_id
-  }
-
-  async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, what: string): Promise<T> {
-    const deadline = Date.now() + 20_000
-    for (;;) {
-      const value = await read()
-      if (done(value)) return value
-      if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}; last saw ${JSON.stringify(value)}`)
-      await Bun.sleep(50)
-    }
   }
 
   async function eventState(eventId: string): Promise<EventState | undefined> {
@@ -468,6 +473,81 @@ describe("slack.event delivery", () => {
       batches: [[ADA, GENERAL, HELLO]],
       job: { failed_count: 0, dlq_at: null },
       memoryOff: true,
+    })
+  })
+})
+
+describe("slack.event delivery with a channel allowlist", () => {
+  let app: BridgeTestApp
+  let fakeSlack: FakeSlack
+  let fakeIngest: FakeIngest
+
+  beforeAll(async () => {
+    fakeSlack = startFakeSlack()
+    fakeIngest = startFakeIngest()
+    app = await startBridgeTestApp("delivery_allowlist", {
+      target: new MemoryIngestClient({ baseUrl: fakeIngest.baseUrl, integrationKey: FAKE_INTEGRATION_KEY }),
+      slackBaseUrl: fakeSlack.baseUrl,
+      channelAllowlist: new ChannelAllowlist(new Set(["C0SYNTH01"])),
+    })
+    await installSyntheticTokens(app.db.pool, ["U0SYNTHA1", "U0SYNTHA2"])
+    routeSyntheticWorkspace(fakeSlack)
+  })
+
+  afterAll(async () => {
+    await app?.stop()
+    await fakeIngest?.stop()
+    await fakeSlack?.stop()
+  })
+
+  function settled(eventId: string): Promise<EventState | undefined> {
+    return waitFor(
+      async () =>
+        (
+          await app.db.pool.query<EventState>(sql`
+            SELECT id, status, last_error FROM slack_events
+            WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND event_id = ${eventId}
+          `)
+        ).rows[0],
+      (row) => row !== undefined && row.status !== "received",
+      `${eventId} to settle`
+    )
+  }
+
+  /** Stores and enqueues an envelope as the route did before the allowlist left its conversation out. */
+  async function storeAsBeforeTheList(envelope: typeof messageImEvent): Promise<void> {
+    const { token: _verificationToken, ...payload } = envelope
+    const stored = await SlackEventRepository.insertIfAbsent(app.db.pool, {
+      id: slackEventId(),
+      tenantId: SYNTHETIC_TENANT_ID,
+      eventId: payload.event_id,
+      eventType: payload.event.type,
+      payload,
+    })
+    await app.bridge.queue.send(
+      BridgeJobQueues.SLACK_EVENT,
+      { workspaceId: SYNTHETIC_TENANT_ID, slackEventId: stored.id },
+      { messageId: `queue_${stored.id}` }
+    )
+  }
+
+  test("16. a listed conversation's message is delivered; one stored for an unlisted conversation is skipped without a Slack call", async () => {
+    expect((await app.postEvent(JSON.stringify(messageEvent))).status).toBe(200)
+    const listed = await settled(messageEvent.event_id)
+    const callsBefore = fakeSlack.calls.length
+    await storeAsBeforeTheList(messageImEvent)
+    const unlisted = await settled(messageImEvent.event_id)
+
+    expect({
+      listed: { status: listed?.status, lastError: listed?.last_error },
+      unlisted: { status: unlisted?.status, lastError: unlisted?.last_error },
+      slackCallsForUnlisted: fakeSlack.calls.slice(callsBefore).map((call) => call.method),
+      batches: fakeIngest.batches as unknown[][],
+    }).toEqual({
+      listed: { status: "delivered", lastError: null },
+      unlisted: { status: "skipped", lastError: "conversation_not_allowed" },
+      slackCallsForUnlisted: [],
+      batches: [[ADA, GENERAL, HELLO]],
     })
   })
 })

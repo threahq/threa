@@ -10,6 +10,7 @@ import { messageUpsertOp } from "../src/normalize/message"
 import { slackTsToMicros, toBatches } from "../src/normalize/ops"
 import { slackPermalink } from "../src/normalize/permalink"
 import { IngestPlanner, type IngestPlan, type PlanResult } from "../src/normalize/plan"
+import { ChannelAllowlist } from "../src/slack/allowlist"
 import { SlackClient } from "../src/slack/client"
 import { MethodLimiter, SLACK_METHOD_SPACING_MS } from "../src/slack/limiter"
 import { SlackTokenSession } from "../src/slack/tokens"
@@ -130,8 +131,9 @@ describe("Slack event normalizer", () => {
     const deps = { pool: db.pool, slack, tenantId: SYNTHETIC_TENANT_ID }
     users = new UserMirror(deps)
     channels = new ChannelMirror(deps)
-    planner = new IngestPlanner({ users, channels, installation: new InstallationMirror(deps) })
-    normalizer = new SlackEventNormalizer({ planner })
+    const channelAllowlist = new ChannelAllowlist(null)
+    planner = new IngestPlanner({ users, channels, installation: new InstallationMirror(deps), channelAllowlist })
+    normalizer = new SlackEventNormalizer({ planner, channelAllowlist })
     await installSyntheticTokens(db.pool, ["U0SYNTHA1", "U0SYNTHA2"])
   })
 

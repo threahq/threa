@@ -1,8 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { sql } from "@threahq/backend-common"
 import { SlackEventRepository } from "../../src/events/repository"
+import { ChannelAllowlist } from "../../src/slack/allowlist"
 import { slackHeaders, startBridgeTestApp, SYNTHETIC_TENANT_ID, type BridgeTestApp } from "../app"
+import messageImEvent from "../fixtures/events/message_im.json"
 import messageEvent from "../fixtures/events/message.json"
+import reactionEvent from "../fixtures/events/reaction_added.json"
+import userChangeEvent from "../fixtures/events/user_change.json"
 
 function eventWith(eventId: string, changes: Record<string, unknown> = {}) {
   return JSON.stringify({ ...messageEvent, event_id: eventId, ...changes })
@@ -165,5 +169,62 @@ describe("POST /slack/events", () => {
 
     expect(response.status).toBe(200)
     expect(await storedIds()).toEqual(before)
+  })
+})
+
+describe("POST /slack/events with a channel allowlist", () => {
+  let app: BridgeTestApp
+
+  beforeAll(async () => {
+    app = await startBridgeTestApp("webhook_allowlist", {
+      runQueue: false,
+      channelAllowlist: new ChannelAllowlist(new Set(["C0SYNTH01"])),
+    })
+  })
+
+  afterAll(async () => {
+    await app.stop()
+  })
+
+  /** Each stored event's type with whether its job is queued. */
+  async function storedAndQueued(): Promise<Record<string, { eventType: string; queued: boolean }>> {
+    const result = await app.db.pool.query<{ event_id: string; event_type: string; queued: boolean }>(sql`
+      SELECT e.event_id, e.event_type, EXISTS (
+        SELECT 1 FROM queue_messages q WHERE q.workspace_id = e.tenant_id AND q.id = 'queue_' || e.id
+      ) AS queued
+      FROM slack_events e WHERE e.tenant_id = ${SYNTHETIC_TENANT_ID}
+    `)
+    return Object.fromEntries(
+      result.rows.map((row) => [row.event_id, { eventType: row.event_type, queued: row.queued }])
+    )
+  }
+
+  test("9. stores and enqueues events of listed conversations and those naming none; acknowledges the rest unstored", async () => {
+    const posts = {
+      listed: eventWith("Ev0SYNTHALW1"),
+      unlistedDm: JSON.stringify({ ...messageImEvent, event_id: "Ev0SYNTHALW2" }),
+      unlistedReaction: JSON.stringify({
+        ...reactionEvent,
+        event_id: "Ev0SYNTHALW3",
+        event: { ...reactionEvent.event, item: { ...reactionEvent.event.item, channel: "C0SYNTH02" } },
+      }),
+      unlistedRename: JSON.stringify({
+        ...messageEvent,
+        event_id: "Ev0SYNTHALW4",
+        event: { type: "channel_rename", channel: { id: "C0SYNTH02", name: "renamed", created: 1765000000 } },
+      }),
+      noConversation: JSON.stringify({ ...userChangeEvent, event_id: "Ev0SYNTHALW5" }),
+    }
+
+    const statuses: Record<string, number> = {}
+    for (const [name, body] of Object.entries(posts)) statuses[name] = (await app.postEvent(body)).status
+
+    expect({ statuses, stored: await storedAndQueued() }).toEqual({
+      statuses: { listed: 200, unlistedDm: 200, unlistedReaction: 200, unlistedRename: 200, noConversation: 200 },
+      stored: {
+        Ev0SYNTHALW1: { eventType: "message", queued: true },
+        Ev0SYNTHALW5: { eventType: "user_change", queued: true },
+      },
+    })
   })
 })

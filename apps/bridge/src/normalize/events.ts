@@ -1,5 +1,6 @@
 import { logger } from "@threahq/backend-common"
 import { z } from "zod"
+import type { ChannelAllowlist } from "../slack/allowlist"
 import type { SlackTokenSession } from "../slack/tokens"
 import { slackMessageSchema, slackUserSchema } from "../slack/types"
 import { isTombstone, messageDeleteOp } from "./message"
@@ -63,15 +64,17 @@ export function authorizedUserIds(envelope: Record<string, unknown>): string[] {
 /**
  * Maps one stored Events API envelope to ingest ops, or to the reason it carries none. Skips are deliberate and
  * recorded: bot posts, system subtypes, files without text, reactions and other unsubscribed types, and
- * `channel_id_changed`, which would split a container (R7-6).
+ * `channel_id_changed`, which would split a container (R7-6), and an event stored before its conversation left the
+ * allowlist.
  */
 export class SlackEventNormalizer {
-  constructor(private readonly deps: { planner: IngestPlanner }) {}
+  constructor(private readonly deps: { planner: IngestPlanner; channelAllowlist: ChannelAllowlist }) {}
 
   async plan(session: SlackTokenSession, payload: Record<string, unknown>): Promise<PlanResult> {
     const envelope = envelopeSchema.safeParse(payload)
     if (!envelope.success) return skip("malformed_envelope")
     const { event } = envelope.data
+    if (!this.deps.channelAllowlist.allowsEvent(event)) return skip("conversation_not_allowed")
 
     if (event.type === "message") return this.planMessageEvent(session, event)
     if (MEMBERSHIP_EVENTS.has(event.type)) {

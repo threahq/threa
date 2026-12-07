@@ -6,6 +6,7 @@ import { createTestDatabase, type TestDatabase } from "@threahq/backend-common/t
 import { composeBridge, type ComposedBridge } from "../src/compose"
 import type { SlackAppConfig } from "../src/config"
 import { BRIDGE_MIGRATION_DIRS } from "../src/db/migrations"
+import { ChannelAllowlist } from "../src/slack/allowlist"
 import type { IngestTarget } from "../src/target/target"
 
 const DEFAULT_TEST_DATABASE_URL = "postgresql://threa:threa@localhost:5455/threa_bridge_test"
@@ -70,6 +71,8 @@ export interface BridgeTestAppOptions {
   port?: number
   /** False leaves the queue stopped, so received events stay `received`. */
   runQueue?: boolean
+  /** Unset, every conversation may be read, as without `SLACK_CHANNEL_ALLOWLIST`. */
+  channelAllowlist?: ChannelAllowlist
 }
 
 const noTarget = async (): Promise<never> => {
@@ -83,6 +86,7 @@ export async function startBridgeTestApp(label: string, options: BridgeTestAppOp
   const bridge = composeBridge({
     pool: db.pool,
     slack: SYNTHETIC_SLACK,
+    channelAllowlist: options.channelAllowlist ?? new ChannelAllowlist(null),
     target: options.target ?? unreachableTarget,
     publicUrl: options.publicUrl ?? SYNTHETIC_PUBLIC_URL,
     memoryPublicUrl: options.memoryPublicUrl ?? null,
