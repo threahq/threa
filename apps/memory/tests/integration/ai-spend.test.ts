@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 import { sql } from "@threahq/backend-common"
 import { MemoryJobQueues, StubBoundaryExtractor } from "@threahq/memory"
@@ -124,6 +124,81 @@ describe("AI daily spend cap", () => {
     await expect(parts.embeddingService.embed("Synthetic text", { workspaceId })).rejects.toBeInstanceOf(
       AISpendDeniedError
     )
+  })
+
+  test("calls on direct providers charge the workspace's day at their locally computed price", async () => {
+    const { workspaceId } = await app.createWorkspace()
+    const haiku = { modelId: "anthropic:claude-haiku-5-5" }
+    const parts = await createAIParts(
+      {
+        useStubAI: false,
+        anthropicApiKey: "synthetic-anthropic-key-never-sent",
+        openaiApiKey: "synthetic-openai-key-never-sent",
+        typesafeApiKey: "synthetic-typesafe-key-never-sent",
+        modelOverrides: {
+          "boundary-extraction": haiku,
+          "memo:classifier": haiku,
+          "memo:memorizer": haiku,
+          "memo:reranker": haiku,
+          "search:expansion": haiku,
+          "search:refine": haiku,
+          decisions: { modelId: "typesafe:jev-1.13.0" },
+          embedding: { modelId: "openai:text-embedding-3-small" },
+        },
+        dailyBudgetMicroUsd: null,
+      },
+      app.db.pool
+    )
+    const respond = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
+    const urls: string[] = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: Parameters<typeof fetch>[0],
+      init: Parameters<typeof fetch>[1]
+    ) => {
+      const url = String(input instanceof Request ? input.url : input)
+      urls.push(url)
+      if (url === "https://api.openai.com/v1/embeddings") {
+        return respond({
+          object: "list",
+          data: [{ object: "embedding", index: 0, embedding: [0.1, 0.2] }],
+          model: "text-embedding-3-small",
+          usage: { prompt_tokens: 1_000_000, total_tokens: 1_000_000 },
+        })
+      }
+      const { questions } = JSON.parse(String(init?.body)) as { questions: Record<string, { criteria: string[] }> }
+      return respond({
+        model: "jev-1.13.0",
+        answers: Object.fromEntries(
+          Object.entries(questions).map(([key, question]) => [
+            key,
+            {
+              type: "score",
+              score: 0,
+              legend: Object.fromEntries(question.criteria.map((level, index) => [String(index), level])),
+              probabilities: {},
+              confidence: 1,
+            },
+          ])
+        ),
+        usage: { input_tokens: 1_000_000, output_tokens: 1_000 },
+      })
+    }) as unknown as typeof globalThis.fetch)
+    try {
+      await parts.embeddingService.embed("Synthetic text", { workspaceId })
+      await parts.messageScorer.score("Synthetic query", [{ abstract: "Synthetic candidate" }], { workspaceId })
+    } finally {
+      fetchSpy.mockRestore()
+    }
+    const spent = await app.db.pool.query<{ spent_micro_usd: string }>(sql`
+      SELECT spent_micro_usd FROM ai_daily_spend WHERE workspace_id = ${workspaceId}
+    `)
+
+    // 1M embedding tokens at $0.02, plus 1M TypeSafe input tokens at $0.042 with output free
+    expect({ urls, spentMicroUsd: Number(spent.rows[0]?.spent_micro_usd) }).toEqual({
+      urls: ["https://api.openai.com/v1/embeddings", "https://api.typesafe.ai/v1/systemone"],
+      spentMicroUsd: 62_000,
+    })
   })
 
   test("only a spend denial is deferred", () => {

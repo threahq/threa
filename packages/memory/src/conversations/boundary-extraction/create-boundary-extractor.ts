@@ -9,10 +9,11 @@ export function createBoundaryExtractor(deps: {
   configResolver: ConfigResolver
   aiResidency: AIResidencyPolicy
   decisionsAvailability: DecisionsAvailability
+  decisionsModel?: string
 }): BoundaryExtractor {
   return new ResidencyRoutedBoundaryExtractor({
     residency: deps.aiResidency,
-    decisions: new DecisionsBoundaryExtractor(deps.ai, deps.configResolver),
+    decisions: new DecisionsBoundaryExtractor(deps.ai, deps.configResolver, deps.decisionsModel),
     inference: new LLMBoundaryExtractor(deps.ai, deps.configResolver),
     availability: deps.decisionsAvailability,
   })

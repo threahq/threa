@@ -22,7 +22,14 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider"
 import { createOpenAI } from "@ai-sdk/openai"
 import { createAnthropic } from "@ai-sdk/anthropic"
 import { stripMarkdownFences } from "./text-utils"
-import { requestDecisions, type DecisionQuestion, type DecisionsResult } from "./decisions"
+import {
+  DECISIONS_ENDPOINTS,
+  isDecisionsModel,
+  requestDecisions,
+  type DecisionQuestion,
+  type DecisionsResult,
+} from "./decisions"
+import type { ModelRegistry } from "./model-registry"
 import { logger } from "../logger"
 
 export interface ParsedModel {
@@ -75,10 +82,14 @@ export interface AccessLogSink {
 
 export interface AIConfig {
   openrouter?: { apiKey: string }
-  /** Direct Anthropic API for `anthropic:claude-*` language models; embeddings and decisions stay on OpenRouter. */
+  /** Direct Anthropic API for `anthropic:claude-*` language models. */
   anthropic?: { apiKey: string }
   /** SubQ's OpenAI-compatible API for `subq:subq-savant-*` language models, which run in one region only. */
   subq?: { apiKey: string }
+  /** Direct OpenAI API for `openai:text-embedding-*` embedding models only. */
+  openai?: { apiKey: string }
+  /** Direct TypeSafe API for `typesafe:jev-*` decisions models. */
+  typesafe?: { apiKey: string }
   defaults?: {
     repair?: RepairFunction
   }
@@ -656,19 +667,57 @@ const SUBQ_PRICES: Record<string, TokenPrice> = {
   "subq-savant-1.4": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.1 },
 }
 
-const LOCAL_PRICES: Record<string, Record<string, TokenPrice>> = { anthropic: ANTHROPIC_PRICES, subq: SUBQ_PRICES }
+/** Neither reports cached prompt tokens, so cache reads and writes are priced as input. TypeSafe bills no output. */
+const OPENAI_PRICES: Record<string, TokenPrice> = {
+  "text-embedding-3-small": { input: 0.02, output: 0, cacheRead: 0.02, cacheWrite: 0.02 },
+}
+
+const TYPESAFE_PRICES: Record<string, TokenPrice> = {
+  "jev-1.13.0": { input: 0.042, output: 0, cacheRead: 0.042, cacheWrite: 0.042 },
+}
+
+export type ModelKind = "language" | "embedding" | "decisions"
+
+/** Each directly called provider serves one kind of model, so its price table is also the list of models it can run. */
+const LOCAL_PRICES: Record<string, { kind: ModelKind; models: Record<string, TokenPrice> }> = {
+  anthropic: { kind: "language", models: ANTHROPIC_PRICES },
+  subq: { kind: "language", models: SUBQ_PRICES },
+  openai: { kind: "embedding", models: OPENAI_PRICES },
+  typesafe: { kind: "decisions", models: TYPESAFE_PRICES },
+}
 
 /** Providers whose responses carry token counts and no dollar amount. */
-const isLocallyPriced = (provider: string) => provider in LOCAL_PRICES
+const isLocallyPriced = (provider: string) => Object.hasOwn(LOCAL_PRICES, provider)
+
+function localPriceEntry(provider: string, modelId: string): { kind: ModelKind; price: TokenPrice } | undefined {
+  const table = isLocallyPriced(provider) ? LOCAL_PRICES[provider]! : undefined
+  if (!table || !Object.hasOwn(table.models, modelId)) return undefined
+  return { kind: table.kind, price: table.models[modelId]! }
+}
 
 function localPrice(provider: string, modelId: string) {
-  const price = LOCAL_PRICES[provider]?.[modelId]
-  if (!price) {
+  const entry = localPriceEntry(provider, modelId)
+  if (!entry) {
     throw new Error(
       `No price for ${provider} model "${modelId}". Add it to the price tables in packages/agent-runtime/src/ai/ai.ts so its usage is costed.`
     )
   }
-  return price
+  return entry.price
+}
+
+/**
+ * What kind of model a string names, or undefined when it is not one this module can run and cost. Directly called
+ * providers answer from their price tables, as their models never enter the registry; OpenRouter answers from the
+ * registry, except for decisions models, which the registry does not list.
+ */
+export function modelKind(modelString: string, registry: ModelRegistry): ModelKind | undefined {
+  const { provider, modelId } = parseModelId(modelString)
+  if (isLocallyPriced(provider)) return localPriceEntry(provider, modelId)?.kind
+  if (provider !== "openrouter") return undefined
+  if (isDecisionsModel(modelString)) return "decisions"
+  if (registry.isChatModel(modelString)) return "language"
+  if (registry.supportsOutputModality(modelString, "embedding")) return "embedding"
+  return undefined
 }
 
 /** SubQ models run at a fixed temperature and reject a request that sets one. */
@@ -759,12 +808,28 @@ export function createAI(config: AIConfig): AI {
       : null,
     anthropic: config.anthropic ? createAnthropic({ apiKey: config.anthropic.apiKey }) : null,
     subq: config.subq ? createOpenAI({ apiKey: config.subq.apiKey, baseURL: "https://api.subq.ai/v1" }) : null,
+    openai: config.openai ? createOpenAI({ apiKey: config.openai.apiKey }) : null,
   }
+  const providerKeys = new Map(
+    Object.entries({
+      openrouter: config.openrouter,
+      anthropic: config.anthropic,
+      subq: config.subq,
+      openai: config.openai,
+      typesafe: config.typesafe,
+    })
+  )
 
   /** Dispatches usage extraction on the provider; Luna is special-cased at its call sites. */
   function usageFor(modelString: string, response: Parameters<typeof extractUsageWithCost>[0]): UsageWithCost {
     return isLocallyPriced(parseModelId(modelString).provider)
       ? locallyPricedUsage(modelString, response as Parameters<typeof locallyPricedUsage>[1])
+      : extractUsageWithCost(response)
+  }
+
+  function embeddingUsageFor(modelString: string, response: EmbedResponse | EmbedManyResponse): UsageWithCost {
+    return isLocallyPriced(parseModelId(modelString).provider)
+      ? locallyPricedUsage(modelString, { usage: { inputTokens: response.usage.tokens, outputTokens: 0 } })
       : extractUsageWithCost(response)
   }
 
@@ -812,8 +877,15 @@ export function createAI(config: AIConfig): AI {
         logger.debug({ provider, modelId }, "Creating embedding model instance")
         // Enable usage tracking to get cost from OpenRouter response
         return providers.openrouter.textEmbeddingModel(modelId, { usage: { include: true } })
+      case "openai":
+        if (!providers.openai) {
+          throw new Error("OpenAI not configured. Set OPENAI_API_KEY or provide openai.apiKey in config.")
+        }
+        localPrice(provider, modelId)
+        logger.debug({ provider, modelId }, "Creating embedding model instance")
+        return providers.openai.embedding(modelId)
       default:
-        throw new Error(`Unsupported embedding provider: "${provider}". Currently supported: openrouter`)
+        throw new Error(`Unsupported embedding provider: "${provider}". Currently supported: openrouter, openai`)
     }
   }
 
@@ -921,12 +993,7 @@ export function createAI(config: AIConfig): AI {
     parseModel: parseModelId,
     getLanguageModel,
     getEmbeddingModel,
-    canRunModel: (modelString) => {
-      const provider = parseModelId(modelString).provider
-      if (provider === "openrouter" || provider === "anthropic" || provider === "subq")
-        return providers[provider] !== null
-      return false
-    },
+    canRunModel: (modelString) => providerKeys.get(parseModelId(modelString).provider) !== undefined,
 
     async generateText(options) {
       await admit(options.context, options.telemetry?.functionId ?? "generateText")
@@ -1110,11 +1177,26 @@ export function createAI(config: AIConfig): AI {
       await admit(options.context, functionId)
 
       const { provider, modelId } = parseModelId(options.model)
-      if (provider !== "openrouter") {
-        throw new Error(`Unsupported decisions provider: "${provider}". Currently supported: openrouter`)
-      }
-      if (!config.openrouter) {
-        throw new Error("OpenRouter not configured. Set OPENROUTER_API_KEY or provide openrouter.apiKey in config.")
+      let endpoint: string
+      let apiKey: string
+      switch (provider) {
+        case "openrouter":
+          if (!config.openrouter) {
+            throw new Error("OpenRouter not configured. Set OPENROUTER_API_KEY or provide openrouter.apiKey in config.")
+          }
+          endpoint = DECISIONS_ENDPOINTS.openrouter
+          apiKey = config.openrouter.apiKey
+          break
+        case "typesafe":
+          if (!config.typesafe) {
+            throw new Error("TypeSafe not configured. Set TYPESAFE_API_KEY or provide typesafe.apiKey in config.")
+          }
+          localPrice(provider, modelId)
+          endpoint = DECISIONS_ENDPOINTS.typesafe
+          apiKey = config.typesafe.apiKey
+          break
+        default:
+          throw new Error(`Unsupported decisions provider: "${provider}". Currently supported: openrouter, typesafe`)
       }
 
       maybeDisclose({
@@ -1125,25 +1207,31 @@ export function createAI(config: AIConfig): AI {
       })
       const startedAt = Date.now()
       const result = await requestDecisions({
-        apiKey: config.openrouter.apiKey,
+        endpoint,
+        apiKey,
         modelId,
         state: options.state,
         questions: options.questions,
         abortSignal: options.abortSignal,
       })
+      const usage = isLocallyPriced(provider)
+        ? locallyPricedUsage(options.model, {
+            usage: { inputTokens: result.usage.promptTokens, outputTokens: result.usage.completionTokens },
+          })
+        : result.usage
 
-      logger.debug({ usage: result.usage, model: options.model }, "AI generateDecisions completed with usage")
+      logger.debug({ usage, model: options.model }, "AI generateDecisions completed with usage")
 
       await maybeRecordUsage({
         context: options.context,
         functionId,
         modelString: options.model,
-        usage: result.usage,
+        usage,
         latencyMs: Date.now() - startedAt,
         metadata: options.telemetry?.metadata as Record<string, unknown> | undefined,
       })
 
-      return result
+      return { answers: result.answers, usage }
     },
 
     async embed(options) {
@@ -1163,7 +1251,7 @@ export function createAI(config: AIConfig): AI {
         experimental_telemetry: buildTelemetry(options.telemetry),
       })
 
-      const usage = extractUsageWithCost(response)
+      const usage = embeddingUsageFor(options.model, response)
       logger.debug({ usage, model: options.model }, "AI embed completed with usage")
 
       await maybeRecordUsage({
@@ -1203,7 +1291,7 @@ export function createAI(config: AIConfig): AI {
         experimental_telemetry: buildTelemetry(options.telemetry),
       })
 
-      const usage = extractUsageWithCost(response)
+      const usage = embeddingUsageFor(options.model, response)
       logger.debug({ usage, model: options.model, count: options.values.length }, "AI embedMany completed with usage")
 
       await maybeRecordUsage({

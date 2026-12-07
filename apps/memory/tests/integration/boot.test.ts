@@ -49,20 +49,79 @@ describe("memory service boot", () => {
       stdout: "ignore",
       stderr: "pipe",
     })
-    try {
-      const ready = await waitForReady(`http://127.0.0.1:${port}/readyz`, child)
-      const health = await fetch(`http://127.0.0.1:${port}/health`)
-      expect({ ready: await ready.json(), health: { status: health.status, body: await health.json() } }).toEqual({
-        ready: { status: "ok" },
-        health: { status: 200, body: { status: "ok" } },
-      })
+    await expectReadyThenCleanExit(port, child)
+  })
 
-      child.kill("SIGTERM")
-      expect(await child.exited).toBe(0)
-    } catch (error) {
-      child.kill("SIGKILL")
-      console.error(await new Response(child.stderr).text())
-      throw error
-    }
+  const haiku = { modelId: "anthropic:claude-haiku-5-5" }
+  const directEnv = (port: number, keys: Record<string, string>) => ({
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    DATABASE_URL: db.connectionString,
+    PORT: String(port),
+    USE_STUB_AI: "false",
+    ...keys,
+    MEMORY_MODEL_OVERRIDES: JSON.stringify({
+      "boundary-extraction": haiku,
+      "memo:classifier": haiku,
+      "memo:memorizer": haiku,
+      "memo:reranker": haiku,
+      "search:expansion": haiku,
+      "search:refine": haiku,
+      decisions: { modelId: "typesafe:jev-1.13.0" },
+      embedding: { modelId: "openai:text-embedding-3-small" },
+    }),
+  })
+  const directKeys = {
+    ANTHROPIC_API_KEY: "synthetic-anthropic-key-never-sent",
+    TYPESAFE_API_KEY: "synthetic-typesafe-key-never-sent",
+    OPENAI_API_KEY: "synthetic-openai-key-never-sent",
+  }
+
+  test("boots with no OpenRouter key on the three direct providers' keys", async () => {
+    const port = await freePort()
+    const child = Bun.spawn(["bun", "src/index.ts"], {
+      cwd: SERVICE_ROOT,
+      env: directEnv(port, directKeys),
+      stdout: "ignore",
+      stderr: "pipe",
+    })
+    await expectReadyThenCleanExit(port, child)
+  })
+
+  test("refuses to boot when a direct key is missing, naming the path and the variable", async () => {
+    const { TYPESAFE_API_KEY: _typesafe, ...withoutTypesafe } = directKeys
+    const child = Bun.spawn(["bun", "src/index.ts"], {
+      cwd: SERVICE_ROOT,
+      env: directEnv(await freePort(), withoutTypesafe),
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    const exitCode = await child.exited
+    const output = (await new Response(child.stdout).text()) + (await new Response(child.stderr).text())
+    expect({
+      exitCode,
+      namesPathAndKey: output.includes(`"decisions" runs typesafe:jev-1.13.0, which needs TYPESAFE_API_KEY`),
+    }).toEqual({
+      exitCode: 1,
+      namesPathAndKey: true,
+    })
   })
 })
+
+async function expectReadyThenCleanExit(port: number, child: Bun.Subprocess<"ignore", "ignore", "pipe">) {
+  try {
+    const ready = await waitForReady(`http://127.0.0.1:${port}/readyz`, child)
+    const health = await fetch(`http://127.0.0.1:${port}/health`)
+    expect({ ready: await ready.json(), health: { status: health.status, body: await health.json() } }).toEqual({
+      ready: { status: "ok" },
+      health: { status: 200, body: { status: "ok" } },
+    })
+
+    child.kill("SIGTERM")
+    expect(await child.exited).toBe(0)
+  } catch (error) {
+    child.kill("SIGKILL")
+    console.error(await new Response(child.stderr).text())
+    throw error
+  }
+}

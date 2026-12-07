@@ -43,32 +43,73 @@ The service runs its migrations on boot: the platform tables from `packages/back
 
 ## Environment
 
-| Variable                     | Required                  | Default | Purpose                                                                                              |
-| ---------------------------- | ------------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`               | yes                       |         | Postgres 17 connection string. The role must be able to create the `vector` extension on first boot. |
-| `PORT`                       | no                        | `3030`  | HTTP port.                                                                                           |
-| `USE_STUB_AI`                | no                        | `false` | `true` boots without provider keys and never calls a model. Not for production.                      |
-| `OPENROUTER_API_KEY`         | unless `USE_STUB_AI=true` |         | Provider key for every default model.                                                                |
-| `ANTHROPIC_API_KEY`          | no                        |         | Direct Anthropic provider, passed to `createAI`.                                                     |
-| `SUBQ_API_KEY`               | no                        |         | SubQ provider; required only if an override selects a `subq:` model.                                 |
-| `MEMORY_MODEL_OVERRIDES`     | no                        | `{}`    | JSON object keyed by component path, each value `{ "modelId"?, "temperature"? }`. See below.         |
-| `MEMORY_AI_DAILY_BUDGET_USD` | no                        | no cap  | Spend cap per workspace per UTC day, in USD. See below.                                              |
-| `MEMORY_PUBLIC_URL`          | with `SIGN_IN_URL`        |         | This service's public origin, such as `https://memory.example.com`. Turns on `memory connect`.       |
-| `SIGN_IN_URL`                | with `MEMORY_PUBLIC_URL`  |         | The identity integration's sign-in page, such as the bridge's `https://…/slack/connect`.             |
-| `LOG_LEVEL`                  | no                        | `info`  | Pino log level.                                                                                      |
-| `NODE_ENV`                   | no                        |         | `production` switches logs to JSON. The image sets it.                                               |
+| Variable                     | Required                 | Default | Purpose                                                                                              |
+| ---------------------------- | ------------------------ | ------- | ---------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | yes                      |         | Postgres 17 connection string. The role must be able to create the `vector` extension on first boot. |
+| `PORT`                       | no                       | `3030`  | HTTP port.                                                                                           |
+| `USE_STUB_AI`                | no                       | `false` | `true` boots without provider keys and never calls a model. Not for production.                      |
+| `OPENROUTER_API_KEY`         | for `openrouter:` models |         | Provider key for every default model. Not needed once overrides move every path off OpenRouter.      |
+| `ANTHROPIC_API_KEY`          | for `anthropic:` models  |         | Direct Anthropic provider, for language models.                                                      |
+| `SUBQ_API_KEY`               | for `subq:` models       |         | SubQ provider, for language models.                                                                  |
+| `OPENAI_API_KEY`             | for `openai:` models     |         | Direct OpenAI provider, for the embedding model only.                                                |
+| `TYPESAFE_API_KEY`           | for `typesafe:` models   |         | Direct TypeSafe provider, for the decisions model only.                                              |
+| `MEMORY_MODEL_OVERRIDES`     | no                       | `{}`    | JSON object keyed by component path, each value `{ "modelId"?, "temperature"? }`. See below.         |
+| `MEMORY_AI_DAILY_BUDGET_USD` | no                       | no cap  | Spend cap per workspace per UTC day, in USD. See below.                                              |
+| `MEMORY_PUBLIC_URL`          | with `SIGN_IN_URL`       |         | This service's public origin, such as `https://memory.example.com`. Turns on `memory connect`.       |
+| `SIGN_IN_URL`                | with `MEMORY_PUBLIC_URL` |         | The identity integration's sign-in page, such as the bridge's `https://…/slack/connect`.             |
+| `LOG_LEVEL`                  | no                       | `info`  | Pino log level.                                                                                      |
+| `NODE_ENV`                   | no                       |         | `production` switches logs to JSON. The image sets it.                                               |
 
-Boot fails with a message naming the variable when a value is missing or malformed.
+Boot fails with a message naming the variable when a value is missing or malformed. Unless `USE_STUB_AI=true`, it also fails when a component path's model needs a provider key that is unset, naming the path and the variable.
 
 ### Model overrides
 
-Component paths: `boundary-extraction`, `memo:classifier`, `memo:memorizer`, `embedding`. Example:
+Every model the service calls has a component path. The defaults are the package defaults in `packages/memory`.
+
+| Path                  | Kind      | Default                                    | Used for                                                                             |
+| --------------------- | --------- | ------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `boundary-extraction` | language  | `openrouter:openai/gpt-6-luna`             | Conversation names and summaries; placing messages when the decisions model is down. |
+| `memo:classifier`     | language  | `openrouter:openai/gpt-6-luna`             | Judging what is worth a memo when the decisions model is down.                       |
+| `memo:memorizer`      | language  | `openrouter:openai/gpt-6-luna`             | Writing memos.                                                                       |
+| `memo:reranker`       | language  | `openrouter:openai/gpt-6-luna`             | Reranking memo search results.                                                       |
+| `search:expansion`    | language  | `openrouter:openai/gpt-6-luna`             | Rewriting the query in `deep` message search.                                        |
+| `search:refine`       | language  | `openrouter:openai/gpt-6-luna`             | `refine` in message search.                                                          |
+| `decisions`           | decisions | `openrouter:typesafe/jev-1.13`             | Placing messages, judging memos, recall scoring and message search scoring.          |
+| `embedding`           | embedding | `openrouter:openai/text-embedding-3-small` | Memo, conversation, message and query embeddings.                                    |
+
+Example:
 
 ```sh
 MEMORY_MODEL_OVERRIDES='{"memo:memorizer":{"modelId":"openrouter:openai/gpt-6-luna","temperature":0.2}}'
 ```
 
-An unknown path or field, bad JSON, a model id outside the model registry (`packages/agent-runtime/src/ai/models.yaml`), a chat model on `embedding` or an embedding model on any other path, or a model whose provider has no key all stop boot. Pick model ids from `docs/model-reference.md`; the service does not read that file. The defaults are the package defaults in `packages/memory`: `openrouter:openai/gpt-6-luna` for boundary extraction, classification, memorizing and reranking, `openrouter:openai/text-embedding-3-small` for embeddings, and `openrouter:typesafe/jev-1.13` for recall scoring. Message search's models have no override path: `openrouter:typesafe/jev-1.13` scores its candidates and `openrouter:openai/gpt-6-luna` rewrites (`deep`) and refines. Its query embedding uses the `embedding` model.
+Only `boundary-extraction`, `memo:classifier` and `memo:memorizer` take a `temperature`; their components are the ones that read it.
+
+These stop boot: an unknown path or field, bad JSON, a model id not written as `provider:model`, a `temperature` on a path that does not take one, a model the service cannot run and price, a model of the wrong kind for its path, and a model whose provider has no key. A model can run when it is an OpenRouter model in the model registry (`packages/agent-runtime/src/ai/models.yaml`), an OpenRouter decisions model (`openrouter:typesafe/...`), or a direct model listed in a price table in `packages/agent-runtime/src/ai/ai.ts`. Pick model ids from `docs/model-reference.md`; the service does not read that file.
+
+Do not change the embedding model away from `text-embedding-3-small`. That is unsupported: the distance cutoffs for search and memo dedup are calibrated to it and the vector columns are `vector(1536)`, so another model needs the cutoffs recalibrated and a schema change. `openai:text-embedding-3-small` and `openrouter:openai/text-embedding-3-small` are the same model, so either works.
+
+#### Without OpenRouter
+
+To call each vendor directly, set the three keys and move every path off OpenRouter:
+
+```sh
+ANTHROPIC_API_KEY=...
+TYPESAFE_API_KEY=...
+OPENAI_API_KEY=...
+MEMORY_MODEL_OVERRIDES='{
+  "boundary-extraction": {"modelId": "anthropic:claude-haiku-5-5"},
+  "memo:classifier": {"modelId": "anthropic:claude-haiku-5-5"},
+  "memo:memorizer": {"modelId": "anthropic:claude-haiku-5-5"},
+  "memo:reranker": {"modelId": "anthropic:claude-haiku-5-5"},
+  "search:expansion": {"modelId": "anthropic:claude-haiku-5-5"},
+  "search:refine": {"modelId": "anthropic:claude-haiku-5-5"},
+  "decisions": {"modelId": "typesafe:jev-1.13.0"},
+  "embedding": {"modelId": "openai:text-embedding-3-small"}
+}'
+```
+
+Leave `OPENROUTER_API_KEY` unset. The service prices each direct call itself, so the spend cap below works the same.
 
 ### Spend cap
 
@@ -202,7 +243,7 @@ The service is built from `Dockerfile.memory`; `apps/memory/railway.toml` sets t
 
 1. Add a Postgres 17 database with pgvector (the `pgvector/pgvector:pg17` image or Railway's pgvector template). The service needs its own database; it does not share Threa's.
 2. Add a service from this repository with config path `apps/memory/railway.toml`.
-3. Set `DATABASE_URL` to the database's private URL and `OPENROUTER_API_KEY`. Set `MEMORY_AI_DAILY_BUDGET_USD` before the first backfill.
+3. Set `DATABASE_URL` to the database's private URL and `OPENROUTER_API_KEY`, or the direct keys and overrides in [Without OpenRouter](#without-openrouter). Set `MEMORY_AI_DAILY_BUDGET_USD` before the first backfill.
 4. Deploy. The first boot runs every migration; `/readyz` turns green once the database answers.
 5. Run `setup:workspace` against the database (from a Railway shell or with its public URL) and give the integration key to the source.
 6. To let people sign in with `memory connect`, set `MEMORY_PUBLIC_URL` to the service's public domain and `SIGN_IN_URL` to the identity integration's sign-in page. Before launch, run one sign-in by hand in Chrome and in Safari: the binding cookie must survive the round trip through the identity provider.

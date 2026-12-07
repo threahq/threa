@@ -138,6 +138,7 @@ export { createKeepResponseTool } from "./tools/keep-response-tool"
 export {
   createAI,
   extractUsageWithCost,
+  modelKind,
   parseModelId,
   providerRequiresCacheBreakpoints,
   applyCacheBreakpoints,
@@ -161,6 +162,7 @@ export {
   type GenerateTextWithToolsResult,
   type ImageContentPart,
   type ManyEmbedResult,
+  type ModelKind,
   type Message,
   type MessageContent,
   type MessageRole,

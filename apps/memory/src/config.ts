@@ -1,17 +1,36 @@
 import { z } from "zod"
-import { MEMORY_COMPONENT_PATHS } from "@threahq/memory"
+import { MEMORY_COMPONENT_DEFAULTS, MEMORY_COMPONENT_PATHS } from "@threahq/memory"
 
-const componentOverrideSchema = z.strictObject({
-  modelId: z.string().min(1).optional(),
+const modelIdSchema = z.string().regex(/^[^:]+:.+$/, "must be provider:model, such as anthropic:claude-haiku-5-5")
+const modelOverrideSchema = z.strictObject({ modelId: modelIdSchema.optional() })
+const modelAndTemperatureOverrideSchema = z.strictObject({
+  modelId: modelIdSchema.optional(),
   temperature: z.number().min(0).max(2).optional(),
 })
 
-const modelOverridesSchema = z.partialRecord(
-  z.enum(Object.values(MEMORY_COMPONENT_PATHS) as [string, ...string[]]),
-  componentOverrideSchema
+/** A temperature is accepted only on a path whose component reads one; anywhere else it would be ignored. */
+const modelOverridesSchema = z.strictObject(
+  Object.fromEntries(
+    Object.values(MEMORY_COMPONENT_PATHS).map((path) => [
+      path,
+      (MEMORY_COMPONENT_DEFAULTS.get(path)?.temperature === undefined
+        ? modelOverrideSchema
+        : modelAndTemperatureOverrideSchema
+      ).optional(),
+    ])
+  )
 )
 
 export type ModelOverrides = z.infer<typeof modelOverridesSchema>
+
+/** The variable holding each provider's key, named when a component's model needs one that is unset. */
+export const PROVIDER_KEY_ENV: Readonly<Record<string, string>> = {
+  openrouter: "OPENROUTER_API_KEY",
+  anthropic: "ANTHROPIC_API_KEY",
+  subq: "SUBQ_API_KEY",
+  openai: "OPENAI_API_KEY",
+  typesafe: "TYPESAFE_API_KEY",
+}
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"])
 
@@ -45,6 +64,8 @@ const envSchema = z
     OPENROUTER_API_KEY: z.string().min(1).optional(),
     ANTHROPIC_API_KEY: z.string().min(1).optional(),
     SUBQ_API_KEY: z.string().min(1).optional(),
+    OPENAI_API_KEY: z.string().min(1).optional(),
+    TYPESAFE_API_KEY: z.string().min(1).optional(),
     MEMORY_MODEL_OVERRIDES: z
       .string()
       .optional()
@@ -62,10 +83,6 @@ const envSchema = z
     MEMORY_PUBLIC_URL: secureUrl({ originOnly: true }).optional(),
     SIGN_IN_URL: secureUrl({ originOnly: false }).optional(),
   })
-  .refine((env) => env.USE_STUB_AI === "true" || env.OPENROUTER_API_KEY, {
-    message: "required unless USE_STUB_AI=true",
-    path: ["OPENROUTER_API_KEY"],
-  })
   .refine((env) => env.SIGN_IN_URL !== undefined || env.MEMORY_PUBLIC_URL === undefined, {
     message: "required when MEMORY_PUBLIC_URL is set (sign-in needs both)",
     path: ["SIGN_IN_URL"],
@@ -79,9 +96,11 @@ export type MemoryAIConfig =
   | { useStubAI: true }
   | {
       useStubAI: false
-      openrouterApiKey: string
+      openrouterApiKey?: string
       anthropicApiKey?: string
       subqApiKey?: string
+      openaiApiKey?: string
+      typesafeApiKey?: string
       modelOverrides: ModelOverrides
       /** Per workspace per UTC day; null means no cap. */
       dailyBudgetMicroUsd: number | null
@@ -117,9 +136,11 @@ export function loadConfig(env: Record<string, string | undefined>): MemoryServi
         ? { useStubAI: true }
         : {
             useStubAI: false,
-            openrouterApiKey: values.OPENROUTER_API_KEY!,
+            openrouterApiKey: values.OPENROUTER_API_KEY,
             anthropicApiKey: values.ANTHROPIC_API_KEY,
             subqApiKey: values.SUBQ_API_KEY,
+            openaiApiKey: values.OPENAI_API_KEY,
+            typesafeApiKey: values.TYPESAFE_API_KEY,
             modelOverrides: values.MEMORY_MODEL_OVERRIDES,
             dailyBudgetMicroUsd:
               values.MEMORY_AI_DAILY_BUDGET_USD === undefined

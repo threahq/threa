@@ -19,6 +19,7 @@ export function createMemoService(deps: {
   decisionsAvailability: DecisionsAvailability
   embeddingService: EmbeddingServiceLike
   analyticsReporter: AnalyticsReporter
+  decisionsModel?: string
   now?: () => Date
 }): MemoService {
   return new MemoService({
@@ -26,7 +27,7 @@ export function createMemoService(deps: {
     analyticsReporter: deps.analyticsReporter,
     classifier: new ResidencyRoutedMemoClassifier({
       residency: deps.host.residency,
-      decisions: new DecisionsMemoClassifier(deps.ai),
+      decisions: new DecisionsMemoClassifier(deps.ai, deps.decisionsModel),
       inference: new MemoClassifier(deps.ai, deps.configResolver, deps.messageFormatter),
       availability: deps.decisionsAvailability,
     }),

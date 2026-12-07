@@ -1,6 +1,6 @@
 # AI Model Reference
 
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-07
 
 This document provides a comprehensive reference for AI models including capabilities, pricing, and usage guidelines. Always verify against this file when working with AI integration.
 
@@ -69,7 +69,11 @@ All models use `provider:modelPath` format:
 
 - `openrouter:anthropic/claude-sonnet-5`
 - `openrouter:openai/gpt-5.4-mini`
-- `anthropic:claude-haiku-5-5` — the Anthropic API directly, language models only; embeddings and decisions stay on OpenRouter. Optional: `ANTHROPIC_API_KEY` enables it for evals and local runs, prod leaves it unset and offers Claude models as `openrouter:anthropic/...`. These ids never go in `models.yaml` (the picker would offer a model prod cannot run; `model-registry.test.ts` enforces it), so they are reachable only by explicit per-call model id. Anthropic returns no dollar cost, so `createAI` prices these from `ANTHROPIC_PRICES` (`packages/agent-runtime/src/ai/ai.ts`) and refuses a model that table does not list. Anthropic ids use hyphens where OpenRouter uses dots: `claude-haiku-5-5`, not `claude-haiku-5.5`.
+- `anthropic:claude-haiku-5-5` — the Anthropic API directly, language models only. Optional: `ANTHROPIC_API_KEY` enables it for evals and local runs, prod leaves it unset and offers Claude models as `openrouter:anthropic/...`. These ids never go in `models.yaml` (the picker would offer a model prod cannot run; `model-registry.test.ts` enforces it), so they are reachable only by explicit per-call model id. Anthropic returns no dollar cost, so `createAI` prices these from `ANTHROPIC_PRICES` (`packages/agent-runtime/src/ai/ai.ts`) and refuses a model that table does not list. Anthropic ids use hyphens where OpenRouter uses dots: `claude-haiku-5-5`, not `claude-haiku-5.5`.
+- `typesafe:jev-1.13.0`: Jev from TypeSafe directly (`POST https://api.typesafe.ai/v1/systemone`), decisions only, through `ai.generateDecisions()`. Needs `TYPESAFE_API_KEY`. TypeSafe returns token counts and no cost, so `createAI` prices it from `TYPESAFE_PRICES`: $0.042 per 1M input tokens, output free. The direct id carries the patch version: `jev-1.13.0`, not `jev-1.13`.
+- `openai:text-embedding-3-small`: OpenAI directly, embeddings only. Needs `OPENAI_API_KEY`. Priced from `OPENAI_PRICES` at $0.02 per 1M tokens. Same model and 1536 dimensions as `openrouter:openai/text-embedding-3-small`.
+
+Like the `anthropic:` ids, the `typesafe:` and `openai:` ids stay out of `models.yaml`. Their price tables in `packages/agent-runtime/src/ai/ai.ts` are the list of direct models that can run, and `modelKind` reads a model's kind (language, embedding or decisions) from which table lists it. Today only the standalone memory service (`apps/memory`) uses them, by override.
 
 **Note:** OpenRouter uses version numbers (e.g., `claude-sonnet-5`), not date-suffixed versions (e.g., `claude-sonnet-4-20250514`). Don't use date suffixes - they don't exist on OpenRouter.
 
@@ -391,7 +395,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ## Decision Models
 
-A decision model answers a fixed set of typed questions about one `state` object and cannot emit prose. It speaks a different protocol from chat completions (`POST /api/alpha/decisions`; `/api/v1/chat/completions` rejects these models with a 400), so it does not go through the AI SDK provider. `ai.generateDecisions()` (`packages/agent-runtime/src/ai/decisions.ts`) is the only way to reach one, and it carries the same spend gate, access-log disclose row and usage recording as every other AI call.
+A decision model answers a fixed set of typed questions about one `state` object and cannot emit prose. It speaks a different protocol from chat completions (`POST /api/alpha/decisions` on OpenRouter, `POST /v1/systemone` on TypeSafe directly; `/api/v1/chat/completions` rejects these models with a 400), so it does not go through the AI SDK provider. `ai.generateDecisions()` (`packages/agent-runtime/src/ai/decisions.ts`) is the only way to reach one, and it carries the same spend gate, access-log disclose row and usage recording as every other AI call.
 
 Three question types: **choice** (pick one of a named set, returns the pick plus the distribution behind it), **score** (where on an ordered ladder, and it lands between rungs when belief splits), **noul** (yes/no, returned as the belief itself in [0, 1] with no separate confidence number). Questions are answered in parallel and in isolation against the shared `state`, so a second and third question cost little beyond the input they already share.
 
