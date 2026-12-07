@@ -26,6 +26,7 @@ import { seedDecryption } from "@/lib/crypto/decrypt-cache"
 import type { AttachmentRef } from "@/lib/crypto/attachment-crypto"
 import type { SyncEventSource } from "./socket-event-gate"
 import { commandsApi } from "@/api"
+import type { ReactionAnswer } from "@/api/messages"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { streamKeys } from "@/hooks/use-streams"
 import { delegationKeys } from "@/hooks/use-stream-delegations"
@@ -1158,7 +1159,8 @@ export async function updateMessageEvent(
   workspaceId: string,
   streamId: string,
   messageId: string,
-  updater: (payload: Record<string, unknown>) => Record<string, unknown>,
+  /** Returning `null` leaves the row untouched: no write, no liveQuery wake. */
+  updater: (payload: Record<string, unknown>) => Record<string, unknown> | null,
   database: ThreaDatabase = getActiveDb()
 ): Promise<boolean> {
   // modify() runs the callback inside a readwrite cursor so the read and write
@@ -1166,9 +1168,10 @@ export async function updateMessageEvent(
   // (messages:moved, stream:created, thread:updated) update the same parent
   // message concurrently — the second transaction sees the first's writes.
   let patched = false
-  const patch = (event: CachedEvent) => {
+  const patch = (event: CachedEvent): false | void => {
     patched = true
     const updatedPayload = updater(event.payload as Record<string, unknown>)
+    if (updatedPayload === null) return false
     const now = Date.now()
     event.payload = updatedPayload
     event._cachedAt = now
@@ -1193,10 +1196,89 @@ export async function updateMessageEvent(
     .equals([workspaceId, messageId])
     .modify((event) => {
       if (event.streamId !== streamId || event.eventType !== "message_created") return false
-      patch(event)
+      return patch(event)
     })
     .finally(stop)
   return patched
+}
+
+type ReactionDelta = "added" | "removed"
+
+interface ReactionChange {
+  streamId: string
+  messageId: string
+  emoji: string
+  userId: string
+}
+
+function withReactor(
+  reactions: Record<string, string[]>,
+  { emoji, userId }: ReactionChange,
+  change: "added" | "removed"
+): Record<string, string[]> {
+  const existing = reactions[emoji] ?? []
+  if (existing.includes(userId) === (change === "added")) return reactions
+  const next = { ...reactions }
+  const others = existing.filter((id) => id !== userId)
+  if (change === "added") next[emoji] = [...existing, userId]
+  else if (others.length > 0) next[emoji] = others
+  else delete next[emoji]
+  return next
+}
+
+/**
+ * Applies one user's reaction delta to the cached message. Both the socket
+ * event and the actor's own request answer land here, so whichever arrives
+ * second is a no-op and neither can drop another user's concurrent reaction.
+ */
+async function applyReaction(
+  workspaceId: string,
+  reaction: ReactionChange,
+  change: "added" | "removed"
+): Promise<void> {
+  await updateMessageEvent(workspaceId, reaction.streamId, reaction.messageId, (p) => {
+    const reactions = (p.reactions as Record<string, string[]> | undefined) ?? {}
+    const next = withReactor(reactions, reaction, change)
+    return next === reactions ? null : { ...p, reactions: next }
+  })
+  await patchConversationMessage(workspaceId, reaction.messageId, (row) => ({
+    reactions: withReactor(row.reactions, reaction, change),
+  }))
+}
+
+export function applyReactionAnswer(
+  workspaceId: string,
+  { message, reaction }: ReactionAnswer,
+  change: "added" | "removed"
+): Promise<void> {
+  // A backend deployed before the answer carried its delta: the socket event still lands it.
+  if (!reaction) return Promise.resolve()
+  const key = reactionKey(message.id, reaction)
+  answeredReactionChanges.set(key, [...(answeredReactionChanges.get(key) ?? []), change])
+  return applyReaction(workspaceId, { streamId: message.streamId, messageId: message.id, ...reaction }, change)
+}
+
+const answeredReactionChanges = new Map<string, ReactionDelta[]>()
+
+function reactionKey(messageId: string, { emoji, userId }: { emoji: string; userId: string }): string {
+  return `${messageId}:${emoji}:${userId}`
+}
+
+/**
+ * Lands a socket reaction event. An event echoing a change this client already
+ * applied from its answer is consumed; it applies only when no later answer
+ * for the same key is still awaiting its echo, since that answer is newer
+ * state and re-applying the stale echo would flash the pill back.
+ */
+async function applyReactionEvent(workspaceId: string, reaction: ReactionChange, change: ReactionDelta) {
+  const key = reactionKey(reaction.messageId, reaction)
+  const pending = answeredReactionChanges.get(key)
+  if (pending?.[0] === change) {
+    pending.shift()
+    if (pending.length > 0) return
+    answeredReactionChanges.delete(key)
+  }
+  await applyReaction(workspaceId, reaction, change)
 }
 
 /**
@@ -1826,41 +1908,11 @@ function bindStreamSocketHandlers(
   }
 
   const handleReactionAdded = async (payload: ReactionPayload) => {
-    await updateMessageEvent(workspaceId, streamId, payload.messageId, (p) => {
-      const reactions = { ...((p.reactions as Record<string, string[]>) ?? {}) }
-      const existing = reactions[payload.emoji] || []
-      if (!existing.includes(payload.userId)) {
-        reactions[payload.emoji] = [...existing, payload.userId]
-      }
-      return { ...p, reactions }
-    })
-    await patchConversationMessage(workspaceId, payload.messageId, (row) => {
-      const reactions = { ...row.reactions }
-      const existing = reactions[payload.emoji] || []
-      if (existing.includes(payload.userId)) return {}
-      reactions[payload.emoji] = [...existing, payload.userId]
-      return { reactions }
-    })
+    await applyReactionEvent(workspaceId, { ...payload, streamId }, "added")
   }
 
   const handleReactionRemoved = async (payload: ReactionPayload) => {
-    await updateMessageEvent(workspaceId, streamId, payload.messageId, (p) => {
-      const reactions = { ...((p.reactions as Record<string, string[]>) ?? {}) }
-      if (reactions[payload.emoji]) {
-        reactions[payload.emoji] = reactions[payload.emoji].filter((id) => id !== payload.userId)
-        if (reactions[payload.emoji].length === 0) {
-          delete reactions[payload.emoji]
-        }
-      }
-      return { ...p, reactions }
-    })
-    await patchConversationMessage(workspaceId, payload.messageId, (row) => {
-      const reactions = { ...row.reactions }
-      if (!reactions[payload.emoji]) return {}
-      reactions[payload.emoji] = reactions[payload.emoji].filter((id) => id !== payload.userId)
-      if (reactions[payload.emoji].length === 0) delete reactions[payload.emoji]
-      return { reactions }
-    })
+    await applyReactionEvent(workspaceId, { ...payload, streamId }, "removed")
 
     // Drop the held activity row this reaction produced (D4): the server deleted
     // the user_activity row without a counter event, so the derived activity/

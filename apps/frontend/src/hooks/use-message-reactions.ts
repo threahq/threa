@@ -1,7 +1,8 @@
 import { useCallback } from "react"
 import { toast } from "sonner"
 import { isPermanentApiError } from "@/api"
-import { messagesApi } from "@/api/messages"
+import { messagesApi, type ReactionAnswer } from "@/api/messages"
+import { applyReactionAnswer } from "@/sync/stream-sync"
 import { useWorkspaceEmoji } from "./use-workspace-emoji"
 import { enqueueOperation } from "@/sync/operation-queue"
 import { useSyncEngine } from "@/sync/sync-engine"
@@ -30,14 +31,23 @@ interface UseMessageReactionsResult {
   toggleByEmoji: (emoji: string, reactions: Record<string, string[]>, currentUserId: string | null) => Promise<void>
 }
 
+async function applyAnswer(workspaceId: string, answer: ReactionAnswer, change: "added" | "removed") {
+  try {
+    await applyReactionAnswer(workspaceId, answer, change)
+  } catch (error) {
+    console.error("[useMessageReactions] Applying the reaction answer failed", error)
+  }
+}
+
 export function useMessageReactions(workspaceId: string, messageId: string): UseMessageReactionsResult {
   const { toEmoji, toShortcode } = useWorkspaceEmoji(workspaceId)
   const syncEngine = useSyncEngine()
 
   const addReaction = useCallback(
     async (emoji: string) => {
+      let answer: ReactionAnswer | null = null
       try {
-        await messagesApi.addReaction(workspaceId, messageId, emoji)
+        answer = await messagesApi.addReaction(workspaceId, messageId, emoji)
       } catch (err) {
         if (isPermanentApiError(err)) {
           toast.error("Couldn't add that reaction.")
@@ -47,6 +57,7 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
         await enqueueOperation(workspaceId, "add_reaction", { messageId, emoji })
         syncEngine.kickOperationQueue()
       }
+      if (answer) await applyAnswer(workspaceId, answer, "added")
 
       // Bump the local emoji weight once the reaction is made or queued, so the
       // quick-bar re-ranks without needing a page reload. Fire-and-forget — non-critical.
@@ -65,8 +76,9 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
 
   const removeReaction = useCallback(
     async (emoji: string) => {
+      let answer: ReactionAnswer
       try {
-        await messagesApi.removeReaction(workspaceId, messageId, emoji)
+        answer = await messagesApi.removeReaction(workspaceId, messageId, emoji)
       } catch (err) {
         if (isPermanentApiError(err)) {
           toast.error("Couldn't remove that reaction.")
@@ -74,7 +86,9 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
         }
         await enqueueOperation(workspaceId, "remove_reaction", { messageId, emoji })
         syncEngine.kickOperationQueue()
+        return
       }
+      await applyAnswer(workspaceId, answer, "removed")
     },
     [workspaceId, messageId, syncEngine]
   )

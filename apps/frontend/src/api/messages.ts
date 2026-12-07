@@ -16,6 +16,12 @@ import type {
 
 export type { CreateMessageInput, CreateDmMessageInput, UpdateMessageInput, MoveMessagesToThreadInput }
 
+/** `reaction.emoji` is the server-resolved shortcode, the same key the reaction socket events carry. */
+export interface ReactionAnswer {
+  message: Message
+  reaction?: { emoji: string; userId: string }
+}
+
 export const messageKeys = {
   versions: (workspaceId: string, messageId: string) => ["messageVersions", workspaceId, messageId] as const,
 }
@@ -78,11 +84,11 @@ export const messagesApi = {
     return api.post(`/api/workspaces/${workspaceId}/messages/${messageId}/share-references`)
   },
 
-  addReaction(workspaceId: string, messageId: string, emoji: string): Promise<void> {
+  addReaction(workspaceId: string, messageId: string, emoji: string): Promise<ReactionAnswer> {
     return api.post(`/api/workspaces/${workspaceId}/messages/${messageId}/reactions`, { emoji })
   },
 
-  removeReaction(workspaceId: string, messageId: string, emoji: string): Promise<void> {
+  removeReaction(workspaceId: string, messageId: string, emoji: string): Promise<ReactionAnswer> {
     return api.delete(`/api/workspaces/${workspaceId}/messages/${messageId}/reactions/${emoji}`)
   },
 
