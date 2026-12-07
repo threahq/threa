@@ -921,6 +921,24 @@ describe("MessageInput", () => {
       })
     })
 
+    it("should take a sent file out of the tray while its send is in flight, and bring it back if the send fails", async () => {
+      mockComposerState.pendingAttachments = [
+        { id: "attach_sent", filename: "sent.txt", mimeType: "text/plain", sizeBytes: 1024, status: "uploaded" },
+      ]
+      const first = deferSend()
+      await submit("with a file")
+      const inTrayWhileSending = screen.queryByText("sent.txt") !== null
+
+      await act(async () => first.reject(new DOMException("Storage could not keep it", "OwnerLostError")))
+      await screen.findByText("Failed to send message. Please try again.")
+
+      expect({
+        inTrayWhileSending,
+        sentWith: mockSendMessage.mock.calls[0][0].attachmentIds,
+        inTrayAfterFailure: screen.queryByText("sent.txt") !== null,
+      }).toEqual({ inTrayWhileSending: false, sentWith: ["attach_sent"], inTrayAfterFailure: true })
+    })
+
     it("sends a message submitted during a new stream's first send through that stream once it exists", async () => {
       const draftId = "draft_new"
       const draftSend = vi.fn().mockResolvedValue({})

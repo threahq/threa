@@ -355,6 +355,10 @@ async function assertNotShared(client: PoolClient, workspaceId: string, stream: 
  */
 const MOVED_MESSAGE_PREVIEW_CHAR_CAP = 200
 
+function invalidAttachmentIds(reason: string): HttpError {
+  return new HttpError(`Invalid attachment IDs: ${reason}`, { status: 400, code: "INVALID_ATTACHMENT_IDS" })
+}
+
 function canonicalMoveLeasePayload(params: {
   sourceStreamId: string
   targetMessageId: string
@@ -749,7 +753,7 @@ export class EventService {
     if (params.attachmentIds && params.attachmentIds.length > 0) {
       const attachments = await AttachmentRepository.findByIds(client, params.workspaceId, params.attachmentIds)
       if (attachments.length !== params.attachmentIds.length) {
-        throw new Error("Invalid attachment IDs: not all attachments were found")
+        throw invalidAttachmentIds("not all attachments were found")
       }
       for (const a of attachments) {
         const isFreshUpload = a.messageId === null && (a.streamId === null || a.streamId === params.streamId)
@@ -765,9 +769,7 @@ export class EventService {
             isFreshUpload &&
             a.uploadedBy === params.authorId
           if (!isPendingReservation) {
-            throw new Error(
-              "Invalid attachment IDs: must be malware-scan clean, E2E-encrypted, or this author's own pending upload"
-            )
+            throw invalidAttachmentIds("must be malware-scan clean, E2E-encrypted, or this author's own pending upload")
           }
         }
         // INV-E1 backstop, the attachment sibling of assertE2eContentMatch: a
@@ -776,10 +778,10 @@ export class EventService {
         // plaintext message never binds an E2E row (its key/filename live only
         // in a sealed payload no plaintext reader can open).
         if ((a.e2eOnly === true) !== (params.ciphertext !== undefined)) {
-          throw new Error(
+          throw invalidAttachmentIds(
             a.e2eOnly
-              ? "Invalid attachment IDs: an E2E attachment can only be bound to a sealed message"
-              : "Invalid attachment IDs: a sealed message can only bind E2E attachments"
+              ? "an E2E attachment can only be bound to a sealed message"
+              : "a sealed message can only bind E2E attachments"
           )
         }
         if (isFreshUpload) {
@@ -814,7 +816,7 @@ export class EventService {
           }
         }
         if (!accessible) {
-          throw new Error("Invalid attachment IDs: cannot reference an attachment without read access")
+          throw invalidAttachmentIds("cannot reference an attachment without read access")
         }
         attachmentsToReference.push(a.id)
       }
@@ -1538,7 +1540,7 @@ export class EventService {
 
     const attachments = await AttachmentRepository.findByIds(client, params.workspaceId, params.attachmentIds)
     if (attachments.length !== params.attachmentIds.length) {
-      throw new Error("Invalid attachment IDs: not all attachments were found")
+      throw invalidAttachmentIds("not all attachments were found")
     }
 
     const validated: string[] = []
@@ -1552,20 +1554,20 @@ export class EventService {
       // Shareable = scanned-clean OR E2E ciphertext (unscannable, owner's own
       // bytes). Single source of truth with the download path.
       if (!isAttachmentSafeForSharing(a.safetyStatus)) {
-        throw new Error("Invalid attachment IDs: must be malware-scan clean or E2E-encrypted")
+        throw invalidAttachmentIds("must be malware-scan clean or E2E-encrypted")
       }
       // INV-E1 backstop, mirroring the create path: only sealed messages may
       // bind E2E rows, and edits are plaintext-only (E2E edits are blocked
       // upstream), so an e2eOnly reference here is always wrong — it would
       // render as an undecryptable placeholder chip.
       if (a.e2eOnly === true) {
-        throw new Error("Invalid attachment IDs: an E2E attachment can only be bound to a sealed message")
+        throw invalidAttachmentIds("an E2E attachment can only be bound to a sealed message")
       }
       if (a.messageId === null && a.streamId === null) {
         // Fresh uploads aren't supported on edit — they'd need `attachToMessage`
         // claiming the row, which would orphan any other message that already
         // points at it (none today, but the invariant is worth preserving).
-        throw new Error("Invalid attachment IDs: edits cannot attach fresh uploads — reference an existing attachment")
+        throw invalidAttachmentIds("edits cannot attach fresh uploads — reference an existing attachment")
       }
 
       let accessible = false
@@ -1590,7 +1592,7 @@ export class EventService {
         }
       }
       if (!accessible) {
-        throw new Error("Invalid attachment IDs: cannot reference an attachment without read access")
+        throw invalidAttachmentIds("cannot reference an attachment without read access")
       }
       validated.push(a.id)
     }
