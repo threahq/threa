@@ -5,6 +5,7 @@ import { RecordMessageRepository } from "@threahq/record"
 import type { MessageEmbeddingJobData } from "../jobs"
 import type { EmbeddingServiceLike } from "../memos/embedding-service"
 import { embedMessageWithContext } from "./embedding-text"
+import { MessageIndexRepository } from "./repository"
 
 export interface MessageEmbeddingWorkerDeps {
   pool: Pool
@@ -37,6 +38,7 @@ export function createMessageEmbeddingWorker(deps: MessageEmbeddingWorkerDeps): 
 
     if (message.contentMarkdown.trim().length < 10) {
       logger.debug({ messageId }, "Skipping embedding for very short message")
+      await MessageIndexRepository.clearEmbedding(pool, workspaceId, messageId, message.contentMarkdown)
       return
     }
 

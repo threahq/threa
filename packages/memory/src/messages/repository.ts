@@ -43,6 +43,22 @@ export const MessageIndexRepository = {
     return result.rowCount ?? 0
   },
 
+  /**
+   * Drop the embedding of a message whose text is no longer embedded. Pinned on
+   * the text the caller read, so a message edited again in the meantime keeps
+   * whatever its newer job writes (INV-20).
+   */
+  async clearEmbedding(db: Querier, workspaceId: string, id: string, observedContentMarkdown: string): Promise<void> {
+    await db.query(sql`
+      UPDATE messages
+      SET embedding = NULL, embedding_source_hash = NULL
+      WHERE workspace_id = ${workspaceId}
+        AND id = ${id}
+        AND content_markdown = ${observedContentMarkdown}
+        AND embedding IS NOT NULL
+    `)
+  },
+
   /** Rows whose config was set in the meantime (an edit re-detects) are left alone (INV-20). */
   async fillMissingSearchConfigs(
     db: Querier,

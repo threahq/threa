@@ -275,25 +275,35 @@ describe("message search backfill", () => {
     })
   })
 
-  test("an ingested edit re-embeds the message from its new text", async () => {
+  test("an ingested edit re-embeds the message from its new text, and an edit too short to embed drops the embedding", async () => {
     const original = message(PUBLIC, 10, ADA, "Synthetic lighthouse inspection is booked for Friday")
     const { workspaceId, integrationKey } = await seedWorkspace(app, [original])
-    const sourceHash = async () => {
-      const { rows } = await app.db.pool.query<{ embedding_source_hash: string | null }>(sql`
-        SELECT embedding_source_hash FROM messages WHERE workspace_id = ${workspaceId}
+    const indexed = async () => {
+      const { rows } = await app.db.pool.query<{ embedding_source_hash: string | null; embedded: boolean }>(sql`
+        SELECT embedding_source_hash, embedding IS NOT NULL AS embedded FROM messages WHERE workspace_id = ${workspaceId}
       `)
-      return rows[0]!.embedding_source_hash
+      return rows[0]!
     }
-    const before = await sourceHash()
+    const before = await indexed()
 
     await app.ingest(integrationKey, [edit(original, 30, "Synthetic lighthouse inspection moved to Monday")])
     await app.memory.drain()
-    const after = await sourceHash()
+    const afterEdit = await indexed()
 
-    expect({ embeddedBefore: before !== null, embeddedAfter: after !== null, reEmbedded: after !== before }).toEqual({
+    await app.ingest(integrationKey, [edit(original, 40, "Moved")])
+    await app.memory.drain()
+    const afterShortEdit = await indexed()
+
+    expect({
+      embeddedBefore: before.embedded,
+      embeddedAfterEdit: afterEdit.embedded,
+      reEmbedded: afterEdit.embedding_source_hash !== before.embedding_source_hash,
+      afterShortEdit,
+    }).toEqual({
       embeddedBefore: true,
-      embeddedAfter: true,
+      embeddedAfterEdit: true,
       reEmbedded: true,
+      afterShortEdit: { embedding_source_hash: null, embedded: false },
     })
   })
 })
