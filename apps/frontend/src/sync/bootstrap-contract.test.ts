@@ -518,8 +518,9 @@ const WORKSPACE_FIXTURE: Required<WorkspaceBootstrap> = {
   ],
   emojiWeights: { thumbsup: 7, party_parrot: 3 },
   commands: [{ name: "summarize", description: "Summarize the stream", kind: "server", scope: "workspace" }],
-  unreadCounts: { [GENERAL.id]: 2, [DESIGN.id]: 1 },
-  messageCounts: { [GENERAL.id]: 10, [DESIGN.id]: 4, [DM.id]: 6 },
+  unreadCounts: { [GENERAL.id]: 2, [DESIGN.id]: 1, [STREAM_ID]: 5 },
+  // The stream bootstrap answers later for STREAM_ID, so these stale entries must lose to it.
+  messageCounts: { [GENERAL.id]: 10, [DESIGN.id]: 4, [DM.id]: 6, [STREAM_ID]: 25 },
   readMessageIds: { [DESIGN.id]: ["msg_design_4"] },
   mentionCounts: { [GENERAL.id]: 1 },
   activityCounts: { [GENERAL.id]: 1, [DESIGN.id]: 1 },
@@ -777,11 +778,11 @@ const WORKSPACE_READERS: Record<PersistedField<typeof WORKSPACE_BOOTSTRAP_CONTRA
   inboxArrivedAt: fromUnread("inboxArrivedAt"),
   unreadCounts: async (database) => ({
     stored: withoutStream((await unreadRow(database)).unreadCounts),
-    expected: WORKSPACE_FIXTURE.unreadCounts,
+    expected: withoutStream(WORKSPACE_FIXTURE.unreadCounts),
   }),
   messageCounts: async (database) => ({
     stored: withoutStream((await unreadRow(database)).latestOrdinals),
-    expected: WORKSPACE_FIXTURE.messageCounts,
+    expected: withoutStream(WORKSPACE_FIXTURE.messageCounts),
   }),
   readMessageIds: fromUnread("readMessageIds"),
   mentionCounts: fromUnread("mentionCounts"),
@@ -1022,12 +1023,12 @@ const WORKSPACE_LIVE_CASES: LiveCases<typeof WORKSPACE_BOOTSTRAP_CONTRACT> = {
   unreadCounts: {
     event: "stream:activity",
     payload: DM_ACTIVITY,
-    expected: { ...WORKSPACE_FIXTURE.unreadCounts, [DM.id]: 1 },
+    expected: { ...withoutStream(WORKSPACE_FIXTURE.unreadCounts), [DM.id]: 1 },
   },
   messageCounts: {
     event: "stream:activity",
     payload: DM_ACTIVITY,
-    expected: { ...WORKSPACE_FIXTURE.messageCounts, [DM.id]: 7 },
+    expected: { ...withoutStream(WORKSPACE_FIXTURE.messageCounts), [DM.id]: 7 },
   },
   readMessageIds: {
     event: "stream:read_messages",
@@ -1325,7 +1326,7 @@ describe("bootstrap field contract", () => {
   describe("live events", () => {
     beforeEach(() => applyCold(queryClient))
 
-    it("should register a handler for every declared live event (one event per live field is proven to write it) when the handlers bind", () => {
+    it("should register a handler for every declared live event when the handlers bind", () => {
       const { source, registered } = createEventSource()
       const release = bindHandlers(source, queryClient)
       const bound = registered()

@@ -143,7 +143,8 @@ reviews:
         that write IDB, or memory-only with the reason in its memoryOnly string, and is
         declared in the contract tables in apps/frontend/src/sync/bootstrap-contract.test.ts.
         Those tests prove stored fields round-trip through both the cold and reconnect
-        apply paths, every declared event is registered, and one event per live field
+        apply paths, every declared event is registered, and once the bootstrap is
+        applied one event per live field
         writes IDB; the knownGap field list is frozen in the type. Flag a change that
         widens the knownGap list, a surface that reads a stored field from the bootstrap
         query cache instead of an IDB store hook (useWorkspaceMetadata,
