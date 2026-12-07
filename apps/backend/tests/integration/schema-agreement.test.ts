@@ -68,8 +68,14 @@ const CONTRACT_COLUMNS: Record<string, string[]> = {
     "edited_at",
     "deleted_at",
     "created_at",
+    "search_config",
+    "search_vector",
+    "embedding",
+    "embedding_source_hash",
   ],
 }
+
+const CONTRACT_INDEXES = ["messages.idx_messages_search"]
 
 const WHOLE_TABLES = [
   "user_external_identities",
@@ -91,6 +97,8 @@ interface ColumnShape {
   type: string
   is_nullable: string
   column_default: string | null
+  is_generated: string
+  generation_expression: string | null
 }
 
 const COLUMN_TYPE_JOIN = `JOIN pg_attribute a
@@ -99,16 +107,18 @@ const COLUMN_TYPE_JOIN = `JOIN pg_attribute a
 async function columnsOf(pool: Pool): Promise<Map<string, ColumnShape>> {
   const result = await pool.query<ColumnShape & { table_name: string; column_name: string }>(
     `SELECT col.table_name, col.column_name, format_type(a.atttypid, a.atttypmod) AS type, col.is_nullable,
-            col.column_default
+            col.column_default, col.is_generated, col.generation_expression
      FROM information_schema.columns col ${COLUMN_TYPE_JOIN}
      WHERE col.table_schema = 'public' AND col.table_name = ANY($1)`,
     [TABLES]
   )
   return new Map(
-    result.rows.map(({ table_name, column_name, type, is_nullable, column_default }) => [
-      `${table_name}.${column_name}`,
-      { type, is_nullable, column_default },
-    ])
+    result.rows.map(
+      ({ table_name, column_name, type, is_nullable, column_default, is_generated, generation_expression }) => [
+        `${table_name}.${column_name}`,
+        { type, is_nullable, column_default, is_generated, generation_expression },
+      ]
+    )
   )
 }
 
@@ -221,6 +231,7 @@ describe("slim migration sets agree with Threa's schema", () => {
     })
 
     const comparedIndexes = new Set([
+      ...CONTRACT_INDEXES,
       ...slimIndexes.keys(),
       ...[...threaIndexes.keys()].filter((key) => WHOLE_TABLES.includes(tableOf(key))),
     ])

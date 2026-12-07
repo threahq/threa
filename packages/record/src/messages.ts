@@ -50,6 +50,25 @@ export interface RecordThreadTreeMessage {
   depth: number
 }
 
+// `reply_count` is derived, not stored: the message's replies live in the
+// thread stream anchored on it (`streams.parent_anchor_id = <message id>`), so
+// the count is that thread row's maintained `reply_count` (0 when no thread).
+// Correlate the workspace and BOTH anchor columns (`workspace_id`, `parent_stream_id = <msg>.stream_id`,
+// `parent_anchor_id = <msg>.id`) so the lookup seeks `idx_streams_thread_anchor_typed
+// (workspace_id, parent_stream_id, parent_anchor_id)` instead of scanning `streams` per row —
+// this fires on every message read (lists, search, bootstrap). A thread's parent
+// stream is always its anchor's stream (the move path relinks both together).
+// Shared with search (INV-33/35): interpolate via `sql.raw(...)` inside `sql`
+// templates, or embed in a `sql.raw` field string.
+export const REPLY_COUNT_SUBQUERY = (messageAlias: string) => `
+  COALESCE((
+    SELECT t.reply_count FROM streams t
+    WHERE t.parent_stream_id = ${messageAlias}.stream_id
+      AND t.parent_anchor_id = ${messageAlias}.id
+      AND t.workspace_id = ${messageAlias}.workspace_id
+      AND t.type = 'thread'
+  ), 0) AS reply_count`
+
 const SELECT_FIELDS = `
   id, stream_id, sequence, author_id, author_type,
   content_json, content_markdown, metadata, conversation_intent, revision,
