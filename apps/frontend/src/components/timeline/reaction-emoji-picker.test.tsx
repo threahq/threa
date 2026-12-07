@@ -1,7 +1,11 @@
 import type { ContextType, ReactNode } from "react"
 import { it, expect, vi, beforeEach, afterEach } from "vitest"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import type { EmojiEntry } from "@threahq/types"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import type { EmojiEntry, Message } from "@threahq/types"
+import { messagesApi } from "@/api/messages"
+import { reactionShortcodes, useMessageReactions } from "@/hooks/use-message-reactions"
+import { getWorkspaceEmojiIndexes } from "@/stores/actor-lookup"
+import { SyncEngineContext } from "@/sync/sync-engine"
 import { spyOnExport } from "@/test/spy"
 import * as emojiModule from "@/hooks/use-workspace-emoji"
 import { MemoryRouter } from "react-router-dom"
@@ -101,6 +105,55 @@ it("should keep the viewer's own reaction as a placeholder they can tap to remov
     othersDeleted: screen.queryByRole("option", { name: ":others_gone:" }),
     selected: onSelect.mock.calls,
   }).toEqual({ placeholder: ":gone_parrot:", text: "", othersDeleted: null, selected: [[":gone_parrot:"]] })
+})
+
+const THUMBS_UP: EmojiEntry = {
+  shortcode: "+1",
+  emoji: "👍",
+  type: "native",
+  group: "people",
+  order: 2,
+  aliases: ["+1", "thumbsup"],
+  keywords: [],
+}
+
+function ReactingPicker({ reactions }: { reactions: Record<string, string[]> }) {
+  const { toggleByEmoji } = useMessageReactions("ws_1", "msg_1")
+  const shortcodes = reactionShortcodes(reactions)
+  return (
+    <ReactionEmojiPicker
+      workspaceId="ws_1"
+      onSelect={(emoji) => void toggleByEmoji(emoji, reactions, "usr_me")}
+      activeShortcodes={shortcodes}
+      allReactionShortcodes={shortcodes}
+      open
+      onOpenChange={() => undefined}
+    />
+  )
+}
+
+it("should remove the viewer's reaction under the alias it was stored as", async () => {
+  const emoji = getWorkspaceEmojiIndexes("ws_1", [TADA, THUMBS_UP], {})
+  spyOnExport(emojiModule, "useWorkspaceEmoji").mockReturnValue(() => emoji)
+  const add = vi.spyOn(messagesApi, "addReaction")
+  const remove = vi.spyOn(messagesApi, "removeReaction").mockResolvedValue({
+    message: { id: "msg_1", streamId: "stream_1" } as Message,
+    reaction: { emoji: ":thumbsup:", userId: "usr_me" },
+  })
+  render(
+    <SyncEngineContext.Provider value={{} as never}>
+      <ReactingPicker reactions={{ ":thumbsup:": ["usr_me"] }} />
+    </SyncEngineContext.Provider>,
+    { wrapper: VirtuosoWrapper }
+  )
+
+  fireEvent.click((await screen.findAllByRole("option", { name: ":+1:" }))[0])
+
+  await waitFor(() => expect(remove).toHaveBeenCalled())
+  expect({ added: add.mock.calls, removed: remove.mock.calls }).toEqual({
+    added: [],
+    removed: [["ws_1", "msg_1", ":thumbsup:"]],
+  })
 })
 
 const SIGNED_IN = { user: { id: "workos_1" } } as unknown as ContextType<typeof AuthContext>

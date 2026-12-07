@@ -6,12 +6,23 @@ import { SyncEngineContext } from "@/sync/sync-engine"
 import { SettingsProvider } from "@/contexts"
 import * as relativeTimeModule from "@/components/relative-time"
 import { spyOnExport } from "@/test/spy"
-import type { Message } from "@threahq/types"
+import type { EmojiEntry, Message } from "@threahq/types"
 import { messagesApi } from "@/api/messages"
+import * as workspaceEmojiModule from "@/hooks/use-workspace-emoji"
+import { getWorkspaceEmojiIndexes } from "@/stores/actor-lookup"
 import { MessageActionDrawer } from "./message-action-drawer"
 import type { MessageActionContext } from "./message-actions"
 
 const BODY = "Hello there, this is the body."
+const THUMBS_UP: EmojiEntry = {
+  shortcode: "+1",
+  emoji: "👍",
+  type: "native",
+  group: "people",
+  order: 0,
+  aliases: ["+1", "thumbsup"],
+  keywords: [],
+}
 const SENT_AT = "2026-06-01T12:35:00.000Z"
 
 function mountDrawer(context: Partial<MessageActionContext>) {
@@ -276,5 +287,24 @@ describe("MessageActionDrawer — reactions", () => {
       othersDeleted: screen.queryByRole("button", { name: ":others_gone:" }),
       removed: remove.mock.calls,
     }).toEqual({ text: "", othersDeleted: null, removed: [["ws_1", "msg_1", ":gone_parrot:"]] })
+  })
+
+  it("should remove the viewer's reaction under the alias it was stored as", async () => {
+    const emoji = getWorkspaceEmojiIndexes("ws_1", [THUMBS_UP], {})
+    spyOnExport(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue(() => emoji)
+    const add = vi.spyOn(messagesApi, "addReaction")
+    const remove = vi.spyOn(messagesApi, "removeReaction").mockResolvedValue({
+      message: { id: "msg_1", streamId: "stream_1" } as Message,
+      reaction: { emoji: ":thumbsup:", userId: "usr_me" },
+    })
+    mountDrawer({ onReact: vi.fn(), currentUserId: "usr_me", reactions: { ":thumbsup:": ["usr_me"] } })
+
+    fireEvent.click(screen.getAllByTitle(":+1:")[0])
+
+    await waitFor(() => expect(remove).toHaveBeenCalled())
+    expect({ added: add.mock.calls, removed: remove.mock.calls }).toEqual({
+      added: [],
+      removed: [["ws_1", "msg_1", ":thumbsup:"]],
+    })
   })
 })

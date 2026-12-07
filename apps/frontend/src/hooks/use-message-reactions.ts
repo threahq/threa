@@ -32,7 +32,7 @@ interface UseMessageReactionsResult {
 }
 
 export function useMessageReactions(workspaceId: string, messageId: string): UseMessageReactionsResult {
-  const { toEmoji, toShortcode } = useWorkspaceEmoji(workspaceId)
+  const { toEmoji, toShortcode, getEmoji } = useWorkspaceEmoji(workspaceId)
   const syncEngine = useSyncEngine()
 
   const addReaction = useCallback(
@@ -85,42 +85,46 @@ export function useMessageReactions(workspaceId: string, messageId: string): Use
     [workspaceId, messageId, syncEngine]
   )
 
+  /**
+   * The reactions key the user's reaction to `shortcode` is stored under. API
+   * and bridge callers can store an alias (`:thumbsup:` for `+1`), and removal
+   * must name the key as stored. Keys may carry colons or not.
+   */
+  const ownReactionKey = useCallback(
+    (shortcode: string, reactions: Record<string, string[]>, userId: string): string | null => {
+      const name = stripShortcodeColons(shortcode)
+      const entry = getEmoji(name)
+      const names = entry ? [entry.shortcode, ...entry.aliases] : [name]
+      const keys = names.flatMap((n) => [`:${n}:`, n])
+      return keys.find((key) => reactions[key]?.includes(userId)) ?? null
+    },
+    [getEmoji]
+  )
+
   const toggleReaction = useCallback(
     async (shortcode: string, reactions: Record<string, string[]>, currentUserId: string | null) => {
       if (!currentUserId) return
-      const emoji = toEmoji(shortcode)
-      // Reactions dict keys are colon-wrapped (":laughing:"), check both formats
-      const colonWrapped = `:${stripShortcodeColons(shortcode)}:`
-      const userIds = reactions[colonWrapped] ?? reactions[shortcode] ?? []
-      const hasReacted = userIds.includes(currentUserId)
-      if (hasReacted) {
-        await removeReaction(emoji ?? colonWrapped)
-      } else if (!emoji) {
-        toast.error("Could not resolve emoji")
-      } else {
-        await addReaction(emoji)
+      const storedKey = ownReactionKey(shortcode, reactions, currentUserId)
+      if (storedKey) {
+        await removeReaction(storedKey)
+        return
       }
+      const emoji = toEmoji(shortcode)
+      if (!emoji) toast.error("Could not resolve emoji")
+      else await addReaction(emoji)
     },
-    [toEmoji, addReaction, removeReaction]
+    [ownReactionKey, toEmoji, addReaction, removeReaction]
   )
 
   const toggleByEmoji = useCallback(
     async (emoji: string, reactions: Record<string, string[]>, currentUserId: string | null) => {
       if (!currentUserId) return
       // A deleted custom emoji resolves to no shortcode; its `:name:` still keys the reaction to remove.
-      const shortcode = toShortcode(emoji) ?? stripShortcodeColons(emoji)
-      if (shortcode) {
-        // Reactions dict keys are colon-wrapped (":laughing:"), check both formats
-        const colonWrapped = `:${shortcode}:`
-        const userIds = reactions[colonWrapped] ?? reactions[shortcode] ?? []
-        if (userIds.includes(currentUserId)) {
-          await removeReaction(emoji)
-          return
-        }
-      }
-      await addReaction(emoji)
+      const storedKey = ownReactionKey(toShortcode(emoji) ?? emoji, reactions, currentUserId)
+      if (storedKey) await removeReaction(storedKey)
+      else await addReaction(emoji)
     },
-    [toShortcode, addReaction, removeReaction]
+    [ownReactionKey, toShortcode, addReaction, removeReaction]
   )
 
   return { addReaction, removeReaction, toggleReaction, toggleByEmoji }
