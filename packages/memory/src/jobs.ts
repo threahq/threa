@@ -6,6 +6,7 @@ export const MemoryJobQueues = {
   CONVERSATION_EMBEDDING_GENERATE: "conversation-embedding.generate",
   MEMO_BATCH_CHECK: "memo.batch-check",
   MEMO_BATCH_PROCESS: "memo.batch-process",
+  MESSAGE_EMBEDDING_GENERATE: "embedding.generate",
 } as const
 
 export const memoryCronSchedules = [
@@ -42,6 +43,11 @@ export interface ConversationEmbeddingJobData {
   workspaceId: string
 }
 
+export interface MessageEmbeddingJobData {
+  messageId: string
+  workspaceId: string
+}
+
 /** The jobs memory enqueues and handles. A host's job map extends this one. */
 export interface MemoryJobDataMap {
   [MemoryJobQueues.BOUNDARY_EXTRACT]: BoundaryExtractionJobData
@@ -49,6 +55,7 @@ export interface MemoryJobDataMap {
   [MemoryJobQueues.CONVERSATION_EMBEDDING_GENERATE]: ConversationEmbeddingJobData
   [MemoryJobQueues.MEMO_BATCH_CHECK]: MemoBatchCheckJobData
   [MemoryJobQueues.MEMO_BATCH_PROCESS]: MemoBatchProcessJobData
+  [MemoryJobQueues.MESSAGE_EMBEDDING_GENERATE]: MessageEmbeddingJobData
 }
 
 export type MemoryJobSender = Pick<QueueManager<MemoryJobDataMap>, "send">

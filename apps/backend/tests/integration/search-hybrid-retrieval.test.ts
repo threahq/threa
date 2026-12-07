@@ -6,7 +6,7 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
 import { SearchService, resolveUserAccessibleStreamIds, type SearchPermissions } from "../../src/features/search"
-import type { EmbeddingServiceLike } from "@threahq/memory"
+import { MessageIndexRepository, type EmbeddingServiceLike } from "@threahq/memory"
 import { messageId, userId, workspaceId, streamId } from "../../src/lib/id"
 import { Visibilities, StreamTypes } from "@threahq/types"
 
@@ -55,7 +55,7 @@ describe("Message hybrid search retrieval", () => {
   const nextSequenceByStream = new Map<string, bigint>()
 
   function seedEmbedding(wsId: string, messageId: string, embedding: number[]) {
-    return MessageRepository.updateEmbeddings(pool, wsId, [
+    return MessageIndexRepository.updateEmbeddings(pool, wsId, [
       { id: messageId, embedding, sourceHash: "seed", expectedSourceHash: null },
     ])
   }

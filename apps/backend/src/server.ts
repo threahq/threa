@@ -124,7 +124,7 @@ import {
   SearchRefiner,
   StubSearchRefiner,
 } from "./features/search"
-import { EmbeddingHandler, createEmbeddingWorker, createThreaMemoryHost } from "./features/memos"
+import { createThreaMemoryHost } from "./features/memos"
 import {
   BoundaryExtractionService,
   BoundaryExtractionHandler,
@@ -135,6 +135,8 @@ import {
   StubBoundaryExtractor,
   ConversationEmbeddingHandler,
   createConversationEmbeddingWorker,
+  MessageEmbeddingHandler,
+  createMessageEmbeddingWorker,
   EmbeddingService,
   MessageFormatter,
   createConversationAssigner,
@@ -1523,8 +1525,8 @@ export async function startServer(): Promise<ServerInstance> {
     { tier: QueueTiers.LIGHT, fairness: QueueFairness.NONE }
   )
 
-  const embeddingWorker = createEmbeddingWorker({ pool, embeddingService })
-  jobQueue.registerHandler(JobQueues.EMBEDDING_GENERATE, embeddingWorker, {
+  const embeddingWorker = createMessageEmbeddingWorker({ pool, embeddingService })
+  jobQueue.registerHandler(JobQueues.MESSAGE_EMBEDDING_GENERATE, embeddingWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
   })
@@ -1967,7 +1969,7 @@ export async function startServer(): Promise<ServerInstance> {
   const docMentionHandler = new DocMentionOutboxHandler(pool, jobQueue)
   const emojiUsageHandler = new EmojiUsageHandler(pool)
   const analyticsOutboxHandler = config.posthog ? new AnalyticsOutboxHandler(pool, analyticsReporter) : null
-  const embeddingHandler = new EmbeddingHandler(pool, jobQueue)
+  const embeddingHandler = new MessageEmbeddingHandler(pool, jobQueue, memoryHost.streams)
   const boundaryExtractionHandler = new BoundaryExtractionHandler(pool, jobQueue, memoryHost.streams)
   const memoAccumulatorHandler = new MemoAccumulatorHandler(pool, memoryHost.streams)
   const commandHandler = new CommandHandler(pool, jobQueue)

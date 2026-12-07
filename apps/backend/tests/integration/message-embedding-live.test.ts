@@ -9,10 +9,14 @@ import { Pool } from "pg"
 import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamService } from "../../src/features/streams"
-import { EventService, MessageRepository, type Message } from "../../src/features/messaging"
-import { embedMessageWithContext, loadMessageEmbeddingText } from "../../src/features/memos/message-embedding-text"
-import { hashEmbeddingText } from "@threahq/memory"
-import type { EmbeddingServiceLike } from "@threahq/memory"
+import { EventService, type Message } from "../../src/features/messaging"
+import {
+  MessageIndexRepository,
+  embedMessageWithContext,
+  hashEmbeddingText,
+  loadMessageEmbeddingText,
+  type EmbeddingServiceLike,
+} from "@threahq/memory"
 import { workspaceId } from "../../src/lib/id"
 import { AuthorTypes, StreamTypes, Visibilities } from "@threahq/types"
 
@@ -97,7 +101,7 @@ describe("embedMessageWithContext hash guard", () => {
     const embeddingService: EmbeddingServiceLike = {
       async embed(text) {
         calls.push(text)
-        await MessageRepository.updateEmbeddings(pool, wsId, [
+        await MessageIndexRepository.updateEmbeddings(pool, wsId, [
           { id: message.id, embedding: unitVector(1), sourceHash: "newer-text", expectedSourceHash: null },
         ])
         return unitVector(2)

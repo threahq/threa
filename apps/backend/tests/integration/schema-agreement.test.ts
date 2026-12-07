@@ -346,9 +346,19 @@ describe("slim migration sets agree with Threa's schema", () => {
       VALUES ('memo_legacy', 'ws_memory_backfill', 'message', 'msg_legacy', 'Legacy', 'Written before search config and spans.', '{msg_legacy}', '{}', 'context');
       INSERT INTO conversations (id, stream_id, workspace_id, message_ids, topic_summary)
       VALUES ('conv_legacy', 'stream_legacy', 'ws_memory_backfill', '{msg_legacy}', 'Legacy topic');
+      INSERT INTO streams (id, workspace_id, type, created_by, reply_count)
+      VALUES ('stream_legacy', 'ws_memory_backfill', 'channel', 'usr_legacy', 0);
+      INSERT INTO messages (id, workspace_id, stream_id, sequence, author_id, author_type, content_json, content_markdown)
+      VALUES ('msg_legacy', 'ws_memory_backfill', 'stream_legacy', 1, 'usr_legacy', 'user', '{"type":"doc"}', 'written before search config and embeddings');
     `)
     registerMemoryBackfills({ embeddingService: new StubEmbeddingService(), streams: openStreamGate })
-    const names = ["memo-search-config", "memo-source-span", "conversation-embeddings"]
+    const names = [
+      "memo-search-config",
+      "memo-source-span",
+      "conversation-embeddings",
+      "message-search-config",
+      "message-embeddings-context",
+    ]
     const plans: Record<string, unknown> = {}
     for (const name of names) {
       const backfill = getBackfill(name)
@@ -359,6 +369,8 @@ describe("slim migration sets agree with Threa's schema", () => {
       "memo-search-config": [{ ids: ["memo_legacy"] }],
       "memo-source-span": [{ ids: ["memo_legacy"] }],
       "conversation-embeddings": [{ ids: ["conv_legacy"] }],
+      "message-search-config": [{ ids: ["msg_legacy"] }],
+      "message-embeddings-context": [{ ids: ["msg_legacy"] }],
     })
   })
 

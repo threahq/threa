@@ -224,6 +224,27 @@ describe("ingest API", () => {
     })
   })
 
+  test("a message's search config is detected from its body on create and re-detected when an edit rewrites it", async () => {
+    const ws = await setUpWorkspace()
+    const original = message(PUBLIC, 10, ADA, "Jag har skickat fakturorna nu, säg till om något saknas")
+    const [created] = await ingest(ws, [original])
+    const messageId = recordIdOf(created)!
+    const searchConfig = async () =>
+      (
+        await app.db.pool.query<{ search_config: string | null }>(
+          sql`SELECT search_config FROM messages WHERE workspace_id = ${ws.workspaceId} AND id = ${messageId}`
+        )
+      ).rows[0]?.search_config
+
+    const afterCreate = await searchConfig()
+    await ingest(ws, [
+      edit(original, 20, "Die Rechnungen sind heute Morgen rausgegangen, sag Bescheid wenn etwas fehlt"),
+    ])
+    const afterEdit = await searchConfig()
+
+    expect({ afterCreate, afterEdit }).toEqual({ afterCreate: "swedish", afterEdit: "german" })
+  })
+
   test("4. a reply before its parent: the thread's root is the channel, members read it, the parent lands under the same id", async () => {
     const ws = await setUpWorkspace()
     const parent = message(PRIVATE, 10, ADA, "the parent")

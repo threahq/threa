@@ -12,15 +12,19 @@ import { Pool } from "pg"
 import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamService } from "../../src/features/streams"
-import { EventService, MessageRepository } from "../../src/features/messaging"
+import { EventService } from "../../src/features/messaging"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
-import { ConversationRepository, type EmbeddingServiceLike, type EmbeddingContext } from "@threahq/memory"
+import { threaStreamGate } from "../../src/features/memos"
 import {
-  plan,
-  processChunk,
+  ConversationRepository,
+  MessageIndexRepository,
+  buildMessageEmbeddingText,
+  planMessageEmbeddingBackfill as plan,
+  processMessageEmbeddingChunk as processChunk,
+  type EmbeddingServiceLike,
+  type EmbeddingContext,
   type MessageEmbeddingBackfillContext,
-} from "../../src/features/memos/message-embedding-backfill"
-import { buildMessageEmbeddingText } from "../../src/features/memos/message-embedding-text"
+} from "@threahq/memory"
 import { conversationId, userEncryptionKeyId, workspaceId } from "../../src/lib/id"
 import { AuthorTypes, StreamTypes, TitleSources, Visibilities } from "@threahq/types"
 
@@ -72,7 +76,7 @@ describe("message-embeddings-context backfill against the real schema", () => {
     pool = isolated.pool
     cleanupDatabase = isolated.cleanup
     fakeEmbeddingService = makeFakeEmbeddingService()
-    ctx = { pool, embeddingService: fakeEmbeddingService }
+    ctx = { pool, embeddingService: fakeEmbeddingService, streams: threaStreamGate }
 
     const streamService = new StreamService(pool)
     const eventService = new EventService(pool)
@@ -433,7 +437,7 @@ describe("message-embeddings-context backfill against the real schema", () => {
       return row.rows[0]
     }
 
-    const first = await MessageRepository.updateEmbeddings(pool, wsId, [
+    const first = await MessageIndexRepository.updateEmbeddings(pool, wsId, [
       { id: message.id, embedding: unitVector(0), sourceHash: "hash-a", expectedSourceHash: null },
     ])
     expect({ first, row: await readRow() }).toEqual({
@@ -441,10 +445,10 @@ describe("message-embeddings-context backfill against the real schema", () => {
       row: { embedding: `[${unitVector(0).join(",")}]`, embedding_source_hash: "hash-a" },
     })
 
-    const stale = await MessageRepository.updateEmbeddings(pool, wsId, [
+    const stale = await MessageIndexRepository.updateEmbeddings(pool, wsId, [
       { id: message.id, embedding: unitVector(1), sourceHash: "hash-b", expectedSourceHash: null },
     ])
-    const same = await MessageRepository.updateEmbeddings(pool, wsId, [
+    const same = await MessageIndexRepository.updateEmbeddings(pool, wsId, [
       { id: message.id, embedding: unitVector(1), sourceHash: "hash-a", expectedSourceHash: "hash-a" },
     ])
     expect({ stale, same, row: await readRow() }).toEqual({
@@ -453,7 +457,7 @@ describe("message-embeddings-context backfill against the real schema", () => {
       row: { embedding: `[${unitVector(0).join(",")}]`, embedding_source_hash: "hash-a" },
     })
 
-    const current = await MessageRepository.updateEmbeddings(pool, wsId, [
+    const current = await MessageIndexRepository.updateEmbeddings(pool, wsId, [
       { id: message.id, embedding: unitVector(1), sourceHash: "hash-b", expectedSourceHash: "hash-a" },
     ])
     expect({ current, row: await readRow() }).toEqual({

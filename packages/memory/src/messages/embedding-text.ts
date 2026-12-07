@@ -1,10 +1,12 @@
 import type { Pool } from "pg"
 import type { StreamType } from "@threahq/types"
 import { AuthorTypes, StreamTypes } from "@threahq/types"
-import { ConversationRepository, type EmbeddingServiceLike, writeEmbeddingWithSourceHashGuard } from "@threahq/memory"
-import { MessageRepository, type Message } from "../messaging"
-import { StreamRepository } from "../streams"
-import { logger } from "../../lib/logger"
+import { logger } from "@threahq/backend-common"
+import { RecordMessageRepository, RecordStreamRepository, type RecordMessage } from "@threahq/record"
+import { ConversationRepository } from "../conversations/repository"
+import type { EmbeddingServiceLike } from "../memos/embedding-service"
+import { writeEmbeddingWithSourceHashGuard } from "../memos/embedding-write-guard"
+import { MessageIndexRepository } from "./repository"
 
 export const ANCHOR_MAX_CHARS = 300
 export const PRECEDING_MAX_CHARS = 200
@@ -67,16 +69,16 @@ interface EmbedMessageWithContextDeps {
 export async function loadMessageEmbeddingText(
   pool: Pool,
   workspaceId: string,
-  message: Message
+  message: RecordMessage
 ): Promise<string | null> {
-  const stream = await StreamRepository.findById(pool, workspaceId, message.streamId)
+  const stream = await RecordStreamRepository.findById(pool, workspaceId, message.streamId)
   if (!stream) {
     return null
   }
 
   let anchor: string | null = null
   if (stream.type === StreamTypes.THREAD && stream.parentAnchorId?.startsWith("msg_")) {
-    const anchorMessage = await MessageRepository.findById(pool, workspaceId, stream.parentAnchorId)
+    const anchorMessage = await RecordMessageRepository.findById(pool, workspaceId, stream.parentAnchorId)
     anchor = anchorMessage && !anchorMessage.deletedAt ? anchorMessage.contentMarkdown : null
   }
 
@@ -88,11 +90,11 @@ export async function loadMessageEmbeddingText(
 
   if (conversation) {
     const precedingIds = conversation.messageIds.filter((id) => id < message.id).slice(-PRECEDING_MAX_COUNT)
-    const byId = await MessageRepository.findByIds(pool, workspaceId, precedingIds)
+    const byId = await RecordMessageRepository.findByIds(pool, workspaceId, precedingIds)
     preceding = precedingIds
       .map((id) => byId.get(id))
       .filter(
-        (candidate): candidate is Message =>
+        (candidate): candidate is RecordMessage =>
           candidate !== undefined && !candidate.deletedAt && candidate.authorType !== AuthorTypes.SYSTEM
       )
       .map((candidate) => candidate.contentMarkdown)
@@ -114,7 +116,7 @@ export async function loadMessageEmbeddingText(
 export async function embedMessageWithContext(
   deps: EmbedMessageWithContextDeps,
   workspaceId: string,
-  message: Message
+  message: RecordMessage
 ): Promise<void> {
   const { pool, embeddingService } = deps
 
@@ -122,9 +124,9 @@ export async function embedMessageWithContext(
     subject: message.id,
     loadText: () => loadMessageEmbeddingText(pool, workspaceId, message),
     readExpectedHash: async () =>
-      (await MessageRepository.findEmbeddingSourceHashes(pool, workspaceId, [message.id])).get(message.id) ?? null,
+      (await MessageIndexRepository.findEmbeddingSourceHashes(pool, workspaceId, [message.id])).get(message.id) ?? null,
     embed: (text) => embeddingService.embed(text, { workspaceId, functionId: "message-embedding" }),
-    write: (row) => MessageRepository.updateEmbeddings(pool, workspaceId, [{ id: message.id, ...row }]),
+    write: (row) => MessageIndexRepository.updateEmbeddings(pool, workspaceId, [{ id: message.id, ...row }]),
   })
 
   if (outcome === "text-missing") {

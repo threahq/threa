@@ -1,15 +1,14 @@
 import type { Pool } from "pg"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
+import {
+  DebouncedOutboxHandler,
+  logger,
+  type DebouncedOutboxHandlerConfig,
+  type OutboxEvent,
+} from "@threahq/backend-common"
 import { parseMessagePayload } from "@threahq/record"
-import { isOutboxEventType } from "../../lib/outbox"
-import { logger } from "../../lib/logger"
-import { JobQueues } from "../../lib/queue"
-import type { ThreaQueueManager } from "../../lib/queue"
-import type { OutboxEvent } from "../../lib/outbox"
-import { E2eStreamsRepository } from "../e2e-streams"
-import { StreamRepository } from "../streams"
-
-export type EmbeddingHandlerConfig = DebouncedOutboxHandlerConfig
+import { MemoryJobQueues as JobQueues, type MemoryJobSender } from "../jobs"
+import { isMemoryOutboxEventType } from "../outbox"
+import type { StreamGate } from "../host"
 
 /**
  * Embedding generation runs async - messages are immediately searchable via
@@ -17,19 +16,21 @@ export type EmbeddingHandlerConfig = DebouncedOutboxHandlerConfig
  * Conversation assignment/reassignment events re-embed the message with its
  * (now-known) conversation context.
  */
-export class EmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
-  private readonly jobQueue: ThreaQueueManager
+export class MessageEmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
+  private readonly jobQueue: MemoryJobSender
+  private readonly streams: StreamGate
 
-  constructor(db: Pool, jobQueue: ThreaQueueManager, config?: EmbeddingHandlerConfig) {
+  constructor(db: Pool, jobQueue: MemoryJobSender, streams: StreamGate, config?: DebouncedOutboxHandlerConfig) {
     super(db, { listenerId: "embedding", ...config })
     this.jobQueue = jobQueue
+    this.streams = streams
   }
 
   protected async processEvent(event: OutboxEvent): Promise<void> {
-    if (isOutboxEventType(event, "message:created")) {
+    if (event.eventType === "message:created") {
       const payload = parseMessagePayload(event.payload)
       if (!payload) {
-        logger.debug({ eventId: event.id.toString() }, "EmbeddingHandler: malformed event, skipping")
+        logger.debug({ eventId: event.id.toString() }, "MessageEmbeddingHandler: malformed event, skipping")
         return
       }
 
@@ -46,7 +47,7 @@ export class EmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
       return
     }
 
-    if (isOutboxEventType(event, "conversation:message_assigned")) {
+    if (isMemoryOutboxEventType(event, "conversation:message_assigned")) {
       const payload = event.payload
       if (!payload.isPrimary) return
 
@@ -59,7 +60,7 @@ export class EmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
       return
     }
 
-    if (isOutboxEventType(event, "conversation:message_reassigned")) {
+    if (isMemoryOutboxEventType(event, "conversation:message_reassigned")) {
       const payload = event.payload
       await this.dispatch(
         payload.workspaceId,
@@ -71,16 +72,16 @@ export class EmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
   }
 
   private async dispatch(workspaceId: string, streamId: string, messageId: string, logMessage: string): Promise<void> {
-    // E2E streams: contentMarkdown is ciphertext, so an embedding of it
+    // Sealed streams: contentMarkdown is ciphertext, so an embedding of it
     // is meaningless. Skip without inspecting the message.
-    if (await E2eStreamsRepository.isE2eStream(this.db, workspaceId, streamId)) {
+    if (await this.streams.isSealed(this.db, workspaceId, streamId)) {
       return
     }
-    // A shared copy mirrors another workspace's channel; its automation runs there.
-    if (await StreamRepository.isSharedCopy(this.db, workspaceId, streamId)) return
+    // A mirror copies another workspace's channel; its automation runs there.
+    if (await this.streams.isMirror(this.db, workspaceId, streamId)) return
 
     logger.debug({ messageId }, logMessage)
 
-    await this.jobQueue.send(JobQueues.EMBEDDING_GENERATE, { messageId, workspaceId })
+    await this.jobQueue.send(JobQueues.MESSAGE_EMBEDDING_GENERATE, { messageId, workspaceId })
   }
 }

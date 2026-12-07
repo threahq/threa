@@ -53,6 +53,7 @@ export type {
   BoundaryExtractionJobData,
   ConversationStalenessSweepJobData,
   ConversationEmbeddingJobData,
+  MessageEmbeddingJobData,
   MemoryJobDataMap,
   MemoryJobSender,
 } from "./jobs"
@@ -148,6 +149,20 @@ export {
   processChunk as processConversationEmbeddingChunk,
 } from "./conversations/embedding-backfill"
 export type { ConversationEmbeddingBackfillContext } from "./conversations/embedding-backfill"
+
+export { MessageIndexRepository } from "./messages/repository"
+export { MessageEmbeddingHandler } from "./messages/embedding-outbox-handler"
+export { createMessageEmbeddingWorker } from "./messages/embedding-worker"
+export { buildMessageEmbeddingText, loadMessageEmbeddingText, embedMessageWithContext } from "./messages/embedding-text"
+export {
+  plan as planMessageEmbeddingBackfill,
+  processChunk as processMessageEmbeddingChunk,
+} from "./messages/embedding-backfill"
+export type { MessageEmbeddingBackfillContext } from "./messages/embedding-backfill"
+export {
+  plan as planMessageSearchConfigBackfill,
+  processChunk as processMessageSearchConfigChunk,
+} from "./messages/search-config-backfill"
 
 export { MemoRepository } from "./memos/repository"
 export type {

@@ -9,7 +9,6 @@ export const JobQueues = {
   ...MemoryJobQueues,
   PERSONA_AGENT: "persona.agent",
   DYNAMIC_NAMING_EVALUATE: "dynamic-naming.evaluate",
-  EMBEDDING_GENERATE: "embedding.generate",
   ATTACHMENT_UPLOAD_SWEEP: "attachment.upload-sweep",
   COMMAND_EXECUTE: "command.execute",
   IMAGE_CAPTION: "image.caption",
@@ -125,11 +124,6 @@ export interface AgentEpisodeSummarizeJobData {
 export interface AgentReflectiveCaptureJobData {
   workspaceId: string
   sessionId: string
-}
-
-export interface EmbeddingJobData {
-  messageId: string
-  workspaceId: string
 }
 
 export interface AttachmentUploadSweepJobData {
@@ -475,7 +469,6 @@ export type DocMentionSettleJobData = z.infer<typeof DocMentionSettleJobSchema>
 export interface JobDataMap extends MemoryJobDataMap {
   [JobQueues.PERSONA_AGENT]: PersonaAgentJobData
   [JobQueues.DYNAMIC_NAMING_EVALUATE]: DynamicNamingEvaluateJobData
-  [JobQueues.EMBEDDING_GENERATE]: EmbeddingJobData
   [JobQueues.ATTACHMENT_UPLOAD_SWEEP]: AttachmentUploadSweepJobData
   [JobQueues.COMMAND_EXECUTE]: CommandExecuteJobData
   [JobQueues.IMAGE_CAPTION]: ImageCaptionJobData

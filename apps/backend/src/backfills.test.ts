@@ -19,6 +19,7 @@ describe("registerThreaBackfills", () => {
       "memo-deleted-sources",
       "memo-source-span",
       "conversation-embeddings",
+      "message-search-config",
       "message-embeddings-context",
     ]
     expect(Object.fromEntries(names.map((name) => [name, getBackfill(name)?.name]))).toEqual(

@@ -5,16 +5,19 @@
  * EventService and SearchService because the generated column, the IMMUTABLE
  * config function and the OR-ed tsquery only exist in Postgres (INV-68).
  */
-import { StubRelevanceScorer } from "@threahq/memory"
+import {
+  StubRelevanceScorer,
+  planMessageSearchConfigBackfill as plan,
+  processMessageSearchConfigChunk as processChunk,
+  type EmbeddingServiceLike,
+} from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
-import { plan, processChunk } from "../../src/features/messaging/search-config-backfill"
 import { SearchService, resolveUserAccessibleStreamIds, type SearchPermissions } from "../../src/features/search"
-import type { EmbeddingServiceLike } from "@threahq/memory"
 import { DEFAULT_SEARCH_CONFIG, SEARCH_TEXT_CONFIGS } from "@threahq/backend-common/text-search-config"
 import { userId, workspaceId, streamId } from "../../src/lib/id"
 

@@ -37,8 +37,10 @@ import {
   createMemoBatchCheckWorker,
   createMemoBatchProcessWorker,
   createMemoService,
+  createMessageEmbeddingWorker,
+  MessageEmbeddingHandler,
 } from "@threahq/memory"
-import { EmbeddingHandler, createEmbeddingWorker, createThreaMemoryHost } from "../../src/features/memos"
+import { createThreaMemoryHost } from "../../src/features/memos"
 import { DelegationService } from "../../src/features/delegations"
 import {
   LinkFaviconService,
@@ -62,7 +64,7 @@ const DRAIN_TIMEOUT_MS = 30 * 60 * 1000
 
 const PIPELINE_QUEUES = [
   JobQueues.BOUNDARY_EXTRACT,
-  JobQueues.EMBEDDING_GENERATE,
+  JobQueues.MESSAGE_EMBEDDING_GENERATE,
   JobQueues.CONVERSATION_EMBEDDING_GENERATE,
   JobQueues.LINK_PREVIEW_EXTRACT,
   JobQueues.MEMO_BATCH_PROCESS,
@@ -170,7 +172,11 @@ export async function startReplayPipeline(deps: {
     createMemoBatchProcessWorker({ pool, memoService, jobQueue }),
     { tier: QueueTiers.HEAVY, fairness: QueueFairness.WORKSPACE }
   )
-  jobQueue.registerHandler(JobQueues.EMBEDDING_GENERATE, createEmbeddingWorker({ pool, embeddingService }), light)
+  jobQueue.registerHandler(
+    JobQueues.MESSAGE_EMBEDDING_GENERATE,
+    createMessageEmbeddingWorker({ pool, embeddingService }),
+    light
+  )
   jobQueue.registerHandler(
     JobQueues.CONVERSATION_EMBEDDING_GENERATE,
     createConversationEmbeddingWorker({ pool, embeddingService, streams: memoryHost.streams }),
@@ -194,7 +200,7 @@ export async function startReplayPipeline(deps: {
   const listenPool = createDatabasePool(deps.connectionString, { ...SIM_CLOCK_POOL_CONFIG, max: 2 })
   const outboxDispatcher = new OutboxDispatcher({ listenPool, fallbackPollMs: 2000 })
   const handlers = [
-    new EmbeddingHandler(pool, jobQueue),
+    new MessageEmbeddingHandler(pool, jobQueue, memoryHost.streams),
     new BoundaryExtractionHandler(pool, jobQueue, memoryHost.streams),
     new MemoAccumulatorHandler(pool, memoryHost.streams),
     new ConversationEmbeddingHandler(pool, jobQueue, memoryHost.streams),

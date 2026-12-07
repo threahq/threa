@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
-import { E2eStreamsRepository } from "../e2e-streams"
-import { StreamRepository } from "../streams"
-import { JobQueues } from "../../lib/queue"
-import { EmbeddingHandler } from "./embedding-outbox-handler"
-import type { OutboxEvent } from "../../lib/outbox"
+import type { OutboxEvent } from "@threahq/backend-common"
+import { MemoryJobQueues as JobQueues } from "../jobs"
+import { openStreamGate } from "../open-host"
+import { MessageEmbeddingHandler } from "./embedding-outbox-handler"
 
-class TestableEmbeddingHandler extends EmbeddingHandler {
+class TestableEmbeddingHandler extends MessageEmbeddingHandler {
   run(event: OutboxEvent): Promise<void> {
     return this["processEvent"](event)
   }
@@ -45,14 +44,14 @@ function reassignmentEvent(overrides: Partial<Record<string, unknown>> = {}): Ou
   } as unknown as OutboxEvent
 }
 
-describe("EmbeddingHandler conversation assignment events", () => {
+describe("MessageEmbeddingHandler conversation assignment events", () => {
   afterEach(() => mock.restore())
 
-  function arrange(isE2eStream: boolean) {
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(isE2eStream)
-    spyOn(StreamRepository, "isSharedCopy").mockResolvedValue(false)
+  function arrange(isSealed: boolean) {
+    spyOn(openStreamGate, "isSealed").mockResolvedValue(isSealed)
+    spyOn(openStreamGate, "isMirror").mockResolvedValue(false)
     const jobQueue = { send: mock() }
-    const handler = new TestableEmbeddingHandler({} as any, jobQueue as any)
+    const handler = new TestableEmbeddingHandler({} as any, jobQueue as any, openStreamGate)
     return { handler, jobQueue }
   }
 
@@ -63,7 +62,7 @@ describe("EmbeddingHandler conversation assignment events", () => {
 
     expect(jobQueue.send).toHaveBeenCalledTimes(1)
     expect(jobQueue.send.mock.calls[0]).toEqual([
-      JobQueues.EMBEDDING_GENERATE,
+      JobQueues.MESSAGE_EMBEDDING_GENERATE,
       { messageId: "msg_1", workspaceId: "ws_1" },
     ])
   })
@@ -83,12 +82,12 @@ describe("EmbeddingHandler conversation assignment events", () => {
 
     expect(jobQueue.send).toHaveBeenCalledTimes(1)
     expect(jobQueue.send.mock.calls[0]).toEqual([
-      JobQueues.EMBEDDING_GENERATE,
+      JobQueues.MESSAGE_EMBEDDING_GENERATE,
       { messageId: "msg_1", workspaceId: "ws_1" },
     ])
   })
 
-  it("does not enqueue when the assignment's stream is E2E", async () => {
+  it("does not enqueue when the assignment's stream is sealed", async () => {
     const { handler, jobQueue } = arrange(true)
 
     await handler.run(assignmentEvent())
@@ -96,9 +95,9 @@ describe("EmbeddingHandler conversation assignment events", () => {
     expect(jobQueue.send).not.toHaveBeenCalled()
   })
 
-  it("should not enqueue when the assignment's stream is a shared copy", async () => {
+  it("should not enqueue when the assignment's stream is a mirror", async () => {
     const { handler, jobQueue } = arrange(false)
-    spyOn(StreamRepository, "isSharedCopy").mockResolvedValue(true)
+    spyOn(openStreamGate, "isMirror").mockResolvedValue(true)
 
     await handler.run(assignmentEvent())
 
