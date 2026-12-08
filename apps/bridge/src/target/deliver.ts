@@ -55,8 +55,8 @@ export class PlanDelivery {
    * Sends the plan's ops in dependency-ordered batches. `applied` and `stale` both acknowledge an op. A rejection for a
    * container, author or member memory lacks means the mirror is behind: those are read from Slack again and the
    * rejected ops retried once behind them. A rejection after that, a final rejection, or a refused batch is `dead`, so
-   * nothing is ever `delivered` with a rejected op. `container_off` is neither: those messages are dropped for good,
-   * the rest is acknowledged, and the mirror marks their conversations off. Errors that can heal (memory down or
+   * nothing is ever `delivered` with a rejected op. `container_off` is neither: those messages are dropped for good and
+   * the rest is acknowledged. Errors that can heal (memory down or
    * unreachable) are thrown for the queue to retry.
    */
   async deliver(session: SlackTokenSession, plan: IngestPlan): Promise<DeliveryOutcome> {
@@ -76,12 +76,7 @@ export class PlanDelivery {
         plans.push(refresh)
       }
       await this.acknowledge(plans)
-      if (off.length === 0) return { kind: "delivered" }
-      // After the acknowledgement, which may be what writes the conversation's mirror row.
-      await this.deps.channels.markOff(
-        off.flatMap(({ op }) => (op.op === "message.upsert" ? [op.containerExternalId] : []))
-      )
-      return { kind: "off" }
+      return off.length === 0 ? { kind: "delivered" } : { kind: "off" }
     } catch (error) {
       if (error instanceof IngestRefusedError) return { kind: "dead", code: error.code, details: error.details }
       throw error

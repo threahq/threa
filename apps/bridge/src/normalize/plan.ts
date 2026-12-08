@@ -61,9 +61,8 @@ export class IngestPlanner {
    * Ops for messages of one conversation: each kept message's `message.upsert`, preceded by the `author.upsert`s
    * memory is owed for their authors and mentioned users, and by the container (and, unless public, its members)
    * when the mirror has not delivered it in the last six hours or `snapshotMembers` asks for a fresh snapshot. A
-   * `tombstone` (a deleted thread parent, see `isTombstone`) becomes its message's delete at the bridge clock. In a
-   * conversation memory has switched off only the deletes are planned, and every kept message is `conversation_off`.
-   * `plan` is null when no message is kept; `skipped` says why each other message was left out.
+   * `tombstone` (a deleted thread parent, see `isTombstone`) becomes its message's delete at the bridge clock. Memory
+   * owns the switch for a conversation and answers `container_off` for one that is off. `plan` is null when no message is kept; `skipped` says why each other message was left out.
    */
   async planMessages(
     session: SlackTokenSession,
@@ -93,18 +92,6 @@ export class IngestPlanner {
     const deleteOps = tombstones.map((tombstone) => messageDeleteOp(channelId, tombstone.ts, deletedMicros))
 
     const mirrored = await this.deps.channels.find(channelId)
-    if (mirrored?.memoryOff) {
-      skipped.push(...kept.map(({ message }) => ({ ts: message.ts, reason: "conversation_off" })))
-      if (deleteOps.length === 0) return { plan: null, skipped }
-      const plan = this.compose(session, {
-        users: new Map(),
-        authorIds: [],
-        forced: new Set(),
-        snapshots: [],
-        ops: deleteOps,
-      })
-      return { plan, skipped }
-    }
     const container = await this.container(session, channelId, mirrored, options.snapshotMembers === true)
     if ("skip" in container) return skipAll(container.skip)
     const teamUrl = await this.deps.installation.teamUrl(session)

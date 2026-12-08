@@ -191,7 +191,8 @@ export class Reconciler {
   /**
    * Every conversation's container first, then memory's off list, then the history and threads of each conversation
    * memory has on. The list is read after the containers so a conversation memory switches off as it arrives is
-   * already in it. Without the list no history is read, and each conversation that would have been read counts as
+   * already in it. An off conversation is paused: nothing of it is read and its cursor stays, so switched on it goes on
+   * from there. Without the list no history is read, and each conversation that would have been read counts as
    * failed. One conversation that fails ends alone and the rest go on. Answers how many failed.
    */
   private async syncConversations(conversations: Map<string, ListedConversation>): Promise<number> {
@@ -205,15 +206,15 @@ export class Reconciler {
       else if (synced) ready.push([channelId, listed])
     }
 
+    let off: Set<string>
     try {
-      await this.deps.channels.applyOffList(await this.deps.target.listOffContainers())
+      off = new Set(await this.deps.target.listOffContainers())
     } catch (error) {
       logger.error({ err: error }, "Memory's off list could not be read; no history is read this pass")
       return failed + ready.length
     }
-    const mirrored = await this.deps.channels.findMany(ready.map(([channelId]) => channelId))
     for (const [channelId, listed] of ready) {
-      if (mirrored.get(channelId)?.memoryOff) continue
+      if (off.has(channelId)) continue
       const synced = await this.inConversation(channelId, listed, (session) => this.syncHistory(session, channelId))
       if (synced === null) failed += 1
     }
@@ -414,8 +415,8 @@ export class Reconciler {
 
   /**
    * A page of history or replies through the planner and the delivery. False when the caller's cursor must stay before
-   * it: memory refused it, or the conversation was switched off mid-walk, whose skipped messages a later walk must
-   * still read once it is on again. Its deletes and revocations go out either way.
+   * it: memory refused it, or switched the conversation off mid-walk, and a later walk reads the page again once it is
+   * on. Its deletes and revocations go out either way.
    */
   private async deliverPage(
     session: SlackTokenSession,
@@ -424,13 +425,8 @@ export class Reconciler {
     context: Record<string, string>
   ): Promise<boolean> {
     if (messages.length === 0) return true
-    const { plan, skipped } = await this.deps.planner.planMessages(session, channelId, messages)
-    const delivered = plan === null || (await this.delivered(session, plan, context))
-    if (skipped.some(({ reason }) => reason === "conversation_off")) {
-      logger.info(context, "Memory has switched this conversation off; its cursor stays")
-      return false
-    }
-    return delivered
+    const { plan } = await this.deps.planner.planMessages(session, channelId, messages)
+    return plan === null || (await this.delivered(session, plan, context))
   }
 
   /** Delivers; a refusal is logged and leaves the caller's cursor where it is, so the next pass sends it again. */

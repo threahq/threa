@@ -445,41 +445,20 @@ describe("slack.event delivery", () => {
     })
   })
 
-  async function memoryOff(channelId: string): Promise<boolean | undefined> {
-    const result = await app.db.pool.query<{ memory_off: boolean }>(sql`
-      SELECT memory_off FROM slack_channels WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = ${channelId}
-    `)
-    return result.rows[0]?.memory_off
-  }
-
-  test("13. in a conversation memory has off, a message is skipped conversation_off and its delete is delivered", async () => {
-    await app.db.pool.query(sql`
-      INSERT INTO slack_channels (tenant_id, channel_id, kind, is_private, is_ext_shared, name, synced_at, memory_off)
-      VALUES (${SYNTHETIC_TENANT_ID}, 'C0SYNTH01', 'channel', false, false, 'general', NOW(), true)
-    `)
-    fakeSlack.calls.length = 0
-    const message = await settled(await post("message"))
-    const deleted = await settled(await post("message_deleted"))
+  test("13. a conversation memory switches on again takes its next event at once, without waiting for a reconcile pass", async () => {
+    fakeIngest.reject((op) => op.op === "message.upsert", "container_off", 1)
+    const whileOff = await settled(await post("message"))
+    const afterOn = await settled(
+      await post("message", { ts: "1765000001.000200", event_ts: "1765000001.000200" }, "Ev0SYNTH0201")
+    )
     expect({
-      message: { status: message?.status, lastError: message?.last_error },
-      deleted: deleted?.status,
+      whileOff: { status: whileOff?.status, lastError: whileOff?.last_error },
+      afterOn: afterOn?.status,
       batches: sent(),
-      slackReads: fakeSlack.calls.map((call) => call.method),
     }).toEqual({
-      message: { status: "skipped", lastError: "conversation_off" },
-      deleted: "delivered",
-      batches: [
-        [
-          {
-            op: "message.delete",
-            externalId: "C0SYNTH01:1765000000.000100",
-            containerExternalId: "C0SYNTH01",
-            deletedAt: "2025-12-06T05:53:20.000Z",
-            version: 1765000400000500,
-          },
-        ],
-      ],
-      slackReads: [],
+      whileOff: { status: "skipped", lastError: "conversation_off" },
+      afterOn: "delivered",
+      batches: [[ADA, GENERAL, HELLO], [expect.objectContaining({ externalId: "C0SYNTH01:1765000001.000200" })]],
     })
   })
 
@@ -492,14 +471,9 @@ describe("slack.event delivery", () => {
     }
     const delivered = await post("message", {}, "Ev0SYNTHKEEP1")
     await settled(delivered)
-    await app.db.pool.query(sql`
-      UPDATE slack_channels SET memory_off = true WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = 'C0SYNTH01'
-    `)
+    fakeIngest.reject((op) => op.op === "message.upsert", "container_off", 1)
     const skipped = await post("message", { ts: "1765000001.000200" }, "Ev0SYNTHKEEP2")
     await settled(skipped)
-    await app.db.pool.query(sql`
-      UPDATE slack_channels SET memory_off = false WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = 'C0SYNTH01'
-    `)
     fakeIngest.reject((op) => op.op === "message.upsert", "placement_changed")
     const dead = await post("message", { ts: "1765000002.000300" }, "Ev0SYNTHKEEP3")
     await settled(dead)
@@ -515,7 +489,7 @@ describe("slack.event delivery", () => {
     })
   })
 
-  test("14. container_off marks the conversation off in the mirror; the event is skipped, never refreshed or retried", async () => {
+  test("14. container_off settles the event skipped, never refreshed or retried", async () => {
     fakeIngest.reject((op) => op.op === "message.upsert", "container_off")
     const eventId = await post("message")
     const state = await settled(eventId)
@@ -523,12 +497,10 @@ describe("slack.event delivery", () => {
       state: { status: state?.status, lastError: state?.last_error },
       batches: sent(),
       job: await job(eventId),
-      memoryOff: await memoryOff("C0SYNTH01"),
     }).toEqual({
       state: { status: "skipped", lastError: "conversation_off" },
       batches: [[ADA, GENERAL, HELLO]],
       job: { failed_count: 0, dlq_at: null },
-      memoryOff: true,
     })
   })
 })
