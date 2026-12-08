@@ -51,6 +51,32 @@ describe("ScheduledMessagesRepository (integration)", () => {
     })
   }
 
+  describe("insert", () => {
+    test("should refuse a second row on the client_message_id index when the same client message is scheduled twice", async () => {
+      await withTestTransaction(pool, async (client) => {
+        const params = {
+          workspaceId: WORKSPACE_ID,
+          userId: USER_ID,
+          streamId: STREAM_ID,
+          parentMessageId: null,
+          contentJson: { type: "doc", content: [] },
+          contentMarkdown: "hi",
+          attachmentIds: [],
+          metadata: null,
+          conversationDirective: null,
+          consentedShareSourceIds: [],
+          scheduledFor: new Date(Date.now() + 60 * 60_000),
+          clientMessageId: "client_smrepo_replay",
+        }
+        await ScheduledMessagesRepository.insert(client, { ...params, id: "sched_smrepo_replay_1" })
+
+        await expect(
+          ScheduledMessagesRepository.insert(client, { ...params, id: "sched_smrepo_replay_2" })
+        ).rejects.toMatchObject({ code: "23505", constraint: "idx_scheduled_messages_client_id" })
+      })
+    })
+  })
+
   describe("bumpEditFence", () => {
     test("does not regress the fence when a shorter TTL is requested", async () => {
       await withTestTransaction(pool, async (client) => {
@@ -94,6 +120,31 @@ describe("ScheduledMessagesRepository (integration)", () => {
         // The UPDATE matches zero rows — service treats this as "row moved
         // past pending" and surfaces SCHEDULED_MESSAGE_NOT_PENDING.
         expect(bumped).toBeNull()
+      })
+    })
+
+    test("should accept the editor's save at the version it opened with when the fence was bumped and released in between", async () => {
+      await withTestTransaction(pool, async (client) => {
+        const opened = await insertPendingRow(client, "sched_smrepo_fence_version")
+
+        await ScheduledMessagesRepository.bumpEditFence(client, {
+          workspaceId: WORKSPACE_ID,
+          id: opened.id,
+          ttlSeconds: 600,
+        })
+        await ScheduledMessagesRepository.releaseEditFence(client, WORKSPACE_ID, opened.id)
+        const saved = await ScheduledMessagesRepository.update(client, {
+          workspaceId: WORKSPACE_ID,
+          userId: USER_ID,
+          id: opened.id,
+          expectedVersion: opened.version,
+          contentMarkdown: "edited",
+        })
+
+        expect({ contentMarkdown: saved?.contentMarkdown, version: saved?.version }).toEqual({
+          contentMarkdown: "edited",
+          version: opened.version + 1,
+        })
       })
     })
   })

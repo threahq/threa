@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { PoolClient } from "pg"
-import { CompanionModes, ScheduledMessageStatuses, StreamTypes, Visibilities } from "@threahq/types"
+import {
+  CompanionModes,
+  MessageReferenceErrorCodes,
+  ScheduledMessageStatuses,
+  StreamTypes,
+  Visibilities,
+} from "@threahq/types"
 import { ScheduledMessagesService } from "./service"
 import { ScheduledMessagesRepository, type ScheduledMessage } from "./repository"
 import { StreamRepository, StreamMemberRepository } from "../streams"
 import * as streamsModule from "../streams"
-import type { EventService } from "../messaging"
+import { MessageRepository, type EventService } from "../messaging"
 import { OutboxRepository } from "../../lib/outbox"
 import { QueueRepository } from "@threahq/backend-common"
 import * as dbModule from "../../db"
@@ -218,6 +224,68 @@ describe("ScheduledMessagesService.schedule", () => {
 
     expect(queueInsert).toHaveBeenCalledTimes(1)
     expect(outboxInsert).toHaveBeenCalledWith(expect.anything(), "scheduled_message:upserted", expect.any(Object))
+  })
+
+  it("should reject a shared message the author can't read, before inserting anything, when it is scheduled", async () => {
+    const service = setupService()
+    spyOn(MessageRepository, "findByIds").mockResolvedValue(
+      new Map([["msg_secret", { id: "msg_secret", streamId: "stream_private" }]]) as never
+    )
+    spyOn(streamsModule, "checkStreamAccess").mockResolvedValue(null)
+    const insert = spyOn(ScheduledMessagesRepository, "insert")
+
+    await expect(
+      service.schedule({
+        workspaceId: WORKSPACE_ID,
+        userId: USER_ID,
+        streamId: STREAM_ID,
+        parentMessageId: null,
+        contentJson: {
+          type: "doc",
+          content: [{ type: "sharedMessage", attrs: { messageId: "msg_secret", streamId: "stream_private" } }],
+        },
+        contentMarkdown: "shared",
+        attachmentIds: [],
+        metadata: null,
+        conversationDirective: null,
+        scheduledFor: FUTURE,
+        clientMessageId: null,
+      })
+    ).rejects.toMatchObject({ status: 400, code: MessageReferenceErrorCodes.SOURCE_NOT_FOUND })
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it("should return the racing winner's row and enqueue nothing when the insert loses the clientMessageId unique index", async () => {
+    const service = setupService()
+    const winner = fakeScheduled({ id: "sched_winner", clientMessageId: "client_1" })
+    spyOn(ScheduledMessagesRepository, "findByClientMessageId")
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(winner)
+    spyOn(ScheduledMessagesRepository, "insert").mockRejectedValue(
+      Object.assign(new Error("duplicate key"), { code: "23505", constraint: "idx_scheduled_messages_client_id" })
+    )
+    const queueInsert = spyOn(QueueRepository, "insert").mockResolvedValue({} as any)
+    const outboxInsert = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
+
+    const view = await service.schedule({
+      workspaceId: WORKSPACE_ID,
+      userId: USER_ID,
+      streamId: STREAM_ID,
+      parentMessageId: null,
+      contentJson: { type: "doc", content: [] },
+      contentMarkdown: "hello",
+      attachmentIds: [],
+      metadata: null,
+      conversationDirective: null,
+      scheduledFor: FUTURE,
+      clientMessageId: "client_1",
+    })
+
+    expect({ id: view.id, queued: queueInsert.mock.calls.length, published: outboxInsert.mock.calls.length }).toEqual({
+      id: "sched_winner",
+      queued: 0,
+      published: 0,
+    })
   })
 })
 
@@ -491,5 +559,27 @@ describe("ScheduledMessagesService.fire (worker entry)", () => {
     const call = (createMessage as any).mock.calls[0][0]
     expect(call.clientMessageId).toBe(`scheduled:${SCHEDULED_ID}`)
     expect(outboxInsert).toHaveBeenCalledWith(expect.anything(), "scheduled_message:sent", expect.any(Object))
+  })
+
+  it("should send with exactly the share consent recorded at schedule time when the row fires", async () => {
+    const eventService = fakeEventService()
+    const service = setupService(eventService)
+    const row = fakeScheduled({ scheduledFor: new Date(Date.now() - 1_000), consentedShareSourceIds: ["stream_src"] })
+    spyOn(ScheduledMessagesRepository, "findByIdScoped").mockResolvedValue(row)
+    spyOn(ScheduledMessagesRepository, "tryStartSend").mockResolvedValue({
+      ...row,
+      status: ScheduledMessageStatuses.SENDING,
+    })
+    spyOn(ScheduledMessagesRepository, "markSent").mockResolvedValue({
+      ...row,
+      status: ScheduledMessageStatuses.SENT,
+      sentMessageId: "msg_42",
+    })
+    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
+
+    await service.fire({ workspaceId: WORKSPACE_ID, scheduledMessageId: SCHEDULED_ID })
+
+    const send = (eventService.createMessageForPrincipalInTransaction as any).mock.calls[0][2]
+    expect(send.consentedShareSourceIds).toEqual(new Set(["stream_src"]))
   })
 })
