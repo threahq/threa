@@ -10,7 +10,7 @@ export function isIngestSource(value: string): boolean {
 export const INGEST_MAX_OPS = 500
 
 /** The largest message the first source produces. */
-const INGEST_MAX_MARKDOWN_CHARS = 40_000
+export const INGEST_MAX_MARKDOWN_CHARS = 40_000
 
 /**
  * An integer the source's own clock or counter assigns: a larger value is a newer state of the same thing. Positive,
@@ -20,6 +20,13 @@ const INGEST_MAX_MARKDOWN_CHARS = 40_000
 const version = z.number().int().positive()
 /** Postgres text cannot hold NUL, and jsonb refuses a lone UTF-16 surrogate. */
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+const LONE_SURROGATES = new RegExp(LONE_SURROGATE.source, "g")
+
+/** Drops what ingest text refuses, NUL and lone surrogates, so a source can send any string it received. */
+export function toIngestText(value: string): string {
+  return value.replaceAll("\u0000", "").replace(LONE_SURROGATES, "")
+}
+
 const text = z
   .string()
   .refine((value) => !value.includes("\u0000"), "Must not contain a NUL character")

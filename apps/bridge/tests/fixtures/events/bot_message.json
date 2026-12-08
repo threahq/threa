@@ -1,0 +1,29 @@
+{
+  "token": "synthetic-verification-token",
+  "team_id": "T0SYNTH00",
+  "api_app_id": "A0SYNTH01",
+  "event": {
+    "type": "message",
+    "subtype": "bot_message",
+    "channel": "C0SYNTH01",
+    "bot_id": "B0SYNTH01",
+    "username": "Buildbot",
+    "text": "Build 42 passed",
+    "ts": "1765000500.000600",
+    "event_ts": "1765000500.000600",
+    "channel_type": "channel"
+  },
+  "type": "event_callback",
+  "event_id": "Ev0SYNTH0006",
+  "event_time": 1765000500,
+  "authorizations": [
+    {
+      "enterprise_id": null,
+      "team_id": "T0SYNTH00",
+      "user_id": "U0SYNTHA1",
+      "is_bot": false,
+      "is_enterprise_install": false
+    }
+  ],
+  "is_ext_shared_channel": false
+}

@@ -150,6 +150,25 @@
         "wrangler": "^4.0.0",
       },
     },
+    "apps/bridge": {
+      "name": "@threahq/bridge",
+      "dependencies": {
+        "@threahq/backend-common": "workspace:*",
+        "@threahq/types": "workspace:*",
+        "express": "^5",
+        "pg": "^8",
+        "zod": "^4.2.0",
+      },
+      "devDependencies": {
+        "@types/express": "^5",
+        "@types/pg": "^8",
+        "@typescript-eslint/eslint-plugin": "^8.54.0",
+        "@typescript-eslint/parser": "^8.54.0",
+        "bun-types": "latest",
+        "eslint": "^10.0.0",
+        "typescript": "^5",
+      },
+    },
     "apps/control-plane": {
       "name": "@threahq/control-plane",
       "dependencies": {
@@ -1746,6 +1765,8 @@
     "@threahq/backend-common": ["@threahq/backend-common@workspace:packages/backend-common"],
 
     "@threahq/backoffice": ["@threahq/backoffice@workspace:apps/backoffice"],
+
+    "@threahq/bridge": ["@threahq/bridge@workspace:apps/bridge"],
 
     "@threahq/cli": ["@threahq/cli@workspace:packages/cli"],
 

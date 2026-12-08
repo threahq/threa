@@ -1,0 +1,24 @@
+{
+  "token": "synthetic-verification-token",
+  "team_id": "T0SYNTH00",
+  "api_app_id": "A0SYNTH01",
+  "event": {
+    "type": "channel_id_changed",
+    "old_channel_id": "G0SYNTH09",
+    "new_channel_id": "C0SYNTH09",
+    "event_ts": "1765001400.001500"
+  },
+  "type": "event_callback",
+  "event_id": "Ev0SYNTH0015",
+  "event_time": 1765001400,
+  "authorizations": [
+    {
+      "enterprise_id": null,
+      "team_id": "T0SYNTH00",
+      "user_id": "U0SYNTHA1",
+      "is_bot": false,
+      "is_enterprise_install": false
+    }
+  ],
+  "is_ext_shared_channel": false
+}

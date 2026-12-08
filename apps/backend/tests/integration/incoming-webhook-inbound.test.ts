@@ -12,7 +12,7 @@ import { Pool } from "pg"
 import { getTestDatabaseTarget } from "../test-database"
 import { TestClient, createBot, createChannel, createWorkspace, getBaseUrl, loginAs } from "../client"
 import { archiveStream } from "../client"
-import grafana from "../../src/features/incoming-webhooks/fixtures/grafana.json"
+import grafana from "../../../../packages/backend-common/src/slack/fixtures/grafana.json"
 
 interface MessageDbRow {
   id: string

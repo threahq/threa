@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createServer } from "node:net"
 import { resolve } from "node:path"
-import { createTestDatabase, type TestDatabase } from "../database"
+import type { TestDatabase } from "@threahq/backend-common/test-database"
+import { createTestDatabase } from "../database"
 
 const SERVICE_ROOT = resolve(import.meta.dir, "../..")
 const READY_TIMEOUT_MS = 20_000

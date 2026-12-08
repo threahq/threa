@@ -25,4 +25,5 @@ export declare function backendPackageLintConfig(opts: {
   packageDir: string
   parser: unknown
   tsPlugin: unknown
+  scopeColumn?: string
 }): Linter.Config[]

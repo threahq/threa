@@ -35,5 +35,50 @@ services:
       memory-postgres:
         condition: service_healthy
 
+  # The Slack bridge (docs/bridge/runbook.md) needs a Slack app: start it with `--profile bridge` once the SLACK_* and
+  # MEMORY_INTEGRATION_KEY variables are set in the calling shell.
+  bridge-postgres:
+    profiles: [bridge]
+    image: postgres:17
+    ports:
+      - "5461:5432"
+    environment:
+      POSTGRES_USER: bridge
+      POSTGRES_PASSWORD: bridge
+      POSTGRES_DB: bridge
+    volumes:
+      - bridge_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bridge -d bridge"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  bridge:
+    profiles: [bridge]
+    build:
+      context: .
+      dockerfile: Dockerfile.bridge
+    ports:
+      - "3031:3031"
+    environment:
+      - DATABASE_URL=postgresql://bridge:bridge@bridge-postgres:5432/bridge
+      - BRIDGE_PUBLIC_URL=${BRIDGE_PUBLIC_URL:-http://localhost:3031}
+      - MEMORY_BASE_URL=http://memory:3030
+      # Passed through only when set in the calling shell; the bridge refuses to boot without them.
+      - SLACK_TENANT_ID
+      - SLACK_CLIENT_ID
+      - SLACK_CLIENT_SECRET
+      - SLACK_SIGNING_SECRET
+      - SLACK_TOKEN_SECRET
+      - MEMORY_INTEGRATION_KEY
+      - LOG_LEVEL
+    depends_on:
+      bridge-postgres:
+        condition: service_healthy
+      memory:
+        condition: service_started
+
 volumes:
   memory_postgres_data:
+  bridge_postgres_data:

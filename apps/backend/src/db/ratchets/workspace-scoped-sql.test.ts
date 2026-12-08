@@ -40,6 +40,8 @@ async function countViolations(): Promise<Record<string, number>> {
         plugins: { threa: threaPlugin },
         rules: { [RULE]: "error" },
       },
+      // The bridge's tables are scoped by the Slack tenant, so tenant_id plays workspace_id's role there.
+      { files: ["apps/bridge/src/**/*.ts"], rules: { [RULE]: ["error", { column: "tenant_id" }] } },
     ],
   })
   const results = await eslint.lintFiles([
@@ -48,6 +50,7 @@ async function countViolations(): Promise<Record<string, number>> {
     "packages/record/src/**/*.ts",
     "packages/memory/src/**/*.ts",
     "apps/memory/src/**/*.ts",
+    "apps/bridge/src/**/*.ts",
   ])
   const counts: Record<string, number> = {}
   for (const result of results) {
