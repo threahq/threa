@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { renderHook, act } from "@testing-library/react"
+import { renderHook, act, waitFor } from "@testing-library/react"
 import { useVisualViewport } from "./use-visual-viewport"
 
 /**
@@ -245,6 +245,21 @@ describe("useVisualViewport", () => {
 
     input.remove()
   })
+
+  it("should re-measure --viewport-height when the page becomes visible", async () => {
+    const getVH = () => document.documentElement.style.getPropertyValue("--viewport-height")
+    renderHook(() => useVisualViewport(true))
+    expect(getVH()).toBe("800px")
+
+    setInnerHeight(700)
+    fakeVV.height = 700
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible")
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+
+    await waitFor(() => expect(getVH()).toBe("700px"))
+  })
 })
 
 describe("useVisualViewport on iOS WebKit", () => {
@@ -301,5 +316,16 @@ describe("useVisualViewport on iOS WebKit", () => {
     expect(document.documentElement.style.getPropertyValue("--viewport-height")).toBe("")
 
     editable.remove()
+  })
+
+  it("should stay passive on iPadOS reporting MacIntel with touch points", () => {
+    Object.defineProperty(navigator, "platform", { configurable: true, get: () => "MacIntel" })
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, get: () => 5 })
+    try {
+      renderHook(() => useVisualViewport(true))
+      expect(document.documentElement.style.getPropertyValue("--viewport-height")).toBe("")
+    } finally {
+      Reflect.deleteProperty(navigator, "maxTouchPoints")
+    }
   })
 })
