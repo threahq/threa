@@ -85,8 +85,8 @@ export const UserApiKeyRepository = {
   },
 
   async findActiveByPrefix(db: Querier, prefix: string): Promise<UserApiKeyRow[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the API key prefix discovers the workspace; key rows are never copied
     const result = await db.query<Record<string, unknown>>(sql`
+      -- threa:cross-workspace user_api_keys -- the API key prefix discovers the workspace; key rows are never copied
       SELECT ${sql.raw(SELECT_FIELDS)}
       FROM user_api_keys
       WHERE key_prefix = ${prefix}

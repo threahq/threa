@@ -699,8 +699,8 @@ export const StreamRepository = {
    */
   async listDocSubtreeIds(db: Querier, workspaceId: string, docId: string, rootStreamId: string): Promise<string[]> {
     const result = await db.query<{ id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- `subtree` is the docSubtreeCte fragment, pinned there
       composeSql`
+      -- threa:cross-workspace cte:subtree -- subtree is the docSubtreeCte fragment, pinned there
       ${docSubtreeCte(workspaceId, docId, rootStreamId)}
       SELECT id FROM subtree
     `
@@ -727,8 +727,8 @@ export const StreamRepository = {
   ): Promise<string[]> {
     const { companionMode, companionPersonaId } = params.threadCompanion
     const result = await db.query<{ id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- `subtree` is the docSubtreeCte fragment, pinned there
       composeSql`
+      -- threa:cross-workspace cte:subtree -- subtree is the docSubtreeCte fragment, pinned there
       ${docSubtreeCte(params.workspaceId, params.docId, params.fromRootStreamId)}
       UPDATE streams s
       SET parent_stream_id = CASE WHEN s.id = ${params.docId} THEN ${params.parentStreamId}::text ELSE s.parent_stream_id END,

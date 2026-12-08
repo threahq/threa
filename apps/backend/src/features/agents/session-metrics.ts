@@ -60,8 +60,8 @@ export class AgentSessionMetricsCollector {
     // Reset gauge before updating (to handle sessions that no longer exist)
     agentSessionsActive.reset()
 
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the metrics scan covers every workspace
     const countResult = await this.pool.query<SessionCountRow>(sql`
+      -- threa:cross-workspace a -- the metrics scan covers every workspace
       SELECT
         a.workspace_id,
         a.status,
@@ -76,8 +76,8 @@ export class AgentSessionMetricsCollector {
     }
 
     if (this.lastCollectedAt) {
-      // eslint-disable-next-line threa/workspace-scoped-sql -- the metrics scan covers every workspace
       const durationResult = await this.pool.query<CompletedSessionRow>(sql`
+        -- threa:cross-workspace a -- the metrics scan covers every workspace
         SELECT
           a.workspace_id,
           a.status,

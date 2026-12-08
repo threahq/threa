@@ -45,8 +45,8 @@ export const IntegrationKeyRepository = {
   },
 
   async findActiveByPrefix(db: Querier, prefix: string): Promise<IntegrationKeyRow[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the key prefix discovers the workspace; key rows are never copied
     const result = await db.query<IntegrationKeyLookupRow>(sql`
+      -- threa:cross-workspace integration_keys -- the key prefix discovers the workspace; key rows are never copied
       SELECT id, workspace_id, source, key_hash
       FROM integration_keys
       WHERE key_prefix = ${prefix} AND revoked_at IS NULL
@@ -111,8 +111,8 @@ export const PersonalKeyRepository = {
 
   /** Only keys whose user is eligible right now, so a demoted user's key fails on the next request. */
   async findActiveByPrefix(db: Querier, prefix: string): Promise<PersonalKeyRow[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the key prefix discovers the workspace; key rows are never copied
     const result = await db.query<PersonalKeyLookupRow>(sql`
+      -- threa:cross-workspace k -- the key prefix discovers the workspace; key rows are never copied
       SELECT k.id, k.workspace_id, k.user_id, k.key_hash
       FROM personal_keys k
       JOIN ingest_users iu ON iu.workspace_id = k.workspace_id AND iu.user_id = k.user_id

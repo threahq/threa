@@ -256,8 +256,8 @@ export const MessageConversationStateRepository = {
 
   /** Sweep backstop: settle everything that has been settling longer than `olderThanSeconds`. */
   async settleOlderThan(db: Querier, olderThanSeconds: number, limit: number): Promise<SettlingRow[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the settle backstop covers every workspace
     const result = await db.query<SettlingDbRow>(sql`
+      -- threa:cross-workspace message_conversation_state -- the settle backstop covers every workspace
       UPDATE message_conversation_state
       SET state = 'settled', settled_by = 'llm-window', settled_at = NOW(), updated_at = NOW()
       WHERE (workspace_id, message_id) IN (

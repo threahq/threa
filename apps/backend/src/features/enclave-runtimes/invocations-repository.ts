@@ -208,8 +208,8 @@ export const EnclaveInvocationsRepository = {
     db: Querier,
     params: { keyId: string; maxAttempts: number }
   ): Promise<EnclaveInvocation | null> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- global claim poll across workspaces; every join matches on workspace_id
     const result = await db.query<EnclaveInvocationRow>(sql`
+      -- threa:cross-workspace i -- global claim poll across workspaces; every join matches on workspace_id
       SELECT i.* FROM enclave_invocations i
       WHERE (i.status = 'pending' OR (i.status = 'claimed' AND i.claim_expires_at < NOW()))
         AND i.attempts < ${params.maxAttempts}
@@ -394,8 +394,8 @@ export const EnclaveInvocationsRepository = {
     db: Querier,
     params: { maxAttempts: number; pendingMaxAgeMs: number }
   ): Promise<EnclaveInvocation[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- poll-cadence sweep across workspaces
     const result = await db.query<EnclaveInvocationRow>(sql`
+      -- threa:cross-workspace enclave_invocations -- poll-cadence sweep across workspaces
       UPDATE enclave_invocations
       SET status = 'parked',
           error_message = COALESCE(error_message, CASE
@@ -429,8 +429,8 @@ export const EnclaveInvocationsRepository = {
     params: { stalenessMs: number; scope?: { workspaceId: string; rootStreamId: string; ownerUserId: string } }
   ): Promise<UnservablePendingInvocation[]> {
     const scope = params.scope
-    // eslint-disable-next-line threa/workspace-scoped-sql -- sweep across workspaces when scope is omitted; every join matches on workspace_id
     const result = await db.query<UnservablePendingRow>(sql`
+      -- threa:cross-workspace i -- sweep across workspaces when scope is omitted; every join matches on workspace_id
       SELECT i.id, i.workspace_id, i.root_stream_id, e.owner_user_id, i.created_at
       FROM enclave_invocations i
       JOIN e2e_streams e

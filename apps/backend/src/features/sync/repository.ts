@@ -313,8 +313,8 @@ export const SyncLogRepository = {
     db: Querier,
     params: { cutoff: Date; minKeep: number; limit: number }
   ): Promise<{ prunedThrough: Map<string, bigint>; deletedCount: number }> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- retention sweep across every workspace; the DELETE matches on ctid
     const result = await db.query<{ workspace_id: string; pruned_through: string; pruned_count: string }>(sql`
+      -- threa:cross-workspace workspace_sync_sequences, l -- retention sweep across every workspace; the DELETE matches on ctid
       WITH heads AS (
         SELECT workspace_id, next_sequence - 1 AS head
         FROM workspace_sync_sequences
@@ -415,8 +415,8 @@ export const SyncLogRepository = {
     db: Querier,
     params: { since: Date; until: Date; limit: number; excludeEventTypes: ReadonlySet<string> }
   ): Promise<Array<{ id: bigint; eventType: string; payload: unknown; createdAt: Date }>> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- reconciliation across every workspace; outbox has no workspace_id
     const result = await db.query<{ id: string; event_type: string; payload: unknown; created_at: Date }>(sql`
+      -- threa:cross-workspace s -- reconciliation across every workspace; outbox has no workspace_id
       SELECT o.id, o.event_type, o.payload, o.created_at
       FROM outbox o
       WHERE o.created_at >= ${params.since}

@@ -279,8 +279,8 @@ export const AttachmentUploadRepository = {
    * rows only. FOR UPDATE SKIP LOCKED keeps concurrent sweeps from colliding.
    */
   async failStale(client: Querier, options: { olderThan: Date; limit: number }): Promise<SweptAttachmentUpload[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the upload sweep covers every workspace
     const result = await client.query<SweptUploadRow>(sql`
+      -- threa:cross-workspace attachment_uploads -- the upload sweep covers every workspace
       WITH stale AS (
         SELECT id, workspace_id, attachment_id
         FROM attachment_uploads
@@ -321,8 +321,8 @@ export const AttachmentUploadRepository = {
     client: Querier,
     options: { olderThan: Date; limit: number }
   ): Promise<(SweptAttachmentUpload & { multipartUploadId: string | null })[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the upload sweep covers every workspace
     const result = await client.query<SweptUploadRow & { multipart_upload_id: string | null }>(sql`
+      -- threa:cross-workspace attachment_uploads -- the upload sweep covers every workspace
       WITH stale AS (
         SELECT id, workspace_id, attachment_id, multipart_upload_id
         FROM attachment_uploads
@@ -364,8 +364,8 @@ export const AttachmentUploadRepository = {
     client: Querier,
     options: { olderThan: Date; limit: number }
   ): Promise<SweptAttachmentUpload[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the upload sweep covers every workspace
     const result = await client.query<SweptUploadRow>(sql`
+      -- threa:cross-workspace attachment_uploads -- the upload sweep covers every workspace
       WITH stale AS (
         SELECT id, workspace_id, attachment_id
         FROM attachment_uploads

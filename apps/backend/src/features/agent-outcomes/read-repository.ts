@@ -235,8 +235,8 @@ export const AgentOutcomeReadRepository = {
     const { workspaceId, cursor } = params
     const order = params.ascending ? SQL_ASC : SQL_DESC
     const comparison = params.ascending ? SQL_GT : SQL_LT
-    // eslint-disable-next-line threa/workspace-scoped-sql -- outcomes is scopedSql's CTE, pinned by workspace_id in every branch
     const result = await db.query<DbRow>(composeSql`
+      -- threa:cross-workspace cte:outcomes -- outcomes is scopedSql's CTE, pinned by workspace_id in every branch
       ${scopedSql(params)},
       page AS (
         SELECT
@@ -289,8 +289,8 @@ export const AgentOutcomeReadRepository = {
 
   /** Whole-scope total for the same filters — the first page's `outstandingCount`. */
   async count(db: Querier, filters: AgentOutcomeFilters): Promise<number> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- outcomes is scopedSql's CTE, pinned by workspace_id in every branch
     const result = await db.query<{ count: number }>(composeSql`
+      -- threa:cross-workspace cte:outcomes -- outcomes is scopedSql's CTE, pinned by workspace_id in every branch
       ${scopedSql(filters)}
       SELECT COUNT(*)::int AS count FROM outcomes o
     `)

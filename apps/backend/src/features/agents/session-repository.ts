@@ -309,8 +309,9 @@ const STEP_SELECT_FIELDS = `
 
 // A runtime that dies between a step's start and finish leaves the row open;
 // ending the session closes it so the trace never spins on a finished session.
-// eslint-disable-next-line threa/workspace-scoped-sql -- spliced into statements whose updated CTE pins workspace_id
-const CLOSE_OPEN_STEPS_CTE = `closed_steps AS (
+const CLOSE_OPEN_STEPS_CTE = `
+  -- threa:cross-workspace cte:updated -- spliced into statements whose updated CTE pins workspace_id
+  closed_steps AS (
   UPDATE agent_session_steps step
   SET completed_at = updated.completed_at
   FROM updated
@@ -413,8 +414,8 @@ export const AgentSessionRepository = {
 
   async findByIdForCallback(db: Querier, id: string): Promise<AgentSession | null> {
     const result = await db.query<SessionRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- enclave callbacks carry only the session id; session ids are minted per workspace and never copied
       sql`
+        -- threa:cross-workspace agent_sessions -- enclave callbacks carry only the session id; session ids are minted per workspace and never copied
         SELECT ${sql.raw(SESSION_SELECT_FIELDS)}
         FROM agent_sessions
         WHERE id = ${id}
@@ -650,8 +651,8 @@ export const AgentSessionRepository = {
    */
   async findOrphaned(db: Querier, staleThresholdSeconds: number = 60): Promise<AgentSession[]> {
     const result = await db.query<SessionRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- the orphan sweeper scans every workspace
       sql`
+        -- threa:cross-workspace agent_sessions -- the orphan sweeper scans every workspace
         SELECT ${sql.raw(SESSION_SELECT_FIELDS)}
         FROM agent_sessions
         WHERE status = ${SessionStatuses.RUNNING}
@@ -1067,8 +1068,9 @@ export const AgentSessionRepository = {
       }
       // A caller-supplied id that already exists would conflict on every retry.
       const sameId = await db.query(
-        // eslint-disable-next-line threa/workspace-scoped-sql -- the primary key is global: another workspace's row under this id conflicts the insert on every retry, so the probe must see it to end the loop
-        sql`SELECT 1 FROM agent_session_steps WHERE id = ${params.id}`
+        sql`
+          -- threa:cross-workspace agent_session_steps -- the primary key is global: another workspace's row under this id conflicts the insert on every retry, so the probe must see it to end the loop
+          SELECT 1 FROM agent_session_steps WHERE id = ${params.id}`
       )
       if ((sameId.rowCount ?? 0) > 0) {
         throw new Error(`agent_session_steps row already exists for step id ${params.id}`)

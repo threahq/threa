@@ -48,8 +48,8 @@ export const SandboxSessionTokenRepository = {
   },
 
   async findLiveByHash(db: Querier, tokenHash: string): Promise<SandboxSessionTokenRow | null> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the token hash discovers the workspace; token rows are never copied
     const result = await db.query<Record<string, unknown>>(sql`
+      -- threa:cross-workspace sandbox_session_tokens -- the token hash discovers the workspace; token rows are never copied
       SELECT ${sql.raw(SELECT_FIELDS)}
       FROM sandbox_session_tokens
       WHERE token_hash = ${tokenHash} AND revoked_at IS NULL AND expires_at > NOW()
@@ -92,8 +92,8 @@ export const SandboxSessionTokenRepository = {
   },
 
   async deleteExpiredBefore(db: Querier, cutoffSec: number): Promise<void> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the expiry sweep covers every workspace
     await db.query(sql`
+      -- threa:cross-workspace sandbox_session_tokens -- the expiry sweep covers every workspace
       DELETE FROM sandbox_session_tokens
       WHERE expires_at < NOW() - make_interval(secs => ${cutoffSec})
     `)

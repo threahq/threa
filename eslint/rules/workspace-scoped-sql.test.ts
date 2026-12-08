@@ -32,6 +32,20 @@ function unscopedInsert(target: string, column: string) {
 }
 
 const hiddenTable = { messageId: "hiddenTable" }
+const markerMalformed = { messageId: "markerMalformed" }
+
+function markerUnknown(token: string) {
+  return { messageId: "markerUnknown", data: { token } }
+}
+
+function markerUnused(token: string) {
+  return { messageId: "markerUnused", data: { token } }
+}
+
+const crossWorkspace = (marker: string, body: string) =>
+  sqlTag(`
+        -- threa:cross-workspace ${marker}
+        ${body}`)
 
 ruleTester.run("workspace-scoped-sql", rule, {
   valid: [
@@ -660,6 +674,148 @@ ruleTester.run("workspace-scoped-sql with a configured scope column", rule, {
   ],
 })
 
+ruleTester.run("workspace-scoped-sql cross-workspace markers", rule, {
+  valid: [
+    {
+      name: "a marked alias needs no workspace_id",
+      code: crossWorkspace(
+        "q -- queue claims run across workspaces",
+        "SELECT q.id FROM queue_messages q WHERE q.status = 'pending'"
+      ),
+    },
+    {
+      name: "a table joined to a marked alias on workspace_id is pinned through it",
+      code: crossWorkspace(
+        "q -- sweeper",
+        "SELECT q.id FROM queue_messages q JOIN streams s ON s.id = q.stream_id AND s.workspace_id = q.workspace_id"
+      ),
+    },
+    {
+      name: "a marked INSERT target needs no workspace_id in its column list",
+      code: crossWorkspace(
+        "device_authorizations -- rows carry no workspace until vouched",
+        "INSERT INTO device_authorizations (id, user_code) VALUES ($1, $2)"
+      ),
+    },
+    {
+      name: "cte: names a CTE defined in a fragment that is not a constant here",
+      code: crossWorkspace(
+        "cte:subtree -- the fragment pins workspace_id",
+        "WITH ${subtreeCte()} SELECT id FROM subtree"
+      ),
+    },
+    {
+      name: "hidden accepts a table behind a non-constant interpolation",
+      code: crossWorkspace("hidden -- the caller passes one of two queue tables", "DELETE FROM ${table} WHERE id = $1"),
+    },
+    {
+      name: "several tokens on one marker",
+      code: crossWorkspace(
+        "q, hidden -- sweeper over a caller-chosen table",
+        "SELECT q.id FROM queue_messages q JOIN ${table} t ON t.id = q.id"
+      ),
+    },
+    {
+      name: "a scoped plain string statement",
+      code: `const query = "SELECT id FROM streams WHERE workspace_id = $1 AND id = $2"`,
+    },
+    {
+      name: "a marker at the end of a plain string statement",
+      code: `const query = "DELETE FROM messages WHERE created_at < $1 -- threa:cross-workspace messages -- retention sweep"`,
+    },
+    {
+      name: "a string statement embedded in a statement is checked where it is written, not as a hidden table",
+      code: [
+        `const inner = "SELECT id FROM streams WHERE workspace_id = $1"`,
+        "const query = sql`SELECT x.id FROM (${inner}) x`",
+      ].join("\n"),
+    },
+    {
+      name: "a string with no statement verb is left alone",
+      code: `const label = "Select from the streams you follow"`,
+    },
+  ],
+  invalid: [
+    {
+      name: "a marker covers only the aliases it names",
+      code: crossWorkspace(
+        "q -- queue claims run across workspaces",
+        "SELECT q.id FROM queue_messages q JOIN streams s ON s.id = q.stream_id"
+      ),
+      errors: [unscoped("streams s", "s.workspace_id")],
+    },
+    {
+      name: "a marker naming an alias the statement does not define",
+      code: crossWorkspace("x -- typo", "SELECT q.id FROM queue_messages q WHERE q.workspace_id = $1"),
+      errors: [markerUnknown("x")],
+    },
+    {
+      name: "a marker naming an alias that is already pinned",
+      code: crossWorkspace("s -- not needed", "SELECT s.id FROM streams s WHERE s.workspace_id = $1"),
+      errors: [markerUnused("s")],
+    },
+    {
+      name: "a marker naming an exempt table",
+      code: crossWorkspace("outbox -- not needed", "SELECT id FROM outbox WHERE id > $1"),
+      errors: [markerUnused("outbox")],
+    },
+    {
+      name: "of two aliases joined on workspace_id, one marker token is enough",
+      code: crossWorkspace(
+        "q, s -- blanket",
+        "SELECT q.id FROM queue_messages q JOIN streams s ON s.id = q.stream_id AND s.workspace_id = q.workspace_id"
+      ),
+      errors: [markerUnused("q")],
+    },
+    {
+      name: "a marker without a reason",
+      code: crossWorkspace("q", "SELECT q.id FROM queue_messages q"),
+      errors: [markerMalformed, unscoped("queue_messages q", "q.workspace_id")],
+    },
+    {
+      name: "a marker with a token that is not a name",
+      code: crossWorkspace("q.id -- claims", "SELECT q.id FROM queue_messages q"),
+      errors: [markerMalformed, unscoped("queue_messages q", "q.workspace_id")],
+    },
+    {
+      name: "hidden on a statement with no hidden table",
+      code: crossWorkspace("hidden -- not needed", "SELECT id FROM streams WHERE workspace_id = $1"),
+      errors: [markerUnused("hidden")],
+    },
+    {
+      name: "cte: for a CTE the statement defines itself",
+      code: crossWorkspace(
+        "cte:recent -- not needed",
+        "WITH recent AS (SELECT id FROM streams WHERE workspace_id = $1) SELECT id FROM recent"
+      ),
+      errors: [markerUnused("cte:recent")],
+    },
+    {
+      name: "a marker in an embedded constant fragment grants nothing to the statement embedding it",
+      code: [
+        "const claim = sql`",
+        "  -- threa:cross-workspace m -- fragment",
+        "  WHERE m.id = $1`",
+        "const query = sql`SELECT m.id FROM messages m ${claim}`",
+      ].join("\n"),
+      errors: [markerUnknown("m"), unscoped("messages m", "m.workspace_id")],
+    },
+    {
+      name: "an unscoped plain string statement",
+      code: `db.query("SELECT id FROM messages WHERE id = $1")`,
+      errors: [unscoped("messages", "messages.workspace_id")],
+    },
+    {
+      name: "an unscoped string statement embedded through a constant",
+      code: [
+        `const inner = "SELECT id FROM streams WHERE id = $1"`,
+        "const query = sql`SELECT x.id FROM (${inner}) x`",
+      ].join("\n"),
+      errors: [unscoped("streams", "streams.workspace_id")],
+    },
+  ],
+})
+
 describe("the escape hatch the message names", () => {
   async function lint(code: string) {
     const eslint = new ESLint({
@@ -670,23 +826,12 @@ describe("the escape hatch the message names", () => {
     return result!.messages.filter((message) => message.ruleId === RULE)
   }
 
-  test("a disable comment above the statement silences every reference in it", async () => {
-    const code = [
-      "// eslint-disable-next-line threa/workspace-scoped-sql -- queue claims are cross-workspace by design",
-      "const query = sql`",
-      "  SELECT m.id FROM messages m JOIN streams s ON s.id = m.stream_id",
-      "`",
-    ].join("\n")
-
-    expect(await lint(code)).toEqual([])
-  })
-
   test("the message tells the author how to scope the statement and when to opt out", async () => {
     const [message] = await lint("const query = sql`SELECT * FROM streams s WHERE s.id = $1`")
 
     expect(message!.message).toContain("`s.workspace_id`")
     expect(message!.message).toContain("INV-8")
     expect(message!.message).toContain("another workspace under the same id")
-    expect(message!.message).toContain("// eslint-disable-next-line threa/workspace-scoped-sql -- <reason>")
+    expect(message!.message).toContain("-- threa:cross-workspace <alias>[, <alias>] -- <reason>")
   })
 })

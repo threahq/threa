@@ -335,8 +335,8 @@ export const CallRepository = {
    */
   async endGraceExpired(db: Querier, now: Date): Promise<Call[]> {
     const result = await db.query<CallRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- grace-expiry sweep covers every workspace
       sql`
+      -- threa:cross-workspace c -- grace-expiry sweep covers every workspace
       UPDATE calls c SET
         status = 'ended', ended_at = ${now}, status_changed_at = NOW(), updated_at = NOW()
       WHERE c.status = 'empty_grace' AND c.grace_deadline <= ${now}
@@ -580,8 +580,8 @@ export const CallInvitationRepository = {
   /** Set-based ring expiry (INV-56): `ringing → expired` past `expires_at`. */
   async expireStaleRings(db: Querier, now: Date): Promise<CallInvitation[]> {
     const result = await db.query<CallInvitationRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- ring-expiry sweep covers every workspace
       sql`
+      -- threa:cross-workspace call_invitations -- ring-expiry sweep covers every workspace
       UPDATE call_invitations SET status = 'expired', status_changed_at = NOW()
       WHERE status = 'ringing' AND expires_at <= ${now}
       RETURNING ${sql.raw(INVITATION_COLUMNS)}
@@ -1215,8 +1215,8 @@ export const CallEndpointRepository = {
    */
   async findLapsedCallIds(db: Querier, now: Date): Promise<CallRef[]> {
     const result = await db.query<{ workspace_id: string; call_id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- lease-reaper sweep covers every workspace
       sql`
+      -- threa:cross-workspace call_endpoints -- lease-reaper sweep covers every workspace
       SELECT DISTINCT workspace_id, call_id FROM call_endpoints
       WHERE status IN ('connected', 'reconnecting') AND lease_expires_at <= ${now}
     `
@@ -1226,8 +1226,8 @@ export const CallEndpointRepository = {
 
   async findLapsedWorkspaceIds(db: Querier, now: Date): Promise<string[]> {
     const result = await db.query<{ workspace_id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- lease-reaper sweep covers every workspace
       sql`
+      -- threa:cross-workspace call_endpoints -- lease-reaper sweep covers every workspace
       SELECT DISTINCT workspace_id FROM call_endpoints
       WHERE status IN ('connected', 'reconnecting') AND lease_expires_at <= ${now}
     `

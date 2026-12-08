@@ -1266,8 +1266,8 @@ export const BotInvocationRepository = {
     db: Querier,
     limit: number
   ): Promise<Array<{ workspaceId: string; sourceMessageId: string }>> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the startup repair sweep covers every workspace
     const result = await db.query<{ workspace_id: string; source_message_id: string }>(sql`
+      -- threa:cross-workspace i -- the startup repair sweep covers every workspace
       SELECT DISTINCT i.workspace_id, i.source_message_id
       FROM bot_invocations i
       JOIN agent_sessions s ON s.id = i.id AND s.workspace_id = i.workspace_id

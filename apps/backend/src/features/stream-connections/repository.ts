@@ -313,8 +313,8 @@ export const StreamConnectionRepository = {
 
   /** Every active connection a workspace of this region joined as a partner. */
   async listActivePartnerConnections(db: Querier): Promise<ConnectionRef[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- every partner connection in the region, across workspaces by design
     const result = await db.query<{ workspace_id: string; id: string }>(sql`
+      -- threa:cross-workspace stream_connections -- every partner connection in the region, across workspaces by design
       SELECT workspace_id, id FROM stream_connections WHERE role = 'partner' AND state = 'active'
     `)
     return result.rows.map((row) => ({ workspaceId: row.workspace_id, connectionId: row.id }))
@@ -323,8 +323,8 @@ export const StreamConnectionRepository = {
   /** The active host and partner connections of the given workspaces, or of every workspace in the region without them. */
   async listActiveLinkedConnections(db: Querier, workspaceIds?: string[]): Promise<LinkedConnectionRef[]> {
     if (workspaceIds?.length === 0) return []
-    // eslint-disable-next-line threa/workspace-scoped-sql -- without workspaceIds, every connection in the region by design
     const result = await db.query<{ workspace_id: string; id: string; remote_workspace_id: string }>(sql`
+      -- threa:cross-workspace stream_connections -- without workspaceIds, every connection in the region by design
       SELECT workspace_id, id, remote_workspace_id FROM stream_connections
       WHERE (${workspaceIds ?? null}::text[] IS NULL OR workspace_id = ANY(${workspaceIds ?? null}::text[]))
         AND role IN ('host', 'partner') AND state = 'active' AND remote_workspace_id IS NOT NULL

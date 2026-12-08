@@ -75,8 +75,8 @@ function selectRowsQuery(table: BackfillTable, workspaceId: string, ids: string[
       WHERE workspace_id = ${workspaceId} AND id = ANY(${ids}) AND content_json IS NOT NULL
     `
   }
-  // eslint-disable-next-line threa/workspace-scoped-sql -- table is a BackfillTable; pinned by workspace_id below
   return sql`
+    -- threa:cross-workspace hidden -- table is a BackfillTable; pinned by workspace_id below
     SELECT id, content_json, created_at FROM ${sql.raw(table)}
     WHERE workspace_id = ${workspaceId} AND id = ANY(${ids}) AND content_json IS NOT NULL
   `
@@ -244,8 +244,8 @@ async function processChunk(
   // replacing what it read (INV-20) — an author editing in between would
   // otherwise have their new text overwritten with the old. A row that moved
   // stays unpinned and the next run pins it, since pinning is idempotent.
-  // eslint-disable-next-line threa/workspace-scoped-sql -- table is a BackfillTable; pinned by workspace_id below
   const written = await ctx.pool.query(sql`
+    -- threa:cross-workspace hidden -- table is a BackfillTable; pinned by workspace_id below
     UPDATE ${sql.raw(table)} AS t
     SET content_json = data.content_json::jsonb, content_markdown = data.content_markdown
     FROM unnest(${updateIds}::text[], ${updateJson}::text[], ${updateMarkdown}::text[], ${observedJson}::text[])

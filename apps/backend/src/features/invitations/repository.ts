@@ -210,8 +210,8 @@ export const InvitationRepository = {
 
   async findRootByTokenHashForUpdate(db: Querier, tokenHash: string): Promise<Invitation | null> {
     const result = await db.query<{ id: string; workspace_id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- pre-auth: the token hash discovers the workspace
       sql`
+        -- threa:cross-workspace workspace_invitations -- pre-auth: the token hash discovers the workspace
         SELECT id, workspace_id FROM workspace_invitations
         WHERE token_hash = ${tokenHash} AND kind = 'link' AND parent_link_id IS NULL
         FOR UPDATE
@@ -222,8 +222,9 @@ export const InvitationRepository = {
 
   async findWorkspaceIdByInvitationId(db: Querier, id: string): Promise<string | null> {
     const result = await db.query<{ workspace_id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- the invitation id discovers the workspace; the control plane sends no workspace id
-      sql`SELECT workspace_id FROM workspace_invitations WHERE id = ${id}`
+      sql`
+        -- threa:cross-workspace workspace_invitations -- the invitation id discovers the workspace; the control plane sends no workspace id
+        SELECT workspace_id FROM workspace_invitations WHERE id = ${id}`
     )
     return result.rows[0]?.workspace_id ?? null
   },
@@ -261,8 +262,8 @@ export const InvitationRepository = {
 
   async findPendingByEmail(db: Querier, email: string): Promise<Invitation[]> {
     const result = await db.query<InvitationRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- pre-auth login lookup: the email discovers every workspace that invited it
       sql`
+        -- threa:cross-workspace wi -- pre-auth login lookup: the email discovers every workspace that invited it
         SELECT ${sql.raw(SELECT_FIELDS)} FROM workspace_invitations wi
         LEFT JOIN workspace_invitations parent
           ON parent.id = wi.parent_link_id AND parent.workspace_id = wi.workspace_id

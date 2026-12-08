@@ -65,8 +65,8 @@ export const WorkspaceRepository = {
 
   async list(db: Querier, filters: { workosUserId: string }): Promise<Workspace[]> {
     const result = await db.query<WorkspaceRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- the WorkOS identity discovers every workspace it belongs to
       sql`
+        -- threa:cross-workspace u -- the WorkOS identity discovers every workspace it belongs to
         SELECT w.id, w.name, w.slug, w.tier, w.created_by, w.icon_key, w.created_at, w.updated_at
         FROM workspaces w
         JOIN users u ON u.workspace_id = w.id

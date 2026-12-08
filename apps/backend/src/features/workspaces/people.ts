@@ -48,8 +48,9 @@ function streamPeopleSql(workspaceId: string): QueryConfig {
 
 /** `u.id IN (…)`: the members and authors of the streams `streamIdsSql` selects. */
 export function peopleOfStreamsSql(workspaceId: string, streamIdsSql: QueryConfig): QueryConfig {
-  // eslint-disable-next-line threa/workspace-scoped-sql -- streamPeopleSql pins workspace_id in both arms, checked where it is written
-  return composeSql`u.id IN (
+  return composeSql`
+    -- threa:cross-workspace hidden -- streamPeopleSql pins workspace_id in both arms, checked where it is written
+    u.id IN (
     SELECT sp.person_id FROM (${streamPeopleSql(workspaceId)}) sp WHERE sp.stream_id IN (${streamIdsSql})
   )`
 }
@@ -117,8 +118,8 @@ export async function listGuestViewers(
   if (userIds.length === 0) return viewers
   // A thread is read through its root (INV-62), so each person's streams collapse to roots; a
   // workspace without guests skips the people scan through the one-time EXISTS filter.
-  // eslint-disable-next-line threa/workspace-scoped-sql -- streamPeopleSql pins workspace_id in both arms, checked where it is written
   const result = await db.query<{ subject_id: string; id: string }>(composeSql`
+    -- threa:cross-workspace hidden -- streamPeopleSql pins workspace_id in both arms, checked where it is written
     WITH guests AS (${userIdsLackingBrowseSql(workspaceId)}),
     subject_roots AS MATERIALIZED (
       SELECT DISTINCT sp.person_id AS subject_id, COALESCE(s.root_stream_id, s.id) AS root_id

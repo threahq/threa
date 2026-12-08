@@ -143,8 +143,8 @@ export const PushSubscriptionRepository = {
     params: { workspaceId: string; id: string; generation: number; staleForMs: number }
   ): Promise<boolean> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- only the user_sessions probe is cross-workspace (the device key is a user-agent hash, shared by every workspace the browser is active in); s stays pinned to params.workspaceId
       sql`
+      -- threa:cross-workspace us -- only the user_sessions probe is cross-workspace (the device key is a user-agent hash, shared by every workspace the browser is active in); s stays pinned to params.workspaceId
       DELETE FROM push_subscriptions s
       WHERE s.workspace_id = ${params.workspaceId}
         AND s.id = ${params.id}
@@ -205,8 +205,8 @@ export const PushSubscriptionRepository = {
    */
   async deleteByEndpointForUser(db: Querier, endpoint: string, workosUserId: string): Promise<number> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- logout cleans up the browser's subscription in every workspace the WorkOS identity belongs to
       sql`
+      -- threa:cross-workspace u -- logout cleans up the browser's subscription in every workspace the WorkOS identity belongs to
       DELETE FROM push_subscriptions ps
       USING users u
       WHERE u.workspace_id = ps.workspace_id

@@ -843,8 +843,8 @@ export const ConversationRepository = {
     db: Querier,
     params: { stalledAfterSeconds: number; resolvedAfterSeconds: number; limit: number }
   ): Promise<Conversation[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the staleness sweep covers every workspace
     const result = await db.query<ConversationRow>(sql`
+      -- threa:cross-workspace conversations -- the staleness sweep covers every workspace
       WITH candidates AS (
         SELECT id, workspace_id,
           CASE

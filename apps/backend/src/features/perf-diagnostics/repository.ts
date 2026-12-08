@@ -94,8 +94,8 @@ export const PerformanceCaptureRepository = {
    */
   async pruneOlderThan(db: Querier, params: { cutoff: Date; limit: number }): Promise<{ deletedCount: number }> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- retention sweep across every workspace; victims are matched by ctid
       sql`
+        -- threa:cross-workspace performance_captures, c -- retention sweep across every workspace; victims are matched by ctid
         WITH victims AS (
           SELECT ctid
           FROM performance_captures

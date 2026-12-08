@@ -11,6 +11,7 @@ describe("every SQL statement constrains workspace_id on the workspace-scoped ta
       engine: "eslint",
       rule: RULE,
       ignores: IGNORES,
+      allowInlineConfig: false,
       globs: [
         "apps/backend/src/**/*.ts",
         "packages/backend-common/src/**/*.ts",
@@ -23,6 +24,8 @@ describe("every SQL statement constrains workspace_id on the workspace-scoped ta
       engine: "eslint",
       rule: RULE,
       ignores: IGNORES,
+      allowInlineConfig: false,
+      allowInlineConfig: false,
       globs: ["apps/bridge/src/**/*.ts"],
       ruleOptions: [{ column: "tenant_id" }],
     })
@@ -34,9 +37,10 @@ describe("every SQL statement constrains workspace_id on the workspace-scoped ta
         `Went UP, or a file appeared: a copy of the row can exist in another ` +
         `workspace under the same id (INV-8). Scope the statement — constrain ` +
         `<alias>.workspace_id, or name workspace_id in the INSERT column list. ` +
-        `If it is cross-workspace by design (queue claims, sweepers, lookups by a ` +
-        `global secret such as a key hash), add ` +
-        `\`// eslint-disable-next-line threa/workspace-scoped-sql -- <reason>\`.\n\n` +
+        `If a table is cross-workspace by design (queue claims, sweepers, lookups by a ` +
+        `global secret such as a key hash), name its alias inside the statement's SQL: ` +
+        `\`-- threa:cross-workspace <alias>[, <alias>] -- <reason>\`. ` +
+        `This count ignores eslint-disable comments, so a disable is a violation here.\n\n` +
         `Went DOWN: thank you — lower the number in unscopedSqlAllowlist ` +
         `(eslint/allowlists/workspace-scoped-sql.js), or delete the entry.\n\n${offences.join("\n")}`
     ).toEqual([])

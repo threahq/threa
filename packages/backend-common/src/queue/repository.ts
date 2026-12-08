@@ -277,8 +277,8 @@ export const QueueRepository = {
    */
   async batchRenewClaims(db: Querier, params: BatchRenewClaimsParams): Promise<number> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
       sql`
+        -- threa:cross-workspace queue_messages -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
         UPDATE queue_messages
         SET claimed_until = GREATEST(claimed_until, ${params.claimedUntil})
         WHERE id = ANY(${params.messageIds})
@@ -293,8 +293,8 @@ export const QueueRepository = {
   /** Verifies claimedBy so only the claiming worker completes the message. */
   async complete(db: Querier, params: CompleteParams): Promise<void> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
       sql`
+        -- threa:cross-workspace queue_messages -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
         UPDATE queue_messages
         SET
           completed_at = ${params.completedAt},
@@ -319,8 +319,8 @@ export const QueueRepository = {
    */
   async lockClaim(db: Querier, claim: QueueClaim): Promise<{ claimedUntil: Date } | null> {
     const result = await db.query<{ claimed_until: Date }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
       sql`
+        -- threa:cross-workspace queue_messages -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
         SELECT claimed_until FROM queue_messages
         WHERE id = ${claim.messageId}
           AND claimed_by = ${claim.claimedBy}
@@ -349,8 +349,8 @@ export const QueueRepository = {
    */
   async cancelById(db: Querier, messageId: string): Promise<boolean> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
       sql`
+        -- threa:cross-workspace queue_messages -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
         UPDATE queue_messages
         SET
           cancelled_at = NOW(),
@@ -370,8 +370,8 @@ export const QueueRepository = {
    */
   async fail(db: Querier, params: FailParams): Promise<void> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
       sql`
+        -- threa:cross-workspace queue_messages -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
         UPDATE queue_messages
         SET
           failed_count = failed_count + 1,
@@ -399,8 +399,8 @@ export const QueueRepository = {
    */
   async defer(db: Querier, params: DeferParams): Promise<void> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
       sql`
+        -- threa:cross-workspace queue_messages -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
         UPDATE queue_messages
         SET
           last_error = ${params.reason},
@@ -426,8 +426,8 @@ export const QueueRepository = {
    */
   async wake(db: Querier, messageId: string): Promise<void> {
     await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
       sql`
+        -- threa:cross-workspace queue_messages -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
         UPDATE queue_messages
         SET process_after = GREATEST(NOW(), claimed_at + INTERVAL '1 microsecond')
         WHERE id = ${messageId}
@@ -440,8 +440,8 @@ export const QueueRepository = {
   /** Verifies claimedBy so only the claiming worker moves the message to DLQ. */
   async failDlq(db: Querier, params: FailDlqParams): Promise<void> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
       sql`
+        -- threa:cross-workspace queue_messages -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
         UPDATE queue_messages
         SET
           dlq_at = ${params.dlqAt},
@@ -478,8 +478,8 @@ export const QueueRepository = {
 
     const column = sql.raw(RETENTION_COLUMN[params.category])
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- retention sweep across every workspace
       sql`
+        -- threa:cross-workspace queue_messages -- retention sweep across every workspace
         WITH candidates AS (
           SELECT id
           FROM queue_messages
@@ -518,8 +518,8 @@ export const QueueRepository = {
       pending: string
       oldest_pending_at: Date | null
     }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- queue depth metrics across every workspace
       sql`
+        -- threa:cross-workspace queue_messages -- queue depth metrics across every workspace
         SELECT
           queue_name,
           COUNT(*) FILTER (WHERE ${CLAIMABLE_NOW_PREDICATE}) AS pending,
@@ -531,8 +531,8 @@ export const QueueRepository = {
     )
 
     const dlq = await db.query<{ queue_name: string; dlq: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- queue depth metrics across every workspace
       sql`
+        -- threa:cross-workspace queue_messages -- queue depth metrics across every workspace
         SELECT queue_name, COUNT(*) AS dlq
         FROM queue_messages
         WHERE dlq_at IS NOT NULL
@@ -569,8 +569,8 @@ export const QueueRepository = {
   /** For testing/debugging. */
   async getById(db: Querier, id: string): Promise<QueueMessage | null> {
     const result = await db.query<QueueMessageRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
       sql`
+        -- threa:cross-workspace queue_messages -- queue_messages.id is the global primary key and queue rows are never copied across workspaces
         SELECT ${SELECT_FIELDS}
         FROM queue_messages
         WHERE id = ${id}

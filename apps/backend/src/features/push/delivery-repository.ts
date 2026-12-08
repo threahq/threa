@@ -336,8 +336,8 @@ export const PushDeliveryRepository = {
    */
   async deleteExpiredPlans(db: Querier, params: { expiredBefore: Date; limit: number }): Promise<number> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- retention sweep across every workspace
       sql`
+      -- threa:cross-workspace push_delivery_plans -- retention sweep across every workspace
       WITH doomed AS (
         SELECT id, workspace_id FROM push_delivery_plans
         WHERE expires_at < ${params.expiredBefore}

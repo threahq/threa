@@ -42,6 +42,7 @@ const SQL_CONDITION_ENDS = new Set([
   ",",
 ])
 const SQL_OUTSIDE_OWNER = "outside"
+const nameOf = ({ table, alias }) => (alias ?? table).toLowerCase()
 
 function scopeColumnRef(tokens, start, end, column) {
   const index = end - 1
@@ -95,7 +96,7 @@ function sqlConditionEnd(tokens, pairs, start) {
   return tokens.length
 }
 
-function pinnedTables(tokens, tables, column) {
+function pinnedTables(tokens, tables, column, crossWorkspace) {
   const { scopes, parents } = sqlScopes(tokens)
   const pairs = sqlPairs(tokens)
   const keyOf = ({ table, alias, at }) => `${scopes[at]}:${(alias ?? table).toLowerCase()}`
@@ -171,6 +172,7 @@ function pinnedTables(tokens, tables, column) {
   }
 
   const pinned = new Set([SQL_OUTSIDE_OWNER])
+  for (const table of keyed) if (crossWorkspace.has(nameOf(table))) pinned.add(table.key)
   const flows = []
   tokens.forEach((token, clause) => {
     const word = token.toUpperCase()
@@ -198,26 +200,98 @@ function pinnedTables(tokens, tables, column) {
   return new Set(tables.filter((table) => !table.isInsert && pinned.has(keyOf(table))))
 }
 
-function findUnscopedTableReferences(text, extendsStatement, column) {
-  if (!SQL_STATEMENT_VERB.test(text) && !extendsStatement) return []
-
+function parseStatement(text, extendsStatement, column) {
+  if (!SQL_STATEMENT_VERB.test(text) && !extendsStatement) return null
   const tokens = tokenizeSql(text)
   const cteNames = new Set([...text.matchAll(SQL_CTE_DEFINITION)].map((match) => match[1].toLowerCase()))
-  const references = sqlTableReferences(tokens, column)
-  const tables = references.filter((item) => item.table && !cteNames.has(item.table.toLowerCase()))
-  const pinned = pinnedTables(tokens, tables, column)
+  return { tokens, cteNames, references: sqlTableReferences(tokens, column) }
+}
 
+function unscopedReferences({ tokens, cteNames, references }, column, marker) {
+  const tables = references.filter(
+    (item) => item.table && !cteNames.has(item.table.toLowerCase()) && !marker.ctes.has(item.table.toLowerCase())
+  )
+  const pinned = pinnedTables(tokens, tables, column, marker.aliases)
   const isUnscoped = (item) => {
     if (Object.hasOwn(workspaceIdExemptTables, item.table.toLowerCase())) return false
-    return item.isInsert ? !item.namesScopeColumn : !pinned.has(item)
+    if (item.isInsert) return !item.namesScopeColumn && !marker.aliases.has(nameOf(item))
+    return !pinned.has(item)
   }
-  return references.filter((item) => item.hidden || (tables.includes(item) && isUnscoped(item)))
+  return references.filter((item) => (item.hidden && !marker.hidden) || (tables.includes(item) && isUnscoped(item)))
+}
+
+const MARKER_DIRECTIVE = "threa:cross-workspace"
+const MARKER_LINE = /--[ \t]*threa:cross-workspace(?:[ \t]+(.*?))?(?:[ \t]+--[ \t]+(\S.*))?[ \t]*$/
+const MARKER_TOKEN = /^(?:cte:)?[a-z_][a-z0-9_]*$/
+
+function readMarker(texts) {
+  const marker = { aliases: new Set(), ctes: new Set(), hidden: false, tokens: [], malformed: false }
+  for (const line of texts.flatMap((text) => text.split("\n"))) {
+    if (!line.includes(MARKER_DIRECTIVE)) continue
+    const [, list, reason] = MARKER_LINE.exec(line) ?? []
+    const tokens = (list ?? "").split(",").map((token) => token.trim().toLowerCase())
+    if (!reason || tokens.some((token) => !MARKER_TOKEN.test(token))) {
+      marker.malformed = true
+      continue
+    }
+    for (const token of tokens) {
+      marker.tokens.push(token)
+      if (token === "hidden") marker.hidden = true
+      else if (token.startsWith("cte:")) marker.ctes.add(token.slice(4))
+      else marker.aliases.add(token)
+    }
+  }
+  return marker
+}
+
+function withoutToken(marker, token) {
+  const aliases = new Set(marker.aliases)
+  const ctes = new Set(marker.ctes)
+  if (token.startsWith("cte:")) ctes.delete(token.slice(4))
+  else aliases.delete(token)
+  return { ...marker, aliases, ctes, hidden: marker.hidden && token !== "hidden" }
+}
+
+function markerProblems(statement, column, marker) {
+  if (!statement) return marker.tokens.map((token) => ({ token, messageId: "markerUnknown" }))
+  const named = new Set(
+    statement.references.flatMap((item) => (item.table ? [item.table.toLowerCase(), nameOf(item)] : []))
+  )
+  const problems = []
+  let kept = marker
+  for (const token of marker.tokens) {
+    if (token === "hidden") {
+      if (!statement.references.some((item) => item.hidden)) problems.push({ token, messageId: "markerUnused" })
+      continue
+    }
+    const name = token.replace(/^cte:/, "")
+    if (!named.has(name)) {
+      problems.push({ token, messageId: "markerUnknown" })
+      continue
+    }
+    const without = withoutToken(kept, token)
+    const stillFlagged = unscopedReferences(statement, column, without).some(
+      (item) => item.table && (nameOf(item) === name || item.table.toLowerCase() === name)
+    )
+    if (stillFlagged) continue
+    problems.push({ token, messageId: "markerUnused" })
+    kept = without
+  }
+  return problems
 }
 
 const CONNECT_COPY_RISK =
   "A copy of the row can exist in another workspace under the same id (INV-8): Connect holds read-only copies of a shared stream's rows in a partner workspace."
-const CROSS_WORKSPACE_ESCAPE =
-  "if this statement is cross-workspace by design (queue claims, sweepers, lookups by a global secret such as a key hash), or the name is a CTE defined in another fragment, add `// eslint-disable-next-line threa/workspace-scoped-sql -- <reason>`."
+const MARKER_SYNTAX = "`-- threa:cross-workspace <alias>[, <alias>] -- <reason>`"
+const CROSS_WORKSPACE_ESCAPE = `if a table is cross-workspace by design (queue claims, sweepers, lookups by a global secret such as a key hash), name its alias inside the statement's own SQL: ${MARKER_SYNTAX}. Use \`cte:<name>\` for a CTE defined in another fragment and \`hidden\` for a table behind a non-constant \`\${…}\`. Every other table must still be pinned, directly or by equating its scope column to a named alias's.`
+
+function isSqlTaggedTemplate(node) {
+  return (
+    node.parent.type === "TaggedTemplateExpression" &&
+    node.parent.tag.type === "Identifier" &&
+    (node.parent.tag.name === "sql" || node.parent.tag.name === "composeSql")
+  )
+}
 
 export default {
   meta: {
@@ -230,31 +304,49 @@ export default {
       unscoped: `Table \`{{target}}\` is not pinned by \`{{column}}\` (compare it to a value, or to the same column of a pinned table). ${CONNECT_COPY_RISK} Constrain \`{{column}}\`, or, ${CROSS_WORKSPACE_ESCAPE}`,
       unscopedInsert: `INSERT INTO \`{{target}}\` does not name \`{{column}}\` in its column list. ${CONNECT_COPY_RISK} Name it in the column list, or, ${CROSS_WORKSPACE_ESCAPE}`,
       hiddenTable: `A table in this statement sits behind a \`\${…}\` that is not a constant in this file, so its scope column cannot be checked. ${CONNECT_COPY_RISK} Write the table name into the statement or a same-file \`const\`, or, ${CROSS_WORKSPACE_ESCAPE}`,
+      markerMalformed: `Write the cross-workspace marker as ${MARKER_SYNTAX}: comma-separated aliases, \`cte:<name>\` or \`hidden\`, then \`--\` and the reason the statement crosses workspaces.`,
+      markerUnknown:
+        "`threa:cross-workspace` names `{{token}}`, but no table in this statement is called that. Name the alias the statement gives the table, in the statement's own SQL rather than in a fragment it embeds.",
+      markerUnused:
+        "`{{token}}` in `threa:cross-workspace` changes nothing: the statement is already scoped there without it. Remove it, so the marker lists only what crosses workspaces by design.",
     },
   },
   create(context) {
     const column = (context.options[0]?.column ?? "workspace_id").toLowerCase()
+
+    function check(node, ownTexts, text, extendsStatement) {
+      const marker = readMarker(ownTexts)
+      if (marker.malformed) context.report({ node, messageId: "markerMalformed" })
+      const statement = parseStatement(text, extendsStatement, column)
+      for (const { token, messageId } of markerProblems(statement, column, marker)) {
+        context.report({ node, messageId, data: { token } })
+      }
+      if (!statement) return
+      for (const { table, alias, isInsert, hidden } of unscopedReferences(statement, column, marker)) {
+        if (hidden) {
+          context.report({ node, messageId: "hiddenTable" })
+          continue
+        }
+        context.report({
+          node,
+          messageId: isInsert ? "unscopedInsert" : "unscoped",
+          data: { target: alias ? `${table} ${alias}` : table, column: `${alias ?? table}.${column}` },
+        })
+      }
+    }
+
     return {
       TemplateLiteral(node) {
         const text = cleanSqlText(templateText(context.sourceCode, node, 0))
         const opening = text.trimStart()[0]
-        const isSqlTagged =
-          node.parent.type === "TaggedTemplateExpression" &&
-          node.parent.tag.type === "Identifier" &&
-          (node.parent.tag.name === "sql" || node.parent.tag.name === "composeSql")
-        const extendsStatement = opening === SQL_CHECKED_ELSEWHERE || (opening === SQL_HIDDEN && isSqlTagged)
-        for (const { table, alias, isInsert, hidden } of findUnscopedTableReferences(text, extendsStatement, column)) {
-          if (hidden) {
-            context.report({ node, messageId: "hiddenTable" })
-            continue
-          }
-          const target = alias ? `${table} ${alias}` : table
-          context.report({
-            node,
-            messageId: isInsert ? "unscopedInsert" : "unscoped",
-            data: { target, column: `${alias ?? table}.${column}` },
-          })
-        }
+        const extendsStatement =
+          opening === SQL_CHECKED_ELSEWHERE || (opening === SQL_HIDDEN && isSqlTaggedTemplate(node))
+        const ownTexts = node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw)
+        check(node, ownTexts, text, extendsStatement)
+      },
+      Literal(node) {
+        if (typeof node.value !== "string" || !SQL_STATEMENT_VERB.test(node.value)) return
+        check(node, [node.value], cleanSqlText(node.value), false)
       },
     }
   },

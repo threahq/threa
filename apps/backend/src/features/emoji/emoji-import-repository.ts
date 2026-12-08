@@ -184,8 +184,8 @@ export const EmojiImportRepository = {
 
   /** Deletes up to `limit` imports created before `before`, skipping any a confirm holds. */
   async deleteCreatedBefore(db: Querier, before: Date, limit: number): Promise<{ id: string; workspaceId: string }[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the sweep is cross-workspace by design
     const result = await db.query<{ id: string; workspace_id: string }>(sql`
+      -- threa:cross-workspace emoji_imports -- the sweep is cross-workspace by design
       DELETE FROM emoji_imports
       WHERE id IN (
         SELECT id FROM emoji_imports
@@ -312,8 +312,8 @@ export const EmojiImportItemRepository = {
 
   async deleteByImports(db: Querier, imports: { id: string; workspaceId: string }[]): Promise<EmojiImportItemRecord[]> {
     if (imports.length === 0) return []
-    // eslint-disable-next-line threa/workspace-scoped-sql -- pinned by the (workspace_id, import_id) pairs
     const result = await db.query<EmojiImportItemRow>(sql`
+      -- threa:cross-workspace emoji_import_items -- pinned by the (workspace_id, import_id) pairs
       DELETE FROM emoji_import_items
       WHERE (workspace_id, import_id) IN (
         SELECT * FROM unnest(${imports.map((i) => i.workspaceId)}::text[], ${imports.map((i) => i.id)}::text[])

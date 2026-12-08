@@ -99,8 +99,9 @@ function fragmentText(sourceCode, expression, hops) {
     const text = templateText(sourceCode, template, hops)
     return SQL_STATEMENT_VERB.test(text) ? SQL_CHECKED_ELSEWHERE : text
   }
-  if (node.type === "Literal" && typeof node.value === "string" && !SQL_STATEMENT_VERB.test(node.value))
-    return node.value
+  if (node.type === "Literal" && typeof node.value === "string") {
+    return SQL_STATEMENT_VERB.test(node.value) ? SQL_CHECKED_ELSEWHERE : node.value
+  }
   return SQL_HIDDEN
 }
 

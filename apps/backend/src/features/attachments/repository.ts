@@ -608,8 +608,8 @@ export const AttachmentRepository = {
     // `attachment_uploads` row exists, the upload staleness sweep owns the
     // row's lifecycle; its scan-window cleanup quarantines a genuinely stuck
     // pending_scan when it removes the orphaned tracking row.
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the stale-scan sweep covers every workspace
     const result = await client.query<{ id: string }>(sql`
+      -- threa:cross-workspace attachments -- the stale-scan sweep covers every workspace
       WITH stale AS (
         SELECT id, workspace_id
         FROM attachments

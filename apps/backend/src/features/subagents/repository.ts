@@ -259,8 +259,8 @@ export const SubagentRunRepository = {
     // transaction into an unbounded per-card event loop; the hourly sweep
     // drains the remainder on later passes. The CAS on `status` keeps a row
     // selected by two concurrent sweeps single-transition.
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the idle sweep covers every workspace
     const result = await db.query<SubagentRunRow>(sql`
+      -- threa:cross-workspace subagent_runs -- the idle sweep covers every workspace
       UPDATE subagent_runs SET
         status = ${SubagentStatuses.EXPIRED},
         status_note = NULL,

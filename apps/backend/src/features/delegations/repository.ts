@@ -493,8 +493,8 @@ export const DelegatedTaskRepository = {
    * sweeps idempotent — the second one matches nothing.
    */
   async reopenLapsedClaims(db: Querier): Promise<DelegatedTask[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the lapsed-claim sweep covers every workspace
     const result = await db.query<DelegatedTaskRow>(sql`
+      -- threa:cross-workspace delegated_tasks -- the lapsed-claim sweep covers every workspace
       UPDATE delegated_tasks SET
         status = ${DelegationStatuses.OPEN},
         claim_token_hash = NULL,
