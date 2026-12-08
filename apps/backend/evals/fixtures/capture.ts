@@ -1,7 +1,8 @@
 /**
- * Seeds historical messages and captures them through the production memo
- * pipeline (`MemoService.processBatch`: real classifier, memorizer and
- * embeddings), for suites that measure recall over a captured workspace.
+ * Seeds messages and captures them through the production memo pipeline
+ * (`MemoService.processBatch`: real classifier, memorizer and embeddings), for
+ * suites that measure recall over a captured workspace or capture as a
+ * conversation grows.
  */
 
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
@@ -13,6 +14,7 @@ import { createThreaMemoryHost } from "../../src/features/memos"
 import {
   ConversationRepository,
   EmbeddingService,
+  MEMO_MAX_FAILED_ATTEMPTS,
   MessageFormatter,
   createMemoService,
   queueMemoConversations,
@@ -82,18 +84,65 @@ export async function recordConversation(
   messageIds: string[],
   participantIds: string[]
 ): Promise<string> {
-  const { pool, workspaceId } = ctx
   const id = generateConversationId()
-  await ConversationRepository.insert(pool, { id, streamId, workspaceId, status: ConversationStatuses.RESOLVED })
-  await ConversationRepository.addPrimaryMessages(pool, workspaceId, id, messageIds, participantIds)
-  // Capture's settle gates read activity time, which would otherwise be now and defer every single-message conversation.
-  await pool.query(
-    `UPDATE conversations SET last_activity_at = (SELECT max(created_at) FROM messages WHERE id = ANY($2::text[]))
-     WHERE workspace_id = $1 AND id = $3`,
-    [workspaceId, messageIds, id]
-  )
-  await withTransaction(pool, (client) => queueMemoConversations(client, workspaceId, streamId, [id]))
+  await ConversationRepository.insert(ctx.pool, {
+    id,
+    streamId,
+    workspaceId: ctx.workspaceId,
+    status: ConversationStatuses.RESOLVED,
+  })
+  await attachAndQueue(ctx, streamId, id, messageIds, participantIds)
   return id
+}
+
+/**
+ * Posts one step of a live conversation and captures it: the first step opens
+ * the conversation `active`, every step attaches its messages, bumps activity
+ * and re-queues the conversation as extraction's `conversation:updated` does,
+ * then drains the stream's capture queue.
+ */
+export async function growConversation(
+  ctx: EvalContext,
+  memoService: MemoService,
+  streamId: string,
+  conversationId: string | null,
+  messages: SeedMessage[]
+): Promise<{ conversationId: string; uncaptured: number }> {
+  const { pool, workspaceId } = ctx
+  let id = conversationId
+  let participantIds: string[] = []
+  if (id === null) {
+    id = generateConversationId()
+    await ConversationRepository.insert(pool, { id, streamId, workspaceId, status: ConversationStatuses.ACTIVE })
+  } else {
+    const existing = await ConversationRepository.findById(pool, workspaceId, id)
+    if (!existing) throw new Error(`Conversation ${id} not found`)
+    participantIds = existing.participantIds
+  }
+  const messageIds = await postMessages(ctx, streamId, messages)
+  const authors = new Set([...participantIds, ...messages.map((message) => message.authorId)])
+  await attachAndQueue(ctx, streamId, id, messageIds, [...authors])
+  return { conversationId: id, uncaptured: await drainCapture(ctx, memoService, streamId) }
+}
+
+/**
+ * Re-queues without `rereadFromStart`, as the accumulator does: a processed
+ * item goes back to unprocessed and keeps its fingerprint and read position,
+ * so capture asks again only because the content changed.
+ */
+async function attachAndQueue(
+  ctx: EvalContext,
+  streamId: string,
+  conversationId: string,
+  messageIds: string[],
+  participantIds: string[]
+): Promise<void> {
+  const { pool, workspaceId } = ctx
+  await withTransaction(pool, async (client) => {
+    await ConversationRepository.addPrimaryMessages(client, workspaceId, conversationId, messageIds, participantIds)
+    await ConversationRepository.bumpActivityForIds(client, workspaceId, [conversationId])
+    await queueMemoConversations(client, workspaceId, streamId, [conversationId])
+  })
 }
 
 /**
@@ -101,17 +150,20 @@ export async function recordConversation(
  * failed model call (a provider rate limit, mostly) leaves its conversation
  * queued for the next batch, until capture gives up on it after
  * `MEMO_MAX_FAILED_ATTEMPTS`; batches that settle nothing back off. Returns
- * how many conversations were still queued when it stopped.
+ * how many conversations capture never got through: still queued when it
+ * stopped, or given up on. Either way their memos say nothing about what
+ * capture decides.
  */
 export async function drainCapture(ctx: EvalContext, memoService: MemoService, streamId: string): Promise<number> {
   const { pool, workspaceId } = ctx
-  const countQueued = async () => {
+  const count = async (condition: string, params: unknown[] = []) => {
     const { rows } = await pool.query<{ count: string }>(
-      `SELECT count(*) FROM memo_pending_items WHERE workspace_id = $1 AND stream_id = $2 AND processed_at IS NULL`,
-      [workspaceId, streamId]
+      `SELECT count(*) FROM memo_pending_items WHERE workspace_id = $1 AND stream_id = $2 AND ${condition}`,
+      [workspaceId, streamId, ...params]
     )
     return Number(rows[0]!.count)
   }
+  const countQueued = () => count("processed_at IS NULL")
   let queued = await countQueued()
   for (let stalled = 0; queued > 0 && stalled < MAX_STALLED_BATCHES; ) {
     await memoService.processBatch(workspaceId, streamId)
@@ -120,5 +172,5 @@ export async function drainCapture(ctx: EvalContext, memoService: MemoService, s
     if (stalled > 0) await Bun.sleep(stalled * 5_000)
     queued = remaining
   }
-  return queued
+  return queued + (await count("processed_at IS NOT NULL AND failed_attempts >= $3", [MEMO_MAX_FAILED_ATTEMPTS]))
 }

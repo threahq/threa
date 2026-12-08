@@ -36,15 +36,12 @@ import {
   Visibilities,
   AuthorTypes,
   AuthoredByKinds,
-  ConversationStatuses,
   KnowledgeTypes,
   type KnowledgeType,
   type MemoScope,
 } from "@threahq/types"
 import {
   MEMO_GEM_CONFIDENCE_FLOOR,
-  MEMO_SINGLE_MESSAGE_AGE_GATE_MS,
-  MEMO_ACTIVE_CONVERSATION_QUIET_MS,
   MEMO_MAX_FAILED_ATTEMPTS,
   MEMO_CONVERSATION_WINDOW_CHARS,
   MEMO_BATCH_CLAIM_SECONDS,
@@ -422,10 +419,6 @@ export class MemoService implements MemoServiceLike {
   /**
    * Three-phase fetch / AI / save so no DB connection is held during AI calls,
    * which can take 1-5+ seconds (INV-41).
-   *
-   * Single-message conversations are deferred (not marked processed) until they are
-   * at least MEMO_SINGLE_MESSAGE_AGE_GATE_MS old, giving time for replies to arrive.
-   * Deferred streams are retried on the next quiet-interval cycle (cheap no-op, no AI).
    */
   private async runBatch(workspaceId: string, streamId: string, claimToken: string): Promise<ProcessResult> {
     const fetchedData = await withClient(this.pool, async (client) => {
@@ -651,36 +644,6 @@ export class MemoService implements MemoServiceLike {
           continue
         }
 
-        // Defer young single-message conversations — give time for replies to arrive
-        if (conversation.messageIds.length === 1) {
-          const ageMs = this.now().getTime() - new Date(conversation.lastActivityAt).getTime()
-          if (ageMs < MEMO_SINGLE_MESSAGE_AGE_GATE_MS) {
-            deferredItemIds.add(item.id)
-            logger.debug(
-              { conversationId: conversation.id, ageMs, threshold: MEMO_SINGLE_MESSAGE_AGE_GATE_MS },
-              "Deferring young single-message conversation"
-            )
-            continue
-          }
-        }
-
-        // Settle gate: an active conversation touched moments ago is mid-flight.
-        // Memorizing it snapshots a live debate — each swing of an unsettled
-        // decision becomes its own "decision" memo. Defer until the conversation
-        // resolves/stalls or goes quiet; the item retries each batch cycle, and
-        // resolution queues a fresh item, so settle-time capture is never missed.
-        if (conversation.status === ConversationStatuses.ACTIVE) {
-          const quietMs = this.now().getTime() - new Date(conversation.lastActivityAt).getTime()
-          if (quietMs < MEMO_ACTIVE_CONVERSATION_QUIET_MS) {
-            deferredItemIds.add(item.id)
-            logger.debug(
-              { conversationId: conversation.id, quietMs, threshold: MEMO_ACTIVE_CONVERSATION_QUIET_MS },
-              "Deferring active conversation until it settles"
-            )
-            continue
-          }
-        }
-
         const messages = fetchedData.conversationMessages.get(item.itemId)
         if (!messages) {
           logger.warn({ conversationId: conversation.id }, "No messages found for conversation")
@@ -746,13 +709,22 @@ export class MemoService implements MemoServiceLike {
         // is shown that item and retires it, whether or not the conversation
         // holds a memo of its own.
         const settles = classification.settlesOpenActionItem
+        // So does a revision of the conversation's own memos. A memo stops
+        // being true in messages worth no memo themselves ("done, thanks",
+        // "let's park this"), so worthiness and its confidence do not gate it.
+        const revises = classification.shouldReviseExisting
+        const reachesMemorizer = settles || revises
 
-        if (!classification.isKnowledgeWorthy && !settles) {
+        if (!classification.isKnowledgeWorthy && !reachesMemorizer) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "not_worthy")
           continue
         }
 
-        if (!settles && classification.confidence != null && classification.confidence < MEMO_GEM_CONFIDENCE_FLOOR) {
+        if (
+          !reachesMemorizer &&
+          classification.confidence != null &&
+          classification.confidence < MEMO_GEM_CONFIDENCE_FLOOR
+        ) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "low_confidence", {
             confidence: classification.confidence,
           })
@@ -760,7 +732,7 @@ export class MemoService implements MemoServiceLike {
         }
 
         // Existing memos that the classifier judged unchanged: leave them as-is.
-        if (existingMemos.length > 0 && !classification.shouldReviseExisting && !settles) {
+        if (existingMemos.length > 0 && !reachesMemorizer) {
           this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "unchanged")
           continue
         }

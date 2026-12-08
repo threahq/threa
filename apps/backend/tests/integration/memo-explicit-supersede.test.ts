@@ -1,7 +1,6 @@
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { ConversationStatuses } from "@threahq/types"
 import {
   ConversationRepository,
   MemoRepository,
@@ -140,7 +139,7 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
     return id
   }
 
-  /** A settled conversation whose messages are posted now, queued for capture. */
+  /** A conversation whose messages are posted now, queued for capture. */
   async function queueConversation(ws: string, author: string, channel: string): Promise<string> {
     const id = conversationId()
     const messages = [await seedMessage(ws, author, channel), await seedMessage(ws, author, channel)]
@@ -149,7 +148,6 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
         id,
         streamId: channel,
         workspaceId: ws,
-        status: ConversationStatuses.RESOLVED,
       })
       for (const message of messages) {
         await ConversationRepository.addPrimaryMessage(client, ws, id, message, author)

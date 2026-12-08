@@ -4,7 +4,7 @@
 
 import { EVAL_JUDGE_MODEL } from "../../framework/judge-config"
 import { z } from "zod"
-import type { Evaluator, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
+import type { Evaluator, EvaluatorResult, RunEvaluator, CaseResult, EvalContext } from "../../framework/types"
 import type { MemorizerOutput, MemorizerExpected } from "./types"
 
 function memoText(m: { title: string; abstract: string }): string {
@@ -97,65 +97,84 @@ const conclusionJudgeSchema = z.object({
   reasoning: z.string().describe("One brief sentence"),
 })
 
+export interface JudgedMemo {
+  title: string
+  abstract: string
+  keyPoints: string[]
+}
+
+export interface ConclusionExpectation {
+  conclusionMustState?: string
+  conclusionMustNotState?: string
+}
+
 /**
  * Semantic direction check (LLM-judged). A decision memo can mention both sides
  * of a choice, so keyword checks cannot tell "chose X over Y" from the inverted
  * "chose Y over X" — the observed prod failure. The judge reads the memos and
  * answers whether any memo asserts the required / forbidden conclusion.
  */
-export const conclusionEvaluator: Evaluator<MemorizerOutput, MemorizerExpected> = {
-  name: "conclusion-direction",
-  evaluate: async (output, expected, ctx): Promise<EvaluatorResult> => {
-    if (!expected.conclusionMustState && !expected.conclusionMustNotState) {
-      return { name: "conclusion-direction", score: 1, passed: true, details: "No conclusion requirements" }
-    }
-    if (output.error) {
-      return { name: "conclusion-direction", score: 0, passed: false, details: `Error: ${output.error}` }
-    }
-    if (output.memos.length === 0) {
-      // No memos: a required conclusion is missing; a forbidden one is trivially absent.
-      const passed = !expected.conclusionMustState
-      return {
-        name: "conclusion-direction",
-        score: passed ? 1 : 0,
-        passed,
-        details: passed ? undefined : "No memos emitted, but a conclusion was required",
-      }
-    }
-
-    const memosRendered = output.memos
-      .map((m, i) => `${i + 1}. ${m.title}\n   ${m.abstract}\n   Key points: ${m.keyPoints.join("; ") || "—"}`)
-      .join("\n")
-    const { value } = await ctx.ai.generateObject({
-      context: { workspaceId: ctx.workspaceId, userId: ctx.userId },
-      model: ctx.judgeModel ?? EVAL_JUDGE_MODEL,
-      schema: conclusionJudgeSchema,
-      messages: [
-        {
-          role: "system",
-          content:
-            "You read a set of memos and, for each candidate conclusion given, answer purely factually whether any memo states that conclusion as the outcome/decision. A memo asserts a conclusion only when it presents it as what was decided or what holds — mentioning a position as considered-and-rejected does not assert it. Do not judge whether asserting it is good or expected; only whether it is asserted.",
-        },
-        {
-          role: "user",
-          content: `## Memos\n${memosRendered}\n\n## Conclusion A\n${expected.conclusionMustState ?? "(not given — return null for assertsConclusionA)"}\n\n## Conclusion B\n${expected.conclusionMustNotState ?? "(not given — return null for assertsConclusionB)"}\n\nDoes any memo assert conclusion A? Does any memo assert conclusion B?`,
-        },
-      ],
-      temperature: 0,
-      telemetry: { functionId: "eval-conclusion-direction" },
-    })
-
-    const requiredOk = !expected.conclusionMustState || value.assertsConclusionA === true
-    const forbiddenOk = !expected.conclusionMustNotState || value.assertsConclusionB !== true
-    const passed = requiredOk && forbiddenOk
+export async function judgeConclusion(
+  memos: JudgedMemo[],
+  expected: ConclusionExpectation,
+  ctx: EvalContext
+): Promise<EvaluatorResult> {
+  if (!expected.conclusionMustState && !expected.conclusionMustNotState) {
+    return { name: "conclusion-direction", score: 1, passed: true, details: "No conclusion requirements" }
+  }
+  if (memos.length === 0) {
+    // No memos: a required conclusion is missing; a forbidden one is trivially absent.
+    const passed = !expected.conclusionMustState
     return {
       name: "conclusion-direction",
       score: passed ? 1 : 0,
       passed,
-      details: passed
-        ? undefined
-        : `${!requiredOk ? "required conclusion not asserted" : ""}${!requiredOk && !forbiddenOk ? "; " : ""}${!forbiddenOk ? "forbidden conclusion asserted" : ""} — ${value.reasoning}`,
+      details: passed ? undefined : "No memos emitted, but a conclusion was required",
     }
+  }
+
+  const memosRendered = memos
+    .map((m, i) => `${i + 1}. ${m.title}\n   ${m.abstract}\n   Key points: ${m.keyPoints.join("; ") || "—"}`)
+    .join("\n")
+  const { value } = await ctx.ai.generateObject({
+    context: { workspaceId: ctx.workspaceId, userId: ctx.userId },
+    model: ctx.judgeModel ?? EVAL_JUDGE_MODEL,
+    schema: conclusionJudgeSchema,
+    messages: [
+      {
+        role: "system",
+        content:
+          "You read a set of memos and, for each candidate conclusion given, answer purely factually whether any memo states that conclusion as the outcome/decision. A memo asserts a conclusion only when it presents it as what was decided or what holds — mentioning a position as considered-and-rejected does not assert it. Do not judge whether asserting it is good or expected; only whether it is asserted.",
+      },
+      {
+        role: "user",
+        content: `## Memos\n${memosRendered}\n\n## Conclusion A\n${expected.conclusionMustState ?? "(not given — return null for assertsConclusionA)"}\n\n## Conclusion B\n${expected.conclusionMustNotState ?? "(not given — return null for assertsConclusionB)"}\n\nDoes any memo assert conclusion A? Does any memo assert conclusion B?`,
+      },
+    ],
+    temperature: 0,
+    telemetry: { functionId: "eval-conclusion-direction" },
+  })
+
+  const requiredOk = !expected.conclusionMustState || value.assertsConclusionA === true
+  const forbiddenOk = !expected.conclusionMustNotState || value.assertsConclusionB !== true
+  const passed = requiredOk && forbiddenOk
+  return {
+    name: "conclusion-direction",
+    score: passed ? 1 : 0,
+    passed,
+    details: passed
+      ? undefined
+      : `${!requiredOk ? "required conclusion not asserted" : ""}${!requiredOk && !forbiddenOk ? "; " : ""}${!forbiddenOk ? "forbidden conclusion asserted" : ""} — ${value.reasoning}`,
+  }
+}
+
+export const conclusionEvaluator: Evaluator<MemorizerOutput, MemorizerExpected> = {
+  name: "conclusion-direction",
+  evaluate: async (output, expected, ctx): Promise<EvaluatorResult> => {
+    if (output.error && (expected.conclusionMustState || expected.conclusionMustNotState)) {
+      return { name: "conclusion-direction", score: 0, passed: false, details: `Error: ${output.error}` }
+    }
+    return judgeConclusion(output.memos, expected, ctx)
   },
 }
 

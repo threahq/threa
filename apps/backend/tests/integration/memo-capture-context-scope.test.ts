@@ -1,7 +1,7 @@
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { ConversationStatuses, type StreamType, type Visibility } from "@threahq/types"
+import type { StreamType, Visibility } from "@threahq/types"
 import {
   ConversationRepository,
   MemoRepository,
@@ -168,7 +168,7 @@ describe("memo capture: model context honors memo scope", () => {
     })
   }
 
-  /** A settled two-message conversation in `stream`, queued for capture. */
+  /** A two-message conversation in `stream`, queued for capture. */
   async function queueConversation(ws: Workspace, stream: string): Promise<void> {
     const id = conversationId()
     await withTransaction(pool, async (client) => {
@@ -176,7 +176,6 @@ describe("memo capture: model context honors memo scope", () => {
         id,
         streamId: stream,
         workspaceId: ws.id,
-        status: ConversationStatuses.RESOLVED,
       })
       for (let i = 0; i < 2; i++) {
         await ConversationRepository.addPrimaryMessage(client, ws.id, id, await seedMessage(ws, stream), ws.ownerId)

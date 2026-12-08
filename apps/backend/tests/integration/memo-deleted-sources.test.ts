@@ -2,7 +2,6 @@ import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import type { Pool, PoolClient } from "pg"
 import {
-  ConversationStatuses,
   MemoStatuses,
   MemoryModes,
   StreamTypes,
@@ -93,7 +92,6 @@ describe("memo sources: deleted and edited messages", () => {
         id: seeded.conversationId,
         streamId: seeded.streamId,
         workspaceId: testWorkspaceId,
-        status: ConversationStatuses.RESOLVED,
       })
       for (const [index, text] of ["the rollout starts on Monday", "and the flag defaults to off"].entries()) {
         const id = messageId()

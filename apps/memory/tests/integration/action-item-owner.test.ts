@@ -19,7 +19,6 @@ const REMO = "U0SYNTHR3"
 const PUBLIC = "C0SYNTH01"
 const PRIVATE = "C0SYNTH02"
 
-const QUIET_GATES_PASSED_MS = 2 * 60 * 60 * 1000
 const DUE = "2026-03-13T23:59:59+01:00"
 
 const adaContract = message(PUBLIC, 10, ADA, "Synthetic Ada sends the signed vendor contract")
@@ -80,7 +79,6 @@ describe("action item owner through the memory service", () => {
 
   beforeAll(async () => {
     app = await startMemoryTestApp("owner", {
-      now: () => new Date(Date.now() + QUIET_GATES_PASSED_MS),
       ai: createStubAIParts({
         createMemoService: (base) =>
           new MemoService({

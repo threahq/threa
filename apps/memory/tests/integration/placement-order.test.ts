@@ -9,7 +9,6 @@ import { author, container, message } from "../ingest-ops"
 const ADA = "U0SYNTHA1"
 const BEA = "U0SYNTHB2"
 const CHANNEL = "C0SYNTH01"
-const QUIET_GATES_PASSED_MS = 2 * 60 * 60 * 1000
 
 /** Joins the stream's live conversation when there is one, so an in-order line ends as one conversation. */
 class ContinuingExtractor implements BoundaryExtractor {
@@ -47,7 +46,6 @@ describe("placement order", () => {
 
   beforeAll(async () => {
     app = await startMemoryTestApp("placement_order", {
-      now: () => new Date(Date.now() + QUIET_GATES_PASSED_MS),
       ai: createStubAIParts({ boundaryExtractor: extractor }),
     })
   })

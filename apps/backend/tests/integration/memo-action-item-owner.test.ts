@@ -3,7 +3,7 @@ import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
-import { ConversationStatuses, type KnowledgeType } from "@threahq/types"
+import type { KnowledgeType } from "@threahq/types"
 import {
   ConversationRepository,
   MemoExplorerService,
@@ -127,7 +127,7 @@ describe("action item owner and due date", () => {
     await pool.end()
   })
 
-  /** A resolved conversation between Ada and Bea in the open channel, queued for the next batch. */
+  /** A conversation between Ada and Bea in the open channel, queued for the next batch. */
   async function queueConversation(): Promise<{ conversation: string; messages: string[] }> {
     const conversation = conversationId()
     const messages = [await seedMessage(open, ada.id), await seedMessage(open, bea.id)]
@@ -136,7 +136,6 @@ describe("action item owner and due date", () => {
         id: conversation,
         streamId: open,
         workspaceId: ws,
-        status: ConversationStatuses.RESOLVED,
       })
       await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[0]!, ada.id)
       await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[1]!, bea.id)

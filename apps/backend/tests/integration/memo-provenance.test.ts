@@ -1,15 +1,7 @@
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import {
-  AuthoredByKinds,
-  ConversationStatuses,
-  MemoryModes,
-  MemoScopes,
-  StreamTypes,
-  Visibilities,
-  type StreamType,
-} from "@threahq/types"
+import { AuthoredByKinds, MemoryModes, MemoScopes, StreamTypes, Visibilities, type StreamType } from "@threahq/types"
 import { AgentSessionRepository, PersonaRepository } from "../../src/features/agents"
 import {
   ConversationRepository,
@@ -506,7 +498,6 @@ describe("agent memo provenance", () => {
           id,
           streamId: room,
           workspaceId: testWorkspaceId,
-          status: ConversationStatuses.RESOLVED,
         })
         return id
       }

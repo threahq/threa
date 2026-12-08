@@ -8,7 +8,6 @@ import { startMemoryTestApp, until, type MemoryTestApp } from "../app"
 import { author, container, message } from "../ingest-ops"
 
 const BUDGET_MICRO_USD = 1_000_000
-const QUIET_GATES_PASSED_MS = 2 * 60 * 60 * 1000
 
 const usage = (workspaceId: string, cost: number) => ({
   workspaceId,
@@ -27,7 +26,6 @@ describe("AI daily spend cap", () => {
   beforeAll(async () => {
     const stubExtractor = new StubBoundaryExtractor()
     app = await startMemoryTestApp("ai_spend", {
-      now: () => new Date(Date.now() + QUIET_GATES_PASSED_MS),
       ai: createStubAIParts({
         boundaryExtractor: {
           extract: async (context) => {

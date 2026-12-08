@@ -1,7 +1,7 @@
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import type { Pool, PoolClient } from "pg"
-import { ConversationStatuses, MemoryModes } from "@threahq/types"
+import { MemoryModes } from "@threahq/types"
 import {
   ConversationRepository,
   MemoRepository,
@@ -78,8 +78,8 @@ describe("memo batch: pending items", () => {
     })
   }
 
-  /** A settled two-message conversation in its own stream, queued for capture. */
-  async function seedQueuedConversation() {
+  /** An active conversation in its own stream, its messages posted now, queued for capture. */
+  async function seedQueuedConversation(sequences: bigint[] = [1n, 2n]) {
     const ids = { streamId: streamId(), conversationId: conversationId() }
     await withTransaction(pool, async (client) => {
       await StreamRepository.insert(client, {
@@ -94,9 +94,8 @@ describe("memo batch: pending items", () => {
         id: ids.conversationId,
         streamId: ids.streamId,
         workspaceId: testWorkspaceId,
-        status: ConversationStatuses.RESOLVED,
       })
-      for (const sequence of [1n, 2n]) {
+      for (const sequence of sequences) {
         await addMessage(client, ids, sequence)
       }
       await requeue(client, ids)
@@ -267,6 +266,68 @@ describe("memo batch: pending items", () => {
     expect([...memorized[2]].sort()).toEqual([earlier[0], earlier[2]].sort())
   })
 
+  test("an active one-message conversation posted just now is classified on the first batch and its memo saved", async () => {
+    const seeded = await seedQueuedConversation([1n])
+    const [only] = (await ConversationRepository.findById(pool, testWorkspaceId, seeded.conversationId))!.messageIds
+    const classified: string[][] = []
+
+    await serviceWith({
+      classify: async (conversation) => {
+        classified.push(conversation.messageIds)
+        return worthy
+      },
+    }).processBatch(testWorkspaceId, seeded.streamId)
+
+    const memos = await MemoRepository.findActiveBySourceConversation(
+      pool,
+      threaMemoryQueries,
+      testWorkspaceId,
+      seeded.conversationId,
+      []
+    )
+    expect({
+      classified,
+      memos: memos.map((memo) => ({ title: memo.title, sourceMessageIds: memo.sourceMessageIds })),
+      state: await pendingState(seeded.conversationId),
+    }).toEqual({
+      classified: [[only]],
+      memos: [{ title: "Start with auth", sourceMessageIds: [only] }],
+      state: { processed: true, fingerprint: expect.any(String), failedAttempts: 0 },
+    })
+  })
+
+  test("a conversation judged not worthy writes no memo, is not asked again while unchanged, and is asked again once a message is added", async () => {
+    const seeded = await seedQueuedConversation([1n])
+    const [first] = (await ConversationRepository.findById(pool, testWorkspaceId, seeded.conversationId))!.messageIds
+    const classified: string[][] = []
+    const notWorthy = serviceWith({
+      classify: async (conversation) => {
+        classified.push(conversation.messageIds)
+        return { ...worthy, isKnowledgeWorthy: false }
+      },
+    })
+
+    await notWorthy.processBatch(testWorkspaceId, seeded.streamId)
+    await withTransaction(pool, (client) => requeue(client, seeded))
+    await notWorthy.processBatch(testWorkspaceId, seeded.streamId)
+    const added = await withTransaction(pool, async (client) => {
+      const id = await addMessage(client, seeded, 2n)
+      await requeue(client, seeded)
+      return id
+    })
+    await notWorthy.processBatch(testWorkspaceId, seeded.streamId)
+
+    expect({
+      classified,
+      memos: await memoCount(seeded.conversationId),
+      state: await pendingState(seeded.conversationId),
+    }).toEqual({
+      classified: [[first], [first, added]],
+      memos: 0,
+      state: { processed: true, fingerprint: expect.any(String), failedAttempts: 0 },
+    })
+  })
+
   test("a classifier failure leaves the item pending with no fingerprint", async () => {
     const seeded = await seedQueuedConversation()
 
@@ -435,7 +496,6 @@ describe("memo batch: pending items", () => {
         id: second.conversationId,
         streamId: second.streamId,
         workspaceId: testWorkspaceId,
-        status: ConversationStatuses.RESOLVED,
       })
       for (const sequence of [3n, 4n]) {
         await addMessage(client, second, sequence)

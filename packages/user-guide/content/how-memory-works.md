@@ -7,7 +7,7 @@ order: 1
 
 # How Threa remembers
 
-Threa reads conversations after they settle and saves the lasting parts as memos, so decisions and findings don't stay buried in old messages. You can browse them on the [Memory](app:memory) page.
+Threa reads conversations as they happen and saves the lasting parts as memos, so decisions and findings don't stay buried in old messages. You can browse them on the [Memory](app:memory) page.
 
 Memos are a summary on top of your messages, not the only record. Every message stays searchable whether or not it became a memo, and Ariadne can search for and find an earlier conversation even when nothing from it was saved.
 
@@ -32,7 +32,7 @@ Passing status ("it's broken right now"), reactions to news, plans for the eveni
 
 ## When it happens
 
-Saving is not immediate. A single message on its own waits until it is at least 10 minutes old, so replies have time to arrive. A conversation that is still going waits until it has been quiet for 30 minutes. One that has been resolved or has stalled is picked up on the next pass.
+Threa looks at a conversation shortly after its messages arrive, usually within a minute, and at most a few minutes later in a busy stream. A discussion that hasn't landed yet produces nothing. Threa looks again each time a message is added, and saves the outcome once there is one.
 
 Afterwards the stream shows a line that reads "Saved to memory:" followed by the memo titles. Select a title to preview the memo without leaving the conversation.
 

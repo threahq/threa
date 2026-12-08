@@ -1,7 +1,6 @@
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { ConversationStatuses } from "@threahq/types"
 import {
   ConversationMessagesChangedError,
   ConversationRepository,
@@ -108,7 +107,6 @@ describe("memo save: message text that changed while the model ran", () => {
         id,
         streamId: seed.channel,
         workspaceId: seed.ws,
-        status: ConversationStatuses.RESOLVED,
       })
       for (const message of messages) {
         await ConversationRepository.addPrimaryMessage(client, seed.ws, id, message, seed.author)
