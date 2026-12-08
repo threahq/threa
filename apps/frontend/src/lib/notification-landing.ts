@@ -61,3 +61,21 @@ export function createNotificationLanding(
     return landing
   }
 }
+
+export function installNotificationLandingResume(land: () => void): () => void {
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "visible") land()
+  }
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) land()
+  }
+  document.addEventListener("visibilitychange", onVisibilityChange)
+  // `pageshow` too, per `use-page-resume`: a standalone PWA restored from bfcache
+  // fires no `visibilitychange`, and a frozen page is exactly what the stash exists
+  // for. A claim with nothing stashed is a no-op, so the overlap costs nothing.
+  window.addEventListener("pageshow", onPageShow)
+  return () => {
+    document.removeEventListener("visibilitychange", onVisibilityChange)
+    window.removeEventListener("pageshow", onPageShow)
+  }
+}

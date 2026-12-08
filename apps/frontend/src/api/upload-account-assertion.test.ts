@@ -48,6 +48,24 @@ describe("credentialed uploads state their account", () => {
     expect(headerOf(0)[ACCOUNT_ASSERTION_HEADER]).toBe("workos_a")
   })
 
+  it("should leave the content-type to the browser when uploading a multipart body", async () => {
+    vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce(mockResponse(200, { attachment: { id: "attach_1" } }))
+      .mockResolvedValueOnce(mockResponse(200, { user: { id: "usr_1" } }))
+
+    await attachmentsApi.upload("ws_1", file())
+    await workspacesApi.uploadAvatar("ws_1", file())
+
+    const sent = vi.mocked(globalThis.fetch).mock.calls.map(([, init]) => ({
+      contentType: new Headers(init?.headers).get("content-type"),
+      formData: init?.body instanceof FormData,
+    }))
+    expect(sent).toEqual([
+      { contentType: null, formData: true },
+      { contentType: null, formData: true },
+    ])
+  })
+
   it("pauses a refused upload for its own account instead of discarding it", async () => {
     const refusal = {
       error: "This browser is signed in as a different account",

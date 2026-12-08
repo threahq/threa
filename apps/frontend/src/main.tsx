@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client"
 import { App } from "./App"
 import { router } from "./routes"
 import { SW_MSG_NOTIFICATION_CLICK, SW_MSG_SUBSCRIPTION_CHANGED } from "./lib/sw-messages"
-import { createNotificationLanding } from "./lib/notification-landing"
+import { createNotificationLanding, installNotificationLandingResume } from "./lib/notification-landing"
 import { hasHistoryBeneath } from "./hooks/use-launch-ancestors"
 import { hydrateCollapseCache } from "./lib/markdown/collapse-cache"
 import { applyPersistedComposerHeight } from "./lib/composer-height-storage"
@@ -55,15 +55,7 @@ const landOnNotificationTarget = createNotificationLanding({
 })
 
 void landOnNotificationTarget()
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") void landOnNotificationTarget()
-})
-// `pageshow` too, per `use-page-resume`: a standalone PWA restored from bfcache
-// fires no `visibilitychange`, and a frozen page is exactly what the stash exists
-// for. A claim with nothing stashed is a no-op, so the overlap costs nothing.
-window.addEventListener("pageshow", (event) => {
-  if (event.persisted) void landOnNotificationTarget()
-})
+installNotificationLandingResume(() => void landOnNotificationTarget())
 
 navigator.serviceWorker?.addEventListener("message", (event) => {
   if (event.data?.type === SW_MSG_NOTIFICATION_CLICK) {
