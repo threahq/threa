@@ -83,6 +83,10 @@ export function createApp(deps: {
     const { workspaceId, userId } = principalOf(req, "user")
     res.json({ data: { kind: "user", workspaceId, userId } })
   })
+  workspace.delete("/keys/current", async (req, res) => {
+    await deps.keys.revokePersonalKey(principalOf(req, "user"))
+    res.status(204).end()
+  })
   workspace.post("/search", query.searchMessages)
   workspace.post("/memos/search", query.searchMemos)
   workspace.post("/memos/recall", query.recallMemos)

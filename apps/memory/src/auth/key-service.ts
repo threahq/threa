@@ -188,6 +188,10 @@ export class KeyService {
     return { kind: "user", workspaceId: match.workspaceId, userId: match.userId, keyId: match.id }
   }
 
+  async revokePersonalKey(principal: UserPrincipal): Promise<void> {
+    await PersonalKeyRepository.revoke(this.pool, principal.workspaceId, principal.keyId)
+  }
+
   private async resolveUserId(workspaceId: string, user: string): Promise<string> {
     if (user.startsWith("usr_")) return user
     const separator = user.indexOf(":")

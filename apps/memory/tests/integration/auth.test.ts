@@ -127,4 +127,23 @@ describe("memory service auth", () => {
       app.memory.keys.rotateIntegrationKey({ workspaceId: "ws_unknown", source: "slack" })
     ).rejects.toMatchObject({ status: 404, code: "INTEGRATION_KEY_NOT_FOUND" })
   })
+
+  test("10. a personal key revokes itself and nothing else: 204, then 401, while the owner's other key works", async () => {
+    const going = await app.personalKeyFor(workspaceId, userId)
+    const staying = await app.personalKeyFor(workspaceId, userId)
+    const revoke = (key: string) =>
+      fetch(`${app.baseUrl}/api/v1/workspaces/${workspaceId}/keys/current`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${key}` },
+      }).then((response) => response.status)
+
+    const revoked = await revoke(going)
+
+    expect({
+      revoked,
+      again: await revoke(going),
+      going: (await call(app, `/api/v1/workspaces/${workspaceId}/me`, going)).status,
+      staying: (await call(app, `/api/v1/workspaces/${workspaceId}/me`, staying)).status,
+    }).toEqual({ revoked: 204, again: 401, going: 401, staying: 200 })
+  })
 })

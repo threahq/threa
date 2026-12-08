@@ -218,7 +218,7 @@ On a memory service with sign-in turned on, `memory connect` writes the config f
 memory connect --url https://memory.example.com
 ```
 
-It prints a link and a code to stderr. Open the link, check the page shows the same code, and sign in (on a Slack-fed service, with Slack). The command waits until the sign-in finishes, then writes `baseUrl`, `apiKey` and `workspaceId` to the config file with mode 0600, replacing what was there. `--url` is the service's origin with no path. The command refuses a key the service says belongs to another address. It exits 1 if the code expires (after 15 minutes), the sign-in is refused, or the service answers with an error. With `--json`, stdout carries only `{ baseUrl, workspaceId, userId, configPath }`, never the key.
+It prints a link and a code to stderr. Open the link, check the page shows the same code, and sign in (on a Slack-fed service, with Slack). The command waits until the sign-in finishes, then writes `baseUrl`, `apiKey` and `workspaceId` to the config file with mode 0600, replacing what was there, and revokes the key the file held before; a revocation that fails is a warning on stderr. If `MEMORY_BASE_URL`, `MEMORY_API_KEY` or `MEMORY_WORKSPACE_ID` is set, it warns that the variable overrides the file just written. `--url` is the service's origin with no path. The command refuses a key the service says belongs to another address. It exits 1 if the code expires (after 15 minutes), the sign-in is refused, or the service answers with an error. With `--json`, stdout carries only `{ baseUrl, workspaceId, userId, configPath }`, never the key.
 
 ### Commands
 

@@ -11,6 +11,7 @@
 | `POST /api/ingest/v1/batch`                                         | integration | Apply a batch of ingest ops; one result per op              |
 | `GET /api/ingest/v1/containers/off`                                 | integration | External ids of this source's containers memory is off for  |
 | `GET /api/v1/workspaces/:workspaceId/me`                            | personal    | Who the key belongs to                                      |
+| `DELETE /api/v1/workspaces/:workspaceId/keys/current`               | personal    | Revoke the calling key; 204                                 |
 | `GET /api/v1/workspaces/:workspaceId/channels`                      | personal    | Containers the user can access, with their memory state     |
 | `PATCH /api/v1/workspaces/:workspaceId/channels/:id`                | personal    | Switch memory on or off for one container                   |
 | `POST /api/v1/workspaces/:workspaceId/search`                       | personal    | Search messages, each hit with its source and permalink     |
@@ -181,7 +182,7 @@ npx -y -p @threahq/cli memory connect --url https://memory.example.com
 2. The person opens `/connect?code=…`. The page shows the code and the device's host name and says to continue only if the code matches the terminal. Continuing binds the grant to this browser with a cookie and sends it to `SIGN_IN_URL?link=<token>`.
 3. The identity integration signs the person in (the bridge runs its Slack install) and calls `POST /api/ingest/v1/vouch` with its integration key. Memory resolves the external user in the key's own workspace and source, refuses guests, external and deactivated users, and answers with a `finishUrl`.
 4. The integration redirects the browser to `finishUrl`. Memory approves the grant only if the browser still holds the cookie from step 2. Any other browser that opens `finishUrl` denies the grant instead: the link is spent, the CLI's poll gets `access_denied`, and the person runs `memory connect` again.
-5. The CLI's next poll gets a `mem_pk_` key, its workspace and user, and writes `~/.threa/memory.json` with mode 0600.
+5. The CLI's next poll gets a `mem_pk_` key, its workspace and user, and writes `~/.threa/memory.json` with mode 0600. It then revokes the key the file held before with `DELETE /keys/current`; if that fails, it warns and the old key stays valid.
 
 A grant lasts 15 minutes and yields one key. The device code, the link token, the browser cookie and the finish nonce are stored only as SHA-256 hashes. The key row records the grant (`device_authorization_id`) and the integration key that vouched (`vouched_by_key_id`), so keys minted through a leaked integration key can be found after rotating it.
 
