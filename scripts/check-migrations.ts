@@ -18,6 +18,7 @@
  */
 import { readFile } from "node:fs/promises"
 import { basename, resolve } from "node:path"
+import { sqlExecutableText } from "./lib/comments"
 
 const REPO_ROOT = resolve(import.meta.dir, "..")
 
@@ -32,17 +33,6 @@ async function findMigrations(): Promise<string[]> {
     }
   }
   return result.sort()
-}
-
-/**
- * Strip SQL comments so keyword checks only see executable DDL. Removes
- * `--` line comments and `/* ... *\/` block comments. Migrations routinely
- * mention "foreign keys" and "references" in their header comments (they cite
- * the very invariants enforced here), so stripping is required to avoid false
- * positives.
- */
-function stripSqlComments(sql: string): string {
-  return sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ")
 }
 
 interface ContentRule {
@@ -144,7 +134,7 @@ function hasDelayedProcessAfter(sql: string): boolean {
 async function checkContent(migrations: string[]): Promise<string[]> {
   const violations: string[] = []
   for (const path of migrations) {
-    const sql = stripSqlComments(await readFile(resolve(REPO_ROOT, path), "utf-8"))
+    const sql = sqlExecutableText(await readFile(resolve(REPO_ROOT, path), "utf-8"))
     for (const rule of CONTENT_RULES) {
       if (rule.pattern.test(sql)) {
         violations.push(`  ❌ ${path} — ${rule.inv}: ${rule.message}`)
@@ -290,6 +280,7 @@ async function checkAppendOnly(
       exempted.push(`  ⚠︎ ${path} — INV-17 exemption: ${reason}.`)
       continue
     }
+    if (status.startsWith("M") && (await executableSqlUnchanged(mergeBase, path))) continue
     if (status.startsWith("M")) {
       violations.push(`  ❌ ${path} — INV-17: existing migration modified; migrations are append-only.`)
     } else if (status.startsWith("D")) {
@@ -299,6 +290,13 @@ async function checkAppendOnly(
     }
   }
   return { violations, exempted, skipped: null }
+}
+
+async function executableSqlUnchanged(mergeBase: string, path: string): Promise<boolean> {
+  const before = await git(["show", `${mergeBase}:${path}`])
+  if (before === null) return false
+  const after = await readFile(resolve(REPO_ROOT, path), "utf-8")
+  return sqlExecutableText(before) === sqlExecutableText(after)
 }
 
 async function git(args: string[]): Promise<string | null> {
