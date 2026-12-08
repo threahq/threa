@@ -65,13 +65,17 @@ export class BoundaryExtractionHandler extends DebouncedOutboxHandler<OutboxEven
     // messages reached the record. A source that delivers history out of order is placed out of order.
     await withTransaction(this.db, async (client) => {
       const queueMessageId = queueId()
-      const joined = await PendingPlacementRepository.enqueue(client, {
+      const enqueued = await PendingPlacementRepository.enqueue(client, {
         workspaceId,
         streamId,
         messageId,
         queueMessageId,
       })
-      if (!joined) return
+      if (enqueued === "stream_missing") {
+        logger.warn({ streamId, messageId }, "Boundary extraction skipped: the message's stream is missing")
+        return
+      }
+      if (enqueued === "already_in_line") return
       await this.jobQueue.send(
         JobQueues.BOUNDARY_EXTRACT,
         { messageId, streamId, workspaceId },
