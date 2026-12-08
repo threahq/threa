@@ -80,10 +80,10 @@ function isSlackFailure(error: unknown): error is SlackApiError | SlackHttpError
  * A walk reads a conversation's history between its floor (the high-water mark less a day; 30 days back for a
  * conversation without one, and once a day for every other) and now, holding every page and delivering nothing, then
  * sends what is new or edited since the high-water mark oldest page first, because memory places each message after
- * the ones older than it. Each page goes out with the threads of its parents,
- * and once memory acknowledged both the high-water mark moves to the page's newest message: everything at or below it
- * is in memory, so a walk cut short by a crash, a redeploy or memory being down leaves the next walk to start from it.
- * Threads are walked oldest reply first and keep their own cursor.
+ * the ones older than it. Each page goes out with the threads of its parents, and once memory acknowledged both the
+ * high-water mark moves to the page's newest message: everything at or below it is in memory, so a walk cut short by a
+ * crash, a redeploy or memory being down leaves the next walk to start from it. Threads are walked oldest reply first
+ * and keep their own cursor.
  */
 export class Reconciler {
   private reconciling = false
@@ -363,8 +363,8 @@ export class Reconciler {
   }
 
   /**
-   * A thread's replies after its cursor less the overlap, page by page; false when memory refused a page. A thread Slack
-   * no longer knows (its parent and every reply deleted) loses its cursor, so no later walk asks for it again.
+   * A thread's replies after its cursor less the overlap, page by page; false when memory refused a page. A thread
+   * Slack no longer knows (its parent and every reply deleted) loses its cursor, so no later walk asks for it again.
    */
   private async syncThread(
     session: SlackTokenSession,

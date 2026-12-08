@@ -56,8 +56,7 @@ export class PlanDelivery {
    * container, author or member memory lacks means the mirror is behind: those are read from Slack again and the
    * rejected ops retried once behind them. A rejection after that, a final rejection, or a refused batch is `dead`, so
    * nothing is ever `delivered` with a rejected op. `container_off` is neither: those messages are dropped for good and
-   * the rest is acknowledged. Errors that can heal (memory down or
-   * unreachable) are thrown for the queue to retry.
+   * the rest is acknowledged. Errors that can heal (memory down or unreachable) are thrown for the queue to retry.
    */
   async deliver(session: SlackTokenSession, plan: IngestPlan): Promise<DeliveryOutcome> {
     try {
