@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from "pg"
 import { withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { OutboxRepository } from "../../lib/outbox"
+import { listUsersWithStreamAccess } from "../streams"
 import type { CapturedMemo } from "@threahq/memory"
 import {
   KnowledgeTypes,
@@ -31,6 +32,8 @@ export interface SavedSuggestionsServiceConfig {
 /**
  * Suggests each captured action item to its owner, in the memo capture's
  * transaction (INV-7). Pull-only: no timeline event, no activity row, no badge.
+ * An owner who can't read the stream gets none: a carried-over owner may have
+ * left it since (INV-62).
  */
 export async function suggestCapturedActionItems(
   tx: PoolClient,
@@ -46,9 +49,14 @@ export async function suggestCapturedActionItems(
       const replaced = captured.get(id)
       return replaced ? [id, ...replacedChain(replaced)] : [id]
     })
+  const owners = params.memos.flatMap((memo) =>
+    memo.knowledgeType === KnowledgeTypes.ACTION_ITEM && memo.ownerUserId ? [memo.ownerUserId] : []
+  )
+  const readers = await listUsersWithStreamAccess(tx, workspaceId, streamId, [...new Set(owners)])
   const suggestions: MemoSuggestionParams[] = params.memos.flatMap((memo) =>
     memo.knowledgeType === KnowledgeTypes.ACTION_ITEM &&
     memo.ownerUserId &&
+    readers.has(memo.ownerUserId) &&
     memo.conversationId &&
     !replacedInBatch.has(memo.memoId)
       ? [

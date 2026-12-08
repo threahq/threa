@@ -20,7 +20,7 @@ import { createThreaMemoryHost, threaActorDirectory, threaCaptureTimeline } from
 import { MessageRepository } from "../../src/features/messaging"
 import { SavedMessagesService } from "../../src/features/saved-messages"
 import { SavedSuggestionsService, suggestCapturedActionItems } from "../../src/features/saved-suggestions"
-import { StreamRepository } from "../../src/features/streams"
+import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import {
   conversationId,
@@ -342,6 +342,34 @@ describe("suggestions from captured action items", () => {
       owner: (await MemoRepository.findById(pool, ws, restated!))?.ownerUserId,
       cleo: (await listed(cleo.id)).map((row) => ({ title: row.title, memoId: row.memoId })),
     }).toEqual({ owner: cleo.id, cleo: [{ title: "Cleo sends the DPA by Monday", memoId: restated }] })
+  })
+
+  test("an item restated in a private channel its owner has left keeps that owner but suggests nothing to them", async () => {
+    await seedWorkspace()
+    await pool.query("UPDATE streams SET visibility = 'private' WHERE workspace_id = $1 AND id = $2", [ws, channel])
+    await StreamMemberRepository.insertMany(pool, ws, channel, [ada.id, bea.id, cleo.id])
+    const [owed] = await capture(
+      [{ title: "Cleo sends the DPA", knowledgeType: "action_item", ownerUserId: cleo.id }],
+      null,
+      undefined,
+      [cleo.id, ada.id]
+    )
+    await StreamMemberRepository.delete(pool, ws, channel, cleo.id)
+
+    const [restated] = await capture([
+      {
+        title: "Cleo sends the DPA by Monday",
+        knowledgeType: "action_item",
+        ownerUserId: cleo.id,
+        supersedesMemoIds: [owed!],
+      },
+    ])
+
+    expect({
+      owner: (await MemoRepository.findById(pool, ws, restated!))?.ownerUserId,
+      cleo: await listed(cleo.id),
+      events: await eventsFor(cleo.id),
+    }).toEqual({ owner: cleo.id, cleo: [], events: [owed!, owed!] })
   })
 
   test("an owner hears when their pending item is retired or handed to someone else", async () => {

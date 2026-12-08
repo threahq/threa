@@ -48,7 +48,35 @@ describe("suggestions written from captured action items", () => {
     }
   }
 
+  /** Each owner as a user and a member of `stream`, a private channel, so they can read it. */
+  async function seedReaders(ws: string, stream: string, owners: string[]): Promise<void> {
+    await pool.query(
+      `INSERT INTO users (id, workspace_id, workos_user_id, email, role, slug, name)
+       SELECT owner, $1, owner, owner || '@test.local', 'member', 'test-' || owner, 'Test'
+       FROM unnest($2::text[]) AS owner
+       ON CONFLICT DO NOTHING`,
+      [ws, owners]
+    )
+    await pool.query(
+      `INSERT INTO streams (id, workspace_id, type, visibility, created_by)
+       VALUES ($1, $2, 'channel', 'private', $3)
+       ON CONFLICT DO NOTHING`,
+      [stream, ws, owners[0]]
+    )
+    await pool.query(
+      `INSERT INTO stream_members (workspace_id, stream_id, member_id)
+       SELECT $1, $2, owner FROM unnest($3::text[]) AS owner
+       ON CONFLICT DO NOTHING`,
+      [ws, stream, owners]
+    )
+  }
+
   async function record(ws: string, stream: string, memos: CapturedMemo[]): Promise<void> {
+    await seedReaders(
+      ws,
+      stream,
+      memos.flatMap((memo) => (memo.ownerUserId ? [memo.ownerUserId] : []))
+    )
     await withTransaction(pool, (client) =>
       suggestCapturedActionItems(client, { workspaceId: ws, streamId: stream, memos })
     )
@@ -255,7 +283,7 @@ describe("suggestions written from captured action items", () => {
     const owner = userId()
     const first = actionItem({ owner, title: "Ship the beta", conversation: conversationId() })
     await record(ws, stream, [first])
-    await record(other, stream, [first])
+    await record(other, streamId(), [first])
 
     await record(ws, stream, [
       actionItem({ owner, title: "Ship the beta on Monday", conversation: conversationId(), replaces: [first.memoId] }),
@@ -271,6 +299,7 @@ describe("suggestions written from captured action items", () => {
     const stream = streamId()
     const conversation = conversationId()
     const owner = userId()
+    await seedReaders(ws, stream, [owner])
     const first = await pool.connect()
     const second = await pool.connect()
     try {
