@@ -1,6 +1,6 @@
 import { PERF_CAPTURE_MAX_SAMPLES } from "@threahq/types"
-import { describe, expect, it } from "vitest"
-import { PerfCapture } from "./capture"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { isCaptureArmed, PerfCapture } from "./capture"
 
 describe("PerfCapture ring buffer", () => {
   it("evicts the oldest samples past the cap", () => {
@@ -48,5 +48,19 @@ describe("draft mark timestamp quantization", () => {
     expect(draft && draft.at % 1000).toBe(0)
     expect(draft?.value).toBe(1234)
     expect(other && other.at % 1000).not.toBe(0)
+  })
+})
+
+describe("isCaptureArmed", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("should report disarmed when localStorage access throws", () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("The operation is insecure.", "SecurityError")
+    })
+
+    expect(isCaptureArmed()).toBe(false)
   })
 })

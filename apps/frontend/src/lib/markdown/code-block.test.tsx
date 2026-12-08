@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { DEFAULT_CODE_BLOCK_COLLAPSE_THRESHOLD, type CodeBlockWrap } from "@threahq/types"
 import { db } from "@/db"
 import CodeBlock from "./code-block"
+import { ensureHighlight } from "./highlighter"
 import { MarkdownBlockProvider, hashMarkdownBlock, composeBlockCollapseKey } from "./markdown-block-context"
 import * as preferencesModule from "@/contexts/preferences-context"
 import * as lineMeasureModule from "./use-measured-line-count"
@@ -69,6 +70,14 @@ describe("CodeBlock collapse behavior", () => {
 
   afterEach(async () => {
     await db.markdownBlockCollapse.clear()
+  })
+
+  it("should render highlighted HTML on first render when the highlighter is warm", async () => {
+    await ensureHighlight("const warm = 1", "typescript")
+
+    renderCodeBlock("const x = 1")
+
+    expect(document.querySelector("pre.shiki")?.textContent).toBe("const x = 1")
   })
 
   it("renders short code blocks (≤ threshold) with no collapse chrome", async () => {

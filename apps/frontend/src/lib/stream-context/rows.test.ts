@@ -124,6 +124,29 @@ describe("contextItemsFromEvent", () => {
     expect(rows[0].snippet).toBe("Decision")
   })
 
+  it("should emit one link row when hrefs differ only by fragment or tracking params, and none for a localhost href", () => {
+    const link = (href: string): JSONContent => ({
+      type: "text",
+      text: href,
+      marks: [{ type: "link", attrs: { href } }],
+    })
+    const rows = contextItemsFromEvent(
+      messageEvent({
+        messageId: "msg_1",
+        contentMarkdown: "links",
+        contentJson: doc(
+          link("https://example.com/a#intro"),
+          link("https://example.com/a?utm_source=mail"),
+          link("http://localhost:3000/dev"),
+          link("http://192.168.1.10/admin")
+        ),
+      }),
+      CTX
+    )
+
+    expect(rows.map((r) => r.refId)).toEqual(["https://example.com/a#intro"])
+  })
+
   it("emits a doc row per doc chip, never a link row", () => {
     const rows = contextItemsFromEvent(
       messageEvent({

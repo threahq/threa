@@ -230,6 +230,14 @@ describe("pane shortcuts", () => {
     expect(matchesKeyBinding(key({ key: "w", code: "Comma", metaKey: true }), "mod+w")).toBe(true)
   })
 
+  it("should not match mod+[ when AltGr types [ on a Nordic layout", () => {
+    platform("Win32")
+    expect({
+      altGr: matchesKeyBinding(key({ key: "[", code: "Digit8", ctrlKey: true, altKey: true }), "mod+["),
+      ctrlBracket: matchesKeyBinding(key({ key: "[", code: "BracketLeft", ctrlKey: true }), "mod+["),
+    }).toEqual({ altGr: false, ctrlBracket: true })
+  })
+
   it("should leave characters ⌥ types on a Mac to the composer", () => {
     platform("MacIntel")
     // ⌥ on the bracket keys types "[" and "]" on an Italian Mac.

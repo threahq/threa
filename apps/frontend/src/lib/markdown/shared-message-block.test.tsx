@@ -69,6 +69,20 @@ describe("MarkdownContent — sharedMessage paragraph swap", () => {
     expect(screen.getByText("Ariadne")).toBeInTheDocument()
   })
 
+  it("should keep a paragraph as prose when shared-message prefix is followed by extra text", () => {
+    renderMarkdown(
+      "Shared a message from [Ariadne](shared-message:stream_src/msg_abc) about the launch\n\nFYI Shared a message from [Bo](shared-message:stream_src/msg_def)"
+    )
+
+    expect({
+      cards: document.querySelectorAll('[data-type="shared-message"]').length,
+      paragraphs: [...document.querySelectorAll("p")].map((p) => p.textContent),
+    }).toEqual({
+      cards: 0,
+      paragraphs: ["Shared a message from Ariadne about the launch", "FYI Shared a message from Bo"],
+    })
+  })
+
   it("renders the source message body when the hydration map has an ok entry", () => {
     const markdown = "Shared a message from [Ariadne](shared-message:stream_src/msg_abc)"
     renderMarkdown(markdown, {

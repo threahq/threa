@@ -53,6 +53,14 @@ describe("filterContextRows free text", () => {
 
     expect(filterContextRows([followUp], { terms: ["deploy"] })).toEqual([followUp])
   })
+
+  it("should not match a link row when only its source message snippet contains the term", () => {
+    const shared = "see the deploy notes and the roadmap"
+    const deployLink = row({ groupKey: "https://deploy.example", snippet: shared })
+    const roadmapLink = row({ groupKey: "https://roadmap.example", snippet: shared })
+
+    expect(filterContextRows([deployLink, roadmapLink], { terms: ["deploy"] })).toEqual([deployLink])
+  })
 })
 
 describe("collapseContextRows", () => {

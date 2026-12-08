@@ -91,4 +91,34 @@ describe("useReferenceAudience", () => {
       keptAsks: kept.result.current.sendWarning,
     }).toEqual({ addedTinted: ["stream_a", "stream_b"], addedAsks: ["stream_b"], keptAsks: null })
   })
+
+  it("should not carry a settled warning over when the destination changes", async () => {
+    const referenceAudience = vi.fn(
+      (_ws: string, input: { streamId?: string }): Promise<ReferenceAudienceResponse> =>
+        input.streamId === "stream_dest"
+          ? Promise.resolve({ audiences: [audience("stream_a")] })
+          : new Promise<ReferenceAudienceResponse>(() => {})
+    )
+    spyOnExport(contextsModule, "useMessageService").mockReturnValue((() => ({ referenceAudience })) as never)
+    spyOnExport(actorsModule, "useActors").mockReturnValue((() => ({ getUser: () => ({ name: "Bea" }) })) as never)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+    const content = shares("stream_a")
+    const { result, rerender } = renderHook(
+      ({ streamId }: { streamId: string }) =>
+        useReferenceAudience({ workspaceId: "ws_1", target: { streamId }, content }),
+      { wrapper, initialProps: { streamId: "stream_dest" } }
+    )
+    await waitFor(() => expect(result.current.sendWarning?.settled).toBe(true))
+
+    rerender({ streamId: "stream_other" })
+    await waitFor(() => expect(referenceAudience).toHaveBeenCalledTimes(2))
+
+    expect({ sendWarning: result.current.sendWarning, tinted: result.current.audienceByStreamId.size }).toEqual({
+      sendWarning: null,
+      tinted: 0,
+    })
+  })
 })

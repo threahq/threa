@@ -78,6 +78,26 @@ describe("CollapsibleBody trailing content", () => {
     expect(screen.getByRole("button", { name: "Collapse" })).toHaveAttribute("aria-expanded", "true")
   })
 
+  it("should keep the fold when a link inside the collapsed body is clicked", async () => {
+    const user = userEvent.setup()
+    render(
+      <MarkdownBlockProvider messageId="msg_1">
+        <CollapsibleBody kind="message" content="long body" collapseAtHeight={420} collapseToHeight={240}>
+          <a href="#mention" onClick={(event) => event.preventDefault()}>
+            @ariadne
+          </a>
+        </CollapsibleBody>
+      </MarkdownBlockProvider>
+    )
+
+    await user.click(screen.getByRole("link", { name: "@ariadne" }))
+
+    expect({
+      clamp: screen.getByRole("link", { name: "@ariadne" }).parentElement!.style.maxHeight,
+      toggle: screen.getByRole("button", { name: "Show more" }).getAttribute("aria-expanded"),
+    }).toEqual({ clamp: "240px", toggle: "false" })
+  })
+
   it("takes over nested folds while a run clamps the body", () => {
     const group = { collapsed: true, toggleLabel: null, onToggle: () => {} }
     render(
