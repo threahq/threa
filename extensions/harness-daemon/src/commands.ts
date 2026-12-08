@@ -1450,18 +1450,22 @@ export function doctor(): void {
 
 export async function inferAndRun(text: string): Promise<void> {
   const lower = text.toLowerCase()
+  // eslint-disable-next-line threa/no-natural-language-regex -- `harness do` operator shorthand parses English verbs; routing it through a model is deferred
   if (/\b(list|status|inventory)\b/.test(lower)) {
     listAgents()
     return
   }
+  // eslint-disable-next-line threa/no-natural-language-regex -- `harness do` operator shorthand parses English verbs; routing it through a model is deferred
   const stopMatch = lower.match(/\b(stop|kill|archive)\s+([a-z0-9_-]+)/)
   if (stopMatch?.[2]) {
     stopAgent(stopMatch[2])
     return
   }
+  // eslint-disable-next-line threa/no-natural-language-regex -- `harness do` operator shorthand parses English verbs; routing it through a model is deferred
   if (/\b(spawn|start|create|new)\b/.test(lower)) {
     const runtime = lower.includes("claude") ? "claude" : "pi"
     const topic = lower
+      // eslint-disable-next-line threa/no-natural-language-regex -- `harness do` operator shorthand parses English verbs; routing it through a model is deferred
       .replace(/\b(spawn|start|create|new|agent|worktree|scratchpad|pi|claude|for|a|an|the|please)\b/g, " ")
       .replace(/\s+/g, " ")
       .trim()

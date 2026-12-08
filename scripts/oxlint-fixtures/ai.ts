@@ -32,4 +32,27 @@ export default {
     source: "import { streamText } from 'ai'\nexport const call = streamText",
     rule: "no-restricted-imports",
   },
+  "apps/enclave/src/agent/intent.ts": {
+    source: "export const isStop = (text: string) => /\\b(stop|cancel|abort)\\b/i.test(text)",
+    rule: "threa/no-natural-language-regex",
+  },
+  "packages/agent-runtime/src/runtime/injection.ts": {
+    source: "export const flagged = (text: string) => /\\b(ignore|disregard|override)\\b/i.test(text)",
+    rule: "threa/no-natural-language-regex",
+  },
+  "packages/agent-runtime/src/runtime/redact.ts": {
+    source: "export const secret = /\\b(token|secret|password)\\s*[:=]\\s*\\S+/gi",
+  },
+  "apps/frontend/src/lib/asks-question.ts": {
+    source: "export const asks = (text: string) => /\\b(what|which|could you)\\b/i.test(text)",
+    rule: "threa/no-natural-language-regex",
+  },
+  "apps/backend/evals/suites/judge/heuristic.ts": {
+    source: "export const agrees = new RegExp('\\\\b(yes|sure|agreed)\\\\b', 'i')",
+    rule: "threa/no-natural-language-regex",
+  },
+  "extensions/pi-remote/src/allowed-intent.ts": {
+    source:
+      "// eslint-disable-next-line threa/no-natural-language-regex -- machine-generated status words\nexport const done = /\\b(passed|failed)\\b/",
+  },
 } satisfies Record<string, OxlintFixtureCase>

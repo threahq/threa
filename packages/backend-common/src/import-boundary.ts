@@ -17,6 +17,7 @@ const SPECIFIERS = [
   /\b(?:import|require)\s*\(\s*["'`]([^"'`\s]+)["'`]\s*\)/g,
 ]
 const REGEX_FOLLOWS = new Set(["", ..."(,=:[!&|?{};+-*%<>~^"])
+// eslint-disable-next-line threa/no-natural-language-regex -- JavaScript keywords that can precede a regex literal, not prose
 const REGEX_FOLLOWS_KEYWORD = /\b(?:return|typeof|case|do|else|in|of|void|yield|await)$/
 
 function regexMayStartAfter(code: string): boolean {

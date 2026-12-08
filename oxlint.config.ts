@@ -56,6 +56,7 @@ export default {
           { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none", ignoreRestSiblings: true },
         ],
         "threa/no-module-mock": "error",
+        "threa/no-natural-language-regex": "error",
       },
     },
     {

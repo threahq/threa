@@ -4,6 +4,7 @@ import { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./pa
 import noButtonNavigation from "./rules/no-button-navigation.js"
 import noDisabledTests from "./rules/no-disabled-tests.js"
 import noModuleMock from "./rules/no-module-mock.js"
+import noNaturalLanguageRegex from "./rules/no-natural-language-regex.js"
 import noNestedComponentDefinitions from "./rules/no-nested-component-definitions.js"
 import noQueryClientGetQueryDataInRender from "./rules/no-queryclient-getquerydata-in-render.js"
 import noSqlTextAssertion from "./rules/no-sql-text-assertion.js"
@@ -20,6 +21,7 @@ const threaPlugin = {
     "no-button-navigation": noButtonNavigation,
     "no-disabled-tests": noDisabledTests,
     "no-module-mock": noModuleMock,
+    "no-natural-language-regex": noNaturalLanguageRegex,
     "no-sql-text-assertion": noSqlTextAssertion,
     "workspace-scoped-sql": workspaceScopedSql,
   },
