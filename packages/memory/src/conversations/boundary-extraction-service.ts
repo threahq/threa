@@ -488,11 +488,13 @@ export class BoundaryExtractionService {
       // INV-20 race safety: lock the message rows we're about to (re)assign so
       // two concurrent boundary extractions can't both write the same message
       // into two different conversations. Taken before anything is written: a
-      // message deleted while the model ran gets nothing written back.
+      // message deleted while the model ran gets nothing written back. By id, and
+      // their threads after them, the order a purge locks them in.
       const lockMessageIds = [messageId, ...candidateReassignments.map((r) => r.messageId)]
       const lockedMessages = await client.query<{ id: string }>(sql`
         SELECT id FROM messages
         WHERE workspace_id = ${workspaceId} AND id = ANY(${lockMessageIds}::text[])
+        ORDER BY id
         FOR UPDATE
       `)
       if (!lockedMessages.rows.some((row) => row.id === messageId)) {

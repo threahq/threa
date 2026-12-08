@@ -221,9 +221,9 @@ export const IngestRepository = {
   /**
    * Hard-deletes each container stream, its threads, and everything memory derived from them: messages, conversations,
    * every memo citing any of their messages or conversations (mixed memos included), extraction state, members, and
-   * the source's refs, and the outbox events still carrying them. Stream rows, then message rows, are locked first,
-   * the order every placement takes them in: a pass holding one finishes before this runs, and one that starts after
-   * finds no row. Returns the ids of the streams removed.
+   * the source's refs, and the outbox events still carrying them. Stream rows are locked first, then messages, the
+   * containers' before their threads' and by id within each, the order placements lock messages in: a pass holding one
+   * finishes before this runs, and one that starts after finds no row. Returns the ids of the streams removed.
    */
   async purgeContainers(db: Querier, workspaceId: string, source: string, containerIds: string[]): Promise<string[]> {
     if (containerIds.length === 0) return []
@@ -238,7 +238,7 @@ export const IngestRepository = {
     const anchorIds = locked.rows.flatMap((row) => (row.parent_anchor_id ? [row.parent_anchor_id] : []))
     const lockedMessages = await db.query<{ id: string }>(sql`
       SELECT id FROM messages WHERE workspace_id = ${workspaceId} AND stream_id = ANY(${streamIds})
-      ORDER BY id
+      ORDER BY stream_id = ANY(${containerIds}) DESC, id
       FOR UPDATE
     `)
     const messageIds = lockedMessages.rows.map((row) => row.id)
