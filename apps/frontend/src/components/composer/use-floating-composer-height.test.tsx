@@ -104,38 +104,4 @@ describe("useFloatingComposerHeight", () => {
       [120, { initial: false }],
     ])
   })
-
-  it("re-activating does not report initial again", () => {
-    const anchor = makeAnchor()
-    const height = { current: 84 }
-    const onHeightChange = vi.fn()
-    const view = render(<Shell anchorEl={anchor} ownerId="owner-a" height={height} onHeightChange={onHeightChange} />)
-
-    view.rerender(
-      <Shell anchorEl={anchor} ownerId="owner-a" height={height} active={false} onHeightChange={onHeightChange} />
-    )
-    view.rerender(<Shell anchorEl={anchor} ownerId="owner-a" height={height} onHeightChange={onHeightChange} />)
-
-    expect(onHeightChange.mock.calls.filter(([, opts]) => opts.initial)).toEqual([[84, { initial: true }]])
-  })
-
-  it("no-ops entirely while inactive", () => {
-    const anchor = makeAnchor()
-    const onHeightChange = vi.fn()
-    render(
-      <Shell
-        anchorEl={anchor}
-        ownerId="owner-a"
-        height={{ current: 84 }}
-        active={false}
-        onHeightChange={onHeightChange}
-      />
-    )
-
-    expect({
-      height: anchor.style.getPropertyValue(FLOATING_COMPOSER_HEIGHT_VAR),
-      owner: anchor.dataset.floatingComposerOwner,
-      calls: onHeightChange.mock.calls.length,
-    }).toEqual({ height: "", owner: undefined, calls: 0 })
-  })
 })

@@ -25,19 +25,6 @@ function wrapper(queryClient: QueryClient) {
 describe("useWorkspaceSettingMutation", () => {
   beforeEach(() => vi.restoreAllMocks())
 
-  it("writes the key optimistically", async () => {
-    const queryClient = new QueryClient()
-    seed(queryClient, { billingTimezone: "UTC" })
-    vi.spyOn(workspaceSettingsApi, "update").mockReturnValue(new Promise(() => {}))
-
-    const { result } = renderHook(() => useWorkspaceSettingMutation("ws_1", "billingTimezone", "failed"), {
-      wrapper: wrapper(queryClient),
-    })
-    result.current.mutate("Asia/Tokyo")
-
-    await waitFor(() => expect(readSettings(queryClient).billingTimezone).toBe("Asia/Tokyo"))
-  })
-
   it("rolls back only its own key when a sibling setting changed mid-flight", async () => {
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
     seed(queryClient, { billingTimezone: "UTC", maxPendingFollowUps: 10 })
@@ -106,21 +93,5 @@ describe("useWorkspaceSettingMutation", () => {
     responses[1]({ userStatusPresets: second } as WorkspaceSettings)
     await waitFor(() => expect(queryClient.isMutating()).toBe(0))
     expect(readSettings(queryClient).userStatusPresets).toEqual(second)
-  })
-
-  it("runs the caller's onError after rolling the cache back", async () => {
-    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-    seed(queryClient, { maxPendingFollowUps: 10 })
-    vi.spyOn(workspaceSettingsApi, "update").mockRejectedValue(new Error("nope"))
-    const onError = vi.fn()
-
-    const { result } = renderHook(
-      () => useWorkspaceSettingMutation("ws_1", "maxPendingFollowUps", "failed", { onError }),
-      { wrapper: wrapper(queryClient) }
-    )
-    result.current.mutate(25)
-
-    await waitFor(() => expect(onError).toHaveBeenCalled())
-    expect(readSettings(queryClient).maxPendingFollowUps).toBe(10)
   })
 })

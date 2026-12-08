@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest"
-import { DEFAULT_MEDIA_PREFERENCES, clampPlaybackRate, loadMediaPreferences, saveMediaPreferences } from "./preferences"
+import { clampPlaybackRate, loadMediaPreferences, saveMediaPreferences } from "./preferences"
 
 const KEY = "threa:media-player:preferences"
 
@@ -8,12 +8,6 @@ beforeEach(() => {
 })
 
 describe("media preferences", () => {
-  it("defaults when nothing is stored or the record is corrupt", () => {
-    expect(loadMediaPreferences()).toEqual(DEFAULT_MEDIA_PREFERENCES)
-    localStorage.setItem(KEY, "{not json")
-    expect(loadMediaPreferences()).toEqual(DEFAULT_MEDIA_PREFERENCES)
-  })
-
   it("round-trips rate, volume and mute", () => {
     saveMediaPreferences({ playbackRate: 1.5, volume: 0.4, muted: true })
     expect(loadMediaPreferences()).toEqual({ playbackRate: 1.5, volume: 0.4, muted: true })

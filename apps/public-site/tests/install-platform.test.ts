@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { existsSync, readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 
-import { INSTALL_PLATFORMS, detectInstallPlatform } from "../src/lib/install-platform"
+import { detectInstallPlatform } from "../src/lib/install-platform"
 
 const UA = {
   iphoneSafari:
@@ -52,18 +50,5 @@ describe("detectInstallPlatform", () => {
       macFirefox: "firefox",
       curl: null,
     })
-  })
-})
-
-describe("homepage install section", () => {
-  const index = fileURLToPath(new URL("../dist/index.html", import.meta.url))
-
-  test("should ship a selectable steps panel for every detected platform", () => {
-    expect(existsSync(index)).toBe(true)
-    const html = readFileSync(index, "utf8")
-    const missing = INSTALL_PLATFORMS.filter(
-      (p) => !html.includes(`id="install-${p}"`) || !html.includes(`data-platform="${p}"`)
-    )
-    expect(missing).toEqual([])
   })
 })

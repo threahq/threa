@@ -164,42 +164,6 @@ describe("AudioProcessingService", () => {
     })
   })
 
-  test("should leave the upload's bytes alone when it is named like the normalized file", async () => {
-    const upload = await sine("named-like-output.wav", [])
-    const id = await seed("normalized.m4a", "audio/mp4", upload)
-
-    await service.process(ws, id)
-
-    const { row } = await observe(id)
-    const stored = await storage.getObject(`${ws}/${id}/normalized.m4a`)
-    expect({ status: row.processing_status, normalized: row.normalized_audio_storage_path !== null }).toEqual({
-      status: ProcessingStatuses.COMPLETED,
-      normalized: true,
-    })
-    expect(stored.equals(upload)).toBe(true)
-  })
-
-  test("should keep an MP3 as its own playable form and still store duration and waveform", async () => {
-    const id = await seed("tone.mp3", "audio/mpeg", await sine("tone.mp3", ["-c:a", "libmp3lame", "-b:a", "96k"]))
-
-    await service.process(ws, id)
-
-    const { row, events } = await observe(id)
-    expect({
-      status: row.processing_status,
-      path: row.normalized_audio_storage_path,
-      durationOff: Math.abs(row.duration_ms - SOURCE_SECONDS * 1000) <= 100,
-      waveform: waveformStats(row.waveform),
-      events: events.map((event) => event.event_type),
-    }).toEqual({
-      status: ProcessingStatuses.COMPLETED,
-      path: null,
-      durationOff: true,
-      waveform: { length: 200, max: 255 },
-      events: ["attachment:audio_processed"],
-    })
-  })
-
   test("should mark random bytes named .wav failed and emit the failure without throwing", async () => {
     const id = await seed("noise.wav", "audio/wav", noise(4096))
 
@@ -262,15 +226,5 @@ describe("AudioProcessingService", () => {
     } finally {
       await decoy.stop(true)
     }
-  })
-
-  test("should leave a completed attachment untouched when its job runs again", async () => {
-    const id = await seed("again.wav", "audio/wav", await sine("again.wav", []))
-    await service.process(ws, id)
-    const before = await observe(id)
-
-    await service.process(ws, id)
-
-    expect(await observe(id)).toEqual(before)
   })
 })

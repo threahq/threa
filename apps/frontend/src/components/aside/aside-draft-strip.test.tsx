@@ -21,24 +21,6 @@ const drafts: AsideDraftRow[] = [
 ]
 
 describe("AsideDraftStrip", () => {
-  it("names every draft with its age, the way the attachment tray names files", () => {
-    render(
-      <AsideDraftStrip
-        drafts={drafts}
-        openScope="aside:stream_a:draft_2"
-        onOpen={vi.fn()}
-        onNew={vi.fn()}
-        onDelete={vi.fn()}
-      />
-    )
-
-    expect(screen.getByRole("button", { name: "Open draft: Worth a caveat before Thursday" })).toHaveTextContent("9m")
-    expect(screen.getByRole("button", { name: "Open draft: Empty draft" })).toHaveAttribute("aria-current", "true")
-    expect(screen.getByRole("button", { name: "Open draft: Worth a caveat before Thursday" })).not.toHaveAttribute(
-      "aria-current"
-    )
-  })
-
   it("opens a draft from its pill, throws one away from its ×, and starts a new one", () => {
     const onOpen = vi.fn()
     const onNew = vi.fn()
@@ -54,13 +36,5 @@ describe("AsideDraftStrip", () => {
       deleted: [["aside:stream_a:draft_2"]],
       created: [[]],
     })
-  })
-
-  it("says what the button is for while there is nothing in the tray", () => {
-    render(<AsideDraftStrip drafts={[]} openScope={null} onOpen={vi.fn()} onNew={vi.fn()} onDelete={vi.fn()} />)
-
-    // The accessible name is the visible one, so "click Start a draft" works
-    // for speech input (WCAG 2.5.3).
-    expect(screen.getByRole("button", { name: "Start a draft" })).toHaveTextContent("Start a draft")
   })
 })

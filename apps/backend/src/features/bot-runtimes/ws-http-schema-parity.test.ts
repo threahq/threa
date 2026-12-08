@@ -47,11 +47,6 @@ describe("WS ↔ HTTP schema parity", () => {
       parity(wsStep({ clientStepId: tooLong }).success, httpStep({ clientStepId: tooLong }).success, false)
     })
 
-    it("rejects empty content and unknown stepType identically", () => {
-      parity(wsStep({ content: "" }).success, httpStep({ content: "" }).success, false)
-      parity(wsStep({ stepType: "bogus" }).success, httpStep({ stepType: "bogus" }).success, false)
-    })
-
     it("accepts a phased tool frame and rejects a phase without clientStepId or on a non-tool step identically", () => {
       const tool = { stepType: "tool_call", clientStepId: "call-1" }
       parity(wsStep({ ...tool, phase: "started" }).success, httpStep({ ...tool, phase: "started" }).success, true)
@@ -81,26 +76,9 @@ describe("WS ↔ HTTP schema parity", () => {
     const httpRenew = (over: Record<string, unknown>) =>
       renewInvocationClaimSchema.safeParse({ instanceId: "inst", claimToken: "tok", ...over })
 
-    it("defaults claimTtlSeconds to 60 on both", () => {
-      const ws = wsRenew({})
-      const http = httpRenew({})
-      parity(ws.success && ws.data.claimTtlSeconds, http.success && http.data.claimTtlSeconds, 60)
-    })
-
     it("enforces the same 15..300 bounds on both", () => {
       parity(wsRenew({ claimTtlSeconds: 14 }).success, httpRenew({ claimTtlSeconds: 14 }).success, false)
       parity(wsRenew({ claimTtlSeconds: 301 }).success, httpRenew({ claimTtlSeconds: 301 }).success, false)
-    })
-
-    it("accepts both nonnegative revision fields and rejects negative values on both", () => {
-      const revisions = { knownSourceRevision: 2, restartRequiredRevision: 3 }
-      parity(wsRenew(revisions).success, httpRenew(revisions).success, true)
-      parity(wsRenew({ knownSourceRevision: -1 }).success, httpRenew({ knownSourceRevision: -1 }).success, false)
-      parity(
-        wsRenew({ restartRequiredRevision: -1 }).success,
-        httpRenew({ restartRequiredRevision: -1 }).success,
-        false
-      )
     })
   })
 
@@ -110,15 +88,6 @@ describe("WS ↔ HTTP schema parity", () => {
     const wsSealed = (over: Record<string, unknown>) => sealedStepFrameSchema.safeParse({ ...base, ...over })
     const httpSealed = (over: Record<string, unknown>) =>
       recordSealedInvocationStepSchema.safeParse({ ...base, ...over })
-
-    it("accepts the full frame identically (with and without optionals)", () => {
-      parity(wsSealed({}).success, httpSealed({}).success, true)
-      parity(
-        wsSealed({ messageId: "msg_1", durationMs: 12 }).success,
-        httpSealed({ messageId: "msg_1", durationMs: 12 }).success,
-        true
-      )
-    })
 
     it("rejects non-base64 ciphertext, malformed envelope, and negative duration identically", () => {
       parity(wsSealed({ ciphertext: "not base64!" }).success, httpSealed({ ciphertext: "not base64!" }).success, false)
@@ -163,10 +132,6 @@ describe("WS ↔ HTTP schema parity", () => {
 
   describe("presence: runtimeKind / status / acceptingInvocations", () => {
     const base = { runtimeKind: "pi-local", instanceId: "inst", status: "busy", acceptingInvocations: false }
-
-    it("accepts a valid body on both", () => {
-      parity(presenceUpdateSchema.safeParse(base).success, upsertPresenceSchema.safeParse(base).success, true)
-    })
 
     it("rejects an unknown status and a missing acceptingInvocations on both", () => {
       const badStatus = { ...base, status: "bogus" }

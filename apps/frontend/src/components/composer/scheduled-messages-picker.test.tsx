@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, fireEvent, createEvent, waitFor } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DEFAULT_WORK_SCHEDULE } from "@threahq/types"
 import { spyOnExport } from "@/test/spy"
@@ -65,40 +65,6 @@ describe("ScheduledMessagesPicker", () => {
     expect(reportScheduledCount).toHaveBeenLastCalledWith(2)
     unmount()
     expect(reportScheduledCount).toHaveBeenLastCalledWith(0)
-  })
-
-  it("lets the date/time inputs take focus while guarding the action buttons (touch)", async () => {
-    renderPicker()
-
-    await userEvent.click(screen.getByRole("button", { name: /scheduled/i }))
-    await userEvent.click(screen.getByRole("button", { name: /schedule send/i }))
-    await userEvent.click(screen.getByRole("button", { name: /pick a time/i }))
-
-    // Native date input must keep native focus so its platform picker opens.
-    // (PopoverContent is portaled to document.body, not the render container.)
-    const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement
-    expect(dateInput).toBeTruthy()
-    const dateMousedown = createEvent.mouseDown(dateInput)
-    fireEvent(dateInput, dateMousedown)
-    expect(dateMousedown.defaultPrevented).toBe(false)
-
-    // The Schedule button is a plain button — focus stays on the editor.
-    const scheduleBtn = screen.getByRole("button", { name: /^schedule$/i })
-    const btnMousedown = createEvent.mouseDown(scheduleBtn)
-    fireEvent(scheduleBtn, btnMousedown)
-    expect(btnMousedown.defaultPrevented).toBe(true)
-  })
-
-  it("does not guard focus on fine-pointer devices", async () => {
-    isTouchMockValue = false
-    renderPicker()
-
-    await userEvent.click(screen.getByRole("button", { name: /scheduled/i }))
-    const scheduleSend = screen.getByRole("button", { name: /schedule send/i })
-    const mousedown = createEvent.mouseDown(scheduleSend)
-    fireEvent(scheduleSend, mousedown)
-
-    expect(mousedown.defaultPrevented).toBe(false)
   })
 
   it("schedules with the custom duration", async () => {

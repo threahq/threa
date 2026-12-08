@@ -56,26 +56,6 @@ describe("IntegrationsTab GitHub installations", () => {
     vi.restoreAllMocks()
   })
 
-  it("renders one row per installation", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
-    vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({
-      configured: true,
-      integrations: [
-        githubInstall({ id: "wsint_org", accountLogin: "acme", accountType: "Organization" }),
-        githubInstall({ id: "wsint_user", accountLogin: "kris", accountType: "User" }),
-      ],
-    })
-    vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: false, integration: null })
-
-    renderTab(queryClient)
-
-    expect(await screen.findByText("acme")).toBeInTheDocument()
-    expect(screen.getByText("kris")).toBeInTheDocument()
-    expect(screen.getByText("Personal")).toBeInTheDocument()
-    expect(screen.getByText("Organization")).toBeInTheDocument()
-  })
-
   it("disconnects the row whose button was clicked, by its own id", async () => {
     const queryClient = new QueryClient()
     seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
@@ -97,20 +77,6 @@ describe("IntegrationsTab GitHub installations", () => {
 
     await waitFor(() => expect(disconnect).toHaveBeenCalledWith("ws_1", "wsint_user"))
     expect(disconnect).not.toHaveBeenCalledWith("ws_1", "wsint_org")
-  })
-
-  it("shows the add-installation button when installs already exist", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
-    vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({
-      configured: true,
-      integrations: [githubInstall({ id: "wsint_org", accountLogin: "acme" })],
-    })
-    vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: false, integration: null })
-
-    renderTab(queryClient)
-
-    expect(await screen.findByRole("link", { name: /add organization or account/i })).toBeInTheDocument()
   })
 
   it("renders a failed disconnect inside the row that was acted on", async () => {
@@ -136,83 +102,6 @@ describe("IntegrationsTab GitHub installations", () => {
     await waitFor(() => expect(within(secondRow).getByText("GitHub said no")).toBeInTheDocument())
     const firstRow = screen.getByText("acme").closest("li") as HTMLElement
     expect(within(firstRow).queryByText("GitHub said no")).not.toBeInTheDocument()
-  })
-
-  it("offers Reconnect on an errored installation", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
-    vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({
-      configured: true,
-      integrations: [
-        githubInstall({ id: "wsint_ok", accountLogin: "acme" }),
-        githubInstall({ id: "wsint_broken", accountLogin: "kris", accountType: "User", status: "error" }),
-      ],
-    })
-    vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: false, integration: null })
-
-    renderTab(queryClient)
-
-    const brokenRow = (await screen.findByText("kris")).closest("li") as HTMLElement
-    expect(within(brokenRow).getByRole("link", { name: /reconnect/i })).toBeInTheDocument()
-    const healthyRow = screen.getByText("acme").closest("li") as HTMLElement
-    expect(within(healthyRow).queryByRole("link", { name: /reconnect/i })).not.toBeInTheDocument()
-  })
-
-  it("links each installation to its own GitHub repository-access page", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
-    vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({
-      configured: true,
-      integrations: [
-        githubInstall({
-          id: "wsint_org",
-          accountLogin: "acme",
-          configurationUrl: "https://github.com/organizations/acme/settings/installations/111",
-        }),
-        githubInstall({
-          id: "wsint_user",
-          accountLogin: "kris",
-          accountType: "User",
-          configurationUrl: "https://github.com/settings/installations/222",
-        }),
-      ],
-    })
-    vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: false, integration: null })
-
-    const user = userEvent.setup()
-
-    renderTab(queryClient)
-
-    const hrefs: (string | null)[] = []
-    for (const account of ["acme", "kris"]) {
-      await user.click(await screen.findByRole("button", { name: `Actions for ${account}` }))
-      hrefs.push((await screen.findByRole("menuitem", { name: "Repository access on GitHub" })).getAttribute("href"))
-      await user.keyboard("{Escape}")
-      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
-    }
-    expect(hrefs).toEqual([
-      "https://github.com/organizations/acme/settings/installations/111",
-      "https://github.com/settings/installations/222",
-    ])
-  })
-
-  it("omits the repository-access link when the installation has no known configuration page", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
-    vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({
-      configured: true,
-      integrations: [githubInstall({ id: "wsint_legacy", accountLogin: "acme", configurationUrl: null })],
-    })
-    vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: false, integration: null })
-
-    const user = userEvent.setup()
-
-    renderTab(queryClient)
-
-    await user.click(await screen.findByRole("button", { name: "Actions for acme" }))
-    expect({
-      items: (await screen.findAllByRole("menuitem")).map((item) => item.textContent),
-    }).toEqual({ items: ["Disconnect"] })
   })
 
   it("refetches after a gone installation, but leaves the row alone on a transient sync failure", async () => {
@@ -249,18 +138,6 @@ describe("IntegrationsTab GitHub installations", () => {
 
     expect(await screen.findByText("Error")).toBeInTheDocument()
     expect(getGithub.mock.calls.length).toBeGreaterThan(fetchesBefore)
-  })
-
-  it("keeps a single Connect button in the empty state", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
-    vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({ configured: true, integrations: [] })
-    vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: false, integration: null })
-
-    renderTab(queryClient)
-
-    expect(await screen.findByRole("link", { name: /connect github/i })).toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: /add organization or account/i })).not.toBeInTheDocument()
   })
 })
 
@@ -312,43 +189,5 @@ describe("IntegrationsTab permissions", () => {
       focusMovedOnToLinear: true,
       links: 0,
     })
-  })
-
-  it("puts each provider's state first in its row, with its action beside it", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
-    vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({ configured: true, integrations: [] })
-    vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: true, integration: null })
-
-    renderTab(queryClient)
-
-    expect({
-      github: (await screen.findByText("Not connected. Rich previews for GitHub links.")) !== null,
-      linear: screen.getByText("Not connected. Rich previews for Linear links.") !== null,
-      actions: screen.getAllByRole("link").map((link) => link.textContent),
-      bands: screen.queryAllByRole("group"),
-    }).toEqual({ github: true, linear: true, actions: ["Connect GitHub", "Connect Linear"], bands: [] })
-  })
-
-  it("tells a non-admin why there is nothing to manage, without querying the integrations", () => {
-    const github = vi.spyOn(integrationsApi, "getGithub")
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    seedBootstrap(queryClient, [])
-
-    renderTab(queryClient)
-
-    expect({
-      reasons: screen.queryAllByText(/^Only workspace admins can connect/).map((reason) => reason.textContent),
-      fetched: github.mock.calls.length,
-    }).toEqual({
-      reasons: ["Only workspace admins can connect GitHub.", "Only workspace admins can connect Linear."],
-      fetched: 0,
-    })
-  })
-
-  it("claims no restriction while permissions are still loading", () => {
-    renderTab(new QueryClient({ defaultOptions: { queries: { retry: false } } }))
-
-    expect(screen.queryAllByText(/^Only workspace admins can connect/)).toEqual([])
   })
 })

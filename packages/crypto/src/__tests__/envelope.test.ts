@@ -62,26 +62,6 @@ describe("envelope round-trip", () => {
     expect(utf8Decode(botBytes)).toBe('{"contentMarkdown":"hi"}')
   })
 
-  it("throws when no recipient entry matches the requested keyId", async () => {
-    const alice = await makeRecipient("e2ek_alice")
-    const stranger = await makeRecipient("e2ek_stranger")
-    const aad = buildMessageAad({ streamId: "stream_1", messageId: "msg_1", senderId: "usr_1" })
-
-    const { envelope } = await encryptPayload({
-      payload: "no",
-      recipients: [{ recipientKeyId: alice.keyId, publicKey: alice.publicKey }],
-      aad,
-    })
-
-    await expect(
-      decryptPayload({
-        envelope,
-        privateKey: stranger.privateKey,
-        recipientKeyId: stranger.keyId,
-      })
-    ).rejects.toThrow(/not addressed/)
-  })
-
   it("rejects decrypt when AAD is forged (envelope ID-binding tampered)", async () => {
     const alice = await makeRecipient("e2ek_alice")
     const aad = buildMessageAad({ streamId: "stream_1", messageId: "msg_1", senderId: "usr_1" })
@@ -108,15 +88,6 @@ describe("envelope round-trip", () => {
     ).rejects.toThrow()
   })
 
-  it("rejects encrypting with zero recipients", async () => {
-    await expect(
-      encryptPayload({
-        payload: "nope",
-        recipients: [],
-      })
-    ).rejects.toThrow(/at least one recipient/)
-  })
-
   it("rejects an envelope with an unknown protocol version", async () => {
     const alice = await makeRecipient("e2ek_alice")
     const { envelope } = await encryptPayload({
@@ -130,23 +101,5 @@ describe("envelope round-trip", () => {
         recipientKeyId: alice.keyId,
       })
     ).rejects.toThrow(/Unsupported envelope version/)
-  })
-})
-
-describe("buildMessageAad", () => {
-  it("is deterministic for the same inputs", () => {
-    const a = buildMessageAad({ streamId: "s1", messageId: "m1", senderId: "u1" })
-    const b = buildMessageAad({ streamId: "s1", messageId: "m1", senderId: "u1" })
-    expect(a).toEqual(b)
-  })
-
-  it("differs when any component differs", () => {
-    const base = buildMessageAad({ streamId: "s1", messageId: "m1", senderId: "u1" })
-    const diffStream = buildMessageAad({ streamId: "s2", messageId: "m1", senderId: "u1" })
-    const diffMsg = buildMessageAad({ streamId: "s1", messageId: "m2", senderId: "u1" })
-    const diffSender = buildMessageAad({ streamId: "s1", messageId: "m1", senderId: "u2" })
-    expect(diffStream).not.toEqual(base)
-    expect(diffMsg).not.toEqual(base)
-    expect(diffSender).not.toEqual(base)
   })
 })

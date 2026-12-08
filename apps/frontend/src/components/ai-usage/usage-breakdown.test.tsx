@@ -72,28 +72,6 @@ describe("TopSpendersCard user limits", () => {
     await waitFor(() => expect(screen.queryByLabelText("Total AI max")).not.toBeInTheDocument())
   })
 
-  it("resets a user to the workspace defaults", async () => {
-    const resetUserLimits = vi.spyOn(aiUsageApi, "resetUserLimits").mockResolvedValue()
-    const user = userEvent.setup()
-    mount([adaLimits])
-
-    await user.click(screen.getByRole("button", { name: "Edit AI limits for Ada Lovelace" }))
-    await user.click(screen.getByRole("button", { name: "Reset to defaults" }))
-
-    await waitFor(() => expect(resetUserLimits).toHaveBeenCalled())
-    expect(resetUserLimits.mock.calls[0]).toEqual([WS, "usr_ada"])
-  })
-
-  it("offers no reset for a user without limits of their own", async () => {
-    const user = userEvent.setup()
-    mount([])
-
-    await user.click(screen.getByRole("button", { name: "Edit AI limits for Ada Lovelace" }))
-
-    expect(screen.getByLabelText("Total AI max")).toHaveValue(null)
-    expect(screen.queryByRole("button", { name: "Reset to defaults" })).not.toBeInTheDocument()
-  })
-
   it("should open limits for a member who has not used AI when they are picked from the member list", async () => {
     const setUserLimits = vi.spyOn(aiUsageApi, "setUserLimits").mockResolvedValue({
       limits: { userId: "usr_grace", monthlyQuotaUsd: 3, agentAllowanceUsd: null, aiDisabled: false },

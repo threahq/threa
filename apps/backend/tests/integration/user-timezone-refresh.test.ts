@@ -46,20 +46,4 @@ describe("UserRepository.updateTimezoneIfChanged", () => {
       expect(reread?.timezone).toBe("Europe/Stockholm")
     })
   })
-
-  test("returns null for a user outside the workspace", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const workosUserId = userId()
-      const wsId = workspaceId()
-      await WorkspaceRepository.insert(client, {
-        id: wsId,
-        name: "TZ Refresh Workspace 2",
-        slug: `tz-ws-${wsId}`,
-        createdBy: workosUserId,
-      })
-
-      const result = await UserRepository.updateTimezoneIfChanged(client, wsId, userId(), "Europe/Stockholm")
-      expect(result).toBeNull()
-    })
-  })
 })

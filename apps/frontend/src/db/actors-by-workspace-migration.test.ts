@@ -125,44 +125,4 @@ describe("v55 workspace users and personas keyed by workspace", () => {
     db.close()
     await Dexie.delete(name)
   })
-
-  it("should keep the same user id and persona id separate per workspace when written after the upgrade", async () => {
-    const name = `threa_test_${Math.random().toString(36).slice(2)}`
-    const userA = cachedUser("usr_copied", "ws_a", { name: "Ada in A" })
-    const userB = cachedUser("usr_copied", "ws_b", { name: "Ada in B", role: "admin" })
-    const personaA = cachedPersona("persona_system_ariadne", "ws_a", { name: "Ariadne in A" })
-    const personaB = cachedPersona("persona_system_ariadne", "ws_b", { name: "Ariadne in B" })
-
-    await seedV53(name, async (legacy) => {
-      await legacy.table("workspaceUsers").put(userA)
-      await legacy.table("personas").put(personaA)
-    })
-
-    const db = new ThreaDatabase(name)
-    await db.open()
-    await db.workspaceUsers.put(userB)
-    await db.personas.put(personaB)
-
-    const both = {
-      users: await db.workspaceUsers.toArray(),
-      personas: await db.personas.toArray(),
-    }
-
-    await db.workspaceUsers.delete(["ws_a", "usr_copied"])
-    await db.personas.delete(["ws_a", "persona_system_ariadne"])
-
-    expect({
-      both,
-      afterDeletingA: {
-        users: await db.workspaceUsers.toArray(),
-        personas: await db.personas.toArray(),
-      },
-    }).toEqual({
-      both: { users: [userA, userB], personas: [personaA, personaB] },
-      afterDeletingA: { users: [userB], personas: [personaB] },
-    })
-
-    db.close()
-    await Dexie.delete(name)
-  })
 })

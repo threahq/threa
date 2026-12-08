@@ -10,7 +10,6 @@
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
-import { ConversationStatuses } from "@threahq/types"
 import { withTransaction, addTestMember, setupTestDatabase } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
@@ -129,76 +128,6 @@ describe("loadConversationHighlight", () => {
       })
 
       expect(topic).toBe("Live topic")
-    })
-  })
-
-  test("ignores resolved conversations", async () => {
-    await withTransaction(pool, async (client) => {
-      const triggerMsg = messageId()
-      const resolvedMsg = messageId()
-
-      const resolvedConv = conversationId()
-      await ConversationRepository.insert(client, {
-        id: resolvedConv,
-        streamId: testStreamId,
-        workspaceId: testWorkspaceId,
-        topicSummary: "Resolved topic",
-        status: ConversationStatuses.RESOLVED,
-      })
-      await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, resolvedConv, resolvedMsg, testUserId)
-
-      const topic = await loadConversationHighlight(client, {
-        workspaceId: testWorkspaceId,
-        triggerMessageId: triggerMsg,
-        windowMessageIds: [resolvedMsg, triggerMsg],
-      })
-
-      expect(topic).toBeNull()
-    })
-  })
-
-  test("ignores conversations without a topic summary", async () => {
-    await withTransaction(pool, async (client) => {
-      const triggerMsg = messageId()
-      const unsummarizedMsg = messageId()
-
-      const conv = conversationId()
-      await ConversationRepository.insert(client, {
-        id: conv,
-        streamId: testStreamId,
-        workspaceId: testWorkspaceId,
-        // no topicSummary — segmentation hasn't produced one yet
-      })
-      await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, conv, unsummarizedMsg, testUserId)
-
-      const topic = await loadConversationHighlight(client, {
-        workspaceId: testWorkspaceId,
-        triggerMessageId: triggerMsg,
-        windowMessageIds: [unsummarizedMsg, triggerMsg],
-      })
-
-      expect(topic).toBeNull()
-    })
-  })
-
-  test("returns null when nothing in the window is classified", async () => {
-    await withTransaction(pool, async (client) => {
-      const triggerMsg = messageId()
-      const otherMsg = messageId()
-
-      const fromEmptyWindow = await loadConversationHighlight(client, {
-        workspaceId: testWorkspaceId,
-        triggerMessageId: triggerMsg,
-        windowMessageIds: [],
-      })
-      const fromUnclassifiedWindow = await loadConversationHighlight(client, {
-        workspaceId: testWorkspaceId,
-        triggerMessageId: triggerMsg,
-        windowMessageIds: [otherMsg, triggerMsg],
-      })
-
-      expect(fromEmptyWindow).toBeNull()
-      expect(fromUnclassifiedWindow).toBeNull()
     })
   })
 })

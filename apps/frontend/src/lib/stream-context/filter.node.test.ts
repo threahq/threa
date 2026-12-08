@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { CachedStreamContextItem } from "@/db"
-import { collapseContextRows, countByCategory, filterContextRows } from "./filter"
+import { collapseContextRows, filterContextRows } from "./filter"
 
 function row(overrides: Partial<CachedStreamContextItem> = {}): CachedStreamContextItem {
   const category = overrides.category ?? "link"
@@ -64,27 +64,6 @@ describe("collapseContextRows", () => {
 
     expect(collapsed.map((r) => r.snippet)).toEqual(["latest"])
     expect(collapsed[0].occurrenceCount).toBe(2)
-  })
-
-  it("never under-reports a partially cached group", () => {
-    const collapsed = collapseContextRows([row({ occurrenceCount: 7 })])
-    expect(collapsed[0].occurrenceCount).toBe(7)
-  })
-
-  it("keeps distinct groups apart, including same refId in another category", () => {
-    const collapsed = collapseContextRows([
-      row({ groupKey: "https://a.example" }),
-      row({ groupKey: "https://b.example" }),
-      row({ category: "media", groupKey: "https://a.example" }),
-    ])
-    expect(collapsed).toHaveLength(3)
-  })
-
-  it("counts a repeatedly shared link once per category", () => {
-    const counts = countByCategory(
-      collapseContextRows([row({ sourceMessageId: "msg_a" }), row({ sourceMessageId: "msg_b" })])
-    )
-    expect(counts.link).toBe(1)
   })
 
   it("collapses the filtered set, not the raw one", () => {

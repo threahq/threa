@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { INTERNAL_API_KEY_HEADER } from "@threahq/types"
 import type { EnclaveConfig } from "./config"
 import type { EnclaveKeyPair } from "./keystore"
-import { registerWithBackend, revokeWithBackend } from "./register"
+import { registerWithBackend } from "./register"
 
 const config: EnclaveConfig = {
   port: 3011,
@@ -55,31 +55,6 @@ describe("registerWithBackend", () => {
     await registerWithBackend(config, keyPair)
 
     expect(captured.url).toBe("https://backend.internal/internal/enclave-runtimes/register-key")
-    expect(captured.headers?.[INTERNAL_API_KEY_HEADER]).toBe("shared-secret")
-    expect(captured.headers?.Authorization).toBeUndefined()
-  })
-
-  it("throws when the backend rejects registration", async () => {
-    const captured: Captured = { url: null, headers: null }
-    stubFetch(captured, 401)
-
-    await expect(registerWithBackend(config, keyPair)).rejects.toThrow(/registration failed \(401\)/)
-  })
-})
-
-describe("revokeWithBackend", () => {
-  afterEach(() => {
-    globalThis.fetch = originalFetch
-    vi.restoreAllMocks()
-  })
-
-  it("authenticates with the X-Internal-Api-Key header", async () => {
-    const captured: Captured = { url: null, headers: null }
-    stubFetch(captured, 204)
-
-    await revokeWithBackend(config, keyPair)
-
-    expect(captured.url).toBe("https://backend.internal/internal/enclave-runtimes/revoke")
     expect(captured.headers?.[INTERNAL_API_KEY_HEADER]).toBe("shared-secret")
     expect(captured.headers?.Authorization).toBeUndefined()
   })

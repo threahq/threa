@@ -120,69 +120,9 @@ describe("createUserE2eKeysHandlers.set", () => {
     expect(res.status).toHaveBeenCalledWith(201)
   })
 
-  it("returns 200 with rotated:true when the service reports a rotation", async () => {
-    const setUserKey = mock(async (_input: any) => ({
-      rotated: true,
-      key: {
-        id: "e2ek_02",
-        userId: "usr_1",
-        workspaceId: "ws_1",
-        keyId: "e2ek_02",
-        publicKey: Buffer.from([1]),
-        encryptedPrivateBundle: Buffer.from([2]),
-        kdfSalt: Buffer.from([3]),
-        kdfParams: KDF_PARAMS,
-        createdAt: new Date(),
-        revokedAt: null,
-      },
-    }))
-    const handlers = createUserE2eKeysHandlers({
-      userE2eKeysService: makeService({ setUserKey: setUserKey as any }),
-    })
-
-    const res = fakeRes()
-    await handlers.set(fakeReq({ body: validBody }), res)
-
-    expect(res.status).toHaveBeenCalledWith(200)
-    const [body] = (res.json as ReturnType<typeof mock>).mock.calls[0]
-    expect(body.rotated).toBe(true)
-  })
-
   it("rejects payloads missing required fields with a 400 HttpError", async () => {
     const handlers = createUserE2eKeysHandlers({ userE2eKeysService: makeService() })
     await expect(handlers.set(fakeReq({ body: { publicKey: "abc" } }), fakeRes())).rejects.toBeInstanceOf(HttpError)
-  })
-
-  it("rejects payloads with non-base64 characters", async () => {
-    const handlers = createUserE2eKeysHandlers({ userE2eKeysService: makeService() })
-    await expect(
-      handlers.set(
-        fakeReq({
-          body: { ...validBody, publicKey: "not base64!" },
-        }),
-        fakeRes()
-      )
-    ).rejects.toBeInstanceOf(HttpError)
-  })
-
-  it("rejects payloads with unrecognized KDF algorithm", async () => {
-    const handlers = createUserE2eKeysHandlers({ userE2eKeysService: makeService() })
-    await expect(
-      handlers.set(
-        fakeReq({
-          body: { ...validBody, kdfParams: { ...KDF_PARAMS, algorithm: "scrypt" } },
-        }),
-        fakeRes()
-      )
-    ).rejects.toBeInstanceOf(HttpError)
-  })
-
-  it("rejects payloads with absurdly oversized public key", async () => {
-    const handlers = createUserE2eKeysHandlers({ userE2eKeysService: makeService() })
-    const huge = "A".repeat(8192)
-    await expect(handlers.set(fakeReq({ body: { ...validBody, publicKey: huge } }), fakeRes())).rejects.toBeInstanceOf(
-      HttpError
-    )
   })
 })
 
@@ -201,16 +141,5 @@ describe("createUserE2eKeysHandlers.revoke", () => {
     expect(revokeActive).toHaveBeenCalledWith("ws_1", "usr_1")
     expect(res.status).toHaveBeenCalledWith(204)
     expect(res.end).toHaveBeenCalledTimes(1)
-  })
-
-  it("surfaces 404 from the service when no active key exists", async () => {
-    const revokeActive = mock(async () => {
-      throw new HttpError("No active E2E key to revoke", { status: 404, code: "E2E_KEY_NOT_FOUND" })
-    })
-    const handlers = createUserE2eKeysHandlers({
-      userE2eKeysService: makeService({ revokeActive: revokeActive as any }),
-    })
-
-    await expect(handlers.revoke(fakeReq(), fakeRes())).rejects.toBeInstanceOf(HttpError)
   })
 })

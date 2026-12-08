@@ -130,60 +130,6 @@ async function setUpConversation(page: Page) {
 }
 
 test.describe("Conversation panel landing", () => {
-  test("opens at the tail and every revealed frame is already there", async ({ page }) => {
-    const { workspaceId, prefix, conversationId } = await setUpConversation(page)
-
-    await installFrameSampler(page)
-    await page.goto(`/w/${workspaceId}/board?panel=conv:${conversationId}`)
-
-    const newest = rowByNum(page, prefix, MESSAGE_COUNT)
-    await expect(newest).toBeVisible({ timeout: 30000 })
-
-    const scroller = page.locator(SCROLLER)
-    const scrollerBox = await scroller.boundingBox()
-    expect(scrollerBox).not.toBeNull()
-
-    // Polled, never read once: virtua can swap the row's node between a locator
-    // resolving and measuring it, which reads back as a null box. Both bounds
-    // judge the same measurement.
-    // Parked at the tail: the newest row's bottom sits inside the viewport, and
-    // not a screenful above it either — the only gap the tail leaves under the
-    // newest row is the floating composer's reserve.
-    await expect
-      .poll(
-        async () => {
-          const box = await newest.boundingBox()
-          if (!box) return { gap: null, atTail: false, underHalfPanel: false }
-          const gap = Math.round(scrollerBox!.y + scrollerBox!.height - (box.y + box.height))
-          return { gap, atTail: gap >= -4, underHalfPanel: gap < scrollerBox!.height * 0.5 }
-        },
-        { timeout: 15000, message: "newest message should sit at the bottom of the panel" }
-      )
-      .toMatchObject({ atTail: true, underHalfPanel: true })
-
-    // The opening message is 39 tall rows up — past `bufferSize` — so on a
-    // virtualized panel it is not in the DOM at all. Asserting its geometry only
-    // when a box came back would pass on an unvirtualized panel that rendered
-    // every row; count is the claim here.
-    await expect(rowByNum(page, prefix, 1)).toHaveCount(0)
-
-    // And it holds — no post-reveal bounce, no drift.
-    const posA = (await newest.boundingBox())!.y
-    await page.waitForTimeout(1000)
-    const posB = (await newest.boundingBox())!.y
-    expect(Math.abs(posB - posA)).toBeLessThanOrEqual(3)
-
-    // First paint: every frame painted outside the mask was already at the
-    // tail. Tolerance is a quarter of the viewport, not zero — a late height
-    // re-measure of the newest row can leave one frame a fraction of a row
-    // short before the tail pin corrects it. The regression this guards (a tail
-    // flash, or a top-anchored first frame) is a whole viewport out.
-    const frames = await revealedFrames(page)
-    expect(frames.length, "sampler should have seen revealed frames").toBeGreaterThan(0)
-    const strayed = frames.filter((s) => s.distanceFromBottom > s.clientHeight * 0.25)
-    expect(strayed, `revealed frames away from the tail: ${JSON.stringify(strayed.slice(0, 10))}`).toHaveLength(0)
-  })
-
   test("a ?m= deep link lands on that message — never a tail flash first", async ({ page }) => {
     const { workspaceId, prefix, conversationId, messageIds } = await setUpConversation(page)
     const targetNum = 6

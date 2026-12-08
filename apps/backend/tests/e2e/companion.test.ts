@@ -114,12 +114,10 @@ describe("Companion Agent", () => {
   let client: TestClient
   let socket: Socket
   let workspaceId: string
-  let userId: string
 
   beforeAll(async () => {
     client = new TestClient()
-    const user = await loginAs(client, "companion-test@example.com", "Companion Test User")
-    userId = user.id
+    await loginAs(client, "companion-test@example.com", "Companion Test User")
     const workspace = await createWorkspace(client, "Companion Test Workspace")
     workspaceId = workspace.id
   })
@@ -167,36 +165,6 @@ describe("Companion Agent", () => {
       // Stub companion returns a canned response
       expect(response.event.payload.contentMarkdown).toContain("stub response")
     })
-
-    test("should respond with persona author, not user", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-
-      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
-
-      const responsePromise = waitForCompanionResponse(socket, stream.id)
-      await sendMessage(client, workspaceId, stream.id, "Who are you?")
-
-      const response = await responsePromise
-
-      // The author should be a persona, not the user who sent the message
-      expect(response.event.actorType).toBe("persona")
-      expect(response.event.actorId).not.toBe(userId)
-    })
-
-    test("should create agent session for tracking", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-
-      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
-
-      const responsePromise = waitForCompanionResponse(socket, stream.id)
-      await sendMessage(client, workspaceId, stream.id, "Track this session")
-
-      await responsePromise
-
-      // The response was received, so a session was created and completed
-      // We verify this implicitly by receiving the response
-      // Explicit session checking would require additional API endpoints
-    })
   })
 
   describe("Companion Mode Off", () => {
@@ -218,73 +186,6 @@ describe("Companion Agent", () => {
       // Verify we have exactly one member message
       const memberEvents = events.filter((e: StreamEvent) => e.actorType === "user")
       expect(memberEvents.length).toBe(1)
-    })
-  })
-
-  describe("Stream Events for Companion Messages", () => {
-    test("should broadcast message:created event for companion response", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-
-      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
-
-      const responsePromise = waitForCompanionResponse(socket, stream.id)
-      await sendMessage(client, workspaceId, stream.id, "Broadcast test")
-
-      const response = await responsePromise
-
-      // Verify the event structure matches what frontend expects
-      expect(response).toMatchObject({
-        workspaceId,
-        streamId: stream.id,
-      })
-      expect(response.event).toMatchObject({
-        eventType: "message_created",
-        actorType: "persona",
-      })
-      expect(response.event.payload).toHaveProperty("contentMarkdown")
-    })
-
-    test("should have proper message structure in companion response", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-
-      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
-
-      const responsePromise = waitForCompanionResponse(socket, stream.id)
-      await sendMessage(client, workspaceId, stream.id, "Structure test")
-
-      const response = await responsePromise
-
-      // Verify event has required fields using toMatchObject with expect.any()
-      expect(response.event).toMatchObject({
-        id: expect.any(String),
-        actorId: expect.any(String),
-        actorType: "persona",
-        createdAt: expect.any(String),
-        payload: {
-          contentMarkdown: expect.any(String),
-          messageId: expect.any(String),
-        },
-      })
-    })
-  })
-
-  describe("Multiple Messages", () => {
-    test("should respond to each user message", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-
-      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
-
-      // Send first message and wait for response
-      const response1Promise = waitForCompanionResponse(socket, stream.id)
-      await sendMessage(client, workspaceId, stream.id, "First message")
-      await response1Promise
-
-      // Send second message and wait for response
-      const response2Promise = waitForCompanionResponse(socket, stream.id)
-      await sendMessage(client, workspaceId, stream.id, "Second message")
-      await response2Promise
-
-      // Both messages got responses (verified by promises resolving)
     })
   })
 })

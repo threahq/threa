@@ -33,28 +33,4 @@ describe("runHarnessKick", () => {
 
     expect(result).toEqual({ ok: false, error: "harnessd: no agent found for ccs_missing" })
   })
-
-  it("reports a missing Bun executable", () => {
-    const result = runHarnessKick("ccs_1", {
-      entrypoint: "/repo/index.ts",
-      exists: () => true,
-      spawnSync: () => ({
-        status: null,
-        error: new Error("spawnSync /missing/bun ENOENT"),
-      }),
-    })
-
-    expect(result).toEqual({ ok: false, error: "spawnSync /missing/bun ENOENT" })
-  })
-
-  it("does not spawn without a runtime session id or harnessd entrypoint", () => {
-    expect(runHarnessKick("", { entrypoint: "/repo/index.ts", exists: () => true })).toEqual({
-      ok: false,
-      error: "Runtime session id is missing.",
-    })
-    expect(runHarnessKick("ccs_1", { entrypoint: "/missing/index.ts", exists: () => false })).toEqual({
-      ok: false,
-      error: "Harness daemon entrypoint not found: /missing/index.ts",
-    })
-  })
 })

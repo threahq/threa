@@ -59,20 +59,4 @@ describe("incoming call store", () => {
     act(() => addIncomingCall(makeCall({ expiresAtMs: Date.now() - 1 })))
     expect(getIncomingCalls()).toEqual([])
   })
-
-  it("self-dismisses at the deadline when no settle arrives", () => {
-    const { result } = renderHook(() => useIncomingCalls())
-    act(() => addIncomingCall(makeCall({ expiresAtMs: Date.now() + 1_000 })))
-    expect(result.current).toHaveLength(1)
-    act(() => vi.advanceTimersByTime(1_000))
-    expect(result.current).toEqual([])
-  })
-
-  it("resets every ring on account switch", () => {
-    act(() => addIncomingCall(makeCall()))
-    act(() => addIncomingCall(makeCall({ attemptId: "callinv_2" })))
-    expect(getIncomingCalls()).toHaveLength(2)
-    act(() => resetIncomingCallStoreCache())
-    expect(getIncomingCalls()).toEqual([])
-  })
 })

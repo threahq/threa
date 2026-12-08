@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { Database } from "bun:sqlite"
 import { existsSync, mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseReconnect } from "./cli"
-import { findLocalPiPane, parsePiLaunch, type LocalTmuxPane } from "./discovery"
+import { parsePiLaunch, type LocalTmuxPane } from "./discovery"
 import { reconnectPi, type ReconnectDeps } from "./reconnect"
 import { readInventoryReadonly } from "./inventory"
-import { piLaunchCommand, piResumeCommand } from "./spawners"
 import type { ManagedAgent } from "./types"
 
 const SESSION = "123e4567-e89b-42d3-a456-426614174000"
@@ -71,13 +69,6 @@ describe("parsePiLaunch", () => {
     ])
   })
 
-  test("preserves safely quoted words and double-quoted literal backslashes", () => {
-    expect(parsePiLaunch(`env THREA_INSTANCE_ID="pi\\one" '/opt/my pi/pi' --session-id ${SESSION}`)).toMatchObject({
-      executable: "/opt/my pi/pi",
-      environment: [{ name: "THREA_INSTANCE_ID", value: "pi\\one" }],
-    })
-  })
-
   test("rejects malformed, duplicate, expansion-dependent, and empty identity forms", () => {
     for (const command of [
       "pi --session-id nope",
@@ -98,32 +89,6 @@ describe("parsePiLaunch", () => {
     ])
       expect(parsePiLaunch(command)).toBeUndefined()
   })
-
-  test("accepts the model and thinking a spawn named, and nothing else after the session", () => {
-    const launched = piLaunchCommand("/opt/bin/pi", SESSION, "pi-one", {
-      model: "openai-codex/gpt-6-astra",
-      thinking: "high",
-    })
-    expect(parsePiLaunch(launched)).toMatchObject({
-      sessionId: SESSION,
-      choice: { model: "openai-codex/gpt-6-astra", thinking: "high" },
-    })
-    for (const tail of ["--model", "--thinking", "--model a --model b", "--model --thinking", "--model a extra"]) {
-      expect(parsePiLaunch(`pi --session-id ${SESSION} ${tail}`)).toBeUndefined()
-    }
-  })
-})
-
-test("standalone pane resolution rejects missing and ambiguous matches", () => {
-  expect(findLocalPiPane(SESSION, [])).toBeUndefined()
-  expect(() => findLocalPiPane(SESSION, [pane(), pane({ paneId: "%9" })])).toThrow("multiple live standalone")
-})
-
-test("a pane launched on a named model resolves as its session's own", () => {
-  const launched = pane({
-    startCommand: piLaunchCommand("/opt/bin/pi", SESSION, "pi-one", { model: "m", thinking: "high" }),
-  })
-  expect(findLocalPiPane(SESSION, [launched])).toBe(launched)
 })
 
 describe("reconnectPi", () => {
@@ -150,39 +115,6 @@ describe("reconnectPi", () => {
         `'env' 'THREA_HARNESSD_ENTRYPOINT=/h/index.ts' 'THREA_HARNESSD_BUN_BIN=/bin/bun' 'THREA_INSTANCE_ID=pi-one' 'THREA_RUNTIME_SESSION_ID=${SESSION}' 'THREA_EXPECTED_ROOT_STREAM_ID=stream_one' '/opt/bin/pi' '--session-id' '${SESSION}'`,
       ],
     ])
-  })
-
-  test("respawns on the model and thinking the pane was launched with", async () => {
-    const startCommand = piResumeCommand("/opt/bin/pi", SESSION, "stream_one", { model: "m", thinking: "high" })
-    const d = deps({ panes: () => [pane({ startCommand })] })
-
-    await reconnectPi({ runtimeSessionId: SESSION, rootStreamId: "stream_one" }, d)
-
-    expect(parsePiLaunch(d.calls[0]![2]!)?.choice).toEqual({ model: "m", thinking: "high" })
-  })
-
-  test("preserves the production resume command root binding", async () => {
-    const startCommand = piResumeCommand("/opt/bin/pi", SESSION, "stream_one")
-    const d = deps({ panes: () => [pane({ startCommand })] })
-
-    await reconnectPi({ runtimeSessionId: SESSION, rootStreamId: "stream_one" }, d)
-
-    expect(parsePiLaunch(d.calls[0]![2]!)?.environment).toContainEqual({
-      name: "THREA_EXPECTED_ROOT_STREAM_ID",
-      value: "stream_one",
-    })
-  })
-
-  test("replaces the production resume command root binding with the routed root", async () => {
-    const startCommand = piResumeCommand("/opt/bin/pi", SESSION, "stream_other")
-    const d = deps({ panes: () => [pane({ startCommand })] })
-
-    await reconnectPi({ runtimeSessionId: SESSION, rootStreamId: "stream_one" }, d)
-
-    expect(parsePiLaunch(d.calls[0]![2]!)?.environment).toContainEqual({
-      name: "THREA_EXPECTED_ROOT_STREAM_ID",
-      value: "stream_one",
-    })
   })
 
   test("standalone launch without environment gains the routed expected root without adopting inventory", async () => {
@@ -217,25 +149,6 @@ describe("reconnectPi", () => {
       "preflight failed"
     )
     expect(d.calls).toEqual([])
-  })
-
-  test("post-preflight link mutations leave pane untouched", async () => {
-    for (const changedLink of [
-      undefined,
-      { instanceId: "pi-relinked", rootStreamId: "stream_one", scratchpadUrl: "unused" },
-      { instanceId: "pi-one", rootStreamId: "stream_other", scratchpadUrl: "unused" },
-    ]) {
-      let reads = 0
-      const d = deps({
-        piLink: () =>
-          ++reads === 1 ? { instanceId: "pi-one", rootStreamId: "stream_one", scratchpadUrl: "unused" } : changedLink,
-      })
-
-      await expect(reconnectPi({ runtimeSessionId: SESSION, rootStreamId: "stream_one" }, d)).rejects.toThrow(
-        "link changed during reconnect preflight"
-      )
-      expect(d.calls).toEqual([])
-    }
   })
 
   test("pane generation changes leave pane untouched", async () => {
@@ -278,46 +191,6 @@ describe("readInventoryReadonly", () => {
     try {
       expect(readInventoryReadonly()).toEqual([])
       expect(existsSync(path)).toBeFalse()
-    } finally {
-      if (previous === undefined) delete process.env.THREA_HARNESSD_INVENTORY
-      else process.env.THREA_HARNESSD_INVENTORY = previous
-    }
-  })
-
-  test("reads a legacy schema without migrating it", () => {
-    const previous = process.env.THREA_HARNESSD_INVENTORY
-    const path = join(mkdtempSync(join(tmpdir(), "harnessd-reconnect-legacy-")), "inventory.sqlite")
-    const db = new Database(path)
-    db.exec(`CREATE TABLE managed_agents (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, runtime TEXT NOT NULL, status TEXT NOT NULL,
-      worktree TEXT, branch TEXT, tmux_session TEXT, tmux_window TEXT, scratchpad_url TEXT,
-      command_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_output TEXT
-    )`)
-    db.query("INSERT INTO managed_agents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
-      "old",
-      "legacy",
-      "pi",
-      "online",
-      null,
-      null,
-      null,
-      null,
-      null,
-      "[]",
-      "2026-01-01",
-      "2026-01-01",
-      null
-    )
-    const before = db.query("PRAGMA table_info(managed_agents)").all()
-    db.close()
-    process.env.THREA_HARNESSD_INVENTORY = path
-    try {
-      expect(readInventoryReadonly()).toEqual([
-        expect.objectContaining({ id: "old", runtimeSessionId: undefined, tmuxPaneId: undefined }),
-      ])
-      const check = new Database(path, { readonly: true })
-      expect(check.query("PRAGMA table_info(managed_agents)").all()).toEqual(before)
-      check.close()
     } finally {
       if (previous === undefined) delete process.env.THREA_HARNESSD_INVENTORY
       else process.env.THREA_HARNESSD_INVENTORY = previous

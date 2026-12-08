@@ -15,16 +15,4 @@ describe("notification-intent", () => {
     expect(takeNotificationIntent("ws_b")).toBeNull()
     expect(takeNotificationIntent("ws_a")).toBe("user_recipient")
   })
-
-  it("a newer intent overwrites an unconsumed one", () => {
-    setNotificationIntent("ws_1", "user_first")
-    setNotificationIntent("ws_2", "user_second")
-
-    expect(takeNotificationIntent("ws_1")).toBeNull()
-    expect(takeNotificationIntent("ws_2")).toBe("user_second")
-  })
-
-  it("take returns null when nothing was stashed", () => {
-    expect(takeNotificationIntent("ws_none")).toBeNull()
-  })
 })

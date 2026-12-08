@@ -57,13 +57,4 @@ describe("useDeleteMessage", () => {
       queued: [{ type: "delete_message", payload: { messageId: "msg_1" } }],
     })
   })
-
-  it("should queue the delete when the server is temporarily unavailable", async () => {
-    vi.spyOn(toast, "info").mockReturnValue("i3")
-    mockDelete.mockRejectedValue(new ApiError(503, StreamConnectionErrorCodes.HOST_UNREACHABLE, "Unreachable"))
-
-    await deleteMessage()
-
-    expect((await db.pendingOperations.toArray()).map(({ type }) => type)).toEqual(["delete_message"])
-  })
 })

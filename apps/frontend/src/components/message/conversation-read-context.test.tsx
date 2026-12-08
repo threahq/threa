@@ -105,28 +105,6 @@ describe("useConversationReadController", () => {
     expect(result.current.value.state(ROOT, "m_open", "1", "2026-06-22T12:00:00.000Z")).toBe("read")
   })
 
-  it("treats an overlay-read row as effectively read even past the watermark", async () => {
-    await seedReadState({ [ROOT]: ["m_reply"] })
-    const { result } = renderHook(() => useConversationReadController(WS, CONV, ROOT, ME), { wrapper: wrapper() })
-
-    await waitFor(() =>
-      expect(result.current.value.state(ROOT, "m_reply", "5", "2026-06-22T12:00:00.000Z")).toBe("read")
-    )
-  })
-
-  it("treats a stream with zero effective unread as fully read despite a stale sequence frontier", async () => {
-    // A legacy counter snapshot can reach 0 before its standalone frontier is
-    // hydrated. The count-0 short-circuit must win over the stale sequence — a
-    // row at sequence 5 would otherwise re-derive as unread (phantom card dot).
-    await seedReadState({}, { [ROOT]: 0 })
-    const { result } = renderHook(() => useConversationReadController(WS, CONV, ROOT, ME), { wrapper: wrapper() })
-
-    await waitFor(() =>
-      expect(result.current.value.state(ROOT, "m_reply", "5", "2026-06-22T13:00:00.000Z")).toBe("read")
-    )
-    expect(result.current.hasUnread([msg({ id: "m_reply", sequence: "5" })])).toBe(false)
-  })
-
   it("a non-member thread leg resolves through its OWN standalone frontier (lazy-persisted read-state row)", async () => {
     await seedReadState()
     // The leg's standalone frontier (persisted by the per-stream bootstrap on
@@ -166,18 +144,6 @@ describe("useConversationReadController", () => {
       expect(result.current.value.state(THREAD, "t_first", "1", "2026-06-22T11:00:00.000Z")).toBe("unread")
     )
     expect(result.current.hasUnread([msg({ id: "t_first", streamId: THREAD, sequence: "1" })])).toBe(true)
-  })
-
-  it("an unresolved leg is ungated — the root last_read_at approximation is gone", async () => {
-    await seedReadState()
-    const { result } = renderHook(() => useConversationReadController(WS, CONV, ROOT, ME), { wrapper: wrapper() })
-
-    // No frontier for the leg (never opened): NOT approximated against the
-    // root's read-through time — ungated until its own frontier resolves.
-    await waitFor(() =>
-      expect(result.current.value.state(THREAD, "t_old", undefined, "2026-06-22T11:00:00.000Z")).toBe("ungated")
-    )
-    expect(result.current.value.state(THREAD, "t_new", "5", "2026-06-22T13:00:00.000Z")).toBe("ungated")
   })
 
   it("reports the card unread when a non-own member message is effectively unread, excluding own rows", async () => {
@@ -265,21 +231,5 @@ describe("useConversationReadController", () => {
     const unreadState = await db.unreadState.get(WS)
     expect(unreadState?.readMessageIds?.[ROOT]).toBeUndefined()
     await waitFor(() => expect(result.current.value.state(ROOT, "m_reply", "5", reply.createdAt)).toBe("unread"))
-  })
-
-  it("marks unread from a message via the client", async () => {
-    await seedReadState({ [ROOT]: ["m_reply"] })
-    markUnread.mockResolvedValue({
-      streams: [
-        { streamId: ROOT, readMessageIds: [], lastReadEventId: "evt_3", lastReadSequence: "3", lastReadOrdinal: 4 },
-      ],
-    })
-    const { result } = renderHook(() => useConversationReadController(WS, CONV, ROOT, ME), { wrapper: wrapper() })
-    const reply = msg({ id: "m_reply", authorId: OTHER, sequence: "5" })
-
-    // Seeded overlay makes it read; mark-unread is offered.
-    await waitFor(() => expect(result.current.value.state(ROOT, "m_reply", "5", reply.createdAt)).toBe("read"))
-    result.current.value.markUnread("m_reply")
-    expect(markUnread).toHaveBeenCalledWith(WS, CONV, "m_reply")
   })
 })

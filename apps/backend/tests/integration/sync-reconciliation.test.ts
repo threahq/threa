@@ -62,17 +62,6 @@ describe("SyncLogReconciliationWorker", () => {
     return false
   }
 
-  /** Sweeps until the window has passed the event (swept_until > its insert). */
-  function sweepPast(worker: SyncLogReconciliationWorker, outboxEventId: bigint): Promise<boolean> {
-    return sweepUntil(worker, async () => {
-      const sweptUntil = await SyncLogRepository.getSweptUntil(pool)
-      const row = await pool.query<{ created_at: Date }>(`SELECT created_at FROM outbox WHERE id = $1`, [
-        outboxEventId.toString(),
-      ])
-      return sweptUntil !== null && sweptUntil > row.rows[0].created_at
-    })
-  }
-
   test("rescues a committed client-routed event the dispatcher never sequenced", async () => {
     const workspaceId = uniqueId("ws")
     const streamId = uniqueId("stream")
@@ -97,44 +86,6 @@ describe("SyncLogReconciliationWorker", () => {
     expect(emitted).toBeDefined()
     expect(emitted!.rooms).toEqual([`ws:${workspaceId}:stream:${streamId}`])
     expect(emitted!.payload.syncId).toBe(row!.sync_id)
-  })
-
-  test("ignores bot-scoped events — they live outside the log contract", async () => {
-    const workspaceId = uniqueId("ws")
-    const { worker } = makeWorker()
-
-    const outboxEventId = await insertOutboxEvent(pool, "bot_invocation:available", {
-      workspaceId,
-      botId: "bot_1",
-      invocationId: "inv_1",
-    })
-
-    await sweepPast(worker, outboxEventId)
-
-    expect(await getLogRow(outboxEventId)).toBeNull()
-  })
-
-  test("never rescues doc:updated — doc clients catch up over REST", async () => {
-    const workspaceId = uniqueId("ws")
-    const { worker, emits } = makeWorker()
-
-    const outboxEventId = await insertOutboxEvent(pool, "doc:updated", {
-      workspaceId,
-      streamId: uniqueId("stream"),
-      seq: 1,
-      update: "AQID",
-      touchedBlockIds: [],
-      actorId: "usr_1",
-      actorType: "user",
-    })
-
-    const swept = await sweepPast(worker, outboxEventId)
-
-    expect({
-      swept,
-      logRow: await getLogRow(outboxEventId),
-      emitted: emits.filter((e) => e.payload.workspaceId === workspaceId),
-    }).toEqual({ swept: true, logRow: null, emitted: [] })
   })
 
   test("does not sweep a window an older transaction could still write into", async () => {

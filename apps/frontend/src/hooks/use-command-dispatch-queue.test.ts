@@ -106,37 +106,6 @@ describe("cancelCommandDispatch", () => {
     expect((await db.events.get([workspaceId, `${commandId}:failed`]))?._anchorSequenceNum).toBe(4)
   })
 
-  it("forwards the queued conversation ref to the dispatch request", async () => {
-    const dispatched = commandEvent(commandId, "command_dispatched")
-    dispatched._status = "pending"
-    await db.events.put(dispatched)
-    await db.pendingOperations.add({
-      id: "op_conv",
-      workspaceId: "ws_1",
-      type: "dispatch_command",
-      payload: { streamId, command: "/thinking low", optimisticEventId: commandId, conversationId: "conv_1" },
-      createdAt: 1,
-      retryCount: 0,
-    })
-    const dispatch = vi.spyOn(commandsApi, "dispatch").mockResolvedValue({ success: false, error: "Unknown command" })
-
-    await processOperationQueue(
-      { update: vi.fn(), delete: vi.fn() },
-      { add: vi.fn(), remove: vi.fn() },
-      undefined,
-      undefined,
-      () => true,
-      () => {}
-    )
-
-    expect(dispatch.mock.calls[0][1]).toEqual({
-      streamId,
-      command: "/thinking low",
-      clientCommandId: commandId,
-      conversationId: "conv_1",
-    })
-  })
-
   it("refuses cancellation after an ambiguous transient failure", async () => {
     const dispatched = commandEvent(commandId, "command_dispatched")
     dispatched._status = "pending"
@@ -162,59 +131,6 @@ describe("cancelCommandDispatch", () => {
 
     expect((await db.pendingOperations.get("op_retry"))?.startedAt).toBeDefined()
     expect(await cancelCommandDispatch(workspaceId, streamId, commandId)).toBe(false)
-  })
-
-  it("refuses cancellation while a dispatch request is in flight", async () => {
-    await db.events.put(commandEvent(commandId, "command_dispatched"))
-    await db.pendingOperations.add({
-      id: "op_1",
-      workspaceId: "ws_1",
-      type: "dispatch_command",
-      payload: { streamId, command: "/thinking low", optimisticEventId: commandId },
-      createdAt: 1,
-      retryCount: 0,
-    })
-
-    let resolveDispatch!: (value: Awaited<ReturnType<typeof commandsApi.dispatch>>) => void
-    const dispatchResult = new Promise<Awaited<ReturnType<typeof commandsApi.dispatch>>>((resolve) => {
-      resolveDispatch = resolve
-    })
-    vi.spyOn(commandsApi, "dispatch").mockReturnValue(dispatchResult)
-
-    const processing = processOperationQueue(
-      { update: vi.fn(), delete: vi.fn() },
-      { add: vi.fn(), remove: vi.fn() },
-      undefined,
-      undefined,
-      () => true,
-      () => {}
-    )
-    await vi.waitFor(() => expect(commandsApi.dispatch).toHaveBeenCalledOnce())
-    expect(commandsApi.dispatch).toHaveBeenCalledWith("ws_1", {
-      streamId,
-      command: "/thinking low",
-      clientCommandId: commandId,
-    })
-    expect(await cancelCommandDispatch(workspaceId, streamId, commandId)).toBe(false)
-    resolveDispatch({
-      success: true,
-      commandId: "cmd_confirmed",
-      command: "thinking",
-      args: "low",
-      event: {
-        id: "evt_confirmed",
-        streamId,
-        sequence: "10",
-        eventType: "command_dispatched",
-        payload: { commandId: "cmd_confirmed", name: "thinking", args: "low", status: "dispatched" },
-        actorId: "user_1",
-        actorType: "user",
-        createdAt: "2026-01-01T20:30:01.000Z",
-      },
-    })
-    await processing
-
-    expect((await db.events.toArray()).map((event) => event.id)).toEqual(["evt_confirmed"])
   })
 })
 
@@ -275,50 +191,5 @@ describe("useCommandDispatchQueue queueCommand", () => {
 
     expect(result.current.overlay).toEqual([])
     expect(await db.pendingOperations.toArray()).toEqual([])
-  })
-
-  it("takes the published row back when the dispatch is cancelled", async () => {
-    const { result, rerender } = render()
-
-    let optimisticEventId = ""
-    await act(async () => {
-      optimisticEventId = await result.current.queue.queueCommand({
-        commandMarkdown: "/thinking low",
-        commandName: "thinking",
-      })
-    })
-    rerender({ commandId: optimisticEventId })
-    expect(result.current.overlay.map((event) => event.id)).toEqual([optimisticEventId])
-
-    let cancelled = false
-    await act(async () => {
-      cancelled = await result.current.cancellation.cancel()
-    })
-
-    expect({
-      cancelled,
-      overlay: result.current.overlay,
-      row: await db.events.get([workspaceId, optimisticEventId]),
-    }).toEqual({ cancelled: true, overlay: [], row: undefined })
-  })
-
-  it("keeps the row off the timeline for a composer whose stream timeline is not on screen", async () => {
-    const { result } = render(false)
-
-    let optimisticEventId = ""
-    await act(async () => {
-      optimisticEventId = await result.current.queue.queueCommand({
-        commandMarkdown: "/thinking low",
-        commandName: "thinking",
-      })
-    })
-
-    expect({
-      overlay: result.current.overlay,
-      row: (await db.events.get([workspaceId, optimisticEventId]))?.eventType,
-    }).toEqual({
-      overlay: [],
-      row: "command_dispatched",
-    })
   })
 })

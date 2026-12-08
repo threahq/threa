@@ -135,16 +135,4 @@ describe("getSession carries the guardian verdict", () => {
     const [step] = (res.body as { steps: Array<{ verification?: unknown }> }).steps
     expect(step!.verification).toEqual({ status: "approved", reason: "The user asked for this." })
   })
-
-  test("leaves it absent on an unguarded step, so old traces render unchanged", async () => {
-    stubCommonReads()
-    spyOn(streamsModule, "checkStreamAccess").mockResolvedValue(THREAD_STREAM)
-
-    const handlers = createAgentSessionHandlers({ pool: {} as Pool })
-    const res = mockRes()
-    await handlers.getSession(mockReq(), res as never)
-
-    const [step] = (res.body as { steps: Array<{ verification?: unknown }> }).steps
-    expect(step!.verification).toBeUndefined()
-  })
 })

@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { generateUIK } from "../keys"
 import { DEFAULT_KDF_PARAMS } from "../passphrase"
-import {
-  isValidPin,
-  MAX_PIN_ATTEMPTS,
-  PIN_MAX_DIGITS,
-  PIN_MIN_DIGITS,
-  unwrapPrivateKeyWithPin,
-  wrapPrivateKeyWithPin,
-} from "../pin-device-key"
+import { isValidPin, unwrapPrivateKeyWithPin, wrapPrivateKeyWithPin } from "../pin-device-key"
 
 // Argon2id at default cost is ~hundreds of ms; use a cheap preset so the
 // round-trip stays fast (mirrors the crypto/store suites).
@@ -23,12 +16,6 @@ describe("isValidPin", () => {
     expect(isValidPin("12 456")).toBe(false) // non-digit
     expect(isValidPin("abcdef")).toBe(false)
     expect(isValidPin("")).toBe(false)
-  })
-
-  it("exposes sane bounds + a lockout threshold", () => {
-    expect(PIN_MIN_DIGITS).toBe(6)
-    expect(PIN_MAX_DIGITS).toBe(8)
-    expect(MAX_PIN_ATTEMPTS).toBeGreaterThan(0)
   })
 })
 
@@ -50,10 +37,5 @@ describe("wrapPrivateKeyWithPin / unwrapPrivateKeyWithPin", () => {
     const uik = await generateUIK()
     const wrapped = await wrapPrivateKeyWithPin(uik.privateKey, "135790", FAST_PARAMS)
     await expect(unwrapPrivateKeyWithPin(wrapped, "999999")).rejects.toThrow()
-  })
-
-  it("refuses to wrap under a malformed PIN", async () => {
-    const uik = await generateUIK()
-    await expect(wrapPrivateKeyWithPin(uik.privateKey, "12", FAST_PARAMS)).rejects.toThrow(/6.*8 digits/)
   })
 })

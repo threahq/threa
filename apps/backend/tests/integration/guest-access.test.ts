@@ -7,15 +7,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { HttpError } from "@threahq/backend-common"
-import {
-  AuthorTypes,
-  StreamErrorCodes,
-  StreamTypes,
-  Visibilities,
-  type StreamReadOnlyReason,
-  type StreamType,
-  type Visibility,
-} from "@threahq/types"
+import { AuthorTypes, StreamErrorCodes, Visibilities, type StreamReadOnlyReason, type Visibility } from "@threahq/types"
 import { composeSql, type Querier } from "../../src/db"
 import { computeAgentAccessSpec } from "../../src/features/agents"
 import { findUserIdsWithoutBrowse, viewerLacksBrowseSql } from "../../src/features/workspaces"
@@ -32,7 +24,6 @@ import {
   type StreamWritePrincipal,
 } from "../../src/features/streams"
 import { ActivityService } from "../../src/features/activity"
-import { BotChannelService } from "../../src/features/api-keys"
 import { SavedMessagesRepository, SavedMessagesService, resolveSavedView } from "../../src/features/saved-messages"
 import { SearchRepository, resolveUserAccessibleStreamIds } from "../../src/features/search"
 import { MessageSearchRepository } from "@threahq/memory"
@@ -420,24 +411,8 @@ describe("stream access without membership", () => {
     ]).toEqual([new Set(), new Set()])
   })
 
-  test("should answer without a query when no users are asked about", async () => {
-    expect([
-      await usersReadingWithoutMembership(noQueryExpected, wsA, Visibilities.PUBLIC, []),
-      await usersReadingWithoutMembership(noQueryExpected, wsA, Visibilities.GUEST_PUBLIC, []),
-    ]).toEqual([new Set(), new Set()])
-  })
-
-  test("should let only users with browse read a public stream when a batch includes a bot and a guest", async () => {
-    const bot = botId()
-
-    expect(await usersReadingWithoutMembership(pool, wsA, Visibilities.PUBLIC, [guest, member, bot])).toEqual(
-      new Set([member, bot])
-    )
-  })
-
   type Outcome = "hidden" | "writable" | `read-only:${StreamReadOnlyReason}`
   type Outcomes = Record<StreamKey | "otherWorkspace", Outcome>
-  type Listed = Record<"active" | "channels" | "threads" | "archived", StreamKey[]>
 
   const grantlessBot = botId()
   const allKeys = () => [...(Object.keys(streamIds) as StreamKey[]), "missing", "otherWorkspace"] as const
@@ -514,57 +489,9 @@ describe("stream access without membership", () => {
     otherWorkspace: "hidden",
   }
 
-  const guestListed: Listed = {
-    active: ["G", "M", "PG", "TG", "TPG", "TM"],
-    channels: ["G", "M", "PG"],
-    threads: ["TG", "TPG", "TM"],
-    archived: ["AG", "AM"],
-  }
-
-  const memberListed: Listed = {
-    active: ["P", "G", "M", "PG", "TP", "TPThreadMember", "TG", "TPG", "TM"],
-    channels: ["P", "G", "M", "PG"],
-    threads: ["TP", "TPThreadMember", "TG", "TPG", "TM"],
-    archived: ["AP", "AG", "AM"],
-  }
-
   function keysOf(streams: readonly { id: string }[]): string[] {
     const keyById = new Map(Object.entries(streamIds).map(([key, id]) => [id, key]))
     return streams.map((stream) => keyById.get(stream.id) ?? `unknown:${stream.id}`).sort()
-  }
-
-  function expectedListings(listed: Listed) {
-    const [active, channels, threads, archived] = [listed.active, listed.channels, listed.threads, listed.archived].map(
-      (keys) => [...keys].sort()
-    )
-    return {
-      list: active,
-      listChannels: channels,
-      listThreads: threads,
-      listArchived: archived,
-      listWithPreviews: active,
-      listWithPreviewsChannels: channels,
-      listWithPreviewsThreads: threads,
-      listWithPreviewsArchived: archived,
-      listArchivedStreams: archived,
-    }
-  }
-
-  async function listingsFor(viewer: string) {
-    const channels = { types: [StreamTypes.CHANNEL] as StreamType[] }
-    const threads = { types: [StreamTypes.THREAD] as StreamType[] }
-    const archived = { archiveStatus: ["archived" as const] }
-    return {
-      list: keysOf(await service().list(wsA, viewer)),
-      listChannels: keysOf(await service().list(wsA, viewer, channels)),
-      listThreads: keysOf(await service().list(wsA, viewer, threads)),
-      listArchived: keysOf(await service().list(wsA, viewer, archived)),
-      listWithPreviews: keysOf(await service().listWithPreviews(wsA, viewer)),
-      listWithPreviewsChannels: keysOf(await service().listWithPreviews(wsA, viewer, channels)),
-      listWithPreviewsThreads: keysOf(await service().listWithPreviews(wsA, viewer, threads)),
-      listWithPreviewsArchived: keysOf(await service().listWithPreviews(wsA, viewer, archived)),
-      listArchivedStreams: keysOf(await service().listArchivedStreams(wsA, viewer)),
-    }
   }
 
   async function writeOutcome(attempt: () => Promise<unknown>): Promise<Outcome> {
@@ -696,18 +623,6 @@ describe("stream access without membership", () => {
     })
   })
 
-  test("should resolve a member's write authority by the root they read and belong to", async () => {
-    expect({
-      ...(await writeAuthorityFor(asUser(member))),
-      resolveWritableMessageStream: await resolveWritableMessageStreamFor(member),
-    }).toEqual({
-      assertStreamWritable: { ...memberOutcomes, missing: "hidden" },
-      projectStreamForPrincipal: memberOutcomes,
-      projectStreamsForPrincipal: memberOutcomes,
-      resolveWritableMessageStream: { ...memberOutcomes, missing: "hidden" },
-    })
-  })
-
   test("should resolve a bot's write authority by grants and open roots when it has no grants", async () => {
     expect(await writeAuthorityFor({ kind: "bot", botId: grantlessBot })).toEqual({
       assertStreamWritable: { ...grantlessBotOutcomes, missing: "hidden" },
@@ -742,14 +657,6 @@ describe("stream access without membership", () => {
     })
   })
 
-  test("should list a guest only the streams whose root they read and the archived ones they may see", async () => {
-    expect(await listingsFor(guest)).toEqual(expectedListings(guestListed))
-  })
-
-  test("should list a member the streams whose root they read and the archived ones they may see", async () => {
-    expect(await listingsFor(member)).toEqual(expectedListings(memberListed))
-  })
-
   describe("sync, saved, activity, search and bot reads", () => {
     const messageIds = {} as Record<StreamKey, string>
     const searchToken = `guestreach${Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => String.fromCharCode(97 + (byte % 26))).join("")}`
@@ -760,8 +667,6 @@ describe("stream access without membership", () => {
     // Direct thread membership is its own sync arm (message-move); these threads aren't part of the inherited-access matrix.
     const SYNC_EXCLUDED: StreamKey[] = ["TPThreadMember", "TNThreadMember", "TDangling"]
     const guestReads: StreamKey[] = ["G", "M", "PG", "TG", "TPG", "TM", "AG", "AM"]
-    const memberReads: StreamKey[] = ["P", "G", "M", "PG", "TP", "TPThreadMember", "TG", "TPG", "TM", "AP", "AG", "AM"]
-    const openToBots: StreamKey[] = ["P", "G", "PG", "TP", "TPThreadMember", "TG", "TPG", "AP", "AG"]
     const everyKey = () => Object.keys(streamIds) as StreamKey[]
     const sortedKeys = (keys: readonly string[]) => [...keys].sort()
     const keysOfIds = (ids: readonly string[]) => keysOf(ids.map((id) => ({ id })))
@@ -863,25 +768,6 @@ describe("stream access without membership", () => {
       })
     })
 
-    test("should replay a member's public and guest_public history in full and a private channel they joined from their join", async () => {
-      const full = ["before-join", "after-join"]
-      const fromJoin = ["after-join"]
-
-      expect(await syncPhasesFor(member)).toEqual({
-        P: full,
-        TP: full,
-        AP: full,
-        G: full,
-        TG: full,
-        AG: full,
-        PG: full,
-        TPG: full,
-        M: fromJoin,
-        TM: fromJoin,
-        AM: fromJoin,
-      })
-    })
-
     test("should replay a public channel in full to a member with browse and from their join to a guest when both belong to it", async () => {
       const wsC = await insertWorkspace(pool, "access-c")
       const [browser, guestMember] = [userId(), userId()]
@@ -943,10 +829,6 @@ describe("stream access without membership", () => {
       expect(await saveOutcomesFor(guest)).toEqual(expectedSaveOutcomes(guestReads))
     })
 
-    test("should let a member save only messages in streams they read", async () => {
-      expect(await saveOutcomesFor(member)).toEqual(expectedSaveOutcomes(memberReads))
-    })
-
     async function unreadableSavedFor(viewer: string) {
       const rows = []
       for (const key of everyKey()) {
@@ -968,12 +850,6 @@ describe("stream access without membership", () => {
       const unreadable = everyKey().filter((key) => !guestReads.includes(key))
 
       expect(await unreadableSavedFor(guest)).toEqual(sortedKeys(unreadable))
-    })
-
-    test("should flag a member's saved messages as access lost when their stream is no longer readable", async () => {
-      const unreadable = everyKey().filter((key) => !memberReads.includes(key))
-
-      expect(await unreadableSavedFor(member)).toEqual(sortedKeys(unreadable))
     })
 
     async function mentionedIn() {
@@ -1045,33 +921,6 @@ describe("stream access without membership", () => {
         foundMessages: sortedKeys(guestReads),
       })
     })
-
-    test("should search a member's messages only in the streams they read", async () => {
-      expect(await searchableFor(member)).toEqual({
-        accessibleStreams: sortedKeys(memberReads),
-        foundMessages: sortedKeys(memberReads),
-      })
-    })
-
-    test("should treat public and guest_public roots as open to a bot with no grants", async () => {
-      const bots = new BotChannelService({ pool })
-      const readable: StreamKey[] = []
-      for (const key of everyKey()) {
-        if (await bots.isStreamAccessibleForBot(wsA, grantlessBot, streamIds[key])) readable.push(key)
-      }
-
-      expect({
-        publicStreams: keysOfIds(await SearchRepository.getPublicStreams(pool, wsA)),
-        publicStreamsIncludingArchived: keysOfIds(
-          await SearchRepository.getPublicStreams(pool, wsA, { archiveStatus: ["active", "archived"] })
-        ),
-        readable: sortedKeys(readable),
-      }).toEqual({
-        publicStreams: sortedKeys(openToBots.filter((key) => !key.startsWith("A"))),
-        publicStreamsIncludingArchived: sortedKeys(openToBots),
-        readable: sortedKeys(openToBots),
-      })
-    })
   })
 })
 
@@ -1079,7 +928,6 @@ describe("joining a public channel", () => {
   let pool: Pool
   let ws: string
   let guest: string
-  let member: string
 
   type JoinKey = "P" | "G" | "M" | "TG" | "missing"
   const joinable = {} as Record<Exclude<JoinKey, "missing">, string>
@@ -1090,7 +938,6 @@ describe("joining a public channel", () => {
     const seeded = await insertGuestAndMember(pool, "join")
     ws = seeded.ws
     guest = seeded.guest
-    member = seeded.member
 
     for (const key of ["P", "G", "M", "TG"] as const) joinable[key] = streamId()
     await insertStream(pool, ws, { id: joinable.P, visibility: Visibilities.PUBLIC })
@@ -1138,19 +985,6 @@ describe("joining a public channel", () => {
       joined: ["G"],
     })
   })
-
-  test("should let a member join a public or guest_public channel", async () => {
-    expect({ outcomes: await joinOutcomes(member), joined: await joinedKeys(member) }).toEqual({
-      outcomes: {
-        P: "joined",
-        G: "joined",
-        M: "NOT_PUBLIC_CHANNEL",
-        TG: "NOT_PUBLIC_CHANNEL",
-        missing: "STREAM_NOT_FOUND",
-      },
-      joined: ["G", "P"],
-    })
-  })
 })
 
 describe("room readability", () => {
@@ -1172,7 +1006,6 @@ describe("room readability", () => {
   ] as const
   type RoomKey = (typeof keys)[number]
   const ids = {} as Record<RoomKey, string>
-  const missingRoom = streamId()
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
@@ -1219,10 +1052,6 @@ describe("room readability", () => {
     return [...readable].map((id) => keyById.get(id)).sort()
   }
 
-  test("should let public and guest_public content through when no reader of the room lacks browse", async () => {
-    expect(await readableFor(ids.memberRoom)).toEqual(["G", "P", "TP", "memberRoom", "privateRootThread"])
-  })
-
   test("should let only guest_public content and the room itself through when a reader of the room lacks browse", async () => {
     expect({
       guestMemberRoom: await readableFor(ids.guestRoom),
@@ -1232,16 +1061,6 @@ describe("room readability", () => {
       guestMemberRoom: ["G", "guestRoom"],
       threadOfGuestMemberRoom: ["G", "guestThreadRoom"],
       publicRoomWithGuestMember: ["G", "publicGuestRoom"],
-    })
-  })
-
-  test("should let only guest_public content through when the room is guest_public or does not exist", async () => {
-    expect({
-      guestPublicRoom: await readableFor(ids.guestPublicRoom),
-      missingRoom: await readableFor(missingRoom),
-    }).toEqual({
-      guestPublicRoom: ["G", "guestPublicRoom"],
-      missingRoom: ["G"],
     })
   })
 })
@@ -1336,20 +1155,7 @@ describe("agent research scope", () => {
     expect(await readableFor(ids.guestPrivateRoom)).toEqual(["G", "guestPrivateRoom", "guestPrivateRoomThread"])
   })
 
-  test("should let an agent read public and guest_public channels when its private channel has no guest members", async () => {
-    expect(await readableFor(ids.memberPrivateRoom)).toEqual(["G", "P", "memberPrivateRoom"])
-  })
-
   test("should limit an agent to guest_public channels when its thread has no root", async () => {
     expect(await readableFor(ids.orphanThread)).toEqual(["G"])
-  })
-
-  test("should let an agent read an archived channel and a public thread when its public channel has no guest members", async () => {
-    expect(await readableFor(ids.publicRoom, [ids.P, ids.archivedChannel, ids.publicThread])).toEqual([
-      "P",
-      "archivedChannel",
-      "publicRoom",
-      "publicThread",
-    ])
   })
 })

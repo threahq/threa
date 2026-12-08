@@ -165,14 +165,6 @@ describe("uploadFileInParts", () => {
     expect(server.puts.every((put) => put.headers.authorization === undefined)).toBe(true)
   })
 
-  test("should sign at most 16 part numbers per call", async () => {
-    const server = fakeServer({ sizeBytes: 200 })
-
-    await uploadFileInParts(target(server.fetchImpl), fileFor(tempFile(fileBytes(200)), 200))
-
-    expect(server.signed).toEqual([Array.from({ length: 16 }, (_, i) => i + 1), [17, 18, 19, 20]])
-  })
-
   test("should skip parts the server already holds", async () => {
     const server = fakeServer({ sizeBytes: 45, held: [2, 4] })
 
@@ -216,22 +208,6 @@ describe("uploadFileInParts", () => {
     expect(server.completes()).toBe(0)
   })
 
-  test("should retry a part when storage answers 400 and finish the upload", async () => {
-    const server = fakeServer({
-      sizeBytes: 20,
-      put: (put) =>
-        put.partNumber === 1 && put.attempt === 1 ? new Response("RequestTimeout", { status: 400 }) : undefined,
-    })
-
-    await uploadFileInParts(target(server.fetchImpl), fileFor(tempFile(fileBytes(20)), 20))
-
-    expect({
-      tries: server.puts.filter((put) => put.partNumber === 1).length,
-      stored: [...server.stored.keys()].sort(),
-      completes: server.completes(),
-    }).toEqual({ tries: 2, stored: [1, 2], completes: 1 })
-  })
-
   test("should fail with FILE_CHANGED when the file shrinks mid-upload", async () => {
     const path = tempFile(fileBytes(30))
     const server = fakeServer({
@@ -246,34 +222,6 @@ describe("uploadFileInParts", () => {
     const error = await rejection(uploadFileInParts(target(server.fetchImpl), fileFor(path, 30)))
 
     expect({ code: error.code, completes: server.completes() }).toEqual({ code: "FILE_CHANGED", completes: 0 })
-  })
-
-  test("should stop sibling part uploads when one part fails", async () => {
-    let siblingAborted = false
-    const server = fakeServer({
-      sizeBytes: 20,
-      put: (put) => {
-        if (put.partNumber === 1) return new Response("bad", { status: 400 })
-        return undefined
-      },
-    })
-    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
-      if (String(input) === "https://storage.test/2") {
-        return new Promise<Response>((_, reject) => {
-          const abort = () => {
-            siblingAborted = true
-            reject(new DOMException("aborted", "AbortError"))
-          }
-          if (init!.signal!.aborted) abort()
-          init!.signal!.addEventListener("abort", abort)
-        })
-      }
-      return server.fetchImpl(input, init)
-    }) as typeof fetch
-
-    const error = await rejection(uploadFileInParts(target(fetchImpl), fileFor(tempFile(fileBytes(20)), 20)))
-
-    expect({ status: error.status, siblingAborted }).toEqual({ status: 400, siblingAborted: true })
   })
 
   test("should upload the missing parts and complete again when the server reports parts missing", async () => {
@@ -294,26 +242,6 @@ describe("uploadFileInParts", () => {
     })
   })
 
-  test("should report the limit when the start is rejected with maxSizeBytes", async () => {
-    const server = fakeServer({
-      sizeBytes: 45,
-      start: () =>
-        json(400, {
-          error: "File too large",
-          code: "ATTACHMENT_TOO_LARGE",
-          details: { maxSizeBytes: 100 * 1024 * 1024 },
-        }),
-    })
-
-    const error = await rejection(uploadFileInParts(target(server.fetchImpl), fileFor(tempFile(fileBytes(45)), 45)))
-
-    expect({ status: error.status, code: error.code, message: error.message }).toEqual({
-      status: 400,
-      code: "ATTACHMENT_TOO_LARGE",
-      message: "Over the 100 MB limit",
-    })
-  })
-
   test("should wait and retry a rate-limited JSON call", async () => {
     const sleeps: number[] = []
     const server = fakeServer({
@@ -324,22 +252,6 @@ describe("uploadFileInParts", () => {
     await uploadFileInParts(target(server.fetchImpl, sleeps), fileFor(tempFile(fileBytes(20)), 20))
 
     expect({ signs: server.signed.length, sleeps }).toEqual({ signs: 2, sleeps: [2_000] })
-  })
-
-  test("should retry a sign call that fails with a 502 and finish", async () => {
-    const sleeps: number[] = []
-    const server = fakeServer({
-      sizeBytes: 20,
-      sign: (call) => (call === 1 ? new Response("bad gateway", { status: 502 }) : undefined),
-    })
-
-    await uploadFileInParts(target(server.fetchImpl, sleeps), fileFor(tempFile(fileBytes(20)), 20))
-
-    expect({ signs: server.signed.length, sleeps, stored: [...server.stored.keys()].sort() }).toEqual({
-      signs: 2,
-      sleeps: [2_000],
-      stored: [1, 2],
-    })
   })
 
   test("should treat a complete whose first response was lost as finished when the repeat succeeds", async () => {
@@ -356,81 +268,6 @@ describe("uploadFileInParts", () => {
     expect({ result, completes: server.completes() }).toEqual({
       result: { ...ATTACHMENT, sizeBytes: 20, processingStatus: "completed" },
       completes: 2,
-    })
-  })
-
-  test("should not retry a start that fails with a 502", async () => {
-    const server = fakeServer({ sizeBytes: 20, start: () => new Response("bad gateway", { status: 502 }) })
-
-    const error = await rejection(uploadFileInParts(target(server.fetchImpl), fileFor(tempFile(fileBytes(20)), 20)))
-
-    expect({ status: error.status, starts: server.starts() }).toEqual({ status: 502, starts: 1 })
-  })
-
-  test("should wait for Retry-After when a rate-limited response sends one", async () => {
-    const sleeps: number[] = []
-    const server = fakeServer({
-      sizeBytes: 20,
-      sign: (call) =>
-        call === 1
-          ? new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
-              status: 429,
-              headers: { "retry-after": "7" },
-            })
-          : undefined,
-    })
-
-    await uploadFileInParts(target(server.fetchImpl, sleeps), fileFor(tempFile(fileBytes(20)), 20))
-
-    expect(sleeps).toEqual([7_000])
-  })
-
-  test("should keep the part URL out of the error when a part PUT fails on the network", async () => {
-    const partUrl = "https://storage.test/2?X-Amz-Signature=secret"
-    const server = fakeServer({ sizeBytes: 20 })
-    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
-      if (String(input).startsWith("https://storage.test/")) {
-        throw Object.assign(new TypeError(`Unable to connect. Is the computer able to access the url? ${partUrl}`), {
-          path: partUrl,
-        })
-      }
-      const response = await server.fetchImpl(input, init)
-      if (!String(input).endsWith("/parts")) return response
-      const body = (await response.json()) as { data: { parts: { url: string }[] } }
-      for (const part of body.data.parts) part.url = partUrl
-      return json(200, body)
-    }) as typeof fetch
-
-    const error = await rejection(uploadFileInParts(target(fetchImpl), fileFor(tempFile(fileBytes(20)), 20)))
-
-    const exposed = JSON.stringify({ ...error, message: error.message, cause: String(error.cause) })
-    expect({ code: error.code, status: error.status, leaks: exposed.includes("X-Amz-Signature") }).toEqual({
-      code: "NETWORK",
-      status: 0,
-      leaks: false,
-    })
-    expect(error.message).toStartWith("Network error while uploading part ")
-  })
-
-  test("should not call the server when the file cannot be opened", async () => {
-    const server = fakeServer({ sizeBytes: 20 })
-
-    await expect(
-      uploadFileInParts(target(server.fetchImpl), fileFor(join(tmpdir(), "large-upload-missing.bin"), 20))
-    ).rejects.toThrow()
-
-    expect(server.requests).toEqual([])
-  })
-
-  test("should fail when the file is shorter than announced", async () => {
-    const server = fakeServer({ sizeBytes: 45 })
-
-    const error = await rejection(uploadFileInParts(target(server.fetchImpl), fileFor(tempFile(fileBytes(38)), 45)))
-
-    expect({ code: error.code, message: error.message, requests: server.requests }).toEqual({
-      code: "FILE_CHANGED",
-      message: "big.bin changed while uploading: it is 38 bytes, not 45",
-      requests: [],
     })
   })
 

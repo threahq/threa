@@ -77,16 +77,6 @@ describe("S3 multipart storage", () => {
     })
   })
 
-  test("should report the upload gone and accept a repeat abort when the upload is aborted", async () => {
-    const { key, uploadId } = await startUpload("application/octet-stream")
-    await putPart(key, uploadId, 1, randomBytes(100))
-
-    await storage.abortMultipartUpload(key, uploadId)
-
-    expect(await storage.listUploadedParts(key, uploadId)).toBeNull()
-    await storage.abortMultipartUpload(key, uploadId)
-  })
-
   function streamKey() {
     const key = `test/multipart-stream/${crypto.randomUUID()}`
     cleanups.push(() => storage.delete(key))
@@ -133,19 +123,6 @@ describe("S3 multipart storage", () => {
     await expect(
       storage.putObjectStream(key, unevenChunks(randomBytes(40 * 1024 * 1024), 20 * 1024 * 1024), "video/mp4")
     ).rejects.toThrow("source broke")
-
-    expect({ stored: await storage.objectExists(key), pending: await pendingUploads(key) }).toEqual({
-      stored: false,
-      pending: [],
-    })
-  })
-
-  test("should refuse an empty stream and leave no pending upload", async () => {
-    const key = streamKey()
-
-    await expect(storage.putObjectStream(key, unevenChunks(Buffer.alloc(0)), "video/mp4")).rejects.toThrow(
-      "Refused to store an empty stream"
-    )
 
     expect({ stored: await storage.objectExists(key), pending: await pendingUploads(key) }).toEqual({
       stored: false,

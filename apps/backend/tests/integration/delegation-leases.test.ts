@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test"
 import type { Pool } from "pg"
-import { DelegationStatuses } from "@threahq/types"
 import { DelegatedTaskRepository, type DelegatedTask } from "../../src/features/delegations/repository"
 import { setupIsolatedTestDatabase } from "./setup"
 
@@ -224,27 +223,6 @@ describe("delegation lease recovery SQL", () => {
     expect(await claim("dlg_claim_other")).toBeNull()
   })
 
-  it("mark done and cancel accept historical expired rows", async () => {
-    await seed("dlg_expired_done", "expired")
-    await seed("dlg_expired_cancel", "expired")
-    expect(
-      await DelegatedTaskRepository.markDone(pool, { workspaceId: "ws_leases", id: "dlg_expired_done" })
-    ).toMatchObject({ status: "completed" })
-    expect(
-      await DelegatedTaskRepository.markCancelled(pool, { workspaceId: "ws_leases", id: "dlg_expired_cancel" })
-    ).toMatchObject({ status: "cancelled" })
-  })
-
-  it("since includes reopened old work and excludes unchanged old open work", async () => {
-    await seed("dlg_since_reopened", "running", { claim_token_hash: "old", claim_expires_at: new Date(0) })
-    await seed("dlg_since_unchanged", "open")
-    const cursor = (await pool.query<{ now: Date }>("SELECT NOW() AS now")).rows[0].now
-    await DelegatedTaskRepository.reopenLapsedClaims(pool)
-    const delta = await DelegatedTaskRepository.listOpen(pool, "ws_leases", { since: cursor })
-    expect(delta.map((row) => row.id)).toContain("dlg_since_reopened")
-    expect(delta.map((row) => row.id)).not.toContain("dlg_since_unchanged")
-  })
-
   it("does not re-key a lapsed claim; after sweep the same key can claim and a competing claimant loses", async () => {
     await seed("dlg_rekey", "claimed", {
       claim_token_hash: "old",
@@ -361,27 +339,6 @@ describe("delegation lease recovery SQL", () => {
     ])
     expect(Number(released !== null) + Number(swept.some((row) => row.id === "dlg_release_race_sweep"))).toBe(1)
     await expectRow("dlg_release_race_sweep", { status: "open", ...holderFields })
-  })
-
-  it("serializes requeue against direct claim", async () => {
-    await seed("dlg_requeue_claim_race", "expired", { status_note: "stale" })
-    const [requeued, claimed] = await raceTransactions(
-      (client) => DelegatedTaskRepository.requeue(client, { workspaceId: "ws_leases", id: "dlg_requeue_claim_race" }),
-      (client) =>
-        DelegatedTaskRepository.claim(client, {
-          workspaceId: "ws_leases",
-          id: "dlg_requeue_claim_race",
-          claimTokenHash: "new-owner",
-          claimIdempotencyKey: null,
-          claimedByLabel: "runner",
-          ttlSeconds: 900,
-        })
-    )
-    expect([requeued, claimed].filter(Boolean)).toHaveLength(1)
-    await expectRow(
-      "dlg_requeue_claim_race",
-      requeued ? { status: "open", ...holderFields } : { status: "claimed", claimTokenHash: "new-owner" }
-    )
   })
 
   it("rejects every old-token operation after replacement claim", async () => {

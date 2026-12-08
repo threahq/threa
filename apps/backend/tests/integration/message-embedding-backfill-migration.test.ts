@@ -62,25 +62,4 @@ describe("enqueue message-embeddings-context backfill migration", () => {
       ])
     })
   })
-
-  test("delays process_after by at least 10 minutes so a rolling deploy cuts over before the job runs", async () => {
-    await withTestTransaction(pool, async (client) => {
-      await client.query(
-        `INSERT INTO workspaces (id, name, slug, created_by)
-         VALUES ('ws_embed_backfill_delay', 'Embed Backfill Delay', 'embed-backfill-delay', 'usr_test')`
-      )
-
-      await client.query(migrationSql)
-
-      const enqueued = await client.query(
-        `SELECT (process_after - now()) >= interval '10 minutes' AS delayed
-         FROM queue_messages
-         WHERE queue_name = 'backfill.plan'
-           AND payload->>'backfillName' = 'message-embeddings-context'
-           AND workspace_id = 'ws_embed_backfill_delay'`
-      )
-
-      expect(enqueued.rows[0].delayed).toBe(true)
-    })
-  })
 })

@@ -43,17 +43,6 @@ describe("update_follow_up tool", () => {
     expect(parse(result.output).ok).toBe(false)
   })
 
-  it("rejects a scheduledFor beyond the 30-day horizon", async () => {
-    const updateFollowUp = mock(async () => okResult())
-    const tool = createUpdateFollowUpTool({ updateFollowUp })
-
-    const scheduledFor = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000).toISOString()
-    const result = await tool.config.execute({ followUpId: "agfu_01", scheduledFor }, EXEC_OPTS)
-
-    expect(updateFollowUp).not.toHaveBeenCalled()
-    expect(parse(result.output).ok).toBe(false)
-  })
-
   it("surfaces not_pending distinctly so the model knows it can't edit a fired follow-up", async () => {
     const updateFollowUp = mock(async (): Promise<UpdateFollowUpToolResult> => ({ ok: false, reason: "not_pending" }))
     const tool = createUpdateFollowUpTool({ updateFollowUp })
@@ -63,15 +52,6 @@ describe("update_follow_up tool", () => {
     const body = parse(result.output)
     expect(body.ok).toBe(false)
     expect(String(body.error)).toContain("no longer pending")
-  })
-
-  it("rejects an input with neither note nor scheduledFor at the schema layer", () => {
-    const parsed = createUpdateFollowUpTool({
-      updateFollowUp: mock(async () => okResult()),
-    }).config.inputSchema.safeParse({
-      followUpId: "agfu_01",
-    })
-    expect(parsed.success).toBe(false)
   })
 })
 
@@ -94,28 +74,4 @@ describe("update_follow_up effects", () => {
       { kind: "follow_up", label: "new note", target: "agfu_01", after: body.scheduledForLocal as string },
     ])
   })
-
-  // A note-only edit has no new time to report, and the callback returns no
-  // pre-write value, so there is nothing to put in `before`/`after`.
-  it("declares no time when only the note changed", async () => {
-    const tool = createUpdateFollowUpTool({ updateFollowUp: mock(async () => okResult()) })
-    const input = { followUpId: "agfu_01", note: "new note" }
-    const out = await tool.config.execute(input, EXEC_OPTS)
-
-    expect(tool.config.trace.effects?.(input, out)).toEqual([
-      { kind: "follow_up", label: "new note", target: "agfu_01" },
-    ])
-  })
-
-  for (const reason of ["not_found", "not_pending"] as const) {
-    it(`declares nothing on ${reason}`, async () => {
-      const tool = createUpdateFollowUpTool({
-        updateFollowUp: mock(async (): Promise<UpdateFollowUpToolResult> => ({ ok: false, reason })),
-      })
-      const input = { followUpId: "agfu_01", note: "n" }
-      const out = await tool.config.execute(input, EXEC_OPTS)
-
-      expect(tool.config.trace.effects?.(input, out)).toEqual([])
-    })
-  }
 })

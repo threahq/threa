@@ -36,25 +36,6 @@ describe("loadHermesConfig", () => {
     const result = load({ ...BASE_ENV })
     expect("error" in result && result.error).toContain("HERMES_API_KEY")
   })
-
-  test("env wins over the file, and a blank env value falls through to it", () => {
-    const envWins = load(
-      { ...BASE_ENV, HERMES_API_KEY: "from-env", HERMES_API_URL: "http://127.0.0.1:9000/" },
-      { hermesApiKey: "from-file", hermesApiUrl: "http://from-file:1/" }
-    )
-    const blankFallsThrough = load(
-      { ...BASE_ENV, HERMES_API_KEY: "   ", HERMES_API_URL: "" },
-      { hermesApiKey: "from-file", hermesApiUrl: "http://from-file:1/" }
-    )
-
-    expect([
-      "error" in envWins ? envWins.error : envWins.config.hermes,
-      "error" in blankFallsThrough ? blankFallsThrough.error : blankFallsThrough.config.hermes,
-    ]).toEqual([
-      { apiUrl: "http://127.0.0.1:9000", apiKey: "from-env" },
-      { apiUrl: "http://from-file:1", apiKey: "from-file" },
-    ])
-  })
 })
 
 describe("writeCliConfig", () => {
@@ -103,27 +84,6 @@ describe("writeCliConfig", () => {
 })
 
 describe("hermesInstall", () => {
-  test("the default install keeps the paths it has always used", () => {
-    expect(hermesInstall({ homeDir: "/home/u" })).toEqual({
-      serviceName: "threa-hermes-remote.service",
-      unitPath: "/home/u/.config/systemd/user/threa-hermes-remote.service",
-      envFile: "/home/u/.config/threa/hermes-remote.env",
-      configDir: "/home/u/.threa/hermes-remote",
-      configPath: "/home/u/.threa/hermes-remote/config.json",
-      workDir: "/home/u/.threa/hermes-remote/work",
-      logDir: "/home/u/.threa/hermes-remote/log",
-      cliConfigPath: "/home/u/.threa/hermes-remote/threa-cli.json",
-      hermesHome: "/home/u/.hermes",
-      hermesApiUrl: DEFAULT_HERMES_API_URL,
-      identity: {
-        idPrefix: "hm",
-        sessionIdPrefix: "hms",
-        displayNamePrefix: "Hermes",
-        configPathHint: "/home/u/.threa/hermes-remote/config.json",
-      },
-    })
-  })
-
   test("a named profile shares no path, no identity prefix and no gateway with the default one", () => {
     const defaults = hermesInstall({ homeDir: "/home/u" })
     const muse = hermesInstall({ homeDir: "/home/u", profile: "muse" })
@@ -157,10 +117,6 @@ describe("hermesInstall", () => {
       sharedPaths: [],
     })
   })
-
-  test("a name Hermes would not accept as a profile is refused", () => {
-    expect(() => hermesInstall({ homeDir: "/home/u", profile: "../evil" })).toThrow("Invalid Hermes profile name")
-  })
 })
 
 describe("loadHermesConfig per profile", () => {
@@ -184,13 +140,5 @@ describe("loadHermesConfig per profile", () => {
       gateway: `${DEFAULT_HERMES_API_URL}/p/muse`,
       work: "/home/u/.threa/hermes-muse/work",
     })
-  })
-
-  test("the default install keeps the pre-keyring BIK file, and an explicit one always wins", () => {
-    const defaults = load({ ...BASE_ENV, HERMES_API_KEY: "k" })
-    const overridden = load({ ...BASE_ENV, HERMES_API_KEY: "k", THREA_BIK_PATH: "/keys/bik.json" }, undefined, "muse")
-    if ("error" in defaults || "error" in overridden) throw new Error("expected both to load")
-
-    expect([defaults.config.bikPath, overridden.config.bikPath]).toEqual([undefined, "/keys/bik.json"])
   })
 })

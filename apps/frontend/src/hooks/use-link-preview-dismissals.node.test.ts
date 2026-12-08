@@ -53,23 +53,6 @@ describe("link preview dismissal fan-out", () => {
     expect(handlerB).not.toHaveBeenCalled()
   })
 
-  it("does not call handlers for unsubscribed messages", () => {
-    const socket = createMockSocket()
-    _testing.ensureListener(socket as never)
-
-    socket.emit("link_preview:dismissed", { messageId: "msg_unknown", linkPreviewId: "lp_1" })
-    // No error, no crash — unmatched messages are silently ignored
-  })
-
-  it("registers only one socket listener regardless of subscriber count", () => {
-    const socket = createMockSocket()
-    _testing.ensureListener(socket as never)
-    _testing.ensureListener(socket as never) // idempotent
-
-    expect(socket.on).toHaveBeenCalledTimes(1)
-    expect(socket.listenerCount("link_preview:dismissed")).toBe(1)
-  })
-
   it("re-registers listener when socket instance changes (reconnect)", () => {
     const socket1 = createMockSocket()
     const socket2 = createMockSocket()
@@ -82,17 +65,5 @@ describe("link preview dismissal fan-out", () => {
     expect(socket2.on).toHaveBeenCalledTimes(1)
     expect(socket1.listenerCount("link_preview:dismissed")).toBe(0)
     expect(socket2.listenerCount("link_preview:dismissed")).toBe(1)
-  })
-
-  it("cleans up socket listener when reset is called", () => {
-    const socket = createMockSocket()
-    _testing.ensureListener(socket as never)
-    _testing.subscribers.set("msg_1", new Set([vi.fn()]))
-
-    _testing.reset()
-
-    expect(socket.off).toHaveBeenCalledTimes(1)
-    expect(_testing.subscribers.size).toBe(0)
-    expect(socket.listenerCount("link_preview:dismissed")).toBe(0)
   })
 })

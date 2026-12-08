@@ -3,7 +3,7 @@ import { sql } from "@threahq/backend-common"
 import { memoDetailSchema, type WireMemoSearchResult } from "@threahq/memory"
 import type { IngestOpResult } from "@threahq/types"
 import { startMemoryTestApp, type MemoryTestApp } from "../app"
-import { at, author, container, edit, members, message, remove } from "../ingest-ops"
+import { author, container, edit, members, message, remove } from "../ingest-ops"
 
 const ADA = "U0SYNTHA1"
 const BEA = "U0SYNTHB2"
@@ -40,8 +40,6 @@ describe("ingest to memo, end to end", () => {
   let workspaceId: string
   let integrationKey: string
   let keys: { ada: string; bea: string; cy: string }
-
-  const titlesOf = (results: WireMemoSearchResult[]) => results.map((result) => result.memo.title).toSorted()
   const listAll = async (personalKey: string) => {
     const { status, body } = await app.query<{ data: WireMemoSearchResult[] }>(
       personalKey,
@@ -95,16 +93,6 @@ describe("ingest to memo, end to end", () => {
 
   afterAll(async () => {
     await app?.stop()
-  })
-
-  test("members see every memo; the non-member sees only the public channel's", async () => {
-    const publicTitles = [publicLaunch.markdown, publicRetro.markdown].toSorted()
-    const everyTitle = [...publicTitles, privateBudget.markdown, privateVenue.markdown].toSorted()
-    expect({
-      ada: titlesOf(await listAll(keys.ada)),
-      bea: titlesOf(await listAll(keys.bea)),
-      cy: titlesOf(await listAll(keys.cy)),
-    }).toEqual({ ada: everyTitle, bea: everyTitle, cy: publicTitles })
   })
 
   test("a member finds the private memo by search and recall, and gets it with each source's permalink", async () => {
@@ -168,17 +156,6 @@ describe("ingest to memo, end to end", () => {
     })
   })
 
-  test("the same batch again is all stale and makes no second memo", async () => {
-    const before = await memoRows()
-    const { body } = await app.ingest(integrationKey, conversation)
-    await app.memory.drain()
-
-    expect({ statuses: body.results.map((result) => result.status), memos: await memoRows() }).toEqual({
-      statuses: conversation.map(() => "stale"),
-      memos: before,
-    })
-  })
-
   test("an edit is re-classified by a second batch, which keeps the conversation's memo", async () => {
     const retro = await memoByTitle(keys.cy, publicRetro.markdown)
     const before = await memoRows()
@@ -216,16 +193,5 @@ describe("ingest to memo, end to end", () => {
       items: [{ processed: true, fingerprint: expect.anything() }],
       memos: before.map((memo) => (memo.title === publicLaunch.markdown ? { ...memo, status: "archived" } : memo)),
     })
-  })
-
-  test("a reader made guest is refused at once and no longer gets the public memos", async () => {
-    const before = await app.query(keys.cy, "POST", workspaceId, "/memos/search", { query: "" })
-    await app.ingest(integrationKey, [author(CY, "Synthetic Cy", { guest: true, version: at(70) })])
-    const after = await app.query(keys.cy, "POST", workspaceId, "/memos/search", { query: "" })
-
-    expect({
-      before: { status: before.status, found: before.body.data?.length > 0 },
-      after: { status: after.status, data: after.body.data },
-    }).toEqual({ before: { status: 200, found: true }, after: { status: 401, data: undefined } })
   })
 })

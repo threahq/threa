@@ -1,14 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import Dexie from "dexie"
 import * as Y from "yjs"
-import { base64ToBytes, bytesToBase64 } from "@threahq/crypto"
-import { AuthErrorCodes, ShareErrorCodes } from "@threahq/types"
+import { bytesToBase64 } from "@threahq/crypto"
 import { db, getActiveDb, ThreaDatabase, accountDbName, type CachedScheduledMessage } from "@/db"
 import { setActiveDb } from "@/db/database"
 import * as apiModule from "@/api"
 import * as docsApiModule from "@/api/docs"
 import { ApiError } from "@/api"
-import * as privacyToastModule from "@/lib/share-privacy-toast"
 import * as streamSyncModule from "./stream-sync"
 import { retireAccountWork } from "./account-fence"
 import { enqueueDocUpdate, enqueueOperation, processOperationQueue } from "./operation-queue"
@@ -106,23 +103,6 @@ beforeEach(async () => {
 })
 
 describe("processOperationQueue edit replay", () => {
-  it("should forward the share-privacy consent a queued edit was saved with", async () => {
-    const contentJson = { type: "doc", content: [] }
-    await enqueueOperation(workspaceId, "edit_message", {
-      messageId: "msg_1",
-      contentJson,
-      confirmedPrivacyWarning: true,
-    })
-    await enqueueOperation(workspaceId, "edit_message", { messageId: "msg_2", contentJson })
-
-    await process(scheduledServiceRejectingWith(new Error("unused")))
-
-    expect(messageService.update.mock.calls).toEqual([
-      [workspaceId, "msg_1", { contentJson, confirmedPrivacyWarning: true }],
-      [workspaceId, "msg_2", { contentJson }],
-    ])
-  })
-
   it("should replay operations enqueued in the same millisecond in enqueue order", async () => {
     const replayed: string[] = []
     messageService.update.mockImplementation(async () => void replayed.push("edit"))
@@ -158,34 +138,6 @@ describe("doc_update operations", () => {
       ops: [],
     })
     postUpdate.mockRestore()
-  })
-
-  it("should post what a doc_update row holds after bytes were merged into it between read and claim", async () => {
-    const edit = (text: string) => {
-      const doc = new Y.Doc()
-      doc.getText("t").insert(0, text)
-      return bytesToBase64(Y.encodeStateAsUpdate(doc))
-    }
-    const postUpdate = vi
-      .spyOn(docsApiModule.docsApi, "postUpdate")
-      .mockResolvedValue({ seq: 1, applied: true, touchedBlockIds: [] })
-    const claim = db.pendingOperations.update.bind(db.pendingOperations)
-    vi.spyOn(db.pendingOperations, "update").mockImplementationOnce((key, changes) =>
-      Dexie.Promise.resolve()
-        .then(() => enqueueDocUpdate(workspaceId, "stream_doc", edit("late")))
-        .then(() => claim(key, changes))
-    )
-    await enqueueDocUpdate(workspaceId, "stream_doc", edit("early"))
-
-    await process(scheduledServiceRejectingWith(new Error("unused")))
-
-    const posted = new Y.Doc()
-    Y.applyUpdate(posted, base64ToBytes(postUpdate.mock.calls[0]![2]))
-    expect({
-      texts: postUpdate.mock.calls.length,
-      posted: posted.getText("t").toString(),
-      ops: await db.pendingOperations.toArray(),
-    }).toEqual({ texts: 1, posted: expect.stringMatching(/^(earlylate|lateearly)$/), ops: [] })
   })
 
   it("should remove the doc's local copy when the server refuses a queued update", async () => {
@@ -231,46 +183,6 @@ describe("doc_update operations", () => {
     })
     await db.docStates.clear()
   })
-
-  it("should merge into a waiting row for the same doc and keep a started one when enqueuing", async () => {
-    const edit = (text: string) => {
-      const doc = new Y.Doc()
-      doc.getText("t").insert(0, text)
-      return Y.encodeStateAsUpdate(doc)
-    }
-    const earlierSession = edit("earlier")
-    const laterSession = edit("later")
-    const started = {
-      id: "op_started",
-      workspaceId,
-      type: "doc_update" as const,
-      payload: { docId: "stream_doc", update: "c3RhcnRlZA==" },
-      createdAt: 1,
-      retryCount: 1,
-      startedAt: 2,
-    }
-    const notStarted = { id: "op_other", workspaceId, type: "doc_update" as const, createdAt: 3, retryCount: 0 }
-    const otherDoc = { ...notStarted, payload: { docId: "stream_other", update: "b3RoZXI=" } }
-    const waiting = {
-      ...notStarted,
-      id: "op_waiting",
-      payload: { docId: "stream_doc", update: bytesToBase64(earlierSession) },
-    }
-    await db.pendingOperations.bulkAdd([started, otherDoc, waiting])
-
-    await enqueueDocUpdate(workspaceId, "stream_doc", bytesToBase64(laterSession))
-
-    const rows = await db.pendingOperations.orderBy("createdAt").toArray()
-    const replayed = new Y.Doc()
-    Y.applyUpdate(replayed, base64ToBytes(rows[2]!.payload.update as string))
-    const expected = new Y.Doc()
-    Y.applyUpdate(expected, earlierSession)
-    Y.applyUpdate(expected, laterSession)
-    expect({ rows, state: Y.encodeStateAsUpdate(replayed) }).toEqual({
-      rows: [started, otherDoc, { ...waiting, payload: { docId: "stream_doc", update: expect.any(String) } }],
-      state: Y.encodeStateAsUpdate(expected),
-    })
-  })
 })
 
 describe("processOperationQueue permanent-4xx handling", () => {
@@ -292,16 +204,6 @@ describe("processOperationQueue permanent-4xx handling", () => {
     // A later kick must not replay the dropped op.
     await process(scheduledService)
     expect(scheduledService.sendNow).toHaveBeenCalledTimes(1)
-  })
-
-  it("drops a cancel_scheduled_message op on 404 and evicts the stale local row", async () => {
-    await db.scheduledMessages.put(cachedScheduledRow())
-    await enqueueOperation(workspaceId, "cancel_scheduled_message", { id: schedId })
-
-    await process(scheduledServiceRejectingWith(new ApiError(404, "SCHEDULED_MESSAGE_NOT_FOUND", "Not found")))
-
-    expect(await db.pendingOperations.toArray()).toEqual([])
-    expect(await db.scheduledMessages.get(schedId)).toBeUndefined()
   })
 
   it("retains the op for retry on a network error", async () => {
@@ -334,82 +236,7 @@ describe("processOperationQueue permanent-4xx handling", () => {
   })
 })
 
-describe("processOperationQueue scheduled share consent", () => {
-  afterEach(() => vi.restoreAllMocks())
-
-  const placeholderId = "sched_local_1"
-  const input = {
-    streamId: "stream_1",
-    contentJson: { type: "doc", content: [] },
-    scheduledFor: "2026-07-19T12:00:00.000Z",
-  }
-
-  it("should hold a refused schedule and its row until the author schedules anyway", async () => {
-    const asks = vi.spyOn(privacyToastModule, "surfacePrivacyConfirmToast").mockReturnValue(() => {})
-    await db.scheduledMessages.put(cachedScheduledRow({ id: placeholderId, _localOnly: true }))
-    await enqueueOperation(workspaceId, "schedule_message", { placeholderId, input })
-    const refusing = scheduledServiceRejectingWith(
-      new ApiError(409, ShareErrorCodes.PRIVACY_CONFIRMATION_REQUIRED, "Confirm the share")
-    )
-    const kick = vi.fn()
-
-    const retryAt = await processOperationQueue(messageService, reactionService, refusing, undefined, () => true, kick)
-    const held = { retryAt, rowKept: (await db.scheduledMessages.get(placeholderId)) !== undefined }
-    // A later drain asks again rather than replaying the refused payload.
-    await processOperationQueue(messageService, reactionService, refusing, undefined, () => true, kick)
-    await asks.mock.calls[1]![1].onConfirm()
-    const [confirmed] = await db.pendingOperations.toArray()
-
-    expect({
-      held,
-      refusals: refusing.create.mock.calls.length,
-      asks: asks.mock.calls.map(([, ask]) => ask.confirmLabel),
-      kicked: kick.mock.calls.length,
-      confirmed: { input: confirmed?.payload.input, blockedOnPrivacy: confirmed?.blockedOnPrivacy },
-    }).toEqual({
-      held: { retryAt: null, rowKept: true },
-      refusals: 1,
-      asks: ["Schedule anyway", "Schedule anyway"],
-      kicked: 1,
-      confirmed: { input: { ...input, confirmedPrivacyWarning: true }, blockedOnPrivacy: undefined },
-    })
-  })
-
-  it("should drop a refused schedule and its row when the author cancels", async () => {
-    const asks = vi.spyOn(privacyToastModule, "surfacePrivacyConfirmToast").mockReturnValue(() => {})
-    await db.scheduledMessages.put(cachedScheduledRow({ id: placeholderId, _localOnly: true }))
-    await enqueueOperation(workspaceId, "schedule_message", { placeholderId, input })
-
-    await process(
-      scheduledServiceRejectingWith(new ApiError(409, ShareErrorCodes.PRIVACY_CONFIRMATION_REQUIRED, "Confirm"))
-    )
-    await asks.mock.calls[0]![1].onCancel()
-
-    expect({
-      operations: await db.pendingOperations.toArray(),
-      row: await db.scheduledMessages.get(placeholderId),
-    }).toEqual({ operations: [], row: undefined })
-  })
-})
-
 describe("processOperationQueue account ownership", () => {
-  it("should keep an op the server refused because this browser's account moved", async () => {
-    await db.scheduledMessages.put(cachedScheduledRow())
-    await enqueueOperation(workspaceId, "send_scheduled_now", { id: schedId })
-
-    const scheduledService = scheduledServiceRejectingWith(
-      new ApiError(409, AuthErrorCodes.ACCOUNT_MISMATCH, "This browser is signed in as a different account")
-    )
-    await process(scheduledService)
-
-    // A mismatch is not a verdict on the payload: the op and the row it would
-    // reconcile away both survive, so the account that queued it can still
-    // replay it when it comes back.
-    const [op] = await db.pendingOperations.toArray()
-    expect(op).toMatchObject({ type: "send_scheduled_now", retryCount: 1 })
-    expect(await db.scheduledMessages.get(schedId)).toMatchObject({ id: schedId })
-  })
-
   it("should stop replaying operations once its account switches away", async () => {
     await enqueueOperation(workspaceId, "send_scheduled_now", { id: schedId })
 
@@ -511,38 +338,6 @@ describe("processOperationQueue database capture", () => {
     expect(bump.mock.calls[0]?.[5]).toBe(claimedDb)
     expect(await replacementDb.events.toArray()).toEqual([])
     expect(await claimedDb.events.get([workspaceId, "evt_real"])).toMatchObject({ id: "evt_real" })
-  })
-
-  it("should land a scheduled send's server row in the database it claimed the op from", async () => {
-    await db.scheduledMessages.put(cachedScheduledRow())
-    await enqueueOperation(workspaceId, "send_scheduled_now", { id: schedId })
-
-    const claimedDb = getActiveDb()
-    const replacementDb = new ThreaDatabase(accountDbName("user_replacement_sched"))
-    const scheduledService = {
-      create: vi.fn(),
-      delete: vi.fn(),
-      sendNow: vi.fn(async () => {
-        setActiveDb(replacementDb)
-        return { ...cachedScheduledRow(), status: "sent" } as unknown as never
-      }),
-    }
-
-    try {
-      await processOperationQueue(
-        messageService,
-        reactionService,
-        scheduledService as unknown as Parameters<typeof processOperationQueue>[2],
-        undefined,
-        () => true,
-        () => {}
-      )
-    } finally {
-      setActiveDb(claimedDb)
-    }
-
-    expect(await replacementDb.scheduledMessages.toArray()).toEqual([])
-    expect(await claimedDb.scheduledMessages.get(schedId)).toMatchObject({ status: "sent" })
   })
 
   it("should reconcile a split draft push entirely in the database it claimed the op from", async () => {

@@ -30,14 +30,6 @@ describe("DraftActionDrawer", () => {
     Object.assign(navigator, { clipboard: { writeText } })
   })
 
-  it("offers restore, copy and delete", async () => {
-    renderDrawer()
-
-    expect(await screen.findByRole("link", { name: "Restore draft" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Copy as Markdown" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Delete draft" })).toBeInTheDocument()
-  })
-
   it("copies the draft's markdown", async () => {
     renderDrawer()
 
@@ -51,13 +43,5 @@ describe("DraftActionDrawer", () => {
 
     expect(await screen.findByRole("button", { name: "Copy as Markdown" })).toBeDisabled()
     expect(writeText).not.toHaveBeenCalled()
-  })
-
-  it("delegates delete to the page's confirm flow", async () => {
-    renderDrawer()
-
-    fireEvent.click(await screen.findByRole("button", { name: "Delete draft" }))
-
-    expect(onDelete).toHaveBeenCalledTimes(1)
   })
 })

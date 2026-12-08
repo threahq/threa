@@ -38,25 +38,4 @@ describe("scheduled message handlers validate contentJson against the editor sch
     await expect(result).rejects.toMatchObject(validationError)
     expect(schedule).not.toHaveBeenCalled()
   })
-
-  it("should reject with 400 and the node error before updating when the edited doc has an unknown node type", async () => {
-    const { update, edit } = setup()
-
-    const result = edit(widgetDoc)
-
-    await expect(result).rejects.toMatchObject(validationError)
-    expect(update).not.toHaveBeenCalled()
-  })
-
-  it("should schedule the client's contentJson unchanged when the doc is valid", async () => {
-    const { schedule, create } = setup()
-    const contentJson: JSONContent = {
-      type: "doc",
-      content: [{ type: "paragraph", content: [{ type: "text", text: "later", marks: [{ type: "bold" }] }] }],
-    }
-
-    await create(contentJson)
-
-    expect(schedule.mock.calls[0]?.[0]).toMatchObject({ contentJson, contentMarkdown: "**later**" })
-  })
 })

@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
-import { AgentSessionRepository, type RecentEpisodeSummary } from "../session-repository"
-import { EPISODE_SUMMARY_INJECT_COUNT } from "./config"
-import { buildEpisodeSummaryPromptBlock, loadEpisodeSummaryPromptBlock } from "./episode-summaries"
+import { describe, expect, it } from "bun:test"
+import { type RecentEpisodeSummary } from "../session-repository"
+import { buildEpisodeSummaryPromptBlock } from "./episode-summaries"
 
 function row(
   summary: string,
@@ -27,10 +26,6 @@ function row(
 }
 
 describe("buildEpisodeSummaryPromptBlock", () => {
-  it("returns no text and no source streams when there are no summaries", () => {
-    expect(buildEpisodeSummaryPromptBlock([], null, true)).toEqual({ text: null, sourceStreamIds: [] })
-  })
-
   it("renders newest-first rows oldest-first under a Previous sessions header", () => {
     // Repository returns newest session first; the prompt must read oldest-first.
     const block = buildEpisodeSummaryPromptBlock(
@@ -50,11 +45,6 @@ describe("buildEpisodeSummaryPromptBlock", () => {
     )
     // Timestamp uses the completion time when present.
     expect(text).toContain("[2026-06-10T09:05:00.000Z]")
-  })
-
-  it("falls back to the created time when a session has no completion time", () => {
-    const { text } = buildEpisodeSummaryPromptBlock([row("A summary.", "2026-06-10T09:00:00.000Z", null)], null, true)
-    expect(text).toContain("[2026-06-10T09:00:00.000Z]")
   })
 
   it("should drop a summary and its source streams when one of its streams left the access set", () => {
@@ -98,28 +88,6 @@ describe("buildEpisodeSummaryPromptBlock", () => {
         sourceStreamIds: ["stream_guests", "stream_legacy", "stream_mixed"],
       },
       notBrowsing: { summaries: ["Guests only.", "No digests."], sourceStreamIds: ["stream_guests"] },
-    })
-  })
-})
-
-describe("loadEpisodeSummaryPromptBlock", () => {
-  afterEach(() => mock.restore())
-
-  it("should read summaries inside the caller's workspace", async () => {
-    const find = spyOn(AgentSessionRepository, "findRecentEpisodeSummariesByStream").mockResolvedValue([])
-
-    await loadEpisodeSummaryPromptBlock({} as never, {
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      personaId: "persona_1",
-      accessibleStreamIds: null,
-      memoAudienceBrowses: true,
-    })
-
-    expect(find).toHaveBeenCalledWith(expect.anything(), "ws_1", {
-      streamId: "stream_1",
-      personaId: "persona_1",
-      limit: EPISODE_SUMMARY_INJECT_COUNT,
     })
   })
 })

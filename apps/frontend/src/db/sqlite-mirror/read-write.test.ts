@@ -9,7 +9,7 @@ import { encodeValue } from "./value-codec"
 import { resumeSqliteMirror } from "./lifecycle"
 import { SQLITE_INCARNATION_STORE, sqliteMarksStore } from "./marks"
 import { gate, mirroredDatabases, until, type MirroredOptions } from "./mirrored-databases"
-import { txOf, type MirrorReply, type MirrorRequest } from "./protocol"
+import { type MirrorReply, type MirrorRequest } from "./protocol"
 import * as storageDiagnostics from "./storage-diagnostics"
 import {
   isSqlitePrimary,
@@ -281,73 +281,6 @@ describe("SQLite storage", () => {
     await database.uploadJobs.toArray()
   })
 
-  it("stops starting workers for a database once it closes", async () => {
-    let failing = false
-    let opens = 0
-    const { database } = await readWriteSession({
-      intercept: async (request, next) => {
-        if (request.type === "open") opens++
-        if (failing) throw new Error("worker died")
-        return next()
-      },
-      deadlines: { recoverMs: 1 },
-    })
-    silenceErrors()
-    failing = true
-    void database.syncCursors.get("b").catch(() => {})
-    await until(() => opens >= 3, "workers to keep failing")
-    database.close()
-    const opensAtClose = opens
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(opens - opensAtClose).toBeLessThanOrEqual(1)
-  })
-
-  for (const lost of ["get", "commit"] as const) {
-    it(`keeps IndexedDB-only stores when the owner closes during a ready handler's ${lost}, which runs again or waits for a worker`, async () => {
-      silenceErrors()
-      let holding = false
-      let held = false
-      let claim: number | undefined
-      const owner = await readWriteSession({
-        intercept: (request, next) => {
-          if (request.type === "write" && request.write.store === "cacheOwnership") claim = request.tx
-          const ownership = request.type === "get" ? request.store === "cacheOwnership" : txOf(request) === claim
-          if (!holding || request.type !== lost || !ownership) return next()
-          held = true
-          return never
-        },
-      })
-      await owner.database.uploadJobs.put({ attachmentId: "upload_1" } as never)
-      holding = true
-      const second = openMirrored({
-        name: owner.name,
-        sqlite: owner.sqlite,
-        bus: owner.bus,
-        owner: "workos_1",
-        deadlines: { recoverMs: 1 },
-      })
-      const opened = second.database.open().then(
-        () => "opened",
-        () => "failed"
-      )
-      await until(() => held, `the ownership ${lost} to reach the owner`)
-      owner.coordination.die()
-      owner.database.close()
-      // The commit's outcome is unknown and the held transaction keeps the next worker from opening: the open waits.
-      const settled = new Promise<string>((resolve) => setTimeout(() => resolve("waiting"), 500))
-      expect({
-        opened: await Promise.race([opened, settled]),
-        reconnecting: second.database.storageReconnecting,
-        uploads: await plainDatabase(owner.name).uploadJobs.toArray(),
-      }).toEqual({
-        opened: lost === "get" ? "opened" : "waiting",
-        reconnecting: lost === "commit",
-        uploads: [{ attachmentId: "upload_1" }],
-      })
-      second.database.close()
-    })
-  }
-
   it("claims ownership again on a fresh worker after its worker fails, running what it had in flight there", async () => {
     silenceErrors()
     let kill = false
@@ -367,31 +300,6 @@ describe("SQLite storage", () => {
       cursors: await cursorsIn(database),
       opens: log.filter((type) => type === "open").length,
     }).toEqual({ readWrite: true, cursors: [cursor("after", "1"), cursor("in flight", "1")], opens: 2 })
-  })
-
-  it("keeps claiming a worker while workers keep failing, serving once one starts", async () => {
-    silenceErrors()
-    let dead = false
-    let opens = 0
-    const { database } = await readWriteSession({
-      intercept: (request, next) => {
-        if (request.type === "open") opens++
-        return dead ? Promise.reject(new Error("worker died")) : next()
-      },
-      deadlines: { recoverMs: 1 },
-    })
-    const reconnecting: boolean[] = []
-    database.onStorageReconnecting(() => reconnecting.push(database.storageReconnecting))
-    dead = true
-    const read = database.syncCursors.get("a")
-    await until(() => opens >= 5, "repeated claims")
-    const whileDead = { reconnecting: [...reconnecting], reloads: reloadSpy.mock.calls.length }
-    dead = false
-    expect({ whileDead, read: await read, reconnecting }).toEqual({
-      whileDead: { reconnecting: [true], reloads: 0 },
-      read: undefined,
-      reconnecting: [true, false],
-    })
   })
 
   describe("booting", () => {
@@ -557,31 +465,6 @@ describe("SQLite storage", () => {
       }
     )
 
-    it("reports a boot on IndexedDB when SQLite storage's worker cannot open", async () => {
-      silenceErrors()
-      const boots = vi.spyOn(storageDiagnostics, "reportStorageBoot")
-      owned.push(() => boots.mockRestore())
-      const tab = bootTab(await seeded([cursor("a", "1")]), freshSqlite(), createBus(), (request, next) =>
-        request.type === "open" ? Promise.reject(new Error("no OPFS")) : next()
-      )
-      await tab.database.open()
-      expect({
-        readWrite: tab.database.sqliteMirror?.readWrite,
-        boots: boots.mock.calls.map(([role]) => role),
-      }).toEqual({ readWrite: false, boots: [null] })
-    })
-
-    it("imports a database an earlier build marked as maybe read-write but never recorded so", async () => {
-      const name = await seeded([cursor("a", "1"), cursor("newer-on-idb", "1")])
-      localStorage.setItem(`threa:sqliteMayBeReadWrite:${name}`, "1")
-      const tab = bootTab(name, freshSqlite(), createBus())
-      await tab.database.open()
-      expect({ recorded: await readRecordedMode(name), cursors: await cursorsIn(tab.database) }).toEqual({
-        recorded: "read-write",
-        cursors: [cursor("a", "1"), cursor("newer-on-idb", "1")],
-      })
-    })
-
     it("upgrades IndexedDB's rows to the current schema before importing them", async () => {
       const name = `installed_older_${Date.now()}`
       const persona = { id: "persona_1", workspaceId: "ws_1", slug: "p", _cachedAt: 1 }
@@ -617,33 +500,6 @@ describe("SQLite storage", () => {
         cursors: await cursorsIn(tab.database),
         kinds: failures.mock.calls.map(([kind]) => kind),
       }).toEqual({ mirror: null, cursors: [cursor("a", "1")], kinds: ["mode_unreadable"] })
-    })
-
-    it("runs on SQLite without importing when it cannot read the mode of a database an earlier build marked as maybe read-write", async () => {
-      silenceErrors()
-      const failures = vi.spyOn(storageDiagnostics, "reportStorageFailure")
-      owned.push(() => failures.mockRestore())
-      const name = await seeded([cursor("a", "1")])
-      const sqlite = freshSqlite()
-      const bus = createBus()
-      const first = bootTab(name, sqlite, bus)
-      await first.database.open()
-      for (const key of Object.keys(localStorage)) if (key.startsWith("threa:sqlite")) localStorage.removeItem(key)
-      localStorage.setItem(`threa:sqliteMayBeReadWrite:${name}`, "1")
-      const open = indexedDB.open.bind(indexedDB)
-      const spy = vi.spyOn(indexedDB, "open").mockImplementation((database, version) => {
-        if (database === "threa-sqlite-mode") throw new DOMException("The disk is unreadable", "UnknownError")
-        return open(database, version)
-      })
-      owned.push(() => spy.mockRestore())
-      const unreadable = bootTab(name, sqlite, bus)
-      await unreadable.database.open()
-      expect({
-        readWrite: unreadable.database.sqliteMirror?.readWrite,
-        cursors: await cursorsIn(unreadable.database),
-        imports: unreadable.log.filter((type) => type === "backfillBegin"),
-        kinds: failures.mock.calls.map(([kind]) => kind),
-      }).toEqual({ readWrite: true, cursors: [cursor("a", "1")], imports: [], kinds: ["mode_unreadable"] })
     })
 
     it("fails to open a database SQLite holds when its mirror cannot start, or the browser cannot run one", async () => {

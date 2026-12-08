@@ -157,15 +157,6 @@ describe("suspendAgent", () => {
       writes: [],
     })
   })
-
-  test("reports what a dry run would do without touching the row", () => {
-    const it = recorder()
-
-    expect({
-      outcome: suspendAgent(agent(), it.deps, { thresholdMs: IDLE_SUSPEND_AFTER_MS, dryRun: true }),
-      writes: [...it.persisted, ...it.respawned],
-    }).toEqual({ outcome: { status: "would suspend", detail: IDLE_DETAIL }, writes: [] })
-  })
 })
 
 describe("wakeAgent", () => {

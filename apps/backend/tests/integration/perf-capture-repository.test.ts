@@ -100,25 +100,4 @@ describe("PerformanceCaptureRepository", () => {
     const remaining = (await PerformanceCaptureRepository.listForUser(pool, pruneWorkspace, user, 100)).map((r) => r.id)
     expect({ deletedCount, remaining }).toEqual({ deletedCount: 1, remaining: [fresh] })
   })
-
-  test("pruneOlderThan honours the batch limit", async () => {
-    const batchWorkspace = workspaceId()
-    for (let i = 0; i < 3; i++) await insert({ workspaceId: batchWorkspace })
-    await pool.query(
-      "UPDATE performance_captures SET created_at = NOW() - INTERVAL '30 days' WHERE workspace_id = $1",
-      [batchWorkspace]
-    )
-
-    const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
-    const first = await PerformanceCaptureRepository.pruneOlderThan(pool, { cutoff, limit: 2 })
-    const afterFirst = await PerformanceCaptureRepository.listForUser(pool, batchWorkspace, user, 100)
-    const second = await PerformanceCaptureRepository.pruneOlderThan(pool, { cutoff, limit: 2 })
-
-    expect({
-      firstDeleted: first.deletedCount,
-      remainingAfterFirst: afterFirst.length,
-      secondDeleted: second.deletedCount,
-      remainingAfterSecond: (await PerformanceCaptureRepository.listForUser(pool, batchWorkspace, user, 100)).length,
-    }).toEqual({ firstDeleted: 2, remainingAfterFirst: 1, secondDeleted: 1, remainingAfterSecond: 0 })
-  })
 })

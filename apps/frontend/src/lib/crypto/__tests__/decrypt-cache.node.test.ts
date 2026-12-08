@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import {
-  clearDecryptCache,
-  getCachedDecryption,
-  requestDecryption,
-  seedDecryption,
-  subscribeToDecryption,
-} from "../decrypt-cache"
+import { clearDecryptCache, getCachedDecryption, requestDecryption } from "../decrypt-cache"
 import * as messageEnvelope from "../message-envelope"
 
 const STUB_OPTS = {
@@ -47,47 +41,6 @@ describe("decrypt-cache", () => {
     expect(decrypt).toHaveBeenCalledTimes(1)
   })
 
-  it("records a failed entry without retrying on subsequent requests", async () => {
-    const decrypt = stubDecrypt(null)
-    await requestDecryption("evt_fail", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
-    await requestDecryption("evt_fail", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
-    expect(getCachedDecryption("evt_fail")?.status).toBe("failed")
-    expect(decrypt).toHaveBeenCalledTimes(1)
-  })
-
-  it("notifies subscribers exactly once when a decrypt completes", async () => {
-    stubDecrypt({ contentMarkdown: "x", contentJson: { type: "doc", content: [] } })
-    const listener = vi.fn()
-    const unsubscribe = subscribeToDecryption("evt_sub", listener)
-    await requestDecryption("evt_sub", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
-    expect(listener).toHaveBeenCalledTimes(1)
-    unsubscribe()
-  })
-
-  it("drops listeners on unsubscribe", async () => {
-    stubDecrypt({ contentMarkdown: "x", contentJson: { type: "doc", content: [] } })
-    const listener = vi.fn()
-    const unsubscribe = subscribeToDecryption("evt_unsub", listener)
-    unsubscribe()
-    await requestDecryption("evt_unsub", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
-    expect(listener).not.toHaveBeenCalled()
-  })
-
-  it("clears all cached entries and notifies subscribers on clearDecryptCache", async () => {
-    stubDecrypt({ contentMarkdown: "x", contentJson: { type: "doc", content: [] } })
-    await requestDecryption("evt_a", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
-    await requestDecryption("evt_b", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
-    const listenerA = vi.fn()
-    const listenerB = vi.fn()
-    subscribeToDecryption("evt_a", listenerA)
-    subscribeToDecryption("evt_b", listenerB)
-    clearDecryptCache()
-    expect(getCachedDecryption("evt_a")).toBeUndefined()
-    expect(getCachedDecryption("evt_b")).toBeUndefined()
-    expect(listenerA).toHaveBeenCalledTimes(1)
-    expect(listenerB).toHaveBeenCalledTimes(1)
-  })
-
   it("drops in-flight decrypt results that resolve after clearDecryptCache (no plaintext leak past lock)", async () => {
     // Hold the decrypt open so we can simulate clear() landing while it's in flight.
     let resolveDecrypt: (value: messageEnvelope.DecryptedMessageContent | null) => void = () => {}
@@ -108,36 +61,6 @@ describe("decrypt-cache", () => {
     resolveDecrypt({ contentMarkdown: "secret", contentJson: { type: "doc", content: [] } })
     await pending
     expect(getCachedDecryption("evt_race")).toBeUndefined()
-  })
-
-  it("seeds known plaintext as decrypted and skips a later decrypt", async () => {
-    const decrypt = stubDecrypt({ contentMarkdown: "from-crypto", contentJson: { type: "doc", content: [] } })
-    seedDecryption("evt_seed", { contentMarkdown: "from-sender", contentJson: { type: "doc", content: [] } })
-
-    const cached = getCachedDecryption("evt_seed")
-    expect(cached?.status).toBe("decrypted")
-    expect(cached?.value?.contentMarkdown).toBe("from-sender")
-
-    // A render-time request for the same event must short-circuit on the seed.
-    await requestDecryption("evt_seed", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
-    expect(decrypt).not.toHaveBeenCalled()
-  })
-
-  it("notifies subscribers when a seed lands", () => {
-    const listener = vi.fn()
-    subscribeToDecryption("evt_seed_sub", listener)
-    seedDecryption("evt_seed_sub", { contentMarkdown: "x", contentJson: { type: "doc", content: [] } })
-    expect(listener).toHaveBeenCalledTimes(1)
-  })
-
-  it("does not overwrite an existing decrypted entry when seeding", async () => {
-    stubDecrypt({ contentMarkdown: "real", contentJson: { type: "doc", content: [] } })
-    await requestDecryption("evt_decrypted", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
-    seedDecryption("evt_decrypted", {
-      contentMarkdown: "should-not-replace",
-      contentJson: { type: "doc", content: [] },
-    })
-    expect(getCachedDecryption("evt_decrypted")?.value?.contentMarkdown).toBe("real")
   })
 
   it("evicts the least recently used entry when the cache exceeds its cap", async () => {

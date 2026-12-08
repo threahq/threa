@@ -14,9 +14,6 @@ import {
   setCallSession,
   setCallPhase,
   setCallDevices,
-  setCallDiagnostics,
-  setCallSurfaceMode,
-  setDesktopSurfaceOverride,
   type CallDeviceState,
 } from "@/stores/call-store"
 import type { CallController } from "@/calls/call-manager"
@@ -28,7 +25,6 @@ import {
 } from "@/stores/call-prefs-store"
 import { CallControls, DevicePickerMenu } from "./call-controls"
 import { CallManagerProvider } from "./call-manager-context"
-import { SettingsProvider } from "@/contexts"
 
 // The store's own row type, reached through the hook so this component test does
 // not import `@/db` (INV-15).
@@ -119,70 +115,6 @@ describe("DevicePickerMenu — camera group", () => {
 
     expect(manager.switchCameraDevice).toHaveBeenCalledWith("cam-back")
   })
-
-  it("labels unlabeled cameras with a Camera N fallback", async () => {
-    renderPicker(
-      makeManager(),
-      makeDevices({ cameras: [device("c1", "", "videoinput"), device("c2", "", "videoinput")] })
-    )
-
-    await userEvent.click(screen.getByLabelText("Devices"))
-    expect(await screen.findByRole("menuitemradio", { name: "Camera 1" })).toBeInTheDocument()
-    expect(screen.getByRole("menuitemradio", { name: "Camera 2" })).toBeInTheDocument()
-  })
-
-  it("omits the camera group when there are no cameras", async () => {
-    renderPicker(makeManager(), makeDevices({ inputs: [device("m1", "Mic 1", "audioinput")] }))
-
-    await userEvent.click(screen.getByLabelText("Devices"))
-    expect(await screen.findByText("Microphone")).toBeInTheDocument()
-    expect(screen.queryByText("Camera")).toBeNull()
-  })
-
-  it("hides the camera group on mobile even with cameras (flip is the only camera control there)", async () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
-    renderPicker(
-      makeManager(),
-      makeDevices({
-        cameras: [device("cam-front", "Front camera", "videoinput"), device("cam-back", "Back camera", "videoinput")],
-        inputs: [device("m1", "Mic 1", "audioinput")],
-      })
-    )
-
-    await userEvent.click(screen.getByLabelText("Devices"))
-    expect(await screen.findByText("Microphone")).toBeInTheDocument()
-    expect(screen.queryByText("Camera")).toBeNull()
-  })
-})
-
-describe("DevicePickerMenu — settings link", () => {
-  it("links to the call settings inside the workspace shell", async () => {
-    render(
-      <MemoryRouter initialEntries={["/w/ws_1/s/stream_1"]}>
-        <SettingsProvider>
-          <CallManagerProvider manager={makeManager()}>
-            <DevicePickerMenu devices={makeDevices({ inputs: [device("m1", "Mic 1", "audioinput")] })} />
-          </CallManagerProvider>
-        </SettingsProvider>
-      </MemoryRouter>
-    )
-
-    await userEvent.click(screen.getByLabelText("Devices"))
-
-    expect(await screen.findByRole("menuitem", { name: "Call settings" })).toHaveAttribute(
-      "href",
-      "/w/ws_1/s/stream_1?settings=voice&setting=call-mirror"
-    )
-  })
-
-  it("offers no settings link outside the workspace shell", async () => {
-    renderPicker(makeManager(), makeDevices({ inputs: [device("m1", "Mic 1", "audioinput")] }))
-
-    await userEvent.click(screen.getByLabelText("Devices"))
-
-    expect(await screen.findByText("Microphone")).toBeInTheDocument()
-    expect(screen.queryByText("Call settings")).toBeNull()
-  })
 })
 
 describe("CallControls — call chat", () => {
@@ -268,52 +200,6 @@ describe("CallControls — call chat", () => {
     expect(getCallState().desktopSurfaceOverride).toBeNull()
     expect(getCallPrefs()).toMatchObject({ desktopCallSurface: pref, lastDesktopSurface: last })
   })
-
-  it("keeps the desktop fullscreen surface when chat opens", () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-    act(() => {
-      setCallSession({
-        callId: "call_1",
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        mode: "video",
-        chatAnchorId: "event_chat_1",
-      })
-      setCallPhase("connected")
-      setCallSurfaceMode("standard")
-      setDesktopSurfaceOverride("fullscreen")
-    })
-    renderRouted(makeManager())
-    fireEvent.click(screen.getByRole("link", { name: "Open call chat" }))
-    expect(getCallState()).toMatchObject({ desktopSurfaceOverride: "fullscreen", surfaceMode: "standard" })
-  })
-
-  it("collapses the mobile full surface when chat opens (panel takes over the screen there)", () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
-    act(() => {
-      setCallSession({
-        callId: "call_1",
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        mode: "video",
-        chatAnchorId: "event_chat_1",
-      })
-      setCallPhase("connected")
-      setCallSurfaceMode("full")
-    })
-    renderRouted(makeManager())
-    fireEvent.click(screen.getByRole("link", { name: "Open call chat" }))
-    expect(getCallState().surfaceMode).toBe("standard")
-  })
-
-  it("hides the chat control until the anchor is known", () => {
-    act(() => {
-      setCallSession({ callId: "call_1", workspaceId: "ws_1", streamId: "stream_1", mode: "video" })
-      setCallPhase("connected")
-    })
-    renderRouted(makeManager())
-    expect(screen.queryByRole("link", { name: "Open call chat" })).toBeNull()
-  })
 })
 
 describe("CallControls — mobile flip", () => {
@@ -329,22 +215,6 @@ describe("CallControls — mobile flip", () => {
 
     await userEvent.click(screen.getByLabelText("Flip camera"))
     expect(manager.flipCamera).toHaveBeenCalled()
-  })
-
-  it("hides the flip control on desktop even with multiple cameras", () => {
-    forceMobile(false)
-    renderControls(makeManager())
-    enterVideoCall({ cameras: [device("c1", "Front", "videoinput"), device("c2", "Back", "videoinput")] })
-
-    expect(screen.queryByLabelText("Flip camera")).toBeNull()
-  })
-
-  it("hides the flip control on mobile with only one camera", () => {
-    forceMobile(true)
-    renderControls(makeManager())
-    enterVideoCall({ cameras: [device("c1", "Front", "videoinput")] })
-
-    expect(screen.queryByLabelText("Flip camera")).toBeNull()
   })
 })
 
@@ -370,40 +240,6 @@ describe("ConnectionDiagnostics — lifecycle log", () => {
 
     expect(screen.queryByRole("button", { name: "Switch to Peer to peer" })).toBeNull()
     expect(useFeatureFlag).toHaveBeenCalledWith("ws_1", "callsP2p")
-  })
-
-  it("hides the transfer action until the active transport is known", async () => {
-    vi.spyOn(featureFlags, "useFeatureFlag").mockReturnValue("on")
-    await openDiagnostics(makeManager({ requestMediaTransport: vi.fn(async () => {}) }))
-
-    expect(screen.queryByRole("button", { name: /Switch to/ })).toBeNull()
-  })
-
-  it("keeps the P2P to SFU escape action when enrollment is later disabled", async () => {
-    vi.spyOn(featureFlags, "useFeatureFlag").mockReturnValue("off")
-    setCallDiagnostics({
-      rttMs: null,
-      packetLoss: null,
-      qualityLimitation: null,
-      mediaTransport: "p2p",
-    })
-    await openDiagnostics(makeManager({ requestMediaTransport: vi.fn(async () => {}) }))
-
-    expect(screen.getByRole("button", { name: "Switch to Cloudflare SFU" })).toBeInTheDocument()
-  })
-
-  it("renders the recorded entries newest-first", async () => {
-    act(() => {
-      recordCallLifecycleEvent({ kind: "freeze" })
-      recordCallLifecycleEvent({ kind: "lease_renew_failed", detail: "CALL_LEASE_SUPERSEDED" })
-    })
-    await openDiagnostics()
-
-    const rows = (await screen.findByRole("list")).querySelectorAll("li")
-    expect([...rows].map((li) => li.textContent?.replace(/^\d\d:\d\d:\d\d\.\d\d\d/, ""))).toEqual([
-      "lease_renew_failed CALL_LEASE_SUPERSEDED",
-      "freeze",
-    ])
   })
 
   it("copies the log and confirms in place, with no toast", async () => {

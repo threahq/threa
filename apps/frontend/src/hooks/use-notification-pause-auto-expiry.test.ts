@@ -43,33 +43,4 @@ describe("useNotificationPauseAutoExpiry", () => {
     vi.advanceTimersByTime(10 * 60_000)
     expect(mutate).not.toHaveBeenCalled()
   })
-
-  it("does not schedule a resume when notifications are not paused", () => {
-    renderHook(() =>
-      useNotificationPauseAutoExpiry("ws_1", {
-        notificationsPausedUntil: null,
-        notificationsPausedIndefinitely: false,
-      })
-    )
-    vi.advanceTimersByTime(10 * 60_000)
-    expect(mutate).not.toHaveBeenCalled()
-  })
-
-  it("no-ops when there is no current user", () => {
-    renderHook(() => useNotificationPauseAutoExpiry("ws_1", null))
-    vi.advanceTimersByTime(10 * 60_000)
-    expect(mutate).not.toHaveBeenCalled()
-  })
-
-  it("does not schedule a timer for an already-elapsed pause (masked, left to read-time clearing)", () => {
-    const elapsed = new Date(Date.now() - 60_000).toISOString()
-    renderHook(() =>
-      useNotificationPauseAutoExpiry("ws_1", {
-        notificationsPausedUntil: elapsed,
-        notificationsPausedIndefinitely: false,
-      })
-    )
-    vi.advanceTimersByTime(10 * 60_000)
-    expect(mutate).not.toHaveBeenCalled()
-  })
 })

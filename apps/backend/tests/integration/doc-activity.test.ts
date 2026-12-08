@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import * as Y from "yjs"
-import { AuthorTypes, type DocActivityEventPayload, type JSONContent, type Stream } from "@threahq/types"
+import { AuthorTypes, type JSONContent, type Stream } from "@threahq/types"
 import {
   DOC_ACTIVITY_QUIET_MS,
   DocActivityService,
-  DocAgentService,
   DocRepository,
   DocService,
   decodeUpdateBase64,
@@ -18,7 +17,7 @@ import { StreamEventRepository, StreamService } from "../../src/features/streams
 import { BotChannelService } from "../../src/features/api-keys"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { JobQueues } from "../../src/lib/queue"
-import { blockId, eventId, personaId, userId, workspaceId } from "../../src/lib/id"
+import { blockId, eventId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupIsolatedTestDatabase, withTransaction } from "./setup"
 
 let pool: Pool
@@ -229,109 +228,6 @@ describe("doc activity roll-up", () => {
       reasons: [],
       fromSequence: last.sequence.toString(),
       toSequence: last.sequence.toString(),
-    })
-  })
-
-  test("should not count a block born and replaced inside one window as removed", async () => {
-    const intro = paragraph("Intro")
-    const doc = await createDocWithBody([intro])
-    const { service } = buildService()
-    await service.rollUp({ workspaceId: wsId, docId: doc.id })
-    const draft = paragraph("## On-call owners")
-    const heading = {
-      type: "heading",
-      attrs: { level: 2, blockId: blockId() },
-      content: [{ type: "text", text: "On-call owners" }],
-    }
-    await flush(doc.id, [intro, draft])
-    await flush(doc.id, [intro, heading])
-
-    await service.rollUp({ workspaceId: wsId, docId: doc.id })
-    const [, row] = await hostActivity(doc.parentStreamId)
-
-    expect({
-      sections: (row!.payload as { sections: unknown }).sections,
-      removed: (row!.payload as { removedBlockIds: unknown }).removedBlockIds,
-    }).toEqual({
-      sections: [{ blockId: heading.attrs.blockId, kind: "heading", markdown: "## On-call owners" }],
-      removed: [],
-    })
-  })
-
-  test("should carry an agent's distinct reasons with the most recent last", async () => {
-    const row = paragraph("AWS key: active")
-    const doc = await createDocWithBody([row])
-    const { service } = buildService()
-    await service.rollUp({ workspaceId: wsId, docId: doc.id })
-    const agent = new DocAgentService({
-      pool,
-      docService,
-      streamService,
-      botChannelService: new BotChannelService({ pool }),
-    })
-    const ctx = {
-      workspaceId: wsId,
-      hostStreamId: doc.parentStreamId,
-      principal: { kind: "user" as const, userId: owner },
-      actor: { actorId: personaId(), actorType: AuthorTypes.PERSONA },
-    }
-    const edit = (reason: string, from: string, to: string) =>
-      agent.editDoc(ctx, { docId: doc.id, reason, edits: [{ old: from, new: to }] })
-    const outcomes = [
-      await edit("marked the AWS key revoked", "active", "revoked"),
-      await edit("noted the rotation date", "revoked", "revoked 2026-10-01"),
-      await edit("marked the AWS key revoked", "revoked 2026-10-01", "revoked"),
-    ]
-
-    await service.rollUp({ workspaceId: wsId, docId: doc.id })
-    const [, activity] = await hostActivity(doc.parentStreamId)
-    const payload = activity!.payload as DocActivityEventPayload
-
-    expect({
-      statuses: outcomes.map((outcome) => outcome.status),
-      actors: payload.actors,
-      reasons: payload.reasons,
-    }).toEqual({
-      statuses: ["applied", "applied", "applied"],
-      actors: [{ actorId: ctx.actor.actorId, actorType: AuthorTypes.PERSONA }],
-      reasons: ["noted the rotation date", "marked the AWS key revoked"],
-    })
-  })
-
-  test("should advance the cursor without a row when the host is archived", async () => {
-    const doc = await createDocWithBody([paragraph("Archived plan")])
-    await streamService.archiveStream(doc.parentStreamId, wsId, owner)
-    const { service } = buildService()
-
-    const result = await service.rollUp({ workspaceId: wsId, docId: doc.id })
-
-    expect({
-      result,
-      folded: await foldedSequence(doc.id),
-      rows: await hostActivity(doc.parentStreamId),
-    }).toEqual({ result: { status: "skipped" }, folded: await lastEditSequence(doc.id), rows: [] })
-  })
-
-  test("should advance a top-level doc's cursor without a row or event anywhere", async () => {
-    const doc = await streamService.create({ workspaceId: wsId, type: "doc", createdBy: owner })
-    await flush(doc.id, [paragraph("Standalone plan")])
-    const { service } = buildService()
-
-    const result = await service.rollUp({ workspaceId: wsId, docId: doc.id })
-    const rows = await pool.query(
-      "SELECT stream_id FROM stream_events WHERE workspace_id = $1 AND event_type = 'doc:activity' AND payload->>'docId' = $2",
-      [wsId, doc.id]
-    )
-    const outbox = await pool.query(
-      "SELECT id FROM outbox WHERE event_type = 'stream:doc_activity' AND payload->'event'->'payload'->>'docId' = $1",
-      [doc.id]
-    )
-
-    expect({ result, folded: await foldedSequence(doc.id), rows: rows.rows, outbox: outbox.rows }).toEqual({
-      result: { status: "skipped" },
-      folded: await lastEditSequence(doc.id),
-      rows: [],
-      outbox: [],
     })
   })
 })

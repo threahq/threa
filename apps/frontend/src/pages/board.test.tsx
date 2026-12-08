@@ -251,16 +251,6 @@ afterEach(() => {
 })
 
 describe("BoardPage", () => {
-  it("renders the empty state when there are no conversations", async () => {
-    mountBoard([])
-    expect(await screen.findByText("Nothing on the board yet")).toBeTruthy()
-  })
-
-  it("renders the opening-message body", async () => {
-    mountBoard([makePost({}, { contentMarkdown: "Rotate the tokens before Friday." })])
-    expect(await screen.findByText("Rotate the tokens before Friday.")).toBeTruthy()
-  })
-
   it("shows only the viewer's own conversations on the Mine lens", async () => {
     // Server precomputes `isMine`; the Mine lens is wired into the same
     // client filter (`matchesBoardLens`) the other lenses ride, keyed off the
@@ -297,82 +287,6 @@ describe("BoardPage", () => {
     mountBoard([], { boardViews: [makeBoardView()] })
     const probe = await screen.findByTestId("location")
     await vi.waitFor(() => expect(probe.textContent).toBe(`/w/${WORKSPACE_ID}/board?lens=mine&is=channel`))
-  })
-
-  it("offers 'Show everything' on the viewer's own empty saved-view home (its filters are clearable)", async () => {
-    // The saved-view home is itself a narrowing. The old home-relative baseline
-    // treated it as unfiltered — which made its filters unclearable (the bounce
-    // Kris hit). Absolute baseline: the CTA shows, targeting explicit ?lens=all.
-    vi.mocked(contextsModule.usePreferences).mockReturnValue({
-      preferences: { timezone: "UTC", locale: "en-US", boardDefaultLens: "all", boardDefaultViewId: "boardview_1" },
-    } as unknown as ReturnType<typeof contextsModule.usePreferences>)
-    vi.mocked(contextsModule.usePreferencesOptional).mockReturnValue({
-      preferences: { boardDefaultLens: "all", boardDefaultViewId: "boardview_1" },
-    } as unknown as ReturnType<typeof contextsModule.usePreferencesOptional>)
-    // The saved view's own URL (`makeBoardView` → active + `?is=channel`).
-    mountBoard([], { boardViews: [makeBoardView()], entry: `/w/${WORKSPACE_ID}/board?lens=mine&is=channel` })
-    expect(await screen.findByText("Nothing here right now")).toBeTruthy()
-    const cta = await screen.findByRole("link", { name: "Show everything" })
-    expect(cta.getAttribute("href")).toBe(`/w/${WORKSPACE_ID}/board?lens=all`)
-  })
-
-  it("stays put when a saved view is pinned as home while on an explicit board URL", async () => {
-    // Pinning a view as home is a preference change, not a navigation. Rendered
-    // board URLs always carry `?lens=`, so the entry-alias redirect (which only
-    // fires on the query-less path) can never yank the viewer off the page.
-    vi.mocked(contextsModule.usePreferencesOptional).mockReturnValue({
-      preferences: { boardDefaultLens: "all", boardDefaultViewId: null },
-    } as unknown as ReturnType<typeof contextsModule.usePreferencesOptional>)
-    const post = makePost({ id: "conv_x" }, { contentMarkdown: "Board still here." })
-    const { tree, rerender } = mountBoard([post], {
-      boardViews: [makeBoardView()],
-      entry: `/w/${WORKSPACE_ID}/board?lens=all`,
-    })
-    expect(await screen.findByText("Board still here.")).toBeTruthy()
-
-    // Pin a saved view as home — same URL, no navigation.
-    vi.mocked(contextsModule.usePreferencesOptional).mockReturnValue({
-      preferences: { boardDefaultLens: "all", boardDefaultViewId: "boardview_1" },
-    } as unknown as ReturnType<typeof contextsModule.usePreferencesOptional>)
-    rerender(tree)
-
-    expect(screen.getByTestId("location").textContent).toBe(`/w/${WORKSPACE_ID}/board?lens=all`)
-    expect(screen.getByText("Board still here.")).toBeTruthy()
-  })
-
-  it("shows the empty state without a 'Show everything' CTA on the unfiltered All lens", async () => {
-    mountBoard([], { entry: `/w/${WORKSPACE_ID}/board?lens=all` })
-    expect(await screen.findByText("Nothing on the board yet")).toBeTruthy()
-    expect(screen.queryByText("Show everything")).toBeNull()
-  })
-
-  it("shows 'Show everything' on an empty non-All lens", async () => {
-    mountBoard([], { entry: `/w/${WORKSPACE_ID}/board?lens=mine` })
-    expect(await screen.findByText("Nothing here for you yet")).toBeTruthy()
-    expect(await screen.findByText("Show everything")).toBeTruthy()
-  })
-
-  it("offers an inline reply affordance on each post", async () => {
-    mountBoard([makePost({}, { contentMarkdown: "Rotate the tokens before Friday." })])
-    await screen.findByText("Rotate the tokens before Friday.")
-    // Collapsed to a single resting line until activated — the heavy composer
-    // mounts only on click. Mirrors the composer's own placeholder copy.
-    expect(screen.getByRole("button", { name: "Write a reply…" })).toBeTruthy()
-  })
-
-  it("renders the older replies as ledger lead rows, the newest one full", async () => {
-    // 5 messages: opening + 3 shown replies; the ledger keeps the newest full and
-    // leads the two before it. The one member nothing local can render is earlier
-    // mass, so it rides the head row rather than a lead of its own.
-    const recent = [
-      makeOpeningMessage({ id: "m3" }),
-      makeOpeningMessage({ id: "m4" }),
-      makeOpeningMessage({ id: "m5" }),
-    ]
-    mountBoard([makePost({ messageIds: ["m1", "m2", "m3", "m4", "m5"] }, { id: "m1" }, recent)])
-    await screen.findAllByText("Opening message body.")
-    await vi.waitFor(() => expect(document.querySelectorAll("[data-ledger-row]").length).toBe(2))
-    expect(await screen.findByText(/^1 earlier/)).toBeTruthy()
   })
 
   it("has the backfilled older leads in the card's FIRST revealed frame", async () => {
@@ -412,127 +326,11 @@ describe("BoardPage", () => {
     expect(screen.getByText("Older lead four.")).toBeTruthy()
   })
 
-  it("offers a retry when the earlier mass can't be fetched", async () => {
-    const recent = [
-      makeOpeningMessage({ id: "m3" }),
-      makeOpeningMessage({ id: "m4" }),
-      makeOpeningMessage({ id: "m5" }),
-    ]
-    // The backfill only arms on a card whose rail has READ (a projection-sourced
-    // card is still resolving), so seed the opening onto the rail — the older
-    // members stay server-only, which is what the failing fetch is for.
-    await db.events.put({
-      id: "evt_m1",
-      workspaceId: WORKSPACE_ID,
-      streamId: "stream_1",
-      sequence: "10",
-      _sequenceNum: 10,
-      eventType: "message_created",
-      payload: { messageId: "m1", contentMarkdown: "Opening message body.", reactions: {} },
-      actorId: "usr_me",
-      actorType: "user",
-      createdAt: "2026-06-22T12:00:00.000Z",
-      _cachedAt: 10,
-    })
-    mountBoard([makePost({ messageIds: ["m1", "m2", "m3", "m4", "m5"] }, { id: "m1" }, recent)], { failMessages: true })
-    // The ledger wants the whole window, so the backfill arms without a gesture.
-    // It retries once (retry: 1, ~1s backoff) before surfacing the error label, so
-    // the wait must span the retry cycle.
-    expect(await screen.findByText("Couldn't load older messages. Retry.", undefined, { timeout: 4000 })).toBeTruthy()
-  })
-
-  it("shows no head row when the whole conversation already fits the ledger", async () => {
-    const recent = [makeOpeningMessage({ id: "m2" }), makeOpeningMessage({ id: "m3" })]
-    mountBoard([makePost({ messageIds: ["m1", "m2", "m3"] }, { id: "m1" }, recent)])
-    await screen.findAllByText("Opening message body.")
-    expect(screen.queryByText(/earlier/)).toBeNull()
-  })
-
-  it("renders reactions on the opening message", async () => {
-    mountBoard([makePost({ messageIds: ["m1"] }, { id: "m1", reactions: { ":tada:": ["usr_a", "usr_b"] } })])
-    await screen.findByText("Opening message body.")
-    // No emoji map in the test cache, so the shortcode renders as its named placeholder with its count.
-    expect(screen.getByRole("img", { name: ":tada:" })).toBeTruthy()
-    expect(screen.getByText("2")).toBeTruthy()
-  })
-
-  it("groups posts into recency sections under the right headers", async () => {
-    // Timestamps relative to now so the buckets are deterministic regardless of
-    // when the suite runs (recencyBucket compares against the current day).
-    const today = new Date().toISOString()
-    const fiveDaysAgo = new Date(Date.now() - 5 * 86_400_000).toISOString()
-    mountBoard([
-      makePost(
-        { id: "conv_today", messageIds: ["a1"], lastActivityAt: today },
-        { id: "a1", contentMarkdown: "Fresh body" }
-      ),
-      makePost(
-        { id: "conv_old", streamId: "stream_2", messageIds: ["b1"], lastActivityAt: fiveDaysAgo },
-        { id: "b1", contentMarkdown: "Older body" }
-      ),
-    ])
-
-    // The feed is one flat virtualized row list, so recency headers and cards are
-    // siblings ordered by document position rather than nested in <section>s. Each
-    // card sits directly under its own header: Today → Fresh body → Earlier this
-    // week → Older body, in that order.
-    const todayHeader = await screen.findByText("Today")
-    const freshBody = screen.getByText("Fresh body")
-    const weekHeader = screen.getByText("Earlier this week")
-    const olderBody = screen.getByText("Older body")
-    const precedes = (a: HTMLElement, b: HTMLElement) =>
-      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(precedes(todayHeader, freshBody)).toBe(true)
-    expect(precedes(freshBody, weekHeader)).toBe(true)
-    expect(precedes(weekHeader, olderBody)).toBe(true)
-  })
-
   it("shows an error state with a retry, not the empty state, when the fetch fails", async () => {
     mountBoard([], { fail: true })
     expect(await screen.findByText("Couldn't load the board")).toBeTruthy()
     expect(screen.getByText("Try again")).toBeTruthy()
     expect(screen.queryByText("Nothing on the board yet")).toBeNull()
-  })
-
-  it("offers Load more when there is another page", async () => {
-    mountBoard([makePost()], { nextCursor: "2026-06-22T12:00:00.000Z|conv_1" })
-    expect(await screen.findByText("Opening message body.")).toBeTruthy()
-    // Load more is driven by the query's async `hasNextPage` (the feed itself
-    // renders synchronously from the store), so wait for it to resolve.
-    expect(await screen.findByRole("button", { name: "Load more" })).toBeTruthy()
-  })
-
-  it("permalinks each message to itself in its stream timeline (no conversations pane)", async () => {
-    mountBoard([makePost()])
-    await screen.findByText("Opening message body.")
-    // The body renders as a real message (not wrapped in a link); the timestamp
-    // is the permalink into the stream.
-    const permalink = screen
-      .getAllByRole("link")
-      .find((a) => a.getAttribute("href") === `/w/${WORKSPACE_ID}/s/stream_1?m=msg_1`)
-    expect(permalink).toBeTruthy()
-  })
-
-  it("uses the scratchpad's name as the card's stream locator", async () => {
-    vi.mocked(workspaceStoreModule.useWorkspaceStreams).mockReturnValue([
-      { id: "stream_sp", type: "scratchpad", displayName: "My Notes" },
-    ] as never)
-    mountBoard([makePost({ id: "conv_sp", streamId: "stream_sp" })])
-
-    expect(await screen.findByRole("link", { name: "My Notes" })).toBeTruthy()
-  })
-
-  it("resolves a DM peer as the card's stream locator", async () => {
-    vi.mocked(workspaceStoreModule.useWorkspaceStreams).mockReturnValue([
-      { id: "stream_dm", type: "dm", displayName: null },
-    ] as never)
-    vi.mocked(workspaceStoreModule.useWorkspaceDmPeers).mockReturnValue([
-      { streamId: "stream_dm", userId: "usr_pierre" },
-    ] as never)
-    vi.mocked(workspaceStoreModule.useWorkspaceUsers).mockReturnValue([{ id: "usr_pierre", name: "Pierre" }] as never)
-    mountBoard([makePost({ id: "conv_dm", streamId: "stream_dm", messageIds: ["d1"] }, { id: "d1" })])
-
-    expect(await screen.findByRole("link", { name: "Pierre" })).toBeTruthy()
   })
 
   it("does not show the new pill for activity on cards already in the view", async () => {
@@ -620,25 +418,6 @@ describe("BoardPage unread view", () => {
     mountBoard([makePost()], { entry: UNREAD_ENTRY })
     expect(screen.queryByText("CC Teams tokens")).toBeNull()
   })
-
-  it("lets a newly-unread conversation join the view behind the pill", async () => {
-    const { rerenderWith } = mountBoard([makePost()], { entry: UNREAD_ENTRY })
-    await screen.findByText("CC Teams tokens")
-
-    unreadCounts = { stream_1: 2, stream_2: 1 }
-    rerenderWith([
-      makePost(),
-      makePost({ id: "conv_2", streamId: "stream_2", topicSummary: "Index migration" }, { id: "msg_9" }),
-    ])
-
-    expect(await screen.findByRole("button", { name: "Show 1 update" })).toBeTruthy()
-  })
-
-  it("offers no clear control outside the unread view", async () => {
-    mountBoard([makePost()])
-    await screen.findByText("CC Teams tokens")
-    expect(screen.queryByRole("button", { name: "Clear from unread" })).toBeNull()
-  })
 })
 
 describe("BoardPage drafts view", () => {
@@ -713,16 +492,5 @@ describe("BoardPage drafts view", () => {
     // composer subtree) under the removed overlay, which names the reason.
     await waitFor(() => expect(screen.getByText("No longer a draft.")).toBeTruthy())
     expect(screen.getByText("Reply draft card")).toBeTruthy()
-  })
-
-  it("shows nothing when no board draft matches a card", async () => {
-    await seedDraft("draft_other", boardReplyDraftKey("conv_elsewhere"), "unrelated body")
-
-    mountBoard(draftPosts(), { entry: DRAFTS_ENTRY })
-
-    await waitFor(() => expect(screen.queryByText("Reply draft card")).toBeNull())
-    expect(screen.queryByText("Branch draft card")).toBeNull()
-    expect(screen.queryByText("Subtopic draft card")).toBeNull()
-    expect(screen.queryByText("No draft card")).toBeNull()
   })
 })

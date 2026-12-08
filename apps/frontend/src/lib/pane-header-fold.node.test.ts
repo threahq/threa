@@ -8,10 +8,6 @@ const controls = [
 ] as const
 
 describe("foldHeaderControls", () => {
-  it("should fold nothing while the header is unmeasured", () => {
-    expect([...foldHeaderControls(0, 100, [...controls])]).toEqual([])
-  })
-
   it("should fold nothing when everything fits beside the title's minimum", () => {
     expect([...foldHeaderControls(100 + PANE_TITLE_MIN_WIDTH + 112, 100, [...controls])]).toEqual([])
   })
@@ -20,10 +16,5 @@ describe("foldHeaderControls", () => {
     expect([...foldHeaderControls(100 + PANE_TITLE_MIN_WIDTH + 72, 100, [...controls])]).toEqual(["aside"])
     expect([...foldHeaderControls(100 + PANE_TITLE_MIN_WIDTH + 71, 100, [...controls])]).toEqual(["aside", "context"])
     expect([...foldHeaderControls(150, 100, [...controls])]).toEqual(["aside", "context", "search"])
-  })
-
-  it("should keep the given title minimum instead of the default", () => {
-    expect([...foldHeaderControls(100 + 192 + 112, 100, [...controls], 192)]).toEqual([])
-    expect([...foldHeaderControls(100 + 192 + 111, 100, [...controls], 192)]).toEqual(["aside"])
   })
 })

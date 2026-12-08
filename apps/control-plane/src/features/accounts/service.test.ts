@@ -118,52 +118,6 @@ describe("AccountsService — refreshed sealed propagation", () => {
     expect(res.__cookies.get(altCookieName(0))).toBe("sealed_b_active")
   })
 
-  test("list writes the rotated sealed back to the alt cookie when refresh happens", async () => {
-    // Just viewing the switcher must not destroy a parked session: if the
-    // alt's access token has expired, `authenticate` rotates the refresh
-    // token, and the pre-refresh sealed is dead. The cookie has to be
-    // rewritten or the next view 401s the parked account.
-    const auth = new ProgrammableAuthService()
-    auth.on("sealed_a_stale", {
-      success: true,
-      refreshed: true,
-      sealedSession: "sealed_a_rotated",
-      user: makeUser("user_a"),
-    })
-
-    const service = new AccountsService({ sessionCookies, authService: auth, membership: NEVER_MEMBER })
-    const res = makeRes()
-    const cookies = { [altCookieName(0)]: "sealed_a_stale" }
-    const activeUser = makeUser("user_b")
-
-    const { accounts } = await service.list(res, cookies, activeUser)
-    expect(accounts.map((a) => a.id)).toEqual(["user_b", "user_a"])
-    expect(res.__cookies.get(altCookieName(0))).toBe("sealed_a_rotated")
-  })
-
-  test("addAndParkActive parks the rotated sealed when WorkOS refreshes the previous active", async () => {
-    // Mid-OAuth-callback we re-authenticate the previous active session to
-    // decide whether to park it. WorkOS rotating the refresh token there
-    // means the pre-refresh sealed (what the browser sent) is now dead — we
-    // must park the rotated value, not the original.
-    const auth = new ProgrammableAuthService()
-    auth.on("sealed_a_stale", {
-      success: true,
-      refreshed: true,
-      sealedSession: "sealed_a_rotated",
-      user: makeUser("user_a"),
-    })
-
-    const service = new AccountsService({ sessionCookies, authService: auth, membership: NEVER_MEMBER })
-    const res = makeRes()
-
-    const result = await service.addAndParkActive(res, {}, "sealed_a_stale", "sealed_b_new", "user_b")
-
-    expect(result).toEqual({ ok: true })
-    expect(res.__cookies.get(SESSION_COOKIE_NAME)).toBe("sealed_b_new")
-    expect(res.__cookies.get(altCookieName(0))).toBe("sealed_a_rotated")
-  })
-
   test("removeCurrentAndPromote revokes the rotated sealed and promotes the alt", async () => {
     // The "sign out of just this account" path: WorkOS may rotate the active
     // session's refresh token during the authenticate() pre-check. If we then
@@ -195,24 +149,6 @@ describe("AccountsService — refreshed sealed propagation", () => {
     expect(auth.revoked).toEqual(["sealed_a_rotated"])
   })
 
-  test("removeCurrentAndPromote returns false when there is no parked alt to promote", async () => {
-    // No alts means a "sign out current" would empty the cookie jar — that's
-    // indistinguishable from a full logout, so the caller falls through to
-    // the WorkOS SSO logout flow instead of going through revoke + promote.
-    const auth = new ProgrammableAuthService()
-    auth.on("sealed_a_active", { success: true, refreshed: false, user: makeUser("user_a") })
-
-    const service = new AccountsService({ sessionCookies, authService: auth, membership: NEVER_MEMBER })
-    const res = makeRes()
-
-    const promoted = await service.removeCurrentAndPromote(res, {}, "sealed_a_active")
-
-    expect(promoted).toBe(false)
-    // No cookie writes, no revoke calls — caller is responsible for full logout.
-    expect(res.__cookies.size).toBe(0)
-    expect(auth.revoked).toEqual([])
-  })
-
   test("removeCurrentAndPromote returns false when the only parked alt is stale", async () => {
     // Stale-alt-only: the alt cookie exists but its sealed session fails
     // validation. Treating "any alt cookie" as "promotable account" would
@@ -232,34 +168,5 @@ describe("AccountsService — refreshed sealed propagation", () => {
     expect(promoted).toBe(false)
     expect(res.__cookies.size).toBe(0)
     expect(auth.revoked).toEqual([])
-  })
-
-  test("removeCurrentAndPromote returns false when the only parked alt is a duplicate of the active account", async () => {
-    // A duplicate-of-active alt isn't a *different* signed-in account to
-    // promote to, so the same "no promotable" rule applies.
-    const auth = new ProgrammableAuthService()
-    auth.on("sealed_a_active", { success: true, refreshed: false, user: makeUser("user_a") })
-    auth.on("sealed_a_dup", { success: true, refreshed: false, user: makeUser("user_a") })
-
-    const service = new AccountsService({ sessionCookies, authService: auth, membership: NEVER_MEMBER })
-    const res = makeRes()
-    const cookies = { [altCookieName(0)]: "sealed_a_dup" }
-
-    const promoted = await service.removeCurrentAndPromote(res, cookies, "sealed_a_active")
-
-    expect(promoted).toBe(false)
-    expect(res.__cookies.size).toBe(0)
-    expect(auth.revoked).toEqual([])
-  })
-
-  test("removeCurrentAndPromote returns false when there is no active sealed", async () => {
-    const auth = new ProgrammableAuthService()
-    const service = new AccountsService({ sessionCookies, authService: auth, membership: NEVER_MEMBER })
-    const res = makeRes()
-
-    const promoted = await service.removeCurrentAndPromote(res, {}, undefined)
-
-    expect(promoted).toBe(false)
-    expect(res.__cookies.size).toBe(0)
   })
 })

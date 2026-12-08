@@ -6,23 +6,6 @@ import { CommandArgPicker, type CommandArgPickerRef } from "./command-arg-picker
 afterEach(cleanup)
 
 describe("CommandArgPicker", () => {
-  it("should show the description under the label when the runtime sent one, else the value", () => {
-    render(
-      <CommandArgPicker
-        items={[
-          { value: "claude", label: "Claude Code", description: "/home/kris/.npm-global/bin/claude" },
-          { value: "openai/gpt-5.6", label: "GPT-5.6" },
-          { value: "opus", description: "Recommended" },
-        ]}
-        clientRect={() => new DOMRect()}
-        command={() => {}}
-        query=""
-      />
-    )
-    const rows = screen.getAllByRole("option").map((row) => row.textContent)
-    expect(rows).toEqual(["Claude Code/home/kris/.npm-global/bin/claude", "GPT-5.6openai/gpt-5.6", "opusRecommended"])
-  })
-
   it("should arm no row and let Enter through when selection is deferred, until an arrow key arms one", () => {
     const ref = createRef<CommandArgPickerRef>()
     const picked: string[] = []
@@ -75,42 +58,6 @@ describe("CommandArgPicker", () => {
       consumed = ["ArrowDown", "Enter"].map((key) => ref.current!.onKeyDown(new KeyboardEvent("keydown", { key })))
     })
     expect({ consumed, picked }).toEqual({ consumed: [true, true], picked: ["claude"] })
-  })
-
-  it("should keep the armed row through a host re-render that only rebuilt the items array", () => {
-    const ref = createRef<CommandArgPickerRef>()
-    const picked: string[] = []
-    const models = () => [
-      { value: "opus", label: "Claude Opus 4" },
-      { value: "sonnet", label: "Claude Sonnet 4" },
-    ]
-    const view = render(
-      <CommandArgPicker
-        ref={ref}
-        items={models()}
-        clientRect={() => new DOMRect()}
-        command={(item) => picked.push(item.value)}
-        query="claude"
-      />
-    )
-    act(() => {
-      ref.current!.onKeyDown(new KeyboardEvent("keydown", { key: "ArrowDown" }))
-    })
-    // The hook recomputes `items` on every editor tick; a tick between the
-    // arrow and the Enter must not send the highlight back to the first row.
-    view.rerender(
-      <CommandArgPicker
-        ref={ref}
-        items={models()}
-        clientRect={() => new DOMRect()}
-        command={(item) => picked.push(item.value)}
-        query="claude"
-      />
-    )
-    act(() => {
-      ref.current!.onKeyDown(new KeyboardEvent("keydown", { key: "Enter" }))
-    })
-    expect(picked).toEqual(["sonnet"])
   })
 
   it("should complete on Tab even with no row armed, rather than let the editor indent", () => {

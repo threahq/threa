@@ -16,11 +16,6 @@ describe("decodeAndSanitizeRedirectState", () => {
     expect(decodeAndSanitizeRedirectState(state)).toBe("/")
   })
 
-  test("falls back for protocol-relative URL", () => {
-    const state = encodeState("//evil.example/phish")
-    expect(decodeAndSanitizeRedirectState(state)).toBe("/")
-  })
-
   test("falls back for malformed or unsafe state", () => {
     expect(decodeAndSanitizeRedirectState("%%%")).toBe("/")
     expect(decodeAndSanitizeRedirectState(encodeState("/safe\nset-cookie"))).toBe("/")

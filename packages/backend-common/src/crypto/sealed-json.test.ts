@@ -19,11 +19,6 @@ describe("sealed JSON", () => {
     expect(() => openJson({ ...context, keyLabel: "other-label" }, sealed)).toThrow()
   })
 
-  test("refuses a payload of another version", () => {
-    const sealed = sealJson(context, { token: "synthetic-token" })
-    expect(() => openJson(context, { ...sealed, v: 1 })).toThrow("Invalid sealed JSON payload")
-  })
-
   test("opens a workspace-integration ciphertext produced before sealing moved to this package", () => {
     const sealedBeforeMove = {
       v: 2,

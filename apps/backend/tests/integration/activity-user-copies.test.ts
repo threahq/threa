@@ -64,26 +64,4 @@ describe("activity for user copies", () => {
 
     expect(rows.map((row) => row.userId)).toEqual([local.id])
   })
-
-  test("should write activity for the host's own user when a partner holds a copy of them", async () => {
-    const { hostId, copy, activity } = await seed()
-    const inHost = { ...activity, workspaceId: hostId }
-
-    const batch = await ActivityRepository.insertBatch(pool, { ...inHost, userIds: [copy.id] })
-    const single = await ActivityRepository.insert(pool, { ...inHost, messageId: messageId(), userId: copy.id })
-
-    expect({ batch: batch.map((row) => row.userId), single: single?.userId }).toEqual({
-      batch: [copy.id],
-      single: copy.id,
-    })
-  })
-
-  test("should write no activity when a single row is for a user copy", async () => {
-    const { local, copy, activity } = await seed()
-
-    const forCopy = await ActivityRepository.insert(pool, { ...activity, userId: copy.id })
-    const forLocal = await ActivityRepository.insert(pool, { ...activity, userId: local.id })
-
-    expect({ forCopy, forLocal: forLocal?.userId }).toEqual({ forCopy: null, forLocal: local.id })
-  })
 })

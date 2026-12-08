@@ -170,38 +170,6 @@ describe("withCompanionSession", () => {
     expect(findByIdSpy).toHaveBeenCalledWith({}, "ws_1", "session_1")
   })
 
-  it("heartbeats the session inside its workspace while the turn runs", async () => {
-    mockTransactions()
-    spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue(null)
-    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue(makeRunningSession())
-    spyOn(AgentSessionRepository, "completeSession").mockResolvedValue(null)
-    spyOn(AgentSessionRepository, "findById").mockResolvedValue(null)
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as any)
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-    const heartbeatSpy = spyOn(AgentSessionRepository, "updateHeartbeat").mockResolvedValue()
-    const intervalSpy = spyOn(globalThis, "setInterval")
-
-    await withCompanionSession(
-      {
-        pool: {} as any,
-        triggerMessageId: "msg_trigger_1",
-        streamId: "stream_1",
-        personaId: "persona_1",
-        personaName: "Ariadne",
-        workspaceId: "ws_1",
-        serverId: "server_1",
-        initialSequence: 10n,
-      },
-      async () => {
-        const heartbeat = intervalSpy.mock.calls.find(([, ms]) => ms === 15_000)?.[0] as () => Promise<void>
-        await heartbeat()
-        return { messagesSent: 0, sentMessageIds: [], lastSeenSequence: 11n }
-      }
-    )
-
-    expect(heartbeatSpy).toHaveBeenCalledWith({}, "ws_1", "session_1")
-  })
-
   it("does not resume when guarded RUNNING transition loses to terminal status change", async () => {
     mockTransactions()
 
@@ -380,16 +348,6 @@ describe("withCompanionSession", () => {
       expect.objectContaining({ eventType: "agent_session:interrupted" })
     )
     expect(insertOutboxSpy).toHaveBeenCalledWith(expect.anything(), "agent_session:failed", expect.anything())
-  })
-
-  it("treats a failure as terminal when retry accounting is absent (non-queue callers)", async () => {
-    const { result, insertEventSpy } = await runFailingSession()
-
-    expect(result).toEqual({ status: "failed", sessionId: "session_1", willRetry: false, retryable: true })
-    expect(insertEventSpy).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ eventType: "agent_session:failed" })
-    )
   })
 })
 

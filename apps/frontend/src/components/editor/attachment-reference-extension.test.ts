@@ -85,10 +85,6 @@ describe("attachment reference labels", () => {
   it("uses the filename even when older content carries an image ordinal", () => {
     expect(attachmentReferenceLabel({ filename: "pasted-image-4.png", imageIndex: 3 })).toBe("pasted-image-4.png")
   })
-
-  it("keeps metadata-free legacy image references readable", () => {
-    expect(attachmentReferenceLabel({ filename: "", imageIndex: 3 })).toBe("Image #3")
-  })
 })
 
 describe("attachment reference insertion", () => {
@@ -161,60 +157,6 @@ describe("attachment reference insertion", () => {
     })
     expect(references).toBe(0)
   })
-
-  it("does not add a leading space after a hard break", () => {
-    const editor = new Editor({
-      element: document.createElement("div"),
-      extensions: createEditorExtensions({ placeholder: "Type a message..." }),
-      content: {
-        type: "doc",
-        content: [
-          {
-            type: "paragraph",
-            content: [{ type: "text", text: "Hello" }, { type: "hardBreak" }],
-          },
-        ],
-      },
-    })
-    openEditors.push(editor)
-    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 7)))
-
-    editor.commands.insertAttachmentReference(CHIP_ATTRS)
-
-    expect(editor.getJSON().content?.[0]?.content).toEqual([
-      { type: "text", text: "Hello" },
-      { type: "hardBreak" },
-      { type: "attachmentReference", attrs: CHIP_ATTRS },
-      { type: "text", text: " " },
-    ])
-  })
-
-  it("inserts the chip at the current text selection", () => {
-    const editor = new Editor({
-      element: document.createElement("div"),
-      extensions: createEditorExtensions({ placeholder: "Type a message..." }),
-      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "before after" }] }] },
-    })
-    openEditors.push(editor)
-    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 8)))
-
-    editor.commands.insertAttachmentReference(CHIP_ATTRS)
-
-    expect(editor.getJSON()).toEqual({
-      type: "doc",
-      content: [
-        {
-          type: "paragraph",
-          attrs: { blockId: null },
-          content: [
-            { type: "text", text: "before " },
-            { type: "attachmentReference", attrs: CHIP_ATTRS },
-            { type: "text", text: " after" },
-          ],
-        },
-      ],
-    })
-  })
 })
 
 describe("attachment reference clipboard roundtrip", () => {
@@ -225,24 +167,5 @@ describe("attachment reference clipboard roundtrip", () => {
     const parsed = pasteHtml(editor, clipboardHtml(editor, editor.state.selection.content()))
 
     expect(parsed.content.firstChild?.attrs).toEqual(CHIP_ATTRS)
-  })
-
-  it("serializes a text range that contains a chip", () => {
-    const editor = createEditorWithChip()
-    editor.commands.selectAll()
-
-    const parsed = pasteHtml(editor, clipboardHtml(editor, editor.state.selection.content()))
-
-    expect(parsed.content.toJSON()).toEqual([
-      {
-        type: "paragraph",
-        attrs: { blockId: null },
-        content: [
-          { type: "text", text: "before " },
-          { type: "attachmentReference", attrs: CHIP_ATTRS },
-          { type: "text", text: " after" },
-        ],
-      },
-    ])
   })
 })

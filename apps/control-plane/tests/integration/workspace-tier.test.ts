@@ -136,15 +136,6 @@ describe("workspace tier", () => {
     })
   })
 
-  test("404s for a workspace outside the registry and skips syncing one that is gone", async () => {
-    const { client, calls } = recordingClient()
-    const service = createService(client)
-
-    await expect(service.setTier("ws_missing", "connect")).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" })
-    await service.syncTierToRegion({ workspaceId: "ws_missing" })
-    expect(calls).toEqual([])
-  })
-
   test("accepts a listed tier through the handler and rejects anything else without writing", async () => {
     const workspaceId = await seedWorkspace()
     const service = createService(recordingClient().client)

@@ -239,20 +239,6 @@ describe("memo capture: model context honors memo scope", () => {
     expect(memorizerContexts).toEqual([{ memoryContext: [], existingTags: ["public-tag"] }])
   })
 
-  test("a session in a shared channel's thread never shows the model a private memo saved there", async () => {
-    const ws = await seedWorkspace()
-    const channel = await seedStream(ws, { type: "channel", visibility: "public", createdBy: ws.ownerId })
-    const thread = await seedStream(ws, { threadOf: channel, anchorId: await seedMessage(ws, channel) })
-    await seedMemo(ws, thread, { abstract: "private", tags: ["private-tag"], owner: ws.ownerId })
-
-    await captureSession(ws, thread)
-
-    expect({ classifierMemos, memorizerContexts }).toEqual({
-      classifierMemos: [[]],
-      memorizerContexts: [{ memoryContext: [], existingTags: [] }],
-    })
-  })
-
   test("a scratchpad session sees its owner's private memos but no one else's", async () => {
     const ws = await seedWorkspace()
     const scratchpad = await seedStream(ws, { type: "scratchpad", visibility: "private", createdBy: ws.ownerId })

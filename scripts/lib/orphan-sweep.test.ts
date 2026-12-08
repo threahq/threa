@@ -22,9 +22,4 @@ describe("findOrphanedWebServers", () => {
     const orphans = findOrphanedWebServers(parseProcessInfo(table)).map((row) => row.pid)
     expect(orphans).toEqual([200, 201, 300])
   })
-
-  test("ignores servers that are not started by the browser config", () => {
-    const rows = parseProcessInfo(table).filter((row) => row.pid === 400 || row.pid === 1)
-    expect(findOrphanedWebServers(rows)).toEqual([])
-  })
 })

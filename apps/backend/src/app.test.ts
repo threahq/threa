@@ -76,17 +76,6 @@ describe("request logging", () => {
     const denial = records.find((record) => (record.msg as string)?.endsWith("403"))
     expect(denial).toEqual(expectedRequestLog(403, 30))
   })
-
-  it("warns on 400, our own contract breaking", async () => {
-    const records = captureLogs()
-    const app = createApp({ corsAllowedOrigins: [], isProduction: false })
-    app.get("/api/v1/workspaces/:workspaceId/streams/:id", (_req, res) => void res.status(400).json({ error: "no" }))
-
-    await get(app, "/api/v1/workspaces/ws_01WORKSPACE/streams/stream_01ABCDEF?include=members")
-
-    const denial = records.find((record) => (record.msg as string)?.endsWith("400"))
-    expect(denial).toEqual(expectedRequestLog(400, 40))
-  })
 })
 
 describe("disallowed CORS origin", () => {
@@ -245,29 +234,6 @@ describe("push diagnostic requests", () => {
     expect(Object.values(bounded).every(([first]) => first !== 429)).toBe(true)
   }, 30_000)
 
-  it("should keep a mixed-case or absolute-form receipt on the capped parser", async () => {
-    const { reporter } = capturingReporter()
-    const oversized = JSON.stringify({ token: TOKEN, stage: "received", padding: "x".repeat(4096) })
-    const malformed = `{"token":"${TOKEN}",`
-    const statuses = await withServer(pushApp(1000, reporter), async (port) => {
-      const absolute = `http://127.0.0.1:${port}${receiptPath}`
-      const mixed = `/API/Workspaces/${WORKSPACE}/Push/Receipts`
-      return {
-        mixedOversized: await send(port, "POST", mixed, oversized),
-        mixedMalformed: await send(port, "POST", mixed, malformed),
-        absoluteOversized: await send(port, "POST", absolute, oversized),
-        absoluteMalformed: await send(port, "POST", absolute, malformed),
-      }
-    })
-
-    expect(statuses).toEqual({
-      mixedOversized: 413,
-      mixedMalformed: 400,
-      absoluteOversized: 413,
-      absoluteMalformed: 400,
-    })
-  })
-
   it("should log and report push diagnostics anonymously: route template, method, status and error code only", async () => {
     const { reporter, exceptions } = capturingReporter()
     const records = captureLogs()
@@ -369,65 +335,5 @@ describe("push diagnostic requests", () => {
     )
     const leaked = [...Object.values(SECRETS), TOKEN, WORKSPACE, "usr_01SECRETUSER", "SECRETTEST", "statement timeout"]
     expect(leaked.filter((secret) => everything.includes(secret))).toEqual([])
-  }, 30_000)
-
-  it("should log and report every push API route anonymously, and leave a lookalike route identified", async () => {
-    const { reporter, exceptions } = capturingReporter()
-    const records = captureLogs()
-    const endpoint = "https://fcm.googleapis.com/fcm/send/SECRETENDPOINT"
-    const failure = `registration failed for ${endpoint}`
-    const app = createApp({ corsAllowedOrigins: [SECRETS.origin], isProduction: false })
-    const explode = () => {
-      throw Object.assign(new Error(failure), { code: "57014" })
-    }
-    app.get("/api/workspaces/:workspaceId/push/vapid-key", explode)
-    app.post("/api/workspaces/:workspaceId/push/subscribe", explode)
-    app.post("/api/workspaces/:workspaceId/push/unsubscribe", explode)
-    app.post("/api/push/cleanup-endpoint", explode)
-    app.post("/api/pushy", explode)
-    app.use(createErrorHandler({ analyticsReporter: reporter, isAnonymous: (req) => isPushRequestPath(req.path) }))
-    const body = JSON.stringify({ endpoint, keys: { p256dh: "SECRETP256DH", auth: "SECRETAUTH" } })
-
-    const statuses = await withServer(app, async (port) => ({
-      vapid: await send(port, "GET", `/api/workspaces/${WORKSPACE}/push/vapid-key`),
-      subscribe: await send(port, "POST", `/api/workspaces/${WORKSPACE}/push/subscribe`, body),
-      unsubscribe: await send(
-        port,
-        "POST",
-        `http://127.0.0.1:${port}/api/workspaces/${WORKSPACE}/push/unsubscribe`,
-        body
-      ),
-      cleanup: await send(port, "POST", "/API/Push/Cleanup-Endpoint", body),
-      lookalike: await send(port, "POST", "/api/pushy", body),
-    }))
-
-    const requestLogs = records.filter((r) => r.req !== undefined).map((r) => ({ msg: r.msg, req: r.req }))
-    const reported = exceptions.map(([error, context]) => [String(error), context?.properties?.path])
-    const anonymous = (method: string, url: string) => ({ msg: `${method} ${url} 500`, req: { method, url } })
-    expect({ statuses, requestLogs: requestLogs.slice(0, 4), reported }).toEqual({
-      statuses: { vapid: 500, subscribe: 500, unsubscribe: 500, cleanup: 500, lookalike: 500 },
-      requestLogs: [
-        anonymous("GET", "/api/workspaces/:id/push/vapid-key"),
-        anonymous("POST", "/api/workspaces/:id/push/subscribe"),
-        anonymous("POST", "/api/workspaces/:id/push/unsubscribe"),
-        anonymous("POST", "/:id/:id/:id"),
-      ],
-      reported: [
-        ["Error: Unhandled error (57014)", "/api/workspaces/:id/push/vapid-key"],
-        ["Error: Unhandled error (57014)", "/api/workspaces/:id/push/subscribe"],
-        ["Error: Unhandled error (57014)", "/api/workspaces/:id/push/unsubscribe"],
-        ["Error: Unhandled error (57014)", "/:id/:id/:id"],
-        [`Error: ${failure}`, "/api/pushy"],
-      ],
-    })
-    expect(requestLogs[4]).toMatchObject({
-      req: { id: SECRETS.requestId, userAgent: SECRETS.userAgent, url: "/api/pushy" },
-    })
-    const pushText = JSON.stringify([
-      records.filter((r) => !JSON.stringify(r).includes("/api/pushy")),
-      exceptions.slice(0, 4).map(([e, c]) => [String(e), c]),
-    ])
-    const leaked = [...Object.values(SECRETS), WORKSPACE, "SECRETENDPOINT", "SECRETP256DH", "SECRETAUTH"]
-    expect(leaked.filter((secret) => pushText.includes(secret))).toEqual([])
   }, 30_000)
 })

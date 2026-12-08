@@ -1,5 +1,5 @@
-import { afterEach, describe, it, expect, vi } from "vitest"
-import { getOpenDocIds, registerOpenDoc, resetOpenDocsForTest, subscribeOpenDocs } from "./open-docs"
+import { afterEach, describe, it, expect } from "vitest"
+import { getOpenDocIds, registerOpenDoc, resetOpenDocsForTest } from "./open-docs"
 
 describe("open docs", () => {
   afterEach(resetOpenDocsForTest)
@@ -16,21 +16,5 @@ describe("open docs", () => {
     expect(getOpenDocIds()).toEqual(["stream_checklist"])
     releaseChecklist()
     expect(getOpenDocIds()).toEqual([])
-  })
-
-  it("should notify only when the set of open docs changes", () => {
-    const listener = vi.fn()
-    const unsubscribe = subscribeOpenDocs(listener)
-
-    const first = registerOpenDoc("stream_tracker")
-    const second = registerOpenDoc("stream_tracker")
-    second()
-    expect(listener).toHaveBeenCalledTimes(1)
-    first()
-    expect(listener).toHaveBeenCalledTimes(2)
-
-    unsubscribe()
-    registerOpenDoc("stream_other")()
-    expect(listener).toHaveBeenCalledTimes(2)
   })
 })

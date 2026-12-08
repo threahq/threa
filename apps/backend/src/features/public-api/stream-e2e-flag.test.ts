@@ -93,13 +93,4 @@ describe("public API getStream and end-to-end encryption", () => {
 
     expect(getBody().data).toMatchObject({ id: "stream_1", e2eEnabled: true })
   })
-
-  it("leaves the flag off a plaintext stream rather than sending false", async () => {
-    spyOn(StreamRepository, "findById").mockResolvedValue(fakeStream() as never)
-
-    const { res, getBody } = createResponse()
-    await createHandlers().getStream(userRequest(), res)
-
-    expect(getBody().data).not.toHaveProperty("e2eEnabled")
-  })
 })

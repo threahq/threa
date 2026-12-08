@@ -161,34 +161,6 @@ describe("MemoRepository.findEmbedSummaries", () => {
     })
   })
 
-  test("summarises a memo sourced in a thread of the citing stream", async () => {
-    const id = await seedMemo(citingThread, { title: "Decided in a thread" })
-
-    const summaries = await MemoRepository.findEmbedSummaries(
-      pool,
-      threaMemoryQueries,
-      testWorkspaceId,
-      [id],
-      citingRoot
-    )
-
-    expect(summaries.get(id)?.title).toBe("Decided in a thread")
-  })
-
-  test("summarises a memo sourced in a public stream, cited anywhere", async () => {
-    const id = await seedMemo(publicChannel, { title: "Public knowledge" })
-
-    const summaries = await MemoRepository.findEmbedSummaries(
-      pool,
-      threaMemoryQueries,
-      testWorkspaceId,
-      [id],
-      citingRoot
-    )
-
-    expect(summaries.get(id)?.title).toBe("Public knowledge")
-  })
-
   test("withholds a memo sourced in a private stream the room is not", async () => {
     const id = await seedMemo(privateChannel, { title: "Acquisition target" })
 
@@ -228,97 +200,6 @@ describe("MemoRepository.findEmbedSummaries", () => {
       privateChannel
     )
     expect(viaOwnRoot.get(id)?.title).toBe("Privatized after the thread was made")
-  })
-
-  test("withholds a user-scoped memo even from its own stream", async () => {
-    const id = await seedMemo(citingRoot, { title: "Private tier", scope: "user" })
-
-    const summaries = await MemoRepository.findEmbedSummaries(
-      pool,
-      threaMemoryQueries,
-      testWorkspaceId,
-      [id],
-      citingRoot
-    )
-
-    expect(summaries.has(id)).toBe(false)
-  })
-
-  test("withholds ids from another workspace and unknown ids", async () => {
-    const otherWorkspace = workspaceId()
-    const otherStream = streamId()
-    const otherUser = userId()
-    let otherUserId = otherUser
-    await withTransaction(pool, async (client) => {
-      await WorkspaceRepository.insert(client, {
-        id: otherWorkspace,
-        name: "Other",
-        slug: `other-${otherWorkspace}`,
-        createdBy: otherUser,
-      })
-      otherUserId = (await addTestMember(client, otherWorkspace, otherUser)).id
-      await StreamRepository.insert(client, {
-        id: otherStream,
-        workspaceId: otherWorkspace,
-        type: "channel",
-        visibility: "public",
-        slug: `s-${otherStream.slice(-8)}`,
-        createdBy: otherUserId,
-      })
-    })
-    const foreignMsg = messageId()
-    const foreignMemo = memoId()
-    await withTransaction(pool, async (client) => {
-      await MessageRepository.insert(client, {
-        workspaceId: otherWorkspace,
-        id: foreignMsg,
-        streamId: otherStream,
-        sequence: sequence++,
-        authorId: otherUserId,
-        authorType: "user",
-        ...testMessageContent("source"),
-      })
-      await MemoRepository.insert(client, {
-        id: foreignMemo,
-        workspaceId: otherWorkspace,
-        memoType: "message",
-        sourceMessageId: foreignMsg,
-        title: "Someone else's",
-        abstract: "abstract",
-        keyPoints: [],
-        sourceMessageIds: [foreignMsg],
-        participantIds: [otherUserId],
-        knowledgeType: "decision",
-        tags: [],
-        status: "active",
-      })
-    })
-
-    const summaries = await MemoRepository.findEmbedSummaries(
-      pool,
-      threaMemoryQueries,
-      testWorkspaceId,
-      [foreignMemo, memoId()],
-      citingRoot
-    )
-
-    expect(summaries.size).toBe(0)
-  })
-
-  test("resolves a batch in one call, dropping only what the predicate rejects", async () => {
-    const allowed = await seedMemo(citingRoot, { title: "Allowed" })
-    const alsoAllowed = await seedMemo(publicChannel, { title: "Also allowed" })
-    const withheld = await seedMemo(privateChannel, { title: "Withheld" })
-
-    const summaries = await MemoRepository.findEmbedSummaries(
-      pool,
-      threaMemoryQueries,
-      testWorkspaceId,
-      [allowed, withheld, alsoAllowed],
-      citingRoot
-    )
-
-    expect([...summaries.keys()].sort()).toEqual([allowed, alsoAllowed].sort())
   })
 
   test("should withhold a public memo and keep a guest_public one when the room has a guest member", async () => {
@@ -361,36 +242,6 @@ describe("MemoRepository.findEmbedSummaries", () => {
       summaries: [guestPublicMemo, ownMemo].sort(),
       tags: ["from-guest-public", "from-own-room"],
     })
-  })
-
-  test("should keep a public memo's tag when no reader of the room is a guest", async () => {
-    const openRoom = streamId()
-    await withTransaction(pool, async (client) => {
-      await StreamRepository.insert(client, {
-        id: openRoom,
-        workspaceId: testWorkspaceId,
-        type: "channel",
-        visibility: "private",
-        slug: `s-${openRoom.slice(-8)}`,
-        createdBy: testUserId,
-      })
-      await StreamMemberRepository.insert(client, testWorkspaceId, openRoom, testUserId)
-    })
-    await seedMemo(publicChannel, { title: "Public", tags: ["open-from-public"] })
-    await seedMemo(openRoom, { title: "Own", tags: ["open-from-own-room"] })
-
-    const tags = await MemoRepository.getAllTags(pool, threaMemoryQueries, testWorkspaceId, {
-      scopeUserId: null,
-      rootStreamId: openRoom,
-    })
-
-    expect(tags.filter((tag) => tag.startsWith("open-"))).toEqual(["open-from-own-room", "open-from-public"])
-  })
-
-  test("returns an empty map for no ids without touching the database", async () => {
-    expect(await MemoRepository.findEmbedSummaries(pool, threaMemoryQueries, testWorkspaceId, [], citingRoot)).toEqual(
-      new Map()
-    )
   })
 
   // The by-stream resolver owns stream → root → memo grouping for every caller

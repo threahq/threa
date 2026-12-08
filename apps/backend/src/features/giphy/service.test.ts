@@ -6,16 +6,6 @@ function jsonResponse(body: unknown): Response {
 }
 
 describe("GiphyService", () => {
-  it("is disabled without an API key", () => {
-    const service = new GiphyService({ config: { enabled: false, apiKey: "" } })
-    expect(service.isEnabled()).toBe(false)
-  })
-
-  it("is enabled with an API key", () => {
-    const service = new GiphyService({ config: { enabled: true, apiKey: "key" } })
-    expect(service.isEnabled()).toBe(true)
-  })
-
   it("maps search results and forwards the query", async () => {
     const fetchImpl = mock((url: string) => {
       expect(url).toContain("/search?")

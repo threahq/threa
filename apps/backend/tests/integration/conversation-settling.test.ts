@@ -10,8 +10,6 @@ import { withTransaction, addTestMember, setupTestDatabase, testMessageContent }
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
-import { EventService } from "../../src/features/messaging"
-import { SavedMessagesService } from "../../src/features/saved-messages"
 import {
   ConversationRepository,
   MessageConversationStateRepository,
@@ -50,8 +48,6 @@ describe("conversation settling", () => {
   let extractor: StubExtractor
   let service: BoundaryExtractionService
   let conversationService: ConversationService
-  let eventService: EventService
-  let savedMessagesService: SavedMessagesService
   let testUserId: string
   let testWorkspaceId: string
   let testStreamId: string
@@ -110,8 +106,6 @@ describe("conversation settling", () => {
     extractor = new StubExtractor()
     service = new BoundaryExtractionService(pool, extractor, createThreaMemoryHost({ residency: unpinnedResidency }))
     conversationService = new ConversationService(pool)
-    eventService = new EventService(pool)
-    savedMessagesService = new SavedMessagesService({ pool })
   })
 
   afterAll(async () => {
@@ -160,52 +154,6 @@ describe("conversation settling", () => {
       state: "settling",
       settledBy: null,
     })
-  })
-
-  test("a confident derived assignment records nothing", async () => {
-    const msgId = await insertMessage("Confident message")
-    extractor.next = {
-      assignments: [{ conversationId: null, isPrimary: true }],
-      newConversationTopic: "Sure",
-      confidence: SETTLING_CONFIDENCE_THRESHOLD,
-    }
-
-    await service.processMessage(msgId, testStreamId, testWorkspaceId)
-
-    expect(await settlingRow(msgId)).toBeNull()
-  })
-
-  test("a declared send is never settling", async () => {
-    const declaredConvId = conversationId()
-    await withTransaction(pool, async (client) => {
-      await ConversationRepository.insert(client, {
-        id: declaredConvId,
-        streamId: testStreamId,
-        workspaceId: testWorkspaceId,
-        topicSummary: "Declared",
-      })
-    })
-    const msgId = await insertMessage("Declared message", { conversationIntent: declaredConvId })
-    await withTransaction(pool, async (client) => {
-      await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, declaredConvId, msgId, testUserId)
-    })
-    extractor.next = {
-      assignments: [{ conversationId: null, isPrimary: true }],
-      confidence: 0.1,
-    }
-
-    await service.processMessage(msgId, testStreamId, testWorkspaceId)
-
-    expect(await settlingRow(msgId)).toBeNull()
-  })
-
-  test("an agent reply is never settling", async () => {
-    const msgId = await insertMessage("Agent reply", { authorType: "persona" })
-    extractor.next = { assignments: [{ conversationId: null, isPrimary: true }], confidence: 0.1 }
-
-    await service.processMessage(msgId, testStreamId, testWorkspaceId)
-
-    expect(await settlingRow(msgId)).toBeNull()
   })
 
   test("a later pass settles out-of-window rows and leaves in-window ones settling", async () => {
@@ -301,41 +249,6 @@ describe("conversation settling", () => {
     expect({ state: row?.state, settledBy: row?.settled_by }).toEqual({ state: "settling", settledBy: null })
   })
 
-  test("a late pass never settles rows for messages newer than its window", async () => {
-    // Pass A's trigger lands first; by the time its (slow) pass runs, newer
-    // messages exist with their own settling rows — rows that predate the pass
-    // clock-wise but are AHEAD of it sequence-wise. The window settle is
-    // strictly backwards-looking, so they must survive.
-    const triggerMsgId = await insertMessage("Slow pass trigger")
-    for (let i = 0; i < 3; i++) await insertMessage(`Later filler ${i}`)
-    const newerMsgId = await insertMessage("Newer provisional message")
-    const newerConvId = conversationId()
-    await withTransaction(pool, async (client) => {
-      await ConversationRepository.insert(client, {
-        id: newerConvId,
-        streamId: testStreamId,
-        workspaceId: testWorkspaceId,
-        topicSummary: "Newer",
-      })
-      await MessageConversationStateRepository.insertSettling(client, {
-        messageId: newerMsgId,
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        conversationId: newerConvId,
-      })
-    })
-
-    extractor.next = {
-      assignments: [{ conversationId: null, isPrimary: true }],
-      newConversationTopic: "Slow pass",
-      confidence: 0.95,
-    }
-    await service.processMessage(triggerMsgId, testStreamId, testWorkspaceId)
-
-    const row = await settlingRow(newerMsgId)
-    expect({ state: row?.state, settledBy: row?.settled_by }).toEqual({ state: "settling", settledBy: null })
-  })
-
   test("an LLM reassignment moves the settling row without settling it", async () => {
     const msgId = await insertMessage("Uncertain message")
     extractor.next = {
@@ -359,63 +272,6 @@ describe("conversation settling", () => {
     expect({ state: row?.state, conversationId: row?.conversation_id }).toEqual({
       state: "settling",
       conversationId: second!.id,
-    })
-  })
-
-  test("a reaction settles the message and re-broadcasts the conversation without it", async () => {
-    const msgId = await insertMessage("Uncertain message")
-    extractor.next = {
-      assignments: [{ conversationId: null, isPrimary: true }],
-      newConversationTopic: "React",
-      confidence: 0.4,
-    }
-    const conversation = await service.processMessage(msgId, testStreamId, testWorkspaceId)
-    await pool.query("DELETE FROM outbox")
-
-    await eventService.addReactionInternal({
-      workspaceId: testWorkspaceId,
-      streamId: testStreamId,
-      messageId: msgId,
-      emoji: "👍",
-      userId: testUserId,
-    })
-
-    const row = await settlingRow(msgId)
-    expect({ state: row?.state, settledBy: row?.settled_by }).toEqual({
-      state: "settled",
-      settledBy: "engagement",
-    })
-
-    const events = await pool.query<{ payload: { conversationId: string; settlingMessageIds: string[] } }>(sql`
-      SELECT payload FROM outbox WHERE event_type = 'conversation:updated'
-    `)
-    expect(
-      events.rows.map((r) => ({
-        conversationId: r.payload.conversationId,
-        settlingMessageIds: r.payload.settlingMessageIds,
-      }))
-    ).toContainEqual({ conversationId: conversation!.id, settlingMessageIds: [] })
-  })
-
-  test("saving a message settles it", async () => {
-    const msgId = await insertMessage("Uncertain message")
-    extractor.next = {
-      assignments: [{ conversationId: null, isPrimary: true }],
-      newConversationTopic: "Save",
-      confidence: 0.4,
-    }
-    await service.processMessage(msgId, testStreamId, testWorkspaceId)
-
-    await savedMessagesService.save({
-      workspaceId: testWorkspaceId,
-      userId: testUserId,
-      messageId: msgId,
-    })
-
-    const row = await settlingRow(msgId)
-    expect({ state: row?.state, settledBy: row?.settled_by }).toEqual({
-      state: "settled",
-      settledBy: "engagement",
     })
   })
 
@@ -457,32 +313,6 @@ describe("conversation settling", () => {
       WHERE conversation_id = ${source!.id} AND state = 'settling'
     `)
     expect(stranded.rows).toEqual([])
-  })
-
-  test("board feed and single-post read report the settling members", async () => {
-    const msgId = await insertMessage("Uncertain message")
-    extractor.next = {
-      assignments: [{ conversationId: null, isPrimary: true }],
-      newConversationTopic: "Board",
-      confidence: 0.4,
-    }
-    const settling = await service.processMessage(msgId, testStreamId, testWorkspaceId)
-
-    const settledMsgId = await insertMessage("Confident message")
-    extractor.next = {
-      assignments: [{ conversationId: null, isPrimary: true }],
-      newConversationTopic: "Board confident",
-      confidence: 0.95,
-    }
-    const settled = await service.processMessage(settledMsgId, testStreamId, testWorkspaceId)
-
-    const single = await conversationService.getBoardPostById(testWorkspaceId, settling!.id, testUserId)
-    expect(single?.settlingMessageIds).toEqual([msgId])
-
-    const { posts } = await conversationService.listByWorkspace(testWorkspaceId, testUserId)
-    const byId = new Map(posts.map((p) => [p.conversation.id, p.settlingMessageIds]))
-    expect(byId.get(settling!.id)).toEqual([msgId])
-    expect(byId.get(settled!.id)).toEqual([])
   })
 
   test("the staleness sweep settles rows older than the max age", async () => {

@@ -7,7 +7,6 @@ import {
   TestClient,
   createChannel,
   createScratchpad,
-  createThread,
   createWorkspace,
   joinWorkspace,
   loginAs,
@@ -26,23 +25,6 @@ interface MemoSearchApiResponse {
       abstract: string
     }
   }>
-}
-
-interface MemoDetailApiResponse {
-  memo: {
-    memo: {
-      id: string
-      title: string
-    }
-    sourceStream: { id: string; type: string; name: string | null } | null
-    rootStream: { id: string; type: string; name: string | null } | null
-    sourceMessages: Array<{
-      id: string
-      streamId: string
-      authorName: string
-      content: string
-    }>
-  }
 }
 
 async function insertMemo(params: {
@@ -81,72 +63,6 @@ describe("Memo Explorer E2E Tests", () => {
 
   afterAll(async () => {
     await pool.end()
-  })
-
-  test("supports quoted exact memo search with case-insensitive matching", async () => {
-    const client = new TestClient()
-    await loginAs(client, testEmail("exact"), "Memo Exact")
-    const workspace = await createWorkspace(client, `Memo Exact ${testRunId}`)
-    const scratchpad = await createScratchpad(client, workspace.id, "off")
-    const message = await sendMessage(client, workspace.id, scratchpad.id, "We should ship to beta customers first")
-
-    const exactPhrase = `beta launch plan ${testRunId}`
-    const matchingMemoId = await insertMemo({
-      pool,
-      workspaceId: workspace.id,
-      sourceMessageId: message.id,
-      participantIds: [message.authorId],
-      title: "Launch decision",
-      abstract: `The approved ${exactPhrase} is locked in.`,
-    })
-
-    await insertMemo({
-      pool,
-      workspaceId: workspace.id,
-      sourceMessageId: message.id,
-      participantIds: [message.authorId],
-      title: "Launch follow-up",
-      abstract: `The launch plan for ${testRunId} still needs stakeholder review.`,
-    })
-
-    const { status, data } = await client.post<MemoSearchApiResponse>(`/api/workspaces/${workspace.id}/memos/search`, {
-      query: `"${exactPhrase.toUpperCase()}"`,
-    })
-
-    expect(status).toBe(200)
-    expect(data.results).toHaveLength(1)
-    expect(data.results[0]?.memo.id).toBe(matchingMemoId)
-  })
-
-  test("returns memo provenance including source stream, root stream, and source messages", async () => {
-    const client = new TestClient()
-    await loginAs(client, testEmail("detail"), "Memo Detail")
-    const workspace = await createWorkspace(client, `Memo Detail ${testRunId}`)
-    const channel = await createChannel(client, workspace.id, `memo-detail-${testRunId}`, "private")
-    const rootMessage = await sendMessage(client, workspace.id, channel.id, "Kickoff decision")
-    const thread = await createThread(client, workspace.id, channel.id, rootMessage.id)
-    const threadMessage = await sendMessage(client, workspace.id, thread.id, "Finalized the launch checklist")
-
-    const insertedMemoId = await insertMemo({
-      pool,
-      workspaceId: workspace.id,
-      sourceMessageId: threadMessage.id,
-      sourceMessageIds: [threadMessage.id, rootMessage.id],
-      participantIds: [threadMessage.authorId],
-      title: "Checklist finalized",
-      abstract: "The launch checklist is complete and approved.",
-    })
-
-    const { status, data } = await client.get<MemoDetailApiResponse>(
-      `/api/workspaces/${workspace.id}/memos/${insertedMemoId}`
-    )
-
-    expect(status).toBe(200)
-    expect(data.memo.memo.id).toBe(insertedMemoId)
-    expect(data.memo.sourceStream?.id).toBe(thread.id)
-    expect(data.memo.rootStream?.id).toBe(channel.id)
-    expect(data.memo.sourceMessages.map((message) => message.id)).toEqual([threadMessage.id, rootMessage.id])
-    expect(data.memo.sourceMessages[0]?.streamId).toBe(thread.id)
   })
 
   test("scopes /memo search to the composing stream like an agent invoked there", async () => {

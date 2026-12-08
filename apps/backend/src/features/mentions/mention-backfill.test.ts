@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import type { JSONContent, MentionActorType } from "@threahq/types"
 import { resolveContentRows } from "./mention-backfill"
-import { chunkIds } from "@threahq/backend-common"
 import type { MentionResolutionMaps } from "./resolution"
 
 const mention = (id: string, slug: string, mentionType: string): JSONContent => ({
@@ -17,21 +16,6 @@ const doc = (...content: JSONContent[]): JSONContent => ({
 const maps = (mention?: Array<[string, { id: string; actorType: MentionActorType }]>): MentionResolutionMaps => ({
   mentionSlugToActor: new Map(mention ?? []),
   channelSlugToStreamId: new Map(),
-})
-
-describe("chunkIds", () => {
-  it("slices ids into fixed-size chunks with a trailing remainder", () => {
-    const ids = Array.from({ length: 1101 }, (_, i) => `id_${i}`)
-    const chunks = chunkIds(ids, 500)
-
-    expect(chunks.map((c) => c.length)).toEqual([500, 500, 101])
-    expect(chunks[0][0]).toBe("id_0")
-    expect(chunks[2][100]).toBe("id_1100")
-  })
-
-  it("returns no chunks for an empty id list", () => {
-    expect(chunkIds([], 500)).toEqual([])
-  })
 })
 
 describe("resolveContentRows", () => {

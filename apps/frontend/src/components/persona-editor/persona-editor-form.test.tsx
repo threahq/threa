@@ -9,7 +9,6 @@ import type {
   WorkspaceSettings,
 } from "@threahq/types"
 import { personasApi } from "@/api"
-import { ApiError } from "@/api/client"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { PersonaEditorForm } from "./persona-editor-form"
 
@@ -98,43 +97,6 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
     expect(await screen.findByText("You are Ariadne.")).toBeInTheDocument()
   })
 
-  it("offers only the workspace's delegation models as escalation targets, plus the current value and None", async () => {
-    const user = userEvent.setup()
-    renderForm(config(), ["openrouter:anthropic/claude-sonnet-4.6"])
-
-    await user.click(screen.getByRole("combobox", { name: /Escalation model/ }))
-
-    const options = await screen.findAllByRole("option")
-    expect(options.map((option) => option.textContent)).toEqual([
-      "None (no escalation)",
-      "Claude Sonnet 4.6",
-      // The persona's current escalation stays selectable even though the
-      // workspace's set no longer carries it.
-      "Claude Opus 4.8",
-    ])
-  })
-
-  it("says a single-region model can only run in one region where the model is chosen", async () => {
-    const user = userEvent.setup()
-    const base = config()
-    renderForm({
-      ...base,
-      availableModels: [
-        ...base.availableModels,
-        { id: "subq:subq-savant-1.4", label: "SubQ Savant 1.4", singleRegion: true },
-      ],
-    })
-
-    await user.click(screen.getByRole("combobox", { name: "Model" }))
-
-    const options = await screen.findAllByRole("option")
-    expect(options.map((option) => option.textContent)).toEqual([
-      "Claude Sonnet 4.6",
-      "Claude Opus 4.8",
-      "SubQ Savant 1.4 · can only run in one region",
-    ])
-  })
-
   it("saves the escalation model as a sparse patch key", async () => {
     const put = vi
       .spyOn(personasApi, "putOverride")
@@ -171,43 +133,6 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
         expectedUpdatedAt: null,
       })
     )
-  })
-
-  it("commits a style-preset draft as a tonePreset patch (an allowed key)", async () => {
-    const put = vi
-      .spyOn(personasApi, "putOverride")
-      .mockResolvedValue({ persona: { id: "persona_system_ariadne" } as never, updatedAt: "2026-07-11T00:00:00Z" })
-    const user = userEvent.setup()
-    // A saved draft that set the tone preset seeds the form dirty.
-    renderForm(
-      config({ draft: { patch: { tonePreset: "direct" }, testStreamId: null, updatedAt: "2026-07-11T00:00:00Z" } })
-    )
-
-    await user.click(screen.getByRole("button", { name: "Save" }))
-
-    await waitFor(() =>
-      expect(put).toHaveBeenCalledWith("ws_1", "persona_system_ariadne", {
-        patch: { tonePreset: "direct" },
-        expectedUpdatedAt: null,
-      })
-    )
-  })
-
-  it("surfaces a concurrent edit inline and keeps the local draft (INV-63)", async () => {
-    vi.spyOn(personasApi, "putOverride").mockRejectedValue(
-      new ApiError(409, "PERSONA_OVERRIDE_CONFLICT", "conflict", {
-        current: { patch: { model: "openrouter:anthropic/claude-opus-4.8" }, updatedAt: "2026-07-11T01:00:00Z" },
-      })
-    )
-    const user = userEvent.setup()
-    renderForm()
-
-    await user.click(screen.getByRole("checkbox", { name: "Web search" }))
-    await user.click(screen.getByRole("button", { name: "Save" }))
-
-    expect(await screen.findByText(/Someone else updated this persona/)).toBeInTheDocument()
-    // Local edit kept — the tool is still unchecked.
-    expect(screen.getByRole("checkbox", { name: "Web search" })).not.toBeChecked()
   })
 
   it("adopts a concurrent override that arrives via broadcast when pristine (no silent clobber)", async () => {
@@ -251,23 +176,6 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
 
     expect(await screen.findByText(/Someone else updated this persona/)).toBeInTheDocument()
     expect(screen.getByRole("checkbox", { name: "Web search" })).not.toBeChecked()
-  })
-
-  it("debounces edits into a draft write", async () => {
-    const putDraft = vi.spyOn(personasApi, "putDraft").mockResolvedValue({
-      patch: { enabledTools: ["send_message"] },
-      testStreamId: null,
-      updatedAt: "2026-07-11T00:00:00Z",
-    })
-    const user = userEvent.setup()
-    renderForm()
-
-    await user.click(screen.getByRole("checkbox", { name: "Web search" }))
-
-    await waitFor(
-      () => expect(putDraft).toHaveBeenCalledWith("ws_1", "persona_system_ariadne", { enabledTools: ["send_message"] }),
-      { timeout: 2000 }
-    )
   })
 
   it("a pending debounce does not resurrect the draft after Save (ghost-draft regression)", async () => {

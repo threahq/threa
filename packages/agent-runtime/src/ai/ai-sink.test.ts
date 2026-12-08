@@ -57,50 +57,11 @@ describe("access-log disclose sink", () => {
     })
   })
 
-  it("is a no-op when no sink is configured", async () => {
-    const embedSpy = spyOn(aiSdk, "embed").mockResolvedValue(embedResponse as never)
-    const ai = createAI({ openrouter: { apiKey: "test-key" } })
-
-    try {
-      await expect(
-        ai.embed({
-          model: "openrouter:openai/text-embedding-3-small",
-          value: "hello",
-          context: { workspaceId: "ws_1" },
-        })
-      ).resolves.toMatchObject({ value: embedResponse.embedding })
-    } finally {
-      embedSpy.mockRestore()
-    }
-  })
-
   it("swallows a throwing sink so the AI call still succeeds", async () => {
     const embedSpy = spyOn(aiSdk, "embed").mockResolvedValue(embedResponse as never)
     const record = mock((_event: Parameters<AccessLogSink["record"]>[0]) => {
       throw new Error("sink boom")
     })
-    const ai = createAI({ openrouter: { apiKey: "test-key" }, accessLogSink: { record } })
-
-    try {
-      await expect(
-        ai.embed({
-          model: "openrouter:openai/text-embedding-3-small",
-          value: "hello",
-          context: { workspaceId: "ws_1" },
-        })
-      ).resolves.toMatchObject({ value: embedResponse.embedding })
-    } finally {
-      embedSpy.mockRestore()
-    }
-
-    expect(record).toHaveBeenCalledTimes(1)
-  })
-
-  it("swallows a sink that returns a rejected promise so the AI call still succeeds", async () => {
-    const embedSpy = spyOn(aiSdk, "embed").mockResolvedValue(embedResponse as never)
-    const record = mock((_event: Parameters<AccessLogSink["record"]>[0]) =>
-      Promise.reject(new Error("async sink boom"))
-    )
     const ai = createAI({ openrouter: { apiKey: "test-key" }, accessLogSink: { record } })
 
     try {

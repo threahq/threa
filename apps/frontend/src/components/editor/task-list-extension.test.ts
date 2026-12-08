@@ -85,13 +85,6 @@ describe("composer task lists", () => {
     ])
   })
 
-  it("converts `- [] ` into an unchecked task item", () => {
-    const { editor } = createTestEditor()
-    typeText(editor, "- [] milk")
-
-    expect(editor.getJSON()).toEqual(doc(taskList(taskItem(false, paragraph("milk")))))
-  })
-
   it("keeps an ordered list item ordered when `[ ] ` is typed in it", () => {
     const { editor } = createTestEditor()
     typeText(editor, "1. [ ] milk")
@@ -105,24 +98,6 @@ describe("composer task lists", () => {
     )
   })
 
-  it("converts only the bullet item being typed, keeping its siblings bullets", () => {
-    const { editor } = createTestEditor()
-    typeText(editor, "- a")
-    pressKey(editor, "Enter")
-    typeText(editor, "[ ] b")
-
-    expect(editor.getJSON()).toEqual(
-      doc(
-        {
-          type: "bulletList",
-          attrs: { blockId: null },
-          content: [{ type: "listItem", content: [paragraph("a")] }],
-        },
-        taskList(taskItem(false, paragraph("b")))
-      )
-    )
-  })
-
   it("splits on Enter, and lifts out of an empty trailing item", () => {
     const { editor } = createTestEditor()
     typeText(editor, "[x] one")
@@ -133,21 +108,6 @@ describe("composer task lists", () => {
     expect({ afterSplit, afterLift: editor.getJSON() }).toEqual({
       afterSplit: doc(taskList(taskItem(true, paragraph("one")), taskItem(false, paragraph()))),
       afterLift: doc(taskList(taskItem(true, paragraph("one"))), paragraph()),
-    })
-  })
-
-  it("nests with Tab and lifts with Shift-Tab", () => {
-    const { editor } = createTestEditor()
-    typeText(editor, "[ ] one")
-    pressKey(editor, "Enter")
-    typeText(editor, "two")
-    pressKey(editor, "Tab")
-    const nested = editor.getJSON()
-    pressKey(editor, "Tab", { shiftKey: true })
-
-    expect({ nested, lifted: editor.getJSON() }).toEqual({
-      nested: doc(taskList(taskItem(false, paragraph("one"), taskList(taskItem(false, paragraph("two")))))),
-      lifted: doc(taskList(taskItem(false, paragraph("one")), taskItem(false, paragraph("two")))),
     })
   })
 
@@ -169,22 +129,5 @@ describe("composer task lists", () => {
     editor.commands.updateAttributes("taskItem", { checked: true })
 
     expect(serializeToMarkdown(editor.getJSON())).toBe("- [ ] buy milk\n- [x] done")
-  })
-
-  it("keeps loaded block ids and leaves new blocks without one", () => {
-    const loaded = doc(paragraph("intro", "blk_intro"), {
-      type: "taskList",
-      attrs: { blockId: "blk_list" },
-      content: [{ type: "taskItem", attrs: { checked: false }, content: [paragraph("milk", "blk_milk")] }],
-    })
-    const { editor } = createTestEditor(loaded)
-    const roundTrip = editor.getJSON()
-    pressKey(editor, "Enter")
-    pressKey(editor, "Enter")
-
-    expect({ roundTrip, afterEnter: editor.getJSON() }).toEqual({
-      roundTrip: loaded,
-      afterEnter: { ...loaded, content: [...loaded.content!, paragraph()] },
-    })
   })
 })

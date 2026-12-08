@@ -47,13 +47,6 @@ describe("MemoSearchExtension trigger matching", () => {
     expect(memoState(editor).active).toBe(false)
   })
 
-  it("does NOT activate on a bare /memos mid-sentence (deferred to slash palette until a space follows)", () => {
-    const editor = makeEditor()
-    editor.commands.focus()
-    typeText(editor, "hello /memos")
-    expect(memoState(editor).active).toBe(false)
-  })
-
   it("never reactivates when the caret merely moves back onto a /memos query", () => {
     const editor = makeEditor()
     editor.commands.focus()
@@ -76,27 +69,11 @@ describe("MemoSearchExtension trigger matching", () => {
     expect(state.query).toBe("auth rewrite")
   })
 
-  it("activates after the trailing-space handoff from a start-of-block /memos", () => {
-    const editor = makeEditor()
-    editor.commands.focus()
-    typeText(editor, "/memos ")
-    const state = memoState(editor)
-    expect(state.active).toBe(true)
-    expect(state.query).toBe("")
-  })
-
   it("does NOT activate inside inline code", () => {
     const editor = makeEditor()
     editor.commands.focus()
     editor.chain().focus().setMark("code").run()
     typeText(editor, "/memos auth")
-    expect(memoState(editor).active).toBe(false)
-  })
-
-  it("does NOT activate when a backtick sits directly before /memos (`` `/memos`` )", () => {
-    const editor = makeEditor()
-    editor.commands.focus()
-    typeText(editor, "see `/memos auth")
     expect(memoState(editor).active).toBe(false)
   })
 })

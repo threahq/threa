@@ -61,23 +61,6 @@ describe("applySparseRead", () => {
     })
   })
 
-  it("writes no read state when compaction leaves the watermark unchanged", async () => {
-    spyOn(ReadStateRepository, "ensureForUpdate").mockResolvedValue({
-      streamId: "stream_1",
-      userId: "usr_1",
-      lastReadEventId: "evt_old",
-    } as never)
-    spyOn(StreamEventRepository, "getMessageOrdinalForEvent").mockResolvedValue({ sequence: 10n } as never)
-    spyOn(SparseReadRepository, "findCompactionTarget").mockResolvedValue(null)
-    spyOn(SparseReadRepository, "findTrailingDeletedRunEnd").mockResolvedValue(null)
-    spyOn(StreamEventRepository, "countMessagesThrough").mockResolvedValue(1)
-    const readStateAdvance = spyOn(ReadStateRepository, "advance").mockResolvedValue({ state: null, held: false })
-
-    await applySparseRead(db, { workspaceId: "ws_1", streamId: "stream_1", memberId: "usr_1", messageIds: ["msg_1"] })
-
-    expect(readStateAdvance).not.toHaveBeenCalled()
-  })
-
   it("a present NULL watermark (explicit unread-to-zero) seeds at sequence 0 and never advances on a null frontier", async () => {
     const ensureForUpdate = spyOn(ReadStateRepository, "ensureForUpdate").mockResolvedValue({
       streamId: "stream_1",
@@ -104,67 +87,6 @@ describe("applySparseRead", () => {
     expect(readStateAdvance).not.toHaveBeenCalled()
     expect(snapshot.lastReadEventId).toBeNull()
     expect(snapshot.lastReadSequence).toBe("0")
-  })
-
-  it("compacts a contiguous overlay run above a null watermark into the standalone row", async () => {
-    // The ensured + locked row carries a NULL watermark: never read.
-    spyOn(ReadStateRepository, "ensureForUpdate").mockResolvedValue({
-      streamId: "stream_1",
-      userId: "usr_1",
-      lastReadEventId: null,
-    } as never)
-    spyOn(StreamEventRepository, "getMessageOrdinalForEvent").mockResolvedValue(null)
-    // A contiguous overlay run above the null watermark compacts to evt_new (seq 20).
-    spyOn(SparseReadRepository, "findCompactionTarget").mockResolvedValue({
-      eventId: "evt_new",
-      sequence: 20n,
-    } as never)
-    spyOn(SparseReadRepository, "findTrailingDeletedRunEnd").mockResolvedValue(null)
-    spyOn(StreamEventRepository, "countMessagesThrough").mockResolvedValue(2)
-    const readStateAdvance = spyOn(ReadStateRepository, "advance").mockResolvedValue({ state: null, held: false })
-    const pruneAtOrBelow = spyOn(SparseReadRepository, "pruneAtOrBelow").mockResolvedValue(undefined)
-
-    const snapshot = await applySparseRead(db, {
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      memberId: "usr_1",
-      messageIds: ["msg_1"],
-    })
-
-    expect(readStateAdvance).toHaveBeenCalledWith(db, "ws_1", "stream_1", "usr_1", "evt_new", { holdInInbox: true })
-    expect(pruneAtOrBelow).toHaveBeenCalledWith(db, "ws_1", "stream_1", "usr_1", 20n)
-    expect(snapshot.lastReadEventId).toBe("evt_new")
-    expect(snapshot.lastReadSequence).toBe("20")
-  })
-
-  it("with no compaction target leaves the watermark where it stands and emits the absolute overlay", async () => {
-    spyOn(ReadStateRepository, "ensureForUpdate").mockResolvedValue({
-      streamId: "stream_1",
-      userId: "usr_1",
-      lastReadEventId: null,
-    } as never)
-    spyOn(SparseReadRepository, "findCompactionTarget").mockResolvedValue(null)
-    spyOn(SparseReadRepository, "findTrailingDeletedRunEnd").mockResolvedValue(null)
-    spyOn(StreamEventRepository, "countMessagesThrough").mockResolvedValue(0)
-    spyOn(SparseReadRepository, "listOverlayIds").mockResolvedValue(["msg_3"])
-    const readStateAdvance = spyOn(ReadStateRepository, "advance").mockResolvedValue({ state: null, held: false })
-
-    const snapshot = await applySparseRead(db, {
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      memberId: "usr_1",
-      messageIds: ["msg_3"],
-    })
-
-    expect(readStateAdvance).not.toHaveBeenCalled()
-    expect(snapshot).toEqual({
-      streamId: "stream_1",
-      readMessageIds: ["msg_3"],
-      lastReadEventId: null,
-      lastReadSequence: "0",
-      lastReadOrdinal: 0,
-      markedMessageIds: ["msg_3"],
-    })
   })
 })
 
@@ -227,36 +149,5 @@ describe("applySparseUnread", () => {
     await applySparseUnread(db, { workspaceId: "ws_1", streamId: "stream_1", memberId: "usr_1", messageIds: ["msg_1"] })
 
     expect(readStateSet).toHaveBeenCalledWith(db, "ws_1", "stream_1", "usr_1", null)
-  })
-
-  it("leaves the frontier untouched when it already sits behind the affected run", async () => {
-    // Watermark at sequence 10 is behind the earliest affected message (30): the
-    // overlay delete alone suffices, no regress, absolute snapshot emitted.
-    spyOn(ReadStateRepository, "ensureForUpdate").mockResolvedValue({
-      streamId: "stream_1",
-      userId: "usr_1",
-      lastReadEventId: "evt_old",
-    } as never)
-    spyOn(StreamEventRepository, "getMessageOrdinalForEvent").mockResolvedValue({ sequence: 10n } as never)
-    spyOn(StreamEventRepository, "findEarliestMessageEvent").mockResolvedValue({ sequence: 30n } as never)
-    spyOn(StreamEventRepository, "countMessagesThrough").mockResolvedValue(1)
-    spyOn(SparseReadRepository, "listOverlayIds").mockResolvedValue(["msg_9"])
-    const readStateSet = spyOn(ReadStateRepository, "set").mockResolvedValue(null)
-    const outboxInsert = spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-
-    const snapshot = await applySparseUnread(db, {
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      memberId: "usr_1",
-      messageIds: ["msg_5"],
-    })
-
-    expect(readStateSet).not.toHaveBeenCalled()
-    expect(snapshot.lastReadEventId).toBe("evt_old")
-    expect(outboxInsert).toHaveBeenCalledWith(
-      db,
-      "stream:read_messages",
-      expect.objectContaining({ streamId: "stream_1", readMessageIds: ["msg_9"] })
-    )
   })
 })

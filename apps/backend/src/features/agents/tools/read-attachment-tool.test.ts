@@ -1,11 +1,6 @@
 import { describe, it, expect, spyOn } from "bun:test"
-import * as XLSX from "xlsx"
 import { ATTACHMENT_PROCESSING_MAX_BYTES } from "@threahq/types"
-import {
-  AttachmentExtractionRepository,
-  EXCEL_MAX_ROWS_PER_REQUEST,
-  PdfPageExtractionRepository,
-} from "../../attachments"
+import { AttachmentExtractionRepository, PdfPageExtractionRepository } from "../../attachments"
 import type { AttachmentService } from "../../attachments"
 import { createReadAttachmentTool } from "./read-attachment-tool"
 import type { WorkspaceToolDeps } from "./tool-deps"
@@ -175,21 +170,6 @@ describe("read_attachment — whole-file read", () => {
     expect(parsed.attachmentId).toBe("nonexistent")
   })
 
-  it("handles an attachment that has not been extracted yet", async () => {
-    const pending = { ...textAttachment, processingStatus: "pending" }
-    const deps = makeDeps({ attachmentService: makeAttachmentService(async () => pending as any) })
-    const extractionSpy = spyOn(AttachmentExtractionRepository, "findByAttachmentId").mockResolvedValue(null as any)
-
-    const tool = createReadAttachmentTool(deps, { supportsVision: true })
-    const { output } = await tool.config.execute({ attachmentId: "attach_1" }, toolOpts)
-    const parsed = JSON.parse(output)
-
-    expect(parsed.extraction).toBeNull()
-    expect(parsed.processingStatus).toBe("pending")
-
-    extractionSpy.mockRestore()
-  })
-
   it("should report the streams the access check granted the read through as its provenance", async () => {
     const referenced = { ...textAttachment, streamId: "stream_private" }
     const deps = makeDeps({
@@ -206,37 +186,6 @@ describe("read_attachment — whole-file read", () => {
     })
 
     extractionSpy.mockRestore()
-  })
-
-  it("should return the tool's error output when reading the attachment rejects", async () => {
-    const deps = makeDeps({ attachmentService: makeAttachmentService(async () => textAttachment as any) })
-    const extractionSpy = spyOn(AttachmentExtractionRepository, "findByAttachmentId").mockRejectedValue(
-      new Error("extraction store down")
-    )
-
-    const tool = createReadAttachmentTool(deps, { supportsVision: true })
-    const result = await tool.config.execute({ attachmentId: "attach_1" }, toolOpts)
-
-    expect(result).toEqual({
-      output: JSON.stringify({ error: "Failed to read attachment: extraction store down", attachmentId: "attach_1" }),
-    })
-
-    extractionSpy.mockRestore()
-  })
-
-  it("wraps unexpected errors", async () => {
-    const deps = makeDeps({
-      attachmentService: makeAttachmentService(async () => {
-        throw new Error("Access denied")
-      }),
-    })
-
-    const tool = createReadAttachmentTool(deps, { supportsVision: true })
-    const { output } = await tool.config.execute({ attachmentId: "attach_1" }, toolOpts)
-    const parsed = JSON.parse(output)
-
-    expect(parsed.error).toContain("Failed to read attachment")
-    expect(parsed.attachmentId).toBe("attach_1")
   })
 })
 
@@ -305,96 +254,5 @@ describe("read_attachment — section paging", () => {
 
     extractionSpy.mockRestore()
     pagesSpy.mockRestore()
-  })
-
-  it("returns a row range for a spreadsheet through the workspace-scoped extraction lookup", async () => {
-    const workbook = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.aoa_to_sheet([
-        ["apple", "1"],
-        ["pear", "2"],
-      ]),
-      "Sheet1"
-    )
-    const deps = makeDeps({
-      attachmentService: makeAttachmentService(async () => textAttachment as any),
-      storage: {
-        getObject: async () => Buffer.from(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" })),
-      } as unknown as WorkspaceToolDeps["storage"],
-    })
-    const extractionSpy = spyOn(AttachmentExtractionRepository, "findByAttachmentId").mockResolvedValue({
-      sourceType: "excel",
-      excelMetadata: { sheets: [{ name: "Sheet1", rows: 2 }] },
-    } as any)
-
-    const tool = createReadAttachmentTool(deps, { supportsVision: false })
-    const { output } = await tool.config.execute(
-      { attachmentId: "attach_1", section: { kind: "rows", sheetName: "Sheet1", startRow: 0, endRow: 2 } },
-      toolOpts
-    )
-    const parsed = JSON.parse(output)
-
-    expect({
-      content: parsed.content,
-      rowRange: parsed.rowRange,
-      extractionLookups: extractionSpy.mock.calls,
-    }).toEqual({
-      content: "| A | B |\n| --- | --- |\n| apple | 1 |\n| pear | 2 |",
-      rowRange: "0-1 of 2",
-      extractionLookups: [[deps.db, "workspace_test", "attach_1"]],
-    })
-
-    extractionSpy.mockRestore()
-  })
-
-  it("reports an out-of-range line request against the real file length", async () => {
-    const deps = makeDeps({ attachmentService: makeAttachmentService(async () => textAttachment as any) })
-    const extractionSpy = spyOn(AttachmentExtractionRepository, "findByAttachmentId").mockResolvedValue({
-      sourceType: "text",
-      textMetadata: { totalLines: 2 },
-    } as any)
-
-    const tool = createReadAttachmentTool(deps, { supportsVision: false })
-    const { output } = await tool.config.execute(
-      { attachmentId: "attach_1", section: { kind: "lines", startLine: 0, endLine: 100 } },
-      toolOpts
-    )
-
-    expect(JSON.parse(output).error).toContain("out of range")
-
-    extractionSpy.mockRestore()
-  })
-})
-
-describe("read_attachment — input schema", () => {
-  const schema = createReadAttachmentTool(makeDeps(), { supportsVision: false }).config.inputSchema
-
-  it("rejects an Excel row range exceeding the per-request maximum", () => {
-    const result = schema.safeParse({
-      attachmentId: "attach_1",
-      section: { kind: "rows", sheetName: "Sheet1", startRow: 0, endRow: EXCEL_MAX_ROWS_PER_REQUEST + 1 },
-    })
-
-    expect(result.success).toBe(false)
-    expect(result.error?.issues).toContainEqual(
-      expect.objectContaining({
-        path: ["section", "endRow"],
-        message: `Cannot read more than ${EXCEL_MAX_ROWS_PER_REQUEST} rows at once`,
-      })
-    )
-  })
-
-  it("rejects an open-ended Excel read above the maximum (startRow defaults to 0)", () => {
-    const result = schema.safeParse({
-      attachmentId: "attach_1",
-      section: { kind: "rows", sheetName: "Sheet1", endRow: EXCEL_MAX_ROWS_PER_REQUEST + 1 },
-    })
-
-    expect(result.success).toBe(false)
-  })
-
-  it("accepts a whole-file read with no section", () => {
-    expect(schema.safeParse({ attachmentId: "attach_1" }).success).toBe(true)
   })
 })

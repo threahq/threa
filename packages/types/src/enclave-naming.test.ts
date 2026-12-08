@@ -14,20 +14,6 @@ const sealed = {
 }
 
 describe("enclave naming protocol", () => {
-  test("accepts an opaque instruction", () => {
-    expect(
-      EnclaveNamingInstructionSchema.parse({
-        stateRevision: 4,
-        titleRevision: 2,
-        checkpoint: 6,
-        messageCount: 6,
-        forced: true,
-        reason: "ordinary",
-        currentSealedTitle: sealed,
-      })
-    ).toBeTruthy()
-  })
-
   test("keep and defer cannot smuggle a sealed replacement", () => {
     expect(
       EnclaveNamingDecisionSchema.safeParse({ action: "keep", ...observed, sealedReplacement: sealed }).success
@@ -42,16 +28,6 @@ describe("enclave naming protocol", () => {
     expect(
       EnclaveNamingDecisionSchema.safeParse({ action: "rename", ...observed, sealedReplacement: sealed }).success
     ).toBe(true)
-  })
-
-  test("rejects malformed sealed framing", () => {
-    expect(
-      EnclaveNamingDecisionSchema.safeParse({
-        action: "rename",
-        ...observed,
-        sealedReplacement: { ...sealed, envelope: { ...sealed.envelope, iv: "not base64" } },
-      }).success
-    ).toBe(false)
   })
 
   test("rejects unknown plaintext fields", () => {

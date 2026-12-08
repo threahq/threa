@@ -31,31 +31,6 @@ describe("SyncLogRetentionWorker.pruneOnce", () => {
     expect(prune.mock.calls[0][1].cutoff).toBeInstanceOf(Date)
   })
 
-  it("stops at maxBatchesPerRun even while batches keep filling", async () => {
-    const prune = spyOn(SyncLogRepository, "pruneExpiredEntries").mockResolvedValue({
-      prunedThrough: new Map([["ws_a", 9n]]),
-      deletedCount: 5,
-    })
-
-    const worker = new SyncLogRetentionWorker({ pool }, { batchSize: 5, maxBatchesPerRun: 3 })
-    await worker.pruneOnce()
-
-    expect(prune).toHaveBeenCalledTimes(3)
-  })
-
-  it("does a single pass when nothing is due", async () => {
-    const prune = spyOn(SyncLogRepository, "pruneExpiredEntries").mockResolvedValue({
-      prunedThrough: new Map(),
-      deletedCount: 0,
-    })
-
-    const worker = new SyncLogRetentionWorker({ pool }, { batchSize: 5 })
-    await worker.pruneOnce()
-
-    // deletedCount 0 < batchSize ends the run after one prune.
-    expect(prune).toHaveBeenCalledTimes(1)
-  })
-
   it("survives a failing prune query without throwing", async () => {
     spyOn(SyncLogRepository, "pruneExpiredEntries").mockRejectedValue(new Error("db down"))
 

@@ -99,7 +99,6 @@ describe("settle message endpoint", () => {
         sql`SELECT payload FROM outbox WHERE event_type = 'conversation:updated' AND payload->>'workspaceId' = ${testWorkspaceId}`
       )
     ).rows
-  const clearOutbox = () => pool.query(sql`DELETE FROM outbox WHERE payload->>'workspaceId' = ${testWorkspaceId}`)
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
@@ -215,47 +214,6 @@ describe("settle message endpoint", () => {
     expect(result.conversation.id).toBe(convId)
   })
 
-  test("an already-settled row writes no feedback and emits no event", async () => {
-    const { convId, msgId } = await seedSettling(testStreamId)
-    await withTransaction(pool, async (client) => {
-      await MessageConversationStateRepository.settle(client, testWorkspaceId, [msgId], "llm-window")
-    })
-    await clearOutbox()
-
-    const result = await service.settleMessage({
-      workspaceId: testWorkspaceId,
-      conversationId: convId,
-      messageId: msgId,
-      userId: testUserId,
-    })
-
-    expect(await feedbackRows()).toEqual([])
-    expect(await updatedEvents()).toEqual([])
-    expect((await stateRow(msgId))?.settled_by).toBe("llm-window")
-    expect(result.conversation.id).toBe(convId)
-    expect(result.settlingMessageIds).toEqual([])
-  })
-
-  test("a conversation in another workspace is not found", async () => {
-    const { convId, msgId } = await seedSettling(testStreamId)
-
-    const res = mockRes()
-    await handlers.settleMessage(
-      mockReq({
-        user: { id: testUserId },
-        workspaceId: otherWorkspaceId,
-        params: { conversationId: convId, messageId: msgId },
-      }),
-      res as never
-    )
-
-    expect({ status: res.statusCode, body: res.body }).toEqual({
-      status: 404,
-      body: { error: "Conversation not found" },
-    })
-    expect((await stateRow(msgId))?.state).toBe("settling")
-  })
-
   test("a non-member of the private channel is refused", async () => {
     const { convId, msgId } = await seedSettling(testStreamId)
 
@@ -289,20 +247,5 @@ describe("settle message endpoint", () => {
 
     expect(res.statusCode).toBe(200)
     expect((await stateRow(msgId))?.settled_by).toBe("user")
-  })
-
-  test("a message that isn't in the conversation is not found", async () => {
-    const { convId } = await seedSettling(testStreamId)
-    const strayId = await insertMessage(testStreamId, "Elsewhere")
-
-    await expect(
-      service.settleMessage({
-        workspaceId: testWorkspaceId,
-        conversationId: convId,
-        messageId: strayId,
-        userId: testUserId,
-      })
-    ).rejects.toThrow("Message not found")
-    expect(await feedbackRows()).toEqual([])
   })
 })

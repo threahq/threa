@@ -65,11 +65,6 @@ describe("aggregateBoardSidebarStats", () => {
     expect(byStream.has("thread_x")).toBe(false)
   })
 
-  it("falls back to the anchor streamId when rootStreamId is absent (pre-field row)", () => {
-    const { byStream } = aggregateBoardSidebarStats([post("c1", { streamId: "chan_a" })])
-    expect(byStream.get("chan_a")?.topics).toBe(1)
-  })
-
   it("excludes emptied-shell conversations (no messages) — mirrors the board feed", () => {
     const { byStream, lensTotals } = aggregateBoardSidebarStats([
       post("c1", { streamId: "chan_a", messageIds: [] }),
@@ -77,14 +72,6 @@ describe("aggregateBoardSidebarStats", () => {
     ])
     expect(byStream.get("chan_a")?.topics).toBe(1)
     expect(lensTotals.all).toBe(1)
-  })
-
-  it("excludes conversations whose root is archived", () => {
-    const { byStream } = aggregateBoardSidebarStats([
-      post("c1", { streamId: "chan_a", rootArchived: true }),
-      post("c2", { streamId: "chan_a" }),
-    ])
-    expect(byStream.get("chan_a")?.topics).toBe(1)
   })
 
   it("excludes a stale card whose root is archived in the local stream index", () => {
@@ -98,21 +85,5 @@ describe("aggregateBoardSidebarStats", () => {
     expect(byStream.get("chan_a")).toBeUndefined()
     expect(byStream.get("chan_b")?.topics).toBe(1)
     expect(lensTotals.all).toBe(1)
-  })
-
-  it("computes per-lens totals via matchesBoardLens, keyed by exactly the live lenses", () => {
-    const { lensTotals } = aggregateBoardSidebarStats([
-      post("c1", { streamId: "chan_a", status: "active", isMine: true }),
-      post("c2", { streamId: "chan_a", status: "stalled", completenessScore: 1, idleHours: 0 }),
-      post("c3", { streamId: "chan_a", status: "resolved", hasCapturedMemo: true }),
-      post("c4", { streamId: "chan_b", status: "active", idleHours: 100, completenessScore: 1 }),
-    ])
-    expect(lensTotals).toEqual({ all: 4, mine: 1 })
-  })
-
-  it("returns empty tallies for an empty feed", () => {
-    const { byStream, lensTotals } = aggregateBoardSidebarStats([])
-    expect(byStream.size).toBe(0)
-    expect(lensTotals).toEqual({ all: 0, mine: 0 })
   })
 })

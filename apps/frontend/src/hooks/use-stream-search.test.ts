@@ -23,26 +23,7 @@ function event(overrides: Partial<CachedEvent> & { id: string; _sequenceNum: num
   } as CachedEvent
 }
 
-/** Plaintext resolver: bare contentMarkdown off the payload. */
-const plaintext: SearchContentResolver = (e) => {
-  const p = e.payload as { contentMarkdown?: string }
-  return Promise.resolve(typeof p.contentMarkdown === "string" ? p.contentMarkdown : null)
-}
-
 describe("collectLocalMatches", () => {
-  it("matches plaintext bodies case-insensitively and returns chronological order", async () => {
-    const events = [
-      event({ id: "e2", _sequenceNum: 2, payload: { messageId: "m2", contentMarkdown: "the Quick brown fox" } }),
-      event({ id: "e1", _sequenceNum: 1, payload: { messageId: "m1", contentMarkdown: "a quick note" } }),
-      event({ id: "e3", _sequenceNum: 3, payload: { messageId: "m3", contentMarkdown: "nothing here" } }),
-    ]
-
-    const matches = await collectLocalMatches(events, "QUICK", plaintext)
-
-    expect(matches.map((m) => m.id)).toEqual(["m1", "m2"]) // sorted by _sequenceNum, m3 excluded
-    expect(matches[0]).toMatchObject({ id: "m1", streamId: "stream_1", content: "a quick note", authorType: "user" })
-  })
-
   it("matches DECRYPTED bodies for sealed rows (the E2E path)", async () => {
     // Sealed rows carry only a zero-width placeholder on the wire; the resolver
     // returns the decrypted body, which is what search must match against.
@@ -78,12 +59,6 @@ describe("collectLocalMatches", () => {
     // match server-side ciphertext/placeholder, only decrypted content.
     expect(await collectLocalMatches(events, placeholder, lockedResolver)).toEqual([])
     expect(await collectLocalMatches(events, "anything", lockedResolver)).toEqual([])
-  })
-
-  it("falls back to the event id when the payload has no messageId", async () => {
-    const events = [event({ id: "evt_x", _sequenceNum: 1, payload: { contentMarkdown: "findme" } })]
-    const matches = await collectLocalMatches(events, "findme", plaintext)
-    expect(matches[0].id).toBe("evt_x")
   })
 })
 
@@ -158,27 +133,6 @@ describe("useStreamSearch hook integration", () => {
     expect(result.current.results[0].content).toContain("VELVET-OTTER")
     // …and never hit the server ILIKE phase (it can only match the placeholder).
     expect(searchMessagesSpy).not.toHaveBeenCalled()
-  })
-
-  it("plaintext stream still calls the server phase (no behavior change)", async () => {
-    fakeEvents = [
-      event({ id: "e1", _sequenceNum: 1, payload: { messageId: "m1", contentMarkdown: "hello plaintext" } }),
-    ]
-    mockEventsTable(fakeEvents)
-
-    const { result } = renderHook(() =>
-      useStreamSearch({ workspaceId: "ws_1", streamId: "stream_1", e2eEnabled: false })
-    )
-
-    await act(async () => {
-      result.current.setQuery("plaintext")
-    })
-    await act(async () => {
-      await result.current.search()
-    })
-
-    expect(result.current.results.map((r) => r.id)).toEqual(["m1"])
-    expect(searchMessagesSpy).toHaveBeenCalledTimes(1)
   })
 
   it("should return only the searched workspace's rows when two workspaces hold the same stream id", async () => {

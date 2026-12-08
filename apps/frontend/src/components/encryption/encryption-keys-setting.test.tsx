@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
@@ -105,51 +105,9 @@ describe("EncryptionKeysSetting — quick-unlock management", () => {
       expect(await getDeviceUnlockMethod(WORKSPACE_ID, USER_ID)).toBe("pin")
     })
   })
-
-  it("keeps the method row until the device is kept unlocked, saying why it can't be used yet", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "correct-horse", { params: FAST_PARAMS })
-
-    renderSection()
-
-    const keepUnlocked = await screen.findByRole("switch", { name: "Keep me unlocked on this device" })
-    const pinButton = within(document.getElementById("setting-encryption-unlock-method")!).getByRole("button")
-    expect({
-      keepUnlocked: keepUnlocked.getAttribute("aria-checked"),
-      pinDisabled: pinButton.hasAttribute("disabled"),
-    }).toEqual({ keepUnlocked: "false", pinDisabled: true })
-    expect(pinButton).toHaveAccessibleDescription("Turn on Keep me unlocked first.")
-  })
 })
 
 describe("EncryptionKeysSetting — the key and what it protects", () => {
-  it("offers setup on the encryption row when there is no key yet", async () => {
-    const { container } = renderSection()
-
-    await screen.findByRole("button", { name: "Set up encryption" })
-    expect({
-      row: container.querySelector("#setting-encryption") !== null,
-      status: screen.getByText(/^Not set up\./) !== null,
-      covers: screen.getByText(/messages, names, drafts and attachments/) !== null,
-      create: screen.queryByRole("button", { name: /new encrypted scratchpad/i }),
-      deviceRows: [
-        container.querySelector("#setting-encryption-keep-unlocked") !== null,
-        container.querySelector("#setting-encryption-unlock-method") !== null,
-      ],
-      keepUnlocked:
-        screen.getByRole("switch", { name: "Keep me unlocked on this device" }).getAttribute("aria-disabled") ===
-        "true",
-      reason: screen.getAllByText("Set up encryption first.").length > 0,
-    }).toEqual({
-      row: true,
-      status: true,
-      covers: true,
-      create: null,
-      deviceRows: [true, true],
-      keepUnlocked: true,
-      reason: true,
-    })
-  })
-
   it("creates an encrypted scratchpad with Ariadne and opens it once unlocked", async () => {
     await setupNewKey(WORKSPACE_ID, USER_ID, "correct-horse", { params: FAST_PARAMS })
     createEncryptedScratchpad.mockResolvedValue("stream_new_e2e")

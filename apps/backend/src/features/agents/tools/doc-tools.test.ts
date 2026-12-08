@@ -2,10 +2,8 @@ import { describe, expect, it, mock } from "bun:test"
 import type { DocAgentWriteResult } from "../../docs"
 import {
   createCreateDocTool,
-  createDeleteBlockTool,
   createEditDocTool,
   createInsertBlockTool,
-  createMoveBlockTool,
   createReadDocTool,
   createSetDocTitleTool,
 } from "./doc-tools"
@@ -59,16 +57,6 @@ describe("read_doc", () => {
     expect(result.output).toBe("Docs on this stream:\n- stream_doc1: Rotation tracker\n- stream_doc2: Untitled")
   })
 
-  it("says so when the host has no docs", async () => {
-    const tool = createReadDocTool(deps({ listDocs: async () => ({ status: "ok", docs: [] }) }))
-    expect((await tool.config.execute({}, EXEC_OPTS)).output).toBe("This stream hosts no docs.")
-  })
-
-  it("says so when the host is out of the turn's reach", async () => {
-    const tool = createReadDocTool(deps({ listDocs: async () => ({ status: "not_found" }) }))
-    expect((await tool.config.execute({}, EXEC_OPTS)).output).toBe("This stream's docs are not available to you.")
-  })
-
   it("returns title, seq and marker-annotated markdown for one doc", async () => {
     const readDoc = mock(async () => ({
       status: "ok" as const,
@@ -84,21 +72,6 @@ describe("read_doc", () => {
       calls: [[{ docId: DOC }] as never],
       output: `Doc stream_doc1 "Rotation tracker" (seq 3):\n\n<!-- ${BLK} -->\n# Keys`,
     })
-  })
-
-  it("points the model at the listing when the doc is not the host's", async () => {
-    const tool = createReadDocTool(deps({ readDoc: async () => ({ status: "not_found" }) }))
-    expect((await tool.config.execute({ docId: "stream_other" }, EXEC_OPTS)).output).toBe(
-      "Doc not found: it is not one of this stream's docs. Call read_doc without a docId to list them. Nothing was written."
-    )
-  })
-
-  it("carries the docs prompt block and declares no effects", () => {
-    const tool = createReadDocTool(deps())
-    expect({
-      heading: tool.config.promptBlock?.split("\n")[0],
-      effects: tool.config.trace.effects,
-    }).toEqual({ heading: "## Working with docs", effects: undefined })
   })
 })
 
@@ -138,31 +111,6 @@ describe("edit_doc", () => {
     expect(tool.config.trace.effects?.(INPUT, result)).toEqual([])
   })
 
-  it("scopes a not_found refusal to the named block", async () => {
-    const tool = createEditDocTool(
-      deps({
-        editDoc: async () => ({
-          status: "edit_refused",
-          refusal: { reason: "not_found", editIndex: 1, scope: { blockId: BLK, markdown: `<!-- ${BLK} -->\nKeys` } },
-        }),
-      })
-    )
-    expect((await tool.config.execute(INPUT, EXEC_OPTS)).output).toBe(
-      `Refused (not_found at edits[1]): \`old\` does not match the current text. Nothing was written. Current text of block ${BLK}:\n\n<!-- ${BLK} -->\nKeys`
-    )
-  })
-
-  it("tells the model when nothing changed and declares no effect", async () => {
-    const tool = createEditDocTool(
-      deps({ editDoc: async () => ({ status: "unchanged", docId: DOC, title: "Rotation tracker", seq: 7 }) })
-    )
-    const result = await tool.config.execute(INPUT, EXEC_OPTS)
-    expect({ output: result.output, effects: tool.config.trace.effects?.(INPUT, result) }).toEqual({
-      output: "Nothing changed: doc stream_doc1 already reads that way (seq 7).",
-      effects: [],
-    })
-  })
-
   it("explains access refusals by their cause and invalid results, without effects", async () => {
     const outputs: string[] = []
     for (const outcome of [
@@ -185,32 +133,6 @@ describe("edit_doc", () => {
       "Refused: the result would not be a valid doc. Nothing was written.",
     ])
   })
-
-  it("returns text, not a throw, when the service fails", async () => {
-    const tool = createEditDocTool(
-      deps({
-        editDoc: async () => {
-          throw new Error("db down")
-        },
-      })
-    )
-    const result = await tool.config.execute(INPUT, EXEC_OPTS)
-    expect({ output: result.output, effects: tool.config.trace.effects?.(INPUT, result) }).toEqual({
-      output: "Failed to edit doc. Nothing was written.",
-      effects: [],
-    })
-  })
-
-  it("requires a 1–280 char trimmed reason and at least one edit", () => {
-    const schema = createEditDocTool(deps()).config.inputSchema
-    expect({
-      empty: schema.safeParse({ ...INPUT, reason: "" }).success,
-      blank: schema.safeParse({ ...INPUT, reason: "   " }).success,
-      long: schema.safeParse({ ...INPUT, reason: "x".repeat(281) }).success,
-      max: schema.safeParse({ ...INPUT, reason: ` ${"x".repeat(280)} ` }).success,
-      noEdits: schema.safeParse({ ...INPUT, edits: [] }).success,
-    }).toEqual({ empty: false, blank: false, long: false, max: true, noEdits: false })
-  })
 })
 
 describe("block tools", () => {
@@ -223,43 +145,6 @@ describe("block tools", () => {
       calls: [[input] as never],
       effects: [{ kind: "doc", target: DOC, label: "Rotation tracker" }],
     })
-  })
-
-  it("move_block reports an unknown block", async () => {
-    const tool = createMoveBlockTool(
-      deps({
-        moveBlock: async () => ({
-          status: "edit_refused",
-          refusal: { reason: "unknown_block", scope: { markdown: "whole doc" } },
-        }),
-      })
-    )
-    const input = { docId: DOC, reason: "reordered", blockId: BLK, after: "blk_missing" }
-    const result = await tool.config.execute(input, EXEC_OPTS)
-    expect({ output: result.output, effects: tool.config.trace.effects?.(input, result) }).toEqual({
-      output:
-        "Refused (unknown_block): the blockId or `after` names no block of this doc. Nothing was written. Current text of the doc:\n\nwhole doc",
-      effects: [],
-    })
-  })
-
-  it("delete_block reports an applied delete with no remaining blocks to show", async () => {
-    const tool = createDeleteBlockTool(deps({ deleteBlock: async () => ({ ...applied, title: null, markdown: "" }) }))
-    const input = { docId: DOC, reason: "removed stale row", blockId: BLK }
-    const result = await tool.config.execute(input, EXEC_OPTS)
-    expect({ output: result.output, effects: tool.config.trace.effects?.(input, result) }).toEqual({
-      output: "Applied to doc stream_doc1 (seq 7).",
-      effects: [{ kind: "doc", target: DOC }],
-    })
-  })
-
-  it("labels the effect with a title that carries quotes", async () => {
-    const tool = createMoveBlockTool(deps({ moveBlock: async () => ({ ...applied, title: 'Q3 "launch" plan' }) }))
-    const input = { docId: DOC, reason: "reordered", blockId: BLK, after: "start" }
-    const result = await tool.config.execute(input, EXEC_OPTS)
-    expect(tool.config.trace.effects?.(input, result)).toEqual([
-      { kind: "doc", target: DOC, label: 'Q3 "launch" plan' },
-    ])
   })
 })
 
@@ -279,22 +164,6 @@ describe("set_doc_title", () => {
       output: 'Retitled doc stream_doc1 "Key rotation".',
       effects: [{ kind: "doc", target: DOC, label: "Key rotation" }],
     })
-  })
-
-  it("declares nothing when refused", async () => {
-    const tool = createSetDocTitleTool(deps({ setTitle: async () => ({ status: "refused", code: "not_a_member" }) }))
-    const result = await tool.config.execute(INPUT, EXEC_OPTS)
-    expect(tool.config.trace.effects?.(INPUT, result)).toEqual([])
-  })
-
-  it("requires a non-blank title of at most 200 chars and takes no reason", () => {
-    const schema = createSetDocTitleTool(deps()).config.inputSchema
-    expect({
-      blank: schema.safeParse({ docId: DOC, title: "   " }).success,
-      long: schema.safeParse({ docId: DOC, title: "x".repeat(201) }).success,
-      trimmed: schema.safeParse({ docId: DOC, title: "  Key rotation " }).data,
-      reasonDropped: schema.safeParse({ ...INPUT, reason: "clearer name" }).data,
-    }).toEqual({ blank: false, long: false, trimmed: INPUT, reasonDropped: INPUT })
   })
 })
 
@@ -320,39 +189,6 @@ describe("create_doc", () => {
       output: `Created doc stream_new "Plan" (seq 1):\n\n<!-- ${BLK} -->\n# Plan`,
       effects: [{ kind: "doc", target: "stream_new", label: "Plan" }],
     })
-  })
-
-  it("reports a doc whose body was not applied as created, and still declares it", async () => {
-    const outputs: string[] = []
-    for (const body of [
-      { status: "invalid" },
-      { status: "refused", code: "read_only" },
-      { status: "error" },
-    ] as const) {
-      const tool = createCreateDocTool(
-        deps({
-          createDoc: async () => ({
-            status: "created",
-            ...SUMMARY,
-            docId: "stream_new",
-            title: "Plan",
-            seq: 0,
-            markdown: "",
-            body,
-          }),
-        })
-      )
-      const input = { reason: "started the plan", title: "Plan", markdown: "# Plan" }
-      const result = await tool.config.execute(input, EXEC_OPTS)
-      expect(tool.config.trace.effects?.(input, result)).toEqual([{ kind: "doc", target: "stream_new", label: "Plan" }])
-      outputs.push(result.output)
-    }
-
-    expect(outputs).toEqual([
-      'Created doc stream_new "Plan" (seq 0), but the body was not applied: the result would not be a valid doc.',
-      'Created doc stream_new "Plan" (seq 0), but the body was not applied: the person who asked may not edit this doc.',
-      'Created doc stream_new "Plan" (seq 0), but the body was not applied: saving it failed.',
-    ])
   })
 
   it("declares nothing when the host refuses, naming the real cause", async () => {

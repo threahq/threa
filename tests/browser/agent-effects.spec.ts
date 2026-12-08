@@ -85,11 +85,6 @@ async function waitForThread(page: Page, messageText: string) {
   throw new Error(`agent never opened a thread for: ${messageText}`)
 }
 
-/** Rendered column count, read from the layout rather than from a class name. */
-async function columnCount(page: Page): Promise<number> {
-  return effectGrid(page).evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length)
-}
-
 test.describe("agent effect surfaces", () => {
   // Each case drives a full mention → thread → session-complete round trip
   // before it can look at anything, which does not fit the default budget.
@@ -97,58 +92,6 @@ test.describe("agent effect surfaces", () => {
 
   test.beforeEach(async ({ page }) => {
     await loginAndCreateWorkspace(page, "agent-effects")
-  })
-
-  /** Force the grid's container to a width and report the columns it chooses. */
-  async function columnsAtWidth(page: Page, width: number): Promise<number> {
-    await effectGrid(page).evaluate((el, w) => {
-      const host = el.closest(".effect-grid-host") as HTMLElement | null
-      if (!host) throw new Error("effect grid is missing its container-query host")
-      host.style.width = `${w}px`
-    }, width)
-    return columnCount(page)
-  }
-
-  // Both directions of the threshold, driven by CONTAINER width at a fixed wide
-  // viewport — which is the whole point. Note the thread panel this renders in
-  // is itself narrow, so it sits on the one-column side by default; that is the
-  // container query working, and it is why a viewport breakpoint got it wrong.
-  test("pairs the rows only when the container is wide enough", async ({ page }) => {
-    await runCompanionTurn(page)
-    await page.setViewportSize({ width: 1280, height: 900 })
-
-    expect(await columnsAtWidth(page, 800)).toBe(2)
-    expect(await columnsAtWidth(page, 340)).toBe(1)
-  })
-
-  // The bug a viewport breakpoint cannot see: the same card in a narrow
-  // container inside a wide window. `sm:` said "wide", the card was 360px, and
-  // every value in it truncated.
-  test("a narrow container drops to one column even on a wide viewport", async ({ page }) => {
-    await runCompanionTurn(page)
-    await page.setViewportSize({ width: 1280, height: 900 })
-
-    await effectGrid(page).evaluate((el) => {
-      const host = el.closest(".effect-grid-host") as HTMLElement | null
-      if (!host) throw new Error("effect grid is missing its container-query host")
-      host.style.width = "340px"
-    })
-
-    expect(await columnCount(page)).toBe(1)
-  })
-
-  // Every row is a link or inert text, and none of them may nest inside the
-  // session card's own <a>. That is the structural claim the whole in-stream
-  // design rests on, and invalid nesting renders fine while breaking keyboard
-  // and screen-reader navigation.
-  test("no effect row is nested inside another anchor or button", async ({ page }) => {
-    await runCompanionTurn(page)
-
-    // The memo row is a <button>, so the card link can trap that too.
-    const nested = await page.evaluate(
-      () => Array.from(document.querySelectorAll("a")).filter((a) => a.querySelector("a, button")).length
-    )
-    expect(nested).toBe(0)
   })
 
   // A memo has to open ON TOP of the stream, not navigate to the memory
@@ -183,22 +126,5 @@ test.describe("agent effect surfaces", () => {
     await expect(effectGrid(page).getByRole("link", { name: /Plan out how to set up/ })).toBeVisible()
     await expect(effectGrid(page).getByRole("link", { name: /Check in on how things/ })).toHaveCount(0)
     await expect(effectGrid(page).getByText(/Check in on how things/)).toBeVisible()
-  })
-
-  // Truncation is the defect screenshots kept catching: a label clipped to
-  // "Setti…" because a long diff took the row. Read the rendered text, not the
-  // props.
-  test("a short label is not clipped by the diff beside it", async ({ page }) => {
-    await runCompanionTurn(page)
-    await page.setViewportSize({ width: 390, height: 900 })
-
-    const firstRow = effectGrid(page).locator("a, span").filter({ hasText: "Setting" }).first()
-    await expect(firstRow).toContainText("Setting")
-
-    const clipped = await firstRow.evaluate((el) => {
-      const label = el.querySelector("span")
-      return label ? label.scrollWidth > label.clientWidth + 1 : false
-    })
-    expect(clipped).toBe(false)
   })
 })

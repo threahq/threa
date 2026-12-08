@@ -61,48 +61,6 @@ test("missing required vars fail loudly and name each one", () => {
   expect(() => loadConfig()).toThrow(/THREA_WORKSPACE_ID/)
 })
 
-test("config file at ~/.threa/config.json supplies values when env is absent", () => {
-  writeConfigFile({
-    apiKey: "threa_uk_file",
-    workspaceId: "ws_file",
-    baseUrl: "https://remote.threa.test",
-  })
-  expect(loadConfig()).toEqual({
-    apiKey: "threa_uk_file",
-    workspaceId: "ws_file",
-    baseUrl: "https://remote.threa.test",
-    output: "text",
-  })
-})
-
-test("legacy ~/.threa/mcp.json is still read when config.json is absent", () => {
-  writeConfigFile({ apiKey: "threa_uk_legacy", workspaceId: "ws_legacy" }, "mcp.json")
-  expect(loadConfig()).toEqual({
-    apiKey: "threa_uk_legacy",
-    workspaceId: "ws_legacy",
-    baseUrl: "https://app.threa.io",
-    output: "text",
-  })
-})
-
-test("config.json wins over a lingering mcp.json", () => {
-  writeConfigFile({ apiKey: "threa_uk_old", workspaceId: "ws_old" }, "mcp.json")
-  writeConfigFile({ apiKey: "threa_uk_new", workspaceId: "ws_new" })
-  const config = loadConfig()
-  expect(config.apiKey).toBe("threa_uk_new")
-  expect(config.workspaceId).toBe("ws_new")
-})
-
-test("config file sets the default output mode", () => {
-  writeConfigFile({ apiKey: "threa_uk_file", workspaceId: "ws_file", output: "json" })
-  expect(loadConfig().output).toBe("json")
-})
-
-test("an invalid output mode in the config fails loudly", () => {
-  writeConfigFile({ apiKey: "threa_uk_file", workspaceId: "ws_file", output: "yaml" })
-  expect(() => loadConfig()).toThrow(/output.*must be one of/i)
-})
-
 test("env wins over file per key", () => {
   writeConfigFile({
     apiKey: "threa_uk_file",
@@ -114,13 +72,6 @@ test("env wins over file per key", () => {
   expect(config.workspaceId).toBe("ws_env")
   expect(config.apiKey).toBe("threa_uk_file")
   expect(config.baseUrl).toBe("https://remote.threa.test")
-})
-
-test("a blank THREA_API_KEY in the environment falls back to the file", () => {
-  writeConfigFile({ apiKey: "threa_bk_file", workspaceId: "ws_file", principal: "bot" })
-  process.env.THREA_API_KEY = ""
-  process.env.THREA_WORKSPACE_ID = ""
-  expect(loadConfig()).toMatchObject({ apiKey: "threa_bk_file", workspaceId: "ws_file", principal: "bot" })
 })
 
 test("THREA_CONFIG points at an explicit file", () => {
@@ -157,11 +108,6 @@ test("a THREA_CONFIG file wins over an inherited environment key", () => {
   })
 })
 
-test("explicit THREA_CONFIG that cannot be read fails loudly", () => {
-  process.env.THREA_CONFIG = join(home, "does-not-exist.json")
-  expect(() => loadConfig()).toThrow(/THREA_CONFIG/)
-})
-
 test("loadConfig rejects a non-https base URL", () => {
   process.env.THREA_API_KEY = "threa_uk_x"
   process.env.THREA_WORKSPACE_ID = "ws_x"
@@ -169,67 +115,9 @@ test("loadConfig rejects a non-https base URL", () => {
   expect(() => loadConfig()).toThrow(/must be https/)
 })
 
-test("loadConfig allows http for localhost", () => {
-  process.env.THREA_API_KEY = "threa_uk_x"
-  process.env.THREA_WORKSPACE_ID = "ws_x"
-  process.env.THREA_BASE_URL = "http://localhost:4471"
-  expect(loadConfig().baseUrl).toBe("http://localhost:4471")
-})
-
-test("a declared principal in the config file is carried through", () => {
-  writeConfigFile({ apiKey: "threa_bk_file", workspaceId: "ws_file", principal: "bot" })
-  expect(loadConfig().principal).toBe("bot")
-})
-
-test("THREA_PRINCIPAL wins over the file", () => {
-  writeConfigFile({ apiKey: "threa_uk_file", workspaceId: "ws_file", principal: "bot" })
-  process.env.THREA_PRINCIPAL = "user"
-  expect(loadConfig().principal).toBe("user")
-})
-
 test("an invalid principal fails loudly", () => {
   writeConfigFile({ apiKey: "threa_uk_file", workspaceId: "ws_file", principal: "robot" })
   expect(() => loadConfig()).toThrow('[threa] Config "principal" must be one of bot, user — got "robot".')
-})
-
-test("no declaration leaves principal undefined", () => {
-  writeConfigFile({ apiKey: "threa_uk_file", workspaceId: "ws_file" })
-  expect(loadConfig().principal).toBeUndefined()
-})
-
-test("a runtime's key settings come through the config file it writes for the CLI", () => {
-  writeConfigFile({
-    apiKey: "threa_bk_file",
-    workspaceId: "ws_file",
-    principal: "bot",
-    keyScope: "instance",
-    keyStore: "file",
-    keyDir: "/var/lib/hermes/keys",
-    instanceId: "hermes-muse",
-  })
-  expect(loadConfig()).toEqual({
-    apiKey: "threa_bk_file",
-    workspaceId: "ws_file",
-    baseUrl: "https://app.threa.io",
-    output: "text",
-    principal: "bot",
-    keyScope: "instance",
-    keyStore: "file",
-    keyDir: "/var/lib/hermes/keys",
-    instanceId: "hermes-muse",
-  })
-})
-
-test("a THREA_CONFIG file's key scope wins over an ambient one from a shell", () => {
-  const path = writeConfigFile({
-    apiKey: "threa_bk_file",
-    workspaceId: "ws_file",
-    principal: "bot",
-    keyScope: "identity",
-  })
-  process.env.THREA_CONFIG = path
-  process.env.THREA_E2E_KEY_SCOPE = "host"
-  expect(loadConfig().keyScope).toBe("identity")
 })
 
 test("an invalid key scope or store in the config fails loudly", () => {

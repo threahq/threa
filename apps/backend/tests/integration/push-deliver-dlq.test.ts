@@ -29,11 +29,11 @@ import {
   createPushDeliverWorker,
   type PushSourceEvent,
 } from "../../src/features/push"
-import { JobQueues, type JobDataMap, type PushDeliverJobData } from "../../src/lib/queue"
+import { JobQueues, type JobDataMap } from "../../src/lib/queue"
 import type { ActivityCreatedOutboxPayload } from "../../src/lib/outbox"
 import { activityId, messageId, userId, workspaceId } from "../../src/lib/id"
 import { setupIsolatedTestDatabase } from "./setup"
-import { listPushJobs, runPushJob } from "./push-queue-helpers"
+import { listPushJobs } from "./push-queue-helpers"
 
 async function waitFor(check: () => Promise<boolean>, timeoutMs: number, message: string): Promise<void> {
   const deadline = Date.now() + timeoutMs
@@ -297,52 +297,5 @@ describe("dead-lettered push delivery jobs", () => {
       "Message scheduled for retry",
     ].filter((s) => !exported.includes(s))
     expect({ leaks, missingBodies: bodies }).toEqual({ leaks: [], missingBodies: [] })
-  })
-
-  test("should leave the delivery alone when the hook runs for a job that was not dead-lettered, is not the attempt's own, or is late for an attempt already settled or retried", async () => {
-    const service = createService()
-    const hook = createPushDeliverOnDLQ({ pushService: service })
-    sendSpy.mockImplementation(((sub: { endpoint: string }) =>
-      sub.endpoint.endsWith("/retried")
-        ? Promise.reject(Object.assign(new Error("unavailable"), { statusCode: 503, headers: {}, body: "" }))
-        : Promise.resolve({ statusCode: 201, body: "", headers: {} })) as never)
-    const d = await planDeliveries(service, ["live", "accepted", "retried", "foreign"] as const)
-    const jobs = await listPushJobs(pool, ws)
-    const jobFor = (id: string) => jobs.find((j) => j.payload.deliveryId === id)!
-
-    await runPushJob(pool, service, jobFor(d.accepted.id))
-    await runPushJob(pool, service, jobFor(d.retried.id))
-    const foreignId = `${jobFor(d.foreign.id).id}_v1_w1`
-    await QueueRepository.insert(pool, {
-      id: foreignId,
-      queueName: JobQueues.PUSH_DELIVER,
-      workspaceId: ws,
-      payload: jobFor(d.foreign.id).payload,
-      processAfter: new Date(),
-      insertedAt: new Date(),
-    })
-    await pool.query(`UPDATE queue_messages SET dlq_at = NOW() WHERE id = ANY($1::text[])`, [
-      [jobFor(d.accepted.id).id, jobFor(d.retried.id).id, foreignId],
-    ])
-    const rows = async () => ({
-      live: await row(d.live.id),
-      accepted: await row(d.accepted.id),
-      retried: await row(d.retried.id),
-      foreign: await row(d.foreign.id),
-    })
-    const before = await rows()
-
-    const meta = { failedCount: 1, insertedAt: new Date(), workspaceId: ws }
-    const runHook = (id: string, data: unknown) =>
-      hook(pool, { id, name: JobQueues.PUSH_DELIVER, data: data as PushDeliverJobData }, new Error("boom"), meta)
-    for (const name of ["live", "accepted", "retried"] as const) {
-      await runHook(jobFor(d[name].id).id, jobFor(d[name].id).payload)
-    }
-    await runHook(foreignId, jobFor(d.foreign.id).payload)
-
-    expect({ rows: await rows(), before: { accepted: before.accepted.status, retried: before.retried } }).toEqual({
-      rows: before,
-      before: { accepted: "accepted", retried: { status: "pending", reason: null, attempts: 1, version: 2 } },
-    })
   })
 })

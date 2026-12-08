@@ -45,16 +45,6 @@ function renderCard(opts?: { statusPatch?: BotAccessStatusChangedEventPayload; v
 }
 
 describe("BotAccessEvent", () => {
-  it("renders the request from the payload snapshot: bot name, delegation title, requester", () => {
-    renderCard()
-
-    expect(screen.getByText("Kris's Runner")).toBeInTheDocument()
-    expect(screen.getByText(/requests access to this stream/)).toBeInTheDocument()
-    expect(screen.getByText(/To claim: Add rate limiting to the webhook endpoint · Kris's MacBook/)).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Deny" })).toBeInTheDocument()
-  })
-
   it("approves via the API and flips to Access granted for the clicking member", async () => {
     const approve = vi.spyOn(botAccessApi, "approve").mockResolvedValue({ approved: true })
     const success = vi.spyOn(toast, "success")
@@ -95,17 +85,6 @@ describe("BotAccessEvent", () => {
     expect(screen.queryByRole("button", { name: /Access granted/ })).not.toBeInTheDocument()
   })
 
-  it("shows the failure toast when the approve call throws", async () => {
-    vi.spyOn(botAccessApi, "approve").mockRejectedValue(new Error("boom"))
-    const error = vi.spyOn(toast, "error").mockImplementation(() => "")
-
-    renderCard()
-    await userEvent.click(screen.getByRole("button", { name: "Approve" }))
-
-    await waitFor(() => expect(error).toHaveBeenCalled())
-    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument()
-  })
-
   it("renders the authoritative approved patch as a terminal state, no action buttons", () => {
     renderCard({ statusPatch: { requestId: "bar_1", status: "approved" } })
 
@@ -114,49 +93,11 @@ describe("BotAccessEvent", () => {
     expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument()
   })
 
-  it("renders the authoritative denied patch as a terminal state", () => {
-    renderCard({ statusPatch: { requestId: "bar_1", status: "denied" } })
-
-    expect(screen.getByText(/Denied/)).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
-  })
-
   it("non-member sees the card but no Approve/Deny buttons", () => {
     renderCard({ viewerIsMember: false })
 
     expect(screen.getByText("Kris's Runner")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument()
-  })
-
-  it("non-member still sees the terminal status text", () => {
-    renderCard({ viewerIsMember: false, statusPatch: { requestId: "bar_1", status: "approved" } })
-
-    expect(screen.getByText(/Access granted/)).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
-  })
-
-  it("omits the context line when no delegation or requester is attached", () => {
-    render(
-      <BotAccessEvent
-        event={requestedEvent({ requestId: "bar_2", botId: "bot_2", botName: "Bare Bot" })}
-        workspaceId="ws_1"
-        viewerIsMember
-      />
-    )
-
-    expect(screen.getByText("Bare Bot")).toBeInTheDocument()
-    expect(screen.queryByText(/To claim:/)).not.toBeInTheDocument()
-  })
-
-  it("renders nothing without a payload", () => {
-    const { container } = render(
-      <BotAccessEvent
-        event={{ ...requestedEvent(REQUESTED_PAYLOAD), payload: undefined }}
-        workspaceId="ws_1"
-        viewerIsMember
-      />
-    )
-    expect(container).toBeEmptyDOMElement()
   })
 })

@@ -207,36 +207,6 @@ export async function setAllSidebarPreset(page: Page, workspaceId: string): Prom
 }
 
 /**
- * Switch a workspace+viewer back to the product-default "Smart" preset
- * (urgency buckets) and reload so the sidebar repaints from it.
- *
- * The suite pins the deterministic All preset by default (see
- * {@link setAllSidebarPreset}), but the All preset's sections are by stream
- * *type* (Channels / Scratchpads / DMs) and so never include threads. Threads
- * only surface in the Smart preset's urgency buckets, so tests that assert on a
- * sidebar thread entry must opt back into Smart. Body mirrors
- * `SMART_SIDEBAR_CONFIG` in `@threahq/types` (not importable from the repo-root
- * test runtime); the backend Zod schema rejects drift loudly.
- */
-export async function setSmartSidebarPreset(page: Page): Promise<void> {
-  await sendApiOk(
-    () =>
-      page.request.patch(`/api/workspaces/${workspaceIdFromUrl(page)}/sidebar-config`, {
-        data: {
-          basePreset: "smart",
-          sections: [
-            { id: "important", spec: { kind: "smart", bucket: "important" } },
-            { id: "recent", spec: { kind: "smart", bucket: "recent" } },
-            { id: "other", spec: { kind: "smart", bucket: "other" } },
-          ],
-        },
-      }),
-    "Set Smart sidebar preset"
-  )
-  await page.reload()
-}
-
-/**
  * Expand every collapsed sidebar section so stream items in any urgency bucket
  * render. Section headers are buttons exposing `aria-expanded`; a collapsed
  * bucket (e.g. "Everything Else") unmounts its items, so a test that needs an
@@ -653,34 +623,6 @@ export async function pressEditorShortcut(
     },
     { key, options }
   )
-}
-
-/**
- * Select all editor contents directly in the DOM selection.
- */
-export async function selectAllEditorContent(editor: Locator): Promise<void> {
-  await editor.evaluate((element) => {
-    const target = element as HTMLElement
-    const selection = target.ownerDocument.getSelection()
-    if (!selection) {
-      throw new Error("Editor selection is unavailable")
-    }
-
-    target.focus()
-    const range = target.ownerDocument.createRange()
-    range.selectNodeContents(target)
-    selection.removeAllRanges()
-    selection.addRange(range)
-  })
-}
-
-/** Clicks a main composer toolbar button, opening "Formatting" first when a narrow composer collapses it. */
-export async function clickComposerToolbarButton(page: Page, name: string): Promise<void> {
-  const button = page.getByRole("main").getByRole("button", { name, exact: true })
-  if (!(await button.isVisible())) {
-    await page.getByRole("main").getByRole("button", { name: "Formatting", exact: true }).click()
-  }
-  await button.click()
 }
 
 /** The account the browser is signed in as. */

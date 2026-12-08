@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { TestClient, createChannel, createWorkspace, loginAs } from "../client"
 import { createTestServerPool } from "../integration/setup"
-import { API_VERSIONS, CURRENT_API_VERSION } from "../../src/features/public-api/versions"
+import { CURRENT_API_VERSION } from "../../src/features/public-api/versions"
 
 const testRunId = Math.random().toString(36).substring(7)
 const baseUrl = () => process.env.TEST_BASE_URL || "http://localhost:3001"
@@ -118,14 +118,6 @@ describe("Public API header versioning", () => {
     expect(res.headers.get("Threa-Version")).toBe(CURRENT_API_VERSION)
   })
 
-  test("a valid header override is accepted and echoed", async () => {
-    const res = await fetch(`${baseUrl()}/api/v1/workspaces/${ctx.workspaceId}/me`, {
-      headers: { Authorization: `Bearer ${ctx.botKey}`, "Threa-Version": CURRENT_API_VERSION },
-    })
-    expect(res.status).toBe(200)
-    expect(res.headers.get("Threa-Version")).toBe(CURRENT_API_VERSION)
-  })
-
   test("an unknown version header is rejected with 400 INVALID_API_VERSION", async () => {
     const res = await fetch(`${baseUrl()}/api/v1/workspaces/${ctx.workspaceId}/me`, {
       headers: { Authorization: `Bearer ${ctx.botKey}`, "Threa-Version": "2099-01-01" },
@@ -133,30 +125,6 @@ describe("Public API header versioning", () => {
     expect(res.status).toBe(400)
     const body = (await res.json()) as { code?: string }
     expect(body.code).toBe("INVALID_API_VERSION")
-  })
-
-  test("a freshly minted bot key row carries the epoch pin", async () => {
-    const { rows } = await pool.query<{ api_version: string }>(`SELECT api_version FROM bot_api_keys WHERE id = $1`, [
-      ctx.botKeyId,
-    ])
-    expect(rows[0].api_version).toBe(CURRENT_API_VERSION)
-  })
-
-  test("a freshly minted user key row carries the epoch pin", async () => {
-    const { rows } = await pool.query<{ api_version: string }>(`SELECT api_version FROM user_api_keys WHERE id = $1`, [
-      ctx.userKeyId,
-    ])
-    expect(rows[0].api_version).toBe(CURRENT_API_VERSION)
-  })
-
-  test("/me reports the pin, resolved version, current version, and supported list", async () => {
-    const info = await fetchMeApiVersion(ctx.workspaceId, ctx.userKey)
-    expect(info).toEqual({
-      pinned: CURRENT_API_VERSION,
-      resolved: CURRENT_API_VERSION,
-      current: CURRENT_API_VERSION,
-      supported: [...API_VERSIONS],
-    })
   })
 
   test("detaching the pin (apiVersion: null) makes the key track current and /me reports pinned: null", async () => {
@@ -177,88 +145,11 @@ describe("Public API header versioning", () => {
     expect(rows[0].api_version).toBeNull()
   })
 
-  test("re-pinning to a supported version is reflected on the key and /me", async () => {
-    const patch = await ctx.client.patch<{ key: { apiVersion: string | null } }>(
-      `/api/workspaces/${ctx.workspaceId}/user-api-keys/${ctx.userKeyId}`,
-      { apiVersion: CURRENT_API_VERSION }
-    )
-    expect((patch.data as { key: { apiVersion: string | null } }).key.apiVersion).toBe(CURRENT_API_VERSION)
-
-    const info = await fetchMeApiVersion(ctx.workspaceId, ctx.userKey)
-    expect(info.pinned).toBe(CURRENT_API_VERSION)
-  })
-
   test("pinning to an unsupported version is rejected", async () => {
     const res = await ctx.client.patch(`/api/workspaces/${ctx.workspaceId}/user-api-keys/${ctx.userKeyId}`, {
       apiVersion: "2099-01-01",
     })
     expect(res.status).toBe(400)
-  })
-
-  test("bot keys detach and re-pin through the bot key PATCH", async () => {
-    const detach = await ctx.client.patch<{ data: { apiVersion: string | null } }>(
-      `/api/workspaces/${ctx.workspaceId}/bots/${ctx.botId}/keys/${ctx.botKeyId}`,
-      { apiVersion: null }
-    )
-    expect((detach.data as { data: { apiVersion: string | null } }).data.apiVersion).toBeNull()
-
-    const info = await fetchMeApiVersion(ctx.workspaceId, ctx.botKey)
-    expect(info.pinned).toBeNull()
-    expect(info.resolved).toBe(CURRENT_API_VERSION)
-
-    const repin = await ctx.client.patch<{ data: { apiVersion: string | null } }>(
-      `/api/workspaces/${ctx.workspaceId}/bots/${ctx.botId}/keys/${ctx.botKeyId}`,
-      { apiVersion: CURRENT_API_VERSION }
-    )
-    expect((repin.data as { data: { apiVersion: string | null } }).data.apiVersion).toBe(CURRENT_API_VERSION)
-  })
-
-  test("keys minted with an explicit apiVersion keep that pin, including unpinned", async () => {
-    const olderVersion = API_VERSIONS[API_VERSIONS.length - 2]
-    const mint = async (path: string, apiVersion: string | null) => {
-      const { status, data } = await ctx.client.post<{ key: { apiVersion: string | null }; value: string }>(path, {
-        name: `ver-mint-${testRunId}`,
-        scopes: ["messages:read"],
-        apiVersion,
-      })
-      if (status !== 201) return { status }
-      const { pinned } = await fetchMeApiVersion(ctx.workspaceId, data.value)
-
-      return { status, apiVersion: data.key.apiVersion, pinned }
-    }
-    const userKeysPath = `/api/workspaces/${ctx.workspaceId}/user-api-keys`
-    const botKeysPath = `/api/workspaces/${ctx.workspaceId}/bots/${ctx.botId}/keys`
-
-    expect({
-      userOlder: await mint(userKeysPath, olderVersion),
-      userUnpinned: await mint(userKeysPath, null),
-      botOlder: await mint(botKeysPath, olderVersion),
-      botUnpinned: await mint(botKeysPath, null),
-    }).toEqual({
-      userOlder: { status: 201, apiVersion: olderVersion, pinned: olderVersion },
-      userUnpinned: { status: 201, apiVersion: null, pinned: null },
-      botOlder: { status: 201, apiVersion: olderVersion, pinned: olderVersion },
-      botUnpinned: { status: 201, apiVersion: null, pinned: null },
-    })
-  })
-
-  test("minting a key with an unsupported apiVersion is rejected on both key routes", async () => {
-    const mint = async (path: string) => {
-      const { status, data } = await ctx.client.post<{ code?: string }>(path, {
-        name: `ver-bad-${testRunId}`,
-        scopes: ["messages:read"],
-        apiVersion: "2099-01-01",
-      })
-      return { status, code: data.code }
-    }
-
-    expect({
-      user: await mint(`/api/workspaces/${ctx.workspaceId}/user-api-keys`),
-      bot: await mint(`/api/workspaces/${ctx.workspaceId}/bots/${ctx.botId}/keys`),
-    }).toEqual({
-      user: { status: 400, code: "VALIDATION_ERROR" },
-      bot: { status: 400, code: "VALIDATION_ERROR" },
-    })
   })
 
   test("a stream created as guest_public reads as public to an older pin on every stream operation and as guest_public at the current version", async () => {

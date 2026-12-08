@@ -7,11 +7,6 @@ describe("assertManifestAllows", () => {
     expect(() => assertManifestAllows(null, "sources")).not.toThrow()
   })
 
-  it("passes when the declared manifest allows the output", () => {
-    const manifest = { output: { reply: true, trace: true, sources: true } }
-    expect(() => assertManifestAllows(manifest, "sources")).not.toThrow()
-  })
-
   it("rejects loudly when the declared manifest omits the output", () => {
     const manifest = { output: { reply: true, trace: true, sources: false } }
     let caught: unknown

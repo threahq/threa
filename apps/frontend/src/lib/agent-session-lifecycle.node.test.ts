@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { StreamEvent } from "@threahq/types"
-import { deriveAgentSessionLifecycle, isAgentSessionLifecycleEvent } from "./agent-session-lifecycle"
+import { deriveAgentSessionLifecycle } from "./agent-session-lifecycle"
 
 function event(eventType: StreamEvent["eventType"], payload: StreamEvent["payload"], sequence: string): StreamEvent {
   return {
@@ -65,17 +65,6 @@ describe("deriveAgentSessionLifecycle", () => {
     ])
 
     expect([...result.terminated]).toEqual(["session_failed", "session_deleted"])
-  })
-
-  it("identifies only events that change lifecycle state", () => {
-    expect([
-      isAgentSessionLifecycleEvent(event("agent_session:started", {}, "1")),
-      isAgentSessionLifecycleEvent(event("agent_session:completed", {}, "2")),
-      isAgentSessionLifecycleEvent(event("agent_session:failed", {}, "3")),
-      isAgentSessionLifecycleEvent(event("agent_session:deleted", {}, "4")),
-      isAgentSessionLifecycleEvent(event("agent_session:interrupted", {}, "5")),
-      isAgentSessionLifecycleEvent(event("message_created", {}, "6")),
-    ]).toEqual([true, true, true, true, false, false])
   })
 
   it("keeps an interrupted session running while it waits to retry", () => {

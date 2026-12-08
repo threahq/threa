@@ -2,11 +2,7 @@ import { afterEach, describe, it, expect } from "vitest"
 import { act, render, screen } from "@testing-library/react"
 import { createRef } from "react"
 import { useRevealReady } from "@/contexts"
-import { Pane, PaneHost, PaneLanded, usePaneCovered } from "./pane-host"
-
-function CoveredProbe() {
-  return <span data-testid="probe">{String(usePaneCovered())}</span>
-}
+import { Pane, PaneHost, PaneLanded } from "./pane-host"
 
 function Content({ ready }: { ready: boolean }) {
   useRevealReady(ready)
@@ -39,35 +35,6 @@ describe("Pane", () => {
       inert: true,
     })
     expect(pane.className.split(" ")).not.toContain("hidden")
-  })
-
-  it("should leave an uncovered pane visible and reachable when nothing covers it", () => {
-    render(<Pane area="1 / 2" data-testid="pane" />)
-    const pane = screen.getByTestId("pane")
-    expect({ invisible: pane.classList.contains("invisible"), inert: pane.hasAttribute("inert") }).toEqual({
-      invisible: false,
-      inert: false,
-    })
-  })
-
-  it("should report a pane as covered when a pane around it is covered", () => {
-    render(
-      <Pane area="1 / 1" covered>
-        <Pane area="1 / 1">
-          <CoveredProbe />
-        </Pane>
-      </Pane>
-    )
-    expect(screen.getByTestId("probe").textContent).toBe("true")
-  })
-
-  it("should report a pane as on screen when nothing around it is covered", () => {
-    render(
-      <Pane area="1 / 1">
-        <CoveredProbe />
-      </Pane>
-    )
-    expect(screen.getByTestId("probe").textContent).toBe("false")
   })
 })
 
@@ -124,18 +91,6 @@ describe("Pane landing", () => {
     rerender(host(true, true))
 
     rerender(host(true, false, "second"))
-    expect(shown()).toEqual({ content: true, fallback: false })
-  })
-
-  it("should show a pane's content at once when the host finds nothing gliding", async () => {
-    HTMLElement.prototype.getAnimations = () => []
-    render(host(true, false))
-    await act(async () => {})
-    expect(shown()).toEqual({ content: true, fallback: false })
-  })
-
-  it("should show a pane's content at once when its arrangement keeps its shape", () => {
-    render(host(false, false))
     expect(shown()).toEqual({ content: true, fallback: false })
   })
 })

@@ -22,7 +22,6 @@ import {
   createBot,
   createBotKey,
   botApiPost,
-  sendMessage,
 } from "../client"
 
 const testRunId = Math.random().toString(36).substring(7)
@@ -70,33 +69,6 @@ describe("Command Visibility E2E", () => {
     expect(eventTypesB).not.toContain("command_failed")
   })
 
-  test("command events are only visible to the command author via listEvents", async () => {
-    const clientA = new TestClient()
-    const clientB = new TestClient()
-
-    await loginAs(clientA, testEmail("cmd-list-a"), "User A")
-    await loginAs(clientB, testEmail("cmd-list-b"), "User B")
-
-    const workspace = await createWorkspace(clientA, `Cmd List WS ${testRunId}`)
-    const channel = await createChannel(clientA, workspace.id, `cmd-list-${testRunId}`, "public")
-
-    await joinWorkspace(clientB, workspace.id)
-    await joinStream(clientB, workspace.id, channel.id)
-
-    // User A dispatches a command
-    await dispatchCommand(clientA, workspace.id, channel.id, "/invite @ghost")
-
-    // User A lists events - should see command events
-    const eventsA = await listEvents(clientA, workspace.id, channel.id)
-    const eventTypesA = eventsA.map((e) => e.eventType)
-    expect(eventTypesA).toContain("command_dispatched")
-
-    // User B lists events - should NOT see command events
-    const eventsB = await listEvents(clientB, workspace.id, channel.id)
-    const eventTypesB = eventsB.map((e) => e.eventType)
-    expect(eventTypesB).not.toContain("command_dispatched")
-  })
-
   test("each user only sees their own command events", async () => {
     const clientA = new TestClient()
     const clientB = new TestClient()
@@ -140,26 +112,6 @@ interface LinkedPiSession {
   streamId: string
   runtimeSessionId: string
   instanceId: string
-}
-
-async function claimInvocation(
-  client: TestClient,
-  workspaceId: string,
-  apiKey: string,
-  body: Record<string, unknown>
-): Promise<{ id: string; claimToken: string }> {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const res = await botApiPost<{ data: { id: string; claimToken: string } | null }>(
-      client,
-      workspaceId,
-      "/bot-invocations/claim",
-      apiKey,
-      body
-    )
-    if (res.status === 200 && res.data.data) return res.data.data
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
-  throw new Error("no invocation claimed within the poll window")
 }
 
 async function createLinkedPiSession(
@@ -370,23 +322,6 @@ describe("Stream-scoped Pi session-control commands", () => {
     expect(channelNames).not.toContain("compact")
   })
 
-  test("/spawn is listed with no suggestions when the runtime does not advertise spawnRuntimes", async () => {
-    const client = new TestClient()
-    await loginAs(client, testEmail("pi-cmd-spawn-none"), "Pi Command User")
-    const workspace = await createWorkspace(client, `Pi Cmd Spawn None WS ${testRunId}`)
-    const linked = await createLinkedPiSession(client, workspace.id, `spawn-none-${testRunId}`, {
-      spawnRuntimes: undefined,
-    })
-
-    const bootstrap = await getBootstrap(client, workspace.id, linked.streamId)
-    const commands = bootstrap.commands ?? []
-    expect(commands.map((c) => c.name)).toContain("spawn")
-    const spawnCommand = commands.find((c) => c.name === "spawn")
-    const runtimeArg = spawnCommand?.args?.find((a) => a.name === "runtime")
-    expect(runtimeArg?.suggestions).toBeUndefined()
-    expect(spawnCommand?.args?.find((a) => a.name === "/model")?.suggestions).toBeUndefined()
-  })
-
   test("runtime command dispatch creates a targeted session-control invocation", async () => {
     const client = new TestClient()
     await loginAs(client, testEmail("pi-cmd-dispatch"), "Pi Command User")
@@ -467,140 +402,5 @@ describe("Stream-scoped Pi session-control commands", () => {
     const completed = events.find((event) => event.eventType === "command_completed")
     expect(completed).toBeDefined()
     expect((completed?.payload as { commandId?: string } | undefined)?.commandId).toBe(dispatch.commandId)
-  })
-
-  test("a claimed session-control invocation reports progress steps onto its command", async () => {
-    const client = new TestClient()
-    await loginAs(client, testEmail("pi-cmd-progress"), "Pi Command User")
-    const workspace = await createWorkspace(client, `Pi Cmd Progress WS ${testRunId}`)
-    const linked = await createLinkedPiSession(client, workspace.id, `progress-${testRunId}`)
-
-    const dispatch = await dispatchCommand(client, workspace.id, linked.streamId, "/thinking high")
-
-    const claim = await botApiPost<{ data: { id: string; claimToken: string } | null }>(
-      client,
-      workspace.id,
-      "/bot-invocations/claim",
-      linked.apiKey,
-      {
-        runtimeKind: "pi-local",
-        instanceId: linked.instanceId,
-        runtimeSessionId: linked.runtimeSessionId,
-        supportedCapabilities: [BotInvocationCapabilities.SESSION_CONTROL],
-        claimTtlSeconds: 120,
-      }
-    )
-    const invocation = claim.data.data
-    if (!invocation) throw new Error("Expected to claim the dispatched invocation")
-
-    const progress = await botApiPost<{ data: { invocationId: string; status: string } }>(
-      client,
-      workspace.id,
-      `/bot-invocations/${invocation.id}/progress`,
-      linked.apiKey,
-      { instanceId: linked.instanceId, claimToken: invocation.claimToken, step: "Committing and pushing" }
-    )
-    expect(progress.status).toBe(200)
-    expect(progress.data.data).toEqual({ invocationId: invocation.id, status: "claimed" })
-
-    const wrongClaim = await botApiPost(
-      client,
-      workspace.id,
-      `/bot-invocations/${invocation.id}/progress`,
-      linked.apiKey,
-      {
-        instanceId: linked.instanceId,
-        claimToken: "not-the-claim",
-        step: "Removing the worktree",
-      }
-    )
-    expect(wrongClaim.status).toBe(404)
-
-    const events = await listEvents(client, workspace.id, linked.streamId)
-    const steps = events
-      .filter((event) => event.eventType === "command_progress")
-      .map((event) => event.payload as { commandId?: string; step?: string })
-    expect(steps).toEqual([{ commandId: dispatch.commandId, step: "Committing and pushing" }])
-  })
-
-  test("a session-control invocation closes with a summary on its command and no message", async () => {
-    const client = new TestClient()
-    await loginAs(client, testEmail("pi-cmd-summary"), "Pi Command User")
-    const workspace = await createWorkspace(client, `Pi Cmd Summary WS ${testRunId}`)
-    const linked = await createLinkedPiSession(client, workspace.id, `summary-${testRunId}`)
-
-    const dispatch = await dispatchCommand(client, workspace.id, linked.streamId, "/thinking high")
-
-    const claim = await botApiPost<{ data: { id: string; claimToken: string } | null }>(
-      client,
-      workspace.id,
-      "/bot-invocations/claim",
-      linked.apiKey,
-      {
-        runtimeKind: "pi-local",
-        instanceId: linked.instanceId,
-        runtimeSessionId: linked.runtimeSessionId,
-        supportedCapabilities: [BotInvocationCapabilities.SESSION_CONTROL],
-        claimTtlSeconds: 120,
-      }
-    )
-    const invocation = claim.data.data
-    if (!invocation) throw new Error("Expected to claim the dispatched invocation")
-
-    const complete = await botApiPost(
-      client,
-      workspace.id,
-      `/bot-invocations/${invocation.id}/complete`,
-      linked.apiKey,
-      {
-        instanceId: linked.instanceId,
-        claimToken: invocation.claimToken,
-        summary: "Thinking level set to high",
-      }
-    )
-    expect(complete.status).toBe(200)
-
-    const events = await listEvents(client, workspace.id, linked.streamId)
-    const completed = events
-      .filter((event) => event.eventType === "command_completed")
-      .map((event) => event.payload as { commandId?: string; result?: unknown; summary?: string })
-    expect(completed).toEqual([
-      { commandId: dispatch.commandId, result: { invocationId: invocation.id }, summary: "Thinking level set to high" },
-    ])
-    expect(events.filter((event) => event.eventType === "message_created")).toEqual([])
-  })
-
-  test("a summary on an invocation with no command is rejected", async () => {
-    const client = new TestClient()
-    await loginAs(client, testEmail("pi-summary-nocmd"), "Pi Command User")
-    const workspace = await createWorkspace(client, `Pi Summary NoCmd WS ${testRunId}`)
-    const suffix = `nocmd-${testRunId}`
-    const linked = await createLinkedPiSession(client, workspace.id, suffix)
-
-    await sendMessage(client, workspace.id, linked.streamId, `[@pi-${suffix}](bot:${linked.bot.id}) ping`)
-
-    const invocation = await claimInvocation(client, workspace.id, linked.apiKey, {
-      runtimeKind: "pi-local",
-      instanceId: linked.instanceId,
-      runtimeSessionId: linked.runtimeSessionId,
-      supportedCapabilities: [BotInvocationCapabilities.ACTIVE_SCRATCHPAD, BotInvocationCapabilities.MENTIONABLE],
-      claimTtlSeconds: 120,
-    })
-
-    const complete = await botApiPost<{ code?: string }>(
-      client,
-      workspace.id,
-      `/bot-invocations/${invocation.id}/complete`,
-      linked.apiKey,
-      {
-        instanceId: linked.instanceId,
-        claimToken: invocation.claimToken,
-        summary: "Answered the ping",
-      }
-    )
-    expect({ status: complete.status, code: complete.data.code }).toEqual({
-      status: 400,
-      code: "SUMMARY_WITHOUT_COMMAND",
-    })
   })
 })

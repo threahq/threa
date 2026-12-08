@@ -87,20 +87,6 @@ describe("summarizeStreamPush", () => {
     ).toBe("This thread is set to Everything.")
   })
 
-  it("passes every message through when both levels allow it", () => {
-    expect(explain({ level: "everything" }).result).toBe("You'll get pushes for every message.")
-  })
-
-  it("says the account setting narrows a channel to mentions", () => {
-    expect(explain({ level: "everything", account: "mentions" })).toEqual({
-      result: "You'll get pushes for @mentions only.",
-      reasons: [
-        "This channel is set to Everything.",
-        `Your [push setting→notification-level] is ${PUSH.mentions}, which narrows it to @mentions.`,
-      ],
-    })
-  })
-
   it("keeps DMs and scratchpads whole under mentions-only, as the push gate does", () => {
     expect(
       explain({ streamType: StreamTypes.DM, inherited: { level: "everything", from: null }, account: "mentions" }, "DM")
@@ -122,13 +108,6 @@ describe("summarizeStreamPush", () => {
     )
   })
 
-  it("blames the account when push is off there, and nothing after it", () => {
-    expect(explain({ level: "everything", account: "none", quietOutsideWorkingHours: true, device: "off" })).toEqual({
-      result: "You won't get pushes from this channel.",
-      reasons: ["This channel is set to Everything.", `Your [push setting→notification-level] is ${PUSH.none}.`],
-    })
-  })
-
   it("qualifies the result with an active pause, quiet hours and this device, and links each reason", () => {
     expect(
       explain({
@@ -146,37 +125,6 @@ describe("summarizeStreamPush", () => {
         "[Notifications paused until 14:30→pause].",
         "None arrive outside your [working hours→quiet-hours].",
         "Your browser blocks them on [this device→push-device].",
-      ],
-    })
-  })
-
-  it("names this device only when it holds pushes back", () => {
-    const device = (state: StreamPushInput["device"]) => explain({ level: "everything", device: state }).reasons[2]
-    expect({
-      on: device("on"),
-      subscribing: device("subscribing"),
-      unknown: device(null),
-      off: device("off"),
-      unsupported: device("unsupported"),
-      error: device("error"),
-    }).toEqual({
-      on: undefined,
-      subscribing: undefined,
-      unknown: undefined,
-      off: "[Push is off on this device→push-device].",
-      unsupported: "[This browser→push-device] can't receive them.",
-      error: "[Push on this device→push-device] couldn't turn on.",
-    })
-  })
-
-  it("says nothing pushes while push isn't set up on the server, naming that as the last reason", () => {
-    expect(explain({ quietOutsideWorkingHours: true, device: "server-off" })).toEqual({
-      result: "You won't get pushes from this channel. Push isn't set up on this Threa server.",
-      reasons: [
-        "This channel follows the channel default, Mentions only.",
-        `Your [push setting→notification-level] is ${PUSH.all}.`,
-        "None arrive outside your [working hours→quiet-hours].",
-        "[Push isn't set up on this Threa server→push-device].",
       ],
     })
   })

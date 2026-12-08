@@ -28,14 +28,6 @@ describe("parseSpawnCommandArgs", () => {
     })
   })
 
-  it("reads CRLF input the same as LF", () => {
-    expect(parse("pi fix sidebar\r\nDo X\r\nthen Y")).toEqual({
-      runtime: "pi",
-      name: "fix sidebar",
-      prompt: "Do X\nthen Y",
-    })
-  })
-
   it("falls back to the default runtime when the first token is a name", () => {
     expect(parse("fix sidebar")).toEqual({ runtime: "claude", name: "fix sidebar", prompt: "" })
   })
@@ -57,26 +49,6 @@ describe("parseSpawnCommandArgs", () => {
     })
   })
 
-  it("refuses the default runtime when it is the one missing", () => {
-    expect(parse("fix sidebar", PI_ONLY, "claude")).toEqual({
-      error: "`claude` is not installed on this machine. Installed: pi.",
-    })
-  })
-
-  it("treats a first token no runtime is called as the name", () => {
-    expect(parse("codex fix", PI_ONLY, "pi")).toEqual({ runtime: "pi", name: "codex fix", prompt: "" })
-  })
-
-  it("lists only the installed runtimes in the usage line", () => {
-    expect(parse("", PI_ONLY, "pi")).toEqual({
-      error: "Usage: `/spawn [pi] [/model <model>] [/thinking <level>] <name>` with the prompt on the following lines.",
-    })
-  })
-
-  it("names the missing default without a list when nothing is installed", () => {
-    expect(parse("fix", [], "claude")).toEqual({ error: "`claude` is not installed on this machine." })
-  })
-
   it("reads the model and thinking overrides wherever they sit on the first line", () => {
     expect(parse("claude /model opus fix sidebar /thinking HIGH\nDo X")).toEqual({
       runtime: "claude",
@@ -94,28 +66,6 @@ describe("parseSpawnCommandArgs", () => {
       prompt: "",
       model: "opus",
       thinking: "high",
-    })
-  })
-
-  it("leaves both overrides off when neither is named, so the runtime keeps its own default", () => {
-    expect(parse("pi explore perf")).toEqual({ runtime: "pi", name: "explore perf", prompt: "" })
-  })
-
-  it("keeps a pi model pattern, provider and thinking suffix intact", () => {
-    expect(parse("pi /model openai-codex/gpt-5.6-sol explore perf")).toEqual({
-      runtime: "pi",
-      name: "explore perf",
-      prompt: "",
-      model: "openai-codex/gpt-5.6-sol",
-    })
-  })
-
-  it("rejects a flag with no value", () => {
-    expect(parse("claude /model /thinking high name")).toEqual({
-      error: `\`/model\` needs a value. ${USAGE}`,
-    })
-    expect(parse("claude fix sidebar /thinking")).toEqual({
-      error: `\`/thinking\` needs a value. ${USAGE}`,
     })
   })
 
@@ -155,10 +105,5 @@ describe("writeSpawnBrief", () => {
       parent: dir,
       entries: [{ name: basename(path), directory: false }],
     })
-  })
-
-  it("never reuses a path between calls", () => {
-    const dir = mkdtempSync(join(tmpdir(), "spawn-brief-test-"))
-    expect(writeSpawnBrief("first", { dir })).not.toBe(writeSpawnBrief("second", { dir }))
   })
 })

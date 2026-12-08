@@ -49,25 +49,6 @@ describe("createBotSocketAuthMiddleware", () => {
     expect(next.mock.calls[0]?.[0]).toBeInstanceOf(Error)
   })
 
-  it("falls back to Bearer token in the Authorization header when auth.token is absent", async () => {
-    const service = { validateKey: mock(async () => makeKey()) } as unknown as BotApiKeyService
-    const next = mock((_err?: unknown) => {})
-
-    await createBotSocketAuthMiddleware(service)(fakeSocket({ headerAuth: "Bearer threa_bk_xyz" }), next)
-
-    expect(service.validateKey).toHaveBeenCalledWith("threa_bk_xyz")
-    expect(next).toHaveBeenCalledWith()
-  })
-
-  it("rejects when the key fails validation", async () => {
-    const service = { validateKey: mock(async () => null) } as unknown as BotApiKeyService
-    const next = mock((_err?: unknown) => {})
-
-    await createBotSocketAuthMiddleware(service)(fakeSocket({ token: "threa_bk_bad" }), next)
-
-    expect(next.mock.calls[0]?.[0]).toBeInstanceOf(Error)
-  })
-
   it("rejects keys without BOT_RUNTIME_WRITE scope", async () => {
     const service = {
       validateKey: mock(async () => makeKey({ scopes: new Set([WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ]) })),

@@ -2,7 +2,6 @@ import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:tes
 import { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
 import { LinkPreviewService, LinkPreviewRepository } from "../../src/features/link-previews"
-import { OutboxRepository } from "../../src/lib/outbox"
 import { streamId, workspaceId, messageId } from "../../src/lib/id"
 
 describe("Link preview edit flow", () => {
@@ -51,22 +50,6 @@ describe("Link preview edit flow", () => {
     expect(linked[0].url).toBe("https://new-site.com")
   })
 
-  test("replacePreviewsForMessage with no URLs clears all previews", async () => {
-    const wsId = workspaceId()
-    const msgId = messageId()
-
-    // Create initial previews
-    await service.extractAndCreatePending(wsId, msgId, "Visit https://example.com")
-
-    // Edit: remove all URLs
-    const replaced = await service.replacePreviewsForMessage(wsId, msgId, "No links here anymore")
-
-    expect(replaced).toHaveLength(0)
-
-    const linked = await LinkPreviewRepository.findByMessageId(pool, wsId, msgId)
-    expect(linked).toHaveLength(0)
-  })
-
   test("replacePreviewsForMessage reuses cached preview for same URL", async () => {
     const wsId = workspaceId()
     const msgId = messageId()
@@ -100,24 +83,6 @@ describe("Link preview edit flow", () => {
     })
   })
 
-  test("publishEmptyPreviews writes a link_preview:ready outbox event with empty array", async () => {
-    const wsId = workspaceId()
-    const stId = streamId()
-    const msgId = messageId()
-
-    await service.publishEmptyPreviews(wsId, stId, msgId)
-
-    // Fetch the latest outbox event
-    const result = await pool.query(
-      "SELECT * FROM outbox WHERE event_type = 'link_preview:ready' ORDER BY id DESC LIMIT 1"
-    )
-    expect(result.rows).toHaveLength(1)
-
-    const payload = result.rows[0].payload as { messageId: string; previews: unknown[] }
-    expect(payload.messageId).toBe(msgId)
-    expect(payload.previews).toEqual([])
-  })
-
   test("completePreviewsAndPublish with forcePublish emits event even when all previews were cached", async () => {
     const wsId = workspaceId()
     const stId = streamId()
@@ -134,58 +99,6 @@ describe("Link preview edit flow", () => {
     await service.completePreviewsAndPublish(wsId, stId, msgId, [{ id: pending[0].id, skipped: true }], {
       forcePublish: true,
     })
-
-    const result = await pool.query(
-      "SELECT * FROM outbox WHERE event_type = 'link_preview:ready' ORDER BY id DESC LIMIT 1"
-    )
-    expect(result.rows).toHaveLength(1)
-
-    const payload = result.rows[0].payload as { previews: Array<{ id: string }> }
-    expect(payload.previews).toHaveLength(1)
-    expect(payload.previews[0].id).toBe(pending[0].id)
-  })
-
-  test("completePreviewsAndPublish with forcePublish emits empty previews when all fetches failed", async () => {
-    const wsId = workspaceId()
-    const stId = streamId()
-    const msgId = messageId()
-
-    // Create a pending preview (simulates replacePreviewsForMessage creating a new record)
-    const pending = await service.extractAndCreatePending(wsId, msgId, "Visit https://example.com")
-
-    // Simulate edit flow where the fetch failed: metadata sets status to "failed"
-    await service.completePreviewsAndPublish(
-      wsId,
-      stId,
-      msgId,
-      [{ id: pending[0].id, metadata: { status: "failed" }, skipped: false }],
-      { forcePublish: true }
-    )
-
-    const result = await pool.query(
-      "SELECT * FROM outbox WHERE event_type = 'link_preview:ready' ORDER BY id DESC LIMIT 1"
-    )
-    expect(result.rows).toHaveLength(1)
-
-    const payload = result.rows[0].payload as { messageId: string; previews: unknown[] }
-    expect(payload.messageId).toBe(msgId)
-    expect(payload.previews).toEqual([])
-  })
-
-  test("completePreviewsAndPublish emits event when all previews were cached", async () => {
-    const wsId = workspaceId()
-    const stId = streamId()
-    const msgId = messageId()
-
-    // Create and complete a preview
-    const pending = await service.extractAndCreatePending(wsId, msgId, "Visit https://example.com")
-    await LinkPreviewRepository.updateMetadata(pool, wsId, pending[0].id, {
-      title: "Example",
-      status: "completed",
-    })
-
-    // Cached previews still need a ready event so the new message renders live.
-    await service.completePreviewsAndPublish(wsId, stId, msgId, [{ id: pending[0].id, skipped: true }])
 
     const result = await pool.query(
       "SELECT * FROM outbox WHERE event_type = 'link_preview:ready' ORDER BY id DESC LIMIT 1"

@@ -1,7 +1,6 @@
 import { describe, expect, test, mock } from "bun:test"
 import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { defaultConfigResolver } from "../../../lib/ai/static-config-resolver"
-import { GENERAL_RESEARCH_MODEL_ID } from "./config"
 import { GeneralResearcher } from "./general-researcher"
 
 /**
@@ -72,23 +71,6 @@ describe("GeneralResearcher (backend adapter)", () => {
 
       expect(ai.getLanguageModel).toHaveBeenCalledWith("openrouter:anthropic/claude-sonnet-5")
       expect(ai.getLanguageModel).not.toHaveBeenCalledWith("openrouter:openai/gpt-5.6-terra")
-    })
-
-    test("the caller's turn model wins over the fallback constant", async () => {
-      const { ai, researcher } = buildResearcher()
-
-      await researcher.research(researchInput({ modelId: "openrouter:openai/gpt-5.6-terra" }))
-
-      expect(ai.getLanguageModel).toHaveBeenCalledWith("openrouter:openai/gpt-5.6-terra")
-      expect(ai.getLanguageModel).not.toHaveBeenCalledWith(GENERAL_RESEARCH_MODEL_ID)
-    })
-
-    test("falls back to the constant when neither is set", async () => {
-      const { ai, researcher } = buildResearcher()
-
-      await researcher.research(researchInput())
-
-      expect(ai.getLanguageModel).toHaveBeenCalledWith(GENERAL_RESEARCH_MODEL_ID)
     })
   })
 

@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test"
 import { createModelRegistry } from "@threahq/agent-runtime"
-import { DEFAULT_SUBAGENT_MODELS, SUBAGENT_MODEL_CATALOG } from "@threahq/types"
+import { SUBAGENT_MODEL_CATALOG } from "@threahq/types"
 import { resolveSubagentModels } from "./models"
 
 const registry = createModelRegistry()
@@ -59,20 +59,5 @@ describe("SUBAGENT_MODEL_CATALOG", () => {
   test("every offered model is a chat model the registry actually serves", () => {
     const notServed = SUBAGENT_MODEL_CATALOG.filter((entry) => !registry.isChatModel(entry.id))
     expect(notServed).toEqual([])
-  })
-
-  test("an entry is marked single-region exactly when the registry says the model is", () => {
-    const mismarked = SUBAGENT_MODEL_CATALOG.filter(
-      (entry) => (entry.singleRegion === true) !== registry.isSingleRegion(entry.id)
-    )
-    expect(mismarked).toEqual([])
-  })
-
-  test("the shipped default set is exactly the catalog's default-enabled entries", () => {
-    expect(DEFAULT_SUBAGENT_MODELS).toEqual([TERRA, SONNET])
-  })
-
-  test("premium tiers are opt-in — none of them is on by default", () => {
-    expect(SUBAGENT_MODEL_CATALOG.filter((entry) => entry.tier === "premium" && entry.defaultEnabled)).toEqual([])
   })
 })

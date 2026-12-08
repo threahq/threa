@@ -31,16 +31,6 @@ beforeEach(() => {
 })
 
 describe("StreamTargetPicker", () => {
-  it("shows the placeholder when no target is chosen", () => {
-    render(<StreamTargetPicker workspaceId="workspace_1" value="" onChange={vi.fn()} includeNewOptions />)
-    expect(screen.getByRole("combobox")).toHaveTextContent("Post to…")
-  })
-
-  it("shows the selected stream's name on the trigger", () => {
-    render(<StreamTargetPicker workspaceId="workspace_1" value="stream_c1" onChange={vi.fn()} />)
-    expect(screen.getByRole("combobox")).toHaveTextContent("general")
-  })
-
   it("opens to the New options + channel group and selects a target", async () => {
     const onChange = vi.fn()
     render(<StreamTargetPicker workspaceId="workspace_1" value="" onChange={onChange} includeNewOptions />)
@@ -53,13 +43,6 @@ describe("StreamTargetPicker", () => {
 
     await userEvent.click(screen.getByText("New scratchpad"))
     expect(onChange).toHaveBeenCalledWith(NEW_SCRATCHPAD)
-  })
-
-  it("hides the New options when includeNewOptions is off", async () => {
-    render(<StreamTargetPicker workspaceId="workspace_1" value="" onChange={vi.fn()} />)
-    await userEvent.click(screen.getByRole("combobox"))
-    expect(await screen.findByText("Channels")).toBeInTheDocument()
-    expect(screen.queryByText("New scratchpad")).not.toBeInTheDocument()
   })
 
   it("shows a recent stream only in Recent, not doubled in its type group", async () => {

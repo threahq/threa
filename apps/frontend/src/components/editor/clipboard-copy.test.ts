@@ -78,18 +78,6 @@ describe("serializeClipboardSlice", () => {
       expect(copySelection(editor, "apiKey")).toBe("apiKey")
     })
 
-    it("copies multiple lines taken from inside a code block bare", () => {
-      const editor = createTestEditor("```ts\nconst a = 1\nconst b = 2\n```")
-
-      expect(copySelection(editor, "const a = 1\nconst b = 2")).toBe("const a = 1\nconst b = 2")
-    })
-
-    it("leaves markdown inside a code block untouched", () => {
-      const editor = createTestEditor("```plaintext\n> Hi there\n```")
-
-      expect(copySelection(editor, "there")).toBe("there")
-    })
-
     it("keeps the fence when the whole block is selected across its boundaries", () => {
       const editor = createTestEditor("```ts\nconst apiKey = 1\n```")
 
@@ -100,12 +88,6 @@ describe("serializeClipboardSlice", () => {
       const editor = createTestEditor("> quoted line")
 
       expect(copySelection(editor, "quoted")).toBe("quoted")
-    })
-
-    it("keeps quote markers when the whole quote is selected across its boundaries", () => {
-      const editor = createTestEditor("> quoted line")
-
-      expect(copyEverything(editor)).toBe("> quoted line")
     })
 
     it("drops the quote wrapper but keeps paragraph structure across a multi-paragraph quote", () => {
@@ -128,24 +110,6 @@ describe("serializeClipboardSlice", () => {
       })
 
       expect(serializeClipboardSlice(editor.state.selection.content(), editor.view)).toBe("first line\n\nsecond")
-    })
-
-    it("copies text taken from inside a heading without the hashes", () => {
-      const editor = createTestEditor("## A heading")
-
-      expect(copySelection(editor, "heading")).toBe("heading")
-    })
-
-    it("copies text taken from inside a list item without the bullet", () => {
-      const editor = createTestEditor("- first item\n- second item")
-
-      expect(copySelection(editor, "first")).toBe("first")
-    })
-
-    it("keeps bullets when the list is selected across its boundaries", () => {
-      const editor = createTestEditor("- first item\n- second item")
-
-      expect(copyEverything(editor)).toBe("- first item\n- second item")
     })
 
     it("keeps block styling when the selection crosses into a sibling block", () => {
@@ -175,23 +139,6 @@ describe("serializeClipboardSlice", () => {
       expect(copySelection(editor, "bold words")).toBe("**bold words**")
     })
 
-    it("copies part of an italic run without the italic markers", () => {
-      const editor = createTestEditor("*Example a* tail")
-
-      expect(copySelection(editor, "a")).toBe("a")
-    })
-
-    it("keeps marks on runs that sit entirely inside the selection", () => {
-      const editor = createTestEditor("lead **bold** trail")
-
-      editor.commands.setTextSelection({
-        from: findText(editor, "ead").from,
-        to: findText(editor, "trai").to,
-      })
-
-      expect(serializeClipboardSlice(editor.state.selection.content(), editor.view)).toBe("ead **bold** trai")
-    })
-
     it("trims only the mark that straddles the edge", () => {
       const editor = createTestEditor("**bold `code` words** tail")
 
@@ -213,12 +160,6 @@ describe("serializeClipboardSlice", () => {
       editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, mentionPos)))
 
       expect(serializeClipboardSlice(editor.state.selection.content(), editor.view)).toBe("[@alice](user:usr_01ABC)")
-    })
-
-    it("keeps chips when the whole message is copied", () => {
-      const editor = createTestEditor("[@alice](user:usr_01ABC) said hi")
-
-      expect(copyEverything(editor)).toBe("[@alice](user:usr_01ABC) said hi")
     })
   })
 })

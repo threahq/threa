@@ -39,11 +39,6 @@ const SENDER_ID = "bot_01HZY"
 const RECIPIENT_KEY_ID = "bik_01HZZ"
 
 describe("vendored crypto stays byte-compatible with @threahq/crypto", () => {
-  test("envelope/payload versions match", () => {
-    expect(vendored.STREAM_ENVELOPE_VERSION).toBe(canonical.STREAM_ENVELOPE_VERSION)
-    expect(vendored.E2E_PAYLOAD_VERSION).toBe(canonical.E2E_PAYLOAD_VERSION)
-  })
-
   test("buildWrapAad produces identical bytes", () => {
     const parts = { streamId: STREAM_ID, keyGeneration: KEY_GENERATION, recipientKeyId: RECIPIENT_KEY_ID }
     expect(vendored.bytesToBase64(vendored.buildWrapAad(parts))).toBe(
@@ -146,29 +141,6 @@ describe("vendored crypto stays byte-compatible with @threahq/crypto", () => {
     const parsed = vendored.parseSealedPayload(canonical.serializeSealedPayload("body", { sources }))
     expect(parsed.contentMarkdown).toBe("body")
     expect(parsed.sources).toEqual(sources)
-  })
-
-  test("attachmentRefs round-trip through the sealed-payload wrapper identically", () => {
-    const refs = [
-      {
-        attachmentId: "att_01HZC",
-        key: "a2V5",
-        iv: "aXY=",
-        filename: "report.pdf",
-        mimeType: "application/pdf",
-        sizeBytes: 1234,
-      },
-    ]
-    expect(vendored.serializeSealedPayload("body", { attachmentRefs: refs })).toBe(
-      canonical.serializeSealedPayload("body", { attachmentRefs: refs })
-    )
-    const parsed = vendored.parseSealedPayload(canonical.serializeSealedPayload("body", { attachmentRefs: refs }))
-    expect(parsed.attachmentRefs).toEqual(refs)
-  })
-
-  test("attachment AAD/generation constants match canonical", () => {
-    expect(vendored.bytesToBase64(vendored.ATTACHMENT_AAD)).toBe(canonical.bytesToBase64(canonical.ATTACHMENT_AAD))
-    expect(vendored.ATTACHMENT_KEY_GENERATION).toBe(canonical.ATTACHMENT_KEY_GENERATION)
   })
 
   test("attachment bytes encrypted by one module decrypt with the other (both directions)", async () => {

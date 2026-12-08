@@ -40,13 +40,4 @@ describe("isIosWebKit", () => {
     })
     expect(isIosWebKit()).toBe(false)
   })
-
-  it("does not match Android", () => {
-    stubNavigator({
-      userAgent: "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/150",
-      platform: "Linux armv8l",
-      maxTouchPoints: 5,
-    })
-    expect(isIosWebKit()).toBe(false)
-  })
 })

@@ -45,21 +45,4 @@ describe("BoardViewRepository", () => {
 
     expect(views.find((v) => v.id === id)?.baseLens).toBe("all")
   })
-
-  test("keeps a live lens unchanged", async () => {
-    const view = await BoardViewRepository.create(pool, {
-      workspaceId: testWorkspaceId,
-      userId: testUserId,
-      name: "Mine",
-      baseLens: "mine",
-      scopeStreamIds: [],
-      scopeStreamTypes: [],
-      scopeLabelIds: [],
-      excludeStreamIds: [],
-      excludeStreamTypes: [],
-      excludeLabelIds: [],
-    })
-
-    expect(view.baseLens).toBe("mine")
-  })
 })

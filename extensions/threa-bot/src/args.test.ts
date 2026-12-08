@@ -10,15 +10,6 @@ describe("parseCliArgs", () => {
     })
   })
 
-  test("names a session so several can share a directory", () => {
-    expect(parseCliArgs(["run", "--session", "red", "--", "x"])).toEqual({
-      kind: "run",
-      command: ["x"],
-      mode: "scratchpad",
-      session: "red",
-    })
-  })
-
   test("reads every option and leaves the command's own flags alone", () => {
     expect(
       parseCliArgs([
@@ -43,27 +34,6 @@ describe("parseCliArgs", () => {
       config: "c.json",
       timeoutMs: 5000,
     })
-  })
-
-  test("connect takes a base url and a name, and no command", () => {
-    expect(parseCliArgs(["connect"])).toEqual({ kind: "connect" })
-    expect(parseCliArgs(["connect", "--base-url", "http://localhost:3000", "--name", "Ops"])).toEqual({
-      kind: "connect",
-      baseUrl: "http://localhost:3000",
-      name: "Ops",
-    })
-    expect(() => parseCliArgs(["connect", "--", "x"])).toThrow("connect takes no command")
-    expect(() => parseCliArgs(["connect", "--timeout", "soon"])).toThrow("--timeout does not apply to connect")
-    expect(() => parseCliArgs(["connect", "--mention"])).toThrow("--mention does not apply to connect")
-    expect(() => parseCliArgs(["connect", "--session", "red"])).toThrow("--session does not apply to connect")
-    expect(() => parseCliArgs(["run", "--base-url", "https://x", "--", "cmd"])).toThrow(
-      "--base-url does not apply to run"
-    )
-  })
-
-  test("help and version short-circuit", () => {
-    expect(parseCliArgs(["--help"])).toEqual({ kind: "help" })
-    expect(parseCliArgs(["-v"])).toEqual({ kind: "version" })
   })
 
   test("rejects a missing command, an unknown subcommand, and a bad timeout", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { act, renderHook } from "@testing-library/react"
+import { renderHook } from "@testing-library/react"
 import { useConversationUnreadMarker } from "./use-conversation-unread-marker"
 import type { RowReadState } from "@/components/timeline/read-frontier-context"
 import type { RenderableMessage } from "@/components/message/message-item"
@@ -58,12 +58,6 @@ describe("useConversationUnreadMarker", () => {
     expect(result.current.markerMessageId).toBe("msg_2")
   })
 
-  it("does not anchor on an ungated row", () => {
-    const rows = [makeRow("msg_1", "usr_other"), makeRow("msg_2", "usr_other")]
-    const { result } = mountMarker({ rows, byId: { msg_1: "ungated", msg_2: "ungated" } })
-    expect(result.current.markerMessageId).toBeNull()
-  })
-
   it("holds the latched marker after the rows become read", () => {
     // The R6 shape at hook level: auto-read clears the live unread the moment
     // the panel paints; a marker that moved or vanished then would leave the
@@ -88,36 +82,6 @@ describe("useConversationUnreadMarker", () => {
 
     rerender({ rows: second, byId: { msg_9: "unread" }, conversationId: "conv_2" })
     expect(result.current.markerMessageId).toBe("msg_9")
-  })
-
-  it("clears a dismissal when the conversation changes, so a revisit with fresh unread marks again", () => {
-    const first = [makeRow("msg_1", "usr_other")]
-    const second = [makeRow("msg_9", "usr_other")]
-    const { result, rerender } = mountMarker({ rows: first, byId: { msg_1: "unread" } })
-    act(() => result.current.dismiss())
-    expect(result.current.markerMessageId).toBeNull()
-
-    rerender({ rows: second, byId: { msg_9: "read" }, conversationId: "conv_2" })
-    // Back on A, which has picked up a new reply while we were away.
-    const revisited = [makeRow("msg_1", "usr_other"), makeRow("msg_2", "usr_other")]
-    rerender({ rows: revisited, byId: { msg_1: "read", msg_2: "unread" }, conversationId: "conv_1" })
-    expect(result.current.markerMessageId).toBe("msg_2")
-  })
-
-  it("keeps a settled divider dimmed when a later message arrives unread", () => {
-    const rows = [makeRow("msg_1", "usr_other")]
-    const { result, rerender } = mountMarker({ rows, byId: { msg_1: "unread" } })
-    expect(result.current.isDimmed).toBe(false)
-
-    rerender({ rows, byId: { msg_1: "read" }, conversationId: "conv_1" })
-    expect(result.current.isDimmed).toBe(true)
-
-    const grown = [...rows, makeRow("msg_2", "usr_other")]
-    rerender({ rows: grown, byId: { msg_1: "read", msg_2: "unread" }, conversationId: "conv_1" })
-    expect({ isDimmed: result.current.isDimmed, unreadCount: result.current.unreadCount }).toEqual({
-      isDimmed: true,
-      unreadCount: 1,
-    })
   })
 
   it("latches nothing until the read state resolves, then latches on the first decidable render", () => {

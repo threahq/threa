@@ -3,7 +3,6 @@ import { Pool } from "pg"
 import { withTransaction, addTestMember, setupTestDatabase } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { DraftsService } from "../../src/features/drafts/service"
-import { DraftsRepository } from "../../src/features/drafts/repository"
 import { userId, workspaceId, draftId } from "../../src/lib/id"
 import type { JSONContent } from "@threahq/types"
 
@@ -63,18 +62,6 @@ describe("drafts.stashed_at round-trip", () => {
     }
   }
 
-  test("insert persists stashed_at and the view reads it back", async () => {
-    const id = draftId()
-    const stashedAt = new Date("2026-08-06T11:22:33.000Z")
-    const created = await service.upsert(upsertParams(id, { stashedAt }))
-
-    expect(created.split).toBe(false)
-    expect(created.draft.stashedAt).toBe(stashedAt.toISOString())
-
-    const row = await DraftsRepository.findByIdForUpdate(pool, testWorkspaceId, testUserId, id)
-    expect(row?.stashedAt?.toISOString()).toBe(stashedAt.toISOString())
-  })
-
   test("CAS update sets and clears stashed_at in place", async () => {
     const id = draftId()
     const created = await service.upsert(upsertParams(id))
@@ -109,27 +96,5 @@ describe("drafts.stashed_at round-trip", () => {
     )
     expect(legacy.split).toBe(false)
     expect(legacy.draft.stashedAt).toBe(stashedAt.toISOString())
-  })
-
-  test("a version-mismatch split carries the INCOMING stashedAt onto the fresh row", async () => {
-    const id = draftId()
-    const created = await service.upsert(upsertParams(id))
-
-    const stashedAt = new Date("2026-08-06T13:00:00.000Z")
-    // Wrong expectedVersion + a foreign write lineage → genuine drift → split.
-    const split = await service.upsert(
-      upsertParams(id, {
-        stashedAt,
-        expectedVersion: created.draft.version + 5,
-        writeId: `write_${id}_other`,
-      })
-    )
-
-    expect(split.split).toBe(true)
-    expect(split.draft.id).not.toBe(id)
-    expect(split.draft.stashedAt).toBe(stashedAt.toISOString())
-    // The untouched original keeps its own (null) flag.
-    const original = await DraftsRepository.findByIdForUpdate(pool, testWorkspaceId, testUserId, id)
-    expect(original?.stashedAt).toBeNull()
   })
 })

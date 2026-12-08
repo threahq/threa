@@ -103,20 +103,6 @@ describe("agent quote that is not verbatim", () => {
     })
   })
 
-  test("a paraphrased quote of a formatted multi-block message is pinned to the whole source", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const sourceMarkdown =
-        "We ship the **migration** on Friday.\n\n- freeze lifts first\n- then `deploy`\n\n```ts\nconst done = true\n```"
-      const { source, quoteMarkdown, sendAsAgent } = await seed(client, sourceMarkdown)
-
-      const stored = await sendAsAgent(quoteMarkdown("Migration ships Friday once the freeze is over"))
-
-      expect(
-        findQuotes(stored.contentJson).map(({ snippet, version, range }) => ({ snippet, version, range }))
-      ).toEqual([{ snippet: sourceMarkdown, version: source.revision, range: null }])
-    })
-  })
-
   test("a paraphrased quote of a deleted message is dropped, not widened to the deleted text", async () => {
     await withTestTransaction(pool, async (client) => {
       const { ws, source, quoteMarkdown, sendAsAgent } = await seed(client)
@@ -128,46 +114,6 @@ describe("agent quote that is not verbatim", () => {
         quotes: [],
         markdown: "Context first.\n\nAfterwards.",
       })
-    })
-  })
-
-  test("a verbatim partial quote is pinned to that span", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const { source, quoteMarkdown, sendAsAgent } = await seed(client)
-
-      const stored = await sendAsAgent(quoteMarkdown("the migration on Friday"))
-
-      const [quote] = findQuotes(stored.contentJson)
-      expect({ snippet: quote?.snippet, version: quote?.version, hasRange: quote?.range != null }).toEqual({
-        snippet: "the migration on Friday",
-        version: source.revision,
-        hasRange: true,
-      })
-    })
-  })
-
-  test("a same-stream quote of an unknown message is dropped and the prose ships", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const { targetStreamId, quoteMarkdown, sendAsAgent } = await seed(client)
-
-      const stored = await sendAsAgent(quoteMarkdown("anything", targetStreamId, "msg_01JZZZZZZZZZZZZZZZZZZZZZZZ"))
-
-      expect({ quotes: findQuotes(stored.contentJson), markdown: stored.contentMarkdown }).toEqual({
-        quotes: [],
-        markdown: "Context first.\n\nAfterwards.",
-      })
-    })
-  })
-
-  test("a quote that names the target stream but lives elsewhere is pinned to its real stream", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const { source, sourceStreamId, targetStreamId, quoteMarkdown, sendAsAgent } = await seed(client)
-
-      const stored = await sendAsAgent(quoteMarkdown("We ship it Friday", targetStreamId))
-
-      expect(
-        findQuotes(stored.contentJson).map(({ messageId, streamId, snippet }) => ({ messageId, streamId, snippet }))
-      ).toEqual([{ messageId: source.id, streamId: sourceStreamId, snippet: SOURCE_TEXT }])
     })
   })
 

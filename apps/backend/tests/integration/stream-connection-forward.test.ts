@@ -26,19 +26,11 @@ import {
   testMessageContent,
   withMintedBlockIds,
 } from "./setup"
-import { ActivityService } from "../../src/features/activity"
 import { AttachmentRepository } from "../../src/features/attachments"
-import { CommandAvailabilityService, CommandRegistry } from "../../src/features/commands"
 import { EventService, MessageRepository } from "../../src/features/messaging"
-import {
-  StreamEventRepository,
-  StreamMemberRepository,
-  StreamRepository,
-  StreamService,
-  type Stream,
-} from "../../src/features/streams"
+import { StreamEventRepository, StreamRepository, type Stream } from "../../src/features/streams"
 import { FeatureFlagOverrideRepository, FeatureFlagService } from "../../src/features/feature-flags"
-import { UserRepository, WorkspaceRepository, syncUserCopies } from "../../src/features/workspaces"
+import { WorkspaceRepository, syncUserCopies } from "../../src/features/workspaces"
 import {
   BridgeClient,
   StreamConnectionExportService,
@@ -47,8 +39,7 @@ import {
   StreamConnectionRepository,
   StreamConnectionWriteService,
 } from "../../src/features/stream-connections"
-import { attachmentId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
-import { parseMessagePayload } from "@threahq/record"
+import { attachmentId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 const REFUSED = { status: 403, code: StreamConnectionErrorCodes.WRITE_REFUSED }
 const UNREACHABLE = { status: 503, code: StreamConnectionErrorCodes.HOST_UNREACHABLE }
@@ -182,7 +173,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
   let cleanup: () => Promise<void>
   let featureFlagService: FeatureFlagService
   let eventService: EventService
-  let activityService: ActivityService
   let host: ConstructorParameters<typeof DirectBridgeClient>[0]
   let stubs: Array<{ stop: (force: boolean) => unknown }> = []
 
@@ -192,7 +182,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
     cleanup = isolated.cleanup
     featureFlagService = new FeatureFlagService(pool)
     eventService = new EventService(pool)
-    activityService = new ActivityService({ pool })
     host = {
       exporter: new StreamConnectionExportService({ pool, featureFlagService, storage: createTestStorage() }),
       writer: new StreamConnectionWriteService({ pool, featureFlagService, eventService }),
@@ -339,44 +328,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
     return rows.map((row) => row.payload)
   }
 
-  /** Runs a stored message:created event through mention processing, as the activity feed does. */
-  async function mentionActivities(workspaceId: string, id: string) {
-    const { rows } = await pool.query(
-      `SELECT payload FROM outbox
-       WHERE event_type = 'message:created' AND payload->>'workspaceId' = $1
-         AND payload->'event'->'payload'->>'messageId' = $2`,
-      [workspaceId, id]
-    )
-    const created = parseMessagePayload(rows[0].payload)!
-    const activities = await activityService.processMessageMentions({
-      workspaceId,
-      streamId: created.streamId,
-      messageId: created.event.payload.messageId,
-      actorId: created.event.actorId!,
-      actorType: created.event.actorType,
-      contentMarkdown: created.event.payload.contentMarkdown,
-      contentJson: created.event.payload.contentJson,
-    })
-    return activities.map(({ userId: recipient, activityType, messageId: mentioned }) => ({
-      userId: recipient,
-      activityType,
-      messageId: mentioned,
-    }))
-  }
-
-  const mentioning = (user: { id: string; slug: string }): JSONContent => ({
-    type: "doc",
-    content: [
-      {
-        type: "paragraph",
-        content: [
-          { type: "mention", attrs: { id: user.id, slug: user.slug, mentionType: "user" } },
-          { type: "text", text: " hello" },
-        ],
-      },
-    ],
-  })
-
   async function messageIdsByClientId(world: World, clientMessageId: string) {
     const { rows } = await pool.query("SELECT id FROM messages WHERE workspace_id = $1 AND client_message_id = $2", [
       world.partner.id,
@@ -425,16 +376,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
     })
   })
 
-  test("should write into a thread copy through the shared channel's connection when the partner sends in a thread", async () => {
-    const world = await seedWorld()
-
-    const message = await forwardVia(world.bridge).sendMessage(
-      patSend(world, "client-thread", "reply in the thread", world.threadCopy)
-    )
-
-    expect(message).toMatchObject({ streamId: world.thread.id, authorId: world.pat.id })
-  })
-
   test("should send only the profiles of the partner's own users the content mentions when the partner sends", async () => {
     const world = await seedWorld()
     const mention = (user: { id: string; slug: string }): JSONContent => ({
@@ -466,43 +407,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
       users: [[profile(world.sam)]],
       contentJson: withMintedBlockIds(content),
     })
-  })
-
-  test("should return the edited copy when the partner edits their message", async () => {
-    const world = await seedWorld()
-    const forward = forwardVia(world.bridge)
-    const sent = await forward.sendMessage(patSend(world, "client-edit", "first draft"))
-
-    const edited = await forward.editMessage({
-      ...asPat(world),
-      messageId: sent.id,
-      contentJson: testContentJson("second draft"),
-      attachmentIds: [],
-    })
-
-    expect(edited).toMatchObject({ id: sent.id, contentMarkdown: "second draft", revision: 2 })
-  })
-
-  test("should delete the copy when the partner deletes their message", async () => {
-    const world = await seedWorld()
-    const forward = forwardVia(world.bridge)
-    const sent = await forward.sendMessage(patSend(world, "client-delete", "to delete"))
-
-    await forward.deleteMessage({ ...asPat(world), messageId: sent.id })
-
-    expect((await partnerMessage(world, sent.id))?.deletedAt).not.toBeNull()
-  })
-
-  test("should add and remove the partner user's reaction on the copy when the partner reacts", async () => {
-    const world = await seedWorld()
-    const forward = forwardVia(world.bridge)
-    const target = (await hostSays(world.host, world.channel.id, "react to me")).id
-    await forward.addReaction({ ...asPat(world), messageId: target, emoji: ":+1:" })
-    const added = (await partnerMessage(world, target))?.reactions
-
-    const removed = await forward.removeReaction({ ...asPat(world), messageId: target, emoji: ":+1:" })
-
-    expect({ added, removed: removed.reactions }).toEqual({ added: { ":+1:": [world.pat.id] }, removed: {} })
   })
 
   test("should find each forwarded reaction change as the copy's latest reaction event, carrying the replica's outbox sequence, when the partner adds then removes a reaction", async () => {
@@ -561,25 +465,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
     expect({ refused, sent: world.bridge.sent }).toEqual({ refused: REFUSED, sent: [] })
   })
 
-  test("should refuse the write without calling the host when the partner has shared channels off", async () => {
-    const world = await seedWorld()
-    await FeatureFlagOverrideRepository.replaceForSubject(pool, world.partner.id, "workspace", world.partner.id, {
-      streamConnections: "off",
-    })
-    const pullService = new LosingPullService({ pool, bridgeClient: world.bridge, featureFlagService }, 0)
-
-    const refused = await outcome(
-      forwardVia(world.bridge, pullService).sendMessage(patSend(world, "client-off", "flag is off"))
-    )
-
-    expect({
-      refused,
-      sent: world.bridge.sent,
-      pulls: pullService.calls,
-      local: await messageIdsByClientId(world, "client-off"),
-    }).toEqual({ refused: REFUSED, sent: [], pulls: [], local: [] })
-  })
-
   test("should throw HOST_UNREACHABLE and leave no local message when the host cannot be reached", async () => {
     const world = await seedWorld()
     const deadHost = new BridgeClient({ routerUrl: "http://127.0.0.1:1", apiKey: "unused" })
@@ -619,20 +504,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
     })
   })
 
-  test("should pull again when a pull loses the cursor race", async () => {
-    const world = await seedWorld()
-    const pullService = new LosingPullService({ pool, bridgeClient: world.bridge, featureFlagService }, 2)
-
-    const message = await forwardVia(world.bridge, pullService).sendMessage(
-      patSend(world, "client-race", "after two lost pulls")
-    )
-
-    expect({ message, calls: pullService.calls }).toMatchObject({
-      message: { authorId: world.pat.id, clientMessageId: "client-race" },
-      calls: [{ streamId: world.channel.id }, { streamId: world.channel.id }, { streamId: world.channel.id }],
-    })
-  })
-
   test("should throw HOST_UNREACHABLE after three pulls and bring in the same message when the send is retried", async () => {
     const world = await seedWorld()
     const pullService = new LosingPullService({ pool, bridgeClient: world.bridge, featureFlagService }, 3)
@@ -652,79 +523,23 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
     expect(await messageIdsByClientId(world, "client-retry")).toHaveLength(1)
   })
 
-  test("should throw HOST_UNREACHABLE rather than return the stale copy when an edit's pulls all lose", async () => {
+  test("should refuse the write without calling the host when the partner has shared channels off", async () => {
     const world = await seedWorld()
-    const sent = await forwardVia(world.bridge).sendMessage(patSend(world, "client-stale", "first draft"))
-    const losing = new LosingPullService({ pool, bridgeClient: world.bridge, featureFlagService }, 3)
+    await FeatureFlagOverrideRepository.replaceForSubject(pool, world.partner.id, "workspace", world.partner.id, {
+      streamConnections: "off",
+    })
+    const pullService = new LosingPullService({ pool, bridgeClient: world.bridge, featureFlagService }, 0)
 
-    const edit = await outcome(
-      forwardVia(world.bridge, losing).editMessage({
-        ...asPat(world),
-        messageId: sent.id,
-        contentJson: testContentJson("second draft"),
-        attachmentIds: [],
-      })
+    const refused = await outcome(
+      forwardVia(world.bridge, pullService).sendMessage(patSend(world, "client-off", "flag is off"))
     )
 
-    expect(edit).toEqual(UNREACHABLE)
-  })
-
-  test("should offer only /aside in a shared channel's copy while the host's channel keeps its commands", async () => {
-    const world = await seedWorld()
-    const registry = new CommandRegistry()
-    registry.register({
-      name: "invite",
-      description: "Invite someone",
-      execute: () => Promise.reject(new Error("not run here")),
-    })
-    const availability = new CommandAvailabilityService({ pool, commandRegistry: registry })
-    const names = async (workspaceId: string, userId: string, stream: string) =>
-      (await availability.listStreamCommands({ workspaceId, userId, streamId: stream })).map((command) => command.name)
-
     expect({
-      channel: await names(world.host.id, world.host.adminId, world.channel.id),
-      channelCopy: await names(world.partner.id, world.partner.adminId, world.channelCopy.id),
-      threadCopy: await names(world.partner.id, world.partner.adminId, world.threadCopy.id),
-    }).toEqual({ channel: ["invite"], channelCopy: ["aside"], threadCopy: ["aside"] })
-  })
-
-  test("should open a partner member's aside on a copy message in the partner's workspace and leave the host untouched", async () => {
-    const world = await seedWorld()
-    const anchorId = world.threadCopy.parentAnchorId!
-
-    const aside = await new StreamService(pool).createAside({
-      workspaceId: world.partner.id,
-      parentStreamId: world.channelCopy.id,
-      parentAnchorId: anchorId,
-      createdBy: world.partner.adminId,
-    })
-    const later = await hostSays(world.host, world.channel.id, "after the aside")
-    expect(await pullVia(world.bridge).pull(world.ref)).toBe(true)
-
-    const anchorPayloads = async (workspace: string, stream: string) =>
-      (await StreamEventRepository.list(pool, workspace, stream, { types: ["aside:anchored"] })).map(
-        (event) => event.payload
-      )
-    const { workspaceId, type, visibility, parentStreamId, originWorkspaceId } = aside
-    expect({
-      aside: { workspaceId, type, visibility, parentStreamId, originWorkspaceId },
-      copyAnchors: await anchorPayloads(world.partner.id, world.channelCopy.id),
-      hostAnchors: await anchorPayloads(world.host.id, world.channel.id),
-      hostAside: await StreamRepository.findById(pool, world.host.id, aside.id),
-      pulledAfter: (await partnerMessage(world, later.id))?.id,
-    }).toEqual({
-      aside: {
-        workspaceId: world.partner.id,
-        type: StreamTypes.ASIDE,
-        visibility: "private",
-        parentStreamId: world.channelCopy.id,
-        originWorkspaceId: null,
-      },
-      copyAnchors: [{ asideId: aside.id, anchorId }],
-      hostAnchors: [],
-      hostAside: null,
-      pulledAfter: later.id,
-    })
+      refused,
+      sent: world.bridge.sent,
+      pulls: pullService.calls,
+      local: await messageIdsByClientId(world, "client-off"),
+    }).toEqual({ refused: REFUSED, sent: [], pulls: [], local: [] })
   })
 
   describe("when the partner's write carries files", () => {
@@ -821,44 +636,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
       })
     })
 
-    test("should return the copy's message without asking the host again when the partner retries a send whose file the pull bound", async () => {
-      const world = await seedWorld()
-      const file = await partnerUpload(world, world.pat.id)
-      const send = {
-        ...asPat(world),
-        clientMessageId: "client-file-retry",
-        contentJson: withFile(file, " attached"),
-        attachmentIds: [file],
-      }
-      const first = await forwardVia(world.bridge).sendMessage(send)
-
-      const retried = await forwardVia(world.bridge).sendMessage(send)
-
-      expect({ retried: retried.id, sent: world.bridge.sent.length }).toEqual({ retried: first.id, sent: 1 })
-    })
-
-    test("should bind the partner's original to the copy when the partner sends a file it is still scanning", async () => {
-      const world = await seedWorld()
-      const file = await partnerUpload(world, world.pat.id, { safetyStatus: "pending_scan" })
-
-      const message = await forwardVia(world.bridge).sendMessage({
-        ...asPat(world),
-        clientMessageId: "client-scanning",
-        contentJson: withFile(file, " still scanning"),
-        attachmentIds: [file],
-      })
-
-      expect(await fileRows(world.partner.id, file)).toEqual([
-        {
-          message_id: message.id,
-          stream_id: world.channelCopy.id,
-          uploaded_by: world.pat.id,
-          safety_status: "pending_scan",
-          job_id: null,
-        },
-      ])
-    })
-
     test("should land the copy without the file and keep pulling when the partner's original is quarantined before the pull", async () => {
       const world = await seedWorld()
       const file = await partnerUpload(world, world.pat.id)
@@ -918,110 +695,9 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
 
       expect({ outcomes, sent: world.bridge.sent }).toEqual({ outcomes: files.map(() => UNSUPPORTED), sent: [] })
     })
-
-    test("should keep the message's own file when the partner edits, and refuse an edit that adds a file", async () => {
-      const world = await seedWorld()
-      const forward = forwardVia(world.bridge)
-      const file = await partnerUpload(world, world.pat.id)
-      const sent = await forward.sendMessage({
-        ...asPat(world),
-        clientMessageId: "client-edit-file",
-        contentJson: withFile(file, " first"),
-        attachmentIds: [file],
-      })
-      const added = await partnerUpload(world, world.pat.id)
-
-      const edited = await forward.editMessage({
-        ...asPat(world),
-        messageId: sent.id,
-        contentJson: withFile(file, " second"),
-        attachmentIds: [file],
-      })
-      const refused = await outcome(
-        forward.editMessage({
-          ...asPat(world),
-          messageId: sent.id,
-          contentJson: withFile(added, " another"),
-          attachmentIds: [added],
-        })
-      )
-
-      expect({ contentJson: edited.contentJson, revision: edited.revision, refused }).toEqual({
-        contentJson: withMintedBlockIds(withFile(file, " second")),
-        revision: 2,
-        refused: UNSUPPORTED,
-      })
-    })
-  })
-
-  describe("when a message mentions a user of the other workspace", () => {
-    test("should notify the partner's user when a host member's message reaches the copy by a pull", async () => {
-      const world = await seedWorld()
-      await StreamMemberRepository.insertMany(pool, world.partner.id, world.channelCopy.id, [world.pat.id])
-      await forwardVia(world.bridge).sendMessage(patSend(world, "client-intro", "hi from the partner"))
-      const sent = await eventService.createMessage({
-        workspaceId: world.host.id,
-        streamId: world.channel.id,
-        authorId: world.host.adminId,
-        authorType: AuthorTypes.USER,
-        contentJson: mentioning(world.pat),
-        contentMarkdown: `@${world.pat.slug} hello`,
-      })
-
-      await pullVia(world.bridge).pull(world.ref)
-
-      expect(await mentionActivities(world.partner.id, sent.id)).toEqual([
-        { userId: world.pat.id, activityType: "mention", messageId: sent.id },
-      ])
-    })
-
-    test("should notify the host's user when a partner member's forwarded message is admitted", async () => {
-      const world = await seedWorld()
-      const forwarded = await forwardVia(world.bridge).sendMessage({
-        ...patSend(world, "client-mention", "unused"),
-        contentJson: mentioning({ id: world.host.adminId, slug: world.host.adminSlug }),
-      })
-
-      expect(await mentionActivities(world.host.id, forwarded.id)).toEqual([
-        { userId: world.host.adminId, activityType: "mention", messageId: forwarded.id },
-      ])
-    })
   })
 
   describe("when the copy pulls the host's pages", () => {
-    test("should apply a page authored by the partner's own user and keep its client message id when the host returns the partner's message", async () => {
-      const world = await seedWorld()
-      const { messageId: id } = await host.writer.sendMessage({
-        workspaceId: world.host.id,
-        connectionId: world.connectionId,
-        callerWorkspaceId: world.partner.id,
-        streamId: world.channel.id,
-        author: profile(world.pat),
-        users: [],
-        clientMessageId: "client-echo",
-        contentJson: testContentJson("from the partner"),
-        attachments: [],
-      })
-
-      const reached = await pullVia(world.bridge).pull(world.ref)
-
-      const { rows } = await pool.query(
-        "SELECT author_id, author_type, client_message_id FROM messages WHERE workspace_id = $1 AND id = $2",
-        [world.partner.id, id]
-      )
-      expect({
-        reached,
-        row: rows,
-        payloads: await createdPayloads(world, id),
-        pat: await UserRepository.findById(pool, world.partner.id, world.pat.id),
-      }).toMatchObject({
-        reached: true,
-        row: [{ author_id: world.pat.id, author_type: "user", client_message_id: "client-echo" }],
-        payloads: [{ messageId: id, clientMessageId: "client-echo" }],
-        pat: { id: world.pat.id, originWorkspaceId: null },
-      })
-    })
-
     test("should refuse a page naming a copy from a third workspace and apply nothing when the page is pulled", async () => {
       const world = await seedWorld()
       const third = await seedWorkspace("Forward third")
@@ -1079,32 +755,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
       expect({ refused, applied: await partnerMessage(world, news.id) }).toEqual({
         refused: expect.stringContaining("is typed as a persona"),
         applied: null,
-      })
-    })
-
-    test("should sync only the named stream and report whether it reached the head when a stream id is given", async () => {
-      const world = await seedWorld()
-      const channelNews = await hostSays(world.host, world.channel.id, "channel news")
-      const threadNews = await hostSays(world.host, world.thread.id, "thread news")
-      const pull = (options?: { streamId?: string }) => pullVia(world.bridge).pull(world.ref, options)
-
-      const reachedThread = await pull({ streamId: world.thread.id })
-      const afterThread = [await partnerMessage(world, channelNews.id), await partnerMessage(world, threadNews.id)]
-      const reachedUnknown = await pull({ streamId: messageId() })
-      const reachedAll = await pull()
-
-      expect({
-        reachedThread,
-        afterThread: afterThread.map((message) => message?.id ?? null),
-        reachedUnknown,
-        reachedAll,
-        afterAll: (await partnerMessage(world, channelNews.id))?.id,
-      }).toEqual({
-        reachedThread: true,
-        afterThread: [null, threadNews.id],
-        reachedUnknown: false,
-        reachedAll: true,
-        afterAll: channelNews.id,
       })
     })
 

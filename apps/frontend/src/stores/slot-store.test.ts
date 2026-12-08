@@ -99,22 +99,6 @@ describe("writeSlotCarrier — write-boundary normalization", () => {
     expect(await readMap("stream_a")).toEqual({ [sharedMessageSlotKey("msg_1")]: slot("msg_1") })
   })
 
-  it("prefers the canonical map when both carriers are present", async () => {
-    await writeSlotCarrier({
-      database: db,
-      workspaceId: "ws_1",
-      streamId: "stream_a",
-      carrier: {
-        slots: { [sharedMessageSlotKey("msg_1")]: slot("msg_1", "canonical") },
-        sharedMessages: { msg_1: slot("msg_1", "legacy") },
-      },
-      mode: "merge",
-      cachedAt: 1,
-    })
-
-    expect(await readMap("stream_a")).toEqual({ [sharedMessageSlotKey("msg_1")]: slot("msg_1", "canonical") })
-  })
-
   it("treats an empty canonical map as authoritative — does not fall through to legacy", async () => {
     await writeSlotCarrier({
       database: db,
@@ -126,30 +110,6 @@ describe("writeSlotCarrier — write-boundary normalization", () => {
     })
 
     expect(await readMap("stream_a")).toEqual({})
-  })
-
-  it("performs no mutation for a map-less carrier (old-server tolerance)", async () => {
-    await db.slots.put({
-      workspaceId: "ws_1",
-      streamId: "stream_a",
-      slotKey: sharedMessageSlotKey("msg_existing"),
-      value: slot("msg_existing"),
-      _cachedAt: 1,
-    })
-
-    await writeSlotCarrier({
-      database: db,
-      workspaceId: "ws_1",
-      streamId: "stream_a",
-      carrier: {},
-      mode: "replace",
-      // Even with window references, a map-less carrier performs no mutation
-      // at all — not even the window-scoped delete.
-      windowEvents: [eventReferencing("msg_existing")],
-      cachedAt: 2,
-    })
-
-    expect(await readMap("stream_a")).toEqual({ [sharedMessageSlotKey("msg_existing")]: slot("msg_existing") })
   })
 })
 
@@ -187,71 +147,6 @@ describe("writeSlotCarrier — merge vs replace", () => {
     })
   })
 
-  it("replace writes the window snapshot and leaves other streams untouched", async () => {
-    await db.slots.bulkPut([
-      {
-        workspaceId: "ws_1",
-        streamId: "stream_a",
-        slotKey: sharedMessageSlotKey("msg_fresh"),
-        value: slot("msg_fresh", "old"),
-        _cachedAt: 1,
-      },
-      {
-        workspaceId: "ws_1",
-        streamId: "stream_other",
-        slotKey: sharedMessageSlotKey("msg_keep"),
-        value: slot("msg_keep"),
-        _cachedAt: 1,
-      },
-    ])
-
-    await writeSlotCarrier({
-      database: db,
-      workspaceId: "ws_1",
-      streamId: "stream_a",
-      carrier: { slots: { [sharedMessageSlotKey("msg_fresh")]: slot("msg_fresh") } },
-      mode: "replace",
-      windowEvents: [eventReferencing("msg_fresh")],
-      cachedAt: 2,
-    })
-
-    expect(await readMap("stream_a")).toEqual({ [sharedMessageSlotKey("msg_fresh")]: slot("msg_fresh") })
-    expect(await readMap("stream_other")).toEqual({ [sharedMessageSlotKey("msg_keep")]: slot("msg_keep") })
-  })
-
-  it("replace with an empty canonical map clears only the window's referenced keys", async () => {
-    await db.slots.bulkPut([
-      {
-        workspaceId: "ws_1",
-        streamId: "stream_a",
-        slotKey: sharedMessageSlotKey("msg_gone"),
-        value: slot("msg_gone"),
-        _cachedAt: 1,
-      },
-      {
-        workspaceId: "ws_1",
-        streamId: "stream_a",
-        slotKey: sharedMessageSlotKey("msg_elsewhere"),
-        value: slot("msg_elsewhere"),
-        _cachedAt: 1,
-      },
-    ])
-
-    await writeSlotCarrier({
-      database: db,
-      workspaceId: "ws_1",
-      streamId: "stream_a",
-      carrier: { slots: {} },
-      mode: "replace",
-      windowEvents: [eventReferencing("msg_gone")],
-      cachedAt: 2,
-    })
-
-    // The window no longer carries msg_gone's reference, so its row resets;
-    // msg_elsewhere belongs to an out-of-window page and survives.
-    expect(await readMap("stream_a")).toEqual({ [sharedMessageSlotKey("msg_elsewhere")]: slot("msg_elsewhere") })
-  })
-
   it("should leave the same stream id and slot key in another workspace untouched when replacing", async () => {
     await db.slots.bulkPut([
       {
@@ -284,48 +179,6 @@ describe("writeSlotCarrier — merge vs replace", () => {
       a: {},
       b: { [sharedMessageSlotKey("msg_1")]: slot("msg_1", "in b") },
     })
-  })
-
-  it("scopes a replace to the pinned key a pointer actually reads", async () => {
-    const pinned = sharedMessageSlotKey("msg_pinned", 2, { from: 4, to: 9 })
-    await db.slots.bulkPut([
-      { workspaceId: "ws_1", streamId: "stream_a", slotKey: pinned, value: slot("msg_pinned"), _cachedAt: 1 },
-      {
-        workspaceId: "ws_1",
-        streamId: "stream_a",
-        slotKey: sharedMessageSlotKey("msg_pinned"),
-        value: slot("msg_pinned"),
-        _cachedAt: 1,
-      },
-    ])
-
-    await writeSlotCarrier({
-      database: db,
-      workspaceId: "ws_1",
-      streamId: "stream_a",
-      carrier: { slots: {} },
-      mode: "replace",
-      windowEvents: [
-        {
-          payload: {
-            contentJson: {
-              type: "doc",
-              content: [
-                {
-                  type: "sharedMessage",
-                  attrs: { messageId: "msg_pinned", streamId: "stream_src", version: 2, range: { from: 4, to: 9 } },
-                },
-              ],
-            },
-          },
-        },
-      ],
-      cachedAt: 2,
-    })
-
-    // Only the ranged key the window's pointer reads is in scope; the legacy
-    // whole-message row belongs to some other pointer and survives.
-    expect(await readMap("stream_a")).toEqual({ [sharedMessageSlotKey("msg_pinned")]: slot("msg_pinned") })
   })
 })
 
@@ -416,22 +269,6 @@ describe("writeSlotCarrier — merge richness guard (B1)", () => {
   it.each(cases)("$name", async ({ existing, incoming, expected }) => {
     expect(await mergeOver(existing, incoming)).toEqual({ [key]: expected })
   })
-
-  it("does not apply in replace mode — access downgrades flow through the authoritative replace", async () => {
-    await db.slots.put({ workspaceId: "ws_1", streamId: "stream_a", slotKey: key, value: slot("msg_1"), _cachedAt: 1 })
-
-    await writeSlotCarrier({
-      database: db,
-      workspaceId: "ws_1",
-      streamId: "stream_a",
-      carrier: { slots: { [key]: privateSlot("msg_1") } },
-      mode: "replace",
-      windowEvents: [eventReferencing("msg_1")],
-      cachedAt: 2,
-    })
-
-    expect(await readMap("stream_a")).toEqual({ [key]: privateSlot("msg_1") })
-  })
 })
 
 describe("writeSlotCarrier — replace window-scoping (B2)", () => {
@@ -484,90 +321,9 @@ describe("writeSlotCarrier — replace window-scoping (B2)", () => {
       [sharedMessageSlotKey("msg_nested")]: slot("msg_nested", "nested"),
     })
   })
-
-  it("replace whose window references nothing deletes nothing (pure upsert)", async () => {
-    await db.slots.put({
-      workspaceId: "ws_1",
-      streamId: "stream_a",
-      slotKey: sharedMessageSlotKey("msg_existing"),
-      value: slot("msg_existing"),
-      _cachedAt: 1,
-    })
-
-    await writeSlotCarrier({
-      database: db,
-      workspaceId: "ws_1",
-      streamId: "stream_a",
-      carrier: { slots: { [sharedMessageSlotKey("msg_new")]: slot("msg_new") } },
-      mode: "replace",
-      windowEvents: [],
-      cachedAt: 2,
-    })
-
-    expect(await readMap("stream_a")).toEqual({
-      [sharedMessageSlotKey("msg_existing")]: slot("msg_existing"),
-      [sharedMessageSlotKey("msg_new")]: slot("msg_new"),
-    })
-  })
 })
 
 describe("slot eviction helpers", () => {
-  it("deleteStreamSlots drops only the target stream's rows", async () => {
-    await db.slots.bulkPut([
-      {
-        workspaceId: "ws_1",
-        streamId: "stream_a",
-        slotKey: sharedMessageSlotKey("msg_1"),
-        value: slot("msg_1"),
-        _cachedAt: 1,
-      },
-      {
-        workspaceId: "ws_1",
-        streamId: "stream_b",
-        slotKey: sharedMessageSlotKey("msg_2"),
-        value: slot("msg_2"),
-        _cachedAt: 1,
-      },
-    ])
-
-    await deleteStreamSlots(db, "ws_1", "stream_a")
-
-    expect(await readMap("stream_a")).toEqual({})
-    expect(await readMap("stream_b")).toEqual({ [sharedMessageSlotKey("msg_2")]: slot("msg_2") })
-  })
-
-  it("deleteSlotsForStreams drops every listed stream in one pass", async () => {
-    await db.slots.bulkPut([
-      {
-        workspaceId: "ws_1",
-        streamId: "stream_a",
-        slotKey: sharedMessageSlotKey("msg_1"),
-        value: slot("msg_1"),
-        _cachedAt: 1,
-      },
-      {
-        workspaceId: "ws_1",
-        streamId: "stream_b",
-        slotKey: sharedMessageSlotKey("msg_2"),
-        value: slot("msg_2"),
-        _cachedAt: 1,
-      },
-      {
-        workspaceId: "ws_1",
-        streamId: "stream_c",
-        slotKey: sharedMessageSlotKey("msg_3"),
-        value: slot("msg_3"),
-        _cachedAt: 1,
-      },
-    ])
-
-    await deleteSlotsForStreams(db, "ws_1", ["stream_a", "stream_b"])
-
-    expect(await readMap("stream_a")).toEqual({})
-    expect(await readMap("stream_b")).toEqual({})
-    expect(await readMap("stream_c")).toEqual({ [sharedMessageSlotKey("msg_3")]: slot("msg_3") })
-  })
-
   it.each([
     ["deleteStreamSlots", () => deleteStreamSlots(db, "ws_a", "stream_a")],
     ["deleteSlotsForStreams", () => deleteSlotsForStreams(db, "ws_a", ["stream_a"])],

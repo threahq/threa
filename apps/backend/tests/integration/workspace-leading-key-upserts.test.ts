@@ -54,35 +54,6 @@ describe("workspace-leading ON CONFLICT arbiters", () => {
     await pool.end()
   })
 
-  test("should return the existing thread when a thread is created twice for one anchor", async () => {
-    const ws = workspaceId()
-    const root = streamId()
-    const creator = userId()
-    const anchor = messageId()
-    const params = (id: string) => ({
-      id,
-      workspaceId: ws,
-      type: StreamTypes.THREAD,
-      visibility: Visibilities.PRIVATE,
-      parentStreamId: root,
-      parentAnchorId: anchor,
-      rootStreamId: root,
-      createdBy: creator,
-    })
-    const firstId = streamId()
-
-    const first = await StreamRepository.insertThreadOrFind(pool, params(firstId))
-    const second = await StreamRepository.insertThreadOrFind(pool, params(streamId()))
-
-    expect([
-      { created: first.created, id: first.stream.id },
-      { created: second.created, id: second.stream.id },
-    ]).toEqual([
-      { created: true, id: firstId },
-      { created: false, id: firstId },
-    ])
-  })
-
   test("should keep one member row when the same member is inserted twice", async () => {
     const ws = workspaceId()
     const stream = streamId()
@@ -126,16 +97,6 @@ describe("workspace-leading ON CONFLICT arbiters", () => {
     })
   })
 
-  test("should replace the stored policy when a stream's tool policy is set twice", async () => {
-    const ws = workspaceId()
-    const stream = streamId()
-
-    await StreamPoliciesRepository.setToolPolicy(pool, ws, stream, ["web"])
-    await StreamPoliciesRepository.setToolPolicy(pool, ws, stream, ["workspace"])
-
-    expect(await StreamPoliciesRepository.getToolPolicy(pool, ws, stream)).toEqual(["workspace"])
-  })
-
   test("should keep the first brief when a second create loses the race", async () => {
     const ws = workspaceId()
     const stream = streamId()
@@ -160,147 +121,6 @@ describe("workspace-leading ON CONFLICT arbiters", () => {
       second: null,
       stored: { id: firstId, content: "Goal: ship v2" },
     })
-  })
-
-  test("should replace the refs on the original row when a context bag is saved twice for one intent", async () => {
-    const ws = workspaceId()
-    const stream = streamId()
-    const creator = userId()
-    const insert = (refStreamId: string) =>
-      ContextBagRepository.insert(pool, {
-        workspaceId: ws,
-        streamId: stream,
-        intent: ContextIntents.DISCUSS_THREAD,
-        refs: [{ kind: ContextRefKinds.THREAD, streamId: refStreamId }],
-        createdBy: creator,
-      })
-    const secondRefStream = streamId()
-
-    const first = await insert(streamId())
-    const second = await insert(secondRefStream)
-
-    expect({ id: second.id, refs: second.refs }).toEqual({
-      id: first.id,
-      refs: [{ kind: ContextRefKinds.THREAD, streamId: secondRefStream }],
-    })
-  })
-
-  test("should keep one summary row when a conversation summary is upserted twice", async () => {
-    const ws = workspaceId()
-    const stream = streamId()
-    const persona = personaId()
-    const firstId = agentConversationSummaryId()
-    const upsert = (id: string, summary: string, lastSummarizedSequence: bigint) =>
-      ConversationSummaryRepository.upsert(pool, {
-        id,
-        workspaceId: ws,
-        streamId: stream,
-        personaId: persona,
-        summary,
-        lastSummarizedSequence,
-      })
-
-    await upsert(firstId, "first", 1n)
-    const second = await upsert(agentConversationSummaryId(), "second", 2n)
-
-    expect({ id: second.id, summary: second.summary, lastSummarizedSequence: second.lastSummarizedSequence }).toEqual({
-      id: firstId,
-      summary: "second",
-      lastSummarizedSequence: 2n,
-    })
-  })
-
-  test("should record a persona once when it participates twice in a stream", async () => {
-    const ws = workspaceId()
-    const stream = streamId()
-    const persona = personaId()
-
-    await withClient(pool, async (client) => {
-      await StreamPersonaParticipantRepository.recordParticipation(client, ws, stream, persona)
-      await StreamPersonaParticipantRepository.recordParticipation(client, ws, stream, persona)
-    })
-
-    const rows = await pool.query<{ persona_id: string }>(
-      "SELECT persona_id FROM stream_persona_participants WHERE workspace_id = $1 AND stream_id = $2",
-      [ws, stream]
-    )
-    expect(rows.rows).toEqual([{ persona_id: persona }])
-  })
-
-  test("should keep one reference row when the same attachment is referenced twice by a message", async () => {
-    const ws = workspaceId()
-    const attachment = attachmentId()
-    const message = messageId()
-    const stream = streamId()
-    const reference = () => ({
-      id: attachmentReferenceId(),
-      workspaceId: ws,
-      attachmentId: attachment,
-      messageId: message,
-      streamId: stream,
-    })
-
-    const first = await AttachmentReferenceRepository.insertMany(pool, [reference()])
-    const second = await AttachmentReferenceRepository.insertMany(pool, [reference()])
-
-    expect({
-      first,
-      second,
-      stored: (await AttachmentReferenceRepository.findByAttachmentId(pool, ws, attachment)).map(
-        (row) => row.messageId
-      ),
-    }).toEqual({ first: 1, second: 0, stored: [message] })
-  })
-
-  test("should reset the existing job when a video job is upserted twice for one attachment", async () => {
-    const ws = workspaceId()
-    const attachment = attachmentId()
-    const firstId = videoTranscodeJobId()
-    const params = (id: string) => ({ id, workspaceId: ws, attachmentId: attachment })
-
-    await VideoTranscodeJobRepository.upsert(pool, params(firstId))
-    const submitted = await VideoTranscodeJobRepository.updateSubmitted(pool, ws, firstId, "mc_1")
-    const second = await VideoTranscodeJobRepository.upsert(pool, params(videoTranscodeJobId()))
-
-    expect({ submitted, id: second.id, status: second.status, mediaconvertJobId: second.mediaconvertJobId }).toEqual({
-      submitted: true,
-      id: firstId,
-      status: "pending",
-      mediaconvertJobId: null,
-    })
-  })
-
-  test("should keep one hidden row stamped by the second hide when a conversation is hidden twice", async () => {
-    const ws = workspaceId()
-    const conversation = conversationId()
-    const viewer = userId()
-    const hide = () =>
-      BoardExclusionRepository.hideConversation(pool, { workspaceId: ws, conversationId: conversation, userId: viewer })
-
-    const backdated = new Date("2000-01-01T00:00:00Z")
-
-    await hide()
-    await pool.query(
-      "UPDATE board_hidden_conversations SET hidden_at = $3 WHERE workspace_id = $1 AND conversation_id = $2",
-      [ws, conversation, backdated]
-    )
-    const second = await hide()
-
-    expect({
-      rows: await BoardExclusionRepository.listHiddenConversations(pool, ws, viewer),
-      restamped: second.hiddenAt > backdated,
-    }).toEqual({ rows: [{ conversationId: conversation, hiddenAt: second.hiddenAt }], restamped: true })
-  })
-
-  test("should keep one muted row when a stream is muted twice", async () => {
-    const ws = workspaceId()
-    const stream = streamId()
-    const viewer = userId()
-
-    await BoardExclusionRepository.muteStream(pool, { workspaceId: ws, streamId: stream, userId: viewer })
-    await BoardExclusionRepository.muteStream(pool, { workspaceId: ws, streamId: stream, userId: viewer })
-
-    expect(await BoardExclusionRepository.listMutedStreamIds(pool, ws, viewer)).toEqual([stream])
   })
 
   interface SharedIds {

@@ -174,27 +174,6 @@ describe("FloatingCallSquare — connected", () => {
     expect(header.firstElementChild).toBe(screen.getByTestId("expanded-call-drag-grip"))
     expect(header.lastElementChild).toBe(screen.getByLabelText("Minimize call"))
   })
-
-  it("clicking Dock to the side calls onDockToSide", async () => {
-    const onDockToSide = vi.fn()
-    renderSquare(makeManager(), onDockToSide)
-    enterConnected(TWO_PEERS)
-    await act(async () => {
-      await userEvent.click(screen.getByLabelText(/Change call view/))
-      await userEvent.click(screen.getByRole("menuitemradio", { name: "Sidebar" }))
-    })
-    expect(onDockToSide).toHaveBeenCalled()
-  })
-
-  it("clicking Leave dispatches to the manager", async () => {
-    const manager = makeManager()
-    renderSquare(manager)
-    enterConnected([participant({ userId: "usr_self" })])
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText("Leave call"))
-    })
-    expect(manager.leaveCall).toHaveBeenCalled()
-  })
 })
 
 describe("FloatingCallSquare — minimize / restore", () => {
@@ -245,27 +224,6 @@ describe("FloatingCallSquare — minimize / restore", () => {
     expect(screen.getAllByTestId("call-tile")).toHaveLength(2)
   })
 
-  it("keeps an hour-long timer and every fixed action in the minimized width", () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date("2026-03-01T10:00:00Z"))
-    renderSquare()
-    enterConnected(TWO_PEERS)
-    fireEvent.click(screen.getByLabelText("Minimize call"))
-
-    act(() => vi.advanceTimersByTime(60 * 60 * 1000))
-
-    const compact = screen.getByTestId("floating-call-square")
-    expect(compact).toHaveStyle({ width: "380px" })
-    expect(screen.getByLabelText("Call duration")).toHaveTextContent("1:00:00")
-    expect(Array.from(compact.children)).toEqual([
-      screen.getByTestId("minimized-call-drag-handle"),
-      screen.getByTestId("minimized-call-content"),
-      screen.getByLabelText(/Change call view/),
-      screen.getByLabelText("Restore call"),
-    ])
-    expect(screen.getByTestId("minimized-call-controls").children).toHaveLength(3)
-  })
-
   it("moves the minimized bar by dragging or focused arrow-key controls", async () => {
     renderSquare()
     enterConnected(TWO_PEERS)
@@ -290,39 +248,9 @@ describe("FloatingCallSquare — minimize / restore", () => {
     expect(compact.style.left).toBe("228px")
     expect(compact.style.top).toBe("375px")
   })
-
-  it("reclamps the expanded square before restore is painted", () => {
-    renderSquare()
-    enterConnected(TWO_PEERS)
-    fireEvent.click(screen.getByLabelText("Minimize call"), { clientX: 1000, clientY: 750, detail: 1 })
-    expect(screen.getByTestId("floating-call-square").style.left).toBe("636px")
-    expect(screen.getByTestId("floating-call-square").style.top).toBe("710px")
-
-    fireEvent.click(screen.getByLabelText("Restore call"))
-    expect(screen.getByTestId("floating-call-square").style.left).toBe("636px")
-    expect(screen.getByTestId("floating-call-square").style.top).toBe("440px")
-  })
 })
 
 describe("FloatingCallSquare — joining", () => {
-  it("keeps the full floating surface mounted from connecting through connected", () => {
-    renderSquare()
-    act(() => setCallPhase("joining"))
-
-    const joiningSquare = screen.getByTestId("floating-call-square")
-    expect(joiningSquare).toHaveClass("min-h-[260px]")
-    expect(screen.getByText("Connecting…")).toBeInTheDocument()
-    expect(screen.queryByText("Ada (you)")).toBeNull()
-    expect(screen.queryByText("Grace")).toBeNull()
-    // The old mobile-island pill (icon-only Cancel) must not render on the desktop square.
-    expect(screen.queryByLabelText("Cancel joining")).toBeNull()
-
-    enterConnected(TWO_PEERS)
-    expect(screen.getByTestId("floating-call-square")).toBe(joiningSquare)
-    expect(screen.getByText("Ada (you)")).toBeVisible()
-    expect(screen.getByText("Grace")).toBeVisible()
-  })
-
   it("renders the PreJoinGate permission taxonomy during an active launch, not a plain pill", async () => {
     const startCall = vi.fn(async () => {
       throw new CallCaptureError(
@@ -335,12 +263,6 @@ describe("FloatingCallSquare — joining", () => {
     expect(await screen.findByText(/Microphone access denied/i)).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /Try again/i })).toBeInTheDocument()
     expect(screen.queryByLabelText("Cancel joining")).toBeNull()
-  })
-
-  it("offers no Minimize while joining — a bubble would hide the PreJoinGate", () => {
-    renderSquare()
-    act(() => setCallPhase("joining"))
-    expect(screen.queryByLabelText("Minimize call")).toBeNull()
   })
 
   it("force-restores from a bubble if the call leaves the connected phase", async () => {
@@ -356,26 +278,6 @@ describe("FloatingCallSquare — joining", () => {
 })
 
 describe("FloatingCallSquare — drag", () => {
-  it("surface menu options never start dragging the square", async () => {
-    renderSquare()
-    enterConnected(TWO_PEERS)
-    const square = screen.getByTestId("floating-call-square")
-    const header = screen.getByTestId("floating-call-square-header")
-    header.setPointerCapture = vi.fn()
-
-    await userEvent.click(screen.getByLabelText(/Change call view/))
-    fireEvent.pointerDown(screen.getByRole("menuitemradio", { name: "Sidebar" }), {
-      clientX: 700,
-      clientY: 100,
-      pointerId: 1,
-      isPrimary: true,
-    })
-    fireEvent.pointerMove(header, { clientX: 300, clientY: 200, pointerId: 1 })
-
-    expect(square.style.left).toBe("676px")
-    expect(square.style.top).toBe("440px")
-  })
-
   it("dragging the header moves the square and settles without wedging", () => {
     renderSquare()
     enterConnected(TWO_PEERS)

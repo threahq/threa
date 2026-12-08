@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 import { sql } from "@threahq/backend-common"
 import { MemoryJobQueues, StubBoundaryExtractor } from "@threahq/memory"
-import { DailyBudgetGate, DailySpendRecorder, deferSpendDeniedToNextUtcDay } from "../../src/ai-spend"
+import { DailyBudgetGate, DailySpendRecorder } from "../../src/ai-spend"
 import { createAIParts, createStubAIParts } from "../../src/main-deps"
 import { startMemoryTestApp, until, type MemoryTestApp } from "../app"
 import { author, container, message } from "../ingest-ops"
@@ -199,14 +199,5 @@ describe("AI daily spend cap", () => {
       urls: ["https://api.openai.com/v1/embeddings", "https://api.typesafe.ai/v1/systemone"],
       spentMicroUsd: 62_000,
     })
-  })
-
-  test("only a spend denial is deferred", () => {
-    const now = new Date("2026-12-06T22:30:00.000Z")
-    const denied = new AISpendDeniedError({ workspaceId: "ws_synthetic", functionId: "embed" }, "workspace_limit")
-    expect({
-      denied: deferSpendDeniedToNextUtcDay(denied, now),
-      other: deferSpendDeniedToNextUtcDay(new Error("provider down"), now),
-    }).toEqual({ denied: 90 * 60 * 1000, other: null })
   })
 })

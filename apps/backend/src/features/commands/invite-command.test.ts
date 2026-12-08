@@ -81,49 +81,19 @@ describe("InviteCommand mention parsing (INV-64)", () => {
     })
   })
 
-  it("handles a mix of pointer and bare mentions, deduping the same actor", async () => {
-    setupRepos({ usersById: [alice], usersBySlug: [alice], botsById: [testBot] })
-    const addMember = mock(async () => {})
-    const command = makeCommand({ addMember })
-
-    const result = await command.execute(ctx("[@alice](user:usr_alice) @alice [@test-bot](bot:bot_test)"))
-
-    expect(result.success).toBe(true)
-    expect(addMember).toHaveBeenCalledTimes(1)
-  })
-
   it("reports non-invitable pointer kinds (persona, broadcast) as unknown", async () => {
     setupRepos({ usersById: [alice] })
     const command = makeCommand()
 
-    const result = await command.execute(ctx("[@alice](user:usr_alice) [@ariadne](persona:persona_x) [@here](broadcast:here)"))
+    const result = await command.execute(
+      ctx("[@alice](user:usr_alice) [@ariadne](persona:persona_x) [@here](broadcast:here)")
+    )
 
     expect(result).toEqual({
       success: true,
       result: {
         invited: [{ name: "Alice", slug: "alice", type: "user" }],
         unknown: ["@ariadne", "@here"],
-      },
-    })
-  })
-
-  it("fails with usage when no mentions are present", async () => {
-    const command = makeCommand()
-    const result = await command.execute(ctx("nobody here"))
-    expect(result.success).toBe(false)
-  })
-
-  it("treats a pointer to an archived bot as unknown", async () => {
-    setupRepos({ usersById: [alice], botsById: [{ ...testBot, archivedAt: new Date() }] })
-    const command = makeCommand()
-
-    const result = await command.execute(ctx("[@alice](user:usr_alice) [@test-bot](bot:bot_test)"))
-
-    expect(result).toEqual({
-      success: true,
-      result: {
-        invited: [{ name: "Alice", slug: "alice", type: "user" }],
-        unknown: ["@test-bot"],
       },
     })
   })

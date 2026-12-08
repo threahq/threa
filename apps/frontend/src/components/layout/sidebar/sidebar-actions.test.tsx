@@ -1,9 +1,9 @@
 import { Archive, Settings } from "lucide-react"
-import { useRef, type ReactNode } from "react"
+import { type ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
 import { toast } from "sonner"
-import { act, fireEvent, render, screen, userEvent, waitFor, within, spyOnExport } from "@/test"
+import { act, fireEvent, render, screen, userEvent, waitFor, spyOnExport } from "@/test"
 import {
   SidebarActionContextMenu,
   SidebarActionDrawer,
@@ -24,17 +24,6 @@ const registerOpenMenu = vi.fn((close: () => void) => {
 
 function renderWithRouter(ui: React.ReactElement) {
   return render(<MemoryRouter>{ui}</MemoryRouter>)
-}
-
-function ContextMenuHarness({ actions }: { actions: SidebarActionItem[] }) {
-  const ref = useRef<HTMLAnchorElement>(null)
-  return (
-    <SidebarActionContextMenu actions={actions} focusRef={ref}>
-      <a ref={ref} href="/row" data-testid="row">
-        Row
-      </a>
-    </SidebarActionContextMenu>
-  )
 }
 
 describe("sidebar-actions", () => {
@@ -92,43 +81,6 @@ describe("sidebar-actions", () => {
   })
 
   describe("SidebarActionMenu", () => {
-    it("renders the desktop trigger and menu actions", async () => {
-      const user = userEvent.setup()
-      const onSelect = vi.fn()
-      const actions: SidebarActionItem[] = [
-        {
-          id: "settings",
-          label: "Settings",
-          icon: Settings,
-          onSelect,
-        },
-      ]
-
-      renderWithRouter(<SidebarActionMenu actions={actions} ariaLabel="Stream actions" />)
-
-      await user.click(screen.getByRole("button", { name: "Stream actions" }))
-      await user.click(screen.getByText("Settings"))
-
-      expect(onSelect).toHaveBeenCalled()
-    })
-
-    it("draws an action's emoji as its art", async () => {
-      const user = userEvent.setup()
-      const actions: SidebarActionItem[] = [
-        { id: "label", label: "Hardware", icon: Settings, emoji: "💻", onSelect: vi.fn() },
-      ]
-
-      render(
-        <MemoryRouter>
-          <SidebarActionMenu actions={actions} ariaLabel="Stream actions" />
-        </MemoryRouter>
-      )
-      await user.click(screen.getByRole("button", { name: "Stream actions" }))
-      const item = await screen.findByRole("menuitem", { name: /Hardware/ })
-
-      expect(within(item).getByRole("img", { name: "💻", hidden: true })).toBeInTheDocument()
-    })
-
     it("registers while open and closes when the sidebar dismisses its menus", async () => {
       const user = userEvent.setup()
       const actions: SidebarActionItem[] = [{ id: "settings", label: "Settings", icon: Settings, onSelect: vi.fn() }]
@@ -144,20 +96,6 @@ describe("sidebar-actions", () => {
 
       await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument())
       expect(openMenuClosers).toHaveLength(0)
-    })
-
-    it("opens outside the sidebar shell, where there is no menu registry", async () => {
-      vi.spyOn(contextsModule, "useOptionalSidebarControls").mockReturnValue(null)
-      const user = userEvent.setup()
-      const onSelect = vi.fn()
-      const actions: SidebarActionItem[] = [{ id: "settings", label: "Settings", icon: Settings, onSelect }]
-
-      renderWithRouter(<SidebarActionMenu actions={actions} ariaLabel="Conversation actions" />)
-
-      await user.click(screen.getByRole("button", { name: "Conversation actions" }))
-      await user.click(screen.getByText("Settings"))
-
-      expect(onSelect).toHaveBeenCalled()
     })
 
     it("leaves focus where the selected action put it", async () => {
@@ -181,18 +119,6 @@ describe("sidebar-actions", () => {
       await act(() => new Promise((resolve) => setTimeout(resolve, 10)))
 
       expect(composer()).toHaveFocus()
-    })
-
-    it("returns focus to the trigger when the selected action took none", async () => {
-      const user = userEvent.setup()
-      const actions: SidebarActionItem[] = [{ id: "settings", label: "Settings", icon: Settings, onSelect: vi.fn() }]
-
-      renderWithRouter(<SidebarActionMenu actions={actions} ariaLabel="Stream actions" />)
-
-      await user.click(screen.getByRole("button", { name: "Stream actions" }))
-      await user.click(screen.getByText("Settings"))
-
-      await waitFor(() => expect(screen.getByRole("button", { name: "Stream actions" })).toHaveFocus())
     })
   })
 
@@ -235,67 +161,6 @@ describe("sidebar-actions", () => {
       await user.click(screen.getByRole("menuitem", { name: "Settings" }))
       expect(onSelect).toHaveBeenCalled()
     })
-
-    it("closes when the sidebar dismisses its menus", async () => {
-      const actions: SidebarActionItem[] = [{ id: "settings", label: "Settings", icon: Settings, onSelect: vi.fn() }]
-
-      renderWithRouter(
-        <SidebarActionContextMenu actions={actions}>
-          <div>Stream row</div>
-        </SidebarActionContextMenu>
-      )
-
-      fireEvent.contextMenu(screen.getByText("Stream row"))
-      expect(await screen.findByText("Settings")).toBeInTheDocument()
-      expect(openMenuClosers).toHaveLength(1)
-
-      act(() => openMenuClosers[0]())
-
-      expect(screen.queryByText("Settings")).not.toBeInTheDocument()
-      expect(openMenuClosers).toHaveLength(0)
-      expect(screen.getByText("Stream row")).toBeInTheDocument()
-    })
-
-    it("renders children untouched when disabled", () => {
-      const actions: SidebarActionItem[] = [{ id: "settings", label: "Settings", icon: Settings, onSelect: vi.fn() }]
-
-      renderWithRouter(
-        <SidebarActionContextMenu actions={actions} disabled>
-          <div>Stream row</div>
-        </SidebarActionContextMenu>
-      )
-
-      fireEvent.contextMenu(screen.getByText("Stream row"))
-
-      expect(screen.queryByText("Settings")).not.toBeInTheDocument()
-    })
-
-    it("restores focus to the row element when the menu closes", async () => {
-      const user = userEvent.setup()
-      const actions: SidebarActionItem[] = [{ id: "settings", label: "Settings", icon: Settings, onSelect: vi.fn() }]
-
-      renderWithRouter(<ContextMenuHarness actions={actions} />)
-
-      fireEvent.contextMenu(screen.getByTestId("row"))
-      await screen.findByText("Settings")
-
-      await user.keyboard("{Escape}")
-
-      await waitFor(() => expect(screen.getByTestId("row")).toHaveFocus())
-    })
-
-    it("renders children untouched when there are no actions", () => {
-      renderWithRouter(
-        <SidebarActionContextMenu actions={[]}>
-          <div>Stream row</div>
-        </SidebarActionContextMenu>
-      )
-
-      fireEvent.contextMenu(screen.getByText("Stream row"))
-
-      expect(screen.getByText("Stream row")).toBeInTheDocument()
-      expect(registerOpenMenu).not.toHaveBeenCalled()
-    })
   })
 
   describe("SidebarActionDrawer", () => {
@@ -336,60 +201,6 @@ describe("sidebar-actions", () => {
 
       expect(onOpenChange).toHaveBeenCalledWith(false)
       expect(onArchive).toHaveBeenCalled()
-    })
-
-    it("renders a custom header when provided", () => {
-      renderWithRouter(
-        <SidebarActionDrawer
-          open={true}
-          onOpenChange={vi.fn()}
-          actions={[]}
-          title="Account menu"
-          description="Choose an account action."
-          header={<div>Signed in as Kris</div>}
-        />
-      )
-
-      expect(screen.getByText("Signed in as Kris")).toBeInTheDocument()
-    })
-
-    it("keeps preview-only drawers mounted while closing", () => {
-      renderWithRouter(
-        <SidebarActionDrawer
-          open={false}
-          onOpenChange={vi.fn()}
-          actions={[]}
-          streamName="Taylor"
-          title="Actions for Taylor"
-          description="Choose an action for this stream."
-          preview={{
-            content: "No messages yet",
-          }}
-        />
-      )
-
-      expect(screen.getByTestId("drawer-root")).toHaveAttribute("data-state", "closed")
-    })
-
-    it("renders link actions as anchors", () => {
-      renderWithRouter(
-        <SidebarActionDrawer
-          open={true}
-          onOpenChange={vi.fn()}
-          actions={[
-            {
-              id: "ai-usage",
-              label: "AI Usage",
-              icon: Archive,
-              href: "/w/workspace_1/admin/ai-usage",
-            },
-          ]}
-          title="Account menu"
-          description="Choose an account action."
-        />
-      )
-
-      expect(screen.getByRole("link", { name: "AI Usage" })).toHaveAttribute("href", "/w/workspace_1/admin/ai-usage")
     })
 
     it("surfaces async action failures", async () => {

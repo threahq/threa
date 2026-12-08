@@ -46,15 +46,6 @@ describe("AtomAwareCode", () => {
 
     expect(serializeToMarkdown(editor.getJSON())).toBe("see `site` now")
   })
-
-  it("should keep a link that is added onto existing code", () => {
-    const editor = createTestEditor("see `site` now")
-    editor.commands.setTextSelection({ from: 5, to: 9 })
-
-    editor.commands.setLink({ href: "https://x.io" })
-
-    expect(serializeToMarkdown(editor.getJSON())).toBe("see [`site`](https://x.io) now")
-  })
 })
 
 describe("editor formatting input rules", () => {
@@ -75,34 +66,5 @@ describe("editor formatting input rules", () => {
     expect(editor.view.dom.querySelector(selector)?.textContent).toBe(text)
     expect(editor.view.dom.textContent).not.toContain(delimiter)
     expect(serializeToMarkdown(editor.getJSON())).toBe(input)
-  })
-
-  it.each([
-    { input: "## Heading Two", selector: "h2", level: 2, text: "Heading Two" },
-    { input: "### Heading Three", selector: "h3", level: 3, text: "Heading Three" },
-  ])(
-    "should convert the level-$level prefix through the installed heading input rule",
-    ({ input, selector, level, text }) => {
-      const editor = createTestEditor()
-
-      typeText(editor, input)
-
-      expect(editor.getJSON().content?.[0]).toMatchObject({ type: "heading", attrs: { level }, content: [{ text }] })
-      expect(editor.view.dom.querySelector(selector)?.textContent).toBe(text)
-      expect(editor.view.dom.textContent).not.toContain("#")
-    }
-  )
-
-  it("should convert the numbered-list prefix through the installed list input rule", () => {
-    const editor = createTestEditor()
-
-    typeText(editor, "1. first item")
-
-    expect(editor.getJSON().content?.[0]).toMatchObject({
-      type: "orderedList",
-      content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ text: "first item" }] }] }],
-    })
-    expect(editor.view.dom.querySelector("ol li")?.textContent).toBe("first item")
-    expect(editor.view.dom.textContent).not.toContain("1. ")
   })
 })

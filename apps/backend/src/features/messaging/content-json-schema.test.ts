@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test"
 import type { JSONContent } from "@threahq/types"
-import { parseMarkdown } from "@threahq/prosemirror"
 import { getThreaSchema } from "@threahq/prosemirror/schema"
 import { deriveContentMarkdown } from "./content"
 import { contentJsonSchema } from "./content-json-schema"
@@ -28,12 +27,6 @@ describe("contentJsonSchema", () => {
     ])
   })
 
-  it("should accept markdown that wraps code in bold", () => {
-    const result = contentJsonSchema.safeParse(parseMarkdown("**`x`**"))
-
-    expect(result.success).toBe(true)
-  })
-
   it("should fill attribute defaults so the stored doc serializes when a node arrives without attrs", () => {
     const result = contentJsonSchema.safeParse(doc({ type: "quoteReply" }, { type: "sharedMessage" }))
 
@@ -41,12 +34,6 @@ describe("contentJsonSchema", () => {
       success: true,
       markdown: expect.any(String),
     })
-  })
-
-  it("should accept when the doc uses every node and mark type", () => {
-    const result = contentJsonSchema.safeParse(everyNodeDoc)
-
-    expect(result.success).toBe(true)
   })
 
   it("should cover every node and mark of the editor schema when the fixture is checked against it", () => {

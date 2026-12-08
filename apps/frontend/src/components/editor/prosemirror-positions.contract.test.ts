@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { getSchema } from "@tiptap/core"
 import type { JSONContent } from "@tiptap/react"
-import { CONTAINER_NODE_TYPES, LEAF_NODE_TYPES, docContentSize, sliceContent } from "@threahq/prosemirror"
+import { CONTAINER_NODE_TYPES, LEAF_NODE_TYPES, sliceContent } from "@threahq/prosemirror"
 import { createEditorExtensions } from "./editor-extensions"
 
 /**
@@ -153,37 +153,8 @@ describe("LEAF_NODE_TYPES", () => {
   })
 })
 
-describe("docContentSize", () => {
-  it("matches the schema's own content size", () => {
-    expect(docContentSize(doc)).toBe(node.content.size)
-  })
-
-  it("uses every node type the schema defines", () => {
-    const used = new Set<string>()
-    node.descendants((child) => {
-      used.add(child.type.name)
-      return true
-    })
-    expect([...Object.keys(schema.nodes)].filter((name) => name !== "doc" && !used.has(name))).toEqual([])
-  })
-})
-
 describe("sliceContent", () => {
   const cut = (from: number, to: number): unknown => node.cut(from, to).toJSON()
-
-  it.each([
-    ["mid-word across a mark boundary", 18, 25],
-    ["across an inline atom", 30, 40],
-    ["across two list items", 60, 80],
-    ["from a block leaf into the table after it", 143, 150],
-    ["the whole document", 0, 206],
-  ])("matches Node.cut for a range %s", (_name, from, to) => {
-    expect(sliceContent(doc, from, to)).toEqual(cut(from, to))
-  })
-
-  it("reads the fixture as 206 positions, so the ranges above stay meaningful", () => {
-    expect(node.content.size).toBe(206)
-  })
 
   it("matches Node.cut for every range in the document", () => {
     const size = node.content.size

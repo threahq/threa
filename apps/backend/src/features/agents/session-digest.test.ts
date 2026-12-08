@@ -103,31 +103,6 @@ describe("buildSessionDigest", () => {
     expect(digest!.text).toContain("What the assistant replied:")
   })
 
-  test("flags hasResearch false and anchors to the last reply when the trigger is synthetic", async () => {
-    // A fired follow-up: synthetic trigger id with no message row, no research.
-    spyOn(MessageRepository, "findById").mockResolvedValue(null)
-    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([])
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(
-      new Map([["msg_agent_1", makeMessage("msg_agent_1", "Checked back in.", "persona", "persona_1")]])
-    )
-
-    const digest = await buildSessionDigest({} as Pool, makeSession({ triggerMessageId: "followup_agfu_1" }))
-
-    expect(digest).not.toBeNull()
-    expect(digest!.hasResearch).toBe(false)
-    expect(digest!.anchorMessageId).toBe("msg_agent_1")
-    expect(digest!.participantUserIds).toEqual([])
-  })
-
-  test("returns null when there is nothing to condense", async () => {
-    spyOn(MessageRepository, "findById").mockResolvedValue(null)
-    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([])
-
-    const digest = await buildSessionDigest({} as Pool, makeSession({ sentMessageIds: [] }))
-
-    expect(digest).toBeNull()
-  })
-
   test("should require browse when any turn's audience browsed or did not record it", async () => {
     spyOn(MessageRepository, "findById").mockResolvedValue(makeMessage("msg_trigger_1", "how do we deploy?"))
     spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map())

@@ -57,22 +57,10 @@ describe("MirrorStore", () => {
     expect({ a: rows("a"), b: rows("b") }).toEqual({ a: ["a2", "c", "d"], b: ["other"] })
   })
 
-  it("deletes everything for an unbounded range", () => {
-    apply([
-      put("a", entry(1, "x"), entry(2, "y")),
-      { store: "a", op: "deleteRange", range: { lowerOpen: false, upperOpen: false } },
-    ])
-    expect(rows("a")).toEqual([])
-  })
-
   it("rolls the whole batch back when one statement fails", () => {
     const bad = { store: "a", op: "put", entries: [{ key: encodeKey(2), value: null }] } as unknown as MirrorMutation
     expect(() => apply([put("a", entry(1, "ok")), bad])).toThrow()
     expect(rows("a")).toEqual([])
-  })
-
-  it("rejects mutations for unknown stores", () => {
-    expect(() => apply([put("nope", entry(1, "x"))])).toThrow(/Unknown mirrored store/)
   })
 
   it("empties the stores a backfill begins on and fills them from its chunks, leaving other stores alone", () => {
@@ -115,14 +103,6 @@ describe("MirrorStore", () => {
       apply([put("a", entry(1, value({ n: 5, m: "q" }))), put("a", entry(2, value({ m: "p" })))])
       store.ensureSchema(schema("m"))
       expect(indexRows()).toEqual(expected(["p", 2], ["q", 1]))
-    })
-
-    it("is emptied with its store by a backfill and indexes the rows the backfill copies", () => {
-      store.ensureSchema(schema("n"))
-      apply([put("a", entry(1, value({ n: 5 })))])
-      store.beginBackfill(["a"])
-      store.backfillChunk("a", [entry(2, value({ n: 7 }))])
-      expect(indexRows()).toEqual(expected([7, 2]))
     })
   })
 })

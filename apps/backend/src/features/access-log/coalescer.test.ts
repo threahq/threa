@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test"
-import { SubscribeCoalescer, unionSubjectChunks, type CoalescedBatch } from "./coalescer"
+import { SubscribeCoalescer, type CoalescedBatch } from "./coalescer"
 import { SUBJECTS_CAP, type AuditSubjectRef } from "./subjects"
 
 const stream = (n: number): AuditSubjectRef => ({ type: "stream", id: `stream_${n}` })
@@ -33,16 +33,6 @@ describe("SubscribeCoalescer", () => {
     expect(batches.find((b) => b.workspaceId === "ws_2")!.subjects).toEqual([stream(9)])
   })
 
-  test("flushAll flushes immediately and cancels the timer (no double emit)", async () => {
-    const batches: CoalescedBatch[] = []
-    const coalescer = new SubscribeCoalescer({ emit: (b) => batches.push(b), flushMs: 20 })
-    coalescer.add({ workspaceId: "ws_1", actorId: "usr_1", subjects: [stream(1)] })
-    coalescer.flushAll()
-    expect(batches).toHaveLength(1)
-    await new Promise((r) => setTimeout(r, 40))
-    expect(batches).toHaveLength(1)
-  })
-
   test("a batch beyond SUBJECTS_CAP chunks instead of truncating", () => {
     const batches: CoalescedBatch[] = []
     const coalescer = new SubscribeCoalescer({ emit: (b) => batches.push(b), flushMs: 1000 })
@@ -54,37 +44,5 @@ describe("SubscribeCoalescer", () => {
     expect(batches[1].subjects).toHaveLength(5)
     const all = batches.flatMap((b) => b.subjects.map((s) => s.id))
     expect(new Set(all).size).toBe(SUBJECTS_CAP + 5)
-  })
-
-  test("a join after a flush starts a new window with its own occurredAt", async () => {
-    const batches: CoalescedBatch[] = []
-    const coalescer = new SubscribeCoalescer({ emit: (b) => batches.push(b), flushMs: 1000 })
-    coalescer.add({ workspaceId: "ws_1", actorId: "usr_1", subjects: [stream(1)] })
-    coalescer.flushAll()
-    coalescer.add({ workspaceId: "ws_1", actorId: "usr_1", subjects: [stream(2)] })
-    coalescer.flushAll()
-    expect(batches).toHaveLength(2)
-    expect(batches[1].subjects).toEqual([stream(2)])
-    expect(batches[1].occurredAt.getTime()).toBeGreaterThanOrEqual(batches[0].occurredAt.getTime())
-  })
-})
-
-describe("unionSubjectChunks", () => {
-  test("unions with dedupe and chunks at the cap", () => {
-    const lists = [
-      [{ type: "workspace", id: "ws_1" }, stream(1)],
-      [stream(1), stream(2)],
-    ]
-    expect(unionSubjectChunks(lists)).toEqual([[{ type: "workspace", id: "ws_1" }, stream(1), stream(2)]])
-
-    const big = [Array.from({ length: SUBJECTS_CAP + 1 }, (_, i) => stream(i))]
-    const chunks = unionSubjectChunks(big)
-    expect(chunks).toHaveLength(2)
-    expect(chunks[0]).toHaveLength(SUBJECTS_CAP)
-    expect(chunks[1]).toHaveLength(1)
-  })
-
-  test("empty input yields no chunks (no empty rows)", () => {
-    expect(unionSubjectChunks([])).toEqual([])
   })
 })

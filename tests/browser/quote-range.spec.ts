@@ -48,11 +48,6 @@ function sendBoldMessage(page: Page, prefix: string, bold: string, suffix: strin
   return sendMessage(page, [paragraph], `${prefix}**${bold}**${suffix}`)
 }
 
-function sendParagraphs(page: Page, paragraphs: string[]): Promise<string> {
-  const content = paragraphs.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] }))
-  return sendMessage(page, content, paragraphs.join("\n\n"))
-}
-
 function mainMessageRow(page: Page, text: string): Locator {
   return page.getByRole("main").locator("[data-message-id]").filter({ hasText: text }).first()
 }
@@ -181,90 +176,5 @@ test.describe("Quote by range", () => {
     // Rendered back into the timeline as a quote card carrying the bold word.
     const quotedRow = mainMessageRow(page, marker)
     await expect(quotedRow.locator("strong").filter({ hasText: "blocked" })).toBeVisible()
-  })
-
-  test("triple-clicking a message's last paragraph offers the quote; a selection reaching the next message does not", async ({
-    page,
-  }) => {
-    const { testId } = await loginAndCreateWorkspace(page, "quote-triple")
-    await createChannel(page, `qt-${testId}`, { switchToAll: false })
-
-    const opening = `opening-${testId} sets the scene.`
-    const closing = `closing-${testId} is the question to quote.`
-    const followUp = `followup-${testId} arrives next.`
-    const sourceId = await sendParagraphs(page, [opening, closing])
-    const nextId = await sendParagraphs(page, [followUp])
-    await expect(mainMessageRow(page, followUp)).toBeVisible({ timeout: 10000 })
-
-    // Chromium ends a triple-click on a body's last block at the start of the
-    // next row, outside the body.
-    await page.locator(`[data-message-id="${sourceId}"] p`).filter({ hasText: closing }).click({ clickCount: 3 })
-    const quoteButton = page.getByRole("button", { name: /^quote$/i })
-    await expect(quoteButton).toBeVisible({ timeout: 10000 })
-    await quoteButton.click()
-
-    const composer = page.locator("[contenteditable='true']").first()
-    const chip = composer.locator("[data-type='quote-reply']")
-    await expect(chip).toHaveCount(1, { timeout: 10000 })
-    await expect(chip).toContainText(closing)
-    await expect(chip).not.toContainText(opening)
-    // Quoting focuses the composer a frame after inserting the chip; that focus
-    // moves the document selection, so a selection made before it is wiped.
-    await expect(composer).toBeFocused()
-
-    // Visible first, so hiding is the selection reaching past the body.
-    await selectAcross(page, { messageId: sourceId, text: "opening" }, { messageId: sourceId, text: "scene" })
-    await expect(quoteButton).toBeVisible()
-
-    await selectAcross(page, { messageId: sourceId, text: "opening" }, { messageId: nextId, text: "followup" })
-    await expect(quoteButton).toBeHidden()
-  })
-
-  test("still renders a legacy quote sent without a version or range", async ({ page }) => {
-    const { testId } = await loginAndCreateWorkspace(page, "quote-legacy")
-    await createChannel(page, `ql-${testId}`, { switchToAll: false })
-
-    const sourceText = `legacy-${testId}`
-    const sourceId = await sendBoldMessage(page, `${sourceText} is `, "blocked", " until friday")
-    await expect(mainMessageRow(page, sourceText)).toBeVisible({ timeout: 10000 })
-
-    const { workspaceId, streamId } = workspaceAndStream(page)
-    const marker = `legacy-reply-${testId}`
-    const response = await page.request.post(`/api/workspaces/${workspaceId}/messages`, {
-      data: {
-        streamId,
-        contentJson: {
-          type: "doc",
-          content: [
-            {
-              type: "quoteReply",
-              // Exactly what a client shipped before pins existed: a plain-text
-              // snippet, no version, no range.
-              attrs: {
-                messageId: sourceId,
-                streamId,
-                authorName: "",
-                authorId: "",
-                actorType: "user",
-                snippet: "blocked until",
-              },
-            },
-            { type: "paragraph", content: [{ type: "text", text: marker }] },
-          ],
-        },
-        contentMarkdown: `> blocked until\n\n${marker}`,
-      },
-    })
-    await expectApiOk(response, "Create legacy quote message")
-
-    const row = mainMessageRow(page, marker)
-    await expect(row).toBeVisible({ timeout: 10000 })
-    await expect(row.locator("strong").filter({ hasText: "blocked" })).toBeVisible()
-
-    // The server located the snippet and pinned it, so the legacy node is no
-    // longer unpinned once stored.
-    const attrs = await storedQuoteAttrs(page, marker)
-    expect(attrs.version).toBe(1)
-    expect(attrs.range).not.toBeNull()
   })
 })

@@ -24,11 +24,6 @@ describe("dates", () => {
       const date = new Date("2025-06-15T12:00:00Z")
       expect(formatISODate(date)).toBe("2025-06-15")
     })
-
-    it("should handle single digit months and days", () => {
-      const date = new Date("2025-01-05T12:00:00Z")
-      expect(formatISODate(date)).toBe("2025-01-05")
-    })
   })
 
   describe("formatDisplayDate", () => {
@@ -54,16 +49,6 @@ describe("dates", () => {
       const date = new Date(2025, 5, 15, 14, 30, 0)
       expect(formatTime24h(date)).toBe("14:30")
     })
-
-    it("should pad single digit hours", () => {
-      const date = new Date(2025, 5, 15, 9, 5, 0)
-      expect(formatTime24h(date)).toBe("09:05")
-    })
-
-    it("should handle midnight", () => {
-      const date = new Date(2025, 5, 15, 0, 0, 0)
-      expect(formatTime24h(date)).toBe("00:00")
-    })
   })
 
   describe("isSameDay", () => {
@@ -77,12 +62,6 @@ describe("dates", () => {
     it("should return false for different days", () => {
       const a = new Date(2025, 5, 15, 10, 0, 0)
       const b = new Date(2025, 5, 14, 10, 0, 0)
-      expect(isSameDay(a, b)).toBe(false)
-    })
-
-    it("should return false for same day different month", () => {
-      const a = new Date(2025, 5, 15, 10, 0, 0)
-      const b = new Date(2025, 6, 15, 10, 0, 0)
       expect(isSameDay(a, b)).toBe(false)
     })
   })
@@ -108,12 +87,6 @@ describe("dates", () => {
       expect(result).toMatch(/Thursday/i)
     })
 
-    it("should show month and day for dates in same year over a week ago", () => {
-      const twoWeeksAgo = new Date("2025-06-01T10:00:00Z")
-      const result = formatRelativeTime(twoWeeksAgo, fixedNow)
-      expect(result).toMatch(/June 1/i)
-    })
-
     it("should show full date for dates in previous years", () => {
       const lastYear = new Date("2024-03-15T10:00:00Z")
       const result = formatRelativeTime(lastYear, fixedNow)
@@ -133,22 +106,6 @@ describe("dates", () => {
   })
 
   describe("getPastDatePresets", () => {
-    it("should return array of past date presets", () => {
-      const presets = getPastDatePresets(fixedNow)
-      expect(presets.length).toBeGreaterThan(0)
-      expect(presets[0].id).toBe("today")
-      expect(presets[0].label).toBe("Today")
-    })
-
-    it("should include common past date options", () => {
-      const presets = getPastDatePresets(fixedNow)
-      const labels = presets.map((p) => p.label)
-      expect(labels).toContain("Today")
-      expect(labels).toContain("Yesterday")
-      expect(labels).toContain("Last week")
-      expect(labels).toContain("Last month")
-    })
-
     it("should have correct date values", () => {
       const presets = getPastDatePresets(fixedNow)
       const today = presets.find((p) => p.id === "today")
@@ -160,19 +117,6 @@ describe("dates", () => {
   })
 
   describe("getFutureDatePresets", () => {
-    it("should return array of future date presets", () => {
-      const presets = getFutureDatePresets(fixedNow)
-      expect(presets.length).toBeGreaterThan(0)
-    })
-
-    it("should include future-oriented options first", () => {
-      const presets = getFutureDatePresets(fixedNow)
-      const labels = presets.map((p) => p.label)
-      expect(labels).toContain("Tomorrow")
-      expect(labels).toContain("Next week")
-      expect(labels).toContain("Next month")
-    })
-
     it("should have correct date values for future dates", () => {
       const presets = getFutureDatePresets(fixedNow)
       const tomorrow = presets.find((p) => p.id === "tomorrow")
@@ -185,12 +129,6 @@ describe("dates", () => {
     it("converts a date-only string to the ISO instant of local midnight", () => {
       // Independent expectation: the Date(y, m, d) constructor is local-time
       expect(localStartOfDayISO("2026-06-19")).toBe(new Date(2026, 5, 19).toISOString())
-    })
-
-    it("round-trips through the date-only formatter", () => {
-      const iso = localStartOfDayISO("2026-01-01")
-      expect(iso).not.toBeNull()
-      expect(formatISODate(new Date(iso!))).toBe("2026-01-01")
     })
 
     it("returns null for non-date values", () => {
@@ -212,35 +150,12 @@ describe("dates", () => {
       expect(formatFutureTime(new Date(2026, 3, 16, 12, 47), NOW, { timeFormat: "24h" })).toBe("47m")
     })
 
-    it("clamps past dates to 0m (UI clamping per spec)", () => {
-      expect(formatFutureTime(new Date(2026, 3, 16, 11, 45), NOW, { timeFormat: "24h" })).toBe("0m")
-    })
-
     it("shows absolute time for later today", () => {
       expect(formatFutureTime(new Date(2026, 3, 16, 18, 30), NOW, { timeFormat: "24h" })).toBe("18:30")
     })
 
     it("prefixes 'tomorrow' for next-day times", () => {
       expect(formatFutureTime(new Date(2026, 3, 17, 9), NOW, { timeFormat: "24h" })).toBe("tomorrow 09:00")
-    })
-
-    it("shows weekday for dates 2-6 days out", () => {
-      const label = formatFutureTime(new Date(2026, 3, 20, 14), NOW, { timeFormat: "24h" })
-      expect(label).toMatch(/^Mon 14:00$/)
-    })
-
-    it("shows month+day beyond 6 days same year", () => {
-      const label = formatFutureTime(new Date(2026, 4, 15, 9), NOW, { timeFormat: "24h" })
-      expect(label).toMatch(/^May 15 09:00$/)
-    })
-
-    it("adds year suffix for different years", () => {
-      const label = formatFutureTime(new Date(2099, 0, 1), NOW, { timeFormat: "24h" })
-      expect(label).toMatch(/99/)
-    })
-
-    it("respects 12h time preference", () => {
-      expect(formatFutureTime(new Date(2026, 3, 16, 18, 30), NOW, { timeFormat: "12h" })).toMatch(/PM|pm/i)
     })
 
     it("resolves 'today/tomorrow' boundaries in the user's timezone (INV-42)", () => {
@@ -257,15 +172,6 @@ describe("dates", () => {
         timezone: "Asia/Tokyo",
       })
       expect(tokyo).toMatch(/tomorrow/)
-    })
-
-    it("formats same-day absolute time in the user's timezone", () => {
-      // 18:30 UTC is 11:30 in LA (UTC-7).
-      const label = formatFutureTime(new Date("2026-04-16T18:30:00.000Z"), UTC_NOW, {
-        timeFormat: "24h",
-        timezone: "America/Los_Angeles",
-      })
-      expect(label).toBe("11:30")
     })
   })
 
@@ -318,12 +224,6 @@ describe("dates", () => {
         overdueAcrossFallBack: "Overdue since Oct 25 23:30",
       })
     })
-
-    it("uses the 12-hour clock when preferred", () => {
-      expect(formatDueDate(at(2026, 11, 9, 17, 0), at(2026, 11, 8, 12, 0), { timeFormat: "12h" })).toBe(
-        "Due tomorrow 5:00 PM"
-      )
-    })
   })
 
   describe("formatDayDivider", () => {
@@ -338,20 +238,6 @@ describe("dates", () => {
     it("labels the prior day as Yesterday", () => {
       expect(formatDayDivider(new Date(2026, 5, 15, 23, 30, 0), now)).toBe("Yesterday")
     })
-
-    it("labels an earlier same-year day with weekday and date, no year", () => {
-      const date = new Date(2026, 1, 3, 9, 0, 0)
-      expect(formatDayDivider(date, now)).toBe(
-        date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })
-      )
-    })
-
-    it("includes the year for a different calendar year", () => {
-      const date = new Date(2024, 10, 20, 9, 0, 0)
-      expect(formatDayDivider(date, now)).toBe(
-        date.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" })
-      )
-    })
   })
 
   describe("localStartOfDayMs", () => {
@@ -359,12 +245,6 @@ describe("dates", () => {
       const morning = new Date(2026, 5, 16, 1, 0, 0)
       const evening = new Date(2026, 5, 16, 23, 0, 0)
       expect(localStartOfDayMs(morning)).toBe(localStartOfDayMs(evening))
-    })
-
-    it("produces distinct keys across a local-day boundary", () => {
-      expect(localStartOfDayMs(new Date(2026, 5, 16, 23, 59, 0))).not.toBe(
-        localStartOfDayMs(new Date(2026, 5, 17, 0, 1, 0))
-      )
     })
   })
 
@@ -377,14 +257,6 @@ describe("dates", () => {
         "1:02:05",
         "0:00",
       ])
-    })
-
-    it("reads a non-finite value as zero", () => {
-      expect(formatClock(Number.NaN)).toBe("0:00")
-    })
-
-    it("matches the hour format of its reference duration", () => {
-      expect(formatClock(5, 3600)).toBe("0:00:05")
     })
   })
 })

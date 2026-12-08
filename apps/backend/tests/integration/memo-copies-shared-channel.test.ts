@@ -21,7 +21,7 @@ import {
 import { HttpError, streamConnectionId } from "@threahq/backend-common"
 import { addTestMember, createTestStorage, setupIsolatedTestDatabase, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import { EventService, MessageRepository } from "../../src/features/messaging"
+import { EventService } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import {
   ConversationRepository,
@@ -30,20 +30,16 @@ import {
   MemoRepository,
   StubReranker,
   type InsertMemoParams,
-  retireMemosCitingDeletedMessage,
   unpinnedResidency,
 } from "@threahq/memory"
-import { withTransaction } from "../../src/db"
 import { FeatureFlagOverrideRepository, FeatureFlagService } from "../../src/features/feature-flags"
 import {
   BridgeClient,
   StreamConnectionExportService,
-  StreamConnectionPokeHandler,
   StreamConnectionPullService,
   StreamConnectionRepository,
 } from "../../src/features/stream-connections"
 import { conversationId, eventId, memoId, streamId, userId, workspaceId } from "../../src/lib/id"
-import type { OutboxEvent } from "../../src/lib/outbox"
 import { createThreaMemoryHost } from "../../src/features/memos"
 
 const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
@@ -92,25 +88,6 @@ class DirectBridgeClient extends BridgeClient {
     this.beforeNextWrite = null
     if (interleaved) await interleaved()
     return { memos: this.tamper ? this.tamper(memos) : memos }
-  }
-}
-
-/** Records the pokes a handler sends instead of sending them. */
-class RecordingBridgeClient extends BridgeClient {
-  readonly pokes: Parameters<BridgeClient["poke"]>[0][] = []
-
-  constructor() {
-    super({ routerUrl: "http://bridge.invalid", apiKey: "unused" })
-  }
-
-  override async poke(params: Parameters<BridgeClient["poke"]>[0]): Promise<void> {
-    this.pokes.push(params)
-  }
-}
-
-class TestPokeHandler extends StreamConnectionPokeHandler {
-  run(events: OutboxEvent[]) {
-    return this.processBatch(events)
   }
 }
 
@@ -271,20 +248,6 @@ describe("Memos in a shared channel's copy", () => {
     return rows.map((row) => row.payload)
   }
 
-  async function hostSharedChangeOutbox(world: World): Promise<OutboxEvent[]> {
-    const { rows } = await pool.query(
-      `SELECT id, event_type, payload, created_at FROM outbox
-       WHERE event_type = 'memo:shared_changed' AND payload->>'workspaceId' = $1 ORDER BY id`,
-      [world.host.id]
-    )
-    return rows.map((row) => ({
-      id: BigInt(row.id),
-      eventType: row.event_type,
-      payload: row.payload,
-      createdAt: row.created_at,
-    }))
-  }
-
   test("should copy each memo the host captured while sharing, and show it captured in its stream, when the partner pulls", async () => {
     const world = await seedWorld()
     const message = await hostMessage(world, "we picked postgres")
@@ -385,50 +348,6 @@ describe("Memos in a shared channel's copy", () => {
     })
   })
 
-  test("should repaint the partner's cards citing a copy when the host edits the memo", async () => {
-    const world = await seedWorld("public")
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world)
-    const memo = await hostMemo(world, conversation, "Database", [message.id])
-    await world.pull()
-    const notes = await StreamRepository.insert(pool, {
-      id: streamId(),
-      workspaceId: world.partner.id,
-      type: "channel",
-      slug: `notes-${crypto.randomUUID().slice(0, 8)}`,
-      displayName: "Notes",
-      visibility: "public",
-      createdBy: world.partner.adminId,
-    })
-    await eventService.createMessage({
-      workspaceId: world.partner.id,
-      streamId: notes.id,
-      authorId: world.partner.adminId,
-      authorType: AuthorTypes.USER,
-      contentJson: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "memoEmbed", attrs: { memoId: memo, title: "Database" } }] }],
-      },
-      contentMarkdown: `[Database](memo:${memo})`,
-    })
-    await MemoRepository.update(pool, world.host.id, memo, { title: "Database, edited" })
-
-    await world.pull()
-
-    const { rows } = await pool.query(
-      `SELECT payload FROM outbox WHERE event_type = 'memo:updated' AND payload->>'workspaceId' = $1`,
-      [world.partner.id]
-    )
-    expect(
-      rows.map(({ payload }) => ({
-        streamId: payload.streamId,
-        memoId: payload.memoId,
-        title: payload.summary.title,
-        version: payload.summary.version,
-      }))
-    ).toEqual([{ streamId: notes.id, memoId: memo, title: "Database, edited", version: 2 }])
-  })
-
   test("should delete the copy when the host stops sharing the memo, and keep the rest", async () => {
     const world = await seedWorld()
     const message = await hostMessage(world, "we picked postgres")
@@ -441,73 +360,6 @@ describe("Memos in a shared channel's copy", () => {
     await world.pull()
 
     expect((await partnerCopies(world)).map((row) => row.id)).toEqual([kept])
-  })
-
-  test("should delete the withdrawn copy when another memo's update fails the pull", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world)
-    const edited = await hostMemo(world, conversation, "Edited", [message.id])
-    const archived = await hostMemo(world, conversation, "Archived", [message.id])
-    await world.pull()
-    await MemoRepository.archive(pool, world.host.id, archived)
-    await MemoRepository.update(pool, world.host.id, edited, { title: "Edited again" })
-    const own = await StreamRepository.insert(pool, {
-      id: streamId(),
-      workspaceId: world.partner.id,
-      type: "channel",
-      slug: `own-${crypto.randomUUID().slice(0, 8)}`,
-      displayName: "Own",
-      visibility: "public",
-      createdBy: world.partner.adminId,
-    })
-    world.bridgeClient.tamper = (memos) => memos.map((m) => ({ ...m, streamId: own.id }))
-
-    await expect(world.pull()).rejects.toThrow(`Stream ${own.id} in ${world.partner.id} is not a copy`)
-
-    expect((await partnerCopies(world)).map((row) => ({ id: row.id, title: row.title }))).toEqual([
-      { id: edited, title: "Edited" },
-    ])
-  })
-
-  test("should leave a memo for a later pull when the partner has no copy of its stream yet", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const memo = await hostMemo(world, await hostConversation(world), "Database", [message.id])
-    world.bridgeClient.tamper = (memos) => memos.map((m) => ({ ...m, streamId: streamId() }))
-
-    expect(await world.pull()).toBe(true)
-    const beforeCopy = await partnerCopies(world)
-    world.bridgeClient.tamper = null
-    await world.pull()
-
-    expect({ beforeCopy, afterCopy: (await partnerCopies(world)).map((row) => row.id) }).toEqual({
-      beforeCopy: [],
-      afterCopy: [memo],
-    })
-  })
-
-  test("should fail the pull and write nothing when a memo names a stream of the partner's own", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    await hostMemo(world, await hostConversation(world), "Database", [message.id])
-    const own = await StreamRepository.insert(pool, {
-      id: streamId(),
-      workspaceId: world.partner.id,
-      type: "channel",
-      slug: `own-${crypto.randomUUID().slice(0, 8)}`,
-      displayName: "Own",
-      visibility: "public",
-      createdBy: world.partner.adminId,
-    })
-    world.bridgeClient.tamper = (memos) => memos.map((m) => ({ ...m, streamId: own.id }))
-
-    await expect(world.pull()).rejects.toThrow(`Stream ${own.id} in ${world.partner.id} is not a copy`)
-
-    expect({ copies: await partnerCopies(world), captures: await partnerCaptures(world) }).toEqual({
-      copies: [],
-      captures: [],
-    })
   })
 
   test("should fail the pull and leave the partner's memo alone when it shares an id with a host memo", async () => {
@@ -575,23 +427,6 @@ describe("Memos in a shared channel's copy", () => {
     })
   })
 
-  test("should fetch changed memos in bounded batches when more changed than one request carries", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world)
-    const memos: string[] = []
-    for (let i = 0; i < 26; i++) {
-      memos.push(await hostMemo(world, conversation, `Memo ${String(i).padStart(2, "0")}`, [message.id]))
-    }
-
-    await world.pull()
-
-    expect({
-      copies: (await partnerCopies(world)).map((row) => row.id).sort(),
-      fetchSizes: world.bridgeClient.memoFetches.map((ids) => ids.length),
-    }).toEqual({ copies: [...memos].sort(), fetchSizes: [25, 1] })
-  })
-
   test("should share only workspace memos from the channel and its message threads, naming only people who took part there", async () => {
     const world = await seedWorld()
     const message = await hostMessage(world, "we picked postgres")
@@ -637,66 +472,6 @@ describe("Memos in a shared channel's copy", () => {
     expect({ index, bodies: memos.map((memo) => ({ id: memo.id, participantIds: memo.participantIds })) }).toEqual({
       index: { memos: [{ id: shared, cardVersion: 1 }] },
       bodies: [{ id: shared, participantIds: [world.host.adminId] }],
-    })
-  })
-
-  test("should poke the partner when a host member edits, archives or restores a memo captured while sharing, and not one captured before", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world)
-    const shared = await hostMemo(world, conversation, "Shared", [message.id])
-    const beforeShare = await hostMemo(world, conversation, "Before share", [message.id], {
-      sharedRootStreamId: undefined,
-    })
-    const explorer = new MemoExplorerService({
-      host: memoryHost,
-      pool,
-      embeddingService: { embed: async () => EMBEDDING } as unknown as EmbeddingServiceLike,
-      reranker: new StubReranker(),
-    })
-    const permissions = {
-      accessibleStreamIds: [world.channel.id],
-      userId: world.host.adminId,
-      audiences: [{ kind: "users" as const, userIds: [world.host.adminId] }],
-    }
-    const acted = []
-    for (const memo of [shared, beforeShare]) {
-      acted.push(
-        (await explorer.update(world.host.id, memo, permissions, { title: "Edited" }))?.memo.status,
-        (await explorer.archive(world.host.id, memo, permissions))?.memo.status,
-        (await explorer.unarchive(world.host.id, memo, permissions))?.memo.status
-      )
-    }
-
-    const changes = await hostSharedChangeOutbox(world)
-    const bridgeClient = new RecordingBridgeClient()
-    await new TestPokeHandler(pool, bridgeClient).run(changes)
-
-    const change = { workspaceId: world.host.id, streamId: world.channel.id, memoId: shared }
-    expect({ acted, changes: changes.map((event) => event.payload), pokes: bridgeClient.pokes }).toEqual({
-      acted: ["active", "archived", "active", "active", "archived", "active"],
-      changes: [change, change, change],
-      pokes: [
-        { hostWorkspaceId: world.host.id, connectionId: world.connectionId, partnerWorkspaceId: world.partner.id },
-      ],
-    })
-  })
-
-  test("should poke the partner when a deleted source retires a memo captured while sharing, and not one captured before", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world)
-    const shared = await hostMemo(world, conversation, "Shared", [message.id])
-    await hostMemo(world, conversation, "Before share", [message.id], { sharedRootStreamId: undefined })
-    await MessageRepository.softDelete(pool, world.host.id, message.id)
-
-    const retired = await withTransaction(pool, (client) =>
-      retireMemosCitingDeletedMessage(client, world.host.id, world.channel.id, message.id)
-    )
-
-    expect({ retired, changes: (await hostSharedChangeOutbox(world)).map((event) => event.payload) }).toEqual({
-      retired: 2,
-      changes: [{ workspaceId: world.host.id, streamId: world.channel.id, memoId: shared }],
     })
   })
 

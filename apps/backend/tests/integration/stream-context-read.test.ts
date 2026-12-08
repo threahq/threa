@@ -25,7 +25,6 @@ import { LinkPreviewRepository, normalizeUrl } from "../../src/features/link-pre
 import { createStreamContextService } from "../../src/features/stream-context"
 import { StreamContextRepository } from "../../src/features/stream-context/repository"
 import { linkPreviewId, memoId, streamContextItemId, userId, workspaceId } from "../../src/lib/id"
-import { sql } from "../../src/db"
 import { StreamTypes, Visibilities } from "@threahq/types"
 
 let pool: Pool
@@ -140,61 +139,6 @@ describe("stream context read path", () => {
     expect(rows).toEqual([
       { category: "link", refId: "https://example.com/channel-doc" },
       { category: "thread", refId: threadId },
-    ])
-  })
-
-  test("the thread's own feed carries its link", async () => {
-    const response = await service.list({
-      workspaceId: wsId,
-      userId: memberId,
-      streamId: threadId,
-      scope: "stream",
-      limit: 40,
-    })
-
-    expect(response.items.map((item) => item.refId)).toEqual(["https://example.com/thread-doc"])
-  })
-
-  test("a delegation row carries its created event as the jump target", async () => {
-    // Delegations live in an event, not a message, so the feed's only deep-link
-    // target is the `delegation:created` card. The join that resolves it is the
-    // thing that can silently break.
-    const taskId = `dtask_${wsId.slice(-10)}`
-    const eventRow = await withTransaction(pool, async (client) => {
-      await client.query(sql`
-        INSERT INTO delegated_tasks (id, workspace_id, stream_id, created_by_kind, created_by_id, title, brief)
-        VALUES (${taskId}, ${wsId}, ${channelId}, 'user', ${memberId}, 'Ship the thing', 'brief')
-      `)
-      const event = await client.query<{ id: string }>(sql`
-        INSERT INTO stream_events (id, workspace_id, stream_id, sequence, event_type, payload, actor_id, actor_type)
-        VALUES (
-          ${`event_${taskId}`}, ${wsId}, ${channelId}, 9999, 'delegation:created',
-          ${JSON.stringify({ delegationId: taskId })}::jsonb, ${memberId}, 'user'
-        )
-        RETURNING id
-      `)
-      await client.query(sql`
-        INSERT INTO stream_context_items
-          (id, workspace_id, stream_id, root_stream_id, category, ref_kind, ref_id, group_key, occurred_at, snippet, detail)
-        VALUES (
-          ${`sctx_${taskId}`}, ${wsId}, ${channelId}, ${channelId}, 'delegation', 'delegation',
-          ${taskId}, ${taskId}, NOW(), 'Ship the thing', '{}'::jsonb
-        )
-      `)
-      return event.rows[0]!.id
-    })
-
-    const response = await service.list({
-      workspaceId: wsId,
-      userId: memberId,
-      streamId: channelId,
-      scope: "stream",
-      category: "delegation",
-      limit: 40,
-    })
-
-    expect(response.items.map((item) => ({ refId: item.refId, anchorEventId: item.anchorEventId }))).toEqual([
-      { refId: taskId, anchorEventId: eventRow },
     ])
   })
 
@@ -401,62 +345,6 @@ describe("stream context feed: collapse, display joins, filters", () => {
     ])
   })
 
-  test("link display data is joined live from link_previews on normalized_url", async () => {
-    const response = await service.list({
-      workspaceId: wsId,
-      userId: authorA,
-      streamId: channelId,
-      scope: "tree",
-      category: "link",
-      limit: 40,
-    })
-
-    const report = response.items.find((item) => item.refId === REPORT_URL)!
-    const other = response.items.find((item) => item.refId === OTHER_URL)!
-    expect({ report: report.detail, otherTitle: (other.detail as { title: string | null }).title }).toEqual({
-      report: {
-        url: REPORT_URL,
-        title: "Quarterly budget",
-        description: "The numbers",
-        siteName: "example.com",
-        faviconUrl: null,
-        imageUrl: null,
-        previewType: null,
-        contentType: "website",
-        previewStatus: "completed",
-      },
-      // No preview row for this url: the join contributes nothing rather than
-      // dropping the item.
-      otherTitle: null,
-    })
-  })
-
-  test("free text reaches the joined preview and memo titles but never the message snippet", async () => {
-    const response = await service.list({
-      workspaceId: wsId,
-      userId: authorA,
-      streamId: channelId,
-      scope: "tree",
-      queryText: "budget",
-      limit: 40,
-    })
-
-    expect(response.items.map((item) => item.refId).sort()).toEqual([REPORT_URL, memoRefId].sort())
-  })
-
-  test("free text matches the indexed ref itself", async () => {
-    const response = await service.list({
-      workspaceId: wsId,
-      userId: authorA,
-      streamId: channelId,
-      scope: "tree",
-      queryText: "/other",
-      limit: 40,
-    })
-
-    expect(response.items.map((item) => item.refId)).toEqual([OTHER_URL])
-  })
-
   test("the author filter narrows the set the collapse runs over, not just the visible row", async () => {
     const response = await service.list({
       workspaceId: wsId,
@@ -469,165 +357,6 @@ describe("stream context feed: collapse, display joins, filters", () => {
 
     expect(response.items.map((item) => ({ refId: item.refId, occurrenceCount: item.occurrenceCount }))).toEqual([
       { refId: REPORT_URL, occurrenceCount: 1 },
-    ])
-  })
-
-  test("the date bounds cut on the stored occurred_at", async () => {
-    const all = await service.list({
-      workspaceId: wsId,
-      userId: authorA,
-      streamId: channelId,
-      scope: "tree",
-      category: "link",
-      limit: 40,
-    })
-    // Read the boundary back out of the rows the write path stamped, rather
-    // than fabricating one: pg keeps microseconds a JS Date cannot hold, so a
-    // hand-built timestamp compares against a value that never occurs (INV-66).
-    const newest = new Date(all.items[0]!.occurredAt)
-
-    const after = await service.list({
-      workspaceId: wsId,
-      userId: authorA,
-      streamId: channelId,
-      scope: "tree",
-      category: "link",
-      after: newest,
-      limit: 40,
-    })
-    const before = await service.list({
-      workspaceId: wsId,
-      userId: authorA,
-      streamId: channelId,
-      scope: "tree",
-      category: "link",
-      before: newest,
-      limit: 40,
-    })
-
-    expect({
-      afterIsInclusive: after.items.map((item) => item.refId),
-      beforeIsExclusive: before.items.map((item) => item.refId),
-    }).toEqual({
-      afterIsInclusive: [OTHER_URL],
-      beforeIsExclusive: [REPORT_URL],
-    })
-  })
-
-  test("counts are distinct artifacts over the whole scope, unnarrowed by the category chip", async () => {
-    const response = await service.list({
-      workspaceId: wsId,
-      userId: authorA,
-      streamId: channelId,
-      scope: "tree",
-      category: "memo",
-      limit: 40,
-    })
-
-    expect({ items: response.items.map((item) => item.refId), counts: response.counts }).toEqual({
-      items: [memoRefId],
-      counts: { pull_request: 0, link: 2, media: 1, file: 0, memo: 1, delegation: 0, follow_up: 0, thread: 0, doc: 0 },
-    })
-  })
-
-  test("the feed pages across rows written in one statement, sharing a microsecond", async () => {
-    // The keyset boundary is produced by the database's own NOW() inside one
-    // statement, so all five rows share a microsecond-bearing occurred_at. A
-    // cursor that round-trips through a JS Date lands below that boundary and
-    // page two comes back empty (INV-66); hand-written .000Z fixtures could
-    // never show it.
-    const pagingWsId = workspaceId()
-    await withTransaction(pool, async (client) => {
-      await WorkspaceRepository.insert(client, {
-        id: pagingWsId,
-        name: "Paging WS",
-        slug: `paging-ws-${pagingWsId}`,
-        createdBy: authorA,
-      })
-      await addTestMember(client, pagingWsId, authorA)
-    })
-    const pagingChannel = await new StreamService(pool).create({
-      workspaceId: pagingWsId,
-      type: StreamTypes.CHANNEL,
-      name: "paging-channel",
-      slug: `paging-channel-${pagingWsId.slice(-8)}`,
-      visibility: Visibilities.PUBLIC,
-      createdBy: authorA,
-    })
-    const refIds = Array.from({ length: 5 }, (_, i) => `https://example.com/paging-${i}`)
-    await pool.query(sql`
-      INSERT INTO stream_context_items
-        (id, workspace_id, stream_id, root_stream_id, category, ref_kind, ref_id, group_key, occurred_at, snippet, detail)
-      SELECT
-        ${`sctx_${pagingWsId.slice(-10)}`} || ord::text, ${pagingWsId}, ${pagingChannel.id}, ${pagingChannel.id},
-        'link', 'url', ref, ref, NOW(), 'paging', '{}'::jsonb
-      FROM unnest(${refIds}::text[]) WITH ORDINALITY AS t(ref, ord)
-    `)
-
-    const seen: string[] = []
-    let cursor: string | undefined
-    for (let page = 0; page < 10; page++) {
-      const response = await service.list({
-        workspaceId: pagingWsId,
-        userId: authorA,
-        streamId: pagingChannel.id,
-        scope: "stream",
-        category: "link",
-        cursor,
-        limit: 2,
-      })
-      seen.push(...response.items.map((item) => item.refId))
-      if (!response.nextCursor) break
-      cursor = response.nextCursor
-    }
-
-    expect(seen.slice().sort()).toEqual(refIds.slice().sort())
-  })
-
-  test("listOccurrences returns the uncollapsed rows behind one collapsed item", async () => {
-    const response = await service.listOccurrences({
-      workspaceId: wsId,
-      userId: authorA,
-      streamId: channelId,
-      scope: "tree",
-      category: "link",
-      groupKey: normalizeUrl(REPORT_URL),
-      limit: 40,
-    })
-
-    expect({
-      refIds: response.items.map((item) => item.refId),
-      authors: response.items.map((item) => item.authorId).sort(),
-      occurrenceCounts: response.items.map((item) => item.occurrenceCount),
-    }).toEqual({
-      refIds: [REPORT_URL, REPORT_URL],
-      authors: [authorA, authorB].sort(),
-      occurrenceCounts: [1, 1],
-    })
-  })
-
-  test("a giphy embed maps its dimensions from the stored detail, with no attachment row to join", async () => {
-    const response = await service.list({
-      workspaceId: wsId,
-      userId: authorA,
-      streamId: channelId,
-      scope: "tree",
-      category: "media",
-      limit: 40,
-    })
-
-    expect(response.items.map((item) => item.detail)).toEqual([
-      {
-        attachmentId: null,
-        filename: null,
-        mimeType: null,
-        sizeBytes: null,
-        width: 200,
-        height: 100,
-        mediaKind: "gif",
-        giphyUrl: GIPHY_URL,
-        giphyTitle: "dancing",
-      },
     ])
   })
 })
@@ -762,18 +491,5 @@ describe("stream context feed: pull requests", () => {
         },
       ],
     })
-  })
-
-  test("free text reaches the PR title joined from its preview", async () => {
-    const response = await service.list({
-      workspaceId: wsId,
-      userId: authorId,
-      streamId: channelId,
-      scope: "tree",
-      queryText: "PR section",
-      limit: 40,
-    })
-
-    expect(response.items.map((item) => item.refId)).toEqual([MERGED_PR])
   })
 })

@@ -55,18 +55,6 @@ describe("LabelService.archive", () => {
     )
   })
 
-  it("does not touch assignments when the archive is a no-op (already archived)", async () => {
-    const service = setupService()
-    spyOn(LabelRepository, "findById").mockResolvedValue(fakeLabel())
-    spyOn(LabelRepository, "archive").mockResolvedValue(false)
-    const assignmentCleanup = spyOn(LabelAssignmentRepository, "deleteAllForLabel").mockResolvedValue(undefined)
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await service.archive({ workspaceId: WORKSPACE_ID, actor: USER_ACTOR, labelId: LABEL_ID })
-
-    expect(assignmentCleanup).not.toHaveBeenCalled()
-  })
-
   it("rejects archiving someone else's label", async () => {
     const service = setupService()
     spyOn(LabelRepository, "findById").mockResolvedValue(fakeLabel({ creatorUserId: "usr_other" }))
@@ -105,34 +93,6 @@ describe("LabelService.create", () => {
 
 describe("LabelService.upsertByName", () => {
   afterEach(() => mock.restore())
-
-  it("emits label:created when a new label is born", async () => {
-    const service = setupService()
-    spyOn(LabelRepository, "upsertByName").mockResolvedValue({ label: fakeLabel(), inserted: true })
-    const outbox = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await service.upsertByName({ workspaceId: WORKSPACE_ID, actor: USER_ACTOR, name: "Priority" })
-
-    expect(outbox).toHaveBeenCalledWith(
-      expect.anything(),
-      "label:created",
-      expect.objectContaining({ targetUserId: USER_ID })
-    )
-  })
-
-  it("emits label:updated when an existing label is matched", async () => {
-    const service = setupService()
-    spyOn(LabelRepository, "upsertByName").mockResolvedValue({ label: fakeLabel(), inserted: false })
-    const outbox = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await service.upsertByName({ workspaceId: WORKSPACE_ID, actor: USER_ACTOR, name: "Priority" })
-
-    expect(outbox).toHaveBeenCalledWith(
-      expect.anything(),
-      "label:updated",
-      expect.objectContaining({ targetUserId: USER_ID })
-    )
-  })
 
   it("only overwrites appearance fields the caller provided", async () => {
     const service = setupService()

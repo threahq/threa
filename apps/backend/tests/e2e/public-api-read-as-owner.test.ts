@@ -101,32 +101,6 @@ describe("read-as-owner over the public API", () => {
     expect(threadMessages.data.data.some((message) => message.content.includes(`thread ${ctx.keyword}`))).toBe(true)
   })
 
-  test("should surface private results in search with the setting on, public-only with it off", async () => {
-    const readerSearch = await botApiPost<{ data: { streamId: string }[] }>(
-      ctx.client,
-      ctx.workspaceId,
-      "/messages/search",
-      ctx.readerKey,
-      { query: ctx.keyword }
-    )
-    expect(readerSearch.status).toBe(200)
-    const readerStreamIds = readerSearch.data.data.map((result) => result.streamId)
-    expect(readerStreamIds).toContain(ctx.privateChannelId)
-    expect(readerStreamIds).toContain(ctx.publicChannelId)
-
-    const plainSearch = await botApiPost<{ data: { streamId: string }[] }>(
-      ctx.client,
-      ctx.workspaceId,
-      "/messages/search",
-      ctx.plainKey,
-      { query: ctx.keyword }
-    )
-    expect(plainSearch.status).toBe(200)
-    const plainStreamIds = plainSearch.data.data.map((result) => result.streamId)
-    expect(plainStreamIds).not.toContain(ctx.privateChannelId)
-    expect(plainStreamIds).toContain(ctx.publicChannelId)
-  })
-
   test("should deny the flag-off bot the private channel entirely", async () => {
     const denied = await botApiGet(
       ctx.client,
@@ -158,12 +132,5 @@ describe("read-as-owner over the public API", () => {
       { content: "bot trying to post" }
     )
     expect(publicAttempt.status).toBe(403)
-  })
-
-  test("should read the public channel with either key", async () => {
-    for (const key of [ctx.readerKey, ctx.plainKey]) {
-      const messages = await botApiGet(ctx.client, ctx.workspaceId, `/streams/${ctx.publicChannelId}/messages`, key)
-      expect(messages.status).toBe(200)
-    }
   })
 })

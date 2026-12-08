@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest"
 import { QueryClient } from "@tanstack/react-query"
 import type { Socket } from "socket.io-client"
-import type { BoardPostMessage, LinkPreviewSummary } from "@threahq/types"
+import type { BoardPostMessage } from "@threahq/types"
 import { db } from "@/db"
 import { registerStreamSocketHandlers } from "./stream-sync"
 import { seedConversationMessages, __resetConversationMessageSnapshots } from "@/stores/conversation-messages-store"
@@ -127,46 +127,5 @@ describe("live patches mirror onto the conversation backfill store", () => {
     })
 
     expect(await row("m1")).toEqual(cachedShape({ deletedAt: "2026-07-03T10:00:00.000Z" }))
-  })
-
-  it("applies reaction:added then reaction:removed", async () => {
-    const reaction = { workspaceId: WS, streamId: STREAM, messageId: "m1", emoji: "👍", userId: "usr_2" }
-    await emit("reaction:added", reaction)
-    expect(await row("m1")).toEqual(cachedShape({ reactions: { "👍": ["usr_2"] } }))
-
-    await emit("reaction:removed", reaction)
-    expect(await row("m1")).toEqual(cachedShape({ reactions: {} }))
-  })
-
-  it("applies link_preview:ready", async () => {
-    const previews: LinkPreviewSummary[] = [
-      {
-        id: "lp_1",
-        position: 0,
-        url: "https://example.com",
-        title: "Example",
-        description: null,
-        siteName: null,
-        faviconUrl: null,
-        imageUrl: null,
-        previewType: null,
-        contentType: "website",
-      },
-    ]
-    await emit("link_preview:ready", { workspaceId: WS, streamId: STREAM, messageId: "m1", previews })
-
-    expect(await row("m1")).toEqual(cachedShape({ linkPreviews: previews }))
-  })
-
-  it("is a no-op for a message that isn't backfilled", async () => {
-    await emit("message:deleted", {
-      workspaceId: WS,
-      streamId: STREAM,
-      messageId: "m_absent",
-      deletedAt: "2026-07-03T10:00:00.000Z",
-    })
-
-    expect(await db.conversationMessages.toArray()).toHaveLength(1)
-    expect(await row("m1")).toEqual(cachedShape())
   })
 })

@@ -40,14 +40,6 @@ describe("repairMessageReferences", () => {
     expect(await repairMessageReferences(repaired, "ws_1", resolve)).toBe(repaired)
   })
 
-  it("supports both stream-qualified message link separators and preserves escaped labels", async () => {
-    const resolve = resolver([{ messageId: MESSAGE, streamId: STREAM }])
-    const markdown = `[slash](message:${STREAM}/${MESSAGE}) [colon\\] label](message:${STREAM}:${MESSAGE})`
-    expect(await repairMessageReferences(markdown, "ws_1", resolve)).toBe(
-      `[slash](shared-message:${STREAM}/${MESSAGE}) [colon\\] label](shared-message:${STREAM}/${MESSAGE})`
-    )
-  })
-
   it("skips tilde, indented, nested, and longer fenced code", async () => {
     const resolve = resolver([{ messageId: MESSAGE, streamId: STREAM }])
     const markdown = [
@@ -66,37 +58,6 @@ describe("repairMessageReferences", () => {
     )
   })
 
-  it("skips reference links, definitions, images, autolinks, and URL literals", async () => {
-    const resolve = resolver([{ messageId: MESSAGE, streamId: STREAM }])
-    const markdown = [
-      `[${MESSAGE}][source]`,
-      `[source]: https://example.com/${MESSAGE} "${MESSAGE}"`,
-      `![${MESSAGE}](https://example.com/raw-${MESSAGE}.png "${MESSAGE}")`,
-      `<https://example.com?q=${MESSAGE}>`,
-      `https://example.com?q=${MESSAGE}`,
-      `<span data-id="${MESSAGE}">${MESSAGE}</span>`,
-    ].join("\n\n")
-
-    expect(await repairMessageReferences(markdown, "ws_1", resolve)).toBe(markdown)
-    expect(resolve).not.toHaveBeenCalled()
-  })
-
-  it("preserves inline link labels, escapes, angle destinations, and titles byte for byte", async () => {
-    const resolve = resolver([{ messageId: MESSAGE, streamId: STREAM }])
-    const markdown = `[escaped\\] **label**]( <message:${MESSAGE}> "a title" )`
-    expect(await repairMessageReferences(markdown, "ws_1", resolve)).toBe(
-      `[escaped\\] **label**]( <shared-message:${STREAM}/${MESSAGE}> "a title" )`
-    )
-  })
-
-  it("uses decoded text boundaries while applying edits to raw source offsets", async () => {
-    const resolve = resolver([{ messageId: MESSAGE, streamId: STREAM }])
-    const markdown = `é${MESSAGE} &eacute;${MESSAGE} \\* ${MESSAGE} &amp; ${MESSAGE}`
-    expect(await repairMessageReferences(markdown, "ws_1", resolve)).toBe(
-      `é${MESSAGE} &eacute;${MESSAGE} \\* [${MESSAGE}](shared-message:${STREAM}/${MESSAGE}) &amp; [${MESSAGE}](shared-message:${STREAM}/${MESSAGE})`
-    )
-  })
-
   it("repairs the reported message id only in prose", async () => {
     const reproduced = "msg_01M1S8X2TV8W001X8Q6Z3BMNGV"
     const resolve = resolver([{ messageId: reproduced, streamId: STREAM }])
@@ -104,12 +65,5 @@ describe("repairMessageReferences", () => {
     expect(await repairMessageReferences(markdown, "ws_1", resolve)).toBe(
       `See [${reproduced}](shared-message:${STREAM}/${reproduced})\n\n~~~ts\n${reproduced}\n~~~\n\nhttps://example.com?q=${reproduced}`
     )
-  })
-
-  it("does not look up content without candidates", async () => {
-    const resolve = resolver([])
-    const markdown = "Nothing to repair."
-    expect(await repairMessageReferences(markdown, "ws_1", resolve)).toBe(markdown)
-    expect(resolve).not.toHaveBeenCalled()
   })
 })

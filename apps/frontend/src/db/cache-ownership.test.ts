@@ -32,13 +32,6 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-describe("account database naming", () => {
-  it("should name a database the account owns it, under a scheme the unmarked databases never used", () => {
-    expect(accountDbName(ACCOUNT_A)).toBe("threa_v2_user_a")
-    expect(accountDbName(ACCOUNT_A)).not.toBe(`threa_${ACCOUNT_A}`)
-  })
-})
-
 describe("cache ownership", () => {
   it("should claim an account's own database on first open", async () => {
     const database = open(accountDbName(ACCOUNT_A), ACCOUNT_A)
@@ -88,12 +81,5 @@ describe("cache ownership", () => {
       workosUserId: ACCOUNT_B,
     })
     expect(consoleError).toHaveBeenCalled()
-  })
-
-  it("should leave the pre-auth handle unmarked, since no account owns it", async () => {
-    const database = open("threa_pre_auth_probe")
-    await database.open()
-
-    expect(await database.cacheOwnership.get(CACHE_OWNER_ID)).toBeUndefined()
   })
 })

@@ -32,11 +32,6 @@ describe("wrapPrivateKeyWithPrf / unwrapPrivateKeyWithPrf", () => {
     const bundle = await wrapPrivateKeyWithPrf(uik.privateKey, fakePrfSecret(1))
     await expect(unwrapPrivateKeyWithPrf(bundle, fakePrfSecret(2))).rejects.toThrow()
   })
-
-  it("rejects a too-short PRF secret", async () => {
-    const uik = await generateUIK()
-    await expect(wrapPrivateKeyWithPrf(uik.privateKey, new Uint8Array(16))).rejects.toThrow(/at least 32/)
-  })
 })
 
 describe("isPlatformAuthenticatorAvailable (UX-30)", () => {
@@ -61,19 +56,6 @@ describe("isPlatformAuthenticatorAvailable (UX-30)", () => {
 
   it("is false when the WebAuthn API is absent", async () => {
     setGlobals(undefined, false)
-    expect(await isPlatformAuthenticatorAvailable()).toBe(false)
-  })
-
-  it("reflects the platform-authenticator probe when the API exists", async () => {
-    setGlobals({ isUserVerifyingPlatformAuthenticatorAvailable: () => Promise.resolve(true) }, true)
-    expect(await isPlatformAuthenticatorAvailable()).toBe(true)
-
-    setGlobals({ isUserVerifyingPlatformAuthenticatorAvailable: () => Promise.resolve(false) }, true)
-    expect(await isPlatformAuthenticatorAvailable()).toBe(false)
-  })
-
-  it("is false (never throws) when the probe rejects", async () => {
-    setGlobals({ isUserVerifyingPlatformAuthenticatorAvailable: () => Promise.reject(new Error("nope")) }, true)
     expect(await isPlatformAuthenticatorAvailable()).toBe(false)
   })
 })

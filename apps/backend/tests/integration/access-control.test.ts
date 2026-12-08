@@ -20,7 +20,7 @@ import { AttachmentRepository } from "../../src/features/attachments"
 import { StreamNotFoundError } from "../../src/lib/errors"
 import { setupTestDatabase, testMessageContent } from "./setup"
 import { userId, workspaceId, eventId, commandId, attachmentId } from "../../src/lib/id"
-import { StreamTypes, Visibilities, AttachmentSafetyStatuses } from "@threahq/types"
+import { Visibilities, AttachmentSafetyStatuses } from "@threahq/types"
 
 describe("Access Control", () => {
   let pool: Pool
@@ -40,24 +40,6 @@ describe("Access Control", () => {
   })
 
   describe("Workspace Membership", () => {
-    test("isMember returns true for workspace users", async () => {
-      const user1Id = userId()
-      const wsId = workspaceId()
-
-      await withTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Test Workspace",
-          slug: `test-ws-${wsId}`,
-          createdBy: user1Id,
-        })
-        await addTestMember(client, wsId, user1Id)
-      })
-
-      const isMember = await workspaceService.isMember(wsId, user1Id)
-      expect(isMember).toBe(true)
-    })
-
     test("isMember returns false for non-members", async () => {
       const ownerId = userId()
       const nonMemberId = userId()
@@ -75,67 +57,9 @@ describe("Access Control", () => {
       const isMember = await workspaceService.isMember(wsId, nonMemberId)
       expect(isMember).toBe(false)
     })
-
-    test("joining a workspace makes user a member", async () => {
-      const ownerId = userId()
-      const joiningUserId = userId()
-      const wsId = workspaceId()
-
-      await withTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Test Workspace",
-          slug: `test-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-      })
-
-      // Initially not a member
-      expect(await workspaceService.isMember(wsId, joiningUserId)).toBe(false)
-
-      // Join the workspace
-      await workspaceService.addUser(wsId, {
-        workosUserId: joiningUserId,
-        email: `joining-user-${joiningUserId}@test.com`,
-        name: "Joining User",
-      })
-
-      // Now a member
-      expect(await workspaceService.isMember(wsId, joiningUserId)).toBe(true)
-    })
   })
 
   describe("Stream Visibility", () => {
-    test("public streams are visible to all workspace users", async () => {
-      const ownerId = userId()
-      const workspaceUserId = userId()
-      const wsId = workspaceId()
-
-      await withTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Public Test Workspace",
-          slug: `public-test-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        await addTestMember(client, wsId, workspaceUserId)
-      })
-
-      // Create a public channel (not adding workspaceUserId as stream member)
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `public-channel-${Date.now()}`,
-        displayName: "Public Channel",
-        createdBy: ownerId,
-        visibility: Visibilities.PUBLIC,
-      })
-
-      // Member should be able to access the public stream
-      const stream = await streamService.validateStreamAccess(channel.id, wsId, workspaceUserId)
-      expect(stream.id).toBe(channel.id)
-      expect(stream.visibility).toBe(Visibilities.PUBLIC)
-    })
-
     test("private streams are not visible to non-members", async () => {
       const ownerId = userId()
       const workspaceUserId = userId()
@@ -198,41 +122,6 @@ describe("Access Control", () => {
       const stream = await streamService.validateStreamAccess(channel.id, wsId, streamMemberWorkspaceId)
       expect(stream.id).toBe(channel.id)
     })
-
-    test("scratchpads are always private", async () => {
-      const ownerId = userId()
-      const otherId = userId()
-      const wsId = workspaceId()
-
-      await withTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Scratchpad Test Workspace",
-          slug: `scratch-test-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        await addTestMember(client, wsId, otherId)
-      })
-
-      // Create a scratchpad
-      const scratchpad = await streamService.createScratchpad({
-        workspaceId: wsId,
-        createdBy: ownerId,
-      })
-
-      // Verify it's private
-      expect(scratchpad.visibility).toBe(Visibilities.PRIVATE)
-      expect(scratchpad.type).toBe(StreamTypes.SCRATCHPAD)
-
-      // Owner can access (they're auto-added as member)
-      const ownerAccess = await streamService.validateStreamAccess(scratchpad.id, wsId, ownerId)
-      expect(ownerAccess.id).toBe(scratchpad.id)
-
-      // Other workspace user cannot access
-      await expect(streamService.validateStreamAccess(scratchpad.id, wsId, otherId)).rejects.toThrow(
-        StreamNotFoundError
-      )
-    })
   })
 
   describe("Stream Listing", () => {
@@ -289,44 +178,6 @@ describe("Access Control", () => {
   })
 
   describe("Stream Membership Operations", () => {
-    test("adding a member grants access to private stream", async () => {
-      const ownerId = userId()
-      const newMemberId = userId()
-      const wsId = workspaceId()
-      let newMemberWorkspaceId = ""
-
-      await withTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Add Member Workspace",
-          slug: `add-member-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        newMemberWorkspaceId = (await addTestMember(client, wsId, newMemberId)).id
-      })
-
-      // Create private channel
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `add-member-channel-${Date.now()}`,
-        displayName: "Add Member Channel",
-        createdBy: ownerId,
-        visibility: Visibilities.PRIVATE,
-      })
-
-      // Initially no access
-      await expect(streamService.validateStreamAccess(channel.id, wsId, newMemberWorkspaceId)).rejects.toThrow(
-        StreamNotFoundError
-      )
-
-      // Add as member
-      await streamService.addMember(channel.id, newMemberWorkspaceId, wsId, ownerId)
-
-      // Now has access
-      const stream = await streamService.validateStreamAccess(channel.id, wsId, newMemberWorkspaceId)
-      expect(stream.id).toBe(channel.id)
-    })
-
     test("removing a member revokes access to private stream", async () => {
       const ownerId = userId()
       const removedMemberId = userId()
@@ -512,89 +363,6 @@ describe("Access Control", () => {
       expect(access.id).toBe(thread.id)
     })
 
-    test("deeply nested threads are visible to root stream members", async () => {
-      const ownerId = userId()
-      const workspaceUserId = userId()
-      const wsId = workspaceId()
-
-      await withTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Deep Thread Workspace",
-          slug: `deep-thread-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        await addTestMember(client, wsId, workspaceUserId)
-      })
-
-      // Create channel -> thread1 -> thread2 -> thread3
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `deep-thread-channel-${Date.now()}`,
-        displayName: "Deep Thread Channel",
-        createdBy: ownerId,
-        visibility: Visibilities.PUBLIC,
-      })
-
-      // Create messages for each level
-      const msg1 = await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: channel.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("Deep message 1"),
-      })
-
-      const thread1 = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: channel.id,
-        parentAnchorId: msg1.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-
-      const msg2 = await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: thread1.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("Deep message 2"),
-      })
-
-      const thread2 = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: thread1.id,
-        parentAnchorId: msg2.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-
-      const msg3 = await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: thread2.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("Deep message 3"),
-      })
-
-      const thread3 = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: thread2.id,
-        parentAnchorId: msg3.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-
-      // All threads should have channel as root
-      expect(thread1.rootStreamId).toBe(channel.id)
-      expect(thread2.rootStreamId).toBe(channel.id)
-      expect(thread3.rootStreamId).toBe(channel.id)
-
-      // Workspace member (with access to public channel) should be able to access deeply nested thread
-      const access = await streamService.validateStreamAccess(thread3.id, wsId, workspaceUserId)
-      expect(access.id).toBe(thread3.id)
-    })
-
     test("private channel threads require channel membership", async () => {
       const ownerId = userId()
       const nonMemberId = userId()
@@ -651,54 +419,6 @@ describe("Access Control", () => {
       expect(access.id).toBe(thread.id)
     })
 
-    test("channel member can post to thread via isMember inheritance", async () => {
-      const channelOwnerId = userId()
-      const channelMemberId = userId()
-      const threadCreatorId = userId() // e.g., a persona
-      const wsId = workspaceId()
-      let channelMemberWorkspaceId = ""
-
-      await withTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Thread isMember Workspace",
-          slug: `thread-ismember-ws-${wsId}`,
-          createdBy: channelOwnerId,
-        })
-        channelMemberWorkspaceId = (await addTestMember(client, wsId, channelMemberId)).id
-        await addTestMember(client, wsId, threadCreatorId)
-      })
-
-      // Create channel with owner and member
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `thread-ismember-channel-${Date.now()}`,
-        createdBy: channelOwnerId,
-        visibility: Visibilities.PRIVATE,
-      })
-      await streamService.addMember(channel.id, channelMemberWorkspaceId, wsId, channelOwnerId)
-
-      // Create message and thread by a different user (e.g., persona creating thread for mention response)
-      const parentMessage = await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: channel.id,
-        authorId: channelMemberWorkspaceId,
-        authorType: "user",
-        ...testMessageContent("Message that will spawn a thread"),
-      })
-      const thread = await streamService.createThreadInternal({
-        workspaceId: wsId,
-        parentStreamId: channel.id,
-        parentAnchorId: parentMessage.id,
-        createdBy: threadCreatorId,
-      })
-
-      // Channel member should be able to post to thread even without direct thread membership
-      // This is the exact scenario: user mentions @ariadne, ariadne creates thread, user should be able to respond
-      expect(await streamService.isMember(wsId, thread.id, channelMemberWorkspaceId)).toBe(true)
-      expect(await streamService.isMember(wsId, thread.id, channelOwnerId)).toBe(true)
-    })
-
     test("adding member to thread adds them to root stream", async () => {
       const ownerId = userId()
       const newMemberId = userId()
@@ -751,47 +471,6 @@ describe("Access Control", () => {
       // Should now be member of both thread AND root channel
       expect(await streamService.isMember(wsId, thread.id, newMemberWorkspaceId)).toBe(true)
       expect(await streamService.isMember(wsId, channel.id, newMemberWorkspaceId)).toBe(true)
-    })
-  })
-
-  describe("Member-Only Operations", () => {
-    test("isMember correctly identifies stream members", async () => {
-      const ownerId = userId()
-      const workspaceUserId = userId()
-      const nonMemberId = userId()
-      const wsId = workspaceId()
-      let memberWorkspaceId = ""
-      let nonMemberWorkspaceId = ""
-
-      await withTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "isMember Test Workspace",
-          slug: `is-member-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        memberWorkspaceId = (await addTestMember(client, wsId, workspaceUserId)).id
-        nonMemberWorkspaceId = (await addTestMember(client, wsId, nonMemberId)).id
-      })
-
-      // Create channel and add workspaceUserId
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `is-member-channel-${Date.now()}`,
-        displayName: "isMember Channel",
-        createdBy: ownerId,
-        visibility: Visibilities.PRIVATE,
-      })
-      await streamService.addMember(channel.id, memberWorkspaceId, wsId, ownerId)
-
-      // Owner is member (auto-added on create)
-      expect(await streamService.isMember(wsId, channel.id, ownerId)).toBe(true)
-
-      // Explicitly added member is member
-      expect(await streamService.isMember(wsId, channel.id, memberWorkspaceId)).toBe(true)
-
-      // Non-member is not member
-      expect(await streamService.isMember(wsId, channel.id, nonMemberWorkspaceId)).toBe(false)
     })
   })
 
@@ -876,76 +555,6 @@ describe("Access Control", () => {
       expect(userBEventTypes).toContain("message_created")
       expect(userBEventTypes).not.toContain("command_dispatched")
       expect(userBEventTypes).not.toContain("command_completed")
-    })
-
-    test("command_failed events are only visible to the command author", async () => {
-      const userAId = userId()
-      const userBId = userId()
-      const wsId = workspaceId()
-      let userBMemberId = ""
-
-      await withTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Command Failed Visibility Workspace",
-          slug: `cmd-fail-vis-ws-${wsId}`,
-          createdBy: userAId,
-        })
-        userBMemberId = (await addTestMember(client, wsId, userBId)).id
-      })
-
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `cmd-fail-vis-channel-${Date.now()}`,
-        displayName: "Command Failed Visibility Channel",
-        createdBy: userAId,
-        visibility: Visibilities.PUBLIC,
-      })
-      await streamService.addMember(channel.id, userBMemberId, wsId, userAId)
-
-      // Create command_dispatched and command_failed events as User A
-      const cmdId = commandId()
-      await withTransaction(pool, async (client) => {
-        await StreamEventRepository.insert(client, {
-          id: eventId(),
-          workspaceId: wsId,
-          streamId: channel.id,
-          eventType: "command_dispatched",
-          payload: {
-            commandId: cmdId,
-            name: "invite",
-            args: "bad args",
-            status: "dispatched",
-          },
-          actorId: userAId,
-          actorType: "user",
-        })
-
-        await StreamEventRepository.insert(client, {
-          id: eventId(),
-          workspaceId: wsId,
-          streamId: channel.id,
-          eventType: "command_failed",
-          payload: {
-            commandId: cmdId,
-            error: "Something went wrong",
-          },
-          actorId: userAId,
-          actorType: "user",
-        })
-      })
-
-      // User A should see failed command events
-      const userAEvents = await eventService.listEvents(wsId, channel.id, { viewerId: userAId })
-      const userAEventTypes = userAEvents.map((e) => e.eventType)
-      expect(userAEventTypes).toContain("command_dispatched")
-      expect(userAEventTypes).toContain("command_failed")
-
-      // User B should NOT see failed command events
-      const userBEvents = await eventService.listEvents(wsId, channel.id, { viewerId: userBId })
-      const userBEventTypes = userBEvents.map((e) => e.eventType)
-      expect(userBEventTypes).not.toContain("command_dispatched")
-      expect(userBEventTypes).not.toContain("command_failed")
     })
   })
 

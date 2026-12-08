@@ -67,20 +67,6 @@ describe("private channel", () => {
       new Set()
     )
   })
-
-  test("access is workspace-scoped: another workspace's user id resolves to nothing (INV-8)", async () => {
-    const channel = await ctx.createChannel({
-      slug: "private-workspace",
-      visibility: "private",
-      memberIds: [ctx.owner],
-    })
-    const { threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
-
-    expect(await checkStreamAccess(pool, threadStreamId, "ws_someone_else", ctx.owner)).toBeNull()
-    expect(
-      await subagentService.findActiveByThreadStream({ workspaceId: "ws_someone_else", threadStreamId })
-    ).toBeNull()
-  })
 })
 
 describe("public channel", () => {

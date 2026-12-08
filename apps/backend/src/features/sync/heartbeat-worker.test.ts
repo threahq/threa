@@ -53,25 +53,4 @@ describe("SyncHeartbeatWorker.tickOnce", () => {
       },
     ])
   })
-
-  it("skips the head query entirely when no local workspace rooms exist", async () => {
-    const getHeads = spyOn(SyncLogRepository, "getHeads")
-    const { io, emits } = makeIo(["socket_id_room", "ws:workspace_a:stream:stream_1"])
-    const worker = new SyncHeartbeatWorker({ pool: {} as Pool, io })
-
-    await worker.tickOnce()
-
-    expect(getHeads).not.toHaveBeenCalled()
-    expect(emits).toEqual([])
-  })
-
-  it("survives a failing head query and emits nothing that tick", async () => {
-    spyOn(SyncLogRepository, "getHeads").mockRejectedValue(new Error("db down"))
-    const { io, emits } = makeIo(["ws:workspace_a"])
-    const worker = new SyncHeartbeatWorker({ pool: {} as Pool, io })
-
-    await worker.tickOnce()
-
-    expect(emits).toEqual([])
-  })
 })

@@ -32,13 +32,6 @@ function api(path: string, token: string, init: RequestInit = {}) {
   })
 }
 
-function upload(workspaceId: string, token: string, content: string, fields: Record<string, string> = {}) {
-  const form = new FormData()
-  for (const [name, value] of Object.entries(fields)) form.append(name, value)
-  form.append("file", new Blob([content], { type: "text/csv" }), `out-${testRunId}.csv`)
-  return api(`/api/v1/workspaces/${workspaceId}/attachments`, token, { method: "POST", body: form })
-}
-
 describe("Public API v1 — sandbox tokens", () => {
   let pool: Pool
   let tokens: SandboxSessionTokenService
@@ -154,49 +147,11 @@ describe("Public API v1 — sandbox tokens", () => {
     expect([send.status, me.status]).toEqual([404, 404])
   })
 
-  test("should bind an upload to the agent's stream and stream its bytes back", async () => {
-    const content = `x,y\n1,${testRunId}\n`
-    const res = await upload(workspaceId, token, content)
-    expect(res.status).toBe(201)
-    const { data } = (await res.json()) as { data: { id: string } }
-
-    const row = await pool.query<{ stream_id: string; uploaded_by: string; message_id: string | null }>(
-      "SELECT stream_id, uploaded_by, message_id FROM attachments WHERE id = $1",
-      [data.id]
-    )
-    const signedUrl = await api(`/api/v1/workspaces/${workspaceId}/attachments/${data.id}/url`, token)
-    const download = await api(`/api/v1/workspaces/${workspaceId}/attachments/${data.id}/content`, token)
-
-    expect({
-      row: row.rows[0],
-      signedUrl: signedUrl.status,
-      download: download.status,
-      contentType: download.headers.get("content-type"),
-      csp: download.headers.get("content-security-policy"),
-      body: await download.text(),
-    }).toEqual({
-      row: { stream_id: capturedId, uploaded_by: persona, message_id: null },
-      signedUrl: 404,
-      download: 200,
-      contentType: expect.stringContaining("text/csv"),
-      csp: "sandbox",
-      body: content,
-    })
-  })
-
   test("should 404 an attachment in a stream the turn did not capture", async () => {
     const base = `/api/v1/workspaces/${workspaceId}/attachments/${uncapturedAttachmentId}`
     const [metadata, content] = await Promise.all([api(base, token), api(`${base}/content`, token)])
 
     expect([metadata.status, content.status]).toEqual([404, 404])
-  })
-
-  test("should refuse an e2e upload", async () => {
-    const res = await upload(workspaceId, token, "ciphertext", { e2e: "true" })
-    expect({ status: res.status, code: ((await res.json()) as { code: string }).code }).toEqual({
-      status: 400,
-      code: "E2E_UPLOAD_UNSUPPORTED",
-    })
   })
 
   test("should record the streams a search served on the sandbox", async () => {

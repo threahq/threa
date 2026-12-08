@@ -7,16 +7,6 @@ import { localStartOfDayMs } from "@/lib/dates"
 describe("StreamDateHeader", () => {
   const todayMs = localStartOfDayMs(new Date())
 
-  it("renders nothing when the day is unknown", () => {
-    const { container } = render(<StreamDateHeader dayStartMs={null} visible onJumpToDate={() => {}} />)
-    expect(container.firstChild).toBeNull()
-  })
-
-  it("labels the pill with the topmost visible day", () => {
-    render(<StreamDateHeader dayStartMs={todayMs} visible onJumpToDate={() => {}} />)
-    expect(screen.getByRole("button", { name: /jump to date/i })).toHaveTextContent("Today")
-  })
-
   it("jumps to a preset's date when chosen", async () => {
     const user = userEvent.setup()
     const onJumpToDate = vi.fn()

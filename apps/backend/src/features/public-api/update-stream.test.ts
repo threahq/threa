@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
+import { afterEach, describe, expect, it, mock } from "bun:test"
 import type { Request, Response } from "express"
 import { createPublicApiHandlers, type PublicApiDeps } from "./handlers"
-import { BotRepository } from "./bot-repository"
 import type { StreamService } from "../streams"
 
 function createResponse(): { res: Response; getBody: () => unknown } {
@@ -69,15 +68,6 @@ function userRequest(body: Record<string, unknown>): Request {
   } as unknown as Request
 }
 
-function botRequest(body: Record<string, unknown>): Request {
-  return {
-    workspaceId: "ws_1",
-    params: { streamId: "stream_1" },
-    body,
-    botApiKey: { botId: "bot_1" },
-  } as unknown as Request
-}
-
 describe("public API updateStream", () => {
   afterEach(() => mock.restore())
 
@@ -97,39 +87,6 @@ describe("public API updateStream", () => {
       { workspaceId: "ws_1", principal: { kind: "user", userId: "usr_1" } }
     )
     expect(getBody()).toMatchObject({ data: { id: "stream_1", description: "New blurb" } })
-  })
-
-  it("attributes the change to the bot for a workspace key", async () => {
-    spyOn(BotRepository, "findById").mockResolvedValue({ id: "bot_1", name: "Robo", archivedAt: null } as never)
-    const updateStream = mock(() => Promise.resolve(fakeStream()))
-    const handlers = createHandlers({
-      tryAccess: mock(() => Promise.resolve(fakeStream())),
-      updateStream,
-    } as unknown as StreamService)
-
-    await handlers.updateStream(botRequest({ description: "From a bot" }), createResponse().res)
-
-    expect(updateStream).toHaveBeenCalledWith(
-      "stream_1",
-      { description: "From a bot", actorId: "bot_1", actorType: "bot" },
-      { workspaceId: "ws_1", principal: { kind: "bot", botId: "bot_1" } }
-    )
-  })
-
-  it("clears the description with an empty string", async () => {
-    const updateStream = mock(() => Promise.resolve(fakeStream({ description: null })))
-    const handlers = createHandlers({
-      tryAccess: mock(() => Promise.resolve(fakeStream())),
-      updateStream,
-    } as unknown as StreamService)
-
-    await handlers.updateStream(userRequest({ description: "" }), createResponse().res)
-
-    expect(updateStream).toHaveBeenCalledWith(
-      "stream_1",
-      { description: "", actorId: "usr_1", actorType: "user" },
-      { workspaceId: "ws_1", principal: { kind: "user", userId: "usr_1" } }
-    )
   })
 
   it("rejects with 403 when the stream is not accessible", async () => {

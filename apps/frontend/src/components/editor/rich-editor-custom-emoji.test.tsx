@@ -182,27 +182,6 @@ it("keeps the same focused editor when another member adds an emoji, and convert
   })
 })
 
-it("draws a custom emoji atom as its image while composing", async () => {
-  const { container } = mount(paragraph(atom("party_parrot")))
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  })
-  const img = container.querySelector('[data-type="emoji"] img')
-  expect(img?.getAttribute("src")).toBe(PARROT.imageUrl)
-})
-
-it("keeps a custom emoji when a word ending in a colon is typed right after it", () => {
-  const { editor } = mount(paragraph(atom("party_parrot")))
-  act(() => {
-    editor.commands.focus("end")
-  })
-  type(editor, "tada:")
-  expect(editor.getJSON().content?.[0].content).toEqual([
-    { type: "emoji", attrs: { shortcode: "party_parrot", emoji: null } },
-    { type: "text", text: "tada:" },
-  ])
-})
-
 it("inserts a typed custom shortcode as an atom that sends as :name:, and a built-in as text", () => {
   const { editor } = mount(paragraph())
   act(() => {

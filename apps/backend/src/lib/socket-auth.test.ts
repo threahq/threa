@@ -46,19 +46,6 @@ describe("createSocketAuthMiddleware", () => {
     })
   })
 
-  it("accepts a handshake whose assertion matches the session's account", async () => {
-    const authService = {
-      authenticateSession: mock(async () => ({ success: true, user: { id: "workos_a" } })),
-    } as unknown as AuthService
-    const socket = fakeSocket(COOKIE, { [ACCOUNT_ASSERTION_SOCKET_FIELD]: "workos_a" })
-    const next = mock((_err?: unknown) => {})
-
-    await createSocketAuthMiddleware({ authService, sessionCookies })(socket, next)
-
-    expect(next).toHaveBeenCalledWith()
-    expect(socket.data.workosUserId).toBe("workos_a")
-  })
-
   it("refuses a handshake whose assertion is supplied but unreadable", async () => {
     // The handshake auth object is client JSON, so the assertion can arrive as
     // any type. A `typeof === "string"` guard treats a non-string as absent and

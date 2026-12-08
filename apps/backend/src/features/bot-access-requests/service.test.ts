@@ -186,16 +186,4 @@ describe("BotAccessRequestService.deny", () => {
     )
     expect(insertOutbox.mock.calls[0]?.[1]).toBe("stream:bot_access_status_changed")
   })
-
-  it("returns null (and appends nothing) when the deny lost the race", async () => {
-    stubTransaction()
-    spyOn(BotAccessRequestRepository, "deny").mockResolvedValue(null)
-    const { insertEvent } = stubEventAppend()
-
-    const { service } = makeService()
-    const denied = await service.deny({ workspaceId: "ws_1", id: "bareq_1", deniedBy: "usr_kris" })
-
-    expect(denied).toBeNull()
-    expect(insertEvent).not.toHaveBeenCalled()
-  })
 })

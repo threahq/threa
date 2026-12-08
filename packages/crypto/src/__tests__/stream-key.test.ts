@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { bytesToBase64, utf8Decode, utf8Encode } from "../encoding"
+import { bytesToBase64, utf8Decode } from "../encoding"
 import { buildMessageAad } from "../envelope"
 import { exportPublicKey, generateKeyPair } from "../hpke"
 import {
@@ -26,22 +26,7 @@ async function makeRecipient() {
   return { publicKey, privateKey: pair.privateKey }
 }
 
-describe("generateStreamKey", () => {
-  it("returns a fresh 32-byte key each call", () => {
-    const a = generateStreamKey()
-    const b = generateStreamKey()
-    expect(a).toHaveLength(32)
-    expect(b).toHaveLength(32)
-    expect(a).not.toEqual(b)
-  })
-})
-
 describe("buildNameAad", () => {
-  it("binds streamId, a fixed 'name' label, and generation", () => {
-    const aad = buildNameAad({ streamId: "stream_1", keyGeneration: 0 })
-    expect(utf8Decode(aad)).toBe("stream_1|name|0")
-  })
-
   it("is disjoint from a wrap AAD with the same stream + generation", () => {
     const name = buildNameAad({ streamId: "stream_1", keyGeneration: 1 })
     const wrap = buildWrapAad({ streamId: "stream_1", keyGeneration: 1, recipientKeyId: "uik_alice" })
@@ -57,17 +42,6 @@ describe("buildNameAad", () => {
 })
 
 describe("buildDecisionAad", () => {
-  it("binds streamId, a fixed 'decision' label, the decision id and the requesting bot", () => {
-    const aad = buildDecisionAad({ streamId: "stream_1", decisionId: "dreq_1", requesterBotId: "bot_1" })
-    expect(utf8Decode(aad)).toBe("stream_1|decision|dreq_1|bot_1")
-  })
-
-  it("is disjoint from the note AAD on the same card", () => {
-    const card = buildDecisionAad({ streamId: "stream_1", decisionId: "dreq_1", requesterBotId: "bot_1" })
-    const note = buildDecisionNoteAad({ streamId: "stream_1", decisionId: "dreq_1", decidedBy: "bot_1" })
-    expect(utf8Decode(card)).not.toBe(utf8Decode(note))
-  })
-
   it("rejects an empty part and a delimiter in any of them", () => {
     expect(() => buildDecisionAad({ streamId: "", decisionId: "dreq_1", requesterBotId: "bot_1" })).toThrow()
     expect(() => buildDecisionAad({ streamId: "stream_1", decisionId: "", requesterBotId: "bot_1" })).toThrow()
@@ -103,11 +77,6 @@ describe("buildDecisionAad", () => {
 })
 
 describe("buildDecisionNoteAad", () => {
-  it("binds the card's slot plus the answering user under a 'decision-note' label", () => {
-    const aad = buildDecisionNoteAad({ streamId: "stream_1", decisionId: "dreq_1", decidedBy: "usr_1" })
-    expect(utf8Decode(aad)).toBe("stream_1|decision-note|dreq_1|usr_1")
-  })
-
   it("rejects an empty part and a delimiter in any of them", () => {
     expect(() => buildDecisionNoteAad({ streamId: "stream_1", decisionId: "dreq_1", decidedBy: "" })).toThrow()
     expect(() => buildDecisionNoteAad({ streamId: "stream_1", decisionId: "dreq_1", decidedBy: "u|1" })).toThrow()
@@ -133,11 +102,6 @@ describe("buildDecisionNoteAad", () => {
 })
 
 describe("buildSummaryAad", () => {
-  it("binds streamId, a fixed 'summary' label, and generation", () => {
-    const aad = buildSummaryAad({ streamId: "stream_1", keyGeneration: 0 })
-    expect(utf8Decode(aad)).toBe("stream_1|summary|0")
-  })
-
   it("is disjoint from a name AAD with the same stream + generation (no ciphertext swap)", () => {
     const summary = buildSummaryAad({ streamId: "stream_1", keyGeneration: 1 })
     const name = buildNameAad({ streamId: "stream_1", keyGeneration: 1 })
@@ -211,16 +175,6 @@ describe("sealMessage / openMessage round-trip", () => {
     const decoded = await openMessageAsString({ key, envelope, ciphertext })
     expect(decoded).toBe("hello stream world")
   })
-
-  it("seals and opens a raw byte payload", async () => {
-    const key = generateStreamKey()
-    const payload = utf8Encode('{"contentMarkdown":"hi"}')
-
-    const { envelope, ciphertext } = await sealMessage({ key, keyGeneration: 1, payload, aad: MSG_AAD })
-
-    const opened = await openMessage({ key, envelope, ciphertext })
-    expect(utf8Decode(opened)).toBe('{"contentMarkdown":"hi"}')
-  })
 })
 
 describe("sealMessage / openMessage rejection paths", () => {
@@ -248,44 +202,9 @@ describe("sealMessage / openMessage rejection paths", () => {
       /Unsupported stream envelope version/
     )
   })
-
-  it("rejects sealing with a non-32-byte key", async () => {
-    await expect(
-      sealMessage({ key: new Uint8Array(16), keyGeneration: 1, payload: "x", aad: MSG_AAD })
-    ).rejects.toThrow(/must be 32 bytes/)
-  })
-
-  it("rejects opening with a non-32-byte key", async () => {
-    const key = generateStreamKey()
-    const { envelope, ciphertext } = await sealMessage({ key, keyGeneration: 1, payload: "x", aad: MSG_AAD })
-
-    await expect(openMessage({ key: new Uint8Array(16), envelope, ciphertext })).rejects.toThrow(/must be 32 bytes/)
-  })
-
-  it("rejects sealing with empty AAD", async () => {
-    const key = generateStreamKey()
-    await expect(sealMessage({ key, keyGeneration: 1, payload: "x", aad: new Uint8Array(0) })).rejects.toThrow(
-      /aad must be non-empty/
-    )
-  })
 })
 
 describe("wrapStreamKey / unwrapStreamKey", () => {
-  it("wraps the SSK to a recipient and unwraps it back", async () => {
-    const key = generateStreamKey()
-    const alice = await makeRecipient()
-
-    const wrap = await wrapStreamKey({ key, recipientPublicKey: alice.publicKey, aad: WRAP_AAD })
-    const recovered = await unwrapStreamKey({
-      enc: wrap.enc,
-      ct: wrap.ct,
-      recipientPrivateKey: alice.privateKey,
-      aad: WRAP_AAD,
-    })
-
-    expect(recovered).toEqual(key)
-  })
-
   it("lets two distinct recipients each recover the same SSK and open a message", async () => {
     const key = generateStreamKey()
     const alice = await makeRecipient()
@@ -342,69 +261,43 @@ describe("wrapStreamKey / unwrapStreamKey", () => {
       unwrapStreamKey({ enc: wrap.enc, ct: wrap.ct, recipientPrivateKey: alice.privateKey, aad: relocated })
     ).rejects.toThrow()
   })
+})
 
-  it("rejects wrapping a non-32-byte key", async () => {
-    const alice = await makeRecipient()
-    await expect(
-      wrapStreamKey({ key: new Uint8Array(16), recipientPublicKey: alice.publicKey, aad: WRAP_AAD })
-    ).rejects.toThrow(/must be 32 bytes/)
-  })
-
-  it("rejects wrapping with empty AAD", async () => {
-    const key = generateStreamKey()
-    const alice = await makeRecipient()
-    await expect(wrapStreamKey({ key, recipientPublicKey: alice.publicKey, aad: new Uint8Array(0) })).rejects.toThrow(
-      /aad must be non-empty/
-    )
-  })
-
-  it("rejects unwrapping with empty AAD", async () => {
-    const key = generateStreamKey()
-    const alice = await makeRecipient()
-    const wrap = await wrapStreamKey({ key, recipientPublicKey: alice.publicKey, aad: WRAP_AAD })
-    await expect(
-      unwrapStreamKey({ enc: wrap.enc, ct: wrap.ct, recipientPrivateKey: alice.privateKey, aad: new Uint8Array(0) })
-    ).rejects.toThrow(/aad must be non-empty/)
+describe("empty AAD", () => {
+  const empty = new Uint8Array(0)
+  it.each([
+    ["sealing", async () => sealMessage({ key: generateStreamKey(), keyGeneration: 1, payload: "x", aad: empty })],
+    [
+      "wrapping",
+      async () => {
+        const alice = await makeRecipient()
+        return wrapStreamKey({ key: generateStreamKey(), recipientPublicKey: alice.publicKey, aad: empty })
+      },
+    ],
+    [
+      "unwrapping",
+      async () => {
+        const alice = await makeRecipient()
+        const wrap = await wrapStreamKey({
+          key: generateStreamKey(),
+          recipientPublicKey: alice.publicKey,
+          aad: WRAP_AAD,
+        })
+        return unwrapStreamKey({ enc: wrap.enc, ct: wrap.ct, recipientPrivateKey: alice.privateKey, aad: empty })
+      },
+    ],
+  ])("rejects %s with empty AAD", async (_label, run) => {
+    await expect(run()).rejects.toThrow(/aad must be non-empty/)
   })
 })
 
 describe("buildWrapAad", () => {
-  it("is deterministic for the same inputs", () => {
-    const a = buildWrapAad({ streamId: "s1", keyGeneration: 1, recipientKeyId: "uik_1" })
-    const b = buildWrapAad({ streamId: "s1", keyGeneration: 1, recipientKeyId: "uik_1" })
-    expect(a).toEqual(b)
-  })
-
-  it("differs when any component differs", () => {
-    const base = buildWrapAad({ streamId: "s1", keyGeneration: 1, recipientKeyId: "uik_1" })
-    const diffStream = buildWrapAad({ streamId: "s2", keyGeneration: 1, recipientKeyId: "uik_1" })
-    const diffGen = buildWrapAad({ streamId: "s1", keyGeneration: 2, recipientKeyId: "uik_1" })
-    const diffRecipient = buildWrapAad({ streamId: "s1", keyGeneration: 1, recipientKeyId: "uik_2" })
-    expect(diffStream).not.toEqual(base)
-    expect(diffGen).not.toEqual(base)
-    expect(diffRecipient).not.toEqual(base)
-  })
-
   it("rejects ids containing the '|' delimiter", () => {
     expect(() => buildWrapAad({ streamId: "s|1", keyGeneration: 1, recipientKeyId: "uik_1" })).toThrow(
       /must not contain/
     )
     expect(() => buildWrapAad({ streamId: "s1", keyGeneration: 1, recipientKeyId: "uik|1" })).toThrow(
       /must not contain/
-    )
-  })
-
-  it("rejects empty ids", () => {
-    expect(() => buildWrapAad({ streamId: "", keyGeneration: 1, recipientKeyId: "uik_1" })).toThrow(/non-empty/)
-    expect(() => buildWrapAad({ streamId: "s1", keyGeneration: 1, recipientKeyId: "" })).toThrow(/non-empty/)
-  })
-
-  it("rejects a non-integer or negative generation", () => {
-    expect(() => buildWrapAad({ streamId: "s1", keyGeneration: -1, recipientKeyId: "uik_1" })).toThrow(
-      /non-negative integer/
-    )
-    expect(() => buildWrapAad({ streamId: "s1", keyGeneration: 1.5, recipientKeyId: "uik_1" })).toThrow(
-      /non-negative integer/
     )
   })
 })

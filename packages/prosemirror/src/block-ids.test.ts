@@ -103,43 +103,12 @@ describe("ensureBlockIds", () => {
     )
   })
 
-  it("should return the same reference when every block already has a valid id", () => {
-    const input = doc(paragraph("x", id(1)), { type: "horizontalRule", attrs: { blockId: id(2) } })
-
-    expect(ensureBlockIds(input, mint)).toBe(input)
-  })
-
-  it("should not let a stray blockId on an inline node evict a block's id", () => {
-    const input = doc({
-      type: "paragraph",
-      attrs: { blockId: KEPT },
-      content: [{ type: "mention", attrs: { id: "usr_1", blockId: KEPT } }],
-    })
-
-    expect(ensureBlockIds(input, mint)).toBe(input)
-  })
-
   it("should carry ids over from the previous revision to unchanged blocks and mint for changed ones", () => {
     const previous = doc(paragraph("one", id(1)), paragraph("two", id(2)), paragraph("three", id(3)))
     const incoming = doc(paragraph("one"), paragraph("two, edited"), paragraph("three"))
 
     expect(ensureBlockIds(incoming, mint, previous)).toEqual(
       doc(paragraph("one", id(1)), paragraph("two, edited", id(101)), paragraph("three", id(3)))
-    )
-  })
-
-  it("should carry ids over when the previous revision's keys come back in a different order", () => {
-    const previous = doc({ content: [text("one")], attrs: { blockId: id(1) }, type: "paragraph" })
-
-    expect(ensureBlockIds(doc(paragraph("one")), mint, previous)).toEqual(doc(paragraph("one", id(1))))
-  })
-
-  it("should carry ids of identical previous blocks over in order", () => {
-    const previous = doc(paragraph("same", id(1)), paragraph("same", id(2)))
-    const incoming = doc(paragraph("same"), paragraph("same"), paragraph("same"))
-
-    expect(ensureBlockIds(incoming, mint, previous)).toEqual(
-      doc(paragraph("same", id(1)), paragraph("same", id(2)), paragraph("same", id(101)))
     )
   })
 

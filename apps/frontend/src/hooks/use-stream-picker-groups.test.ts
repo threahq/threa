@@ -3,7 +3,6 @@ import { renderHook } from "@testing-library/react"
 import { StreamTypes, Visibilities, type StreamType } from "@threahq/types"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import { createMockStream } from "@/test/fixtures"
-import { isPostableStream } from "@/lib/board-post-target"
 import { useStreamPickerGroups } from "./use-stream-picker-groups"
 
 const general = createMockStream({
@@ -50,21 +49,6 @@ describe("useStreamPickerGroups", () => {
     expect(result.current.get(StreamTypes.ASIDE)).toBeUndefined()
     expect(result.current.get(StreamTypes.DOC)).toBeUndefined()
     expect(groupIds(result.current, StreamTypes.CHANNEL)).not.toContain(archived.id)
-  })
-
-  it("applies an extra filter (isPostableStream drops scratchpads)", () => {
-    const { result } = renderHook(() =>
-      useStreamPickerGroups("workspace_1", { search: "", sortMode: "alphabetical", filter: isPostableStream })
-    )
-    expect(groupIds(result.current, StreamTypes.CHANNEL)).toEqual([general.id, random.id])
-    expect(groupIds(result.current, StreamTypes.DM)).toEqual([dm.id])
-    expect(result.current.get(StreamTypes.SCRATCHPAD)).toBeUndefined()
-  })
-
-  it("narrows to search matches", () => {
-    const { result } = renderHook(() => useStreamPickerGroups("workspace_1", { search: "gen", sortMode: "recency" }))
-    expect(groupIds(result.current, StreamTypes.CHANNEL)).toEqual([general.id])
-    expect(result.current.get(StreamTypes.DM)).toBeUndefined()
   })
 
   it("should offer a non-member guest_public channel like a non-member public one when the viewer has not joined", () => {

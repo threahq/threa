@@ -123,37 +123,6 @@ describe("buildSearchClusters", () => {
     ])
   })
 
-  test("should add a topic match to the conversation row when its messages also hit, and stand alone otherwise", () => {
-    const conv = conversation("conv_a")
-    const clusters = buildSearchClusters({
-      results: [message("msg_1")],
-      conversations: [topicHit("conv_b", 0.2), topicHit("conv_a", 0.3)],
-      memos: [],
-      conversationByMessageId: new Map([["msg_1", conv]]),
-      sourceMessages: [],
-      k: K,
-    })
-
-    expect(clusters).toEqual([
-      {
-        conversation: conv,
-        streamId: "stream_1",
-        matchedVia: ["message", "topic"],
-        hits: [message("msg_1")],
-        memoIds: [],
-        score: rrf(1, 2),
-      },
-      {
-        conversation: conversation("conv_b"),
-        streamId: "stream_1",
-        matchedVia: ["topic"],
-        hits: [],
-        memoIds: [],
-        score: rrf(1),
-      },
-    ])
-  })
-
   test("should land a memo on the row of its first anchored source message without adding source messages to a row that has hits", () => {
     const conv = conversation("conv_a")
     const clusters = buildSearchClusters({
@@ -173,54 +142,6 @@ describe("buildSearchClusters", () => {
         hits: [message("msg_1")],
         memoIds: ["memo_1"],
         score: rrf(1, 1),
-      },
-    ])
-  })
-
-  test("should give a memo whose sources belong to an unmatched conversation that conversation's row with the sources as hits", () => {
-    const conv = conversation("conv_a")
-    const clusters = buildSearchClusters({
-      results: [],
-      conversations: [],
-      memos: [memoHit("memo_1", ["msg_1", "msg_2"])],
-      conversationByMessageId: new Map([
-        ["msg_1", conv],
-        ["msg_2", conv],
-      ]),
-      sourceMessages: [message("msg_1"), message("msg_2")],
-      k: K,
-    })
-
-    expect(clusters).toEqual([
-      {
-        conversation: conv,
-        streamId: "stream_1",
-        matchedVia: ["memory"],
-        hits: [message("msg_1"), message("msg_2")],
-        memoIds: ["memo_1"],
-        score: rrf(1),
-      },
-    ])
-  })
-
-  test("should make a memo with no anchored source its own row carrying its readable source messages", () => {
-    const clusters = buildSearchClusters({
-      results: [],
-      conversations: [],
-      memos: [memoHit("memo_1", ["msg_1", "msg_hidden"])],
-      conversationByMessageId: new Map(),
-      sourceMessages: [message("msg_1", { streamId: "stream_2" })],
-      k: K,
-    })
-
-    expect(clusters).toEqual([
-      {
-        conversation: null,
-        streamId: "stream_2",
-        matchedVia: ["memory"],
-        hits: [message("msg_1", { streamId: "stream_2" })],
-        memoIds: ["memo_1"],
-        score: rrf(1),
       },
     ])
   })

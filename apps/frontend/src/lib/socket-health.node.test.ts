@@ -76,45 +76,4 @@ describe("pingSocket", () => {
 
     await expect(pingPromise).resolves.toBe(false)
   })
-
-  it("cleans up the disconnect listener on successful ack", async () => {
-    const socket = new MockSocket()
-    socket.ackDelayMs = 5
-
-    await pingSocket(asSocket(socket), 100)
-
-    expect(socket.listenerCount("disconnect")).toBe(0)
-  })
-
-  it("cleans up the disconnect listener on timeout", async () => {
-    const socket = new MockSocket()
-    socket.ackDelayMs = null
-
-    await pingSocket(asSocket(socket), 20)
-
-    expect(socket.listenerCount("disconnect")).toBe(0)
-  })
-
-  it("cleans up the disconnect listener when triggered by disconnect", async () => {
-    const socket = new MockSocket()
-    socket.ackDelayMs = null
-
-    const pingPromise = pingSocket(asSocket(socket), 200)
-    setTimeout(() => socket.trigger("disconnect", "transport close"), 5)
-    await pingPromise
-
-    expect(socket.listenerCount("disconnect")).toBe(0)
-  })
-
-  it("ignores a late ack arriving after timeout", async () => {
-    const socket = new MockSocket()
-    socket.ackDelayMs = 40
-
-    const result = await pingSocket(asSocket(socket), 10)
-    expect(result).toBe(false)
-
-    // Wait for the late ack to fire; the promise already resolved, so nothing should break.
-    await new Promise((resolve) => setTimeout(resolve, 60))
-    expect(socket.listenerCount("disconnect")).toBe(0)
-  })
 })

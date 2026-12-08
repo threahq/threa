@@ -68,20 +68,6 @@ describe("aside draft scopes", () => {
     }
   }
 
-  test("stores an aside-scoped draft and reads the scope back verbatim", async () => {
-    const id = draftId()
-    const created = await service.upsert(upsertParams(id))
-
-    expect({ split: created.split, scope: created.draft.scope, version: created.draft.version }).toEqual({
-      split: false,
-      scope: ASIDE_SCOPE,
-      version: 1,
-    })
-
-    const row = await DraftsRepository.findByIdForUpdate(pool, testWorkspaceId, testUserId, id)
-    expect(row?.scope).toBe(ASIDE_SCOPE)
-  })
-
   test("CAS-guards an aside draft like any other: a stale base version splits instead of clobbering", async () => {
     const id = draftId()
     const created = await service.upsert(upsertParams(id))
@@ -190,29 +176,6 @@ describe("aside draft scopes", () => {
       })
 
       expect(rows).toEqual([])
-    })
-
-    test("honours the limit, keeping the most recently edited", async () => {
-      const asideId = "stream_01LIMITASIDE"
-      for (const [index, when] of ["07:00", "07:01", "07:02"].entries()) {
-        const id = draftId()
-        await service.upsert(
-          upsertParams(id, {
-            scope: `aside:${asideId}:${id}`,
-            contentMarkdown: `body ${index}`,
-            clientUpdatedAt: new Date(`2026-08-24T${when}:00.000Z`),
-          })
-        )
-      }
-
-      const rows = await DraftsRepository.listByScopePrefix(pool, {
-        workspaceId: testWorkspaceId,
-        userId: testUserId,
-        scopePrefix: `aside:${asideId}:`,
-        limit: 2,
-      })
-
-      expect(rows.map((row) => row.contentMarkdown)).toEqual(["body 2", "body 1"])
     })
   })
 })

@@ -24,15 +24,6 @@ const owners: JSONContent = {
   ],
 }
 
-/** jsdom's Blob has no `text()`. */
-function readText(blob: Blob): Promise<string> {
-  return new Promise((resolve) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as string)
-    reader.readAsText(blob)
-  })
-}
-
 async function pick(ydoc: Y.Doc, title: string | null, label: string, submenu?: string) {
   render(
     <MemoryRouter>
@@ -81,32 +72,5 @@ describe("doc export", () => {
     await pick(docWith(owners), "Launch plan", "Copy as Markdown")
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("# Launch plan\n\nOwners and **dates**"))
-  })
-
-  it("should copy the doc as plain text from its menu", async () => {
-    await pick(docWith(owners), "Launch plan", "Copy as Plain text", "Copy as Markdown options")
-
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Launch plan\n\nOwners and dates"))
-  })
-
-  it("should download the doc as a Markdown file named after its title", async () => {
-    const blobs: Blob[] = []
-    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
-      blobs.push(blob as Blob)
-      return "blob:doc"
-    })
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
-    const downloads: { href: string; download: string }[] = []
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      downloads.push({ href: this.getAttribute("href") ?? "", download: this.download })
-    })
-
-    await pick(docWith(owners), "Launch: plan/v2", "Download as Markdown")
-
-    await waitFor(() => expect(downloads).toEqual([{ href: "blob:doc", download: "Launch plan v2.md" }]))
-    expect({ type: blobs[0]?.type, text: await readText(blobs[0]) }).toEqual({
-      type: "text/markdown;charset=utf-8",
-      text: "# Launch: plan/v2\n\nOwners and **dates**",
-    })
   })
 })

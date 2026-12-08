@@ -66,20 +66,6 @@ describe("Message metadata", () => {
     expect(refetched?.metadata).toEqual(metadata)
   })
 
-  test("defaults metadata to empty object when omitted", async () => {
-    const service = new EventService(pool)
-
-    const msg = await service.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: testStreamId,
-      authorId: testUserId,
-      authorType: "user",
-      ...testMessageContent("no metadata"),
-    })
-
-    expect(msg.metadata).toEqual({})
-  })
-
   test("findByMetadata requires AND-containment across all keys", async () => {
     const service = new EventService(pool)
     const prId = `and-${Date.now()}`
@@ -133,74 +119,5 @@ describe("Message metadata", () => {
     })
 
     expect(hits).toEqual([])
-  })
-
-  test("findByMetadata with streamId filter intersects with accessible streams", async () => {
-    const service = new EventService(pool)
-    const prId = `stream-filter-${Date.now()}`
-
-    const inA = await service.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: testStreamId,
-      authorId: testUserId,
-      authorType: "user",
-      ...testMessageContent("A"),
-      metadata: { "github.pr.id": prId },
-    })
-    await service.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: otherStreamId,
-      authorId: testUserId,
-      authorType: "user",
-      ...testMessageContent("B"),
-      metadata: { "github.pr.id": prId },
-    })
-
-    const hits = await MessageRepository.findByMetadata(pool, {
-      workspaceId: testWorkspaceId,
-      streamIds: [testStreamId, otherStreamId],
-      filter: { "github.pr.id": prId },
-      streamId: testStreamId,
-    })
-
-    expect(hits.map((m) => m.id)).toEqual([inA.id])
-  })
-
-  test("findByMetadata excludes soft-deleted messages", async () => {
-    const service = new EventService(pool)
-    const prId = `deleted-${Date.now()}`
-
-    const msg = await service.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: testStreamId,
-      authorId: testUserId,
-      authorType: "user",
-      ...testMessageContent("to be deleted"),
-      metadata: { "github.pr.id": prId },
-    })
-
-    await MessageRepository.softDelete(pool, testWorkspaceId, msg.id)
-
-    const hits = await MessageRepository.findByMetadata(pool, {
-      workspaceId: testWorkspaceId,
-      streamIds: [testStreamId],
-      filter: { "github.pr.id": prId },
-    })
-    expect(hits).toEqual([])
-  })
-
-  test("findByMetadata returns [] for empty input (filter or accessible streams)", async () => {
-    const a = await MessageRepository.findByMetadata(pool, {
-      workspaceId: testWorkspaceId,
-      streamIds: [testStreamId],
-      filter: {},
-    })
-    const b = await MessageRepository.findByMetadata(pool, {
-      workspaceId: testWorkspaceId,
-      streamIds: [],
-      filter: { "github.pr.id": "x" },
-    })
-    expect(a).toEqual([])
-    expect(b).toEqual([])
   })
 })

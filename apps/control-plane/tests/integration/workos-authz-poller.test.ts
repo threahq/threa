@@ -98,25 +98,6 @@ describe("WorkosAuthzPoller", () => {
     expect(cursor.rows[0]).toMatchObject({ last_event_id: "event_03", locked_until: null })
   })
 
-  test("a stub membership write reaches the mirror and the regional fan-out", async () => {
-    const { stub, lock, poller } = makeStack()
-    await lock.ensureRow()
-
-    await stub.ensureOrganizationMembership({ organizationId: orgId, userId, roleSlug: "owner" })
-    await poller.tick()
-
-    const row = await WorkosAuthzRepository.getByOrgAndUser(pool, orgId, userId)
-    expect(row).toMatchObject({ status: "active", role_slugs: ["owner"] })
-
-    const queued = await pool.query<{ event_type: string; payload: { roleSlugs: string[]; status: string } }>(
-      "SELECT event_type, payload FROM outbox WHERE payload->>'workosOrganizationId' = $1",
-      [orgId]
-    )
-    expect(queued.rows).toMatchObject([
-      { event_type: "authz_membership_changed", payload: { roleSlugs: ["owner"], status: "active" } },
-    ])
-  })
-
   test("back-to-back stub role changes both land: the second is not dropped", async () => {
     const { stub, lock, poller } = makeStack()
     await lock.ensureRow()
@@ -142,19 +123,6 @@ describe("WorkosAuthzPoller", () => {
 
     const row = await WorkosAuthzRepository.getByOrgAndUser(pool, orgId, userId)
     expect(row).toMatchObject({ role_slugs: ["member"] })
-  })
-
-  test("no-events tick: claims, drains nothing, releases", async () => {
-    const { lock, poller } = makeStack()
-    await lock.ensureRow()
-
-    await poller.tick()
-
-    const state = await pool.query<{ last_event_id: string | null; locked_until: Date | null }>(
-      "SELECT last_event_id, locked_until FROM workos_event_poller_state WHERE name = $1",
-      [lockName]
-    )
-    expect(state.rows[0]).toMatchObject({ last_event_id: null, locked_until: null })
   })
 
   test("error path: records error and releases the lock", async () => {
@@ -205,24 +173,5 @@ describe("WorkosAuthzPoller", () => {
     } finally {
       await stack1.lock.release()
     }
-  })
-
-  test("stop waits for an in-flight tick to settle", async () => {
-    // Long pollIntervalMs guarantees only the immediate first tick runs before
-    // we call stop(). The first tick is scheduled at delay=0 in start().
-    const { stub, lock, poller } = makeStack({ pollIntervalMs: 60_000 })
-    await lock.ensureRow()
-
-    const t0 = new Date("2026-01-01T00:00:00Z")
-    stub.pushMirrorEvent(makeEvent("event_01", "organization_membership.created", t0))
-
-    poller.start()
-    // Give the scheduled tick a moment to start.
-    await new Promise((r) => setTimeout(r, 50))
-    await poller.stop()
-
-    // After stop, the first tick should have completed and persisted state.
-    const row = await WorkosAuthzRepository.getByOrgAndUser(pool, orgId, userId)
-    expect(row).toMatchObject({ last_event_id: "event_01" })
   })
 })

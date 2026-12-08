@@ -67,37 +67,8 @@ export function fakeGithubMovingPack(id: string) {
   }
 }
 
-/** A pack too big to read at a glance: three `star_` images among tiles, so a filter can pick out just those. */
-const BIG_REPO = "emoji-pack-big"
-const BIG_PICKED = ["star_amber", "star_blue", "star_coral"]
-const BIG_NAMES = [
-  ...Array.from({ length: 27 }, (_, index) => `tile_${String(index + 1).padStart(2, "0")}`),
-  ...BIG_PICKED,
-].sort()
-const bigImages = BIG_NAMES.map((name, index) => ({
-  name,
-  path: `${FOLDER}/${name}.png`,
-  sha: (0x100 + index).toString(16).padStart(40, "0"),
-  content: makePng(COLOURS[index % COLOURS.length], COLOURS[(index + 5) % COLOURS.length]),
-}))
-
-export const FAKE_GITHUB_BIG_PACK = {
-  url: `https://github.com/${OWNER}/${BIG_REPO}/tree/${BRANCH}/${FOLDER}`,
-  repository: `${OWNER}/${BIG_REPO}`,
-  names: BIG_NAMES,
-  picked: BIG_PICKED,
-}
-
-/** A link to the one image of the first pack's first file. */
-export const FAKE_GITHUB_IMAGE = {
-  url: `https://github.com/${OWNER}/${REPO}/blob/${BRANCH}/${images[0].path}`,
-  name: images[0].name,
-  path: images[0].path,
-}
-
 function filesOf(repo: string): typeof images | null {
   if (repo === REPO) return images
-  if (repo === BIG_REPO) return bigImages
   if (!repo.startsWith(MOVING_REPO_PREFIX)) return null
   return movedRepos.has(repo) ? AFTER_MOVE : BEFORE_MOVE
 }

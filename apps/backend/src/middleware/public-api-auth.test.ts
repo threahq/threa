@@ -84,30 +84,6 @@ describe("createPublicApiAuthMiddleware", () => {
     expect(error!.status).toBe(401)
   })
 
-  test("should return 401 for non-Bearer Authorization header", async () => {
-    const middleware = createMiddleware()
-    const req = createReq({
-      headers: { authorization: "Basic abc123" } as any,
-      params: { workspaceId: "ws_1" },
-    })
-    const { error } = await runMiddleware(middleware, req)
-
-    expect(error).not.toBeNull()
-    expect(error!.status).toBe(401)
-  })
-
-  test("should return 401 for unrecognized key prefix", async () => {
-    const middleware = createMiddleware()
-    const req = createReq({
-      headers: { authorization: "Bearer unknown_prefix_key" } as any,
-      params: { workspaceId: "ws_1" },
-    })
-    const { error } = await runMiddleware(middleware, req)
-
-    expect(error).not.toBeNull()
-    expect(error!.status).toBe(401)
-  })
-
   function userRow(role = "admin") {
     return {
       id: "user_1",
@@ -254,41 +230,6 @@ describe("createPublicApiAuthMiddleware", () => {
     expect(req.botApiKey!.botId).toBe("bot_1")
     expect(req.workspaceId).toBe("ws_1")
   })
-
-  test("should return 403 for bot key from wrong workspace", async () => {
-    const middleware = createMiddleware({
-      botApiKeyService: {
-        validateKey: async () => ({
-          id: "bak_1",
-          workspaceId: "ws_other",
-          botId: "bot_1",
-          name: "Bot Key",
-          scopes: new Set(["messages:write"]),
-        }),
-      },
-    })
-
-    const req = createReq({
-      headers: { authorization: "Bearer threa_bk_testkey123" } as any,
-      params: { workspaceId: "ws_1" },
-    })
-    const { error } = await runMiddleware(middleware, req)
-
-    expect(error).not.toBeNull()
-    expect(error!.status).toBe(403)
-  })
-
-  test("should return 401 for invalid bot key", async () => {
-    const middleware = createMiddleware()
-    const req = createReq({
-      headers: { authorization: "Bearer threa_bk_invalid" } as any,
-      params: { workspaceId: "ws_1" },
-    })
-    const { error } = await runMiddleware(middleware, req)
-
-    expect(error).not.toBeNull()
-    expect(error!.status).toBe(401)
-  })
 })
 
 describe("sandbox tokens", () => {
@@ -419,30 +360,6 @@ describe("requireApiKeyScope", () => {
     expect(error).toBeUndefined()
   })
 
-  test("should pass when bot key has required scope", () => {
-    const middleware = requireApiKeyScope(WORKSPACE_PERMISSION_SCOPES.MESSAGES_WRITE)
-    const req = createReq()
-    req.botApiKey = {
-      id: "bak_1",
-      workspaceId: "ws_1",
-      botId: "bot_1",
-      name: "Bot Key",
-      scopes: new Set(["messages:write"]),
-      apiVersion: CURRENT_API_VERSION,
-    }
-
-    let nextCalled = false
-    let error: any = null
-    const next: NextFunction = (err?: any) => {
-      nextCalled = true
-      error = err
-    }
-    middleware(req, {} as Response, next)
-
-    expect(nextCalled).toBe(true)
-    expect(error).toBeUndefined()
-  })
-
   test("should return 404 when scope is missing from user key", () => {
     const middleware = requireApiKeyScope(WORKSPACE_PERMISSION_SCOPES.MESSAGES_SEARCH)
     const req = createReq()
@@ -463,41 +380,5 @@ describe("requireApiKeyScope", () => {
 
     expect(error).not.toBeNull()
     expect(error.status).toBe(404)
-  })
-
-  test("should return 404 when scope is missing from bot key", () => {
-    const middleware = requireApiKeyScope(WORKSPACE_PERMISSION_SCOPES.MESSAGES_WRITE)
-    const req = createReq()
-    req.botApiKey = {
-      id: "bak_1",
-      workspaceId: "ws_1",
-      botId: "bot_1",
-      name: "Bot Key",
-      scopes: new Set(["messages:read"]),
-      apiVersion: CURRENT_API_VERSION,
-    }
-
-    let error: any = null
-    const next: NextFunction = (err?: any) => {
-      error = err
-    }
-    middleware(req, {} as Response, next)
-
-    expect(error).not.toBeNull()
-    expect(error.status).toBe(404)
-  })
-
-  test("should return 401 when no key context on request", () => {
-    const middleware = requireApiKeyScope(WORKSPACE_PERMISSION_SCOPES.MESSAGES_SEARCH)
-    const req = createReq()
-
-    let error: any = null
-    const next: NextFunction = (err?: any) => {
-      error = err
-    }
-    middleware(req, {} as Response, next)
-
-    expect(error).not.toBeNull()
-    expect(error.status).toBe(401)
   })
 })

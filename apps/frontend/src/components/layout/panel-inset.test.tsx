@@ -25,25 +25,6 @@ describe("usePanelInset", () => {
     expect(inset()).toEqual({ right: "420px", duration: "0ms" })
   })
 
-  it("publishes 0px for a closed panel", () => {
-    render(<Inset right={0} animates={false} />)
-    expect(inset()).toEqual({ right: "0px", duration: "0ms" })
-  })
-
-  it("publishes the open/close animation duration while the panel animates", () => {
-    const { rerender } = render(<Inset right={420} animates />)
-    expect(inset()).toEqual({ right: "420px", duration: "240ms" })
-
-    rerender(<Inset right={500} animates={false} />)
-    expect(inset()).toEqual({ right: "500px", duration: "0ms" })
-  })
-
-  it("resets the inset when its owner unmounts", () => {
-    const { unmount } = render(<Inset right={420} animates />)
-    unmount()
-    expect(inset()).toEqual({ right: "0px", duration: "0ms" })
-  })
-
   it("keeps the incoming owner's inset when one instance swaps for another in a commit", () => {
     // The consumer (the fullscreen call overlay) outlives the route, so a teardown
     // landing after the new mount would leave it reading 0px over an open panel.

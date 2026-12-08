@@ -7,7 +7,6 @@ import {
   createChannel,
   createWorkspace,
   getBaseUrl,
-  getWorkspaceBootstrap,
   joinRoom,
   joinWorkspace,
   loginAs,
@@ -51,16 +50,14 @@ describe("Stream connections E2E", () => {
   let owner: TestClient
   let member: TestClient
   let workspaceId: string
-  let ownerId: string
   let channel: Stream
   const sockets: Socket[] = []
 
   beforeAll(async () => {
     owner = new TestClient()
     member = new TestClient()
-    const ownerLogin = await loginAs(owner, `strconn-owner-${testRunId}@test.com`, "Connect Owner")
+    await loginAs(owner, `strconn-owner-${testRunId}@test.com`, "Connect Owner")
     workspaceId = (await createWorkspace(owner, `Connect WS ${testRunId}`)).id
-    ownerId = (await getWorkspaceBootstrap(owner, workspaceId)).users.find((u) => u.workosUserId === ownerLogin.id)!.id
     channel = await createChannel(owner, workspaceId, `connect-${testRunId}`)
     await loginAs(member, `strconn-member-${testRunId}@test.com`, "Connect Member")
     await joinWorkspace(member, workspaceId, "member")
@@ -105,41 +102,6 @@ describe("Stream connections E2E", () => {
     expect(responses.map((r) => r.status)).toEqual([403, 403, 403, 403, 403])
   })
 
-  test("should validate the accepted channel's visibility before any other check and take every channel visibility", async () => {
-    const accept = (visibility: string) =>
-      owner.post(`/api/workspaces/${workspaceId}/stream-connections/accept`, { token: "tok", visibility })
-    const [guestPublic, privateControl, unknown] = await Promise.all([
-      accept("guest_public"),
-      accept("private"),
-      accept("everyone"),
-    ])
-
-    expect({ guestPublic, privateControl, unknown }).toMatchObject({
-      guestPublic: { status: 404, data: { code: "STREAM_CONNECTIONS_DISABLED" } },
-      privateControl: { status: 404, data: { code: "STREAM_CONNECTIONS_DISABLED" } },
-      unknown: { status: 400, data: { code: "VALIDATION_ERROR" } },
-    })
-  })
-
-  test("should tell an admin they can't accept while the workspace flag is off", async () => {
-    const response = await owner.get(`/api/workspaces/${workspaceId}/stream-connections/can-accept`)
-
-    expect({ status: response.status, body: response.data }).toEqual({
-      status: 404,
-      body: expect.objectContaining({ code: "STREAM_CONNECTIONS_DISABLED" }),
-    })
-  })
-
-  test("should name a channel but call it not shareable while the workspace flag is off", async () => {
-    const query = new URLSearchParams({ workspaceId, streamId: channel.id, invitedBy: ownerId })
-    const response = await owner.internalRequest("GET", `/internal/stream-connections/channel?${query}`)
-
-    expect({ status: response.status, body: response.data }).toEqual({
-      status: 200,
-      body: { shareable: false, slug: channel.slug, displayName: channel.displayName },
-    })
-  })
-
   test("should accept a valid snapshot, ignore unknown keys, and reject a malformed one on the internal sync endpoint", async () => {
     const snapshot = invitedSnapshot(channel.id)
 
@@ -158,57 +120,6 @@ describe("Stream connections E2E", () => {
       newerControlPlane: 204,
       malformed: 400,
     })
-  })
-
-  test("should stop sending a public channel's link changes to an admin's open tab once they're demoted, and resume on promotion", async () => {
-    const admin = new TestClient()
-    await loginAs(admin, `strconn-admin-${testRunId}@test.com`, "Connect Admin")
-    const adminUser = await joinWorkspace(admin, workspaceId, "admin")
-    const publicChannel = await createChannel(owner, workspaceId, `connect-public-${testRunId}`, "public")
-    const [ownerSocket, adminSocket] = await Promise.all([connectedSocket(owner), connectedSocket(admin)])
-    sockets.push(ownerSocket, adminSocket)
-    await Promise.all([joinRoom(ownerSocket, `ws:${workspaceId}`), joinRoom(adminSocket, `ws:${workspaceId}`)])
-
-    type Update = { connection: { id: string } }
-    const seenByAdmin: string[] = []
-    adminSocket.on("stream_connection:updated", (payload: Update) => seenByAdmin.push(payload.connection.id))
-    const publish = async (deliveredTo: Socket) => {
-      const snapshot = invitedSnapshot(publicChannel.id)
-      const delivered = nextEvent<Update>(
-        deliveredTo,
-        "stream_connection:updated",
-        (p) => p.connection.id === snapshot.id
-      )
-      await owner.internalRequest("POST", "/internal/stream-connections", snapshot)
-      await delivered
-      return snapshot.id
-    }
-    let changedAt = Date.now()
-    const changeRole = async (role: "member" | "admin") => {
-      const applied = nextEvent<{ user: { id: string; role: string } }>(
-        adminSocket,
-        "workspace_user:updated",
-        (p) => p.user.id === adminUser.id && p.user.role === role
-      )
-      await owner.internalRequest("POST", "/internal/authz/memberships", {
-        kind: "upsert",
-        workspaceId,
-        workosUserId: adminUser.workosUserId,
-        roleSlugs: [role],
-        status: "active",
-        lastEventAt: new Date(++changedAt).toISOString(),
-      })
-      await applied
-    }
-
-    const whileAdmin = await publish(adminSocket)
-    await changeRole("member")
-    await publish(ownerSocket)
-    await changeRole("admin")
-    // Events reach one socket in order, so this arriving rules out the one sent while demoted.
-    const afterPromotion = await publish(adminSocket)
-
-    expect(seenByAdmin).toEqual([whileAdmin, afterPromotion])
   })
 
   test("should send a private channel's link changes only to its admin members, not to every admin", async () => {

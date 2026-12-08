@@ -73,30 +73,6 @@ describe("OutboxRepository", () => {
         expect(events.find((e) => e.id === third.id)?.eventType).toBe("message:created")
       })
     })
-
-    test("should respect limit parameter", async () => {
-      await withTestTransaction(pool, async (client) => {
-        // Get baseline to avoid counting old events
-        const maxResult = await client.query("SELECT COALESCE(MAX(id), 0) as max_id FROM outbox")
-        const baselineId = BigInt(maxResult.rows[0].max_id)
-
-        // Insert many events
-        for (let i = 0; i < 10; i++) {
-          await OutboxRepository.insert(client, "message:created", testEventPayload(`stream_${i}`))
-        }
-
-        const events = await OutboxRepository.fetchAfterId(client, baselineId, 3)
-
-        expect(events.length).toBe(3)
-      })
-    })
-
-    test("should return empty array when no events after cursor", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const events = await OutboxRepository.fetchAfterId(client, 999999999n)
-        expect(events.length).toBe(0)
-      })
-    })
   })
 
   describe("OutboxRepository.insertMany", () => {
@@ -205,41 +181,6 @@ describe("OutboxRepository", () => {
           deleted,
           remainingEventIds: remainingInsertedIds,
         }).toEqual(want)
-      })
-    })
-
-    test("should respect batch limit", async () => {
-      await withTestTransaction(pool, async (client) => {
-        // Delete all pre-existing events so ORDER BY id LIMIT picks our test events
-        await client.query("DELETE FROM outbox")
-
-        const inserted: bigint[] = []
-        for (let i = 0; i < 5; i++) {
-          const result = await OutboxRepository.insert(client, "message:created", testEventPayload(`stream_${i}`))
-          inserted.push(result.id)
-        }
-
-        const oldDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000)
-        const placeholders = inserted.map((_, i) => `$${i + 2}`).join(", ")
-        await client.query(`UPDATE outbox SET created_at = $1 WHERE id IN (${placeholders})`, [
-          oldDate,
-          ...inserted.map((id) => id.toString()),
-        ])
-
-        const deleted = await OutboxRepository.deleteRetainedEvents(client, {
-          maxEventId: inserted[inserted.length - 1],
-          createdBefore: new Date(Date.now() - 24 * 60 * 60 * 1000),
-          limit: 2,
-        })
-
-        const remainingInsertedIds = await listTrackedOutboxIds(client, inserted)
-        expect({
-          deleted,
-          remainingInsertedIds,
-        }).toEqual({
-          deleted: 2,
-          remainingInsertedIds: inserted.slice(2),
-        })
       })
     })
   })

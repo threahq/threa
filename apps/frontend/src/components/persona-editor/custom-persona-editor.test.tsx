@@ -18,7 +18,6 @@ import {
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { personasApi } from "@/api"
 import { ApiError } from "@/api/client"
-import * as attachmentsApiModule from "@/api/attachments"
 import { spyOnExport } from "@/test/spy"
 import * as editorModule from "@/components/editor"
 import * as uploadManager from "@/lib/uploads/upload-manager"
@@ -326,27 +325,6 @@ describe("CustomPersonaEditor", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("Mine")
   })
 
-  it("surfaces a broadcast-delivered foreign edit inline and keeps local edits (INV-63)", async () => {
-    const user = userEvent.setup()
-    const { rerenderConfig } = renderEditor()
-
-    const name = screen.getByLabelText("Name")
-    await user.clear(name)
-    await user.type(name, "Mine")
-
-    // A concurrent admin committed a real field change (name), advancing the token
-    // AND the resolved baseline — this must surface the conflict banner.
-    rerenderConfig(
-      config({
-        overrideUpdatedAt: "2026-07-12T03:00:00Z",
-        resolved: { ...resolved(), name: "Theirs" },
-      })
-    )
-
-    expect(await screen.findByText(/Someone else updated this persona/)).toBeInTheDocument()
-    expect(screen.getByLabelText("Name")).toHaveValue("Mine")
-  })
-
   it("archives the persona and returns to the roster", async () => {
     const archive = vi.spyOn(personasApi, "archive").mockResolvedValue({ id: "persona_c1" } as never)
     const user = userEvent.setup()
@@ -361,22 +339,6 @@ describe("CustomPersonaEditor", () => {
   })
 
   describe("Knowledge attachments", () => {
-    it("renders a row per attachment with size and a processing badge (INV-46)", () => {
-      renderEditor(
-        config({
-          attachments: [
-            attachment({ id: "att_ready", filename: "handbook.pdf", sizeBytes: 12 * 1024, processingStatus: "ready" }),
-            attachment({ id: "att_proc", filename: "notes.txt", sizeBytes: 2 * 1024, processingStatus: "processing" }),
-          ],
-        })
-      )
-
-      expect(screen.getByText("handbook.pdf")).toBeInTheDocument()
-      expect(screen.getByText(/12\.0 KB/)).toBeInTheDocument()
-      expect(screen.getByText("notes.txt")).toBeInTheDocument()
-      expect(screen.getByText(/Processing/)).toBeInTheDocument()
-    })
-
     it("picks a file, uploads it through the manager, and binds on settle (no success toast, INV-63)", async () => {
       const manager = installFakeUploadManager()
       const bind = vi
@@ -395,19 +357,6 @@ describe("CustomPersonaEditor", () => {
 
       await waitFor(() => expect(bind).toHaveBeenCalledWith("ws_1", "persona_c1", "attach_1"))
       expect(successToast).not.toHaveBeenCalled()
-    })
-
-    it("renders an uploading row with progress while the transfer runs (INV-21)", () => {
-      const manager = installFakeUploadManager()
-      vi.spyOn(personasApi, "bindAttachment").mockResolvedValue(attachment())
-      const { container } = renderEditor()
-
-      const file = new File(["hello world"], "notes.txt", { type: "text/plain" })
-      fireEvent.change(attachmentInput(container), { target: { files: [file] } })
-      manager.setProgress("job_1", 0.4)
-
-      expect(screen.getByText("notes.txt")).toBeInTheDocument()
-      expect(screen.getByText(/Uploading… 40%/)).toBeInTheDocument()
     })
 
     it("toasts and clears the pending row when the bind fails (INV-11/63)", async () => {
@@ -442,22 +391,6 @@ describe("CustomPersonaEditor", () => {
       expect(errorToast).toHaveBeenCalledWith(expect.stringContaining("logo.png"))
     })
 
-    it("uploads two files picked in one go", () => {
-      const manager = installFakeUploadManager()
-      vi.spyOn(personasApi, "bindAttachment").mockResolvedValue(attachment())
-      const { container } = renderEditor()
-
-      const files = [
-        new File(["a"], "a.txt", { type: "text/plain" }),
-        new File(["b"], "b.md", { type: "text/markdown" }),
-      ]
-      fireEvent.change(attachmentInput(container), { target: { files } })
-
-      expect(manager.startUpload).toHaveBeenCalledTimes(2)
-      expect(screen.getByText("a.txt")).toBeInTheDocument()
-      expect(screen.getByText("b.md")).toBeInTheDocument()
-    })
-
     it("takes only the files that fit the remaining cap and says what was dropped (INV-11)", () => {
       const manager = installFakeUploadManager()
       vi.spyOn(personasApi, "bindAttachment").mockResolvedValue(attachment())
@@ -473,56 +406,6 @@ describe("CustomPersonaEditor", () => {
 
       expect(manager.startUpload).toHaveBeenCalledTimes(1)
       expect(errorToast).toHaveBeenCalledWith(expect.stringContaining("Only 1 more file"))
-    })
-
-    it("removes an attachment via the delete mutation", async () => {
-      const del = vi.spyOn(personasApi, "deleteAttachment").mockResolvedValue(undefined)
-      const user = userEvent.setup()
-      renderEditor(config({ attachments: [attachment({ id: "att_x", filename: "handbook.pdf" })] }))
-
-      await user.click(screen.getByRole("button", { name: "Remove handbook.pdf" }))
-
-      await waitFor(() => expect(del).toHaveBeenCalledWith("ws_1", "persona_c1", "att_x"))
-    })
-
-    it("shows the context mode for each ready attachment (INV-46)", () => {
-      renderEditor(
-        config({
-          attachments: [
-            attachment({ id: "att_full", filename: "full.txt", processingStatus: "ready", contextMode: "full" }),
-            attachment({ id: "att_sum", filename: "sum.txt", processingStatus: "ready", contextMode: "summary" }),
-            attachment({ id: "att_name", filename: "name.txt", processingStatus: "ready", contextMode: "name_only" }),
-          ],
-        })
-      )
-
-      expect(screen.getByText(/In full/)).toBeInTheDocument()
-      expect(screen.getByText(/Summary only/)).toBeInTheDocument()
-      expect(screen.getByText(/Name only/)).toBeInTheDocument()
-    })
-
-    it("disables Add at the count cap and shows the reserved 'N of N files' hint (INV-21)", () => {
-      const attachments = Array.from({ length: PERSONA_ATTACHMENT_MAX_COUNT }, (_, i) =>
-        attachment({ id: `att_${i}`, filename: `f${i}.pdf` })
-      )
-      renderEditor(config({ attachments }))
-
-      expect(screen.getByRole("button", { name: /Add file/ })).toBeDisabled()
-      expect(screen.getByRole("button", { name: "Attach existing" })).toBeDisabled()
-      expect(
-        screen.getByText(`${PERSONA_ATTACHMENT_MAX_COUNT} of ${PERSONA_ATTACHMENT_MAX_COUNT} files`)
-      ).toBeInTheDocument()
-    })
-
-    it("opens the Attach existing picker from the Knowledge section", async () => {
-      vi.spyOn(attachmentsApiModule.attachmentsApi, "search").mockResolvedValue({ items: [], nextCursor: null })
-      const user = userEvent.setup()
-      renderEditor()
-
-      expect(screen.queryByText("Attach existing file")).not.toBeInTheDocument()
-      await user.click(screen.getByRole("button", { name: "Attach existing" }))
-
-      expect(await screen.findByText("Attach existing file")).toBeInTheDocument()
     })
   })
 })

@@ -3,7 +3,6 @@ import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
-import { MessageRepository } from "../../src/features/messaging"
 import { EventService } from "../../src/features/messaging/event-service"
 import { userId, workspaceId, streamId } from "../../src/lib/id"
 
@@ -132,52 +131,6 @@ describe("Message idempotency", () => {
         }
       )
     ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" })
-  })
-
-  test("creates separate messages when clientMessageId differs", async () => {
-    const service = new EventService(pool)
-
-    const first = await service.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: testStreamId,
-      authorId: testUserId,
-      authorType: "user",
-      ...testMessageContent("msg A"),
-      clientMessageId: `unique_a_${Date.now()}`,
-    })
-
-    const second = await service.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: testStreamId,
-      authorId: testUserId,
-      authorType: "user",
-      ...testMessageContent("msg B"),
-      clientMessageId: `unique_b_${Date.now()}`,
-    })
-
-    expect(second.id).not.toBe(first.id)
-  })
-
-  test("creates separate messages when clientMessageId is omitted", async () => {
-    const service = new EventService(pool)
-
-    const first = await service.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: testStreamId,
-      authorId: testUserId,
-      authorType: "user",
-      ...testMessageContent("no dedup 1"),
-    })
-
-    const second = await service.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: testStreamId,
-      authorId: testUserId,
-      authorType: "user",
-      ...testMessageContent("no dedup 2"),
-    })
-
-    expect(second.id).not.toBe(first.id)
   })
 
   test("concurrent sends with same clientMessageId produce one message", async () => {

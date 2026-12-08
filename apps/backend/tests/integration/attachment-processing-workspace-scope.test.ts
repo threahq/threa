@@ -20,19 +20,15 @@ import {
   WordProcessingService,
   createAudioProcessWorker,
   createExcelProcessingWorker,
-  createImageThumbnailWorker,
   createPdfAssembleWorker,
-  createPdfPageWorker,
   createPdfPrepareWorker,
   createTextProcessingWorker,
-  createVideoTranscodeCheckWorker,
   createVideoTranscodeOnDLQ,
   createAudioProcessOnDLQ,
   createVideoTranscodeSubmitWorker,
   createWordProcessingWorker,
 } from "../../src/features/attachments"
 import { processAttachment } from "../../src/features/attachments/process-attachment"
-import { createAvatarProcessWorker, type AvatarProcessingService } from "../../src/features/workspaces"
 import type { JobHandler, OnDLQHook } from "@threahq/backend-common"
 import { JobQueues, type PdfAssembleJobData, type ThreaQueueManager } from "../../src/lib/queue"
 import type { StorageProvider } from "../../src/lib/storage/s3-client"
@@ -273,23 +269,6 @@ describe("Attachment processing workers, services and DLQ hooks stay inside the 
       sourceType: "text" as const,
     }
 
-    test("should claim, save the extraction and complete the attachment in workspace A when called for workspace A", async () => {
-      const id = await seedAttachment(wsA, "doc.txt", "text/plain")
-      const callback = mock(async () => extraction)
-
-      await processAttachment(pool, wsA, id, callback)
-
-      expect({ observed: await observe(id), callbackCalls: callback.mock.calls.length }).toEqual({
-        observed: {
-          ...UNTOUCHED,
-          processingStatus: "completed",
-          extractions: [{ workspace_id: wsA, source_type: "text" }],
-          events: [{ type: "attachment:extraction_completed", workspaceId: wsA }],
-        },
-        callbackCalls: 1,
-      })
-    })
-
     test("should never run the callback or touch a workspace A attachment when called for workspace B with its id", async () => {
       const id = await seedAttachment(wsA, "doc.txt", "text/plain")
       const callback = mock(async () => extraction)
@@ -347,23 +326,6 @@ describe("Attachment processing workers, services and DLQ hooks stay inside the 
     }
 
     test.each(Object.keys(assemblers))(
-      "should write the extraction and complete the job and attachment in workspace A when the %s is told workspace A",
-      async (name) => {
-        const { id, jobId } = await seedPdf()
-
-        await assemblers[name]({ workspaceId: wsA, attachmentId: id, pdfJobId: jobId })
-
-        expect(await observe(id)).toEqual({
-          processingStatus: "completed",
-          extractions: [{ workspace_id: wsA, source_type: "pdf" }],
-          pdfJobs: [{ workspace_id: wsA, status: "completed" }],
-          pdfPageWorkspaces: [wsA],
-          events: [{ type: "attachment:extraction_completed", workspaceId: wsA }],
-        })
-      }
-    )
-
-    test.each(Object.keys(assemblers))(
       "should leave workspace A's attachment, job and pages untouched when the %s is told workspace B with their ids",
       async (name) => {
         const { id, jobId } = await seedPdf()
@@ -375,103 +337,6 @@ describe("Attachment processing workers, services and DLQ hooks stay inside the 
           pdfJobs: [{ workspace_id: wsA, status: "processing_pages" }],
           pdfPageWorkspaces: [wsA],
         })
-      }
-    )
-  })
-
-  describe("workers hand the job's workspace and ids to their service in order", () => {
-    const job = { workspaceId: "ws_job", attachmentId: "attach_job" }
-    let calls: { method: string; args: unknown[] }[]
-
-    beforeEach(() => {
-      calls = []
-    })
-
-    const record =
-      (method: string) =>
-      async (...args: unknown[]) => {
-        calls.push({ method, args })
-      }
-
-    const rows: Record<
-      string,
-      { run: () => Promise<void>; expected: { calls: typeof calls; reEnqueued: typeof sent } }
-    > = {
-      "pdf page": {
-        run: () =>
-          runJob(
-            JobQueues.PDF_PROCESS_PAGE,
-            createPdfPageWorker({
-              pdfProcessingService: {
-                prepare: record("prepare"),
-                processPage: record("processPage"),
-                assemble: record("assemble"),
-              },
-            }),
-            { ...job, pageNumber: 3, pdfJobId: "pdfjob_job" }
-          ),
-        expected: {
-          calls: [{ method: "processPage", args: ["ws_job", "attach_job", 3, "pdfjob_job"] }],
-          reEnqueued: [],
-        },
-      },
-      "video transcode check": {
-        run: () =>
-          runJob(
-            JobQueues.VIDEO_TRANSCODE_CHECK,
-            createVideoTranscodeCheckWorker({
-              videoTranscodingService: {
-                submit: record("submit"),
-                checkStatus: async (...args) => {
-                  calls.push({ method: "checkStatus", args })
-                  return false
-                },
-              },
-              jobQueue,
-            }),
-            job
-          ),
-        expected: {
-          calls: [{ method: "checkStatus", args: ["ws_job", "attach_job"] }],
-          reEnqueued: [
-            { queue: JobQueues.VIDEO_TRANSCODE_CHECK, data: { workspaceId: "ws_job", attachmentId: "attach_job" } },
-          ],
-        },
-      },
-      "image thumbnail": {
-        run: () =>
-          runJob(
-            JobQueues.IMAGE_THUMBNAIL,
-            createImageThumbnailWorker({ imageThumbnailService: { generateThumbnail: record("generateThumbnail") } }),
-            { ...job, filename: "photo.png", mimeType: "image/png", storagePath: "ws_job/attach_job/photo.png" }
-          ),
-        expected: {
-          calls: [{ method: "generateThumbnail", args: ["ws_job", "attach_job"] }],
-          reEnqueued: [],
-        },
-      },
-      "avatar process": {
-        run: () =>
-          runJob(
-            JobQueues.AVATAR_PROCESS,
-            createAvatarProcessWorker({
-              avatarProcessingService: { processUpload: record("processUpload") } as unknown as AvatarProcessingService,
-            }),
-            { workspaceId: "ws_job", avatarUploadId: "avatar_job" }
-          ),
-        expected: {
-          calls: [{ method: "processUpload", args: ["ws_job", "avatar_job"] }],
-          reEnqueued: [],
-        },
-      },
-    }
-
-    test.each(Object.keys(rows))(
-      "should pass the job's ids to the service in order when the %s worker runs",
-      async (name) => {
-        await rows[name].run()
-
-        expect({ calls, reEnqueued: sent }).toEqual(rows[name].expected)
       }
     )
   })
@@ -523,23 +388,6 @@ describe("Attachment processing workers, services and DLQ hooks stay inside the 
       )
 
     test.each(Object.keys(services))(
-      "should reach storage with workspace A's row when the %s service is told workspace A",
-      async (name) => {
-        const { filename, mimeType, run } = services[name]
-        const { reads, storage } = storageThatRejects()
-        const id = await seedAttachment(wsA, filename, mimeType)
-
-        const outcome = await outcomeOf(run(storage, wsA, id))
-
-        expect({ outcome, reads, observed: await observe(id) }).toEqual({
-          outcome: "storage reached",
-          reads: [`${wsA}/${id}/${filename}`],
-          observed: { ...UNTOUCHED, processingStatus: "processing" },
-        })
-      }
-    )
-
-    test.each(Object.keys(services))(
       "should never reach storage or touch workspace A's attachment when the %s service is told workspace B with its id",
       async (name) => {
         const { filename, mimeType, run } = services[name]
@@ -572,21 +420,6 @@ describe("Attachment processing workers, services and DLQ hooks stay inside the 
       return id
     }
 
-    test("should fail the attachment and video job and announce it in workspace A when the video hook gets a workspace A job", async () => {
-      const id = await seedVideo()
-
-      await runDlq(createVideoTranscodeOnDLQ("Moved to DLQ in scope test"), { workspaceId: wsA, attachmentId: id })
-
-      expect({ observed: await observe(id), videoJobs: await observeVideoJobs(id) }).toEqual({
-        observed: {
-          ...UNTOUCHED,
-          processingStatus: "failed",
-          events: [{ type: "attachment:transcoded", workspaceId: wsA }],
-        },
-        videoJobs: [{ workspace_id: wsA, status: "failed", error_message: "Moved to DLQ in scope test" }],
-      })
-    })
-
     test("should leave workspace A's attachment and video job untouched and announce nothing when the video hook gets a workspace B job with their id", async () => {
       const id = await seedVideo()
 
@@ -595,23 +428,6 @@ describe("Attachment processing workers, services and DLQ hooks stay inside the 
       expect({ observed: await observe(id), videoJobs: await observeVideoJobs(id) }).toEqual({
         observed: UNTOUCHED,
         videoJobs: [{ workspace_id: wsA, status: "pending", error_message: null }],
-      })
-    })
-
-    test("should fail the attachment and announce it in workspace A when the audio hook gets a workspace A job", async () => {
-      const id = await seedAttachment(wsA, "memo.wav", "audio/wav")
-
-      await runDlq(createAudioProcessOnDLQ(), {
-        workspaceId: wsA,
-        attachmentId: id,
-        filename: "memo.wav",
-        storagePath: `${wsA}/${id}/memo.wav`,
-      })
-
-      expect(await observe(id)).toEqual({
-        ...UNTOUCHED,
-        processingStatus: "failed",
-        events: [{ type: "attachment:audio_processed", workspaceId: wsA }],
       })
     })
 

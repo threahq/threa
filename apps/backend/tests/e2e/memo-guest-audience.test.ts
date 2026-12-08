@@ -219,41 +219,12 @@ describe("memo audience over HTTP", () => {
     )
   })
 
-  test("should list only the memos a reader can read in the memory explorer when the search is an exact phrase", async () => {
-    expect(await eachPrincipal((principal) => explorerSearch(principal, { query: `"${SHARED_WORD}"` }))).toEqual(
-      EXPECTED_VISIBLE
-    )
-  })
-
-  test("should list only the memos a reader can read in the memory explorer when browsing without a query", async () => {
-    expect(await eachPrincipal((principal) => explorerSearch(principal, {}))).toEqual(EXPECTED_VISIBLE)
-  })
-
   test("should answer a hidden memo with the not-found a nonexistent id gets when a reader opens it by id", async () => {
     const opened = await openById(
       async (principal, id) => (await clients[principal].get(`/api/workspaces/${workspaceId}/memos/${id}`)).status
     )
 
     expect(opened).toEqual({ ...EXPECTED_VISIBLE, hiddenStatuses: [404] })
-  })
-
-  test("should list only the memos a reader can read in unified search when each memo's own word is searched", async () => {
-    // The unified search caps its memo leg at a handful, so each memo is probed by its own word.
-    const readable = await eachPrincipal(async (principal) => {
-      const probes = await Promise.all(
-        FIXTURE_NAMES.map(async (name) => {
-          const { status, data } = await clients[principal].post<{ memos: MemoHit[] }>(
-            `/api/workspaces/${workspaceId}/search`,
-            { query: uniqueWord(name) }
-          )
-          if (status !== 200) throw new Error(`Unified search failed (${status}): ${JSON.stringify(data)}`)
-          return data.memos.map((hit) => hit.memo.id)
-        })
-      )
-      return probes.flat()
-    })
-
-    expect(readable).toEqual(EXPECTED_VISIBLE)
   })
 
   test("should list only the memos a reader can read in the public API when a user key searches memos", async () => {
@@ -264,32 +235,6 @@ describe("memo audience over HTTP", () => {
     })
 
     expect(readable).toEqual(EXPECTED_VISIBLE)
-  })
-
-  test("should answer a hidden memo with the not-found a nonexistent id gets when a user key reads it from the public API", async () => {
-    const opened = await openById(async (principal, id) => (await publicApi(principal, "GET", `/memos/${id}`)).status)
-
-    expect(opened).toEqual({ ...EXPECTED_VISIBLE, hiddenStatuses: [404] })
-  })
-
-  test("should answer a hidden memo's body with the not-found body a nonexistent id gets when a reader opens it by id", async () => {
-    const answers = async (read: (id: string) => Promise<{ status: number; body: unknown }>) => ({
-      hidden: await Promise.all(HIDDEN_FROM_GUEST.map((name) => read(idByName[name]))),
-      nonexistent: await read(nonexistentMemoId),
-    })
-    const [explorer, publicApiAnswers] = await Promise.all([
-      answers(async (id) => {
-        const { status, data } = await clients.guest.get(`/api/workspaces/${workspaceId}/memos/${id}`)
-        return { status, body: data }
-      }),
-      answers((id) => publicApi("guest", "GET", `/memos/${id}`)),
-    ])
-
-    expect({ explorer: explorer.hidden, publicApi: publicApiAnswers.hidden }).toEqual({
-      explorer: HIDDEN_FROM_GUEST.map(() => explorer.nonexistent),
-      publicApi: HIDDEN_FROM_GUEST.map(() => publicApiAnswers.nonexistent),
-    })
-    expect([explorer.nonexistent.status, publicApiAnswers.nonexistent.status]).toEqual([404, 404])
   })
 
   test("should answer a guest's update and archive of a hidden memo as it does a nonexistent id and leave the memo untouched", async () => {

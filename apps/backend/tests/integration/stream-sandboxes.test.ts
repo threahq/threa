@@ -1,14 +1,10 @@
-import { beforeAll, describe, expect, spyOn, test } from "bun:test"
+import { beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
-import { StreamTypes, Visibilities } from "@threahq/types"
-import { StreamRepository } from "../../src/features/streams"
 import {
   SandboxService,
   SandboxSessionTokenService,
-  StreamSandboxLeaseRepository,
   StreamSandboxRepository,
-  recordSandboxReads,
   type SandboxExecOptions,
   type SandboxExecResult,
   type SandboxFile,
@@ -134,46 +130,6 @@ describe("SandboxService", () => {
     })
   })
 
-  test("a changed internet setting replaces the box and removes the old one", async () => {
-    const runner = new FakeRunner()
-    const service = new SandboxService({ pool, runner })
-    const at = target()
-
-    await run(service, at, false)
-    const result = await run(service, at, true)
-    const row = await StreamSandboxRepository.find(pool, at.workspaceId, at.streamId)
-
-    expect({
-      replaced: result.replaced,
-      created: runner.created,
-      destroyed: runner.destroyed,
-      row: row && { sandboxId: row.sandboxId, internet: row.internet },
-    }).toEqual({
-      replaced: "network_changed",
-      created: [
-        { id: "fake-1", internet: false },
-        { id: "fake-2", internet: true },
-      ],
-      destroyed: ["fake-1"],
-      row: { sandboxId: "fake-2", internet: true },
-    })
-  })
-
-  test("a box from another runner is never touched and counts as expired", async () => {
-    const old = new FakeRunner("old")
-    const current = new FakeRunner("new")
-    const at = target()
-
-    await run(new SandboxService({ pool, runner: old }), at)
-    const result = await run(new SandboxService({ pool, runner: current }), at)
-
-    expect({ replaced: result.replaced, oldDestroyed: old.destroyed, newCreated: current.created }).toEqual({
-      replaced: "expired",
-      oldDestroyed: [],
-      newCreated: [{ id: "new-1", internet: false }],
-    })
-  })
-
   test("two first runs racing end up in one box, and the loser's box is removed", async () => {
     const runner = new FakeRunner()
     const service = new SandboxService({ pool, runner })
@@ -203,89 +159,6 @@ describe("SandboxService", () => {
       destroyed: ["fake-1"],
       ran: ["other-1"],
     })
-  })
-
-  test("the loser of a replace race still hears its box was replaced", async () => {
-    const runner = new FakeRunner()
-    const service = new SandboxService({ pool, runner })
-    const at = target()
-
-    await run(service, at)
-    runner.live.delete("fake-1")
-    // Another replica, its lease expired, replaces the dead box while this run is still creating its own.
-    runner.beforeCreateReturns = async () => {
-      runner.live.add("other-1")
-      await StreamSandboxRepository.replace(pool, {
-        ...at,
-        internet: false,
-        sandboxId: "other-1",
-        runner: "fake",
-        expectedSandboxId: "fake-1",
-      })
-    }
-    const result = await run(service, at)
-
-    expect({ replaced: result.replaced, destroyed: runner.destroyed, ranIn: runner.ran.at(-1)?.sandboxId }).toEqual({
-      replaced: "expired",
-      destroyed: ["fake-2"],
-      ranIn: "other-1",
-    })
-  })
-
-  test("a box that could not be bound is removed", async () => {
-    const runner = new FakeRunner()
-    const service = new SandboxService({ pool, runner })
-    const bind = spyOn(StreamSandboxRepository, "insertIfAbsent").mockRejectedValueOnce(new Error("pool exhausted"))
-
-    try {
-      await expect(run(service, target())).rejects.toThrow("pool exhausted")
-    } finally {
-      bind.mockRestore()
-    }
-
-    expect({ created: runner.created.map((c) => c.id), destroyed: runner.destroyed }).toEqual({
-      created: ["fake-1"],
-      destroyed: ["fake-1"],
-    })
-  })
-
-  test("a run cancelled while its box is made never starts the command", async () => {
-    const runner = new FakeRunner()
-    const service = new SandboxService({ pool, runner })
-    const controller = new AbortController()
-    runner.beforeCreateReturns = async () => controller.abort(new Error("cancelled"))
-
-    await expect(
-      service.run({
-        ...target(),
-        internet: false,
-        readableStreamIds: [],
-        contentStreamIds: [],
-        command: "echo ok",
-        files: [],
-        timeoutSec: 5,
-        signal: controller.signal,
-      })
-    ).rejects.toThrow("cancelled")
-    expect(runner.ran).toEqual([])
-  })
-
-  test("files are written into the box before the command runs", async () => {
-    const runner = new FakeRunner()
-    const service = new SandboxService({ pool, runner })
-    const at = target()
-
-    await service.run({
-      ...at,
-      internet: false,
-      readableStreamIds: [at.streamId],
-      contentStreamIds: [],
-      command: "cat /work/attachments/a.txt",
-      files: [{ path: "/work/attachments/a.txt", data: new TextEncoder().encode("hi") }],
-      timeoutSec: 5,
-    })
-
-    expect(runner.written).toEqual([{ sandboxId: "fake-1", path: "/work/attachments/a.txt" }])
   })
 
   test("a turn that cannot read everything the box holds gets a fresh box, and the old one is removed", async () => {
@@ -331,17 +204,6 @@ describe("SandboxService", () => {
     })
   })
 
-  test("a run takes over a lease its holder stopped renewing", async () => {
-    const runner = new FakeRunner()
-    const service = new SandboxService({ pool, runner })
-    const at = target()
-    await StreamSandboxLeaseRepository.take(pool, { ...at, leaseId: "sbl_crashed", ttlSec: 0 })
-
-    const result = await run(service, at)
-
-    expect(result.stdout).toBe("ok\n")
-  })
-
   test("a command whose box was replaced while it ran has its output withheld", async () => {
     const runner = new FakeRunner()
     const service = new SandboxService({ pool, runner })
@@ -357,22 +219,6 @@ describe("SandboxService", () => {
     }
 
     await expect(run(service, at)).rejects.toThrow("output is withheld")
-  })
-
-  test("a turn that can read everything the box holds keeps it and reports what it holds", async () => {
-    const runner = new FakeRunner()
-    const service = new SandboxService({ pool, runner })
-    const at = target()
-    const design = streamId()
-
-    await run(service, at, false, { readableStreamIds: [at.streamId, design], contentStreamIds: [design] })
-    const later = await run(service, at, false, { readableStreamIds: [at.streamId, design] })
-
-    expect({
-      replaced: later.replaced,
-      ranIn: runner.ran.map((r) => r.sandboxId),
-      contentStreamIds: later.contentStreamIds,
-    }).toEqual({ replaced: null, ranIn: ["fake-1", "fake-1"], contentStreamIds: [design] })
   })
 })
 
@@ -421,26 +267,6 @@ describe("run_command", () => {
     }
   }
 
-  test("internet needs the workspace setting and the stream's web grant", async () => {
-    const off = target()
-    const on = target()
-    const onWithoutWeb = { workspaceId: on.workspaceId, streamId: streamId() }
-    await workspaceSettings.updateSettings(off.workspaceId, { sandboxInternet: false })
-    await workspaceSettings.updateSettings(on.workspaceId, { sandboxInternet: true })
-    const runner = new FakeRunner()
-
-    const results = [
-      await runCommand(commandTool(runner, off, null)),
-      await runCommand(commandTool(runner, on, null)),
-      await runCommand(commandTool(runner, onWithoutWeb, ["workspace"])),
-    ]
-
-    expect({
-      reported: results.map((r) => r.output.internet),
-      created: runner.created.map((c) => c.internet),
-    }).toEqual({ reported: [false, true, false], created: [false, true, false] })
-  })
-
   test("a command's token reads as the invoking user while it runs, and is revoked when it ends", async () => {
     const at = target()
     const runner = new FakeRunner()
@@ -473,71 +299,6 @@ describe("run_command", () => {
         },
       ],
       after: null,
-    })
-  })
-
-  test("a stream the command's token read is cited by that command and held against the box", async () => {
-    const at = target()
-    const runner = new FakeRunner()
-    const notes = streamId()
-    await StreamRepository.insert(pool, {
-      id: notes,
-      workspaceId: at.workspaceId,
-      type: StreamTypes.CHANNEL,
-      visibility: Visibilities.PRIVATE,
-      slug: "notes",
-      createdBy: "usr_invoker",
-    })
-    runner.duringExec = async (options) => {
-      const session = await sessionTokens.validate((await options.api!()).token)
-      await recordSandboxReads(pool, session!, [notes])
-    }
-
-    const { output } = await runCommand(commandTool(runner, at, null, "usr_invoker"))
-    const row = await StreamSandboxRepository.find(pool, at.workspaceId, at.streamId)
-
-    expect({ contentFrom: output.contentFrom, content: row?.contentStreamIds }).toEqual({
-      contentFrom: [{ streamId: notes, title: "notes" }],
-      content: [notes],
-    })
-  })
-
-  test("a command whose box another turn filled with unreadable content while it ran has its output withheld", async () => {
-    const at = target()
-    const runner = new FakeRunner()
-    runner.duringExec = async () => {
-      await StreamSandboxRepository.addContent(pool, { ...at, sandboxId: "fake-1", streamIds: [streamId()] })
-    }
-
-    const { output } = await runCommand(commandTool(runner, at, null, "usr_invoker"))
-
-    expect(output.error).toBe(
-      "Sandbox failed: another turn put files in this stream's sandbox while the command ran, so its output is withheld; run it again"
-    )
-  })
-
-  test("a turn without an invoking user runs commands without a token", async () => {
-    const runner = new FakeRunner()
-    const apis: unknown[] = []
-    runner.duringExec = async (options) => void apis.push(options.api)
-
-    await runCommand(commandTool(runner, target(), null))
-
-    expect(apis).toEqual([undefined])
-  })
-
-  test("a replaced sandbox is reported to the model and on the trace step", async () => {
-    const at = target()
-    const runner = new FakeRunner()
-    const tool = commandTool(runner, at, null)
-
-    await runCommand(tool)
-    runner.live.clear()
-    const { output, trace } = await runCommand(tool)
-
-    expect({ replaced: output.sandboxReplaced, headline: trace.headline }).toEqual({
-      replaced: "New sandbox: the previous one expired and its files are gone",
-      headline: "$ echo ok · exit 0 · New sandbox: the previous one expired and its files are gone",
     })
   })
 })

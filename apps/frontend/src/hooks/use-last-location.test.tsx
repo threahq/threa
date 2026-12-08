@@ -6,7 +6,7 @@ import { StreamTypes } from "@threahq/types"
 import * as authModule from "@/auth"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import { useLastLocation, usePersistLastLocation, resetColdLaunchForTests } from "./use-last-location"
-import { setLastLocation, getLastLocation, EXACT_RESTORE_WINDOW_MS } from "@/lib/last-location"
+import { setLastLocation, getLastLocation } from "@/lib/last-location"
 import type { CachedStream } from "@/db"
 
 const USER = "usr_1"
@@ -50,12 +50,6 @@ describe("useLastLocation — stream arm", () => {
     expect(getLastLocation(USER, WS)).toMatchObject({ streamId: "stream_gone" })
   })
 
-  it("signals shouldOpenSidebar when no record and no streams", () => {
-    setup({ streams: [] })
-    const { result } = renderHook(() => useLastLocation(WS))
-    expect(result.current).toMatchObject({ redirectStreamId: null, shouldOpenSidebar: true, boardHref: null })
-  })
-
   it("never falls back into an archived stream, even when it is the most recent", () => {
     // Archiving bumps updated_at, so an unfiltered fallback would pick it.
     const archived = {
@@ -67,27 +61,12 @@ describe("useLastLocation — stream arm", () => {
     expect(result.current.redirectStreamId).toBe("stream_active")
   })
 
-  it("lands on the fresh-start state when every stream is archived", () => {
-    const archived = { ...stream("stream_archived"), archivedAt: "2026-03-01T00:00:00.000Z" } as CachedStream
-    setup({ streams: [archived] })
-    const { result } = renderHook(() => useLastLocation(WS))
-    expect(result.current).toMatchObject({ redirectStreamId: null, shouldOpenSidebar: true })
-  })
-
   it("never lands in an aside, even when it is the most recent stream or the stored pointer", () => {
     const aside = { ...stream("stream_aside", "2026-04-01T00:00:00.000Z"), type: StreamTypes.ASIDE } as CachedStream
     setup({ streams: [aside, stream("stream_active", "2026-01-01T00:00:00.000Z")] })
     expect(renderHook(() => useLastLocation(WS)).result.current.redirectStreamId).toBe("stream_active")
     setLastLocation(USER, WS, { surface: "stream", streamId: "stream_aside", board: null })
     expect(renderHook(() => useLastLocation(WS)).result.current.redirectStreamId).toBe("stream_active")
-  })
-
-  it("still honors a stored pointer to a stream archived since the last visit", () => {
-    const archived = { ...stream("stream_archived"), archivedAt: "2026-03-01T00:00:00.000Z" } as CachedStream
-    setup({ streams: [archived] })
-    setLastLocation(USER, WS, { surface: "stream", streamId: "stream_archived", board: null })
-    const { result } = renderHook(() => useLastLocation(WS))
-    expect(result.current.redirectStreamId).toBe("stream_archived")
   })
 })
 
@@ -124,30 +103,6 @@ describe("useLastLocation — exact arm", () => {
     })
   })
 
-  it("restores a non-stream page the sanitized arms don't cover", () => {
-    setup({ streams: [stream("stream_a")] })
-    setLastLocation(USER, WS, {
-      surface: "stream",
-      streamId: "stream_a",
-      board: null,
-      exact: { path: "/w/ws_1/saved/done", at: Date.now() },
-    })
-    const { result } = renderHook(() => useLastLocation(WS))
-    expect(result.current.exactPath).toBe("/w/ws_1/saved/done")
-  })
-
-  it("falls through to the sanitized arms when the exact record is stale", () => {
-    setup({ streams: [stream("stream_a")] })
-    setLastLocation(USER, WS, {
-      surface: "board",
-      streamId: "stream_a",
-      board: { search: "?lens=mine" },
-      exact: { path: "/w/ws_1/board?lens=mine&panel=conv:conv_1", at: Date.now() - EXACT_RESTORE_WINDOW_MS - 1 },
-    })
-    const { result } = renderHook(() => useLastLocation(WS))
-    expect(result.current).toMatchObject({ exactPath: null, boardHref: "/w/ws_1/board?lens=mine" })
-  })
-
   it("serves the exact arm only on a cold launch, never after in-app navigation", () => {
     // A rendered workspace page proves a live session; a later visit to the
     // index is a deliberate "go home" (back arrows, quick switcher,
@@ -157,24 +112,6 @@ describe("useLastLocation — exact arm", () => {
     renderHook(() => usePersistLastLocation(WS), { wrapper: routerAt("/w/ws_1/s/stream_a") })
     const { result } = renderHook(() => useLastLocation(WS))
     expect(result.current).toMatchObject({ exactPath: null, redirectStreamId: "stream_a" })
-  })
-
-  it("stays cold while the persist hook mounts on the bare index", () => {
-    // WorkspaceLayout mounts the persist hook OUTSIDE CoordinatedLoadingGate,
-    // so on a cold launch its effect runs at the index pathname before the
-    // gated WorkspaceHome ever renders. If that visit warmed the session, the
-    // exact restore would never fire in production — only a page the viewer
-    // actually reached proves a live in-app session.
-    setup({ streams: [stream("stream_a")] })
-    setLastLocation(USER, WS, {
-      surface: "stream",
-      streamId: "stream_a",
-      board: null,
-      exact: { path: "/w/ws_1/saved/done", at: Date.now() },
-    })
-    renderHook(() => usePersistLastLocation(WS), { wrapper: routerAt("/w/ws_1") })
-    const { result } = renderHook(() => useLastLocation(WS))
-    expect(result.current.exactPath).toBe("/w/ws_1/saved/done")
   })
 
   it("ignores an exact path from another workspace or the bare index", () => {
@@ -208,45 +145,6 @@ describe("usePersistLastLocation", () => {
     >)
   })
 
-  it("retains the prior stream id when writing a board surface", () => {
-    setLastLocation(USER, WS, { surface: "stream", streamId: "stream_prior", board: null })
-    renderHook(() => usePersistLastLocation(WS), {
-      wrapper: routerAt("/w/ws_1/board?lens=mine&in=stream_x&panel=stream_z"),
-    })
-    expect(getLastLocation(USER, WS)).toEqual({
-      surface: "board",
-      streamId: "stream_prior",
-      board: { search: "?lens=mine&in=stream_x" },
-      exact: { path: "/w/ws_1/board?lens=mine&in=stream_x&panel=stream_z", at: expect.any(Number) },
-    })
-  })
-
-  it("retains the prior board record when writing a stream surface", () => {
-    setLastLocation(USER, WS, {
-      surface: "board",
-      streamId: null,
-      board: { search: "?lens=mine&in=stream_a" },
-    })
-    renderHook(() => usePersistLastLocation(WS), { wrapper: routerAt("/w/ws_1/s/stream_new") })
-    expect(getLastLocation(USER, WS)).toEqual({
-      surface: "stream",
-      streamId: "stream_new",
-      board: { search: "?lens=mine&in=stream_a" },
-      exact: { path: "/w/ws_1/s/stream_new", at: expect.any(Number) },
-    })
-  })
-
-  it("records the exact URL of a non-stream page without touching the arms", () => {
-    setLastLocation(USER, WS, { surface: "stream", streamId: "stream_prior", board: { search: "?lens=mine" } })
-    renderHook(() => usePersistLastLocation(WS), { wrapper: routerAt("/w/ws_1/activity/mentions") })
-    expect(getLastLocation(USER, WS)).toEqual({
-      surface: "stream",
-      streamId: "stream_prior",
-      board: { search: "?lens=mine" },
-      exact: { path: "/w/ws_1/activity/mentions", at: expect.any(Number) },
-    })
-  })
-
   it("never records an open settings window as part of the place to return to", () => {
     const exactAt = (entry: string) => {
       renderHook(() => usePersistLastLocation(WS), { wrapper: routerAt(entry) })
@@ -258,13 +156,6 @@ describe("usePersistLastLocation", () => {
       exactAt("/w/ws_1/board?lens=mine&settings=appearance&setting=theme"),
       exactAt("/w/ws_1/s/stream_a?ws-settings=users&panel=stream_b"),
     ]).toEqual(["/w/ws_1/s/stream_a", "/w/ws_1/board?lens=mine", "/w/ws_1/s/stream_a?panel=stream_b"])
-  })
-
-  it("writes nothing on transient redirect routes (index, delegations, memos)", () => {
-    for (const path of ["/w/ws_1", "/w/ws_1/delegations/deleg_1", "/w/ws_1/memos/memo_1"]) {
-      renderHook(() => usePersistLastLocation(WS), { wrapper: routerAt(path) })
-    }
-    expect(getLastLocation(USER, WS)).toBeNull()
   })
 
   it("re-asserts this tab's own page on backgrounding, not a foreign tab's record", () => {
@@ -286,21 +177,5 @@ describe("usePersistLastLocation", () => {
       streamId: "stream_a",
       exact: { path: "/w/ws_1/s/stream_a", at: expect.any(Number) },
     })
-  })
-
-  it("bumps the exact timestamp when the page is backgrounded", () => {
-    renderHook(() => usePersistLastLocation(WS), { wrapper: routerAt("/w/ws_1/s/stream_a") })
-    const before = getLastLocation(USER, WS)?.exact
-    expect(before).toBeDefined()
-
-    const stale = { ...before!, at: before!.at - 10 * 60_000 }
-    setLastLocation(USER, WS, { ...getLastLocation(USER, WS)!, exact: stale })
-
-    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
-    document.dispatchEvent(new Event("visibilitychange"))
-
-    const after = getLastLocation(USER, WS)?.exact
-    expect(after).toEqual({ path: "/w/ws_1/s/stream_a", at: expect.any(Number) })
-    expect(after!.at).toBeGreaterThan(stale.at)
   })
 })

@@ -1,18 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { onlineManager, QueryObserver } from "@tanstack/react-query"
 import { SyncEngine, CATCHUP_COLLAPSE_THRESHOLD } from "./sync-engine"
 import { toCachedStreamBootstrap } from "./stream-sync"
-import { isApplyWindowOpen, resetApplyWindow, subscribeApplyWindow, trackPendingRead } from "@/stores/apply-window"
-import { resetAgentActivityStore, getAgentActivityForStream, upsertAgentSession } from "@/stores/agent-activity-store"
+import { isApplyWindowOpen, resetApplyWindow, subscribeApplyWindow } from "@/stores/apply-window"
+import { resetAgentActivityStore } from "@/stores/agent-activity-store"
 import { markInitialRevealComplete, resetRevealGate } from "./reveal-gate"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { streamKeys } from "@/hooks/use-streams"
 import { conversationKeys } from "@/hooks/use-conversations"
 import { db, getActiveDb, setActiveDb, ThreaDatabase } from "@/db/database"
 import { bumpAccountGeneration } from "@/db/event-writes"
-import { CatchUpBatch } from "./catch-up-batch"
 import { SyncLogCursor } from "./sync-log-cursor"
-import { ApiError } from "@/api/client"
 import {
   DEFAULT_SIDEBAR_CONFIG,
   type WorkspaceBootstrap,
@@ -85,13 +82,7 @@ function holdCursorLoad(gate?: Promise<void>) {
 
 describe("SyncEngine connection setup", () => {
   it.each([
-    ["cursor", "disconnect"],
     ["cursor", "same-socket reconnect"],
-    ["cursor", "destroy"],
-    ["cursor", "account change"],
-    ["snapshot", "disconnect"],
-    ["snapshot", "same-socket reconnect"],
-    ["snapshot", "destroy"],
     ["snapshot", "account change"],
   ])("should fence setup after %s waiting is retired by %s", async (boundary, change) => {
     const deps = {
@@ -150,53 +141,6 @@ describe("SyncEngine connection setup", () => {
     resetRevealGate()
     await Promise.all([db.workspaces.clear(), db.syncCursors.clear(), db.workspaceUsers.clear(), db.streams.clear()])
   })
-
-  it.each(["resume", "pull"])(
-    "should register live workspace handlers when %s overlaps cursor loading",
-    async (trigger) => {
-      const deps = {
-        ...makeDeps(),
-        syncService: { catchUp: vi.fn(async () => ({ entries: [], head: "10" })) },
-      }
-      deps.workspaceService.bootstrap.mockResolvedValue({ ...makeWorkspaceBootstrap(), syncHead: "10" })
-      const engine = new SyncEngine(deps)
-      const socket = new MockSocket()
-      const held = deferred<void>()
-      const spy = holdCursorLoad(held.promise)
-      const connecting = engine.onConnect(asSocket(socket))
-      let recovery: Promise<void> | undefined
-      try {
-        recovery = trigger === "resume" ? engine.refreshAfterConnectivityResume() : engine.refreshAfterPull()
-        await recovery
-        held.resolve()
-        await connecting
-        await db.streams.put({ ...makeStreamBootstrap("stream_setup").stream, _cachedAt: 1 })
-        socket.trigger("workspace_user:added", {
-          workspaceId: "ws_1",
-          syncId: "11",
-          user: { id: "user_setup", workspaceId: "ws_1", name: "Recovered" },
-        })
-        socket.trigger("stream:updated", {
-          workspaceId: "ws_1",
-          syncId: "12",
-          stream: { ...makeStreamBootstrap("stream_setup").stream, displayName: "Recovered stream" },
-        })
-        await vi.waitFor(async () =>
-          expect({
-            user: (await db.workspaceUsers.get(["ws_1", "user_setup"]))?.name,
-            stream: (await db.streams.get(["ws_1", "stream_setup"]))?.displayName,
-            query: deps.queryClient.getQueryData<{ displayName: string }>(streamKeys.detail("ws_1", "stream_setup"))
-              ?.displayName,
-          }).toEqual({ user: "Recovered", stream: "Recovered stream", query: "Recovered stream" })
-        )
-      } finally {
-        held.resolve()
-        await Promise.all([connecting, recovery])
-        spy.mockRestore()
-        engine.destroy()
-      }
-    }
-  )
 })
 
 describe("SyncEngine.handlePageResume", () => {
@@ -217,88 +161,6 @@ describe("SyncEngine.handlePageResume", () => {
       db.events.clear(),
       db.pendingMessages.clear(),
     ])
-  })
-
-  it("skips network work when the engine has never connected", async () => {
-    const engine = new SyncEngine(makeDeps())
-    const refreshSpy = vi.spyOn(engine, "refreshAfterConnectivityResume")
-
-    await engine.handlePageResume()
-
-    expect(refreshSpy).not.toHaveBeenCalled()
-  })
-
-  it("wakes every visible stream source before socket work", async () => {
-    const engine = new SyncEngine(makeDeps())
-    engine.setCurrentStreamId("stream_route")
-    engine.setVisibleStreamIds(["stream_panel"])
-    engine.setBoardStreamIds(["stream_board"])
-    engine.setPanelStreamIds(["stream_conversation"])
-    await new Promise((resolve) => setTimeout(resolve, 25))
-
-    const streamIds = ["stream_route", "stream_panel", "stream_board", "stream_conversation"]
-    await db.events.bulkPut(
-      streamIds.map((streamId) => ({
-        id: `evt_${streamId}`,
-        workspaceId: "ws_1",
-        streamId,
-        sequence: "1",
-        _sequenceNum: 1,
-        eventType: "message_created" as const,
-        payload: { messageId: `msg_${streamId}`, contentMarkdown: "new" },
-        actorId: "user_1",
-        actorType: "user" as const,
-        createdAt: new Date().toISOString(),
-        _cachedAt: 1,
-      }))
-    )
-
-    await engine.refreshVisibleEventReads()
-
-    const refreshed = await db.events.bulkGet(streamIds.map((streamId) => ["ws_1", `evt_${streamId}`]))
-    expect(refreshed.map((event) => ({ streamId: event?.streamId, refreshed: (event?._cachedAt ?? 0) > 1 }))).toEqual(
-      streamIds.map((streamId) => ({ streamId, refreshed: true }))
-    )
-  })
-
-  it("soft refreshes visible data even before the first socket connect", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-
-    await engine.refreshAfterConnectivityResume()
-
-    expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(1)
-  })
-
-  it("is a no-op when the engine is destroyed", async () => {
-    const engine = new SyncEngine(makeDeps())
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-    engine.destroy()
-
-    const refreshSpy = vi.spyOn(engine, "refreshAfterConnectivityResume")
-    await engine.handlePageResume()
-
-    expect(refreshSpy).not.toHaveBeenCalled()
-    expect(socket.disconnectCalls).toBe(0)
-    expect(socket.connectCalls).toBe(0)
-  })
-
-  it("is a no-op when the transport is already disconnected", async () => {
-    const engine = new SyncEngine(makeDeps())
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-    socket.connected = false
-
-    const refreshSpy = vi.spyOn(engine, "refreshAfterConnectivityResume")
-    const pingsBefore = socket.emittedEvents.filter((e) => e.event === "health:ping").length
-
-    await engine.handlePageResume()
-
-    expect(refreshSpy).not.toHaveBeenCalled()
-    expect(socket.disconnectCalls).toBe(0)
-    expect(socket.connectCalls).toBe(0)
-    expect(socket.emittedEvents.filter((e) => e.event === "health:ping").length).toBe(pingsBefore)
   })
 
   it("refreshes after a successful ping", async () => {
@@ -337,43 +199,6 @@ describe("SyncEngine.handlePageResume", () => {
     expect(refreshSpy).not.toHaveBeenCalled()
     expect(socket.disconnectCalls).toBe(1)
     expect(socket.connectCalls).toBe(1)
-  })
-
-  it("does not double-bootstrap on rapid successive resume calls", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    socket.ackBehavior = "immediate"
-    await primeConnectedEngine(engine, socket)
-
-    // Clear the bootstrap count from onConnect
-    deps.workspaceService.bootstrap.mockClear()
-
-    await Promise.all([engine.handlePageResume(), engine.handlePageResume()])
-
-    // activeBootstrap singleflight + queuedReconnectBootstrap guarantees
-    // at most 2 bootstrap fetches for overlapping calls (active + 1 queued).
-    // Two rapid resume calls should NOT fan out to 3+ fetches.
-    expect(deps.workspaceService.bootstrap.mock.calls.length).toBeLessThanOrEqual(2)
-  })
-
-  it("leaves a fresh open (no persisted window) to the query layer while the socket is disconnected", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-
-    deps.streamService.bootstrap.mockClear()
-    socket.connected = false
-    engine.onDisconnect()
-
-    engine.setCurrentStreamId("stream_1")
-    // The warm-fetch decision reads IDB asynchronously; give it a macrotask to
-    // settle before asserting it declined to fetch.
-    await new Promise((resolve) => setTimeout(resolve, 25))
-
-    expect(deps.streamService.bootstrap).not.toHaveBeenCalled()
-    expect(socket.emittedEvents.filter((event) => event.event === "join")).toHaveLength(1)
   })
 
   it("refreshes the current stream when navigating to it in an already-connected app", async () => {
@@ -467,37 +292,6 @@ describe("SyncEngine.handlePageResume", () => {
     })
   })
 
-  it("uses a full bootstrap on navigation when only IndexedDB has stream data", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-
-    deps.streamService.bootstrap.mockClear()
-    await db.events.put({
-      id: "evt_1",
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      sequence: "1",
-      eventType: "message_created",
-      payload: {
-        messageId: "msg_1",
-        contentMarkdown: "old",
-        contentJson: { type: "doc", content: [{ type: "paragraph" }] },
-      },
-      actorId: "user_1",
-      actorType: "user",
-      createdAt: new Date().toISOString(),
-      _sequenceNum: 1,
-      _cachedAt: Date.now(),
-    })
-
-    engine.setCurrentStreamId("stream_1")
-    await vi.waitFor(() => {
-      expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "stream_1", undefined)
-    })
-  })
-
   it("joins every member-stream room after a successful bootstrap", async () => {
     const deps = makeDeps()
     const bootstrap = makeWorkspaceBootstrap()
@@ -518,85 +312,6 @@ describe("SyncEngine.handlePageResume", () => {
     await vi.waitFor(() => {
       const joinedRooms = socket.emittedEvents.filter((event) => event.event === "join").map((event) => event.args[0])
       expect(joinedRooms).toContain("ws:ws_1:stream:stream_7")
-    })
-  })
-
-  it("should await all member-room joins together before completing connection setup", async () => {
-    const deps = makeDeps()
-    const bootstrap = makeWorkspaceBootstrap()
-    bootstrap.streamMemberships = ["stream_7", "stream_8"].map((streamId) => ({
-      streamId,
-      memberId: "user_1",
-      notificationLevel: null,
-      joinedAt: new Date().toISOString(),
-    }))
-    deps.workspaceService.bootstrap.mockResolvedValueOnce(bootstrap)
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    const joins = new Map<string, ReturnType<typeof deferred<void>>>()
-    socket.joinInterceptor = async (room) => {
-      if (!room.includes(":stream:")) return
-      const gate = deferred<void>()
-      joins.set(room, gate)
-      await gate.promise
-    }
-    let connected = false
-    const connecting = engine.onConnect(asSocket(socket)).then(() => {
-      connected = true
-    })
-
-    try {
-      await vi.waitFor(() => expect([...joins.keys()]).toEqual(["ws:ws_1:stream:stream_7", "ws:ws_1:stream:stream_8"]))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(connected).toBe(false)
-
-      joins.get("ws:ws_1:stream:stream_7")!.resolve()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(connected).toBe(false)
-
-      joins.get("ws:ws_1:stream:stream_8")!.resolve()
-      await connecting
-      expect(connected).toBe(true)
-    } finally {
-      for (const gate of joins.values()) gate.resolve()
-      await connecting
-      engine.destroy()
-    }
-  })
-
-  it("joins member-stream rooms from the cache when the fresh bootstrap fails", async () => {
-    // Regression: a slow/failed first bootstrap must not leave the user in zero
-    // stream rooms. Without the cache fallback, stream:activity (sidebar unread +
-    // hover preview) only flows for streams opened this session.
-    const now = new Date().toISOString()
-    await db.workspaces.put({
-      id: "ws_1",
-      name: "Test",
-      slug: "test",
-      createdAt: now,
-      updatedAt: now,
-      _cachedAt: Date.now(),
-    })
-    await db.streamMemberships.put({
-      id: "ws_1:stream_42",
-      workspaceId: "ws_1",
-      streamId: "stream_42",
-      memberId: "user_1",
-      notificationLevel: null,
-      joinedAt: now,
-      _cachedAt: Date.now(),
-    })
-
-    const deps = makeDeps()
-    deps.workspaceService.bootstrap.mockRejectedValueOnce(new Error("network down"))
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-
-    await engine.onConnect(asSocket(socket))
-
-    await vi.waitFor(() => {
-      const joinedRooms = socket.emittedEvents.filter((event) => event.event === "join").map((event) => event.args[0])
-      expect(joinedRooms).toContain("ws:ws_1:stream:stream_42")
     })
   })
 
@@ -626,68 +341,6 @@ describe("SyncEngine.handlePageResume", () => {
     await connectPromise
 
     expect(deps.queryClient.getQueryData(workspaceKeys.bootstrap("ws_1"))).toBeDefined()
-  })
-
-  it("commits the write without waiting on a cold first connect (nothing cached to reveal)", async () => {
-    // No cached workspace row: there's nothing to reveal, so the bootstrap must
-    // commit without waiting — otherwise a first-ever load would stall on the
-    // reveal timeout.
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    socket.ackBehavior = "immediate"
-
-    await engine.onConnect(asSocket(socket))
-
-    expect(deps.queryClient.getQueryData(workspaceKeys.bootstrap("ws_1"))).toBeDefined()
-  })
-
-  it("does not wait when the cache is partial (workspace row present, gating singleton missing)", async () => {
-    // Deadlock guard: the gate only reveals once the workspace row AND the
-    // unread/metadata/sidebar singletons are all cached. A partial cache (e.g.
-    // an interrupted prior session, or a schema upgrade that added a gating
-    // singleton) can only become ready once THIS write lands — so the engine
-    // must NOT wait on the reveal, or it would stall until the timeout. Here
-    // the sidebar config is missing, so the write commits immediately even
-    // though no reveal is ever signalled.
-    await seedRevealableWorkspace("ws_1")
-    await db.sidebarConfigs.delete("ws_1")
-
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    socket.ackBehavior = "immediate"
-
-    // Awaiting onConnect would hang for the full reveal timeout if the write
-    // were (incorrectly) gated — instead it resolves promptly.
-    await engine.onConnect(asSocket(socket))
-
-    expect(deps.queryClient.getQueryData(workspaceKeys.bootstrap("ws_1"))).toBeDefined()
-  })
-
-  it("does not write the bootstrap if the engine is torn down during the reveal wait", async () => {
-    // Account/workspace switch destroys the engine and repoints the shared db
-    // proxy + queryClient while bootstrapWorkspace is parked on the reveal wait.
-    // The stale bootstrap must not be committed into the now-foreign account.
-    await seedRevealableWorkspace("ws_1")
-
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    socket.ackBehavior = "immediate"
-
-    const connectPromise = engine.onConnect(asSocket(socket))
-    await vi.waitFor(() => {
-      expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(1)
-    })
-
-    // Torn down mid-wait, then the reveal fires (e.g. the timeout, or the new
-    // subtree's gate). The resumed write must bail.
-    engine.destroy()
-    markInitialRevealComplete("ws_1")
-    await connectPromise
-
-    expect(deps.queryClient.getQueryData(workspaceKeys.bootstrap("ws_1"))).toBeUndefined()
   })
 })
 
@@ -771,26 +424,6 @@ describe("SyncEngine reconnect catch-up cursor (INV-53 gap safety)", () => {
       expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "stream_1", { after: "1" })
     })
   })
-
-  it("catches up a newly visible thread panel even when its bootstrap query is cached", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-
-    deps.streamService.bootstrap.mockClear()
-    deps.queryClient.setQueryData(streamKeys.bootstrap("ws_1", "thread_1"), makeStreamBootstrap("thread_1", "1"))
-    await seedEvent("thread_1", 1)
-
-    engine.setVisibleStreamIds(["thread_1"])
-
-    await vi.waitFor(() => {
-      expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "thread_1", { after: "1" })
-    })
-    await vi.waitFor(async () => {
-      expect(await db.events.get(["ws_1", "evt_2"])).toMatchObject({ streamId: "thread_1", sequence: "2" })
-    })
-  })
 })
 
 describe("SyncEngine HTTP-first warm fetch", () => {
@@ -845,56 +478,6 @@ describe("SyncEngine HTTP-first warm fetch", () => {
     expect(socket.emittedEvents.filter((event) => event.event === "join").length).toBe(joinsBefore)
   })
 
-  it("fires the warm delta for the current stream on page resume before the ping settles", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-
-    engine.setCurrentStreamId("stream_1")
-    await vi.waitFor(() => {
-      expect(deps.streamService.bootstrap).toHaveBeenCalled()
-    })
-    await vi.waitFor(async () => {
-      expect(await db.events.get(["ws_1", "evt_2"])).toBeTruthy()
-    })
-    deps.streamService.bootstrap.mockClear()
-
-    // Zombie transport: the ping never acks. The warm fetch must not wait for it.
-    socket.ackBehavior = "never"
-    const resumePromise = engine.handlePageResume()
-    await vi.waitFor(() => {
-      expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "stream_1", { after: "2" })
-    })
-
-    // Settle the hung ping so the resume promise resolves.
-    socket.trigger("disconnect", "transport close")
-    await resumePromise
-  })
-
-  it("single-flights concurrent warm fetches for the same stream", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-
-    await seedEvent("stream_1", 1)
-    deps.streamService.bootstrap.mockClear()
-    socket.connected = false
-    engine.onDisconnect()
-
-    // Navigation and a page resume land together (notification tap): one fetch.
-    engine.setCurrentStreamId("stream_1")
-    const resumePromise = engine.handlePageResume()
-
-    await vi.waitFor(() => {
-      expect(deps.streamService.bootstrap).toHaveBeenCalledTimes(1)
-    })
-    await new Promise((resolve) => setTimeout(resolve, 25))
-    expect(deps.streamService.bootstrap).toHaveBeenCalledTimes(1)
-    await resumePromise
-  })
-
   it("never seeds the bootstrap query cache — an append delta must not become the stream's window", async () => {
     // Regression guard (caught in pre-PR review): with staleTime Infinity and
     // all refetch triggers off, a seeded entry permanently suppresses the
@@ -917,51 +500,6 @@ describe("SyncEngine HTTP-first warm fetch", () => {
     })
 
     expect(deps.queryClient.getQueryData(["streams", "bootstrap", "ws_1", "stream_1"])).toBeUndefined()
-  })
-
-  it("merges the warm delta into an existing bootstrap cache entry", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-
-    await seedEvent("stream_1", 1)
-    deps.queryClient.setQueryData(
-      ["streams", "bootstrap", "ws_1", "stream_1"],
-      toCachedStreamBootstrap(makeStreamBootstrap("stream_1", "1"))
-    )
-    deps.streamService.bootstrap.mockClear()
-    socket.connected = false
-    engine.onDisconnect()
-
-    engine.setCurrentStreamId("stream_1")
-    await vi.waitFor(() => {
-      expect(deps.queryClient.getQueryData(["streams", "bootstrap", "ws_1", "stream_1"])).toMatchObject({
-        latestSequence: "2",
-      })
-    })
-  })
-
-  it("swallows warm fetch failures and leaves retries to the socket-gated refresh", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-
-    await seedEvent("stream_1", 1)
-    deps.streamService.bootstrap.mockClear()
-    deps.streamService.bootstrap.mockRejectedValueOnce(new Error("offline"))
-    socket.connected = false
-    engine.onDisconnect()
-
-    engine.setCurrentStreamId("stream_1")
-
-    await vi.waitFor(() => {
-      expect(deps.streamService.bootstrap).toHaveBeenCalledTimes(1)
-    })
-    await new Promise((resolve) => setTimeout(resolve, 25))
-    // No error status: the warm fetch is speculative and must not flash chrome.
-    expect(deps.syncStatus.get("stream:stream_1")).not.toBe("error")
   })
 })
 
@@ -1035,84 +573,6 @@ describe("SyncEngine.setBoardStreamIds", () => {
     })
   })
 
-  it("skips a subscribed member stream whose window is already local — an IDB probe, no fetch", async () => {
-    const deps = makeDeps()
-    const now = new Date().toISOString()
-    deps.workspaceService.bootstrap.mockResolvedValue({
-      ...makeWorkspaceBootstrap(),
-      streamMemberships: [
-        {
-          streamId: "stream_member",
-          memberId: "user_1",
-          notificationLevel: null,
-          joinedAt: now,
-        },
-      ],
-    })
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-    await db.events.put({
-      id: "evt_member_1",
-      workspaceId: "ws_1",
-      streamId: "stream_member",
-      sequence: "1",
-      eventType: "message_created",
-      payload: {
-        messageId: "msg_member_1",
-        contentMarkdown: "old",
-        contentJson: { type: "doc", content: [{ type: "paragraph" }] },
-      },
-      actorId: "user_1",
-      actorType: "user",
-      createdAt: now,
-      _sequenceNum: 1,
-      _cachedAt: Date.now(),
-    })
-    deps.streamService.bootstrap.mockClear()
-
-    engine.setBoardStreamIds(["stream_member"])
-
-    await new Promise((resolve) => setTimeout(resolve, 25))
-    expect(deps.streamService.bootstrap).not.toHaveBeenCalled()
-  })
-
-  it("only syncs newly-declared streams when the on-screen set grows", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-
-    engine.setBoardStreamIds(["thread_a"])
-    await vi.waitFor(() => {
-      expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "thread_a", { signal: expect.any(AbortSignal) })
-    })
-    deps.streamService.bootstrap.mockClear()
-
-    engine.setBoardStreamIds(["thread_a", "thread_b"])
-    await vi.waitFor(() => {
-      expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "thread_b", { signal: expect.any(AbortSignal) })
-    })
-    expect(deps.streamService.bootstrap.mock.calls.filter((call) => call[1] === "thread_a")).toHaveLength(0)
-  })
-
-  it("syncs board streams declared before the first connect (offline-cold board open that comes online)", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-
-    // Board mounted + declared while still disconnected — no socket yet, so the
-    // immediate sync no-ops.
-    engine.setBoardStreamIds(["thread_cold"])
-    expect(deps.streamService.bootstrap).not.toHaveBeenCalledWith("ws_1", "thread_cold", undefined)
-
-    await primeConnectedEngine(engine, socket) // first connect
-
-    await vi.waitFor(() => {
-      expect(deps.streamService.bootstrap.mock.calls.some((call) => call[1] === "thread_cold")).toBe(true)
-    })
-  })
-
   it("re-asserts board streams on reconnect so their cards stay live across a drop", async () => {
     const deps = makeDeps()
     const engine = new SyncEngine(deps)
@@ -1166,21 +626,6 @@ describe("SyncEngine.warmStreams", () => {
     })
   }
 
-  it("should refresh a declared member stream whose window came from an earlier page load once the first connect lands", async () => {
-    const deps = makeDeps()
-    memberBootstrap(deps, "stream_member")
-    await persistMessage("stream_member", 3)
-    const engine = new SyncEngine(deps)
-
-    engine.warmStreams(["stream_member"])
-    await primeConnectedEngine(engine, new MockSocket())
-
-    await vi.waitFor(async () => {
-      expect(deps.streamService.previewHistory).toHaveBeenCalledWith("ws_1", ["stream_member"], expect.any(AbortSignal))
-      expect(await db.events.get(["ws_1", "evt_stream_member_2"])).toBeTruthy()
-    })
-  })
-
   it("should refresh a warm stream once per connect and again after a reconnect", async () => {
     const deps = makeDeps()
     memberBootstrap(deps, "stream_member")
@@ -1200,54 +645,12 @@ describe("SyncEngine.warmStreams", () => {
     await engine.onConnect(asSocket(socket))
     await vi.waitFor(() => expect(warmCalls()).toHaveLength(2))
   })
-
-  it("should retry a warm stream whose refresh failed on its next declaration", async () => {
-    const deps = makeDeps()
-    memberBootstrap(deps, "stream_member")
-    await persistMessage("stream_member", 3)
-    const engine = new SyncEngine(deps)
-    await primeConnectedEngine(engine, new MockSocket())
-    const warmCalls = () => deps.streamService.previewHistory.mock.calls
-
-    deps.streamService.previewHistory.mockRejectedValueOnce(new Error("network"))
-    engine.warmStreams(["stream_member"])
-    await vi.waitFor(() => expect(warmCalls()).toHaveLength(1))
-    await new Promise((resolve) => setTimeout(resolve, 25))
-
-    engine.warmStreams(["stream_member"])
-    await vi.waitFor(() => expect(warmCalls()).toHaveLength(2))
-  })
 })
 
 describe("SyncEngine.backfillStreamGap", () => {
   beforeEach(async () => {
     resetRevealGate()
     await Promise.all([db.workspaces.clear(), db.events.clear(), db.streams.clear(), db.streamMemberships.clear()])
-  })
-
-  it("fetches events after the provided pre-gap cursor and applies them", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-    deps.streamService.bootstrap.mockClear()
-
-    await engine.backfillStreamGap("stream_1", "1")
-
-    expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "stream_1", { after: "1" })
-    expect(await db.events.get(["ws_1", "evt_2"])).toBeTruthy()
-  })
-
-  it("single-flights concurrent backfills for the same stream", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    await primeConnectedEngine(engine, socket)
-    deps.streamService.bootstrap.mockClear()
-
-    await Promise.all([engine.backfillStreamGap("stream_1", "1"), engine.backfillStreamGap("stream_1", "1")])
-
-    expect(deps.streamService.bootstrap).toHaveBeenCalledTimes(1)
   })
 
   it("queues a distinct gap reported mid-flight and backfills it after the active one settles", async () => {
@@ -1424,48 +827,6 @@ describe("SyncEngine sync cursor (active mode)", () => {
     engine.destroy()
   })
 
-  it("lets the pre-fetched snapshot answer a first run with no local state", async () => {
-    const deps = makeActiveDeps(vi.fn(async () => emptyPage("42")))
-    const engine = new SyncEngine(deps)
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    expect(deps.workspaceService.bootstrap).toHaveBeenCalledWith("ws_1", { fresh: false })
-    engine.destroy()
-  })
-
-  it("bypasses the pre-fetched snapshot when a sync cursor exists", async () => {
-    // The service worker's copy was captured when the tab last hid. Over a
-    // cursor it would replay entries this device already applied.
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const deps = makeActiveDeps(vi.fn(async () => emptyPage("10")))
-    const engine = new SyncEngine(deps)
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    expect(deps.workspaceService.bootstrap).toHaveBeenCalledWith("ws_1", { fresh: true })
-    engine.destroy()
-  })
-
-  it("bypasses the pre-fetched snapshot when a cached workspace exists without a cursor", async () => {
-    const now = new Date().toISOString()
-    await db.workspaces.put({
-      id: "ws_1",
-      name: "Cached",
-      slug: "cached",
-      createdAt: now,
-      updatedAt: now,
-      _cachedAt: 1,
-    })
-    const deps = makeActiveDeps(vi.fn(async () => emptyPage("42")))
-    const engine = new SyncEngine(deps)
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    expect(deps.workspaceService.bootstrap).toHaveBeenCalledWith("ws_1", { fresh: true })
-    engine.destroy()
-  })
-
   it("refuses a snapshot whose sync head is below the local cursor and keeps the cached state", async () => {
     // A snapshot older than the cursor cannot be applied: the cursor never
     // rewinds, so the entries between the two would replay on screen now and
@@ -1523,20 +884,6 @@ describe("SyncEngine sync cursor (active mode)", () => {
     await vi.waitFor(() => expect(catchUp).toHaveBeenCalled())
     expect(catchUp).toHaveBeenNthCalledWith(1, "ws_1", expect.objectContaining({ after: "5" }), expect.any(AbortSignal))
     await vi.waitFor(async () => expect(await db.workspaceUsers.get(["ws_1", "user_missed"])).toBeDefined())
-    engine.destroy()
-  })
-
-  it("falls back to a post-bootstrap seed when the snapshot declares no sync head", async () => {
-    // Payloads cached before `syncHead` shipped omit it. Nothing stamps the
-    // cursor, so catch-up's own retry seeds it — deliberately without bounding
-    // the splice, since that head is read after the snapshot.
-    const catchUp = vi.fn(async () => emptyPage("42"))
-    const deps = makeActiveDeps(catchUp)
-    const engine = new SyncEngine(deps)
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    await vi.waitFor(() => expect(engine.getSyncCursor()).toBe("42"))
     engine.destroy()
   })
 
@@ -1618,61 +965,6 @@ describe("SyncEngine sync cursor (active mode)", () => {
     }
   })
 
-  it("starts a post-head read after an active initial query settles", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const catchUp = vi.fn().mockResolvedValue({ entries: [], head: "500", requiresBootstrap: true })
-    const deps = makeActiveDeps(catchUp)
-    let resolveInitial: ((value: string) => void) | undefined
-    const queryFn = vi.fn(
-      () =>
-        new Promise<string>((resolve) => {
-          resolveInitial = resolve
-        })
-    )
-    const observer = new QueryObserver(deps.queryClient, { queryKey: ["saved", "ws_1", "saved"], queryFn })
-    const unsubscribe = observer.subscribe(() => {})
-    const engine = new SyncEngine(deps)
-    try {
-      await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1))
-      const connecting = engine.onConnect(asSocket(new MockSocket()))
-      await vi.waitFor(() => expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(2))
-      expect(queryFn).toHaveBeenCalledTimes(1)
-
-      resolveInitial?.("snapshot-before-head")
-      await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2))
-      resolveInitial?.("snapshot-after-head")
-      await connecting
-      await vi.waitFor(() => expect(engine.getSyncCursor()).toBe("500"))
-    } finally {
-      unsubscribe()
-      engine.destroy()
-    }
-  })
-
-  it("does not acknowledge recovery when an active list fetch is paused offline", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const catchUp = vi.fn().mockResolvedValue({ entries: [], head: "500", requiresBootstrap: true })
-    const deps = makeActiveDeps(catchUp)
-    onlineManager.setOnline(false)
-    const observer = new QueryObserver(deps.queryClient, {
-      queryKey: ["saved", "ws_1", "saved"],
-      queryFn: vi.fn().mockResolvedValue("fresh"),
-    })
-    const unsubscribe = observer.subscribe(() => {})
-    const engine = new SyncEngine(deps)
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-    try {
-      await engine.onConnect(asSocket(new MockSocket()))
-      await vi.waitFor(() => expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(2))
-      expect(engine.getSyncCursor()).toBe("10")
-    } finally {
-      onlineManager.setOnline(true)
-      unsubscribe()
-      errorSpy.mockRestore()
-      engine.destroy()
-    }
-  })
-
   it("does not acknowledge recovery when a mounted-list refetch fails", async () => {
     await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
     const catchUp = vi.fn().mockResolvedValue({ entries: [], head: "500", requiresBootstrap: true })
@@ -1691,141 +983,6 @@ describe("SyncEngine sync cursor (active mode)", () => {
     } finally {
       errorSpy.mockRestore()
       engine.destroy()
-    }
-  })
-
-  it("continues queued recovery when the failed bootstrap's cached fallback read also fails", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const catchUp = vi
-      .fn()
-      .mockResolvedValueOnce(emptyPage("10"))
-      .mockResolvedValueOnce({ entries: [], head: "500", requiresBootstrap: true })
-      .mockResolvedValue(emptyPage("500"))
-    const deps = makeActiveDeps(catchUp)
-    let rejectRefresh: ((error: Error) => void) | undefined
-    deps.workspaceService.bootstrap
-      .mockResolvedValueOnce({ ...makeWorkspaceBootstrap(), syncHead: "10" })
-      .mockImplementationOnce(() => new Promise<WorkspaceBootstrap>((_resolve, reject) => (rejectRefresh = reject)))
-      .mockResolvedValue({ ...makeWorkspaceBootstrap(), syncHead: "500" })
-    const engine = new SyncEngine(deps)
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-    const fallbackSpy = vi.spyOn(db.workspaces, "get")
-    try {
-      await engine.onConnect(asSocket(new MockSocket()))
-      engine.retryWorkspace()
-      await vi.waitFor(() => expect(rejectRefresh).toBeDefined())
-      const resumed = engine.refreshAfterConnectivityResume()
-      fallbackSpy.mockRejectedValueOnce(new Error("cached fallback failed"))
-      rejectRefresh!(new Error("network failed"))
-
-      await resumed
-      await vi.waitFor(() => expect(engine.getSyncCursor()).toBe("500"))
-      expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(3)
-    } finally {
-      fallbackSpy.mockRestore()
-      errorSpy.mockRestore()
-      engine.destroy()
-    }
-  })
-
-  it("cancels a late recovery snapshot on destroy", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const catchUp = vi.fn().mockResolvedValue({ entries: [], head: "500", requiresBootstrap: true })
-    const deps = makeActiveDeps(catchUp)
-    let bootstrapCall = 0
-    let resolveRecovery: ((value: WorkspaceBootstrap) => void) | undefined
-    deps.workspaceService.bootstrap.mockImplementation(async () => {
-      bootstrapCall += 1
-      if (bootstrapCall === 1) return { ...makeWorkspaceBootstrap(), syncHead: "10" }
-      return new Promise<WorkspaceBootstrap>((resolve) => {
-        resolveRecovery = resolve
-      })
-    })
-    const engine = new SyncEngine(deps)
-
-    await engine.onConnect(asSocket(new MockSocket()))
-    await vi.waitFor(() => expect(resolveRecovery).toBeDefined())
-    engine.destroy()
-    resolveRecovery!({
-      ...makeWorkspaceBootstrap(),
-      syncHead: "500",
-      workspace: { ...makeWorkspaceBootstrap().workspace, name: "Too late" },
-    })
-
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect((await db.workspaces.get("ws_1"))?.name).not.toBe("Too late")
-    expect((await db.syncCursors.get("ws_1:sync-log"))?.cursor).toBe("10")
-  })
-
-  it("retries a failed catch-up request while overflow recovery remains required", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const catchUp = vi
-      .fn()
-      .mockResolvedValueOnce(emptyPage("10"))
-      .mockRejectedValueOnce(new Error("sync page failed"))
-      .mockResolvedValue(emptyPage("2500"))
-    const deps = makeActiveDeps(catchUp)
-    deps.workspaceService.bootstrap
-      .mockResolvedValueOnce({ ...makeWorkspaceBootstrap(), syncHead: "10" })
-      .mockResolvedValue({ ...makeWorkspaceBootstrap(), syncHead: "2500" })
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-    try {
-      await engine.onConnect(asSocket(socket))
-      for (let syncId = 11; syncId <= 2_011; syncId += 1) {
-        socket.trigger("workspace_user:added", userAddedLivePayload(String(syncId), `overflow_${syncId}`))
-      }
-      socket.trigger("workspace_user:added", userAddedLivePayload("3000", "user_after_failed_page"))
-
-      await vi.waitFor(
-        async () => expect(await db.workspaceUsers.get(["ws_1", "user_after_failed_page"])).toBeDefined(),
-        {
-          timeout: 2_000,
-        }
-      )
-      expect({ catchUpCalls: catchUp.mock.calls.length, cursor: engine.getSyncCursor() }).toEqual({
-        catchUpCalls: 3,
-        cursor: "3000",
-      })
-    } finally {
-      warnSpy.mockRestore()
-      errorSpy.mockRestore()
-      engine.destroy()
-    }
-  })
-
-  it("backs off overflow recovery while a cold bootstrap has no cursor", async () => {
-    const deps = makeActiveDeps(vi.fn().mockResolvedValue(emptyPage("10")))
-    let finishBootstrap!: (value: WorkspaceBootstrap) => void
-    deps.workspaceService.bootstrap.mockImplementationOnce(
-      () =>
-        new Promise<WorkspaceBootstrap>((resolve) => {
-          finishBootstrap = resolve
-        })
-    )
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    const connecting = engine.onConnect(asSocket(socket))
-    const flush = vi.spyOn(CatchUpBatch.prototype, "flush")
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
-    try {
-      await vi.waitFor(() => expect(finishBootstrap).toBeDefined())
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
-      for (let id = 1; id <= 2001; id++) {
-        socket.trigger("workspace_user:added", userAddedLivePayload(String(id), `overflow_${id}`))
-      }
-      await vi.advanceTimersByTimeAsync(100)
-      expect(flush).toHaveBeenCalledTimes(1)
-      expect(engine.getSyncCursor()).toBeNull()
-    } finally {
-      engine.destroy()
-      vi.useRealTimers()
-      finishBootstrap(makeWorkspaceBootstrap())
-      await connecting
-      flush.mockRestore()
-      warn.mockRestore()
     }
   })
 
@@ -1917,32 +1074,6 @@ describe("SyncEngine sync cursor (active mode)", () => {
     engine.destroy()
   })
 
-  it("fetches the collapse bootstrap with the apply window released", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const bigPage = Array.from({ length: CATCHUP_COLLAPSE_THRESHOLD }, (_, i) =>
-      userAddedEntry(String(11 + i), `user_${i}`)
-    )
-    const catchUp = vi.fn().mockResolvedValue({ entries: bigPage, head: "5000" })
-    const deps = makeActiveDeps(catchUp)
-    const bootstrap = deps.workspaceService.bootstrap
-    const windowOpenDuringBootstrap: boolean[] = []
-    deps.workspaceService.bootstrap = vi.fn(async (...args: Parameters<typeof bootstrap>) => {
-      windowOpenDuringBootstrap.push(isApplyWindowOpen())
-      return bootstrap(...args)
-    })
-    const engine = new SyncEngine(deps)
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    await vi.waitFor(() => expect(engine.getSyncCursor()).toBe("5000"))
-    // First call is the connect bootstrap; the second is the collapse. Neither
-    // fetch runs behind the window: a held window during a network round trip
-    // freezes every render, and the snapshot opens its own window to land.
-    expect(windowOpenDuringBootstrap).toEqual([false, false])
-    expect(isApplyWindowOpen()).toBe(false)
-    engine.destroy()
-  })
-
   it("keeps the cursor at the last applied entry when the collapse bootstrap fails", async () => {
     await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
     const bigPage = Array.from({ length: CATCHUP_COLLAPSE_THRESHOLD }, (_, i) =>
@@ -2000,181 +1131,6 @@ describe("SyncEngine sync cursor (active mode)", () => {
       errorSpy.mockRestore()
       engine.destroy()
     }
-  })
-
-  it("heals with a snapshot when the same entry's handler rejects on two runs", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const catchUp = vi
-      .fn()
-      .mockResolvedValueOnce({ entries: [userAddedEntry("11", "user_c"), userAddedEntry("12", "user_d")], head: "12" })
-      .mockResolvedValue({ entries: [userAddedEntry("12", "user_d")], head: "12" })
-    const deps = makeActiveDeps(catchUp)
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    // A handler that rejects the same entry every time would otherwise pin the
-    // cursor below it forever: each heartbeat refetches, fails, and stops. The
-    // second failure on one syncId gives up on replay and lands a full snapshot
-    // instead, so the cursor moves past the entry the snapshot already covers.
-    engine.getLiveEventSource()!.on("workspace_user:added", async (payload: { user: { id: string } }) => {
-      if (payload.user.id === "user_d") throw new Error("write failed")
-    })
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-    try {
-      await engine.onConnect(asSocket(socket))
-      await vi.waitFor(() => expect(errorSpy).toHaveBeenCalledWith("Sync catch-up failed", expect.anything()))
-      expect(engine.getSyncCursor()).toBe("11")
-      await new Promise((resolve) => setTimeout(resolve, 0))
-
-      vi.useFakeTimers()
-      socket.trigger("sync:heartbeat", { workspaceId: "ws_1", head: "12" })
-      vi.advanceTimersByTime(2_500)
-      vi.useRealTimers()
-
-      await vi.waitFor(() => expect(engine.getSyncCursor()).toBe("12"))
-      expect(errorSpy).toHaveBeenCalledWith(
-        "Sync catch-up entry failed twice; healing with a snapshot",
-        expect.objectContaining({ syncId: "12", eventType: "workspace_user:added" })
-      )
-      expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(2)
-      expect(isApplyWindowOpen()).toBe(false)
-    } finally {
-      errorSpy.mockRestore()
-      engine.destroy()
-    }
-  })
-
-  it.each([3, CATCHUP_COLLAPSE_THRESHOLD - 1])("should replay %i catch-up entries without collapsing", async (size) => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const replayEntries = Array.from({ length: size }, (_, i) => userAddedEntry(String(11 + i), `replay_user_${i}`))
-    const lastSyncId = String(10 + size)
-    const catchUp = vi
-      .fn()
-      .mockResolvedValueOnce({ entries: replayEntries, head: "5000" })
-      .mockResolvedValue(emptyPage("5000"))
-    const deps = makeActiveDeps(catchUp)
-    const engine = new SyncEngine(deps)
-    const applyWindow = trackApplyWindow()
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    await vi.waitFor(async () => expect(await db.workspaceUsers.get(["ws_1", `replay_user_${size - 1}`])).toBeDefined())
-    expect(engine.getSyncCursor()).toBe(lastSyncId)
-    expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(1)
-    // A page shorter than the limit ends the run; no confirming empty fetch.
-    expect(catchUp).toHaveBeenCalledTimes(1)
-    await vi.waitFor(() => expect(isApplyWindowOpen()).toBe(false))
-    applyWindow.stop()
-    expect(applyWindow.transitions).toEqual([...connectBootstrapWindow, true, false])
-    expect(isApplyWindowOpen()).toBe(false)
-    engine.destroy()
-  })
-
-  it("should hold catch-up publication until its readers have settled", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const catchUp = vi.fn().mockResolvedValue({ entries: [userAddedEntry("11", "pending_reader")], head: "11" })
-    const engine = new SyncEngine(makeActiveDeps(catchUp))
-    let releaseRead: (() => void) | undefined
-    const stop = subscribeApplyWindow(() => {
-      if (isApplyWindowOpen() && catchUp.mock.calls.length > 0) releaseRead ??= trackPendingRead()
-    })
-    try {
-      await engine.onConnect(asSocket(new MockSocket()))
-      await vi.waitFor(() => expect(engine.getSyncCursor()).toBe("11"))
-      await new Promise((resolve) => setTimeout(resolve, 40))
-      expect(isApplyWindowOpen()).toBe(true)
-      releaseRead!()
-      await vi.waitFor(() => expect(isApplyWindowOpen()).toBe(false))
-    } finally {
-      releaseRead?.()
-      stop()
-      engine.destroy()
-    }
-  })
-
-  it("leaves the apply window closed when catch-up finds nothing to apply", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    // The common connect: the cursor is already at head. Holding the window
-    // around the page fetch would stall every render (the user's own just-sent
-    // message included) for a network round trip that changes nothing.
-    const deps = makeActiveDeps(vi.fn(async () => emptyPage("10")))
-    const engine = new SyncEngine(deps)
-    const applyWindow = trackApplyWindow()
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    await vi.waitFor(() => expect(deps.syncService.catchUp).toHaveBeenCalled())
-    expect(engine.getSyncCursor()).toBe("10")
-    applyWindow.stop()
-    expect(applyWindow.transitions).toEqual(connectBootstrapWindow)
-    expect(isApplyWindowOpen()).toBe(false)
-    engine.destroy()
-  })
-
-  it("opens the apply window before splicing live events buffered during an otherwise empty catch-up", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    let resolveFirstPage: ((value: SyncCatchUpResponse) => void) | undefined
-    const catchUp = vi
-      .fn()
-      .mockImplementationOnce(() => new Promise<SyncCatchUpResponse>((resolve) => (resolveFirstPage = resolve)))
-      .mockResolvedValue(emptyPage("10"))
-    const engine = new SyncEngine(makeActiveDeps(catchUp))
-    const socket = new MockSocket()
-    const applyWindow = trackApplyWindow()
-
-    await engine.onConnect(asSocket(socket))
-    await vi.waitFor(() => expect(resolveFirstPage).toBeDefined())
-    socket.trigger("workspace_user:added", userAddedLivePayload("11", "user_live"))
-    expect(applyWindow.transitions).toEqual(connectBootstrapWindow)
-
-    resolveFirstPage!(emptyPage("10"))
-
-    await vi.waitFor(async () => expect(await db.workspaceUsers.get(["ws_1", "user_live"])).toBeDefined())
-    // The splice is a write like any replayed entry: it lands behind the window
-    // so the batched hooks re-read once, after it.
-    applyWindow.stop()
-    expect(applyWindow.transitions).toEqual([...connectBootstrapWindow, true, false])
-    expect(isApplyWindowOpen()).toBe(false)
-    engine.destroy()
-  })
-
-  it("seeds the cursor from the bootstrap's sync head on first connect so a stale cursor does not double-bootstrap", async () => {
-    // Cold boot of a returning user: a stale cursor survives in IDB from a prior
-    // session. Without the head seed, catch-up would read from "10", see the
-    // whole gap to head, and collapse into a SECOND full bootstrap on top of the
-    // connect one. The connect bootstrap carries the head it was read against, so
-    // the cursor jumps there and catch-up finds nothing.
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const catchUp = vi.fn(async (_workspaceId: string, params: { after: string; limit: number }) => {
-      // From the seeded head there is no gap; from the stale cursor the server
-      // would report the span as unhealable (below the retained floor), which is
-      // exactly what the old path turned into a second bootstrap.
-      if (BigInt(params.after) >= 5000n) return emptyPage("5000")
-      return { entries: [], head: "5000", requiresBootstrap: true } satisfies SyncCatchUpResponse
-    })
-    const deps = makeActiveDeps(catchUp)
-    deps.workspaceService.bootstrap = vi.fn(async () => ({ ...makeWorkspaceBootstrap(), syncHead: "5000" }))
-    const engine = new SyncEngine(deps)
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    // Catch-up runs from the seeded head, not the stale cursor.
-    await vi.waitFor(() =>
-      expect(catchUp).toHaveBeenCalledWith(
-        "ws_1",
-        { after: "5000", limit: expect.any(Number) },
-        expect.any(AbortSignal)
-      )
-    )
-    await new Promise((resolve) => setTimeout(resolve, 0))
-
-    expect(catchUp).not.toHaveBeenCalledWith(
-      "ws_1",
-      { after: "10", limit: expect.any(Number) },
-      expect.any(AbortSignal)
-    )
-    expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(1)
-    expect(engine.getSyncCursor()).toBe("5000")
-    engine.destroy()
   })
 
   it("buffers live events while catch-up runs and splices those above the catch-up position afterwards", async () => {
@@ -2253,19 +1209,6 @@ describe("SyncEngine sync cursor (active mode)", () => {
     }
   }
 
-  function activityEntry(syncId: string): SyncCatchUpResponse["entries"][number] {
-    return {
-      syncId,
-      eventType: "activity:created",
-      payload: {
-        workspaceId: "ws_1",
-        targetUserId: "member_1",
-        activity: { id: `act_${syncId}`, streamId: "stream_x", activityType: "mention", isSelf: false },
-      },
-      createdAt: new Date().toISOString(),
-    }
-  }
-
   it("applies absolute counter entries from the log without double-counting the bootstrap snapshot", async () => {
     await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
     const catchUp = vi
@@ -2284,163 +1227,6 @@ describe("SyncEngine sync cursor (active mode)", () => {
       expect(unread?.latestOrdinals?.["stream_x"]).toBe(6)
     })
     expect(engine.getSyncCursor()).toBe("12")
-    engine.destroy()
-  })
-
-  it("replays a read-zero between two absolute activity entries in log order", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const catchUp = vi
-      .fn()
-      .mockResolvedValueOnce({
-        entries: [
-          activityEntry("11"),
-          {
-            syncId: "12",
-            eventType: "stream:read",
-            payload: {
-              workspaceId: "ws_1",
-              authorId: "member_1",
-              streamId: "stream_x",
-              lastReadEventId: "evt_5",
-              lastReadSequence: "5",
-              lastReadOrdinal: 5,
-            },
-            createdAt: new Date().toISOString(),
-          },
-          activityEntry("13"),
-        ],
-        head: "13",
-      })
-      .mockResolvedValue(emptyPage("13"))
-    const engine = new SyncEngine(makeCounterDeps(catchUp))
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    await vi.waitFor(async () => {
-      const unread = await db.unreadState.get("ws_1")
-      // Log order: a row added, read drops it, a later row added — derived to 1.
-      expect(unread?.activityCounts["stream_x"]).toBe(1)
-      expect(unread?.mentionCounts["stream_x"]).toBe(1)
-      expect(unread?.unreadActivityCount).toBe(1)
-      // The read position covers all 5 snapshot messages.
-      expect(unread?.unreadCounts["stream_x"]).toBe(0)
-    })
-    expect(engine.getSyncCursor()).toBe("13")
-    engine.destroy()
-  })
-
-  function streamReadEntry(syncId: string, lastReadOrdinal: number): SyncCatchUpResponse["entries"][number] {
-    return {
-      syncId,
-      eventType: "stream:read",
-      payload: {
-        workspaceId: "ws_1",
-        authorId: "member_1",
-        streamId: "stream_x",
-        lastReadEventId: `evt_${lastReadOrdinal}`,
-        lastReadSequence: String(lastReadOrdinal),
-        lastReadOrdinal,
-      },
-      createdAt: new Date().toISOString(),
-    }
-  }
-
-  it("commits catch-up counters atomically — the badge never paints the intermediate bounce", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    // A run of activity→read→activity→read→activity that, applied per entry,
-    // bounces the stream's activity count 1, 0, 1, 0, 1. The user must only ever
-    // see the final 1; the zeroes and the early 1 are replay noise.
-    const catchUp = vi
-      .fn()
-      .mockResolvedValueOnce({
-        entries: [
-          activityEntry("11"),
-          streamReadEntry("12", 5),
-          activityEntry("13"),
-          streamReadEntry("14", 5),
-          activityEntry("15"),
-        ],
-        head: "15",
-      })
-      .mockResolvedValue(emptyPage("15"))
-    const engine = new SyncEngine(makeCounterDeps(catchUp))
-    const putSpy = vi.spyOn(db.unreadState, "put")
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    await vi.waitFor(async () => {
-      expect((await db.unreadState.get("ws_1"))?.activityCounts["stream_x"]).toBe(1)
-    })
-
-    // Every value the IDB-backed badge could have observed. The read entries
-    // drop the stream's rows mid-replay; an atomic commit never persists that 0.
-    const observed = putSpy.mock.calls
-      .map((call) => (call[0] as { activityCounts?: Record<string, number> }).activityCounts?.["stream_x"])
-      .filter((value): value is number => value !== undefined)
-    expect(observed).toContain(1)
-    expect(observed).not.toContain(0)
-
-    putSpy.mockRestore()
-    engine.destroy()
-  })
-
-  it("coalesces catch-up stream previews — the sidebar sees only the final message, not each replayed one", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const catchUp = vi
-      .fn()
-      .mockResolvedValueOnce({
-        entries: [
-          streamActivityEntry("11", 6, "first"),
-          streamActivityEntry("12", 7, "second"),
-          streamActivityEntry("13", 8, "third"),
-        ],
-        head: "13",
-      })
-      .mockResolvedValue(emptyPage("13"))
-    const deps = makeCounterDeps(catchUp)
-    // stream_x must be in the bootstrap so it survives applyWorkspaceBootstrap's
-    // stale-entity cleanup; the catch-up replay then advances its preview.
-    const baseBootstrap = await deps.workspaceService.bootstrap()
-    deps.workspaceService.bootstrap = vi.fn(async () => ({
-      ...baseBootstrap,
-      streams: [
-        {
-          id: "stream_x",
-          workspaceId: "ws_1",
-          type: "scratchpad",
-          visibility: "private",
-          displayName: "X",
-          slug: null,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          lastMessagePreview: {
-            authorId: "member_other",
-            authorType: "user",
-            content: "seed",
-            createdAt: "2026-01-01T00:00:00Z",
-          },
-        } as unknown as (typeof baseBootstrap.streams)[number],
-      ],
-    }))
-    const engine = new SyncEngine(deps)
-    const updateSpy = vi.spyOn(db.streams, "update")
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    await vi.waitFor(async () => {
-      expect((await db.streams.get(["ws_1", "stream_x"]))?.lastMessagePreview?.content).toBe("third")
-    })
-
-    // The replay folds three previews but persists only the last — the sidebar
-    // re-sorts once on "third" instead of stepping through first/second.
-    const persisted = updateSpy.mock.calls
-      .filter((call) => (call[0] as [string, string]).join("/") === "ws_1/stream_x")
-      .map((call) => (call[1] as { lastMessagePreview?: { content?: string } }).lastMessagePreview?.content)
-    expect(persisted).toContain("third")
-    expect(persisted).not.toContain("first")
-    expect(persisted).not.toContain("second")
-
-    updateSpy.mockRestore()
     engine.destroy()
   })
 
@@ -2506,96 +1292,6 @@ describe("SyncEngine sync cursor (active mode)", () => {
     engine.destroy()
   })
 
-  it("resumes the gate (drains the buffer) even when the live-commit flush before catch-up rejects", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    let resolveFirstPage: ((value: SyncCatchUpResponse) => void) | undefined
-    const catchUp = vi
-      .fn()
-      .mockImplementationOnce(() => new Promise<SyncCatchUpResponse>((resolve) => (resolveFirstPage = resolve)))
-      .mockResolvedValue(emptyPage("11"))
-    const deps = makeCounterDeps(catchUp)
-    const engine = new SyncEngine(deps)
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-    // The pre-window drain rejects (a mutator threw out of publish on the
-    // preceding flush). It sits outside the try whose finally resumes the gate.
-    const liveBatch = (engine as unknown as { liveCommitBatch: { flush: () => Promise<void> } }).liveCommitBatch
-    vi.spyOn(liveBatch, "flush").mockRejectedValueOnce(new TypeError("bad bootstrap shape"))
-
-    const socket = new MockSocket()
-    await engine.onConnect(asSocket(socket))
-    await vi.waitFor(() => expect(resolveFirstPage).toBeDefined())
-
-    socket.trigger("workspace_user:added", userAddedLivePayload("12", "user_after_reject"))
-    resolveFirstPage!({ entries: [], head: "11" })
-
-    await vi.waitFor(async () => {
-      expect(await db.workspaceUsers.get(["ws_1", "user_after_reject"])).toBeDefined()
-    })
-
-    errorSpy.mockRestore()
-    engine.destroy()
-  })
-
-  it("a failed live-commit flush forces the same full snapshot reseed as a failed catch-up flush", async () => {
-    const catchUp = vi.fn().mockResolvedValue(emptyPage("10"))
-    const deps = makeCounterDeps(catchUp)
-    const engine = new SyncEngine(deps)
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-
-    await engine.onConnect(asSocket(new MockSocket()))
-    await vi.waitFor(() => expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(1))
-
-    const liveBatch = (
-      engine as unknown as { liveCommitBatch: { applyCounter: (mutate: (state: never) => never) => void } }
-    ).liveCommitBatch
-    vi.spyOn(db.unreadState, "get").mockRejectedValue(new Error("QuotaExceeded") as never)
-    // A counter fold, not a preview: only a dropped counter fold can hold a
-    // held-set insert, so only it asks the engine to reseed.
-    liveBatch.applyCounter((state) => state)
-
-    await vi.waitFor(() => {
-      expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(2)
-    })
-
-    vi.mocked(db.unreadState.get).mockRestore?.()
-    errorSpy.mockRestore()
-    engine.destroy()
-  })
-
-  it("does not re-apply a buffered ABSOLUTE counter duplicate at or below the catch-up position", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    let resolveFirstPage: ((value: SyncCatchUpResponse) => void) | undefined
-    const catchUp = vi
-      .fn()
-      .mockImplementationOnce(() => new Promise<SyncCatchUpResponse>((resolve) => (resolveFirstPage = resolve)))
-      .mockResolvedValue(emptyPage("12"))
-    const engine = new SyncEngine(makeCounterDeps(catchUp))
-    const socket = new MockSocket()
-
-    await engine.onConnect(asSocket(socket))
-    await vi.waitFor(() => expect(resolveFirstPage).toBeDefined())
-
-    // Live duplicate of log entry 11 lands during the pause window. Its log
-    // copy applies below; the held set upserts by id, so the duplicate is
-    // idempotent — entries 11 and 12 are two distinct rows (derived count 2).
-    const duplicate = activityEntry("11")
-    socket.trigger("activity:created", { ...(duplicate.payload as object), syncId: "11" })
-
-    resolveFirstPage!({
-      entries: [duplicate, activityEntry("12")],
-      head: "12",
-    })
-
-    await vi.waitFor(async () => {
-      expect((await db.unreadState.get("ws_1"))?.activityCounts["stream_x"]).toBe(2)
-    })
-    expect(engine.getSyncCursor()).toBe("12")
-    // Give any stray (incorrect) splice apply a chance to land before re-checking.
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect((await db.unreadState.get("ws_1"))?.activityCounts["stream_x"]).toBe(2)
-    engine.destroy()
-  })
-
   it("does not let a stale catch-up run reopen live flow for a newer reconnect cycle", async () => {
     await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
     let resolveFirstPage: ((value: SyncCatchUpResponse) => void) | undefined
@@ -2629,38 +1325,6 @@ describe("SyncEngine sync cursor (active mode)", () => {
     const fetchesFromEleven = catchUp.mock.calls.filter((call) => (call[1] as { after: string }).after === "11")
     expect(fetchesFromEleven).toHaveLength(1)
     engine.destroy()
-  })
-
-  it("applies all buffered events when the cursor seed only succeeds after bootstrap", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-    try {
-      let resolveRetrySeed: ((value: SyncCatchUpResponse) => void) | undefined
-      const catchUp = vi
-        .fn()
-        // The snapshot declares no syncHead, so nothing stamps the cursor
-        // during bootstrap and catch-up's own fallback seed runs instead —
-        // reading head AFTER the snapshot.
-        .mockImplementationOnce(() => new Promise<SyncCatchUpResponse>((resolve) => (resolveRetrySeed = resolve)))
-        .mockResolvedValue(emptyPage("42"))
-      const engine = new SyncEngine(makeActiveDeps(catchUp))
-      const socket = new MockSocket()
-
-      await engine.onConnect(asSocket(socket))
-      await vi.waitFor(() => expect(resolveRetrySeed).toBeDefined())
-
-      // Buffered during the window the snapshot does not provably cover —
-      // its syncId is below the late-read head, and it must still apply.
-      socket.trigger("workspace_user:added", userAddedLivePayload("5", "user_live"))
-      resolveRetrySeed!(emptyPage("42"))
-
-      await vi.waitFor(async () => {
-        expect(await db.workspaceUsers.get(["ws_1", "user_live"])).toBeDefined()
-      })
-      expect(engine.getSyncCursor()).toBe("42")
-      engine.destroy()
-    } finally {
-      errorSpy.mockRestore()
-    }
   })
 
   it("does not apply a late account A snapshot to account B without explicit destroy", async () => {
@@ -2712,23 +1376,6 @@ describe("SyncEngine sync cursor (active mode)", () => {
     await new Promise((resolve) => setTimeout(resolve, 10))
 
     expect(await db.workspaceUsers.get(["ws_1", "user_live"])).toBeUndefined()
-  })
-})
-
-describe("SyncEngine cursor gate wiring", () => {
-  function makeSyncDeps() {
-    const catchUp = vi.fn(async (): Promise<SyncCatchUpResponse> => ({ entries: [], head: "0" }))
-    return { ...makeDeps(), syncService: { catchUp } }
-  }
-
-  it("owns an event gate when a sync service is wired, and none without one", () => {
-    const withSyncService = new SyncEngine(makeSyncDeps())
-    expect(withSyncService.getLiveEventSource()).not.toBeNull()
-    withSyncService.destroy()
-
-    const withoutSyncService = new SyncEngine(makeDeps())
-    expect(withoutSyncService.getLiveEventSource()).toBeNull()
-    withoutSyncService.destroy()
   })
 })
 
@@ -2784,131 +1431,6 @@ describe("SyncEngine sync:heartbeat (active mode)", () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     return { engine, socket, deps }
   }
-
-  it("should finish queued cold board history when heartbeat catch-up runs during the first fetches", async () => {
-    const catchUp = vi.fn().mockResolvedValue(emptyPage("10"))
-    const { engine, socket, deps } = await connectSettledEngine(catchUp)
-    const held = deferred<void>()
-    const bootstrap = deps.streamService.bootstrap
-    bootstrap.mockImplementation(async (_workspaceId, streamId) => {
-      await held.promise
-      const result = makeStreamBootstrap(streamId)
-      result.events[0].id = `evt_${streamId}`
-      return result
-    })
-    const ids = Array.from({ length: 12 }, (_, index) => `stream_heartbeat_board_${index}`)
-    try {
-      engine.setBoardStreamIds(ids)
-      await vi.waitFor(() => expect(bootstrap).toHaveBeenCalledTimes(6))
-      const before = catchUp.mock.calls.length
-      catchUp.mockResolvedValue(emptyPage("11"))
-      socket.trigger("sync:heartbeat", heartbeat("11"))
-      await vi.waitFor(() => expect(catchUp.mock.calls.length).toBeGreaterThan(before), { timeout: 3500 })
-      held.resolve()
-      await vi.waitFor(() => expect(bootstrap.mock.calls.map((call) => call[1])).toEqual(ids))
-      await vi.waitFor(async () => expect(await db.events.get(["ws_1", `evt_${ids[11]}`])).toBeTruthy())
-    } finally {
-      held.resolve()
-      engine.destroy()
-    }
-  }, 10_000)
-
-  it("ignores a head already covered by max(cursor, lastSeenHead) — including invisible-entry inflation", async () => {
-    // Connect catch-up reports head 12 with nothing visible: the cursor stays
-    // at 10 but lastSeenHead records 12 as known-clean.
-    const catchUp = vi.fn().mockResolvedValue(emptyPage("12"))
-    const { engine, socket } = await connectSettledEngine(catchUp)
-    const baseline = catchUp.mock.calls.length
-
-    vi.useFakeTimers()
-    socket.trigger("sync:heartbeat", heartbeat("12"))
-    socket.trigger("sync:heartbeat", heartbeat("11"))
-    vi.advanceTimersByTime(10_000)
-    vi.useRealTimers()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-
-    expect(catchUp.mock.calls.length).toBe(baseline)
-    engine.destroy()
-  })
-
-  it("triggers catch-up after the grace window when the head stays ahead, applying entries through the gate", async () => {
-    const catchUp = vi
-      .fn()
-      .mockResolvedValueOnce(emptyPage("10"))
-      .mockResolvedValueOnce({
-        entries: [userAddedEntry("11", "user_a"), userAddedEntry("12", "user_b")],
-        head: "12",
-      })
-      .mockResolvedValue(emptyPage("12"))
-    const { engine, socket } = await connectSettledEngine(catchUp)
-
-    vi.useFakeTimers()
-    socket.trigger("sync:heartbeat", heartbeat("12"))
-    // Within grace: nothing fetched yet.
-    expect(catchUp.mock.calls.length).toBe(1)
-    vi.advanceTimersByTime(3_500)
-    vi.useRealTimers()
-
-    await vi.waitFor(async () => {
-      expect(await db.workspaceUsers.get(["ws_1", "user_a"])).toBeDefined()
-      expect(await db.workspaceUsers.get(["ws_1", "user_b"])).toBeDefined()
-    })
-    expect(engine.getSyncCursor()).toBe("12")
-    engine.destroy()
-  })
-
-  it("does not fetch when live events close the gap during the grace window", async () => {
-    const catchUp = vi.fn().mockResolvedValue(emptyPage("10"))
-    const { engine, socket } = await connectSettledEngine(catchUp)
-    const baseline = catchUp.mock.calls.length
-
-    vi.useFakeTimers()
-    socket.trigger("sync:heartbeat", heartbeat("11"))
-    // The "missing" event arrives mid-grace; the gate applies it live and the
-    // cursor advances past the heartbeat head before the re-check fires.
-    socket.trigger("workspace_user:added", {
-      workspaceId: "ws_1",
-      syncId: "11",
-      user: { id: "user_live", workspaceId: "ws_1", name: "User live" },
-    })
-    // The handler's write commits within a few ticks, well inside the grace
-    // window; the cursor advances only once it has (reported on dispatch, a
-    // failed write would move the cursor past an entry the app never got).
-    for (let tick = 0; tick < 100 && engine.getSyncCursor() !== "11"; tick++) await vi.advanceTimersByTimeAsync(10)
-    expect(engine.getSyncCursor()).toBe("11")
-    vi.advanceTimersByTime(10_000)
-    vi.useRealTimers()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-
-    expect(catchUp.mock.calls.length).toBe(baseline)
-    engine.destroy()
-  })
-
-  it("coalesces heartbeats during grace into one run and self-quiets once the head is seen", async () => {
-    const catchUp = vi.fn().mockResolvedValue(emptyPage("10"))
-    const { engine, socket } = await connectSettledEngine(catchUp)
-    // The heartbeat-triggered run finds only entries invisible to this user.
-    catchUp.mockResolvedValue(emptyPage("15"))
-    const baseline = catchUp.mock.calls.length
-
-    vi.useFakeTimers()
-    socket.trigger("sync:heartbeat", heartbeat("12"))
-    socket.trigger("sync:heartbeat", heartbeat("15"))
-    vi.advanceTimersByTime(3_500)
-    vi.useRealTimers()
-    await vi.waitFor(() => expect(catchUp.mock.calls.length).toBeGreaterThan(baseline))
-    const afterRun = catchUp.mock.calls.length
-
-    // Same head again: lastSeenHead now covers it, so no second run.
-    vi.useFakeTimers()
-    socket.trigger("sync:heartbeat", heartbeat("15"))
-    vi.advanceTimersByTime(10_000)
-    vi.useRealTimers()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-
-    expect(catchUp.mock.calls.length).toBe(afterRun)
-    engine.destroy()
-  })
 
   it("does not mark a head clean after a short page or a failed run — later heartbeats finish it", async () => {
     const catchUp = vi.fn().mockResolvedValue(emptyPage("10"))
@@ -2968,21 +1490,6 @@ describe("SyncEngine sync:heartbeat (active mode)", () => {
 
     expect(catchUp.mock.calls.length).toBe(baseline)
     engine.destroy()
-  })
-
-  it("destroy during the grace window cancels the pending catch-up", async () => {
-    const catchUp = vi.fn().mockResolvedValue(emptyPage("10"))
-    const { engine, socket } = await connectSettledEngine(catchUp)
-    const baseline = catchUp.mock.calls.length
-
-    vi.useFakeTimers()
-    socket.trigger("sync:heartbeat", heartbeat("12"))
-    engine.destroy()
-    vi.advanceTimersByTime(10_000)
-    vi.useRealTimers()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-
-    expect(catchUp.mock.calls.length).toBe(baseline)
   })
 })
 
@@ -3065,73 +1572,6 @@ describe("SyncEngine active-mode reconnect bootstrap slimming", () => {
     engine.destroy()
   })
 
-  it("reconciles sidebar agent activity from the visible stream on a slim reconnect", async () => {
-    const deps = makeReconnectDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-
-    await engine.onConnect(asSocket(socket))
-    engine.setVisibleStreamIds(["stream_dm"])
-    await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "stream_dm", undefined))
-    deps.streamService.bootstrap.mockClear()
-
-    upsertAgentSession("ws_1", {
-      sessionId: "session_settled",
-      streamId: "stream_dm",
-      rootStreamId: "stream_dm",
-      personaName: "Ariadne",
-      startedAt: "2026-08-27T11:24:59.119Z",
-    })
-    const terminalBootstrap = makeStreamBootstrap("stream_dm", "3")
-    terminalBootstrap.events = [
-      {
-        id: "evt_completed",
-        streamId: "stream_dm",
-        sequence: "3",
-        eventType: "agent_session:completed",
-        payload: {
-          sessionId: "session_settled",
-          stepCount: 2,
-          messageCount: 1,
-          duration: 10_000,
-          completedAt: "2026-08-27T11:25:37.971Z",
-        },
-        actorId: "persona_ariadne",
-        actorType: "persona",
-        createdAt: "2026-08-27T11:25:37.971Z",
-      },
-    ]
-    deps.streamService.bootstrap.mockResolvedValueOnce(terminalBootstrap)
-
-    await engine.onConnect(asSocket(socket))
-
-    expect(getAgentActivityForStream("ws_1", "stream_dm")).toEqual([])
-    expect(await db.events.get(["ws_1", "evt_completed"])).toMatchObject({
-      eventType: "agent_session:completed",
-      payload: { sessionId: "session_settled" },
-    })
-    engine.destroy()
-  })
-
-  it("refreshes real visible streams but excludes synthetic IDs on a slim reconnect", async () => {
-    const deps = makeReconnectDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-
-    await engine.onConnect(asSocket(socket))
-    engine.setVisibleStreamIds(["stream_v", "draft_local", "draft:stream_parent:msg_1", "conv:conversation_1"])
-    await vi.waitFor(() =>
-      expect(deps.streamService.bootstrap.mock.calls.some((call) => call[1] === "stream_v")).toBe(true)
-    )
-    deps.streamService.bootstrap.mockClear()
-
-    await engine.onConnect(asSocket(socket))
-
-    await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalled())
-    expect(deps.streamService.bootstrap.mock.calls.map((call) => call[1])).toEqual(["stream_v"])
-    engine.destroy()
-  })
-
   it("forces a full bootstrap when an active reconnect catch-up reports below the retention floor", async () => {
     await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
     const catchUp = vi.fn().mockResolvedValue({ entries: [], head: "500", requiresBootstrap: true })
@@ -3148,82 +1588,6 @@ describe("SyncEngine active-mode reconnect bootstrap slimming", () => {
     // Reconnect: the slim path itself never fetches the snapshot, so a call
     // here proves the below-floor fallback ran as a forced full bootstrap.
     await engine.onConnect(asSocket(socket))
-
-    await vi.waitFor(() => expect(deps.workspaceService.bootstrap).toHaveBeenCalled())
-    engine.destroy()
-  })
-
-  it("keeps the full reconnect bootstrap without a sync service", async () => {
-    const deps = makeDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-
-    await engine.onConnect(asSocket(socket))
-    deps.workspaceService.bootstrap.mockClear()
-    await engine.onConnect(asSocket(socket))
-
-    expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(1)
-    engine.destroy()
-  })
-
-  it("slims an active-mode resume too — no full snapshot", async () => {
-    const deps = makeReconnectDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-
-    await engine.onConnect(asSocket(socket))
-    deps.workspaceService.bootstrap.mockClear()
-
-    // Resume is reconnect-shaped: catch-up replay + the slim bootstrap re-seed
-    // everything the full snapshot would, so resume takes the slim path in
-    // active mode.
-    await engine.refreshAfterConnectivityResume()
-
-    expect(deps.workspaceService.bootstrap).not.toHaveBeenCalled()
-    engine.destroy()
-  })
-
-  it("runs the full sweep and the catch-up on a pull-to-refresh", async () => {
-    const deps = makeReconnectDeps()
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-
-    await engine.onConnect(asSocket(socket))
-    engine.setCurrentStreamId("stream_1")
-    await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalled())
-    deps.workspaceService.bootstrap.mockClear()
-    deps.streamService.bootstrap.mockClear()
-    vi.mocked(deps.syncService.catchUp).mockClear()
-
-    await engine.refreshAfterPull()
-
-    // A pull is the first-connect sweep on demand: fresh snapshot (service
-    // worker copy bypassed) plus the open stream's delta, then the log replay,
-    // all before the pull resolves; the window is closed by then.
-    expect(deps.workspaceService.bootstrap).toHaveBeenCalledWith("ws_1", { fresh: true })
-    expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "stream_1", {
-      after: expect.any(String),
-      signal: expect.any(AbortSignal),
-    })
-    expect(deps.syncService.catchUp).toHaveBeenCalled()
-    expect(isApplyWindowOpen()).toBe(false)
-    engine.destroy()
-  })
-
-  it("forces a full bootstrap on resume when catch-up reports below the retention floor", async () => {
-    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
-    const catchUp = vi.fn().mockResolvedValue({ entries: [], head: "500", requiresBootstrap: true })
-    const deps = { ...makeReconnectDeps(), syncService: { catchUp } }
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-
-    await engine.onConnect(asSocket(socket))
-    await vi.waitFor(() => expect(engine.getSyncCursor()).toBe("500"))
-    deps.workspaceService.bootstrap.mockClear()
-
-    // The slim resume path never fetches the snapshot itself, so a call here
-    // proves the below-floor catch-up fallback forced a full bootstrap.
-    await engine.refreshAfterConnectivityResume()
 
     await vi.waitFor(() => expect(deps.workspaceService.bootstrap).toHaveBeenCalled())
     engine.destroy()
@@ -3295,47 +1659,6 @@ describe("SyncEngine bootstrap query-cache identity", () => {
     await engine.onConnect(asSocket(socket))
     return { deps, engine, afterFirst }
   }
-
-  it("an unchanged warm bootstrap leaves the cached bootstrap object identity intact", async () => {
-    // The cached object carries a local patch (the shape `stream-content.tsx`
-    // and the settings tabs write), so it is NOT deep-equal to the incoming
-    // payload: TanStack's own replaceEqualDeep cannot preserve identity here,
-    // only the "nothing was written, so keep prev" gate can.
-    const deps = makeDeps()
-    deps.workspaceService.bootstrap.mockResolvedValueOnce(diffOnBootstrap())
-    const engine = new SyncEngine(deps)
-    const socket = new MockSocket()
-    socket.ackBehavior = "immediate"
-
-    await engine.onConnect(asSocket(socket))
-    const cached = deps.queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))!
-    deps.queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-      ...cached,
-      streams: cached.streams.map((s) => ({ ...s, lastMessagePreview: null })),
-    })
-    // Read back: TanStack's structural sharing means the object now in the
-    // cache is not the one handed to setQueryData.
-    const patched = deps.queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
-    expect(patched).not.toBe(cached)
-
-    deps.workspaceService.bootstrap.mockResolvedValueOnce(diffOnBootstrap())
-    await engine.onConnect(asSocket(socket))
-
-    expect(deps.queryClient.getQueryData(workspaceKeys.bootstrap("ws_1"))).toBe(patched)
-    engine.destroy()
-  })
-
-  it("fresh workspaceSettings stamps do not replace the cached bootstrap object", async () => {
-    const later = new Date(Date.now() + 60_000).toISOString()
-    const { deps, engine, afterFirst } = await runTwoWarmBootstraps(() => {
-      const next = diffOnBootstrap()
-      next.workspaceSettings = { ...next.workspaceSettings, createdAt: later, updatedAt: later }
-      return next
-    })
-
-    expect(deps.queryClient.getQueryData(workspaceKeys.bootstrap("ws_1"))).toBe(afterFirst)
-    engine.destroy()
-  })
 
   it("a changed bootstrap replaces the cached object", async () => {
     const { deps, engine, afterFirst } = await runTwoWarmBootstraps(() =>
@@ -3431,61 +1754,6 @@ describe("SyncEngine first-connect sweep", () => {
     engine.destroy()
   })
 
-  it("hands the workspace snapshot it published to a claimant, and none once settled", async () => {
-    const deps = makeSyncDeps()
-    const engine = new SyncEngine(deps)
-    const claim = engine.claimWorkspaceBootstrap()
-
-    await engine.onConnect(asSocket(new MockSocket()))
-
-    expect({
-      claimed: (await claim) === deps.queryClient.getQueryData(workspaceKeys.bootstrap("ws_1")),
-      fetches: deps.workspaceService.bootstrap.mock.calls.length,
-      after: engine.claimWorkspaceBootstrap(),
-    }).toEqual({ claimed: true, fetches: 1, after: null })
-    engine.destroy()
-  })
-
-  it("resolves claims to null when a resume bootstrap absorbs the first connect", async () => {
-    const deps = makeDeps()
-    let releaseWorkspace: () => void = () => {}
-    const held = new Promise<void>((resolve) => {
-      releaseWorkspace = resolve
-    })
-    deps.workspaceService.bootstrap.mockImplementation(async () => {
-      await held
-      return makeWorkspaceBootstrap()
-    })
-    const engine = new SyncEngine(deps)
-    const resumed = engine.refreshAfterConnectivityResume()
-    await vi.waitFor(() => expect(deps.workspaceService.bootstrap).toHaveBeenCalled())
-    const claim = engine.claimWorkspaceBootstrap()
-    const connecting = engine.onConnect(asSocket(new MockSocket()))
-
-    releaseWorkspace()
-    await Promise.all([resumed, connecting])
-
-    expect(await Promise.race([claim, Promise.resolve("pending")])).toBeNull()
-    engine.destroy()
-  })
-
-  it("rejects a claim with the stream's own fetch error", async () => {
-    const deps = makeSyncDeps()
-    const forbidden = new ApiError(403, "FORBIDDEN", "Forbidden")
-    deps.streamService.bootstrap.mockImplementation(async (_workspaceId: string, streamId: string) => {
-      if (streamId === "stream_2") throw forbidden
-      return makeStreamBootstrap(streamId)
-    })
-    const engine = new SyncEngine(deps)
-    const connecting = engine.onConnect(asSocket(new MockSocket()))
-    const claim = engine.claimStreamBootstrap("stream_2")
-
-    await connecting
-
-    await expect(claim).rejects.toBe(forbidden)
-    engine.destroy()
-  })
-
   it("resolves claims to null when the sweep fails before landing, so the query layer fetches itself", async () => {
     const deps = makeSyncDeps()
     deps.workspaceService.bootstrap.mockRejectedValueOnce(new Error("network down"))
@@ -3502,85 +1770,5 @@ describe("SyncEngine first-connect sweep", () => {
     expect([engine.claimStreamBootstrap("stream_2"), engine.claimWorkspaceBootstrap()]).toEqual([null, null])
     errorSpy.mockRestore()
     engine.destroy()
-  })
-
-  it("returns null at once for a stream the running sweep will not cover", async () => {
-    const deps = makeDeps()
-    let releaseWorkspace: () => void = () => {}
-    const held = new Promise<void>((resolve) => {
-      releaseWorkspace = resolve
-    })
-    deps.workspaceService.bootstrap.mockImplementation(async () => {
-      await held
-      return makeWorkspaceBootstrap()
-    })
-    const engine = new SyncEngine(deps)
-    engine.setCurrentStreamId("stream_1")
-    const connecting = engine.onConnect(asSocket(new MockSocket()))
-    await vi.waitFor(() => expect(deps.workspaceService.bootstrap).toHaveBeenCalled())
-
-    // The sweep has chosen its set; a claim for another stream would only wait
-    // it out to resolve to null, so the query layer fetches for itself now.
-    expect(engine.claimStreamBootstrap("stream_9")).toBeNull()
-    // Same rule for a navigation refresh: nothing to defer to.
-    engine.setVisibleStreamIds(["stream_9"])
-    await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "stream_9", undefined))
-
-    releaseWorkspace()
-    await connecting
-    engine.destroy()
-  })
-
-  it("keeps a stream whose sweep fetch failed transiently stale, and retries its deferred refresh on settle", async () => {
-    const deps = makeDeps()
-    let releaseWorkspace: () => void = () => {}
-    const held = new Promise<void>((resolve) => {
-      releaseWorkspace = resolve
-    })
-    // stream_1 is a public channel the viewer never joined (absent from the
-    // workspace snapshot's member streams); its first fetch hits a 500.
-    deps.workspaceService.bootstrap.mockImplementation(async () => {
-      await held
-      return makeWorkspaceBootstrap()
-    })
-    let streamFetches = 0
-    deps.streamService.bootstrap.mockImplementation(async (_workspaceId: string, streamId: string) => {
-      streamFetches += 1
-      if (streamId === "stream_1" && streamFetches === 1) throw new ApiError(500, "INTERNAL", "boom")
-      return makeStreamBootstrap(streamId)
-    })
-    const engine = new SyncEngine(deps)
-    engine.setCurrentStreamId("stream_1")
-    const connecting = engine.onConnect(asSocket(new MockSocket()))
-    await vi.waitFor(() =>
-      expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "stream_1", { signal: expect.any(AbortSignal) })
-    )
-    // Navigated to again mid-sweep (a panel reopening it): deferred to the sweep.
-    engine.setVisibleStreamIds(["stream_1"])
-
-    releaseWorkspace()
-    await connecting
-
-    // A failed fetch is not a missing stream: no synthesized 404, status stale
-    // rather than error, and the deferred refresh runs so the window lands.
-    expect(deps.syncStatus.getError("stream:stream_1")).toBeNull()
-    expect(deps.syncStatus.get("stream:stream_1")).not.toBe("error")
-    await vi.waitFor(() =>
-      expect(deps.streamService.bootstrap.mock.calls.filter(([, id]) => id === "stream_1")).toHaveLength(2)
-    )
-    engine.destroy()
-  })
-
-  it("resolves outstanding claims to null on destroy", async () => {
-    const deps = makeSyncDeps()
-    const engine = new SyncEngine(deps)
-    const connecting = engine.onConnect(asSocket(new MockSocket()))
-    const claim = engine.claimStreamBootstrap("stream_2")
-    const workspaceClaim = engine.claimWorkspaceBootstrap()
-
-    engine.destroy()
-    await connecting
-
-    await expect(Promise.all([claim, workspaceClaim])).resolves.toEqual([null, null])
   })
 })

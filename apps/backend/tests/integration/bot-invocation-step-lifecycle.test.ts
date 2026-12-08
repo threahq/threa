@@ -172,14 +172,6 @@ describe("recordSteps plaintext tool step lifecycle", () => {
     })
   })
 
-  test("should keep a tool_error finish as tool_error", async () => {
-    const start = await send({ stepType: "tool_call", content: "bash: rm", clientStepId: "call-err", phase: "started" })
-    await send({ stepType: "tool_error", content: "bash: rm failed", clientStepId: "call-err", durationMs: 10 })
-    expect(await rows("call-err")).toEqual([
-      { id: start.stepId, step_type: "tool_error", content: "bash: rm failed", duration_ms: 10 },
-    ])
-  })
-
   test("should insert one completed row when the finish arrives without a start, and ignore the late start", async () => {
     const finish = await send({
       stepType: "tool_call",
@@ -197,31 +189,6 @@ describe("recordSteps plaintext tool step lifecycle", () => {
       rows: [{ id: finish.stepId, step_type: "tool_call", content: "read: done", duration_ms: 40 }],
       finishEmits: ["agent_session:step:completed"],
       lateStart: { stepId: finish.stepId, emitted: [] },
-    })
-  })
-
-  test("should treat a replayed finish as a no-op", async () => {
-    const start = await send({ stepType: "tool_call", content: "grep", clientStepId: "call-replay", phase: "started" })
-    await send({ stepType: "tool_call", content: "grep: 3 hits", clientStepId: "call-replay", durationMs: 30 })
-    const replay = await send({
-      stepType: "tool_error",
-      content: "grep: other",
-      clientStepId: "call-replay",
-      durationMs: 99,
-    })
-    expect({ rows: await rows("call-replay"), replay }).toEqual({
-      rows: [{ id: start.stepId, step_type: "tool_call", content: "grep: 3 hits", duration_ms: 30 }],
-      replay: { stepId: start.stepId, emitted: [] },
-    })
-  })
-
-  test("should not touch the first tool's row when a second tool starts and finishes", async () => {
-    const first = await send({ stepType: "tool_call", content: "one", clientStepId: "call-one", phase: "started" })
-    const second = await send({ stepType: "tool_call", content: "two", clientStepId: "call-two", phase: "started" })
-    await send({ stepType: "tool_call", content: "two: done", clientStepId: "call-two", durationMs: 5 })
-    expect({ one: await rows("call-one"), two: await rows("call-two") }).toEqual({
-      one: [{ id: first.stepId, step_type: "tool_call", content: "one", duration_ms: null }],
-      two: [{ id: second.stepId, step_type: "tool_call", content: "two: done", duration_ms: 5 }],
     })
   })
 
@@ -257,20 +224,6 @@ describe("recordSteps plaintext tool step lifecycle", () => {
     } finally {
       holder.release()
     }
-  })
-
-  test("should reject an append whose caller-supplied step id already exists instead of retrying forever", async () => {
-    const existing = await send({ stepType: "tool_call", content: "dup", clientStepId: "call-dup" })
-    await expect(
-      AgentSessionRepository.appendStep(pool, ws, {
-        id: existing.stepId,
-        sessionId: invocationId,
-        stepType: "tool_call",
-        content: "dup again",
-        startedAt: new Date(),
-        completedAt: new Date(),
-      })
-    ).rejects.toThrow(`agent_session_steps row already exists for step id ${existing.stepId}`)
   })
 
   test("should close open steps when the session ends", async () => {

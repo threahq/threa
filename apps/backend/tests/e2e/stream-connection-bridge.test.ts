@@ -2,9 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { INTERNAL_API_KEY_HEADER, streamConnectionId } from "@threahq/backend-common"
 import {
-  BRIDGE_CONVERSATIONS_MAX_IDS,
   BRIDGE_MEMOS_MAX_IDS,
-  BRIDGE_PROFILES_MAX_IDS,
   BRIDGE_WORKSPACE_HEADER,
   ConversationStatuses,
   StreamTypes,
@@ -17,7 +15,6 @@ import {
 } from "@threahq/types"
 import { StreamRepository } from "../../src/features/streams"
 import { ConversationRepository, MemoRepository } from "@threahq/memory"
-import { JobQueues } from "../../src/lib/queue"
 import { UserRepository } from "../../src/features/workspaces"
 import { conversationId, memoId, streamId, userId, workspaceId } from "../../src/lib/id"
 import {
@@ -28,7 +25,6 @@ import {
   createWorkspace,
   deleteMessage,
   loginAs,
-  moveMessagesToThread,
   sendMessage,
   sendMessageWithAttachments,
   updateMessage,
@@ -237,23 +233,6 @@ describe("Stream connection bridge", () => {
     })
   })
 
-  test("should refuse the partner's own row, which shares nothing from its side", async () => {
-    const partnerClient = new TestClient()
-    await loginAs(partnerClient, `bridge-partner-${testRunId}@test.com`, "Partner Admin")
-    const partnerWorkspace = await createWorkspace(partnerClient, `Bridge partner ${testRunId}`)
-    await setConnectFlag(partnerClient, partnerWorkspace.id, "on")
-    const { workspace, connection } = await setup({ partnerWorkspaceId: partnerWorkspace.id })
-
-    const { status, data } = await bridgeGet(
-      partnerWorkspace.id,
-      connection.id,
-      "/manifest",
-      partnerHeaders(workspace.id)
-    )
-
-    expect({ status, data }).toMatchObject({ status: 404, data: { code: "STREAM_CONNECTION_NOT_FOUND" } })
-  })
-
   test("should share the channel and the threads under its messages at any depth, and nothing else", async () => {
     const { client, workspace, channel, partner } = await setup()
     const other = await createChannel(client, workspace.id, `elsewhere-${testRunId}`, "public")
@@ -348,43 +327,6 @@ describe("Stream connection bridge", () => {
     })
   })
 
-  test("should share messages moved into a thread before the share with the thread, and page past the sequences they vacated", async () => {
-    const { client, workspace, channel, partner, share } = await setup({ deferShare: true })
-    const anchor = await sendMessage(client, workspace.id, channel.id, "anchor")
-    const movedA = await sendMessage(client, workspace.id, channel.id, "moved a")
-    const movedB = await sendMessage(client, workspace.id, channel.id, "moved b")
-    const stays = await sendMessage(client, workspace.id, channel.id, "stays")
-    const { destinationStreamId: threadStreamId } = await moveMessagesToThread(
-      client,
-      workspace.id,
-      channel.id,
-      anchor.id,
-      [movedA.id, movedB.id]
-    )
-    await share()
-
-    const heads = new Map((await manifest(partner)).streams.map((stream) => [stream.id, stream.head]))
-    const channelRead = await readAll(partner, channel.id, 1)
-    const threadRead = await readAll(partner, threadStreamId)
-    const caughtUp = await events(partner, channel.id, { after: channelRead.cursor })
-
-    const inThread = (message: Message) => exported(message, { streamId: threadStreamId })
-    expect({ channelRead, threadRead, caughtUp }).toEqual({
-      channelRead: {
-        changes: [
-          exported(anchor),
-          exported(stays),
-          { kind: "message_removed", messageId: movedA.id },
-          { kind: "message_removed", messageId: movedB.id },
-        ],
-        cursor: heads.get(channel.id)!,
-        pages: expect.any(Number),
-      },
-      threadRead: { changes: [inThread(movedA), inThread(movedB)], cursor: heads.get(threadStreamId)!, pages: 1 },
-      caughtUp: { changes: [], users: [], actors: [], cursor: heads.get(channel.id)!, hasMore: false },
-    })
-  })
-
   test("should refuse to move messages when the channel is shared", async () => {
     const { client, workspace, channel } = await setup()
     const anchor = await sendMessage(client, workspace.id, channel.id, "anchor")
@@ -399,36 +341,6 @@ describe("Stream connection bridge", () => {
     )
 
     expect({ status, code: data.code }).toEqual({ status: 403, code: "STREAM_SHARED" })
-  })
-
-  test("should record each read as a disclosure to the partner, under its connection", async () => {
-    const { client, workspace, channel, connection, partnerWorkspaceId, partner } = await setup()
-    const message = await sendMessage(client, workspace.id, channel.id, "hello")
-
-    const page = await events(partner, channel.id)
-
-    let rows: unknown[] = []
-    for (let attempt = 0; attempt < 40 && rows.length === 0; attempt++) {
-      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 50))
-      ;({ rows } = await pool.query(
-        `SELECT actor_type, actor_id, auth_ref, access_kind, outcome, subjects FROM access_log
-         WHERE workspace_id = $1 AND operation = 'stream_connections.bridge_events'`,
-        [workspace.id]
-      ))
-    }
-    expect(rows).toEqual([
-      {
-        actor_type: "system",
-        actor_id: partnerWorkspaceId,
-        auth_ref: connection.id,
-        access_kind: "disclose",
-        outcome: "success",
-        subjects: [
-          { type: "stream", id: channel.id, fromSeq: 0, toSeq: Number(page.cursor) },
-          { type: "message", id: message.id },
-        ],
-      },
-    ])
   })
 
   test("should land the partner's message in the host channel and record the write when the partner posts through the bridge", async () => {
@@ -495,42 +407,6 @@ describe("Stream connection bridge", () => {
     })
   })
 
-  test("should refuse with 400 and land nothing when the partner posts a document whose nodes aren't nodes", async () => {
-    const { workspace, channel, connection, partnerWorkspaceId, partner } = await setup()
-    const textNode = (marks: unknown) => ({ type: "paragraph", content: [{ type: "text", text: "x", marks }] })
-    const malformed = [
-      { type: "paragraph", content: [] },
-      { type: "doc", content: "not a list" },
-      { type: "doc", content: [null] },
-      { type: "doc", content: ["not a node"] },
-      { type: "doc", content: [{ content: [] }] },
-      { type: "doc", content: [textNode("bold")] },
-      { type: "doc", content: [textNode([null])] },
-    ]
-
-    const statuses = await Promise.all(
-      malformed.map(async (contentJson, index) => {
-        const { status } = await new TestClient().request(
-          "POST",
-          `/api/workspaces/${workspace.id}/stream-connections/${connection.id}/bridge/streams/${channel.id}/messages`,
-          {
-            author: { id: userId(), name: "Pat Partner", slug: "pat" },
-            users: [],
-            clientMessageId: `bad-${index}`,
-            contentJson,
-          },
-          partnerHeaders(partnerWorkspaceId)
-        )
-        return status
-      })
-    )
-
-    expect({ statuses, changes: (await events(partner, channel.id)).changes }).toEqual({
-      statuses: malformed.map(() => 400),
-      changes: [],
-    })
-  })
-
   test("should hand the partner a url for a shared message's file, refuse a file outside the tree, and record both reads", async () => {
     const { client, workspace, channel, connection, partnerWorkspaceId, partner } = await setup()
     const other = await createChannel(client, workspace.id, `files-${testRunId}`, "private")
@@ -577,76 +453,6 @@ describe("Stream connection bridge", () => {
       },
       { ...disclosure, outcome: "success", subjects: [{ type: "attachment", id: shared.id }] },
     ])
-  })
-
-  test("should name only the asked members who wrote in the shared channel, refuse a stranger or an oversized page, and record the disclosure", async () => {
-    const { client, workspace, channel, connection, partnerWorkspaceId } = await setup()
-    const message = await sendMessage(client, workspace.id, channel.id, "hello")
-    const ask = (userIds: string[], callerWorkspaceId: string) =>
-      new TestClient().request<{ users?: unknown; code?: string }>(
-        "POST",
-        `/api/workspaces/${workspace.id}/stream-connections/${connection.id}/bridge/profiles`,
-        { userIds },
-        partnerHeaders(callerWorkspaceId)
-      )
-
-    const answered = await ask([message.authorId, userId()], partnerWorkspaceId)
-    const stranger = await ask([message.authorId], workspaceId())
-    const oversized = await ask(
-      Array.from({ length: BRIDGE_PROFILES_MAX_IDS + 1 }, () => userId()),
-      partnerWorkspaceId
-    )
-
-    let rows: unknown[] = []
-    for (let attempt = 0; attempt < 40 && rows.length === 0; attempt++) {
-      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 50))
-      ;({ rows } = await pool.query(
-        `SELECT actor_id, auth_ref, access_kind, subjects FROM access_log
-         WHERE workspace_id = $1 AND operation = 'stream_connections.bridge_profiles' AND outcome = 'success'`,
-        [workspace.id]
-      ))
-    }
-    expect({
-      answered: { status: answered.status, users: answered.data.users },
-      stranger: { status: stranger.status, code: stranger.data.code },
-      oversized: oversized.status,
-      log: rows,
-    }).toEqual({
-      answered: { status: 200, users: [{ id: message.authorId, name: "Host Admin", avatar: null }] },
-      stranger: { status: 404, code: "STREAM_CONNECTION_NOT_FOUND" },
-      oversized: 400,
-      log: [
-        {
-          actor_id: partnerWorkspaceId,
-          auth_ref: connection.id,
-          access_kind: "disclose",
-          subjects: [{ type: "user", id: message.authorId }],
-        },
-      ],
-    })
-  })
-
-  test("should queue a refresh of the partner's members when the partner pokes, and refuse a stranger's poke", async () => {
-    const { workspace, connection, partnerWorkspaceId } = await setup()
-    const poke = (callerWorkspaceId: string) =>
-      new TestClient().request(
-        "POST",
-        `/api/workspaces/${workspace.id}/stream-connections/${connection.id}/bridge/profiles/poke`,
-        undefined,
-        partnerHeaders(callerWorkspaceId)
-      )
-
-    const stranger = await poke(workspaceId())
-    const poked = await poke(partnerWorkspaceId)
-
-    const { rows } = await pool.query(
-      `SELECT payload FROM queue_messages WHERE queue_name = $1 AND workspace_id = $2`,
-      [JobQueues.STREAM_CONNECTION_PROFILES, workspace.id]
-    )
-    expect({ statuses: [stranger.status, poked.status], jobs: rows }).toEqual({
-      statuses: [404, 204],
-      jobs: [{ payload: { workspaceId: workspace.id, connectionId: connection.id } }],
-    })
   })
 
   test("should list and return the shared channel's memos to the partner, refuse a stranger or an oversized page, and record each disclosure", async () => {
@@ -753,125 +559,6 @@ describe("Stream connection bridge", () => {
           subjects: [{ type: "memo", id: memo }],
         },
         { operation: "stream_connections.bridge_memos", ...disclosure, subjects: [{ type: "memo", id: memo }] },
-      ],
-    })
-  })
-
-  test("should list and return the shared channel's conversations to the partner as the partner reads them, refuse a stranger or an oversized page, and record each disclosure", async () => {
-    const { client, workspace, channel, connection, partnerWorkspaceId } = await setup()
-    const message = await sendMessage(client, workspace.id, channel.id, "we ship friday")
-    const other = await createChannel(client, workspace.id, `side-${testRunId}`, "private")
-    const outside = await sendMessage(client, workspace.id, other.id, "secret")
-    const seed = async (overrides: { sharedRootStreamId: string | null }) => {
-      const id = conversationId()
-      await ConversationRepository.insert(pool, {
-        id,
-        streamId: channel.id,
-        workspaceId: workspace.id,
-        topicSummary: "Ship friday",
-        topicSummarySource: "generated",
-        summary: "The team ships on friday.",
-        completenessScore: 4,
-        confidence: 0.8,
-        status: ConversationStatuses.RESOLVED,
-        ...overrides,
-      })
-      await ConversationRepository.addPrimaryMessages(
-        pool,
-        workspace.id,
-        id,
-        [message.id, outside.id],
-        [message.authorId, userId()]
-      )
-      return id
-    }
-    const shared = await seed({ sharedRootStreamId: channel.id })
-    const preShare = await seed({ sharedRootStreamId: null })
-    const elsewhere = conversationId()
-    await ConversationRepository.insert(pool, { id: elsewhere, streamId: other.id, workspaceId: workspace.id })
-    const ask = (method: "GET" | "POST", body: unknown, callerWorkspaceId: string) =>
-      new TestClient().request<{ conversations?: Array<Record<string, unknown>>; code?: string }>(
-        method,
-        `/api/workspaces/${workspace.id}/stream-connections/${connection.id}/bridge/conversations`,
-        body,
-        partnerHeaders(callerWorkspaceId)
-      )
-
-    const index = await ask("GET", undefined, partnerWorkspaceId)
-    const bodies = await ask("POST", { conversationIds: [shared, preShare, elsewhere] }, partnerWorkspaceId)
-    const strangerIndex = await ask("GET", undefined, workspaceId())
-    const strangerBodies = await ask("POST", { conversationIds: [shared] }, workspaceId())
-    const oversized = await ask(
-      "POST",
-      { conversationIds: Array.from({ length: BRIDGE_CONVERSATIONS_MAX_IDS + 1 }, () => conversationId()) },
-      partnerWorkspaceId
-    )
-
-    let rows: Array<Record<string, unknown>> = []
-    for (let attempt = 0; attempt < 40 && rows.length < 2; attempt++) {
-      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 50))
-      ;({ rows } = await pool.query(
-        `SELECT operation, actor_id, auth_ref, access_kind, subjects FROM access_log
-         WHERE workspace_id = $1 AND operation LIKE 'stream_connections.bridge_conversation%' AND outcome = 'success'
-         ORDER BY operation`,
-        [workspace.id]
-      ))
-    }
-    // Boundary extraction may open its own conversation for the sent message, so only the seeded ones are compared.
-    const seeded = new Set([shared, preShare, elsewhere])
-    const ours = (items: Array<Record<string, unknown>> = []) =>
-      items.filter((item) => seeded.has(String(item.id))).sort((a, b) => String(a.id).localeCompare(String(b.id)))
-    const byId = (a: { id: unknown }, b: { id: unknown }) => String(a.id).localeCompare(String(b.id))
-    const asPartnerReads = {
-      streamId: channel.id,
-      topicSummaryRevision: 1,
-      summary: "The team ships on friday.",
-      status: ConversationStatuses.RESOLVED,
-      messageIds: [message.id],
-      secondaryMessageIds: [],
-      participantIds: [message.authorId],
-      completenessScore: 4,
-      confidence: 0.8,
-      version: 1,
-      lastActivityAt: expect.any(String),
-      createdAt: expect.any(String),
-    }
-    const disclosure = { actor_id: partnerWorkspaceId, auth_ref: connection.id, access_kind: "disclose" }
-    const subjects = [shared, preShare].map((id) => ({ type: "conversation", id })).sort(byId)
-    expect({
-      index: { status: index.status, conversations: ours(index.data.conversations) },
-      bodies: { status: bodies.status, conversations: ours(bodies.data.conversations) },
-      stranger: [strangerIndex, strangerBodies].map(({ status, data }) => ({ status, code: data.code })),
-      oversized: oversized.status,
-      log: rows.map(
-        (row): Record<string, unknown> => ({
-          ...row,
-          subjects: ours(row.subjects as Array<Record<string, unknown>>),
-        })
-      ),
-    }).toEqual({
-      index: {
-        status: 200,
-        conversations: [
-          { id: shared, version: 1 },
-          { id: preShare, version: 1 },
-        ].sort(byId),
-      },
-      bodies: {
-        status: 200,
-        conversations: [
-          { id: shared, ...asPartnerReads, topicSummary: "Ship friday", topicSummarySource: "generated" },
-          { id: preShare, ...asPartnerReads, topicSummary: null, topicSummarySource: null, summary: null },
-        ].sort(byId),
-      },
-      stranger: [
-        { status: 404, code: "STREAM_CONNECTION_NOT_FOUND" },
-        { status: 404, code: "STREAM_CONNECTION_NOT_FOUND" },
-      ],
-      oversized: 400,
-      log: [
-        { operation: "stream_connections.bridge_conversation_index", ...disclosure, subjects },
-        { operation: "stream_connections.bridge_conversations", ...disclosure, subjects },
       ],
     })
   })

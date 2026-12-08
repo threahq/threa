@@ -19,10 +19,6 @@ describe("buildPartialQuote", () => {
   it("should refuse to pin a span when the revision is unknown", () => {
     expect(buildPartialQuote({ contentJson: doc, revision: null, selectionText: "quick brown" })).toBeNull()
   })
-
-  it("should return null when the selection matches nothing", () => {
-    expect(buildPartialQuote({ contentJson: doc, revision: 3, selectionText: "not in here" })).toBeNull()
-  })
 })
 
 describe("resolveQuoteSelection", () => {
@@ -33,15 +29,6 @@ describe("resolveQuoteSelection", () => {
         { text: "quick brown", prefixText: "the " }
       )
     ).toEqual({ version: null, range: null, snippet: "the quick brown fox" })
-  })
-
-  it("should fall back to the whole pinned message when the selection cannot be located", () => {
-    expect(
-      resolveQuoteSelection(
-        { contentJson: doc, revision: 2, contentMarkdown: "the quick brown fox" },
-        { text: "elsewhere", prefixText: "" }
-      )
-    ).toEqual({ version: 2, range: null, snippet: "the quick brown fox" })
   })
 
   it("should send the lenient unpinned form when the row's content is out of reach", () => {

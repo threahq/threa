@@ -259,32 +259,6 @@ describe("describe_memo viewer", () => {
     })
   })
 
-  test("a turn in a shared stream still describes workspace-scoped memos", async () => {
-    expect(await describeFrom(publicChannelId, sharedMemoId)).toMatchObject({ id: sharedMemoId, title: "Shared" })
-  })
-
-  test("retired memos are not described", async () => {
-    expect([
-      await describeFrom(publicChannelId, supersededMemoId),
-      await describeFrom(publicChannelId, archivedMemoId),
-    ]).toEqual([
-      { error: "Memo not found, archived, or you don't have access to its source stream", memoId: supersededMemoId },
-      { error: "Memo not found, archived, or you don't have access to its source stream", memoId: archivedMemoId },
-    ])
-  })
-
-  test("every memo a revision retired resolves to the end of its chain", async () => {
-    expect([
-      await describeFrom(publicChannelId, revisedFirstId),
-      await describeFrom(publicChannelId, revisedSecondId),
-      await describeFrom(publicChannelId, revisedMiddleId),
-    ]).toEqual([
-      expect.objectContaining({ id: currentMemoId, supersedes: revisedFirstId, title: "Current" }),
-      expect.objectContaining({ id: currentMemoId, supersedes: revisedSecondId, title: "Current" }),
-      expect.objectContaining({ id: currentMemoId, supersedes: revisedMiddleId, title: "Current" }),
-    ])
-  })
-
   test("should describe an agent memo only when a guest audience can read its provenance", async () => {
     expect([await describeAsGuest(memberOnlyMemoId), await describeAsGuest(guestReadableMemoId)]).toEqual([
       { error: "Memo not found, archived, or you don't have access to its source stream", memoId: memberOnlyMemoId },

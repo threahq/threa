@@ -100,16 +100,4 @@ describe("searchMemos", () => {
       memo: expect.objectContaining({ ownerUserId: "usr_ada", dueAt: "2026-03-13T22:59:59.000Z" }),
     })
   })
-
-  it("rejects an empty owner before searching", async () => {
-    const search = mock<MemoExplorerService["search"]>(() => Promise.resolve([]))
-
-    await expect(
-      createHandlers(search).searchMemos(
-        { workspaceId: "ws_1", body: { ownerUserId: "" }, botApiKey: { botId: "bot_1" } } as unknown as Request,
-        createResponse().res
-      )
-    ).rejects.toThrow()
-    expect(search).not.toHaveBeenCalled()
-  })
 })

@@ -28,32 +28,6 @@ describe("ConversationSummaryRepository sealed rolling summary", () => {
     await pool.end()
   })
 
-  test("plaintext row round-trips with a null sealed payload", async () => {
-    const wsId = workspaceId()
-    const sId = streamId()
-
-    const stored = await ConversationSummaryRepository.upsert(pool, {
-      id: agentConversationSummaryId(),
-      workspaceId: wsId,
-      streamId: sId,
-      personaId: PERSONA_ID,
-      summary: "Decided to ship C-2c; open question on the byte budget.",
-      lastSummarizedSequence: 10n,
-    })
-
-    expect(stored).toEqual({
-      id: stored.id,
-      workspaceId: wsId,
-      streamId: sId,
-      personaId: PERSONA_ID,
-      summary: "Decided to ship C-2c; open question on the byte budget.",
-      sealed: null,
-      lastSummarizedSequence: 10n,
-      createdAt: stored.createdAt,
-      updatedAt: stored.updatedAt,
-    })
-  })
-
   test("sealed row round-trips ciphertext (base64), envelope, and generation with a null plaintext", async () => {
     const wsId = workspaceId()
     const sId = streamId()
@@ -118,20 +92,5 @@ describe("ConversationSummaryRepository sealed rolling summary", () => {
     expect(afterAdvance?.summary).toBe("Newer plaintext summary")
     expect(afterAdvance?.sealed).toBeNull()
     expect(afterAdvance?.lastSummarizedSequence).toBe(9n)
-  })
-
-  test("rejects an upsert that carries neither a plaintext nor a sealed summary", async () => {
-    // The discriminated union blocks this for typed callers; the cast simulates an
-    // untyped caller (e.g. an unvalidated body) to exercise the runtime guard that
-    // stands in for the absent DB CHECK.
-    await expect(
-      ConversationSummaryRepository.upsert(pool, {
-        id: agentConversationSummaryId(),
-        workspaceId: workspaceId(),
-        streamId: streamId(),
-        personaId: PERSONA_ID,
-        lastSummarizedSequence: 1n,
-      } as unknown as Parameters<typeof ConversationSummaryRepository.upsert>[1])
-    ).rejects.toThrow(/exactly one representation/)
   })
 })

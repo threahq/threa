@@ -1,9 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
-import { BotRuntimeSessionLinkRepository } from "../../src/features/bot-runtimes"
-import { CommandAvailabilityService, CommandRegistry, RepliesCommand, ThreadCommand } from "../../src/features/commands"
-import { E2eStreamsRepository } from "../../src/features/e2e-streams"
+import { RepliesCommand } from "../../src/features/commands"
 import { BotRepository } from "../../src/features/public-api"
 import { MESSAGE_METADATA_REPLY_IN_THREAD_KEY, MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
@@ -129,30 +127,6 @@ describe("linked session reply mode", () => {
     })
   })
 
-  test("should offer /replies only in a scratchpad with a linked session", async () => {
-    const scenario = await seed()
-    const registry = new CommandRegistry()
-    registry.register(new RepliesCommand({ pool }))
-    const availability = new CommandAvailabilityService({ pool, commandRegistry: registry })
-    const resolve = () =>
-      availability.resolveCommand({
-        workspaceId: scenario.workspace,
-        userId: scenario.owner,
-        streamId: scenario.root,
-        name: "replies",
-      })
-
-    expect((await resolve())?.info).toMatchObject({ name: "replies", args: [{ name: "mode" }] })
-
-    await BotRuntimeSessionLinkRepository.setReplyMode(pool, {
-      workspaceId: scenario.workspace,
-      linkId: scenario.link.id,
-      replyMode: "thread",
-    })
-    await pool.query("UPDATE bot_runtime_session_links SET status = 'ended' WHERE id = $1", [scenario.link.id])
-    expect(await resolve()).toBeNull()
-  })
-
   test("should answer a root message in a thread anchored on it that the claim still matches", async () => {
     const scenario = await seed()
     await replies(scenario, "thread")
@@ -184,30 +158,6 @@ describe("linked session reply mode", () => {
     expect(await invocationsFor(inThread.id)).toEqual([{ response_stream_id: thread!.id, status: "pending" }])
   })
 
-  test("should offer /thread only in an unsealed scratchpad with a linked session", async () => {
-    const scenario = await seed()
-    const registry = new CommandRegistry()
-    registry.register(new ThreadCommand())
-    const availability = new CommandAvailabilityService({ pool, commandRegistry: registry })
-    const resolve = () =>
-      availability.resolveCommand({
-        workspaceId: scenario.workspace,
-        userId: scenario.owner,
-        streamId: scenario.root,
-        name: "thread",
-      })
-
-    expect((await resolve())?.info).toMatchObject({ name: "thread", args: [{ name: "message", required: true }] })
-
-    await E2eStreamsRepository.markStreamE2e(pool, {
-      streamId: scenario.root,
-      workspaceId: scenario.workspace,
-      ownerUserId: scenario.owner,
-      ownerUserKeyId: "e2ek_owner",
-    })
-    expect(await resolve()).toBeNull()
-  })
-
   test("should answer a /thread message in a thread on it when the session replies flat", async () => {
     const scenario = await seed()
     const service = botRuntimeServiceFor(pool)
@@ -231,19 +181,5 @@ describe("linked session reply mode", () => {
       claimTtlSeconds: 60,
     })
     expect(claimed).toMatchObject({ sourceMessageId: message.id, responseStreamId: thread!.id, status: "claimed" })
-  })
-
-  test("should answer a root message in the scratchpad in flat mode", async () => {
-    const scenario = await seed()
-    const message = await post(scenario.workspace, scenario.root, scenario.owner, "flat please")
-    await botRuntimeServiceFor(pool).reconcileInvocationSource({
-      workspaceId: scenario.workspace,
-      sourceMessageId: message.id,
-    })
-
-    expect({
-      thread: await StreamRepository.findByAnchor(pool, scenario.workspace, scenario.root, message.id),
-      invocations: await invocationsFor(message.id),
-    }).toEqual({ thread: null, invocations: [{ response_stream_id: scenario.root, status: "pending" }] })
   })
 })

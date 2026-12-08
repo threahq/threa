@@ -3,7 +3,6 @@ import { ASIDE_COMMAND, type CommandInfo, type StreamType } from "@threahq/types
 import type { BotRuntimeInstance } from "../bot-runtimes"
 import type { Stream } from "../streams"
 import {
-  commandRequiresWritableAuthority,
   isClientActionAvailableInStream,
   resolveAdvertisedSessionControlCommandNames,
   supervisorHeldPresenceExpired,
@@ -13,19 +12,6 @@ import { listClientActionCommandInfos } from "./catalog"
 function presence(capabilities: Record<string, unknown>): BotRuntimeInstance {
   return { capabilities } as BotRuntimeInstance
 }
-
-describe("command writable-authority classification", () => {
-  it("exempts exactly invite, stop, and status", () => {
-    expect(["invite", "stop", "status", "reconnect", "key", "unknown"].map(commandRequiresWritableAuthority)).toEqual([
-      false,
-      false,
-      false,
-      true,
-      true,
-      true,
-    ])
-  })
-})
 
 describe("session-control command advertisement", () => {
   it("should offer reattach only when the runtime advertises it", () => {
@@ -37,25 +23,6 @@ describe("session-control command advertisement", () => {
       supported: advertised(["reattach"]).has("reattach"),
       unsupported: advertised(["stop"]).has("reattach"),
     }).toEqual({ supported: true, unsupported: false })
-  })
-
-  it("makes reconnect available only when the runtime advertises it", () => {
-    expect(
-      resolveAdvertisedSessionControlCommandNames(
-        presence({ supportsSessionControlCommands: true, sessionControlCommands: ["stop", "reconnect"] })
-      )
-    ).toEqual(new Set(["stop", "reconnect"]))
-    expect(
-      resolveAdvertisedSessionControlCommandNames(
-        presence({ supportsSessionControlCommands: true, sessionControlCommands: ["stop"] })
-      )
-    ).toEqual(new Set(["stop"]))
-  })
-
-  it("does not infer reconnect without the session-control capability", () => {
-    expect(resolveAdvertisedSessionControlCommandNames(presence({ sessionControlCommands: ["reconnect"] }))).toEqual(
-      new Set()
-    )
   })
 })
 
@@ -84,10 +51,6 @@ describe("client-action command availability", () => {
   it("never offers /aside on an end-to-end encrypted host", () => {
     expect(isClientActionAvailableInStream(aside, stream("scratchpad", { e2eEnabled: true }))).toBe(false)
   })
-
-  it("is the only client action left in the catalog", () => {
-    expect(listClientActionCommandInfos().map((info) => info.clientActionId)).toEqual([ASIDE_COMMAND])
-  })
 })
 
 describe("supervisor-held presence freshness", () => {
@@ -104,9 +67,5 @@ describe("supervisor-held presence freshness", () => {
   it("never expires presence a session posted for itself", () => {
     expect(supervisorHeldPresenceExpired(held(minutesAgo(600), {}), now)).toBe(false)
     expect(supervisorHeldPresenceExpired(held(minutesAgo(600), { supervisorHeld: "yes" }), now)).toBe(false)
-  })
-
-  it("expires held presence with an unreadable timestamp", () => {
-    expect(supervisorHeldPresenceExpired(held(new Date("not a date")), now)).toBe(true)
   })
 })

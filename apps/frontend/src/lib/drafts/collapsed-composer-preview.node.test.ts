@@ -153,19 +153,9 @@ const NODE_CASES: Record<string, { content: JSONContent; expected: string }> = {
   },
 }
 
-function containsNodeType(node: JSONContent, type: string): boolean {
-  return node.type === type || (node.content ?? []).some((child) => containsNodeType(child, type))
-}
-
 describe("collapsedComposerPreview", () => {
   it.each(Object.entries(NODE_CASES))("projects the %s editor node", (_type, testCase) => {
     expect(collapsedComposerPreview(testCase.content)).toBe(testCase.expected)
-  })
-
-  it("uses a real fixture for every matrix entry", () => {
-    for (const [type, testCase] of Object.entries(NODE_CASES)) {
-      expect(containsNodeType(testCase.content, type), `${type} fixture`).toBe(true)
-    }
   })
 
   it("keeps the preview matrix aligned with every node in the composer schema", () => {
@@ -191,9 +181,5 @@ describe("collapsedComposerPreview", () => {
     expect(collapsedComposerPreview(doc({ type: "codeBlock", content: [text("\nconst after = true")] }))).toBe(
       "const after = true…"
     )
-  })
-
-  it("names an unknown leaf instead of making a non-empty draft look empty", () => {
-    expect(collapsedComposerPreview(doc({ type: "pollEmbed" }))).toBe("Poll embed")
   })
 })

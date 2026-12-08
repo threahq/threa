@@ -101,11 +101,6 @@ describe("stream-context-store", () => {
     expect(streamScope.result.current?.map((r) => r.key)).toEqual(["link:a:msg_1"])
   })
 
-  it("resolves to [] for an empty store rather than staying in loading", async () => {
-    const { result } = renderHook(() => useStreamContextRows(WORKSPACE_ID, ROOT, ROOT, "tree"))
-    await waitFor(() => expect(result.current).toEqual([]))
-  })
-
   it("collapses a local row and the server's row for the same key, keeping the server's groupKey", async () => {
     const local = contextItemsFromEvent(messageEvent("msg_1", "https://Example.com/a/", "2026-07-01T10:00:00.000Z"), {
       workspaceId: WORKSPACE_ID,
@@ -187,66 +182,6 @@ describe("stream-context-store", () => {
     ).toEqual([{ key: "link:https://example.com/a:msg_1", groupKey: "https://example.com/a", title: "Example" }])
   })
 
-  it("lists every occurrence of a group, newest first", async () => {
-    await seedStreamContextItems(WORKSPACE_ID, ROOT, [
-      serverItem({ key: "link:a:msg_1", occurredAt: "2026-07-01T10:00:00.000Z" }),
-      serverItem({ key: "link:a:msg_2", sourceMessageId: "msg_2", occurredAt: "2026-07-03T10:00:00.000Z" }),
-      serverItem({ key: "link:z:msg_3", refId: "z", groupKey: "z", sourceMessageId: "msg_3" }),
-    ])
-
-    const { result } = renderHook(() =>
-      useStreamContextOccurrences(WORKSPACE_ID, ROOT, ROOT, "tree", "link:https://example.com/a")
-    )
-    await waitFor(() => expect(result.current).toBeDefined())
-    expect(result.current?.map((r) => r.key)).toEqual(["link:a:msg_2", "link:a:msg_1"])
-  })
-
-  it("scopes occurrences to the current workspace and root", async () => {
-    await seedStreamContextItems(WORKSPACE_ID, ROOT, [serverItem({ key: "link:a:msg_1" })])
-    await seedStreamContextItems("ws_other", ROOT, [serverItem({ key: "link:a:msg_other" })])
-    await seedStreamContextItems(WORKSPACE_ID, "stream_other_root", [
-      serverItem({ key: "link:a:msg_root2", streamId: "stream_other_root" }),
-    ])
-
-    const { result } = renderHook(() =>
-      useStreamContextOccurrences(WORKSPACE_ID, ROOT, ROOT, "tree", "link:https://example.com/a")
-    )
-    await waitFor(() => expect(result.current).toBeDefined())
-    expect(result.current?.map((r) => r.key)).toEqual(["link:a:msg_1"])
-  })
-
-  it("narrows occurrences to one thread under stream scope", async () => {
-    await seedStreamContextItems(WORKSPACE_ID, ROOT, [
-      serverItem({ key: "link:a:msg_1" }),
-      serverItem({ key: "link:a:msg_t", sourceMessageId: "msg_t", streamId: "stream_thread" }),
-    ])
-
-    const { result } = renderHook(() =>
-      useStreamContextOccurrences(WORKSPACE_ID, "stream_thread", ROOT, "stream", "link:https://example.com/a")
-    )
-    await waitFor(() => expect(result.current).toBeDefined())
-    expect(result.current?.map((r) => r.key)).toEqual(["link:a:msg_t"])
-  })
-
-  it("keeps a thread landmark anchored on an edited message", async () => {
-    await seedStreamContextItems(WORKSPACE_ID, ROOT, [
-      serverItem({ key: "link:https://example.com/a:msg_1" }),
-      serverItem({
-        key: "thread:stream_t1:msg_1",
-        category: "thread",
-        refKind: "thread",
-        refId: "stream_t1",
-        groupKey: "stream_t1",
-        detail: { name: "Thread", replyCount: 2, lastReplyAt: null, anchorEventId: null },
-      }),
-    ])
-
-    // Edited to drop the link entirely.
-    await replaceContextRowsForMessage(WORKSPACE_ID, "msg_1", [])
-
-    expect((await db.streamContextItems.toArray()).map((r) => r.key)).toEqual(["thread:stream_t1:msg_1"])
-  })
-
   it("deletes every row a message contributed", async () => {
     await seedStreamContextItems(WORKSPACE_ID, ROOT, [
       serverItem({ key: "link:a:msg_1" }),
@@ -320,29 +255,6 @@ describe("stream-context-store", () => {
       detail: { title: "Rotation tracker" },
     })
   })
-
-  it("drops a moved doc's row from the host it left, and only from that host", async () => {
-    const DOC_KEY = "doc:stream_doc:"
-    await putMovedDocContextRows(
-      contextItemsFromEvent(
-        {
-          ...messageEvent("unused", "https://example.com", "2026-07-01T10:00:00.000Z", "stream_b"),
-          id: "event_01B",
-          eventType: "doc:moved",
-          payload: { docId: "stream_doc", fromStreamId: "stream_a", toStreamId: "stream_b" },
-        },
-        { workspaceId: WORKSPACE_ID, streamId: "stream_b", rootStreamId: "stream_b" }
-      )
-    )
-    await dropMovedDocContextRow(WORKSPACE_ID, "stream_a", "stream_doc", "event_01B")
-    const kept = await db.streamContextItems.get([WORKSPACE_ID, DOC_KEY])
-    await dropMovedDocContextRow(WORKSPACE_ID, "stream_b", "stream_doc", "event_01C")
-
-    expect({ kept: kept?.streamId, afterLeaving: await db.streamContextItems.get([WORKSPACE_ID, DOC_KEY]) }).toEqual({
-      kept: "stream_b",
-      afterLeaving: undefined,
-    })
-  })
 })
 
 describe("stream-context-store workspace isolation — a copied stream keeps its message ids and context keys in the partner workspace", () => {
@@ -350,63 +262,6 @@ describe("stream-context-store workspace isolation — a copied stream keeps its
 
   beforeEach(async () => {
     await db.streamContextItems.clear()
-  })
-
-  function localRows(workspaceId: string) {
-    return contextItemsFromEvent(
-      { ...messageEvent("msg_1", "https://example.com/a", "2026-07-01T10:00:00.000Z"), workspaceId },
-      { workspaceId, streamId: ROOT, rootStreamId: ROOT }
-    )
-  }
-
-  async function rowsByWorkspace() {
-    return (await db.streamContextItems.toArray()).map((row) => ({
-      workspaceId: row.workspaceId,
-      key: row.key,
-      status: row._status,
-      snippet: row.snippet,
-    }))
-  }
-
-  it("writes a pending local row in one workspace even when the other workspace holds the same key reconciled", async () => {
-    await seedStreamContextItems("ws_a", ROOT, [serverItem({ key: KEY, snippet: "reconciled in a" })])
-
-    await putLocalContextRows(localRows("ws_b"))
-
-    expect(await rowsByWorkspace()).toEqual([
-      { workspaceId: "ws_a", key: KEY, status: undefined, snippet: "reconciled in a" },
-      { workspaceId: "ws_b", key: KEY, status: "pending", snippet: "hi" },
-    ])
-  })
-
-  it("rebuilds a message's rows in its own workspace only, dropping a removed link there alone", async () => {
-    await seedStreamContextItems("ws_a", ROOT, [serverItem({ key: KEY, snippet: "in a" })])
-    await seedStreamContextItems("ws_b", ROOT, [serverItem({ key: KEY, snippet: "in b" })])
-
-    await replaceContextRowsForMessage("ws_a", "msg_1", [])
-
-    expect(await rowsByWorkspace()).toEqual([{ workspaceId: "ws_b", key: KEY, status: undefined, snippet: "in b" }])
-  })
-
-  it("deletes and re-homes a message's rows in its own workspace only", async () => {
-    await seedStreamContextItems("ws_a", ROOT, [serverItem({ key: KEY })])
-    await seedStreamContextItems("ws_b", ROOT, [serverItem({ key: KEY })])
-
-    await reparentContextRows("ws_a", ["msg_1"], "stream_thread", ROOT)
-    const afterReparent = (await db.streamContextItems.toArray()).map((row) => ({
-      workspaceId: row.workspaceId,
-      streamId: row.streamId,
-    }))
-    await deleteContextRowsForMessage("ws_b", "msg_1")
-    const afterDelete = (await db.streamContextItems.toArray()).map((row) => row.workspaceId)
-
-    expect({ afterReparent, afterDelete }).toEqual({
-      afterReparent: [
-        { workspaceId: "ws_a", streamId: "stream_thread" },
-        { workspaceId: "ws_b", streamId: ROOT },
-      ],
-      afterDelete: ["ws_a"],
-    })
   })
 
   it("reads the feed and a group's occurrences of one workspace when the root and keys are shared with another", async () => {

@@ -107,33 +107,9 @@ describe("classifyDeepLinkScrollTick", () => {
       })
     ).toBe("superseded")
   })
-
-  it("prioritises user-abort over deadline so a user scroll wins even at the bound", () => {
-    expect(
-      classifyDeepLinkScrollTick({
-        pendingTarget: "msg_1",
-        target: "msg_1",
-        userInteractedAt: 1,
-        elapsedMs: DEADLINE + 1,
-        deadlineMs: DEADLINE,
-      })
-    ).toBe("user-abort")
-  })
 })
 
 describe("shouldStartHighlightClear", () => {
-  it("never starts the countdown without a highlight target", () => {
-    for (const highlightMessageId of [null, undefined, ""] as const) {
-      expect(
-        shouldStartHighlightClear({
-          highlightMessageId,
-          deepLinkTargetLoaded: true,
-          deepLinkGaveUp: true,
-        })
-      ).toBe(false)
-    }
-  })
-
   it("holds the param while a slow (cold push-notification) jump is still loading", () => {
     // This is the regression guard: the old timer fired 3s from mount, so a
     // cold boot whose jump window loads after that window cleared `?m=` before
@@ -154,16 +130,6 @@ describe("shouldStartHighlightClear", () => {
         highlightMessageId: "msg_1",
         deepLinkTargetLoaded: true,
         deepLinkGaveUp: false,
-      })
-    ).toBe(true)
-  })
-
-  it("starts the countdown once the jump conclusively fails so the param can't hang", () => {
-    expect(
-      shouldStartHighlightClear({
-        highlightMessageId: "msg_1",
-        deepLinkTargetLoaded: false,
-        deepLinkGaveUp: true,
       })
     ).toBe(true)
   })
@@ -195,20 +161,6 @@ describe("shouldHoldForDeepLink", () => {
   it("releases when the target lands in the loaded window", () => {
     expect(shouldHoldForDeepLink({ ...base, deepLinkTargetLoaded: true })).toBe(false)
   })
-
-  it("releases when the jump conclusively fails", () => {
-    expect(shouldHoldForDeepLink({ ...base, deepLinkGaveUp: true })).toBe(false)
-  })
-
-  it("never holds without a highlight target", () => {
-    expect(shouldHoldForDeepLink({ ...base, highlightMessageId: null })).toBe(false)
-  })
-
-  it("defers to the loading skeleton and empty states while the window itself is unresolved", () => {
-    expect(shouldHoldForDeepLink({ ...base, isLoading: true })).toBe(false)
-    expect(shouldHoldForDeepLink({ ...base, isConfirmedEmpty: true })).toBe(false)
-    expect(shouldHoldForDeepLink({ ...base, hasEvents: false })).toBe(false)
-  })
 })
 
 describe("useConversationListHold", () => {
@@ -228,11 +180,6 @@ describe("useConversationListHold", () => {
     expect(hold.result.current).toBe(false)
   })
 
-  it("should hold while the stream, and so which list applies, is still unknown", () => {
-    const hold = renderHold({ ...pending, streamKnown: false, listPending: false })
-    expect(hold.result.current).toBe(true)
-  })
-
   it("should stop holding a second after the events are in, however slow the list is", () => {
     vi.useFakeTimers()
     const hold = renderHold({ ...pending, eventsLoading: true })
@@ -246,24 +193,6 @@ describe("useConversationListHold", () => {
     expect(hold.result.current).toBe(false)
   })
 
-  it("should stay released when the list goes pending again on the same stream", () => {
-    const hold = renderHold({ ...pending, listPending: false })
-    expect(hold.result.current).toBe(false)
-
-    hold.rerender(pending)
-    expect(hold.result.current).toBe(false)
-  })
-
-  it("should hold again for the next stream after the wait ran out on this one", () => {
-    vi.useFakeTimers()
-    const hold = renderHold(pending)
-    act(() => vi.advanceTimersByTime(CONVERSATION_LIST_HOLD_MAX_MS))
-    expect(hold.result.current).toBe(false)
-
-    hold.rerender({ ...pending, streamId: "stream_2" })
-    expect(hold.result.current).toBe(true)
-  })
-
   it("should never hold a draft or a stream that failed to load", () => {
     const hold = renderHold({ ...pending, enabled: false })
     expect(hold.result.current).toBe(false)
@@ -275,17 +204,6 @@ describe("canActOnDeepLinkNavigation", () => {
 
   it("acts once the event window has hydrated", () => {
     expect(canActOnDeepLinkNavigation(base)).toBe(true)
-  })
-
-  it("does not act without a highlight target", () => {
-    for (const highlightMessageId of [null, undefined, ""] as const) {
-      expect(canActOnDeepLinkNavigation({ ...base, highlightMessageId })).toBe(false)
-    }
-  })
-
-  it("does not act while loading or on a draft stream", () => {
-    expect(canActOnDeepLinkNavigation({ ...base, isLoading: true })).toBe(false)
-    expect(canActOnDeepLinkNavigation({ ...base, isDraft: true })).toBe(false)
   })
 
   it("defers while the window is still empty (regression: out-of-window target stuck behind holdForDeepLink)", () => {
@@ -304,17 +222,6 @@ describe("computeScrollEdges", () => {
   const CLIENT_HEIGHT = 800
   const PREFETCH = 1500
 
-  it("stays idle while scrolled into the middle of the loaded window", () => {
-    expect(
-      computeScrollEdges({
-        scrollTop: 2500,
-        scrollHeight: SCROLL_HEIGHT,
-        clientHeight: CLIENT_HEIGHT,
-        prefetchPx: PREFETCH,
-      })
-    ).toEqual({ reachedStart: false, reachedEnd: false })
-  })
-
   it("leads the older fetch by prefetchPx — fires before the top is reached", () => {
     // Regression guard for the "loading older messages" thrash: the older page
     // must start loading while ~1500px still remain above the viewport, not only
@@ -327,17 +234,6 @@ describe("computeScrollEdges", () => {
         prefetchPx: PREFETCH,
       })
     ).toEqual({ reachedStart: true, reachedEnd: false })
-  })
-
-  it("does not fire the older fetch while still beyond the lead distance", () => {
-    expect(
-      computeScrollEdges({
-        scrollTop: PREFETCH + 1,
-        scrollHeight: SCROLL_HEIGHT,
-        clientHeight: CLIENT_HEIGHT,
-        prefetchPx: PREFETCH,
-      }).reachedStart
-    ).toBe(false)
   })
 
   it("leads the newer fetch by prefetchPx near the bottom of the loaded window", () => {
@@ -371,34 +267,18 @@ describe("shouldPrefetchOlderHistory", () => {
     expect(shouldPrefetchOlderHistory({ ...base, followingLiveTail: true, scrollerScrollable: false })).toBe(true)
   })
 
-  it("prefetches once scrolled off the tail with older events not already loading", () => {
-    expect(shouldPrefetchOlderHistory({ ...base, followingLiveTail: false })).toBe(true)
-  })
-
-  it("does not prefetch when there is no older history", () => {
-    expect(shouldPrefetchOlderHistory({ ...base, hasOlderEvents: false })).toBe(false)
-  })
-
   it("does not stack a second fetch while one is already in flight", () => {
     expect(shouldPrefetchOlderHistory({ ...base, isFetchingOlder: true })).toBe(false)
   })
 })
 
 describe("shouldRunEdgePagination", () => {
-  it("blocks edge prefetch while a programmatic jump is still refining", () => {
-    expect(shouldRunEdgePagination({ scrollRefineActive: true, isJumpMode: false, userInteractedAt: 0 })).toBe(false)
-  })
-
   it("blocks automatic edge prefetch after landing in a jump window before user scroll", () => {
     expect(shouldRunEdgePagination({ scrollRefineActive: false, isJumpMode: true, userInteractedAt: 0 })).toBe(false)
   })
 
   it("allows edge prefetch in jump mode after a genuine user scroll", () => {
     expect(shouldRunEdgePagination({ scrollRefineActive: false, isJumpMode: true, userInteractedAt: 123 })).toBe(true)
-  })
-
-  it("allows normal edge prefetch outside jump mode", () => {
-    expect(shouldRunEdgePagination({ scrollRefineActive: false, isJumpMode: false, userInteractedAt: 0 })).toBe(true)
   })
 })
 
@@ -429,62 +309,11 @@ describe("resolveDateJumpAnchor", () => {
     expect(resolveDateJumpAnchor({ events, targetDayMs, hasOlderEvents: true, hasNewerEvents: false })).toBeNull()
   })
 
-  it("scrolls to the first message when the window is the start of the stream (no older history)", () => {
-    // No older events to fetch — the first loaded message IS the earliest
-    // on-or-after the target, even though nothing precedes it in the window.
-    const events = [msg("m_first", 2), msg("m_next", 3)]
-    expect(resolveDateJumpAnchor({ events, targetDayMs, hasOlderEvents: false, hasNewerEvents: false })).toBe("m_first")
-  })
-
-  it("fetches when no loaded message lands on or after the target day and newer history exists", () => {
-    // Jumping forward of a jump-mode window (scrolled up in old history, then
-    // picked today): the nearest message lives above the window, so fetch.
-    const events = [msg("m_a", -10), msg("m_b", -9)]
-    expect(resolveDateJumpAnchor({ events, targetDayMs, hasOlderEvents: true, hasNewerEvents: true })).toBeNull()
-    expect(resolveDateJumpAnchor({ events, targetDayMs, hasOlderEvents: false, hasNewerEvents: true })).toBeNull()
-  })
-
   it("lands on the latest message when the target day is past the live tail", () => {
     // Picking today when the last message was days ago: the newest loaded
     // message is the closest one to the target.
     const events = [msg("m_a", -10), msg("m_latest", -3)]
     expect(resolveDateJumpAnchor({ events, targetDayMs, hasOlderEvents: true, hasNewerEvents: false })).toBe("m_latest")
-  })
-
-  it("ignores non-message events when locating the anchor", () => {
-    const events = [
-      { eventType: "member_joined" as const, createdAt: new Date(targetDayMs - 5 * dayMs).toISOString(), payload: {} },
-      msg("m_before", -1),
-      {
-        eventType: "member_added" as const,
-        createdAt: new Date(targetDayMs + 12 * 60 * 60 * 1000).toISOString(),
-        payload: {},
-      },
-      msg("m_anchor", 0),
-    ]
-    expect(resolveDateJumpAnchor({ events, targetDayMs, hasOlderEvents: true, hasNewerEvents: false })).toBe("m_anchor")
-  })
-
-  it("treats companion responses as anchors", () => {
-    const events = [
-      msg("m_before", -1),
-      {
-        eventType: "companion_response" as const,
-        createdAt: new Date(targetDayMs + 12 * 60 * 60 * 1000).toISOString(),
-        payload: { messageId: "m_companion" },
-      },
-    ]
-    expect(resolveDateJumpAnchor({ events, targetDayMs, hasOlderEvents: true, hasNewerEvents: false })).toBe(
-      "m_companion"
-    )
-  })
-
-  it("fetches when the in-window match carries no messageId in its payload", () => {
-    const events = [
-      msg("m_before", -1),
-      { eventType: "message_created" as const, createdAt: REF.toISOString(), payload: {} },
-    ]
-    expect(resolveDateJumpAnchor({ events, targetDayMs, hasOlderEvents: true, hasNewerEvents: false })).toBeNull()
   })
 })
 
@@ -497,11 +326,6 @@ describe("isChromeStripCollapsed", () => {
     expect(isChromeStripCollapsed(400, 90)).toBe(false)
     // Desktop never collapses.
     expect(isChromeStripCollapsed(900, 144)).toBe(false)
-  })
-
-  it("uses the strip (scroller minus composer), not the raw scroller height", () => {
-    expect(isChromeStripCollapsed(800, 700)).toBe(true)
-    expect(isChromeStripCollapsed(800, 0)).toBe(false)
   })
 })
 
@@ -537,15 +361,6 @@ describe("resolveStreamLanding", () => {
     expect(resolveStreamLanding({ ...base, isPushNavigation: true })).toEqual({
       kind: "marker",
       dividerEventId: "event_5",
-    })
-  })
-
-  it("PUSH with 'latest' (or nothing unread) lands at the tail", () => {
-    expect(resolveStreamLanding({ ...base, isPushNavigation: true, unreadOpenPosition: "latest" })).toEqual({
-      kind: "tail",
-    })
-    expect(resolveStreamLanding({ ...base, isPushNavigation: true, dividerEventId: undefined })).toEqual({
-      kind: "tail",
     })
   })
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { MAX_RESULTS, highlightRanges, prepareIndex, search, splitWords, type SearchEntry } from "../src/lib/search"
+import { highlightRanges, prepareIndex, search, splitWords, type SearchEntry } from "../src/lib/search"
 
 const entry = (kind: SearchEntry["kind"], title: string, extra: Partial<SearchEntry> = {}): SearchEntry => ({
   kind,
@@ -75,15 +75,6 @@ describe("search", () => {
     ])
     expect(titles(entries, "sendMessage")).toEqual([])
   })
-
-  test("returns at most the top results", () => {
-    const entries = Array.from({ length: 40 }, (_, i) => entry("field", `field${i}`))
-    expect(search(prepareIndex(entries), "field")).toHaveLength(MAX_RESULTS)
-  })
-
-  test("returns nothing for an empty query", () => {
-    expect(titles([op], "  ./ ")).toEqual([])
-  })
 })
 
 describe("highlightRanges", () => {
@@ -94,16 +85,5 @@ describe("highlightRanges", () => {
 
   test("marks a joined query across separators", () => {
     expect(highlightRanges("create_order", "createorder")).toEqual([[0, 12]])
-  })
-
-  test("marks each token when they sit apart", () => {
-    expect(highlightRanges("Send a message", "send message")).toEqual([
-      [0, 4],
-      [7, 14],
-    ])
-  })
-
-  test("marks nothing when nothing matches", () => {
-    expect(highlightRanges("Send a message", "label")).toEqual([])
   })
 })

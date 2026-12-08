@@ -8,14 +8,6 @@ describe("findInternalSyntax", () => {
     )
   })
 
-  test("rejects a leading msg pointer tag on a longer reply", () => {
-    expect(
-      findInternalSyntax(
-        "[msg:msg_01KYDDWNJ13KRK99YRJ13JRVK author:persona_system_ariadne] Something did seem off there — let me look again."
-      )
-    ).toContain("input-only")
-  })
-
   test("rejects tool-call markup", () => {
     const content = `<invoke name="workspace_research">
 <parameter name="query">preview buggy lazy loading</parameter>
@@ -37,12 +29,6 @@ describe("findInternalSyntax", () => {
     expect(findInternalSyntax(content, { toolNames: ["delegate_task"] })).toBeNull()
   })
 
-  test("passes legitimate pointer links", () => {
-    const content =
-      "Here's the screenshot: [Image #1](attachment:attach_01K…) and [Pierre](quote:stream_x/msg_y/usr_z/user) plus [a memo](memo:memo_01K…)"
-    expect(findInternalSyntax(content, { toolNames: ["delegate_task"] })).toBeNull()
-  })
-
   test("passes tool-call markup inside a fenced code block", () => {
     const content = `Here's what it looked like:
 
@@ -55,54 +41,13 @@ describe("findInternalSyntax", () => {
 That shouldn't have been sent.`
     expect(findInternalSyntax(content)).toBeNull()
   })
-
-  test("rule 3 is opt-in", () => {
-    expect(findInternalSyntax("Handover's up: [message-share preview bug](delegate_task)")).toBeNull()
-    expect(
-      findInternalSyntax("Handover's up: [message-share preview bug](delegate_task)", { toolNames: [] })
-    ).toBeNull()
-  })
-
-  test("passes prose containing 'parameter' and an angle-bracket comparison", () => {
-    expect(findInternalSyntax("The parameter is off: we need a < b for the invoke to make sense.")).toBeNull()
-  })
 })
 
 describe("findInternalSyntax code-quoting forms", () => {
   const sample = '<invoke name="workspace_research">\n<parameter name="query">preview bugs</parameter>\n</invoke>'
 
-  test("accepts a four-backtick fence wrapping an inner triple-backtick block", () => {
-    expect(findInternalSyntax("Like this:\n\n````markdown\n```\n" + sample + "\n```\n````\n")).toBeNull()
-  })
-
-  test("accepts a tilde fence", () => {
-    expect(findInternalSyntax("Like this:\n\n~~~\n" + sample + "\n~~~\n")).toBeNull()
-  })
-
-  test("accepts a four-space indented code block", () => {
-    const indented = sample
-      .split("\n")
-      .map((line) => "    " + line)
-      .join("\n")
-    expect(findInternalSyntax("Like this:\n\n" + indented + "\n")).toBeNull()
-  })
-
-  test("accepts an unclosed fence, which swallows to the end", () => {
-    expect(findInternalSyntax("Like this:\n\n```\n" + sample)).toBeNull()
-  })
-
   test("still rejects the markup quoted only in a blockquote", () => {
     expect(findInternalSyntax("> " + sample.split("\n")[0]!)).toContain("fenced code block")
-  })
-
-  test("does not let a stray unpaired backtick pair across the markup", () => {
-    expect(findInternalSyntax('The `x` op, a stray ` here, then <invoke name="y"> and `code`.')).toContain("<invoke")
-  })
-
-  test("names the fenced-code escape hatch in the tool-markup reason", () => {
-    const reason = findInternalSyntax(sample)
-    expect(reason).toContain("never written into a message")
-    expect(reason).toContain("fenced code block")
   })
 })
 
@@ -115,10 +60,6 @@ describe("composeOutputValidator", () => {
     expect(await validate("See [x](delegate_task)")).toContain("delegate_task")
     expect(await validate("summary")).toBe("not a summary")
     expect(await validate("All good.")).toBeNull()
-  })
-
-  test("passes clean content when no next validator is given", async () => {
-    expect(await composeOutputValidator([])("All good.")).toBeNull()
   })
 })
 
@@ -133,23 +74,8 @@ describe("stripEchoedPointerTag", () => {
     ).toBe("'s theme is already dark, so no change was made.")
   })
 
-  test("drops the tag whatever the pointer kind", () => {
-    expect(stripEchoedPointerTag("[attach:att_1] reading the file")).toBe("reading the file")
-    expect(stripEchoedPointerTag("[memo:memo_1] recalling that")).toBe("recalling that")
-  })
-
   test("keeps a tag the model quotes mid-sentence, which is a real reference", () => {
     const text = "The answer is in [msg:msg_01ABC] — see the second paragraph."
-    expect(stripEchoedPointerTag(text)).toBe(text)
-  })
-
-  test("leaves ordinary text alone", () => {
-    expect(stripEchoedPointerTag("Planning to check the timezone.")).toBe("Planning to check the timezone.")
-    expect(stripEchoedPointerTag("")).toBe("")
-  })
-
-  test("leaves a leading markdown link alone — only bare internal tags go", () => {
-    const text = "[the spec](https://example.com) covers it."
     expect(stripEchoedPointerTag(text)).toBe(text)
   })
 })

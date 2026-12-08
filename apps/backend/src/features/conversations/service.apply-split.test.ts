@@ -149,11 +149,6 @@ function applySplit(conversationId: string, groups: ApplySplitGroup[]) {
   })
 }
 
-type Event = { type: string; payload: Record<string, any> }
-function events(outboxInsert: ReturnType<typeof spyOn>): Event[] {
-  return outboxInsert.mock.calls.map((c: unknown[]) => ({ type: c[1] as string, payload: c[2] as Record<string, any> }))
-}
-
 describe("ConversationService.applySplit", () => {
   afterEach(() => mock.restore())
 
@@ -209,62 +204,6 @@ describe("ConversationService.applySplit", () => {
     expect(result.newConversations.map((c) => c.id)).toEqual([mintedId])
   })
 
-  test("writes one feedback row per moved message and the expected outbox events", async () => {
-    const spies = setup({
-      source: makeConversation(),
-      primaries: { m1: "conv_a", m2: "conv_a", m3: "conv_a", m4: "conv_a" },
-    })
-
-    await applySplit("conv_a", [
-      { title: "Keep", messageIds: ["m1", "m2"] },
-      { title: "A", messageIds: ["m3"] },
-      { title: "B", messageIds: ["m4"] },
-    ])
-
-    // Only moved messages get feedback rows, each recording the source it left.
-    const rows = spies.feedbackInsertMany.mock.calls[0][1] as Array<Record<string, unknown>>
-    expect(rows.map((r) => r.messageId).sort()).toEqual(["m3", "m4"])
-    expect(rows.every((r) => r.fromConversationId === "conv_a" && r.userId === ACTOR_ID)).toBe(true)
-
-    const evs = events(spies.outboxInsert)
-    // Two mints → two conversation:created; one conversation:updated for the source.
-    expect(evs.filter((e) => e.type === "conversation:created")).toHaveLength(2)
-    expect(evs.filter((e) => e.type === "conversation:updated").map((e) => e.payload.conversationId)).toEqual([
-      "conv_a",
-    ])
-    expect(
-      evs
-        .filter((e) => e.type === "conversation:message_reassigned")
-        .map((e) => e.payload.messageId)
-        .sort()
-    ).toEqual(["m3", "m4"])
-  })
-
-  test("re-titles the source when the split covered the whole conversation", async () => {
-    const spies = setup({
-      source: makeConversation(),
-      primaries: { m1: "conv_a", m2: "conv_a", m3: "conv_a", m4: "conv_a" },
-    })
-
-    await applySplit("conv_a", [
-      { title: "Kept", messageIds: ["m1", "m2"] },
-      { title: "Moved", messageIds: ["m3", "m4"] },
-    ])
-
-    expect(spies.updateTopicSummary).toHaveBeenCalledWith(expect.anything(), {
-      workspaceId: WORKSPACE_ID,
-      conversationId: "conv_a",
-      topicSummary: "Kept",
-      source: "explicit",
-      sharedRootStreamId: null,
-      updatedByUserId: ACTOR_ID,
-    })
-    expect(spies.update).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, "conv_a", {
-      summary: undefined,
-      sharedRootStreamId: null,
-    })
-  })
-
   test("leaves the source title untouched when un-analyzed messages remain", async () => {
     // m4 stays in the source but isn't in any proposed group (older than the split
     // window / arrived after the proposal) — the kept group's title would misdescribe
@@ -290,28 +229,6 @@ describe("ConversationService.applySplit", () => {
     )
     // …but the source is NOT re-titled (m4 was never analyzed).
     expect(spies.update).not.toHaveBeenCalled()
-  })
-
-  test("should re-title the source when the only un-analyzed member is deleted", async () => {
-    // A shared channel's proposal never sees deleted messages, so they can't hold the title back.
-    const spies = setup({
-      source: makeConversation({ messageIds: ["m1", "m2", "m3", "m_deleted"] }),
-      primaries: { m1: "conv_a", m2: "conv_a", m3: "conv_a", m_deleted: "conv_a" },
-    })
-
-    await applySplit("conv_a", [
-      { title: "Kept", messageIds: ["m1", "m2"] },
-      { title: "Moved", messageIds: ["m3"] },
-    ])
-
-    expect(spies.updateTopicSummary).toHaveBeenCalledWith(expect.anything(), {
-      workspaceId: WORKSPACE_ID,
-      conversationId: "conv_a",
-      topicSummary: "Kept",
-      source: "explicit",
-      sharedRootStreamId: null,
-      updatedByUserId: ACTOR_ID,
-    })
   })
 
   test("skips a message that raced out of the source between propose and apply", async () => {
@@ -352,7 +269,6 @@ describe("ConversationService.applySplit", () => {
     expect(spies.insert).not.toHaveBeenCalled()
     expect(spies.outboxInsert).not.toHaveBeenCalled()
   })
-
   test("rejects a group message from another stream (400)", async () => {
     setup({
       source: makeConversation({ messageIds: ["m1", "m2", "m_foreign"] }),

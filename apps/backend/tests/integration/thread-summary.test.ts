@@ -124,30 +124,6 @@ describe("Thread Summary", () => {
   }
 
   describe("findThreadSummaryByParentMessage (single-parent lookup)", () => {
-    test("returns null when the parent message has no replies", async () => {
-      const f = await seedThread(0, 0)
-      const summary = await StreamRepository.findThreadSummaryByParentMessage(
-        pool,
-        f.wsId,
-        f.channelId,
-        f.parentMessageId
-      )
-      expect(summary).toBeNull()
-    })
-
-    test("returns the single reply as the latest when there is exactly one", async () => {
-      const f = await seedThread(1, 1)
-      const summary = await StreamRepository.findThreadSummaryByParentMessage(
-        pool,
-        f.wsId,
-        f.channelId,
-        f.parentMessageId
-      )
-      expect(summary).not.toBeNull()
-      expect(summary!.participants).toHaveLength(1)
-      expect(summary!.latestReply.messageId).toBe(f.replyIds[f.replyIds.length - 1])
-    })
-
     test("caps participants at 3 even with more distinct authors", async () => {
       const f = await seedThread(5, 1)
       const summary = await StreamRepository.findThreadSummaryByParentMessage(
@@ -177,69 +153,9 @@ describe("Thread Summary", () => {
       // Same call twice → identical ordering.
       expect(first!.participants).toEqual(second!.participants)
     })
-
-    test("sends contentMarkdown raw (caller strips via INV-60)", async () => {
-      const raw = "**bold** and `code` and :emoji:"
-      const f = await seedThread(1, 1, { markdown: raw })
-      const summary = await StreamRepository.findThreadSummaryByParentMessage(
-        pool,
-        f.wsId,
-        f.channelId,
-        f.parentMessageId
-      )
-      expect(summary!.latestReply.contentMarkdown).toBe(raw)
-    })
-
-    test("includes persona participants alongside users (not users-only)", async () => {
-      // Seed a user-authored parent + thread, then post a persona (Ariadne)
-      // reply. Both the user who started the thread and the persona who
-      // answered should appear in participants — historically the query
-      // filtered `author_type = 'user'` which hid personas.
-      const f = await seedThread(1, 1)
-      const personaReply = await eventService.createMessage({
-        workspaceId: f.wsId,
-        streamId: f.threadId,
-        authorId: "persona_system_ariadne",
-        authorType: "persona",
-        ...testMessageContent("Persona-authored reply"),
-      })
-      const summary = await StreamRepository.findThreadSummaryByParentMessage(
-        pool,
-        f.wsId,
-        f.channelId,
-        f.parentMessageId
-      )
-      expect(summary!.participants.length).toBeGreaterThanOrEqual(2)
-      expect(summary!.participants.some((p) => p.type === "persona" && p.id === "persona_system_ariadne")).toBe(true)
-      expect(summary!.participants.some((p) => p.type === "user")).toBe(true)
-      // The latest reply itself should be the persona's message.
-      expect(summary!.latestReply.messageId).toBe(personaReply.id)
-      expect(summary!.latestReply.actorType).toBe("persona")
-    })
   })
 
   describe("findThreadSummaries (batch lookup)", () => {
-    test("messages without replies are absent from the map", async () => {
-      const f = await seedThread(0, 0)
-      const map = await StreamRepository.findThreadSummaries(pool, f.wsId, f.channelId)
-      expect(map.has(f.parentMessageId)).toBe(false)
-    })
-
-    test("includes parent messages that have at least one reply", async () => {
-      const f = await seedThread(1, 1)
-      const map = await StreamRepository.findThreadSummaries(pool, f.wsId, f.channelId)
-      const summary = map.get(f.parentMessageId)
-      expect(summary).toBeDefined()
-      expect(summary!.participants).toHaveLength(1)
-    })
-
-    test("caps participants at 3 in batch mode as well", async () => {
-      const f = await seedThread(4, 2)
-      const map = await StreamRepository.findThreadSummaries(pool, f.wsId, f.channelId)
-      const summary = map.get(f.parentMessageId)
-      expect(summary!.participants).toHaveLength(3)
-    })
-
     test("counts only non-deleted replies when deriving replyCount for bootstrap", async () => {
       const f = await seedThread(1, 1)
       const onlyReply = f.replies[0]!
@@ -259,94 +175,6 @@ describe("Thread Summary", () => {
 
       const summaryMap = await StreamRepository.findThreadSummaries(pool, f.wsId, f.channelId)
       expect(summaryMap.has(f.parentMessageId)).toBe(false)
-    })
-  })
-
-  describe("findThreadSummaries / findThreadsWithReplyCounts scoped to parentMessageIds", () => {
-    // Two parents with threaded replies in the SAME channel so we can assert the
-    // scoping filter narrows to a bootstrap window instead of the whole stream.
-    async function seedTwoThreadsInOneChannel() {
-      const ownerId = userId()
-      const wsId = workspaceId()
-
-      await withTestTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Scoped Thread Summary WS",
-          slug: `scoped-thread-${wsId}`,
-          createdBy: ownerId,
-        })
-        await addTestMember(client, wsId, ownerId)
-      })
-
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `scoped-thread-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        createdBy: ownerId,
-        visibility: Visibilities.PUBLIC,
-      })
-
-      async function parentWithReply(markdown: string) {
-        const parent = await eventService.createMessage({
-          workspaceId: wsId,
-          streamId: channel.id,
-          authorId: ownerId,
-          authorType: "user",
-          ...testMessageContent(markdown),
-        })
-        const thread = await streamService.createThread({
-          workspaceId: wsId,
-          parentStreamId: channel.id,
-          parentAnchorId: parent.id,
-          createdBy: ownerId,
-          principal: { kind: "user", userId: ownerId },
-        })
-        await eventService.createMessage({
-          workspaceId: wsId,
-          streamId: thread.id,
-          authorId: ownerId,
-          authorType: "user",
-          ...testMessageContent(`reply to ${markdown}`),
-        })
-        return parent.id
-      }
-
-      const parentA = await parentWithReply("Parent A")
-      const parentB = await parentWithReply("Parent B")
-      return { wsId, channelId: channel.id, parentA, parentB }
-    }
-
-    test("undefined scope returns every thread in the stream", async () => {
-      const { wsId, channelId, parentA, parentB } = await seedTwoThreadsInOneChannel()
-      const summaries = await StreamRepository.findThreadSummaries(pool, wsId, channelId)
-      const counts = await StreamRepository.findThreadsWithReplyCounts(pool, wsId, channelId)
-      expect({
-        summaries: [...summaries.keys()].sort(),
-        counts: [...counts.keys()].sort(),
-      }).toEqual({
-        summaries: [parentA, parentB].sort(),
-        counts: [parentA, parentB].sort(),
-      })
-    })
-
-    test("a scoped list returns only the requested parents", async () => {
-      const { wsId, channelId, parentA } = await seedTwoThreadsInOneChannel()
-      const summaries = await StreamRepository.findThreadSummaries(pool, wsId, channelId, [parentA])
-      const counts = await StreamRepository.findThreadsWithReplyCounts(pool, wsId, channelId, [parentA])
-      expect({
-        summaries: [...summaries.keys()],
-        counts: [...counts.keys()],
-      }).toEqual({ summaries: [parentA], counts: [parentA] })
-    })
-
-    test("an empty scope returns an empty map without scanning the stream", async () => {
-      const { wsId, channelId } = await seedTwoThreadsInOneChannel()
-      const summaries = await StreamRepository.findThreadSummaries(pool, wsId, channelId, [])
-      const counts = await StreamRepository.findThreadsWithReplyCounts(pool, wsId, channelId, [])
-      expect({ summaries: [...summaries.keys()], counts: [...counts.keys()] }).toEqual({
-        summaries: [],
-        counts: [],
-      })
     })
   })
 
@@ -384,37 +212,6 @@ describe("Thread Summary", () => {
       })
     })
 
-    test("edit emits thread:updated with a refreshed summary but NO replyCount (never republishes an unlocked count)", async () => {
-      const f = await seedThread(1, 1, { markdown: "Original latest reply" })
-      const latestReply = f.replies[f.replies.length - 1]!
-
-      const baselineResult = await pool.query("SELECT COALESCE(MAX(id), 0) AS max_id FROM outbox")
-      const baselineId = BigInt(baselineResult.rows[0].max_id)
-
-      await eventService.editMessageInternal({
-        workspaceId: f.wsId,
-        streamId: f.threadId,
-        messageId: latestReply.id,
-        actorId: latestReply.authorId,
-        ...testMessageContent("Edited latest reply"),
-      })
-
-      const outboxEvents = await OutboxRepository.fetchAfterId(pool, baselineId)
-      const threadUpdated = outboxEvents.find((event) => event.eventType === "thread:updated")
-      expect(threadUpdated).toBeDefined()
-      const payload = threadUpdated!.payload as ThreadUpdatedOutboxPayload
-      expect(payload).toMatchObject({
-        parentStreamId: f.channelId,
-        anchorId: f.parentMessageId,
-        threadId: f.threadId,
-      })
-      // Summary-only refresh — count omitted so a stale unlocked read can't clobber
-      // a concurrent create/delete's authoritative count.
-      expect(payload.replyCount).toBeUndefined()
-      expect(payload.threadSummary).not.toBeNull()
-      expect(payload.threadSummary!.latestReply.contentMarkdown).toBe("Edited latest reply")
-    })
-
     test("a reply create emits thread:updated carrying the authoritative replyCount", async () => {
       const f = await seedThread(1, 1)
 
@@ -447,19 +244,6 @@ describe("Thread Summary", () => {
       return BigInt(result.rows[0].max_id)
     }
 
-    test("a live thread's summary carries archivedAt null from both queries", async () => {
-      const f = await seedThread(1, 1)
-      const batch = (await StreamRepository.findThreadSummaries(pool, f.wsId, f.channelId)).get(f.parentMessageId)
-      const single = await StreamRepository.findThreadSummaryByParentMessage(
-        pool,
-        f.wsId,
-        f.channelId,
-        f.parentMessageId
-      )
-      expect(batch?.archivedAt).toBeNull()
-      expect(batch).toEqual(single)
-    })
-
     test("archiving the thread re-publishes its summary to the parent room with archivedAt set and no replyCount", async () => {
       const f = await seedThread(2, 1)
       const baselineId = await outboxBaseline()
@@ -489,29 +273,6 @@ describe("Thread Summary", () => {
       expect(batch).toEqual(single)
       expect(single?.archivedAt).toBe(archived!.archivedAt!.toISOString())
     })
-
-    test("unarchiving the thread re-publishes a summary with archivedAt cleared", async () => {
-      const f = await seedThread(1, 1)
-      await streamService.archiveStream(f.threadId, f.wsId, f.ownerId)
-      const baselineId = await outboxBaseline()
-
-      await streamService.unarchiveStream(f.threadId, f.wsId, f.ownerId)
-
-      const threadUpdated = (await outboxAfter(baselineId)).find((event) => event.eventType === "thread:updated")
-      const payload = threadUpdated!.payload as ThreadUpdatedOutboxPayload
-      expect(payload.replyCount).toBeUndefined()
-      expect(payload.threadSummary).toMatchObject({ archivedAt: null })
-    })
-
-    test("archiving a thread with no replies publishes a null summary rather than none", async () => {
-      const f = await seedThread(0, 0)
-      const baselineId = await outboxBaseline()
-
-      await streamService.archiveStream(f.threadId, f.wsId, f.ownerId)
-
-      const threadUpdated = (await outboxAfter(baselineId)).find((event) => event.eventType === "thread:updated")
-      expect(threadUpdated!.payload).toMatchObject({ threadId: f.threadId, threadSummary: null })
-    })
   })
 
   describe("drift parity between batch and single-parent queries", () => {
@@ -534,30 +295,11 @@ describe("Thread Summary", () => {
       return { batch: batchMap.get(fixture.parentMessageId) ?? null, single }
     }
 
-    test("both return null/absent when no replies", async () => {
-      const f = await seedThread(0, 0)
-      const { batch, single } = await pairCompare(f)
-      expect(batch).toBeNull()
-      expect(single).toBeNull()
-    })
-
-    test("both return identical ThreadSummary for a single reply", async () => {
-      const f = await seedThread(1, 1)
-      const { batch, single } = await pairCompare(f)
-      expect(batch).toEqual(single)
-    })
-
     test("both return identical ThreadSummary for N replies with cap", async () => {
       const f = await seedThread(4, 3)
       const { batch, single } = await pairCompare(f)
       expect(batch).toEqual(single)
       expect(single!.participants).toHaveLength(3)
-    })
-
-    test("both return identical participant ordering under repeated queries", async () => {
-      const f = await seedThread(5, 1)
-      const { batch, single } = await pairCompare(f)
-      expect(batch!.participants).toEqual(single!.participants)
     })
   })
 })

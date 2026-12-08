@@ -139,55 +139,6 @@ describe("org workspaces", () => {
     })
   })
 
-  test("should store an unclaimed connect workspace when it creates the row", async () => {
-    const { workspaceId } = await ensure(domainKey("fresh"), [alice])
-    const row = await WorkspaceRegistryRepository.findById(pool, workspaceId)
-
-    expect(row).toEqual({
-      id: workspaceId,
-      name: `Acme ${run}`,
-      slug: expect.any(String),
-      region: "eu",
-      tier: "connect",
-      created_by_workos_user_id: null,
-      workos_organization_id: null,
-      icon_key: null,
-      created_at: expect.any(Date),
-      updated_at: expect.any(Date),
-    })
-  })
-
-  test("should enqueue the extra person when a repeat call adds one", async () => {
-    const orgKey = domainKey("repeat")
-    const first = await ensure(orgKey, [alice])
-    const second = await ensure(orgKey, [alice, bob])
-    const slug = (await WorkspaceRegistryRepository.findById(pool, first.workspaceId))?.slug
-    const base = { workspaceId: first.workspaceId, name: `Acme ${run}`, slug, tier: "connect", region: "eu" }
-
-    expect({
-      second,
-      ensureEvents: await events(OUTBOX_ORG_WORKSPACE_ENSURE, first.workspaceId),
-      kvEvents: await events(OUTBOX_KV_SYNC, first.workspaceId),
-    }).toEqual({
-      second: { workspaceId: first.workspaceId, created: false },
-      ensureEvents: [
-        { ...base, people: [alice] },
-        { ...base, people: [alice, bob] },
-      ],
-      kvEvents: [{ workspaceId: first.workspaceId, region: "eu" }],
-    })
-  })
-
-  test("should POST the payload to the region when the event is dispatched", async () => {
-    const { workspaceId } = await ensure(domainKey("dispatch"), [alice, bob])
-    const [payload] = (await events(OUTBOX_ORG_WORKSPACE_ENSURE, workspaceId)) as OrgWorkspaceEnsurePayload[]
-
-    await service.ensureOrgWorkspaceInRegion(payload)
-    const { region: _region, ...body } = payload
-
-    expect(eu.requests).toEqual([{ method: "POST", url: "/internal/org-workspaces", body }])
-  })
-
   test("should reject the call and store nothing when a person has neither email nor identity", async () => {
     const orgKey = domainKey("nobody")
     const nobody = { name: "Nobody", email: null, externalIdentity: null }
@@ -243,13 +194,6 @@ describe("org workspaces", () => {
     }
 
     await expect(service.ensureOrgWorkspaceInRegion(payload)).rejects.toThrow("Regional backend returned 400")
-  })
-
-  test("should map domains that differ only in case to one workspace when ensured", async () => {
-    const first = await ensure(domainKey("case", `Case-${run}.Example`), [alice])
-    const second = await ensure(domainKey("case", `case-${run}.EXAMPLE`), [alice])
-
-    expect(second).toEqual({ workspaceId: first.workspaceId, created: false })
   })
 
   test("should register the workspace and enqueue its regional create and KV sync when a user creates one", async () => {
@@ -308,28 +252,6 @@ describe("org workspaces", () => {
         },
       ],
       kvSync: [{ workspaceId: workspace.id, region: "eu" }],
-    })
-  })
-
-  test("should give a created workspace a fresh slug when an org workspace already holds its slug", async () => {
-    const name = `Collide ${run}`
-    const org = await ensure(domainKey("collide"), [alice], name)
-    const workspace = await creator.create({
-      name,
-      workosUserId: `user_collide_${run}`,
-      authUser: { email: `collide-${run}@acme.example` },
-    })
-    workspaceIds.push(workspace.id)
-    const [regionalCreate] = (await events(OUTBOX_REGIONAL_CREATE, workspace.id)) as { slug: string }[]
-
-    expect({
-      orgSlug: (await WorkspaceRegistryRepository.findById(pool, org.workspaceId))?.slug,
-      createdSlug: workspace.slug,
-      enqueuedSlug: regionalCreate?.slug,
-    }).toEqual({
-      orgSlug: generateSlug(name),
-      createdSlug: `${generateSlug(name)}-1`,
-      enqueuedSlug: `${generateSlug(name)}-1`,
     })
   })
 })

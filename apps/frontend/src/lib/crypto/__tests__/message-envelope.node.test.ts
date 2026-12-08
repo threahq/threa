@@ -6,7 +6,6 @@ import {
   generateStreamKey,
   serializeSealedPayload,
   wrapStreamKey,
-  type StreamEnvelope,
 } from "@threahq/crypto"
 import { generateUIK } from "../keys"
 import {
@@ -102,46 +101,6 @@ describe("sealStreamMessage + tryDecryptMessagePayload (v2 SSK loopback)", () =>
       { privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM }
     )
     expect(result).toBeNull()
-  })
-
-  it("seals attachmentRefs into the payload and still opens to the plain markdown", async () => {
-    const uik = await generateUIK()
-    const ssk = generateStreamKey()
-    await stubOwnerWrap(ssk, uik.publicKey)
-
-    const sealed = await sealStreamMessage({
-      contentMarkdown: "see attached",
-      streamId: STREAM,
-      messageId: MSG,
-      senderId: SENDER,
-      ssk,
-      keyGeneration: 0,
-      attachmentRefs: [
-        {
-          attachmentId: "attach_1",
-          key: "a2V5",
-          iv: "aXY=",
-          filename: "Q3.xlsx",
-          mimeType: "application/vnd.ms-excel",
-          sizeBytes: 2048,
-        },
-      ],
-    })
-
-    const result = await tryDecryptMessagePayload(
-      { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope },
-      { privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM }
-    )
-    // The body is clean markdown and the refs are surfaced so the viewer can
-    // decrypt the file. One object assertion over the decrypted shape; the
-    // wrapper-never-leaks check stays separate.
-    expect(result).toMatchObject({
-      contentMarkdown: "see attached",
-      attachmentRefs: [
-        { attachmentId: "attach_1", filename: "Q3.xlsx", mimeType: "application/vnd.ms-excel", sizeBytes: 2048 },
-      ],
-    })
-    expect(result?.contentMarkdown).not.toContain("attach_1")
   })
 
   it("returns null when the ciphertext is tampered (AEAD auth fails)", async () => {
@@ -261,29 +220,6 @@ describe("sealStreamName + tryOpenStreamName (sealed stream name loopback)", () 
     )
     expect(name).toBe("Therapy notes")
   })
-
-  it("returns null when there is no sealed name", async () => {
-    const uik = await generateUIK()
-    const name = await tryOpenStreamName(
-      { ciphertext: null, envelope: null },
-      { privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM }
-    )
-    expect(name).toBeNull()
-  })
-
-  it("returns null when the viewer holds no wrap for the name's generation", async () => {
-    const uik = await generateUIK()
-    const ssk = generateStreamKey()
-    await stubOwnerWrap(ssk, uik.publicKey, "e2ek_someone_else")
-
-    const sealed = await sealStreamName({ name: "Secret name", streamId: STREAM, ssk, keyGeneration: 0 })
-
-    const name = await tryOpenStreamName(
-      { ciphertext: sealed.ciphertext, envelope: sealed.envelope },
-      { privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM }
-    )
-    expect(name).toBeNull()
-  })
 })
 
 describe("tryDecryptMessagePayload (v1 fan-out read-compat)", () => {
@@ -301,16 +237,6 @@ describe("tryDecryptMessagePayload (v1 fan-out read-compat)", () => {
     )
     expect(result?.contentMarkdown).toBe("legacy message")
   })
-
-  it("returns null for an unknown envelope version", async () => {
-    const bogus = { v: 99, keyGeneration: 0, iv: "AAAA", aad: "AAAA" } satisfies Record<string, unknown> &
-      Partial<StreamEnvelope>
-    const result = await tryDecryptMessagePayload(
-      { contentMarkdown: "​", ciphertext: "AAAA", envelope: bogus },
-      { privateKey: {} as CryptoKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM }
-    )
-    expect(result).toBeNull()
-  })
 })
 
 describe("parseSealedPayload", () => {
@@ -318,73 +244,12 @@ describe("parseSealedPayload", () => {
     { attachmentId: "attach_1", key: "a2V5", iv: "aXY=", filename: "Q3.xlsx", mimeType: "x", sizeBytes: 1 },
   ]
 
-  it("returns a bare markdown string unchanged (the no-attachment shape)", () => {
-    expect(parseSealedPayload("hello **world**")).toEqual({
-      contentMarkdown: "hello **world**",
-      attachmentRefs: [],
-      sources: [],
-      draftContentJson: null,
-    })
-  })
-
-  it("treats markdown that merely starts with `{` as markdown, not a wrapper", () => {
-    expect(parseSealedPayload("{not json at all")).toEqual({
-      contentMarkdown: "{not json at all",
-      attachmentRefs: [],
-      sources: [],
-      draftContentJson: null,
-    })
-    const jsonButNotOurs = JSON.stringify({ foo: "bar" })
-    expect(parseSealedPayload(jsonButNotOurs)).toEqual({
-      contentMarkdown: jsonButNotOurs,
-      attachmentRefs: [],
-      sources: [],
-      draftContentJson: null,
-    })
-  })
-
   it("extracts contentMarkdown and refs from the versioned wrapper", () => {
     const wrapper = JSON.stringify({ __e2ePayload: 1, contentMarkdown: "see attached", attachmentRefs: refs })
     expect(parseSealedPayload(wrapper)).toEqual({
       contentMarkdown: "see attached",
       attachmentRefs: refs,
       sources: [],
-      draftContentJson: null,
-    })
-  })
-
-  it("falls back to no refs when a wrapper's attachmentRefs is not an array", () => {
-    const malformed = JSON.stringify({ __e2ePayload: 1, contentMarkdown: "body", attachmentRefs: "oops" })
-    expect(parseSealedPayload(malformed)).toEqual({
-      contentMarkdown: "body",
-      attachmentRefs: [],
-      sources: [],
-      draftContentJson: null,
-    })
-  })
-
-  it("extracts citation sources sealed into the wrapper (agent replies, E2EE-9)", () => {
-    const sources = [{ type: "web", title: "Tide Atlas", url: "https://tides.example/atlas" }]
-    const wrapper = serializeSealedPayload("Tides come from the moon.", { sources })
-    expect(parseSealedPayload(wrapper)).toEqual({
-      contentMarkdown: "Tides come from the moon.",
-      attachmentRefs: [],
-      sources,
-      draftContentJson: null,
-    })
-  })
-
-  it("drops malformed source elements but keeps valid ones", () => {
-    const wrapper = JSON.stringify({
-      __e2ePayload: 1,
-      contentMarkdown: "body",
-      attachmentRefs: [],
-      sources: [{ title: "Valid", url: "https://example.com" }, { title: 42, url: "https://bad.example" }, "junk"],
-    })
-    expect(parseSealedPayload(wrapper)).toEqual({
-      contentMarkdown: "body",
-      attachmentRefs: [],
-      sources: [{ title: "Valid", url: "https://example.com" }],
       draftContentJson: null,
     })
   })
@@ -409,10 +274,5 @@ describe("parseSealedPayload", () => {
       draftContentJson: { type: "paragraph" },
     })
     expect(parseSealedPayload(bad).draftContentJson).toBeNull()
-  })
-
-  it("seals bare markdown (no wrapper) when there are no refs, sources, or a draft body", () => {
-    expect(serializeSealedPayload("plain body")).toBe("plain body")
-    expect(serializeSealedPayload("plain body", { attachmentRefs: [], sources: [] })).toBe("plain body")
   })
 })

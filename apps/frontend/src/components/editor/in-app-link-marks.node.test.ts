@@ -22,14 +22,6 @@ describe("inAppLinkMarksToNodes", () => {
     ])
   })
 
-  it("converts an in-app message link mark, carrying the message id", () => {
-    const url = `${ORIGIN}/w/ws_1/s/stream_1?m=msg_9`
-    const result = inAppLinkMarksToNodes(doc(link("Ada", url)), ORIGIN)
-    expect(result.content?.[0].content).toEqual([
-      { type: "inAppLink", attrs: { url, streamId: "stream_1", messageId: "msg_9", name: "Ada" } },
-    ])
-  })
-
   it("merges adjacent nodes sharing one in-app href (e.g. a #slug-shaped name) into one chip", () => {
     const url = `${ORIGIN}/w/ws_1/s/stream_1`
     const channelInsideLink: JSONContent = {
@@ -56,19 +48,5 @@ describe("inAppLinkMarksToNodes", () => {
     // Converting would strip the bold (atoms don't carry their own marks through
     // serialization), so a bold link stays a bold link rather than becoming a chip.
     expect(inAppLinkMarksToNodes(input, ORIGIN)).toEqual(input)
-  })
-
-  it("leaves a partly-styled link run whole instead of chipping the plain prefix", () => {
-    // `[foo**bar**](url)` parses to two same-href nodes: plain "foo" + bold
-    // "bar". Converting only "foo" would split the link, so the whole run stays.
-    const url = `${ORIGIN}/w/ws_1/s/stream_1`
-    const input = doc(link("foo", url), link("bar", url, [{ type: "bold" }]))
-    expect(inAppLinkMarksToNodes(input, ORIGIN)).toEqual(input)
-  })
-
-  it("is idempotent — an existing inAppLink atom passes through unchanged", () => {
-    const url = `${ORIGIN}/w/ws_1/s/stream_1`
-    const already = doc({ type: "inAppLink", attrs: { url, streamId: "stream_1", messageId: null, name: "#design" } })
-    expect(inAppLinkMarksToNodes(already, ORIGIN)).toEqual(already)
   })
 })

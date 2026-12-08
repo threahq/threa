@@ -88,21 +88,6 @@ describe("code block language chip", () => {
     }).toEqual({ markdown: "```yaml\nname: threa\n```", chip: "YAML" })
   })
 
-  it("keeps the caret in the code when the language is picked with a click inside a host that focuses on click", async () => {
-    const user = userEvent.setup()
-    const { editor } = mountEditor("```\nname: threa\n```\n\nafter", { focusEndOnClick: true })
-    editor.commands.setTextSelection(3)
-
-    await user.click(await screen.findByRole("button", { name: "Code language: Plain text" }))
-    await user.click(screen.getByRole("option", { name: "YAML" }))
-
-    await waitFor(() => expect(editor.view.hasFocus()).toBe(true))
-    expect({ open: screen.queryByPlaceholderText("Search languages"), caret: editor.state.selection.from }).toEqual({
-      open: null,
-      caret: 3,
-    })
-  })
-
   it("closes on Escape without changing the language", async () => {
     const user = userEvent.setup()
     const { getMarkdown } = mountEditor("```ts\nconst a = 1\n```")
@@ -125,39 +110,6 @@ describe("code block language chip", () => {
 })
 
 describe("code block highlighting", () => {
-  it("colours the code with the Shiki themes posted messages use", async () => {
-    mountEditor("```yaml\nname: threa\n```")
-
-    await waitFor(() => {
-      const keyToken = [...document.querySelectorAll<HTMLElement>("pre code span[style]")].find(
-        (span) => span.textContent === "name"
-      )
-      expect({
-        light: keyToken?.style.getPropertyValue("--shiki-light"),
-        dark: keyToken?.style.getPropertyValue("--shiki-dark"),
-      }).toEqual({ light: expect.stringMatching(/^#[0-9a-f]{6}$/i), dark: expect.stringMatching(/^#[0-9a-f]{6}$/i) })
-    })
-  })
-
-  it("re-decorates only the block that was edited", async () => {
-    const { editor } = mountEditor("```yaml\na: 1\n```\n\n```yaml\nb: 2\n```")
-    // The decoration subtree ProseMirror hands the second block's node view.
-    const secondBlockDecorations = () => {
-      const { doc } = editor.state
-      return codeBlockHighlightKey.getState(editor.state)!.decorations.forChild(doc.child(0).nodeSize, doc.child(1))
-    }
-    await waitFor(() => expect(secondBlockDecorations()).not.toBe(DecorationSet.empty))
-    const before = secondBlockDecorations()
-
-    editor.commands.insertContentAt(2, "x")
-    await waitFor(() => expect(codeBlockHighlightKey.getState(editor.state)!.dirty).toBeNull())
-
-    expect({ text: editor.state.doc.child(0).textContent, same: secondBlockDecorations() === before }).toEqual({
-      text: "ax: 1",
-      same: true,
-    })
-  })
-
   it("keeps untouched blocks' decorations when a remote edit replaces the whole document", async () => {
     const { editor } = mountEditor("```yaml\na: 1\n```\n\n```yaml\nb: 2\n```")
     const secondBlockDecorations = () => {

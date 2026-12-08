@@ -21,36 +21,6 @@ function fakeStorage(overrides: Partial<StorageProvider> = {}) {
 }
 
 describe("AvatarService persona variants", () => {
-  it("uploadRawForPersona writes the persona-namespaced raw key", async () => {
-    const { storage, putObject } = fakeStorage()
-    const service = new AvatarService(storage)
-
-    const key = await service.uploadRawForPersona({
-      buffer: Buffer.from("img"),
-      workspaceId: "workspace_1",
-      personaId: "persona_custom_1",
-    })
-
-    expect(key).toMatch(/^avatars\/workspace_1\/personas\/persona_custom_1\/\d+\.original$/)
-    expect(putObject).toHaveBeenCalledWith(key, expect.any(Buffer), "application/octet-stream")
-    // The processed base path derives from the raw key by dropping `.original`.
-    expect(service.rawKeyToBasePath(key)).toBe(key.replace(/\.original$/, ""))
-  })
-
-  it("streamPersonaAvatarFile serves a valid processed variant from the persona namespace", async () => {
-    const { storage, getObjectStream } = fakeStorage()
-    const service = new AvatarService(storage)
-
-    const stream = await service.streamPersonaAvatarFile({
-      workspaceId: "workspace_1",
-      personaId: "persona_custom_1",
-      file: "1720000000000.256.webp",
-    })
-
-    expect(stream).not.toBeNull()
-    expect(getObjectStream).toHaveBeenCalledWith("avatars/workspace_1/personas/persona_custom_1/1720000000000.256.webp")
-  })
-
   it("streamPersonaAvatarFile rejects a filename outside the read pattern (no S3 read)", async () => {
     const { storage, getObjectStream } = fakeStorage()
     const service = new AvatarService(storage)

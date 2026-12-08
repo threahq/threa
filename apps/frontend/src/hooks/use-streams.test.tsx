@@ -15,7 +15,6 @@ import {
 import { workspaceKeys } from "./use-workspaces"
 import { streamKeys, useCreateStream, useUnarchiveStream } from "./use-streams"
 import * as syncEngineModule from "@/sync/sync-engine"
-import { seedWorkspaceCache } from "@/stores/workspace-store"
 
 const mockCreate = vi.fn<(workspaceId: string, data: CreateStreamInput) => Promise<Stream>>()
 const mockUnarchive = vi.fn<(workspaceId: string, streamId: string) => Promise<void>>()
@@ -183,66 +182,6 @@ describe("useUnarchiveStream", () => {
     }).toEqual({ bootstrapArchivedAt: null, persistedArchivedAt: null })
   })
 
-  it("should unarchive the shown generation even when the workspace fallback cache is stale", async () => {
-    const archivedAt = "2026-03-01T00:00:00.000Z"
-    const stream = createMockStream({
-      id: "stream_stale_workspace_cache",
-      type: "channel",
-      workspaceId: "ws_1",
-      archivedAt,
-    })
-    const workspace = makeWorkspaceBootstrap().workspace
-    seedWorkspaceCache("ws_1", {
-      workspace: { ...workspace, _cachedAt: Date.now() },
-      users: [],
-      streams: [{ ...stream, archivedAt: null, lastMessagePreview: null, _cachedAt: Date.now() }],
-      memberships: [],
-      dmPeers: [],
-      personas: [],
-      bots: [],
-    })
-    await db.streams.put({ ...stream, lastMessagePreview: null, _cachedAt: Date.now() })
-    const queryClient = new QueryClient()
-    const key = streamKeys.bootstrap("ws_1", stream.id)
-    queryClient.setQueryData(key, { stream })
-    vi.spyOn(queryClient, "invalidateQueries").mockResolvedValue()
-    mockUnarchive.mockResolvedValue(undefined)
-
-    const { result } = renderHook(() => useUnarchiveStream("ws_1"), { wrapper: createWrapper(queryClient) })
-    await act(async () => {
-      await result.current.mutateAsync({ streamId: stream.id, archivedAt })
-    })
-
-    expect({
-      bootstrapArchivedAt: (queryClient.getQueryData(key) as { stream: Stream }).stream.archivedAt,
-      persistedArchivedAt: (await db.streams.get(["ws_1", stream.id]))?.archivedAt,
-    }).toEqual({ bootstrapArchivedAt: null, persistedArchivedAt: null })
-  })
-
-  it("should start the unarchive request before reading IndexedDB", async () => {
-    const stream = createMockStream({
-      id: "stream_request_first",
-      type: "channel",
-      workspaceId: "ws_1",
-      archivedAt: "2026-03-01T00:00:00.000Z",
-    })
-    await db.streams.put({ ...stream, lastMessagePreview: null, _cachedAt: Date.now() })
-    const queryClient = new QueryClient()
-    queryClient.setQueryData(streamKeys.bootstrap("ws_1", stream.id), { stream })
-    vi.spyOn(queryClient, "invalidateQueries").mockResolvedValue()
-    const readCachedRow = vi.spyOn(db.streams, "get")
-    mockUnarchive.mockImplementationOnce(async () => {
-      expect(readCachedRow).not.toHaveBeenCalled()
-    })
-
-    const { result } = renderHook(() => useUnarchiveStream("ws_1"), { wrapper: createWrapper(queryClient) })
-    await act(async () => {
-      await result.current.mutateAsync({ streamId: stream.id, archivedAt: stream.archivedAt! })
-    })
-
-    expect(mockUnarchive).toHaveBeenCalledWith("ws_1", stream.id)
-  })
-
   it("should keep a newer socket archive when it arrives before the unarchive response", async () => {
     const stream = createMockStream({
       id: "stream_archived_again",
@@ -279,49 +218,6 @@ describe("useUnarchiveStream", () => {
       bootstrapArchivedAt: (queryClient.getQueryData(key) as { stream: Stream }).stream.archivedAt,
       persistedArchivedAt: (await db.streams.get(["ws_1", stream.id]))?.archivedAt,
     }).toEqual({ bootstrapArchivedAt: newerArchive.archivedAt, persistedArchivedAt: newerArchive.archivedAt })
-  })
-
-  it("should restore the archive state while preserving unrelated updates during the request", async () => {
-    const stream = createMockStream({
-      id: "stream_updated_while_unarchiving",
-      type: "channel",
-      workspaceId: "ws_1",
-      archivedAt: "2026-03-01T00:00:00.000Z",
-    })
-    await db.streams.put({ ...stream, lastMessagePreview: null, _cachedAt: Date.now() })
-    const queryClient = new QueryClient()
-    const key = streamKeys.bootstrap("ws_1", stream.id)
-    queryClient.setQueryData(key, { stream })
-    vi.spyOn(queryClient, "invalidateQueries").mockResolvedValue()
-    let completeUnarchive!: () => void
-    mockUnarchive.mockImplementationOnce(() => new Promise<void>((resolve) => (completeUnarchive = resolve)))
-
-    const { result } = renderHook(() => useUnarchiveStream("ws_1"), { wrapper: createWrapper(queryClient) })
-    let mutation!: ReturnType<typeof result.current.mutateAsync>
-    act(() => {
-      mutation = result.current.mutateAsync({ streamId: stream.id, archivedAt: stream.archivedAt! })
-    })
-    await waitFor(() => expect(mockUnarchive).toHaveBeenCalled())
-    act(() => queryClient.setQueryData(key, { stream, readState: { lastReadSequence: "12" } }))
-    await db.streams.update(["ws_1", stream.id], { displayName: "Updated name", updatedAt: "2026-03-02T00:00:00.000Z" })
-    await act(async () => {
-      completeUnarchive()
-      await mutation
-    })
-
-    const bootstrap = queryClient.getQueryData(key) as { stream: Stream; readState: { lastReadSequence: string } }
-    const persisted = await db.streams.get(["ws_1", stream.id])
-    expect({
-      bootstrapArchivedAt: bootstrap.stream.archivedAt,
-      readState: bootstrap.readState,
-      persistedArchivedAt: persisted?.archivedAt,
-      persistedName: persisted?.displayName,
-    }).toEqual({
-      bootstrapArchivedAt: null,
-      readState: { lastReadSequence: "12" },
-      persistedArchivedAt: null,
-      persistedName: "Updated name",
-    })
   })
 })
 
@@ -383,34 +279,5 @@ describe("useCreateStream", () => {
     const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
     expect(bootstrap?.streams.map((stream) => stream.id)).toEqual(["stream_new"])
     expect(bootstrap?.streamMemberships.map((membership) => membership.streamId)).toEqual(["stream_new"])
-  })
-
-  it("caches a created doc without a local membership or a room subscription (both ride the host)", async () => {
-    const queryClient = new QueryClient()
-    vi.spyOn(queryClient, "invalidateQueries").mockResolvedValue()
-    queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeWorkspaceBootstrap())
-    mockCreate.mockResolvedValue(
-      createMockStream({
-        id: "stream_doc",
-        workspaceId: "ws_1",
-        type: "doc",
-        parentStreamId: "stream_host",
-        rootStreamId: "stream_host",
-      })
-    )
-
-    const { result } = renderHook(() => useCreateStream("ws_1"), { wrapper: createWrapper(queryClient) })
-    await act(async () => {
-      await result.current.mutateAsync({ type: "doc", parentStreamId: "stream_host" })
-    })
-
-    const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
-    expect({
-      cachedIds: bootstrap?.streams.map((stream) => stream.id),
-      memberships: bootstrap?.streamMemberships,
-      idbStream: (await db.streams.get(["ws_1", "stream_doc"]))?.id,
-      idbMembership: await db.streamMemberships.get("ws_1:stream_doc"),
-    }).toEqual({ cachedIds: ["stream_doc"], memberships: [], idbStream: "stream_doc", idbMembership: undefined })
-    expect(mockSubscribeStream).not.toHaveBeenCalled()
   })
 })

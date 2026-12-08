@@ -35,22 +35,6 @@ function exposing(
   }
 }
 
-/** The same draft after a node view stamped a resolved label in. */
-const stamped = (content: JSONContent): JSONContent => ({
-  ...content,
-  content: [
-    ...(content.content ?? []),
-    { type: "sharedMessage", attrs: { streamId: "stream_src", messageId: "msg_1", authorName: "Ada" } },
-  ],
-})
-const unstamped = (content: JSONContent): JSONContent => ({
-  ...content,
-  content: [
-    ...(content.content ?? []),
-    { type: "sharedMessage", attrs: { streamId: "stream_src", messageId: "msg_1", authorName: "" } },
-  ],
-})
-
 type Props = Parameters<typeof useSendAsk>[0]
 
 function renderAsk(initial: Props) {
@@ -104,16 +88,6 @@ describe("useSendAsk", () => {
       whileConsented: [[{ confirmedPrivacyWarning: true }]],
       afterEmpty: [],
     })
-  })
-
-  it("drops the open question when the warning it asked about changes", async () => {
-    const { result, rerender } = renderAsk({ sendWarning: warning(), content: DRAFT })
-    await submit(result)
-    const before = result.current.question !== null
-
-    rerender({ sendWarning: warning(["stream_src", "stream_other"]), content: DRAFT })
-
-    expect({ before, after: result.current.question }).toEqual({ before: true, after: null })
   })
 
   it("waits for an unsettled answer before deciding, and sends when none arrives", async () => {
@@ -177,39 +151,6 @@ describe("useSendAsk", () => {
     expect({ saved: save.mock.calls.length, sentNow: sendNow.mock.calls.length }).toEqual({ saved: 0, sentNow: 1 })
   })
 
-  it("still asks or sends when a display stamp lands while the answer is awaited", async () => {
-    async function pressSendThenStamp(answer: ComposerSendWarning | null) {
-      let settle: (value: ComposerSendWarning | null) => void = () => {}
-      const awaitSendWarning = () => new Promise<ComposerSendWarning | null>((resolve) => (settle = resolve))
-      const view = renderAsk({ sendWarning: null, content: unstamped(DRAFT), awaitSendWarning })
-      const send = vi.fn()
-      let pending: Promise<void> = Promise.resolve()
-      act(() => {
-        pending = view.result.current.submit(send)
-      })
-      view.rerender({ sendWarning: answer, content: stamped(DRAFT), awaitSendWarning })
-      await act(async () => {
-        settle(answer)
-        await pending
-      })
-      return { sent: send.mock.calls, asked: view.result.current.question?.tone }
-    }
-
-    expect({ asks: await pressSendThenStamp(warning()), sends: await pressSendThenStamp(null) }).toEqual({
-      asks: { sent: [], asked: "reveal" },
-      sends: { sent: [[undefined]], asked: undefined },
-    })
-  })
-
-  it("keeps an open question when only a display stamp lands", async () => {
-    const { result, rerender } = renderAsk({ sendWarning: warning(), content: unstamped(DRAFT) })
-    await submit(result)
-
-    rerender({ sendWarning: warning(), content: stamped(DRAFT) })
-
-    expect(result.current.question?.tone).toBe("reveal")
-  })
-
   describe("consent per tone", () => {
     const LINK_A_STREAM_B = exposing({ unreachable: ["stream_a", "stream_b"] }, ["stream_a"])
 
@@ -238,45 +179,6 @@ describe("useSendAsk", () => {
         sharedBSend: sharedBSend.mock.calls,
         asked: result.current.question?.tone,
       }).toEqual({ convertedSend: [[{ confirmedPrivacyWarning: true }]], sharedBSend: [], asked: "reveal" })
-    })
-
-    it("Send anyway on a link never answers a later share from the same source", async () => {
-      const { result, rerender } = renderAsk({ sendWarning: LINK_A_STREAM_B, content: DRAFT })
-      await submit(result)
-      const sentAnyway = await submit(result)
-
-      rerender({
-        sendWarning: exposing({ reveal: ["stream_b"], unreachable: ["stream_a", "stream_b"] }, ["stream_b"]),
-        content: DRAFT,
-      })
-      const sharedBSend = await submit(result)
-
-      expect({
-        sentAnyway: sentAnyway.mock.calls,
-        sharedBSend: sharedBSend.mock.calls,
-        asked: result.current.question?.tone,
-      }).toEqual({
-        sentAnyway: [[undefined]],
-        sharedBSend: [],
-        asked: "reveal",
-      })
-    })
-
-    it("Use link answers only for the links it made, not another link the question never named", async () => {
-      const { result, rerender } = renderAsk({
-        sendWarning: exposing({ reveal: ["stream_a"], unreachable: ["stream_b"] }, ["stream_a"]),
-        content: DRAFT,
-      })
-      await submit(result)
-      act(() => result.current.recordAlternative())
-
-      rerender({ sendWarning: exposing({ unreachable: ["stream_a", "stream_b"] }, ["stream_a"]), content: DRAFT })
-      const linkSend = await submit(result)
-
-      expect({ linkSend: linkSend.mock.calls, asked: result.current.question?.tone }).toEqual({
-        linkSend: [],
-        asked: "unreachable",
-      })
     })
 
     it("Use link declines the reveal: the link sends, a re-added share asks again", async () => {

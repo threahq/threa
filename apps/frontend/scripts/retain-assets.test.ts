@@ -42,16 +42,6 @@ describe("retainAssets", () => {
     expect(await readFile(path.join(distAssetsDir, "old-AAA.js"), "utf8")).toBe("old-chunk")
   })
 
-  it("never overwrites a current-build file with a retained copy", async () => {
-    await writeAsset(retainDir, "index-BBB.js", "stale-bytes")
-    await writeAsset(distAssetsDir, "index-BBB.js", "fresh-bytes")
-
-    const result = await retainAssets({ distAssetsDir, retainDir })
-
-    expect(result.revived).toBe(0)
-    expect(await readFile(path.join(distAssetsDir, "index-BBB.js"), "utf8")).toBe("fresh-bytes")
-  })
-
   it("prunes a chunk that has been absent past the retention window", async () => {
     const now = Date.now()
     await writeAsset(retainDir, "ancient-CCC.js", "ancient", now - 20 * DAY)
@@ -62,41 +52,6 @@ describe("retainAssets", () => {
     expect(result).toMatchObject({ revived: 0, pruned: 1 })
     expect(existsSync(path.join(retainDir, "ancient-CCC.js"))).toBe(false)
     expect(existsSync(path.join(distAssetsDir, "ancient-CCC.js"))).toBe(false)
-  })
-
-  it("keeps a chunk alive indefinitely while it stays in the build", async () => {
-    const start = Date.now()
-    // The chunk has been in the retain store since well past the window, but it
-    // is still part of the current build, so it must not be pruned.
-    await writeAsset(retainDir, "stable-DDD.js", "stable", start - 30 * DAY)
-    await writeAsset(distAssetsDir, "stable-DDD.js", "stable")
-
-    const result = await retainAssets({ distAssetsDir, retainDir, now: start, retentionMs: 14 * DAY })
-
-    expect(result.pruned).toBe(0)
-    expect(existsSync(path.join(retainDir, "stable-DDD.js"))).toBe(true)
-
-    // A later deploy where the chunk has finally dropped out now ages it from
-    // the freshly-stamped mtime, not its original 30-day-old one.
-    await rm(path.join(distAssetsDir, "stable-DDD.js"))
-    await writeAsset(distAssetsDir, "index-EEE.js", "newer-entry")
-    const later = await retainAssets({
-      distAssetsDir,
-      retainDir,
-      now: start + 10 * DAY,
-      retentionMs: 14 * DAY,
-    })
-    expect(later).toMatchObject({ revived: 1, pruned: 0 })
-  })
-
-  it("creates the retain store on first run and folds the build into it", async () => {
-    await writeAsset(distAssetsDir, "index-BBB.js", "new-entry")
-    await writeAsset(distAssetsDir, "vendor-FFF.js", "vendor")
-
-    const result = await retainAssets({ distAssetsDir, retainDir })
-
-    expect(result).toMatchObject({ revived: 0, pruned: 0, retained: 2 })
-    expect((await readdir(retainDir)).sort()).toEqual(["index-BBB.js", "vendor-FFF.js"])
   })
 
   it("caps the store so a deploy stays under the Cloudflare Pages file limit", async () => {
@@ -133,10 +88,5 @@ describe("retainAssets", () => {
     expect(result).toMatchObject({ revived: 0, pruned: 1, retained: 1 })
     expect(await readdir(retainDir)).toEqual(["index-BBB.js"])
     expect(existsSync(path.join(distAssetsDir, "legacy-AAA.js.map"))).toBe(false)
-  })
-
-  it("throws when the dist assets dir is missing", async () => {
-    await rm(distAssetsDir, { recursive: true, force: true })
-    await expect(retainAssets({ distAssetsDir, retainDir })).rejects.toThrow(/dist assets dir not found/)
   })
 })

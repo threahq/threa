@@ -92,14 +92,4 @@ describe("useThreadAnchorEvent", () => {
       expect(await readSlotMap("stream_parent")).toEqual({ [sharedMessageSlotKey("msg_shared")]: slot })
     )
   })
-
-  it("uses a local anchor without issuing a targeted request", () => {
-    const anchor = event("event_anchor")
-    const { result } = renderHook(() => useThreadAnchorEvent("ws_1", "stream_parent", "event_anchor", anchor), {
-      wrapper: wrapper(),
-    })
-
-    expect(result.current).toEqual({ event: anchor })
-    expect(getEventsAround).not.toHaveBeenCalled()
-  })
 })

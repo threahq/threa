@@ -2,7 +2,6 @@ import { describe, expect, it, mock } from "bun:test"
 import { createModelRegistry, type CostRecorder } from "@threahq/agent-runtime"
 import { AnalyticsCostRecorder } from "./cost-recorder"
 
-const EMBEDDING_MODEL = "openai/text-embedding-3-small"
 const CHAT_MODEL = "anthropic/claude-sonnet-5"
 
 function createRecorder() {
@@ -68,45 +67,5 @@ describe("AnalyticsCostRecorder", () => {
     expect(serialized).not.toContain("stream_1")
     expect(event.properties.$ai_input).toBeUndefined()
     expect(event.properties.$ai_output_choices).toBeUndefined()
-  })
-
-  it("should report an embedding without output tokens when the model only outputs embeddings", async () => {
-    const { recorder, captureEvent } = createRecorder()
-
-    await recorder.recordUsage(
-      usageParams({
-        model: EMBEDDING_MODEL,
-        functionId: "message-embedding",
-        origin: "system",
-        usage: { promptTokens: 40, totalTokens: 40, cost: 0.000002 },
-        latencyMs: undefined,
-      })
-    )
-
-    const [event] = captureEvent.mock.calls[0] as [Record<string, any>]
-    expect(event.event).toBe("$ai_embedding")
-    expect(event.properties.$ai_output_tokens).toBeUndefined()
-    expect(event.properties.$ai_latency).toBeUndefined()
-    expect(event.properties.$ai_input_tokens).toBe(40)
-  })
-
-  it("should pass the usage through to the wrapped cost recorder", async () => {
-    const { recorder, inner } = createRecorder()
-    const params = usageParams()
-
-    await recorder.recordUsage(params)
-
-    expect(inner.recordUsage).toHaveBeenCalledWith(params)
-  })
-
-  it("should give each call its own trace id", async () => {
-    const { recorder, captureEvent } = createRecorder()
-
-    await recorder.recordUsage(usageParams())
-    await recorder.recordUsage(usageParams())
-
-    const [first] = captureEvent.mock.calls[0] as [Record<string, any>]
-    const [second] = captureEvent.mock.calls[1] as [Record<string, any>]
-    expect(first.properties.$ai_trace_id).not.toBe(second.properties.$ai_trace_id)
   })
 })

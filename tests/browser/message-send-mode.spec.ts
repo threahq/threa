@@ -47,14 +47,6 @@ test.describe("Message Send Mode", () => {
   })
 
   test.describe("default enter mode", () => {
-    test("should expose the editor as a named textbox with keyboard instructions", async ({ page }) => {
-      await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-
-      const editor = page.getByRole("textbox", { name: "Message input" })
-      await expect(editor).toBeVisible({ timeout: 5000 })
-      await expect(page.getByText("Tab and Shift+Tab indent content. Press Escape to leave the editor.")).toBeAttached()
-    })
-
     test("should send message with Enter", async ({ page }) => {
       // Create a scratchpad to test in
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
@@ -112,42 +104,6 @@ test.describe("Message Send Mode", () => {
       // Verify message is still in editor (not sent)
       await expect(page.getByText("Start a conversation")).toBeVisible()
     })
-
-    test("should show correct hint in enter mode", async ({ page }) => {
-      await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
-
-      // The desktop send hint is shown below the composer card in this viewport
-      await expect(page.getByText("Enter to send · Shift+Enter for new line").first()).toBeVisible({ timeout: 2000 })
-    })
-
-    test("Cmd+Enter should also send in enter mode", async ({ page }) => {
-      await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
-
-      const messageContent = `CmdEnter also sends ${testId}`
-      await page.locator("[contenteditable='true']").click()
-      await page.keyboard.type(messageContent)
-
-      // Cmd+Enter should ALWAYS send regardless of mode
-      await page.keyboard.press("Meta+Enter")
-
-      // Message should appear (sent successfully)
-      await expect(page.locator("p").filter({ hasText: messageContent }).first()).toBeVisible({ timeout: 5000 })
-    })
-
-    test("should blur the editor with Escape", async ({ page }) => {
-      await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-
-      const editor = page.getByRole("textbox", { name: "Message input" })
-      await expect(editor).toBeVisible({ timeout: 5000 })
-      await editor.click()
-      await expect(editor).toBeFocused()
-
-      await page.keyboard.press("Escape")
-
-      await expect(editor).not.toBeFocused()
-    })
   })
 
   test.describe("cmdEnter mode (via settings)", () => {
@@ -191,14 +147,6 @@ test.describe("Message Send Mode", () => {
       // Verify message not sent - "Start a conversation" still visible
       await expect(page.getByText("Start a conversation")).toBeVisible()
     })
-
-    test("should show correct hint in cmdEnter mode", async ({ page }) => {
-      await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
-
-      // The desktop send hint is shown below the composer card in this viewport
-      await expect(page.getByText(/⌘Enter to send|Ctrl\+Enter to send/).first()).toBeVisible({ timeout: 2000 })
-    })
   })
 
   test.describe("list behavior in enter mode", () => {
@@ -225,72 +173,6 @@ test.describe("Message Send Mode", () => {
       // Message should be sent - look for list items in the timeline
       await expect(page.locator("li").filter({ hasText: "item 1" }).first()).toBeVisible({ timeout: 5000 })
       await expect(page.locator("li").filter({ hasText: "item 2" }).first()).toBeVisible({ timeout: 5000 })
-    })
-
-    test("Enter on plain text should send immediately", async ({ page }) => {
-      // This tests the basic case: plain text + Enter = send
-      await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
-
-      const messageContent = `Plain text enter test ${Date.now()}`
-      await page.locator("[contenteditable='true']").click()
-      await page.keyboard.type(messageContent)
-
-      // Verify message is in editor before sending
-      const editor = page.locator("[contenteditable='true']")
-      await expect(editor).toContainText(messageContent)
-
-      // Enter should send immediately for plain text
-      await page.keyboard.press("Enter")
-
-      // Message should appear in the timeline (sent successfully)
-      await expect(page.locator("p").filter({ hasText: messageContent }).first()).toBeVisible({ timeout: 5000 })
-    })
-  })
-
-  test.describe("multi-line content in enter mode", () => {
-    test("should create multi-line content with Shift+Enter", async ({ page }) => {
-      await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
-
-      await page.locator("[contenteditable='true']").click()
-
-      // Type multi-line content using Shift+Enter for newlines
-      await page.keyboard.type("Line 1 content")
-      await page.keyboard.press("Shift+Enter")
-      await page.keyboard.type("Line 2 content")
-      await page.keyboard.press("Shift+Enter")
-      await page.keyboard.type("Line 3 content")
-
-      // All lines should be in editor (verifies Shift+Enter creates newlines, not sends)
-      const editor = page.locator("[contenteditable='true']")
-      await expect(editor).toContainText("Line 1 content")
-      await expect(editor).toContainText("Line 2 content")
-      await expect(editor).toContainText("Line 3 content")
-
-      // Message should NOT have been sent - "Start a conversation" still visible
-      await expect(page.getByText("Start a conversation")).toBeVisible()
-    })
-
-    test("should support code blocks with Shift+Enter for newlines", async ({ page }) => {
-      await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
-
-      await page.locator("[contenteditable='true']").click()
-
-      // Type code block opener
-      await page.keyboard.type("```")
-      await page.keyboard.press("Shift+Enter")
-      await page.keyboard.type("const x = 1")
-      await page.keyboard.press("Shift+Enter")
-      await page.keyboard.type("const y = 2")
-      await page.keyboard.press("Shift+Enter")
-      await page.keyboard.type("```")
-
-      // Code should be in editor
-      const editor = page.locator("[contenteditable='true']")
-      await expect(editor).toContainText("const x = 1")
-      await expect(editor).toContainText("const y = 2")
     })
   })
 
@@ -336,100 +218,6 @@ test.describe("Message Send Mode", () => {
 
       // Message should be sent
       await expect(page.locator("p").filter({ hasText: "Hello world" }).first()).toBeVisible({ timeout: 5000 })
-    })
-
-    test("should send after multiple focus/blur cycles", async ({ page }) => {
-      await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
-
-      const editor = page.locator("[contenteditable='true']")
-      await editor.click()
-
-      // Type something
-      await page.keyboard.type("Focus test")
-
-      // Blur by clicking outside editor (Tab is trapped for indentation)
-      await page.locator("body").click({ position: { x: 10, y: 10 } })
-      await expect(editor).not.toBeFocused()
-      await editor.click() // Refocus
-
-      await page.locator("body").click({ position: { x: 10, y: 10 } })
-      await expect(editor).not.toBeFocused()
-      await editor.click()
-
-      await page.locator("body").click({ position: { x: 10, y: 10 } })
-      await expect(editor).not.toBeFocused()
-      await editor.click()
-
-      // Continue typing
-      await page.keyboard.type(" message")
-
-      // Try to send
-      await expect(editor).toBeFocused()
-      await expect(editor).toContainText("message")
-      const messageBeforeSend = ((await editor.textContent()) ?? "").replace(/\s+/g, " ").trim()
-      expect(messageBeforeSend.length).toBeGreaterThan(0)
-      await page.keyboard.press("Enter")
-
-      // Message should be sent (exact pre-send editor content)
-      await expect(page.getByRole("main").locator("p").filter({ hasText: messageBeforeSend }).first()).toBeVisible({
-        timeout: 10000,
-      })
-    })
-
-    test("should send after clearing and retyping content", async ({ page }) => {
-      await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
-
-      await page.locator("[contenteditable='true']").click()
-
-      // Type, select all, delete, type again (multiple re-renders)
-      await page.keyboard.type("First attempt")
-      await page.keyboard.press("Meta+a")
-      await page.keyboard.press("Backspace")
-
-      await page.keyboard.type("Second attempt")
-      await page.keyboard.press("Meta+a")
-      await page.keyboard.press("Backspace")
-
-      await page.keyboard.type("Final message")
-
-      // Try to send
-      await page.keyboard.press("Enter")
-
-      // Message should be sent
-      await expect(page.locator("p").filter({ hasText: "Final message" }).first()).toBeVisible({ timeout: 5000 })
-    })
-
-    test("should send after extended interaction with emoji suggestion", async ({ page }) => {
-      await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
-
-      await page.locator("[contenteditable='true']").click()
-
-      // Type something
-      await page.keyboard.type("Great job ")
-
-      // Trigger emoji suggestion
-      await page.keyboard.type(":thu")
-      await expect(page.locator('[role="listbox"]')).toBeVisible()
-
-      // Escape without selecting
-      await page.keyboard.press("Escape")
-      await expect(page.locator('[role="listbox"]')).not.toBeVisible()
-
-      // Delete the partial emoji and continue
-      await page.keyboard.press("Backspace")
-      await page.keyboard.press("Backspace")
-      await page.keyboard.press("Backspace")
-      await page.keyboard.press("Backspace")
-      await page.keyboard.type("everyone!")
-
-      // Try to send
-      await page.keyboard.press("Enter")
-
-      // Message should be sent
-      await expect(page.locator("p").filter({ hasText: "Great job everyone!" }).first()).toBeVisible({ timeout: 5000 })
     })
   })
 

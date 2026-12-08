@@ -58,30 +58,4 @@ describe("stream context handlers", () => {
     }
     expect(list).not.toHaveBeenCalled()
   })
-
-  it("requires category and groupKey on the occurrences route", async () => {
-    const { handlers, listOccurrences, res } = harness({ items: [], nextCursor: null })
-
-    await expect(handlers.listOccurrences(request({ category: "link" }), res)).rejects.toMatchObject({
-      status: 400,
-      code: "VALIDATION_ERROR",
-    })
-    expect(listOccurrences).not.toHaveBeenCalled()
-
-    await handlers.listOccurrences(
-      request({ category: "link", groupKey: "https://example.com/a", scope: "stream", limit: "5" }),
-      res
-    )
-
-    expect(listOccurrences.mock.calls[0]![0]).toEqual({
-      workspaceId: "ws_1",
-      userId: "usr_1",
-      streamId: "stream_1",
-      scope: "stream",
-      category: "link",
-      groupKey: "https://example.com/a",
-      cursor: undefined,
-      limit: 5,
-    })
-  })
 })

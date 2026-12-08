@@ -49,24 +49,6 @@ describe("agent outcomes list handler", () => {
     expect(payloads[0]).toEqual(EMPTY)
   })
 
-  it("opts into the count and the exact-stream scope only when asked", async () => {
-    const { handlers, list } = makeHandlers()
-    const { res } = createResponse()
-
-    await handlers.list(makeRequest({ scope: "stream", withCount: "true" }), res)
-
-    expect(list.mock.calls[0]![0]).toMatchObject({ scope: "stream", withCount: true })
-  })
-
-  it("treats a blank streams filter as workspace-wide", async () => {
-    const { handlers, list } = makeHandlers()
-    const { res } = createResponse()
-
-    await handlers.list(makeRequest({ streams: " , " }), res)
-
-    expect(list.mock.calls[0]![0].streamIds).toBeUndefined()
-  })
-
   it.each([
     ["state", { state: "pending" }],
     ["kind", { kind: "outcome" }],

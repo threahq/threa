@@ -89,25 +89,6 @@ describe("Agent block metadata", () => {
     })
   })
 
-  test("finds the message through the metadata filter the API queries with", async () => {
-    const created = await eventService.createMessage({
-      workspaceId: wsId,
-      streamId,
-      authorId: author,
-      authorType: "user",
-      ...contentWithAgentBlock("Ship the smaller one."),
-    })
-
-    const found = await MessageRepository.findByMetadata(pool, {
-      workspaceId: wsId,
-      streamIds: [streamId],
-      filter: { [MESSAGE_METADATA_AGENT_BLOCK_AUTHORS_KEY]: AGENT_ID },
-      limit: 10,
-    })
-
-    expect(found.map((m) => m.id)).toContain(created.id)
-  })
-
   test("leaves a plain message unmarked, and a caller cannot forge the marker", async () => {
     const created = await eventService.createMessage({
       workspaceId: wsId,

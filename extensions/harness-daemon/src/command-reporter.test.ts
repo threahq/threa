@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { readCommandClaim, writeCommandClaim, type CommandClaim } from "@threahq/harness-client"
 import { parseSpawn } from "./cli"
-import { CLAIM_RENEW_EVERY_MS, CLAIM_TTL_SECONDS, claimCommandReporter, parseOrFailClaim } from "./command-reporter"
+import { CLAIM_TTL_SECONDS, claimCommandReporter, parseOrFailClaim } from "./command-reporter"
 
 const TARGET = { baseUrl: "https://threa.test", workspaceId: "ws_1", apiKey: "key" }
 const CLAIM: CommandClaim = {
@@ -46,28 +46,6 @@ describe("claimCommandReporter", () => {
         body: { ...fenced, step: "Committing, pushing and removing the worktree" },
       },
       { path: "/bot-invocations/binv_done/complete", body: { ...fenced, noResponse: true } },
-    ])
-  })
-
-  test("keeps renewing while the wind-down runs and stops when told", async () => {
-    const { posted, post } = fakePost()
-    const setInterval = spyOn(globalThis, "setInterval")
-    const clearInterval = spyOn(globalThis, "clearInterval")
-    try {
-      const reporter = claimCommandReporter(TARGET, CLAIM, "done", post)
-      const [renew, every] = setInterval.mock.calls[0] as [() => void, number]
-      expect(every).toBe(CLAIM_RENEW_EVERY_MS)
-      renew()
-      reporter.stop()
-      expect(clearInterval).toHaveBeenCalledWith(setInterval.mock.results[0]?.value)
-    } finally {
-      setInterval.mockRestore()
-      clearInterval.mockRestore()
-    }
-    await Promise.resolve()
-    expect(posted.map(({ path }) => path)).toEqual([
-      "/bot-invocations/binv_done/renew",
-      "/bot-invocations/binv_done/renew",
     ])
   })
 

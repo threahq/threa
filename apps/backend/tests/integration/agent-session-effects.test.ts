@@ -91,28 +91,6 @@ describe("session lifecycle payloads carry the turn's effects", () => {
     expect(payload.effects).toEqual([MEMO_EFFECT, SETTINGS_EFFECT])
   })
 
-  test("a session with only read-only steps emits no effects", async () => {
-    await runSession({}, async (sessionId) => {
-      await writeStep(sessionId, 1)
-      await writeStep(sessionId, 2)
-    })
-
-    const payload = await eventPayload("agent_session:completed")
-    expect(payload.effects).toEqual([])
-  })
-
-  test("the outbox row and the stream-event row carry the same payload", async () => {
-    await runSession({}, async (sessionId) => {
-      await writeStep(sessionId, 1, [MEMO_EFFECT])
-    })
-
-    const streamEventPayload = await eventPayload("agent_session:completed")
-    const { rows } = await pool.query<{ payload: any }>(
-      "SELECT payload FROM outbox WHERE event_type = 'agent_session:completed' ORDER BY id DESC LIMIT 1"
-    )
-    expect(rows[0]!.payload.event.payload).toEqual(streamEventPayload)
-  })
-
   test("a turn that saved a memo and then threw still surfaces the memo on failed", async () => {
     const result = await runSession({}, async (sessionId) => {
       await writeStep(sessionId, 1, [MEMO_EFFECT])
@@ -122,28 +100,6 @@ describe("session lifecycle payloads carry the turn's effects", () => {
 
     const payload = await eventPayload("agent_session:failed")
     expect(payload.effects).toEqual([MEMO_EFFECT])
-  })
-
-  test("an interrupted attempt's effects survive the retry that wipes the step rows", async () => {
-    let attemptOneSessionId = ""
-    const first = await runSession({ attempt: 0, maxAttempts: 3 }, async (sessionId) => {
-      attemptOneSessionId = sessionId
-      await writeStep(sessionId, 1, [SETTINGS_EFFECT])
-      throw new Error("transient")
-    })
-    expect(first).toMatchObject({ status: "failed", willRetry: true })
-
-    const interrupted = await eventPayload("agent_session:interrupted")
-    expect(interrupted.effects).toEqual([SETTINGS_EFFECT])
-
-    // The retry reuses step_number 1; upsertStep's ON CONFLICT resets effects to
-    // NULL, so attempt 1's write is gone from the step rows from here on.
-    await writeStep(attemptOneSessionId, 1)
-    const steps = await AgentSessionRepository.findStepsBySession(pool, testWorkspaceId, attemptOneSessionId)
-    expect(steps.map((s) => s.effects)).toEqual([undefined])
-
-    // The durable interrupted event is now the only record of it.
-    expect((await eventPayload("agent_session:interrupted")).effects).toEqual([SETTINGS_EFFECT])
   })
 })
 

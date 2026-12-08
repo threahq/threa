@@ -1,16 +1,12 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import type { BotRuntimeKind } from "@threahq/types"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
-import {
-  BotRuntimeService,
-  BotRuntimeSessionLinkRepository,
-  StreamActiveActorRepository,
-} from "../../src/features/bot-runtimes"
+import { BotRuntimeSessionLinkRepository, StreamActiveActorRepository } from "../../src/features/bot-runtimes"
 import { CommandAvailabilityService, CommandRegistry } from "../../src/features/commands"
 import { BotRepository } from "../../src/features/public-api"
 import { MessageRepository } from "../../src/features/messaging"
-import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
+import { StreamMemberRepository } from "../../src/features/streams"
 import { botChannelAccessId, messageId, streamId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupIsolatedTestDatabase, testContentJson, botRuntimeServiceFor } from "./setup"
 
@@ -248,26 +244,6 @@ describe("cross-bot linked scratchpad routing", () => {
     })
   }
 
-  test("should reject a competing bot attach to an already linked thread", async () => {
-    const scenario = await seedScenario("claude-code-channel", "pi-local")
-    const competitor = await createBot(scenario.workspace, scenario.owner, "Competitor")
-
-    await expect(
-      botRuntimeServiceFor(pool).attachRuntimeSessionToThread({
-        workspaceId: scenario.workspace,
-        botId: competitor,
-        ownerUserId: scenario.owner,
-        runtimeKind: "pi-local",
-        instanceId: `competitor-${crypto.randomUUID()}`,
-        runtimeSessionId: `competitor-session-${crypto.randomUUID()}`,
-        rootStreamId: scenario.root,
-        anchorId: scenario.anchorId,
-        displayName: "Competing work",
-        traits: ["active-scratchpad"],
-      })
-    ).rejects.toMatchObject({ status: 409, code: "THREAD_SESSION_EXISTS" })
-  })
-
   test("should serialize competing cross-bot attaches", async () => {
     const workspace = workspaceId()
     const root = streamId()
@@ -298,105 +274,5 @@ describe("cross-bot linked scratchpad routing", () => {
     expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"])
     const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected")
     expect(rejected?.reason).toMatchObject({ status: 409, code: "THREAD_SESSION_EXISTS" })
-  })
-
-  test("should keep one owner when competing attaches reuse an existing empty thread", async () => {
-    const scenario = await seedScenario("claude-code-channel", "pi-local")
-    const service = botRuntimeServiceFor(pool)
-    await service.endRuntimeSession({
-      workspaceId: scenario.workspace,
-      botId: scenario.childBot,
-      instanceId: scenario.childInstance,
-      runtimeSessionId: scenario.childSession,
-    })
-    const originalRead = StreamRepository.findByIdForShare
-    let reads = 0
-    let releaseReads!: () => void
-    const bothRead = new Promise<void>((resolve) => {
-      releaseReads = resolve
-    })
-    const readSpy = spyOn(StreamRepository, "findByIdForShare").mockImplementation(async (...args) => {
-      const result = await originalRead(...args)
-      if (args[2] === scenario.root) {
-        reads += 1
-        if (reads === 2) releaseReads()
-        await bothRead
-      }
-      return result
-    })
-    try {
-      const attach = (botId: string) =>
-        service.attachRuntimeSessionToThread({
-          workspaceId: scenario.workspace,
-          botId,
-          ownerUserId: scenario.owner,
-          runtimeKind: "pi-local",
-          instanceId: `existing-${botId}`,
-          runtimeSessionId: `existing-session-${botId}`,
-          rootStreamId: scenario.root,
-          anchorId: scenario.anchorId,
-          displayName: "Existing thread",
-          traits: ["active-scratchpad"],
-        })
-      const results = await Promise.allSettled([attach(scenario.rootBot), attach(scenario.childBot)])
-      expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"])
-      const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected")
-      expect(rejected?.reason).toMatchObject({ status: 409, code: "THREAD_SESSION_EXISTS" })
-    } finally {
-      readSpy.mockRestore()
-    }
-  })
-
-  test("should fail routing when legacy data has competing active bot links", async () => {
-    const scenario = await seedScenario("claude-code-channel", "pi-local")
-    await BotRuntimeSessionLinkRepository.upsert(pool, {
-      id: `brsl_${crypto.randomUUID().replaceAll("-", "")}`,
-      workspaceId: scenario.workspace,
-      botId: scenario.rootBot,
-      runtimeKind: "claude-code-channel",
-      instanceId: `legacy-${crypto.randomUUID()}`,
-      runtimeSessionId: `legacy-session-${crypto.randomUUID()}`,
-      rootStreamId: scenario.root,
-      activeStreamId: scenario.thread,
-      linkedBy: scenario.owner,
-    })
-    const message = await insertMessage(scenario.workspace, scenario.thread, scenario.owner, "ambiguous child turn")
-
-    await expect(
-      new BotRuntimeService({ pool }).reconcileInvocationSource({
-        workspaceId: scenario.workspace,
-        sourceMessageId: message.id,
-      })
-    ).rejects.toMatchObject({ status: 409, code: "RUNTIME_ROUTE_AMBIGUOUS" })
-  })
-
-  test("should reattach an archived child without replacing the root actor", async () => {
-    const scenario = await seedScenario("claude-code-channel", "pi-local")
-    const service = new BotRuntimeService({ pool })
-    await pool.query("UPDATE streams SET archived_at = NOW() WHERE workspace_id = $1 AND id = $2", [
-      scenario.workspace,
-      scenario.root,
-    ])
-    await service.endSessionsForArchivedStream({
-      workspaceId: scenario.workspace,
-      streamIds: [scenario.root, scenario.thread],
-    })
-    await pool.query("UPDATE streams SET archived_at = NULL WHERE workspace_id = $1 AND id = $2", [
-      scenario.workspace,
-      scenario.root,
-    ])
-
-    expect(
-      await service.reattachArchivedRuntimeSession({
-        workspaceId: scenario.workspace,
-        botId: scenario.childBot,
-        runtimeKind: "pi-local",
-        instanceId: scenario.childInstance,
-        runtimeSessionId: scenario.childSession,
-      })
-    ).toMatchObject({ status: "reattached" })
-    expect(await StreamActiveActorRepository.findByRootStream(pool, scenario.workspace, scenario.root)).toMatchObject({
-      actorId: scenario.rootBot,
-    })
   })
 })

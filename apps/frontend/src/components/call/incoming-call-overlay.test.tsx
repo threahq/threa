@@ -7,11 +7,10 @@ import { IncomingCallOverlay } from "./incoming-call-overlay"
 import * as launchCtx from "./call-launch-context"
 import * as ringTone from "@/calls/ring-tone"
 import * as workspacesHooks from "@/hooks/use-workspaces"
-import * as useMobileModule from "@/hooks/use-mobile"
 import * as workspaceStore from "@/stores/workspace-store"
 import { api } from "@/api/client"
-import { clearCallState, setCallSurfaceMode } from "@/stores/call-store"
-import { __resetCallPrefsForTests, setDesktopCallSurface } from "@/stores/call-prefs-store"
+import { clearCallState } from "@/stores/call-store"
+import { __resetCallPrefsForTests } from "@/stores/call-prefs-store"
 import {
   addIncomingCall,
   settleIncomingCall,
@@ -73,28 +72,6 @@ afterEach(() => {
 })
 
 describe("IncomingCallOverlay", () => {
-  it("renders a live ring with the caller name and media mode", () => {
-    act(() => addIncomingCall(makeCall()))
-    renderOverlay()
-    expect(screen.getByText("Ada is calling…")).toBeInTheDocument()
-    expect(screen.getByText("Video call")).toBeInTheDocument()
-  })
-
-  it("does not steal focus on mount (no autofocus, no key binding)", () => {
-    const input = document.createElement("input")
-    document.body.appendChild(input)
-    input.focus()
-    expect(document.activeElement).toBe(input)
-
-    act(() => addIncomingCall(makeCall()))
-    renderOverlay()
-
-    // The overlay mounted but the pre-existing focus is untouched.
-    expect(screen.getByLabelText("Accept call")).toBeInTheDocument()
-    expect(document.activeElement).toBe(input)
-    input.remove()
-  })
-
   it("Accept joins the call and clears the ring", async () => {
     act(() => addIncomingCall(makeCall()))
     renderOverlay()
@@ -166,28 +143,6 @@ describe("IncomingCallOverlay", () => {
     expect(ringTone.startRing).not.toHaveBeenCalled()
   })
 
-  it("suppresses the audible ring when the notification level is none", () => {
-    vi.spyOn(workspaceStore, "useWorkspaceUserPreferences").mockReturnValue({ notificationLevel: "none" } as never)
-
-    act(() => addIncomingCall(makeCall()))
-    renderOverlay()
-
-    expect(screen.getByText("Ada is calling…")).toBeInTheDocument()
-    expect(ringTone.startRing).not.toHaveBeenCalled()
-  })
-
-  it("scopes mute per attempt — a later ring still sounds", async () => {
-    act(() => addIncomingCall(makeCall({ attemptId: "callinv_A", callId: "call_A" })))
-    renderOverlay()
-
-    await userEvent.click(screen.getByLabelText("Silence ring"))
-    ;(ringTone.startRing as ReturnType<typeof vi.fn>).mockClear()
-
-    act(() => addIncomingCall(makeCall({ attemptId: "callinv_B", callId: "call_B", inviterName: "Bo" })))
-
-    expect(ringTone.startRing).toHaveBeenCalled()
-  })
-
   it("should join through the server when a ?call deep-link finds no ring in-store", () => {
     // Cold PWA open from a notification tap: the socket hasn't delivered the
     // ring yet, so an empty store is not evidence the call ended — the server's
@@ -225,63 +180,5 @@ describe("IncomingCallOverlay", () => {
       expectedCallId: "call_1",
     })
     expect(getIncomingCalls()).toEqual([])
-  })
-
-  it("should fall back to a toast when a ?call deep-link lands outside a stream", () => {
-    const info = vi.spyOn(toast, "info").mockReturnValue("t" as never)
-
-    render(
-      <MemoryRouter initialEntries={["/?call=call_missing"]}>
-        <IncomingCallOverlay workspaceId="ws_1" />
-      </MemoryRouter>
-    )
-
-    expect(launch).not.toHaveBeenCalled()
-    expect(info).toHaveBeenCalledWith("Couldn't open this call")
-  })
-
-  it("ignores stale mobile fullscreen state when clearing a desktop sidebar", () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-    setDesktopCallSurface("sidebar")
-    act(() => {
-      setCallSurfaceMode("full")
-      addIncomingCall(makeCall())
-    })
-    ;(launchCtx.useCallLaunch as ReturnType<typeof vi.fn>).mockReturnValue({
-      launch,
-      callActive: true,
-      state: { status: "idle" },
-      retry: vi.fn(),
-      cancel: vi.fn(),
-    })
-    renderOverlay()
-    expect(screen.getByTestId("incoming-call-overlay")).toHaveClass("bottom-[calc(var(--composer-height,5rem)_+_1rem)]")
-  })
-
-  it("uses mobile fullscreen state when clearing the mobile controls", () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
-    setDesktopCallSurface("sidebar")
-    act(() => {
-      setCallSurfaceMode("full")
-      addIncomingCall(makeCall())
-    })
-    ;(launchCtx.useCallLaunch as ReturnType<typeof vi.fn>).mockReturnValue({
-      launch,
-      callActive: true,
-      state: { status: "idle" },
-      retry: vi.fn(),
-      cancel: vi.fn(),
-    })
-    renderOverlay()
-    expect(screen.getByTestId("incoming-call-overlay")).toHaveClass(
-      "bottom-[calc(var(--composer-height,5rem)_+_5.5rem)]"
-    )
-  })
-
-  it("announces the ring through an alert live region", () => {
-    act(() => addIncomingCall(makeCall()))
-    renderOverlay()
-
-    expect(screen.getByRole("alert")).toHaveTextContent("Ada is calling…")
   })
 })

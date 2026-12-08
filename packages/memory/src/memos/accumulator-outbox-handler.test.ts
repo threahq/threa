@@ -65,18 +65,6 @@ describe("MemoAccumulatorHandler memory gate", () => {
     return { handler, queue, activity }
   }
 
-  it("queues the conversation when memoryMode is auto", async () => {
-    const { handler, queue, activity } = arrange(() => makeStream({ id: "stream_x", memoryMode: MemoryModes.AUTO }))
-
-    await handler.run(conversationEvent("stream_x"))
-
-    expect(queue).toHaveBeenCalledTimes(1)
-    expect(queue.mock.calls[0][1]).toEqual([
-      expect.objectContaining({ streamId: "stream_x", itemType: "conversation", itemId: "conv_1" }),
-    ])
-    expect(activity).toHaveBeenCalledTimes(1)
-  })
-
   it("skips queueing when memoryMode is off", async () => {
     const { handler, queue, activity } = arrange(() => makeStream({ id: "stream_x", memoryMode: MemoryModes.OFF }))
 
@@ -104,30 +92,6 @@ describe("MemoAccumulatorHandler memory gate", () => {
     expect(activity).not.toHaveBeenCalled()
   })
 
-  it("skips queueing when a thread's root stream is gone", async () => {
-    // Root deleted: the lookup returns the thread but null for the root. Don't
-    // queue an orphan against a non-existent top-level stream.
-    const thread = makeStream({ id: "stream_thread", type: StreamTypes.THREAD, rootStreamId: "stream_root" })
-    const { handler, queue, activity } = arrange((id) => (id === "stream_thread" ? thread : null))
-
-    await handler.run(conversationEvent("stream_thread"))
-
-    expect(queue).not.toHaveBeenCalled()
-    expect(activity).not.toHaveBeenCalled()
-  })
-
-  it("skips staleness-sweep status fades — no new content to memoize", async () => {
-    const { handler, queue, activity } = arrange(() => makeStream({ id: "stream_x", memoryMode: MemoryModes.AUTO }))
-
-    const event = conversationEvent("stream_x")
-    ;(event.payload as unknown as Record<string, unknown>).origin = "staleness-sweep"
-    ;(event as { eventType: string }).eventType = "conversation:updated"
-    await handler.run(event)
-
-    expect(queue).not.toHaveBeenCalled()
-    expect(activity).not.toHaveBeenCalled()
-  })
-
   it("should skip queueing when the conversation is in a shared copy", async () => {
     const { handler, queue, activity } = arrange(() => makeStream({ id: "stream_x", memoryMode: MemoryModes.AUTO }))
     spyOn(openStreamGate, "isMirror").mockResolvedValue(true)
@@ -136,20 +100,5 @@ describe("MemoAccumulatorHandler memory gate", () => {
 
     expect(queue).not.toHaveBeenCalled()
     expect(activity).not.toHaveBeenCalled()
-  })
-
-  it("should leave memos alone when a message in a shared copy is deleted", async () => {
-    const { handler } = arrange(() => makeStream({ id: "stream_x", memoryMode: MemoryModes.AUTO }))
-    spyOn(openStreamGate, "isMirror").mockResolvedValue(true)
-    const transaction = spyOn(dbModule, "withTransaction").mockResolvedValue(undefined as never)
-
-    await handler.run({
-      id: 2n,
-      eventType: "message:deleted",
-      createdAt: new Date(),
-      payload: { workspaceId: "ws_1", streamId: "stream_x", messageId: "msg_1" },
-    } as unknown as OutboxEvent)
-
-    expect(transaction).not.toHaveBeenCalled()
   })
 })

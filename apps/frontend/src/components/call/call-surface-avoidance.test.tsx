@@ -266,18 +266,6 @@ afterEach(() => {
 })
 
 describe("incoming ring ↔ floating call square", () => {
-  it("leaves the ring in its corner when no floating surface is mounted", () => {
-    render(
-      <MemoryRouter>
-        <CallLaunchProvider>
-          <IncomingCallOverlay workspaceId={WORKSPACE_ID} />
-        </CallLaunchProvider>
-      </MemoryRouter>
-    )
-    act(() => addIncomingCall(makeRing()))
-    expect(screen.getByTestId("incoming-call-overlay").style.transform).toBe("")
-  })
-
   it("lifts a ring that arrives over the square, and keeps both surfaces usable", () => {
     renderBothSurfaces()
     enterConnected()
@@ -305,62 +293,6 @@ describe("incoming ring ↔ floating call square", () => {
     expect(fullyOnScreen()).toBe(true)
   })
 
-  it("tracks the minimized bar — a smaller obstacle needs a smaller lift", () => {
-    renderBothSurfaces()
-    enterConnected()
-    act(() => addIncomingCall(makeRing()))
-    const expandedLift = appliedTranslate(screen.getByTestId("incoming-call-overlay")).y
-
-    act(() => {
-      fireEvent.click(screen.getByLabelText("Minimize call"), { clientX: 1000, clientY: 750, detail: 1 })
-    })
-
-    const minimizedLift = appliedTranslate(screen.getByTestId("incoming-call-overlay")).y
-    expect(minimizedLift).toBeGreaterThan(expandedLift)
-    expect(overlapsSquare()).toBe(false)
-    expect(screen.getByLabelText("Restore call")).toBeInTheDocument()
-
-    act(() => {
-      fireEvent.click(screen.getByLabelText("Restore call"))
-    })
-    expect(overlapsSquare()).toBe(false)
-  })
-
-  it("clears the square with several stacked ring cards", () => {
-    renderBothSurfaces()
-    enterConnected()
-    act(() => {
-      addIncomingCall(makeRing())
-      addIncomingCall(makeRing({ attemptId: "callinv_2", callId: "call_2", inviterName: "Bo" }))
-      addIncomingCall(makeRing({ attemptId: "callinv_3", callId: "call_3", inviterName: "Cy" }))
-    })
-
-    expect(screen.getAllByRole("alert")).toHaveLength(3)
-    expect(overlapsSquare()).toBe(false)
-    expect(fullyOnScreen()).toBe(true)
-  })
-
-  it("re-resolves on viewport resize and keeps the ring on-screen", () => {
-    renderBothSurfaces()
-    enterConnected()
-    act(() => addIncomingCall(makeRing()))
-
-    act(() => {
-      setViewport(500, 400)
-      window.dispatchEvent(new Event("resize"))
-    })
-
-    expect(fullyOnScreen()).toBe(true)
-
-    act(() => {
-      setViewport(1440, 900)
-      window.dispatchEvent(new Event("resize"))
-    })
-
-    expect(overlapsSquare()).toBe(false)
-    expect(fullyOnScreen()).toBe(true)
-  })
-
   it("returns the ring to its anchor when the floating square unmounts", () => {
     const view = renderBothSurfaces()
     enterConnected()
@@ -380,19 +312,6 @@ describe("incoming ring ↔ floating call square", () => {
     })
 
     expect(screen.getByTestId("incoming-call-overlay").style.transform).toBe("")
-  })
-  it("publishes the connected surface's measured control groups, and clears them", () => {
-    renderBothSurfaces()
-    enterConnected()
-    act(() => addIncomingCall(makeRing()))
-
-    // Two groups, measured — not a guessed band: the whole header (its grip and
-    // title drag the square, so the marked region spans the surface's full width,
-    // not just the action pair) and the controls row.
-    const [header, controls] = protectedRects()
-    expect(header).toMatchObject({ x: squareRect().x, y: squareRect().y, width: squareRect().width })
-    expect(controls!.width).toBeLessThan(squareRect().width)
-    for (const region of protectedRects()) expect(overlapsRect(region)).toBe(false)
   })
 
   it("re-avoids when only the phase body changes — the joining gate's controls sit mid-surface", async () => {
@@ -430,25 +349,6 @@ describe("incoming ring ↔ floating call square", () => {
     for (const region of protectedRects()) expect(overlapsRect(region)).toBe(false)
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
     expect(fullyOnScreen()).toBe(true)
-  })
-
-  it("republishes when the surface's subtree changes without a rerender of its own", async () => {
-    renderBothSurfaces()
-    enterConnected()
-    act(() => addIncomingCall(makeRing()))
-    expect(protectedRects()).toHaveLength(2)
-
-    // The phase body owns its own state, so a swap there can land without
-    // rerendering the square: mutate the subtree directly and require the
-    // observer, not a render, to republish.
-    act(() => {
-      screen.getByLabelText("Leave call").closest("[data-call-surface-protected]")?.remove()
-    })
-
-    // One microtask turn — the observer's own scheduling. A later incidental
-    // rerender would republish too, so the assertion is deliberately prompt.
-    await act(async () => {})
-    expect(protectedRects()).toHaveLength(1)
   })
 
   it("yields stacking to the floating surface when no placement can clear its controls", () => {

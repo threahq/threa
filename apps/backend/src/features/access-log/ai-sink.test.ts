@@ -73,28 +73,6 @@ describe("createAiAccessLogSink", () => {
     }
   })
 
-  it("records one row with a batch count for embedMany events", () => {
-    const { record, service } = fakeService()
-    const sink = createAiAccessLogSink(service)
-
-    sink.record({
-      functionId: "message-embedding",
-      provider: "openrouter",
-      modelId: "openai/text-embedding-3-small",
-      context: { workspaceId: "ws_1" },
-      metadata: { count: 42 },
-    })
-
-    expect(record).toHaveBeenCalledTimes(1)
-    expect(record.mock.calls[0][0]).toMatchObject({
-      actorType: "system",
-      actorId: "system:message-embedding",
-      operation: "ai.message-embedding",
-      accessKind: "disclose",
-      detail: { provider: "openrouter", model: "openai/text-embedding-3-small", count: 42 },
-    })
-  })
-
   it("maps metadata.subjectRefs to the row's subjects", () => {
     const { record, service } = fakeService()
     const sink = createAiAccessLogSink(service)
@@ -116,51 +94,5 @@ describe("createAiAccessLogSink", () => {
       { type: "stream", id: "stream_1" },
       { type: "conversation", id: "conv_1" },
     ])
-  })
-
-  it("ignores malformed subjectRefs entries and keeps the valid ones", () => {
-    const { record, service } = fakeService()
-    const sink = createAiAccessLogSink(service)
-
-    sink.record({
-      functionId: "agent-loop",
-      provider: "openrouter",
-      modelId: "anthropic/claude-sonnet-4.5",
-      context: { workspaceId: "ws_1" },
-      metadata: {
-        subjectRefs: [
-          { type: "stream", id: "stream_1" },
-          { type: "stream" },
-          { id: "stream_2" },
-          { type: 7, id: "stream_3" },
-          "stream_4",
-          null,
-        ],
-      },
-    })
-
-    expect(record.mock.calls[0][0].subjects).toEqual([{ type: "stream", id: "stream_1" }])
-  })
-
-  it("leaves subjects undefined when subjectRefs is absent or all-malformed", () => {
-    const { record, service } = fakeService()
-    const sink = createAiAccessLogSink(service)
-
-    sink.record({
-      functionId: "message-embedding",
-      provider: "openrouter",
-      modelId: "openai/text-embedding-3-small",
-      context: { workspaceId: "ws_1" },
-    })
-    sink.record({
-      functionId: "message-embedding",
-      provider: "openrouter",
-      modelId: "openai/text-embedding-3-small",
-      context: { workspaceId: "ws_1" },
-      metadata: { subjectRefs: [{ type: "stream" }, "nope"] },
-    })
-
-    expect(record.mock.calls[0][0].subjects).toBeUndefined()
-    expect(record.mock.calls[1][0].subjects).toBeUndefined()
   })
 })

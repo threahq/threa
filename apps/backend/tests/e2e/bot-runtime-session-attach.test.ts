@@ -121,26 +121,4 @@ describe("POST /bot-runtime/sessions with attachTo", () => {
     expect(afterDone.data.data.linkId).not.toBe(attached.data.data.linkId)
     expect(afterDone.data.data.activeStreamId).not.toBe(attached.data.data.activeStreamId)
   })
-
-  test("refuses an anchor that is not in the given scratchpad", async () => {
-    const { client, workspaceId, apiKey, root } = await harness("anchor")
-    const other = await botApiPost<{ data: SessionLinkData }>(client, workspaceId, "/bot-runtime/sessions", apiKey, {
-      runtimeKind: "claude-code-channel",
-      instanceId: `anchor-other-inst-${testRunId}`,
-      runtimeSessionId: `anchor-other-sess-${testRunId}`,
-      displayName: "Other desk",
-      localCwd: "/tmp/threa-attach-other",
-    })
-    const strayAnchor = await sendMessage(client, workspaceId, other.data.data.rootStreamId, "not in this scratchpad")
-
-    const res = await botApiPost<{ code?: string }>(client, workspaceId, "/bot-runtime/sessions", apiKey, {
-      runtimeKind: "claude-code-channel",
-      instanceId: `anchor-inst-${testRunId}`,
-      runtimeSessionId: `anchor-sess-${testRunId}`,
-      displayName: "wrong anchor",
-      localCwd: "/tmp/threa-attach-wrong",
-      attachTo: { rootStreamId: root, anchorId: strayAnchor.id },
-    })
-    expect(res).toMatchObject({ status: 404, data: { code: "MESSAGE_NOT_FOUND" } })
-  })
 })

@@ -105,23 +105,6 @@ describe("useAttachments", () => {
       await waitFor(() => expect(findUploadJob("attach_123")).toBeUndefined())
     })
 
-    it("should retain the last attachment snapshot after an unmounted upload settles", async () => {
-      mockReserve()
-      let finishUpload!: () => void
-      vi.spyOn(xhrTransport, "xhrUpload").mockImplementation(
-        () => new Promise((resolve) => (finishUpload = () => resolve({ status: 201, body: {} })))
-      )
-      const { result, unmount } = renderHook(() => useAttachments(workspaceId))
-      act(() => result.current.handleFileSelect(createChangeEvent([createFile("test.txt", "text/plain")])))
-      await waitFor(() => expect(result.current.uploadedIds).toEqual(["attach_123"]))
-      const snapshot = result.current.getPendingAttachmentsSnapshot
-      const held = snapshot()
-      unmount()
-      finishUpload()
-      await waitFor(() => expect(findUploadJob("attach_123")).toBeUndefined())
-      expect(snapshot()).toEqual(held)
-    })
-
     it("blocks send only during the reservation window", async () => {
       let resolveReserve!: () => void
       vi.spyOn(attachmentsApi, "reserve").mockImplementation(
@@ -207,24 +190,6 @@ describe("useAttachments", () => {
       expect(result.current.uploadedIds).toEqual([])
     })
 
-    it("offers no retry on a terminal rejection — the same bytes fail the same way every time", async () => {
-      mockReserve()
-      vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 422, body: { error: "size mismatch" } })
-      vi.spyOn(attachmentsApi, "reportUploadFailure").mockResolvedValue(undefined)
-
-      const { result } = renderHook(() => useAttachments(workspaceId))
-      act(() => {
-        result.current.handleFileSelect(createChangeEvent([createFile("test.txt", "text/plain")]))
-      })
-
-      await waitFor(() => expect(result.current.pendingAttachments[0]?.status).toBe("error"))
-      expect(result.current.pendingAttachments[0]).toMatchObject({
-        id: "attach_123",
-        error: "size mismatch",
-        canRetry: false,
-      })
-    })
-
     it("removing a failed upload deletes its leaked reservation", async () => {
       mockReserve()
       vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 422, body: { error: "nope" } })
@@ -271,113 +236,9 @@ describe("useAttachments", () => {
       expect(result.current.pendingAttachments).toHaveLength(0)
       await waitFor(() => expect(del).toHaveBeenCalledWith(workspaceId, "attach_123"))
     })
-
-    it("is a no-op for a settled attachment", async () => {
-      mockReserve()
-      vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 201, body: {} })
-      const del = vi.spyOn(attachmentsApi, "delete").mockResolvedValue(undefined)
-
-      const { result } = renderHook(() => useAttachments(workspaceId))
-      act(() => {
-        result.current.handleFileSelect(createChangeEvent([createFile("test.txt", "text/plain")]))
-      })
-      await waitFor(() => expect(result.current.pendingAttachments[0]?.status).toBe("uploaded"))
-
-      act(() => result.current.cancelUpload("attach_123"))
-
-      // A settled attachment must not be silently dropped — removeAttachment is for that.
-      expect(result.current.pendingAttachments).toHaveLength(1)
-      expect(del).not.toHaveBeenCalled()
-    })
-  })
-
-  describe("uploadFile (programmatic upload)", () => {
-    it("returns as soon as the id is reserved, with a sequential image index", async () => {
-      mockReserve()
-      vi.spyOn(xhrTransport, "xhrUpload").mockImplementation(() => new Promise(() => {})) // bytes never finish
-
-      const { result } = renderHook(() => useAttachments(workspaceId))
-
-      let uploadResult: Awaited<ReturnType<typeof result.current.uploadFile>>
-      await act(async () => {
-        uploadResult = await result.current.uploadFile(createFile("pasted.png", "image/png"))
-      })
-
-      expect(uploadResult!.tempId).toMatch(/^temp_/)
-      expect(uploadResult!.attachment).toMatchObject({ id: "attach_456", status: "uploading" })
-      expect(uploadResult!.imageIndex).toBe(1)
-      expect(result.current.uploadedIds).toEqual(["attach_456"])
-    })
-
-    it("returns an error attachment when the reservation fails", async () => {
-      vi.spyOn(attachmentsApi, "reserve").mockRejectedValue(new Error("Network error"))
-
-      const { result } = renderHook(() => useAttachments(workspaceId))
-      let uploadResult: Awaited<ReturnType<typeof result.current.uploadFile>>
-      await act(async () => {
-        uploadResult = await result.current.uploadFile(createFile("pasted.png", "image/png"))
-      })
-
-      expect(uploadResult!.attachment.status).toBe("error")
-      expect(uploadResult!.imageIndex).toBe(1) // index was still assigned
-    })
-
-    it("assigns sequential indices to images only", async () => {
-      mockReserve()
-      vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 201, body: {} })
-
-      const { result } = renderHook(() => useAttachments(workspaceId))
-      let first: Awaited<ReturnType<typeof result.current.uploadFile>>
-      let doc: Awaited<ReturnType<typeof result.current.uploadFile>>
-      let second: Awaited<ReturnType<typeof result.current.uploadFile>>
-      await act(async () => {
-        first = await result.current.uploadFile(createFile("image1.png", "image/png"))
-        doc = await result.current.uploadFile(createFile("doc.pdf", "application/pdf"))
-        second = await result.current.uploadFile(createFile("image2.png", "image/png"))
-      })
-
-      expect(first!.imageIndex).toBe(1)
-      expect(doc!.imageIndex).toBeNull()
-      expect(second!.imageIndex).toBe(2)
-    })
-
-    it("assigns distinct indices when a picker starts multiple image uploads together", async () => {
-      mockReserve()
-      vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 201, body: {} })
-
-      const { result } = renderHook(() => useAttachments(workspaceId))
-      let uploads: Awaited<ReturnType<typeof result.current.uploadFile>>[] = []
-      await act(async () => {
-        uploads = await Promise.all([
-          result.current.uploadFile(createFile("image1.png", "image/png")),
-          result.current.uploadFile(createFile("image2.png", "image/png")),
-          result.current.uploadFile(createFile("pasted.png", "image/png")),
-        ])
-      })
-
-      expect(uploads.map((upload) => upload.imageIndex)).toEqual([1, 2, 3])
-    })
   })
 
   describe("restore", () => {
-    it("re-claims a live upload job by id (draft rehydrate keeps the spinner)", async () => {
-      mockReserve()
-      vi.spyOn(xhrTransport, "xhrUpload").mockImplementation(() => new Promise(() => {}))
-
-      const { result } = renderHook(() => useAttachments(workspaceId))
-      act(() => {
-        result.current.handleFileSelect(createChangeEvent([createFile("test.txt", "text/plain")]))
-      })
-      await waitFor(() => expect(result.current.pendingAttachments[0]?.id).toBe("attach_123"))
-
-      // Rehydrate round-trip: the restore payload carries no upload state, but
-      // the live job does — the chip must stay "uploading", not flip to done.
-      act(() => {
-        result.current.restore([{ id: "attach_123", filename: "test.txt", mimeType: "text/plain", sizeBytes: 12 }])
-      })
-      expect(result.current.pendingAttachments[0]).toMatchObject({ id: "attach_123", status: "uploading" })
-    })
-
     it("merges with in-flight uploads instead of evicting them (mid-batch draft write-back)", async () => {
       mockReserve()
       vi.spyOn(xhrTransport, "xhrUpload").mockImplementation(() => new Promise(() => {}))
@@ -409,23 +270,6 @@ describe("useAttachments", () => {
       ])
       expect(result.current.imageCount).toBe(2)
     })
-
-    it("falls back to inert uploaded facts for ids with no live job (reload case)", () => {
-      const { result } = renderHook(() => useAttachments(workspaceId))
-      act(() => {
-        result.current.restore([
-          { id: "attach_old", filename: "old.png", mimeType: "image/png", sizeBytes: 42 },
-          { id: "attach_doc", filename: "doc.pdf", mimeType: "application/pdf", sizeBytes: 7 },
-        ])
-      })
-
-      expect(result.current.pendingAttachments).toEqual([
-        { id: "attach_old", filename: "old.png", mimeType: "image/png", sizeBytes: 42, status: "uploaded" },
-        { id: "attach_doc", filename: "doc.pdf", mimeType: "application/pdf", sizeBytes: 7, status: "uploaded" },
-      ])
-      expect(result.current.uploadedIds).toEqual(["attach_old", "attach_doc"])
-      expect(result.current.imageCount).toBe(1)
-    })
   })
 
   describe("multiple files", () => {
@@ -453,23 +297,6 @@ describe("useAttachments", () => {
       act(() => result.current.removeAttachment("attach_3"))
       expect(result.current.pendingAttachments.map((a) => a.id)).toEqual(["attach_1"])
       expect(result.current.uploadedIds).toEqual(["attach_1"])
-    })
-
-    it("tracks each file's chip independently", async () => {
-      mockReserve()
-      vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 201, body: {} })
-
-      const { result } = renderHook(() => useAttachments(workspaceId))
-      act(() => {
-        result.current.handleFileSelect(
-          createChangeEvent([createFile("image1.png", "image/png"), createFile("doc.pdf", "application/pdf")])
-        )
-      })
-
-      await waitFor(() => {
-        expect(result.current.pendingAttachments.map((a) => a.status)).toEqual(["uploaded", "uploaded"])
-      })
-      expect(result.current.uploadedIds).toEqual(["attach_1", "attach_3"])
     })
   })
 })

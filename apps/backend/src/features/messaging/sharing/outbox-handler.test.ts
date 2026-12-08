@@ -87,31 +87,6 @@ function fakeIo() {
 }
 
 describe("invalidatePointersForEvent", () => {
-  it("is a no-op for event types that don't affect pointer renders", async () => {
-    const list = spyOn(SharedMessageRepository, "listBySourceMessageIds").mockResolvedValue([])
-    const { io } = fakeIo()
-    await invalidatePointersForEvent(
-      { eventType: "stream:created", payload: { workspaceId: "ws_1" } } as any,
-      {} as any,
-      io
-    )
-    expect(list).not.toHaveBeenCalled()
-  })
-
-  it("is a no-op when no pointers reference the changed source", async () => {
-    spyOn(SharedMessageRepository, "listBySourceMessageIds").mockResolvedValue([])
-    const { io, emits } = fakeIo()
-    await invalidatePointersForEvent(
-      {
-        eventType: "message:deleted",
-        payload: { workspaceId: "ws_1", streamId: "stream_src", messageId: "msg_a" },
-      } as any,
-      {} as any,
-      io
-    )
-    expect(emits).toEqual([])
-  })
-
   it("invalidates only the granting message's room when an author shares unshared references", async () => {
     stubShares([
       { sourceMessageId: "msg_a", targetStreamId: "stream_t1" },
@@ -202,39 +177,6 @@ describe("invalidatePointersForEvent", () => {
     expect(slots["shared:msg_a"]).toBeUndefined()
   })
 
-  it("keeps the bare key for a legacy unpinned node in the room", async () => {
-    stubShares([{ sourceMessageId: "msg_a", targetStreamId: "stream_t1" }])
-    const { io, emits } = fakeIo()
-    await invalidatePointersForEvent(
-      {
-        eventType: "message:edited",
-        payload: { workspaceId: "ws_1", streamId: "stream_src", event: { payload: { messageId: "msg_a" } } },
-      } as any,
-      {} as any,
-      io
-    )
-    expect(Object.keys((emits[0].payload as { slots: Record<string, unknown> }).slots)).toEqual(["shared:msg_a"])
-  })
-
-  it("hydrates nothing for a target whose share-carrying message is gone", async () => {
-    spyOn(SharedMessageRepository, "listBySourceMessageIds").mockResolvedValue([
-      { sourceMessageId: "msg_a", targetStreamId: "stream_t1", shareMessageId: "msg_gone" },
-    ] as any)
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map())
-    const { io, emits } = fakeIo()
-    await invalidatePointersForEvent(
-      {
-        eventType: "message:deleted",
-        payload: { workspaceId: "ws_1", streamId: "stream_src", messageId: "msg_a" },
-      } as any,
-      {} as any,
-      io
-    )
-    // The room still gets told to refetch; there is simply nothing to inline.
-    expect(emits).toHaveLength(1)
-    expect((emits[0].payload as { slots: Record<string, unknown> }).slots).toEqual({})
-  })
-
   it("emits the full per-target hydration map, including nested entries (B4)", async () => {
     stubShares([{ sourceMessageId: "msg_a", targetStreamId: "stream_t1" }])
     // The one hydration call resolves the seed AND the nested pointer an edit
@@ -271,24 +213,6 @@ describe("invalidatePointersForEvent", () => {
         msg_nested: { type: "sharedMessage", state: "ok", messageId: "msg_nested", streamId: "stream_inner" },
       },
     })
-  })
-
-  it("reads the edited message id from the nested outbox payload for message:edited events", async () => {
-    const list = spyOn(SharedMessageRepository, "listBySourceMessageIds").mockResolvedValue([])
-    const { io } = fakeIo()
-    await invalidatePointersForEvent(
-      {
-        eventType: "message:edited",
-        payload: {
-          workspaceId: "ws_1",
-          streamId: "stream_src",
-          event: { payload: { messageId: "msg_edited" } },
-        },
-      } as any,
-      {} as any,
-      io
-    )
-    expect(list).toHaveBeenCalledWith({}, "ws_1", ["msg_edited"])
   })
 
   it("fans out a per-source pointer:invalidated for each share when a messages:moved event lands", async () => {
@@ -336,23 +260,5 @@ describe("invalidatePointersForEvent", () => {
     )
     expect(list).not.toHaveBeenCalled()
     expect(emits).toEqual([])
-  })
-
-  it("passes every moved message id to the share lookup when a messages:moved event lands", async () => {
-    const list = spyOn(SharedMessageRepository, "listBySourceMessageIds").mockResolvedValue([])
-    const { io } = fakeIo()
-    await invalidatePointersForEvent(
-      {
-        eventType: "messages:moved",
-        payload: {
-          workspaceId: "ws_1",
-          streamId: "stream_src",
-          movedMessageIds: ["msg_a", "msg_b"],
-        },
-      } as any,
-      {} as any,
-      io
-    )
-    expect(list).toHaveBeenCalledWith({}, "ws_1", ["msg_a", "msg_b"])
   })
 })

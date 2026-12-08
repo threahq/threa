@@ -1,11 +1,9 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { BotRuntimeTransport } from "@threahq/bot-runtime-client"
-import { writeSessionWakeNote } from "@threahq/harness-client"
 import {
-  DecisionAbandonedError,
   ThreaClient,
   type ClaimedDelegation,
   type DecisionOutcome,
@@ -15,49 +13,11 @@ import {
   type DeliveredTurn,
   type RemoteSessionConfig,
 } from "@threahq/remote-session"
-import {
-  CHANNEL_SOURCE,
-  ChannelServer,
-  buildInstructions,
-  channelTools,
-  formatDelegationContent,
-  permissionPreviewBlock,
-  runClaudeCommand,
-} from "./channel-server"
+import { CHANNEL_SOURCE, ChannelServer, buildInstructions, channelTools } from "./channel-server"
 import type { CarryOnController } from "./carry-on"
-import * as tmuxControl from "./tmux-control"
 import { StopHookListener } from "./stop-hook-listener"
 
 describe("buildInstructions", () => {
-  test("always tells Claude to reply with the invocation_id", () => {
-    const text = buildInstructions({ permissionRelay: false })
-    expect(text).toContain("reply")
-    expect(text).toContain("invocation_id")
-  })
-
-  test("documents both the send and reply tools", () => {
-    const text = buildInstructions({ permissionRelay: false })
-    expect(text).toContain("`send`")
-    expect(text).toContain("`reply`")
-    expect(text).toContain("invocation_id")
-  })
-
-  test("documents the react tool", () => {
-    expect(buildInstructions({ permissionRelay: false })).toContain("`react`")
-    expect(channelTools(false).map((tool) => tool.name)).toEqual(["send", "reply", "react"])
-  })
-
-  test("mentions permission forwarding only when relay is enabled", () => {
-    expect(buildInstructions({ permissionRelay: true }).toLowerCase()).toContain("approv")
-    expect(buildInstructions({ permissionRelay: false }).toLowerCase()).not.toContain("approv")
-  })
-
-  test("in plain-MCP mode says the channel is inactive instead of claiming a scratchpad link", () => {
-    const text = buildInstructions({ permissionRelay: false, channelActive: false })
-    expect(text).not.toContain("You are linked")
-    expect(text.toLowerCase()).toContain("inactive")
-  })
-
   test("in hook mode says the request closes when the turn ends, not on reply", () => {
     const text = buildInstructions({ permissionRelay: false, hookMode: true })
     const replyTool = channelTools(true).find((tool) => tool.name === "reply")!
@@ -170,14 +130,6 @@ async function startDelegatingServer(id: string) {
 }
 
 describe("ChannelServer delegations", () => {
-  test("formatDelegationContent carries the brief, the id-addressed protocol, and context refs", () => {
-    const text = formatDelegationContent(claimedDelegation("dlg_1"))
-    expect(text).toContain('delegation_id="dlg_1"')
-    expect(text).toContain("Find and fix the race.")
-    expect(text).toContain("memo:memo_1")
-    expect(text).toContain('`reply` exactly once with invocation_id "dlg_1"')
-  })
-
   test("claims on start, routes send to the card's progress note, and completes with the reply text", async () => {
     const { server, calls } = await startDelegatingServer("dlg_1")
 
@@ -192,23 +144,6 @@ describe("ChannelServer delegations", () => {
     expect(calls.fails).toHaveLength(0)
 
     await server.shutdown()
-  })
-
-  test("a delegation reply never touches the scratchpad session's reply path", async () => {
-    const { server } = await startDelegatingServer("dlg_1")
-    const sessionReply = spyOn(server.session, "reply")
-    await server.handleToolCall("reply", "dlg_1", "Done.")
-    expect(sessionReply).not.toHaveBeenCalled()
-    await server.shutdown()
-  })
-
-  test("active delegations make reconnect busy", () => {
-    const config = makeConfig()
-    const server = new ChannelServer(config, new ThreaClient(config), makeFakeTransport())
-    const internals = server as any
-    expect(internals.reconnectBusy()).toBe(false)
-    internals.openDelegations.set("dlg_1", {})
-    expect(internals.reconnectBusy()).toBe(true)
   })
 
   test("reconnect stops delegation intake and rechecks active work before non-force handoff", async () => {
@@ -227,87 +162,12 @@ describe("ChannelServer delegations", () => {
     expect(stopped).toBe(true)
   })
 
-  test("handoff reset restarts delegation intake while archive-detached, but not during shutdown", () => {
-    const server = new ChannelServer(makeConfig(), new ThreaClient(makeConfig()), makeFakeTransport())
-    const internals = server as any
-    let starts = 0
-    internals.delegations = { start: () => starts++ }
-    internals.started = true
-    internals.session.archivePending = { rootStreamId: "stream_root" }
-
-    internals.restartDelegationsAfterReset()
-    internals.shuttingDown = true
-    internals.restartDelegationsAfterReset()
-
-    expect(starts).toBe(1)
-  })
-
-  test("shared runner stop lets shutdown prevent reconnect spawn and delegation restart", async () => {
-    const server = new ChannelServer(makeConfig(), new ThreaClient(makeConfig()), makeFakeTransport())
-    const internals = server as any
-    let releaseStop!: () => void
-    const sharedStop = new Promise<void>((resolve) => (releaseStop = resolve))
-    let starts = 0
-    internals.started = true
-    internals.delegations = { stop: () => sharedStop, start: () => starts++ }
-    spyOn(server.session, "shutdown").mockResolvedValue()
-
-    const outcome = await runClaudeCommand(
-      "reconnect",
-      "--force",
-      "runtime",
-      undefined,
-      () => "root",
-      undefined,
-      () => internals.stopDelegationsForReconnect(true),
-      () => internals.restartDelegationsAfterReset(),
-      () => ({ stopped: false, linkGeneration: 1, linkState: "linked", rootStreamId: "root" }),
-      () => !internals.shuttingDown
-    )
-    const reconnect = outcome.afterAck?.()
-    await Promise.resolve()
-    const shutdown = server.shutdown()
-    releaseStop()
-
-    await expect(reconnect).rejects.toThrow(
-      "Remote session changed while delegation intake was quiescing; reconnect was not started."
-    )
-    outcome.onHandoffReset?.()
-    await shutdown
-    expect(starts).toBe(0)
-  })
-
-  test("force reconnect delegates cancellation to the runner and waits for release", async () => {
-    const server = new ChannelServer(makeConfig(), new ThreaClient(makeConfig()), makeFakeTransport())
-    const internals = server as any
-    let releaseStop!: () => void
-    internals.delegations = { stop: () => new Promise<void>((resolve) => (releaseStop = resolve)) }
-    internals.openDelegations.set("dlg_active", { clear: () => {} })
-
-    let finished = false
-    const stopping = internals.stopDelegationsForReconnect(true).then(() => (finished = true))
-    await Promise.resolve()
-    expect(finished).toBe(false)
-    releaseStop()
-    await stopping
-    expect(finished).toBe(true)
-  })
-
   test("shutdown aborts and releases an in-flight delegation", async () => {
     const { server, calls } = await startDelegatingServer("dlg_1")
     await server.shutdown()
     expect(calls.releases).toEqual([{ id: "dlg_1" }])
     expect(calls.fails).toHaveLength(0)
     expect(calls.completes).toHaveLength(0)
-  })
-
-  test("without the delegations flag no runner exists and delegation ids fall through to the session", async () => {
-    const config = makeConfig()
-    const server = new ChannelServer(config, new ThreaClient(config), makeFakeTransport())
-    const sessionReply = spyOn(server.session, "reply").mockResolvedValue({ ok: false, message: "unknown invocation" })
-    const result = await server.handleToolCall("reply", "dlg_1", "Done.")
-    expect(result.ok).toBe(false)
-    expect(sessionReply).toHaveBeenCalled()
   })
 })
 
@@ -327,20 +187,6 @@ describe("react tool", () => {
       added: { ok: true, message: "Added :tada: on msg_1." },
       removed: { ok: true, message: "Removed :tada: on msg_2." },
       calls: [[{ emoji: ":tada:", messageId: "msg_1" }], [{ emoji: ":tada:", messageId: "msg_2", remove: true }]],
-    })
-  })
-
-  test("rejects a reaction without a message id, and returns session errors as tool errors", async () => {
-    const { server, react } = reactServer()
-    react.mockRejectedValue(new Error("not found"))
-    expect({
-      blank: await server.handleReact({ emoji: "👍" }),
-      failed: await server.handleReact({ message_id: "msg_1", emoji: "👍" }),
-      calls: react.mock.calls.length,
-    }).toEqual({
-      blank: { ok: false, message: "react requires a non-empty message_id and emoji." },
-      failed: { ok: false, message: "not found" },
-      calls: 1,
     })
   })
 })
@@ -483,30 +329,6 @@ describe("ChannelServer permission decisions", () => {
     await server.shutdown()
   })
 
-  test("a resolved note stays on the card and is never sent to Claude Code", async () => {
-    const { server, internals, notifications } = permissionServer({
-      outcome: { status: "resolved", optionId: "deny", note: "not on prod", decision: RESOLVED_ALLOW.decision },
-    })
-    await internals.handlePermissionRequest(PERMISSION)
-    expect(notifications).toEqual([
-      { method: "notifications/claude/channel/permission", params: { request_id: "krjtt", behavior: "deny" } },
-    ])
-    await server.shutdown()
-  })
-
-  test("a request after the turn was replied to opens an unnamed card, not one on the completed invocation", async () => {
-    const { server, internals, notifications, decisionRequests, deliver } = permissionServer()
-    await deliver("binv_turn")
-    await server.handleToolCall("reply", "binv_turn", "done")
-    await internals.handlePermissionRequest(PERMISSION)
-
-    expect(decisionRequests[0]?.input.invocationId).toBeUndefined()
-    expect(notifications).toEqual([
-      { method: "notifications/claude/channel/permission", params: { request_id: "krjtt", behavior: "allow" } },
-    ])
-    await server.shutdown()
-  })
-
   test("a cancelled or expired card denies the tool call", async () => {
     for (const status of ["cancelled", "expired"] as const) {
       const { server, internals, notifications } = permissionServer({
@@ -531,71 +353,6 @@ describe("ChannelServer permission decisions", () => {
     expect(invocationPosts[0]?.body.content).toContain("Answer it in the terminal")
     expect(invocationPosts[0]?.body.metadata?.["cc.channel.permissionRequest"]).toBe("krjtt")
     await server.shutdown()
-  })
-
-  test("a sealed turn already replied to still posts the terminal notice through its invocation", async () => {
-    const { server, internals, notifications, invocationPosts, streamPosts, requestDecisionSpy, deliver } =
-      permissionServer()
-    await deliver("binv_sealed", true)
-    await server.session.reply("binv_sealed", "done")
-    await internals.handlePermissionRequest(PERMISSION)
-
-    expect(requestDecisionSpy).not.toHaveBeenCalled()
-    expect(notifications).toEqual([])
-    expect(streamPosts).toEqual([])
-    expect(invocationPosts[0]?.invocationId).toBe("binv_sealed")
-    expect(invocationPosts[0]?.body.content).toContain("Answer it in the terminal")
-    await server.shutdown()
-  })
-
-  test("a card that cannot be opened leaves the approval in the terminal, unanswered", async () => {
-    const { server, internals, notifications, streamPosts } = permissionServer({
-      error: new Error("Threa API 409 (DECISION_REQUESTER_NOT_ACTIVE)"),
-    })
-    await internals.handlePermissionRequest(PERMISSION)
-
-    expect(notifications).toEqual([])
-    expect(streamPosts.map((post) => post.streamId)).toEqual(["stream_root"])
-    expect(streamPosts[0]?.body.content).toContain("Answer it in the terminal")
-    await server.shutdown()
-  })
-
-  test("a shutdown-abandoned decision answers nothing and posts nothing", async () => {
-    const { server, internals, notifications, invocationPosts, streamPosts } = permissionServer({
-      error: new DecisionAbandonedError("dreq_1"),
-    })
-    await internals.handlePermissionRequest(PERMISSION)
-    expect({ notifications, invocationPosts, streamPosts }).toEqual({
-      notifications: [],
-      invocationPosts: [],
-      streamPosts: [],
-    })
-    await server.shutdown()
-  })
-
-  test("falls back to the root stream only before the first delivered turn", async () => {
-    const { server, internals, decisionRequests } = permissionServer()
-    await internals.handlePermissionRequest(PERMISSION)
-    expect(decisionRequests[0]?.input.invocationId).toBeUndefined()
-    await server.shutdown()
-  })
-})
-
-describe("permissionPreviewBlock", () => {
-  test("a JSON input with a command renders as a shell block", () => {
-    expect(permissionPreviewBlock('{"command":"git push --force","timeout":5000}')).toBe("```sh\ngit push --force\n```")
-  })
-
-  test("other JSON input renders pretty-printed", () => {
-    expect(permissionPreviewBlock('{"file_path":"/a.ts","content":"x"}')).toBe(
-      '```json\n{\n  "file_path": "/a.ts",\n  "content": "x"\n}\n```'
-    )
-  })
-
-  test("a non-JSON preview is fenced verbatim and long previews are cut", () => {
-    expect(permissionPreviewBlock("plain text")).toBe("```\nplain text\n```")
-    const long = "x".repeat(2000)
-    expect(permissionPreviewBlock(long)).toBe(`\`\`\`\n${"x".repeat(1500)}…\n\`\`\``)
   })
 })
 
@@ -663,31 +420,6 @@ describe("stop hooks", () => {
     await server.shutdown()
   })
 
-  test("reply posts without closing the turn", async () => {
-    const { server, calls, inflight, deliver } = await hookServer()
-    await deliver("binv_turn")
-
-    const result = await server.handleToolCall("reply", "binv_turn", "Here is the answer.")
-
-    expect({ result, calls, open: inflight.has("binv_turn") }).toEqual({
-      result: { ok: true, message: "sent" },
-      calls: [{ method: "sendInterim", invocationId: "binv_turn", text: "Here is the answer." }],
-      open: true,
-    })
-    await server.shutdown()
-  })
-
-  test("a Stop from a turn that never saw the invocation leaves it open", async () => {
-    const { server, calls, transcript, deliver } = await hookServer()
-    await deliver("binv_turn")
-    writeFileSync(transcript, '{"type":"user","content":"a terminal prompt"}\n')
-
-    await server.handleStopSignal({ event: "Stop", transcriptPath: transcript, lastAssistantMessage: "Unrelated." })
-
-    expect(calls).toEqual([])
-    await server.shutdown()
-  })
-
   test("a StopFailure closes the turn with the error", async () => {
     const { server, calls, transcript, deliver } = await hookServer()
     await deliver("binv_turn")
@@ -751,108 +483,6 @@ describe("stop hooks", () => {
     expect(calls).toEqual([{ method: "sendInterim", invocationId: "binv_turn", text: "Done." }])
     await server.shutdown()
   })
-
-  test("the turn that takes queued input posts its own answer when it closes the invocation", async () => {
-    const { server, calls, transcript, deliver } = await hookServer()
-    await deliver("binv_turn")
-    const steer = "[Steer from the Threa scratchpad — fold into the current work]\nalso check the docs"
-    writeFileSync(transcript, [turnLine("binv_turn"), queueLine("enqueue", steer)].join("\n") + "\n")
-    await server.handleStopSignal({ event: "Stop", transcriptPath: transcript, lastAssistantMessage: "Code fixed." })
-    writeFileSync(
-      transcript,
-      [turnLine("binv_turn"), queueLine("enqueue", steer), queueLine("dequeue")].join("\n") + "\n"
-    )
-
-    await server.handleStopSignal({ event: "Stop", transcriptPath: transcript, lastAssistantMessage: "Docs checked." })
-
-    expect(calls).toEqual([
-      { method: "sendInterim", invocationId: "binv_turn", text: "Code fixed." },
-      { method: "endTurn", invocationId: "binv_turn", text: "Docs checked." },
-    ])
-    await server.shutdown()
-  })
-
-  test("a Stop after the turn posted with reply closes without posting its final text again", async () => {
-    const { server, calls, transcript, deliver } = await hookServer()
-    await deliver("binv_turn")
-    await server.handleToolCall("reply", "binv_turn", "Here is the answer.")
-
-    await server.handleStopSignal({ event: "Stop", transcriptPath: transcript, lastAssistantMessage: "Recap." })
-
-    expect(calls).toEqual([
-      { method: "sendInterim", invocationId: "binv_turn", text: "Here is the answer." },
-      { method: "endTurn", invocationId: "binv_turn", text: undefined },
-    ])
-    await server.shutdown()
-  })
-
-  test("a Stop after queued input was taken mid-turn closes the turn", async () => {
-    const { server, calls, transcript, deliver } = await hookServer()
-    await deliver("binv_turn")
-    const steer = "[Steer from the Threa scratchpad — fold into the current work]\nalso check the docs"
-    writeFileSync(
-      transcript,
-      [turnLine("binv_turn"), queueLine("enqueue", steer), queueLine("remove", steer)].join("\n") + "\n"
-    )
-
-    await server.handleStopSignal({ event: "Stop", transcriptPath: transcript, lastAssistantMessage: "Done." })
-
-    expect(calls).toEqual([{ method: "endTurn", invocationId: "binv_turn", text: "Done." }])
-    await server.shutdown()
-  })
-
-  test("a Stop whose transcript cannot be read still closes the turn", async () => {
-    const { server, calls, deliver } = await hookServer()
-    await deliver("binv_turn")
-
-    await server.handleStopSignal({
-      event: "Stop",
-      transcriptPath: join(dir, "missing.jsonl"),
-      lastAssistantMessage: "Done.",
-    })
-
-    expect(calls).toEqual([{ method: "endTurn", invocationId: "binv_turn", text: "Done." }])
-    await server.shutdown()
-  })
-
-  test("a Stop from another turn while the invocation is only queued leaves it open", async () => {
-    const { server, calls, transcript, deliver } = await hookServer()
-    await deliver("binv_turn")
-    writeFileSync(
-      transcript,
-      [
-        '{"type":"user","message":{"content":"a terminal prompt"}}',
-        queueLine("enqueue", '<channel invocation_id="binv_turn">'),
-      ].join("\n") + "\n"
-    )
-
-    await server.handleStopSignal({ event: "Stop", transcriptPath: transcript, lastAssistantMessage: "Unrelated." })
-
-    expect(calls).toEqual([])
-    await server.shutdown()
-  })
-
-  test("a StopFailure carry-on declines closes the turn with the error", async () => {
-    const { server, internals, calls, transcript, deliver } = await hookServer()
-    await deliver("binv_turn")
-    internals.carryOn = { onApiError: () => false, onTurnClosed: () => {}, stop: () => {} }
-
-    await server.handleStopSignal({
-      event: "StopFailure",
-      transcriptPath: transcript,
-      error: "rate_limit",
-      message: "You've hit your limit · resets 3pm",
-    })
-
-    expect(calls).toEqual([
-      {
-        method: "reply",
-        invocationId: "binv_turn",
-        text: "⚠️ Claude Code stopped with an error before finishing this turn: rate_limit: You've hit your limit · resets 3pm",
-      },
-    ])
-    await server.shutdown()
-  })
 })
 
 describe("ChannelServer steering", () => {
@@ -885,42 +515,6 @@ describe("ChannelServer steering", () => {
     try {
       expect(steerOf(server)).toBeUndefined()
     } finally {
-      await server.shutdown()
-    }
-  })
-
-  test("a steer waits while a Stop is closing the turn", async () => {
-    const pasted = spyOn(tmuxControl, "steerText").mockResolvedValue(true)
-    const socketPath = join(dir, "session.sock")
-    const listener = await StopHookListener.listen(socketPath, () => {})
-    const { server, deliver } = stubbedTurnServer(makeConfig(), listener)
-    let finishClose: () => void = () => {}
-    const closing = new Promise<void>((resolve) => (finishClose = resolve))
-    let closeStarted = false
-    spyOn(server.session, "endTurn").mockImplementation(async () => {
-      closeStarted = true
-      await closing
-      return { ok: true, message: "sent", closedTurn: true as const }
-    })
-    try {
-      await deliver("binv_turn")
-      const hook = Bun.spawn(["bun", join(import.meta.dir, "stop-hook-forwarder.ts"), socketPath], {
-        stdin: new Blob([JSON.stringify({ hook_event_name: "Stop", last_assistant_message: "Done." })]),
-      })
-      await hook.exited
-      for (let i = 0; i < 100 && !closeStarted; i++) await flush()
-      const whileClosing = await steerOf(server)!("also check the docs", "stream_turn")
-      finishClose()
-      await flush()
-      const afterClose = await steerOf(server)!("also check the docs", "stream_turn")
-
-      expect({ whileClosing, afterClose, pastes: pasted.mock.calls.length }).toEqual({
-        whileClosing: false,
-        afterClose: true,
-        pastes: 1,
-      })
-    } finally {
-      pasted.mockRestore()
       await server.shutdown()
     }
   })

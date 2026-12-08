@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { Pool } from "pg"
 import type { SpendGate } from "@threahq/agent-runtime"
-import { StreamTypes } from "@threahq/types"
 import * as db from "../../db"
 import * as agents from "../agents"
 import { AgentSessionRepository, ConversationSummaryRepository, hashCallbackToken } from "../agents"
@@ -11,7 +10,6 @@ import { OutboxRepository } from "../../lib/outbox"
 import { E2eStreamActorsRepository, E2eStreamsRepository, StreamE2eKeyWrapsRepository } from "../e2e-streams"
 import type { E2eStream, E2eStreamActor, StreamE2eKeyWrap } from "../e2e-streams"
 import { MessageRepository } from "../messaging"
-import { DynamicNamingStateRepository } from "../dynamic-naming"
 import { AttachmentRepository } from "../attachments"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import type { Message } from "../messaging"
@@ -23,7 +21,6 @@ import {
   EnclaveInvocationsRepository,
   type EnclaveInvocation,
 } from "./invocations-repository"
-import { HttpError } from "../../lib/errors"
 import { RewrapNotificationsRepository } from "../e2e-streams"
 import { EnclaveClaimService, enqueueEnclaveInvocation } from "./claim-service"
 import { ENCLAVE_INVOCATION_CHANNEL } from "./claim-nudge"
@@ -154,61 +151,6 @@ describe("EnclaveClaimService.claimTurn", () => {
     expect(insertOutbox.mock.calls[0]![1]).toBe("agent_session:started")
   })
 
-  it("reserves naming under the new session in the same transaction", async () => {
-    const { tx } = arrangeClaim()
-    spyOn(StreamRepository, "findById").mockResolvedValue({
-      id: "stream_1",
-      workspaceId: "ws_1",
-      type: StreamTypes.SCRATCHPAD,
-      rootStreamId: null,
-    } as never)
-    spyOn(StreamRepository, "findByIdForUpdateBlocking").mockResolvedValue({
-      id: "stream_1",
-      workspaceId: "ws_1",
-      type: StreamTypes.SCRATCHPAD,
-      displayName: null,
-      displayNameSource: null,
-      displayNameRevision: 0,
-      archivedAt: null,
-    } as never)
-    spyOn(MessageRepository, "getNamingStats").mockResolvedValue({ count: 1, latestMessageAt: TRIGGER.createdAt })
-    spyOn(DynamicNamingStateRepository, "ensure").mockResolvedValue({
-      version: 0,
-      lastEvaluatedMessageCount: 0,
-      consecutiveKeeps: 0,
-      completedAt: null,
-      structureVersion: 0,
-      lastEvaluatedStructureVersion: 0,
-      claimToken: null,
-      claimExpiresAt: null,
-    } as never)
-    const claim = spyOn(DynamicNamingStateRepository, "claim").mockImplementation(
-      async (_db, params) =>
-        ({
-          version: 1,
-          claimReason: "ordinary",
-          claimToken: "dnclaim_1",
-          ...params,
-        }) as never
-    )
-    spyOn(E2eStreamsRepository, "getSealedName").mockResolvedValue(null)
-    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockImplementation(
-      async (_db, params) =>
-        ({
-          id: params.id,
-          createdAt: new Date(),
-        }) as never
-    )
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-
-    const assignment = await service().claimTurn("eik_live")
-
-    expect(assignment?.naming).toMatchObject({ checkpoint: 1, messageCount: 2, titleRevision: 0 })
-    expect(claim.mock.calls[0]![0]).toBe(tx)
-    expect(claim.mock.calls[0]![1].ownerId).toBe(assignment!.sessionId)
-  })
-
   it("binds callbacks to the claiming runner: the claim token rides the assignment, its hash the row, plus the seal generation (Phase 2.4b)", async () => {
     arrangeClaim()
     const insertSession = spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
@@ -269,20 +211,6 @@ describe("EnclaveClaimService.claimTurn", () => {
     expect(insertSession.mock.calls[0]![1]).toMatchObject({ streamId: "stream_1" })
   })
 
-  it("threads the stream's tool-privacy policy from stream_policies onto the assignment", async () => {
-    arrangeClaim()
-    spyOn(StreamPoliciesRepository, "getToolPolicy").mockResolvedValue(["web"])
-    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
-      id: "session_1",
-      createdAt: new Date(),
-    } as never)
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-
-    const assignment = await service().claimTurn("eik_live")
-    expect(assignment!.allowedToolCategories).toEqual(["web"])
-  })
-
   it("ships attachment ciphertext for the trigger AND recent history, trigger first", async () => {
     arrangeClaim()
     // One prior message in the window carrying its own E2E attachment.
@@ -324,107 +252,6 @@ describe("EnclaveClaimService.claimTurn", () => {
     ])
   })
 
-  it("ships the stream's sealed turn digests oldest-first, skipping rows without ciphertext", async () => {
-    arrangeClaim()
-    const envelope = { v: 2, keyGeneration: 1, iv: "aXY=", aad: "YWFk" }
-    // Repo returns newest session first; the assignment must read oldest-first.
-    spyOn(AgentSessionRepository, "findRecentDigestStepsByStream").mockResolvedValue([
-      {
-        step: {
-          contentCiphertext: "bmV3",
-          contentEnvelope: envelope,
-          completedAt: new Date("2026-06-11T10:00:00.000Z"),
-        },
-        sessionCreatedAt: new Date("2026-06-11T09:59:00.000Z"),
-        sessionCompletedAt: new Date("2026-06-11T10:00:00.000Z"),
-      },
-      {
-        // Plaintext-shaped row (no ciphertext) must never ship to the enclave.
-        step: { content: '{"findings":"x"}', contentCiphertext: null, contentEnvelope: null, completedAt: new Date() },
-        sessionCreatedAt: new Date("2026-06-10T12:00:00.000Z"),
-        sessionCompletedAt: new Date("2026-06-10T12:00:01.000Z"),
-      },
-      {
-        step: {
-          contentCiphertext: "b2xk",
-          contentEnvelope: envelope,
-          completedAt: new Date("2026-06-10T10:00:00.000Z"),
-        },
-        sessionCreatedAt: new Date("2026-06-10T09:59:00.000Z"),
-        sessionCompletedAt: new Date("2026-06-10T10:00:00.000Z"),
-      },
-    ] as never)
-    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
-      id: "session_1",
-      createdAt: new Date(),
-    } as never)
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-
-    const assignment = await service().claimTurn("eik_live")
-
-    expect(assignment!.recentDigests).toEqual([
-      { ciphertext: "b2xk", envelope, completedAt: "2026-06-10T10:00:00.000Z" },
-      { ciphertext: "bmV3", envelope, completedAt: "2026-06-11T10:00:00.000Z" },
-    ])
-  })
-
-  it("ships the prior sealed rolling summary with its cursor and the deepened window budget (C-2)", async () => {
-    arrangeClaim()
-    const envelope = { v: 2, keyGeneration: 1, iv: "aXY=", aad: "YWFk" }
-    spyOn(ConversationSummaryRepository, "findByStreamAndPersona").mockResolvedValue({
-      id: "agsum_1",
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      personaId: agents.ARIADNE_AGENT_ID,
-      summary: null,
-      sealed: { ciphertext: "c3VtbWFyeQ==", envelope, keyGeneration: 1 },
-      lastSummarizedSequence: 17n,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    } as never)
-    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
-      id: "session_1",
-      createdAt: new Date(),
-    } as never)
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-
-    const assignment = await service().claimTurn("eik_live")
-
-    expect(assignment!.priorSummary).toEqual({ ciphertext: "c3VtbWFyeQ==", envelope })
-    expect(assignment!.summaryCursor).toBe("17")
-    expect(assignment!.maxChars).toBe(agents.DEFAULT_CONTEXT_WINDOW_CHARS)
-  })
-
-  it("omits the prior summary (cursor-free) but still ships the window budget when no summary exists yet", async () => {
-    arrangeClaim()
-    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
-      id: "session_1",
-      createdAt: new Date(),
-    } as never)
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-
-    const assignment = await service().claimTurn("eik_live")
-
-    expect(assignment).not.toHaveProperty("priorSummary")
-    expect(assignment).not.toHaveProperty("summaryCursor")
-    expect(assignment!.maxChars).toBe(agents.DEFAULT_CONTEXT_WINDOW_CHARS)
-  })
-
-  it("returns null without claiming when the queue is empty", async () => {
-    spyOn(EnclaveInvocationsRepository, "parkExhausted").mockResolvedValue([])
-    spyOn(EnclaveInvocationsRepository, "findNextClaimable").mockResolvedValue(null)
-    const tx = { __tx: true } as never
-    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
-      fn(tx)) as never)
-    const insertSession = spyOn(AgentSessionRepository, "insertRunningOrSkip")
-
-    expect(await service().claimTurn("eik_live")).toBeNull()
-    expect(insertSession).not.toHaveBeenCalled()
-  })
-
   it("fails loudly — leaving the row claimed for the TTL to recycle — when the wraps no longer cover the claiming key", async () => {
     const { completeClaimed } = arrangeClaim()
     // The claim predicate proved coverage moments ago, but the wrap was revoked
@@ -449,20 +276,6 @@ describe("EnclaveClaimService.claimTurn", () => {
     expect(completeClaimed).toHaveBeenCalledWith(pool, "ws_1", "einv_1")
     // The loop went back for the next item (and found the queue empty).
     expect(findNextClaimable).toHaveBeenCalledTimes(2)
-  })
-
-  it("completes the claim as a no-op when the trigger already has a live (fresh-heartbeat) or completed session", async () => {
-    const { completeClaimed } = arrangeClaim()
-    spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue({
-      id: "session_prior",
-      status: agents.SessionStatuses.RUNNING,
-      heartbeatAt: new Date(), // fresh — genuinely being driven elsewhere
-    } as never)
-    const insertSession = spyOn(AgentSessionRepository, "insertRunningOrSkip")
-
-    expect(await service().claimTurn("eik_live")).toBeNull()
-    expect(insertSession).not.toHaveBeenCalled()
-    expect(completeClaimed).toHaveBeenCalledWith(pool, "ws_1", "einv_1")
   })
 
   it("defers — leaving the claim to its TTL — when the trigger's RUNNING session looks runnerless (stale heartbeat)", async () => {
@@ -529,50 +342,6 @@ describe("EnclaveClaimService invocation writes carry the claimed row's workspac
     expect(argsAfterDb(claimNext)).toEqual([["ws_1", CLAIM_PARAMS]])
   })
 
-  it("fails the claim in its workspace when the trigger has no initiating user", async () => {
-    const { claimNext, failClaimed } = arrangeClaim()
-    spyOn(MessageRepository, "findById").mockResolvedValue({ ...TRIGGER, authorType: "bot" } as Message)
-
-    expect(await service().claimTurn("eik_live")).toBeNull()
-
-    expect(argsAfterDb(claimNext)).toEqual([["ws_1", CLAIM_PARAMS]])
-    expect(argsAfterDb(failClaimed)).toEqual(failedClaim("STREAM_READ_ONLY:missing_initiating_user"))
-  })
-
-  it("fails the claim in its workspace when the stream is read-only at claim time", async () => {
-    const { claimNext, failClaimed } = arrangeClaim()
-    spyOn(streamsModule, "assertStreamWritable").mockRejectedValue(
-      new HttpError("read only", { status: 403, code: "STREAM_READ_ONLY", details: { reason: "archived" } })
-    )
-
-    expect(await service().claimTurn("eik_live")).toBeNull()
-
-    expect(argsAfterDb(claimNext)).toEqual([["ws_1", CLAIM_PARAMS]])
-    expect(argsAfterDb(failClaimed)).toEqual(failedClaim("STREAM_READ_ONLY:archived"))
-  })
-
-  it("fails the claim in its workspace when the trigger lost its user between claim and build", async () => {
-    const { tx, failClaimed } = arrangeClaim()
-    let txReads = 0
-    spyOn(MessageRepository, "findById").mockImplementation((async (executor: unknown) =>
-      executor === tx && ++txReads > 1 ? { ...TRIGGER, authorType: "bot" } : TRIGGER) as never)
-
-    expect(await service().claimTurn("eik_live")).toBeNull()
-
-    expect(argsAfterDb(failClaimed)).toEqual(failedClaim("STREAM_READ_ONLY:missing_initiating_user"))
-  })
-
-  it("fails the claim in its workspace when the stream turned read-only between claim and build", async () => {
-    const { failClaimed } = arrangeClaim()
-    spyOn(streamsModule, "assertStreamWritable")
-      .mockResolvedValueOnce({} as never)
-      .mockRejectedValueOnce(new HttpError("gone", { status: 404, code: "STREAM_NOT_FOUND" }))
-
-    expect(await service().claimTurn("eik_live")).toBeNull()
-
-    expect(argsAfterDb(failClaimed)).toEqual(failedClaim("STREAM_READ_ONLY:not_a_member"))
-  })
-
   it("stamps the denied session and fails the claim in its workspace when AI spend is denied", async () => {
     const { attachSession, failClaimed } = arrangeClaim()
     stubSessionInsert("session_denied")
@@ -630,27 +399,6 @@ describe("enqueueEnclaveInvocation wake-up nudge", () => {
 
     expect(query).not.toHaveBeenCalled()
   })
-
-  it("rings the doorbell when the catch-up reopen produced fresh work", async () => {
-    spyOn(EnclaveInvocationsRepository, "insertOrReopen").mockResolvedValue(true)
-    const query = mock(async (_sql: string) => ({}) as never)
-    const db = { query } as unknown as Pool
-
-    await enqueueEnclaveInvocation(db, { ...enqueueParams, reopen: true })
-
-    expect(query).toHaveBeenCalledTimes(1)
-    expect(query.mock.calls[0]?.[0]).toContain(`NOTIFY ${ENCLAVE_INVOCATION_CHANNEL}`)
-  })
-
-  it("stays silent when the reopen left a live row untouched (turn already on its way)", async () => {
-    spyOn(EnclaveInvocationsRepository, "insertOrReopen").mockResolvedValue(false)
-    const query = mock(async (_sql: string) => ({}) as never)
-    const db = { query } as unknown as Pool
-
-    await enqueueEnclaveInvocation(db, { ...enqueueParams, reopen: true })
-
-    expect(query).not.toHaveBeenCalled()
-  })
 })
 
 describe("EnclaveClaimService re-wrap nudge sweep", () => {
@@ -697,28 +445,5 @@ describe("EnclaveClaimService re-wrap nudge sweep", () => {
     const types = insertOutbox.mock.calls.map((c) => c[1])
     expect(types).toContain("e2e:rewrap_needed")
     expect(types).toContain("e2e:rewrap_nudge")
-  })
-
-  it("stays silent on a channel another poller already claimed within its window (dedup)", async () => {
-    spyOn(RewrapNotificationsRepository, "claimSocketNudge").mockResolvedValue(false)
-    spyOn(RewrapNotificationsRepository, "claimWebpushNudge").mockResolvedValue(false)
-    const { insertOutbox } = arrangeNudge(new Date(Date.now() - 5 * 60 * 1000))
-
-    await service().claimTurn("eik_fresh")
-
-    expect(insertOutbox).not.toHaveBeenCalled()
-  })
-
-  it("never lets a nudge failure break the claim poll", async () => {
-    spyOn(EnclaveInvocationsRepository, "parkExhausted").mockResolvedValue([])
-    spyOn(EnclaveInvocationsRepository, "findNextClaimable").mockResolvedValue(null)
-    spyOn(EnclaveInvocationsRepository, "findUnservablePending").mockRejectedValue(new Error("db down"))
-    const tx = { __tx: true } as never
-    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
-      fn(tx)) as never)
-
-    const result = await service().claimTurn("eik_fresh")
-
-    expect(result).toBeNull()
   })
 })

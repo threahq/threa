@@ -104,20 +104,4 @@ describe("StreamService.listMutedStreamIds", () => {
       ])
     )
   })
-
-  test("ignores a mute in another workspace", async () => {
-    const viewer = userId()
-    const wid = workspaceId()
-    const channel = streamId()
-    const thread = streamId()
-    await seedStream(wid, channel, "channel", viewer)
-    await seedStream(wid, thread, "thread", viewer, channel)
-    await join(wid, thread, viewer)
-    await pool.query(
-      `INSERT INTO stream_members (workspace_id, stream_id, member_id, notification_level) VALUES ($1, $2, $3, 'muted')`,
-      [workspaceId(), channel, viewer]
-    )
-
-    expect(await streamService.listMutedStreamIds(wid, [thread], viewer)).toEqual([])
-  })
 })

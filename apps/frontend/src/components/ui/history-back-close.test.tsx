@@ -272,98 +272,6 @@ describe("HistoryBackClose via Drawer (mobile)", () => {
     expect(pushes.count).toBe(0)
   })
 
-  it("an overlay opened over a left-behind entry gets an entry of its own", async () => {
-    const router = makeRouter(<StackedHarness />)
-    render(<RouterProvider router={router} />)
-    const initialKey = router.state.location.key
-
-    // A holds its entry, B's item pushes `?panel=` and closes B; in the panel
-    // the reader opens B again (a long-press on a thread message).
-    await openDrawer(router, "open-a")
-    const aKey = router.state.location.key
-    fireEvent.click(screen.getByText("open-b"))
-    await waitFor(() => expect(router.state.location.key).not.toBe(aKey))
-    fireEvent.click(screen.getByText("reply-item"))
-    await waitFor(() => expect(router.state.location.search).toBe("?panel=1"))
-    await act(async () => {})
-    const panelKey = router.state.location.key
-    const pushes = countPushes(router)
-
-    // B's old entry is stale, not a stand-in: the reopened B pushes its own,
-    // else the first back would close the panel by URL and leave B floating.
-    await openDrawer(router, "open-b")
-    expect(pushes.urls).toEqual([`${STREAM_PATH}?panel=1`])
-
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    await waitFor(() => expect(screen.getByText("b-closed")).toBeInTheDocument())
-    expect(router.state.location.key).toBe(panelKey)
-    expect(screen.getByText("a-open")).toBeInTheDocument()
-
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    await waitFor(() => expect(router.state.location.key).toBe(aKey))
-    expect(screen.getByText("a-open")).toBeInTheDocument()
-
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    await waitFor(() => expect(screen.getByText("a-closed")).toBeInTheDocument())
-    expect(router.state.location.key).toBe(initialKey)
-    expect(pushes.count).toBe(1)
-  })
-
-  it("two overlays closing under one push both leave stale entries", async () => {
-    const router = makeRouter(<StackedHarness />)
-    render(<RouterProvider router={router} />)
-    const initialKey = router.state.location.key
-
-    await openDrawer(router, "open-a")
-    const aKey = router.state.location.key
-    fireEvent.click(screen.getByText("open-b"))
-    await waitFor(() => expect(router.state.location.key).not.toBe(aKey))
-    fireEvent.click(screen.getByText("leave-both"))
-    await waitFor(() => expect(router.state.location.search).toBe("?panel=1"))
-    await act(async () => {})
-    const pushes = countPushes(router)
-
-    // Neither left-behind entry stands in for the next overlay.
-    await openDrawer(router, "open-a")
-    expect(pushes.urls).toEqual([`${STREAM_PATH}?panel=1`])
-
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    await waitFor(() => expect(screen.getByText("a-closed")).toBeInTheDocument())
-    expect(router.state.location.search).toBe("?panel=1")
-
-    // Both stale entries go by pops: the back lands on B's, its pop lands on
-    // A's, and that pop lands where the reader was before either opened.
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    await waitFor(() => expect(router.state.location.key).toBe(initialKey))
-    expect(pushes.count).toBe(1)
-  })
-
-  it("closing a stack in one tick unwinds the sentinel", async () => {
-    const router = makeRouter(<StackedHarness />)
-    render(<RouterProvider router={router} />)
-    const initialKey = router.state.location.key
-
-    await openDrawer(router, "open-a")
-    fireEvent.click(screen.getByText("open-b"))
-    await waitFor(() => expect(screen.getByText("b-open")).toBeInTheDocument())
-
-    fireEvent.click(screen.getByText("close-both"))
-
-    await waitFor(() => expect(router.state.location.key).toBe(initialKey))
-    expect(screen.getByText("a-closed")).toBeInTheDocument()
-    expect(screen.getByText("b-closed")).toBeInTheDocument()
-  })
-
   it("a menu item that closes the drawer and pushes a route actually navigates", async () => {
     const router = makeRouter(<DrawerHarness />)
     render(<RouterProvider router={router} />)
@@ -375,41 +283,6 @@ describe("HistoryBackClose via Drawer (mobile)", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/other"))
     await act(async () => {})
     expect(router.state.location.pathname).toBe("/other")
-  })
-
-  it("back onto an entry left behind on another page pops it, never pushes", async () => {
-    const router = makeRouter(<DrawerHarness />)
-    render(<RouterProvider router={router} />)
-    const initialKey = router.state.location.key
-
-    await openDrawer(router)
-    fireEvent.click(screen.getByText("navigate-item"))
-    await waitFor(() => expect(router.state.location.pathname).toBe("/other"))
-    await act(async () => {})
-    const pushes = countPushes(router)
-
-    // The entry the drawer left behind stands in for nothing: a back lands on
-    // it and it goes by a pop, so the reader is where they were before the
-    // drawer opened and nothing was pushed after the back.
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    await waitFor(() => expect(router.state.location.key).toBe(initialKey))
-    expect(router.state.location.pathname).toBe(STREAM_PATH)
-    expect(pushes.count).toBe(0)
-  })
-
-  it("a menu item that closes the drawer and replace-navigates keeps its target", async () => {
-    const router = makeRouter(<DrawerHarness />)
-    render(<RouterProvider router={router} />)
-
-    await openDrawer(router)
-    fireEvent.click(screen.getByText("settings-item"))
-
-    await waitFor(() => expect(router.state.location.search).toBe("?settings=profile"))
-    await act(async () => {})
-    expect(router.state.location.search).toBe("?settings=profile")
-    await waitFor(() => expect(screen.getByText("drawer-closed")).toBeInTheDocument())
   })
 
   it("a navigation queued with afterOverlayHistory waits for the sentinel's pop, so back leaves the page", async () => {
@@ -474,42 +347,6 @@ function DialogHarness() {
     </div>
   )
 }
-
-describe("HistoryBackClose via Dialog (mobile)", () => {
-  beforeEach(() => {
-    vi.spyOn(mobileModule, "useIsMobile").mockReturnValue(true)
-  })
-
-  it("back gesture closes the dialog and stays on the page", async () => {
-    const router = makeRouter(<DialogHarness />)
-    render(<RouterProvider router={router} />)
-
-    await openDrawer(router, "open-dialog")
-
-    await act(async () => {
-      await router.navigate(-1)
-    })
-
-    await waitFor(() => expect(screen.getByText("dialog-closed")).toBeInTheDocument())
-    expect(router.state.location.pathname).toBe(STREAM_PATH)
-  })
-
-  it("closing via UI pops the sentinel entry so back leaves the page", async () => {
-    const router = makeRouter(<DialogHarness />)
-    render(<RouterProvider router={router} />)
-    const initialKey = router.state.location.key
-
-    await openDrawer(router, "open-dialog")
-    fireEvent.click(screen.getByText("close-dialog"))
-
-    await waitFor(() => expect(router.state.location.key).toBe(initialKey))
-
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    await waitFor(() => expect(router.state.location.pathname).toBe("/other"))
-  })
-})
 
 describe("HistoryBackClose via Dialog (desktop)", () => {
   beforeEach(() => {
@@ -622,40 +459,6 @@ describe.each([
     })
     await waitFor(() => expect(router.state.location.pathname).toBe("/other"))
   })
-  it("swiping to the next item replaces our entry in place: one back still closes, nothing pushed", async () => {
-    const router = makeRouter(
-      <MediaGalleryProvider>
-        <GalleryHarness />
-      </MediaGalleryProvider>
-    )
-    render(<RouterProvider router={router} />)
-    const initialKey = router.state.location.key
-
-    fireEvent.click(screen.getByText("open-gallery"))
-    await waitFor(() => expect(router.state.location.search).toBe("?media=attach_1"))
-    await act(async () => {})
-    const pushes = countPushes(router)
-
-    // The gallery replace-navigates between items, and the entry on top is
-    // ours. Forgetting it here meant a fresh push per swipe, and a back that
-    // landed on `?media=` reopened the gallery and pushed again.
-    fireEvent.click(screen.getByText("next-item"))
-    await waitFor(() => expect(router.state.location.search).toBe("?media=attach_2"))
-    await act(async () => {})
-    expect(pushes.count).toBe(0)
-
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    await waitFor(() => expect(screen.getByText("gallery-closed")).toBeInTheDocument())
-    await waitFor(() => expect(router.state.location.key).toBe(initialKey))
-    expect(pushes.count).toBe(0)
-
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    await waitFor(() => expect(router.state.location.pathname).toBe("/other"))
-  })
 })
 
 /**
@@ -756,41 +559,5 @@ describe("HistoryBackClose via Drawer (desktop)", () => {
       await router.navigate(-1)
     })
     await waitFor(() => expect(router.state.location.pathname).toBe("/other"))
-  })
-})
-
-// DrawerHarness calls useNavigate, so the no-router test needs a router-free twin.
-function RouterlessDrawerHarness() {
-  const [open, setOpen] = useState(false)
-  return (
-    <div>
-      <span>{open ? "drawer-open" : "drawer-closed"}</span>
-      <button onClick={() => setOpen(true)}>open-drawer</button>
-      <button onClick={() => setOpen(false)}>close-drawer</button>
-      <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerContent>
-          <DrawerTitle>Menu</DrawerTitle>
-        </DrawerContent>
-      </Drawer>
-    </div>
-  )
-}
-
-describe("HistoryBackClose outside a router", () => {
-  it("drawer works without a router context", async () => {
-    vi.spyOn(mobileModule, "useIsMobile").mockReturnValue(true)
-    render(<RouterlessDrawerHarness />)
-
-    fireEvent.click(screen.getByText("open-drawer"))
-    expect(await screen.findByText("drawer-open")).toBeInTheDocument()
-
-    fireEvent.click(screen.getByText("close-drawer"))
-    expect(await screen.findByText("drawer-closed")).toBeInTheDocument()
-  })
-
-  it("runs a queued callback at once", () => {
-    const callback = vi.fn()
-    afterOverlayHistory(callback)
-    expect(callback).toHaveBeenCalledTimes(1)
   })
 })

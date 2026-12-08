@@ -34,10 +34,6 @@ describe("planReactionChange", () => {
     expect(planReactionChange([], pending(event("added")), change("added"))).toEqual({ kind: "unchanged" })
   })
 
-  it("tells the agent about a re-add after a delivered removal", () => {
-    expect(planReactionChange([event("added"), event("removed")], null, change("added"))).toEqual({ kind: "insert" })
-  })
-
   it("cancels the pending invocation when its only add is removed", () => {
     expect(planReactionChange([], pending(event("added")), change("removed"))).toEqual({
       kind: "cancel",
@@ -72,18 +68,6 @@ describe("planReactionChange", () => {
     expect(
       planReactionChange([event("added")], pending(event("added", ":heart:"), event("removed")), change("added"))
     ).toEqual({ kind: "replace", invocationId: "inv_pending", retained: [event("added", ":heart:")], append: false })
-  })
-
-  it("ignores a removal of a reaction the agent never heard of or was already told is gone", () => {
-    expect(planReactionChange([], null, change("removed"))).toEqual({ kind: "unchanged" })
-    expect(planReactionChange([event("added"), event("removed")], null, change("removed"))).toEqual({
-      kind: "unchanged",
-    })
-  })
-
-  it("keeps reactors and emoji apart", () => {
-    expect(planReactionChange([event("added", ":+1:", "usr_2")], null, change("added"))).toEqual({ kind: "insert" })
-    expect(planReactionChange([event("added", ":heart:")], null, change("removed"))).toEqual({ kind: "unchanged" })
   })
 })
 

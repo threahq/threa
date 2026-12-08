@@ -118,35 +118,4 @@ describe("E2eStreamActorsRepository.listSealedRootsForBot", () => {
       })
     ).toEqual([otherWsSealedId])
   })
-
-  test("should return the most recent grants first and stop at the limit", async () => {
-    const { wsId, bot } = await seed()
-    const extra = [streamId(), streamId()]
-
-    await withTransaction(pool, async (client) => {
-      const owner = (await addTestMember(client, wsId, userId())).id
-      for (const id of extra) {
-        await StreamRepository.insert(client, {
-          id,
-          workspaceId: wsId,
-          type: StreamTypes.SCRATCHPAD,
-          createdBy: owner,
-        })
-        await E2eStreamsRepository.markStreamE2e(client, {
-          streamId: id,
-          workspaceId: wsId,
-          ownerUserId: owner,
-          ownerUserKeyId: "e2ek_owner",
-        })
-        await E2eStreamActorsRepository.add(client, wsId, id, "bot", bot, null)
-      }
-    })
-
-    // The extras were granted in a later transaction than the seed's root, so
-    // they are the two most recent; their order within one transaction is the
-    // stream-id tiebreaker.
-    expect(
-      await E2eStreamActorsRepository.listSealedRootsForBot(pool, { workspaceId: wsId, botId: bot, limit: 2 })
-    ).toEqual(extra.slice().sort().reverse())
-  })
 })

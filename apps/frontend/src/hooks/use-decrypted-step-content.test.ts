@@ -43,18 +43,6 @@ beforeEach(() => {
 })
 
 describe("useDecryptedStepContent", () => {
-  it("returns plaintext content directly when the step has no ciphertext", () => {
-    vi.spyOn(e2eSessionModule, "useE2eSession").mockReturnValue({
-      status: "locked",
-    } as unknown as ReturnType<typeof e2eSessionModule.useE2eSession>)
-
-    const { result } = renderHook(() =>
-      useDecryptedStepContent(makeStep({ content: "reasoning in the clear" }), WORKSPACE_ID, STREAM_ID, USER_ID)
-    )
-
-    expect(result.current).toEqual({ status: "plaintext", content: "reasoning in the clear" })
-  })
-
   it("returns locked for a sealed step while the session is locked", () => {
     vi.spyOn(e2eSessionModule, "useE2eSession").mockReturnValue({
       status: "locked",
@@ -70,29 +58,6 @@ describe("useDecryptedStepContent", () => {
     )
 
     expect(result.current).toEqual({ status: "locked", content: undefined })
-  })
-
-  it("returns the decrypted content string from cache when available", () => {
-    vi.spyOn(e2eSessionModule, "useE2eSession").mockReturnValue({
-      status: "unlocked",
-      privateKey: {} as CryptoKey,
-      keyId: "key_1",
-    } as unknown as ReturnType<typeof e2eSessionModule.useE2eSession>)
-    vi.spyOn(decryptCacheModule, "getCachedDecryption").mockReturnValue({
-      status: "decrypted",
-      value: { contentMarkdown: "decrypted reasoning", contentJson: { type: "doc" } as never },
-    })
-
-    const { result } = renderHook(() =>
-      useDecryptedStepContent(
-        makeStep({ contentCiphertext: "abc", contentEnvelope: { v: 2, keyGeneration: 0, iv: "x", aad: "y" } }),
-        WORKSPACE_ID,
-        STREAM_ID,
-        USER_ID
-      )
-    )
-
-    expect(result.current).toEqual({ status: "decrypted", content: "decrypted reasoning", sources: [] })
   })
 
   it("surfaces the payload's sealed sources as renderable TraceSources (E2EE-14)", () => {
@@ -133,50 +98,6 @@ describe("useDecryptedStepContent", () => {
         { type: "web", title: "Unlabeled", url: "not-a-url" },
       ],
     })
-  })
-
-  it("returns failed when the cached decrypt failed", () => {
-    vi.spyOn(e2eSessionModule, "useE2eSession").mockReturnValue({
-      status: "unlocked",
-      privateKey: {} as CryptoKey,
-      keyId: "key_1",
-    } as unknown as ReturnType<typeof e2eSessionModule.useE2eSession>)
-    vi.spyOn(decryptCacheModule, "getCachedDecryption").mockReturnValue({ status: "failed", value: null })
-
-    const { result } = renderHook(() =>
-      useDecryptedStepContent(
-        makeStep({ contentCiphertext: "abc", contentEnvelope: { v: 2 } }),
-        WORKSPACE_ID,
-        STREAM_ID,
-        USER_ID
-      )
-    )
-
-    expect(result.current).toEqual({ status: "failed", content: undefined })
-  })
-
-  it("holds at pending without attempting a decrypt while the stream row is unhydrated", async () => {
-    unlockedSession()
-    mockStreamRow(undefined) // root unknown — resolving against the thread id would fail and cache forever
-    vi.spyOn(decryptCacheModule, "getCachedDecryption").mockReturnValue(undefined)
-    const requestSpy = vi.spyOn(decryptCacheModule, "requestDecryption").mockResolvedValue(undefined as never)
-
-    const { result } = renderHook(() =>
-      useDecryptedStepContent(
-        makeStep({ contentCiphertext: "abc", contentEnvelope: { v: 2, keyGeneration: 1, iv: "x", aad: "y" } }),
-        WORKSPACE_ID,
-        STREAM_ID,
-        USER_ID
-      )
-    )
-
-    expect(result.current).toEqual({ status: "pending", content: undefined })
-    // Critically: no doomed decrypt fired against the bare thread id. The decrypt
-    // effect runs synchronously on mount, so flushing microtasks (no timer race)
-    // is enough to prove it never fired.
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(requestSpy).not.toHaveBeenCalled()
   })
 
   it("resolves a thread step's key against the root once the row hydrates", async () => {

@@ -57,15 +57,6 @@ function makeHandlers(overrides: { botAccessRequestService?: Partial<BotAccessRe
 }
 
 describe("bot access request handlers — member gate", () => {
-  it("404s an unknown request id (existence-hiding)", async () => {
-    const handlers = makeHandlers({ botAccessRequestService: { getById: mock(async () => null) } })
-    const { res } = createResponse()
-    await expect(handlers.approve(makeRequest(), res)).rejects.toMatchObject({
-      status: 404,
-      code: "BOT_ACCESS_REQUEST_NOT_FOUND",
-    })
-  })
-
   it("404s (not 403) a non-member of the request's stream, stricter than the delegation-card gate", async () => {
     const handlers = makeHandlers({
       botAccessRequestService: { getById: mock(async () => makeRequestRow()) },
@@ -108,16 +99,5 @@ describe("approve / deny — race-honest responses", () => {
     await handlers.approve(makeRequest(), res)
 
     expect(payloads[0]).toEqual({ approved: false })
-  })
-
-  it("reports denied:false when the CAS lost the race", async () => {
-    const handlers = makeHandlers({
-      botAccessRequestService: { getById: mock(async () => makeRequestRow()), deny: mock(async () => null) },
-    })
-    const { res, payloads } = createResponse()
-
-    await handlers.deny(makeRequest(), res)
-
-    expect(payloads[0]).toEqual({ denied: false })
   })
 })

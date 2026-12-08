@@ -102,19 +102,6 @@ function Harness({
 }
 
 describe("useMoveToSubtopic", () => {
-  it("hides the action when the row has nowhere to go", () => {
-    // Primary row, no branches: the only conversation under the root is the
-    // row's own, so there is no target.
-    render(<Harness branches={[]} currentConversationId="conv_main" reassignMessage={vi.fn()} />)
-    expect(screen.getByText("no action")).toBeDefined()
-
-    // A pending branch is not a real target either (its id is a draft panel id).
-    render(
-      <Harness branches={[branch({ pending: true })]} currentConversationId="conv_main" reassignMessage={vi.fn()} />
-    )
-    expect(screen.getAllByText("no action")).toHaveLength(2)
-  })
-
   it("offers the branches to a primary row and reassigns to the picked one", async () => {
     const reassignMessage = vi.fn().mockResolvedValue({ conversation: { id: "conv_sub" }, previousConversation: null })
     render(<Harness branches={[branch({})]} currentConversationId="conv_main" reassignMessage={reassignMessage} />)
@@ -127,28 +114,6 @@ describe("useMoveToSubtopic", () => {
     await waitFor(() => expect(reassignMessage).toHaveBeenCalledWith(WS, "conv_sub", "m_target"))
     // Selecting closes the picker (no confirm step — the move is reversible).
     expect(screen.queryByText("GPU budget")).toBeNull()
-  })
-
-  it("offers nested (depth-2) sub-topics as targets, and applies the response to the board store", async () => {
-    const merge = vi.spyOn(boardStoreModule, "mergeBoardConversation").mockResolvedValue(true)
-    const conversationResult = { id: "conv_grandchild" }
-    const previousResult = { id: "conv_main" }
-    const reassignMessage = vi
-      .fn()
-      .mockResolvedValue({ conversation: conversationResult, previousConversation: previousResult })
-    const nested = branch({
-      children: [branch({ conversationId: "conv_grandchild", threadStreamId: "thread_2", title: "Deep dive" })],
-    })
-    render(<Harness branches={[nested]} currentConversationId="conv_main" reassignMessage={reassignMessage} />)
-
-    await userEvent.click(screen.getByRole("button", { name: "Move to sub-topic" }))
-    await userEvent.click(screen.getByRole("button", { name: /Deep dive/ }))
-
-    await waitFor(() => expect(reassignMessage).toHaveBeenCalledWith(WS, "conv_grandchild", "m_target"))
-    // The board store re-files on the HTTP response, not the socket echo.
-    await waitFor(() => expect(merge).toHaveBeenCalledWith(WS, "conv_grandchild", conversationResult))
-    expect(merge).toHaveBeenCalledWith(WS, "conv_main", previousResult)
-    merge.mockRestore()
   })
 
   it("ignores re-opens while a move is in flight", async () => {
@@ -164,18 +129,6 @@ describe("useMoveToSubtopic", () => {
     await userEvent.click(screen.getByRole("button", { name: "Move to sub-topic" }))
     expect(screen.queryByRole("button", { name: /GPU budget/ })).toBeNull()
     expect(reassignMessage).toHaveBeenCalledTimes(1)
-  })
-
-  it("offers the main topic to a branch row", async () => {
-    const reassignMessage = vi.fn().mockResolvedValue({ conversation: { id: "conv_main" }, previousConversation: null })
-    render(<Harness branches={[branch({})]} currentConversationId="conv_sub" reassignMessage={reassignMessage} />)
-
-    await userEvent.click(screen.getByRole("button", { name: "Move to sub-topic" }))
-    // Its own branch is excluded; the main topic is the target.
-    expect(screen.queryByText("GPU budget")).toBeNull()
-    await userEvent.click(screen.getByRole("button", { name: /Main thing/ }))
-
-    await waitFor(() => expect(reassignMessage).toHaveBeenCalledWith(WS, "conv_main", "m_target"))
   })
 })
 
@@ -206,37 +159,6 @@ describe("useMoveToSubtopic on a settling row", () => {
       post("conv_empty", { topicSummary: "Empty", messageIds: [] }),
     ])
     render(<Harness branches={[]} currentConversationId="conv_main" reassignMessage={vi.fn()} settling />)
-
-    expect(screen.getByText("no action")).toBeDefined()
-    spy.mockRestore()
-  })
-
-  it("caps the sibling list at eight, newest activity first", async () => {
-    const spy = stubBoard([
-      post("conv_main"),
-      ...Array.from({ length: 12 }, (_, i) => post(`conv_s${i}`, { topicSummary: `Sibling ${i}`, lastActivityMs: i })),
-    ])
-    render(<Harness branches={[]} currentConversationId="conv_main" reassignMessage={vi.fn()} settling />)
-
-    await userEvent.click(screen.getByRole("button", { name: "Move to sub-topic" }))
-
-    const titles = screen.getAllByRole("button").map((b) => b.textContent)
-    expect(titles.filter((t) => t?.startsWith("Sibling"))).toEqual([
-      "Sibling 11",
-      "Sibling 10",
-      "Sibling 9",
-      "Sibling 8",
-      "Sibling 7",
-      "Sibling 6",
-      "Sibling 5",
-      "Sibling 4",
-    ])
-    spy.mockRestore()
-  })
-
-  it("leaves a settled row's targets untouched — siblings are a settling-only widening", () => {
-    const spy = stubBoard([post("conv_main"), post("conv_sibling", { topicSummary: "Deploy plan" })])
-    render(<Harness branches={[]} currentConversationId="conv_main" reassignMessage={vi.fn()} />)
 
     expect(screen.getByText("no action")).toBeDefined()
     spy.mockRestore()

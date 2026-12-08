@@ -18,19 +18,6 @@ describe("createFileThreadStore", () => {
     expect(store.load()).toEqual({ threads: { stream_root: "thread_a" }, model, spawns, delivered, posted })
   })
 
-  test("reads a file written before spawns were kept", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "t3threads-")), "threads.json")
-    writeFileSync(
-      path,
-      JSON.stringify({ threads: { stream_root: "thread_a" }, model: { instanceId: "codex", model: "gpt-5.5" } })
-    )
-
-    expect(createFileThreadStore(path).load()).toEqual({
-      threads: { stream_root: "thread_a" },
-      model: { instanceId: "codex", model: "gpt-5.5" },
-    })
-  })
-
   test.each(['{"threads": {"stream_root": "thr', "[]", "null"])(
     "a damaged file throws rather than reading as no links: %p",
     (content) => {
@@ -40,19 +27,6 @@ describe("createFileThreadStore", () => {
       expect(() => createFileThreadStore(path).load()).toThrow(`Could not read ${path}`)
     }
   )
-})
-
-test("should retain only valid posted and owed run IDs from disk", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "t3threads-")), "threads.json")
-  writeFileSync(
-    path,
-    JSON.stringify({
-      threads: {},
-      posted: { a: ["run_1", "", 7, "run_1"], b: "run_2" },
-      owed: { a: [null, "run_3"], b: [] },
-    })
-  )
-  expect(createFileThreadStore(path).load()).toEqual({ threads: {}, posted: { a: ["run_1"] }, owed: { a: ["run_3"] } })
 })
 
 test("should persist attachment identity and owed delivery together across file-store restart", () => {

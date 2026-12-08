@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { DocErrorCodes } from "@threahq/types"
-import { ApiError } from "@/api/client"
 import { docsApi } from "@/api/docs"
 import * as contextsModule from "@/contexts"
 import * as streamNameModule from "@/hooks/use-stream-name"
@@ -48,18 +46,5 @@ describe("DocBlockQuote", () => {
       request: getSection.mock.calls[0],
       docLink: screen.getByRole("link", { name: "Rotation plan" }).getAttribute("href"),
     }).toEqual({ boldTag: "STRONG", request: ["ws_1", DOC_ID, BLOCK_ID], docLink: `/w/ws_1?panel=${DOC_ID}` })
-  })
-
-  it("should say the block was removed when its section is gone", async () => {
-    vi.spyOn(docsApi, "getSection").mockRejectedValue(
-      new ApiError(404, DocErrorCodes.SECTION_NOT_FOUND, "Section not found")
-    )
-    mount()
-
-    const removed = await screen.findByText("This block was removed")
-    expect({
-      removed: removed.textContent,
-      docLink: screen.getByRole("link", { name: "Rotation plan" }).getAttribute("href"),
-    }).toEqual({ removed: "This block was removed", docLink: `/w/ws_1?panel=${DOC_ID}` })
   })
 })

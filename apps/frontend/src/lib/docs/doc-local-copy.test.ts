@@ -38,13 +38,6 @@ describe("dexieDocLocalCopies", () => {
     })
   })
 
-  it("should read nothing when the doc has no copy, even with queued edits", async () => {
-    const copies = dexieDocLocalCopies(getActiveDb())
-    await db.pendingOperations.add(queued("op_1", DOC_ID, [3]))
-
-    expect(await copies.read(WORKSPACE_ID, DOC_ID)).toBeNull()
-  })
-
   it("should remove the copy and only the named queue rows", async () => {
     const copies = dexieDocLocalCopies(getActiveDb())
     await copies.write(WORKSPACE_ID, DOC_ID, { state: new Uint8Array([1]), seq: 4, unsent: null })

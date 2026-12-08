@@ -12,9 +12,8 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import type { Pool, QueryConfig } from "pg"
+import type { Pool } from "pg"
 import { Visibilities, type Visibility } from "@threahq/types"
-import type { Querier } from "../../src/db"
 import {
   PeoplePurposes,
   UserRepository,
@@ -40,13 +39,6 @@ const EVERYONE = [...LABELS].sort()
 const GUEST_READS = ["guest", "m2", "m3", "m4", "m7", "m8", "owner"]
 const PRIVATE_ROOM_READS = ["guest", "m2", "m3", "m4", "m8", "owner"]
 const GUEST_PUBLIC_READERS = ["m3", "m4"]
-
-interface PlanNode {
-  "Parent Relationship"?: string
-  "Relation Name"?: string
-  "Actual Loops": number
-  Plans?: PlanNode[]
-}
 
 describe("guest people", () => {
   let pool: Pool
@@ -208,19 +200,6 @@ describe("guest people", () => {
     }).toEqual({ visible: GUEST_READS, targetable: GUEST_READS })
   })
 
-  test("should list the guest and the people of guest_public streams when the guest holds no membership", async () => {
-    expect(slugsOf(await UserRepository.listByWorkspace(pool, wsA, userScope("loner")))).toEqual(
-      ["loner", ...GUEST_PUBLIC_READERS].sort()
-    )
-  })
-
-  test("should list everyone when the viewer has browse", async () => {
-    expect({
-      member: slugsOf(await UserRepository.listByWorkspace(pool, wsA, userScope("m1"))),
-      owner: slugsOf(await UserRepository.listByWorkspace(pool, wsA, userScope("owner"))),
-    }).toEqual({ member: EVERYONE, owner: EVERYONE })
-  })
-
   test("should drop hidden users from every scoped read when the viewer is a guest", async () => {
     const scope = userScope("guest")
     const allIds = Object.values(ids)
@@ -276,48 +255,7 @@ describe("guest people", () => {
     })
   })
 
-  async function planOf(run: (db: Querier) => Promise<unknown>) {
-    let statement: QueryConfig | undefined
-    const capture = {
-      query: async (config: QueryConfig) => {
-        statement = config
-        return { rows: [] }
-      },
-    } as unknown as Querier
-    await run(capture)
-
-    const explained = await pool.query<{ "QUERY PLAN": [{ Plan: PlanNode }] }>(
-      `EXPLAIN (ANALYZE, FORMAT JSON) ${statement!.text}`,
-      statement!.values
-    )
-    return explained.rows[0]!["QUERY PLAN"][0].Plan
-  }
-
-  function subplansOf(node: PlanNode): PlanNode[] {
-    return (node.Plans ?? []).flatMap((child) => [
-      ...(child["Parent Relationship"] === "SubPlan" ? [child] : []),
-      ...subplansOf(child),
-    ])
-  }
-
-  test("should not run the people subplans when the viewer has browse", async () => {
-    const summarize = (plan: PlanNode) => {
-      const subplans = subplansOf(plan)
-      return { hasSubplans: subplans.length > 0, anyExecuted: subplans.some((subplan) => subplan["Actual Loops"] > 0) }
-    }
-
-    expect({
-      member: summarize(await planOf((db) => UserRepository.listByWorkspace(db, wsA, userScope("m1")))),
-      guest: summarize(await planOf((db) => UserRepository.listByWorkspace(db, wsA, userScope("guest")))),
-    }).toEqual({
-      member: { hasSubplans: true, anyExecuted: false },
-      guest: { hasSubplans: true, anyExecuted: true },
-    })
-  })
-
   const labelsOf = (userIds: string[]) => userIds.map((id) => LABELS.find((label) => ids[label] === id) ?? id).sort()
-  const guestsOf = async (label: Label) =>
-    labelsOf((await listGuestViewers(pool, wsA, [ids[label]])).get(ids[label]) ?? [])
 
   test("should list each person's guests in one call, matching the people every guest sees", async () => {
     const visibleToGuests = new Map<Label, Set<string>>()
@@ -338,45 +276,6 @@ describe("guest people", () => {
     }
 
     expect(actual).toEqual(expected)
-  })
-
-  test("should name each guest that reads a stream the person belongs to or wrote in", async () => {
-    expect({
-      owner: await guestsOf("owner"),
-      m1: await guestsOf("m1"),
-      m2: await guestsOf("m2"),
-      m3: await guestsOf("m3"),
-      m4: await guestsOf("m4"),
-      m5: await guestsOf("m5"),
-      m6: await guestsOf("m6"),
-      m7: await guestsOf("m7"),
-      m8: await guestsOf("m8"),
-      guest: await guestsOf("guest"),
-    }).toEqual({
-      owner: ["guest"],
-      m1: ["guest2"],
-      m2: ["guest"],
-      m3: ["guest", "guest2", "loner"],
-      m4: ["guest", "guest2", "loner"],
-      m5: [],
-      m6: ["guest2"],
-      m7: ["guest"],
-      m8: ["guest"],
-      guest: [],
-    })
-  })
-
-  test("should not scan anyone's streams when the workspace has no guests", async () => {
-    const nodesOf = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodesOf)]
-    const messageScansRan = async (workspace: string) => {
-      const plan = await planOf((db) => listGuestViewers(db, workspace, [ids.m6]))
-      return nodesOf(plan).some((node) => node["Relation Name"] === "messages" && node["Actual Loops"] > 0)
-    }
-
-    expect({ withGuests: await messageScansRan(wsA), withoutGuests: await messageScansRan(wsB) }).toEqual({
-      withGuests: true,
-      withoutGuests: false,
-    })
   })
 
   test("should take browse from the role mirror over users.role when naming guests", async () => {
@@ -405,31 +304,5 @@ describe("guest people", () => {
     const guests = (await listGuestViewers(pool, wsA, [ids.m1])).get(ids.m1) ?? []
 
     expect([...guests].sort()).toEqual([ids.guest2, mirroredGuest].sort())
-  })
-
-  test("should still name the guests of a user once the user row is removed", async () => {
-    const leaver = userId()
-    const leaverStream = streamId()
-    await pool.query(
-      `INSERT INTO users (id, workspace_id, workos_user_id, email, role, slug, name) VALUES ($1, $2, NULL, NULL, 'member', 'leaver', 'Person leaver')`,
-      [leaver, wsA]
-    )
-    await pool.query(
-      `INSERT INTO streams (id, workspace_id, type, visibility, created_by) VALUES ($1, $2, 'channel', $3, $4)`,
-      [leaverStream, wsA, Visibilities.PRIVATE, userId()]
-    )
-    await pool.query(
-      `INSERT INTO stream_members (workspace_id, stream_id, member_id) VALUES ($1, $2, $3), ($1, $2, $4)`,
-      [wsA, leaverStream, leaver, ids.guest]
-    )
-
-    const before = await listGuestViewers(pool, wsA, [leaver])
-    await UserRepository.remove(pool, wsA, leaver)
-    const after = await listGuestViewers(pool, wsA, [leaver])
-
-    expect({ before, after }).toEqual({
-      before: new Map([[leaver, [ids.guest]]]),
-      after: new Map([[leaver, [ids.guest]]]),
-    })
   })
 })

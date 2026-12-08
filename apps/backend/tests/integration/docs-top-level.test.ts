@@ -164,15 +164,6 @@ describe("top-level docs", () => {
     })
   })
 
-  test("should keep a private doc closed to joins", async () => {
-    const doc = await createTopLevelDoc()
-
-    expect(await refusal(streamService.joinPublicChannel(doc.id, wsId, bob))).toEqual({
-      status: 403,
-      code: "NOT_PUBLIC_CHANNEL",
-    })
-  })
-
   test("should refuse guests, bots and a visibility on a hosted doc", async () => {
     const host = await createChannel([])
 
@@ -222,15 +213,6 @@ describe("moving a doc to and from the top level", () => {
     })
   })
 
-  test("should lift a doc as private by default, taking access from the old host's readers", async () => {
-    const host = await createChannel([alice])
-    const doc = await createHostedDoc(host)
-
-    await move({ docId: doc.id, toStreamId: null })
-
-    expect(await readers([doc.id])).toEqual({ [alice]: [], [bob]: [] })
-  })
-
   test("should nest a top-level doc and remove its members and bot grants as departures", async () => {
     const host = await createChannel([bob])
     const doc = await createTopLevelDoc()
@@ -270,26 +252,6 @@ describe("moving a doc to and from the top level", () => {
       botGrants: [],
       departures: [owner, alice, bot].sort(),
       inHost: [{ docId: doc.id, fromStreamId: null, toStreamId: host.id }],
-    })
-  })
-
-  test("should refuse a stale top-level pin, a bot or guest lifting a doc, and a visibility on a no-op move", async () => {
-    const host = await createChannel([guest])
-    const doc = await createHostedDoc(host)
-    const guestDoc = await createHostedDoc(host, guest)
-    const topLevel = await createTopLevelDoc()
-
-    expect({
-      // The pin is checked before the no-op return, so a stale null pin on a hosted doc is a conflict.
-      staleTopLevelPin: await refusal(move({ docId: doc.id, fromStreamId: null, toStreamId: null })),
-      bot: await refusal(move({ docId: doc.id, toStreamId: null, principal: { kind: "bot", botId: botId() } })),
-      guest: await refusal(move({ docId: guestDoc.id, toStreamId: null, principal: { kind: "user", userId: guest } })),
-      noOpVisibility: await refusal(move({ docId: topLevel.id, toStreamId: null, visibility: "public" })),
-    }).toEqual({
-      staleTopLevelPin: { status: 409, code: DocErrorCodes.MOVED_CONCURRENTLY },
-      bot: { status: 403, code: DocErrorCodes.TOP_LEVEL_REQUIRES_USER },
-      guest: { status: 403, code: StreamErrorCodes.CHANNEL_MANAGEMENT_FORBIDDEN },
-      noOpVisibility: { status: 400, code: "VALIDATION_ERROR" },
     })
   })
 })

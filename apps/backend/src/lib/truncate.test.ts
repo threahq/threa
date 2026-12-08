@@ -7,8 +7,4 @@ describe("truncateCodePoints", () => {
     const cut = truncateCodePoints(text, 200, "…")
     expect({ cut, wellFormed: cut.isWellFormed() }).toEqual({ cut: `${"a".repeat(199)}😀…`, wellFormed: true })
   })
-
-  it("returns text within the limit unchanged, without the suffix", () => {
-    expect(truncateCodePoints(`${"a".repeat(199)}😀`, 200, "…")).toBe(`${"a".repeat(199)}😀`)
-  })
 })

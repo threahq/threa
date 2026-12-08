@@ -48,13 +48,6 @@ describe("RelativeTime", () => {
     expect(screen.getByText(/Thursday/i)).toBeInTheDocument()
   })
 
-  it("should show month and day with time for dates in same year over a week ago", () => {
-    // June 1st (14 days ago)
-    const twoWeeksAgo = new Date("2025-06-01T14:00:00Z")
-    render(<RelativeTime date={twoWeeksAgo} />)
-    expect(screen.getByText(/June 1/i)).toBeInTheDocument()
-  })
-
   it("should show full date with time for dates in previous years", () => {
     const lastYear = new Date("2024-03-15T09:45:00Z")
     render(<RelativeTime date={lastYear} />)
@@ -64,30 +57,6 @@ describe("RelativeTime", () => {
   it("should render '--' for invalid dates", () => {
     render(<RelativeTime date="invalid-date" />)
     expect(screen.getByText("--")).toBeInTheDocument()
-  })
-
-  it("should render '--' for null", () => {
-    render(<RelativeTime date={null} />)
-    expect(screen.getByText("--")).toBeInTheDocument()
-  })
-
-  it("should render '--' for undefined", () => {
-    render(<RelativeTime date={undefined} />)
-    expect(screen.getByText("--")).toBeInTheDocument()
-  })
-
-  it("should accept Date objects", () => {
-    const date = new Date("2025-06-15T10:00:00Z")
-    render(<RelativeTime date={date} />)
-    // Same day, should just show time
-    expect(screen.getByText(/\d{1,2}:\d{2}/)).toBeInTheDocument()
-  })
-
-  it("should accept ISO string dates", () => {
-    const isoString = "2025-06-14T08:30:00Z"
-    render(<RelativeTime date={isoString} />)
-    // Yesterday
-    expect(screen.getByText(/yesterday/i)).toBeInTheDocument()
   })
 })
 

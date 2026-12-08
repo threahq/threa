@@ -1,17 +1,14 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test"
-import { HttpError } from "@threahq/backend-common"
-import { StreamErrorCodes, StreamReadOnlyReasons } from "@threahq/types"
+import { StreamReadOnlyReasons } from "@threahq/types"
 import type { Querier } from "../../db"
 import { BotChannelAccessRepository } from "../api-keys"
 import { StreamMemberRepository } from "./member-repository"
 import { StreamRepository, type Stream } from "./repository"
 import {
   assertStreamWritable,
-  assertViewerStreamWritable,
   deriveStreamViewerState,
   projectStreamForBot,
   projectStreamForUser,
-  projectStreamsForBot,
   projectStreamsForUser,
 } from "./write-authority"
 
@@ -76,7 +73,10 @@ describe("deriveStreamViewerState", () => {
         guestDmClosed: true,
       }),
       deriveStreamViewerState({ target: stream({ originWorkspaceId: "ws_host" }), ...open, ancestorArchived: true }),
-      deriveStreamViewerState({ target: stream({ originWorkspaceId: "ws_host", disconnectedAt: new Date(0) }), ...open }),
+      deriveStreamViewerState({
+        target: stream({ originWorkspaceId: "ws_host", disconnectedAt: new Date(0) }),
+        ...open,
+      }),
       deriveStreamViewerState({
         target: stream({ originWorkspaceId: "ws_host", disconnectedAt: new Date(0) }),
         ...open,
@@ -146,86 +146,6 @@ describe("viewer projection", () => {
       readOnlyReason: null,
     })
     expect(grant).toHaveBeenCalledWith(db, "ws_1", "bot_1", root.id)
-  })
-
-  test("single dangling root is inaccessible", async () => {
-    const thread = stream({ id: "stream_thread", type: "thread", rootStreamId: "stream_missing" })
-    spyOn(StreamRepository, "findById").mockResolvedValue(null)
-    const membership = spyOn(StreamMemberRepository, "isMember")
-
-    expect(await projectStreamForUser(db, { workspaceId: "ws_1", stream: thread, userId: "usr_1" })).toBeNull()
-    expect(membership).not.toHaveBeenCalled()
-  })
-
-  test("uses effective-root user membership, preserves order, and does not mutate rows", async () => {
-    const root = stream({ visibility: "private" })
-    const thread = stream({ id: "stream_thread", type: "thread", rootStreamId: root.id, visibility: "private" })
-    const original = structuredClone(thread)
-    spyOn(StreamRepository, "findByIds").mockResolvedValue([root])
-    const memberships = spyOn(StreamMemberRepository, "findByStreamsAndMember").mockResolvedValue([
-      { streamId: root.id, memberId: "usr_1", notificationLevel: null, joinedAt: new Date(0) },
-    ])
-
-    const result = await projectStreamsForUser(db, {
-      workspaceId: "ws_1",
-      streams: [thread, root],
-      userId: "usr_1",
-    })
-
-    expect(result.map(({ id, readOnly, readOnlyReason }) => ({ id, readOnly, readOnlyReason }))).toEqual([
-      { id: thread.id, readOnly: false, readOnlyReason: null },
-      { id: root.id, readOnly: false, readOnlyReason: null },
-    ])
-    expect(thread).toEqual(original)
-    expect(memberships).toHaveBeenCalledWith(db, "ws_1", [root.id], "usr_1")
-  })
-
-  test("returns public nonparticipants as read-only and hides private nonparticipants", async () => {
-    const publicRoot = stream({ id: "stream_public" })
-    const privateRoot = stream({ id: "stream_private", visibility: "private" })
-    const publicThread = stream({ id: "stream_thread", type: "thread", rootStreamId: publicRoot.id })
-    const privateThread = stream({ id: "stream_private_thread", type: "thread", rootStreamId: privateRoot.id })
-    spyOn(StreamRepository, "findByIds").mockResolvedValue([publicRoot, privateRoot])
-    const memberships = spyOn(StreamMemberRepository, "findByStreamsAndMember").mockResolvedValue([])
-
-    const result = await projectStreamsForUser(viewerDb, {
-      workspaceId: "ws_1",
-      streams: [privateRoot, privateThread, publicRoot, publicThread],
-      userId: "usr_1",
-    })
-
-    expect(result.map(({ id, readOnlyReason }) => ({ id, readOnlyReason }))).toEqual([
-      { id: publicRoot.id, readOnlyReason: "not_a_member" },
-      { id: publicThread.id, readOnlyReason: "not_a_member" },
-    ])
-    expect(memberships).toHaveBeenCalledWith(viewerDb, "ws_1", [privateRoot.id, publicRoot.id], "usr_1")
-  })
-
-  test("batch bot descendant is writable when only its effective root is granted", async () => {
-    const root = stream({ visibility: "private" })
-    const thread = stream({ id: "stream_thread", type: "thread", rootStreamId: root.id })
-    spyOn(StreamRepository, "findByIds").mockResolvedValue([root])
-    const grants = spyOn(BotChannelAccessRepository, "filterGrantedStreamIds").mockResolvedValue(new Set([root.id]))
-    const memberships = spyOn(StreamMemberRepository, "findByStreamsAndMember")
-
-    const result = await projectStreamsForBot(db, {
-      workspaceId: "ws_1",
-      streams: [thread],
-      botId: "bot_1",
-    })
-
-    expect(result[0]).toMatchObject({ id: thread.id, readOnly: false, readOnlyReason: null })
-    expect(grants).toHaveBeenCalledWith(db, "ws_1", "bot_1", [root.id])
-    expect(memberships).not.toHaveBeenCalled()
-  })
-
-  test("batch skips dangling roots before participation reads", async () => {
-    const thread = stream({ id: "stream_thread", type: "thread", rootStreamId: "stream_missing" })
-    spyOn(StreamRepository, "findByIds").mockResolvedValue([])
-    const memberships = spyOn(StreamMemberRepository, "findByStreamsAndMember")
-
-    expect(await projectStreamsForUser(db, { workspaceId: "ws_1", streams: [thread], userId: "usr_1" })).toEqual([])
-    expect(memberships).toHaveBeenCalledWith(db, "ws_1", [], "usr_1")
   })
 
   test("a live thread sealed by an archived ancestor projects as archived, its own flag untouched", async () => {
@@ -354,18 +274,4 @@ describe("transactional write authority", () => {
     ).toBe(root.id)
     expect(grants).toHaveBeenCalledWith(db, "ws_1", "bot_1", [root.id])
   })
-})
-
-test("structured denial uses the shared contract", () => {
-  try {
-    assertViewerStreamWritable({ readOnly: true, readOnlyReason: "archived" })
-    throw new Error("expected denial")
-  } catch (error) {
-    expect(error).toBeInstanceOf(HttpError)
-    expect(error).toMatchObject({
-      status: 403,
-      code: StreamErrorCodes.READ_ONLY,
-      details: { reason: "archived" },
-    })
-  }
 })

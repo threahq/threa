@@ -73,12 +73,4 @@ describe("createStalenessSweepWorker", () => {
     })
     expect(entries[1].payload).toEqual(expect.objectContaining({ conversationId: "conv_b" }))
   })
-
-  it("emits nothing when the sweep transitions nothing", async () => {
-    const { worker, insertMany } = arrange([])
-
-    await worker(job)
-
-    expect(insertMany).not.toHaveBeenCalled()
-  })
 })

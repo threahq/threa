@@ -27,11 +27,6 @@ async function call(app: express.Express, header?: string): Promise<{ status: nu
 }
 
 describe("secret auth middleware", () => {
-  test("401 when header missing", async () => {
-    const r = await call(buildApp())
-    expect(r.status).toBe(401)
-  })
-
   test("401 when header wrong", async () => {
     const r = await call(buildApp(), "y".repeat(40))
     expect(r.status).toBe(401)

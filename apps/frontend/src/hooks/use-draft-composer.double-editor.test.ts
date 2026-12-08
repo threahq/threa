@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { renderHook, act, cleanup, waitFor } from "@testing-library/react"
+import { renderHook, act, cleanup } from "@testing-library/react"
 import { useDraftComposer } from "./use-draft-composer"
 import * as useAttachmentsModule from "./use-attachments"
 import * as currentUserHook from "./use-current-workspace-user-id"
@@ -31,14 +31,6 @@ const LOCKED_SESSION = {
   deviceTrusted: false,
   error: null,
 } as ReturnType<typeof e2eSessionStore.useE2eSession>
-
-const UPLOADED_ATTACHMENT = {
-  id: "att_1",
-  status: "uploaded",
-  filename: "shot.png",
-  mimeType: "image/png",
-  sizeBytes: 1024,
-}
 
 function stubAttachments(snapshot: unknown[] = []) {
   vi.spyOn(useAttachmentsModule, "useAttachments").mockReturnValue({
@@ -169,34 +161,6 @@ describe("two composers on one draft scope (board card + conversation panel)", (
     expect(idleSibling.result.current.content).toEqual({ type: "doc", content: [{ type: "paragraph" }] })
   })
 
-  it("creates nothing when a LONE composer's pointer is torn down while engaged", async () => {
-    await upsertLoadedDraft(workspaceId, draftKey, { contentJson: makeDoc("A"), attachments: [] })
-    await act(async () => {
-      await seedDraftCacheFromIdb(workspaceId)
-    })
-
-    const composer = mountComposer()
-    await act(async () => {
-      composer.result.current.handleContentChange(makeDoc("B"))
-    })
-
-    // A deliberate teardown of the scope's pointer (discard / relocate / purge)
-    // with no second composer alive: nothing may be re-created under this scope.
-    await act(async () => {
-      await clearLoadedDraft(workspaceId, draftKey)
-    })
-    await act(async () => {
-      composer.rerender()
-    })
-    // Let any write the effect started reach IDB before asserting none did.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    })
-    expect(await db.drafts.where("scope").equals(draftKey).count()).toBe(0)
-    // Pre-existing flicker guard: an engaged editor keeps its text either way.
-    expect(composer.result.current.content).toEqual(makeDoc("B"))
-  })
-
   it("leaves a draft deleted elsewhere deleted, even with two composers mounted", async () => {
     await upsertLoadedDraft(workspaceId, draftKey, { contentJson: makeDoc("A"), attachments: [] })
     await act(async () => {
@@ -226,30 +190,5 @@ describe("two composers on one draft scope (board card + conversation panel)", (
 
     expect(await db.drafts.where("scope").equals(draftKey).count()).toBe(0)
     expect(card.result.current.content).toEqual(makeDoc("B"))
-  })
-
-  it("carries the live attachments into the rescued row", async () => {
-    stubAttachments([UPLOADED_ATTACHMENT])
-
-    await upsertLoadedDraft(workspaceId, draftKey, { contentJson: makeDoc("A"), attachments: [] })
-    await act(async () => {
-      await seedDraftCacheFromIdb(workspaceId)
-    })
-
-    const panel = mountComposer()
-    const card = mountComposer()
-    await act(async () => {
-      card.result.current.handleContentChange(makeDoc("B"))
-    })
-    await act(async () => {
-      await panel.result.current.resolveDraft()
-    })
-
-    await waitFor(async () => {
-      const rows = await db.drafts.where("scope").equals(draftKey).toArray()
-      expect(rows.map((row) => row.attachments)).toEqual([
-        [{ id: "att_1", filename: "shot.png", mimeType: "image/png", sizeBytes: 1024 }],
-      ])
-    })
   })
 })

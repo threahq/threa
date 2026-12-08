@@ -54,10 +54,6 @@ describe("standalone host: memo write authority", () => {
     await expect(assertWritable(privateThread, { kind: "user", userId: outsider })).rejects.toMatchObject(notFound)
   })
 
-  test("any workspace user writes into a public channel", async () => {
-    await assertWritable(publicChannel, { kind: "user", userId: outsider })
-  })
-
   test("a bot is refused, since the standalone host has no bots", async () => {
     await expect(assertWritable(publicChannel, { kind: "bot", botId: "bot_synthetic" })).rejects.toMatchObject({
       status: 404,

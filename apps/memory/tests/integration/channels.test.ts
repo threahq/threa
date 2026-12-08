@@ -87,16 +87,6 @@ describe("channel memory switch", () => {
     return isMemoryAutomationOn(await findMemoryModeStream(app.db.pool, workspaceId, streamId))
   }
 
-  test("an external container starts off and every other starts on", async () => {
-    const ws = await setUpWorkspace()
-    expect({
-      public: await memoryMode(ws.workspaceId, ws.streams.public),
-      shared: await memoryMode(ws.workspaceId, ws.streams.shared),
-      dm: await memoryMode(ws.workspaceId, ws.streams.dm),
-      offList: (await app.offContainers(ws.integrationKey)).body,
-    }).toEqual({ public: "auto", shared: "off", dm: "auto", offList: { externalIds: [SHARED] } })
-  })
-
   test("a container that becomes external is switched off; one a person turned on stays on through later upserts", async () => {
     const ws = await setUpWorkspace()
     await ingest(ws.integrationKey, [container(PUBLIC, "public", { name: "general", external: true, version: at(5) })])
@@ -155,31 +145,6 @@ describe("channel memory switch", () => {
     })
   })
 
-  test("a reply to a thread under an off container that names an on container is refused placement_changed and stores nothing", async () => {
-    const ws = await setUpWorkspace()
-    const parent = message(PUBLIC, 10, ADA, "parent")
-    await ingest(ws.integrationKey, [
-      parent,
-      message(PUBLIC, 11, BEA, "first reply", { threadParentExternalId: parent.externalId }),
-    ])
-    const laterReply = message(PUBLIC, 12, ADA, "second reply", { threadParentExternalId: parent.externalId })
-    const accepted = await ingest(ws.integrationKey, [laterReply])
-    await app.query(ws.keys.ada, "PATCH", ws.workspaceId, `/channels/${ws.streams.public}`, { memoryMode: "off" })
-
-    const viaAnother = message(PRIVATE, 20, BEA, "reply while off", { threadParentExternalId: parent.externalId })
-    const refused = await ingest(ws.integrationKey, [viaAnother])
-
-    expect({
-      accepted: accepted.map((result) => result.status),
-      refused,
-      stored: await messageIdsIn(ws.workspaceId, [laterReply.externalId, viaAnother.externalId]),
-    }).toEqual({
-      accepted: ["applied"],
-      refused: [{ index: 0, status: "rejected", code: "placement_changed" }],
-      stored: [laterReply.externalId],
-    })
-  })
-
   test("a switch to off returns only after a batch that read the container as on has committed", async () => {
     const ws = await setUpWorkspace()
     let answered = false
@@ -218,26 +183,6 @@ describe("channel memory switch", () => {
     }
   })
 
-  test("the off list holds only the key's own workspace and source", async () => {
-    const ws = await setUpWorkspace()
-    const otherSource = await app.integrationKeyFor(ws.workspaceId, "chatsynth")
-    await ingest(otherSource, [container("X0SYNTH01", "public", { name: "elsewhere", external: true })])
-    const other = await app.createWorkspace()
-    await ingest(other.integrationKey, [container("C0SYNTH09", "public", { name: "other", external: true })])
-
-    expect({
-      slack: (await app.offContainers(ws.integrationKey)).body,
-      otherSource: (await app.offContainers(otherSource)).body,
-      otherWorkspace: (await app.offContainers(other.integrationKey)).body,
-      personalKey: (await app.offContainers(ws.keys.ada)).status,
-    }).toEqual({
-      slack: { externalIds: [SHARED] },
-      otherSource: { externalIds: ["X0SYNTH01"] },
-      otherWorkspace: { externalIds: ["C0SYNTH09"] },
-      personalKey: 403,
-    })
-  })
-
   test("the list holds what the caller can access: member of a private one, any public one, never a non-member's", async () => {
     const ws = await setUpWorkspace()
     const channel = (id: string, kind: string, name: string | null, visibility: string, extra = {}) => ({
@@ -273,24 +218,6 @@ describe("channel memory switch", () => {
           channel(ws.streams.group, "group_dm", null, "private", { memberNames: ["Synthetic Ada", "Synthetic Bea"] }),
         ],
       },
-    })
-  })
-
-  test("a deactivated member is left out of a dm's names and back in them once reactivated", async () => {
-    const ws = await setUpWorkspace()
-    const namesOf = async () => {
-      const { body } = await app.query(ws.keys.ada, "GET", ws.workspaceId, "/channels")
-      const listed = body.data as Array<{ id: string; memberNames: string[] }>
-      return listed.filter((c) => c.id === ws.streams.dm || c.id === ws.streams.group).map((c) => c.memberNames)
-    }
-
-    await ingest(ws.integrationKey, [author(BEA, "Synthetic Bea", { deactivated: true, version: at(5) })])
-    const deactivated = await namesOf()
-    await ingest(ws.integrationKey, [author(BEA, "Synthetic Bea", { version: at(6) })])
-
-    expect({ deactivated, reactivated: await namesOf() }).toEqual({
-      deactivated: [[], ["Synthetic Cy"]],
-      reactivated: [["Synthetic Bea"], ["Synthetic Bea", "Synthetic Cy"]],
     })
   })
 

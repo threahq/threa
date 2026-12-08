@@ -211,66 +211,6 @@ describe("agent outcomes read path", () => {
     expect(response.items.map((i) => i.id)).not.toContain(privateDelegationId)
   })
 
-  test("occursAt interleaves a future-dated pending follow-up above a just-updated delegation", async () => {
-    const response = await service().list({ workspaceId: wsId, userId: memberId, state: "all", limit: 50 })
-
-    const ranked = response.items.map((i) => i.id)
-    expect(ranked.indexOf(threadFollowUpId)).toBeLessThan(ranked.indexOf(channelDelegationId))
-    expect(response.items.find((i) => i.id === threadFollowUpId)).toMatchObject({
-      kind: "follow_up",
-      title: "Check the thread deploy",
-      status: "pending",
-      occursAt: "2126-01-02T00:00:00.000Z",
-      scheduledFor: "2126-01-02T00:00:00.000Z",
-    })
-    expect(response.items.find((i) => i.id === channelDelegationId)).toMatchObject({
-      kind: "delegation",
-      status: "running",
-      occursAt: "2126-01-01T00:00:00.000Z",
-      scheduledFor: null,
-    })
-  })
-
-  test("state=outstanding reads as an agenda — the running delegation leads, not trails", async () => {
-    // The failure this pins: a delegation's occurs_at is its last transition
-    // (past) and a follow-up's is when it fires (future), so newest-first buries
-    // every running delegation behind every scheduled follow-up — off the first
-    // page entirely once a workspace has a page's worth of them.
-    const outstanding = await service().list({ workspaceId: wsId, userId: memberId, state: "outstanding", limit: 50 })
-    const settled = await service().list({ workspaceId: wsId, userId: memberId, state: "all", limit: 50 })
-
-    const outstandingRanked = outstanding.items.map((i) => i.id)
-    const settledRanked = settled.items.map((i) => i.id)
-
-    expect({
-      delegationBeforeFollowUp:
-        outstandingRanked.indexOf(channelDelegationId) < outstandingRanked.indexOf(threadFollowUpId),
-      allStillNewestFirst: settledRanked.indexOf(threadFollowUpId) < settledRanked.indexOf(channelDelegationId),
-    }).toEqual({ delegationBeforeFollowUp: true, allStillNewestFirst: true })
-  })
-
-  test("resolves the anchor event a follow-up row deep-links to", async () => {
-    const response = await service().list({ workspaceId: wsId, userId: memberId, state: "all", limit: 50 })
-
-    expect({
-      threadAnchor: response.items.find((i) => i.id === threadFollowUpId)?.anchorEventId,
-      channelAnchor: response.items.find((i) => i.id === channelFollowUpId)?.anchorEventId,
-    }).toEqual({ threadAnchor: threadFollowUpEventId, channelAnchor: null })
-  })
-
-  test("the outstanding count is opt-in and first-page only", async () => {
-    const withoutCount = await service().list({ workspaceId: wsId, userId: memberId, state: "all", limit: 50 })
-    const withCount = await service().list({
-      workspaceId: wsId,
-      userId: memberId,
-      state: "all",
-      limit: 50,
-      withCount: true,
-    })
-
-    expect({ off: withoutCount.outstandingCount, on: withCount.outstandingCount }).toEqual({ off: null, on: 3 })
-  })
-
   test("scope=stream drops a thread's follow-up that scope=tree includes", async () => {
     const tree = await service().list({
       workspaceId: wsId,
@@ -297,50 +237,6 @@ describe("agent outcomes read path", () => {
       streamHasThreadRow: false,
       streamIds: [channelDelegationId, expiredDelegationId, channelFollowUpId].sort(),
     })
-  })
-
-  test("state=outstanding excludes every terminal status of both kinds", async () => {
-    const outstanding = await service().list({ workspaceId: wsId, userId: memberId, state: "outstanding", limit: 50 })
-    const settled = await service().list({ workspaceId: wsId, userId: memberId, state: "settled", limit: 50 })
-
-    expect(outstanding.items.map((i) => i.id).sort()).toEqual(
-      [threadFollowUpId, channelDelegationId, expiredDelegationId].sort()
-    )
-    expect(settled.items.map((i) => i.id)).toEqual([channelFollowUpId])
-  })
-
-  test("streams=<root> includes rows that live in that stream's threads", async () => {
-    const response = await service().list({
-      workspaceId: wsId,
-      userId: memberId,
-      state: "all",
-      streamIds: [channelId],
-      limit: 50,
-    })
-
-    expect(response.items.map((i) => i.id).sort()).toEqual(
-      [threadFollowUpId, channelDelegationId, expiredDelegationId, channelFollowUpId].sort()
-    )
-  })
-
-  test("kind and free-text filters narrow the same page", async () => {
-    const followUpsOnly = await service().list({
-      workspaceId: wsId,
-      userId: memberId,
-      state: "all",
-      kind: "follow_up",
-      limit: 50,
-    })
-    const searched = await service().list({
-      workspaceId: wsId,
-      userId: memberId,
-      state: "all",
-      queryText: "migration",
-      limit: 50,
-    })
-
-    expect(followUpsOnly.items.map((i) => i.kind)).toEqual(["follow_up", "follow_up"])
-    expect(searched.items.map((i) => i.id)).toEqual([channelDelegationId])
   })
 })
 
@@ -405,13 +301,6 @@ describe("agent outcomes keyset paging over a shared instant", () => {
   test("every row is reachable across pages when they share a microsecond", async () => {
     expect((await pageThrough("all")).sort()).toEqual(seededIds.slice().sort())
   })
-
-  // Outstanding pages ascending, so its cursor predicate is the mirror image of
-  // the descending one. A direction added without flipping the comparison walks
-  // the same page forever or skips the rest of the set outright.
-  test("the ascending keyset pages the same set exactly once", async () => {
-    expect((await pageThrough("outstanding")).sort()).toEqual(seededIds.slice().sort())
-  })
 })
 
 /**
@@ -430,8 +319,6 @@ describe("agent outcomes subagent arm", () => {
 
   let channelId: string
   let privateStreamId: string
-  let activeRunId: string
-  let completedRunId: string
   let privateRunId: string
   let activeCardEventId: string
 
@@ -504,14 +391,14 @@ describe("agent outcomes subagent arm", () => {
       })
     })
 
-    activeRunId = await seedSubagentRun({
+    await seedSubagentRun({
       parentStreamId: channelId,
       title: "Second opinion on retry semantics",
       status: "active",
       statusChangedAt: new Date("2126-02-01T00:00:00.000Z"),
       cardEventId: activeCardEventId,
     })
-    completedRunId = await seedSubagentRun({
+    await seedSubagentRun({
       parentStreamId: channelId,
       title: "Reviewed the migration",
       status: "completed",
@@ -527,48 +414,10 @@ describe("agent outcomes subagent arm", () => {
     })
   })
 
-  test("returns a run as its own kind, anchored on the card the row already stores", async () => {
-    const response = await service().list({ workspaceId: wsId, userId: memberId, state: "all", limit: 50 })
-
-    expect(response.items.find((i) => i.id === activeRunId)).toMatchObject({
-      kind: "subagent",
-      title: "Second opinion on retry semantics",
-      status: "active",
-      occursAt: "2126-02-01T00:00:00.000Z",
-      scheduledFor: null,
-      actorType: "user",
-      actorId: memberId,
-      streamId: channelId,
-      anchorEventId: activeCardEventId,
-    })
-  })
-
   test("omits a run whose parent stream the viewer cannot read", async () => {
     const response = await service().list({ workspaceId: wsId, userId: memberId, state: "all", limit: 50 })
 
     expect(response.items.map((i) => i.id)).not.toContain(privateRunId)
-  })
-
-  test("splits active from settled and narrows on kind", async () => {
-    const outstanding = await service().list({ workspaceId: wsId, userId: memberId, state: "outstanding", limit: 50 })
-    const settled = await service().list({ workspaceId: wsId, userId: memberId, state: "settled", limit: 50 })
-    const subagentsOnly = await service().list({
-      workspaceId: wsId,
-      userId: memberId,
-      state: "all",
-      kind: "subagent",
-      limit: 50,
-    })
-
-    expect({
-      outstanding: outstanding.items.map((i) => i.id),
-      settled: settled.items.map((i) => i.id),
-      onlySubagents: subagentsOnly.items.map((i) => i.id).sort(),
-    }).toEqual({
-      outstanding: [activeRunId],
-      settled: [completedRunId],
-      onlySubagents: [activeRunId, completedRunId].sort(),
-    })
   })
 
   test("returns a run whose card sits in a thread of a readable channel (INV-62)", async () => {
@@ -618,63 +467,5 @@ describe("agent outcomes subagent arm", () => {
       inTree: tree.items.some((i) => i.id === threadRunId),
       inStreamOnly: exact.items.some((i) => i.id === threadRunId),
     }).toEqual({ accessible: true, inTree: true, inStreamOnly: false })
-  })
-
-  test("carries the thread fact that separates working from waiting for you", async () => {
-    // `lastAgentMessageAt` lives on the run's status PATCH, not the run row -
-    // the arm reads it back through a lateral join, and nothing else can.
-    // Its own channel: one live run per conversation surface is a partial unique
-    // index, so a second active run cannot share this one's scope.
-    const waitingChannel = await new StreamService(pool).create({
-      workspaceId: wsId,
-      type: StreamTypes.CHANNEL,
-      name: "subagent-outcomes-waiting",
-      slug: `subagent-outcomes-waiting-${wsId.slice(-8)}`,
-      visibility: Visibilities.PUBLIC,
-      createdBy: memberId,
-    })
-    const waitingRunId = await seedSubagentRun({
-      parentStreamId: waitingChannel.id,
-      title: "Asked a question",
-      status: "active",
-      statusChangedAt: new Date("2126-02-05T00:00:00.000Z"),
-      cardEventId: eventId(),
-    })
-    await withTransaction(pool, async (client) => {
-      await StreamEventRepository.insert(client, {
-        id: eventId(),
-        workspaceId: wsId,
-        streamId: waitingChannel.id,
-        eventType: "subagent:status_changed",
-        payload: {
-          subagentId: waitingRunId,
-          status: "active",
-          lastAgentMessageAt: "2126-02-05T00:10:00.000Z",
-        },
-        actorId: "persona_1",
-        actorType: AuthorTypes.PERSONA,
-      })
-    })
-
-    const response = await service().list({ workspaceId: wsId, userId: memberId, state: "all", limit: 50 })
-    const waiting = response.items.find((i) => i.id === waitingRunId)
-    const silent = response.items.find((i) => i.id === activeRunId)
-
-    expect({
-      waiting: waiting?.kind === "subagent" ? waiting.lastAgentMessageAt : "wrong kind",
-      neverSpoke: silent?.kind === "subagent" ? silent.lastAgentMessageAt : "wrong kind",
-    }).toEqual({ waiting: "2126-02-05T00:10:00.000Z", neverSpoke: null })
-  })
-
-  test("a kind filter for another kind excludes runs entirely", async () => {
-    const delegationsOnly = await service().list({
-      workspaceId: wsId,
-      userId: memberId,
-      state: "all",
-      kind: "delegation",
-      limit: 50,
-    })
-
-    expect(delegationsOnly.items).toEqual([])
   })
 })

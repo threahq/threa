@@ -24,46 +24,7 @@ describe("normalizeStreamDescription", () => {
     expect(result?.descriptionJson?.content?.[0]?.type).toBe("heading")
   })
 
-  test("folds raw emoji to canonical shortcodes in the derived markdown", () => {
-    const result = normalizeStreamDescription({ description: "Great 👍" })
-    expect(result?.description).toBe("Great :+1:")
-  })
-
-  test("prefers descriptionJson over a supplied markdown description", () => {
-    const result = normalizeStreamDescription({
-      description: "ignored markdown",
-      descriptionJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "kept" }] }] },
-    })
-    expect(result?.description).toBe("kept")
-  })
-
-  test("should keep a doc link in a markdown description as a doc chip", () => {
-    const result = normalizeStreamDescription({ description: "See [Rotation plan](doc:stream_01DOC#blk_01ROW)" })
-    expect(result).toMatchObject({
-      description: "See [Rotation plan](doc:stream_01DOC#blk_01ROW)",
-      descriptionJson: {
-        content: [
-          {
-            content: expect.arrayContaining([
-              {
-                type: "docEmbed",
-                attrs: expect.objectContaining({ docId: "stream_01DOC", blockId: "blk_01ROW", title: "Rotation plan" }),
-              },
-            ]),
-          },
-        ],
-      },
-    })
-  })
-
   test("empty markdown clears the description", () => {
     expect(normalizeStreamDescription({ description: "   " })).toEqual({ description: null, descriptionJson: null })
-  })
-
-  test("an empty document clears the description", () => {
-    expect(normalizeStreamDescription({ descriptionJson: { type: "doc", content: [{ type: "paragraph" }] } })).toEqual({
-      description: null,
-      descriptionJson: null,
-    })
   })
 })

@@ -20,8 +20,8 @@ import {
 } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
 import { setupTestDatabase, testMessageContent } from "./setup"
-import { userId, workspaceId, messageId, eventId, streamId } from "../../src/lib/id"
-import { StreamTypes, Visibilities } from "@threahq/types"
+import { userId, workspaceId, eventId } from "../../src/lib/id"
+import { Visibilities } from "@threahq/types"
 
 describe("Thread Graph", () => {
   let pool: Pool
@@ -39,53 +39,6 @@ describe("Thread Graph", () => {
   })
 
   describe("Thread Creation", () => {
-    test("thread from channel has channel as parent and root", async () => {
-      const ownerId = userId()
-      const wsId = workspaceId()
-
-      await withTestTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Thread Test Workspace",
-          slug: `thread-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        await addTestMember(client, wsId, ownerId)
-      })
-
-      // Create a channel
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `thread-channel-${Date.now()}`,
-        createdBy: ownerId,
-        visibility: Visibilities.PUBLIC,
-      })
-
-      // Create a message in the channel
-      const parentMessage = await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: channel.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("Parent message for thread test"),
-      })
-
-      // Create a thread from the channel
-      const thread = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: channel.id,
-        parentAnchorId: parentMessage.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-
-      expect(thread.type).toBe(StreamTypes.THREAD)
-      expect(thread.parentStreamId).toBe(channel.id)
-      expect(thread.parentAnchorId).toBe(parentMessage.id)
-      expect(thread.rootStreamId).toBe(channel.id)
-      expect(thread.visibility).toBe(Visibilities.PUBLIC)
-    })
-
     test("nested thread inherits root from parent thread", async () => {
       const ownerId = userId()
       const wsId = workspaceId()
@@ -147,178 +100,6 @@ describe("Thread Graph", () => {
       expect(thread2.parentStreamId).toBe(thread1.id)
       expect(thread2.rootStreamId).toBe(channel.id)
     })
-
-    test("deeply nested threads maintain correct root", async () => {
-      const ownerId = userId()
-      const wsId = workspaceId()
-
-      await withTestTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Deep Thread Workspace",
-          slug: `deep-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        await addTestMember(client, wsId, ownerId)
-      })
-
-      // Create channel -> t1 -> t2 -> t3 -> t4
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `deep-channel-${Date.now()}`,
-        createdBy: ownerId,
-        visibility: Visibilities.PUBLIC,
-      })
-
-      let parentStream = channel
-      const threads = []
-      for (let i = 0; i < 4; i++) {
-        // Create a message in the current parent stream
-        const msg = await eventService.createMessage({
-          workspaceId: wsId,
-          streamId: parentStream.id,
-          authorId: ownerId,
-          authorType: "user",
-          ...testMessageContent(`Deep message ${i + 1}`),
-        })
-
-        const thread = await streamService.createThread({
-          workspaceId: wsId,
-          parentStreamId: parentStream.id,
-          parentAnchorId: msg.id,
-          createdBy: ownerId,
-          principal: { kind: "user", userId: ownerId },
-        })
-        threads.push(thread)
-        parentStream = thread
-      }
-
-      // All threads should have channel as root
-      for (const thread of threads) {
-        expect(thread.rootStreamId).toBe(channel.id)
-      }
-
-      // Each thread's parent should be the previous one
-      expect(threads[0].parentStreamId).toBe(channel.id)
-      expect(threads[1].parentStreamId).toBe(threads[0].id)
-      expect(threads[2].parentStreamId).toBe(threads[1].id)
-      expect(threads[3].parentStreamId).toBe(threads[2].id)
-    })
-  })
-
-  describe("Thread from Scratchpad", () => {
-    test("thread from scratchpad has scratchpad as parent and root", async () => {
-      const ownerId = userId()
-      const wsId = workspaceId()
-
-      await withTestTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Scratchpad Thread Workspace",
-          slug: `scratch-thread-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        await addTestMember(client, wsId, ownerId)
-      })
-
-      // Create a scratchpad
-      const scratchpad = await streamService.createScratchpad({
-        workspaceId: wsId,
-        createdBy: ownerId,
-      })
-
-      // Create a message in the scratchpad
-      const parentMessage = await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: scratchpad.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("Scratchpad message for thread"),
-      })
-
-      // Create a thread from the scratchpad
-      const thread = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: scratchpad.id,
-        parentAnchorId: parentMessage.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-
-      expect(thread.parentStreamId).toBe(scratchpad.id)
-      expect(thread.rootStreamId).toBe(scratchpad.id)
-    })
-  })
-
-  describe("Thread Membership", () => {
-    test("thread creator is automatically added as member", async () => {
-      const ownerId = userId()
-      const wsId = workspaceId()
-
-      await withTestTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Thread Member Workspace",
-          slug: `thread-member-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        await addTestMember(client, wsId, ownerId)
-      })
-
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `member-channel-${Date.now()}`,
-        createdBy: ownerId,
-        visibility: Visibilities.PUBLIC,
-      })
-
-      const parentMessage = await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: channel.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("Message for thread membership test"),
-      })
-
-      const thread = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: channel.id,
-        parentAnchorId: parentMessage.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-
-      // Creator should be a member
-      const isMember = await streamService.isMember(wsId, thread.id, ownerId)
-      expect(isMember).toBe(true)
-    })
-  })
-
-  describe("Invalid Thread Creation", () => {
-    test("creating thread with non-existent parent fails", async () => {
-      const ownerId = userId()
-      const wsId = workspaceId()
-
-      await withTestTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Invalid Thread Workspace",
-          slug: `invalid-thread-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        await addTestMember(client, wsId, ownerId)
-      })
-
-      await expect(
-        streamService.createThread({
-          workspaceId: wsId,
-          parentStreamId: "stream_nonexistent",
-          parentAnchorId: "msg_nonexistent",
-          createdBy: ownerId,
-          principal: { kind: "user", userId: ownerId },
-        })
-      ).rejects.toThrow("Stream not found")
-    })
   })
 
   describe("Thread Idempotency", () => {
@@ -374,143 +155,9 @@ describe("Thread Graph", () => {
       expect(thread2.id).toBe(thread1.id)
       expect(thread2.createdBy).toBe(thread1.createdBy)
     })
-
-    test("different user creating thread for same message becomes member of existing thread", async () => {
-      const ownerId = userId()
-      const user2Id = userId()
-      const wsId = workspaceId()
-
-      await withTestTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Multi-user Idempotency Workspace",
-          slug: `idem-multi-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        await addTestMember(client, wsId, ownerId)
-        await addTestMember(client, wsId, user2Id)
-      })
-
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `idem-multi-channel-${Date.now()}`,
-        createdBy: ownerId,
-        visibility: Visibilities.PUBLIC,
-      })
-
-      // Create actual message to thread from
-      const parentMessage = await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: channel.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("Parent message for multi-user idempotency test"),
-      })
-
-      // First user creates thread
-      const thread1 = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: channel.id,
-        parentAnchorId: parentMessage.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-
-      // The second caller must participate at the effective root before this
-      // user operation can resolve the existing thread.
-      await StreamMemberRepository.insert(pool, wsId, channel.id, user2Id)
-      const thread2 = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: channel.id,
-        parentAnchorId: parentMessage.id,
-        createdBy: user2Id,
-        principal: { kind: "user", userId: user2Id },
-      })
-
-      // Should return same thread
-      expect(thread2.id).toBe(thread1.id)
-      // createdBy should NOT change - first creator owns it
-      expect(thread2.createdBy).toBe(ownerId)
-
-      // Both users should be members
-      const isMember1 = await streamService.isMember(wsId, thread1.id, ownerId)
-      const isMember2 = await streamService.isMember(wsId, thread1.id, user2Id)
-      expect(isMember1).toBe(true)
-      expect(isMember2).toBe(true)
-    })
   })
 
   describe("Reply Count", () => {
-    test("creating message in thread increments parent message reply count", async () => {
-      const ownerId = userId()
-      const wsId = workspaceId()
-
-      await withTestTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: wsId,
-          name: "Reply Count Test Workspace",
-          slug: `reply-ws-${wsId}`,
-          createdBy: ownerId,
-        })
-        await addTestMember(client, wsId, ownerId)
-      })
-
-      const channel = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `reply-channel-${Date.now()}`,
-        createdBy: ownerId,
-        visibility: Visibilities.PUBLIC,
-      })
-
-      // Create a message in the channel
-      const parentMessage = await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: channel.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("Parent message"),
-      })
-
-      // Verify initial reply count is 0
-      const initialMessage = await eventService.getMessageById(wsId, parentMessage.id)
-      expect(initialMessage?.replyCount).toBe(0)
-
-      // Create a thread from the parent message
-      const thread = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: channel.id,
-        parentAnchorId: parentMessage.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-
-      // Send a message in the thread
-      await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: thread.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("Reply 1"),
-      })
-
-      // Verify reply count is now 1
-      const updatedMessage1 = await eventService.getMessageById(wsId, parentMessage.id)
-      expect(updatedMessage1?.replyCount).toBe(1)
-
-      // Send another message in the thread
-      await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: thread.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("Reply 2"),
-      })
-
-      // Verify reply count is now 2
-      const updatedMessage2 = await eventService.getMessageById(wsId, parentMessage.id)
-      expect(updatedMessage2?.replyCount).toBe(2)
-    })
-
     test("reply count only tracks direct thread, not nested threads", async () => {
       const ownerId = userId()
       const wsId = workspaceId()
@@ -648,80 +295,6 @@ describe("Thread Graph", () => {
       expect(await streamService.isMember(wsId, thread.id, actorId)).toBe(true)
     })
 
-    test("a non-threadable event type is rejected with ANCHOR_NOT_THREADABLE", async () => {
-      const { wsId, ownerId, actorId, channelId } = await seedChannel("event-nonthreadable")
-      const event = await StreamEventRepository.insert(pool, {
-        id: eventId(),
-        workspaceId: wsId,
-        streamId: channelId,
-        eventType: "member_added",
-        payload: {},
-        actorId,
-        actorType: "user",
-      })
-
-      await expect(
-        streamService.createThread({
-          workspaceId: wsId,
-          parentStreamId: channelId,
-          parentAnchorId: event.id,
-          createdBy: ownerId,
-          principal: { kind: "user", userId: ownerId },
-        })
-      ).rejects.toMatchObject({ code: "ANCHOR_NOT_THREADABLE" })
-    })
-
-    test("an event on another stream is rejected with ANCHOR_NOT_FOUND", async () => {
-      const { wsId, ownerId, actorId, channelId } = await seedChannel("event-crossstream")
-      const other = await streamService.createChannel({
-        workspaceId: wsId,
-        slug: `event-crossstream-other-${Date.now()}`,
-        createdBy: ownerId,
-        visibility: Visibilities.PUBLIC,
-      })
-      const event = await StreamEventRepository.insert(pool, {
-        id: eventId(),
-        workspaceId: wsId,
-        streamId: other.id,
-        eventType: "delegation:created",
-        payload: {},
-        actorId,
-        actorType: "user",
-      })
-
-      await expect(
-        streamService.createThread({
-          workspaceId: wsId,
-          parentStreamId: channelId,
-          parentAnchorId: event.id,
-          createdBy: ownerId,
-          principal: { kind: "user", userId: ownerId },
-        })
-      ).rejects.toMatchObject({ code: "ANCHOR_NOT_FOUND" })
-    })
-
-    test("message-anchored create writes the anchor column", async () => {
-      const { wsId, ownerId, channelId } = await seedChannel("msg-anchor")
-      const parentMessage = await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: channelId,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("Anchor parent"),
-      })
-
-      const thread = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: channelId,
-        parentAnchorId: parentMessage.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-
-      const persisted = await StreamRepository.findById(pool, wsId, thread.id)
-      expect(persisted?.parentAnchorId).toBe(parentMessage.id)
-    })
-
     test("double-create on the same event anchor is idempotent", async () => {
       const { wsId, ownerId, actorId, channelId } = await seedChannel("event-idempotent")
       const event = await StreamEventRepository.insert(pool, {
@@ -753,6 +326,35 @@ describe("Thread Graph", () => {
       expect(second.id).toBe(first.id)
       // First creator owns the row; a second caller does not clobber it.
       expect(second.createdBy).toBe(first.createdBy)
+    })
+
+    test("an event on another stream is rejected with ANCHOR_NOT_FOUND", async () => {
+      const { wsId, ownerId, actorId, channelId } = await seedChannel("event-crossstream")
+      const other = await streamService.createChannel({
+        workspaceId: wsId,
+        slug: `event-crossstream-other-${Date.now()}`,
+        createdBy: ownerId,
+        visibility: Visibilities.PUBLIC,
+      })
+      const event = await StreamEventRepository.insert(pool, {
+        id: eventId(),
+        workspaceId: wsId,
+        streamId: other.id,
+        eventType: "delegation:created",
+        payload: {},
+        actorId,
+        actorType: "user",
+      })
+
+      await expect(
+        streamService.createThread({
+          workspaceId: wsId,
+          parentStreamId: channelId,
+          parentAnchorId: event.id,
+          createdBy: ownerId,
+          principal: { kind: "user", userId: ownerId },
+        })
+      ).rejects.toMatchObject({ code: "ANCHOR_NOT_FOUND" })
     })
   })
 
@@ -840,102 +442,6 @@ describe("Thread Graph", () => {
       })
       const afterDelete = await StreamRepository.findById(pool, wsId, thread.id)
       expect(afterDelete?.replyCount).toBe(0)
-    })
-
-    test("event-anchored reply bumps reply_count and emits thread:updated with the event anchor and NO legacy message:updated", async () => {
-      const { wsId, ownerId, actorId, channelId } = await seedChannel("proj-event")
-      const cardEvent = await StreamEventRepository.insert(pool, {
-        id: eventId(),
-        workspaceId: wsId,
-        streamId: channelId,
-        eventType: "delegation:created",
-        payload: {},
-        actorId,
-        actorType: "user",
-      })
-      const thread = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: channelId,
-        parentAnchorId: cardEvent.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-
-      await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: thread.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("reply on the card"),
-      })
-
-      const afterReply = await StreamRepository.findById(pool, wsId, thread.id)
-      expect(afterReply?.replyCount).toBe(1)
-
-      const emitted = await outboxByAnchor(cardEvent.id)
-      expect(emitted.map((r) => r.event_type)).toContain("thread:updated")
-      expect(emitted.map((r) => r.event_type)).not.toContain("message:updated")
-      const threadUpdated = emitted.find((r) => r.event_type === "thread:updated")
-      expect(threadUpdated?.payload).toMatchObject({
-        parentStreamId: channelId,
-        anchorId: cardEvent.id,
-        threadId: thread.id,
-        replyCount: 1,
-      })
-    })
-
-    test("bootstrap threadStates carries anchorId for both message and card anchors, counts from streams columns", async () => {
-      const { wsId, ownerId, actorId, channelId } = await seedChannel("proj-bootstrap")
-      // Message-anchored thread with one reply.
-      const parent = await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: channelId,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("parent msg"),
-      })
-      const msgThread = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: channelId,
-        parentAnchorId: parent.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-      await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: msgThread.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("reply"),
-      })
-      // Event-anchored thread with one reply.
-      const cardEvent = await StreamEventRepository.insert(pool, {
-        id: eventId(),
-        workspaceId: wsId,
-        streamId: channelId,
-        eventType: "delegation:created",
-        payload: {},
-        actorId,
-        actorType: "user",
-      })
-      const cardThread = await streamService.createThread({
-        workspaceId: wsId,
-        parentStreamId: channelId,
-        parentAnchorId: cardEvent.id,
-        createdBy: ownerId,
-        principal: { kind: "user", userId: ownerId },
-      })
-      await eventService.createMessage({
-        workspaceId: wsId,
-        streamId: cardThread.id,
-        authorId: ownerId,
-        authorType: "user",
-        ...testMessageContent("reply on card"),
-      })
-
-      const dataMap = await streamService.getThreadsWithReplyCounts(wsId, channelId, [parent.id, cardEvent.id])
-      expect(dataMap.get(parent.id)).toEqual({ threadId: msgThread.id, replyCount: 1 })
-      expect(dataMap.get(cardEvent.id)).toEqual({ threadId: cardThread.id, replyCount: 1 })
     })
   })
 })

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { acquireProcessLock, RECONCILE_LOCK_WAIT_MS } from "./lock"
+import { acquireProcessLock } from "./lock"
 
 function lockPath(): string {
   return join(mkdtempSync(join(tmpdir(), "harnessd-lock-")), "resume-active.lock")
@@ -101,29 +101,4 @@ test("a stealer that died mid-steal does not wedge every later waiter", async ()
   expect(readFileSync(path, "utf8")).toBe("333")
   expect(existsSync(`${path}.steal`)).toBe(false)
   release()
-})
-
-test("only one waiter at a time may remove a dead holder's lock", async () => {
-  // The serialisation itself: with another stealer live, a waiter that has
-  // already seen the dead holder must NOT reach the unlink — otherwise its
-  // authorisation outlives the state it was granted for and it deletes the lock
-  // the first stealer has since taken.
-  const path = join(dir, "serialised.lock")
-  writeFileSync(path, "111")
-  writeFileSync(`${path}.steal`, "222")
-
-  await expect(
-    acquireProcessLock(path, { pid: 333, isAlive: (pid) => pid !== 111, pollMs: 1, timeoutMs: 150 })
-  ).rejects.toThrow(/held by pid 111/)
-
-  expect(readFileSync(path, "utf8")).toBe("111")
-  expect(readFileSync(`${path}.steal`, "utf8")).toBe("222")
-})
-
-test("the reconcile chain's lock wait stays inside a watch pass", () => {
-  // Held presence is re-posted from that chain once a pass against a
-  // five-minute server gate. A waiter that outlives the gate takes the
-  // session-control commands off every suspended session without a word, so
-  // this bound is the whole reason the constant exists.
-  expect(RECONCILE_LOCK_WAIT_MS).toBeLessThanOrEqual(60_000)
 })

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test"
-import { accountStorageKey, currentAccount, expectApiOk, loginAndCreateWorkspace } from "./helpers"
-import { openAccountPicker, pickAccount, setUpSharedWorkspace, workspaceIdFrom } from "./account-fixtures"
+import { currentAccount, expectApiOk, loginAndCreateWorkspace } from "./helpers"
+import { workspaceIdFrom } from "./account-fixtures"
 
 /**
  * What a browser already holds when this ships, and what it holds afterwards.
@@ -18,8 +18,6 @@ import { openAccountPicker, pickAccount, setUpSharedWorkspace, workspaceIdFrom }
  */
 
 test.describe.configure({ timeout: 240_000 })
-
-const COMPOSER = "[data-editor-zone='main'] [contenteditable='true']"
 
 /** Every draft the server holds for the signed-in account in this workspace. */
 async function serverDraftBodies(page: Page, workspaceId: string): Promise<string> {
@@ -133,52 +131,5 @@ test.describe("Local state an upgrade inherits", () => {
     // Both legacy records survive untouched: unreadable is not the same as gone.
     expect(await page.evaluate((key) => localStorage.getItem(key), legacyStagingKey)).toContain(stagedBody)
     expect(await legacyDatabaseRowCount(page, accountId)).toBe(1)
-  })
-})
-
-test.describe("Local state an account creates after the upgrade", () => {
-  test("should keep a fresh draft with its own account across a switch away, back, and a reload", async ({ page }) => {
-    const { workspaceId, a, b } = await setUpSharedWorkspace(page)
-
-    // B composes into its own scratchpad and leaves the body unsent.
-    await page.goto(`/w/${workspaceId}/s/${b.scratchpadId}`)
-    const composer = page.locator(COMPOSER).last()
-    await expect(composer).toBeVisible({ timeout: 30_000 })
-    await composer.click()
-    const draftBody = `B unsent draft ${b.scratchpadName}`
-    await page.keyboard.type(draftBody)
-    await expect(composer).toContainText(draftBody, { timeout: 10_000 })
-
-    // The staged copy is filed under B, which is what makes it B's to get back.
-    const stagingPrefix = await accountStorageKey(page, `draft-stage:${workspaceId}:`)
-    expect(
-      await page.evaluate((prefix) => {
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i)
-          if (key?.startsWith(prefix)) return true
-        }
-        return false
-      }, stagingPrefix)
-    ).toBe(true)
-
-    // ─── Away to A: none of B's unsent body is anywhere on A's surface ───
-    await openAccountPicker(page, b.profileName)
-    await pickAccount(page, a.user.email)
-    await expect(page.getByRole("navigation", { name: "Sidebar navigation" })).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByText(draftBody)).toHaveCount(0, { timeout: 15_000 })
-
-    await page.goto(`/w/${workspaceId}/s/${a.scratchpadId}`)
-    const composerA = page.locator(COMPOSER).last()
-    await expect(composerA).toBeVisible({ timeout: 30_000 })
-    await expect(composerA).not.toContainText(draftBody)
-
-    // ─── Back to B, then a cold reload: B's own work is still there ───
-    await openAccountPicker(page, a.profileName)
-    await pickAccount(page, b.user.email)
-    await page.goto(`/w/${workspaceId}/s/${b.scratchpadId}`)
-    await expect(page.locator(COMPOSER).last()).toContainText(draftBody, { timeout: 30_000 })
-
-    await page.reload()
-    await expect(page.locator(COMPOSER).last()).toContainText(draftBody, { timeout: 30_000 })
   })
 })

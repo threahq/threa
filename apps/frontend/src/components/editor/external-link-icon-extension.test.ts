@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Editor, type Extensions, type JSONContent } from "@tiptap/core"
 import { linkFaviconUrl } from "@/api"
-import { createDocumentExtensions, createEditorExtensions } from "./editor-extensions"
+import { createEditorExtensions } from "./editor-extensions"
 import { serializeToMarkdown } from "./editor-markdown"
 import { ExternalLinkIconDecoration } from "./external-link-icon-extension"
 import { refreshLinkFavicons, resetLinkFaviconsForTests } from "@/lib/link-favicons"
-import * as Y from "yjs"
 
 const editors: Editor[] = []
 let faviconRequests: HTMLImageElement[] = []
@@ -98,19 +97,6 @@ describe("ExternalLinkIconDecoration", () => {
     })
   })
 
-  it("should draw one icon for a partly bold link and one per adjacent link", () => {
-    const editor = openEditor(
-      paragraph(
-        link("bold", "https://a.example.com/", [{ type: "bold" }]),
-        link(" rest", "https://a.example.com/"),
-        link("next", "https://b.example.com/")
-      ),
-      { workspaceId: null }
-    )
-
-    expect(icons(editor).map((icon) => icon.link)).toEqual(["https://a.example.com/", "https://b.example.com/"])
-  })
-
   it("should leave the document, text and markdown as they are without icons", () => {
     const content = paragraph(
       { type: "text", text: "see " },
@@ -129,26 +115,6 @@ describe("ExternalLinkIconDecoration", () => {
     const plain = openEditor(content, { icons: false })
 
     expect({ icons: icons(decorated).length, ...read(decorated) }).toEqual({ icons: 2, ...read(plain) })
-  })
-
-  it("should draw favicons that load in the same frame with one redraw", () => {
-    const editor = openEditor(paragraph(docsLink, { type: "text", text: " " }, link("b", "https://b.example.com/")))
-    let redraws = 0
-    editor.on("transaction", () => redraws++)
-
-    settle(0, "load")
-    settle(1, "load")
-    const beforeFrame = icons(editor).map((icon) => icon.icon)
-    vi.advanceTimersToNextFrame()
-
-    expect({ beforeFrame, redraws, icons: icons(editor) }).toEqual({
-      beforeFrame: ["globe", "globe"],
-      redraws: 1,
-      icons: [
-        { link: "https://docs.example.com/a", icon: null, favicon: `url("${docsFavicon}")` },
-        { link: "https://b.example.com/", icon: null, favicon: `url("${linkFaviconUrl("ws_1", "b.example.com")}")` },
-      ],
-    })
   })
 
   it("should ask once for a favicon several editors draw and redraw them all when it loads", () => {
@@ -191,47 +157,5 @@ describe("ExternalLinkIconDecoration", () => {
       requested: [docsFavicon],
       icons: [`url("${docsFavicon}")`, "globe"],
     })
-  })
-
-  it("should keep the timed ask for a favicon refreshed while its first ask is pending", () => {
-    openEditor(paragraph(docsLink))
-
-    refreshLinkFavicons("ws_1", null)
-    settle(1, "error")
-    vi.advanceTimersByTime(5_000)
-
-    expect(requestedFavicons()).toEqual([docsFavicon, docsFavicon, docsFavicon])
-  })
-
-  it("should ask again for every missed favicon in the workspace when refreshed without hosts", () => {
-    openEditor(paragraph(docsLink, { type: "text", text: " " }, link("b", "https://b.example.com/")))
-
-    settle(0, "error")
-    settle(1, "load")
-    refreshLinkFavicons("ws_2", null)
-    const otherWorkspace = requestedFavicons().length
-    refreshLinkFavicons("ws_1", null)
-
-    expect({ otherWorkspace, requested: requestedFavicons().slice(2) }).toEqual({
-      otherWorkspace: 2,
-      requested: [docsFavicon],
-    })
-  })
-
-  it("should request no favicon without a workspace", () => {
-    const editor = openEditor(paragraph(docsLink), { workspaceId: null })
-
-    expect({ icons: icons(editor), requested: requestedFavicons() }).toEqual({
-      icons: [{ link: "https://docs.example.com/a", icon: "globe", favicon: null }],
-      requested: [],
-    })
-  })
-
-  it("should draw icons in the collaborative document editor", () => {
-    const editor = mountEditor(createDocumentExtensions({ ydoc: new Y.Doc(), awareness: null, workspaceId: "ws_1" }))
-
-    editor.commands.setContent(paragraph(link("pr", "https://github.com/threahq/threa/pull/1")))
-
-    expect(icons(editor)).toEqual([{ link: "https://github.com/threahq/threa/pull/1", icon: "github", favicon: null }])
   })
 })

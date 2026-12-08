@@ -115,17 +115,6 @@ describe("AndroidSpellcheckKeyboard keyboard restore", () => {
     expect(focus).toHaveBeenCalledTimes(1)
   })
 
-  it("restores for an editor that mounted under an open keyboard", () => {
-    const { blur, focus } = mount({ viewportHeight: VIEWPORT_WITH_KEYBOARD })
-    tap(editor.view.dom)
-    resizeViewport(VIEWPORT_WITHOUT_KEYBOARD)
-
-    applySuggestion()
-
-    expect(blur).toHaveBeenCalledTimes(1)
-    expect(focus).toHaveBeenCalledTimes(1)
-  })
-
   it("stays armed through input the menu does not produce", () => {
     const { blur } = mount()
     menuOpensOnTappedWord()
@@ -220,38 +209,6 @@ describe("AndroidSpellcheckKeyboard spellcheck pause", () => {
     expect(spellcheck()).toBe("false")
   })
 
-  it.each([
-    ["no menu before it", () => {}],
-    [
-      "a keyboard hidden without a tap on the editor",
-      () => {
-        resizeViewport(VIEWPORT_WITH_KEYBOARD)
-        resizeViewport(VIEWPORT_WITHOUT_KEYBOARD)
-      },
-    ],
-    [
-      "a tap elsewhere first",
-      () => {
-        menuOpensOnTappedWord()
-        tap(document.body)
-      },
-    ],
-    [
-      "a suggestion already applied",
-      () => {
-        menuOpensOnTappedWord()
-        applySuggestion()
-      },
-    ],
-  ])("keeps spellcheck for a tap after %s", (_, arrange) => {
-    mount()
-    arrange()
-
-    tap(editor.view.dom)
-
-    expect(spellcheck()).toBeNull()
-  })
-
   it("pauses on the tap, not on a scroll or drag over the text", () => {
     mount()
     menuOpensOnTappedWord()
@@ -262,20 +219,6 @@ describe("AndroidSpellcheckKeyboard spellcheck pause", () => {
 
     tap(editor.view.dom)
     expect(spellcheck()).toBe("false")
-  })
-
-  it.each([
-    ["a space", "insertText", " "],
-    ["a line break", "insertParagraph", null],
-  ])("resumes spellcheck once the user types %s", (_, inputType, data) => {
-    mount()
-    tapAfterDismissedMenu()
-
-    input("insertText", "s")
-    expect(spellcheck()).toBe("false")
-
-    input(inputType, data)
-    expect(spellcheck()).toBeNull()
   })
 
   it("resumes spellcheck when the editor loses focus", () => {

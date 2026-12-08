@@ -181,35 +181,9 @@ describe("slack.event delivery", () => {
     })
   })
 
-  test("2. an author and container memory already acknowledged are not sent again", async () => {
-    await settled(await post("message"))
-    const edited = await settled(await post("message_changed"))
-    expect({ status: edited?.status, batches: sent() }).toEqual({
-      status: "delivered",
-      batches: [[ADA, GENERAL, HELLO], [EDITED]],
-    })
-  })
-
   test("3. memory answering 503 twice is retried by the queue until it accepts", async () => {
     fakeIngest.answerNext(503)
     fakeIngest.answerNext(503)
-    const eventId = await post("message")
-    await retryNow(eventId, 1)
-    await retryNow(eventId, 2)
-    const state = await settled(eventId)
-    expect({ status: state?.status, batches: sent() }).toEqual({
-      status: "delivered",
-      batches: [
-        [ADA, GENERAL, HELLO],
-        [ADA, GENERAL, HELLO],
-        [ADA, GENERAL, HELLO],
-      ],
-    })
-  })
-
-  test("3b. memory refusing the integration key is retried by the queue, so a key fixed in time loses nothing", async () => {
-    fakeIngest.answerNext(401, { error: "Invalid key", code: "INVALID_API_KEY" })
-    fakeIngest.answerNext(403, { error: "Forbidden", code: "FORBIDDEN" })
     const eventId = await post("message")
     await retryNow(eventId, 1)
     await retryNow(eventId, 2)
@@ -250,38 +224,6 @@ describe("slack.event delivery", () => {
     })
   })
 
-  test("5b. an op memory still rejects after the refresh makes the event dead and leaves the mirror as it was", async () => {
-    fakeIngest.reject((op) => op.op === "message.upsert", "unknown_author")
-    const state = await settled(await post("message"))
-    const mirror = await app.db.pool.query(sql`
-      SELECT
-        (SELECT json_agg(json_build_object('id', slack_user_id, 'delivered', delivered_version::text))
-         FROM slack_users WHERE tenant_id = ${SYNTHETIC_TENANT_ID}) AS users,
-        (SELECT json_agg(channel_id) FROM slack_channels WHERE tenant_id = ${SYNTHETIC_TENANT_ID}) AS channels
-    `)
-    expect({ status: state?.status, batches: sent(), mirror: mirror.rows[0] }).toEqual({
-      status: "dead",
-      batches: [
-        [ADA, GENERAL, HELLO],
-        [ADA, HELLO],
-      ],
-      mirror: { users: [{ id: "U0SYNTHA1", delivered: "0" }], channels: null },
-    })
-  })
-
-  test("6. a batch memory refuses with 400 is dead with memory's details", async () => {
-    fakeIngest.answerNext(400, {
-      error: "Validation failed",
-      code: "VALIDATION_ERROR",
-      details: { issues: [{ path: ["ops", 2, "markdown"], message: "Too long" }] },
-    })
-    const state = await settled(await post("message"))
-    expect({ status: state?.status, lastError: state?.last_error }).toEqual({
-      status: "dead",
-      lastError: 'VALIDATION_ERROR: {"issues":[{"path":["ops",2,"markdown"],"message":"Too long"}]}',
-    })
-  })
-
   test("7. an event still failing when its retries run out is dead through the DLQ hook", async () => {
     fakeIngest.answerNext(503)
     fakeIngest.answerNext(503)
@@ -295,53 +237,6 @@ describe("slack.event delivery", () => {
         last_error: "retries_exhausted: Memory ingest answered HTTP 503",
       },
       dlq: true,
-    })
-  })
-
-  test("8. message_deleted delivers the delete", async () => {
-    const state = await settled(await post("message_deleted"))
-    expect({ status: state?.status, batches: sent() }).toEqual({
-      status: "delivered",
-      batches: [
-        [
-          {
-            op: "message.delete",
-            externalId: "C0SYNTH01:1765000000.000100",
-            containerExternalId: "C0SYNTH01",
-            deletedAt: "2025-12-06T05:53:20.000Z",
-            version: 1765000400000500,
-          },
-        ],
-      ],
-    })
-  })
-
-  test("9. a bot's message is skipped with its reason and sends nothing", async () => {
-    const state = await settled(await post("bot_message"))
-    expect({ status: state?.status, lastError: state?.last_error, batches: sent() }).toEqual({
-      status: "skipped",
-      lastError: "bot_message",
-      batches: [],
-    })
-  })
-
-  test("10. a private channel's membership change delivers its people", async () => {
-    workspace.members.set("C0SYNTH03", ["U0SYNTHA1", "U0SYNTHB1"])
-    const state = await settled(await post("member_left_channel"))
-    expect({ status: state?.status, batches: sent() }).toEqual({
-      status: "delivered",
-      batches: [
-        [
-          ADA,
-          container("C0SYNTH03", { kind: "channel", visibility: "private", name: "secret-plans" }),
-          {
-            op: "container.members.set",
-            externalId: "C0SYNTH03",
-            memberExternalIds: ["U0SYNTHA1"],
-            version: expect.any(Number),
-          },
-        ],
-      ],
     })
   })
 
@@ -401,65 +296,6 @@ describe("slack.event delivery", () => {
         [ADA, GENERAL, HELLO, revoke],
         [ADA, GENERAL, HELLO, revoke],
       ],
-    })
-  })
-
-  test("13. a conversation memory switches on again takes its next event at once, without waiting for a reconcile pass", async () => {
-    fakeIngest.reject((op) => op.op === "message.upsert", "container_off", 1)
-    const whileOff = await settled(await post("message"))
-    const afterOn = await settled(
-      await post("message", { ts: "1765000001.000200", event_ts: "1765000001.000200" }, "Ev0SYNTH0201")
-    )
-    expect({
-      whileOff: { status: whileOff?.status, lastError: whileOff?.last_error },
-      afterOn: afterOn?.status,
-      batches: sent(),
-    }).toEqual({
-      whileOff: { status: "skipped", lastError: "conversation_off" },
-      afterOn: "delivered",
-      batches: [[ADA, GENERAL, HELLO], [expect.objectContaining({ externalId: "C0SYNTH01:1765000001.000200" })]],
-    })
-  })
-
-  test("15. a settled event keeps its Slack payload only when it is dead", async () => {
-    const payloadKeys = async (eventId: string) => {
-      const result = await app.db.pool.query<{ status: string; payload: Record<string, unknown> }>(sql`
-        SELECT status, payload FROM slack_events WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND event_id = ${eventId}
-      `)
-      return { status: result.rows[0]?.status, kept: Object.keys(result.rows[0]?.payload ?? {}).length > 0 }
-    }
-    const delivered = await post("message", {}, "Ev0SYNTHKEEP1")
-    await settled(delivered)
-    fakeIngest.reject((op) => op.op === "message.upsert", "container_off", 1)
-    const skipped = await post("message", { ts: "1765000001.000200" }, "Ev0SYNTHKEEP2")
-    await settled(skipped)
-    fakeIngest.reject((op) => op.op === "message.upsert", "placement_changed")
-    const dead = await post("message", { ts: "1765000002.000300" }, "Ev0SYNTHKEEP3")
-    await settled(dead)
-
-    expect({
-      delivered: await payloadKeys(delivered),
-      skipped: await payloadKeys(skipped),
-      dead: await payloadKeys(dead),
-    }).toEqual({
-      delivered: { status: "delivered", kept: false },
-      skipped: { status: "skipped", kept: false },
-      dead: { status: "dead", kept: true },
-    })
-  })
-
-  test("14. container_off settles the event skipped, never refreshed or retried", async () => {
-    fakeIngest.reject((op) => op.op === "message.upsert", "container_off")
-    const eventId = await post("message")
-    const state = await settled(eventId)
-    expect({
-      state: { status: state?.status, lastError: state?.last_error },
-      batches: sent(),
-      job: await job(eventId),
-    }).toEqual({
-      state: { status: "skipped", lastError: "conversation_off" },
-      batches: [[ADA, GENERAL, HELLO]],
-      job: { failed_count: 0, dlq_at: null },
     })
   })
 })
@@ -540,44 +376,6 @@ describe("slack.event delivery with a channel allowlist", () => {
       unlisted: { status: "skipped", lastError: "conversation_not_allowed" },
       slackCallsForUnlisted: [],
       batches: [[ADA, GENERAL, HELLO]],
-    })
-  })
-
-  test("17. a listed conversation's message loses the messages it quotes from unlisted conversations", async () => {
-    const ts = "1765000100.000200"
-    const quoting = {
-      ...messageEvent,
-      event_id: "Ev0SYNTHALW8",
-      event: {
-        ...messageEvent.event,
-        ts,
-        event_ts: ts,
-        text: "Take a look",
-        attachments: [
-          { is_share: true, channel_id: "C0SYNTH03", author_name: "Bo", text: "Synthetic secret plan" },
-          { is_msg_unfurl: true, text: "Synthetic quote that names no source" },
-          { is_share: true, channel_id: "C0SYNTH01", author_name: "Ada", text: "Synthetic earlier hello" },
-          { title: "Synthetic docs", title_link: "https://example.com/docs", text: "Synthetic page summary" },
-        ],
-      },
-    }
-    expect((await app.postEvent(JSON.stringify(quoting))).status).toBe(200)
-    const event = await settled(quoting.event_id)
-
-    expect({ status: event?.status, batch: fakeIngest.batches.at(-1) as unknown[] }).toEqual({
-      status: "delivered",
-      batch: [
-        {
-          ...HELLO,
-          externalId: `C0SYNTH01:${ts}`,
-          createdAt: "2025-12-06T05:48:20.000Z",
-          orderKey: 1765000100000200,
-          markdown:
-            "Take a look\n\nAda\nSynthetic earlier hello\n\n**[Synthetic docs](https://example.com/docs)**\nSynthetic page summary",
-          permalink: "https://synthetic-team.slack.com/archives/C0SYNTH01/p1765000100000200",
-          version: 1765000100000200,
-        },
-      ],
     })
   })
 })

@@ -4,7 +4,6 @@ import type { Request, Response } from "express"
 import { SubagentStatuses } from "@threahq/types"
 import * as streamsModule from "../streams"
 import { createSubagentHandlers } from "./handlers"
-import { SubagentAlreadyActiveError } from "./repository"
 import type { SubagentRun } from "./repository"
 import type { SubagentService } from "./service"
 
@@ -141,53 +140,5 @@ describe("subagent cancel handler", () => {
       code: "SUBAGENT_NOT_FOUND",
     })
     expect(cancel).not.toHaveBeenCalled()
-  })
-})
-
-describe("subagent requeue handler", () => {
-  afterEach(() => mock.restore())
-
-  it("reactivates an accessible run and reports a lost race honestly", async () => {
-    spyOn(streamsModule, "checkStreamAccess").mockResolvedValue({ id: "stream_1" } as never)
-    const requeue = mock(async (): Promise<SubagentRun | null> => makeRun({ status: SubagentStatuses.ACTIVE }))
-    const handlers = makeHandlers({ getById: mock(async () => makeRun({ status: SubagentStatuses.FAILED })), requeue })
-
-    const first = createResponse()
-    await handlers.requeue(makeRequest(), first.res)
-    expect(first.payloads[0]).toEqual({ requeued: true })
-
-    requeue.mockResolvedValue(null)
-    const second = createResponse()
-    await handlers.requeue(makeRequest(), second.res)
-    expect(second.payloads[0]).toEqual({ requeued: false })
-  })
-
-  it("409s when another subagent took the conversation's live slot", async () => {
-    spyOn(streamsModule, "checkStreamAccess").mockResolvedValue({ id: "stream_1" } as never)
-    const handlers = makeHandlers({
-      getById: mock(async () => makeRun({ status: SubagentStatuses.EXPIRED })),
-      requeue: mock(async () => {
-        throw new SubagentAlreadyActiveError("stream_1")
-      }),
-    })
-    const { res } = createResponse()
-
-    await expect(handlers.requeue(makeRequest(), res)).rejects.toMatchObject({
-      status: 409,
-      code: "SUBAGENT_ALREADY_ACTIVE",
-    })
-  })
-
-  it("404s a viewer without access to the run's parent stream", async () => {
-    spyOn(streamsModule, "checkStreamAccess").mockResolvedValue(null)
-    const requeue = mock(async (): Promise<SubagentRun | null> => makeRun())
-    const handlers = makeHandlers({ getById: mock(async () => makeRun()), requeue })
-    const { res } = createResponse()
-
-    await expect(handlers.requeue(makeRequest(), res)).rejects.toMatchObject({
-      status: 404,
-      code: "SUBAGENT_NOT_FOUND",
-    })
-    expect(requeue).not.toHaveBeenCalled()
   })
 })

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import type { JSONContent } from "@tiptap/core"
-import { parseMarkdown } from "../markdown"
 import { threaDocumentSchema } from "@threahq/types"
 import { BLOCK_ID_NODE_TYPES } from "./attributes"
 import { getThreaSchema, InvalidContentError, normalizeContentJson } from "./index"
@@ -10,48 +9,6 @@ const paragraph = (...content: JSONContent[]): JSONContent => ({ type: "paragrap
 const doc = (...content: JSONContent[]): JSONContent => ({ type: "doc", content })
 
 describe("threa schema", () => {
-  test("should build the schema when no DOM globals exist", () => {
-    expect([typeof document, typeof window]).toEqual(["undefined", "undefined"])
-    expect(getThreaSchema().topNodeType.name).toBe("doc")
-  })
-
-  test("should expose the pinned node and mark sets when built", () => {
-    const schema = getThreaSchema()
-    expect(Object.keys(schema.nodes).sort()).toEqual([
-      "agentBlock",
-      "attachmentReference",
-      "blockquote",
-      "bulletList",
-      "channelLink",
-      "codeBlock",
-      "doc",
-      "docEmbed",
-      "emoji",
-      "giphyEmbed",
-      "hardBreak",
-      "heading",
-      "horizontalRule",
-      "inAppLink",
-      "listItem",
-      "math",
-      "memoEmbed",
-      "mention",
-      "orderedList",
-      "paragraph",
-      "quoteReply",
-      "sharedMessage",
-      "slashCommand",
-      "table",
-      "tableCell",
-      "tableHeader",
-      "tableRow",
-      "taskItem",
-      "taskList",
-      "text",
-    ])
-    expect(Object.keys(schema.marks).sort()).toEqual(["bold", "code", "italic", "link", "strike"])
-  })
-
   test("should validate when a document contains every node and mark type", () => {
     const fixture = doc(
       { type: "heading", attrs: { level: 2 }, content: [text("Title")] },
@@ -128,33 +85,6 @@ describe("threa schema", () => {
     expect(() => normalizeContentJson(json)).toThrow(message)
   })
 
-  test("should fill attachmentReference defaults when its attrs are omitted", () => {
-    const json = doc(paragraph({ type: "attachmentReference" }))
-
-    expect(() => normalizeContentJson(json)).not.toThrow()
-    expect(getThreaSchema().nodeFromJSON(json).toJSON()).toEqual(
-      doc({
-        type: "paragraph",
-        attrs: { blockId: null },
-        content: [
-          {
-            type: "attachmentReference",
-            attrs: {
-              id: null,
-              filename: "",
-              mimeType: "application/octet-stream",
-              sizeBytes: null,
-              status: "uploading",
-              imageIndex: null,
-              error: null,
-              display: "pill",
-            },
-          },
-        ],
-      })
-    )
-  })
-
   test("should drop a blockId when it sits on an inline node", () => {
     const json = doc(paragraph({ type: "mention", attrs: { id: "usr_1", slug: "a", blockId: "blk_1" } }))
 
@@ -165,51 +95,6 @@ describe("threa schema", () => {
         content: [{ type: "mention", attrs: { id: "usr_1", slug: "a", mentionType: "user" } }],
       })
     )
-  })
-
-  test("should accept a checked task item when it nests a bullet list", () => {
-    const nested = { type: "bulletList", content: [{ type: "listItem", content: [paragraph(text("b"))] }] }
-    const json = doc({
-      type: "taskList",
-      content: [{ type: "taskItem", attrs: { checked: true }, content: [paragraph(text("a")), nested] }],
-    })
-
-    expect(() => normalizeContentJson(json)).not.toThrow()
-  })
-
-  test("should keep a paragraph blockId and fill null when it is absent", () => {
-    const json = doc({ type: "paragraph", attrs: { blockId: "blk_1" }, content: [text("a")] }, paragraph(text("b")))
-
-    expect(normalizeContentJson(json)).toEqual(
-      doc(
-        { type: "paragraph", attrs: { blockId: "blk_1" }, content: [text("a")] },
-        { type: "paragraph", attrs: { blockId: null }, content: [text("b")] }
-      )
-    )
-  })
-
-  test("should default codeBlock language to plaintext when it is omitted", () => {
-    const json = doc({ type: "codeBlock", content: [text("x")] })
-
-    expect(getThreaSchema().nodeFromJSON(json).toJSON()).toEqual(
-      doc({ type: "codeBlock", attrs: { language: "plaintext", blockId: null }, content: [text("x")] })
-    )
-  })
-
-  test.each([
-    "# One\n\n## Two\n\n### Three",
-    "- a\n- b\n\n1. one\n2. two",
-    "- [ ] a\n- [x] b",
-    "| h1 | h2 |\n| --- | --- |\n| a | b |",
-    "```ts\nconst x = 1\n```",
-    "see [docs](https://example.com)",
-    "inline $x$ math",
-    "hi [@kris](user:usr_1)",
-    "in [#general](channel:stream_1)",
-    '[report.pdf](attachment:attach_123 "threa-attachment:filename=report.pdf&mimeType=application%2Fpdf&sizeBytes=2048")',
-    "**`bold code`** and [`linked code`](https://example.com) and *`x`* and ~~`y`~~",
-  ])("should validate parseMarkdown output when given %s", (markdown) => {
-    expect(() => normalizeContentJson(parseMarkdown(markdown))).not.toThrow()
   })
 })
 

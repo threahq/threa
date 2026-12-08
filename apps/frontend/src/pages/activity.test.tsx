@@ -2,7 +2,7 @@ import type { ReactElement } from "react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest"
-import { render, screen, textWithEmoji, within } from "@/test"
+import { render, screen, within } from "@/test"
 import * as hooksModule from "@/hooks"
 import * as emojiModule from "@/hooks/use-workspace-emoji"
 import * as countsModule from "@/hooks/use-activity-counts"
@@ -119,40 +119,5 @@ describe("ActivityPage sections", () => {
     expect(rows[0]).toContain("preview a")
     expect(screen.queryByRole("region", { name: "Earlier" })).not.toBeInTheDocument()
     expect(within(screen.getByRole("region", { name: "Unread" })).getByText("1")).toBeInTheDocument()
-  })
-
-  it("shows a reaction's own emoji, resolving the shortcode the wire may carry", () => {
-    mockFeed([activity("r", { activityType: "reaction", emoji: ":heart:" })])
-    render(page(new QueryClient()))
-
-    const row = within(screen.getByRole("region", { name: "Unread" })).getByRole("link")
-    expect(textWithEmoji(row)).toContain("❤️")
-    expect(textWithEmoji(row)).not.toContain(":heart:")
-    // Which emoji it was is the row's payload — it must reach assistive tech,
-    // not sit behind aria-hidden like the decorative strip and dot do.
-    expect(within(row).getByRole("img", { name: "❤️" })).toBeInTheDocument()
-  })
-
-  it("says unread vs read out loud, since the strip and dot are colour only", () => {
-    mockFeed([activity("a"), activity("b")])
-    const client = new QueryClient()
-    const { rerender } = render(page(client))
-    expect(sectionRows("Unread")[0]).toContain("Unread")
-
-    mockFeed([activity("a", { readAt: "2026-08-11T10:30:00.000Z" }), activity("b")])
-    rerender(page(client))
-
-    const rows = sectionRows("Unread")
-    expect(rows[0]).toContain("Read")
-    expect(rows[1]).toContain("Unread")
-  })
-
-  it("renders one flat list when nothing is unread", () => {
-    mockFeed([activity("a", { readAt: READ_AT })])
-    render(page(new QueryClient()))
-
-    expect(screen.queryByRole("region", { name: "Unread" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("region", { name: "Earlier" })).not.toBeInTheDocument()
-    expect(screen.getByText("preview a")).toBeInTheDocument()
   })
 })

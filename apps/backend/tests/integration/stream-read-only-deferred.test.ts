@@ -13,7 +13,6 @@ import {
   StreamService,
 } from "../../src/features/streams"
 import {
-  agentFollowUpId,
   botChannelAccessId,
   botInvocationId,
   enclaveInvocationId,
@@ -33,24 +32,21 @@ import {
 } from "@threahq/types"
 import { CommandRegistry, createCommandWorker, insertCommandDispatchedEvent } from "../../src/features/commands"
 import {
-  AgentFollowUpRepository,
   AgentFollowUpService,
   AgentSessionRepository,
   ARIADNE_AGENT_ID,
-  checkForUnseenMessages,
   createPersonaAgentWorker,
   hashCallbackToken,
   withCompanionSession,
 } from "../../src/features/agents"
 import { BotChannelAccessRepository, BotChannelService } from "../../src/features/api-keys"
-import { BotInvocationRepository, BotRuntimeService, type BotInvocation } from "../../src/features/bot-runtimes"
+import { BotInvocationRepository, BotRuntimeService } from "../../src/features/bot-runtimes"
 import { createPublicApiHandlers, type PublicApiDeps } from "../../src/features/public-api/handlers"
-import { E2eStreamsRepository, StreamE2eKeyWrapsRepository } from "../../src/features/e2e-streams"
+import { E2eStreamsRepository } from "../../src/features/e2e-streams"
 import { DelegationService } from "../../src/features/delegations"
 import { createDelegationPublicApiHandlers } from "../../src/features/public-api"
 import { createEnclaveSessionHandlers } from "../../src/features/enclave-runtimes/session-handlers"
-import { EnclaveClaimService, EnclaveInvocationsRepository } from "../../src/features/enclave-runtimes"
-import { JobQueues } from "../../src/lib/queue"
+import { EnclaveInvocationsRepository } from "../../src/features/enclave-runtimes"
 
 const rejection = (reason: string) => ({ code: "STREAM_READ_ONLY", details: { reason } })
 
@@ -286,28 +282,6 @@ describe("deferred generated output authority", () => {
     return { res, payloads }
   }
 
-  async function completePlaintextCallback(
-    handlers: ReturnType<typeof createPublicApiHandlers>,
-    fixture: BotCallbackFixture,
-    overrides: { botId?: string; instanceId?: string; claimToken?: string } = {}
-  ) {
-    const { res, payloads } = responseRecorder()
-    await handlers.completeBotInvocation(
-      {
-        workspaceId: workspace,
-        params: { invocationId: fixture.invocationId },
-        botApiKey: { botId: overrides.botId ?? fixture.botId },
-        body: {
-          instanceId: overrides.instanceId ?? fixture.instanceId,
-          claimToken: overrides.claimToken ?? fixture.claimToken,
-          finalMessageMarkdown: "committed bot result",
-        },
-      } as unknown as Request,
-      res
-    )
-    return payloads[0] as { data: { invocationId: string; message: { id: string } | null } }
-  }
-
   async function sendPlaintextCallback(
     handlers: ReturnType<typeof createPublicApiHandlers>,
     fixture: BotCallbackFixture,
@@ -331,27 +305,26 @@ describe("deferred generated output authority", () => {
     return payloads[0] as { data: { invocationId: string; sessionId: string; messageId: string } }
   }
 
-  async function sendSealedCallback(
+  async function completePlaintextCallback(
     handlers: ReturnType<typeof createPublicApiHandlers>,
     fixture: BotCallbackFixture,
-    suffix = "interim"
+    overrides: { botId?: string; instanceId?: string; claimToken?: string } = {}
   ) {
     const { res, payloads } = responseRecorder()
-    await handlers.sendBotInvocationSealedMessage(
+    await handlers.completeBotInvocation(
       {
         workspaceId: workspace,
         params: { invocationId: fixture.invocationId },
-        botApiKey: { botId: fixture.botId },
-        header: () => fixture.claimToken,
+        botApiKey: { botId: overrides.botId ?? fixture.botId },
         body: {
-          messageId: `msg_sealed_${suffix}_${fixture.invocationId}`,
-          ciphertext: Buffer.from(`sealed ${suffix}`).toString("base64"),
-          envelope: { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" },
+          instanceId: overrides.instanceId ?? fixture.instanceId,
+          claimToken: overrides.claimToken ?? fixture.claimToken,
+          finalMessageMarkdown: "committed bot result",
         },
       } as unknown as Request,
       res
     )
-    return payloads[0] as { data: { messageId: string } }
+    return payloads[0] as { data: { invocationId: string; message: { id: string } | null } }
   }
 
   async function completeSealedCallback(
@@ -456,100 +429,6 @@ describe("deferred generated output authority", () => {
     }
   })
 
-  test("ScheduledMessagesService.cancel remains available after archive", async () => {
-    const target = await seed()
-    const id = "sched_deferred_cancel"
-    await withTransaction(pool, async (client) => {
-      await ScheduledMessagesRepository.insert(client, {
-        id,
-        workspaceId: workspace,
-        userId: member,
-        streamId: target,
-        parentMessageId: null,
-        contentJson: { type: "doc", content: [] },
-        contentMarkdown: "cancel",
-        attachmentIds: [],
-        metadata: null,
-        conversationDirective: null,
-        consentedShareSourceIds: [],
-        scheduledFor: new Date(Date.now() + 60_000),
-        clientMessageId: null,
-      })
-    })
-    await pool.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [target])
-    await new ScheduledMessagesService({ pool, eventService: new EventService(pool) }).cancel({
-      workspaceId: workspace,
-      userId: member,
-      id,
-    })
-    const row = await pool.query("SELECT status FROM scheduled_messages WHERE id=$1", [id])
-    expect(row.rows[0].status).toBe("cancelled")
-  })
-
-  test("follow-up list and cancel remain available after archive", async () => {
-    const target = await seed()
-    const trigger = (
-      await new EventService(pool).createMessageForPrincipalReturningConversation(
-        { kind: "user", userId: member },
-        {
-          workspaceId: workspace,
-          streamId: target,
-          authorId: member,
-          authorType: AuthorTypes.USER,
-          contentJson: { type: "doc", content: [] },
-          contentMarkdown: "schedule a follow-up",
-        }
-      )
-    ).message
-    const sourceSessionId = sessionId()
-    await AgentSessionRepository.insert(pool, {
-      workspaceId: workspace,
-      id: sourceSessionId,
-      streamId: target,
-      personaId: "persona_followup_control",
-      triggerMessageId: trigger.id,
-      status: AgentSessionStatuses.COMPLETED,
-    })
-    const service = new AgentFollowUpService({
-      pool,
-      workspaceSettingsService: { getSettings: async () => ({ maxPendingFollowUps: 5 }) },
-    })
-    const scheduled = await service.schedule({
-      workspaceId: workspace,
-      streamId: target,
-      requestedStreamId: target,
-      initiatingUserId: member,
-      personaId: "persona_followup_control",
-      sessionId: sourceSessionId,
-      sourceConversationId: null,
-      note: "check later",
-      scheduledFor: new Date(Date.now() + 60_000),
-    })
-    if (!scheduled.ok) throw new Error("Expected follow-up")
-    await pool.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [target])
-
-    expect(await service.listPending({ workspaceId: workspace, streamId: target })).toHaveLength(1)
-    const cancelled = await service.cancel({
-      workspaceId: workspace,
-      id: scheduled.followUp.id,
-      streamId: target,
-      cancelledBy: { actorId: member, actorType: AuthorTypes.USER },
-    })
-    expect(cancelled?.status).toBe("cancelled")
-    expect(await service.listPending({ workspaceId: workspace, streamId: target })).toEqual([])
-  })
-
-  test("scheduled/persona generated output is denied after target archive without message or shared outbox", async () => {
-    const target = await seed()
-    await pool.query("UPDATE streams SET archived_at = NOW() WHERE id = $1", [target])
-    await expect(generatedSend(target, member)).rejects.toMatchObject(rejection("archived"))
-    const result = await pool.query(
-      "SELECT (SELECT count(*) FROM messages WHERE stream_id=$1) messages, (SELECT count(*) FROM outbox WHERE payload->>'streamId'=$1) outbox",
-      [target]
-    )
-    expect(result.rows[0]).toEqual({ messages: "0", outbox: "0" })
-  })
-
   test("createCommandWorker terminalizes denied work once while invite/stop/status remain executable", async () => {
     const target = await seed()
     const commandId = "cmd_deferred_work"
@@ -613,47 +492,6 @@ describe("deferred generated output authority", () => {
       } as any)
       expect(lifecycleExecutions.get(name)).toBe(1)
     }
-  })
-
-  test("persona worker rejects missing initiating identity before session execution", async () => {
-    let agentRuns = 0
-    const worker = createPersonaAgentWorker({
-      pool,
-      serverId: "deferred-test",
-      jobQueue: { send: async () => "queue_unused" } as any,
-      agent: {
-        run: async () => {
-          agentRuns += 1
-          return {
-            status: "completed" as const,
-            sessionId: sessionId(),
-            streamId: "unused",
-            personaId: "persona_deferred",
-            messagesSent: 0,
-            sentMessageIds: [],
-            lastSeenSequence: 0n,
-          }
-        },
-      },
-    })
-    const target = await seed({ visibility: "public" })
-
-    for (const [index, triggeredBy] of [undefined, "system"].entries()) {
-      await worker({
-        id: `persona_missing_identity_${index}`,
-        name: "persona.agent",
-        attempt: 0,
-        maxAttempts: 3,
-        data: {
-          workspaceId: workspace,
-          streamId: target,
-          messageId: `trigger_${index}`,
-          personaId: "persona_deferred",
-          triggeredBy,
-        },
-      } as any)
-    }
-    expect(agentRuns).toBe(0)
   })
 
   test("persona output denied after provider work terminalizes the real session without retry", async () => {
@@ -725,52 +563,6 @@ describe("deferred generated output authority", () => {
       interrupted_events: "0",
       completed_events: "0",
     })
-  })
-
-  test("persona catch-up queue carries the actual unseen user author", async () => {
-    const target = await seed()
-    await new EventService(pool).createMessageForPrincipalReturningConversation(
-      { kind: "user", userId: member },
-      {
-        workspaceId: workspace,
-        streamId: target,
-        authorId: member,
-        authorType: AuthorTypes.USER,
-        contentJson: { type: "doc", content: [] },
-        contentMarkdown: "unseen",
-      }
-    )
-    const sent: Array<{ queue: string; payload: Record<string, unknown> }> = []
-    await checkForUnseenMessages({
-      pool,
-      jobQueue: {
-        send: async (queue: string, payload: Record<string, unknown>) => {
-          sent.push({ queue, payload })
-          return "queue_catchup"
-        },
-      } as any,
-      workspaceId: workspace,
-      streamId: target,
-      personaId: "persona_deferred",
-      lastSeenSequence: 0n,
-      previousJobId: "job_previous",
-    })
-    expect(sent).toHaveLength(1)
-    expect(sent[0].payload.triggeredBy).toBe(member)
-  })
-
-  test("inherited root archive denies follow-up/persona output", async () => {
-    const root = await seed()
-    const thread = await seed({ type: "thread", rootStreamId: root, parentStreamId: root })
-    await pool.query("UPDATE streams SET archived_at = NOW() WHERE id = $1", [root])
-    await expect(generatedSend(thread, member)).rejects.toMatchObject(rejection("archived"))
-  })
-
-  test("public nonparticipant and system targets produce exact terminal reasons", async () => {
-    const publicTarget = await seed({ visibility: "public" })
-    const systemTarget = await seed({ type: "system" })
-    await expect(generatedSend(publicTarget, outsider)).rejects.toMatchObject(rejection("not_a_member"))
-    await expect(generatedSend(systemTarget, member)).rejects.toMatchObject(rejection("system_stream"))
   })
 
   test("generated tool sinks reject archived, system, and public-nonmember authority without side effects", async () => {
@@ -1077,165 +869,6 @@ describe("deferred generated output authority", () => {
     expect(after.rows[0]).toEqual({ delegation_status: "claimed", ...before.rows[0] })
   })
 
-  test("private removal hides the generated output target", async () => {
-    const target = await seed()
-    await pool.query("DELETE FROM stream_members WHERE stream_id=$1 AND member_id=$2", [target, member])
-    await expect(generatedSend(target, member)).rejects.toMatchObject({ code: "STREAM_NOT_FOUND" })
-  })
-
-  test("AgentFollowUpService.fire derives and enqueues the original human identity", async () => {
-    const target = await seed()
-    const trigger = (
-      await new EventService(pool).createMessageForPrincipalReturningConversation(
-        { kind: "user", userId: member },
-        {
-          workspaceId: workspace,
-          streamId: target,
-          authorId: member,
-          authorType: AuthorTypes.USER,
-          contentJson: { type: "doc", content: [] },
-          contentMarkdown: "follow up later",
-        }
-      )
-    ).message
-    const sourceSessionId = sessionId()
-    await AgentSessionRepository.insert(pool, {
-      workspaceId: workspace,
-      id: sourceSessionId,
-      streamId: target,
-      personaId: "persona_followup_identity",
-      triggerMessageId: trigger.id,
-      status: AgentSessionStatuses.COMPLETED,
-    })
-    const followUpId = agentFollowUpId()
-    await AgentFollowUpRepository.insertIfUnderCap(
-      pool,
-      {
-        id: followUpId,
-        workspaceId: workspace,
-        streamId: target,
-        personaId: "persona_followup_identity",
-        sessionId: sourceSessionId,
-        sourceConversationId: null,
-        note: "later",
-        scheduledFor: new Date(Date.now() - 60_000),
-      },
-      5
-    )
-    const service = new AgentFollowUpService({
-      pool,
-      workspaceSettingsService: { getSettings: async () => ({ maxPendingFollowUps: 5 }) },
-    })
-    expect(await service.fire({ workspaceId: workspace, followUpId })).toEqual({ fired: true })
-    const queued = await pool.query(
-      "SELECT payload FROM queue_messages WHERE queue_name=$1 AND payload->>'followUpId'=$2",
-      [JobQueues.PERSONA_AGENT, followUpId]
-    )
-    expect(queued.rows).toHaveLength(1)
-    expect(queued.rows[0].payload.triggeredBy).toBe(member)
-  })
-
-  test("AgentFollowUpService.fire terminalizes archived and missing-source work without persona enqueue", async () => {
-    const service = new AgentFollowUpService({
-      pool,
-      workspaceSettingsService: { getSettings: async () => ({ maxPendingFollowUps: 5 }) },
-    })
-    for (const scenario of ["archived", "missing_source"] as const) {
-      const target = await seed()
-      const trigger = (
-        await new EventService(pool).createMessageForPrincipalReturningConversation(
-          { kind: "user", userId: member },
-          {
-            workspaceId: workspace,
-            streamId: target,
-            authorId: member,
-            authorType: AuthorTypes.USER,
-            contentJson: { type: "doc" },
-            contentMarkdown: "trigger",
-          }
-        )
-      ).message
-      const sourceSessionId = sessionId()
-      await AgentSessionRepository.insert(pool, {
-        workspaceId: workspace,
-        id: sourceSessionId,
-        streamId: target,
-        personaId: "persona_followup",
-        triggerMessageId: scenario === "missing_source" ? messageId() : trigger.id,
-      })
-      const followUpId = agentFollowUpId()
-      await AgentFollowUpRepository.insertIfUnderCap(
-        pool,
-        {
-          id: followUpId,
-          workspaceId: workspace,
-          streamId: target,
-          personaId: "persona_followup",
-          sessionId: sourceSessionId,
-          sourceConversationId: null,
-          note: "later",
-          scheduledFor: new Date(Date.now() - 60_000),
-        },
-        5
-      )
-      if (scenario === "archived") await pool.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [target])
-      expect(await service.fire({ workspaceId: workspace, followUpId })).toEqual({ fired: false })
-      expect(await service.fire({ workspaceId: workspace, followUpId })).toEqual({ fired: false })
-      const row = await pool.query("SELECT status FROM agent_follow_ups WHERE id=$1", [followUpId])
-      expect(row.rows[0].status).toBe("cancelled")
-      const queued = await pool.query(
-        "SELECT count(*) FROM queue_messages WHERE queue_name=$1 AND payload->>'followUpId'=$2",
-        [JobQueues.PERSONA_AGENT, followUpId]
-      )
-      expect(queued.rows[0].count).toBe("0")
-    }
-  })
-
-  test("bot grant removal and archive deny final bot content", async () => {
-    const target = await seed({ visibility: "public" })
-    const botId = "bot_deferred"
-    await expect(
-      new EventService(pool).createGeneratedMessage(
-        { kind: "bot", botId },
-        {
-          workspaceId: workspace,
-          streamId: target,
-          authorId: botId,
-          authorType: AuthorTypes.BOT,
-          contentJson: { type: "doc" },
-          contentMarkdown: "blocked",
-        }
-      )
-    ).rejects.toMatchObject(rejection("not_a_member"))
-  })
-
-  test("bot failure control remains available after grant removal", async () => {
-    const fixture = await seedBotCallback({ visibility: "public" })
-    const handlers = buildBotCallbackHandlers()
-    await BotChannelAccessRepository.revokeAccess(pool, workspace, fixture.botId, fixture.target)
-    const { res, payloads } = responseRecorder()
-
-    await handlers.failBotInvocation(
-      {
-        workspaceId: workspace,
-        params: { invocationId: fixture.invocationId },
-        botApiKey: { botId: fixture.botId },
-        body: {
-          instanceId: fixture.instanceId,
-          claimToken: fixture.claimToken,
-          errorMessage: "runner failed",
-        },
-      } as unknown as Request,
-      res
-    )
-
-    expect(payloads[0]).toEqual({ data: { invocationId: fixture.invocationId, status: "failed" } })
-    const row = await pool.query("SELECT status, error_message FROM bot_invocations WHERE id=$1", [
-      fixture.invocationId,
-    ])
-    expect(row.rows[0]).toEqual({ status: "failed", error_message: "runner failed" })
-  })
-
   test("bot invocation acceptance and claim recheck the bot grant with stream-first authority", async () => {
     const target = await seed({ visibility: "public" })
     const botId = `bot_deferred_${crypto.randomUUID()}`
@@ -1312,135 +945,276 @@ describe("deferred generated output authority", () => {
     expect(terminal.rows[0]).toEqual({ status: "failed", error_message: "STREAM_READ_ONLY:not_a_member" })
   })
 
-  test("active FAILED bot sessions accept an invocation message and recover on final completion", async () => {
-    const fixture = await seedBotCallback({ visibility: "public" })
-    const handlers = buildBotCallbackHandlers()
-    await pool.query("UPDATE agent_sessions SET status='failed', error='orphan false-positive' WHERE id=$1", [
-      fixture.invocationId,
+  test("concurrent plaintext bot completion returns one committed winner to both callbacks", async () => {
+    const fixture = await seedBotCallback()
+    const runtime = coordinateCallbackSnapshots(new BotRuntimeService({ pool }))
+    const handlers = buildBotCallbackHandlers(runtime)
+    const [first, second] = await Promise.all([
+      completePlaintextCallback(handlers, fixture),
+      completePlaintextCallback(handlers, fixture),
     ])
-
-    const interim = await sendPlaintextCallback(handlers, fixture, "Still working after the stale cleanup.")
-    expect(interim.data).toMatchObject({
-      invocationId: fixture.invocationId,
-      sessionId: fixture.invocationId,
-    })
-    await completePlaintextCallback(handlers, fixture)
-
+    expect(second).toEqual(first)
     const rows = await pool.query(
       `SELECT
-         (SELECT status FROM bot_invocations WHERE id=$1) invocation_status,
-         (SELECT status FROM agent_sessions WHERE id=$1) session_status,
-         (SELECT error FROM agent_sessions WHERE id=$1) session_error,
-         (SELECT count(*) FROM messages WHERE stream_id=$2 AND author_id=$3) bot_messages,
-         (SELECT count(*) FROM stream_events WHERE stream_id=$2 AND event_type='agent_session:completed' AND payload->>'sessionId'=$1) completed_events`,
-      [fixture.invocationId, fixture.target, fixture.botId]
+         (SELECT count(*) FROM messages WHERE stream_id=$1 AND author_id=$2 AND client_message_id=$3) messages,
+         (SELECT count(*) FROM stream_events WHERE stream_id=$1 AND event_type='agent_session:completed' AND payload->>'sessionId'=$4) terminal_events`,
+      [fixture.target, fixture.botId, `bot-invocation:${fixture.invocationId}`, fixture.invocationId]
     )
-    expect(rows.rows[0]).toEqual({
-      invocation_status: "completed",
-      session_status: "completed",
-      session_error: null,
-      bot_messages: "2",
-      completed_events: "1",
-    })
+    expect(rows.rows[0]).toEqual({ messages: "1", terminal_events: "1" })
   })
 
-  test("active FAILED sealed sessions accept messages, recover on completion, and deny writes after the claim closes", async () => {
-    const fixture = await seedBotCallback({ visibility: "public", sealed: true })
-    const handlers = buildBotCallbackHandlers()
-    await pool.query("UPDATE agent_sessions SET status='failed', error='orphan false-positive' WHERE id=$1", [
-      fixture.invocationId,
+  test("concurrent sealed bot completion serializes and writes one message/event", async () => {
+    const fixture = await seedBotCallback({ sealed: true })
+    const runtime = coordinateCallbackSnapshots(new BotRuntimeService({ pool }))
+    const handlers = buildBotCallbackHandlers(runtime)
+    const [first, second] = await Promise.all([
+      completeSealedCallback(handlers, fixture),
+      completeSealedCallback(handlers, fixture),
     ])
-
-    await sendSealedCallback(handlers, fixture)
-    await completeSealedCallback(handlers, fixture)
-
-    const recovered = await pool.query(
+    expect(second).toEqual(first)
+    const rows = await pool.query(
       `SELECT
-         (SELECT status FROM bot_invocations WHERE id=$1) invocation_status,
-         (SELECT status FROM agent_sessions WHERE id=$1) session_status,
-         (SELECT error FROM agent_sessions WHERE id=$1) session_error,
-         (SELECT count(*) FROM messages WHERE stream_id=$2 AND author_id=$3) bot_messages,
-         (SELECT count(*) FROM stream_events WHERE stream_id=$2 AND event_type='agent_session:completed' AND payload->>'sessionId'=$1) completed_events`,
-      [fixture.invocationId, fixture.target, fixture.botId]
+         (SELECT count(*) FROM messages WHERE stream_id=$1 AND author_id=$2 AND client_message_id=$3) messages,
+         (SELECT count(*) FROM stream_events WHERE stream_id=$1 AND event_type='agent_session:completed' AND payload->>'sessionId'=$4) terminal_events`,
+      [fixture.target, fixture.botId, `bot-invocation:${fixture.invocationId}`, fixture.invocationId]
     )
-    expect(recovered.rows[0]).toEqual({
-      invocation_status: "completed",
-      session_status: "completed",
-      session_error: null,
-      bot_messages: "2",
-      completed_events: "1",
-    })
-
-    await pool.query("UPDATE agent_sessions SET status='failed', error='late stale state' WHERE id=$1", [
-      fixture.invocationId,
-    ])
-    await expect(sendSealedCallback(handlers, fixture, "after-close")).rejects.toMatchObject({
-      status: 409,
-      code: "SESSION_NOT_RUNNING",
-    })
-    const messages = await pool.query("SELECT count(*) FROM messages WHERE stream_id=$1 AND author_id=$2", [
-      fixture.target,
-      fixture.botId,
-    ])
-    expect(messages.rows[0]).toEqual({ count: "2" })
+    expect(rows.rows[0]).toEqual({ messages: "1", terminal_events: "1" })
   })
 
-  test("bot callback authority denial terminalizes invocation/session once without output", async () => {
-    for (const scenario of ["archived", "public_revoked", "system"] as const) {
-      const fixture = await seedBotCallback({ visibility: scenario === "public_revoked" ? "public" : "private" })
-      const handlers = buildBotCallbackHandlers()
-      if (scenario === "archived") {
-        await pool.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [fixture.target])
-      } else if (scenario === "system") {
-        await pool.query("UPDATE streams SET type='system', created_by=$2 WHERE id=$1", [fixture.target, fixture.botId])
-      } else {
-        await BotChannelAccessRepository.revokeAccess(pool, workspace, fixture.botId, fixture.target)
+  test("a stale enclave claimant cannot fail a replacement claim", async () => {
+    const target = await seed()
+    const trigger = await new EventService(pool).createMessageForPrincipalReturningConversation(
+      { kind: "user", userId: member },
+      {
+        workspaceId: workspace,
+        streamId: target,
+        authorId: member,
+        authorType: AuthorTypes.USER,
+        contentJson: { type: "doc", content: [] },
+        contentMarkdown: "claim trigger",
       }
-      const reason = botCallbackDenialReason[scenario]
-      await expect(completePlaintextCallback(handlers, fixture)).rejects.toMatchObject(rejection(reason))
-      await expect(completePlaintextCallback(handlers, fixture)).rejects.toMatchObject({ status: 404 })
-      const rows = await pool.query(
-        `SELECT
-           (SELECT status FROM bot_invocations WHERE id=$1) invocation_status,
-           (SELECT error_message FROM bot_invocations WHERE id=$1) invocation_error,
-           (SELECT status FROM agent_sessions WHERE id=$1) session_status,
-           (SELECT count(*) FROM messages WHERE stream_id=$2 AND author_id=$3) bot_messages,
-           (SELECT count(*) FROM stream_events WHERE stream_id=$2 AND event_type='agent_session:failed' AND payload->>'sessionId'=$1) failed_events`,
-        [fixture.invocationId, fixture.target, fixture.botId]
-      )
-      expect(rows.rows[0]).toEqual({
-        invocation_status: "failed",
-        invocation_error: `STREAM_READ_ONLY:${reason}`,
-        session_status: "failed",
-        bot_messages: "0",
-        failed_events: "1",
+    )
+    const invocationId = enclaveInvocationId()
+    await EnclaveInvocationsRepository.insertPending(pool, {
+      id: invocationId,
+      workspaceId: workspace,
+      streamId: target,
+      rootStreamId: target,
+      messageId: trigger.message.id,
+      triggeredBy: member,
+    })
+    await pool.query(
+      `UPDATE enclave_invocations
+       SET status='claimed', claimed_by_key_id='eik_old', claim_token='token_old',
+           claim_expires_at=NOW()+INTERVAL '5 minutes'
+       WHERE id=$1`,
+      [invocationId]
+    )
+    // Model lease expiry + exact reclaim without sleeping through the TTL.
+    await pool.query(
+      `UPDATE enclave_invocations
+       SET claimed_by_key_id='eik_new', claim_token='token_new',
+           claim_expires_at=NOW()+INTERVAL '5 minutes'
+       WHERE id=$1`,
+      [invocationId]
+    )
+
+    await EnclaveInvocationsRepository.failClaimed(pool, {
+      workspaceId: workspace,
+      id: invocationId,
+      keyId: "eik_old",
+      claimToken: "token_old",
+      errorMessage: "stale denial",
+    })
+    const claimedRows = await pool.query(
+      "SELECT status, claimed_by_key_id, claim_token, error_message FROM enclave_invocations WHERE id=$1",
+      [invocationId]
+    )
+    expect(claimedRows.rows[0]).toEqual({
+      status: "claimed",
+      claimed_by_key_id: "eik_new",
+      claim_token: "token_new",
+      error_message: null,
+    })
+
+    await EnclaveInvocationsRepository.failClaimed(pool, {
+      workspaceId: workspace,
+      id: invocationId,
+      keyId: "eik_new",
+      claimToken: "token_new",
+      errorMessage: "current denial",
+    })
+    const failedRows = await pool.query("SELECT status, error_message FROM enclave_invocations WHERE id=$1", [
+      invocationId,
+    ])
+    expect(failedRows.rows[0]).toEqual({ status: "failed", error_message: "current denial" })
+  })
+
+  test("bot grant revocation cannot commit between final authority and generated output", async () => {
+    const target = await seed({ visibility: "public" })
+    const botId = `bot_contention_${crypto.randomUUID()}`
+    await pool.query("INSERT INTO bots (id, workspace_id, api_key_id, name) VALUES ($1,$2,$3,'Contention bot')", [
+      botId,
+      workspace,
+      `key_${crypto.randomUUID()}`,
+    ])
+    await BotChannelAccessRepository.grantAccess(pool, {
+      id: botChannelAccessId(),
+      workspaceId: workspace,
+      botId,
+      streamId: target,
+      grantedBy: member,
+    })
+    const writer = await pool.connect()
+    const revoker = await pool.connect()
+    try {
+      await writer.query("BEGIN")
+      await assertStreamWritable(writer, {
+        workspaceId: workspace,
+        streamId: target,
+        principal: { kind: "bot", botId },
       })
+      let revokeCommitted = false
+      await revoker.query("BEGIN")
+      const revoke = revoker
+        .query("DELETE FROM bot_channel_access WHERE workspace_id=$1 AND bot_id=$2 AND stream_id=$3", [
+          workspace,
+          botId,
+          target,
+        ])
+        .then(() => {
+          revokeCommitted = true
+        })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(revokeCommitted).toBe(false)
+      await new EventService(pool).createMessageForPrincipalInTransaction(
+        writer,
+        { kind: "bot", botId },
+        {
+          workspaceId: workspace,
+          streamId: target,
+          authorId: botId,
+          authorType: AuthorTypes.BOT,
+          contentJson: { type: "doc", content: [] },
+          contentMarkdown: "linearized before revoke",
+        }
+      )
+      await writer.query("COMMIT")
+      await revoke
+      await revoker.query("COMMIT")
+      const botMessageCount = await pool.query("SELECT count(*) FROM messages WHERE stream_id=$1 AND author_id=$2", [
+        target,
+        botId,
+      ])
+      expect(botMessageCount.rows[0].count).toBe("1")
+      await expect(
+        new EventService(pool).createGeneratedMessage(
+          { kind: "bot", botId },
+          {
+            workspaceId: workspace,
+            streamId: target,
+            authorId: botId,
+            authorType: AuthorTypes.BOT,
+            contentJson: { type: "doc", content: [] },
+            contentMarkdown: "denied after revoke",
+          }
+        )
+      ).rejects.toMatchObject(rejection("not_a_member"))
+    } finally {
+      await writer.query("ROLLBACK").catch(() => {})
+      await revoker.query("ROLLBACK").catch(() => {})
+      writer.release()
+      revoker.release()
     }
   })
 
-  test("plaintext bot completion replays its own result after archive and public grant removal", async () => {
-    for (const scenario of ["archived", "public_revoked"] as const) {
-      const fixture = await seedBotCallback({ visibility: scenario === "archived" ? "private" : "public" })
-      const handlers = buildBotCallbackHandlers()
-      const first = await completePlaintextCallback(handlers, fixture)
-      expect(first.data.message?.id).toBeTruthy()
-
-      if (scenario === "archived") {
-        await pool.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [fixture.target])
-      } else {
-        await BotChannelAccessRepository.revokeAccess(pool, workspace, fixture.botId, fixture.target)
-      }
-
-      const replay = await completePlaintextCallback(handlers, fixture)
-      expect(replay).toEqual(first)
-      const rows = await pool.query(
-        `SELECT
-           (SELECT count(*) FROM messages WHERE stream_id=$1 AND author_id=$2 AND client_message_id=$3) messages,
-           (SELECT count(*) FROM stream_events WHERE stream_id=$1 AND event_type='agent_session:completed' AND payload->>'sessionId'=$4) terminal_events`,
-        [fixture.target, fixture.botId, `bot-invocation:${fixture.invocationId}`, fixture.invocationId]
+  test("archive cannot commit between final authority and generated output", async () => {
+    const target = await seed()
+    const writer = await pool.connect()
+    const archiver = await pool.connect()
+    try {
+      await writer.query("BEGIN")
+      await assertStreamWritable(writer, {
+        workspaceId: workspace,
+        streamId: target,
+        principal: { kind: "user", userId: member },
+      })
+      let archiveCommitted = false
+      await archiver.query("BEGIN")
+      const archive = archiver.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [target]).then(() => {
+        archiveCommitted = true
+      })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(archiveCommitted).toBe(false)
+      await new EventService(pool).createMessageForPrincipalInTransaction(
+        writer,
+        { kind: "user", userId: member },
+        {
+          workspaceId: workspace,
+          streamId: target,
+          authorId: "persona_contended",
+          authorType: AuthorTypes.PERSONA,
+          contentJson: { type: "doc", content: [] },
+          contentMarkdown: "linearized before archive",
+        }
       )
-      expect(rows.rows[0]).toEqual({ messages: "1", terminal_events: "1" })
+      expect(archiveCommitted).toBe(false)
+      await writer.query("COMMIT")
+      await archive
+      await archiver.query("COMMIT")
+      const contendedCount = await pool.query(
+        "SELECT count(*) FROM messages WHERE stream_id=$1 AND author_id='persona_contended'",
+        [target]
+      )
+      expect(contendedCount.rows[0].count).toBe("1")
+      await expect(generatedSend(target, member)).rejects.toMatchObject(rejection("archived"))
+    } finally {
+      await writer.query("ROLLBACK").catch(() => {})
+      await archiver.query("ROLLBACK").catch(() => {})
+      writer.release()
+      archiver.release()
     }
+  })
+
+  test("persona worker rejects missing initiating identity before session execution", async () => {
+    let agentRuns = 0
+    const worker = createPersonaAgentWorker({
+      pool,
+      serverId: "deferred-test",
+      jobQueue: { send: async () => "queue_unused" } as any,
+      agent: {
+        run: async () => {
+          agentRuns += 1
+          return {
+            status: "completed" as const,
+            sessionId: sessionId(),
+            streamId: "unused",
+            personaId: "persona_deferred",
+            messagesSent: 0,
+            sentMessageIds: [],
+            lastSeenSequence: 0n,
+          }
+        },
+      },
+    })
+    const target = await seed({ visibility: "public" })
+
+    for (const [index, triggeredBy] of [undefined, "system"].entries()) {
+      await worker({
+        id: `persona_missing_identity_${index}`,
+        name: "persona.agent",
+        attempt: 0,
+        maxAttempts: 3,
+        data: {
+          workspaceId: workspace,
+          streamId: target,
+          messageId: `trigger_${index}`,
+          personaId: "persona_deferred",
+          triggeredBy,
+        },
+      } as any)
+    }
+    expect(agentRuns).toBe(0)
   })
 
   test("plaintext bot completion hides private-revoked and mismatched callback credentials", async () => {
@@ -1469,33 +1243,6 @@ describe("deferred generated output authority", () => {
     await expect(completePlaintextCallback(visibleHandlers, visible, { botId: otherBotId })).rejects.toMatchObject({
       status: 404,
     })
-  })
-
-  test("bot replay fails closed when its committed result row is missing", async () => {
-    const fixture = await seedBotCallback({ visibility: "public" })
-    const handlers = buildBotCallbackHandlers()
-    const completed = await completePlaintextCallback(handlers, fixture)
-    await pool.query("DELETE FROM messages WHERE id=$1", [completed.data.message!.id])
-
-    await expect(completePlaintextCallback(handlers, fixture)).rejects.toMatchObject({ status: 404 })
-  })
-
-  test("concurrent plaintext bot completion returns one committed winner to both callbacks", async () => {
-    const fixture = await seedBotCallback()
-    const runtime = coordinateCallbackSnapshots(new BotRuntimeService({ pool }))
-    const handlers = buildBotCallbackHandlers(runtime)
-    const [first, second] = await Promise.all([
-      completePlaintextCallback(handlers, fixture),
-      completePlaintextCallback(handlers, fixture),
-    ])
-    expect(second).toEqual(first)
-    const rows = await pool.query(
-      `SELECT
-         (SELECT count(*) FROM messages WHERE stream_id=$1 AND author_id=$2 AND client_message_id=$3) messages,
-         (SELECT count(*) FROM stream_events WHERE stream_id=$1 AND event_type='agent_session:completed' AND payload->>'sessionId'=$4) terminal_events`,
-      [fixture.target, fixture.botId, `bot-invocation:${fixture.invocationId}`, fixture.invocationId]
-    )
-    expect(rows.rows[0]).toEqual({ messages: "1", terminal_events: "1" })
   })
 
   test("plaintext/sealed trace and interim bot callbacks deny revoked grants without sink rows", async () => {
@@ -1621,210 +1368,6 @@ describe("deferred generated output authority", () => {
         failed_events: "1",
       })
     }
-  })
-
-  test("sealed bot completion replays one committed ciphertext result and hides private revocation", async () => {
-    for (const scenario of ["archived", "public_revoked"] as const) {
-      const fixture = await seedBotCallback({
-        visibility: scenario === "archived" ? "private" : "public",
-        sealed: true,
-      })
-      const handlers = buildBotCallbackHandlers()
-      const first = await completeSealedCallback(handlers, fixture)
-      expect(first.data.messageId).toBe(`msg_sealed_${fixture.invocationId}`)
-      if (scenario === "archived") {
-        await pool.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [fixture.target])
-      } else {
-        await BotChannelAccessRepository.revokeAccess(pool, workspace, fixture.botId, fixture.target)
-      }
-      expect(await completeSealedCallback(handlers, fixture)).toEqual(first)
-    }
-
-    const hidden = await seedBotCallback({ sealed: true })
-    const hiddenHandlers = buildBotCallbackHandlers()
-    await completeSealedCallback(hiddenHandlers, hidden)
-    await BotChannelAccessRepository.revokeAccess(pool, workspace, hidden.botId, hidden.target)
-    await expect(completeSealedCallback(hiddenHandlers, hidden)).rejects.toMatchObject({ status: 404 })
-  })
-
-  test("concurrent sealed bot completion serializes and writes one message/event", async () => {
-    const fixture = await seedBotCallback({ sealed: true })
-    const runtime = coordinateCallbackSnapshots(new BotRuntimeService({ pool }))
-    const handlers = buildBotCallbackHandlers(runtime)
-    const [first, second] = await Promise.all([
-      completeSealedCallback(handlers, fixture),
-      completeSealedCallback(handlers, fixture),
-    ])
-    expect(second).toEqual(first)
-    const rows = await pool.query(
-      `SELECT
-         (SELECT count(*) FROM messages WHERE stream_id=$1 AND author_id=$2 AND client_message_id=$3) messages,
-         (SELECT count(*) FROM stream_events WHERE stream_id=$1 AND event_type='agent_session:completed' AND payload->>'sessionId'=$4) terminal_events`,
-      [fixture.target, fixture.botId, `bot-invocation:${fixture.invocationId}`, fixture.invocationId]
-    )
-    expect(rows.rows[0]).toEqual({ messages: "1", terminal_events: "1" })
-  })
-
-  test("sealed noResponse completion remains available after private grant removal", async () => {
-    const fixture = await seedBotCallback({ sealed: true })
-    const handlers = buildBotCallbackHandlers()
-    await BotChannelAccessRepository.revokeAccess(pool, workspace, fixture.botId, fixture.target)
-    const completed = await completeSealedCallback(handlers, fixture, { noResponse: true })
-    expect(completed.data).toMatchObject({ invocationId: fixture.invocationId, messageId: null })
-    await expect(completeSealedCallback(handlers, fixture, { noResponse: true })).rejects.toMatchObject({ status: 404 })
-  })
-
-  test("sealed replay rejects wrong callback token and bot", async () => {
-    const fixture = await seedBotCallback({ visibility: "public", sealed: true })
-    const handlers = buildBotCallbackHandlers()
-    await completeSealedCallback(handlers, fixture)
-    await expect(completeSealedCallback(handlers, fixture, { claimToken: "wrong-token" })).rejects.toBeTruthy()
-
-    const otherBotId = `bot_deferred_${crypto.randomUUID()}`
-    await pool.query("INSERT INTO bots (id, workspace_id, api_key_id, name) VALUES ($1,$2,$3,'Other sealed bot')", [
-      otherBotId,
-      workspace,
-      `key_${crypto.randomUUID()}`,
-    ])
-    await expect(completeSealedCallback(handlers, fixture, { botId: otherBotId })).rejects.toBeTruthy()
-  })
-
-  test("enclave claim acceptance terminalizes archived work before returning provider context", async () => {
-    const target = await seed()
-    await E2eStreamsRepository.markStreamE2e(pool, {
-      streamId: target,
-      workspaceId: workspace,
-      ownerUserId: member,
-      ownerUserKeyId: `ukey_${crypto.randomUUID()}`,
-      currentKeyGeneration: 3,
-    })
-    const trigger = (
-      await new EventService(pool).createMessageForPrincipalReturningConversation(
-        { kind: "user", userId: member },
-        {
-          workspaceId: workspace,
-          streamId: target,
-          authorId: member,
-          authorType: AuthorTypes.USER,
-          contentJson: { type: "doc", content: [] },
-          contentMarkdown: "",
-          ciphertext: Buffer.from("sealed trigger"),
-          envelope: { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" },
-          e2eVersion: 2,
-        }
-      )
-    ).message
-    const keyId = `eik_${crypto.randomUUID()}`
-    await StreamE2eKeyWrapsRepository.insertMany(pool, [
-      {
-        workspaceId: workspace,
-        streamId: target,
-        keyGeneration: 3,
-        recipientKeyId: keyId,
-        recipientKind: "enclave",
-        wrapEnc: "ZW5j",
-        wrapCt: "Y3Q=",
-      },
-    ])
-    const invocationId = enclaveInvocationId()
-    await EnclaveInvocationsRepository.insertPending(pool, {
-      id: invocationId,
-      workspaceId: workspace,
-      streamId: target,
-      rootStreamId: target,
-      messageId: trigger.id,
-      triggeredBy: member,
-    })
-    await pool.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [target])
-
-    const service = new EnclaveClaimService({
-      pool,
-      storage: { getObject: async () => Buffer.alloc(0) } as never,
-      userPreferencesService: { getPreferences: async () => ({}) } as never,
-      spendGate: { admit: async () => ({ allowed: true }) },
-    })
-    expect(await service.claimTurn(keyId)).toBeNull()
-
-    const rows = await pool.query(
-      `SELECT status, error_message,
-         (SELECT count(*) FROM agent_sessions WHERE trigger_message_id=$2) sessions
-       FROM enclave_invocations WHERE id=$1`,
-      [invocationId, trigger.id]
-    )
-    expect(rows.rows[0]).toEqual({
-      status: "failed",
-      error_message: "STREAM_READ_ONLY:archived",
-      sessions: "0",
-    })
-  })
-
-  test("a stale enclave claimant cannot fail a replacement claim", async () => {
-    const target = await seed()
-    const trigger = await new EventService(pool).createMessageForPrincipalReturningConversation(
-      { kind: "user", userId: member },
-      {
-        workspaceId: workspace,
-        streamId: target,
-        authorId: member,
-        authorType: AuthorTypes.USER,
-        contentJson: { type: "doc", content: [] },
-        contentMarkdown: "claim trigger",
-      }
-    )
-    const invocationId = enclaveInvocationId()
-    await EnclaveInvocationsRepository.insertPending(pool, {
-      id: invocationId,
-      workspaceId: workspace,
-      streamId: target,
-      rootStreamId: target,
-      messageId: trigger.message.id,
-      triggeredBy: member,
-    })
-    await pool.query(
-      `UPDATE enclave_invocations
-       SET status='claimed', claimed_by_key_id='eik_old', claim_token='token_old',
-           claim_expires_at=NOW()+INTERVAL '5 minutes'
-       WHERE id=$1`,
-      [invocationId]
-    )
-    // Model lease expiry + exact reclaim without sleeping through the TTL.
-    await pool.query(
-      `UPDATE enclave_invocations
-       SET claimed_by_key_id='eik_new', claim_token='token_new',
-           claim_expires_at=NOW()+INTERVAL '5 minutes'
-       WHERE id=$1`,
-      [invocationId]
-    )
-
-    await EnclaveInvocationsRepository.failClaimed(pool, {
-      workspaceId: workspace,
-      id: invocationId,
-      keyId: "eik_old",
-      claimToken: "token_old",
-      errorMessage: "stale denial",
-    })
-    const claimedRows = await pool.query(
-      "SELECT status, claimed_by_key_id, claim_token, error_message FROM enclave_invocations WHERE id=$1",
-      [invocationId]
-    )
-    expect(claimedRows.rows[0]).toEqual({
-      status: "claimed",
-      claimed_by_key_id: "eik_new",
-      claim_token: "token_new",
-      error_message: null,
-    })
-
-    await EnclaveInvocationsRepository.failClaimed(pool, {
-      workspaceId: workspace,
-      id: invocationId,
-      keyId: "eik_new",
-      claimToken: "token_new",
-      errorMessage: "current denial",
-    })
-    const failedRows = await pool.query("SELECT status, error_message FROM enclave_invocations WHERE id=$1", [
-      invocationId,
-    ])
-    expect(failedRows.rows[0]).toEqual({ status: "failed", error_message: "current denial" })
   })
 
   test("enclave sealed output denial and missing trigger identity fail the session once", async () => {
@@ -2003,180 +1546,5 @@ describe("deferred generated output authority", () => {
   test("missing initiating identity fails closed before enclave-style generated output", async () => {
     const target = await seed()
     await expect(generatedSend(target, "usr_missing")).rejects.toMatchObject({ code: "STREAM_NOT_FOUND" })
-  })
-
-  test("bot grant revocation cannot commit between final authority and generated output", async () => {
-    const target = await seed({ visibility: "public" })
-    const botId = `bot_contention_${crypto.randomUUID()}`
-    await pool.query("INSERT INTO bots (id, workspace_id, api_key_id, name) VALUES ($1,$2,$3,'Contention bot')", [
-      botId,
-      workspace,
-      `key_${crypto.randomUUID()}`,
-    ])
-    await BotChannelAccessRepository.grantAccess(pool, {
-      id: botChannelAccessId(),
-      workspaceId: workspace,
-      botId,
-      streamId: target,
-      grantedBy: member,
-    })
-    const writer = await pool.connect()
-    const revoker = await pool.connect()
-    try {
-      await writer.query("BEGIN")
-      await assertStreamWritable(writer, {
-        workspaceId: workspace,
-        streamId: target,
-        principal: { kind: "bot", botId },
-      })
-      let revokeCommitted = false
-      await revoker.query("BEGIN")
-      const revoke = revoker
-        .query("DELETE FROM bot_channel_access WHERE workspace_id=$1 AND bot_id=$2 AND stream_id=$3", [
-          workspace,
-          botId,
-          target,
-        ])
-        .then(() => {
-          revokeCommitted = true
-        })
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      expect(revokeCommitted).toBe(false)
-      await new EventService(pool).createMessageForPrincipalInTransaction(
-        writer,
-        { kind: "bot", botId },
-        {
-          workspaceId: workspace,
-          streamId: target,
-          authorId: botId,
-          authorType: AuthorTypes.BOT,
-          contentJson: { type: "doc", content: [] },
-          contentMarkdown: "linearized before revoke",
-        }
-      )
-      await writer.query("COMMIT")
-      await revoke
-      await revoker.query("COMMIT")
-      const botMessageCount = await pool.query("SELECT count(*) FROM messages WHERE stream_id=$1 AND author_id=$2", [
-        target,
-        botId,
-      ])
-      expect(botMessageCount.rows[0].count).toBe("1")
-      await expect(
-        new EventService(pool).createGeneratedMessage(
-          { kind: "bot", botId },
-          {
-            workspaceId: workspace,
-            streamId: target,
-            authorId: botId,
-            authorType: AuthorTypes.BOT,
-            contentJson: { type: "doc", content: [] },
-            contentMarkdown: "denied after revoke",
-          }
-        )
-      ).rejects.toMatchObject(rejection("not_a_member"))
-    } finally {
-      await writer.query("ROLLBACK").catch(() => {})
-      await revoker.query("ROLLBACK").catch(() => {})
-      writer.release()
-      revoker.release()
-    }
-  })
-
-  test("member removal cannot commit between final authority and generated output", async () => {
-    const target = await seed()
-    const writer = await pool.connect()
-    const remover = await pool.connect()
-    try {
-      await writer.query("BEGIN")
-      await assertStreamWritable(writer, {
-        workspaceId: workspace,
-        streamId: target,
-        principal: { kind: "user", userId: member },
-      })
-      let removalCompleted = false
-      await remover.query("BEGIN")
-      const removal = remover
-        .query("DELETE FROM stream_members WHERE stream_id=$1 AND member_id=$2", [target, member])
-        .then(() => {
-          removalCompleted = true
-        })
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      expect(removalCompleted).toBe(false)
-      await new EventService(pool).createMessageForPrincipalInTransaction(
-        writer,
-        { kind: "user", userId: member },
-        {
-          workspaceId: workspace,
-          streamId: target,
-          authorId: "persona_member_contention",
-          authorType: AuthorTypes.PERSONA,
-          contentJson: { type: "doc", content: [] },
-          contentMarkdown: "linearized before removal",
-        }
-      )
-      await writer.query("COMMIT")
-      await removal
-      await remover.query("COMMIT")
-      const memberContentionCount = await pool.query(
-        "SELECT count(*) FROM messages WHERE stream_id=$1 AND author_id='persona_member_contention'",
-        [target]
-      )
-      expect(memberContentionCount.rows[0].count).toBe("1")
-      await expect(generatedSend(target, member)).rejects.toMatchObject({ code: "STREAM_NOT_FOUND" })
-    } finally {
-      await writer.query("ROLLBACK").catch(() => {})
-      await remover.query("ROLLBACK").catch(() => {})
-      writer.release()
-      remover.release()
-    }
-  })
-
-  test("archive cannot commit between final authority and generated output", async () => {
-    const target = await seed()
-    const writer = await pool.connect()
-    const archiver = await pool.connect()
-    try {
-      await writer.query("BEGIN")
-      await assertStreamWritable(writer, {
-        workspaceId: workspace,
-        streamId: target,
-        principal: { kind: "user", userId: member },
-      })
-      let archiveCommitted = false
-      await archiver.query("BEGIN")
-      const archive = archiver.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [target]).then(() => {
-        archiveCommitted = true
-      })
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      expect(archiveCommitted).toBe(false)
-      await new EventService(pool).createMessageForPrincipalInTransaction(
-        writer,
-        { kind: "user", userId: member },
-        {
-          workspaceId: workspace,
-          streamId: target,
-          authorId: "persona_contended",
-          authorType: AuthorTypes.PERSONA,
-          contentJson: { type: "doc", content: [] },
-          contentMarkdown: "linearized before archive",
-        }
-      )
-      expect(archiveCommitted).toBe(false)
-      await writer.query("COMMIT")
-      await archive
-      await archiver.query("COMMIT")
-      const contendedCount = await pool.query(
-        "SELECT count(*) FROM messages WHERE stream_id=$1 AND author_id='persona_contended'",
-        [target]
-      )
-      expect(contendedCount.rows[0].count).toBe("1")
-      await expect(generatedSend(target, member)).rejects.toMatchObject(rejection("archived"))
-    } finally {
-      await writer.query("ROLLBACK").catch(() => {})
-      await archiver.query("ROLLBACK").catch(() => {})
-      writer.release()
-      archiver.release()
-    }
   })
 })

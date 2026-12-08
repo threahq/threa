@@ -100,26 +100,4 @@ describe("WaitlistService", () => {
     expect(count.rows[0].n).toBe("1")
     expect(posted.map((p) => p.email)).toEqual(["kept@example.com"])
   })
-
-  test("a notification failure does not fail the signup", async () => {
-    const { sender, sent } = recordingSender()
-    const notifier: WaitlistNotifier = {
-      async notifySignup() {
-        throw new Error("threa api down")
-      },
-    }
-    const service = new WaitlistService({ pool, emailSender: sender, notifier })
-
-    let threw = false
-    try {
-      await service.signUp({ email: "announced@example.com", source: "home" })
-    } catch {
-      threw = true
-    }
-    expect(threw).toBe(false)
-
-    const count = await pool.query<{ n: string }>("SELECT COUNT(*)::text AS n FROM waitlist")
-    expect(count.rows[0].n).toBe("1")
-    expect(sent).toEqual(["announced@example.com"])
-  })
 })

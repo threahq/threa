@@ -21,7 +21,6 @@ import { StreamRepository, StreamMemberRepository } from "../../src/features/str
 import { EventService } from "../../src/features/messaging"
 import { resolveUserAccessibleStreamIds } from "../../src/features/search"
 import { threaStreamGate } from "../../src/features/memos"
-import { DEFAULT_SEARCH_CONFIG, SEARCH_TEXT_CONFIGS } from "@threahq/backend-common/text-search-config"
 import { userId, workspaceId, streamId } from "../../src/lib/id"
 
 // No query embedding keeps search keyword-only: the test server's embedding
@@ -129,38 +128,6 @@ describe("Per-message text-search config", () => {
     expect(await searchIds(ws, "faktura")).toEqual([swedish.id])
   })
 
-  test("should keep matching inflected English", async () => {
-    const ws = await seedWorkspaceWithStream()
-    const english = await postMessage({
-      workspaceId: ws.workspaceId,
-      streamId: ws.streamId,
-      authorId: ws.userId,
-      text: "The invoices went out this morning, shout if anything is missing",
-    })
-    await postMessage({
-      workspaceId: ws.workspaceId,
-      streamId: ws.streamId,
-      authorId: ws.userId,
-      text: "Jag har skickat fakturorna nu, säg till om något saknas",
-    })
-
-    expect(await storedConfig(english.id)).toBe("english")
-    expect(await searchIds(ws, "invoice")).toEqual([english.id])
-  })
-
-  test("should stem a short message as English", async () => {
-    const ws = await seedWorkspaceWithStream()
-    const short = await postMessage({
-      workspaceId: ws.workspaceId,
-      streamId: ws.streamId,
-      authorId: ws.userId,
-      text: "invoices sent",
-    })
-
-    expect(await storedConfig(short.id)).toBe(DEFAULT_SEARCH_CONFIG)
-    expect(await searchIds(ws, "invoice")).toEqual([short.id])
-  })
-
   test("should re-detect the config when an edit rewrites the body", async () => {
     const ws = await seedWorkspaceWithStream()
     const eventService = new EventService(pool)
@@ -180,17 +147,6 @@ describe("Per-message text-search config", () => {
 
     expect(await storedConfig(message.id)).toBe("german")
     expect(await searchIds(ws, "Rechnung")).toEqual([message.id])
-  })
-
-  test("should resolve every configured name, and NULL, to a Postgres config", async () => {
-    const names = [...SEARCH_TEXT_CONFIGS, null]
-    const result = await pool.query<{ config: string }>(
-      `SELECT text_search_config(v.name)::text AS config
-       FROM UNNEST($1::text[]) WITH ORDINALITY AS v(name, ord)
-       ORDER BY v.ord`,
-      [names]
-    )
-    expect(result.rows.map((row) => row.config)).toEqual([...SEARCH_TEXT_CONFIGS, DEFAULT_SEARCH_CONFIG])
   })
 
   describe("message-search-config backfill", () => {

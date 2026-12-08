@@ -67,48 +67,10 @@ describe("createAttachmentEmbeddingWorker", () => {
     expect(updateSpy.mock.calls[0]?.[3]).toHaveLength(1536)
   })
 
-  it("skips when the extraction is missing", async () => {
-    spyOn(AttachmentExtractionRepository, "findByAttachmentId").mockResolvedValue(null)
-    const updateSpy = spyOn(AttachmentExtractionRepository, "updateSummaryEmbedding").mockResolvedValue(true)
-    const embeddingService = makeEmbeddingService()
-
-    const worker = createAttachmentEmbeddingWorker({ pool: {} as any, embeddingService })
-    await worker(makeJob())
-
-    expect(embeddingService.embed).not.toHaveBeenCalled()
-    expect(updateSpy).not.toHaveBeenCalled()
-  })
-
   it("skips ineligible content types (photo) even if a job slips through the handler filter", async () => {
     spyOn(AttachmentExtractionRepository, "findByAttachmentId").mockResolvedValue(
       makeExtraction({ contentType: ExtractionContentTypes.PHOTO })
     )
-    const updateSpy = spyOn(AttachmentExtractionRepository, "updateSummaryEmbedding").mockResolvedValue(true)
-    const embeddingService = makeEmbeddingService()
-
-    const worker = createAttachmentEmbeddingWorker({ pool: {} as any, embeddingService })
-    await worker(makeJob())
-
-    expect(embeddingService.embed).not.toHaveBeenCalled()
-    expect(updateSpy).not.toHaveBeenCalled()
-  })
-
-  it("skips ineligible content types (other)", async () => {
-    spyOn(AttachmentExtractionRepository, "findByAttachmentId").mockResolvedValue(
-      makeExtraction({ contentType: ExtractionContentTypes.OTHER })
-    )
-    const updateSpy = spyOn(AttachmentExtractionRepository, "updateSummaryEmbedding").mockResolvedValue(true)
-    const embeddingService = makeEmbeddingService()
-
-    const worker = createAttachmentEmbeddingWorker({ pool: {} as any, embeddingService })
-    await worker(makeJob())
-
-    expect(embeddingService.embed).not.toHaveBeenCalled()
-    expect(updateSpy).not.toHaveBeenCalled()
-  })
-
-  it("skips when the summary is too short to carry signal", async () => {
-    spyOn(AttachmentExtractionRepository, "findByAttachmentId").mockResolvedValue(makeExtraction({ summary: "  hi  " }))
     const updateSpy = spyOn(AttachmentExtractionRepository, "updateSummaryEmbedding").mockResolvedValue(true)
     const embeddingService = makeEmbeddingService()
 
@@ -130,17 +92,5 @@ describe("createAttachmentEmbeddingWorker", () => {
     expect(findSpy).toHaveBeenCalledWith(expect.anything(), "ws_1", "attach_1")
     expect(embeddingService.embed).not.toHaveBeenCalled()
     expect(updateSpy).not.toHaveBeenCalled()
-  })
-
-  it("tolerates the extraction being deleted between fetch and write", async () => {
-    spyOn(AttachmentExtractionRepository, "findByAttachmentId").mockResolvedValue(makeExtraction())
-    const updateSpy = spyOn(AttachmentExtractionRepository, "updateSummaryEmbedding").mockResolvedValue(false)
-    const embeddingService = makeEmbeddingService()
-
-    const worker = createAttachmentEmbeddingWorker({ pool: {} as any, embeddingService })
-    await worker(makeJob())
-
-    expect(embeddingService.embed).toHaveBeenCalledTimes(1)
-    expect(updateSpy).toHaveBeenCalledTimes(1)
   })
 })

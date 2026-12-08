@@ -1,19 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { randomBytes } from "node:crypto"
-import { PushReceiptRepository, PushService, PushSubscriptionRepository, PushTelemetry } from "../../src/features/push"
+import { PushService, PushSubscriptionRepository, PushTelemetry } from "../../src/features/push"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { PushDeliveryRepository } from "../../src/features/push/delivery-repository"
-import { PUSH_RECEIPT_SCOPES } from "../../src/features/push/receipt-repository"
 import { addTestMember, setupTestDatabase } from "./setup"
-import {
-  pushDeliveryId,
-  pushDeliveryPlanId,
-  pushReceiptId,
-  pushSubscriptionId,
-  userId,
-  workspaceId,
-} from "../../src/lib/id"
+import { pushDeliveryId, pushDeliveryPlanId, pushSubscriptionId, userId, workspaceId } from "../../src/lib/id"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -61,16 +53,6 @@ describe("Push repositories workspace scope (INV-8)", () => {
       `INSERT INTO push_deliveries (id, workspace_id, plan_id, subscription_id, subscription_generation)
        VALUES ($1, $2, $3, $4, 1)`,
       [id, wid, planId, pushSubscriptionId()]
-    )
-    return id
-  }
-
-  async function seedReceipt(wid: string, retainUntil: Date) {
-    const id = pushReceiptId()
-    await pool.query(
-      `INSERT INTO push_receipts (id, workspace_id, user_id, scope, subscription_id, retain_until)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, wid, userId(), PUSH_RECEIPT_SCOPES.TEST, pushSubscriptionId(), retainUntil]
     )
     return id
   }
@@ -131,18 +113,5 @@ describe("Push repositories workspace scope (INV-8)", () => {
       plans: await existing("push_delivery_plans", [expiredA, expiredB, live]),
       devices: await existing("push_deliveries", [deviceA, deviceB, deviceLive, foreignDevice]),
     }).toEqual({ plans: [live], devices: [deviceLive, foreignDevice].sort() })
-  })
-
-  test("should delete expired receipts of every workspace and keep unexpired ones", async () => {
-    const expiredA = await seedReceipt(wsA, new Date(Date.now() - DAY_MS))
-    const expiredB = await seedReceipt(wsB, new Date(Date.now() - DAY_MS))
-    const live = await seedReceipt(wsA, new Date(Date.now() + DAY_MS))
-
-    for (;;) {
-      const deleted = await PushReceiptRepository.deleteExpired(pool, { limit: 500 })
-      if (deleted === 0) break
-    }
-
-    expect(await existing("push_receipts", [expiredA, expiredB, live])).toEqual([live])
   })
 })

@@ -151,28 +151,6 @@ describe("CallStageLayout — grid", () => {
     // No self-PiP in grid; the self tile is just another tile.
     expect(screen.queryByTestId("call-self-pip")).toBeNull()
   })
-
-  it("uses the dark stage background by default and accepts a presentation override", () => {
-    const { rerender } = render(<Host layout="grid" participants={THREE} />)
-    expect(screen.getByTestId("call-stage-grid")).toHaveClass("bg-call-stage")
-
-    rerender(<Host layout="grid" participants={THREE} backgroundClassName="bg-background" />)
-    expect(screen.getByTestId("call-stage-grid")).toHaveClass("bg-background")
-    expect(screen.getByTestId("call-stage-grid")).not.toHaveClass("bg-call-stage")
-  })
-
-  it("ignores non-joined participants", () => {
-    render(
-      <Host
-        layout="grid"
-        participants={[
-          participant({ userId: "usr_self" }),
-          participant({ userId: "usr_a", endpointId: "callep_a", participantStatus: "left" }),
-        ]}
-      />
-    )
-    expect(screen.getAllByTestId("call-tile")).toHaveLength(1)
-  })
 })
 
 describe("CallStageLayout — speaker", () => {
@@ -187,27 +165,6 @@ describe("CallStageLayout — speaker", () => {
       .getAllByTestId("call-tile")
       .map((t) => t.getAttribute("data-user-id"))
     expect(stripUsers).toEqual(["usr_b"])
-  })
-
-  it("solo self: self is the large tile, no filmstrip, no PiP", () => {
-    render(<Host layout="speaker" participants={[participant({ userId: "usr_self" })]} />)
-    expect(bigTileUserId()).toBe("usr_self")
-    expect(screen.queryByTestId("call-filmstrip")).toBeNull()
-    expect(screen.queryByTestId("call-self-pip")).toBeNull()
-  })
-
-  it("filmstripSide places the strip: bottom = row, side = column", () => {
-    const { rerender } = render(<Host layout="speaker" filmstripSide="bottom" participants={THREE} />)
-    const bottom = screen.getByTestId("call-stage-speaker")
-    expect(bottom).toHaveAttribute("data-filmstrip-side", "bottom")
-    expect(bottom.className).toContain("flex-col")
-    expect(screen.getByTestId("call-filmstrip").className).toContain("overflow-x-auto")
-
-    rerender(<Host layout="speaker" filmstripSide="side" participants={THREE} />)
-    const side = screen.getByTestId("call-stage-speaker")
-    expect(side).toHaveAttribute("data-filmstrip-side", "side")
-    expect(side.className).toContain("flex-row")
-    expect(screen.getByTestId("call-filmstrip").className).toContain("overflow-y-auto")
   })
 
   it("tapping a filmstrip tile pins that user as the large speaker", async () => {

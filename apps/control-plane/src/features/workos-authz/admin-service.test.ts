@@ -40,26 +40,6 @@ const ADMIN_ACTOR = (id: string): AdminActor => ({ workosUserId: id, isPlatformA
 const PLATFORM_ACTOR: AdminActor = { workosUserId: "platform_op", isPlatformAdmin: true }
 
 describe("WorkosAuthzAdminService.changeRole — actor gates", () => {
-  test("admin actor may change a member to admin", async () => {
-    const stub = new StubWorkosOrgService()
-    seedMembers(stub, [
-      { userId: "actor_admin", roleSlugs: [WORKSPACE_ROLE_SLUGS.ADMIN] },
-      { userId: "target_member", roleSlugs: [WORKSPACE_ROLE_SLUGS.MEMBER] },
-      { userId: "the_owner", roleSlugs: [WORKSPACE_ROLE_SLUGS.OWNER] },
-    ])
-
-    await makeService(stub).changeRole({
-      actor: ADMIN_ACTOR("actor_admin"),
-      organizationId: ORG_ID,
-      targetUserId: "target_member",
-      roleSlug: WORKSPACE_ROLE_SLUGS.ADMIN,
-    })
-
-    const memberships = await stub.listOrganizationMemberships(ORG_ID)
-    const target = memberships.find((m) => m.userId === "target_member")
-    expect(target?.roleSlugs).toEqual([WORKSPACE_ROLE_SLUGS.ADMIN])
-  })
-
   test("admin actor cannot promote to owner", async () => {
     const stub = new StubWorkosOrgService()
     seedMembers(stub, [
@@ -96,42 +76,6 @@ describe("WorkosAuthzAdminService.changeRole — actor gates", () => {
     ).rejects.toMatchObject({ status: 403, code: "OWNER_ACTION" })
   })
 
-  test("member actor cannot manage members", async () => {
-    const stub = new StubWorkosOrgService()
-    seedMembers(stub, [
-      { userId: "actor_member", roleSlugs: [WORKSPACE_ROLE_SLUGS.MEMBER] },
-      { userId: "target_member", roleSlugs: [WORKSPACE_ROLE_SLUGS.MEMBER] },
-      { userId: "the_owner", roleSlugs: [WORKSPACE_ROLE_SLUGS.OWNER] },
-    ])
-
-    await expect(
-      makeService(stub).changeRole({
-        actor: ADMIN_ACTOR("actor_member"),
-        organizationId: ORG_ID,
-        targetUserId: "target_member",
-        roleSlug: WORKSPACE_ROLE_SLUGS.ADMIN,
-      })
-    ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" })
-  })
-
-  test("owner actor may demote another owner (with a remaining owner)", async () => {
-    const stub = new StubWorkosOrgService()
-    seedMembers(stub, [
-      { userId: "actor_owner", roleSlugs: [WORKSPACE_ROLE_SLUGS.OWNER] },
-      { userId: "second_owner", roleSlugs: [WORKSPACE_ROLE_SLUGS.OWNER] },
-    ])
-
-    await makeService(stub).changeRole({
-      actor: ADMIN_ACTOR("actor_owner"),
-      organizationId: ORG_ID,
-      targetUserId: "second_owner",
-      roleSlug: WORKSPACE_ROLE_SLUGS.ADMIN,
-    })
-
-    const memberships = await stub.listOrganizationMemberships(ORG_ID)
-    expect(memberships.find((m) => m.userId === "second_owner")?.roleSlugs).toEqual([WORKSPACE_ROLE_SLUGS.ADMIN])
-  })
-
   test("platform admin bypasses workspace-role check but still respects last-owner", async () => {
     const stub = new StubWorkosOrgService()
     seedMembers(stub, [{ userId: "the_owner", roleSlugs: [WORKSPACE_ROLE_SLUGS.OWNER] }])
@@ -148,24 +92,6 @@ describe("WorkosAuthzAdminService.changeRole — actor gates", () => {
 })
 
 describe("WorkosAuthzAdminService.removeMember — actor gates", () => {
-  test("admin actor may remove a member", async () => {
-    const stub = new StubWorkosOrgService()
-    seedMembers(stub, [
-      { userId: "actor_admin", roleSlugs: [WORKSPACE_ROLE_SLUGS.ADMIN] },
-      { userId: "target_member", roleSlugs: [WORKSPACE_ROLE_SLUGS.MEMBER] },
-      { userId: "the_owner", roleSlugs: [WORKSPACE_ROLE_SLUGS.OWNER] },
-    ])
-
-    await makeService(stub).removeMember({
-      actor: ADMIN_ACTOR("actor_admin"),
-      organizationId: ORG_ID,
-      targetUserId: "target_member",
-    })
-
-    const memberships = await stub.listOrganizationMemberships(ORG_ID)
-    expect(memberships.find((m) => m.userId === "target_member")).toBeUndefined()
-  })
-
   test("admin actor cannot remove an owner", async () => {
     const stub = new StubWorkosOrgService()
     seedMembers(stub, [

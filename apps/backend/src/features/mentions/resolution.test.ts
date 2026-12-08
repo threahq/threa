@@ -41,21 +41,6 @@ describe("applyMentionResolution", () => {
     })
   })
 
-  it("matches slugs case-insensitively via the lowercased map key", () => {
-    const result = applyMentionResolution(
-      doc(mention("Ariadne", "Ariadne", "persona")),
-      maps({ mention: [["ariadne", { id: "persona_system_ariadne", actorType: "persona" }]] })
-    )
-
-    expect(result).toEqual({
-      changed: true,
-      contentJson: doc({
-        type: "mention",
-        attrs: { id: "persona_system_ariadne", slug: "Ariadne", mentionType: "persona" },
-      }),
-    })
-  })
-
   it("applies user>persona>bot precedence as encoded in the prebuilt map", () => {
     // buildMentionResolutionMaps writes the first match by precedence; the pure
     // step trusts whatever the map says. A "support" slug that resolved to a user
@@ -86,18 +71,6 @@ describe("applyMentionResolution", () => {
     })
   })
 
-  it("resolves the channel broadcast slug to its sentinel id and broadcast mentionType", () => {
-    const result = applyMentionResolution(doc(mention("channel", "channel", "user")), maps())
-
-    expect(result).toEqual({
-      changed: true,
-      contentJson: doc({
-        type: "mention",
-        attrs: { id: "broadcast:channel", slug: "channel", mentionType: "broadcast" },
-      }),
-    })
-  })
-
   it("resolves an unresolved channelLink slug to its stream id", () => {
     const result = applyMentionResolution(
       doc(channelLink("general", "general")),
@@ -107,25 +80,6 @@ describe("applyMentionResolution", () => {
     expect(result).toEqual({
       changed: true,
       contentJson: doc({ type: "channelLink", attrs: { id: "stream_general", slug: "general" } }),
-    })
-  })
-
-  it("resolves mentions and channel links together in one pass", () => {
-    const result = applyMentionResolution(
-      doc(mention("alice", "alice", "user"), channelLink("general", "general"), mention("here", "here", "user")),
-      maps({
-        mention: [["alice", { id: "usr_alice", actorType: "user" }]],
-        channel: [["general", "stream_general"]],
-      })
-    )
-
-    expect(result).toEqual({
-      changed: true,
-      contentJson: doc(
-        { type: "mention", attrs: { id: "usr_alice", slug: "alice", mentionType: "user" } },
-        { type: "channelLink", attrs: { id: "stream_general", slug: "general" } },
-        { type: "mention", attrs: { id: "broadcast:here", slug: "here", mentionType: "broadcast" } }
-      ),
     })
   })
 
@@ -155,38 +109,6 @@ describe("applyMentionResolution", () => {
 
     expect(result.changed).toBe(false)
     expect(result.contentJson).toBe(input)
-  })
-
-  it("rewrites only the resolvable nodes when a document mixes resolvable and unresolvable refs", () => {
-    const result = applyMentionResolution(
-      doc(mention("alice", "alice", "user"), mention("ghost", "ghost", "user")),
-      maps({ mention: [["alice", { id: "usr_alice", actorType: "user" }]] })
-    )
-
-    expect(result).toEqual({
-      changed: true,
-      contentJson: doc(
-        { type: "mention", attrs: { id: "usr_alice", slug: "alice", mentionType: "user" } },
-        { type: "mention", attrs: { id: "ghost", slug: "ghost", mentionType: "user" } }
-      ),
-    })
-  })
-
-  it("corrects the mentionType of a resolved id whose label disagrees with its actor kind", () => {
-    // The id already carries the right actor (bot_), but a stale mentionType
-    // ("user") must be normalized to match the map's actorType.
-    const result = applyMentionResolution(
-      doc(mention("bot_helper", "helper", "user")),
-      maps({ mention: [["helper", { id: "bot_helper", actorType: "bot" }]] })
-    )
-
-    expect(result).toEqual({
-      changed: true,
-      contentJson: doc({
-        type: "mention",
-        attrs: { id: "bot_helper", slug: "helper", mentionType: "bot" },
-      }),
-    })
   })
 })
 

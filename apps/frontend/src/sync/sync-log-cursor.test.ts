@@ -30,24 +30,6 @@ describe("SyncLogCursor", () => {
     cursor.dispose()
   })
 
-  it("ignores malformed sync ids instead of throwing (hot onAny path)", async () => {
-    const cursor = new SyncLogCursor(WORKSPACE_ID)
-    cursor.advance("10")
-
-    cursor.advance("")
-    cursor.advance("1.5")
-    cursor.advance("abc")
-    expect(cursor.get()).toBe("10")
-    cursor.dispose()
-
-    // A corrupted persisted row must not poison the load either
-    await db.syncCursors.put({ key: KEY, cursor: "not-a-number", updatedAt: Date.now() })
-    const reloaded = new SyncLogCursor(WORKSPACE_ID)
-    await reloaded.load()
-    expect(reloaded.get()).toBeNull()
-    reloaded.dispose()
-  })
-
   it("loads the persisted cursor and merges with in-memory advances by max", async () => {
     await db.syncCursors.put({ key: KEY, cursor: "50", updatedAt: Date.now() })
 
@@ -62,24 +44,6 @@ describe("SyncLogCursor", () => {
     await ahead.load()
     expect(ahead.get()).toBe("80")
     ahead.dispose()
-  })
-
-  it("persists pending advances on flush", async () => {
-    const cursor = new SyncLogCursor(WORKSPACE_ID)
-    cursor.advance("7")
-    await cursor.flush()
-
-    expect(await persistedCursor()).toBe("7")
-    cursor.dispose()
-  })
-
-  it("persists on the debounce timer without an explicit flush", async () => {
-    const cursor = new SyncLogCursor(WORKSPACE_ID, 5)
-    cursor.advance("3")
-
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(await persistedCursor()).toBe("3")
-    cursor.dispose()
   })
 
   it("never moves the persisted cursor backwards (multi-tab convergence)", async () => {

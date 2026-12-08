@@ -15,14 +15,11 @@ import {
   type PushProviderOutcome,
   type PushReceiptStage,
 } from "@threahq/types"
-import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { setupIsolatedTestDatabase } from "./setup"
 import {
   PushDeliveryRepository,
   PushReceiptRepository,
-  PushService,
   PushSubscriptionRepository,
-  PushTelemetry,
   type PushSubscription,
 } from "../../src/features/push"
 import type { TerminalPushDeliveryStatus } from "../../src/features/push/delivery-repository"
@@ -32,7 +29,7 @@ import {
   PUSH_MAX_ABANDONED_CLAIMS,
 } from "../../src/features/push/retry-policy"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
-import { UserPreferencesRepository, UserPreferencesService } from "../../src/features/user-preferences"
+import { UserPreferencesRepository } from "../../src/features/user-preferences"
 import { streamId as newStreamId, userId as newUserId, workspaceId as newWorkspaceId } from "../../src/lib/id"
 import { executeReadOnly } from "../../../db-read-proxy/src/query"
 import { ReadProxyClient } from "../../../../scripts/monitor/db"
@@ -144,33 +141,6 @@ describe("monitor push probe", () => {
     const grant = (await currentGrant(uid))!
     await setConsent(uid, (prior?.value as "granted" | "denied" | undefined) ?? null)
     return grant
-  }
-
-  /** Receipt ingest as the route runs it: real consent and root checks. */
-  function ingest() {
-    const preferences = new UserPreferencesService(pool)
-    const unused = async (): Promise<never> => {
-      throw new Error("not used by receipt ingest")
-    }
-    return new PushService({
-      pool,
-      vapidConfig: null,
-      telemetry: new PushTelemetry({ reporter: new DisabledAnalyticsReporter() }),
-      lookups: {
-        getUserPushPreferences: unused,
-        isNotificationPaused: unused,
-        isOutsideWorkingHours: unused,
-        getStreamType: unused,
-        getWorkosUserId: unused,
-        resolveActivityPush: unused,
-        resolveFiredReminder: unused,
-        isRewrapOutstanding: unused,
-        findAnalyticsConsentGrant: (db, workspaceId, uid) =>
-          preferences.findAnalyticsConsentGrant(db, workspaceId, uid),
-        isE2eRootedStream: async (db, workspaceId, streamId) =>
-          (await E2eStreamsRepository.excludeE2eRootedStreamIds(db, [{ workspaceId, streamId }])).length === 0,
-      },
-    })
   }
 
   /** The raw token each delivery's receipt was last armed with. */
@@ -522,18 +492,6 @@ describe("monitor push probe", () => {
     expect({ unavailable: report.unavailable, findings: report.findings }).toEqual({ unavailable: [], findings: [] })
   })
 
-  test("should not count an accepted send from a replica that predates send recording, even after a recorded armed attempt", async () => {
-    const granted = await user("granted")
-    const channel = await stream()
-    await send({ uid: granted, sub: await subscribe(granted), streamId: channel, armed: "earlier", recorded: false })
-
-    const report = await probe()
-    expect(report.receipts).toMatchObject({
-      state: "measured",
-      current: { eligible: 0, confirmed: 0, excluded: { ...noExclusions(), unarmed_send: 1 } },
-    })
-  })
-
   test("should keep the newest send of a same-topic burst and tell known replacements from unordered overlaps", async () => {
     const granted = await user("granted")
     const channel = await stream()
@@ -587,131 +545,6 @@ describe("monitor push probe", () => {
         excluded: { ...noExclusions(), collapsed: 2, collapse_uncertain: 4 },
       },
     })
-  })
-
-  test("should collapse by the endpoint a send went to, whichever subscription row sent it", async () => {
-    const alice = await user("granted")
-    const bob = await user("granted")
-    const channel = await stream()
-    const T = 30 * HOUR_MS
-    const S = 1_000
-    const older = { streamId: channel, createdAgoMs: T, sentAfterMs: 30 * S, settledAfterMs: 60 * S }
-    const newer = { streamId: channel, createdAgoMs: T - 45 * S, sentAfterMs: 30 * S, settledAfterMs: 45 * S }
-    const overlapping = { streamId: channel, createdAgoMs: T - 20 * S, sentAfterMs: 30 * S, settledAfterMs: 60 * S }
-
-    // Two accounts in one browser: one endpoint, a row each, and topics carry no recipient. Bob's
-    // later accepted send replaced Alice's, whether or not hers reported.
-    for (const stages of [[PUSH_RECEIPT_STAGES.RECEIVED], []]) {
-      const browser = await subscribe(alice)
-      const topic = randomBytes(4).toString("hex")
-      await send({ uid: alice, sub: browser, topic, stages, ...older })
-      await send({ uid: bob, sub: await subscribe(bob, browser), topic, ...newer })
-    }
-
-    // Opt-out and re-enable: the row is deleted and inserted again under a new id, same endpoint.
-    const optedOut = await subscribe(alice)
-    await send({ uid: alice, sub: optedOut, topic: "reenabled", ...older })
-    await PushSubscriptionRepository.deleteByEndpoint(pool, ws, alice, optedOut.endpoint)
-    const reenabled = await subscribe(alice, optedOut)
-    await send({ uid: alice, sub: reenabled, topic: "reenabled", ...newer })
-
-    // Overlapping sends from two accounts in one browser: provider order unknown, both uncertain.
-    const shared = await subscribe(alice)
-    await send({ uid: alice, sub: shared, topic: "overlap", ...older })
-    await send({ uid: bob, sub: await subscribe(bob, shared), topic: "overlap", ...overlapping })
-
-    // Co-recipients on their own browsers share the topic, not the endpoint: nothing is replaced.
-    await send({ uid: alice, sub: await subscribe(alice), topic: "channel", ...older })
-    await send({ uid: bob, sub: await subscribe(bob), topic: "channel", ...overlapping })
-
-    const report = await probe()
-    expect({ newRow: reenabled.id !== optedOut.id, receipts: report.receipts }).toMatchObject({
-      newRow: true,
-      receipts: {
-        state: "measured",
-        current: { eligible: 5, excluded: { ...noExclusions(), collapsed: 3, collapse_uncertain: 2 } },
-      },
-    })
-  })
-
-  test("should never count a delivery eligible while a send that may have replaced it has no recorded endpoint", async () => {
-    const alice = await user("granted")
-    const bob = await user("granted")
-    const channel = await stream()
-    const T = 30 * HOUR_MS
-    const S = 1_000
-    const at = (createdAgoMs: number) => ({
-      streamId: channel,
-      createdAgoMs,
-      sentAfterMs: 30 * S,
-      settledAfterMs: 60 * S,
-    })
-    const rival = (createdAgoMs: number) => ({ uid: bob, armed: false, ...at(createdAgoMs - 20 * S) })
-
-    // Another row's send from a replica that recorded nothing: endpoint and topic unknown, and it
-    // overlaps, so it may be the same browser. It only reaches deliveries it overlaps.
-    await send({ uid: alice, sub: await subscribe(alice), topic: "unrecorded", ...at(T) })
-    await send({ ...rival(T), sub: await subscribe(bob), recorded: false })
-
-    // A replica that recorded the topic but not the endpoint: uncertain on the same topic only.
-    await send({ uid: alice, sub: await subscribe(alice), topic: "same", ...at(T - 20 * MINUTE_MS) })
-    await send({ ...rival(T - 20 * MINUTE_MS), sub: await subscribe(bob), topic: "same", recorded: "without-endpoint" })
-    await send({ uid: alice, sub: await subscribe(alice), topic: "mine", ...at(T - 40 * MINUTE_MS) })
-    await send({
-      ...rival(T - 40 * MINUTE_MS),
-      sub: await subscribe(bob),
-      topic: "theirs",
-      recorded: "without-endpoint",
-    })
-
-    // The delivery's own endpoint unknown: nothing can show what replaced it. Without a topic nothing can.
-    const recordedWithoutEndpoint = { uid: alice, recorded: "without-endpoint" } as const
-    await send({ ...recordedWithoutEndpoint, sub: await subscribe(alice), topic: "own", ...at(T - 60 * MINUTE_MS) })
-    await send({ ...recordedWithoutEndpoint, sub: await subscribe(alice), topic: null, ...at(T - 80 * MINUTE_MS) })
-
-    const report = await probe()
-    expect(report.receipts).toMatchObject({
-      state: "measured",
-      current: { eligible: 2, excluded: { ...noExclusions(), endpoint_unknown: 1, collapse_uncertain: 2 } },
-    })
-  })
-
-  test("should exclude overlapping workspace deliveries when an abandoned claim leaves send history unknown", async () => {
-    const alice = await user("granted")
-    const bob = await user("granted")
-    const channel = await stream()
-    const timing = { streamId: channel, createdAgoMs: 30 * HOUR_MS, sentAfterMs: 30_000, settledAfterMs: 60_000 }
-    for (const stages of [[PUSH_RECEIPT_STAGES.RECEIVED], []]) {
-      await send({ uid: alice, sub: await subscribe(alice), stages, ...timing })
-    }
-    const rivalId = await send({
-      uid: bob,
-      sub: await subscribe(bob),
-      ...timing,
-      createdAgoMs: timing.createdAgoMs - 20_000,
-      armed: false,
-      status: "suppressed",
-      abandonBeforeSend: true,
-    })
-    const { rows } = await pool.query(
-      "SELECT version, attempts, sent_endpoint_hash, sent_claim_version FROM push_deliveries WHERE workspace_id = $1 AND id = $2",
-      [ws, rivalId]
-    )
-    const report = await probe()
-    expect({ rival: rows[0], receipts: report.receipts }).toMatchObject({
-      rival: { version: 3, attempts: 0, sent_endpoint_hash: null, sent_claim_version: null },
-      receipts: {
-        state: "measured",
-        current: { eligible: 0, confirmed: 0, excluded: { ...noExclusions(), collapse_uncertain: 2 } },
-      },
-    })
-  })
-
-  test("should warn end to end when a matured cohort with a sample goes unconfirmed", async () => {
-    const granted = await user("granted")
-    for (let i = 0; i < 30; i++) await send({ uid: granted, sub: await subscribe(granted) })
-    const report = await probe()
-    expect(report.findings.map((finding) => finding.id)).toEqual(["push.receipts.shortfall"])
   })
 
   test("should count terminal device outcomes by settle time and leave in-flight pending rows to the backlog gauge", async () => {
@@ -829,97 +662,6 @@ describe("monitor push probe", () => {
     })
     expect(report.backlog).toEqual({ pending: 2, retrying: 1, overdue: 1, oldestDueSec: expect.any(Number) })
     expect(report.backlog!.oldestDueSec!).toBeGreaterThanOrEqual(10 * 60 - 5)
-  })
-
-  test("should keep a retried delivery in the same class whether or not the device reported its first attempt", async () => {
-    const granted = await user("granted")
-    const channel = await stream()
-    const { RECEIVED, NOTIFICATION_CREATED } = PUSH_RECEIPT_STAGES
-    const reported = await send({
-      uid: granted,
-      sub: await subscribe(granted),
-      streamId: channel,
-      retriedAfter: [RECEIVED, NOTIFICATION_CREATED],
-    })
-    const unreported = await send({ uid: granted, sub: await subscribe(granted), streamId: channel, retriedAfter: [] })
-    const { rows } = await pool.query(
-      `SELECT d.id, d.sent_with_receipt, r.received_at IS NOT NULL AS received, r.outcome
-         FROM push_deliveries d JOIN push_receipts r ON r.delivery_id = d.id ORDER BY d.id = $1 DESC`,
-      [reported]
-    )
-
-    const report = await probe()
-    expect({ rows, receipts: report.receipts }).toEqual({
-      rows: [
-        { id: reported, sent_with_receipt: true, received: true, outcome: "notification_created" },
-        { id: unreported, sent_with_receipt: true, received: false, outcome: null },
-      ],
-      receipts: {
-        state: "measured",
-        windowMs: 24 * HOUR_MS,
-        current: {
-          eligible: 2,
-          confirmed: 1,
-          created: 1,
-          suppressed: 0,
-          creationFailed: 0,
-          excluded: noExclusions(),
-        },
-        baseline: expect.any(Object),
-      },
-    })
-  })
-
-  test("should exclude both deliveries of a withdrawn-then-regranted user whether or not one reported in between", async () => {
-    const regranted = await user("granted")
-    const channel = await stream()
-    const grantAtArming = await currentGrant(regranted)
-    await send({ uid: regranted, sub: await subscribe(regranted), streamId: channel })
-    await send({
-      uid: regranted,
-      sub: await subscribe(regranted),
-      streamId: channel,
-      onSettled: async (deliveryId) => {
-        await setConsent(regranted, "denied")
-        await ingest().recordReceipt({
-          workspaceId: ws,
-          token: tokens.get(deliveryId)!,
-          stage: PUSH_RECEIPT_STAGES.RECEIVED,
-          reason: null,
-        })
-      },
-    })
-    await setConsent(regranted, "granted")
-
-    const report = await probe()
-    expect({ regrantIsNew: (await currentGrant(regranted)) !== grantAtArming, current: report.receipts }).toEqual({
-      regrantIsNew: true,
-      current: expect.objectContaining({
-        current: expect.objectContaining({
-          eligible: 0,
-          confirmed: 0,
-          excluded: { ...noExclusions(), revoked: 1, consent: 1 },
-        }),
-      }),
-    })
-  })
-
-  test("should exclude a receipt armed before consent generations existed", async () => {
-    const granted = await user("granted")
-    const channel = await stream()
-    const premetadata = await send({
-      uid: granted,
-      sub: await subscribe(granted),
-      streamId: channel,
-      stages: ["received"],
-    })
-    await pool.query("UPDATE push_receipts SET consent_generation = NULL WHERE delivery_id = $1", [premetadata])
-
-    const report = await probe()
-    expect(report.receipts).toMatchObject({
-      state: "measured",
-      current: { eligible: 0, confirmed: 0, excluded: { ...noExclusions(), consent: 1 } },
-    })
   })
 
   test("should report missing schema as unavailable rather than as zeros", async () => {

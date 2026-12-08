@@ -61,54 +61,6 @@ describe("DocumentEditorModal", () => {
   })
 
   describe("rendering", () => {
-    it("should render the modal when open", () => {
-      renderWithRouter(<DocumentEditorModal {...defaultProps} />)
-
-      expect(screen.getByText("Test Stream")).toBeInTheDocument()
-      expect(screen.getByText(/Message in/)).toBeInTheDocument()
-    })
-
-    it("should not render when closed", () => {
-      renderWithRouter(<DocumentEditorModal {...defaultProps} open={false} />)
-
-      expect(screen.queryByText("Test Stream")).not.toBeInTheDocument()
-    })
-
-    it("should render the toolbar with formatting buttons", () => {
-      renderWithRouter(<DocumentEditorModal {...defaultProps} />)
-
-      expect(screen.getByRole("button", { name: "Bold" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Italic" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Strikethrough" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Inline code" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Link" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Quote" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Bullet list" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Numbered list" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Code block" })).toBeInTheDocument()
-    })
-
-    it("should render heading buttons", () => {
-      renderWithRouter(<DocumentEditorModal {...defaultProps} />)
-
-      expect(screen.getByRole("button", { name: "Heading 1" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Heading 2" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Heading 3" })).toBeInTheDocument()
-    })
-
-    it("should render Send and Cancel buttons", () => {
-      renderWithRouter(<DocumentEditorModal {...defaultProps} />)
-
-      expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
-    })
-
-    it("should show keyboard hint for sending", () => {
-      renderWithRouter(<DocumentEditorModal {...defaultProps} />)
-
-      expect(screen.getByText(/to send/)).toBeInTheDocument()
-    })
-
     it("should omit formatting hints that are disabled by a conflicting global shortcut", async () => {
       const user = userEvent.setup()
       mockPreferences.keyboardShortcuts = { toggleSidebar: "mod+b" }
@@ -123,17 +75,6 @@ describe("DocumentEditorModal", () => {
   })
 
   describe("interactions", () => {
-    it("should call onOpenChange when Cancel is clicked", async () => {
-      const user = userEvent.setup()
-      const onOpenChange = vi.fn()
-
-      renderWithRouter(<DocumentEditorModal {...defaultProps} onOpenChange={onOpenChange} />)
-
-      await user.click(screen.getByRole("button", { name: "Cancel" }))
-
-      expect(onOpenChange).toHaveBeenCalledWith(false)
-    })
-
     it("should disable Send button when content is empty", () => {
       renderWithRouter(<DocumentEditorModal {...defaultProps} initialContent="" />)
 

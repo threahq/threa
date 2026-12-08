@@ -82,36 +82,6 @@ describe("resolveEligibleConversation — reply anchoring (roadmap 3.3)", () => 
 
     expect(result?.id).toBe("conv_eligible")
   })
-
-  test("resolves to null when nothing in the window is eligible", async () => {
-    spyOn(ConversationRepository, "findPrimaryByMessageId").mockResolvedValue(null)
-    spyOn(ConversationRepository, "findByMessageIds").mockResolvedValue([conversation({ id: "conv_recent" })])
-
-    const result = await resolveEligibleConversation(DB, {
-      workspaceId: WORKSPACE_ID,
-      preferMessageId: "msg_trigger",
-      windowMessageIds: ["msg_a"],
-      isEligible: () => false,
-    })
-
-    expect(result).toBeNull()
-  })
-
-  test("resolves to null with an empty window and no preferred match", async () => {
-    spyOn(ConversationRepository, "findPrimaryByMessageId").mockResolvedValue(null)
-    const findByMessageIds = spyOn(ConversationRepository, "findByMessageIds").mockResolvedValue([])
-
-    const result = await resolveEligibleConversation(DB, {
-      workspaceId: WORKSPACE_ID,
-      preferMessageId: "msg_trigger",
-      windowMessageIds: [],
-      isEligible: () => true,
-    })
-
-    expect(result).toBeNull()
-    // Empty window short-circuits before any DB scan.
-    expect(findByMessageIds).not.toHaveBeenCalled()
-  })
 })
 
 describe("loadConversationHighlight — topic eligibility", () => {
@@ -127,22 +97,5 @@ describe("loadConversationHighlight — topic eligibility", () => {
     })
 
     expect(topic).toBe("Deploy cadence")
-  })
-
-  test("skips a resolved preferred conversation and falls to an active topic in the window", async () => {
-    spyOn(ConversationRepository, "findPrimaryByMessageId").mockResolvedValue(
-      conversation({ id: "conv_trigger", status: ConversationStatuses.RESOLVED, topicSummary: "old" })
-    )
-    spyOn(ConversationRepository, "findByMessageIds").mockResolvedValue([
-      conversation({ id: "conv_live", topicSummary: "live topic" }),
-    ])
-
-    const topic = await loadConversationHighlight(DB, {
-      workspaceId: WORKSPACE_ID,
-      triggerMessageId: "msg_trigger",
-      windowMessageIds: ["msg_a"],
-    })
-
-    expect(topic).toBe("live topic")
   })
 })

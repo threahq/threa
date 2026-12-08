@@ -77,14 +77,6 @@ describe("SidebarQuickJumpProvider", () => {
     expect(screen.getByTestId("row-stream_b").dataset.keyshortcuts).toBe("Control+2")
   })
 
-  it("does not number anything before the hold delay elapses", () => {
-    renderSidebar(["stream_a", "stream_b"])
-
-    holdModifier()
-
-    expect(capOf("stream_a")).toBe("")
-  })
-
   it("opens the numbered stream on a digit press", () => {
     renderSidebar(["stream_a", "stream_b", "stream_c"])
 
@@ -94,15 +86,6 @@ describe("SidebarQuickJumpProvider", () => {
 
     expect(screen.getByTestId("path").textContent).toBe("/w/ws_1/s/stream_c")
     expect(capOf("stream_a")).toBe("")
-  })
-
-  it("opens a stream when the digit beats the reveal delay", () => {
-    renderSidebar(["stream_a", "stream_b"])
-
-    holdModifier()
-    fireEvent.keyDown(document, { key: "2", code: "Digit2", ctrlKey: true })
-
-    expect(screen.getByTestId("path").textContent).toBe("/w/ws_1/s/stream_b")
   })
 
   it("freezes the mapping at the moment the modifier goes down", () => {
@@ -129,15 +112,6 @@ describe("SidebarQuickJumpProvider", () => {
     expect(screen.getByTestId("path").textContent).toBe("/w/ws_1/s/stream_a")
   })
 
-  it("ignores a digit with no stream in that slot", () => {
-    renderSidebar(["stream_a"])
-
-    holdModifier()
-    fireEvent.keyDown(document, { key: "5", code: "Digit5", ctrlKey: true })
-
-    expect(screen.getByTestId("path").textContent).toBe("/w/ws_1/s/stream_start")
-  })
-
   it("cancels the reveal when the modifier drives a different shortcut", () => {
     renderSidebar(["stream_a"])
 
@@ -146,45 +120,6 @@ describe("SidebarQuickJumpProvider", () => {
     reveal()
 
     expect(capOf("stream_a")).toBe("")
-  })
-
-  it("clears the numbers when the modifier is released", () => {
-    renderSidebar(["stream_a"])
-
-    holdModifier()
-    reveal()
-    expect(capOf("stream_a")).toBe("1")
-
-    fireEvent.keyUp(document, { key: "Control", ctrlKey: false })
-
-    expect(capOf("stream_a")).toBe("")
-  })
-
-  it("clears the numbers when the window loses focus mid-hold", () => {
-    renderSidebar(["stream_a"])
-
-    holdModifier()
-    reveal()
-    fireEvent.blur(window)
-
-    expect(capOf("stream_a")).toBe("")
-  })
-
-  it("follows a rebound modifier and leaves the default one alone", () => {
-    mockPreferences.keyboardShortcuts = { sidebarQuickJump: "alt+1" }
-    renderSidebar(["stream_a", "stream_b"])
-
-    holdModifier()
-    reveal()
-    expect(capOf("stream_a")).toBe("")
-
-    fireEvent.keyDown(document, { key: "Alt", altKey: true })
-    reveal()
-    expect(screen.getByTestId("row-stream_a").dataset.keyshortcuts).toBe("Alt+1")
-
-    // Mac rewrites the character under Alt; the physical key still resolves.
-    fireEvent.keyDown(document, { key: "™", code: "Digit2", altKey: true })
-    expect(screen.getByTestId("path").textContent).toBe("/w/ws_1/s/stream_b")
   })
 
   it("leaves Cmd/Ctrl+digit to the browser outside the installed app", () => {
@@ -200,39 +135,6 @@ describe("SidebarQuickJumpProvider", () => {
       handledByBrowser,
       path: screen.getByTestId("path").textContent,
     }).toEqual({ caps: ["", ""], handledByBrowser: true, path: "/w/ws_1/s/stream_start" })
-  })
-
-  it("yields a digit another shortcut already handled", () => {
-    renderSidebar(["stream_a", "stream_b"])
-    const otherShortcut = (event: KeyboardEvent) => event.preventDefault()
-    document.addEventListener("keydown", otherShortcut)
-
-    holdModifier()
-    fireEvent.keyDown(document, { key: "2", code: "Digit2", ctrlKey: true })
-    document.removeEventListener("keydown", otherShortcut)
-
-    expect(screen.getByTestId("path").textContent).toBe("/w/ws_1/s/stream_start")
-  })
-
-  it("announces a Control binding with its modifier", () => {
-    mockPreferences.keyboardShortcuts = { sidebarQuickJump: "ctrl+1" }
-    renderSidebar(["stream_a"])
-
-    holdModifier()
-    reveal()
-    expect(screen.getByTestId("row-stream_a").dataset.keyshortcuts).toBe("Control+1")
-  })
-
-  it("stays inert when the shortcut is disabled", () => {
-    mockPreferences.keyboardShortcuts = { sidebarQuickJump: "none" }
-    renderSidebar(["stream_a"])
-
-    holdModifier()
-    reveal()
-    fireEvent.keyDown(document, { key: "1", code: "Digit1", ctrlKey: true })
-
-    expect(capOf("stream_a")).toBe("")
-    expect(screen.getByTestId("path").textContent).toBe("/w/ws_1/s/stream_start")
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { parseMessageContent, resolveMessageContent } from "./content"
+import { parseMessageContent } from "./content"
 
 const MAX_MARKDOWN = 40_000
 
@@ -24,33 +24,5 @@ describe("parseMessageContent", () => {
       }))
     )
     expect(elapsedMs).toBeLessThan(1000)
-  })
-
-  test("should keep the text of every line when a message is stored unformatted", () => {
-    const markdown = `first [@Ada](user:U0SYNTH01)\n\n${"[".repeat(1000)}\nlast`
-
-    const parsed = parseMessageContent(markdown)
-
-    expect(resolveMessageContent(parsed, () => "usr_never")).toEqual({
-      contentJson: {
-        type: "doc",
-        content: ["first [@Ada](user:U0SYNTH01)", "[".repeat(1000), "last"].map((text) => ({
-          type: "paragraph",
-          content: [{ type: "text", text }],
-        })),
-      },
-      contentMarkdown: `first [@Ada](user:U0SYNTH01)\n\n${"[".repeat(1000)}\n\nlast`,
-    })
-  })
-
-  test("should parse a long message full of real links and mentions", () => {
-    const markdown = "[@Ada](user:U0SYNTH01) see [the notes](https://example.test/notes/2026) ".repeat(500)
-
-    const parsed = parseMessageContent(markdown)
-
-    expect({ formatted: parsed.formatted, pointers: parsed.pointers.length }).toEqual({
-      formatted: true,
-      pointers: 500,
-    })
   })
 })

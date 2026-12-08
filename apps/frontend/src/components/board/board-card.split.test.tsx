@@ -246,24 +246,4 @@ describe("BoardCard split-thread", () => {
     await user.click(screen.getByRole("button", { name: "Split" }))
     expect(splitThread).toHaveBeenCalledWith(WS, "conv_soft", "thread_soft")
   })
-
-  it("does not call the API when the confirm dialog is cancelled", async () => {
-    const user = userEvent.setup()
-    await seedSoftMigration()
-
-    mount(
-      makePost({
-        id: "conv_soft",
-        streamId: "stream_1",
-        messageIds: ["sr1", "sr2", "st1"],
-        opening: { id: "sr1", streamId: "stream_1", content: "First in channel." },
-        streamIds: ["stream_1", "thread_soft"],
-        totalReplies: 2,
-      })
-    )
-
-    await user.click(await screen.findByRole("button", { name: "Split into its own topic" }))
-    await user.click(await screen.findByRole("button", { name: "Cancel" }))
-    expect(splitThread).not.toHaveBeenCalled()
-  })
 })

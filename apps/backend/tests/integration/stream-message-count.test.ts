@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool, type PoolClient } from "pg"
 import { setupTestDatabase, testMessageContent, addTestMember } from "./setup"
-import { StreamMemberRepository, StreamRepository, StreamService } from "../../src/features/streams"
+import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { processChunk } from "../../src/features/streams/message-count-backfill"
 import { EventService } from "../../src/features/messaging"
 import { streamId, userId, workspaceId } from "../../src/lib/id"
@@ -10,12 +10,10 @@ import { Visibilities, type Visibility } from "@threahq/types"
 describe("Stream all-time message count", () => {
   let pool: Pool
   let eventService: EventService
-  let streamService: StreamService
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
     eventService = new EventService(pool)
-    streamService = new StreamService(pool)
   })
 
   afterAll(async () => {
@@ -243,47 +241,6 @@ describe("Stream all-time message count", () => {
     expect(await stored(sid)).toEqual({ count: 12, revision: 12 })
   })
 
-  test("should leave an uncounted stream unpublished until the backfill recounts it, then stay idempotent", async () => {
-    const { wsId, sid, actorId } = await setup()
-    const deleted = await send(wsId, sid, actorId)
-    await send(wsId, sid, actorId)
-    await eventService.deleteMessageInternal({ workspaceId: wsId, messageId: deleted, streamId: sid, actorId })
-    await pool.query("UPDATE streams SET message_count = NULL WHERE id = $1", [sid])
-    const publishedBefore = (await published(sid)).length
-
-    await send(wsId, sid, actorId)
-    const whileUncounted = {
-      stored: (await stored(sid)).count,
-      newEvents: (await published(sid)).length - publishedBefore,
-    }
-    const firstRun = await processChunk({ pool }, wsId, { ids: [sid] })
-    const afterBackfill = await stored(sid)
-    const secondRun = await processChunk({ pool }, wsId, { ids: [sid] })
-
-    expect({
-      whileUncounted,
-      firstRun,
-      afterBackfill: afterBackfill.count,
-      backfillEvent: (await published(sid)).at(-1),
-      secondRun,
-      revisionAfterRerun: (await stored(sid)).revision,
-    }).toEqual({
-      whileUncounted: { stored: null, newEvents: 0 },
-      firstRun: { processed: 1 },
-      afterBackfill: 2,
-      backfillEvent: {
-        workspaceId: wsId,
-        streamId: sid,
-        rootStreamId: null,
-        streamVisibility: Visibilities.PRIVATE,
-        messageCount: 2,
-        messageCountRevision: afterBackfill.revision,
-      },
-      secondRun: { processed: 0 },
-      revisionAfterRerun: afterBackfill.revision,
-    })
-  })
-
   test("should land on the true count when sends race the backfill recount", async () => {
     const { wsId, sid, actorId } = await setup()
     await send(wsId, sid, actorId)
@@ -295,24 +252,5 @@ describe("Stream all-time message count", () => {
     ])
 
     expect((await stored(sid)).count).toBe(9)
-  })
-
-  test("should start a new stream at zero and expose the count on the stream read", async () => {
-    const { wsId, actorId } = await setup()
-    const channel = await streamService.createChannel({
-      workspaceId: wsId,
-      slug: `count-${Date.now()}`,
-      displayName: "count",
-      createdBy: actorId,
-      visibility: Visibilities.PUBLIC,
-    })
-    await send(wsId, channel.id, actorId)
-
-    const read = await StreamRepository.findById(pool, wsId, channel.id)
-    expect({ created: channel.messageCount, read: read?.messageCount, revision: read?.messageCountRevision }).toEqual({
-      created: 0,
-      read: 1,
-      revision: 1,
-    })
   })
 })

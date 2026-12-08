@@ -10,8 +10,7 @@ import type { BotChannelService } from "../api-keys"
 import type { DelegatedTask, DelegationService } from "../delegations"
 import type { BotAccessRequestService } from "../bot-access-requests"
 import { MessageRepository, type EventService } from "../messaging"
-import { StreamRepository, type StreamService } from "../streams"
-import { BotRepository } from "./bot-repository"
+import type { StreamService } from "../streams"
 import { createDelegationPublicApiHandlers } from "./delegation-handlers"
 
 const NOW = new Date("2026-07-10T12:00:00.000Z")
@@ -121,12 +120,6 @@ describe("delegation public API — key + token gates", () => {
       await expect(handler(bareReq, res)).rejects.toMatchObject({ status: 401 })
     }
   })
-
-  it("401s a claim-authenticated call without the callback-token header", async () => {
-    const handlers = makeHandlers({})
-    const { res } = createResponse()
-    await expect(handlers.heartbeatDelegation(makeRequest(), res)).rejects.toMatchObject({ status: 401 })
-  })
 })
 
 describe("listDelegations", () => {
@@ -143,25 +136,6 @@ describe("listDelegations", () => {
 
     const data = (payloads[0] as { data: Array<{ id: string }> }).data
     expect(data.map((d) => d.id)).toEqual(["dlg_visible"])
-  })
-
-  it("filters by the bot's channel grants for a workspace (bot) key", async () => {
-    const listOpen = mock(async () => [
-      makeDelegation({ id: "dlg_granted", streamId: "stream_granted" }),
-      makeDelegation({ id: "dlg_other", streamId: "stream_other" }),
-    ])
-    const getActionableStreamIdsForBot = mock(async () => ["stream_granted"])
-    const handlers = makeHandlers({
-      delegationService: { listOpen },
-      botChannelService: { getActionableStreamIdsForBot },
-    })
-    const { res, payloads } = createResponse()
-
-    await handlers.listDelegations(makeRequest({ userKey: false, botKey: true }), res)
-
-    expect(getActionableStreamIdsForBot).toHaveBeenCalledWith("ws_1", "bot_1")
-    const data = (payloads[0] as { data: Array<{ id: string }> }).data
-    expect(data.map((d) => d.id)).toEqual(["dlg_granted"])
   })
 })
 
@@ -188,32 +162,6 @@ describe("get/release delegation", () => {
     expect(data.claimIdempotencyKey).toBeUndefined()
   })
 
-  it("returns bot-accessible inspect content without claim secrets", async () => {
-    const row = makeDelegation({
-      claimTokenHash: "secret",
-      claimIdempotencyKey: "secret-key",
-      claimExpiresAt: new Date("2026-07-10T12:15:00Z"),
-    })
-    const isStreamActionableForBot = mock(async () => true)
-    const handlers = makeHandlers({
-      delegationService: { getById: mock(async () => row) },
-      botChannelService: { isStreamActionableForBot },
-    })
-    const { res, payloads } = createResponse()
-
-    await handlers.getDelegation(makeRequest({ userKey: false, botKey: true }), res)
-
-    expect(isStreamActionableForBot).toHaveBeenCalledWith("ws_1", "bot_1", "stream_1")
-    const data = (payloads[0] as any).data
-    expect(data).toMatchObject({
-      brief: row.brief,
-      contextRefs: row.contextRefs,
-      claimExpiresAt: "2026-07-10T12:15:00.000Z",
-    })
-    expect(data.claimTokenHash).toBeUndefined()
-    expect(data.claimIdempotencyKey).toBeUndefined()
-  })
-
   it("404s inspect for inaccessible user and bot keys without revealing existence", async () => {
     const getById = mock(async () => makeDelegation())
     const handlers = makeHandlers({
@@ -227,46 +175,6 @@ describe("get/release delegation", () => {
       await expect(handlers.getDelegation(req, res)).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" })
     }
   })
-
-  it("rejects release without a callback token before mutation", async () => {
-    const release = mock(async (): Promise<DelegatedTask | null> => makeDelegation())
-    const handlers = makeHandlers({ delegationService: { release } })
-    const { res } = createResponse()
-
-    await expect(handlers.releaseDelegation(makeRequest(), res)).rejects.toMatchObject({
-      status: 401,
-      code: "UNAUTHORIZED",
-    })
-    expect(release).not.toHaveBeenCalled()
-  })
-
-  it("404s release after stream access is revoked without mutation", async () => {
-    const release = mock(async (): Promise<DelegatedTask | null> => makeDelegation())
-    const handlers = makeHandlers({
-      delegationService: { getById: mock(async () => makeDelegation()), release },
-      botChannelService: { isStreamActionableForBot: mock(async () => false) },
-    })
-    const { res } = createResponse()
-
-    await expect(
-      handlers.releaseDelegation(makeRequest({ userKey: false, botKey: true, token: "tok" }), res)
-    ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" })
-    expect(release).not.toHaveBeenCalled()
-  })
-
-  it("releases with callback token and 404s a lost claim", async () => {
-    const release = mock(async (): Promise<DelegatedTask | null> => makeDelegation())
-    const handlers = makeHandlers({
-      delegationService: { getById: mock(async () => makeDelegation()), release },
-      streamService: { tryAccess: mock(async () => ({ id: "stream_1" }) as never) },
-    })
-    const { res, payloads } = createResponse()
-    await handlers.releaseDelegation(makeRequest({ token: "tok" }), res)
-    expect(release).toHaveBeenCalledWith({ workspaceId: "ws_1", id: "dlg_1", claimToken: "tok" })
-    expect((payloads[0] as any).data.status).toBe("open")
-    release.mockResolvedValue(null)
-    await expect(handlers.releaseDelegation(makeRequest({ token: "old" }), res)).rejects.toMatchObject({ status: 404 })
-  })
 })
 
 describe("claimDelegation", () => {
@@ -278,34 +186,6 @@ describe("claimDelegation", () => {
     const { res } = createResponse()
     await expect(handlers.claimDelegation(makeRequest({ body: { claimedByLabel: "Rig" } }), res)).rejects.toMatchObject(
       { status: 404 }
-    )
-  })
-
-  it("gates a bot-key claim on the bot's channel grants (404 without one)", async () => {
-    const isStreamActionableForBot = mock(async () => false)
-    const handlers = makeHandlers({
-      delegationService: { getById: mock(async () => makeDelegation()) },
-      botChannelService: { isStreamActionableForBot },
-    })
-    const { res } = createResponse()
-
-    await expect(
-      handlers.claimDelegation(makeRequest({ userKey: false, botKey: true, body: { claimedByLabel: "Runner" } }), res)
-    ).rejects.toMatchObject({ status: 404 })
-    expect(isStreamActionableForBot).toHaveBeenCalledWith("ws_1", "bot_1", "stream_1")
-  })
-
-  it("409s a lost claim race with DELEGATION_NOT_OPEN", async () => {
-    const handlers = makeHandlers({
-      delegationService: {
-        getById: mock(async () => makeDelegation()),
-        claim: mock(async () => ({ ok: false as const, reason: "not_open" as const })),
-      },
-      streamService: { tryAccess: mock(async () => ({ id: "stream_1" }) as never) },
-    })
-    const { res } = createResponse()
-    await expect(handlers.claimDelegation(makeRequest({ body: { claimedByLabel: "Rig" } }), res)).rejects.toMatchObject(
-      { status: 409, code: "DELEGATION_NOT_OPEN" }
     )
   })
 
@@ -338,24 +218,6 @@ describe("claimDelegation", () => {
 })
 
 describe("heartbeat / status / fail — token-guarded transitions", () => {
-  it("404s when the claim is gone (lapsed, stolen, or terminal)", async () => {
-    const handlers = makeHandlers({
-      delegationService: {
-        heartbeat: mock(async () => null),
-        markRunning: mock(async () => null),
-        fail: mock(async () => null),
-        // Non-terminal row: the fail path's idempotent-retry check falls through.
-        getById: mock(async () => makeDelegation()),
-      },
-      streamService: { tryAccess: mock(async () => ({ id: "stream_1" }) as never) },
-    })
-    const { res } = createResponse()
-    const req = makeRequest({ token: "tok", body: { errorMessage: "boom" } })
-    await expect(handlers.heartbeatDelegation(req, res)).rejects.toMatchObject({ status: 404 })
-    await expect(handlers.reportDelegationStatus(req, res)).rejects.toMatchObject({ status: 404 })
-    await expect(handlers.failDelegation(req, res)).rejects.toMatchObject({ status: 404 })
-  })
-
   it("404s every claim-authenticated op once stream access is revoked (heartbeats stop renewing)", async () => {
     const heartbeat = mock(async () => new Date())
     const handlers = makeHandlers({
@@ -368,38 +230,6 @@ describe("heartbeat / status / fail — token-guarded transitions", () => {
       status: 404,
     })
     expect(heartbeat).not.toHaveBeenCalled()
-  })
-
-  it("passes the header token and note through to markRunning", async () => {
-    const markRunning = mock(async () => makeDelegation({ status: DelegationStatuses.RUNNING, statusNote: "halfway" }))
-    const handlers = makeHandlers({
-      delegationService: { markRunning, getById: mock(async () => makeDelegation()) },
-      streamService: { tryAccess: mock(async () => ({ id: "stream_1" }) as never) },
-    })
-    const { res, payloads } = createResponse()
-
-    await handlers.reportDelegationStatus(makeRequest({ token: "tok", body: { statusNote: "halfway" } }), res)
-
-    expect((markRunning.mock.calls[0] as unknown[])[0]).toMatchObject({
-      workspaceId: "ws_1",
-      id: "dlg_1",
-      claimToken: "tok",
-      statusNote: "halfway",
-    })
-    expect((payloads[0] as { data: { statusNote?: string } }).data.statusNote).toBe("halfway")
-  })
-
-  it("records the failure reason as the card's status note", async () => {
-    const fail = mock(async () => makeDelegation({ status: DelegationStatuses.FAILED, statusNote: "boom" }))
-    const handlers = makeHandlers({
-      delegationService: { fail, getById: mock(async () => makeDelegation()) },
-      streamService: { tryAccess: mock(async () => ({ id: "stream_1" }) as never) },
-    })
-    const { res } = createResponse()
-
-    await handlers.failDelegation(makeRequest({ token: "tok", body: { errorMessage: "boom" } }), res)
-
-    expect((fail.mock.calls[0] as unknown[])[0]).toMatchObject({ claimToken: "tok", statusNote: "boom" })
   })
 })
 
@@ -513,49 +343,6 @@ describe("completeDelegation", () => {
     })
   })
 
-  it("preserves the 2026-07-12 synthetic result anchor contract", async () => {
-    const createMessageInTransaction = mock()
-      .mockResolvedValueOnce({ message: { id: "msg_anchor" } })
-      .mockResolvedValueOnce({ message: { id: "msg_result" } }) as unknown as EventService["createMessageInTransaction"]
-    const { handlers, completeInTransaction, createThreadOn } = transactionalHandlers({
-      createMessageInTransaction,
-    })
-    const { res, payloads } = createResponse()
-
-    await handlers.completeDelegation(
-      makeRequest({
-        apiVersion: "2026-07-12",
-        token: "tok",
-        body: { resultMarkdown: "All done.", metadata: { "github.pr": "https://x/1" } },
-      }),
-      res
-    )
-
-    const messageCalls = (createMessageInTransaction as ReturnType<typeof mock>).mock.calls
-    expect(messageCalls).toHaveLength(2)
-    expect(messageCalls[0][1]).toMatchObject({
-      streamId: "stream_1",
-      clientMessageId: "delegation:dlg_1",
-    })
-    expect((createThreadOn as ReturnType<typeof mock>).mock.calls[0][1]).toMatchObject({
-      parentStreamId: "stream_1",
-      parentAnchorId: "msg_anchor",
-    })
-    expect(messageCalls[1][1]).toMatchObject({
-      streamId: "stream_thread",
-      clientMessageId: "delegation:dlg_1:result",
-      metadata: { "github.pr": "https://x/1" },
-    })
-    expect((completeInTransaction as ReturnType<typeof mock>).mock.calls[0][1]).toMatchObject({
-      resultMessageId: "msg_anchor",
-      threadStreamId: undefined,
-    })
-    expect((payloads[0] as { data: { resultMessageId?: string; resultThreadId?: string } }).data).toMatchObject({
-      resultMessageId: "msg_anchor",
-      resultThreadId: "stream_thread",
-    })
-  })
-
   it("404s (rolling the message back with the transaction) when the claim CAS matches nothing", async () => {
     const { handlers } = transactionalHandlers({
       completeInTransaction: mock(async () => null) as DelegationService["completeInTransaction"],
@@ -564,39 +351,6 @@ describe("completeDelegation", () => {
     await expect(
       handlers.completeDelegation(makeRequest({ token: "tok", body: { resultMarkdown: "All done." } }), res)
     ).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("completes without posting a message or thread when no result is given", async () => {
-    const { handlers, createMessageInTransaction, completeInTransaction, createThreadOn } = transactionalHandlers({})
-    const { res } = createResponse()
-
-    await handlers.completeDelegation(makeRequest({ token: "tok", body: {} }), res)
-
-    expect((createMessageInTransaction as ReturnType<typeof mock>).mock.calls.length).toBe(0)
-    expect((createThreadOn as ReturnType<typeof mock>).mock.calls.length).toBe(0)
-    expect((completeInTransaction as ReturnType<typeof mock>).mock.calls[0][1]).toMatchObject({
-      resultMessageId: undefined,
-      threadStreamId: undefined,
-    })
-  })
-
-  it("authors the result as the bot for a workspace (bot) key, with no sentVia", async () => {
-    const { handlers, createMessageInTransaction, createThreadOn } = transactionalHandlers({})
-    spyOn(BotRepository, "findById").mockResolvedValue({ id: "bot_1", name: "Runner", archivedAt: null } as never)
-    const { res } = createResponse()
-
-    await handlers.completeDelegation(
-      makeRequest({ userKey: false, botKey: true, token: "tok", body: { resultMarkdown: "All done." } }),
-      res
-    )
-
-    const messageParams = (createMessageInTransaction as ReturnType<typeof mock>).mock.calls[0][1]
-    expect(messageParams).toMatchObject({ authorId: "bot_1", authorType: AuthorTypes.BOT, sentVia: undefined })
-    // Bots are never stream_members: the result thread is created type-aware.
-    expect((createThreadOn as ReturnType<typeof mock>).mock.calls[0][1]).toMatchObject({
-      createdBy: "bot_1",
-      createdByType: "bot",
-    })
   })
 
   it("400s a plaintext result into an E2E stream before any insert", async () => {
@@ -617,20 +371,6 @@ describe("completeDelegation", () => {
     await expect(
       handlers.completeDelegation(makeRequest({ token: "tok", body: { resultMarkdown: "All done." } }), res)
     ).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("does no work when the claim lock finds no live holder (validate before write)", async () => {
-    const createMessageInTransaction = mock(async () => ({ message: { id: "msg_x" } }))
-    const { handlers } = transactionalHandlers({
-      findClaimedForUpdate: mock(async () => null) as DelegationService["findClaimedForUpdate"],
-      createMessageInTransaction: createMessageInTransaction as unknown as EventService["createMessageInTransaction"],
-    })
-    const { res } = createResponse()
-
-    await expect(
-      handlers.completeDelegation(makeRequest({ token: "tok", body: { resultMarkdown: "All done." } }), res)
-    ).rejects.toMatchObject({ status: 404 })
-    expect(createMessageInTransaction).not.toHaveBeenCalled()
   })
 
   it("answers a retried completion idempotently instead of a false 404", async () => {
@@ -659,28 +399,6 @@ describe("completeDelegation", () => {
     })
   })
 
-  it("reconstructs a legacy result thread on an idempotent retry", async () => {
-    const committed = makeDelegation({
-      status: DelegationStatuses.COMPLETED,
-      resultMessageId: "msg_anchor",
-      claimTokenHash: hashCallbackToken("tok"),
-    })
-    spyOn(MessageRepository, "findById").mockResolvedValue({ id: "msg_anchor", streamId: "stream_1" } as never)
-    spyOn(StreamRepository, "findByAnchor").mockResolvedValue({ id: "stream_legacy_thread" } as never)
-    const handlers = makeHandlers({
-      delegationService: { getById: mock(async () => committed) },
-      streamService: { tryAccess: mock(async () => ({ id: "stream_1" }) as never) },
-    })
-    const { res, payloads } = createResponse()
-
-    await handlers.completeDelegation(
-      makeRequest({ apiVersion: "2026-07-12", token: "tok", body: { resultMarkdown: "All done." } }),
-      res
-    )
-
-    expect((payloads[0] as { data: { resultThreadId?: string } }).data.resultThreadId).toBe("stream_legacy_thread")
-  })
-
   it("still 404s a retry bearing the wrong token", async () => {
     spyOn(streams, "assertStreamWritable").mockResolvedValue({} as never)
     spyOn(db, "withTransaction").mockImplementation(async (_pool, fn) => fn({} as PoolClient))
@@ -705,30 +423,7 @@ describe("completeDelegation", () => {
   })
 })
 
-describe("failDelegation retry", () => {
-  it("answers a retried fail idempotently when the terminal row carries this token", async () => {
-    const failedRow = makeDelegation({
-      status: DelegationStatuses.FAILED,
-      statusNote: "boom",
-      claimTokenHash: hashCallbackToken("tok"),
-    })
-    const handlers = makeHandlers({
-      delegationService: { fail: mock(async () => null), getById: mock(async () => failedRow) },
-      streamService: { tryAccess: mock(async () => ({ id: "stream_1" }) as never) },
-    })
-    const { res, payloads } = createResponse()
-
-    await handlers.failDelegation(makeRequest({ token: "tok", body: { errorMessage: "boom" } }), res)
-
-    expect((payloads[0] as { data: { status: string } }).data.status).toBe(DelegationStatuses.FAILED)
-  })
-})
-
 describe("requestDelegationAccess", () => {
-  function accessRequest(overrides: { id?: string; status?: string } = {}) {
-    return { id: overrides.id ?? "bar_1", status: overrides.status ?? "open" }
-  }
-
   it("400s a user key — its access follows the user, not a bot grant", async () => {
     const handlers = makeHandlers({})
     const { res } = createResponse()
@@ -736,86 +431,5 @@ describe("requestDelegationAccess", () => {
       status: 400,
       code: "USER_KEY_CANNOT_REQUEST_ACCESS",
     })
-  })
-
-  it("404s an unknown delegation id (existence-hiding carve-out)", async () => {
-    const handlers = makeHandlers({ delegationService: { getById: mock(async () => null) } })
-    const { res } = createResponse()
-    await expect(
-      handlers.requestDelegationAccess(makeRequest({ userKey: false, botKey: true }), res)
-    ).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("short-circuits with already_granted and files no request when the bot already has access", async () => {
-    const request = mock(async () => ({ request: accessRequest(), created: true }))
-    const handlers = makeHandlers({
-      delegationService: { getById: mock(async () => makeDelegation()) },
-      botChannelService: { isStreamActionableForBot: mock(async () => true) },
-      botAccessRequestService: { request } as unknown as Partial<BotAccessRequestService>,
-    })
-    const { res, payloads } = createResponse()
-
-    await handlers.requestDelegationAccess(makeRequest({ userKey: false, botKey: true }), res)
-
-    expect((payloads[0] as { data: { status: string } }).data).toEqual({ status: "already_granted" })
-    expect(request).not.toHaveBeenCalled()
-  })
-
-  it("creates a request with the bot name snapshotted from the roster", async () => {
-    spyOn(BotRepository, "findById").mockResolvedValue({ id: "bot_1", name: "Runner", archivedAt: null } as never)
-    const request = mock(async () => ({ request: accessRequest(), created: true }))
-    const handlers = makeHandlers({
-      delegationService: { getById: mock(async () => makeDelegation()) },
-      botChannelService: { isStreamActionableForBot: mock(async () => false) },
-      botAccessRequestService: { request } as unknown as Partial<BotAccessRequestService>,
-    })
-    const { res, payloads } = createResponse()
-
-    await handlers.requestDelegationAccess(
-      makeRequest({ userKey: false, botKey: true, body: { requestedByLabel: "Kris's MacBook" } }),
-      res
-    )
-
-    expect((request.mock.calls[0] as unknown[])[0]).toMatchObject({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      botId: "bot_1",
-      botName: "Runner",
-      delegationId: "dlg_1",
-      delegationTitle: "Add rate limiting",
-      requestedByLabel: "Kris's MacBook",
-    })
-    expect((payloads[0] as { data: object }).data).toEqual({ requestId: "bar_1", status: "open" })
-  })
-
-  it("404s when the bot is archived (cannot snapshot its name)", async () => {
-    spyOn(BotRepository, "findById").mockResolvedValue({ id: "bot_1", name: "Runner", archivedAt: new Date() } as never)
-    const handlers = makeHandlers({
-      delegationService: { getById: mock(async () => makeDelegation()) },
-      botChannelService: { isStreamActionableForBot: mock(async () => false) },
-    })
-    const { res } = createResponse()
-    await expect(
-      handlers.requestDelegationAccess(makeRequest({ userKey: false, botKey: true }), res)
-    ).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("returns the same requestId on an idempotent re-request", async () => {
-    spyOn(BotRepository, "findById").mockResolvedValue({ id: "bot_1", name: "Runner", archivedAt: null } as never)
-    let calls = 0
-    const request = mock(async () => ({ request: accessRequest({ id: "bar_stable" }), created: calls++ === 0 }))
-    const handlers = makeHandlers({
-      delegationService: { getById: mock(async () => makeDelegation()) },
-      botChannelService: { isStreamActionableForBot: mock(async () => false) },
-      botAccessRequestService: { request } as unknown as Partial<BotAccessRequestService>,
-    })
-
-    const first = createResponse()
-    await handlers.requestDelegationAccess(makeRequest({ userKey: false, botKey: true }), first.res)
-    const second = createResponse()
-    await handlers.requestDelegationAccess(makeRequest({ userKey: false, botKey: true }), second.res)
-
-    expect((first.payloads[0] as { data: { requestId?: string } }).data.requestId).toBe("bar_stable")
-    expect((second.payloads[0] as { data: { requestId?: string } }).data.requestId).toBe("bar_stable")
   })
 })

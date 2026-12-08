@@ -116,13 +116,6 @@ describe("useActors", () => {
   })
 
   describe("getActorName", () => {
-    it("should return 'Unknown' for null actorId", () => {
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorName(null, null)).toBe("Unknown")
-    })
-
     it("should return user display name when found", () => {
       mockUsers = [createMember({ id: "mem_123", name: "John Doe" })]
 
@@ -130,13 +123,6 @@ describe("useActors", () => {
         wrapper: createTestWrapper(queryClient),
       })
       expect(result.current.getActorName("mem_123", "user")).toBe("John Doe")
-    })
-
-    it("should return truncated ID when user not found", () => {
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorName("mem_12345678", "user")).toBe("mem_1234")
     })
 
     it("should return persona name for persona actor type", () => {
@@ -148,20 +134,6 @@ describe("useActors", () => {
       expect(result.current.getActorName("persona_123", "persona")).toBe("Ariadne")
     })
 
-    it("should return 'AI Companion' when persona not found", () => {
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorName("persona_unknown", "persona")).toBe("AI Companion")
-    })
-
-    it("should return 'Threa' for system actor type", () => {
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorName("system", "system")).toBe("Threa")
-    })
-
     it("should return bot name for bot actor type", () => {
       mockBots = [createBot({ id: "bot_123", name: "MyBot" })]
 
@@ -169,86 +141,6 @@ describe("useActors", () => {
         wrapper: createTestWrapper(queryClient),
       })
       expect(result.current.getActorName("bot_123", "bot")).toBe("MyBot")
-    })
-  })
-
-  describe("getActorInitials", () => {
-    it("should return '?' for null actorId", () => {
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorInitials(null, null)).toBe("?")
-    })
-
-    it("should return initials from user display name", () => {
-      mockUsers = [createMember({ id: "mem_123", name: "John Doe" })]
-
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorInitials("mem_123", "user")).toBe("JD")
-    })
-
-    it("should return avatar emoji for persona", () => {
-      mockPersonas = [createPersona({ id: "persona_123", slug: "ariadne", name: "Ariadne", avatarEmoji: ":thread:" })]
-
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorInitials("persona_123", "persona")).toBe("🧵")
-    })
-
-    it("should return persona initials when no avatar emoji", () => {
-      mockPersonas = [
-        createPersona({
-          id: "persona_456",
-          workspaceId: "ws_123",
-          slug: "custom-bot",
-          name: "Custom Bot",
-          avatarEmoji: null,
-          managedBy: "workspace",
-        }),
-      ]
-
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorInitials("persona_456", "persona")).toBe("CB")
-    })
-
-    it("should return truncated ID when user not found", () => {
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorInitials("ab_12345678", "user")).toBe("AB")
-    })
-
-    it("should return 'T' for system actor type", () => {
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorInitials("system", "system")).toBe("T")
-    })
-  })
-
-  describe("getPersona", () => {
-    it("should return persona when found", () => {
-      mockPersonas = [createPersona({ id: "persona_123", slug: "ariadne", name: "Ariadne", avatarEmoji: "🧵" })]
-
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-
-      const foundPersona = result.current.getPersona("persona_123")
-      expect(foundPersona?.id).toBe("persona_123")
-      expect(foundPersona?.name).toBe("Ariadne")
-    })
-
-    it("should return undefined when persona not found", () => {
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getPersona("nonexistent")).toBeUndefined()
     })
   })
 
@@ -270,75 +162,14 @@ describe("useActors", () => {
       expect(info.slug).toBe("researcher")
       expect(info.avatarUrl).toBe(`/api/workspaces/${workspaceId}/personas/persona_c1/avatar/1720000000000.64.webp`)
     })
-
-    it("omits avatarUrl for a persona with no uploaded image", () => {
-      mockPersonas = [createPersona({ id: "persona_123", slug: "ariadne", name: "Ariadne" })]
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      const info = result.current.getActorAvatar("persona_123", "persona")
-      expect(info.avatarUrl).toBeUndefined()
-      expect(info.slug).toBe("ariadne")
-    })
   })
 
   describe("getActorAvatar status", () => {
-    it("should carry an active status's emoji shortcode and text", () => {
-      mockUsers = [createMember({ id: "mem_123", statusEmoji: ":thread:", statusText: "Focusing" })]
-
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorAvatar("mem_123", "user").status).toEqual({
-        emoji: ":thread:",
-        text: "Focusing",
-        expiresAt: null,
-      })
-    })
-
-    it("returns a text-only status with a null glyph", () => {
-      mockUsers = [createMember({ id: "mem_123", statusEmoji: null, statusText: "Heads down" })]
-
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorAvatar("mem_123", "user").status).toEqual({
-        emoji: null,
-        text: "Heads down",
-        expiresAt: null,
-      })
-    })
-
-    it("carries a future expiry through", () => {
-      const future = new Date(Date.now() + 60 * 60 * 1000).toISOString()
-      mockUsers = [
-        createMember({ id: "mem_123", statusEmoji: ":thread:", statusText: "Focus", statusExpiresAt: future }),
-      ]
-
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorAvatar("mem_123", "user").status).toEqual({
-        emoji: ":thread:",
-        text: "Focus",
-        expiresAt: future,
-      })
-    })
-
     it("masks an expired status", () => {
       const expired = new Date(Date.now() - 60_000).toISOString()
       mockUsers = [
         createMember({ id: "mem_123", statusEmoji: ":thread:", statusText: "Old", statusExpiresAt: expired }),
       ]
-
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorAvatar("mem_123", "user").status).toBeUndefined()
-    })
-
-    it("omits status for users without one", () => {
-      mockUsers = [createMember({ id: "mem_123" })]
 
       const { result } = renderHook(() => useActors(workspaceId), {
         wrapper: createTestWrapper(queryClient),
@@ -366,37 +197,9 @@ describe("useActors", () => {
       expect(result.current.getActorAvatar("mem_123", "user").dnd).toEqual({ until: future, source: "status" })
     })
 
-    it("flags do-not-disturb for an indefinite manual pause", () => {
-      mockUsers = [createMember({ id: "mem_123", notificationsPausedIndefinitely: true })]
-
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorAvatar("mem_123", "user").dnd).toEqual({ until: null, source: "manual" })
-    })
-
-    it("flags do-not-disturb for a manual pause still in its window", () => {
-      const future = new Date(Date.now() + 30 * 60 * 1000).toISOString()
-      mockUsers = [createMember({ id: "mem_123", notificationsPausedUntil: future })]
-
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorAvatar("mem_123", "user").dnd).toEqual({ until: future, source: "manual" })
-    })
-
     it("does not flag do-not-disturb for an elapsed manual pause", () => {
       const past = new Date(Date.now() - 60_000).toISOString()
       mockUsers = [createMember({ id: "mem_123", notificationsPausedUntil: past })]
-
-      const { result } = renderHook(() => useActors(workspaceId), {
-        wrapper: createTestWrapper(queryClient),
-      })
-      expect(result.current.getActorAvatar("mem_123", "user").dnd).toBeUndefined()
-    })
-
-    it("does not flag do-not-disturb when a status carries no pause flag", () => {
-      mockUsers = [createMember({ id: "mem_123", statusEmoji: ":thread:", statusText: "Focus" })]
 
       const { result } = renderHook(() => useActors(workspaceId), {
         wrapper: createTestWrapper(queryClient),

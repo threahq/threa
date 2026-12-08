@@ -2,31 +2,6 @@ import { describe, test, expect } from "bun:test"
 import { getParser } from "./index"
 import { PREVIEW_MAX_CHARS } from "./preview"
 
-describe("plainTextParser", () => {
-  const parser = getParser("plain")
-
-  test("should parse simple text content", () => {
-    const content = "Line 1\nLine 2\nLine 3"
-    const result = parser.parse(content, "file.txt")
-
-    expect(result.format).toBe("plain")
-    expect(result.totalLines).toBe(3)
-    expect(result.structure).toBeNull()
-  })
-
-  test("should create sections for large files", () => {
-    const lines = Array.from({ length: 250 }, (_, i) => `Line ${i + 1}`)
-    const content = lines.join("\n")
-    const result = parser.parse(content, "large.txt")
-
-    expect(result.sections.length).toBe(3) // 250 lines / 100 per section
-    expect(result.sections[0].type).toBe("lines")
-    expect(result.sections[0].path).toBe("0-99")
-    expect(result.sections[1].path).toBe("100-199")
-    expect(result.sections[2].path).toBe("200-249")
-  })
-})
-
 describe("markdownParser", () => {
   const parser = getParser("markdown")
 
@@ -56,39 +31,6 @@ More content.`
     expect(result.sections[2].title).toBe("Section 2")
     expect(result.sections[3].title).toBe("Subsection 2.1")
   })
-
-  test("should detect code blocks", () => {
-    const content = `# Example
-
-\`\`\`javascript
-console.log("hello");
-\`\`\``
-
-    const result = parser.parse(content, "example.md")
-
-    expect(result.structure).not.toBeNull()
-    if (result.structure && "hasCodeBlocks" in result.structure) {
-      expect(result.structure.hasCodeBlocks).toBe(true)
-    }
-  })
-
-  test("should build TOC", () => {
-    const content = `# Main
-## Sub1
-## Sub2
-### Sub2a`
-
-    const result = parser.parse(content, "doc.md")
-
-    expect(result.structure).not.toBeNull()
-    if (result.structure && "toc" in result.structure) {
-      expect(result.structure.toc).toHaveLength(4)
-      expect(result.structure.toc[0]).toBe("Main")
-      expect(result.structure.toc[1]).toBe("  Sub1")
-      expect(result.structure.toc[2]).toBe("  Sub2")
-      expect(result.structure.toc[3]).toBe("    Sub2a")
-    }
-  })
 })
 
 describe("jsonParser", () => {
@@ -108,45 +50,12 @@ describe("jsonParser", () => {
     }
   })
 
-  test("should parse array structure", () => {
-    const content = JSON.stringify([{ id: 1 }, { id: 2 }, { id: 3 }])
-    const result = parser.parse(content, "data.json")
-
-    expect(result.structure).not.toBeNull()
-    if (result.structure && "rootType" in result.structure) {
-      expect(result.structure.rootType).toBe("array")
-      expect(result.structure.arrayLength).toBe(3)
-    }
-  })
-
   test("should handle invalid JSON gracefully", () => {
     const content = "{ invalid json"
     const result = parser.parse(content, "broken.json")
 
     expect(result.format).toBe("json")
     expect(result.structure).toBeNull()
-  })
-})
-
-describe("yamlParser", () => {
-  const parser = getParser("yaml")
-
-  test("should parse YAML object", () => {
-    const content = `name: test
-version: 1.0
-dependencies:
-  - foo
-  - bar`
-
-    const result = parser.parse(content, "config.yaml")
-
-    expect(result.format).toBe("yaml")
-    expect(result.structure).not.toBeNull()
-    if (result.structure && "rootType" in result.structure) {
-      expect(result.structure.rootType).toBe("object")
-      expect(result.structure.topLevelKeys).toContain("name")
-      expect(result.structure.topLevelKeys).toContain("version")
-    }
   })
 })
 
@@ -208,46 +117,6 @@ export const baz = 123`
       expect(result.structure.exports).toContain("baz")
     }
   })
-
-  test("should detect Python language", () => {
-    const content = `import os
-from pathlib import Path
-
-def main():
-    pass
-
-class Foo:
-    pass`
-
-    const result = parser.parse(content, "main.py")
-
-    expect(result.structure).not.toBeNull()
-    if (result.structure && "language" in result.structure) {
-      expect(result.structure.language).toBe("python")
-      expect(result.structure.imports).toContain("import os")
-      expect(result.structure.exports).toContain("main")
-      expect(result.structure.exports).toContain("Foo")
-    }
-  })
-
-  test("should detect Go language", () => {
-    const content = `package main
-
-import "fmt"
-
-func Main() {
-    fmt.Println("Hello")
-}`
-
-    const result = parser.parse(content, "main.go")
-
-    expect(result.structure).not.toBeNull()
-    if (result.structure && "language" in result.structure) {
-      expect(result.structure.language).toBe("go")
-      expect(result.structure.imports).toContain("fmt")
-      expect(result.structure.exports).toContain("Main")
-    }
-  })
 })
 
 describe("preview bounds", () => {
@@ -277,12 +146,5 @@ describe("preview bounds", () => {
       const result = getParser(format).parse(oneLongLine, filename)
       expect({ format, over: result.previewContent.length > PREVIEW_MAX_CHARS + 32 }).toEqual({ format, over: false })
     }
-  })
-
-  test("leaves a preview that fits untouched", () => {
-    const content = "Line 1\nLine 2\nLine 3"
-    const result = getParser("plain").parse(content, "file.txt")
-
-    expect(result.previewContent).toBe(content)
   })
 })

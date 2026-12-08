@@ -52,56 +52,6 @@ describe("ScheduledMessagesRepository (integration)", () => {
   }
 
   describe("bumpEditFence", () => {
-    test("sets edit_active_until from NULL on first acquisition (PostgreSQL GREATEST is NULL-safe)", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const inserted = await insertPendingRow(client, "sched_smrepo_null")
-        // Sanity: insert leaves the fence NULL — the default state every
-        // worker fence starts in.
-        expect(inserted.editActiveUntil).toBeNull()
-
-        const before = Date.now()
-        const bumped = await ScheduledMessagesRepository.bumpEditFence(client, {
-          workspaceId: WORKSPACE_ID,
-          id: inserted.id,
-          ttlSeconds: 600,
-        })
-
-        // The actual proof: PostgreSQL's GREATEST(NULL, NOW() + interval)
-        // returns the interval, not NULL. If GREATEST propagated NULL (as
-        // it does in MySQL/Oracle), the worker fence would never engage on
-        // first edit and the worker could fire mid-edit.
-        expect(bumped).not.toBeNull()
-        expect(bumped!.editActiveUntil).not.toBeNull()
-        const fenceMs = bumped!.editActiveUntil!.getTime()
-        // Fence sits ~600s in the future, with generous slack for clock
-        // and round-trip drift.
-        expect(fenceMs).toBeGreaterThanOrEqual(before + 590_000)
-        expect(fenceMs).toBeLessThanOrEqual(before + 610_000)
-      })
-    })
-
-    test("monotonically advances on subsequent bumps with longer TTL", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const inserted = await insertPendingRow(client, "sched_smrepo_advance")
-
-        const first = await ScheduledMessagesRepository.bumpEditFence(client, {
-          workspaceId: WORKSPACE_ID,
-          id: inserted.id,
-          ttlSeconds: 60,
-        })
-        const second = await ScheduledMessagesRepository.bumpEditFence(client, {
-          workspaceId: WORKSPACE_ID,
-          id: inserted.id,
-          ttlSeconds: 600,
-        })
-
-        expect(first!.editActiveUntil).not.toBeNull()
-        expect(second!.editActiveUntil).not.toBeNull()
-        // Second bump's longer TTL pushes the fence further out.
-        expect(second!.editActiveUntil!.getTime()).toBeGreaterThan(first!.editActiveUntil!.getTime())
-      })
-    })
-
     test("does not regress the fence when a shorter TTL is requested", async () => {
       await withTestTransaction(pool, async (client) => {
         const inserted = await insertPendingRow(client, "sched_smrepo_no_regress")

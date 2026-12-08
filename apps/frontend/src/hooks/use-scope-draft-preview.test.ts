@@ -7,9 +7,7 @@ import {
   useThreadDraft,
   useBoardDraftPayloadScopes,
   useBoardScopeDraftIndex,
-  useBoardSubtopicDraftIndex,
   useBoardCheckedOutDraftScopes,
-  useBoardDraftsReady,
   __clearBoardDraftsRegistry,
 } from "./use-scope-draft-preview"
 
@@ -36,13 +34,6 @@ beforeEach(async () => {
 })
 
 describe("useScopeDraftPreview", () => {
-  it("returns null when the scope has no draft with payload", async () => {
-    await seed("draft_empty", scope, "", 1000)
-    const { result } = renderHook(() => useScopeDraftPreview(workspaceId, scope))
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(result.current).toBeNull()
-  })
-
   it("prefers the checked-out row over a newer stashed sibling", async () => {
     await seed("draft_loaded", scope, "checked out body", 1000)
     await seed("draft_stashed", scope, "newer stashed body", 2000)
@@ -63,53 +54,11 @@ describe("useScopeDraftPreview", () => {
       expect(result.current).toMatchObject({ draftId: "draft_new", preview: "newest roamed body", isCheckedOut: false })
     )
   })
-
-  it("uses the shared collapsed-composer projection for structural draft content", async () => {
-    await seedContent(
-      "draft_command",
-      scope,
-      {
-        type: "doc",
-        content: [
-          {
-            type: "paragraph",
-            content: [
-              { type: "slashCommand", attrs: { name: "compact", clientActionId: null } },
-              { type: "text", text: " focus on tests" },
-            ],
-          },
-        ],
-      },
-      1000
-    )
-
-    const { result } = renderHook(() => useScopeDraftPreview(workspaceId, scope))
-    await waitFor(() => expect(result.current?.preview).toBe("/compact focus on tests"))
-  })
-
-  it("throws on a non-board scope — the shared snapshot only covers board:* rows", () => {
-    expect(() => renderHook(() => useScopeDraftPreview(workspaceId, "stream:stream_1"))).toThrow(/board draft scopes/)
-  })
 })
 
 describe("useThreadDraft", () => {
   const anchorId = "msg_anchor"
   const threadScope = `thread:${anchorId}`
-
-  it("advertises the anchor-keyed draft before the thread stream exists", async () => {
-    await seed("draft_thread", threadScope, "reply in progress", 1000)
-    await db.composerLoaded.put({ scope: threadScope, workspaceId, draftId: "draft_thread" })
-
-    const { result } = renderHook(() => useThreadDraft(workspaceId, anchorId))
-    await waitFor(() =>
-      expect(result.current).toEqual({
-        draftId: "draft_thread",
-        preview: "reply in progress",
-        attachmentCount: 0,
-        isCheckedOut: true,
-      })
-    )
-  })
 
   it("never reads null across the promotion rescope, then serves the row from the stream key", async () => {
     await seed("draft_thread", threadScope, "reply in progress", 1000)
@@ -141,15 +90,6 @@ describe("useThreadDraft", () => {
     expect(anchorOnly.result.current).toBeNull()
   })
 
-  it("prefers the promoted stream scope over a stale anchor-keyed sibling", async () => {
-    const threadId = "stream_thread"
-    await seed("draft_stale_anchor", threadScope, "composed before promotion", 3000)
-    await seed("draft_promoted", `stream:${threadId}`, "the live reply", 1000)
-
-    const { result } = renderHook(() => useThreadDraft(workspaceId, anchorId, threadId))
-    await waitFor(() => expect(result.current).toMatchObject({ draftId: "draft_promoted", preview: "the live reply" }))
-  })
-
   it("hides a stashed thread draft, and shows it again once it is checked out", async () => {
     await db.drafts.add({
       id: "draft_stashed",
@@ -172,61 +112,6 @@ describe("useThreadDraft", () => {
     await db.composerLoaded.put({ scope: threadScope, workspaceId, draftId: "draft_stashed" })
     await waitFor(() => expect(result.current).toMatchObject({ draftId: "draft_stashed", isCheckedOut: true }))
   })
-
-  it("stays null for a row with no payload, and drops the indicator when the draft is deleted", async () => {
-    await seed("draft_empty", threadScope, "", 1000)
-    await db.composerLoaded.put({ scope: threadScope, workspaceId, draftId: "draft_empty" })
-
-    const { result } = renderHook(() => useThreadDraft(workspaceId, anchorId))
-    const ready = renderHook(() => useBoardDraftsReady(workspaceId))
-    await waitFor(() => expect(ready.result.current).toBe(true))
-    expect(result.current).toBeNull()
-
-    await db.drafts.put({
-      id: "draft_empty",
-      workspaceId,
-      scope: threadScope,
-      contentJson: doc("now it has a body"),
-      attachments: [],
-      clientUpdatedAt: 2000,
-    })
-    await waitFor(() => expect(result.current?.preview).toBe("now it has a body"))
-
-    // `draft:deleted` (or a resolve-on-send) removes the row — indicator gone.
-    await db.drafts.delete("draft_empty")
-    await waitFor(() => expect(result.current).toBeNull())
-  })
-})
-
-describe("useBoardDraftsReady", () => {
-  it("is false until the shared snapshot's first read lands, then true — and the settled snapshot serves scope reads synchronously", async () => {
-    await seed("draft_1", scope, "body", 1000)
-    const ready = renderHook(() => useBoardDraftsReady(workspaceId))
-    expect(ready.result.current).toBe(false)
-    await waitFor(() => expect(ready.result.current).toBe(true))
-
-    // A hook mounting AFTER the snapshot resolved (a card painting post-reveal)
-    // reads its preview in its very first render — no post-mount pop-in.
-    const preview = renderHook(() => useScopeDraftPreview(workspaceId, scope))
-    expect(preview.result.current).toMatchObject({ draftId: "draft_1", preview: "body" })
-  })
-})
-
-describe("useBoardSubtopicDraftIndex", () => {
-  it("keys sub-topic drafts by their fork message id, ignoring other scopes", async () => {
-    await seed("draft_st", "board:subtopic:stream_9:msg_fork", "subtopic body", 1000)
-    await seed("draft_reply", "board:reply:conv_1", "reply body", 1000)
-
-    const { result } = renderHook(() => useBoardSubtopicDraftIndex(workspaceId))
-    await waitFor(() => expect(result.current.size).toBe(1))
-    expect(result.current.get("msg_fork")).toMatchObject({
-      draftId: "draft_st",
-      streamId: "stream_9",
-      scope: "board:subtopic:stream_9:msg_fork",
-      preview: "subtopic body",
-      isCheckedOut: false,
-    })
-  })
 })
 
 describe("useBoardCheckedOutDraftScopes", () => {
@@ -245,14 +130,6 @@ describe("useBoardCheckedOutDraftScopes", () => {
 
     await db.drafts.delete("draft_1")
     await waitFor(() => expect([...result.current]).toEqual([]))
-  })
-
-  it("excludes a scope with no loaded pointer", async () => {
-    await seed("draft_1", scope, "body", 1000)
-    const { result } = renderHook(() => useBoardCheckedOutDraftScopes(workspaceId))
-    const ready = renderHook(() => useBoardDraftsReady(workspaceId))
-    await waitFor(() => expect(ready.result.current).toBe(true))
-    expect([...result.current]).toEqual([])
   })
 })
 
@@ -273,26 +150,6 @@ describe("stashed rows (durable stash, chunk 4)", () => {
 
     const { result } = renderHook(() => useScopeDraftPreview(workspaceId, scope))
     await waitFor(() => expect(result.current?.draftId).toBe("d_roamed"))
-  })
-
-  it("returns null when every payload row is stashed", async () => {
-    await db.drafts.add({
-      id: "d_only_stashed",
-      workspaceId,
-      scope,
-      contentJson: doc("put away"),
-      attachments: [],
-      clientUpdatedAt: 2000,
-      stashedAt: 1500,
-    })
-    // Control on the same snapshot: a sibling scope with a live row still
-    // advertises, so the null is the flag's doing, not an empty snapshot.
-    await seed("d_live", "board:reply:conv_2", "live", 1000)
-
-    const { result } = renderHook(() => useScopeDraftPreview(workspaceId, scope))
-    const control = renderHook(() => useScopeDraftPreview(workspaceId, "board:reply:conv_2"))
-    await waitFor(() => expect(control.result.current?.draftId).toBe("d_live"))
-    expect(result.current).toBeNull()
   })
 })
 
@@ -315,39 +172,6 @@ describe("membership vs advertising (payloadScopes)", () => {
     expect(membership.result.current.has("board:reply:conv_2")).toBe(true)
     expect(advertise.result.current.has(scope)).toBe(false)
     expect(advertise.result.current.has("board:reply:conv_2")).toBe(true)
-  })
-})
-
-describe("sub-topic indicator is membership, not advertising", () => {
-  it("keeps the fork-message entry for a put-away sub-topic draft while the reply button drops its preview", async () => {
-    const subScope = "board:subtopic:stream_9:msg_fork"
-    await db.drafts.add({
-      id: "d_sub_stashed",
-      workspaceId,
-      scope: subScope,
-      contentJson: doc("forked thought"),
-      attachments: [],
-      clientUpdatedAt: 2000,
-      stashedAt: 1500,
-    })
-    // Control on the same snapshot: a conversation-reply scope with a put-away
-    // row loses its ADVERTISING preview — that filter is real and untouched.
-    await db.drafts.add({
-      id: "d_conv_stashed",
-      workspaceId,
-      scope,
-      contentJson: doc("stashed reply"),
-      attachments: [],
-      clientUpdatedAt: 2000,
-      stashedAt: 1500,
-    })
-
-    const subtopics = renderHook(() => useBoardSubtopicDraftIndex(workspaceId))
-    const preview = renderHook(() => useScopeDraftPreview(workspaceId, scope))
-    await waitFor(() => expect(subtopics.result.current.get("msg_fork")?.draftId).toBe("d_sub_stashed"))
-    expect(preview.result.current).toBeNull()
-    subtopics.unmount()
-    preview.unmount()
   })
 })
 

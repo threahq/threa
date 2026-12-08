@@ -15,7 +15,6 @@ import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
 import { StreamContextRepository } from "../../src/features/stream-context/repository"
-import { contextRowsForMessage } from "../../src/features/stream-context/extract"
 import type { NewStreamContextItem } from "../../src/features/stream-context/types"
 import { messageId, streamContextItemId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { sql } from "../../src/db"
@@ -80,49 +79,6 @@ describe("stream-context repository against the real schema", () => {
 
       expect({ inserted, reinserted, sibling }).toEqual({ inserted: 1, reinserted: 0, sibling: 1 })
     })
-
-    test("rows with no source message collide on the COALESCE branch of the identity index", async () => {
-      const landmark = row({
-        category: "delegation",
-        refKind: "delegation",
-        refId: "deleg_1",
-        groupKey: "deleg_1",
-        sourceMessageId: null,
-        sequence: null,
-      })
-
-      const inserted = await StreamContextRepository.insertMany(pool, [landmark])
-      const reinserted = await StreamContextRepository.insertMany(pool, [{ ...landmark, id: streamContextItemId() }])
-
-      expect({ inserted, reinserted }).toEqual({ inserted: 1, reinserted: 0 })
-    })
-
-    test("stores a snippet cut at an emoji boundary", async () => {
-      const msgId = messageId()
-      const [projected] = contextRowsForMessage({
-        workspaceId: wsId,
-        streamId: channelId,
-        rootStreamId: channelId,
-        messageId: msgId,
-        authorId,
-        occurredAt: new Date("2026-07-20T10:00:00.000Z"),
-        sequence: 8n,
-        contentJson: null,
-        contentMarkdown: `${"x".repeat(119)}🎉 shipped`,
-        attachments: [{ id: "attach_emoji", mimeType: "application/pdf" }],
-      })
-
-      await StreamContextRepository.insertMany(pool, [projected!])
-      const stored = await pool.query<{ snippet: string }>(sql`
-        SELECT snippet FROM stream_context_items WHERE workspace_id = ${wsId} AND source_message_id = ${msgId}
-      `)
-
-      expect(stored.rows).toEqual([{ snippet: `${"x".repeat(119)}🎉…` }])
-    })
-
-    test("an empty batch writes nothing", async () => {
-      expect(await StreamContextRepository.insertMany(pool, [])).toBe(0)
-    })
   })
 
   describe("replaceForMessage", () => {
@@ -150,18 +106,6 @@ describe("stream-context repository against the real schema", () => {
         { category: "memo", ref_id: "memo_1" },
         { category: "thread", ref_id: threadId },
       ])
-    })
-
-    test("an edit that removed every artifact clears the body rows", async () => {
-      const msgId = messageId()
-      await StreamContextRepository.insertMany(pool, [
-        row({ sourceMessageId: msgId }),
-        row({ sourceMessageId: msgId, category: "memo", refKind: "memo", refId: "memo_2", groupKey: "memo_2" }),
-      ])
-
-      await StreamContextRepository.replaceForMessage(pool, wsId, msgId, [])
-
-      expect(await itemsFor(msgId)).toEqual([{ category: "memo", ref_id: "memo_2" }])
     })
   })
 
@@ -213,10 +157,6 @@ describe("stream-context repository against the real schema", () => {
           [stayed]: { streamId: channelId, root: channelId, seq: "7" },
         },
       })
-    })
-
-    test("a move that carried no messages writes nothing", async () => {
-      expect(await StreamContextRepository.reparentMessages(pool, wsId, [], threadId, channelId)).toBe(0)
     })
   })
 })

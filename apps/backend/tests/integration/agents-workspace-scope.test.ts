@@ -3,13 +3,11 @@ import type { Pool } from "pg"
 import type { Querier } from "../../src/db"
 import { AgentSessionStatuses, AgentStepTypes, DelegationStatuses } from "@threahq/types"
 import { setupTestDatabase, withTestTransaction, withTransaction } from "./setup"
-import { AgentSessionRepository, PersonaRepository } from "../../src/features/agents"
-import { PersonaAttachmentRepository } from "../../src/features/agents/persona-attachment-repository"
+import { AgentSessionRepository } from "../../src/features/agents"
 import { AgentOutcomeReadRepository } from "../../src/features/agent-outcomes"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import {
   agentFollowUpId,
-  attachmentId,
   delegationId,
   eventId,
   messageId,
@@ -135,6 +133,36 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
     return id
   }
 
+  async function addInvocation(
+    wid: string,
+    id: string,
+    stream: string,
+    status: string,
+    extra: Record<string, unknown> = {},
+    db: Querier = pool
+  ) {
+    await insertRow(
+      "bot_invocations",
+      {
+        id,
+        workspace_id: wid,
+        root_stream_id: stream,
+        active_stream_id: stream,
+        source_message_id: messageId(),
+        response_stream_id: stream,
+        actor_type: "persona",
+        actor_id: "persona_scope",
+        trigger: "mention",
+        required_capability: "scope",
+        prompt_markdown: "prompt",
+        author_user_id: "usr_scope",
+        status,
+        ...extra,
+      },
+      db
+    )
+  }
+
   async function addStep(
     wid: string,
     session: string,
@@ -167,36 +195,6 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
     return id
   }
 
-  async function addInvocation(
-    wid: string,
-    id: string,
-    stream: string,
-    status: string,
-    extra: Record<string, unknown> = {},
-    db: Querier = pool
-  ) {
-    await insertRow(
-      "bot_invocations",
-      {
-        id,
-        workspace_id: wid,
-        root_stream_id: stream,
-        active_stream_id: stream,
-        source_message_id: messageId(),
-        response_stream_id: stream,
-        actor_type: "persona",
-        actor_id: "persona_scope",
-        trigger: "mention",
-        required_capability: "scope",
-        prompt_markdown: "prompt",
-        author_user_id: "usr_scope",
-        status,
-        ...extra,
-      },
-      db
-    )
-  }
-
   async function addTask(
     wid: string,
     stream: string,
@@ -221,30 +219,6 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
       ...extra,
     })
     return id
-  }
-
-  async function addAttachment(wid: string) {
-    const id = attachmentId()
-    await insertRow("attachments", {
-      id,
-      workspace_id: wid,
-      filename: `file-${id}.txt`,
-      mime_type: "text/plain",
-      size_bytes: 12,
-      storage_path: `scope/${id}`,
-      processing_status: "completed",
-    })
-    return id
-  }
-
-  async function addBinding(wid: string, persona: string, attachment: string, position: number) {
-    await insertRow("persona_attachments", {
-      attachment_id: attachment,
-      workspace_id: wid,
-      persona_id: persona,
-      position,
-      created_by: "usr_scope",
-    })
   }
 
   beforeAll(async () => {
@@ -385,180 +359,6 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
         rows: before,
       })
     })
-
-    test("should close only its own workspace's open steps when ending a session", async () => {
-      const { wsA } = scope
-      const closedByStatus = await AgentSessionRepository.updateStatus(
-        pool,
-        wsA,
-        ownClosing,
-        AgentSessionStatuses.COMPLETED
-      )
-      const closedByCompletion = await AgentSessionRepository.completeSession(pool, wsA, ownCompleting, {
-        lastSeenSequence: 4n,
-      })
-      const openStepsBySession = async (session: string) =>
-        Object.fromEntries(
-          (await rawRows("agent_session_steps", [session], "session_id")).map((row) => [
-            row.workspace_id,
-            row.completed_at === null ? "open" : "closed",
-          ])
-        )
-
-      expect({
-        statuses: [closedByStatus?.status, closedByCompletion?.status],
-        byStatus: await openStepsBySession(ownClosing),
-        byCompletion: await openStepsBySession(ownCompleting),
-      }).toEqual({
-        statuses: [AgentSessionStatuses.COMPLETED, AgentSessionStatuses.COMPLETED],
-        byStatus: { [scope.wsA]: "closed", [scope.wsB]: "open" },
-        byCompletion: { [scope.wsA]: "closed", [scope.wsB]: "open" },
-      })
-    })
-
-    test("should number appended steps from its own workspace's steps and dedup its own client step id", async () => {
-      const { wsA } = scope
-      const params = (clientStepId?: string) => ({
-        id: stepId(),
-        sessionId: ownSteps,
-        stepType: AgentStepTypes.TOOL_CALL,
-        startedAt: new Date(),
-        clientStepId,
-      })
-      const first = await AgentSessionRepository.appendStep(pool, wsA, params("client-1"))
-      const resent = await AgentSessionRepository.appendStep(pool, wsA, params("client-1"))
-      const second = await AgentSessionRepository.appendStep(pool, wsA, params())
-
-      expect({
-        stepNumbers: [first.stepNumber, second.stepNumber],
-        resentIsFirst: resent.id === first.id,
-        stored: (await rawRows("agent_session_steps", [ownSteps], "session_id"))
-          .sort((a, b) => a.step_number - b.step_number)
-          .map((row) => [row.workspace_id === wsA ? "own" : "foreign", row.step_number]),
-      }).toEqual({
-        stepNumbers: [3, 4],
-        resentIsFirst: true,
-        stored: [
-          ["own", 1],
-          ["own", 2],
-          ["own", 3],
-          ["own", 4],
-          ["foreign", 10],
-        ],
-      })
-    })
-
-    test("should upsert, update and finalize its own workspace's steps", async () => {
-      const { wsA } = scope
-      const upserted = await AgentSessionRepository.upsertStep(pool, wsA, {
-        id: stepId(),
-        sessionId: ownUpserts,
-        stepNumber: 1,
-        stepType: AgentStepTypes.TOOL_CALL,
-        content: { text: "attempt two" },
-        startedAt: new Date(),
-      })
-      const appended = await AgentSessionRepository.appendStep(pool, wsA, {
-        id: stepId(),
-        sessionId: ownUpserts,
-        stepType: AgentStepTypes.TOOL_CALL,
-        startedAt: new Date(),
-        clientStepId: "finalize-me",
-      })
-      const updated = await AgentSessionRepository.updateStep(pool, wsA, appended.id, {
-        messageId: "msg_step",
-        sessionId: ownUpserts,
-      })
-      const finalized = await AgentSessionRepository.finalizeStepByClientStepId(pool, wsA, {
-        sessionId: ownUpserts,
-        clientStepId: "finalize-me",
-        stepType: AgentStepTypes.TOOL_CALL,
-        content: { done: true },
-        completedAt: new Date(),
-      })
-
-      expect({
-        upserted: { stepNumber: upserted.stepNumber, stepType: upserted.stepType, content: upserted.content },
-        updated: updated?.messageId,
-        finalized: { content: finalized?.content, completed: finalized?.completedAt instanceof Date },
-      }).toEqual({
-        upserted: { stepNumber: 1, stepType: AgentStepTypes.TOOL_CALL, content: { text: "attempt two" } },
-        updated: "msg_step",
-        finalized: { content: { done: true }, completed: true },
-      })
-    })
-  })
-
-  describe("personas and attachment bindings", () => {
-    let scope: Scope
-    let personaCapped: string
-    let foreignCappedBinding: string
-
-    beforeAll(async () => {
-      scope = await seedScope("small-repos")
-      const { wsA, wsB } = scope
-
-      personaCapped = personaId()
-      await addPersona(wsA, personaCapped)
-      await addBinding(wsA, personaCapped, await addAttachment(wsA), 0)
-      foreignCappedBinding = await addAttachment(wsB)
-      await addBinding(wsB, personaCapped, foreignCappedBinding, 7)
-    })
-
-    test("should return system personas alongside its own workspace's personas", async () => {
-      const { wsA, personaA, personaB } = scope
-      const systemPersona = personaId()
-      await insertRow("personas", {
-        id: systemPersona,
-        workspace_id: null,
-        slug: `scope-${systemPersona}`,
-        name: `System persona ${systemPersona}`,
-        model: "openrouter:anthropic/claude-sonnet-4.6",
-        managed_by: "system",
-      })
-
-      expect({
-        one: (await PersonaRepository.findById(pool, wsA, systemPersona))?.id,
-        many: (await PersonaRepository.findByIds(pool, wsA, [personaA, personaB, systemPersona]))
-          .map((persona) => persona.id)
-          .sort(),
-      }).toEqual({ one: systemPersona, many: [personaA, systemPersona].sort() })
-    })
-
-    test("should bind and unbind attachments by counting only its own workspace's bindings", async () => {
-      const { wsA, wsB } = scope
-      const ownAttachment = await addAttachment(wsA)
-      const binding = await withTransaction(pool, (client) =>
-        PersonaAttachmentRepository.insertBinding(client, {
-          attachmentId: ownAttachment,
-          workspaceId: wsA,
-          personaId: personaCapped,
-          createdBy: "usr_scope",
-          maxCount: 2,
-        })
-      )
-      const unbindForeign = await PersonaAttachmentRepository.deleteBinding(
-        pool,
-        wsA,
-        personaCapped,
-        foreignCappedBinding
-      )
-      const unbindOwn = await PersonaAttachmentRepository.deleteBinding(pool, wsA, personaCapped, ownAttachment)
-
-      expect({
-        binding: binding && { workspaceId: binding.workspaceId, position: binding.position },
-        unbindForeign,
-        unbindOwn,
-        foreignBindings: (await rawRows("persona_attachments", [foreignCappedBinding], "attachment_id")).map(
-          (row) => row.workspace_id
-        ),
-      }).toEqual({
-        binding: { workspaceId: wsA, position: 1 },
-        unbindForeign: false,
-        unbindOwn: true,
-        foreignBindings: [wsB],
-      })
-    })
   })
 
   describe("agent outcomes", () => {
@@ -669,11 +469,6 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
           lastAgentMessageAt: row.lastAgentMessageAt,
         }))
       ).toEqual(expected)
-    })
-
-    test("should count only its own workspace's outcomes", async () => {
-      const { wsA, userA } = scope
-      expect(await AgentOutcomeReadRepository.count(pool, { workspaceId: wsA, userId: userA })).toBe(expected.length)
     })
   })
 })

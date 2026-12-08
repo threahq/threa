@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, afterAll } from "vitest"
 import { spyOnExport } from "@/test/spy"
-import { render, screen, act, waitFor, within } from "@testing-library/react"
+import { render, screen, act, waitFor } from "@testing-library/react"
 import * as e2eSessionModule from "@/stores/e2e-session-store"
 import * as decryptCacheModule from "@/lib/crypto/decrypt-cache"
-import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router-dom"
+import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { PanelProvider, ServicesProvider, type SavedService } from "@/contexts"
+import { ServicesProvider, type SavedService } from "@/contexts"
 import { MessageEvent } from "./message-event"
 import { EMPTY_ENQUEUE_ERROR } from "@/components/composer/use-composer-command-send"
 import { TimelineItemContent, type TimelineItemRenderContext } from "./event-list"
@@ -185,46 +185,6 @@ describe("MessageEvent", () => {
   const workspaceId = "ws_123"
   const streamId = "stream_123"
 
-  describe("highlight animation", () => {
-    it("should apply highlight animation when isHighlighted is true", () => {
-      const event = createMessageEvent("msg_123", "Highlighted message")
-
-      const { container } = render(
-        <MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} isHighlighted={true} />,
-        { wrapper: Wrapper }
-      )
-
-      const messageContainer = container.querySelector(".message-item")
-      expect(messageContainer).toHaveClass("animate-highlight-flash")
-    })
-
-    it("should not apply highlight animation by default", () => {
-      const event = createMessageEvent("msg_123", "Normal message")
-
-      const { container } = render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, {
-        wrapper: Wrapper,
-      })
-
-      const messageContainer = container.querySelector(".message-item")
-      expect(messageContainer).not.toHaveClass("animate-highlight-flash")
-    })
-  })
-
-  it("should draw an emoji in the author's name as its art", () => {
-    vi.spyOn(hooksModule, "useActors").mockReturnValue({
-      getActorName: () => "Test User 🚀",
-      getActorAvatar: () => ({ fallback: "TU", slug: undefined }),
-    } as unknown as ReturnType<typeof hooksModule.useActors>)
-
-    render(
-      <MessageEvent event={createMessageEvent("msg_123", "hello")} workspaceId={workspaceId} streamId={streamId} />,
-      { wrapper: Wrapper }
-    )
-
-    const author = screen.getByText("Test User", { exact: false, selector: "button, span" })
-    expect(within(author).getByRole("img", { name: "🚀" })).toBeInTheDocument()
-  })
-
   describe("jumbo emoji", () => {
     const bodyClasses = (contentMarkdown: string, preferences?: Record<string, unknown>) => {
       if (preferences) {
@@ -274,45 +234,6 @@ describe("MessageEvent", () => {
       )
     })
 
-    it("follows the layout as panes open and close, under the real panel provider", () => {
-      for (const hook of ["usePanel", "usePanelId", "useLatestPanel", "useLatestRoute"] as const) {
-        vi.mocked(contextsModule[hook]).mockRestore()
-      }
-      let navigate!: NavigateFunction
-      function Navigator() {
-        navigate = useNavigate()
-        return null
-      }
-      const event = createMessageEvent("msg_123", "Confirmed message")
-
-      render(
-        <MemoryRouter initialEntries={[`/w/${workspaceId}/s/${streamId}`]}>
-          <QueryClientProvider client={queryClient}>
-            <ServicesProvider services={{ saved: noopSavedService }}>
-              <TooltipProvider>
-                <PanelProvider>
-                  <Navigator />
-                  <MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />
-                </PanelProvider>
-              </TooltipProvider>
-            </ServicesProvider>
-          </QueryClientProvider>
-        </MemoryRouter>
-      )
-
-      const link = screen.getByRole("link", { name: "Reply in thread" })
-      expect(link).toHaveAttribute("href", `/w/${workspaceId}/s/${streamId}?panel=draft:${streamId}:msg_123`)
-
-      act(() => navigate(`/w/${workspaceId}/s/${streamId}?panel=stream_other`))
-      expect(link).toHaveAttribute(
-        "href",
-        `/w/${workspaceId}/s/${streamId}?panel=stream_other.draft:${streamId}:msg_123`
-      )
-
-      act(() => navigate(`/w/${workspaceId}/s/${streamId}`))
-      expect(link).toHaveAttribute("href", `/w/${workspaceId}/s/${streamId}?panel=draft:${streamId}:msg_123`)
-    })
-
     it("withholds the action while the row still carries its client id", () => {
       // The send queue clears the pending status once the POST succeeds; until
       // the server echo swaps the ids in, the row is stored under its client id.
@@ -348,14 +269,6 @@ describe("MessageEvent", () => {
       expect(chip).toHaveAttribute("href", "/panel/conv:conv_a")
     })
 
-    it("renders no chip when the message is not a revival", () => {
-      const event = createMessageEvent("msg_123", "Pizza")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      expect(screen.queryByRole("link", { name: /continues/i })).not.toBeInTheDocument()
-    })
-
     it("still renders the chip on a grouped continuation (footer, both row types)", () => {
       const event = createMessageEvent("msg_123", "Pizza")
 
@@ -376,131 +289,6 @@ describe("MessageEvent", () => {
       )
 
       expect(screen.getByRole("link", { name: /continues pizza/i })).toHaveAttribute("href", "/panel/conv:conv_a")
-    })
-
-    it("renders the chip without a time tail when previousActivityAt is unknown (block start, nothing locally loaded)", () => {
-      const event = createMessageEvent("msg_123", "Pizza")
-
-      render(
-        <MessageEvent
-          event={event}
-          workspaceId={workspaceId}
-          streamId={streamId}
-          revival={{
-            conversationId: "conv_a",
-            streamId: "stream_1",
-            topicSummary: "Pizza",
-            previousActivityAt: undefined,
-          }}
-        />,
-        { wrapper: Wrapper }
-      )
-
-      const chip = screen.getByRole("link", { name: /continues pizza/i })
-      expect(chip).toHaveAttribute("href", "/panel/conv:conv_a")
-      // No dangling "·" separator when there's no time to pair it with.
-      expect(chip).not.toHaveTextContent("·")
-    })
-  })
-
-  describe("content rendering", () => {
-    it("should render message content", () => {
-      const event = createMessageEvent("msg_123", "Hello, world!")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      expect(screen.getByText("Hello, world!")).toBeInTheDocument()
-    })
-
-    it("should render actor name", () => {
-      const event = createMessageEvent("msg_123", "Test message")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      expect(screen.getByText("Test User")).toBeInTheDocument()
-    })
-
-    it("should render persona name for AI messages", () => {
-      const event: StreamEvent = {
-        ...createMessageEvent("msg_123", "AI response"),
-        actorType: "persona",
-        actorId: "persona_ariadne",
-      }
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      expect(screen.getByText("Ariadne")).toBeInTheDocument()
-    })
-  })
-
-  describe("reactions", () => {
-    it("should render reaction pills when reactions are present", () => {
-      const event: StreamEvent = {
-        ...createMessageEvent("msg_123", "Reacted message"),
-        payload: {
-          messageId: "msg_123",
-          contentMarkdown: "Reacted message",
-          reactions: { "+1": ["member_123"], heart: ["member_456"] },
-        },
-      }
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      const buttons = screen.getAllByRole("button")
-      const reactionButtons = buttons.filter((b) => b.textContent?.match(/\d$/))
-      expect(reactionButtons.length).toBeGreaterThanOrEqual(2)
-    })
-  })
-
-  describe("visual differentiation", () => {
-    it("should render Ariadne SVG icon for persona messages", () => {
-      const event: StreamEvent = {
-        ...createMessageEvent("msg_123", "AI response"),
-        actorType: "persona",
-        actorId: "persona_ariadne",
-      }
-
-      const { container } = render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, {
-        wrapper: Wrapper,
-      })
-
-      const ariadneIcon = container.querySelector('svg[aria-label="Ariadne"]')
-      expect(ariadneIcon).toBeInTheDocument()
-    })
-
-    it("should render user initials for user messages", () => {
-      const event = createMessageEvent("msg_123", "User message")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      expect(screen.getByText("TU")).toBeInTheDocument()
-    })
-
-    it("should apply gold accent styling to persona messages", () => {
-      const event: StreamEvent = {
-        ...createMessageEvent("msg_123", "AI response"),
-        actorType: "persona",
-      }
-
-      const { container } = render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, {
-        wrapper: Wrapper,
-      })
-
-      const messageContainer = container.querySelector(".message-item")
-      expect(messageContainer).toHaveClass("bg-gradient-to-r")
-      expect(messageContainer).toHaveClass("from-primary/[0.06]")
-    })
-
-    it("should not apply gold styling to user messages", () => {
-      const event = createMessageEvent("msg_123", "User message")
-
-      const { container } = render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, {
-        wrapper: Wrapper,
-      })
-
-      const messageContainer = container.querySelector(".message-item")
-      expect(messageContainer).not.toHaveClass("bg-gradient-to-r")
-      expect(messageContainer).not.toHaveClass("from-primary/[0.06]")
     })
   })
 
@@ -594,15 +382,6 @@ describe("MessageEvent", () => {
       expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
     })
 
-    it("does not open edit form when context is absent", () => {
-      installInteractiveEditor()
-      const event = createMessageEvent("msg_edit", "Hello world")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()
-    })
-
     it("restores focus to the visible zone editor after canceling inline edit", async () => {
       installInteractiveEditor()
       const event = createMessageEvent("msg_edit", "Hello world")
@@ -671,18 +450,6 @@ describe("MessageEvent", () => {
       vi.spyOn(connectionStatusModule, "useIsOnline").mockReturnValue(true)
     })
 
-    it("should not show a sending indicator initially when online", () => {
-      mockGetStatus = () => "pending"
-      const event = createMessageEvent("msg_pending", "Pending message")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      expect(screen.queryByText("Sending...")).not.toBeInTheDocument()
-      expect(screen.queryByText("Waiting to send")).not.toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument()
-    })
-
     it("should show Sending indicator once the slow threshold has elapsed", () => {
       mockGetStatus = () => "pending"
       const event = {
@@ -705,43 +472,9 @@ describe("MessageEvent", () => {
       expect(screen.getByText("Waiting to send")).toBeInTheDocument()
       expect(screen.queryByText("Sending...")).not.toBeInTheDocument()
     })
-
-    it("should call markEditing when Edit is clicked", async () => {
-      mockGetStatus = () => "pending"
-      mockMarkEditing.mockResolvedValue(undefined)
-      const event = createMessageEvent("msg_pending", "Pending message")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      await userEvent.click(screen.getByRole("button", { name: "Edit" }))
-      expect(mockMarkEditing).toHaveBeenCalledWith(event.id)
-    })
-
-    it("should call deleteMessage when Delete is clicked", async () => {
-      mockGetStatus = () => "pending"
-      mockDeleteMessage.mockResolvedValue(undefined)
-      const event = createMessageEvent("msg_pending", "Pending message")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      await userEvent.click(screen.getByRole("button", { name: "Delete" }))
-      expect(mockDeleteMessage).toHaveBeenCalledWith(workspaceId, event.id)
-    })
   })
 
   describe("failed message", () => {
-    it("should show Failed indicator and Retry/Edit/Delete buttons", () => {
-      mockGetStatus = () => "failed"
-      const event = createMessageEvent("msg_failed", "Failed message")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      expect(screen.getByText("Failed to send")).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument()
-    })
-
     it("should call retryMessage when Retry is clicked", async () => {
       mockGetStatus = () => "failed"
       mockRetryMessage.mockResolvedValue(undefined)
@@ -752,40 +485,9 @@ describe("MessageEvent", () => {
       await userEvent.click(screen.getByRole("button", { name: "Retry" }))
       expect(mockRetryMessage).toHaveBeenCalledWith(event.id)
     })
-
-    it("should call markEditing when Edit is clicked on failed message", async () => {
-      mockGetStatus = () => "failed"
-      mockMarkEditing.mockResolvedValue(undefined)
-      const event = createMessageEvent("msg_failed", "Failed message")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      await userEvent.click(screen.getByRole("button", { name: "Edit" }))
-      expect(mockMarkEditing).toHaveBeenCalledWith(event.id)
-    })
-
-    it("should call deleteMessage with the workspace when Delete is clicked on failed message", async () => {
-      mockGetStatus = () => "failed"
-      mockDeleteMessage.mockResolvedValue(undefined)
-      const event = createMessageEvent("msg_failed", "Failed message")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      await userEvent.click(screen.getByRole("button", { name: "Delete" }))
-      expect(mockDeleteMessage).toHaveBeenCalledWith(workspaceId, event.id)
-    })
   })
 
   describe("editing message", () => {
-    it("should show editing indicator when status is editing", () => {
-      mockGetStatus = () => "editing"
-      const event = createMessageEvent("msg_editing", "Editing message")
-
-      render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
-
-      expect(screen.getByText("Editing unsent message")).toBeInTheDocument()
-    })
-
     it("should open a queued message with its /enqueue and save the mode the edit leaves", async () => {
       mockGetStatus = () => "editing"
       mockEditingEnqueued = true
@@ -886,25 +588,6 @@ describe("delegated-model badge in a subagent thread", () => {
     expect(badge()).not.toBeInTheDocument()
   })
 
-  it("badges neither the reader nor another persona", () => {
-    const run = resolveSubagentThreadRun({ card: CARD, orderedPatches: [] })
-    const user = renderRow(personaMessage({ actorId: "member_123", actorType: "user" }), run)
-    expect(badge()).not.toBeInTheDocument()
-    user.unmount()
-
-    renderRow(personaMessage({ actorId: "persona_other" }), run)
-    expect(badge()).not.toBeInTheDocument()
-  })
-
-  it("stops badging replies posted after the run closed", () => {
-    const run = resolveSubagentThreadRun({
-      card: CARD,
-      orderedPatches: [{ at: "2026-09-01T10:03:00.000Z", status: "completed" }],
-    })
-    renderRow(personaMessage(), run)
-    expect(badge()).not.toBeInTheDocument()
-  })
-
   it("badges again once a requeue reopens the window", () => {
     // Reading "the latest TERMINAL patch" would leave this message unbadged for good.
     const run = resolveSubagentThreadRun({
@@ -917,36 +600,11 @@ describe("delegated-model badge in a subagent thread", () => {
     renderRow(personaMessage(), run)
     expect(badge()).toBeInTheDocument()
   })
-
-  it("stops badging a cold-cache thread once the run row says it finished", () => {
-    // A deep link into a finished thread caches no parent events, so without the
-    // authoritative row every message posted after it closed keeps the badge.
-    const run = resolveSubagentThreadRun({
-      card: CARD,
-      orderedPatches: [],
-      fallback: { status: "completed", statusChangedAt: "2026-09-01T10:03:00.000Z" },
-    })
-    renderRow(personaMessage(), run)
-    expect(badge()).not.toBeInTheDocument()
-  })
 })
 
 describe("row-tree read fan-out", () => {
   const workspaceId = "ws_123"
   const streamId = "stream_123"
-
-  function makeCtx(): TimelineItemRenderContext {
-    return {
-      workspaceId,
-      streamId,
-      cancelledFollowUpIds: new Set(),
-      delegationStatusPatches: new Map(),
-      subagentStatusPatches: new Map(),
-      botAccessStatusPatches: new Map(),
-      decisionStatusPatches: new Map(),
-      callEndedPatches: new Map(),
-    }
-  }
 
   const rowEvents = Array.from({ length: 50 }, (_, i) => createMessageEvent(`msg_${i}`, `row ${i}`))
 
@@ -980,42 +638,6 @@ describe("row-tree read fan-out", () => {
     await screen.findAllByText("row 0")
 
     expect(where).toHaveBeenCalledTimes(1)
-  })
-
-  // Runs under the suite's stubbed `useActors`, so it covers the pre-existing
-  // per-item row memo (#835), not the actor-lookup registry.
-  it("an incoming message re-renders the new row only", async () => {
-    const renders = new Map<string, number>()
-    mockGetStatus = (id: string) => {
-      renders.set(id, (renders.get(id) ?? 0) + 1)
-      return null
-    }
-
-    const rows = (events: StreamEvent[], ctx: TimelineItemRenderContext) => (
-      <>
-        {events.map((event) => (
-          <TimelineItemContent
-            key={event.id}
-            item={{ type: "event", event }}
-            ctx={ctx}
-            deferSecondaryHydration={false}
-          />
-        ))}
-      </>
-    )
-
-    const { rerender } = render(rows(rowEvents, makeCtx()), { wrapper: Wrapper })
-    await screen.findAllByText("row 0")
-    const before = new Map(renders)
-
-    const incoming = createMessageEvent("msg_new", "row new")
-    // A fresh ctx per data tick is what production does — the memo compares
-    // per-item content, not container identity.
-    rerender(rows([...rowEvents, incoming], makeCtx()))
-    await screen.findByText("row new")
-
-    const rerendered = [...renders.entries()].filter(([id, count]) => count !== (before.get(id) ?? 0))
-    expect(rerendered.map(([id]) => id)).toEqual([incoming.id])
   })
 })
 

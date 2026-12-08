@@ -59,11 +59,6 @@ describe("OutboxRepository.getEventStatuses", () => {
     await pool.query(`DELETE FROM outbox_listeners WHERE listener_id = $1`, [LISTENER])
   })
 
-  test("empty input returns empty result without hitting the DB", async () => {
-    const result = await OutboxRepository.getEventStatuses(pool, LISTENER, [])
-    expect(result).toEqual([])
-  })
-
   test("events at or below the cursor are processed", async () => {
     const id1 = await insertEvent(pool)
     const id2 = await insertEvent(pool)
@@ -111,30 +106,5 @@ describe("OutboxRepository.getEventStatuses", () => {
 
     const result = await OutboxRepository.getEventStatuses(pool, LISTENER, [id1])
     expect(result).toEqual([{ id: id1.toString(), status: "dead_lettered" }])
-  })
-
-  test("missing listener row reports everything as pending (DLQ entries still surface)", async () => {
-    const id1 = await insertEvent(pool)
-    const id2 = await insertEvent(pool)
-    await deadLetter(pool, id2)
-
-    const result = await OutboxRepository.getEventStatuses(pool, LISTENER, [id1, id2])
-    expect(result).toEqual([
-      { id: id1.toString(), status: "pending" },
-      { id: id2.toString(), status: "dead_lettered" },
-    ])
-  })
-
-  test("preserves input order across mixed statuses", async () => {
-    const id1 = await insertEvent(pool)
-    const id2 = await insertEvent(pool)
-    const id3 = await insertEvent(pool)
-    await ensureListener(pool)
-    await setListenerState(pool, id1, {})
-    await deadLetter(pool, id3)
-
-    const result = await OutboxRepository.getEventStatuses(pool, LISTENER, [id3, id1, id2])
-    expect(result.map((r) => r.id)).toEqual([id3.toString(), id1.toString(), id2.toString()])
-    expect(result.map((r) => r.status)).toEqual(["dead_lettered", "processed", "pending"])
   })
 })

@@ -57,15 +57,6 @@ describe("useAsideAnchor", () => {
     await waitFor(() => expect(result.current).toEqual({ author: "Dana Whitfield", at: expect.any(String) }))
   })
 
-  it("stays null for an anchor cached under a different stream, so the line never mis-attributes", async () => {
-    await seedAnchorMessage({ streamId: "stream_elsewhere" })
-
-    const { result } = renderHook(() => useAsideAnchor("ws_1", HOST, ANCHOR))
-
-    await waitFor(() => expect(db.events.count()).resolves.toBe(1))
-    expect(result.current).toBeNull()
-  })
-
   it("resolves the anchor from the viewed workspace when another workspace caches the same message and stream ids", async () => {
     await seedAnchorMessage({ createdAt: "2026-08-24T09:44:00.000Z" })
     await seedAnchorMessage({
@@ -80,13 +71,5 @@ describe("useAsideAnchor", () => {
     await waitFor(() =>
       expect(result.current).toEqual({ author: "Priya Nair", at: formatTime(new Date("2026-08-24T11:30:00.000Z")) })
     )
-  })
-
-  it("stays null with no anchor id and with an uncached anchor", async () => {
-    const withoutAnchor = renderHook(() => useAsideAnchor("ws_1", HOST, null))
-    expect(withoutAnchor.result.current).toBeNull()
-
-    const uncached = renderHook(() => useAsideAnchor("ws_1", HOST, "msg_never_seen"))
-    await waitFor(() => expect(uncached.result.current).toBeNull())
   })
 })

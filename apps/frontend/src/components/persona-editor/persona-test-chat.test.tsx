@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act } from "react"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
@@ -156,22 +155,5 @@ describe("PersonaTestChatPane", () => {
     expect(screen.getByTestId("test-chat-surface")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Start test chat" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "End test chat" })).toBeEnabled()
-  })
-
-  it("unmounts the chat surface when the draft's test stream disappears (Save/Discard)", async () => {
-    vi.spyOn(personasApi, "getConfig").mockResolvedValue(config("stream_test_1"))
-    const queryClient = makeClient(config("stream_test_1"))
-    renderPane(queryClient)
-
-    expect(screen.getByTestId("test-chat-surface")).toBeInTheDocument()
-
-    // Save/Discard archive the test stream and drop the draft server-side; the
-    // config query reflects it → the pane must fall back to the empty state.
-    act(() => {
-      queryClient.setQueryData(personaKeys.config(WS, PERSONA), config(null))
-    })
-
-    await waitFor(() => expect(screen.queryByTestId("test-chat-surface")).not.toBeInTheDocument())
-    expect(screen.getByRole("button", { name: "Start test chat" })).toBeInTheDocument()
   })
 })

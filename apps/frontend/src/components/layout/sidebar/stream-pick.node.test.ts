@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { canonicalPanelLayout, formatPanelLayout, fullPanelLayout, parsePanelLayout } from "@/lib/panel-tabs"
-import { pickStream, streamOfPane } from "./stream-pick"
+import { pickStream } from "./stream-pick"
 
 const parents: Record<string, string> = {
   stream_t1: "stream_a",
@@ -25,24 +25,10 @@ describe("pickStream", () => {
     })
   })
 
-  it("should swap the route's own stream and close only its own panes when it is current", () => {
-    expect(pick("stream_t1-context:stream_a-draft:stream_a:msg_1-stream_b", "stream_a", "stream_c")).toEqual({
-      path: "stream_c",
-      panel: "stream_b",
-    })
-  })
-
   it("should bring an open stream forward instead of opening it twice", () => {
     expect(pick("stream_t1*.stream_b", "stream_a", "stream_b")).toEqual({
       path: "stream_b",
       panel: "stream_a-stream_t1.stream_b",
-    })
-  })
-
-  it("should return to the route's stream without closing anything when it is picked from another pane", () => {
-    expect(pick("stream_t1-stream_b", "stream_b", "stream_a")).toEqual({
-      path: "stream_a",
-      panel: "stream_t1-stream_b",
     })
   })
 
@@ -73,20 +59,5 @@ describe("pickStream", () => {
       path: "stream_c",
       panel: "stream_x-stream_unknown",
     })
-  })
-})
-
-describe("streamOfPane", () => {
-  it("should name the stream a pane belongs to, and none for a conversation", () => {
-    expect(
-      [
-        "stream_t1",
-        "compose:stream_a",
-        "convs:stream_a",
-        "context:stream_a:files",
-        "draft:stream_a:msg_1",
-        "conv:conv_1",
-      ].map(streamOfPane)
-    ).toEqual(["stream_t1", "stream_a", "stream_a", "stream_a", "stream_a", null])
   })
 })

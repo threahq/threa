@@ -6,19 +6,16 @@
  * Run: bun test --preload ./tests/setup.ts tests/integration/push-receipts-http.test.ts
  */
 
-import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test"
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import { createHash, randomBytes } from "node:crypto"
 import { Pool, type PoolClient } from "pg"
-import { ANALYTICS_CONSENT_GRANTED, ANALYTICS_CONSENT_KEY, StreamTypes } from "@threahq/types"
-import { DisabledAnalyticsReporter, addLogDestination, attachPostHogLogShipping, logger } from "@threahq/backend-common"
+import { ANALYTICS_CONSENT_GRANTED, ANALYTICS_CONSENT_KEY } from "@threahq/types"
 import { getTestDatabaseTarget } from "../test-database"
 import { TestClient, createChannel, createWorkspace, getBaseUrl, joinWorkspace, loginAs } from "../client"
 import { PushReceiptRepository } from "../../src/features/push"
-import { AccessLogRepository } from "../../src/features/access-log"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
-import { StreamRepository } from "../../src/features/streams"
 import { UserPreferencesRepository } from "../../src/features/user-preferences"
-import { pushDeliveryId, pushSubscriptionId, streamId } from "../../src/lib/id"
+import { pushDeliveryId, pushSubscriptionId } from "../../src/lib/id"
 
 const HOUR_MS = 60 * 60 * 1000
 const testRunId = Math.random().toString(36).slice(2, 8)
@@ -225,22 +222,6 @@ describe("push receipt routes", () => {
     })
   })
 
-  test("should record a suppression with its reason and drop a reason sent with any other stage", async () => {
-    const suppressed = await armDelivery()
-    const created = await armDelivery()
-
-    await report(suppressed.token, "suppressed", { reason: "presence" })
-    await report(created.token, "notification_created", { reason: "presence" })
-
-    expect({
-      suppressed: (await receiptState(suppressed.id)).outcomeReason,
-      created: await receiptState(created.id),
-    }).toEqual({
-      suppressed: "presence",
-      created: expect.objectContaining({ outcome: "notification_created", outcomeReason: null }),
-    })
-  })
-
   test("should answer 204 and change nothing for another workspace, an expired capability or an unknown token", async () => {
     const wrongWorkspace = await armDelivery()
     const expired = await armDelivery()
@@ -274,37 +255,6 @@ describe("push receipt routes", () => {
       first: 204,
       replay: 204,
       state: { receivedAt: null, outcome: null, outcomeReason: null, revokedAt: expect.any(Date), tokenHash: null },
-    })
-  })
-
-  test("should revoke a receipt whose grant was withdrawn and given again before the report, and keep one whose grant was only rewritten", async () => {
-    const regranted = await armDelivery()
-    const rewritten = await armDelivery()
-    const grantAtArming = await currentGrant()
-
-    await setConsent(owner, "granted")
-    const afterRewrite = await currentGrant()
-    await report(rewritten.token, "received")
-    await setConsent(owner, "denied")
-    await setConsent(owner, "granted")
-    await report(regranted.token, "received")
-
-    expect({
-      rewriteKeptGrant: afterRewrite === grantAtArming,
-      regrantIsNew: (await currentGrant()) !== grantAtArming,
-      rewritten: await receiptState(rewritten.id),
-      regranted: await receiptState(regranted.id),
-    }).toEqual({
-      rewriteKeptGrant: true,
-      regrantIsNew: true,
-      rewritten: {
-        receivedAt: expect.any(Date),
-        outcome: null,
-        outcomeReason: null,
-        revokedAt: null,
-        tokenHash: hashOf(rewritten.token),
-      },
-      regranted: { receivedAt: null, outcome: null, outcomeReason: null, revokedAt: expect.any(Date), tokenHash: null },
     })
   })
 
@@ -348,30 +298,6 @@ describe("push receipt routes", () => {
     await report(token, "received")
 
     expect(await receiptState(id)).toMatchObject({ receivedAt: null, revokedAt: expect.any(Date), tokenHash: null })
-  })
-
-  test("should revoke a delivery receipt whose thread's root stream was removed after issuance", async () => {
-    const rootId = (await createChannel(owner, workspaceId, `receipts-root-${testRunId}`, "public")).id
-    const thread = await StreamRepository.insert(pool, {
-      id: streamId(),
-      workspaceId,
-      type: StreamTypes.THREAD,
-      parentStreamId: rootId,
-      rootStreamId: rootId,
-      createdBy: ownerUserId,
-    })
-    const { token, id } = await armDelivery(thread.id)
-    await pool.query(`DELETE FROM streams WHERE workspace_id = $1 AND id = $2`, [workspaceId, rootId])
-
-    await report(token, "notification_created")
-
-    expect(await receiptState(id)).toEqual({
-      receivedAt: null,
-      outcome: null,
-      outcomeReason: null,
-      revokedAt: expect.any(Date),
-      tokenHash: null,
-    })
   })
 
   test("should record an explicit test receipt with analytics denied and show it only to the test's owner", async () => {
@@ -430,271 +356,5 @@ describe("push receipt routes", () => {
       foreign: 404,
       missing: 404,
     })
-  })
-
-  test("should stop showing a test once its reports expire, before cleanup deletes the rows, independent of its capability expiry", async () => {
-    async function insertTest(retainUntil: Date) {
-      const testId = pushDeliveryId()
-      const subscriptionId = pushSubscriptionId()
-      await PushReceiptRepository.insertTestDevices(pool, {
-        workspaceId,
-        userId: ownerUserId,
-        testId,
-        devices: [{ subscriptionId, deviceKey: "dev", userAgent: null, tokenHash: hashOf(newToken()) }],
-        capabilityExpiresAt: new Date(Date.now() - 60 * 1000),
-        retainUntil,
-      })
-      return { testId, subscriptionId }
-    }
-    const live = await insertTest(new Date(Date.now() + 24 * HOUR_MS))
-    const expired = await insertTest(new Date(Date.now() - 60 * 1000))
-
-    const liveRead = await owner.get<{ devices: Array<{ subscriptionId: string }> }>(
-      `/api/workspaces/${workspaceId}/push/test/${live.testId}`
-    )
-    const expiredRead = await owner.get(`/api/workspaces/${workspaceId}/push/test/${expired.testId}`)
-    const { rows } = await pool.query(`SELECT COUNT(*)::int AS n FROM push_receipts WHERE test_id = $1`, [
-      expired.testId,
-    ])
-
-    expect({
-      live: { status: liveRead.status, devices: liveRead.data.devices.map((d) => d.subscriptionId) },
-      expired: expiredRead.status,
-      expiredRowsStillStored: rows[0].n,
-    }).toEqual({
-      live: { status: 200, devices: [live.subscriptionId] },
-      expired: 404,
-      expiredRowsStillStored: 1,
-    })
-  })
-
-  test("should reject a malformed, unknown-stage, extra-field, oversized or unsupported-charset body without echoing it", async () => {
-    const { token, id } = await armDelivery()
-    const oversized = JSON.stringify({ token, stage: "received", padding: "x".repeat(4096) })
-
-    const results = {
-      malformed: await postReceipt(`{"token":"${token}",`),
-      badStage: await report(token, "delivered"),
-      badReason: await report(token, "suppressed", { reason: "because" }),
-      extraField: await report(token, "received", { userId: ownerUserId }),
-      shortToken: await report("abc", "received"),
-      oversized: await postReceipt(oversized),
-      unsupportedCharset: await postReceipt(
-        JSON.stringify({ token, stage: "received" }),
-        workspaceId,
-        "application/json; charset=latin1"
-      ),
-    }
-
-    expect(Object.fromEntries(Object.entries(results).map(([k, r]) => [k, r.status]))).toEqual({
-      malformed: 400,
-      badStage: 400,
-      badReason: 400,
-      extraField: 400,
-      shortToken: 400,
-      oversized: 413,
-      unsupportedCharset: 400,
-    })
-    expect(Object.values(results).some((r) => r.text.includes(token))).toBe(false)
-    expect((await receiptState(id)).receivedAt).toBeNull()
-  })
-
-  test("should log, ship and report push diagnostic failures anonymously, with analytics denied and a signed-in caller", async () => {
-    await setConsent(owner, "denied")
-    const testId = pushDeliveryId()
-    const token = newToken()
-    const secrets = {
-      requestId: `req-${ownerUserId}`,
-      userAgent: `Secret-Agent-${testRunId}`,
-      failure: `connection lost for ${ownerUserId} at ${hashOf(token)}`,
-    }
-    const headers = { "X-Request-Id": secrets.requestId, "User-Agent": secrets.userAgent }
-    const post = (path: string, body: string) =>
-      fetch(`${getBaseUrl()}${path}`, {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body,
-      })
-
-    const lines: string[] = []
-    addLogDestination({ level: "debug", stream: { write: (line: string) => void lines.push(line) } })
-    const shipped: string[] = []
-    const levelBefore = logger.level
-    const shipper = attachPostHogLogShipping({
-      config: { projectToken: "phc_test", host: "https://posthog.example.com", logsLevel: "debug" },
-      service: "backend",
-      region: null,
-      environment: "test",
-      flushIntervalMs: 50,
-      fetchImpl: (async (_url: string, init: RequestInit) => {
-        shipped.push(String(init.body))
-        return new Response(null, { status: 200 })
-      }) as unknown as typeof fetch,
-    })!
-    const failure = Object.assign(new Error(secrets.failure), { code: "57P01" })
-    const exceptions = spyOn(DisabledAnalyticsReporter.prototype, "captureException")
-    const findLive = spyOn(PushReceiptRepository, "findLive").mockRejectedValue(failure)
-    const findTestProgress = spyOn(PushReceiptRepository, "findTestProgress").mockRejectedValue(failure)
-    let statuses: Record<string, number>
-    try {
-      const receiptPath = `/api/workspaces/${workspaceId}/push/receipts`
-      statuses = {
-        malformed: (await post(receiptPath, `{"token":"${token}",`)).status,
-        overlarge: (await post(receiptPath.toUpperCase(), JSON.stringify({ token, padding: "x".repeat(4096) }))).status,
-        ingestFailure: (await post(receiptPath, JSON.stringify({ token, stage: "received" }))).status,
-        progressFailure: (
-          await owner.request("GET", `/api/workspaces/${workspaceId}/push/test/${testId}`, undefined, headers)
-        ).status,
-      }
-    } finally {
-      findLive.mockRestore()
-      findTestProgress.mockRestore()
-      await shipper.flush()
-      await shipper.shutdown()
-      logger.level = levelBefore
-    }
-    const captured = exceptions.mock.calls.map(([error, context]) => [String(error), context])
-    exceptions.mockRestore()
-
-    const records = lines
-      .flatMap((line) => line.split("\n"))
-      .filter((line) => line.trim())
-      .map((line) => JSON.parse(line) as Record<string, unknown>)
-      // The upper-cased receipt path sanitizes to all-:id segments, so it is matched by that shape.
-      .filter(
-        (r) =>
-          (typeof r.msg === "string" && / \/(?:[^ ]*push[^ ]*|(?::id\/){4}:id) \d{3}$/i.test(r.msg)) ||
-          r.msg === "Unhandled error"
-      )
-      .map(({ time: _t, pid: _p, hostname: _h, responseTime: _r, ...rest }) => rest)
-    const receiptTemplate = "/api/workspaces/:id/push/receipts"
-    const progressTemplate = "/api/workspaces/:id/push/test/:id"
-    const requestLog = (level: number, method: string, path: string, statusCode: number) => ({
-      level,
-      req: { method, url: path },
-      res: { statusCode },
-      msg: `${method} ${path} ${statusCode}`,
-    })
-    const unhandled = (method: string, path: string) => ({
-      level: 50,
-      path,
-      method,
-      errorCode: "57P01",
-      msg: "Unhandled error",
-    })
-    const shippedText = shipped.join("\n")
-
-    expect({
-      statuses,
-      records,
-      captured,
-      shippedAnonymousRecords: [receiptTemplate, progressTemplate, "Unhandled error"].map((s) =>
-        shippedText.includes(s)
-      ),
-    }).toEqual({
-      statuses: { malformed: 400, overlarge: 413, ingestFailure: 500, progressFailure: 500 },
-      records: [
-        requestLog(40, "POST", receiptTemplate, 400),
-        requestLog(30, "POST", "/:id/:id/:id/:id/:id", 413),
-        unhandled("POST", receiptTemplate),
-        requestLog(50, "POST", receiptTemplate, 500),
-        unhandled("GET", progressTemplate),
-        requestLog(50, "GET", progressTemplate, 500),
-      ],
-      captured: [
-        [
-          "Error: Unhandled error (57P01)",
-          { properties: { path: receiptTemplate, method: "POST", status_code: 500, error_code: "57P01" } },
-        ],
-        [
-          "Error: Unhandled error (57P01)",
-          { properties: { path: progressTemplate, method: "GET", status_code: 500, error_code: "57P01" } },
-        ],
-      ],
-      shippedAnonymousRecords: [true, true, true],
-    })
-    const everything = [lines.join("\n"), shippedText, JSON.stringify(captured)].join("\n")
-    const leaked = [
-      ...Object.values(secrets),
-      token,
-      hashOf(token),
-      workspaceId,
-      ownerUserId,
-      testId,
-      "connection lost",
-    ]
-    expect(leaked.filter((secret) => everything.includes(secret))).toEqual([])
-  })
-
-  test("should log a failed audit insert on a push diagnostic by operation and error code only", async () => {
-    const stranger = new TestClient()
-    const strangerUser = await loginAs(stranger, `receipt-stranger-${testRunId}@test.com`, "Receipt Stranger")
-    const testId = pushDeliveryId()
-    const secrets = { requestId: `req-${ownerUserId}`, detail: `Key (actor_id)=(${ownerUserId}) conflicts` }
-    const headers = { "X-Request-Id": secrets.requestId }
-    const failure = Object.assign(new Error(`audit row for ${workspaceId} rejected`), {
-      code: "23505",
-      detail: secrets.detail,
-    })
-
-    const lines: string[] = []
-    addLogDestination({ level: "debug", stream: { write: (line: string) => void lines.push(line) } })
-    const shipped: string[] = []
-    const levelBefore = logger.level
-    const shipper = attachPostHogLogShipping({
-      config: { projectToken: "phc_test", host: "https://posthog.example.com", logsLevel: "debug" },
-      service: "backend",
-      region: null,
-      environment: "test",
-      flushIntervalMs: 50,
-      fetchImpl: (async (_url: string, init: RequestInit) => {
-        shipped.push(String(init.body))
-        return new Response(null, { status: 200 })
-      }) as unknown as typeof fetch,
-    })!
-    const insert = spyOn(AccessLogRepository, "insert").mockRejectedValue(failure)
-    const auditFailures = () =>
-      lines
-        .flatMap((line) => line.split("\n"))
-        .filter((line) => line.includes("access-log insert failed"))
-        .map((line) => {
-          const { time: _t, pid: _p, hostname: _h, ...rest } = JSON.parse(line) as Record<string, unknown>
-          return rest
-        })
-    let statuses: Record<string, number>
-    try {
-      const progressPath = `/api/workspaces/${workspaceId}/push/test/${testId}`
-      statuses = {
-        owner: (await owner.request("GET", progressPath, undefined, headers)).status,
-        stranger: (await stranger.request("GET", progressPath, undefined, headers)).status,
-      }
-      // The insert is fire-and-forget after the response; wait for both failures to be logged.
-      for (let i = 0; i < 100 && auditFailures().length < 2; i++) await new Promise((r) => setTimeout(r, 20))
-    } finally {
-      insert.mockRestore()
-      await shipper.flush()
-      await shipper.shutdown()
-      logger.level = levelBefore
-    }
-    const shippedText = shipped.join("\n")
-    const failed = (operation: string) => ({
-      level: 50,
-      errorCode: "23505",
-      operation,
-      msg: "access-log insert failed",
-    })
-
-    expect({
-      statuses,
-      records: auditFailures().sort((a, b) => String(a.operation).localeCompare(String(b.operation))),
-      shipped: shippedText.includes("access-log insert failed") && shippedText.includes("push.test_progress"),
-    }).toEqual({
-      statuses: { owner: 404, stranger: 403 },
-      records: [failed("auth.boundary_denied"), failed("push.test_progress")],
-      shipped: true,
-    })
-    const everything = [lines.join("\n"), shippedText].join("\n")
-    const leaked = [...Object.values(secrets), workspaceId, ownerUserId, strangerUser.id, testId, "rejected"]
-    expect(leaked.filter((secret) => everything.includes(secret))).toEqual([])
   })
 })

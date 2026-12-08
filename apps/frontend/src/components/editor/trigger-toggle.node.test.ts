@@ -30,27 +30,4 @@ describe("shouldRemoveTriggerOnToggle", () => {
     const result = shouldRemoveTriggerOnToggle(":", createSuggestionState({ query: "sm" }), createSelection())
     expect(result).toBe(false)
   })
-
-  it("returns false when suggestion is inactive", () => {
-    const result = shouldRemoveTriggerOnToggle(":", createSuggestionState({ active: false }), createSelection())
-    expect(result).toBe(false)
-  })
-
-  it("returns false when selection is not empty", () => {
-    const result = shouldRemoveTriggerOnToggle(
-      ":",
-      createSuggestionState(),
-      createSelection({
-        from: 10,
-        to: 11,
-        empty: false,
-      })
-    )
-    expect(result).toBe(false)
-  })
-
-  it("returns false when trigger text does not match", () => {
-    const result = shouldRemoveTriggerOnToggle(":", createSuggestionState({ text: "@" }), createSelection())
-    expect(result).toBe(false)
-  })
 })

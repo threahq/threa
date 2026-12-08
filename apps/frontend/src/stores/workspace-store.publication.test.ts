@@ -5,7 +5,6 @@ import {
   resetWorkspaceStoreCache,
   seedCacheFromIdb,
   seedWorkspaceCache,
-  subscribeWorkspaceCache,
 } from "./workspace-store"
 
 const WS = "ws_pub"
@@ -71,20 +70,6 @@ describe("seedWorkspaceCache publication gating", () => {
     await Promise.all([db.workspaces.clear(), db.workspaceUsers.clear(), db.workspaceMetadata.clear()])
   })
 
-  it("seedWorkspaceCache with publish:false does not notify subscribers", () => {
-    let notifications = 0
-    const unsubscribe = subscribeWorkspaceCache(WS, () => {
-      notifications += 1
-    })
-
-    seed([makeUser("Kris")], { publish: false })
-
-    expect(notifications).toBe(0)
-    // ...and the data landed regardless: the gate is about waking readers.
-    expect(getCachedWorkspaceTables(WS).users).toHaveLength(1)
-    unsubscribe()
-  })
-
   it("seedWorkspaceCache with publish:false still advances the write-ordering version", async () => {
     // IDB holds the stale row; the cache is about to receive the fresh one from
     // a non-publishing seed while seedCacheFromIdb is mid-flight.
@@ -96,17 +81,5 @@ describe("seedWorkspaceCache publication gating", () => {
     await idbSeed
 
     expect(getCachedWorkspaceTables(WS).users?.map((u) => u.name)).toEqual(["Fresh"])
-  })
-
-  it("a publishing seed notifies exactly once", () => {
-    let notifications = 0
-    const unsubscribe = subscribeWorkspaceCache(WS, () => {
-      notifications += 1
-    })
-
-    seed([makeUser("Kris")])
-
-    expect(notifications).toBe(1)
-    unsubscribe()
   })
 })

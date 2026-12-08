@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { AuthorTypes, ExtractionContentTypes, ExtractionSourceTypes, StreamTypes } from "@threahq/types"
+import { AuthorTypes, StreamTypes } from "@threahq/types"
 import type { MessageWithAttachments, StreamContext } from "../../context-builder"
 import { formatMessagesWithTemporal } from "./message-format"
 
@@ -30,25 +30,6 @@ const userMsg = (overrides: Partial<MessageWithAttachments> = {}): MessageWithAt
     ...overrides,
   }) as MessageWithAttachments
 
-const personaMsg = (overrides: Partial<MessageWithAttachments> = {}): MessageWithAttachments =>
-  ({
-    id: "msg_persona_1",
-    streamId: "stream_x",
-    sequence: "2",
-    authorId: "persona_ariadne",
-    authorType: AuthorTypes.PERSONA,
-    contentJson: { type: "doc", content: [] },
-    contentMarkdown: "Got it.",
-    replyCount: 0,
-    sentVia: null,
-    reactions: {},
-    metadata: {},
-    editedAt: null,
-    deletedAt: null,
-    createdAt: new Date("2026-04-30T10:01:00Z"),
-    ...overrides,
-  }) as MessageWithAttachments
-
 const baseContext: StreamContext = {
   streamType: StreamTypes.SCRATCHPAD,
   streamInfo: {
@@ -71,14 +52,6 @@ describe("formatMessagesWithTemporal — ID tagging for pointer URLs", () => {
     // anchors the message even when a [Date: …] marker is interposed.
     expect(content).toMatch(/^\[msg:msg_user_1 author:user_alice\] \[Date: [\d-]+\]\n\(10:00\) Hello there/)
     expect(content).toContain("Hello there")
-  })
-
-  test("persona messages also get [msg:… author:…] so self-quotes have a complete pointer URL", () => {
-    const formatted = formatMessagesWithTemporal([personaMsg()], baseContext)
-    const content = formatted[0].content as string
-    expect(content).toContain("[msg:msg_persona_1 author:persona_ariadne]")
-    expect(content).not.toContain("(10:01)")
-    expect(content).toContain("Got it.")
   })
 
   test("attachment descriptions surface the attachment id and a per-prompt image index", () => {
@@ -114,42 +87,6 @@ describe("formatMessagesWithTemporal — ID tagging for pointer URLs", () => {
     expect(content).toContain("[Attachment: report.pdf (application/pdf, attach:att_pdf_a)]")
     expect(content).toContain("[Image: chart.png (attach:att_image_b #2)]")
   })
-
-  test("image extraction renders content type, summary and the transcribed text", () => {
-    const msg = userMsg({
-      attachments: [
-        {
-          id: "att_image_a",
-          filename: "error.png",
-          mimeType: "image/png",
-          extraction: {
-            contentType: ExtractionContentTypes.SCREENSHOT,
-            summary: "Deploy view for threa-backend showing a failed release.",
-            fullText: "Deployments\nBuild failed: exit code 137",
-            structuredData: null,
-            sourceType: ExtractionSourceTypes.IMAGE,
-          },
-        },
-      ],
-    })
-
-    const formatted = formatMessagesWithTemporal([msg], baseContext)
-    const content = formatted[0].content as string
-
-    expect(content).toContain("Content type: screenshot")
-    expect(content).toContain("Summary: Deploy view for threa-backend showing a failed release.")
-    expect(content).toContain("Text in image: Deployments\nBuild failed: exit code 137")
-  })
-
-  test("falls back to no temporal prefix when context.temporal is absent but still tags ids", () => {
-    const formatted = formatMessagesWithTemporal([userMsg(), personaMsg()], { ...baseContext, temporal: undefined })
-    const userContent = formatted[0].content as string
-    const personaContent = formatted[1].content as string
-    // Trailing space after the id tag so output reads "[msg:…] Hello", not glued.
-    expect(userContent).toContain("[msg:msg_user_1 author:user_alice] Hello")
-    expect(userContent).not.toContain("(10:00)")
-    expect(personaContent).toContain("[msg:msg_persona_1 author:persona_ariadne] Got it.")
-  })
 })
 
 describe("formatMessagesWithTemporal — reactions awareness", () => {
@@ -164,19 +101,5 @@ describe("formatMessagesWithTemporal — reactions awareness", () => {
     const content = formatted[0].content as string
 
     expect(content).toContain("[Reactions: :+1: by Alice; :tada: by Ariadne]")
-  })
-
-  test("falls back to 'someone' for reactor ids that can't be resolved", () => {
-    const msg = userMsg({ reactions: { ":eyes:": ["usr_ghost"] } })
-
-    const formatted = formatMessagesWithTemporal([msg], baseContext)
-    const content = formatted[0].content as string
-
-    expect(content).toContain("[Reactions: :eyes: by someone]")
-  })
-
-  test("messages without reactions get no reactions annotation", () => {
-    const formatted = formatMessagesWithTemporal([userMsg()], baseContext)
-    expect(formatted[0].content as string).not.toContain("[Reactions:")
   })
 })

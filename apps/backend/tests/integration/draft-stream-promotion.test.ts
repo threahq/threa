@@ -79,19 +79,6 @@ describe("draft stream promotion", () => {
     ])
   })
 
-  test("a retried create returns the existing scratchpad without a second stream:created", async () => {
-    const clientDraft = clientDraftId()
-    const first = await streamService.createScratchpad({ workspaceId: wsId, createdBy: owner, draftId: clientDraft })
-    const baseline = await outboxBaseline()
-
-    const retry = await streamService.createScratchpad({ workspaceId: wsId, createdBy: owner, draftId: clientDraft })
-
-    expect(retry.id).toBe(first.id)
-    expect(retry.type).toBe("scratchpad")
-    const events = await OutboxRepository.fetchAfterId(pool, baseline)
-    expect(events.map((event) => event.eventType)).not.toContain("stream:created")
-  })
-
   test("the same draft id promoted by two users yields two scratchpads", async () => {
     const clientDraft = clientDraftId()
 

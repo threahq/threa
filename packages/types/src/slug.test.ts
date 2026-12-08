@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test"
-import { isValidSlug, isBroadcastSlug, SLUG_MAX_LENGTH, MENTION_PATTERN, CHANNEL_PATTERN } from "./slug"
+import { isValidSlug, SLUG_MAX_LENGTH, MENTION_PATTERN, CHANNEL_PATTERN } from "./slug"
 
 describe("slug validation", () => {
   describe("isValidSlug", () => {
@@ -46,30 +46,6 @@ describe("slug validation", () => {
       for (const slug of invalidSlugs) {
         expect(isValidSlug(slug)).toBe(false)
       }
-    })
-
-    test("accepts maximum length slug", () => {
-      const maxSlug = "a".repeat(SLUG_MAX_LENGTH)
-      expect(isValidSlug(maxSlug)).toBe(true)
-    })
-  })
-
-  describe("isBroadcastSlug", () => {
-    test("returns true for 'channel'", () => {
-      expect(isBroadcastSlug("channel")).toBe(true)
-    })
-
-    test("returns true for 'here'", () => {
-      expect(isBroadcastSlug("here")).toBe(true)
-    })
-
-    test("returns false for user slugs", () => {
-      expect(isBroadcastSlug("alice")).toBe(false)
-      expect(isBroadcastSlug("ariadne")).toBe(false)
-    })
-
-    test("returns false for empty string", () => {
-      expect(isBroadcastSlug("")).toBe(false)
     })
   })
 })

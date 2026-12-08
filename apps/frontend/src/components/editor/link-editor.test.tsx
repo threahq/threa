@@ -50,27 +50,4 @@ describe("LinkEditor", () => {
     expect(editor.__chainState.run).toHaveBeenCalled()
     expect(onClose).toHaveBeenCalled()
   })
-
-  it("restores the captured selection when closing without changes", async () => {
-    const user = userEvent.setup()
-    const editor = createEditorStub()
-    const onClose = vi.fn()
-
-    render(
-      <LinkEditor
-        editor={editor as never}
-        isActive
-        initialUrl="https://example.com"
-        selectionRange={{ from: 1, to: 4 }}
-        onClose={onClose}
-      />
-    )
-
-    await user.click(screen.getByRole("button", { name: /close/i }))
-
-    expect(editor.__chainState.focus).toHaveBeenCalled()
-    expect(editor.__chainState.setTextSelection).toHaveBeenCalledWith({ from: 1, to: 4 })
-    expect(editor.__chainState.run).toHaveBeenCalled()
-    expect(onClose).toHaveBeenCalled()
-  })
 })

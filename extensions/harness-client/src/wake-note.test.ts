@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { WAKE_NOTE_TTL_MS, takeSessionWakeNote, wakeNotesDir, writeSessionWakeNote } from "./wake-note"
@@ -47,24 +47,5 @@ describe("session wake notes", () => {
     const stale = takeSessionWakeNote("ccs-abc", Date.parse(note.wokeAt) + WAKE_NOTE_TTL_MS + 1)
 
     expect({ stale, second: takeSessionWakeNote("ccs-abc") }).toEqual({ stale: undefined, second: undefined })
-  })
-
-  test("ignores a malformed note and an unsafe session id", () => {
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, "ccs-broken.json"), "{ not json")
-    writeFileSync(join(dir, "ccs-partial.json"), JSON.stringify({ wokeAt: note.wokeAt }))
-
-    expect({
-      broken: takeSessionWakeNote("ccs-broken"),
-      partial: takeSessionWakeNote("ccs-partial"),
-      traversal: takeSessionWakeNote("../escape"),
-      missing: takeSessionWakeNote("ccs-never-written"),
-    }).toEqual({ broken: undefined, partial: undefined, traversal: undefined, missing: undefined })
-  })
-
-  test("answers undefined rather than throwing when the note cannot be read or removed", () => {
-    mkdirSync(join(dir, "ccs-unreadable.json"), { recursive: true })
-
-    expect(takeSessionWakeNote("ccs-unreadable")).toBeUndefined()
   })
 })

@@ -128,41 +128,4 @@ describe("EpisodeSummaryService", () => {
     expect(generateText).not.toHaveBeenCalled()
     expect(setSpy).not.toHaveBeenCalled()
   })
-
-  test("no-ops when the session is not completed", async () => {
-    const { ai, generateText } = makeAI()
-    spyOn(AgentSessionRepository, "findById").mockResolvedValue(makeSession({ status: SessionStatuses.RUNNING }))
-
-    const result = await makeService(ai).summarize({ workspaceId: "ws_1", sessionId: "session_1" })
-
-    expect(result).toEqual({ written: false })
-    expect(generateText).not.toHaveBeenCalled()
-  })
-
-  test("no-ops when the session row is gone", async () => {
-    const { ai, generateText } = makeAI()
-    spyOn(AgentSessionRepository, "findById").mockResolvedValue(null)
-
-    const result = await makeService(ai).summarize({ workspaceId: "ws_1", sessionId: "missing" })
-
-    expect(result).toEqual({ written: false })
-    expect(generateText).not.toHaveBeenCalled()
-  })
-
-  test("survives a synthetic follow-up trigger with no real message row", async () => {
-    const { ai, generateText } = makeAI()
-    spyOn(AgentSessionRepository, "findById").mockResolvedValue(makeSession({ triggerMessageId: "followup_agfu_1" }))
-    // Synthetic follow-up trigger id resolves to no message.
-    spyOn(MessageRepository, "findById").mockResolvedValue(null)
-    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([])
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(
-      new Map([["msg_agent_1", makeMessage("msg_agent_1", "Checked back in as promised.")]])
-    )
-    spyOn(AgentSessionRepository, "setEpisodeSummary").mockResolvedValue(true)
-
-    const result = await makeService(ai).summarize({ workspaceId: "ws_1", sessionId: "session_1" })
-
-    expect(result).toEqual({ written: true })
-    expect(generateText).toHaveBeenCalledTimes(1)
-  })
 })

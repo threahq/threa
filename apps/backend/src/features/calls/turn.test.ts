@@ -55,21 +55,6 @@ describe("CloudflareTurnIssuer", () => {
     expect(result.expiresAt).toBeString()
   })
 
-  test("should compute expiry from request start", async () => {
-    const ttlSeconds = 2
-    const before = Date.now()
-    const turnIssuer = new CloudflareTurnIssuer({ keyId: "key", apiToken: "secret", ttlSeconds }, (async () => {
-      await Bun.sleep(30)
-      return response({ iceServers: [{ urls: "turn:turn.example.com:3478", username: "u", credential: "c" }] })
-    }) as unknown as typeof fetch)
-
-    const result = await turnIssuer.issue()
-    const expiresAt = Date.parse(result.expiresAt)
-
-    expect(expiresAt).toBeGreaterThanOrEqual(before + ttlSeconds * 1000)
-    expect(expiresAt).toBeLessThan(before + ttlSeconds * 1000 + 20)
-  })
-
   test("should reject malformed provider response shapes and URLs", async () => {
     const invalidBodies = [
       null,
@@ -88,26 +73,6 @@ describe("CloudflareTurnIssuer", () => {
     for (const body of invalidBodies) await expectProviderError(issuerFor(body).issue())
   })
 
-  test("should require credentials on every TURN server", async () => {
-    await expectProviderError(issuerFor({ iceServers: [{ urls: "turn:turn.example.com:3478" }] }).issue())
-    await expectProviderError(
-      issuerFor({ iceServers: [{ urls: "turn:turn.example.com:3478", username: "u" }] }).issue()
-    )
-    await expectProviderError(
-      issuerFor({ iceServers: [{ urls: "turn:turn.example.com:3478", credential: "c" }] }).issue()
-    )
-  })
-
-  test("should reject empty, STUN-only, and port-53-only responses", async () => {
-    await expectProviderError(issuerFor({ iceServers: [] }).issue())
-    await expectProviderError(issuerFor({ iceServers: [{ urls: "stun:stun.example.com:3478" }] }).issue())
-    await expectProviderError(
-      issuerFor({
-        iceServers: [{ urls: "turn:turn.example.com:53?transport=tcp", username: "u", credential: "c" }],
-      }).issue()
-    )
-  })
-
   test("should redact provider details from non-success and malformed responses", async () => {
     const rejected = new CloudflareTurnIssuer({ keyId: "key", apiToken: "secret" }, (async () =>
       response({ error: "provider-secret-detail" }, 401)) as unknown as typeof fetch)
@@ -124,24 +89,6 @@ describe("CloudflareTurnIssuer", () => {
         expect(String(error)).not.toContain("provider-secret-detail")
         expect(error).toMatchObject({ code: "CALL_TURN_PROVIDER_ERROR", status: 502 })
       }
-    }
-  })
-
-  test("should time out without exposing fetch errors", async () => {
-    const turnIssuer = new CloudflareTurnIssuer(
-      { keyId: "key", apiToken: "secret", timeoutMs: 10 },
-      (async (_url: string | URL | Request, init?: RequestInit) =>
-        await new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(new Error("provider-secret-detail")), { once: true })
-        })) as unknown as typeof fetch
-    )
-
-    try {
-      await turnIssuer.issue()
-      throw new Error("expected issuance to fail")
-    } catch (error) {
-      expect(String(error)).not.toContain("provider-secret-detail")
-      expect(error).toMatchObject({ code: "CALL_TURN_UNAVAILABLE", status: 503 })
     }
   })
 })

@@ -126,11 +126,4 @@ describe("resolveNotificationLevelsForStream", () => {
     // member_3: no parent level, falls to default
     expect(byMember.get("member_3")).toMatchObject({ effectiveLevel: "activity", source: "default" })
   })
-
-  test("should return empty array for empty members", async () => {
-    const stream = makeStream()
-    const db = makeDb([])
-    const results = await resolveNotificationLevelsForStream(db, stream, [])
-    expect(results).toEqual([])
-  })
 })

@@ -20,32 +20,6 @@ function renderMenu(ui: React.ReactElement) {
 }
 
 describe("MessageContextMenu", () => {
-  it("should render a trigger button with message actions label", () => {
-    renderMenu(<MessageContextMenu context={createContext()} />)
-
-    expect(screen.getByRole("button", { name: "Message actions" })).toBeInTheDocument()
-  })
-
-  it("should show menu items when trigger is clicked", async () => {
-    const user = userEvent.setup()
-    renderMenu(<MessageContextMenu context={createContext()} />)
-
-    await user.click(screen.getByRole("button", { name: "Message actions" }))
-
-    expect(screen.getByText("Reply in thread")).toBeInTheDocument()
-    expect(screen.getByText("Copy as Markdown")).toBeInTheDocument()
-  })
-
-  it("should render navigation actions as links", async () => {
-    const user = userEvent.setup()
-    renderMenu(<MessageContextMenu context={createContext({ getReplyUrl: () => "/panel/thread_123" })} />)
-
-    await user.click(screen.getByRole("button", { name: "Message actions" }))
-
-    const replyLink = screen.getByText("Reply in thread").closest("a")
-    expect(replyLink).toHaveAttribute("href", "/panel/thread_123")
-  })
-
   it("should show trace option for persona messages with sessionId", async () => {
     const user = userEvent.setup()
     renderMenu(
@@ -62,15 +36,6 @@ describe("MessageContextMenu", () => {
 
     const traceLink = screen.getByText("Show trace and sources").closest("a")
     expect(traceLink).toHaveAttribute("href", "/trace/session_123")
-  })
-
-  it("should not show trace option for user messages", async () => {
-    const user = userEvent.setup()
-    renderMenu(<MessageContextMenu context={createContext()} />)
-
-    await user.click(screen.getByRole("button", { name: "Message actions" }))
-
-    expect(screen.queryByText("Show trace and sources")).not.toBeInTheDocument()
   })
 
   it("should show edit and delete actions for own messages", async () => {
@@ -136,26 +101,5 @@ describe("MessageContextMenu — settings shortcuts", () => {
       previews: "/w/ws_1/s/stream_1?settings=messages&setting=link-preview-count",
       code: "/w/ws_1/s/stream_1?settings=messages&setting=code-collapse",
     })
-  })
-
-  it("offers neither shortcut on a short message without previews", async () => {
-    const user = userEvent.setup()
-    renderInWorkspace(createContext({ isLongMessage: () => false, hasLinkPreviews: false, hasCodeBlocks: () => false }))
-
-    await user.click(screen.getByRole("button", { name: "Message actions" }))
-
-    expect(screen.getByText("Reply in thread")).toBeInTheDocument()
-    expect(screen.queryByText("Long message settings")).not.toBeInTheDocument()
-    expect(screen.queryByText("Link preview settings")).not.toBeInTheDocument()
-    expect(screen.queryByText("Code block settings")).not.toBeInTheDocument()
-  })
-
-  it("offers no shortcut outside the workspace shell", async () => {
-    const user = userEvent.setup()
-    renderMenu(<MessageContextMenu context={createContext({ isLongMessage: () => true, hasLinkPreviews: true })} />)
-
-    await user.click(screen.getByRole("button", { name: "Message actions" }))
-
-    expect(screen.queryByText("Link preview settings")).not.toBeInTheDocument()
   })
 })

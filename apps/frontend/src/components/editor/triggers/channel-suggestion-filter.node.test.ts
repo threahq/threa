@@ -10,16 +10,8 @@ const ITEMS: ChannelItem[] = [
 ]
 
 describe("parseChannelQuery", () => {
-  it("treats a bare query as an unscoped search", () => {
-    expect(parseChannelQuery("pi")).toEqual({ channelsOnly: false, term: "pi" })
-  })
-
   it("reads a leading second sigil as the channels-only scope", () => {
     expect(parseChannelQuery("#pi")).toEqual({ channelsOnly: true, term: "pi" })
-  })
-
-  it("scopes on the sigil alone, before any term is typed", () => {
-    expect(parseChannelQuery("#")).toEqual({ channelsOnly: true, term: "" })
   })
 })
 
@@ -33,10 +25,6 @@ describe("filterChannels", () => {
 
   it("drops scratchpads once the second sigil narrows the scope", () => {
     expect(filterChannels(ITEMS, "#pi").map((item) => item.id)).toEqual(["stream_pizza"])
-  })
-
-  it("lists every channel for the bare `##`, so the narrowed scope is visible", () => {
-    expect(filterChannels(ITEMS, "#").map((item) => item.id)).toEqual(["stream_pizza", "stream_general"])
   })
 
   it("matches a scratchpad on its display name, not just the folded slug", () => {

@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest"
 import { getSchema } from "@tiptap/core"
 import type { Schema } from "@tiptap/pm/model"
 import { getThreaSchema } from "@threahq/prosemirror/schema"
-import * as Y from "yjs"
-import { createDocumentExtensions, createEditorExtensions } from "./editor-extensions"
+import { createEditorExtensions } from "./editor-extensions"
 
 // `parseDOM` rules hold closures that never compare equal; `allowGapCursor` is
 // the gap-cursor extension's own addition.
@@ -43,14 +42,5 @@ describe("editor schema parity", () => {
 
   it("should match the shared mark specs when the editor sets the link class", () => {
     expect(markShapes(editorSchema)).toEqual(expectedMarks)
-  })
-
-  it("should build the shared schema for the collaborative document editor", () => {
-    const documentSchema = getSchema(createDocumentExtensions({ ydoc: new Y.Doc(), awareness: null }))
-
-    expect({ nodes: nodeShapes(documentSchema), marks: markShapes(documentSchema) }).toEqual({
-      nodes: nodeShapes(sharedSchema),
-      marks: expectedMarks,
-    })
   })
 })

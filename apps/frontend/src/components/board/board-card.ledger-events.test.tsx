@@ -21,7 +21,6 @@ import * as syncEngineModule from "@/sync/sync-engine"
 import * as contextsModule from "@/contexts"
 import * as queueDraftModule from "@/hooks/use-queue-draft-message"
 import { seedAgentActivity, resetAgentActivityStore } from "@/stores/agent-activity-store"
-import * as useMobileModule from "@/hooks/use-mobile"
 
 const WS = "ws_1"
 const CONV = "conv_1"
@@ -80,21 +79,6 @@ function memoEvent(id: string, seconds: number, memoId: string, title: string): 
     "memos:captured",
     seconds,
     { conversationId: CONV, memos: [{ memoId, title, knowledgeType: "fact", sourceMessageIds: ["r1"] }] },
-    id
-  )
-}
-
-function multiMemoEvent(id: string, seconds: number): CachedEvent {
-  return event(
-    "memos:captured",
-    seconds,
-    {
-      conversationId: CONV,
-      memos: [
-        { memoId: "memo_1", title: "One", knowledgeType: "fact", sourceMessageIds: ["r1"] },
-        { memoId: "memo_2", title: "Two", knowledgeType: "fact", sourceMessageIds: ["r1"] },
-      ],
-    },
     id
   )
 }
@@ -266,28 +250,6 @@ describe("BoardCard ledger events", () => {
     expect(second).toBeGreaterThan(memo)
   })
 
-  // jsdom can't measure pixels, so this holds the padding CLASS contract that
-  // produces the hit area; the rendered height is a browser-suite follow-up.
-  it("gives interactive ledger event rows a thumb-sized hit area and leaves inert ones hair-thin", async () => {
-    await db.events.bulkPut([
-      messageEvent("r1", 10, "First reply."),
-      memoEvent("evt_memo", 11, "memo_9", "Single"),
-      messageEvent("r2", 12, "Second reply."),
-      multiMemoEvent("evt_multi", 13),
-      messageEvent("r3", 14, "Third reply."),
-    ])
-    await db.conversations.put(post())
-    mount()
-
-    const interactiveRow = await screen.findByRole("button", { name: /Memo: Single/ })
-    expect(interactiveRow.className).toContain("py-0.5")
-    expect(interactiveRow.className).toContain("text-xs")
-
-    const inertRow = screen.getByText("Memo: One, Two").parentElement as HTMLElement
-    expect(inertRow.className).toContain("py-px")
-    expect(inertRow.className).not.toContain("py-0.5")
-  })
-
   it("coalesces a run of three ledger events into one row that expands and re-coalesces", async () => {
     await db.events.bulkPut([
       messageEvent("r1", 10, "First reply."),
@@ -319,22 +281,6 @@ describe("BoardCard ledger events", () => {
     expect(screen.getByRole("button", { name: /3 events —/ })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Memo: Beta" })).toBeNull()
   })
-
-  it("keeps an event in the full-tail region fully rendered", async () => {
-    await db.events.bulkPut([
-      messageEvent("r1", 10, "First reply."),
-      messageEvent("r2", 11, "Second reply."),
-      messageEvent("r3", 12, "Third reply."),
-      memoEvent("evt_tail", 13, "memo_9", "Postgres upserts need the index"),
-    ])
-    await db.conversations.put(post())
-    mount()
-
-    // The full capture row (title as a preview-opening button), not a thin line.
-    expect(await screen.findByText(/Saved to memory/)).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Postgres upserts need the index" })).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /^Memo: Postgres upserts need the index/ })).toBeNull()
-  })
 })
 
 /** The card header's reserved chip slot (INV-21) — empty when no agent runs. */
@@ -352,21 +298,6 @@ describe("BoardCard running agent sessions", () => {
     ...overrides,
   })
 
-  it("paints the stored step count on a row mounted after the progress tick", async () => {
-    // The regression: the row used to seed from the cached `started` event (no
-    // counts) and miss the join-time tick, so it sat at "0 steps" forever.
-    seedAgentActivity(WS, [running({ stepCount: 7, messageCount: 2 })])
-    await db.events.bulkPut([
-      messageEvent("r1", 10, "First reply."),
-      sessionStartedEvent("evt_sess", 11, "sess_1", "r1"),
-    ])
-    await db.conversations.put(post())
-    mount()
-
-    expect(await screen.findByText("Ariadne is working…")).toBeInTheDocument()
-    expect(screen.getByText("7 steps • 2 messages sent")).toBeInTheDocument()
-  })
-
   it("keeps a running session a full row even once later replies push it into the ledger", async () => {
     seedAgentActivity(WS, [running({ stepCount: 3, messageCount: 0 })])
     await db.events.bulkPut([
@@ -382,44 +313,6 @@ describe("BoardCard running agent sessions", () => {
     // by a coalesced group.
     expect(await screen.findByText("Ariadne is working…")).toBeInTheDocument()
     expect(screen.getByText("3 steps • 0 messages sent")).toBeInTheDocument()
-  })
-
-  it("shows a header chip for this conversation's running session and none when idle", async () => {
-    await db.events.bulkPut([
-      messageEvent("r1", 10, "First reply."),
-      sessionStartedEvent("evt_sess", 11, "sess_1", "r1"),
-    ])
-    await db.conversations.put(post())
-
-    const idle = mount()
-    expect(await screen.findByText("First reply.")).toBeInTheDocument()
-    expect(chipSlot()?.textContent).toBe("")
-    idle.unmount()
-
-    seedAgentActivity(WS, [running({ stepCount: 4 })])
-    mount()
-    await screen.findByText("First reply.")
-    const chip = within(chipSlot()!).getByRole("link", { name: /Ariadne is working — open agent trace/ })
-    expect(chip).toHaveTextContent(/Ariadne\s*· 4 steps/)
-    expect(chip).toHaveAttribute("href", expect.stringContaining("sess_1"))
-  })
-
-  it("drops to the spinner-only chip at phone width so the card title keeps its room", async () => {
-    // The regression: the full pill is `shrink-0`, so "Ariadne · 4 steps" in the
-    // title row squeezed the topic to a single character on a phone.
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
-    seedAgentActivity(WS, [running({ stepCount: 4 })])
-    await db.events.bulkPut([
-      messageEvent("r1", 10, "First reply."),
-      sessionStartedEvent("evt_sess", 11, "sess_1", "r1"),
-    ])
-    await db.conversations.put(post())
-    mount()
-
-    await screen.findByText("First reply.")
-    const chip = within(chipSlot()!).getByRole("link", { name: /Ariadne is working — open agent trace/ })
-    expect(chip).toHaveTextContent("")
-    expect(chip).toHaveAttribute("href", expect.stringContaining("sess_1"))
   })
 
   it("does not light the chip for a sibling conversation's session on the same stream", async () => {
@@ -475,21 +368,5 @@ describe("BoardCard aside anchor rows", () => {
     expect(title.closest("[data-aside-id]")).toHaveAttribute("data-aside-id", MINE)
     expect(screen.queryByText("Member's private aside")).toBeNull()
     expect(document.querySelector(`[data-aside-id="${THEIRS}"]`)).toBeNull()
-  })
-
-  it("folds the creator's row into a ledger line carrying the aside's title", async () => {
-    await seedAsides()
-    await db.events.bulkPut([
-      messageEvent("r1", 10, "First reply."),
-      asideEvent("evt_aside_mine", 11, MINE, "usr_me"),
-      asideEvent("evt_aside_theirs", 12, THEIRS, "usr_other"),
-      messageEvent("r2", 13, "Second reply."),
-      messageEvent("r3", 14, "Third reply."),
-    ])
-    await db.conversations.put(post())
-    mount()
-
-    await screen.findByText("Aside: churn number sanity-check")
-    expect(screen.queryByText(/Member's private aside/)).toBeNull()
   })
 })

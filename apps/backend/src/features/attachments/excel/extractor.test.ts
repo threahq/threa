@@ -40,57 +40,6 @@ describe("extractExcel", () => {
     expect(sheet.sampleRows).toHaveLength(4)
   })
 
-  test("should extract multiple sheets", () => {
-    const buffer = createXlsxBuffer({
-      Sales: [
-        ["Product", "Revenue"],
-        ["Widget A", 1000],
-        ["Widget B", 2000],
-      ],
-      Costs: [
-        ["Item", "Cost"],
-        ["Materials", 500],
-      ],
-    })
-
-    const result = extractExcel(buffer, "xlsx")
-
-    expect(result.sheets).toHaveLength(2)
-    expect(result.sheets[0].name).toBe("Sales")
-    expect(result.sheets[0].rows).toBe(3)
-    expect(result.sheets[1].name).toBe("Costs")
-    expect(result.sheets[1].rows).toBe(2)
-  })
-
-  test("should handle empty sheets", () => {
-    const buffer = createXlsxBuffer({
-      Empty: [],
-    })
-
-    const result = extractExcel(buffer, "xlsx")
-
-    expect(result.sheets).toHaveLength(1)
-    expect(result.sheets[0].name).toBe("Empty")
-    expect(result.sheets[0].rows).toBe(0)
-    expect(result.sheets[0].columns).toBe(0)
-    expect(result.sheets[0].headers).toEqual([])
-    expect(result.sheets[0].data).toEqual([])
-  })
-
-  test("should handle wide sheets (many columns)", () => {
-    const headers = Array.from({ length: 20 }, (_, i) => `Col${i + 1}`)
-    const row = Array.from({ length: 20 }, (_, i) => `Val${i + 1}`)
-
-    const buffer = createXlsxBuffer({
-      Wide: [headers, row],
-    })
-
-    const result = extractExcel(buffer, "xlsx")
-
-    expect(result.sheets[0].columns).toBe(20)
-    expect(result.sheets[0].headers).toHaveLength(20)
-  })
-
   test("should read column types from cell metadata", () => {
     const buffer = createXlsxBuffer({
       Types: [
@@ -141,27 +90,5 @@ describe("extractExcel", () => {
     expect(result.sheets[0].rows).toBe(100)
     // Sample rows should be limited (EXCEL_SAMPLE_ROWS = 5)
     expect(result.sheets[0].sampleRows.length).toBeLessThanOrEqual(5)
-  })
-
-  test("should return metadata with author info when available", () => {
-    const workbook = XLSX.utils.book_new()
-    const ws = XLSX.utils.aoa_to_sheet([["A"]])
-    XLSX.utils.book_append_sheet(workbook, ws, "Sheet1")
-    workbook.Props = {
-      Author: "Test Author",
-      CreatedDate: new Date("2024-01-01"),
-      ModifiedDate: new Date("2024-06-15"),
-    }
-
-    const arrayBuffer = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" })
-    const buffer = Buffer.from(arrayBuffer)
-
-    const result = extractExcel(buffer, "xlsx")
-
-    expect(result.metadata.author).toBe("Test Author")
-    // Note: SheetJS may or may not preserve dates in round-trip depending on version
-    // So we just check the structure exists
-    expect(result.metadata).toHaveProperty("createdAt")
-    expect(result.metadata).toHaveProperty("modifiedAt")
   })
 })

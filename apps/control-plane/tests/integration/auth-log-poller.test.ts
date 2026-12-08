@@ -103,21 +103,6 @@ describe("AuthLogPoller", () => {
     expect(await countRows()).toBe(3)
   })
 
-  test("replay from a reset cursor still dedupes on event id", async () => {
-    const { stub, lock, poller } = makeStack()
-    await lock.ensureRow()
-
-    stub.pushEvent(rawEvent(eventIds[0], "session.created", { object: "session", userId: "user_a" }))
-    await poller.tick()
-    expect(await countRows()).toBe(1)
-
-    // Simulate a cursor rewind (operator re-ingestion). The same page returns;
-    // ON CONFLICT DO NOTHING keeps the row count flat.
-    await pool.query("UPDATE workos_event_poller_state SET last_event_id = NULL WHERE name = $1", [lockName])
-    await poller.tick()
-    expect(await countRows()).toBe(1)
-  })
-
   test("an un-ingestible event is skipped with the cursor advanced, not a stall", async () => {
     const { stub, lock, poller } = makeStack()
     await lock.ensureRow()

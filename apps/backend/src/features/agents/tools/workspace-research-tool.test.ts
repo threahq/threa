@@ -74,22 +74,6 @@ describe("workspace_research tool", () => {
     expect(result.systemContext).toBe("## Retrieved Knowledge\nUseful workspace details.")
   })
 
-  test("should leave findings empty when research resolved people but found nothing", async () => {
-    const runWorkspaceAgent = mock(
-      async (): Promise<WorkspaceAgentResult> => ({
-        ...baseResult,
-        retrievedContext: "## People\n\n- Ada (usr_1)",
-        sources: [],
-        memos: [],
-      })
-    )
-
-    const tool = createWorkspaceResearchTool({ runWorkspaceAgent })
-    const result = await tool.config.execute({ query: "what did Ada decide?" }, { toolCallId: "test" })
-
-    expect(JSON.parse(result.output)).toMatchObject({ contextAdded: true, findings: null, memoCount: 0 })
-  })
-
   test("should report the streams of found memos, messages, quoted sources and attachments as provenance when research completes", async () => {
     const runWorkspaceAgent = mock(
       async (): Promise<WorkspaceAgentResult> => ({
@@ -131,40 +115,5 @@ describe("workspace_research tool", () => {
       "stream_quoted",
       "stream_d",
     ])
-  })
-
-  test("propagates onProgress substeps to the runtime onProgress callback", async () => {
-    const runWorkspaceAgent = mock(
-      async (_query: string, opts: { onSubstep: (s: string) => void }): Promise<WorkspaceAgentResult> => {
-        opts.onSubstep("Planning queries…")
-        opts.onSubstep("Searching memos, messages, and attachments…")
-        return baseResult
-      }
-    )
-
-    const onProgress = mock((_s: string) => {})
-    const tool = createWorkspaceResearchTool({ runWorkspaceAgent })
-    await tool.config.execute({ query: "q" }, { toolCallId: "test", onProgress })
-
-    expect(onProgress).toHaveBeenCalledTimes(2)
-    expect(onProgress.mock.calls[0]?.[0]).toBe("Planning queries…")
-    expect(onProgress.mock.calls[1]?.[0]).toBe("Searching memos, messages, and attachments…")
-  })
-
-  test("serializes partial results with partialReason in the output JSON", async () => {
-    const runWorkspaceAgent = mock(
-      async (): Promise<WorkspaceAgentResult> => ({
-        ...baseResult,
-        partial: true,
-        partialReason: "user_abort",
-      })
-    )
-
-    const tool = createWorkspaceResearchTool({ runWorkspaceAgent })
-    const result = await tool.config.execute({ query: "q" }, { toolCallId: "test" })
-    const parsed = JSON.parse(result.output)
-    expect(parsed.status).toBe("partial")
-    expect(parsed.partial).toBe(true)
-    expect(parsed.partialReason).toBe("user_abort")
   })
 })

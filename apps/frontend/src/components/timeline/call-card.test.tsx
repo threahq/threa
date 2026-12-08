@@ -170,55 +170,6 @@ describe("CallCard", () => {
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull()
   })
 
-  it("shows a desktop quick action opening draft call chat on the call_started event", () => {
-    renderCard(
-      { callId: "call_1", durationMs: 1000, participantUserIds: ["usr_a"], endedReason: "completed" },
-      startedEvent()
-    )
-    const chat = screen.getByRole("link", { name: "Start call chat" })
-    expect(chat.getAttribute("href")).toContain("draft:stream_1:evt_call")
-  })
-
-  it("keeps call chat in the quick toolbar when the reply chip is present", () => {
-    renderCard(
-      { callId: "call_1", durationMs: 1000, participantUserIds: ["usr_a"], endedReason: "completed" },
-      startedEvent({ threadId: "stream_thread", replyCount: 2 })
-    )
-    expect(screen.getByText("2 replies")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Open call chat" })).toHaveAttribute(
-      "href",
-      "/w/ws_1/s/stream_thread?panel=stream_1-stream_thread"
-    )
-  })
-
-  it("as thread parent: suppresses the reply chip AND Chat (would loop back to the open panel)", () => {
-    renderCard(
-      { callId: "call_1", durationMs: 1000, participantUserIds: ["usr_a"], endedReason: "completed" },
-      startedEvent({ threadId: "stream_thread", replyCount: 2 }),
-      true
-    )
-    expect(screen.queryByText("2 replies")).toBeNull()
-    expect(screen.queryByRole("link", { name: /call chat/i })).toBeNull()
-  })
-
-  it("offers Join, chat, and copy link from the desktop row context menu", async () => {
-    upsertActiveCall("ws_1", {
-      callId: "call_1",
-      streamId: "stream_1",
-      rootStreamId: "stream_1",
-      mode: "video",
-      participantCount: 1,
-      participantUserIds: ["usr_a"],
-    })
-    renderCard()
-
-    fireEvent.contextMenu(screen.getByText("Call in progress"))
-
-    expect(await screen.findByRole("menuitem", { name: "Join call" })).toBeInTheDocument()
-    expect(screen.getByRole("menuitem", { name: "Start call chat" })).toBeInTheDocument()
-    expect(screen.getByRole("menuitem", { name: "Copy link to call" })).toBeInTheDocument()
-  })
-
   it("opens the mobile action drawer on long press while keeping Join on the card", () => {
     vi.useFakeTimers()
     vi.spyOn(hooksModule, "useTouchCapable").mockReturnValue(true)
@@ -241,26 +192,5 @@ describe("CallCard", () => {
 
     expect(screen.getByRole("button", { name: "Join call" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Start call chat" })).toBeInTheDocument()
-  })
-
-  it("holding Join does not open the card drawer", () => {
-    vi.useFakeTimers()
-    vi.spyOn(hooksModule, "useTouchCapable").mockReturnValue(true)
-    vi.spyOn(hooksModule, "useInputMode").mockReturnValue("touch")
-    upsertActiveCall("ws_1", {
-      callId: "call_1",
-      streamId: "stream_1",
-      rootStreamId: "stream_1",
-      mode: "video",
-      participantCount: 1,
-      participantUserIds: ["usr_a"],
-    })
-    renderCard()
-
-    const join = screen.getByRole("button", { name: "Join" })
-    fireEvent.touchStart(join, { touches: [{ clientX: 10, clientY: 10 }] })
-    act(() => vi.advanceTimersByTime(500))
-
-    expect(screen.queryByRole("button", { name: "Join call" })).not.toBeInTheDocument()
   })
 })

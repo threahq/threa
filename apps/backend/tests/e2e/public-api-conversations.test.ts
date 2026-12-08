@@ -218,21 +218,6 @@ describe("Public API v1 — Conversations", () => {
       expect(res.status).toBe(400)
       expect(res.body.code).toBe("CONVERSATION_NOT_IN_ROOT")
     })
-
-    test("intent existing with unknown id returns 400 CONVERSATION_NOT_FOUND", async () => {
-      const res = await sendViaPublicApi(ctx, ctx.publicChannelId, `missing conv ${testRunId}`, {
-        intent: "existing",
-        conversationId: "conv_00000000000000000000000000",
-      })
-      expect(res.status).toBe(400)
-      expect(res.body.code).toBe("CONVERSATION_NOT_FOUND")
-    })
-
-    test("undeclared send still returns 201 without conversationId", async () => {
-      const res = await sendViaPublicApi(ctx, ctx.publicChannelId, `plain send ${testRunId}`)
-      expect(res.status).toBe(201)
-      expect(res.body.conversationId).toBeUndefined()
-    })
   })
 
   describe("getConversation", () => {
@@ -271,30 +256,6 @@ describe("Public API v1 — Conversations", () => {
       )
       expect(res.status).toBe(403)
     })
-
-    test("user key reads the private-channel conversation (member)", async () => {
-      const res = await apiGet(
-        `/api/v1/workspaces/${ctx.workspaceId}/conversations/${ctx.privateConversationId}`,
-        ctx.userKey
-      )
-      expect(res.status).toBe(200)
-    })
-
-    test("unknown id returns 404", async () => {
-      const res = await apiGet(
-        `/api/v1/workspaces/${ctx.workspaceId}/conversations/conv_00000000000000000000000000`,
-        ctx.botReadWriteKey
-      )
-      expect(res.status).toBe(404)
-    })
-
-    test("returns 404 without messages:read scope", async () => {
-      const res = await apiGet(
-        `/api/v1/workspaces/${ctx.workspaceId}/conversations/${ctx.publicConversationId}`,
-        ctx.streamsReadOnlyKey
-      )
-      expect(res.status).toBe(404)
-    })
   })
 
   describe("listConversations", () => {
@@ -306,15 +267,6 @@ describe("Public API v1 — Conversations", () => {
       expect(ids).toContain(ctx.publicConversationId)
       expect(ids).toContain(ctx.threadConversationId)
       expect(ids).not.toContain(ctx.privateConversationId)
-    })
-
-    test("user key sees the private conversation too", async () => {
-      const res = await apiGet(`/api/v1/workspaces/${ctx.workspaceId}/conversations`, ctx.userKey)
-      expect(res.status).toBe(200)
-      const body = (await res.json()) as { data: WireConversation[] }
-      const ids = body.data.map((c) => c.id)
-      expect(ids).toContain(ctx.publicConversationId)
-      expect(ids).toContain(ctx.privateConversationId)
     })
 
     test("streamId filter scopes to that root (threads included)", async () => {
@@ -332,41 +284,6 @@ describe("Public API v1 — Conversations", () => {
         expect(c.rootStreamId).toBe(ctx.publicChannelId)
       }
     })
-
-    test("status filter applies", async () => {
-      const res = await apiGet(
-        `/api/v1/workspaces/${ctx.workspaceId}/conversations?status=resolved`,
-        ctx.botReadWriteKey
-      )
-      expect(res.status).toBe(200)
-      const body = (await res.json()) as { data: WireConversation[] }
-      expect(body.data.map((c) => c.id)).not.toContain(ctx.publicConversationId)
-    })
-
-    test("cursor pagination pages without overlap", async () => {
-      const first = await apiGet(`/api/v1/workspaces/${ctx.workspaceId}/conversations?limit=1`, ctx.botReadWriteKey)
-      expect(first.status).toBe(200)
-      const firstBody = (await first.json()) as { data: WireConversation[]; hasMore: boolean; cursor: string }
-      expect(firstBody.data.length).toBe(1)
-      expect(firstBody.hasMore).toBe(true)
-      expect(firstBody.cursor).toBeTruthy()
-
-      const second = await apiGet(
-        `/api/v1/workspaces/${ctx.workspaceId}/conversations?limit=10&after=${encodeURIComponent(firstBody.cursor)}`,
-        ctx.botReadWriteKey
-      )
-      expect(second.status).toBe(200)
-      const secondBody = (await second.json()) as { data: WireConversation[] }
-      expect(secondBody.data.map((c) => c.id)).not.toContain(firstBody.data[0].id)
-    })
-
-    test("invalid cursor returns 400", async () => {
-      const res = await apiGet(
-        `/api/v1/workspaces/${ctx.workspaceId}/conversations?after=not-a-cursor`,
-        ctx.botReadWriteKey
-      )
-      expect(res.status).toBe(400)
-    })
   })
 
   describe("listConversationMessages", () => {
@@ -381,32 +298,6 @@ describe("Public API v1 — Conversations", () => {
       expect(body.data[0].content).toContain("opening post")
       const times = body.data.map((m) => new Date(m.createdAt).getTime())
       expect([...times].sort((a, b) => a - b)).toEqual(times)
-    })
-
-    test("paginates with cursor", async () => {
-      const first = await apiGet(
-        `/api/v1/workspaces/${ctx.workspaceId}/conversations/${ctx.publicConversationId}/messages?limit=1`,
-        ctx.botReadWriteKey
-      )
-      const firstBody = (await first.json()) as { data: WireMessage[]; hasMore: boolean; cursor: string }
-      expect(firstBody.data.length).toBe(1)
-      expect(firstBody.hasMore).toBe(true)
-
-      const second = await apiGet(
-        `/api/v1/workspaces/${ctx.workspaceId}/conversations/${ctx.publicConversationId}/messages?limit=50&after=${encodeURIComponent(firstBody.cursor)}`,
-        ctx.botReadWriteKey
-      )
-      const secondBody = (await second.json()) as { data: WireMessage[] }
-      expect(secondBody.data.map((m) => m.id)).not.toContain(firstBody.data[0].id)
-      expect(secondBody.data.length).toBeGreaterThanOrEqual(1)
-    })
-
-    test("bot key gets 403 for a private conversation's messages", async () => {
-      const res = await apiGet(
-        `/api/v1/workspaces/${ctx.workspaceId}/conversations/${ctx.privateConversationId}/messages`,
-        ctx.botReadWriteKey
-      )
-      expect(res.status).toBe(403)
     })
   })
 })

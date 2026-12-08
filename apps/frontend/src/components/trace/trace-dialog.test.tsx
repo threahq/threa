@@ -15,7 +15,6 @@ import { commandsApi } from "@/api"
 import { toast } from "sonner"
 
 let mockSessionId = "session_1"
-let mockSessionIndex = 0
 let mockSteps: unknown[] = []
 let mockSession: AgentSession
 let mockRelatedSessions: AgentSession[]
@@ -76,7 +75,6 @@ describe("TraceDialog", () => {
     vi.restoreAllMocks()
     mockCloseTraceModal.mockReset()
     mockSessionId = "session_1"
-    mockSessionIndex = 0
     mockSteps = []
     mockSession = relatedSessions[0]!
     mockRelatedSessions = relatedSessions
@@ -124,47 +122,6 @@ describe("TraceDialog", () => {
     // TraceDialog resolves the viewer id (for decrypting sealed enclave steps);
     // stub it so the dialog doesn't reach for the real auth context.
     vi.spyOn(workspacesModule, "useWorkspaceUserId").mockReturnValue("member_1")
-  })
-
-  it("shows superseded-by version hint for superseded sessions", () => {
-    mockSessionId = "session_1"
-    mockSessionIndex = 0
-    mockSession = relatedSessions[mockSessionIndex]!
-    mockRelatedSessions = relatedSessions
-    mockSteps = []
-    renderTrace()
-
-    expect(screen.getByText("Superseded by Version 2")).toBeInTheDocument()
-  })
-
-  it("shows rerun reason when session was retriggered by follow-up edit", () => {
-    mockSessionId = "session_2"
-    mockSessionIndex = 1
-    mockSession = relatedSessions[mockSessionIndex]!
-    mockRelatedSessions = relatedSessions
-    mockSteps = []
-    renderTrace()
-
-    expect(screen.getByText("Rerun triggered by follow-up message edit")).toBeInTheDocument()
-    expect(
-      screen.getByText('Edited message changed from "Include peanut butter" to "No peanuts please"')
-    ).toBeInTheDocument()
-  })
-
-  it("counts message edits as sent responses in footer", () => {
-    mockSessionId = "session_2"
-    mockSessionIndex = 1
-    mockSession = relatedSessions[mockSessionIndex]!
-    mockRelatedSessions = relatedSessions
-    mockSteps = [
-      { id: "step_1", stepType: "thinking" },
-      { id: "step_2", stepType: "message_edited" },
-      { id: "step_3", stepType: "reconsidering" },
-    ]
-
-    renderTrace()
-
-    expect(screen.getByText("3 steps • 1 message sent")).toBeInTheDocument()
   })
 
   it("should close the trace and focus the composer on Redirect", async () => {

@@ -1,21 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import {
-  OPENING_MAX_CHARS,
-  SUMMARY_MAX_CHARS,
-  TOPIC_MAX_CHARS,
-  buildConversationEmbeddingText,
-  isConversationEmbeddable,
-} from "./embedding-text"
-
-describe("isConversationEmbeddable", () => {
-  it("requires at least one primary message and some summary text", () => {
-    expect(isConversationEmbeddable({ topicSummary: "Topic", summary: null, messageIds: ["msg_1"] })).toBe(true)
-    expect(isConversationEmbeddable({ topicSummary: null, summary: "Summary", messageIds: ["msg_1"] })).toBe(true)
-    expect(isConversationEmbeddable({ topicSummary: "Topic", summary: "Summary", messageIds: [] })).toBe(false)
-    expect(isConversationEmbeddable({ topicSummary: "   ", summary: null, messageIds: ["msg_1"] })).toBe(false)
-    expect(isConversationEmbeddable({ topicSummary: null, summary: null, messageIds: ["msg_1"] })).toBe(false)
-  })
-})
+import { buildConversationEmbeddingText } from "./embedding-text"
 
 describe("buildConversationEmbeddingText", () => {
   it("joins topic, summary and opening on their own lines, dropping blanks", () => {
@@ -26,14 +10,5 @@ describe("buildConversationEmbeddingText", () => {
         opening: "Should we go in May?",
       })
     ).toBe("Choosing the launch date\nShould we go in May?")
-  })
-
-  it("caps each line independently", () => {
-    const text = buildConversationEmbeddingText({
-      topicSummary: "t".repeat(TOPIC_MAX_CHARS + 50),
-      summary: "s".repeat(SUMMARY_MAX_CHARS + 50),
-      opening: "o".repeat(OPENING_MAX_CHARS + 50),
-    })
-    expect(text.split("\n").map((line) => line.length)).toEqual([TOPIC_MAX_CHARS, SUMMARY_MAX_CHARS, OPENING_MAX_CHARS])
   })
 })

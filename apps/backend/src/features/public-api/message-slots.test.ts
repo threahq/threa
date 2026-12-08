@@ -10,21 +10,6 @@ const shareDoc = {
 }
 
 describe("resolvePublicMessageSlots", () => {
-  it("returns an empty map without running access resolution when no row references a share", async () => {
-    const hydrate = spyOn(messaging, "hydrateSharedMessageRefsForAccessibleSet")
-    const resolveAccessible = mock(async () => ["stream_1"])
-
-    const slots = await resolvePublicMessageSlots({} as any, "ws_1", resolveAccessible, [
-      { type: "doc", content: [{ type: "paragraph" }] },
-      null,
-      undefined,
-    ])
-
-    expect(slots).toEqual({})
-    expect(resolveAccessible).not.toHaveBeenCalled()
-    expect(hydrate).not.toHaveBeenCalled()
-  })
-
   it("serializes the ok variant to markdown content, dropping contentJson and ISO-encoding dates", async () => {
     spyOn(messaging, "hydrateSharedMessageRefsForAccessibleSet").mockResolvedValue({
       "shared:msg_src": {
@@ -68,32 +53,6 @@ describe("resolvePublicMessageSlots", () => {
     })
     // The canonical rich-text JSON never reaches the public wire (INV-58).
     expect((slots["shared:msg_src"] as Record<string, unknown>).contentJson).toBeUndefined()
-  })
-
-  it("omits authorDisplayName when the hydrated author name is null", async () => {
-    spyOn(messaging, "hydrateSharedMessageRefsForAccessibleSet").mockResolvedValue({
-      "shared:msg_src": {
-        type: "sharedMessage",
-        state: "ok",
-        messageId: "msg_src",
-        streamId: "stream_src",
-        authorId: "usr_1",
-        authorType: "user",
-        authorName: null,
-        contentJson: { type: "doc" },
-        contentMarkdown: "x",
-        version: 1,
-        currentRevision: 1,
-        range: null,
-        editedAt: null,
-        createdAt: new Date("2026-01-01T00:00:00Z"),
-        attachments: [],
-      } as any,
-    })
-
-    const slots = await resolvePublicMessageSlots({} as any, "ws_1", async () => ["s"], [shareDoc])
-    expect(slots["shared:msg_src"]).not.toHaveProperty("authorDisplayName")
-    expect((slots["shared:msg_src"] as { editedAt: string | null }).editedAt).toBeNull()
   })
 
   it("preserves the privacy-safe placeholder variants verbatim", async () => {

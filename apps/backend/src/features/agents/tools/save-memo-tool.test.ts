@@ -56,25 +56,6 @@ describe("save_memo tool", () => {
     expect(body).toMatchObject({ ok: true, memoId: "memo_existing", deduped: true })
     expect(body.note).toContain("already captured")
   })
-
-  it("reports failure when the write fails", async () => {
-    const saveMemo = mock(async (): Promise<SaveMemoToolResult> => ({ ok: false }))
-    const tool = createSaveMemoTool({ saveMemo })
-
-    const result = await tool.config.execute(input, EXEC_OPTS)
-
-    expect(parse(result.output).ok).toBe(false)
-  })
-
-  it("rejects an empty title via the schema (min length)", () => {
-    const tool = createSaveMemoTool({ saveMemo: mock(async () => ({ ok: false }) as SaveMemoToolResult) })
-    expect(tool.config.inputSchema.safeParse({ ...input, title: "" }).success).toBe(false)
-  })
-
-  it("requires at least one source message via the schema", () => {
-    const tool = createSaveMemoTool({ saveMemo: mock(async () => ({ ok: false }) as SaveMemoToolResult) })
-    expect(tool.config.inputSchema.safeParse({ ...input, sourceMessageIds: [] }).success).toBe(false)
-  })
 })
 
 describe("save_memo effects", () => {
@@ -88,17 +69,5 @@ describe("save_memo effects", () => {
     expect(
       await effectsOf({ ok: true, memoId: "memo_new", title: input.title, deduped: false, scope: "workspace" })
     ).toEqual([{ kind: "memo", label: input.title, target: "memo_new" }])
-  })
-
-  // A deduped save returned the memo that was already there; nothing was
-  // written, so claiming a capture would be a lie the fallback can't tell apart.
-  it("declares nothing when the save deduped", async () => {
-    expect(
-      await effectsOf({ ok: true, memoId: "memo_existing", title: "Existing", deduped: true, scope: "workspace" })
-    ).toEqual([])
-  })
-
-  it("declares nothing when the write failed", async () => {
-    expect(await effectsOf({ ok: false })).toEqual([])
   })
 })

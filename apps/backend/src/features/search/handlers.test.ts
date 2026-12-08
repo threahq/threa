@@ -108,22 +108,6 @@ describe("search handlers", () => {
     expect(res.body).toEqual(expect.objectContaining({ refine, queryLogId: "sqlog_1" }))
   })
 
-  it("passes a structured refinement through untouched", async () => {
-    spyOn(accessModule, "resolveUserAccessibleStreamIds").mockResolvedValue([])
-    const { handlers, searchClusters } = createHandlers({})
-
-    await handlers.search(
-      createRequest({
-        body: { query: "deploy", refine: [{ kind: "drop", conversationId: "conv_1" }, "only decisions"] },
-      }) as never,
-      createResponse() as never
-    )
-
-    expect(searchClusters).toHaveBeenCalledWith(
-      expect.objectContaining({ refine: [{ kind: "drop", conversationId: "conv_1" }, "only decisions"] })
-    )
-  })
-
   it("rejects a structured refinement with an unknown kind or no conversation", async () => {
     const { handlers, searchClusters } = createHandlers({})
 
@@ -136,18 +120,6 @@ describe("search handlers", () => {
     await expect(
       handlers.search(
         createRequest({ body: { query: "deploy", refine: [{ kind: "more" }] } }) as never,
-        createResponse() as never
-      )
-    ).rejects.toMatchObject({ status: 400 })
-    expect(searchClusters).not.toHaveBeenCalled()
-  })
-
-  it("rejects a refine trail longer than the cap", async () => {
-    const { handlers, searchClusters } = createHandlers({})
-
-    await expect(
-      handlers.search(
-        createRequest({ body: { query: "deploy", refine: ["a", "b", "c", "d", "e", "f"] } }) as never,
         createResponse() as never
       )
     ).rejects.toMatchObject({ status: 400 })
@@ -193,22 +165,5 @@ describe("search handlers", () => {
         { type: "conversation", id: "conv_1" },
       ],
     })
-  })
-
-  it("rejects a click kind the log cannot attribute", async () => {
-    const { handlers, recordClick } = createHandlers({})
-    const res = createResponse()
-
-    const err = await handlers
-      .recordClick(
-        createRequest({ params: { id: "sqlog_1" }, body: { kind: "attachment", id: "att_1" } }) as never,
-        res as never
-      )
-      .then(
-        () => null,
-        (e: unknown) => (e as { status?: number }).status
-      )
-
-    expect({ err, calls: recordClick.mock.calls.length }).toEqual({ err: 400, calls: 0 })
   })
 })

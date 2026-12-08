@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, write
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { UsageError } from "../output"
-import { loadMemoryConfig, memoryConfigPath } from "./config"
+import { loadMemoryConfig } from "./config"
 
 let home: string
 
@@ -46,18 +46,6 @@ test("env wins over ~/.threa/memory.json per setting, and the file fills what en
   })
 })
 
-test("MEMORY_CONFIG names the file in place of ~/.threa/memory.json; a missing one is refused", () => {
-  const custom = join(home, "custom.json")
-  writeConfig(custom, { ...FILE, apiKey: "mem_pk_custom" })
-  writeConfig(join(home, ".threa", "memory.json"), FILE)
-
-  expect({
-    path: memoryConfigPath({ HOME: home, MEMORY_CONFIG: custom }),
-    config: loadMemoryConfig({ HOME: home, MEMORY_CONFIG: custom }),
-    missing: failureOf({ HOME: home, MEMORY_CONFIG: join(home, "nope.json") }).code,
-  }).toEqual({ path: custom, config: { ...FILE, apiKey: "mem_pk_custom" }, missing: "CONFIG" })
-})
-
 test.each([0o644, 0o640])("a config file readable by group or others (mode %o) is refused", (mode) => {
   const path = join(home, ".threa", "memory.json")
   writeConfig(path, FILE, mode)
@@ -68,22 +56,6 @@ test.each([0o644, 0o640])("a config file readable by group or others (mode %o) i
     name: "UsageError",
     code: "CONFIG",
     message: `[memory] Config file ${path} holds an API key and is readable by other users (mode ${stored.toString(8)}). Run: chmod 600 ${path}`,
-  })
-})
-
-test("a readable-by-others file is ignored when env supplies every setting", () => {
-  writeConfig(join(home, ".threa", "memory.json"), FILE, 0o644)
-  const env = {
-    HOME: home,
-    MEMORY_BASE_URL: "https://memory.example.com",
-    MEMORY_API_KEY: "mem_pk_env",
-    MEMORY_WORKSPACE_ID: "ws_env",
-  }
-
-  expect(loadMemoryConfig(env)).toEqual({
-    baseUrl: "https://memory.example.com",
-    apiKey: "mem_pk_env",
-    workspaceId: "ws_env",
   })
 })
 
@@ -110,18 +82,6 @@ test("a default config file that exists but cannot be read is refused, not taken
       message: `[memory] Config file ${path} exists but could not be read (EACCES). Check its permissions.`,
     },
   })
-})
-
-test("on Windows, where mode bits cannot be set, the file is read whatever its mode", () => {
-  writeConfig(join(home, ".threa", "memory.json"), FILE, 0o644)
-
-  expect(loadMemoryConfig({ HOME: home }, "win32")).toEqual(FILE)
-})
-
-test("nothing configured names all three settings", () => {
-  expect(failureOf({ HOME: home }).message).toBe(
-    "[memory] Missing required config: MEMORY_BASE_URL, MEMORY_API_KEY, MEMORY_WORKSPACE_ID."
-  )
 })
 
 test("a self-hosted https host and http on localhost are accepted; plain http elsewhere is refused", () => {

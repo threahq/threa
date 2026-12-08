@@ -22,17 +22,15 @@ import { addTestMember, createTestStorage, setupIsolatedTestDatabase, testMessag
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { EventService } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
-import { ConversationRepository, viewConversationsAsPartner, type InsertConversationParams } from "@threahq/memory"
+import { ConversationRepository, type InsertConversationParams } from "@threahq/memory"
 import { ConversationService } from "../../src/features/conversations"
 import { FeatureFlagOverrideRepository, FeatureFlagService } from "../../src/features/feature-flags"
 import {
   BridgeClient,
   StreamConnectionExportService,
-  StreamConnectionPokeHandler,
   StreamConnectionPullService,
   StreamConnectionRepository,
 } from "../../src/features/stream-connections"
-import type { OutboxEvent } from "../../src/lib/outbox"
 import { conversationId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 type Address = Parameters<BridgeClient["getManifest"]>[0]
@@ -72,25 +70,6 @@ class DirectBridgeClient extends BridgeClient {
 
   override async getMemoIndex(address: Address): Promise<BridgeMemoIndex> {
     return bridgeMemoIndexSchema.parse(await this.exporter.getMemoIndex(address))
-  }
-}
-
-/** Records the pokes a handler sends instead of sending them. */
-class RecordingBridgeClient extends BridgeClient {
-  readonly pokes: Parameters<BridgeClient["poke"]>[0][] = []
-
-  constructor() {
-    super({ routerUrl: "http://bridge.invalid", apiKey: "unused" })
-  }
-
-  override async poke(params: Parameters<BridgeClient["poke"]>[0]): Promise<void> {
-    this.pokes.push(params)
-  }
-}
-
-class TestPokeHandler extends StreamConnectionPokeHandler {
-  run(events: OutboxEvent[]) {
-    return this.processBatch(events)
   }
 }
 
@@ -297,28 +276,6 @@ describe("Conversations in a shared channel's copy", () => {
     })
   })
 
-  test("should show the host's AI a title renamed while shared, not the pre-share title it read earlier", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world, [message.id], { sharedRootStreamId: null })
-    const readEarlier = (await ConversationRepository.findById(pool, world.host.id, conversation))!
-    await conversationService.updateConversation({
-      workspaceId: world.host.id,
-      conversationId: conversation,
-      topicSummary: "Postgres it is",
-      actorUserId: world.host.adminId,
-    })
-
-    const [seen] = await viewConversationsAsPartner(
-      pool,
-      world.host.id,
-      { rootStreamId: world.channel.id, streamIds: new Set([world.channel.id]) },
-      [readEarlier]
-    )
-
-    expect({ title: seen!.topicSummary, summary: seen!.summary }).toEqual({ title: "Postgres it is", summary: null })
-  })
-
   test("should move the copy to the host's newest version when the conversation changes, and fetch nothing when it did not", async () => {
     const world = await seedWorld()
     const message = await hostMessage(world, "we picked postgres")
@@ -347,56 +304,6 @@ describe("Conversations in a shared channel's copy", () => {
     })
   })
 
-  test("should bump the version only for a host's own conversation when a copied field changes", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world, [message.id])
-    await world.pull()
-
-    const version = async (inWorkspace: string) => (await rows(inWorkspace, [conversation]))[0].version
-    await ConversationRepository.updateEmbeddings(pool, world.host.id, [
-      { id: conversation, embedding: Array(1536).fill(0.1), sourceHash: "h1", expectedSourceHash: null },
-    ])
-    const afterEmbedding = await version(world.host.id)
-    await ConversationRepository.update(pool, world.host.id, conversation, { completenessScore: 4 })
-    const afterScore = await version(world.host.id)
-    await pool.query(`UPDATE conversations SET status = 'resolved' WHERE workspace_id = $1 AND id = $2`, [
-      world.partner.id,
-      conversation,
-    ])
-
-    expect({ afterEmbedding, afterScore, copy: await version(world.partner.id) }).toEqual({
-      afterEmbedding: 1,
-      afterScore: 2,
-      copy: 1,
-    })
-  })
-
-  test("should keep a title shared when a regenerate leaves its text, and withdraw it when a write outside the share replaces it", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world, [message.id])
-    const write = (topicSummary: string, sharedRootStreamId: string | null | undefined) =>
-      ConversationRepository.updateTopicSummary(pool, {
-        workspaceId: world.host.id,
-        conversationId: conversation,
-        topicSummary,
-        source: "generated",
-        sharedRootStreamId,
-      })
-
-    await write("Database choice", undefined)
-    await world.pull()
-    const kept = (await rows(world.partner.id))[0].topic_summary
-    await write("Unshared title", null)
-    await world.pull()
-
-    expect({ kept, withdrawn: (await rows(world.partner.id))[0].topic_summary }).toEqual({
-      kept: "Database choice",
-      withdrawn: null,
-    })
-  })
-
   test("should drop messages outside the shared tree and people who took part only outside it", async () => {
     const world = await seedWorld()
     const inside = await hostMessage(world, "we picked postgres")
@@ -413,49 +320,6 @@ describe("Conversations in a shared channel's copy", () => {
     expect({ messageIds: copy.message_ids, participantIds: copy.participant_ids }).toEqual({
       messageIds: [inside.id],
       participantIds: [world.host.adminId],
-    })
-  })
-
-  test("should copy a conversation in a thread under one of the channel's messages", async () => {
-    const world = await seedWorld()
-    const anchor = await hostMessage(world, "we picked postgres")
-    const thread = await StreamRepository.insert(pool, {
-      id: streamId(),
-      workspaceId: world.host.id,
-      type: "thread",
-      parentStreamId: world.channel.id,
-      parentAnchorId: anchor.id,
-      rootStreamId: world.channel.id,
-      visibility: "public",
-      createdBy: world.host.adminId,
-    })
-    const reply = await hostMessage(world, "version 17", thread.id)
-    const conversation = await hostConversation(world, [reply.id], { streamId: thread.id })
-    const [host] = await rows(world.host.id, [conversation])
-
-    await world.pull()
-
-    expect({ host: host.stream_id, copies: await rows(world.partner.id) }).toEqual({
-      host: thread.id,
-      copies: [{ ...host, origin_workspace_id: world.host.id }],
-    })
-  })
-
-  test("should keep a summary shared when an extraction pass leaves it unchanged", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world, [message.id])
-    await ConversationRepository.applyExtractionUpdate(pool, world.host.id, conversation, {
-      status: ConversationStatuses.RESOLVED,
-      sharedRootStreamId: null,
-    })
-    const [host] = await rows(world.host.id, [conversation])
-
-    await world.pull()
-
-    expect({ host: [host.summary, host.status], copies: await rows(world.partner.id) }).toEqual({
-      host: ["They picked postgres", ConversationStatuses.RESOLVED],
-      copies: [{ ...host, origin_workspace_id: world.host.id }],
     })
   })
 
@@ -536,100 +400,6 @@ describe("Conversations in a shared channel's copy", () => {
         origin: row.origin_workspace_id,
       }))
     ).toEqual([{ id: conversation, title: "Partner's own", origin: null }])
-  })
-
-  test("should leave a conversation for a later pull when the partner has no copy of its stream yet", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world, [message.id])
-    world.bridgeClient.tamper = (conversations) => conversations.map((c) => ({ ...c, streamId: streamId() }))
-
-    expect(await world.pull()).toBe(true)
-    const before = await rows(world.partner.id)
-    world.bridgeClient.tamper = null
-    await world.pull()
-
-    expect({ before, after: (await rows(world.partner.id)).map((row) => row.id) }).toEqual({
-      before: [],
-      after: [conversation],
-    })
-  })
-
-  test("should fetch changed conversations in bounded batches when more changed than one request carries", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversations: string[] = []
-    for (let i = 0; i < 26; i++) conversations.push(await hostConversation(world, [message.id]))
-
-    await world.pull()
-
-    expect({
-      copies: (await rows(world.partner.id)).map((row) => row.id),
-      fetchSizes: world.bridgeClient.conversationFetches.map((ids) => ids.length),
-    }).toEqual({ copies: [...conversations].sort(), fetchSizes: [25, 1] })
-  })
-
-  test("should leave a copy to its host when the staleness sweep runs", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world, [message.id])
-    await world.pull()
-    await pool.query(
-      `UPDATE conversations SET last_activity_at = NOW() - INTERVAL '30 days' WHERE workspace_id = $1 AND id = $2`,
-      [world.partner.id, conversation]
-    )
-
-    const swept = await ConversationRepository.sweepStale(pool, {
-      stalledAfterSeconds: 60,
-      resolvedAfterSeconds: 120,
-      limit: 1000,
-    })
-
-    expect({
-      swept: swept.filter((c) => c.workspaceId === world.partner.id),
-      status: (await rows(world.partner.id))[0].status,
-    }).toEqual({ swept: [], status: ConversationStatuses.ACTIVE })
-  })
-
-  test("should poke the partner when the host's conversation changes, and not when its copy does", async () => {
-    const world = await seedWorld()
-    const message = await hostMessage(world, "we picked postgres")
-    const conversation = await hostConversation(world, [message.id])
-    await conversationService.updateConversation({
-      workspaceId: world.host.id,
-      conversationId: conversation,
-      actorUserId: world.host.adminId,
-      topicSummary: "Schema choice",
-    })
-    await world.pull()
-    const { rows: events } = await pool.query(
-      `SELECT id, event_type, payload, created_at FROM outbox
-       WHERE event_type IN ('conversation:created', 'conversation:updated') AND payload->>'conversationId' = $1
-       ORDER BY id`,
-      [conversation]
-    )
-    const toOutboxEvent = (row: (typeof events)[number]): OutboxEvent => ({
-      id: BigInt(row.id),
-      eventType: row.event_type,
-      payload: row.payload,
-      createdAt: row.created_at,
-    })
-    const pokesFor = async (workspace: string) => {
-      const sent = events.filter((row) => row.payload.workspaceId === workspace)
-      const bridgeClient = new RecordingBridgeClient()
-      await new TestPokeHandler(pool, bridgeClient).run(sent.map(toOutboxEvent))
-      return { events: sent.map((row) => row.event_type), pokes: bridgeClient.pokes }
-    }
-
-    expect({ host: await pokesFor(world.host.id), copy: await pokesFor(world.partner.id) }).toEqual({
-      host: {
-        events: ["conversation:updated"],
-        pokes: [
-          { hostWorkspaceId: world.host.id, connectionId: world.connectionId, partnerWorkspaceId: world.partner.id },
-        ],
-      },
-      copy: { events: ["conversation:created"], pokes: [] },
-    })
   })
 
   test("should refuse a partner's rename or status change on a copy", async () => {

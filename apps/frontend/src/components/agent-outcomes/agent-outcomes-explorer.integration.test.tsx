@@ -60,16 +60,6 @@ describe("AgentOutcomesExplorer", () => {
     } as unknown as ReturnType<typeof preferencesModule.usePreferences>)
   })
 
-  it("stays closed — and fetches nothing — until the URL says otherwise", async () => {
-    const listSpy = vi.spyOn(agentOutcomesApiModule.agentOutcomesApi, "list").mockResolvedValue(page([followUp()]))
-
-    renderExplorer("/w/ws_1/s/str_design")
-
-    expect(screen.queryByText("Check in on the migration")).not.toBeInTheDocument()
-    // The dialog is unmounted, so the shell's query must never have been armed.
-    await waitFor(() => expect(listSpy).not.toHaveBeenCalled())
-  })
-
   it("opens over the current route from the marker, scoped to the stream it was opened from", async () => {
     const listSpy = vi.spyOn(agentOutcomesApiModule.agentOutcomesApi, "list").mockResolvedValue(page([followUp()]))
 

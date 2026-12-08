@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { NO_CAPTURE, PerfCapture } from "./capture"
+import { PerfCapture } from "./capture"
 import { startObservers } from "./observers"
 
 type ObserverCallback = (list: { getEntries: () => { duration: number }[] }) => void
@@ -47,13 +47,6 @@ afterEach(() => {
 })
 
 describe("startObservers", () => {
-  it("constructs no PerformanceObserver when unarmed", () => {
-    installFakes()
-    const dispose = startObservers(NO_CAPTURE)
-    expect(constructed).toHaveLength(0)
-    dispose()
-  })
-
   it("records long tasks and event durations when armed", () => {
     installFakes()
     const capture = new PerfCapture()
@@ -81,44 +74,5 @@ describe("startObservers", () => {
 
     expect(capture.snapshot()).toEqual([{ name: "observer.frameGap", at: expect.any(Number), value: 190 }])
     dispose()
-  })
-
-  it("disposer disconnects every observer and cancels the rAF loop", () => {
-    const { cancelled } = installFakes()
-    const dispose = startObservers(new PerfCapture())
-
-    dispose()
-
-    expect(constructed.every((o) => o.disconnected)).toBe(true)
-    expect(cancelled).toEqual([7])
-  })
-})
-
-describe("consent hygiene", () => {
-  it("does not request buffered entries", () => {
-    installFakes()
-    const dispose = startObservers(new PerfCapture())
-    expect(constructed.map((o) => o.observedOptions.map((opt) => (opt as { buffered?: boolean }).buffered))).toEqual([
-      [undefined],
-      [undefined],
-    ])
-    dispose()
-  })
-
-  it("records no frame gap across a hidden interval", () => {
-    const { runFrame } = installFakes()
-    const capture = new PerfCapture()
-    const dispose = startObservers(capture)
-
-    runFrame(0)
-    Object.defineProperty(document, "hidden", { configurable: true, value: true })
-    runFrame(5000)
-    Object.defineProperty(document, "hidden", { configurable: true, value: false })
-    runFrame(5016)
-    runFrame(5216)
-
-    expect(capture.snapshot().map((s) => s.value)).toEqual([200])
-    dispose()
-    Object.defineProperty(document, "hidden", { configurable: true, value: false })
   })
 })

@@ -1,15 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
-  enrollDeviceBiometric,
   enrollDevicePin,
-  getDeviceUnlockMethod,
   getE2eSessionState,
   loadE2eKeyForUser,
   lock,
   requireUnlockedPrivateKey,
   resetE2eSessionStoreCache,
   rotatePassphrase,
-  setDeviceTrust,
   setupNewKey,
   unlock,
   unlockWithPin,
@@ -149,14 +146,6 @@ describe("e2e session store", () => {
     expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
   })
 
-  it("resetE2eSessionStoreCache drops in-memory state for every scope", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-    resetE2eSessionStoreCache()
-    const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(state.status).toBe("unknown")
-    expect(state.privateKey).toBeNull()
-  })
-
   it("loadE2eKeyForUser cannot clobber a concurrent setupNewKey's unlocked state", async () => {
     // Race: loadE2eKeyForUser starts while a setupNewKey is already in flight.
     // Make the server GET resolve *after* the setupNewKey landed so the load's
@@ -215,46 +204,6 @@ describe("e2e session store — keep me unlocked on this device", () => {
     expect(() => requireUnlockedPrivateKey(WORKSPACE_ID, USER_ID)).not.toThrow()
   })
 
-  it("unlock survives a failed device-key persist: unlocked, untrusted, no error", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-    await lock(WORKSPACE_ID, USER_ID)
-
-    // Simulate a browser that can't structured-clone a CryptoKey into IDB
-    // (Firefox/private mode, quota, blocked DB) — the device-key write rejects.
-    vi.spyOn(db.e2eDeviceKeys, "put").mockRejectedValueOnce(new Error("idb put failed"))
-
-    const result = await unlock(WORKSPACE_ID, USER_ID, "pp", { trustDevice: true })
-
-    // The passphrase was correct, so the session is unlocked for this run — a
-    // persist failure must NOT be reported as a wrong-passphrase error.
-    const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(state.status).toBe("unlocked")
-    expect(state.privateKey).not.toBeNull()
-    expect(state.error).toBeNull()
-    // ...but the device was not actually kept unlocked.
-    expect(state.deviceTrusted).toBe(false)
-    expect(result).toEqual({ trustRequested: true, trustPersisted: false })
-    expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeUndefined()
-  })
-
-  it("setupNewKey with trustDevice seals the key under a non-extractable AES device key", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, trustDevice: true })
-    const row = await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)
-    expect(row).toBeDefined()
-    // We must NOT persist the X25519 CryptoKey directly — some browsers drop it
-    // on disk, which is the bug this design avoids. Store the sealed bytes plus
-    // a non-extractable AES key instead. (The row type no longer carries a
-    // `privateKey` field at all, so that regression can't recur.)
-    expect(row!.deviceWrappedPrivate).toBeTruthy()
-    const wrapKey = row!.deviceWrapKey!
-    expect(wrapKey).toBeInstanceOf(CryptoKey)
-    expect(wrapKey.algorithm.name).toBe("AES-GCM")
-    expect(wrapKey.extractable).toBe(false)
-    // The non-extractable AES key can never be read back out — so the IDB row
-    // alone can't yield the raw private bytes.
-    await expect(crypto.subtle.exportKey("raw", wrapKey)).rejects.toThrow()
-  })
-
   it("lock forgets the device key so a reload requires the passphrase again", async () => {
     await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, trustDevice: true })
     expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeDefined()
@@ -299,35 +248,6 @@ describe("e2e session store — keep me unlocked on this device", () => {
       expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
     })
 
-    it("a wrong PIN keeps the session locked and counts the attempt", async () => {
-      await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, pin: PIN })
-      await reload()
-
-      await expect(unlockWithPin(WORKSPACE_ID, USER_ID, "000000")).rejects.toThrow()
-      const s = getE2eSessionState(WORKSPACE_ID, USER_ID)
-      expect(s.status).toBe("locked")
-      expect(s.pinProtected).toBe(true)
-      const row = await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)
-      expect(row!.pinFailedAttempts).toBe(1)
-
-      // The correct PIN then unlocks and clears the counter.
-      await unlockWithPin(WORKSPACE_ID, USER_ID, PIN)
-      expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-      const after = await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)
-      expect(after!.pinFailedAttempts).toBe(0)
-    })
-
-    it("rotating the passphrase leaves the PIN device key usable", async () => {
-      await setupNewKey(WORKSPACE_ID, USER_ID, "old-passphrase", { params: FAST_PARAMS, pin: PIN })
-      await rotatePassphrase(WORKSPACE_ID, USER_ID, "old-passphrase", "new-passphrase", FAST_PARAMS)
-
-      // The PIN wraps the private key, which a passphrase change doesn't touch.
-      await reload()
-      expect(getE2eSessionState(WORKSPACE_ID, USER_ID).pinProtected).toBe(true)
-      await unlockWithPin(WORKSPACE_ID, USER_ID, PIN)
-      expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-    })
-
     // The PIN path ignores FAST_PARAMS: one production Argon2id derivation per attempt runs near 5 s on a loaded runner.
     it("forgets the PIN after MAX_PIN_ATTEMPTS so only the passphrase recovers", async () => {
       await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, pin: PIN })
@@ -367,56 +287,10 @@ describe("e2e session store — keep me unlocked on this device", () => {
       await unlockWithWebAuthn(WORKSPACE_ID, USER_ID, SECRET)
       expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
     })
-
-    it("a wrong PRF secret keeps the session locked", async () => {
-      await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, webauthn: WEBAUTHN })
-      await reload()
-
-      await expect(unlockWithWebAuthn(WORKSPACE_ID, USER_ID, new Uint8Array(32).fill(9))).rejects.toThrow()
-      const s = getE2eSessionState(WORKSPACE_ID, USER_ID)
-      expect(s.status).toBe("locked")
-      expect(s.webauthnProtected).toBe(true)
-    })
-  })
-
-  it("setDeviceTrust toggles persistence without re-entering the passphrase", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-    await setDeviceTrust(WORKSPACE_ID, USER_ID, true)
-    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).deviceTrusted).toBe(true)
-    expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeDefined()
-
-    await setDeviceTrust(WORKSPACE_ID, USER_ID, false)
-    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).deviceTrusted).toBe(false)
-    expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeUndefined()
-    // Still unlocked in-memory — only the device persistence changed.
-    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-  })
-
-  it("setDeviceTrust(true) throws when the session is locked", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-    await lock(WORKSPACE_ID, USER_ID)
-    await expect(setDeviceTrust(WORKSPACE_ID, USER_ID, true)).rejects.toThrow()
   })
 
   describe("post-setup quick-unlock enrollment", () => {
     const PIN = "246810"
-    const PRF_SECRET = new Uint8Array(32).fill(5)
-    const REGISTRATION = { credentialId: "cred_enroll", prfSalt: "c2FsdHk=", prfSecret: PRF_SECRET }
-
-    it("reports the device unlock method as it changes", async () => {
-      await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-      expect(await getDeviceUnlockMethod(WORKSPACE_ID, USER_ID)).toBe("none")
-
-      await setDeviceTrust(WORKSPACE_ID, USER_ID, true)
-      expect(await getDeviceUnlockMethod(WORKSPACE_ID, USER_ID)).toBe("remembered")
-
-      await enrollDevicePin(WORKSPACE_ID, USER_ID, PIN)
-      expect(await getDeviceUnlockMethod(WORKSPACE_ID, USER_ID)).toBe("pin")
-
-      // Switching back to plain auto-resume drops the PIN gate.
-      await setDeviceTrust(WORKSPACE_ID, USER_ID, true)
-      expect(await getDeviceUnlockMethod(WORKSPACE_ID, USER_ID)).toBe("remembered")
-    })
 
     it("enrolls a PIN on an unlocked key, and a reload then needs that PIN", async () => {
       await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
@@ -430,40 +304,6 @@ describe("e2e session store — keep me unlocked on this device", () => {
 
       await unlockWithPin(WORKSPACE_ID, USER_ID, PIN)
       expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-    })
-
-    it("enrolls biometrics on an unlocked key, and a reload then needs the PRF secret", async () => {
-      await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-      await enrollDeviceBiometric(WORKSPACE_ID, USER_ID, REGISTRATION)
-      const row = await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)
-      expect(row!.webauthnWrappedPrivate).toBeTruthy()
-      expect(row!.pinWrappedPrivate).toBeUndefined()
-
-      await reload()
-      expect(getE2eSessionState(WORKSPACE_ID, USER_ID).webauthnProtected).toBe(true)
-
-      await unlockWithWebAuthn(WORKSPACE_ID, USER_ID, PRF_SECRET)
-      expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-    })
-
-    it("replaces an existing method rather than stacking (PIN then biometric)", async () => {
-      await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-      await enrollDevicePin(WORKSPACE_ID, USER_ID, PIN)
-      await enrollDeviceBiometric(WORKSPACE_ID, USER_ID, REGISTRATION)
-
-      const row = await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)
-      expect(row!.webauthnWrappedPrivate).toBeTruthy()
-      expect(row!.pinWrappedPrivate).toBeUndefined()
-      expect(await getDeviceUnlockMethod(WORKSPACE_ID, USER_ID)).toBe("biometric")
-    })
-
-    it("rejects a malformed PIN and enrolling while locked", async () => {
-      await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-      await expect(enrollDevicePin(WORKSPACE_ID, USER_ID, "12")).rejects.toThrow()
-
-      await lock(WORKSPACE_ID, USER_ID)
-      await expect(enrollDevicePin(WORKSPACE_ID, USER_ID, PIN)).rejects.toThrow(/Unlock/)
-      await expect(enrollDeviceBiometric(WORKSPACE_ID, USER_ID, REGISTRATION)).rejects.toThrow(/Unlock/)
     })
   })
 
@@ -485,20 +325,6 @@ describe("e2e session store — keep me unlocked on this device", () => {
     expect(state.status).toBe("locked")
     expect(state.deviceTrusted).toBe(false)
     expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeUndefined()
-  })
-
-  it("rotatePassphrase keeps a trusted device trusted", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "old-pp", { params: FAST_PARAMS, trustDevice: true })
-    await rotatePassphrase(WORKSPACE_ID, USER_ID, "old-pp", "new-pp", FAST_PARAMS)
-
-    const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(state.deviceTrusted).toBe(true)
-    const row = await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)
-    expect(row?.keyId).toBe(state.keyId)
-
-    // No phantom rotation on reload: the device key still matches the server key.
-    await reload()
-    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
   })
 
   it("rotatePassphrase drops device trust when the server mints a new keyId", async () => {

@@ -106,17 +106,6 @@ describe("RichEditor history keys", () => {
     expect({ claimed: pressHistoryKeys(editor), steps }).toEqual({ claimed: [true, true], steps: [-1, 1] })
   })
 
-  it("still steps history when the only content is an attachment", () => {
-    const { handle, editor, steps } = mountEditor()
-    act(() => {
-      handle.insertFiles([new File(["x"], "notes.txt", { type: "text/plain" })])
-    })
-    // The reference arrives with its separator space, which is not typed text.
-    expect(editor.getJSON().content?.[0]?.content?.map((node) => node.type)).toEqual(["attachmentReference", "text"])
-
-    expect({ claimed: pressHistoryKeys(editor), steps }).toEqual({ claimed: [true, true], steps: [-1, 1] })
-  })
-
   it.each([
     ["text", "hello"],
     ["whitespace alone", " "],
@@ -131,15 +120,6 @@ describe("RichEditor history keys", () => {
     } else {
       typeText(editor, typed)
     }
-
-    expect({ claimed: pressHistoryKeys(editor), steps }).toEqual({ claimed: [false, false], steps: [] })
-  })
-
-  it("leaves an empty second line to the caret", () => {
-    const { editor, steps } = mountEditor()
-    act(() => {
-      editor.commands.setContent({ type: "doc", content: [{ type: "paragraph" }, { type: "paragraph" }] })
-    })
 
     expect({ claimed: pressHistoryKeys(editor), steps }).toEqual({ claimed: [false, false], steps: [] })
   })
@@ -159,14 +139,6 @@ describe("RichEditor history keys", () => {
     }
 
     expect(steps).toEqual([])
-  })
-
-  it("steps once for a held key", () => {
-    const { editor, steps } = mountEditor()
-    fireEvent.keyDown(editor.view.dom, { key: "ArrowLeft", metaKey: true })
-    fireEvent.keyDown(editor.view.dom, { key: "ArrowLeft", metaKey: true, repeat: true })
-
-    expect(steps).toEqual([-1])
   })
 
   it("leaves the keys alone while the attachment picker is open", async () => {

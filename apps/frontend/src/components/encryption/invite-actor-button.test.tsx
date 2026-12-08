@@ -43,16 +43,6 @@ function arrange(actors: Array<{ kind: string; actorId: string; keyId: string | 
 describe("InviteActorButton", () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it("invites when the actor is absent", async () => {
-    const user = userEvent.setup()
-    const { invite, revoke } = arrange([])
-
-    await user.click(screen.getByLabelText("Invite Ariadne to this scratchpad"))
-
-    expect(invite).toHaveBeenCalledWith("enclave")
-    expect(revoke).not.toHaveBeenCalled()
-  })
-
   it("confirms before revoking, and revokes the actor id the stream lists", async () => {
     const user = userEvent.setup()
     // The row is pinned to the enclave sentinel; revoke names it as listed

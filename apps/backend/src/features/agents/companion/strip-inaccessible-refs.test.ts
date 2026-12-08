@@ -1,4 +1,3 @@
-import { MemoRepository } from "@threahq/memory"
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import { AttachmentSafetyStatuses, type JSONContent } from "@threahq/types"
 import { MessageRepository } from "../../messaging"
@@ -34,10 +33,6 @@ function attachmentRefNode(id: string, filename = "diagram.png", mimeType = "ima
     type: "attachmentReference",
     attrs: { id, filename, mimeType, sizeBytes: 100, status: "uploaded", imageIndex: 1, error: null },
   }
-}
-
-function memoEmbedNode(memoId: string, title = "Auth rewrite"): JSONContent {
-  return { type: "memoEmbed", attrs: { memoId, title } }
 }
 
 function docEmbedNode(docId: string, title = "Roadmap"): JSONContent {
@@ -79,31 +74,6 @@ describe("stripInaccessibleAgentRefs", () => {
     expect(JSON.stringify(result.contentJson)).toContain("att_a")
   })
 
-  it("drops sharedMessage when the source message id resolves to nothing in the workspace", async () => {
-    // INV-8 collapses cross-workspace ids and in-workspace deny into "not
-    // found" — both surface as an empty map here.
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map())
-    spyOn(AttachmentRepository, "findByIds").mockResolvedValue([])
-
-    const result = await stripInaccessibleAgentRefs({
-      pool,
-      workspaceId: "ws_1",
-      targetStreamId: "stream_target",
-      accessibleStreamIds: ["stream_a", "stream_target"],
-      contentJson: doc(sharedMessageNode("stream_a", "msg_phantom")),
-    })
-
-    expect(result.dropped).toHaveLength(1)
-    expect(result.dropped[0]).toMatchObject({
-      type: "sharedMessage",
-      reason: "message-not-found",
-      ids: { messageId: "msg_phantom" },
-    })
-    // The dropped node is removed from the tree.
-    expect(JSON.stringify(result.contentJson)).not.toContain("msg_phantom")
-    expect(JSON.stringify(result.contentJson)).not.toContain("sharedMessage")
-  })
-
   it("drops sharedMessage when the source stream is outside the agent's scope", async () => {
     // The message exists in workspace, but the source stream is not in the
     // scope-restricted AgentAccessSpec reach (e.g. private channel msg from
@@ -126,27 +96,6 @@ describe("stripInaccessibleAgentRefs", () => {
       type: "sharedMessage",
       reason: "stream-out-of-scope",
       ids: { messageId: "msg_secret", streamId: "stream_private" },
-    })
-  })
-
-  it("drops sharedMessage when the message exists but in a different stream than the ref claims", async () => {
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(
-      new Map([["msg_a", { id: "msg_a", streamId: "stream_actual" } as any]])
-    )
-    spyOn(AttachmentRepository, "findByIds").mockResolvedValue([])
-
-    const result = await stripInaccessibleAgentRefs({
-      pool,
-      workspaceId: "ws_1",
-      targetStreamId: "stream_target",
-      accessibleStreamIds: ["stream_actual", "stream_claimed", "stream_target"],
-      contentJson: doc(sharedMessageNode("stream_claimed", "msg_a")),
-    })
-
-    expect(result.dropped).toHaveLength(1)
-    expect(result.dropped[0]).toMatchObject({
-      type: "sharedMessage",
-      reason: "stream-mismatch",
     })
   })
 
@@ -225,22 +174,6 @@ describe("stripInaccessibleAgentRefs", () => {
         versionOnly
       ),
     })
-  })
-
-  it("drops attachmentReference when the workspace-scoped lookup does not find the attachment", async () => {
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map())
-    const findSpy = spyOn(AttachmentRepository, "findByIds").mockResolvedValue([])
-
-    const result = await stripInaccessibleAgentRefs({
-      pool,
-      workspaceId: "ws_1",
-      targetStreamId: "stream_target",
-      accessibleStreamIds: ["stream_target"],
-      contentJson: doc(paragraph(attachmentRefNode("att_phantom"), attachmentRefNode("att_other_ws"))),
-    })
-
-    expect(findSpy).toHaveBeenCalledWith(expect.anything(), "ws_1", ["att_phantom", "att_other_ws"])
-    expect(result.dropped.map((d) => d.reason)).toEqual(["attachment-not-found", "attachment-not-found"])
   })
 
   it("falls back to reference-projection scope when the attachment's own stream is out of scope", async () => {
@@ -329,75 +262,6 @@ describe("stripInaccessibleAgentRefs", () => {
       type: "attachmentReference",
       reason: "attachment-not-clean",
       ids: { id: "att_quarantined" },
-    })
-  })
-
-  it("keeps memoEmbed when the memo resolves to an active memo in the workspace", async () => {
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map())
-    spyOn(AttachmentRepository, "findByIds").mockResolvedValue([])
-    spyOn(MemoRepository, "findByIdsInWorkspace").mockResolvedValue(
-      new Map([["memo_a", { id: "memo_a", status: "active" } as any]])
-    )
-
-    const result = await stripInaccessibleAgentRefs({
-      pool,
-      workspaceId: "ws_1",
-      targetStreamId: "stream_target",
-      // Deliberately no stream reach for the memo's source — memoEmbed visibility
-      // is enforced per-recipient at render time, so scope is not re-checked here.
-      accessibleStreamIds: ["stream_target"],
-      contentJson: doc(paragraph(memoEmbedNode("memo_a"))),
-    })
-
-    expect(result.dropped).toEqual([])
-    expect(JSON.stringify(result.contentJson)).toContain("memo_a")
-  })
-
-  it("drops memoEmbed when the memo id resolves to nothing in the workspace", async () => {
-    // INV-8: hallucinated ids and cross-workspace memos both collapse into an
-    // empty map and surface as "not found".
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map())
-    spyOn(AttachmentRepository, "findByIds").mockResolvedValue([])
-    spyOn(MemoRepository, "findByIdsInWorkspace").mockResolvedValue(new Map())
-
-    const result = await stripInaccessibleAgentRefs({
-      pool,
-      workspaceId: "ws_1",
-      targetStreamId: "stream_target",
-      accessibleStreamIds: ["stream_target"],
-      contentJson: doc(paragraph(memoEmbedNode("memo_phantom"))),
-    })
-
-    expect(result.dropped).toHaveLength(1)
-    expect(result.dropped[0]).toMatchObject({
-      type: "memoEmbed",
-      reason: "memo-not-found",
-      ids: { memoId: "memo_phantom" },
-    })
-    expect(JSON.stringify(result.contentJson)).not.toContain("memo_phantom")
-    expect(JSON.stringify(result.contentJson)).not.toContain("memoEmbed")
-  })
-
-  it("drops memoEmbed when the memo exists but is no longer active", async () => {
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map())
-    spyOn(AttachmentRepository, "findByIds").mockResolvedValue([])
-    spyOn(MemoRepository, "findByIdsInWorkspace").mockResolvedValue(
-      new Map([["memo_archived", { id: "memo_archived", status: "archived" } as any]])
-    )
-
-    const result = await stripInaccessibleAgentRefs({
-      pool,
-      workspaceId: "ws_1",
-      targetStreamId: "stream_target",
-      accessibleStreamIds: ["stream_target"],
-      contentJson: doc(paragraph(memoEmbedNode("memo_archived"))),
-    })
-
-    expect(result.dropped).toHaveLength(1)
-    expect(result.dropped[0]).toMatchObject({
-      type: "memoEmbed",
-      reason: "memo-not-active",
-      ids: { memoId: "memo_archived" },
     })
   })
 

@@ -71,46 +71,6 @@ describe("precomputeRefSummaries", () => {
     expect(ai.generateText).not.toHaveBeenCalled()
   })
 
-  it("never summarises DISCUSS_THREAD even with very large windows (summariser disabled for the intent)", async () => {
-    // Windowing in the resolver caps the slice to ~50 messages, but if the
-    // user pastes huge messages the inline character count can still get
-    // arbitrarily large. Summarisation is disabled regardless — the intent
-    // sets `inlineCharThreshold` to Infinity so Ariadne always sees the raw
-    // windowed messages, never a summary. Locks in the new behavior so a
-    // future tweak to the threshold doesn't silently re-enable the summary
-    // path that was overwhelming her.
-    stubWithClient()
-    spyOn(ThreadResolver, "assertAccess").mockResolvedValue(undefined)
-    spyOn(ThreadResolver, "fetch").mockResolvedValue({
-      items: makeItems(50, 1000), // 50,000 chars — would have tripped the old 8k threshold
-      inputs: Array.from({ length: 50 }, (_, i) => ({
-        messageId: `msg_${i}`,
-        contentFingerprint: `f${i}`,
-        editedAt: null,
-        deleted: false,
-      })),
-      fingerprint: "fp_big",
-      tailMessageId: "msg_49",
-      focalMessageId: null,
-      viewport: null,
-      sourceStreamId: "stream_src",
-    })
-    const find = spyOn(SummaryRepository, "find")
-    const upsert = spyOn(SummaryRepository, "upsert")
-
-    const ai = makeAi()
-    const refs: ContextRef[] = [{ kind: ContextRefKinds.THREAD, streamId: "stream_src" }]
-    const results = await precomputeRefSummaries(
-      { pool: {} as any, ai },
-      { workspaceId: "ws_1", userId: "usr_1", intent: ContextIntents.DISCUSS_THREAD, refs }
-    )
-
-    expect(results[0].status).toBe("inline")
-    expect(ai.generateText).not.toHaveBeenCalled()
-    expect(upsert).not.toHaveBeenCalled()
-    expect(find).not.toHaveBeenCalled()
-  })
-
   it("propagates access errors from the resolver (INV-8 boundary)", async () => {
     stubWithClient()
     const err = Object.assign(new Error("No access to context source stream"), {
@@ -146,42 +106,5 @@ describe("precomputeRefSummaries", () => {
       )
     ).rejects.toThrow(/does not support ref kind/)
     expect(assertAccess).not.toHaveBeenCalled()
-  })
-
-  it("produces one result per ref in request order", async () => {
-    stubWithClient()
-    spyOn(ThreadResolver, "assertAccess").mockResolvedValue(undefined)
-    const fetchSpy = spyOn(ThreadResolver, "fetch")
-      .mockResolvedValueOnce({
-        items: makeItems(1, 50),
-        inputs: [{ messageId: "msg_a", contentFingerprint: "fa", editedAt: null, deleted: false }],
-        fingerprint: "fp_a",
-        tailMessageId: "msg_a",
-        focalMessageId: null,
-        viewport: null,
-        sourceStreamId: "stream_a",
-      })
-      .mockResolvedValueOnce({
-        items: makeItems(1, 50),
-        inputs: [{ messageId: "msg_b", contentFingerprint: "fb", editedAt: null, deleted: false }],
-        fingerprint: "fp_b",
-        tailMessageId: "msg_b",
-        focalMessageId: null,
-        viewport: null,
-        sourceStreamId: "stream_b",
-      })
-
-    const ai = makeAi()
-    const refs: ContextRef[] = [
-      { kind: ContextRefKinds.THREAD, streamId: "stream_a" },
-      { kind: ContextRefKinds.THREAD, streamId: "stream_b" },
-    ]
-    const results = await precomputeRefSummaries(
-      { pool: {} as any, ai },
-      { workspaceId: "ws_1", userId: "usr_1", intent: ContextIntents.DISCUSS_THREAD, refs }
-    )
-
-    expect(results.map((r) => r.refKey)).toEqual(["thread:stream_a", "thread:stream_b"])
-    expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 })

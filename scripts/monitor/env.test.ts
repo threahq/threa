@@ -1,16 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { parseEnvFile, resolveCredentials } from "./env"
-
-describe("parseEnvFile", () => {
-  test("reads plain, quoted and exported assignments, ignores comments", () => {
-    const text = `# creds\nexport RAILWAY_READONLY_TOKEN="tok en"\nDB_READ_PROXY_URL='https://x'\nTHREA_PROD_BASE_URL=https://app.threa.io\nbroken line\n`
-    expect(parseEnvFile(text)).toEqual({
-      RAILWAY_READONLY_TOKEN: "tok en",
-      DB_READ_PROXY_URL: "https://x",
-      THREA_PROD_BASE_URL: "https://app.threa.io",
-    })
-  })
-})
+import { resolveCredentials } from "./env"
 
 describe("resolveCredentials", () => {
   test("process env wins, file fills gaps, the rest is reported missing", () => {

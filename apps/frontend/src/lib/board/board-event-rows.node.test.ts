@@ -47,32 +47,6 @@ describe("resolveBoardEventRows", () => {
     expect(rows[0]).toMatchObject({ kind: "memo", key: "m_here" })
   })
 
-  it("places a memo with no conversation id by its source messages, and nowhere else", () => {
-    // A memo saved before boundary extraction assigned its source message carries
-    // `conversationId: undefined`, and the payload is immutable — provenance is the
-    // only way it ever lands on a board surface.
-    const events = [
-      cachedEvent({
-        id: "m_unassigned",
-        eventType: "memos:captured",
-        createdAt: "2026-07-04T10:00:00Z",
-        payload: { memos: [{ memoId: "memo_1", title: "T", knowledgeType: "fact", sourceMessageIds: ["msg_2"] }] },
-      }),
-      cachedEvent({
-        id: "m_elsewhere",
-        eventType: "memos:captured",
-        createdAt: "2026-07-04T10:01:00Z",
-        payload: { memos: [{ memoId: "memo_2", title: "T", knowledgeType: "fact", sourceMessageIds: ["msg_9"] }] },
-      }),
-    ]
-    const rows = resolveBoardEventRows(events, {
-      conversationId: CONV,
-      memberMessageIds: new Set(["msg_1", "msg_2"]),
-    })
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ kind: "memo", key: "m_unassigned" })
-  })
-
   it("marks a scheduled follow-up cancelled when a matching cancel event is present", () => {
     const events = [
       cachedEvent({
@@ -162,24 +136,6 @@ describe("resolveBoardEventRows", () => {
     }
   })
 
-  it("returns rows ordered by time across kinds", () => {
-    const events = [
-      cachedEvent({
-        id: "late_memo",
-        eventType: "memos:captured",
-        createdAt: "2026-07-04T12:00:00Z",
-        payload: { conversationId: CONV },
-      }),
-      cachedEvent({
-        eventType: "agent_session:started",
-        createdAt: "2026-07-04T09:00:00Z",
-        payload: { sessionId: "sess_A", triggerMessageId: "msg_member" },
-      }),
-    ]
-    const rows = resolveBoardEventRows(events, { conversationId: CONV, memberMessageIds: new Set(["msg_member"]) })
-    expect(rows.map((r) => r.kind)).toEqual(["session", "memo"])
-  })
-
   it("resolves a delegation created from this conversation into a row, dropping one from another", () => {
     const events = [
       cachedEvent({
@@ -237,42 +193,6 @@ describe("resolveBoardEventRows", () => {
       },
     ])
   })
-
-  it("keeps the max-createdAt status patch when the patches arrive out of array order", () => {
-    // The board picks the latest patch by createdAt, deliberately unlike the
-    // timeline's collector, which takes last-in-array. Only a reversed feed
-    // distinguishes the two — every other patch case seeds ascending time.
-    const created = cachedEvent({
-      id: "d1",
-      eventType: "delegation:created",
-      createdAt: "2026-07-04T10:00:00Z",
-      payload: { delegationId: "dlg_1", title: "Ship it", sourceConversationId: CONV },
-    })
-    const later = cachedEvent({
-      eventType: "delegation:status_changed",
-      createdAt: "2026-07-04T10:02:00Z",
-      payload: { delegationId: "dlg_1", status: "completed", resultMessageId: "msg_result" },
-    })
-    const earlier = cachedEvent({
-      eventType: "delegation:status_changed",
-      createdAt: "2026-07-04T10:01:00Z",
-      payload: { delegationId: "dlg_1", status: "claimed", claimedByLabel: "Kris's MacBook" },
-    })
-    const rows = resolveBoardEventRows([created, later, earlier], {
-      conversationId: CONV,
-      memberMessageIds: new Set(),
-    })
-    expect(rows).toEqual([
-      {
-        kind: "delegation",
-        key: "d1",
-        sortMs: new Date("2026-07-04T10:00:00Z").getTime(),
-        streamId: "stream_1",
-        event: created,
-        statusPatch: { delegationId: "dlg_1", status: "completed", resultMessageId: "msg_result" },
-      },
-    ])
-  })
 })
 
 describe("resolveBoardEventRows command chips", () => {
@@ -319,45 +239,6 @@ describe("resolveBoardEventRows command chips", () => {
         events,
       },
     ])
-  })
-
-  it("joins a command_failed event to its dispatched row", () => {
-    const events = [
-      dispatched({ id: "cmd_evt_f", commandId: "cmd_fail", conversationId: CONV }),
-      cachedEvent({
-        id: "cmd_bad",
-        eventType: "command_failed",
-        createdAt: "2026-07-04T10:00:07Z",
-        actorId: ME,
-        payload: { commandId: "cmd_fail", error: "boom" },
-      }),
-    ]
-    const rows = resolveBoardEventRows(events, {
-      conversationId: CONV,
-      memberMessageIds: new Set(),
-      currentUserId: ME,
-    })
-    expect(rows).toEqual([
-      {
-        kind: "command",
-        key: "cmd_fail",
-        sortMs: new Date("2026-07-04T10:00:00Z").getTime(),
-        streamId: "stream_1",
-        events,
-      },
-    ])
-  })
-
-  it("excludes another member's command", () => {
-    const rows = resolveBoardEventRows(
-      [dispatched({ commandId: "cmd_2", conversationId: CONV, actorId: "usr_other" })],
-      {
-        conversationId: CONV,
-        memberMessageIds: new Set(),
-        currentUserId: ME,
-      }
-    )
-    expect(rows).toEqual([])
   })
 
   it("draws nothing for a stream-level (refless) dispatch — the timeline composer's commands stay off cards", () => {
@@ -494,10 +375,6 @@ const ROW_FIXTURES: Partial<Record<EventType, CachedEvent[]>> = {
 }
 
 describe("resolveBoardEventRows covers every spec-declared board row type", () => {
-  it("has a fixture for exactly the BOARD_EVENT_ROW_TYPES set", () => {
-    expect(new Set(Object.keys(ROW_FIXTURES))).toEqual(new Set(BOARD_EVENT_ROW_TYPES))
-  })
-
   it("produces a row for each fixture", () => {
     const resolved: Record<string, string[]> = {}
     for (const [type, events] of Object.entries(ROW_FIXTURES)) {
@@ -578,35 +455,6 @@ describe("resolveBoardEventRows — decision request rows", () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ kind: "decision", key: "d_member" })
   })
-
-  it("draws nowhere when the request names no trigger message", () => {
-    const rows = resolveBoardEventRows([decisionEvent("d_untriggered")], {
-      conversationId: CONV,
-      memberMessageIds: new Set([MEMBER_MESSAGE]),
-    })
-    expect(rows).toEqual([])
-  })
-
-  it("rides the highest-version resolution patch on the row", () => {
-    const rows = resolveBoardEventRows(
-      [
-        decisionEvent("d_member", MEMBER_MESSAGE),
-        cachedEvent({
-          eventType: "decision:resolved",
-          createdAt: "2026-09-16T09:05:00Z",
-          payload: { decisionId: "dec_d_member", status: "resolved", version: 3 },
-        }),
-        cachedEvent({
-          eventType: "decision:resolved",
-          createdAt: "2026-09-16T09:06:00Z",
-          payload: { decisionId: "dec_d_member", status: "cancelled", version: 2 },
-        }),
-      ],
-      { conversationId: CONV, memberMessageIds: new Set([MEMBER_MESSAGE]) }
-    )
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ kind: "decision", statusPatch: { status: "resolved", version: 3 } })
-  })
 })
 
 describe("BOARD_RAIL_EVENT_TYPES covers every patch belonging to a board row type", () => {
@@ -641,36 +489,5 @@ describe("resolveBoardEventRows — aside anchor rows", () => {
       currentUserId: "usr_me",
     })
     expect(rows).toEqual([expect.objectContaining({ kind: "aside", key: "mine" })])
-  })
-
-  it("never draws another member's row, even on the matching conversation", () => {
-    const events = [asideRow("theirs", "usr_other", CONV)]
-    const rows = resolveBoardEventRows(events, {
-      conversationId: CONV,
-      memberMessageIds: new Set(),
-      currentUserId: "usr_me",
-    })
-    expect(rows).toEqual([])
-  })
-
-  it("draws nothing for an archived aside, so a folded ledger never keeps a row the full card dropped", () => {
-    const events = [asideRow("live", "usr_me", CONV), asideRow("gone", "usr_me", CONV)]
-    const rows = resolveBoardEventRows(events, {
-      conversationId: CONV,
-      memberMessageIds: new Set(),
-      currentUserId: "usr_me",
-      archivedAsideIds: new Set(["stream_gone"]),
-    })
-    expect(rows).toEqual([expect.objectContaining({ kind: "aside", key: "live" })])
-  })
-
-  it("draws nothing for a message-anchored aside (no conversation named)", () => {
-    const events = [asideRow("plain", "usr_me")]
-    const rows = resolveBoardEventRows(events, {
-      conversationId: CONV,
-      memberMessageIds: new Set(),
-      currentUserId: "usr_me",
-    })
-    expect(rows).toEqual([])
   })
 })

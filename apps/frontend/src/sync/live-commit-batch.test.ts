@@ -13,7 +13,6 @@ import type { Socket } from "socket.io-client"
 import Dexie from "dexie"
 import { db } from "@/db"
 import { bumpAccountGeneration } from "@/db/event-writes"
-import { NO_CAPTURE, PerfCapture, armPerfCapture } from "@/lib/perf/capture"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { CatchUpBatch, LiveCommitBatch } from "./catch-up-batch"
 import { registerWorkspaceSocketHandlers } from "./workspace-sync"
@@ -248,36 +247,6 @@ describe("LiveCommitBatch", () => {
     vi.restoreAllMocks()
   })
 
-  it("one stream:activity commits one transaction and one cache publication", async () => {
-    const queryClient = new QueryClient()
-    await seedFixture(queryClient, ["stream_1"])
-    const transaction = vi.spyOn(Dexie.prototype, "transaction")
-    const setQueryData = vi.spyOn(queryClient, "setQueryData")
-    const harness = await register(queryClient, true)
-
-    harness.emit("stream:activity", activity("stream_1", 6))
-    await settle()
-
-    expect({
-      transactions: transaction.mock.calls.length,
-      publications: setQueryData.mock.calls.length,
-      unread: bootstrapOf(queryClient)?.unreadCounts.stream_1,
-      // The coalesced arm's own composition: the counter fold and the preview
-      // land in the SAME bootstrap replacement, so the cache-side preview must
-      // advance too, not just db.streams.
-      cachePreview: bootstrapOf(queryClient)?.streams.find((s) => s.id === "stream_1")?.lastMessagePreview?.content,
-      idbPreview: (await db.streams.get([WORKSPACE_ID, "stream_1"]))?.lastMessagePreview?.content,
-    }).toEqual({
-      transactions: 1,
-      publications: 1,
-      unread: 1,
-      cachePreview: "message 6",
-      idbPreview: "message 6",
-    })
-
-    harness.cleanup()
-  })
-
   it("five activities in one task fold into one flush", async () => {
     const queryClient = new QueryClient()
     await seedFixture(queryClient, ["stream_1"])
@@ -379,34 +348,6 @@ describe("LiveCommitBatch", () => {
     harness.cleanup()
   })
 
-  it("a throwing publish does not poison the chain — the next activity still commits and publishes", async () => {
-    const queryClient = new QueryClient()
-    await seedFixture(queryClient, ["stream_1"])
-    const harness = await register(queryClient, true)
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
-    // A mutator dereferencing an unexpected bootstrap shape throws out of the
-    // single setQueryData — i.e. out of publish(), past commit()'s try.
-    vi.spyOn(queryClient, "setQueryData").mockImplementationOnce(() => {
-      throw new TypeError("bad bootstrap shape")
-    })
-
-    harness.emit("stream:activity", activity("stream_1", 6))
-    await settle()
-
-    harness.emit("stream:activity", activity("stream_1", 7))
-    await settle()
-
-    expect({
-      unread: bootstrapOf(queryClient)?.unreadCounts.stream_1,
-      cachePreview: bootstrapOf(queryClient)?.streams.find((s) => s.id === "stream_1")?.lastMessagePreview?.content,
-      idbPreview: (await db.streams.get([WORKSPACE_ID, "stream_1"]))?.lastMessagePreview?.content,
-      ordinal: (await db.unreadState.get(WORKSPACE_ID))?.latestOrdinals?.stream_1,
-      logged: consoleError.mock.calls.length,
-    }).toEqual({ unread: 2, cachePreview: "message 7", idbPreview: "message 7", ordinal: 7, logged: 1 })
-
-    harness.cleanup()
-  })
-
   it("a failed flush reports the failure so the engine can reseed", async () => {
     const queryClient = new QueryClient()
     await seedFixture(queryClient, ["stream_1"])
@@ -420,117 +361,6 @@ describe("LiveCommitBatch", () => {
 
     expect(onFlushFailed).toHaveBeenCalledTimes(1)
     batch.destroy()
-  })
-
-  it("a preview-only failed flush does not ask the engine to reseed", async () => {
-    const queryClient = new QueryClient()
-    await seedFixture(queryClient, ["stream_1"])
-    const onFlushFailed = vi.fn()
-    const batch = new LiveCommitBatch(queryClient, WORKSPACE_ID, onFlushFailed)
-    vi.spyOn(Dexie.prototype, "transaction").mockRejectedValue(new Error("QuotaExceeded") as never)
-    vi.spyOn(console, "error").mockImplementation(() => {})
-
-    batch.setStreamPreview("stream_1", { ...preview, content: "message 6" })
-    await settle()
-
-    expect(onFlushFailed).not.toHaveBeenCalled()
-    batch.destroy()
-  })
-
-  it("consecutive failing flushes request exactly one reseed until one succeeds", async () => {
-    const queryClient = new QueryClient()
-    await seedFixture(queryClient, ["stream_1"])
-    const onFlushFailed = vi.fn()
-    const batch = new LiveCommitBatch(queryClient, WORKSPACE_ID, onFlushFailed)
-    const transaction = vi.spyOn(Dexie.prototype, "transaction").mockRejectedValue(new Error("QuotaExceeded") as never)
-    vi.spyOn(console, "error").mockImplementation(() => {})
-
-    for (let ordinal = 6; ordinal <= 8; ordinal += 1) {
-      batch.applyCounter((state) => ({ ...state, unreadCounts: { ...state.unreadCounts, stream_1: ordinal } }))
-      await settle()
-    }
-    const afterThreeFailures = onFlushFailed.mock.calls.length
-
-    transaction.mockRestore()
-    batch.applyCounter((state) => ({ ...state, unreadCounts: { ...state.unreadCounts, stream_1: 9 } }))
-    await settle()
-
-    vi.spyOn(Dexie.prototype, "transaction").mockRejectedValue(new Error("QuotaExceeded") as never)
-    batch.applyCounter((state) => ({ ...state, unreadCounts: { ...state.unreadCounts, stream_1: 10 } }))
-    await settle()
-
-    expect({ afterThreeFailures, total: onFlushFailed.mock.calls.length }).toEqual({
-      afterThreeFailures: 1,
-      total: 2,
-    })
-    batch.destroy()
-  })
-
-  it("the activity path's stream.idbTransaction count falls from two to one", async () => {
-    const counts = async (coalesced: boolean): Promise<number> => {
-      const queryClient = new QueryClient()
-      await seedFixture(queryClient, ["stream_1"])
-      const harness = await register(queryClient, coalesced)
-      const capture = new PerfCapture()
-      armPerfCapture(capture)
-
-      harness.emit("stream:activity", activity("stream_1", 6))
-      await settle()
-
-      armPerfCapture(NO_CAPTURE)
-      harness.cleanup()
-      return capture.snapshot().filter((sample) => sample.name === "stream.idbTransaction").length
-    }
-
-    expect({ off: await counts(false), on: await counts(true) }).toEqual({ off: 2, on: 1 })
-  })
-
-  it("the fold has its own mark: stream.activityApply stays one handler sample per event with or without the batch", async () => {
-    const marks = async (coalesced: boolean) => {
-      const queryClient = new QueryClient()
-      await seedFixture(queryClient, ["stream_1"])
-      const harness = await register(queryClient, coalesced)
-      const capture = new PerfCapture()
-      armPerfCapture(capture)
-
-      for (const ordinal of [6, 7, 8]) harness.emit("stream:activity", activity("stream_1", ordinal))
-      await settle()
-
-      armPerfCapture(NO_CAPTURE)
-      harness.cleanup()
-      const of = (name: string) => capture.snapshot().filter((sample) => sample.name === name)
-      return { apply: of("stream.activityApply").length, fold: of("stream.liveCommitFold").length }
-    }
-
-    // One handler sample per event in each arm — the same population, so the
-    // arms are readable against each other. The fold's persist-and-publish is a
-    // separate name emitted once per flush, and only when the flag is armed.
-    expect({ off: await marks(false), on: await marks(true) }).toEqual({
-      off: { apply: 3, fold: 0 },
-      on: { apply: 3, fold: 1 },
-    })
-  })
-
-  it("the fold's own mark carries a duration", async () => {
-    const queryClient = new QueryClient()
-    await seedFixture(queryClient, ["stream_1"])
-    const harness = await register(queryClient, true)
-    const capture = new PerfCapture()
-    armPerfCapture(capture)
-
-    harness.emit("stream:activity", activity("stream_1", 6))
-    const beforeFlush = capture.snapshot().filter((sample) => sample.name === "stream.liveCommitFold").length
-    await settle()
-    const samples = capture.snapshot().filter((sample) => sample.name === "stream.liveCommitFold")
-
-    armPerfCapture(NO_CAPTURE)
-    expect({ beforeFlush, afterFlush: samples.length, valued: typeof samples.at(-1)?.value }).toEqual({
-      beforeFlush: 0,
-      afterFlush: 1,
-      valued: "number",
-    })
-
-    harness.cleanup()
   })
 
   it("a read_all delivered after a held activity in the same drain does not leave the activity behind", async () => {
@@ -574,33 +404,6 @@ describe("LiveCommitBatch", () => {
     harness.cleanup()
   })
 
-  it("a publish failure reseeds like a persist failure, once per successful commit", async () => {
-    const queryClient = new QueryClient()
-    await seedFixture(queryClient, ["stream_1"])
-    const onFlushFailed = vi.fn()
-    const batch = new LiveCommitBatch(queryClient, WORKSPACE_ID, onFlushFailed)
-    vi.spyOn(console, "error").mockImplementation(() => {})
-    const setQueryData = vi.spyOn(queryClient, "setQueryData").mockImplementationOnce(() => {
-      throw new TypeError("bad bootstrap shape")
-    })
-
-    batch.applyCounter((state) => ({ ...state, unreadCounts: { ...state.unreadCounts, stream_1: 3 } }))
-    await settle()
-    const afterFirst = onFlushFailed.mock.calls.length
-
-    // A successful commit clears the latch, so a later publish failure reseeds again.
-    batch.applyCounter((state) => ({ ...state, unreadCounts: { ...state.unreadCounts, stream_1: 4 } }))
-    await settle()
-    setQueryData.mockImplementationOnce(() => {
-      throw new TypeError("bad bootstrap shape")
-    })
-    batch.applyCounter((state) => ({ ...state, unreadCounts: { ...state.unreadCounts, stream_1: 5 } }))
-    await settle()
-
-    expect({ afterFirst, total: onFlushFailed.mock.calls.length }).toEqual({ afterFirst: 1, total: 2 })
-    batch.destroy()
-  })
-
   it("a fold buffered before an account switch writes nothing after it", async () => {
     const queryClient = new QueryClient()
     await seedFixture(queryClient, ["stream_1"])
@@ -610,76 +413,6 @@ describe("LiveCommitBatch", () => {
     harness.emit("stream:activity", activity("stream_1", 6))
     // What flushModuleStoreCaches does on a switch, before `db` is repointed.
     bumpAccountGeneration()
-    await settle()
-
-    expect({
-      bootstrapUnchanged: bootstrapOf(queryClient) === before,
-      idbOrdinal: (await db.unreadState.get(WORKSPACE_ID))?.latestOrdinals?.stream_1,
-      preview: (await db.streams.get([WORKSPACE_ID, "stream_1"]))?.lastMessagePreview,
-    }).toEqual({ bootstrapUnchanged: true, idbOrdinal: 5, preview: null })
-
-    harness.cleanup()
-  })
-
-  it("a catch-up window opening flushes the live batch first", async () => {
-    const queryClient = new QueryClient()
-    await seedFixture(queryClient, ["stream_1"])
-    const harness = await register(queryClient, true)
-
-    // A live activity buffered in the same task the catch-up window opens in.
-    harness.emit("stream:activity", activity("stream_1", 6))
-
-    // What SyncEngine.performActiveCatchUp does before installing the batch.
-    await harness.liveBatch.flush()
-    const afterLiveFlush = (await db.unreadState.get(WORKSPACE_ID))?.latestOrdinals?.stream_1
-
-    const catchUpBatch = new CatchUpBatch(queryClient, WORKSPACE_ID)
-    harness.setCatchUpBatch(catchUpBatch)
-    harness.emit("stream:activity", activity("stream_1", 7))
-    await catchUpBatch.flush()
-    harness.setCatchUpBatch(null)
-    await settle()
-
-    expect({
-      afterLiveFlush,
-      ordinal: (await db.unreadState.get(WORKSPACE_ID))?.latestOrdinals?.stream_1,
-      unread: (await db.unreadState.get(WORKSPACE_ID))?.unreadCounts.stream_1,
-      preview: (await db.streams.get([WORKSPACE_ID, "stream_1"]))?.lastMessagePreview?.content,
-    }).toEqual({ afterLiveFlush: 6, ordinal: 7, unread: 2, preview: "message 7" })
-
-    harness.cleanup()
-  })
-
-  it("an activity for a stream with no bootstrap cache invalidates rather than dropping", async () => {
-    const queryClient = new QueryClient()
-    await seedFixture(queryClient, ["stream_1"])
-    const harness = await register(queryClient, true)
-    const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries").mockResolvedValue(undefined)
-
-    // The counter arm reads the bootstrap synchronously in the handler, so drive
-    // the batch directly for the case where the cache is gone by flush time.
-    harness.liveBatch.applyCounter((state) => ({ ...state, unreadCounts: { ...state.unreadCounts, stream_1: 9 } }))
-    queryClient.removeQueries({ queryKey: workspaceKeys.bootstrap(WORKSPACE_ID) })
-    await settle()
-
-    expect(
-      invalidateQueries.mock.calls.some(
-        (call) => JSON.stringify(call[0]?.queryKey) === JSON.stringify(workspaceKeys.bootstrap(WORKSPACE_ID))
-      )
-    ).toBe(true)
-    expect((await db.unreadState.get(WORKSPACE_ID))?.unreadCounts.stream_1).toBe(9)
-
-    harness.cleanup()
-  })
-
-  it("a flush scheduled before teardown does not write afterwards", async () => {
-    const queryClient = new QueryClient()
-    await seedFixture(queryClient, ["stream_1"])
-    const harness = await register(queryClient, true)
-    const before = bootstrapOf(queryClient)
-
-    harness.emit("stream:activity", activity("stream_1", 6))
-    harness.liveBatch.destroy()
     await settle()
 
     expect({

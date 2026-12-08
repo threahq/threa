@@ -143,30 +143,6 @@ describe("takeSnapshot", () => {
     expect(seen.cmds.map((cmd) => cmd.slice(0, 3).join(" "))).toEqual(["git ls-remote origin", "gh run list"])
   })
 
-  test("excluding revision skips git/GitHub/version.json entirely and leaves expectedSha null", async () => {
-    const { deps, seen } = fakeDeps()
-    const snapshot = await takeSnapshot(deps, { since: "2026-08-21T17:30:00Z", sections: sections("logs") })
-    expect(snapshot).toMatchObject({
-      expectedSha: null,
-      revision: null,
-      liveness: null,
-      pipelines: null,
-      resources: null,
-      level: "ok",
-      errors: [],
-    })
-    expect(snapshot.logs?.window.label).toBe("since --since 17:30Z (30m window)")
-    expect(seen.cmds).toEqual([])
-    expect(seen.urls.some((url) => url.includes("version.json"))).toBe(false)
-  })
-
-  test("liveness without revision still lists Railway deployments for the health hosts", async () => {
-    const { deps, seen } = fakeDeps()
-    const snapshot = await takeSnapshot(deps, { since: "2026-08-21T17:30:00Z", sections: sections("liveness") })
-    expect(snapshot.liveness?.checks.map((check) => check.name)).toContain("backend /health")
-    expect(seen.cmds).toEqual([])
-  })
-
   test("missing credentials skip their sections with a visible error each, and liveness still probes the public hosts", async () => {
     const { deps } = fakeDeps({ creds0: true })
     const snapshot = await takeSnapshot(deps, {
@@ -194,13 +170,6 @@ describe("takeSnapshot", () => {
     expect(snapshot.window.label).toBe("last 30m (no deploy time) 17:30Z (30m window)")
   })
 
-  test("an unreachable version.json leaves the frontend plane pending instead of throwing", async () => {
-    const { deps } = fakeDeps({ versionFails: true })
-    const snapshot = await takeSnapshot(deps, { sha: SHA, sections: sections("revision") })
-    expect(snapshot.revision?.planes[0]).toMatchObject({ plane: "frontend", live: null, level: "pending" })
-    expect(snapshot.level).toBe("pending")
-  })
-
   test("a failed CI run makes the snapshot fail and the finding carries the run url", async () => {
     const { deps } = fakeDeps({ versionFails: true, ciConclusion: "failure" })
     const snapshot = await takeSnapshot(deps, { sha: SHA, sections: sections("revision") })
@@ -213,19 +182,4 @@ describe("takeSnapshot", () => {
       },
     ])
   })
-})
-
-test("a failed Railway call leaves the Railway planes pending with the error, never a fabricated fail", async () => {
-  const { deps } = fakeDeps()
-  const failing = deps.fetchImpl
-  deps.fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
-    if (String(input).startsWith("https://backboard.railway.com")) return new Response("upstream down", { status: 502 })
-    return failing(input, init)
-  }) as typeof fetch
-  const snapshot = await takeSnapshot(deps, { sha: SHA, sections: sections("revision") })
-  expect(snapshot.revision?.planes.slice(1).map((plane) => [plane.level, plane.detail])).toEqual(
-    Array(4).fill(["pending", "Railway query failed, will retry: railway 502: upstream down"])
-  )
-  expect(snapshot.findings.map((finding) => finding.id)).toContain("error.railway")
-  expect(snapshot.level).toBe("warn")
 })

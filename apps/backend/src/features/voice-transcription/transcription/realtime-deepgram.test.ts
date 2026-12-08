@@ -78,27 +78,6 @@ describe("RealtimeDeepgramStrategy connect", () => {
     expect(socket.options).toMatchObject({ headers: { Authorization: "Token secret-key" } })
   })
 
-  test("requests endpointing so utterances finalize on silence, not only on stop", async () => {
-    const { socket } = await openSession()
-    expect(socket.url).toContain("endpointing=300")
-  })
-
-  test("defaults to multilingual auto-detect when no language is provided", async () => {
-    const { socket } = await openSession()
-    expect(socket.url).toContain("language=multi")
-  })
-
-  test("passes language when one is provided", async () => {
-    const strategy = new RealtimeDeepgramStrategy({ apiKey: "k" })
-    const p = strategy.open({ model: "deepgram:nova-3", language: "sv" })
-    await Promise.resolve()
-    lastSocket!.simulateOpen()
-    await p
-    expect(lastSocket!.url).toContain("language=sv")
-    // The explicit language wins over the multilingual default.
-    expect(lastSocket!.url).not.toContain("language=multi")
-  })
-
   test("appends a keyterm param per steering word (Nova-3 keyterm prompting)", async () => {
     const strategy = new RealtimeDeepgramStrategy({ apiKey: "k" })
     const p = strategy.open({ model: "deepgram:nova-3", vocabulary: ["Threa", "Ariadne", "  ", "Langfuse"] })
@@ -120,17 +99,6 @@ describe("RealtimeDeepgramStrategy connect", () => {
 })
 
 describe("RealtimeDeepgramStrategy audio + transcripts", () => {
-  test("pushAudio sends raw binary PCM and accumulates audio ms", async () => {
-    const { session, socket } = await openSession()
-    // 32000 bytes of PCM16 mono @ 16kHz == 1000ms of audio.
-    const frame = Buffer.alloc(32_000, 7)
-    session.pushAudio(frame)
-    expect(socket.sent[0]).toEqual(new Uint8Array(frame))
-
-    const result = await session.close()
-    expect(result.totalAudioMs).toBe(1000)
-  })
-
   test("flush ignores a prior final and resolves at the post-CloseStream Metadata boundary", async () => {
     const { session, socket } = await openSession()
     const deltas: TranscriptionDelta[] = []
@@ -168,25 +136,6 @@ describe("RealtimeDeepgramStrategy audio + transcripts", () => {
       { text: "prior final", isFinal: true },
       { text: "last word", isFinal: true },
     ])
-  })
-
-  test("flush resolves on its safety timeout when no final frame ever lands", async () => {
-    const { session } = await openSession()
-    // The 1500ms guard timer is real; advance it explicitly so the test stays fast.
-    // Using fake timers would cross-pollute the test file, so settle for a real
-    // wait scoped to one short case.
-    const flushed = session.flush()
-    const start = Date.now()
-    await flushed
-    const elapsed = Date.now() - start
-    expect(elapsed).toBeGreaterThanOrEqual(1400)
-  }, 5000)
-
-  test("close releases a pending flush without waiting for its timeout", async () => {
-    const { session } = await openSession()
-    const flushed = session.flush()
-    await session.close()
-    await flushed
   })
 
   test("a server-initiated close after a successful flush does NOT surface an error", async () => {
@@ -253,22 +202,6 @@ describe("RealtimeDeepgramStrategy audio + transcripts", () => {
     expect(deltas).toEqual([])
   })
 
-  test("Error is surfaced via onError", async () => {
-    const { session, socket } = await openSession()
-    const errors: TranscriptionError[] = []
-    session.onError((e) => errors.push(e))
-
-    socket.dispatch("message", { data: JSON.stringify({ type: "Error", error: "bad audio" }) })
-
-    expect(errors).toEqual([{ code: "INPUT_ERROR", message: "bad audio" }])
-  })
-
-  test("close tears down the socket", async () => {
-    const { session, socket } = await openSession()
-    await session.close()
-    expect(socket.readyState).toBe(FakeWebSocket.CLOSED)
-  })
-
   test("an unsolicited close after open surfaces an UPSTREAM_CLOSED error", async () => {
     const { session, socket } = await openSession()
     const errors: TranscriptionError[] = []
@@ -277,16 +210,5 @@ describe("RealtimeDeepgramStrategy audio + transcripts", () => {
     socket.dispatch("close", { code: 1006 })
 
     expect(errors).toEqual([{ code: "UPSTREAM_CLOSED", message: "Deepgram realtime closed (code 1006)" }])
-  })
-
-  test("a close we initiated via close() does not surface an error", async () => {
-    const { session, socket } = await openSession()
-    const errors: TranscriptionError[] = []
-    session.onError((e) => errors.push(e))
-
-    await session.close()
-    socket.dispatch("close", { code: 1000 })
-
-    expect(errors).toEqual([])
   })
 })

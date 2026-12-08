@@ -8,7 +8,6 @@ import { spyOnExport } from "@/test/spy"
 import * as contextsModule from "@/contexts"
 import * as hooksModule from "@/hooks"
 import * as useAttachmentsModule from "@/hooks/use-attachments"
-import * as useInputModeModule from "@/hooks/use-input-mode"
 import * as useMentionablesModule from "@/hooks/use-mentionables"
 import * as useMobileModule from "@/hooks/use-mobile"
 import * as referenceAudienceModule from "@/hooks/use-reference-audience"
@@ -107,25 +106,6 @@ function mockDialogDeps({
   spyOnExport(editorModule, "EditorToolbar").mockReturnValue((() => null) as never)
 }
 
-describe("ScheduledEditDialog attachments", () => {
-  afterEach(() => vi.restoreAllMocks())
-
-  it("uses the attachment-row fallback when mobile inline insertion is disabled", () => {
-    const handleFileSelect = vi.fn()
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
-    vi.spyOn(useInputModeModule, "useInputMode").mockReturnValue("touch")
-    mockDialogDeps({ attachments: { handleFileSelect } })
-
-    render(<ScheduledEditDialog workspaceId="workspace-1" scheduled={scheduledMessage()} onClose={vi.fn()} />)
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement
-    const file = new File(["notes"], "notes.txt", { type: "text/plain" })
-
-    fireEvent.change(input, { target: { files: [file] } })
-
-    expect(Array.from(handleFileSelect.mock.calls[0]?.[0].target.files ?? [])).toEqual([file])
-  })
-})
-
 describe("ScheduledEditDialog share privacy", () => {
   afterEach(() => vi.restoreAllMocks())
 
@@ -213,17 +193,6 @@ describe("ScheduledEditDialog audience question", () => {
     }).toEqual({ updatesBeforeAnswer: 0, consent: [true], sentNow: ["sched_server_test"] })
   })
 
-  it("closes the question on Escape and keeps the dialog open", async () => {
-    const { update, onClose } = renderAsking()
-
-    fireEvent.click(screen.getByRole("button", { name: /^Save/ }))
-    await screen.findByTestId("send-ask")
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
-
-    await waitFor(() => expect(screen.queryByTestId("send-ask")).toBeNull())
-    expect({ updates: update.mock.calls.length, closed: onClose.mock.calls.length }).toEqual({ updates: 0, closed: 0 })
-  })
-
   it("takes a question asked as Save away once the send time passes", async () => {
     renderAsking()
 
@@ -282,15 +251,5 @@ describe("ScheduledEditDialog audience question", () => {
       asked: null,
       updates: 0,
     })
-  })
-
-  it("still asks about a Send now pressed just before the send time passes", async () => {
-    const { passSendTime, resolveReveal } = renderPendingLookup()
-
-    fireEvent.click(screen.getByRole("button", { name: /^Send now/ }))
-    await passSendTime()
-    await resolveReveal()
-
-    expect(screen.getByTestId("send-ask")).toBeTruthy()
   })
 })

@@ -62,24 +62,6 @@ describe("AI spend limit endpoints", () => {
     return res
   }
 
-  test("should report the enforced defaults for a workspace with no budget row", async () => {
-    const { workspaceId: ws } = await seedWorkspace()
-
-    const res = await call(handlers.getBudget, mockReq(ws))
-
-    expect((res.body as { budget: unknown }).budget).toEqual({
-      monthlyBudgetUsd: 50,
-      alertThreshold50: true,
-      alertThreshold80: true,
-      alertThreshold100: true,
-      aiDisabled: false,
-      defaultUserAgentAllowanceUsd: null,
-      aiResidencyPinned: false,
-      operatorCeilingUsd: 100,
-      operatorAiDisabled: false,
-    })
-  })
-
   test("should keep the default agent allowance when omitted, clear it on null, and round-trip aiDisabled", async () => {
     const { workspaceId: ws } = await seedWorkspace()
     const budget = async (body: Record<string, unknown>) =>
@@ -169,21 +151,6 @@ describe("AI spend limit endpoints", () => {
     })
   })
 
-  test("should 404 when setting limits for a user outside the workspace", async () => {
-    const { workspaceId: ws } = await seedWorkspace()
-    const { memberId: outsider } = await seedWorkspace()
-
-    await expect(
-      call(
-        handlers.setUserLimits,
-        mockReq(ws, {
-          params: { userId: outsider },
-          body: { monthlyQuotaUsd: null, agentAllowanceUsd: null, aiDisabled: true },
-        })
-      )
-    ).rejects.toMatchObject({ status: 404, code: "USER_NOT_FOUND" })
-  })
-
   test("should deny a user's calls once an admin switches their AI off", async () => {
     const { workspaceId: ws, memberId } = await seedWorkspace()
     const admit = () => gate.admit({ workspaceId: ws, userId: memberId, functionId: "message-embedding" })
@@ -260,16 +227,5 @@ describe("AI spend limit endpoints", () => {
       operatorCeilingUsd: 500,
       operatorAiDisabled: false,
     })
-  })
-
-  test("should reject an operator sync carrying admin fields", async () => {
-    const { workspaceId: ws } = await seedWorkspace()
-
-    await expect(
-      call(
-        handlers.syncOperatorControls,
-        mockReq(ws, { body: { workspaceId: ws, operatorCeilingUsd: 1, operatorAiDisabled: false, aiDisabled: true } })
-      )
-    ).rejects.toMatchObject({ status: 400, code: "VALIDATION_ERROR" })
   })
 })

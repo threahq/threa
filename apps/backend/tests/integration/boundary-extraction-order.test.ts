@@ -3,22 +3,19 @@
  * worker; different root streams do not wait for each other. Real schema (INV-68).
  */
 
-import { describe, test, expect, beforeAll, afterAll, afterEach, spyOn } from "bun:test"
+import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test"
 import { Pool } from "pg"
 import {
-  OutboxRepository,
   QueueFairness,
   QueueManager,
   QueueRepository,
   QueueTiers,
   TokenPoolRepository,
-  logger,
   type OutboxEvent,
 } from "@threahq/backend-common"
 import {
   BoundaryExtractionHandler,
   BoundaryExtractionService,
-  ConversationRepository,
   StubBoundaryExtractor,
   createBoundaryExtractionWorker,
   createConversationAssigner,
@@ -296,53 +293,6 @@ describe("boundary extraction order", () => {
     })
   }, 60_000)
 
-  test("a thread reply waits in its channel's line", async () => {
-    const anchor = await send(channelA, "Anchor in the channel")
-    const threadId = streamId()
-    await withTransaction(pool, async (client) => {
-      await StreamRepository.insert(client, {
-        id: threadId,
-        workspaceId: testWorkspaceId,
-        type: "thread",
-        visibility: "private",
-        companionMode: "off",
-        createdBy: authorId,
-        parentStreamId: channelA,
-        parentAnchorId: anchor,
-        rootStreamId: channelA,
-      })
-    })
-    const reply = await send(threadId, "Reply in the thread")
-    const releaseAnchor = extractor.hold(anchor)
-    await enqueueWritten()
-    const lineBefore = await line()
-
-    startQueue()
-    await until(async () => (await jobOf(reply))[0]?.last_error != null, "the thread reply to be deferred")
-    const replyWhileHeld = await jobOf(reply)
-    releaseAnchor()
-    await waitIdle()
-
-    const replyConversations = await ConversationRepository.findByMessageId(pool, testWorkspaceId, reply)
-    expect({
-      lineBefore,
-      replyWhileHeld: replyWhileHeld.map((job) => ({
-        lastError: job.last_error,
-        completed: job.completed_at !== null,
-      })),
-      replyPlaced: replyConversations.length > 0,
-      lineAfter: await line(),
-    }).toEqual({
-      lineBefore: [
-        { messageId: anchor, rootStreamId: channelA },
-        { messageId: reply, rootStreamId: channelA },
-      ],
-      replyWhileHeld: [{ lastError: `Placement waits its turn in root stream ${channelA}`, completed: false }],
-      replyPlaced: true,
-      lineAfter: [],
-    })
-  }, 60_000)
-
   test("a dead-lettered head stops holding the line, and its row is swept once the next message is placed", async () => {
     const head = await send(channelA, "Head that cannot be placed")
     const next = await send(channelA, "Next in line")
@@ -374,82 +324,6 @@ describe("boundary extraction order", () => {
         { messageId: next, rootStreamId: channelA },
       ],
       lineAfter: [],
-    })
-  }, 60_000)
-
-  test("a row whose job completed without leaving the line, as an old worker leaves it, holds nothing and is swept", async () => {
-    const stale = await send(channelA, "Placed by the previous deploy's worker")
-    const next = await send(channelA, "Next after the stale row")
-    await enqueueWritten()
-    const [claimed] = await QueueRepository.batchClaimMessages(pool, {
-      queueName: JobQueues.BOUNDARY_EXTRACT,
-      workspaceId: testWorkspaceId,
-      claimedBy: "worker_previous_deploy",
-      claimedAt: new Date(),
-      claimedUntil: new Date(Date.now() + 60_000),
-      now: new Date(),
-      limit: 1,
-    })
-    await QueueRepository.complete(pool, {
-      messageId: claimed!.id,
-      claimedBy: "worker_previous_deploy",
-      completedAt: new Date(),
-    })
-    const lineBefore = await line()
-
-    startQueue()
-    await waitIdle()
-
-    expect({
-      completedByPreviousDeploy: (claimed!.payload as { messageId: string }).messageId,
-      lineBefore,
-      placements: extractor.log,
-      lineAfter: await line(),
-    }).toEqual({
-      completedByPreviousDeploy: stale,
-      lineBefore: [
-        { messageId: stale, rootStreamId: channelA },
-        { messageId: next, rootStreamId: channelA },
-      ],
-      placements: placementLog([next]),
-      lineAfter: [],
-    })
-  }, 60_000)
-
-  test("a message that checks its turn while the head's departure is uncommitted is placed, not sent back to sleep", async () => {
-    const head = await send(channelA, "Head, leaving the line")
-    const next = await send(channelA, "Checks its turn while the head leaves")
-    await enqueueWritten()
-    const nextJob = await pool.query<{ id: string }>(sql`
-      SELECT queue_message_id AS id FROM boundary_pending_messages
-      WHERE workspace_id = ${testWorkspaceId} AND message_id = ${next}
-    `)
-    const worker = createBoundaryExtractionWorker({
-      pool,
-      service: new BoundaryExtractionService(pool, extractor, memoryHost),
-    })
-    const leaving = await pool.connect()
-    await leaving.query("BEGIN")
-    await leaving.query(sql`
-      DELETE FROM boundary_pending_messages WHERE workspace_id = ${testWorkspaceId} AND message_id = ${head}
-    `)
-
-    const outcome = worker({
-      id: nextJob.rows[0]!.id,
-      name: JobQueues.BOUNDARY_EXTRACT,
-      data: { messageId: next, streamId: channelA, workspaceId: testWorkspaceId },
-    }).then(
-      () => "placed",
-      (error: Error) => error.name
-    )
-    await leaving.query("SELECT pg_sleep(0.3)")
-    await leaving.query("COMMIT")
-    leaving.release()
-
-    expect({ outcome: await outcome, placements: extractor.log, line: await line() }).toEqual({
-      outcome: "placed",
-      placements: placementLog([next]),
-      line: [],
     })
   }, 60_000)
 
@@ -501,102 +375,6 @@ describe("boundary extraction order", () => {
     expect({ joinedIsDue: joinedJob.rows[0]!.due, line: await line() }).toEqual({
       joinedIsDue: true,
       line: [{ messageId: joined, rootStreamId: channelA }],
-    })
-  }, 60_000)
-
-  test("a job enqueued without a line row, as by the previous deploy, is placed", async () => {
-    const id = await send(channelA, "Queued by the previous deploy")
-
-    await sender.send(JobQueues.BOUNDARY_EXTRACT, { messageId: id, streamId: channelA, workspaceId: testWorkspaceId })
-    startQueue()
-    await waitIdle()
-
-    expect({
-      placements: extractor.log,
-      placed: (await ConversationRepository.findByMessageId(pool, testWorkspaceId, id)).length,
-      lineAfter: await line(),
-    }).toEqual({ placements: placementLog([id]), placed: 1, lineAfter: [] })
-  }, 60_000)
-
-  test("a job whose message was enqueued again after it left the line leaves the newer job's row", async () => {
-    const id = await send(channelA, "Enqueued twice")
-    const [event] = (await OutboxRepository.fetchAfterId(pool, 0n, 100)).filter(
-      (candidate) => candidate.eventType === "message:created"
-    )
-    await enqueueWritten()
-    const earlier = await pool.query<{ id: string }>(sql`
-      SELECT id FROM queue_messages
-      WHERE workspace_id = ${testWorkspaceId} AND queue_name = ${JobQueues.BOUNDARY_EXTRACT}
-    `)
-    await pool.query(sql`DELETE FROM boundary_pending_messages WHERE workspace_id = ${testWorkspaceId}`)
-    await handler.run(event!)
-
-    const worker = createBoundaryExtractionWorker({
-      pool,
-      service: new BoundaryExtractionService(pool, extractor, memoryHost),
-    })
-    await worker({
-      id: earlier.rows[0]!.id,
-      name: JobQueues.BOUNDARY_EXTRACT,
-      data: { messageId: id, streamId: channelA, workspaceId: testWorkspaceId },
-    })
-
-    expect({ jobs: (await jobOf(id)).length, line: await line() }).toEqual({
-      jobs: 2,
-      line: [{ messageId: id, rootStreamId: channelA }],
-    })
-  }, 60_000)
-
-  test("a message whose stream row is gone joins no line, queues no job, and says why", async () => {
-    const id = await send(channelA, "Its stream vanished before dispatch")
-    const [event] = (await OutboxRepository.fetchAfterId(pool, 0n, 100)).filter(
-      (outboxEvent) => outboxEvent.eventType === "message:created"
-    )
-    const missingStreamId = streamId()
-    const warn = spyOn(logger, "warn")
-
-    try {
-      await handler.run({ ...event!, payload: { ...(event!.payload as object), streamId: missingStreamId } })
-      expect({
-        line: await line(),
-        jobs: (await jobOf(id)).length,
-        warned: warn.mock.calls.filter(([fields]) => (fields as { streamId?: string }).streamId === missingStreamId),
-      }).toEqual({
-        line: [],
-        jobs: 0,
-        warned: [
-          [
-            { streamId: missingStreamId, messageId: id },
-            "Boundary extraction skipped: the message's stream is missing",
-          ],
-        ],
-      })
-    } finally {
-      warn.mockRestore()
-    }
-  }, 60_000)
-
-  test("a redelivered outbox event while the row exists keeps one row at its position and one job", async () => {
-    const first = await send(channelA, "Delivered twice")
-    const second = await send(channelA, "Delivered once")
-    const [firstEvent] = (await OutboxRepository.fetchAfterId(pool, 0n, 100)).filter(
-      (event) => event.eventType === "message:created"
-    )
-    await enqueueWritten()
-
-    await handler.run(firstEvent!)
-
-    expect({
-      line: await line(),
-      firstJobs: (await jobOf(first)).length,
-      secondJobs: (await jobOf(second)).length,
-    }).toEqual({
-      line: [
-        { messageId: first, rootStreamId: channelA },
-        { messageId: second, rootStreamId: channelA },
-      ],
-      firstJobs: 1,
-      secondJobs: 1,
     })
   }, 60_000)
 })

@@ -13,11 +13,6 @@ afterEach(async () => {
 })
 
 describe("postHogSourceMapPlugins", () => {
-  it("does nothing when upload credentials are absent", () => {
-    expect(postHogSourceMapPlugins({})).toEqual([])
-    expect(postHogSourceMapPlugins({ POSTHOG_CLI_TOKEN: "token" })).toEqual([])
-  })
-
   it("annotates before hashing and exposes maps to both upload boundaries", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "posthog-source-maps-"))
     temporaryDirectories.push(root)

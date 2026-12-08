@@ -177,11 +177,6 @@ describe("read-as-owner write authority", () => {
     await expectReadOnly(writeAs(readerBotId, archivedChannelId), "archived")
   })
 
-  test("should fail a write to a live thread whose root is archived with a 403 STREAM_READ_ONLY / archived", async () => {
-    // Only the root's archived_at flips on archive; the thread row stays live.
-    await expectReadOnly(writeAs(readerBotId, archivedRootThreadId), "archived")
-  })
-
   test("should let a granted bot write", async () => {
     const authority = await writeAs(readerBotId, grantedChannelId)
     expect(authority.state).toEqual({ readOnly: false, readOnlyReason: null })

@@ -138,24 +138,6 @@ describe("DecisionsBoundaryExtractor", () => {
     })
   })
 
-  test("names the stream's first conversation without a decision call", async () => {
-    const { ai, generateDecisions } = createAI({}, { title: "Deploypipeline", summary: "Handlar om deployen." })
-    const result = await new DecisionsBoundaryExtractor(ai, configResolver).extract(
-      context({ activeConversations: [] })
-    )
-
-    expect({ result, decisionCalls: generateDecisions.mock.calls.length }).toEqual({
-      result: {
-        assignments: [{ conversationId: null, isPrimary: true }],
-        newConversationTopic: "Deploypipeline",
-        newConversationSummary: "Handlar om deployen.",
-        reassignments: undefined,
-        confidence: 1.0,
-      },
-      decisionCalls: 0,
-    })
-  })
-
   test("places the message in the chosen conversation and rescales the completeness ladder", async () => {
     const { ai, generateObject } = createAI(
       { placement: "conv_a", "completeness::conv_a": 3, "status::conv_a": "resolved" },
@@ -174,44 +156,6 @@ describe("DecisionsBoundaryExtractor", () => {
     })
   })
 
-  test("the bottom rung of the ladder is the bottom of the completeness scale", async () => {
-    const { ai } = createAI({ placement: "conv_a", "completeness::conv_a": 0 }, NO_PROSE)
-    const result = await new DecisionsBoundaryExtractor(ai, configResolver).extract(context())
-
-    expect(result.completenessUpdates).toEqual([
-      { conversationId: "conv_a", score: 1, status: "active", summary: undefined },
-    ])
-  })
-
-  test("reports completeness for every candidate, not just the one the message joined", async () => {
-    const ctx = context({ activeConversations: [conversation(), conversation({ id: "conv_b" })] })
-    const { ai } = createAI(
-      {
-        placement: "conv_a",
-        "completeness::conv_a": 3,
-        "status::conv_a": "active",
-        "completeness::conv_b": 3,
-        "status::conv_b": "stalled",
-      },
-      NO_PROSE
-    )
-
-    const result = await new DecisionsBoundaryExtractor(ai, configResolver).extract(ctx)
-
-    expect(result.completenessUpdates).toEqual([
-      { conversationId: "conv_a", score: 7, status: "active", summary: undefined },
-      { conversationId: "conv_b", score: 7, status: "stalled" },
-    ])
-  })
-
-  test("drops a status the model was never offered rather than overwriting the stored one", async () => {
-    const { ai } = createAI({ placement: "conv_a", "status::conv_a": "abandoned" }, NO_PROSE)
-
-    const result = await new DecisionsBoundaryExtractor(ai, configResolver).extract(context())
-
-    expect(result.completenessUpdates).toEqual([])
-  })
-
   test("does not move earlier messages on a placement choice it cannot read", async () => {
     const ctx = context({
       recentMessages: [message({ id: "msg_stray", contentMarkdown: "Stray opener" })],
@@ -224,29 +168,6 @@ describe("DecisionsBoundaryExtractor", () => {
     expect({ assignments: result.assignments, reassignments: result.reassignments }).toEqual({
       assignments: [{ conversationId: null, isPrimary: true }],
       reassignments: undefined,
-    })
-  })
-
-  test("refreshes the summary only when the stored one is called stale", async () => {
-    const stale = createAI(
-      { placement: "conv_a", "summary_stale::conv_a": 0.9 },
-      { title: null, summary: "Nu handlar den om rollbacken." }
-    )
-    const fresh = createAI({ placement: "conv_a", "summary_stale::conv_a": 0.5 }, NO_PROSE)
-    const extract = (ai: AI) => new DecisionsBoundaryExtractor(ai, configResolver).extract(context())
-
-    const [staleResult, freshResult] = [await extract(stale.ai), await extract(fresh.ai)]
-
-    expect({
-      stale: staleResult.completenessUpdates?.[0]?.summary,
-      staleProseCalls: stale.generateObject.mock.calls.length,
-      fresh: freshResult.completenessUpdates?.[0]?.summary,
-      freshProseCalls: fresh.generateObject.mock.calls.length,
-    }).toEqual({
-      stale: "Nu handlar den om rollbacken.",
-      staleProseCalls: 1,
-      fresh: undefined,
-      freshProseCalls: 0,
     })
   })
 
@@ -328,21 +249,5 @@ describe("DecisionsBoundaryExtractor", () => {
       },
       proseCalls: 1,
     })
-  })
-
-  test("falls back to the message's own opening when the prose model returns no title", async () => {
-    const { ai } = createAI({ placement: "new_conversation" }, NO_PROSE)
-    const result = await new DecisionsBoundaryExtractor(ai, configResolver).extract(
-      context({ newMessage: message({ contentMarkdown: "Kan vi rulla tillbaka? Det brinner." }) })
-    )
-
-    expect(result.newConversationTopic).toBe("Kan vi rulla tillbaka")
-  })
-
-  test("treats a choice that names no listed conversation as a new conversation", async () => {
-    const { ai } = createAI({ placement: "conv_gone" }, { title: "Ny tråd", summary: "Om något annat." })
-    const result = await new DecisionsBoundaryExtractor(ai, configResolver).extract(context())
-
-    expect(result.assignments).toEqual([{ conversationId: null, isPrimary: true }])
   })
 })

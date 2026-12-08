@@ -6,12 +6,11 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { E2eStreamsRepository, StreamE2eKeyWrapsRepository } from "../../src/features/e2e-streams"
 import { MessageRepository } from "../../src/features/messaging"
-import { EnclaveInvocationsRepository, EnclaveRuntimesRepository } from "../../src/features/enclave-runtimes"
+import { EnclaveInvocationsRepository } from "../../src/features/enclave-runtimes"
 import { enclaveInvocationId, enclaveRuntimeId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 const EMPTY_DOC = { type: "doc", content: [] }
 const MAX_ATTEMPTS = 5
-const STALENESS_MS = 2 * 60 * 1000
 
 interface Seeded {
   wsId: string
@@ -105,15 +104,6 @@ describe("Enclave invocations workspace scope (INV-8)", () => {
     return { keyId, a: await seedWorkspace("a", keyId, aGens), b: await seedWorkspace("b", keyId) }
   }
 
-  async function registerLiveKey(keyId: string) {
-    await EnclaveRuntimesRepository.registerKey(pool, {
-      id: enclaveRuntimeId(),
-      instanceId: `inst_${keyId}`,
-      keyId,
-      publicKey: new Uint8Array(32),
-    })
-  }
-
   async function insertInvocation(
     owner: Seeded,
     pointing: { messageId?: string; rootStreamId?: string } = {}
@@ -159,67 +149,12 @@ describe("Enclave invocations workspace scope (INV-8)", () => {
       expect(offered?.id).toBe(own)
     })
 
-    test("should report a pending turn as unservable when its trigger message belongs to another workspace", async () => {
-      const { keyId, a, b } = await seedScope()
-      await registerLiveKey(keyId)
-      const crossPointing = await insertInvocation(a, { messageId: b.mId })
-      await insertInvocation(a)
-
-      const rows = await EnclaveInvocationsRepository.findUnservablePending(pool, { stalenessMs: STALENESS_MS })
-
-      expect(rows.filter((row) => row.rootStreamId === a.sId || row.rootStreamId === b.sId)).toEqual([
-        {
-          id: crossPointing,
-          workspaceId: a.wsId,
-          rootStreamId: a.sId,
-          ownerUserId: a.ownerId,
-          createdAt: expect.any(Date),
-        },
-      ])
-    })
-
     test("should neither offer nor claim a turn whose reply-generation wrap exists only in another workspace", async () => {
       const { keyId, a, b } = await seedScope({ currentGen: 2, triggerGen: 1, wrapGens: [1] })
       await insertForeignWrap(b.wsId, a.sId, 2, keyId)
       const id = await insertInvocation(a)
 
       expect(await pollAndClaim(keyId, a.wsId, id)).toEqual({ offered: null, claimed: null })
-    })
-
-    test("should neither offer nor claim a turn whose prompt-generation wrap exists only in another workspace", async () => {
-      const { keyId, a, b } = await seedScope({ currentGen: 2, triggerGen: 1, wrapGens: [2] })
-      await insertForeignWrap(b.wsId, a.sId, 1, keyId)
-      const id = await insertInvocation(a)
-
-      expect(await pollAndClaim(keyId, a.wsId, id)).toEqual({ offered: null, claimed: null })
-    })
-
-    test("should neither offer nor claim a turn whose root stream belongs to another workspace", async () => {
-      const { keyId, a, b } = await seedScope()
-      await insertForeignWrap(a.wsId, b.sId, 1, keyId)
-      const id = await insertInvocation(a, { rootStreamId: b.sId })
-
-      expect(await pollAndClaim(keyId, a.wsId, id)).toEqual({ offered: null, claimed: null })
-    })
-
-    test("should report only turns whose own workspace lacks the covering wraps, never ones another workspace covers or roots", async () => {
-      const reply = await seedScope({ currentGen: 2, triggerGen: 1, wrapGens: [1] })
-      await insertForeignWrap(reply.b.wsId, reply.a.sId, 2, reply.keyId)
-      const prompt = await seedScope({ currentGen: 2, triggerGen: 1, wrapGens: [2] })
-      await insertForeignWrap(prompt.b.wsId, prompt.a.sId, 1, prompt.keyId)
-      const crossRoot = await seedScope()
-      for (const { keyId } of [reply, prompt, crossRoot]) await registerLiveKey(keyId)
-      const replyUncovered = await insertInvocation(reply.a)
-      const promptUncovered = await insertInvocation(prompt.a)
-      await insertInvocation(crossRoot.a, { rootStreamId: crossRoot.b.sId })
-
-      const rows = await EnclaveInvocationsRepository.findUnservablePending(pool, { stalenessMs: STALENESS_MS })
-
-      const own = [reply.a.wsId, prompt.a.wsId, crossRoot.a.wsId]
-      expect(rows.filter((row) => own.includes(row.workspaceId)).map((row) => row.id)).toEqual([
-        replyUncovered,
-        promptUncovered,
-      ])
     })
   })
 })

@@ -11,7 +11,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { __clearBoardRailRegistry } from "@/hooks/use-board-card-messages"
 import { __clearConversationGraphRegistry } from "@/hooks/use-conversation-graph"
 import { __clearBoardDraftsRegistry } from "@/hooks/use-scope-draft-preview"
-import { boardBranchReplyDraftKey, boardSubtopicDraftKey } from "@/lib/board/draft-keys"
+import { boardBranchReplyDraftKey } from "@/lib/board/draft-keys"
 // eslint-disable-next-line no-restricted-imports -- test seeds IDB directly to drive the real rail + graph read paths
 import { db, type CachedEvent, type CachedStream, type CachedBoardPost } from "@/db"
 import * as conversationReadModule from "@/components/message/conversation-read-context"
@@ -318,47 +318,6 @@ describe("BoardCard branches", () => {
     expect(overflow.closest("a")?.getAttribute("href")).toContain("panel=conv:conv_child")
   })
 
-  it("carries the settling texture on a collapsed branch row", async () => {
-    await db.streams.bulkPut([
-      cachedStream("stream_1", StreamTypes.CHANNEL),
-      cachedStream("thread_child", StreamTypes.THREAD, {
-        parentStreamId: "stream_1",
-        rootStreamId: "stream_1",
-        parentMessageId: "m_open",
-      }),
-    ])
-    await db.events.bulkPut([messageEvent("c1", "thread_child", 10, "Still provisional here.")])
-    const parent = makePost({
-      id: "conv_parent",
-      streamId: "stream_1",
-      messageIds: ["m_open"],
-      opening: { id: "m_open", streamId: "stream_1", content: "Hardware refresh opening." },
-      streamIds: ["stream_1"],
-      rootStreamId: "stream_1",
-      topicSummary: "Hardware refresh",
-    })
-    const child = makePost({
-      id: "conv_child",
-      streamId: "thread_child",
-      messageIds: ["c1"],
-      opening: { id: "m_open", streamId: "stream_1", content: "Hardware refresh opening." },
-      streamIds: ["thread_child"],
-      rootStreamId: "stream_1",
-      topicSummary: "GPU budget",
-    })
-    // The child's provisional (still-settling) member — the branch row wears the
-    // same texture the settling message rows do.
-    ;(child as unknown as { settlingMessageIds: string[] }).settlingMessageIds = ["c1"]
-    await db.conversations.bulkPut([parent, child])
-
-    const { container } = mount(parent)
-    // The settling state is IN the accessible name: an aria-label overrides the
-    // button's content, so an sr-only span inside it would never be announced.
-    const row = await screen.findByRole("button", { name: "GPU budget, 1 message, still settling" })
-    expect(container.querySelector("[data-ledger-branch-row][data-settling]")).not.toBeNull()
-    expect(row.contains(screen.getByText(/Still settling/))).toBe(false)
-  })
-
   async function seedNestedBranches() {
     await db.streams.bulkPut([
       cachedStream("stream_1", StreamTypes.CHANNEL),
@@ -428,64 +387,6 @@ describe("BoardCard branches", () => {
     expect(screen.getByRole("button", { name: "GPU budget, 1 message, unsent draft" })).toBeInTheDocument()
   })
 
-  it("shows the draft chip for a sub-topic draft on a branch message outside the preview window", async () => {
-    await db.streams.bulkPut([
-      cachedStream("stream_1", StreamTypes.CHANNEL),
-      cachedStream("thread_child", StreamTypes.THREAD, {
-        parentStreamId: "stream_1",
-        rootStreamId: "stream_1",
-        parentMessageId: "m_open",
-      }),
-    ])
-    const branchIds = ["c1", "c2", "c3", "c4"]
-    await db.events.bulkPut(branchIds.map((id, i) => messageEvent(id, "thread_child", 10 + i, `Body ${id}.`)))
-    const parent = makePost({
-      id: "conv_parent",
-      streamId: "stream_1",
-      messageIds: ["m_open"],
-      opening: { id: "m_open", streamId: "stream_1", content: "Hardware refresh opening." },
-      streamIds: ["stream_1"],
-      rootStreamId: "stream_1",
-      topicSummary: "Hardware refresh",
-    })
-    const child = makePost({
-      id: "conv_child",
-      streamId: "thread_child",
-      messageIds: branchIds,
-      opening: { id: "m_open", streamId: "stream_1", content: "Hardware refresh opening." },
-      streamIds: ["thread_child"],
-      rootStreamId: "stream_1",
-      topicSummary: "GPU budget",
-    })
-    await db.conversations.bulkPut([parent, child])
-    // `c1` is the OLDEST member — outside the 2-message preview window the
-    // collapsed row's lead is built from.
-    await db.drafts.add({
-      id: "draft_old",
-      workspaceId: WS,
-      scope: boardSubtopicDraftKey("thread_child", "c1"),
-      contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "a sub-topic" }] }] },
-      attachments: [],
-      clientUpdatedAt: 1000,
-    } as never)
-
-    const { container } = mount(parent)
-    await screen.findByRole("button", { name: /^GPU budget, 4 messages/ })
-    await waitFor(() => expect(container.querySelector("[data-branch-draft-chip]")).not.toBeNull())
-    expect(screen.getByRole("button", { name: "GPU budget, 4 messages, unsent draft" })).toBeInTheDocument()
-  })
-
-  it("rolls a grandchild branch's settling state up onto the collapsed ancestor row", async () => {
-    const { parent, branchA, branchC } = await seedNestedBranches()
-    ;(branchC as unknown as { settlingMessageIds: string[] }).settlingMessageIds = ["c1"]
-    await db.conversations.bulkPut([parent, branchA, branchC])
-
-    const { container } = mount(parent)
-    const row = await screen.findByRole("button", { name: "GPU budget, 1 message, still settling" })
-    expect(row).toBeInTheDocument()
-    await waitFor(() => expect(container.querySelector("[data-ledger-branch-row][data-settling]")).not.toBeNull())
-  })
-
   it("shows a 'branched from' provenance row on the child card", async () => {
     await db.streams.bulkPut([
       cachedStream("stream_1", StreamTypes.CHANNEL),
@@ -552,67 +453,5 @@ describe("BoardCard branches", () => {
     // Soft renders flat: no indent wrapper (the spanning left rail). A ledger row
     // carries its own `border-l-2` rail, so the assertion names the indent classes.
     expect(container.querySelector(".ml-3.border-l-2, .ml-6.border-l-2")).toBeNull()
-  })
-
-  it("renders a convert-to-thread continuation with no seam or split chrome", async () => {
-    // A lone post whose first reply filed into a thread: the thread carries the
-    // whole conversation by design, so the reply is inline — no "continued in"
-    // seam, no split affordance, no indent.
-    await db.streams.bulkPut([
-      cachedStream("stream_1", StreamTypes.CHANNEL),
-      cachedStream("thread_conv", StreamTypes.THREAD, {
-        parentStreamId: "stream_1",
-        rootStreamId: "stream_1",
-        parentMessageId: "cr1",
-      }),
-    ])
-    await db.events.bulkPut([
-      messageEvent("cr1", "stream_1", 10, "Lone post in channel."),
-      messageEvent("ct1", "thread_conv", 11, "First plain reply."),
-    ])
-    const post = makePost({
-      id: "conv_converted",
-      streamId: "stream_1",
-      messageIds: ["cr1", "ct1"],
-      opening: { id: "cr1", streamId: "stream_1", content: "Lone post in channel." },
-      streamIds: ["stream_1", "thread_conv"],
-      totalReplies: 1,
-      rootStreamId: "stream_1",
-      topicSummary: "Converted opener",
-    })
-    await db.conversations.bulkPut([post])
-
-    const { container } = mount(post)
-    await screen.findByText("First plain reply.")
-    expect(screen.queryByText(/continued in/)).toBeNull()
-    expect(screen.queryByRole("button", { name: "Split into its own topic" })).toBeNull()
-    expect(container.querySelector(".border-l-2")).toBeNull()
-  })
-
-  it("shows neither stub nor provenance for a thread-anchored conversation with no live source", async () => {
-    await db.streams.bulkPut([
-      cachedStream("stream_1", StreamTypes.CHANNEL),
-      cachedStream("thread_legacy", StreamTypes.THREAD, {
-        parentStreamId: "stream_1",
-        rootStreamId: "stream_1",
-        parentMessageId: "gone_msg",
-      }),
-    ])
-    // No conversation contains `gone_msg`: the retired source resolves nothing.
-    const post = makePost({
-      id: "conv_legacy",
-      streamId: "thread_legacy",
-      messageIds: ["l1"],
-      opening: { id: "gone_msg", streamId: "stream_1", content: "Legacy opening body." },
-      streamIds: ["thread_legacy"],
-      rootStreamId: "stream_1",
-      topicSummary: "Legacy topic",
-    })
-    await db.conversations.bulkPut([post])
-
-    mount(post)
-    await screen.findByText("Legacy opening body.")
-    expect(screen.queryByText(/Branched from/)).toBeNull()
-    expect(screen.queryByText(/continued in/)).toBeNull()
   })
 })

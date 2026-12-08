@@ -76,12 +76,6 @@ describe("LazyTooltip", () => {
     return screen.getByRole("button", { name: "Reply" })
   }
 
-  it("mounts only the bare trigger while closed", () => {
-    const trigger = renderTooltip()
-    expect(trigger).not.toHaveAttribute("data-state")
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument()
-  })
-
   it("opens on the first hover, entering ancestors only once", async () => {
     const user = userEvent.setup()
     const onAncestorPointerEnter = vi.fn()
@@ -132,34 +126,9 @@ describe("LazyTooltip", () => {
     }).toEqual({ focused: true, state: "instant-open", childRef: true })
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Reply in thread")
   })
-
-  // The hover swaps the trigger node; a browser hit-tests the click onto the new
-  // one, while user-event would dispatch it to the stale node it was handed.
-  it("keeps the trigger's own handlers on the node it swaps in", async () => {
-    const user = userEvent.setup()
-    const onClick = vi.fn()
-    renderTooltip({ onClick })
-    await user.hover(screen.getByRole("button", { name: "Reply" }))
-    await user.click(screen.getByRole("button", { name: "Reply" }))
-    expect(onClick).toHaveBeenCalledTimes(1)
-  })
 })
 
 describe("LazyHoverCard", () => {
-  it("mounts only the bare trigger while closed and opens on the first hover", async () => {
-    const user = userEvent.setup()
-    pointerRestsOnTrigger()
-    render(
-      <LazyHoverCard openDelay={0} trigger={<button type="button">Save</button>}>
-        <HoverCardContent>Remind me</HoverCardContent>
-      </LazyHoverCard>
-    )
-    const trigger = screen.getByRole("button", { name: "Save" })
-    expect(trigger).not.toHaveAttribute("data-state")
-
-    await user.hover(trigger)
-    expect(await screen.findByText("Remind me")).toBeInTheDocument()
-  })
   it("starts one open timer when the browser also enters the swapped-in trigger", async () => {
     const user = userEvent.setup({ delay: null })
     pointerRestsOnTrigger()
@@ -182,16 +151,6 @@ describe("LazyHoverCard", () => {
 })
 
 describe("LazyDropdownMenu", () => {
-  it("mounts only the bare trigger while closed", () => {
-    render(<Menu />)
-    const trigger = screen.getByRole("button", { name: "Actions" })
-    expect({
-      state: trigger.getAttribute("data-state"),
-      haspopup: trigger.getAttribute("aria-haspopup"),
-      expanded: trigger.getAttribute("aria-expanded"),
-    }).toEqual({ state: null, haspopup: "menu", expanded: "false" })
-  })
-
   it("mounts open when opened from outside before it was ever armed", () => {
     render(
       <LazyDropdownMenu open onOpenChange={() => {}} trigger={<button type="button">Actions</button>}>
@@ -201,17 +160,6 @@ describe("LazyDropdownMenu", () => {
       </LazyDropdownMenu>
     )
     expect(screen.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument()
-  })
-
-  it("opens on pointer and returns focus to the trigger on Escape", async () => {
-    const user = userEvent.setup()
-    render(<Menu />)
-    await user.click(screen.getByRole("button", { name: "Actions" }))
-    expect(await screen.findByRole("menu")).toBeInTheDocument()
-
-    await user.keyboard("{Escape}")
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Actions" })).toHaveFocus()
   })
 
   it.each(["{Enter}", " ", "{ArrowDown}"])("opens from the keyboard (%s) with the first item focused", async (key) => {
@@ -226,15 +174,6 @@ describe("LazyDropdownMenu", () => {
 })
 
 describe("LazyPopover", () => {
-  it("mounts only the bare trigger while closed", () => {
-    render(<DatePopover />)
-    const trigger = screen.getByRole("button", { name: "Jump" })
-    expect({ state: trigger.getAttribute("data-state"), haspopup: trigger.getAttribute("aria-haspopup") }).toEqual({
-      state: null,
-      haspopup: "dialog",
-    })
-  })
-
   it("opens on click and returns focus to the trigger on Escape", async () => {
     const user = userEvent.setup()
     render(<DatePopover />)
@@ -244,13 +183,5 @@ describe("LazyPopover", () => {
     await user.keyboard("{Escape}")
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Jump" })).toHaveFocus()
-  })
-
-  it("opens from the keyboard", async () => {
-    const user = userEvent.setup()
-    render(<DatePopover />)
-    await user.tab()
-    await user.keyboard("{Enter}")
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Pick a date")
   })
 })

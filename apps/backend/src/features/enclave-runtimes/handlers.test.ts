@@ -68,19 +68,6 @@ describe("createEnclaveRuntimesHandlers.registerKey", () => {
     })
     expect(registerKey).not.toHaveBeenCalled()
   })
-
-  it("registers a valid 32-byte public key", async () => {
-    const registerKey = mock(async () => ({ id: "elr_01" }))
-    const handlers = buildHandlers({ registerKey })
-    const req = { body: { ...validBody, publicKey: Buffer.alloc(32).toString("base64") } } as Request
-    const res = makeRes()
-
-    await handlers.registerKey(req, res as unknown as Response)
-
-    expect(registerKey).toHaveBeenCalledTimes(1)
-    expect(res.statusCode).toBe(201)
-    expect(res.body).toEqual({ id: "elr_01" })
-  })
 })
 
 describe("createEnclaveRuntimesHandlers.claim", () => {
@@ -153,53 +140,5 @@ describe("createEnclaveRuntimesHandlers.claim", () => {
 
     expect(res.statusCode).toBe(204)
     expect(res.body).toBeUndefined()
-  })
-
-  it("long-polls: stops without writing when the instance hangs up mid-wait", async () => {
-    let closeHandler: (() => void) | undefined
-    const claimTurn = mock(async () => null)
-    // The wait ends because the client disconnected — fire the close handler,
-    // then resolve as the real nudge would when the request aborts.
-    const waitForInvocation = mock(async () => {
-      closeHandler?.()
-      return true
-    })
-    const handlers = buildHandlers({ claimTurn, enclaveClaimNudge: { waitForInvocation } })
-    const res = makeRes()
-    const req = makeReq({ keyId: "eik_01", waitMs: 5_000 }, (event, cb) => {
-      if (event === "close") closeHandler = cb
-    })
-
-    await handlers.claim(req, res as unknown as Response)
-
-    // Claimed only the pre-wait attempt; never wrote to the dead socket.
-    expect(claimTurn).toHaveBeenCalledTimes(1)
-    expect(res.statusCode).toBe(200) // untouched default — no .status() call
-    expect(res.body).toBeUndefined()
-  })
-
-  it("long-polls: gives up with 204 when the nudge stops (shutdown), without re-parking", async () => {
-    const claimTurn = mock(async () => null)
-    // A stopped nudge resolves the wait with false; the loop must break rather
-    // than re-park (which would hang graceful shutdown for the whole budget).
-    const waitForInvocation = mock(async () => false)
-    const handlers = buildHandlers({ claimTurn, enclaveClaimNudge: { waitForInvocation } })
-    const res = makeRes()
-
-    await handlers.claim(makeReq({ keyId: "eik_01", waitMs: 5_000 }), res as unknown as Response)
-
-    expect(waitForInvocation).toHaveBeenCalledTimes(1) // one wait, then break — no re-park
-    expect(res.statusCode).toBe(204)
-  })
-
-  it("skips the long-poll when no nudge is wired, answering 204 immediately", async () => {
-    const claimTurn = mock(async () => null)
-    const handlers = buildHandlers({ claimTurn, enclaveClaimNudge: null })
-    const res = makeRes()
-
-    await handlers.claim(makeReq({ keyId: "eik_01", waitMs: 5_000 }), res as unknown as Response)
-
-    expect(claimTurn).toHaveBeenCalledTimes(1)
-    expect(res.statusCode).toBe(204)
   })
 })

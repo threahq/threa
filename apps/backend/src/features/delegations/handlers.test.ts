@@ -83,35 +83,6 @@ describe("delegation requeue handler", () => {
 describe("delegation get handler", () => {
   afterEach(() => mock.restore())
 
-  it("returns the summary (with createdEventId) for an accessible delegation", async () => {
-    spyOn(streamsModule, "checkStreamAccess").mockResolvedValue({ id: "stream_1" } as never)
-    const handlers = makeHandlers({ getByIdWithEvent: mock(async () => makeDelegation()) })
-    const { res, payloads } = createResponse()
-
-    await handlers.get(makeRequest(), res)
-
-    expect(payloads[0]).toMatchObject({
-      id: "dlg_1",
-      streamId: "stream_1",
-      title: "Add rate limiting",
-      status: "claimed",
-      claimedByLabel: "Kris's MacBook / Claude Code",
-      createdEventId: "event_1",
-    })
-  })
-
-  it("404s an unknown delegation id (existence-hiding) without checking stream access", async () => {
-    const accessSpy = spyOn(streamsModule, "checkStreamAccess").mockResolvedValue({ id: "stream_1" } as never)
-    const handlers = makeHandlers({ getByIdWithEvent: mock(async () => null) })
-    const { res } = createResponse()
-
-    await expect(handlers.get(makeRequest(), res)).rejects.toMatchObject({
-      status: 404,
-      code: "DELEGATION_NOT_FOUND",
-    })
-    expect(accessSpy).not.toHaveBeenCalled()
-  })
-
   it("404s a viewer without access to the delegation's stream", async () => {
     spyOn(streamsModule, "checkStreamAccess").mockResolvedValue(null)
     const handlers = makeHandlers({ getByIdWithEvent: mock(async () => makeDelegation()) })

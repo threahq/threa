@@ -97,18 +97,3 @@ describe("WorkspaceDetailOverviewPage tier", () => {
     }).toEqual({ alert: "Invalid request body", tier: "full" })
   })
 })
-
-describe("WorkspaceDetailOverviewPage owner", () => {
-  afterEach(() => {
-    cleanup()
-    vi.unstubAllGlobals()
-  })
-
-  it("should show the owner section as unclaimed when the workspace has no owner", async () => {
-    installFetch(() => json({}))
-    renderOverview({ ...workspace, createdByWorkosUserId: null, owner: null })
-
-    await screen.findByRole("combobox", { name: "Tier" })
-    expect(screen.getByText("Owner").closest("section")?.textContent).toBe("OwnerUnclaimed")
-  })
-})

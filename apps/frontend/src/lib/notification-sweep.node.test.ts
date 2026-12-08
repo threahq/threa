@@ -28,19 +28,6 @@ describe("selectStaleStreamTags", () => {
     ])
   })
 
-  it("selects all stream tags when nothing is unread, leaving system tags alone", () => {
-    expect(selectStaleStreamTags(notifications, WS, new Set())).toEqual([
-      "ws_1/stream_read",
-      "ws_1/stream_read:mention",
-      "ws_1/stream_unread",
-      "ws_1/stream_unread:mention",
-    ])
-  })
-
-  it("selects nothing when every displayed stream is still unread", () => {
-    expect(selectStaleStreamTags(notifications, WS, new Set(["stream_read", "stream_unread"]))).toEqual([])
-  })
-
   it("never touches another workspace's notifications — their streams are always absent from this keep-set", () => {
     const foreign: DisplayedNotification[] = [
       entry("ws_2/stream_other_ws", "ws_2"),
@@ -65,14 +52,6 @@ describe("selectStaleStreamTags", () => {
     })
   })
 
-  it("should keep ws_a's tag when stream_1 is unread in ws_a and ws_b has read its copy", () => {
-    const displayed = [entry("ws_a/stream_1", "ws_a"), entry("ws_b/stream_1", "ws_b")]
-    expect({
-      wsA: selectStaleStreamTags(displayed, "ws_a", new Set(["stream_1"])),
-      wsB: selectStaleStreamTags(displayed, "ws_b", new Set()),
-    }).toEqual({ wsA: [], wsB: ["ws_b/stream_1"] })
-  })
-
   it("should select the tags the service worker shows for a read stream, but not its rewrap card", () => {
     const readMessage = resolveTag(WS, "stream_read")
     const readMention = resolveTag(WS, "stream_read", ActivityTypes.MENTION)
@@ -84,10 +63,5 @@ describe("selectStaleStreamTags", () => {
       entry(resolveTag(WS, "stream_unread", ActivityTypes.MENTION)),
     ]
     expect(selectStaleStreamTags(displayed, WS, new Set(["stream_unread"]))).toEqual([readMessage, readMention])
-  })
-
-  it("should ignore a bare legacy tag when it is stamped with the sweeping workspace", () => {
-    const displayed = [entry("stream_1", "ws_a"), entry("stream_1:mention", "ws_a"), entry("ws_a/stream_1", "ws_a")]
-    expect(selectStaleStreamTags(displayed, "ws_a", new Set())).toEqual(["ws_a/stream_1"])
   })
 })

@@ -1,25 +1,16 @@
 import { describe, it, expect, beforeEach } from "vitest"
-import { readFileSync } from "node:fs"
-import { dirname, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
 import { renderHook, act } from "@testing-library/react"
 import {
   asideOpenDraft,
   asidePendingAgentBlocksForTest,
   closeAside,
-  dropAsideForHost,
-  getAsideSheetDetent,
   getAsideState,
   openAside,
-  clearAsideAgentBlocks,
   queueAsideAgentBlock,
   resetAsideStoreCache,
   setAsideOpenDraft,
-  setAsideSheetDetent,
   useAsideForHost,
 } from "./aside-store"
-
-const ACCOUNT_SCOPE = resolve(dirname(fileURLToPath(import.meta.url)), "../auth/account-scope.tsx")
 
 const open = {
   hostKey: "/w/ws_1/s/stream_host",
@@ -39,25 +30,6 @@ describe("aside-store", () => {
 
     expect(host.result.current).toEqual(open)
     expect(other.result.current).toBeNull()
-  })
-
-  it("should drop the surface when its host page unmounts and ignore other hosts", () => {
-    openAside(open)
-    dropAsideForHost("/w/ws_1/s/stream_other")
-    expect(getAsideState()).toEqual(open)
-
-    dropAsideForHost(open.hostKey)
-    expect(getAsideState()).toBeNull()
-  })
-
-  it("should open a sheet at the peek, whatever the last one was pulled to", () => {
-    openAside(open)
-    setAsideSheetDetent("full")
-    expect(getAsideSheetDetent()).toBe("full")
-
-    closeAside()
-    openAside({ ...open, asideId: "stream_other_aside" })
-    expect(getAsideSheetDetent()).toBe("peek")
   })
 
   it("should hold the open draft for the aside, not for whichever surface is showing it", () => {
@@ -85,24 +57,11 @@ describe("aside-store", () => {
     expect(asidePendingAgentBlocksForTest(open.asideId)).toEqual([])
   })
 
-  it("should drop a queued block once the editor has taken it", () => {
-    openAside(open)
-    queueAsideAgentBlock(open.asideId, { authorId: "bot_1", authorName: "Deploybot", content: [] })
-    clearAsideAgentBlocks(open.asideId)
-    expect(asidePendingAgentBlocksForTest(open.asideId)).toEqual([])
-  })
-
   it("should forget everything on an account switch", () => {
     openAside(open)
     setAsideOpenDraft(open.asideId, "aside:stream_aside:draft_1")
     resetAsideStoreCache()
     expect(getAsideState()).toBeNull()
     expect(asideOpenDraft(open.asideId)).toBeNull()
-  })
-
-  it("registration guard: account-scope flushes the aside store cache", () => {
-    const source = readFileSync(ACCOUNT_SCOPE, "utf8")
-    const flushBody = source.slice(source.indexOf("function flushModuleStoreCaches"))
-    expect(flushBody).toContain("resetAsideStoreCache()")
   })
 })

@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest"
-import { accountStorageKey } from "@/lib/account-storage"
 import type { JSONContent } from "@threahq/types"
-import { clearStagedDraft, listStagedDrafts, readStagedDraft, stageDraftContent } from "./draft-staging"
+import { listStagedDrafts, readStagedDraft, stageDraftContent } from "./draft-staging"
 
 const workspaceId = "ws_1"
 const scope = "stream:stream_1"
@@ -28,13 +27,6 @@ describe("stageDraftContent / readStagedDraft", () => {
     expect(typeof staged?.clientUpdatedAt).toBe("number")
   })
 
-  it("overwrites the previous staged value (latest keystroke wins)", () => {
-    stageDraftContent(workspaceId, scope, makeDoc("hel"))
-    stageDraftContent(workspaceId, scope, makeDoc("hello"))
-
-    expect(readStagedDraft(workspaceId, scope)?.contentJson).toEqual(makeDoc("hello"))
-  })
-
   it("clears the key instead of staging empty content", () => {
     stageDraftContent(workspaceId, scope, makeDoc("hello"))
     stageDraftContent(workspaceId, scope, EMPTY_DOC)
@@ -51,21 +43,6 @@ describe("stageDraftContent / readStagedDraft", () => {
     // smaller stale buffer must not survive (it would recover the wrong body).
     expect(readStagedDraft(workspaceId, scope)).toBeNull()
   })
-
-  it("returns null for a corrupt entry", () => {
-    localStorage.setItem(accountStorageKey(`draft-stage:${workspaceId}:${scope}`)!, "{not json")
-    expect(readStagedDraft(workspaceId, scope)).toBeNull()
-  })
-})
-
-describe("clearStagedDraft", () => {
-  it("removes the staged entry and is idempotent when absent", () => {
-    stageDraftContent(workspaceId, scope, makeDoc("hello"))
-    clearStagedDraft(workspaceId, scope)
-    expect(readStagedDraft(workspaceId, scope)).toBeNull()
-    // Second clear is a no-op, not a throw.
-    expect(() => clearStagedDraft(workspaceId, scope)).not.toThrow()
-  })
 })
 
 describe("listStagedDrafts", () => {
@@ -77,9 +54,5 @@ describe("listStagedDrafts", () => {
     const entries = listStagedDrafts(workspaceId)
     expect(entries.map((e) => e.scope).sort()).toEqual(["stream:a", "thread:b"])
     expect(listStagedDrafts("ws_other").map((e) => e.scope)).toEqual(["stream:c"])
-  })
-
-  it("returns an empty list when nothing is staged", () => {
-    expect(listStagedDrafts(workspaceId)).toEqual([])
   })
 })

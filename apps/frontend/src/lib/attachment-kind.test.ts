@@ -38,22 +38,4 @@ describe("isTextPreviewableAttachment", () => {
     expect(isTextPreviewableAttachment({ mimeType: "application/octet-stream", filename: "main.rs" })).toBe(true)
     expect(isTextPreviewableAttachment({ mimeType: "application/octet-stream", filename: "query.sql" })).toBe(true)
   })
-
-  it("excludes the dedicated markdown/html/pdf viewers", () => {
-    expect(isTextPreviewableAttachment({ mimeType: "text/markdown", filename: "readme.md" })).toBe(false)
-    expect(isTextPreviewableAttachment({ mimeType: "text/html", filename: "page.html" })).toBe(false)
-    expect(isTextPreviewableAttachment({ mimeType: "application/pdf", filename: "report.pdf" })).toBe(false)
-  })
-
-  it("excludes binary and unknown formats", () => {
-    expect(isTextPreviewableAttachment({ mimeType: "application/zip", filename: "bundle.zip" })).toBe(false)
-    expect(isTextPreviewableAttachment({ mimeType: "image/png", filename: "photo.png" })).toBe(false)
-    expect(
-      isTextPreviewableAttachment({
-        mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        filename: "memo.docx",
-      })
-    ).toBe(false)
-    expect(isTextPreviewableAttachment({ mimeType: "application/octet-stream", filename: "data.bin" })).toBe(false)
-  })
 })

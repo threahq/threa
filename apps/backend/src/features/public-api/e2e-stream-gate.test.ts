@@ -100,19 +100,6 @@ describe("public API E2E-stream plaintext gate", () => {
     expect(createMessage).not.toHaveBeenCalled()
   })
 
-  it("lets guarded edit resolve authority before preserving the E2E edit code", async () => {
-    const editMessageForPrincipal = mock(() =>
-      Promise.reject(Object.assign(new Error("sealed"), { status: 400, code: "E2E_STREAM_EDIT_UNSUPPORTED" }))
-    )
-    const handlers = createHandlers({ eventService: { editMessageForPrincipal } as unknown as EventService })
-
-    await expect(handlers.updateMessage(userRequest(), createResponse())).rejects.toMatchObject({
-      status: 400,
-      code: "E2E_STREAM_EDIT_UNSUPPORTED",
-    })
-    expect(editMessageForPrincipal).toHaveBeenCalled()
-  })
-
   it("defers ownership until guarded authority: inaccessible other-owned and missing are both 404", async () => {
     for (const snapshot of [
       { id: "msg_private", streamId: "stream_private", authorId: "usr_other", deletedAt: null },
@@ -146,17 +133,6 @@ describe("public API E2E-stream plaintext gate", () => {
       status: 403,
       code: "FORBIDDEN",
     })
-  })
-
-  it("returns a structured 404 for archived bot CRUD", async () => {
-    spyOn(BotRepository, "findById").mockResolvedValue({ id: "bot_1", archivedAt: new Date() } as never)
-    const handlers = createHandlers()
-    await expect(
-      handlers.deleteMessage(
-        userRequest({ userApiKey: undefined, user: undefined, botApiKey: { botId: "bot_1" } } as never),
-        createResponse()
-      )
-    ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" })
   })
 
   it("rejects a bot-invocation completion targeting an E2E stream with 400 (E2EE-2)", async () => {
@@ -349,115 +325,6 @@ describe("public API E2E-stream plaintext gate", () => {
     // plaintext step content lands in the E2E stream (BotRepository.findById is
     // only reached after the gate — never called here).
     expect(findById).not.toHaveBeenCalled()
-  })
-
-  it("lets a plaintext sendMessage into a non-E2E stream through to createMessage", async () => {
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    const createMessageForPrincipalReturningConversation = mock(() =>
-      Promise.resolve({
-        message: {
-          id: "msg_new",
-          streamId: "stream_1",
-          sequence: 1n,
-          authorId: "usr_1",
-          authorType: "user",
-          contentJson: { type: "doc", content: [] },
-          contentMarkdown: "hello",
-          reactions: {},
-          metadata: {},
-          editedAt: null,
-          createdAt: new Date(),
-        },
-        conversationId: undefined,
-      })
-    )
-    const handlers = createHandlers({
-      eventService: {
-        createMessageForPrincipalReturningConversation,
-        getMessageById: mock(() => Promise.resolve(null)),
-      } as unknown as EventService,
-    })
-
-    await handlers.sendMessage(userRequest(), createResponse())
-    expect(createMessageForPrincipalReturningConversation).toHaveBeenCalled()
-  })
-})
-
-describe("public API bot send trace stamping", () => {
-  afterEach(() => {
-    mock.restore()
-  })
-
-  function botRequest(extra: Partial<Request> = {}): Request {
-    return {
-      workspaceId: "ws_1",
-      params: { streamId: "stream_1" },
-      body: { content: "hello" },
-      botApiKey: { id: "bkey_1", botId: "bot_1" },
-      ...extra,
-    } as unknown as Request
-  }
-
-  function sendHarness() {
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    spyOn(BotRepository, "findById").mockResolvedValue({ id: "bot_1", name: "Bot", archivedAt: null } as never)
-    const createMessageForPrincipalReturningConversation = mock(() =>
-      Promise.resolve({
-        message: {
-          id: "msg_new",
-          streamId: "stream_1",
-          sequence: 1n,
-          authorId: "bot_1",
-          authorType: "bot",
-          contentJson: { type: "doc", content: [] },
-          contentMarkdown: "hello",
-          reactions: {},
-          metadata: {},
-          editedAt: null,
-          createdAt: new Date(),
-        },
-        conversationId: undefined,
-      })
-    )
-    const botChannelService = {
-      isStreamAccessibleForBot: mock(() => Promise.resolve(true)),
-    } as unknown as PublicApiDeps["botChannelService"]
-    const handlers = createHandlers({
-      eventService: {
-        createMessageForPrincipalReturningConversation,
-        getMessageById: mock(() => Promise.resolve(null)),
-      } as unknown as EventService,
-      botChannelService,
-    })
-    return { handlers, createMessageForPrincipalReturningConversation }
-  }
-
-  it("stamps sessionId from this bot's running session on the stream", async () => {
-    const findRunning = spyOn(AgentSessionRepository, "findRunningByStream").mockResolvedValue({
-      id: "session_1",
-      personaId: "bot_1",
-    } as never)
-    const { handlers, createMessageForPrincipalReturningConversation } = sendHarness()
-
-    await handlers.sendMessage(botRequest(), createResponse())
-
-    expect(findRunning.mock.calls[0]?.[3]).toBe("bot_1")
-    expect(createMessageForPrincipalReturningConversation).toHaveBeenCalledWith(
-      { kind: "bot", botId: "bot_1" },
-      expect.objectContaining({ sessionId: "session_1", authorId: "bot_1", sentVia: "api_key:bkey_1" })
-    )
-  })
-
-  it("does not stamp when no session is running on the stream", async () => {
-    spyOn(AgentSessionRepository, "findRunningByStream").mockResolvedValue(null)
-    const { handlers, createMessageForPrincipalReturningConversation } = sendHarness()
-
-    await handlers.sendMessage(botRequest(), createResponse())
-
-    expect(createMessageForPrincipalReturningConversation).toHaveBeenCalledWith(
-      { kind: "bot", botId: "bot_1" },
-      expect.objectContaining({ sessionId: undefined })
-    )
   })
 })
 

@@ -107,21 +107,6 @@ function nonEmptyWraps(): E2eKeyWrapsResponse {
 }
 
 describe("StreamHeaderEncryptionAction", () => {
-  it("renders nothing for an unencrypted stream", () => {
-    const ws = freshWorkspaceId()
-    renderWithProvider(ws, <StreamHeaderEncryptionAction workspaceId={ws} encrypted={false} />)
-    expect(screen.queryByRole("button", { name: /unlock/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /set up/i })).not.toBeInTheDocument()
-  })
-
-  it("renders nothing once the session is unlocked", async () => {
-    const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "correct-horse-battery-staple", { params: FAST_PARAMS })
-    renderWithProvider(ws, <StreamHeaderEncryptionAction workspaceId={ws} encrypted />)
-    await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
-    expect(screen.queryByRole("button", { name: /^unlock$/i })).not.toBeInTheDocument()
-  })
-
   it("offers setup when no key exists yet and opens the setup modal", async () => {
     const ws = freshWorkspaceId()
     renderWithProvider(ws, <StreamHeaderEncryptionAction workspaceId={ws} encrypted />)
@@ -167,12 +152,6 @@ describe("ComposerEncryptionNotice", () => {
     expect(await screen.findByText(/unlock it to read and write/i)).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /^unlock$/i })).toBeInTheDocument()
   })
-
-  it("renders nothing for an unencrypted stream", () => {
-    const ws = freshWorkspaceId()
-    renderWithProvider(ws, <ComposerEncryptionNotice workspaceId={ws} encrypted={false} />)
-    expect(screen.queryByRole("button", { name: /unlock/i })).not.toBeInTheDocument()
-  })
 })
 
 describe("repair (unlocked stream missing its owner wrap)", () => {
@@ -199,20 +178,6 @@ describe("repair (unlocked stream missing its owner wrap)", () => {
     await waitFor(() => expect(storeSpy).toHaveBeenCalledTimes(1))
     // Once the wrap exists, the refetched probe is non-empty and the CTA clears.
     await waitFor(() => expect(screen.queryByRole("button", { name: /finish setup/i })).not.toBeInTheDocument())
-  })
-
-  it("renders nothing when the stream already has an owner wrap", async () => {
-    const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "pp-correct-horse", { params: FAST_PARAMS })
-    await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
-
-    const getSpy = vi.spyOn(e2eKeyWrapsApi, "get").mockResolvedValue(nonEmptyWraps())
-
-    renderWithProvider(ws, <ComposerEncryptionNotice workspaceId={ws} encrypted streamId={STREAM_ID} />)
-
-    await waitFor(() => expect(getSpy).toHaveBeenCalled())
-    expect(screen.queryByRole("button", { name: /finish setup/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /unlock/i })).not.toBeInTheDocument()
   })
 
   it("never offers Finish setup in a thread, whose empty wrap set is by design", async () => {

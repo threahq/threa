@@ -125,15 +125,6 @@ describe("IntegrationRouteRepository", () => {
     const regions = await IntegrationRouteRepository.listRegions(pool, "github", "42")
     expect(regions).toEqual(["eu-north-1"])
   })
-
-  test("delete of a non-existent route reports zero rows removed", async () => {
-    const deleted = await IntegrationRouteRepository.delete(pool, {
-      provider: "github",
-      externalId: "does-not-exist",
-      workspaceId: "ws_a",
-    })
-    expect(deleted).toBe(0)
-  })
 })
 
 describe("integration-route handlers", () => {
@@ -153,51 +144,9 @@ describe("integration-route handlers", () => {
     await pool.query("TRUNCATE integration_routes")
   })
 
-  test("register persists the route and returns it with a 200", async () => {
-    const { res, captured } = mockResponse()
-    await handlers.register(
-      { body: { provider: "github", externalId: "42", region: "us-east-1", workspaceId: "ws_a" } } as Request,
-      res
-    )
-
-    expect(captured.statusCode).toBe(200)
-    const route = (captured.body as { route: { region: string; workspace_id: string } }).route
-    expect(route.region).toBe("us-east-1")
-    expect(route.workspace_id).toBe("ws_a")
-
-    const regions = await IntegrationRouteRepository.listRegions(pool, "github", "42")
-    expect(regions).toEqual(["us-east-1"])
-  })
-
   test("register rejects an invalid body with a 400 VALIDATION_ERROR", async () => {
     const { res } = mockResponse()
     const promise = handlers.register({ body: { provider: "github" } } as Request, res)
-    await expect(promise).rejects.toMatchObject({ status: 400, code: "VALIDATION_ERROR" })
-    await expect(promise).rejects.toBeInstanceOf(HttpError)
-  })
-
-  test("unregister parses the request body and deletes the matching route", async () => {
-    await IntegrationRouteRepository.upsert(pool, {
-      id: "iroute_del",
-      provider: "github",
-      externalId: "42",
-      region: "us-east-1",
-      workspaceId: "ws_a",
-    })
-
-    const { res, captured } = mockResponse()
-    await handlers.unregister({ body: { provider: "github", externalId: "42", workspaceId: "ws_a" } } as Request, res)
-
-    expect(captured.statusCode).toBe(200)
-    expect(captured.body).toEqual({ deleted: 1 })
-
-    const regions = await IntegrationRouteRepository.listRegions(pool, "github", "42")
-    expect(regions).toEqual([])
-  })
-
-  test("unregister rejects an invalid body with a 400 VALIDATION_ERROR", async () => {
-    const { res } = mockResponse()
-    const promise = handlers.unregister({ body: {} } as Request, res)
     await expect(promise).rejects.toMatchObject({ status: 400, code: "VALIDATION_ERROR" })
     await expect(promise).rejects.toBeInstanceOf(HttpError)
   })

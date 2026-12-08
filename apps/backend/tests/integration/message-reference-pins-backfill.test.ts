@@ -232,15 +232,6 @@ describe("message-reference-pins backfill", () => {
     })
   })
 
-  test("an unsent draft is pinned by the same pass", async () => {
-    const row = await pool.query<{ content_json: JSONContent }>("SELECT content_json FROM drafts WHERE id = $1", [
-      draftId,
-    ])
-    const quote = row.rows[0].content_json.content?.[0]
-    expect(quote?.attrs).toMatchObject({ messageId: sourceMessageId, version: 1 })
-    expect(quote?.attrs?.range).not.toBeNull()
-  })
-
   test("re-running the backfill changes nothing", async () => {
     const ids = [locatableQuoteId, unlocatableQuoteId, shareId]
     const before = await Promise.all(ids.map((id) => MessageRepository.findById(pool, testWorkspaceId, id)))

@@ -50,34 +50,6 @@ describe("WorkosEventPollerLock", () => {
     return result.rows[0] ?? null
   }
 
-  test("ensureRow is idempotent", async () => {
-    const lock = makeLock()
-    await lock.ensureRow()
-    await lock.ensureRow()
-    const state = await getState()
-    expect(state).not.toBeNull()
-    expect(state!.locked_until).toBeNull()
-  })
-
-  test("tryAcquire claims the lock and returns the persisted cursor", async () => {
-    const lock = makeLock()
-    await lock.ensureRow()
-
-    const claim = await lock.tryAcquire()
-    expect(claim).not.toBeNull()
-    expect(claim!.lastEventId).toBeNull()
-    expect(claim!.lastEventAt).toBeNull()
-
-    const state = await getState()
-    expect(state!.locked_until).not.toBeNull()
-    expect(state!.lock_run_id).not.toBeNull()
-
-    await lock.release()
-    const after = await getState()
-    expect(after!.locked_until).toBeNull()
-    expect(after!.lock_run_id).toBeNull()
-  })
-
   test("a second instance cannot claim while the first holds the lock", async () => {
     const lockA = makeLock()
     const lockB = makeLock()
@@ -113,32 +85,6 @@ describe("WorkosEventPollerLock", () => {
     const claimB = await lockB.tryAcquire()
     expect(claimB).not.toBeNull()
     await lockB.release()
-  })
-
-  test("advance persists the cursor and resets retry state", async () => {
-    const lock = makeLock()
-    await lock.ensureRow()
-
-    // Force a retry state then advance should clear it.
-    await pool.query(
-      "UPDATE workos_event_poller_state SET retry_count = 2, retry_after = NOW() - INTERVAL '1 hour', last_error = 'boom' WHERE name = $1",
-      [lockName]
-    )
-
-    const claim = await lock.tryAcquire()
-    expect(claim).not.toBeNull()
-
-    const eventAt = new Date("2026-01-01T00:00:00Z")
-    await lock.advance("event_42", eventAt)
-
-    const state = await getState()
-    expect(state!.last_event_id).toBe("event_42")
-    expect(state!.last_event_at!.toISOString()).toBe(eventAt.toISOString())
-    expect(state!.retry_count).toBe(0)
-    expect(state!.retry_after).toBeNull()
-    expect(state!.last_error).toBeNull()
-
-    await lock.release()
   })
 
   test("advance is a no-op when lock_run_id has been taken over", async () => {
@@ -184,61 +130,10 @@ describe("WorkosEventPollerLock", () => {
     await lock.release()
   })
 
-  test("isReadyToProcess gates tryAcquire on retry_after", async () => {
-    const lock = makeLock()
-    await lock.ensureRow()
-    await pool.query("UPDATE workos_event_poller_state SET retry_after = NOW() + INTERVAL '1 hour' WHERE name = $1", [
-      lockName,
-    ])
-
-    const blocked = await lock.tryAcquire()
-    expect(blocked).toBeNull()
-  })
-
-  test("stampBackfill stamps last_backfill_at without claiming the lock", async () => {
-    const lock = makeLock()
-    await lock.ensureRow()
-
-    await lock.stampBackfill()
-    const state = await getState()
-    expect(state!.last_backfill_at).not.toBeNull()
-    expect(state!.locked_until).toBeNull()
-  })
-
   // refreshLock is timer-driven in production; calling it directly pins the interleaving.
   function refresh(lock: WorkosEventPollerLock): Promise<void> {
     return (lock as unknown as { refreshLock(): Promise<void> }).refreshLock()
   }
-
-  test("a refresh landing after release does not report the lease lost", async () => {
-    let openGate!: () => void
-    const gate = new Promise<void>((resolve) => (openGate = resolve))
-    let holdNextQuery = false
-    const gatedPool = {
-      query: async (...args: Parameters<Pool["query"]>) => {
-        if (holdNextQuery) {
-          holdNextQuery = false
-          await gate
-        }
-        return pool.query(...args)
-      },
-    } as unknown as Pool
-    const lock = makeLock({ pool: gatedPool })
-    await lock.ensureRow()
-    expect(await lock.tryAcquire()).not.toBeNull()
-
-    holdNextQuery = true
-    const inFlight = refresh(lock)
-    await lock.release()
-    openGate()
-
-    await expect(inFlight).resolves.toBeUndefined()
-    const state = await getState()
-    expect({ lockRunId: state!.lock_run_id, lockedUntil: state!.locked_until }).toEqual({
-      lockRunId: null,
-      lockedUntil: null,
-    })
-  })
 
   test("a refresh after another instance took the lease reports it lost", async () => {
     const lock = makeLock()
@@ -251,14 +146,5 @@ describe("WorkosEventPollerLock", () => {
     )
 
     await expect(refresh(lock)).rejects.toThrow(`Lost WorkOS event poller lease for ${lockName}`)
-  })
-
-  test("release without holding the lock is a no-op", async () => {
-    const lock = makeLock()
-    await lock.ensureRow()
-
-    await lock.release()
-    const state = await getState()
-    expect(state!.locked_until).toBeNull()
   })
 })

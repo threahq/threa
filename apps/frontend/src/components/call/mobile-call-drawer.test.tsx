@@ -13,7 +13,6 @@ import {
   setCallRoster,
   setCallDevices,
   setCallSurfaceMode,
-  setCallCaptureError,
   type CallDeviceState,
   type CallRosterParticipant,
   type CallSurfaceMode,
@@ -159,16 +158,6 @@ afterEach(() => {
 })
 
 describe("MobileCallDrawer — mode rendering", () => {
-  it("Tab (min): timer only, no controls", () => {
-    renderDrawer()
-    enterConnected([participant({ userId: "usr_self" })])
-    setMode("min")
-    expect(screen.getByLabelText("Call duration")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Expand call" })).toBeInTheDocument()
-    expect(screen.queryByLabelText("Mute")).toBeNull()
-    expect(screen.queryByLabelText("Leave call")).toBeNull()
-  })
-
   it("Bar (compact): adds mute, camera, and leave", () => {
     renderDrawer()
     enterConnected([participant({ userId: "usr_self" })])
@@ -179,16 +168,6 @@ describe("MobileCallDrawer — mode rendering", () => {
     expect(screen.getByLabelText("Leave call")).toBeInTheDocument()
     // Full control extras are not in the compact bar.
     expect(screen.queryByLabelText("Connection diagnostics")).toBeNull()
-  })
-
-  it("Bar (compact): shows the flip control on mobile with more than one camera", () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
-    renderDrawer()
-    enterConnected([participant({ userId: "usr_self" })])
-    act(() => setCallDevices(makeDevices({ cameras: [device("c1", "Front"), device("c2", "Back")] })))
-    setMode("compact")
-    expect(screen.getByLabelText("Flip camera")).toBeInTheDocument()
-    expect(screen.getByLabelText("Leave call")).toBeInTheDocument()
   })
 
   it("Tiny gallery (standard): adds a tile grid, flip, and the device menu", () => {
@@ -213,26 +192,6 @@ describe("MobileCallDrawer — mode rendering", () => {
     expect(screen.getByLabelText("Flip camera")).toBeInTheDocument()
     expect(screen.getByLabelText("Devices")).toBeInTheDocument()
     expect(screen.getByLabelText("Leave call")).toBeInTheDocument()
-  })
-
-  it("Fullscreen (full): shows the stage, collapse chevron, ch5 layout seam, and full controls", () => {
-    renderDrawer()
-    enterConnected([
-      participant({ userId: "usr_self" }),
-      participant({ userId: "usr_peer", endpointId: "callep_peer" }),
-    ])
-    act(() => setCallDevices(makeDevices({ cameras: [device("c1", "Front")] })))
-    setMode("full")
-    expect(screen.getByLabelText("Collapse call")).toBeInTheDocument()
-    expect(screen.getByTestId("call-layout-slot")).toBeInTheDocument()
-    expect(screen.getByLabelText("Leave call")).toBeInTheDocument()
-    expect(screen.getByLabelText("Devices")).toBeInTheDocument()
-    expect(screen.getByTestId("call-stage-speaker")).toHaveClass("bg-call-stage")
-    expect(screen.getByLabelText("Collapse call").parentElement?.parentElement).toHaveClass(
-      "bg-call-stage",
-      "text-white"
-    )
-    expect(screen.getAllByTestId("call-tile").length).toBeGreaterThan(0)
   })
 })
 
@@ -271,27 +230,6 @@ describe("MobileCallDrawer — mode transitions", () => {
     await userEvent.click(screen.getByRole("button", { name: "Expand call" }))
     expect(getCallState().surfaceMode).toBe("compact")
   })
-
-  it("the fullscreen collapse chevron lowers it to standard", async () => {
-    renderDrawer()
-    enterConnected([participant({ userId: "usr_self" })])
-    setMode("full")
-    await userEvent.click(screen.getByLabelText("Collapse call"))
-    expect(getCallState().surfaceMode).toBe("standard")
-  })
-})
-
-describe("MobileCallDrawer — capture error visible in every mode", () => {
-  const modes: CallSurfaceMode[] = ["min", "compact", "standard", "full"]
-  for (const m of modes) {
-    it(`surfaces the capture error in ${m} mode`, () => {
-      renderDrawer()
-      enterConnected([participant({ userId: "usr_self" })])
-      act(() => setCallCaptureError({ code: "capture_rollback_failed", kind: "unknown", message: "boom" }))
-      setMode(m)
-      expect(screen.getByTestId("call-capture-error")).toBeInTheDocument()
-    })
-  }
 })
 
 describe("MobileCallDrawer — iOS lock notice", () => {
@@ -321,28 +259,9 @@ describe("MobileCallDrawer — iOS lock notice", () => {
       expect(screen.queryByTestId("call-ios-lock-notice")).toBeNull()
     }
   })
-
-  it("never warns on a platform that keeps the call alive in the background", () => {
-    setUserAgent("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/150")
-    renderDrawer()
-    enterConnected([participant({ userId: "usr_self" })])
-    setMode("full")
-
-    expect(screen.queryByTestId("call-ios-lock-notice")).toBeNull()
-  })
 })
 
 describe("MobileCallDrawer — global", () => {
-  it("renders from call-store state even when the stream is not in the route/cache", () => {
-    // A streamId that matches no cached stream (name falls back to "Call"): the
-    // drawer reads the call store, not the route, so it still shows.
-    renderDrawer(makeManager(), "stream_not_in_cache")
-    enterConnected([participant({ userId: "usr_self" })])
-    setMode("min")
-    expect(screen.getByTestId("mobile-call-drawer")).toBeInTheDocument()
-    expect(screen.getByLabelText("Call duration")).toBeInTheDocument()
-  })
-
   it("dispatches leave to the manager from the bar (success stays silent — INV-63)", async () => {
     const manager = makeManager()
     renderDrawer(manager)

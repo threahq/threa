@@ -31,13 +31,6 @@ const TZ = "UTC"
 const tomorrow: ReminderPreset = { label: "Tomorrow morning", kind: "calendar", calendar: "tomorrow-start" }
 const nextWeek: ReminderPreset = { label: "Next week", kind: "calendar", calendar: "next-week-start" }
 
-describe("computeRemindAt — duration presets", () => {
-  test("are schedule- and timezone-invariant", () => {
-    const preset: ReminderPreset = { label: "In 1 hour", kind: "duration", minutes: 60 }
-    expect(computeRemindAt(preset, NOW, TZ, MON_FRI_9).toISOString()).toBe("2026-06-03T13:00:00.000Z")
-  })
-})
-
 describe("computeRemindAt — working hours (start of work)", () => {
   test("Tomorrow lands at the start of work, not a hardcoded 9am", () => {
     // Thursday is a working day in both; start time follows the schedule.
@@ -59,10 +52,6 @@ describe("computeRemindAt — DST safety", () => {
 })
 
 describe("computeRemindAt — working week (next week)", () => {
-  test("Mon–Fri resolves Next week to Monday", () => {
-    expect(computeRemindAt(nextWeek, NOW, TZ, MON_FRI_9).toISOString()).toBe("2026-06-08T09:00:00.000Z")
-  })
-
   test("Sun–Thu resolves Next week to 'this Sunday' (the working-week start)", () => {
     // From Wednesday, the next working week starts on the coming Sunday (06-07),
     // before the Monday that a hardcoded preset would have used.

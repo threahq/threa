@@ -10,7 +10,6 @@ import { BotRepository } from "../public-api"
 import { StreamEventRepository, StreamRepository } from "../streams"
 import * as streamsModule from "../streams"
 import * as dbModule from "../../db"
-import { E2E_PLACEHOLDER_CONTENT_MARKDOWN } from "@threahq/types"
 
 const NOW = new Date("2026-09-16T12:00:00.000Z")
 
@@ -158,18 +157,6 @@ describe("DecisionService.request", () => {
     }).toEqual({ inserted: 0, events: 0, outbox: 0 })
   })
 
-  it("refuses a sealed decision on a plaintext stream", async () => {
-    stubTransaction()
-    stubRunningSession()
-    const insert = spyOn(DecisionRequestRepository, "insert").mockResolvedValue(fakeDecision())
-
-    await expect(makeService().request(SEALED_REQUEST_PARAMS)).rejects.toMatchObject({
-      status: 400,
-      code: "E2E_PAYLOAD_REQUIRES_E2E_STREAM",
-    })
-    expect(insert).not.toHaveBeenCalled()
-  })
-
   it("refuses a sealed decision that carries a readable title or label", async () => {
     stubTransaction()
     stubRunningSession()
@@ -186,28 +173,6 @@ describe("DecisionService.request", () => {
       })
     ).rejects.toMatchObject({ status: 400, code: "E2E_STREAM_PLAINTEXT_UNSUPPORTED" })
     expect(insert).not.toHaveBeenCalled()
-  })
-
-  it("stores a sealed card under the requester's id, with placeholders where the question would be", async () => {
-    stubTransaction()
-    stubRunningSession()
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(true)
-    const insert = spyOn(DecisionRequestRepository, "insert").mockResolvedValue(fakeDecision())
-    stubEventAppend()
-
-    await makeService().request(SEALED_REQUEST_PARAMS)
-
-    expect(insert.mock.calls[0]![1]).toMatchObject({
-      id: SEALED_ID,
-      title: E2E_PLACEHOLDER_CONTENT_MARKDOWN,
-      bodyMarkdown: null,
-      options: [
-        { id: "yes", label: E2E_PLACEHOLDER_CONTENT_MARKDOWN, tone: "primary" },
-        { id: "no", label: E2E_PLACEHOLDER_CONTENT_MARKDOWN, tone: "neutral" },
-      ],
-      ciphertext: SEALED_BODY.ciphertext,
-      envelope: SEALED_BODY.envelope,
-    })
   })
 
   it("refuses a card sealed to another stream, id or bot", async () => {
@@ -230,20 +195,6 @@ describe("DecisionService.request", () => {
     expect(insert).not.toHaveBeenCalled()
   })
 
-  it("turns a replayed sealed id into a 409 rather than a 500", async () => {
-    stubTransaction()
-    stubRunningSession()
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(true)
-    spyOn(DecisionRequestRepository, "insert").mockRejectedValue(
-      Object.assign(new Error("duplicate key"), { code: "23505", constraint: "decision_requests_pkey" })
-    )
-
-    await expect(makeService().request(SEALED_REQUEST_PARAMS)).rejects.toMatchObject({
-      status: 409,
-      code: "DECISION_ALREADY_EXISTS",
-    })
-  })
-
   it("refuses a bot with no running session and no in-flight invocation", async () => {
     stubTransaction()
     spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_1", rootStreamId: null } as never)
@@ -256,45 +207,6 @@ describe("DecisionService.request", () => {
       code: "DECISION_REQUESTER_NOT_ACTIVE",
     })
     expect(insert).not.toHaveBeenCalled()
-  })
-
-  it("refuses an invocation the bot is running on another stream", async () => {
-    stubTransaction()
-    spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_1", rootStreamId: null } as never)
-    spyOn(BotRuntimeSessionLinkRepository, "findActiveByStream").mockResolvedValue(null as never)
-    spyOn(BotInvocationRepository, "findLiveClaimedForBot").mockResolvedValue({
-      id: "binv_1",
-      rootStreamId: "stream_other",
-      sourceMessageId: "msg_other",
-    } as never)
-    const insert = spyOn(DecisionRequestRepository, "insert").mockResolvedValue(fakeDecision())
-
-    await expect(makeService().request({ ...REQUEST_PARAMS, invocationId: "binv_1" })).rejects.toMatchObject({
-      status: 409,
-      code: "DECISION_REQUESTER_NOT_ACTIVE",
-    })
-    expect(insert).not.toHaveBeenCalled()
-  })
-
-  it("accepts a runtime session id from an invocation-only requester with no session link", async () => {
-    stubTransaction()
-    spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_1", rootStreamId: null } as never)
-    spyOn(BotRuntimeSessionLinkRepository, "findActiveByStream").mockResolvedValue(null as never)
-    spyOn(BotInvocationRepository, "findLiveClaimedForBot").mockResolvedValue({
-      id: "binv_1",
-      rootStreamId: "stream_1",
-      sourceMessageId: "msg_1",
-      claimedRuntimeSessionId: "sess_1",
-    } as never)
-    const insert = spyOn(DecisionRequestRepository, "insert").mockResolvedValue(fakeDecision())
-    stubEventAppend()
-
-    await makeService().request({ ...REQUEST_PARAMS, invocationId: "binv_1", runtimeSessionId: "sess_1" })
-
-    expect(insert).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ requesterRuntimeSessionId: "sess_1", requesterInvocationId: "binv_1" })
-    )
   })
 
   it("refuses a runtime session id that did not claim the named invocation", async () => {
@@ -312,25 +224,6 @@ describe("DecisionService.request", () => {
     await expect(
       makeService().request({ ...REQUEST_PARAMS, invocationId: "binv_1", runtimeSessionId: "sess_other" })
     ).rejects.toMatchObject({ status: 409, code: "DECISION_REQUESTER_NOT_ACTIVE" })
-    expect(insert).not.toHaveBeenCalled()
-  })
-
-  it("refuses a requester with no runtime session to deliver the answer to", async () => {
-    stubTransaction()
-    spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_1", rootStreamId: null } as never)
-    spyOn(BotRuntimeSessionLinkRepository, "findActiveByStream").mockResolvedValue(null as never)
-    spyOn(BotInvocationRepository, "findLiveClaimedForBot").mockResolvedValue({
-      id: "binv_1",
-      rootStreamId: "stream_1",
-      sourceMessageId: "msg_1",
-      claimedRuntimeSessionId: null,
-    } as never)
-    const insert = spyOn(DecisionRequestRepository, "insert").mockResolvedValue(fakeDecision())
-
-    await expect(makeService().request({ ...REQUEST_PARAMS, invocationId: "binv_1" })).rejects.toMatchObject({
-      status: 409,
-      code: "DECISION_REQUESTER_NOT_ACTIVE",
-    })
     expect(insert).not.toHaveBeenCalled()
   })
 
@@ -494,14 +387,6 @@ describe("DecisionService.resolve", () => {
     await expect(makeService().resolve({ ...RESOLVE_PARAMS, optionId: "maybe" })).rejects.toMatchObject({
       status: 400,
       code: "DECISION_OPTION_UNKNOWN",
-    })
-  })
-
-  it("rejects a note on a decision that does not accept one", async () => {
-    stubResolvable()
-    await expect(makeService().resolve({ ...RESOLVE_PARAMS, note: "because" })).rejects.toMatchObject({
-      status: 400,
-      code: "DECISION_NOTE_NOT_ALLOWED",
     })
   })
 

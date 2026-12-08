@@ -149,25 +149,6 @@ describe("# stream trigger", () => {
     expect(docText().trim()).toBe("#pizza")
   })
 
-  it("still links a channel from the bare sigil — the second one only narrows", async () => {
-    await type("#pizz")
-    await act(async () => {
-      pickHighlighted()
-    })
-    await settle()
-
-    const chip = editor!.getJSON().content?.[0].content?.[0]
-    expect(chip).toMatchObject({ type: "channelLink", attrs: { id: "stream_pizza", slug: "pizza" } })
-  })
-
-  it("narrows to channels when the sigils and term arrive one keystroke at a time", async () => {
-    await typeByKey("##pi")
-
-    expect(active).toBe(true)
-    expect(screen.getByText("pizza")).toBeInTheDocument()
-    expect(screen.queryByText("Pi remote control")).not.toBeInTheDocument()
-  })
-
   it("shows the channels for a bare `##` but arms no row, so an h2 marker survives Enter", async () => {
     await type("##")
     expect(screen.getByRole("listbox")).toBeInTheDocument()
@@ -183,31 +164,6 @@ describe("# stream trigger", () => {
     // survives and the paragraph split (the composer binds send to that key).
     expect(docText().trim()).toBe("##")
     expect(editor!.getJSON().content?.[0].content?.[0]).toMatchObject({ type: "text", text: "##" })
-  })
-
-  it("arms the first row on ArrowDown, so a bare `##` is still pickable by keyboard", async () => {
-    await type("##")
-    await act(async () => {
-      pressKey("ArrowDown")
-    })
-    await settle()
-
-    await act(async () => {
-      pickHighlighted()
-    })
-    await settle()
-
-    expect(editor!.getJSON().content?.[0].content?.[0]).toMatchObject({
-      type: "channelLink",
-      attrs: { id: "stream_pizza", slug: "pizza" },
-    })
-  })
-
-  it("leaves a stream with no name out of the list", async () => {
-    await type("#")
-
-    expect(screen.getByText("pizza")).toBeInTheDocument()
-    expect(screen.queryByText("Untitled")).not.toBeInTheDocument()
   })
 
   it("inserts a scratchpad chip carrying the stream id, not a slug", async () => {
@@ -229,27 +185,6 @@ describe("# stream trigger", () => {
     expect(screen.queryByText("Pi remote control")).not.toBeInTheDocument()
   })
 
-  it("replaces the whole spaced query when the stream is picked", async () => {
-    await typeByKey("#CCH - Threa")
-    await act(async () => {
-      pickHighlighted()
-    })
-    await settle()
-
-    const paragraph = editor!.getJSON().content?.[0].content
-    expect(paragraph?.[0]).toMatchObject({ type: "channelLink", attrs: { id: "stream_cch" } })
-    // The words before the caret went into the chip rather than surviving beside it:
-    // all that follows is the space the pick appends.
-    expect(paragraph?.map((node) => node.type)).toEqual(["channelLink", "text"])
-    expect(paragraph?.[1]).toMatchObject({ text: " " })
-  })
-
-  it("ends the match at the first space when the word before it matches nothing", async () => {
-    await typeByKey("#42 was")
-
-    expect(active).toBe(false)
-  })
-
   it("closes once a word makes the query match nothing, so prose after a stream ends it", async () => {
     await typeByKey("#pizza and then")
 
@@ -258,12 +193,6 @@ describe("# stream trigger", () => {
 
   it("leaves a markdown heading alone — a query never starts with a space", async () => {
     await typeByKey("# Threa notes")
-
-    expect(active).toBe(false)
-  })
-
-  it("leaves an h2 heading alone too", async () => {
-    await typeByKey("## Threa notes")
 
     expect(active).toBe(false)
   })

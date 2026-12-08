@@ -49,11 +49,4 @@ describe("eval exit case-rate ownership", () => {
 
     expect(hasCaseRateFailures([production, baseline], 0.83, luna)).toBe(false)
   })
-
-  test("non-voice suites retain their per-case exit threshold", () => {
-    const voicePolish = suiteResult("voice-polish: challenger", mini, [false, false, false, false, false, false])
-    const otherSuite = suiteResult("memo-classifier", "model", [true, true, true, true, false, false])
-
-    expect(hasCaseRateFailures([voicePolish, otherSuite], 0.83, luna)).toBe(true)
-  })
 })

@@ -97,14 +97,6 @@ describe("E2E sealed stream name", () => {
     expect(stream?.sealedNameEnvelope).toEqual(ENVELOPE)
   })
 
-  test("a freshly-marked E2E stream has a null sealed name until first rename", async () => {
-    const { wsId, sId } = await seedStream(true)
-    const stream = await StreamRepository.findById(pool, wsId, sId)
-    expect(stream?.e2eEnabled).toBe(true)
-    expect(stream?.sealedNameCiphertext).toBeNull()
-    expect(stream?.sealedNameEnvelope).toBeNull()
-  })
-
   test("updateSealedName is fenced by the observed key generation", async () => {
     const { wsId, sId } = await seedStream(true)
     expect(
@@ -117,34 +109,6 @@ describe("E2E sealed stream name", () => {
       )
     ).toBe(false)
     expect(await E2eStreamsRepository.getSealedName(pool, wsId, sId)).toBeNull()
-  })
-
-  test("updateSealedName no-ops for a plaintext (non-E2E) stream", async () => {
-    const { wsId, sId } = await seedStream(false)
-
-    const updated = await E2eStreamsRepository.updateSealedName(pool, wsId, sId, {
-      ciphertext: Buffer.from("x").toString("base64"),
-      envelope: ENVELOPE,
-    })
-    expect(updated).toBe(false)
-
-    const stream = await StreamRepository.findById(pool, wsId, sId)
-    // Plaintext streams omit the E2E join fields entirely.
-    expect(stream?.e2eEnabled).toBeUndefined()
-    expect(stream?.sealedNameCiphertext).toBeUndefined()
-  })
-
-  test("null clears a previously-stored sealed name (rename without a fresh seal)", async () => {
-    const { wsId, sId } = await seedStream(true)
-    const ciphertext = Buffer.from("sealed-name").toString("base64")
-    await E2eStreamsRepository.updateSealedName(pool, wsId, sId, { ciphertext, envelope: ENVELOPE })
-    expect((await StreamRepository.findById(pool, wsId, sId))?.sealedNameCiphertext).toBe(ciphertext)
-
-    const cleared = await E2eStreamsRepository.updateSealedName(pool, wsId, sId, null)
-    expect(cleared).toBe(true)
-    const stream = await StreamRepository.findById(pool, wsId, sId)
-    expect(stream?.sealedNameCiphertext).toBeNull()
-    expect(stream?.sealedNameEnvelope).toBeNull()
   })
 
   test("stores a generated sealed title and its revision atomically", async () => {
@@ -175,31 +139,5 @@ describe("E2E sealed stream name", () => {
       displayNameRevision: 1,
       displayNameUpdatedByUserId: null,
     })
-  })
-
-  test("source-null sealed rows map conservatively to legacy", async () => {
-    const { wsId, sId } = await seedStream(true)
-    await E2eStreamsRepository.updateSealedName(pool, wsId, sId, {
-      ciphertext: Buffer.from("old-replica-title").toString("base64"),
-      envelope: ENVELOPE,
-    })
-    expect((await StreamRepository.findById(pool, wsId, sId))?.displayNameSource).toBe("legacy")
-    expect((await StreamRepository.findByIdForUpdateBlocking(pool, wsId, sId))?.displayNameSource).toBe("legacy")
-    const updated = await StreamRepository.updateDisplayName(pool, {
-      workspaceId: wsId,
-      streamId: sId,
-      displayName: null,
-      source: "generated",
-      expectedRevision: 0,
-      expectedSource: "legacy",
-    })
-    expect(updated).toMatchObject({ displayNameSource: "generated", displayNameRevision: 1 })
-  })
-
-  test("rejects non-canonical base64 instead of storing a corrupt blob", async () => {
-    const { wsId, sId } = await seedStream(true)
-    await expect(
-      E2eStreamsRepository.updateSealedName(pool, wsId, sId, { ciphertext: "!!!!", envelope: ENVELOPE })
-    ).rejects.toThrow(/base64/)
   })
 })

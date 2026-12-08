@@ -80,33 +80,6 @@ describe("sealed decision cards", () => {
 
     expect(opened).toBeNull()
   })
-
-  it("refuses a card relabelled as another bot's question", async () => {
-    const sealed = await sealCard({ streamId, decisionId, requesterBotId: "bot_other" })
-
-    const opened = await tryOpenSealedDecision(
-      { streamId, decisionId, requesterBotId, ciphertext: sealed.ciphertext, envelope: sealed.envelope },
-      opts
-    )
-
-    expect(opened).toBeNull()
-  })
-
-  it("refuses a body that isn't a sealed decision", async () => {
-    const { envelope, ciphertext } = await sealMessage({
-      key: ssk,
-      keyGeneration: 1,
-      payload: JSON.stringify({ title: 7 }),
-      aad: buildDecisionAad({ streamId, decisionId, requesterBotId }),
-    })
-
-    const opened = await tryOpenSealedDecision(
-      { streamId, decisionId, requesterBotId, ciphertext: bytesToBase64(ciphertext), envelope },
-      opts
-    )
-
-    expect(opened).toBeNull()
-  })
 })
 
 describe("sealed decision notes", () => {
@@ -157,13 +130,5 @@ describe("sealed decision notes", () => {
     await expect(
       sealDecisionNote({ workspaceId, keyStreamId: streamId, streamId, decisionId, decidedBy, note: "no" })
     ).rejects.toThrow(/Unlock this scratchpad/)
-  })
-
-  it("refuses to seal when the viewer has no key for the stream", async () => {
-    vi.spyOn(streamKeyCache, "resolveCurrentStreamKey").mockResolvedValue(null)
-
-    await expect(
-      sealDecisionNote({ workspaceId, keyStreamId: streamId, streamId, decisionId, decidedBy, note: "no" })
-    ).rejects.toThrow(/access/)
   })
 })

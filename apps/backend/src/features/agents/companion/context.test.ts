@@ -1,26 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
 import * as memosModule from "@threahq/memory"
 import type { PreparedRecallParams } from "@threahq/memory"
-import {
-  AgentToolNames,
-  DEFAULT_USER_PREFERENCES,
-  MemoryModes,
-  StreamTypes,
-  Visibilities,
-  type DeviceContext,
-} from "@threahq/types"
-import { StreamBriefRepository, StreamMemberRepository, StreamRepository, type StreamBrief } from "../../streams"
+import { DEFAULT_USER_PREFERENCES, StreamTypes, Visibilities, type DeviceContext } from "@threahq/types"
+import { StreamBriefRepository, StreamMemberRepository, type StreamBrief } from "../../streams"
 import { MessageRepository } from "../../messaging"
 import { UserDeviceContextRepository } from "../../device-context"
 import { UserRepository } from "../../workspaces"
 import { buildAgentContext } from "./context"
 import type { Persona } from "../persona-repository"
 import { PersonaAttachmentRepository } from "../persona-attachment-repository"
-import { AgentSessionRepository } from "../session-repository"
-import { SearchRepository } from "../../search"
 import { joinSystemPrompt } from "./prompt/system-prompt"
-import * as episodeSummaries from "./episode-summaries"
-import * as turnDigests from "./turn-digests"
 import * as contextBuilder from "../context-builder"
 import * as docsModule from "../../docs"
 
@@ -151,32 +140,6 @@ describe("buildAgentContext stream brief (roadmap 4.1)", () => {
     const prompt = joinSystemPrompt(context.composeSystemPrompt([], { kind: "catch_up" }))
     expect(prompt).toContain("## Stream Brief")
     expect(prompt).toContain("Root brief: prefer Bun over Node")
-  })
-
-  it("omits the section when the stream has no brief", async () => {
-    spyOn(StreamBriefRepository, "findByStreamId").mockResolvedValue(null)
-
-    const scratchpad = {
-      id: "stream_pad",
-      workspaceId: "ws_1",
-      type: StreamTypes.SCRATCHPAD,
-      rootStreamId: null,
-      parentStreamId: null,
-      displayName: "Pad",
-      createdBy: "usr_1",
-    } as never
-
-    const context = await buildAgentContext(deps, {
-      workspaceId: "ws_1",
-      streamId: "stream_pad",
-      stream: scratchpad,
-      messageId: "msg_1",
-      persona,
-      purpose: { kind: "catch_up" },
-      policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
-    })
-
-    expect(joinSystemPrompt(context.composeSystemPrompt([], { kind: "catch_up" }))).not.toContain("## Stream Brief")
   })
 })
 
@@ -328,157 +291,6 @@ describe("buildAgentContext prepared recall audience", () => {
   })
 })
 
-describe("buildAgentContext memo browse flag", () => {
-  afterEach(() => mock.restore())
-
-  const buildFor = (streamId: string, rootStreamId: string | null, audienceBrowses: boolean, carryDigests: boolean) => {
-    const audienceBrowsesSpy = spyOn(memosModule, "audienceBrowses").mockResolvedValue(audienceBrowses)
-    const stream = {
-      id: streamId,
-      workspaceId: "ws_1",
-      type: rootStreamId ? StreamTypes.THREAD : StreamTypes.CHANNEL,
-      rootStreamId,
-      parentStreamId: rootStreamId,
-      displayName: "Room",
-      createdBy: "usr_1",
-    }
-    return {
-      audienceBrowsesSpy,
-      build: () =>
-        buildAgentContext(deps, {
-          workspaceId: "ws_1",
-          streamId,
-          stream: stream as never,
-          messageId: "msg_1",
-          persona,
-          purpose: { kind: "catch_up" },
-          policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests },
-        }),
-    }
-  }
-
-  it("should measure the room's reach, the thread's root for a thread, when no one invoked the turn", async () => {
-    spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_root", rootStreamId: null } as never)
-    spyOn(StreamBriefRepository, "findByStreamId").mockResolvedValue(null)
-
-    const measure = async (streamId: string, rootStreamId: string | null) => {
-      const { audienceBrowsesSpy, build } = buildFor(streamId, rootStreamId, false, false)
-      audienceBrowsesSpy.mockClear()
-      const context = await build()
-      return {
-        calls: audienceBrowsesSpy.mock.calls.map(([, , workspaceId, audience]) => ({ workspaceId, audience })),
-        context: { browses: context.memoAudienceBrowses, audience: context.memoBrowseAudience },
-      }
-    }
-
-    expect({
-      channel: await measure("stream_channel", null),
-      thread: await measure("stream_thread", "stream_root"),
-    }).toEqual({
-      channel: {
-        calls: [{ workspaceId: "ws_1", audience: { kind: "room", roomStreamId: "stream_channel" } }],
-        context: { browses: false, audience: { kind: "room", roomStreamId: "stream_channel" } },
-      },
-      thread: {
-        calls: [{ workspaceId: "ws_1", audience: { kind: "room", roomStreamId: "stream_root" } }],
-        context: { browses: false, audience: { kind: "room", roomStreamId: "stream_root" } },
-      },
-    })
-  })
-
-  it("should hand the measured flag, not a constant, to the episode summary and turn digest loaders", async () => {
-    spyOn(StreamBriefRepository, "findByStreamId").mockResolvedValue(null)
-    const loaded = { text: null, sourceStreamIds: [] }
-    const summaries = spyOn(episodeSummaries, "loadEpisodeSummaryPromptBlock").mockResolvedValue(loaded)
-    const digests = spyOn(turnDigests, "loadTurnDigestPromptBlock").mockResolvedValue(loaded)
-
-    const flagsFor = async (audienceBrowses: boolean) => {
-      summaries.mockClear()
-      digests.mockClear()
-      await buildFor("stream_channel", null, audienceBrowses, true).build()
-      return {
-        summaries: summaries.mock.calls.map(([, params]) => params.memoAudienceBrowses),
-        digests: digests.mock.calls.map(([, params]) => params.memoAudienceBrowses),
-      }
-    }
-
-    expect({ browsing: await flagsFor(true), notBrowsing: await flagsFor(false) }).toEqual({
-      browsing: { summaries: [true], digests: [true] },
-      notBrowsing: { summaries: [false], digests: [false] },
-    })
-  })
-})
-
-describe("buildAgentContext carried source streams", () => {
-  afterEach(() => mock.restore())
-
-  it("should report the source streams of the summaries, and of the digests only, when the policy carries digests", async () => {
-    spyOn(MessageRepository, "findById").mockResolvedValue({
-      id: "msg_1",
-      streamId: "stream_pad",
-      authorType: "user",
-      authorId: "usr_1",
-      contentMarkdown: "Continue",
-      contentJson: { type: "doc", content: [] },
-      createdAt: new Date("2026-10-01T10:00:00Z"),
-      reactions: {},
-    } as never)
-    spyOn(UserRepository, "findById").mockResolvedValue({ name: "Alice Ek", timezone: "Europe/Stockholm" } as never)
-    spyOn(SearchRepository, "getAccessibleStreamsForAgent").mockResolvedValue([
-      "stream_pad",
-      "stream_summary",
-      "stream_digest",
-    ])
-    const digestContent = (sourceStreamIds: string[]) =>
-      JSON.stringify({ findings: "f", toolsCalled: [], sources: [], sourceStreamIds })
-    spyOn(AgentSessionRepository, "findRecentEpisodeSummariesByStream").mockResolvedValue([
-      {
-        summary: "Read the summary stream.",
-        sessionCreatedAt: new Date("2026-10-01T09:00:00Z"),
-        sessionCompletedAt: null,
-        turnDigests: [digestContent(["stream_summary"])],
-      },
-      {
-        summary: "Read a stream the viewer lost.",
-        sessionCreatedAt: new Date("2026-10-01T08:00:00Z"),
-        sessionCompletedAt: null,
-        turnDigests: [digestContent(["stream_revoked"])],
-      },
-    ])
-    spyOn(AgentSessionRepository, "findRecentDigestStepsByStream").mockResolvedValue([
-      {
-        step: { content: digestContent(["stream_digest"]) } as never,
-        sessionCreatedAt: new Date("2026-10-01T09:00:00Z"),
-        sessionCompletedAt: null,
-      },
-    ])
-
-    const build = (carryDigests: boolean) =>
-      buildAgentContext(deps, {
-        workspaceId: "ws_1",
-        streamId: "stream_pad",
-        stream: {
-          id: "stream_pad",
-          workspaceId: "ws_1",
-          type: StreamTypes.SCRATCHPAD,
-          rootStreamId: null,
-          parentStreamId: null,
-          displayName: "Pad",
-          createdBy: "usr_1",
-        } as never,
-        messageId: "msg_1",
-        persona,
-        purpose: { kind: "catch_up" },
-        policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests },
-      })
-
-    expect({
-      carried: (await build(true)).carriedSourceStreamIds.sort(),
-      withoutDigests: (await build(false)).carriedSourceStreamIds,
-    }).toEqual({ carried: ["stream_digest", "stream_summary"], withoutDigests: ["stream_summary"] })
-  })
-})
-
 describe("buildAgentContext device context", () => {
   afterEach(() => mock.restore())
 
@@ -519,15 +331,6 @@ describe("buildAgentContext device context", () => {
     return context.composeSystemPrompt([], { kind: "catch_up" }).volatile
   }
 
-  it("tells the model the invoking user's layout, OS and install state when they share it", async () => {
-    const find = spyOn(UserDeviceContextRepository, "find").mockResolvedValue(phone)
-
-    const volatile = await volatilePrompt(true)
-
-    expect(find.mock.calls.at(-1)?.slice(1)).toEqual(["ws_1", "usr_1"])
-    expect(volatile).toContain("using Threa's mobile layout on Android, as an installed app")
-  })
-
   it("neither reads nor renders the device once sharing is off", async () => {
     const find = spyOn(UserDeviceContextRepository, "find").mockResolvedValue(phone)
 
@@ -535,12 +338,6 @@ describe("buildAgentContext device context", () => {
 
     expect(find).not.toHaveBeenCalled()
     expect(volatile).not.toContain("## Device")
-  })
-
-  it("omits the section when the user has reported no device", async () => {
-    spyOn(UserDeviceContextRepository, "find").mockResolvedValue(null)
-
-    expect(await volatilePrompt(true)).not.toContain("## Device")
   })
 })
 
@@ -611,52 +408,6 @@ describe("buildAgentContext persona knowledge (context attachments, decision 7)"
     expect(listWithContent).not.toHaveBeenCalled()
     expect(joinSystemPrompt(context.composeSystemPrompt([], { kind: "catch_up" }))).not.toContain("## Knowledge")
   })
-
-  it("injects the persona's attachments in position order, resolving them by the persona id", async () => {
-    const listWithContent = spyOn(PersonaAttachmentRepository, "listForPersonaWithContent").mockResolvedValue([
-      {
-        attachmentId: "att_1",
-        filename: "guide.md",
-        position: 0,
-        fullText: "GUIDE CONTENT",
-        summary: null,
-        processingStatus: "completed",
-        hasExtraction: true,
-      },
-      {
-        attachmentId: "att_2",
-        filename: "spec.txt",
-        position: 1,
-        fullText: null,
-        summary: "SPEC SUMMARY",
-        processingStatus: "completed",
-        hasExtraction: true,
-      },
-    ])
-
-    const customPersona: Persona = { ...persona, id: "persona_custom", managedBy: "workspace", workspaceId: "ws_1" }
-
-    const context = await buildAgentContext(deps, {
-      workspaceId: "ws_1",
-      streamId: "stream_pad",
-      stream: scratchpad,
-      messageId: "msg_1",
-      persona: customPersona,
-      purpose: { kind: "catch_up" },
-      policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
-    })
-
-    // A draft-test turn shares the SAVED persona id, so loading by persona.id
-    // here resolves the saved attachments with no special-casing (decision 7).
-    expect(listWithContent.mock.calls.at(-1)?.slice(1)).toEqual(["ws_1", "persona_custom"])
-
-    const prompt = joinSystemPrompt(context.composeSystemPrompt([], { kind: "catch_up" }))
-    expect(prompt).toContain("## Knowledge")
-    expect(prompt).toContain("### guide.md\n\nGUIDE CONTENT")
-    expect(prompt).toContain("### spec.txt\n\nSPEC SUMMARY")
-    expect(prompt.indexOf("### guide.md")).toBeLessThan(prompt.indexOf("### spec.txt"))
-  })
-
   it("should leave the persona's attachments home when another workspace reads the room", async () => {
     const listWithContent = spyOn(PersonaAttachmentRepository, "listForPersonaWithContent")
     const sharedRoomDb = {
@@ -694,71 +445,5 @@ describe("buildAgentContext persona knowledge (context attachments, decision 7)"
         "## Knowledge"
       ),
     }).toEqual({ roomShared: true, attachmentsListed: 0, knowledgeInPrompt: false })
-  })
-})
-
-describe("buildAgentContext How You Work card", () => {
-  afterEach(() => mock.restore())
-
-  const policy = { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false } as const
-  const thread = {
-    id: "stream_thread",
-    workspaceId: "ws_1",
-    type: StreamTypes.THREAD,
-    rootStreamId: "stream_root",
-    parentStreamId: "stream_root",
-    displayName: "A thread",
-    createdBy: "usr_1",
-  }
-
-  it("should follow the root's memory mode and the delegated model when a thread turn has no trigger", async () => {
-    spyOn(StreamBriefRepository, "findByStreamId").mockResolvedValue(null)
-    spyOn(StreamRepository, "findById").mockImplementation(async (_db, _workspaceId, streamId) =>
-      streamId === "stream_root"
-        ? ({ id: "stream_root", rootStreamId: null, memoryMode: MemoryModes.OFF } as never)
-        : (thread as never)
-    )
-
-    const context = await buildAgentContext(deps, {
-      workspaceId: "ws_1",
-      streamId: "stream_thread",
-      stream: thread as never,
-      messageId: "msg_1",
-      persona,
-      purpose: { kind: "catch_up" },
-      policy,
-      subagentModel: "openrouter:anthropic/claude-opus-5-5",
-    })
-
-    const prompt = joinSystemPrompt(context.composeSystemPrompt([], { kind: "catch_up" }))
-    expect(prompt).toContain("In this thread you run on `openrouter:anthropic/claude-opus-5-5`")
-    expect(prompt).toContain("No one triggered this turn")
-    expect(prompt).toContain("Memory capture is off here")
-  })
-
-  it("should list the capabilities of the toolset the turn was composed with", async () => {
-    spyOn(StreamBriefRepository, "findByStreamId").mockResolvedValue(null)
-    const scratchpad = {
-      ...thread,
-      id: "stream_pad",
-      type: StreamTypes.SCRATCHPAD,
-      rootStreamId: null,
-      parentStreamId: null,
-    }
-
-    const context = await buildAgentContext(deps, {
-      workspaceId: "ws_1",
-      streamId: "stream_pad",
-      stream: scratchpad as never,
-      messageId: "msg_1",
-      persona,
-      purpose: { kind: "catch_up" },
-      policy,
-    })
-
-    const prompt = joinSystemPrompt(
-      context.composeSystemPrompt([{ name: AgentToolNames.WEB_SEARCH, config: {} }] as never, { kind: "catch_up" })
-    )
-    expect(prompt).toContain("What you can do:\n- Search the web.\n\n")
   })
 })

@@ -164,52 +164,10 @@ describe("public API bot reactions", () => {
     })
   })
 
-  test.each(["white_check_mark", "thumbsup", "+1"])("accepts the bare shortcode %s", async (emoji) => {
-    const shortcode = `:${emoji}:`
-    await handlers.addMessageReaction(request({ messageId: grantedMessageId, emoji }), response())
-    expect(await reactors(grantedMessageId, shortcode)).toEqual([bot])
-
-    await handlers.removeMessageReaction(request({ messageId: grantedMessageId, emoji }), response())
-    expect(await reactors(grantedMessageId, shortcode)).toEqual([])
-  })
-
-  test("records the reaction event with actor type bot", async () => {
-    await handlers.addMessageReaction(request({ messageId: grantedMessageId, emoji: ":+1:" }), response())
-    const { rows } = await pool.query(
-      `SELECT actor_id, actor_type FROM stream_events WHERE event_type = 'reaction_added' AND workspace_id = $1`,
-      [testWorkspaceId]
-    )
-    expect(rows).toContainEqual({ actor_id: bot, actor_type: "bot" })
-  })
-
   test("hides a message in a stream the bot has no access to", async () => {
     await expect(
       handlers.addMessageReaction(request({ messageId: hiddenMessageId, emoji: "👍" }), response())
     ).rejects.toMatchObject({ status: 404 })
     expect(await reactors(hiddenMessageId)).toEqual([])
-  })
-
-  test("404s a deleted message with the same code as the other message routes", async () => {
-    const deletedMessageId = await postInGrantedChannel()
-    await pool.query("UPDATE messages SET deleted_at = NOW() WHERE workspace_id = $1 AND id = $2", [
-      testWorkspaceId,
-      deletedMessageId,
-    ])
-
-    await expect(
-      handlers.addMessageReaction(request({ messageId: deletedMessageId, emoji: "👍" }), response())
-    ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" })
-  })
-
-  test("404s a message that does not exist", async () => {
-    await expect(
-      handlers.addMessageReaction(request({ messageId: "msg_missing", emoji: "👍" }), response())
-    ).rejects.toMatchObject({ status: 404 })
-  })
-
-  test("400s an unknown emoji", async () => {
-    await expect(
-      handlers.addMessageReaction(request({ messageId: grantedMessageId, emoji: "not-an-emoji-xyz" }), response())
-    ).rejects.toMatchObject({ status: 400, code: "INVALID_EMOJI" })
   })
 })

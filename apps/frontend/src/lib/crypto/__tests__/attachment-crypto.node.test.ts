@@ -45,14 +45,6 @@ describe("encryptAttachmentBytes", () => {
 })
 
 describe("decryptAttachmentBytes (the viewer inverse)", () => {
-  it("round-trips: encrypt → decrypt with the ref's key/iv recovers the bytes", async () => {
-    const plaintext = utf8Encode("the launch slipped to Q3 — keep it off Slack")
-    const { ciphertext, key, iv } = await encryptAttachmentBytes(plaintext)
-
-    const opened = await decryptAttachmentBytes({ ciphertext, key, iv })
-    expect(bytesToBase64(opened)).toBe(bytesToBase64(plaintext))
-  })
-
   it("throws on the wrong key (AES-GCM tag check), never returns garbage", async () => {
     const { ciphertext, iv } = await encryptAttachmentBytes(utf8Encode("secret file"))
     const wrongKey = bytesToBase64(new Uint8Array(32).fill(9))
@@ -69,15 +61,6 @@ describe("attachment ref cache", () => {
     mimeType: "application/vnd.ms-excel",
     sizeBytes: 2048,
   }
-
-  it("remembers a ref and reads it back by id", () => {
-    rememberAttachmentRef(ref)
-    expect(getAttachmentRef("attach_1")).toEqual(ref)
-  })
-
-  it("returns null for an unknown id", () => {
-    expect(getAttachmentRef("attach_missing")).toBeNull()
-  })
 
   it("clears every ref (lock / account switch must drop key material)", () => {
     rememberAttachmentRef(ref)

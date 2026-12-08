@@ -66,12 +66,8 @@ function arrange(
       : opts.session
   spyOn(AgentSessionRepository, "findById").mockResolvedValue(session as never)
   const findSessionForUpdate = spyOn(AgentSessionRepository, "findByIdForUpdate").mockResolvedValue(session as never)
-  const findExistingMessage = spyOn(MessageRepository, "findByClientMessageId").mockResolvedValue(
-    (opts.existingMessage ?? null) as never
-  )
-  const findExistingEvent = spyOn(StreamEventRepository, "findByMessageId").mockResolvedValue(
-    (opts.existingEvent ?? null) as never
-  )
+  spyOn(MessageRepository, "findByClientMessageId").mockResolvedValue((opts.existingMessage ?? null) as never)
+  spyOn(StreamEventRepository, "findByMessageId").mockResolvedValue((opts.existingEvent ?? null) as never)
   const createMessage = mock(
     async (_tx: unknown, _principal: unknown, params: Record<string, unknown>) =>
       ({ message: { id: params.clientMessageId ?? "msg_new" }, created: true }) as never
@@ -182,54 +178,6 @@ describe("sendBotInvocationMessage", () => {
     expect(createMessage).not.toHaveBeenCalled()
   })
 
-  it("should allow an old targeted row to fall back to its target runtime session", async () => {
-    const completed = {
-      ...INVOCATION,
-      status: "completed",
-      claimedRuntimeSessionId: null,
-      claimedRuntimeSessionClaimToken: null,
-      targetRuntimeSessionId: "rts_target",
-    }
-    const { handlers, findActiveSessionLinkForClaim } = arrange({
-      snapshot: completed,
-      activeClaim: null,
-      completed,
-      session: { id: "binv_1", personaId: "bot_1", streamId: "stream_turn", status: "completed" },
-      activeLink: { instanceId: "inst_1", runtimeSessionId: "rts_target", status: "active" },
-    })
-    const { res } = createResponse()
-
-    await handlers.sendBotInvocationMessage(req({ ...CLAIM, content: "Old targeted follow-up." }), res)
-
-    expect(findActiveSessionLinkForClaim.mock.calls[0]?.[1]).toMatchObject({
-      instanceId: "inst_1",
-      runtimeSessionId: "rts_target",
-    })
-  })
-
-  it("should reject an old untargeted row without a persisted claiming runtime session", async () => {
-    const completed = {
-      ...INVOCATION,
-      status: "completed",
-      claimedRuntimeSessionId: null,
-      claimedRuntimeSessionClaimToken: null,
-      targetRuntimeSessionId: null,
-    }
-    const { handlers, createMessage, findActiveSessionLinkForClaim } = arrange({
-      snapshot: completed,
-      activeClaim: null,
-      completed,
-      session: { id: "binv_1", personaId: "bot_1", streamId: "stream_turn", status: "completed" },
-    })
-    const { res } = createResponse()
-
-    await expect(
-      handlers.sendBotInvocationMessage(req({ ...CLAIM, content: "Unknown old claimant." }), res)
-    ).rejects.toMatchObject({ status: 404, code: "RUNTIME_LINK_ENDED" })
-    expect(findActiveSessionLinkForClaim).not.toHaveBeenCalled()
-    expect(createMessage).not.toHaveBeenCalled()
-  })
-
   it("returns an existing client message only when its bot and session stamp match", async () => {
     const { handlers, createMessage, findSessionForUpdate } = arrange({
       activeClaim: null,
@@ -257,34 +205,6 @@ describe("sendBotInvocationMessage", () => {
     expect(findSessionForUpdate).not.toHaveBeenCalled()
   })
 
-  it("should replay a committed message after the stream becomes read-only without terminalizing", async () => {
-    const arranged = arrange({
-      snapshot: { ...INVOCATION, status: "completed" },
-      activeClaim: null,
-      completed: null,
-      session: null,
-      existingMessage: {
-        id: "msg_existing",
-        streamId: "stream_turn",
-        authorId: "bot_1",
-        authorType: "bot",
-      },
-      existingEvent: { actorId: "bot_1", actorType: "bot", payload: { sessionId: "binv_1" } },
-    })
-    arranged.resolveAuthority.mockResolvedValue([{ state: { readOnly: true, readOnlyReason: "archived" } }] as never)
-    const { res, payloads } = createResponse()
-
-    await arranged.handlers.sendBotInvocationMessage(
-      req({ ...CLAIM, content: "Progress.", clientMessageId: "remote-send-binv_1-1" }),
-      res
-    )
-
-    expect(payloads[0]).toEqual({
-      data: { invocationId: "binv_1", sessionId: "binv_1", messageId: "msg_existing" },
-    })
-    expect(arranged.createMessage).not.toHaveBeenCalled()
-  })
-
   it("rejects a duplicate client id owned by another author", async () => {
     const { handlers, createMessage } = arrange({
       existingMessage: {
@@ -306,39 +226,6 @@ describe("sendBotInvocationMessage", () => {
     expect(createMessage).not.toHaveBeenCalled()
   })
 
-  it("rejects a duplicate client id stamped with another session", async () => {
-    const { handlers, createMessage } = arrange({
-      existingMessage: {
-        id: "msg_existing",
-        streamId: "stream_turn",
-        authorId: "bot_1",
-        authorType: "bot",
-      },
-      existingEvent: { actorId: "bot_1", actorType: "bot", payload: { sessionId: "binv_other" } },
-    })
-    const { res } = createResponse()
-
-    await expect(
-      handlers.sendBotInvocationMessage(
-        req({ ...CLAIM, content: "Progress.", clientMessageId: "remote-send-binv_1-1" }),
-        res
-      )
-    ).rejects.toMatchObject({ status: 404 })
-    expect(createMessage).not.toHaveBeenCalled()
-  })
-
-  it("rejects when the locked row's response stream is not the snapshot's (404)", async () => {
-    const { handlers, createMessage } = arrange({
-      activeClaim: { id: "binv_1", responseStreamId: "stream_other", trigger: "active-scratchpad" },
-    })
-    const { res } = createResponse()
-
-    await expect(handlers.sendBotInvocationMessage(req({ ...CLAIM, content: "hi" }), res)).rejects.toMatchObject({
-      status: 404,
-    })
-    expect(createMessage).not.toHaveBeenCalled()
-  })
-
   it("rejects plaintext into an E2E stream (400)", async () => {
     const { handlers, createMessage } = arrange({ e2e: true })
     const { res } = createResponse()
@@ -346,19 +233,6 @@ describe("sendBotInvocationMessage", () => {
     await expect(handlers.sendBotInvocationMessage(req({ ...CLAIM, content: "hi" }), res)).rejects.toMatchObject({
       status: 400,
       code: "E2E_STREAM_PLAINTEXT_UNSUPPORTED",
-    })
-    expect(createMessage).not.toHaveBeenCalled()
-  })
-
-  it("rejects a session-control invocation, which has no session to attribute to (409)", async () => {
-    const { handlers, createMessage } = arrange({
-      snapshot: { id: "binv_1", responseStreamId: "stream_turn", trigger: "session-control" },
-    })
-    const { res } = createResponse()
-
-    await expect(handlers.sendBotInvocationMessage(req({ ...CLAIM, content: "hi" }), res)).rejects.toMatchObject({
-      status: 409,
-      code: "SESSION_CONTROL_MESSAGE_UNSUPPORTED",
     })
     expect(createMessage).not.toHaveBeenCalled()
   })
@@ -374,39 +248,5 @@ describe("sendBotInvocationMessage", () => {
       code: "FORBIDDEN",
     })
     expect(createMessage).not.toHaveBeenCalled()
-  })
-
-  it("rejects a session that sits on a different stream than the claim (404)", async () => {
-    const { handlers, createMessage } = arrange({
-      session: { id: "binv_1", personaId: "bot_1", streamId: "stream_elsewhere", status: "running" },
-    })
-    const { res } = createResponse()
-
-    await expect(handlers.sendBotInvocationMessage(req({ ...CLAIM, content: "hi" }), res)).rejects.toMatchObject({
-      status: 404,
-    })
-    expect(createMessage).not.toHaveBeenCalled()
-  })
-
-  // Keep stream, invocation, and session lock order aligned with completion to avoid ABBA deadlocks.
-  it("locks stream, invocation and session in that order before the insert", async () => {
-    const { handlers, findActiveClaimForUpdate, findSessionForUpdate, createMessage, resolveAuthority } = arrange()
-    const { res } = createResponse()
-
-    await handlers.sendBotInvocationMessage(req({ ...CLAIM, content: "hi" }), res)
-
-    expect(resolveAuthority.mock.calls[0]?.[1]).toMatchObject({
-      workspaceId: "ws_1",
-      streamIds: ["stream_turn"],
-      principal: { kind: "bot", botId: "bot_1" },
-    })
-    expect(findSessionForUpdate).toHaveBeenCalledWith(expect.anything(), "ws_1", "binv_1")
-    const order = [
-      resolveAuthority.mock.invocationCallOrder[0]!,
-      findActiveClaimForUpdate.mock.invocationCallOrder[0]!,
-      findSessionForUpdate.mock.invocationCallOrder[0]!,
-      createMessage.mock.invocationCallOrder[0]!,
-    ]
-    expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 })

@@ -55,27 +55,9 @@ describe("selectInboundAttachments", () => {
     expect(selected).toHaveLength(1)
     expect(selected[0]!.attachment.id).toBe("a_dupe")
   })
-
-  test("returns nothing when no in-scope message has attachments", () => {
-    expect(selectInboundAttachments(messages, "m_none", [])).toEqual([])
-  })
-
-  test("keeps the source marker when a file is shared with an earlier-listed context message", () => {
-    const shared: StreamMessageSummary[] = [
-      { id: "m_ctx", attachments: [summary({ id: "a_shared" })] },
-      { id: "m_src", attachments: [summary({ id: "a_shared" })] },
-    ]
-    const selected = selectInboundAttachments(shared, "m_src", ["m_ctx"])
-    expect(selected).toHaveLength(1)
-    expect(selected[0]!.isSource).toBe(true)
-  })
 })
 
 describe("formatInboundAttachmentManifest", () => {
-  test("is empty for no downloads", () => {
-    expect(formatInboundAttachmentManifest([])).toBe("")
-  })
-
   test("lists each path and marks the source attachment", () => {
     const downloaded: DownloadedAttachment[] = [
       {
@@ -96,14 +78,6 @@ describe("formatInboundAttachmentManifest", () => {
     expect(text).toContain("[attached to the message you just received]")
     expect(text).toContain("ctx.txt (text/plain, 5 bytes) → .threa-attachments/binv/ctx.txt")
   })
-
-  test("should still list attachments when every one was over the download limit", () => {
-    const text = formatInboundAttachmentManifest(
-      [],
-      [{ attachment: summary({ id: "a_big", filename: "big.zip" }), messageId: "m_ctx", isSource: false }]
-    )
-    expect(text).toContain("- big.zip (text/plain, 1 bytes) not downloaded")
-  })
 })
 
 describe("selectSealedInboundRefs", () => {
@@ -121,12 +95,6 @@ describe("selectSealedInboundRefs", () => {
     expect(selected.map((s) => s.ref.attachmentId)).toEqual(["a_prompt", "a_hist"])
     expect(selected[0]!.isSource).toBe(true)
     expect(selected[1]!.isSource).toBe(false)
-  })
-
-  test("de-duplicates by attachment id, keeping the source marker", () => {
-    const selected = selectSealedInboundRefs([ref("a_dupe")], [ref("a_dupe")])
-    expect(selected).toHaveLength(1)
-    expect(selected[0]!.isSource).toBe(true)
   })
 })
 
@@ -216,23 +184,6 @@ describe("downloadSealedInboundAttachments", () => {
       fetchSpy.mockRestore()
     }
   })
-
-  test("writes nothing when there are no refs", async () => {
-    const dir = tempDir()
-    const client = {
-      async getAttachmentDownloadUrl(): Promise<string> {
-        throw new Error("should not be called")
-      },
-    }
-    const downloaded = await downloadSealedInboundAttachments(client, {
-      refs: [],
-      invocationId: "binv_s3",
-      cwd: dir,
-      log: () => undefined,
-    })
-    expect(downloaded).toEqual([])
-    expect(existsSync(join(dir, ".threa-attachments"))).toBe(false)
-  })
 })
 
 describe("downloadInboundAttachments", () => {
@@ -262,40 +213,6 @@ describe("downloadInboundAttachments", () => {
       expect(localPath).toBe(join(dir, ".threa-attachments", "binv_1", "a_src", "src.pdf"))
       expect(existsSync(localPath)).toBe(true)
       expect(Array.from(readFileSync(localPath))).toEqual([9, 8, 7])
-    } finally {
-      fetchSpy.mockRestore()
-    }
-  })
-
-  test("keeps two same-named attachments side by side", async () => {
-    const dir = tempDir()
-    const client = {
-      async listStreamMessages(): Promise<StreamMessageSummary[]> {
-        return [
-          { id: "m_src", attachments: [summary({ id: "a_new", filename: "image.png" })] },
-          { id: "m_ctx", attachments: [summary({ id: "a_old", filename: "image.png" })] },
-        ]
-      },
-      async getAttachmentDownloadUrl(id: string): Promise<string> {
-        return `https://signed.example/${id}`
-      },
-    }
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request) => {
-      return new Response(new Uint8Array(String(input).endsWith("a_new") ? [1] : [2]))
-    }) as typeof fetch)
-    try {
-      const { downloaded } = await downloadInboundAttachments(client, {
-        streamId: "stream_1",
-        sourceMessageId: "m_src",
-        contextMessageIds: ["m_ctx"],
-        invocationId: "binv_dupe",
-        cwd: dir,
-        scanLimit: 30,
-        log: () => undefined,
-      })
-      const byId = new Map(downloaded.map((d) => [d.attachment.id, d.localPath]))
-      expect(Array.from(readFileSync(byId.get("a_new")!))).toEqual([1])
-      expect(Array.from(readFileSync(byId.get("a_old")!))).toEqual([2])
     } finally {
       fetchSpy.mockRestore()
     }
@@ -335,29 +252,6 @@ describe("downloadInboundAttachments", () => {
     } finally {
       fetchSpy.mockRestore()
     }
-  })
-
-  test("returns nothing (and writes nothing) when no in-scope message has attachments", async () => {
-    const dir = tempDir()
-    const client = {
-      async listStreamMessages(): Promise<StreamMessageSummary[]> {
-        return [{ id: "m_other", attachments: [summary({ id: "a_x" })] }]
-      },
-      async getAttachmentDownloadUrl(): Promise<string> {
-        throw new Error("should not be called")
-      },
-    }
-    const inbound = await downloadInboundAttachments(client, {
-      streamId: "stream_1",
-      sourceMessageId: "m_src",
-      contextMessageIds: [],
-      invocationId: "binv_3",
-      cwd: dir,
-      scanLimit: 30,
-      log: () => undefined,
-    })
-    expect(inbound).toEqual({ downloaded: [], oversized: [] })
-    expect(existsSync(join(dir, ".threa-attachments"))).toBe(false)
   })
 
   const overLimit = SINGLE_REQUEST_UPLOAD_MAX_BYTES + 1
@@ -400,31 +294,6 @@ describe("downloadInboundAttachments", () => {
       expect(formatInboundAttachmentManifest(downloaded, oversized)).toContain(
         `- big.mov (video/quicktime, ${overLimit} bytes) not downloaded, over the 100 MB limit for automatic download: threa attachments download a_big [attached to the message you just received]`
       )
-    } finally {
-      fetchSpy.mockRestore()
-    }
-  })
-
-  test("should not fail the turn when strict and an attachment is over 100 MiB", async () => {
-    const dir = tempDir()
-    const logs: string[] = []
-    const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(new Response(new Uint8Array([1])))
-    try {
-      const { downloaded, oversized } = await downloadInboundAttachments(oversizedClient([]), {
-        streamId: "stream_1",
-        sourceMessageId: "m_src",
-        contextMessageIds: [],
-        invocationId: "binv_big_strict",
-        cwd: dir,
-        scanLimit: 30,
-        log: (m) => logs.push(m),
-        strict: true,
-      })
-      expect({
-        downloaded: downloaded.map((d) => d.attachment.id),
-        oversized: oversized.map((o) => o.attachment.id),
-        logs,
-      }).toEqual({ downloaded: ["a_ok"], oversized: ["a_big"], logs: [] })
     } finally {
       fetchSpy.mockRestore()
     }

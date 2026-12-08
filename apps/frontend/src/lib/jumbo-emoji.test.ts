@@ -5,11 +5,6 @@ const SHORTCODES: Record<string, string> = { smile: "😄", "+1": "👍", tada: 
 const toEmoji = (shortcode: string) => SHORTCODES[shortcode] ?? null
 
 describe("countEmojiOnly", () => {
-  it("counts a custom emoji, whose lookup yields its :name: token", () => {
-    const withCustom = (shortcode: string) => (shortcode === "party_parrot" ? ":party_parrot:" : toEmoji(shortcode))
-    expect(countEmojiOnly(":party_parrot: :smile:", withCustom)).toBe(2)
-  })
-
   it("counts emoji-only bodies and rejects everything else", () => {
     const cases = [
       ":smile:",

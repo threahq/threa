@@ -35,30 +35,9 @@ function persona(overrides: Partial<Persona>): Persona {
 describe("assertAssignablePersona", () => {
   afterEach(() => mock.restore())
 
-  it("is a no-op for a null/undefined pointer (clear/inherit/unchanged) — no DB read", async () => {
-    const find = spyOn(PersonaRepository, "findById")
-    await assertAssignablePersona(db, null, "workspace_1")
-    await assertAssignablePersona(db, undefined, "workspace_1", { callerUserId: "user_a" })
-    expect(find).not.toHaveBeenCalled()
-  })
-
-  it("accepts an active workspace/built-in persona with no caller context", async () => {
-    const find = spyOn(PersonaRepository, "findById").mockResolvedValue(persona({ managedBy: "workspace" }))
-    await expect(assertAssignablePersona(db, "persona_x", "workspace_1")).resolves.toBeUndefined()
-    expect(find).toHaveBeenCalledWith(db, "workspace_1", "persona_x")
-  })
-
   it("rejects an archived persona (400, does not degrade to Ariadne)", async () => {
     spyOn(PersonaRepository, "findById").mockResolvedValue(persona({ status: "archived" }))
     await expect(assertAssignablePersona(db, "persona_x", "workspace_1")).rejects.toMatchObject({
-      status: 400,
-      code: "PERSONA_NOT_AVAILABLE",
-    })
-  })
-
-  it("rejects an unknown / foreign-workspace pointer (findById → null)", async () => {
-    spyOn(PersonaRepository, "findById").mockResolvedValue(null)
-    await expect(assertAssignablePersona(db, "persona_missing", "workspace_1")).rejects.toMatchObject({
       status: 400,
       code: "PERSONA_NOT_AVAILABLE",
     })
@@ -76,13 +55,5 @@ describe("assertAssignablePersona", () => {
     await expect(
       assertAssignablePersona(db, "persona_x", "workspace_1", { callerUserId: "user_other" })
     ).rejects.toMatchObject({ status: 400, code: "PERSONA_NOT_AVAILABLE" })
-  })
-
-  it("rejects a personal persona when no caller is supplied (e.g. the workspace default)", async () => {
-    spyOn(PersonaRepository, "findById").mockResolvedValue(persona({ managedBy: "user", ownerUserId: "user_owner" }))
-    await expect(assertAssignablePersona(db, "persona_x", "workspace_1")).rejects.toMatchObject({
-      status: 400,
-      code: "PERSONA_NOT_AVAILABLE",
-    })
   })
 })

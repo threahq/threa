@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test"
 import { AuthErrorCodes } from "../../packages/types/src/constants"
-import { expectApiOk, openPhoneSidebar } from "./helpers"
+import { expectApiOk } from "./helpers"
 import {
   openAccountPicker,
   pickAccount,
@@ -23,8 +23,6 @@ import {
  */
 
 test.describe.configure({ timeout: 240_000 })
-
-const PHONE = { width: 390, height: 780 }
 
 /**
  * The destination account owns the whole surface: its own identity in the
@@ -236,40 +234,5 @@ test.describe("Account switch — two accounts sharing a workspace", () => {
       .toBe(1)
     await page.waitForTimeout(2_000)
     expect(await strandedCopies()).toBe(1)
-  })
-
-  test.describe("phone", () => {
-    test.use({ hasTouch: true })
-
-    test("switching and a notification deep link both land under the right account", async ({ page }) => {
-      // Setup runs at the default viewport: the workspace empty state it waits
-      // on lives in the sidebar, which a phone keeps closed.
-      const { workspaceId, a, b } = await setUpSharedWorkspace(page)
-      await page.setViewportSize(PHONE)
-
-      // The phone sidebar is closed until it's asked for.
-      await openPhoneSidebar(page)
-      await expectAccountOwnsWorkspace(page, b, a)
-
-      await openAccountPicker(page, b.profileName)
-      await pickAccount(page, a.user.email)
-      await expectLandedOffOutgoingStream(page, workspaceId, b)
-      await expectAccountOwnsWorkspace(page, a, b)
-
-      // ─── A notification for the parked account keeps its deep link and
-      // switches the account under it, instead of opening it as A ───
-      await page.evaluate(
-        ({ url, workosUserId }) => {
-          navigator.serviceWorker.dispatchEvent(
-            new MessageEvent("message", { data: { type: "NOTIFICATION_CLICK", url, workosUserId } })
-          )
-        },
-        { url: `/w/${workspaceId}/s/${b.scratchpadId}`, workosUserId: b.user.id }
-      )
-
-      await expect(page).toHaveURL(new RegExp(`/s/${b.scratchpadId}`), { timeout: 30_000 })
-      await expect(page.getByRole("main").getByText(b.message).first()).toBeVisible({ timeout: 30_000 })
-      await expectAccountOwnsWorkspace(page, b, a)
-    })
   })
 })

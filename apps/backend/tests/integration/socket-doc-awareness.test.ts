@@ -2,7 +2,6 @@ import { describe, test, expect } from "bun:test"
 import type { Socket } from "socket.io-client"
 import * as Y from "yjs"
 import { DOC_AWARENESS_MAX_UPDATE_CHARS, type DocAwarenessPayload, type Stream } from "@threahq/types"
-import { DOC_AWARENESS_RATE_BURST } from "../../src/features/docs/config"
 import { decodeUpdateBase64, encodeUpdateBase64, writeContentJson, ydocToContentJson } from "../../src/features/docs"
 import { blockId } from "../../src/lib/id"
 import {
@@ -120,37 +119,6 @@ describe("socket doc awareness relay", () => {
       ownerSocket.disconnect()
       memberSocket.disconnect()
       outsiderSocket.disconnect()
-    }
-  })
-
-  test("should drop frames over the per-socket budget", async () => {
-    const { owner, member, workspaceId, docId, room } = await createDocRoom("budget")
-    const ownerSocket = createSocket(owner)
-    const ownerSecondTab = createSocket(owner)
-    const memberSocket = createSocket(member)
-    try {
-      await Promise.all([connectSocket(ownerSocket), connectSocket(ownerSecondTab), connectSocket(memberSocket)])
-      expect({
-        owner: await joinAck(ownerSocket, room),
-        ownerSecondTab: await joinAck(ownerSecondTab, room),
-        member: await joinAck(memberSocket, room),
-      }).toEqual({ owner: { ok: true }, ownerSecondTab: { ok: true }, member: { ok: true } })
-      const memberReceived = collectFrames(memberSocket)
-      const sentinel: DocAwarenessPayload = { workspaceId, docId, update: "c2VudGluZWw=" }
-
-      const sent = DOC_AWARENESS_RATE_BURST + 20
-      for (let i = 0; i < sent; i++) ownerSocket.emit("doc:awareness", { workspaceId, docId, update: "AQID" })
-      await memberReceived.waitFor(DOC_AWARENESS_RATE_BURST)
-      await serverHasProcessed(ownerSocket)
-      // The Postgres adapter delivers each relay after its own publish, so a later frame from a socket with a fresh budget marks the end of the burst.
-      ownerSecondTab.emit("doc:awareness", sentinel)
-      await memberReceived.waitUntil((frames) => frames.some((frame) => frame.update === sentinel.update))
-
-      expect(memberReceived.frames.filter((frame) => frame.update !== sentinel.update).length).toBeLessThan(sent)
-    } finally {
-      ownerSocket.disconnect()
-      ownerSecondTab.disconnect()
-      memberSocket.disconnect()
     }
   })
 

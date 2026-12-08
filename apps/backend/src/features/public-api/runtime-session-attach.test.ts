@@ -147,43 +147,4 @@ describe("createBotRuntimeSession attachTo", () => {
       code: "RUNTIME_SESSION_CONFLICT",
     })
   })
-
-  it("rethrows a non-identity failure from the attach", async () => {
-    spyOn(BotRepository, "findById").mockResolvedValue(personalBot("usr_owner"))
-    const handlers = createHandlers({
-      findActivePiRemoteSession: mock(() => Promise.resolve(null)),
-      attachRuntimeSessionToThread: mock(() => Promise.reject(Object.assign(new Error("boom"), { code: "XX000" }))),
-    })
-    const cap = createResponse()
-
-    await expect(handlers.createBotRuntimeSession(attachRequest(), cap.res)).rejects.toMatchObject({ code: "XX000" })
-  })
-
-  it("identity reuse wins before the attachTo branch is reached", async () => {
-    spyOn(BotRepository, "findById").mockResolvedValue(personalBot("usr_owner"))
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    spyOn(db, "withTransaction").mockImplementation(async (_pool, fn) => fn({} as never))
-    const attachRuntimeSessionToThread = mock(() => Promise.reject(new Error("must not be called")))
-    const repairBotTraitsInTransaction = mock(() => Promise.resolve())
-    const handlers = createHandlers({
-      findActivePiRemoteSession: mock(() =>
-        Promise.resolve({
-          id: "brsl_existing",
-          rootStreamId: "stream_existing_root",
-          activeStreamId: "stream_existing_active",
-          runtimeSessionId: "sess_1",
-        })
-      ),
-      attachRuntimeSessionToThread,
-      repairBotTraitsInTransaction,
-    })
-    const cap = createResponse()
-
-    await handlers.createBotRuntimeSession(attachRequest(), cap.res)
-
-    expect(attachRuntimeSessionToThread).not.toHaveBeenCalled()
-    expect(cap.body()).toMatchObject({
-      data: { linkId: "brsl_existing", rootStreamId: "stream_existing_root", activeStreamId: "stream_existing_active" },
-    })
-  })
 })

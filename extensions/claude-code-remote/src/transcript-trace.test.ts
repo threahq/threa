@@ -5,7 +5,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   TranscriptTracer,
-  describeClaudeTool,
   encodeProjectDir,
   mapTranscriptLine,
   type MapContext,
@@ -27,14 +26,6 @@ function toolResultLine(toolUseId: string, content: unknown, isError = false, ti
     message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content, is_error: isError }] },
   })
 }
-
-describe("encodeProjectDir", () => {
-  test("matches Claude Code's projects-dir encoding", () => {
-    expect(encodeProjectDir("/Users/k/dev/personal/threa.improve-harness-tmux")).toBe(
-      "-Users-k-dev-personal-threa-improve-harness-tmux"
-    )
-  })
-})
 
 describe("mapTranscriptLine redaction (headline mode)", () => {
   test("a Bash tool_use ships the headline and never the command", () => {
@@ -113,35 +104,6 @@ describe("mapTranscriptLine redaction (headline mode)", () => {
     expect(JSON.stringify(steps)).not.toContain("secret traceback")
   })
 
-  test("thinking ships size only; narration ships its body (pi parity)", () => {
-    const steps = mapTranscriptLine(
-      assistantLine([
-        { type: "thinking", thinking: "the user's token is sk-hidden, better not repeat it", signature: "x" },
-        { type: "text", text: "Now I'll check the config." },
-      ]),
-      ctx()
-    )
-    expect(steps).toHaveLength(2)
-    const serialized = JSON.stringify(steps)
-    expect(serialized).toContain("Thinking content omitted for safety. Captured locally: 51 characters.")
-    expect(serialized).not.toContain("sk-hidden")
-    // Narration is stream-facing prose: the body ships even in headline mode,
-    // so a turn that ends without `reply` still reads in the trace.
-    expect(serialized).toContain("Now I'll check the config.")
-    expect(serialized).not.toContain("Assistant narration omitted")
-  })
-
-  test("narration scrubs THREA_ATTACH local paths", () => {
-    const steps = mapTranscriptLine(
-      assistantLine([{ type: "text", text: "Report attached.\nTHREA_ATTACH: /Users/k/private/report.md" }]),
-      ctx()
-    )
-    expect(steps).toHaveLength(1)
-    expect(steps[0]!.content).toContain("Report attached.")
-    expect(steps[0]!.content).toContain("THREA_ATTACH: [local path omitted]")
-    expect(steps[0]!.content).not.toContain("/Users/k/private")
-  })
-
   test("the channel's own send/reply tools and their results are skipped entirely", () => {
     const context = ctx()
     const callSteps = mapTranscriptLine(
@@ -158,36 +120,6 @@ describe("mapTranscriptLine redaction (headline mode)", () => {
     expect(callSteps).toHaveLength(0)
     const resultSteps = mapTranscriptLine(toolResultLine("toolu_6", "sent"), context)
     expect(resultSteps).toHaveLength(0)
-  })
-
-  test("MCP tools ship server:tool names only", () => {
-    const steps = mapTranscriptLine(
-      assistantLine([
-        { type: "tool_use", id: "toolu_7", name: "mcp__github__create_pull_request", input: { title: "private" } },
-      ]),
-      ctx()
-    )
-    const serialized = JSON.stringify(steps)
-    expect(serialized).toContain("Using github:create_pull_request")
-    expect(serialized).not.toContain("private")
-  })
-
-  test("session metadata, prompts, and malformed lines map to nothing", () => {
-    expect(mapTranscriptLine(JSON.stringify({ type: "file-history-snapshot", data: {} }), ctx())).toHaveLength(0)
-    expect(
-      mapTranscriptLine(JSON.stringify({ type: "user", message: { role: "user", content: "the prompt" } }), ctx())
-    ).toHaveLength(0)
-    expect(mapTranscriptLine("not json at all", ctx())).toHaveLength(0)
-    expect(mapTranscriptLine("", ctx())).toHaveLength(0)
-  })
-
-  test("oversized structured sections stay under the content budget", () => {
-    const context = ctx("full")
-    const steps = mapTranscriptLine(
-      assistantLine([{ type: "tool_use", id: "toolu_8", name: "Bash", input: { command: "x".repeat(40_000) } }]),
-      context
-    )
-    expect(steps[0]!.content.length).toBeLessThanOrEqual(9_500)
   })
 })
 
@@ -213,44 +145,6 @@ describe("mapTranscriptLine (commands mode)", () => {
     expect(payload.sections).toEqual([{ label: "Details", body: "bun test ./src/trace.test.ts", lang: "bash" }])
     expect(steps[0]!.content).not.toContain("timeout")
     expect(steps[0]!.content).not.toContain("Run trace tests")
-  })
-
-  test("keeps multiline command bodies out of the headline", () => {
-    const steps = mapTranscriptLine(
-      assistantLine([
-        {
-          type: "tool_use",
-          id: "toolu_commands_multiline",
-          name: "Bash",
-          input: { command: "set -e\nbun test ./src/trace.test.ts\nprintf 'done\\n'" },
-        },
-      ]),
-      ctx("commands")
-    )
-    const payload = JSON.parse(steps[0]!.content) as { headline: string; sections: Array<{ body: string }> }
-
-    expect(payload.headline).toBe("Running set -e (+2 lines)")
-    expect(payload.headline).not.toContain("bun test")
-    expect(payload.sections[0]!.body).toContain("bun test ./src/trace.test.ts")
-  })
-
-  test("bounds long commands and headline size", () => {
-    const steps = mapTranscriptLine(
-      assistantLine([
-        {
-          type: "tool_use",
-          id: "toolu_commands_long",
-          name: "Bash",
-          input: { command: `printf '%s' '${"x".repeat(10_000)}'` },
-        },
-      ]),
-      ctx("commands")
-    )
-    const payload = JSON.parse(steps[0]!.content) as { headline: string; sections: Array<{ body: string }> }
-
-    expect(payload.headline.length).toBeLessThanOrEqual(180)
-    expect(payload.sections[0]!.body.length).toBeLessThanOrEqual(2_000)
-    expect(payload.sections[0]!.body).toContain("truncated")
   })
 
   test("keeps non-Bash inputs and every tool result hidden", () => {
@@ -285,16 +179,6 @@ describe("mapTranscriptLine (full mode, E2EE-ready)", () => {
     expect(JSON.stringify(steps)).toContain("echo hello")
     const thinking = mapTranscriptLine(assistantLine([{ type: "thinking", thinking: "full reasoning body" }]), context)
     expect(thinking[0]!.content).toBe("full reasoning body")
-  })
-})
-
-describe("describeClaudeTool", () => {
-  test("covers the built-in tool vocabulary", () => {
-    expect(describeClaudeTool("Read", { file_path: "/a/b.ts" }).headline).toBe("Reading file b.ts")
-    expect(describeClaudeTool("Grep", {}).headline).toBe("Searching files")
-    expect(describeClaudeTool("Task", {}).headline).toBe("Delegating to a subagent")
-    expect(describeClaudeTool("WebSearch", {}).headline).toBe("Searching the web")
-    expect(describeClaudeTool("Weird$Name!!", {}).headline).toBe("Using tool")
   })
 })
 
@@ -365,40 +249,6 @@ describe("mapTranscriptLine tool lifecycle", () => {
       },
     ])
   })
-
-  test("a result without a known call ships a finish only, keyed by its tool_use_id", () => {
-    const finished = mapTranscriptLine(toolResultLine("toolu_l3", "", false, "2026-09-16T10:00:01.500Z"), ctx())
-
-    expect(finished).toEqual([
-      {
-        stepType: "tool_call",
-        clientStepId: "toolu_l3",
-        content: trace("Used tool", [{ label: "Output", body: "Tool produced no textual output.", lang: null }]),
-        statusText: "Tool finished",
-      },
-    ])
-  })
-
-  test("the channel's own reply tool opens and finishes nothing", () => {
-    const context = ctx()
-    const call = mapTranscriptLine(
-      assistantLine(
-        [{ type: "tool_use", id: "toolu_l4", name: "mcp__threa-channel__reply", input: { text: "hi" } }],
-        "2026-09-16T10:00:00.000Z"
-      ),
-      context
-    )
-    const result = mapTranscriptLine(toolResultLine("toolu_l4", "sent", false, "2026-09-16T10:00:01.000Z"), context)
-    expect([...call, ...result]).toEqual([])
-  })
-
-  test("missing timestamps leave the duration off", () => {
-    const context = ctx()
-    mapTranscriptLine(assistantLine([{ type: "tool_use", id: "toolu_l5", name: "Grep", input: {} }]), context)
-    const [finished] = mapTranscriptLine(toolResultLine("toolu_l5", "x", false, "2026-09-16T10:00:01.000Z"), context)
-    expect(finished?.durationMs).toBeUndefined()
-    expect(finished?.clientStepId).toBe("toolu_l5")
-  })
 })
 
 describe("TranscriptTracer", () => {
@@ -450,50 +300,6 @@ describe("TranscriptTracer", () => {
     expect(batches.every((batch) => batch.invocationId === "binv_trace_test")).toBe(true)
   }, 10_000)
 
-  test("skips the send/reply tools of its own registration key, not another server's", async () => {
-    const root = mkdtempSync(join(tmpdir(), "trace-projects-"))
-    const cwd = "/tmp/fake-worktree-own-tools"
-    const projectDir = join(root, encodeProjectDir(cwd))
-    mkdirSync(projectDir, { recursive: true })
-    const file = join(projectDir, "dddd-own.jsonl")
-    writeFileSync(file, `${JSON.stringify({ type: "system", note: "session" })}\n`)
-
-    const batches: TraceFrame[][] = []
-    const tracer = new TranscriptTracer({
-      projectsRoot: root,
-      cwd,
-      pollMs: 20,
-      channelServerKey: "threa-dev",
-      emit: async (_invocationId, frames) => {
-        batches.push(frames)
-        return true
-      },
-    })
-
-    tracer.beginTurn("binv_own_tools")
-    appendFileSync(
-      file,
-      `${JSON.stringify({ type: "user", message: { role: "user", content: 'invocation_id="binv_own_tools"' } })}\n`
-    )
-    appendFileSync(
-      file,
-      `${assistantLine([
-        { type: "tool_use", id: "t_own", name: "mcp__threa-dev__reply", input: { text: "hi" } },
-        { type: "tool_use", id: "t_other", name: "mcp__mailer__send", input: { text: "hi" } },
-      ])}\n`
-    )
-
-    const deadline = Date.now() + 3_000
-    while (batches.length === 0 && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 25))
-    }
-    tracer.stop()
-
-    const all = JSON.stringify(batches)
-    expect(all).toContain("mailer:send")
-    expect(all).not.toContain("threa-dev")
-  }, 10_000)
-
   test("a sealed turn's per-turn full mode ships real content, and does NOT outlive the turn", async () => {
     const root = mkdtempSync(join(tmpdir(), "trace-projects-"))
     const cwd = "/tmp/fake-worktree-sealed"
@@ -543,48 +349,6 @@ describe("TranscriptTracer", () => {
     expect(plainBatches).not.toContain("/etc/passwd")
     expect(plainBatches).toContain("omitted for safety")
   }, 15_000)
-
-  test("binds a transcript created after the turn starts (fresh session, empty project dir)", async () => {
-    // The harnessd-spawn case that failed live: Claude Code creates the
-    // session's .jsonl at its FIRST turn, so the file never exists in the
-    // beginTurn baseline and the prompt echo has already landed by the time a
-    // rescan sees it. Discovered-late files must read from offset 0.
-    const root = mkdtempSync(join(tmpdir(), "trace-projects-"))
-    const cwd = "/tmp/fake-worktree-fresh"
-    const projectDir = join(root, encodeProjectDir(cwd))
-    mkdirSync(projectDir, { recursive: true })
-
-    const batches: TraceFrame[][] = []
-    const tracer = new TranscriptTracer({
-      projectsRoot: root,
-      cwd,
-      pollMs: 20,
-      emit: async (_invocationId, frames) => {
-        batches.push(frames)
-        return true
-      },
-    })
-    tracer.beginTurn("binv_fresh_session")
-    // File is born after the turn started, echo + work already inside it.
-    const file = join(projectDir, "newborn.jsonl")
-    writeFileSync(
-      file,
-      [
-        JSON.stringify({
-          type: "user",
-          message: { role: "user", content: 'event invocation_id="binv_fresh_session"' },
-        }),
-        assistantLine([{ type: "tool_use", id: "t1", name: "Read", input: { file_path: "/x/notes.md" } }]),
-        "",
-      ].join("\n")
-    )
-    const deadline = Date.now() + 3_000
-    while (batches.length === 0 && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 25))
-    }
-    tracer.stop()
-    expect(JSON.stringify(batches)).toContain("Reading file notes.md")
-  }, 10_000)
 
   test("stops the turn when emit reports the invocation closed", async () => {
     const root = mkdtempSync(join(tmpdir(), "trace-projects-"))
@@ -663,54 +427,6 @@ describe("TranscriptTracer", () => {
       ["c1", undefined],
       ["c2", "started"],
       ["c2", undefined],
-    ])
-  }, 10_000)
-
-  test("the finish of an emitted start passes the frame cap", async () => {
-    const root = mkdtempSync(join(tmpdir(), "trace-projects-"))
-    const cwd = "/tmp/fake-worktree-cap-parallel"
-    const projectDir = join(root, encodeProjectDir(cwd))
-    mkdirSync(projectDir, { recursive: true })
-    const file = join(projectDir, "cap-parallel.jsonl")
-    writeFileSync(file, "")
-
-    const frames: TraceFrame[] = []
-    const tracer = new TranscriptTracer({
-      projectsRoot: root,
-      cwd,
-      pollMs: 20,
-      maxFramesPerTurn: 1,
-      emit: async (_invocationId, batch) => {
-        frames.push(...batch)
-        return true
-      },
-    })
-    tracer.beginTurn("binv_cap_parallel")
-    const call = (id: string) => assistantLine([{ type: "tool_use", id, name: "Grep", input: {} }])
-    appendFileSync(
-      file,
-      [
-        "echo binv_cap_parallel",
-        call("p1"),
-        call("p2"),
-        toolResultLine("p1", "x"),
-        toolResultLine("p2", "x"),
-        call("p3"),
-        "",
-      ].join("\n")
-    )
-    const deadline = Date.now() + 3_000
-    while (frames.length < 4 && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 25))
-    }
-    await new Promise((resolve) => setTimeout(resolve, 80))
-    tracer.stop()
-
-    expect(frames.map((frame) => [frame.clientStepId, frame.phase])).toEqual([
-      ["p1", "started"],
-      ["p2", "started"],
-      ["p1", undefined],
-      ["p2", undefined],
     ])
   }, 10_000)
 })

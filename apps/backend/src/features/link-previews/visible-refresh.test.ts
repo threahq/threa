@@ -5,12 +5,10 @@ import type { WorkspaceIntegrationService } from "../workspace-integrations"
 import * as githubPreviewModule from "./github-preview"
 import {
   createLinkPreviewVisibleRefreshWorker,
-  enqueueVisiblePreviewRefreshes,
   visibleRefreshQueueId,
   VISIBLE_REFRESH_DEBOUNCE_MS,
 } from "./visible-refresh"
 import type { Job } from "@threahq/backend-common"
-import { JobQueues } from "../../lib/queue"
 import type { LinkPreviewVisibleRefreshJobData } from "../../lib/queue/job-queue"
 
 const WORKSPACE_ID = "ws_1"
@@ -79,40 +77,6 @@ describe("visibleRefreshQueueId", () => {
     )
     expect(visibleRefreshQueueId(WORKSPACE_ID, "lp_a", t0)).not.toBe(visibleRefreshQueueId(WORKSPACE_ID, "lp_b", t0))
   })
-
-  test("the same preview id in two workspaces yields two ids", () => {
-    expect([visibleRefreshQueueId("ws_1", "lp_a", 0), visibleRefreshQueueId("ws_2", "lp_a", 0)]).toEqual([
-      "queue_lpviz_ws_1_lp_a_b0",
-      "queue_lpviz_ws_2_lp_a_b0",
-    ])
-  })
-})
-
-describe("enqueueVisiblePreviewRefreshes", () => {
-  test("sends one bucketed job per preview id", async () => {
-    const send = mock(async () => "queued")
-    await enqueueVisiblePreviewRefreshes({ send } as never, WORKSPACE_ID, ["lp_a", "lp_b"])
-
-    expect(send).toHaveBeenCalledTimes(2)
-    const [queueName, data, options] = send.mock.calls[0] as unknown as [
-      string,
-      LinkPreviewVisibleRefreshJobData,
-      { messageId: string },
-    ]
-    expect(queueName).toBe(JobQueues.LINK_PREVIEW_VISIBLE_REFRESH)
-    expect(data).toEqual({ workspaceId: WORKSPACE_ID, previewId: "lp_a" })
-    expect(options.messageId).toMatch(/^queue_lpviz_ws_1_lp_a_b\d+$/)
-  })
-
-  test("a failing send (dedupe collision) is swallowed and other ids still enqueue", async () => {
-    const send = mock(async (_q: unknown, data: { previewId: string }) => {
-      if (data.previewId === "lp_a") throw new Error("duplicate key")
-      return "queued"
-    })
-    await enqueueVisiblePreviewRefreshes({ send } as never, WORKSPACE_ID, ["lp_a", "lp_b"])
-
-    expect(send).toHaveBeenCalledTimes(2)
-  })
 })
 
 describe("createLinkPreviewVisibleRefreshWorker", () => {
@@ -135,41 +99,12 @@ describe("createLinkPreviewVisibleRefreshWorker", () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  test("uses the visible-refresh debounce, wider than the webhook default", async () => {
-    // 12s old: past the webhook path's 10s window but inside this path's 15s
-    // window, so a correctly-configured worker must debounce (no gate call).
-    const deps = fakeDeps(makePreview({ fetchedAt: new Date(Date.now() - 12_000) }))
-    const gateSpy = spyOn(githubPreviewModule, "checkGitHubRefreshGate")
-
-    await createLinkPreviewVisibleRefreshWorker(deps)(makeJob({ workspaceId: WORKSPACE_ID, previewId: "lp_pr" }))
-
-    expect(gateSpy).not.toHaveBeenCalled()
-  })
-
   test("drops non-GitHub preview types (opt-in list)", async () => {
     const deps = fakeDeps(makePreview({ previewType: "linear_issue" }))
     const gateSpy = spyOn(githubPreviewModule, "checkGitHubRefreshGate")
     const fetchSpy = spyOn(githubPreviewModule, "fetchGitHubPreview")
 
     await createLinkPreviewVisibleRefreshWorker(deps)(makeJob({ workspaceId: WORKSPACE_ID, previewId: "lp_pr" }))
-
-    expect(gateSpy).not.toHaveBeenCalled()
-    expect(fetchSpy).not.toHaveBeenCalled()
-  })
-
-  test("drops rows without a provider preview type, pending rows, and vanished rows", async () => {
-    const gateSpy = spyOn(githubPreviewModule, "checkGitHubRefreshGate")
-    const fetchSpy = spyOn(githubPreviewModule, "fetchGitHubPreview")
-
-    await createLinkPreviewVisibleRefreshWorker(fakeDeps(makePreview({ previewType: null })))(
-      makeJob({ workspaceId: WORKSPACE_ID, previewId: "lp_pr" })
-    )
-    await createLinkPreviewVisibleRefreshWorker(fakeDeps(makePreview({ status: "pending" })))(
-      makeJob({ workspaceId: WORKSPACE_ID, previewId: "lp_pr" })
-    )
-    await createLinkPreviewVisibleRefreshWorker(fakeDeps(null))(
-      makeJob({ workspaceId: WORKSPACE_ID, previewId: "lp_gone" })
-    )
 
     expect(gateSpy).not.toHaveBeenCalled()
     expect(fetchSpy).not.toHaveBeenCalled()

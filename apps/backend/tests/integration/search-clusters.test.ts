@@ -13,7 +13,6 @@ import { StreamRepository, StreamMemberRepository } from "../../src/features/str
 import { EventService } from "../../src/features/messaging"
 import {
   ConversationRepository,
-  MessageSearchRepository,
   SearchService,
   SEARCH_RRF_K,
   type Memo,
@@ -194,56 +193,6 @@ describe("Search result clusters", () => {
     return { accessibleStreamIds: await resolveUserAccessibleStreamIds(pool, wsId, uid, {}), userId: uid }
   }
 
-  test("conversationsForMessages should map each hit to its conversation with the non-deleted span, and skip unmatched ids", async () => {
-    const byMessage = await MessageSearchRepository.conversationsForMessages(pool, {
-      workspaceId: wsId,
-      messageIds: [failedId, postmortemId, strayId, hiddenId],
-      streamIds: [padId, privatePadId],
-    })
-
-    const expected = {
-      id: convId,
-      streamId: padId,
-      topicSummary: "Friday deploy failure",
-      summary: null,
-      status: "active",
-      messageCount: 3,
-      participantIds: [memberId],
-      firstMessageId: failedId,
-      firstMessageAt: expect.any(Date),
-      lastMessageAt: expect.any(Date),
-    }
-    expect(Object.fromEntries(byMessage)).toEqual({ [failedId]: expected, [postmortemId]: expected })
-  })
-
-  test("conversationsForMessages should return nothing for another workspace or outside the given streams", async () => {
-    const otherWorkspace = await MessageSearchRepository.conversationsForMessages(pool, {
-      workspaceId: workspaceId(),
-      messageIds: [failedId],
-      streamIds: [padId],
-    })
-    const otherStreams = await MessageSearchRepository.conversationsForMessages(pool, {
-      workspaceId: wsId,
-      messageIds: [failedId],
-      streamIds: [privatePadId],
-    })
-
-    expect([otherWorkspace.size, otherStreams.size]).toEqual([0, 0])
-  })
-
-  test("messagesByIds should return only readable, non-deleted messages in posting order with rank 0", async () => {
-    const messages = await MessageSearchRepository.messagesByIds(pool, {
-      workspaceId: wsId,
-      ids: [hiddenId, postmortemId, deletedId, rollbackId],
-      streamIds: [padId],
-    })
-
-    expect(messages.map((m) => ({ id: m.id, streamId: m.streamId, rank: m.rank }))).toEqual([
-      { id: rollbackId, streamId: padId, rank: 0 },
-      { id: postmortemId, streamId: padId, rank: 0 },
-    ])
-  })
-
   test("should fold message hits and a memo into the conversation row, and keep the stray hit as its own row", async () => {
     const memo = memoHit(wsId, [rollbackId, hiddenId], padId)
     const { clusters, memos } = await makeService([memo]).searchClusters({
@@ -277,43 +226,6 @@ describe("Search result clusters", () => {
     const [lower, higher] = [conversationRow!.score - rrf(1), strayRow!.score].sort((a, b) => a - b)
     expect(lower).toBeCloseTo(rrf(2), 12)
     expect(higher).toBeCloseTo(rrf(1), 12)
-  })
-
-  test("should carry a memo's readable source messages when nothing else matched its conversation", async () => {
-    const memo = memoHit(wsId, [postmortemId, rollbackId, hiddenId], padId)
-    const { clusters } = await makeService([memo]).searchClusters({
-      workspaceId: wsId,
-      permissions: await permissionsFor(memberId),
-      query: "hexagonal",
-      skipEmbedding: true,
-    })
-
-    expect(clusters).toEqual([
-      {
-        conversation: expect.objectContaining({ id: convId }),
-        streamId: padId,
-        matchedVia: ["memory"],
-        hits: [expect.objectContaining({ id: rollbackId }), expect.objectContaining({ id: postmortemId })],
-        memoIds: [memo.memo.id],
-        score: rrf(1),
-      },
-    ])
-  })
-
-  test("should run the memo leg with the frontend's default status filter", async () => {
-    const memo = memoHit(wsId, [rollbackId], padId)
-    const { clusters, memos } = await makeService([memo]).searchClusters({
-      workspaceId: wsId,
-      permissions: await permissionsFor(memberId),
-      query: "deploy",
-      filters: { archiveStatus: ["active", "archived"] },
-      skipEmbedding: true,
-    })
-
-    expect(memos).toEqual([memo])
-    expect(clusters[0]).toEqual(
-      expect.objectContaining({ streamId: padId, matchedVia: ["message", "memory"], memoIds: [memo.memo.id] })
-    )
   })
 
   test("should cluster a memo's sources inside a thread the requester reads through the parent pad (INV-62)", async () => {

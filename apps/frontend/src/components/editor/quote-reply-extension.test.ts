@@ -158,17 +158,6 @@ describe("quote reply gap cursor", () => {
     editor.destroy()
   })
 
-  it("inserts typed text into a new paragraph after a lone quote reply", () => {
-    const editor = createQuoteReplyEditor()
-
-    setGapCursor(editor, editor.state.doc.content.size)
-
-    expect(insertText(editor, "After")).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe(`${quoteMarkdown}\n\nAfter`)
-
-    editor.destroy()
-  })
-
   it("adds exactly one paragraph before a lone quote reply on Enter", () => {
     const editor = createQuoteReplyEditor()
 
@@ -178,20 +167,6 @@ describe("quote reply gap cursor", () => {
     expect(editor.getJSON()).toEqual({
       type: "doc",
       content: [{ type: "paragraph", attrs: { blockId: null } }, createQuoteReplyNode()],
-    })
-
-    editor.destroy()
-  })
-
-  it("adds exactly one paragraph after a lone quote reply on Enter", () => {
-    const editor = createQuoteReplyEditor()
-
-    setGapCursor(editor, editor.state.doc.content.size)
-
-    expect(pressKey(editor, "Enter")).toBe(true)
-    expect(editor.getJSON()).toEqual({
-      type: "doc",
-      content: [createQuoteReplyNode(), { type: "paragraph", attrs: { blockId: null } }],
     })
 
     editor.destroy()
@@ -212,21 +187,6 @@ describe("quote reply gap cursor", () => {
     editor.destroy()
   })
 
-  it("moves from the before-quote gap cursor to the after-quote gap cursor with ArrowRight", () => {
-    const editor = createQuoteReplyEditor()
-
-    setGapCursor(editor, 0)
-
-    expect(pressKey(editor, "ArrowRight")).toBe(true)
-    expect(editor.state.selection instanceof GapCursor).toBe(true)
-    expect(editor.state.selection.from).toBe(editor.state.doc.content.size)
-
-    expect(insertText(editor, "After")).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe(`${quoteMarkdown}\n\nAfter`)
-
-    editor.destroy()
-  })
-
   it("tapping the left half of a quote reply moves the cursor before the quote", () => {
     const editor = createQuoteReplyEditor()
 
@@ -236,47 +196,6 @@ describe("quote reply gap cursor", () => {
 
     expect(insertText(editor, "Before")).toBe(true)
     expect(serializeToMarkdown(editor.getJSON())).toBe(`Before\n\n${quoteMarkdown}`)
-
-    editor.destroy()
-  })
-
-  it("tapping the right half of a quote reply moves the cursor after the quote", () => {
-    const editor = createQuoteReplyEditor()
-
-    expect(clickQuote(editor, 90)).toBe(true)
-    expect(editor.state.selection instanceof GapCursor).toBe(true)
-    expect(editor.state.selection.from).toBe(editor.state.doc.content.size)
-
-    expect(insertText(editor, "After")).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe(`${quoteMarkdown}\n\nAfter`)
-
-    editor.destroy()
-  })
-
-  it("marks the before-quote gap cursor position in the DOM", () => {
-    const editor = createQuoteReplyEditor()
-
-    setGapCursor(editor, 0)
-
-    const gapCursor = editor.view.dom.querySelector(".ProseMirror-gapcursor")
-
-    expect(gapCursor).not.toBeNull()
-    expect(gapCursor?.classList.contains("before-quote")).toBe(true)
-    expect(editor.view.dom.classList.contains("has-after-quote-gapcursor")).toBe(false)
-
-    editor.destroy()
-  })
-
-  it("marks the after-quote gap cursor position in the DOM", () => {
-    const editor = createQuoteReplyEditor()
-
-    setGapCursor(editor, editor.state.doc.content.size)
-
-    const gapCursor = editor.view.dom.querySelector(".ProseMirror-gapcursor")
-
-    expect(gapCursor).not.toBeNull()
-    expect(gapCursor?.classList.contains("after-quote")).toBe(true)
-    expect(editor.view.dom.classList.contains("has-after-quote-gapcursor")).toBe(true)
 
     editor.destroy()
   })

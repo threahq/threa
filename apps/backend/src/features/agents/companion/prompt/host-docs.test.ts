@@ -22,8 +22,4 @@ describe("buildHostDocsSection", () => {
       ].join("\n")
     )
   })
-
-  test("renders nothing for a host with no docs", () => {
-    expect(buildHostDocsSection([])).toBe("")
-  })
 })

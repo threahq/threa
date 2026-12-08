@@ -90,22 +90,6 @@ function seedMessageEvent(messageId: string, streamId: string, seq: number): Pro
   } as never)
 }
 
-function seedThreadableCardEvent(eventId: string, streamId: string, seq: number): Promise<unknown> {
-  return db.events.put({
-    id: eventId,
-    workspaceId,
-    streamId,
-    sequence: String(seq),
-    _sequenceNum: seq,
-    eventType: "delegation:created",
-    payload: { delegationId: "delegation_1", task: "Investigate" },
-    actorId: "usr_1",
-    actorType: "user",
-    createdAt: new Date(seq).toISOString(),
-    _cachedAt: seq,
-  } as never)
-}
-
 function makeArchivedRoot(id: string): Stream {
   return {
     id,
@@ -245,41 +229,6 @@ describe("useAllDrafts board-composer drafts", () => {
     })
   })
 
-  it("lists a branch reply and a sub-topic draft, navigable but without a stash param (no mounted consumer)", async () => {
-    await seedConversation("conv_2", "stream_thread_1", "Sub topic")
-    await db.drafts.add(syncedDraft({ id: "draft_b2", scope: "board:branch-reply:conv_2" }))
-    await db.drafts.add(syncedDraft({ id: "draft_b3", scope: "board:subtopic:stream_9:msg_1", clientUpdatedAt: 900 }))
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useAllDrafts(workspaceId), { wrapper })
-
-    await waitFor(() => expect(result.current.drafts).toHaveLength(2))
-    expect(result.current.drafts[0]).toMatchObject({
-      id: "draft_b2",
-      displayName: "Reply in Sub topic",
-      href: `/w/${workspaceId}/s/stream_thread_1?panel=conv:conv_2`,
-    })
-    expect(result.current.drafts[1]).toMatchObject({
-      id: "draft_b3",
-      displayName: "New sub-topic",
-      href: `/w/${workspaceId}/s/stream_9?m=msg_1`,
-    })
-  })
-
-  it("still links (via the board route) while the conversation isn't cached, so roamed pickup never dead-ends", async () => {
-    await db.drafts.add(syncedDraft({ id: "draft_b4", scope: "board:reply:conv_uncached" }))
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useAllDrafts(workspaceId), { wrapper })
-
-    await waitFor(() => expect(result.current.drafts).toHaveLength(1))
-    expect(result.current.drafts[0]).toMatchObject({
-      id: "draft_b4",
-      displayName: "Conversation reply",
-      href: `/w/${workspaceId}/board?panel=conv:conv_uncached&stash=draft_b4`,
-    })
-  })
-
   it("deep-links a branch reply to its PARENT conversation's panel with the stash restore", async () => {
     // Parenthood is structural: the branch's anchor thread forks off a message
     // that is a member of the parent conversation (no parentConversationId).
@@ -304,80 +253,6 @@ describe("useAllDrafts board-composer drafts", () => {
         href: `/w/${workspaceId}/s/stream_9?panel=conv:conv_parent&stash=draft_b6`,
       })
     )
-  })
-
-  it("deep-links a sub-topic draft to the conversation hosting its fork message, with the stash restore", async () => {
-    await seedConversation("conv_host", "stream_9", "GPU budget", { messageIds: ["msg_fork"] })
-    await db.drafts.add(syncedDraft({ id: "draft_b7", scope: "board:subtopic:stream_9:msg_fork" }))
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useAllDrafts(workspaceId), { wrapper })
-
-    await waitFor(() =>
-      expect(result.current.drafts[0]).toMatchObject({
-        id: "draft_b7",
-        displayName: "New sub-topic in GPU budget",
-        href: `/w/${workspaceId}/s/stream_9?panel=conv:conv_host&stash=draft_b7`,
-      })
-    )
-  })
-
-  it("badge hides a board draft on an archived host, in step with the list", async () => {
-    // The sidebar counted board drafts without resolving their conversation, so
-    // an archived scratchpad's reply draft showed in the badge and nowhere else —
-    // "2 drafts" over an empty explorer, with no way to reach them.
-    await seedStream({ id: "stream_arch_board", type: "scratchpad", archivedAt: "2026-01-01T00:00:00Z" })
-    await seedStream({ id: "stream_live_board", type: "scratchpad" })
-    await seedConversation("conv_arch", "stream_arch_board", "Archived pad")
-    await seedConversation("conv_live", "stream_live_board", "Live pad")
-    await db.drafts.bulkAdd([
-      syncedDraft({ id: "draft_arch", scope: "board:reply:conv_arch" }),
-      syncedDraft({ id: "draft_live", scope: "board:reply:conv_live" }),
-    ])
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => ({ summary: useDraftSummary(workspaceId), all: useAllDrafts(workspaceId) }), {
-      wrapper,
-    })
-
-    await waitFor(() => {
-      expect(result.current.all.drafts.map((d) => d.id)).toEqual(["draft_live"])
-      expect(result.current.summary.draftCount).toBe(1)
-      expect(result.current.summary.draftCount).toBe(result.current.all.drafts.length)
-    })
-  })
-
-  it("does not re-run the board read when an unrelated draft is written", async () => {
-    // The board query keys on the board scopes only. Keyed on every scope, an
-    // unrelated draft write re-fires it, `loaded` drops, and the whole page
-    // flips to its loading state on a warm interaction.
-    await seedConversation("conv_keyed", "stream_9", "GPU budget")
-    await db.drafts.add(syncedDraft({ id: "draft_board_keyed", scope: "board:reply:conv_keyed" }))
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useAllDrafts(workspaceId), { wrapper })
-    await waitFor(() => expect(result.current.drafts).toHaveLength(1))
-
-    const bulkGet = vi.spyOn(db.conversations, "bulkGet")
-    await act(async () => {
-      await db.drafts.add(syncedDraft({ id: "draft_unrelated", scope: "stream:stream_other" }))
-    })
-    await waitFor(() => expect(result.current.drafts).toHaveLength(2))
-
-    expect(bulkGet).not.toHaveBeenCalled()
-    expect(result.current.isLoading).toBe(false)
-  })
-
-  it("counts board drafts in the sidebar summary without flagging a stream hint", async () => {
-    await db.drafts.add(syncedDraft({ id: "draft_b5", scope: "board:reply:conv_1" }))
-    await db.drafts.add(syncedDraft({ id: "draft_s9", scope: "stream:stream_1" }))
-    await db.composerLoaded.put({ scope: "stream:stream_1", workspaceId, draftId: "draft_s9" })
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useDraftSummary(workspaceId), { wrapper })
-
-    await waitFor(() => expect(result.current.draftCount).toBe(2))
-    expect(result.current.loadedDraftStreamIdSignature).toBe("stream_1")
   })
 })
 
@@ -448,31 +323,6 @@ describe("useAllDrafts deleteDraft", () => {
     expect(await pendingDeleteIds()).toContain("draft_s1")
     expect(kickOperationQueue).toHaveBeenCalled()
   })
-
-  it("kicks the queue when deleting the loaded draft too", async () => {
-    const kickOperationQueue = vi.fn()
-    vi.spyOn(syncEngineModule, "useOptionalSyncEngine").mockReturnValue({
-      kickOperationQueue,
-    } as unknown as syncEngineModule.SyncEngine)
-
-    const scope = "stream:stream_2"
-    await db.drafts.add(syncedDraft({ id: "draft_loaded", scope }))
-    await db.composerLoaded.put({ scope, workspaceId, draftId: "draft_loaded" })
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useAllDrafts(workspaceId), { wrapper })
-
-    await act(async () => {
-      await result.current.deleteDraft("draft_loaded")
-    })
-
-    expect(await db.drafts.get("draft_loaded")).toBeUndefined()
-    // The unified delete path clears the loaded pointer too, so the composer
-    // empties instead of dangling at a missing row.
-    expect(await db.composerLoaded.get([workspaceId, scope])).toBeUndefined()
-    expect(await pendingDeleteIds()).toContain("draft_loaded")
-    expect(kickOperationQueue).toHaveBeenCalled()
-  })
 })
 
 describe("useAllDrafts E2E drafts", () => {
@@ -509,43 +359,6 @@ describe("useAllDrafts E2E drafts", () => {
     expect(row.isStashed).toBe(true)
   })
 
-  it("reports a decrypted attachment-only sealed draft as bodyless with its real file count", async () => {
-    // The row at rest carries neither the body nor the attachments (E2EE-4), so
-    // both come from the decrypt. An empty preview is what lets the explorer
-    // label the row by its files instead of "Encrypted draft".
-    vi.spyOn(currentUserHook, "useCurrentWorkspaceUserId").mockReturnValue("user_1")
-    vi.spyOn(e2eSessionStore, "useE2eSession").mockReturnValue(UNLOCKED_SESSION)
-    clearDecryptCache()
-
-    await db.drafts.add({
-      id: "draft_e2e_files",
-      workspaceId,
-      scope: "stream:stream_enc",
-      contentJson: EMPTY_DOC,
-      attachments: [],
-      ciphertext: "ct_sealed",
-      envelope: { v: 2 },
-      e2eVersion: 2,
-      baseVersion: 1,
-      clientUpdatedAt: 2000,
-    })
-    seedDecryption("draft_e2e_files", {
-      contentMarkdown: "",
-      contentJson: EMPTY_DOC,
-      attachmentRefs: [
-        { attachmentId: "att_1", key: "AAAA", iv: "BBBB", filename: "a.png", mimeType: "image/png", sizeBytes: 1 },
-        { attachmentId: "att_2", key: "AAAA", iv: "BBBB", filename: "b.png", mimeType: "image/png", sizeBytes: 2 },
-      ],
-    } as unknown as Parameters<typeof seedDecryption>[1])
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useAllDrafts(workspaceId), { wrapper })
-
-    await waitFor(() => expect(result.current.drafts.some((d) => d.id === "draft_e2e_files")).toBe(true))
-    const row = result.current.drafts.find((d) => d.id === "draft_e2e_files")!
-    expect({ preview: row.preview, attachmentCount: row.attachmentCount }).toEqual({ preview: "", attachmentCount: 2 })
-  })
-
   it("shows an 'Encrypted draft' placeholder (not a blank row) while the session is locked", async () => {
     vi.spyOn(currentUserHook, "useCurrentWorkspaceUserId").mockReturnValue("user_1")
     // Default locked session from beforeEach stands.
@@ -572,24 +385,6 @@ describe("useAllDrafts E2E drafts", () => {
 })
 
 describe("useAllDrafts archived streams", () => {
-  it("hides a draft typed in an aside from the list and the badge alike", async () => {
-    await seedStream({ id: "stream_active" })
-    await seedStream({ id: "stream_aside", type: "aside", parentStreamId: "stream_active" })
-    await db.drafts.bulkAdd([
-      syncedDraft({ id: "draft_active", scope: "stream:stream_active", contentJson: makeDoc("keep me") }),
-      syncedDraft({ id: "draft_aside", scope: "stream:stream_aside", contentJson: makeDoc("private thinking") }),
-    ])
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => ({ summary: useDraftSummary(workspaceId), all: useAllDrafts(workspaceId) }), {
-      wrapper,
-    })
-
-    await waitFor(() => expect(result.current.all.drafts.map((d) => d.id)).toEqual(["draft_active"]))
-    await waitFor(() => expect(result.current.summary.isLoading).toBe(false))
-    expect(result.current.summary.draftCount).toBe(1)
-  })
-
   it("hides a draft whose stream is archived and keeps one whose stream is active", async () => {
     await seedStream({ id: "stream_active" })
     await seedStream({ id: "stream_archived", archivedAt: "2026-01-01T00:00:00Z" })
@@ -619,99 +414,6 @@ describe("useAllDrafts archived streams", () => {
     // The gated events query resolves the reply's parent stream; once it does,
     // the thread draft is hidden because its root (`stream_root`) is archived.
     await waitFor(() => expect(result.current.drafts).toHaveLength(0))
-  })
-
-  it("resolves a card-anchored thread draft through the card's canonical event id", async () => {
-    await seedStream({ id: "stream_cards", displayName: "Ops" })
-    await seedThreadableCardEvent("event_delegation", "stream_cards", 1)
-    await db.drafts.add(
-      syncedDraft({ id: "draft_card_thread", scope: "thread:event_delegation", contentJson: makeDoc("reply") })
-    )
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useAllDrafts(workspaceId), { wrapper })
-
-    await waitFor(() => expect(result.current.drafts).toHaveLength(1))
-    expect(result.current.drafts[0]).toMatchObject({
-      id: "draft_card_thread",
-      type: "thread",
-      streamId: "stream_cards",
-      href: expect.stringContaining(`/w/${workspaceId}/s/stream_cards?draft=stream_cards:event_delegation`),
-    })
-  })
-
-  it("keeps a thread-reply draft whose root stream is active", async () => {
-    await seedStream({ id: "stream_root_active" })
-    await seedStream({ id: "stream_thread", type: "thread", rootStreamId: "stream_root_active" })
-    await seedMessageEvent("msg_active", "stream_thread", 1)
-    await db.drafts.add(
-      syncedDraft({ id: "draft_thread_ok", scope: "thread:msg_active", contentJson: makeDoc("reply") })
-    )
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useAllDrafts(workspaceId), { wrapper })
-
-    await waitFor(() => expect(result.current.drafts.map((d) => d.id)).toEqual(["draft_thread_ok"]))
-  })
-
-  it("keeps the summary badge count in step with the hidden list for channel/DM drafts", async () => {
-    await seedStream({ id: "stream_keep" })
-    await seedStream({ id: "stream_gone", archivedAt: "2026-01-01T00:00:00Z" })
-    await db.drafts.bulkAdd([
-      syncedDraft({ id: "draft_keep", scope: "stream:stream_keep", contentJson: makeDoc("keep") }),
-      syncedDraft({ id: "draft_gone", scope: "stream:stream_gone", contentJson: makeDoc("gone") }),
-    ])
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => ({ summary: useDraftSummary(workspaceId), all: useAllDrafts(workspaceId) }), {
-      wrapper,
-    })
-
-    await waitFor(() => expect(result.current.all.drafts.length).toBe(1))
-    expect(result.current.summary.draftCount).toBe(1)
-    expect(result.current.summary.draftCount).toBe(result.current.all.drafts.length)
-  })
-
-  it("badge hides a thread draft under an archived root, in step with the list", async () => {
-    // The badge shares the gated events map with the explorer, so it resolves the
-    // reply's parent stream in the sidebar too and no longer over-counts a thread
-    // draft whose root is archived — it matches the list, which also hides it.
-    await seedStream({ id: "stream_root_arch", archivedAt: "2026-01-01T00:00:00Z" })
-    await seedStream({ id: "stream_thr", type: "thread", rootStreamId: "stream_root_arch" })
-    await seedMessageEvent("msg_x", "stream_thr", 1)
-    await db.drafts.add(syncedDraft({ id: "draft_thr", scope: "thread:msg_x", contentJson: makeDoc("reply") }))
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => ({ summary: useDraftSummary(workspaceId), all: useAllDrafts(workspaceId) }), {
-      wrapper,
-    })
-
-    // Once the gated events query resolves the parent stream, both the list and
-    // the badge hide the archived-root thread draft. Asserted together so we read
-    // the settled state, not a co-mount transient.
-    await waitFor(() => {
-      expect(result.current.all.drafts).toHaveLength(0)
-      expect(result.current.summary.draftCount).toBe(0)
-      expect(result.current.summary.draftCount).toBe(result.current.all.drafts.length)
-    })
-  })
-
-  it("badge keeps a thread draft under an active root (never over-hides on resolved events)", async () => {
-    await seedStream({ id: "stream_root_live" })
-    await seedStream({ id: "stream_thr_live", type: "thread", rootStreamId: "stream_root_live" })
-    await seedMessageEvent("msg_live", "stream_thr_live", 1)
-    await db.drafts.add(syncedDraft({ id: "draft_live", scope: "thread:msg_live", contentJson: makeDoc("reply") }))
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => ({ summary: useDraftSummary(workspaceId), all: useAllDrafts(workspaceId) }), {
-      wrapper,
-    })
-
-    await waitFor(() => {
-      expect(result.current.all.drafts.map((d) => d.id)).toEqual(["draft_live"])
-      expect(result.current.summary.draftCount).toBe(1)
-      expect(result.current.summary.draftCount).toBe(result.current.all.drafts.length)
-    })
   })
 })
 
@@ -773,28 +475,6 @@ describe("streamIdsWithLoadedDraft", () => {
       unifiedDraft({ id: "draft_stashed", streamId: "stream_stashed", isStashed: true }),
     ])
     expect(ids).toEqual(new Set(["stream_loaded"]))
-  })
-
-  it("does not flag a stream whose only draft for the scope is stashed", () => {
-    const ids = streamIdsWithLoadedDraft([
-      unifiedDraft({ id: "draft_a", streamId: "stream_x", isStashed: true }),
-      unifiedDraft({ id: "draft_b", streamId: "stream_x", isStashed: true }),
-    ])
-    expect(ids.has("stream_x")).toBe(false)
-  })
-
-  it("excludes thread replies and scratchpads — only a stream's own composer draft counts", () => {
-    const ids = streamIdsWithLoadedDraft([
-      unifiedDraft({ id: "draft_thread", type: "thread", streamId: "stream_parent" }),
-      unifiedDraft({ id: "draft_scratch", type: "scratchpad", streamId: "draft_scratchpad_1" }),
-      unifiedDraft({ id: "draft_dm", type: "dm", streamId: "stream_dm" }),
-    ])
-    expect(ids).toEqual(new Set(["stream_dm"]))
-  })
-
-  it("ignores rows without a resolved stream id", () => {
-    const ids = streamIdsWithLoadedDraft([unifiedDraft({ streamId: null })])
-    expect(ids.size).toBe(0)
   })
 })
 

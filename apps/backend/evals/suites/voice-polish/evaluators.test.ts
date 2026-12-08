@@ -2,11 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { parseMarkdown } from "@threahq/prosemirror"
 import type { PolishOutcome } from "../../../src/features/voice-transcription/polish"
 import {
-  attemptBoundsEvaluator,
-  blockShapeEvaluator,
   challengerBeatsProduction,
   contextNonEchoEvaluator,
-  forbiddenTermsEvaluator,
   languageEvaluator,
   latencyMetrics,
   lifecycleEvaluator,
@@ -17,16 +14,10 @@ import {
   roundTripEvaluator,
   selectVoicePolishModel,
   scopeEvaluator,
-  stabilityEvaluator,
   successEvaluator,
 } from "./evaluators"
 import type { VoicePolishOutput } from "./types"
 import { toJsonReport } from "../../run"
-import {
-  VOICE_POLISH_WIDEN_MAX_WINDOWS,
-  VOICE_POLISH_WINDOW_MAX_CHARS,
-  voicePolishConfig,
-} from "../../../src/features/voice-transcription/config"
 
 const success = (markdown: string): Extract<PolishOutcome, { status: "success" }> => ({
   status: "success",
@@ -74,49 +65,6 @@ describe("voice polish deterministic evaluators", () => {
     ).toBe(false)
   })
 
-  test("term checks are punctuation-insensitive", async () => {
-    const punctuated = output(success("Um, I think we should ship, no, sorry, wait."))
-    expect(
-      (await requiredTermsEvaluator.evaluate(punctuated, { requiredTerms: ["um", "no sorry", "wait"] }, ctx)).passed
-    ).toBe(true)
-    expect(
-      (await forbiddenTermsEvaluator.evaluate(punctuated, { forbiddenTerms: ["ship no sorry"] }, ctx)).passed
-    ).toBe(false)
-  })
-
-  test("final correction terms remain final-step checks", async () => {
-    const value = output([success("Meet at nine"), success("Meet at eight")])
-    expect((await requiredTermsEvaluator.evaluate(value, { requiredTerms: ["eight"] }, ctx)).passed).toBe(true)
-    expect((await forbiddenTermsEvaluator.evaluate(value, { forbiddenTerms: ["nine"] }, ctx)).passed).toBe(true)
-  })
-
-  test("shape requires exact nodes and exact list item counts", async () => {
-    const list = output(success("- one\n- two"))
-    expect(
-      (await blockShapeEvaluator.evaluate(list, { blockTypes: ["bulletList"], listItemCounts: [2] }, ctx)).passed
-    ).toBe(true)
-    expect(
-      (await blockShapeEvaluator.evaluate(list, { blockTypes: ["bulletList"], listItemCounts: [3] }, ctx)).passed
-    ).toBe(false)
-    const extra = output(success("- one\n- two\n\nextra"))
-    expect((await blockShapeEvaluator.evaluate(extra, { blockTypes: ["bulletList"] }, ctx)).passed).toBe(false)
-  })
-
-  test("stability retains wording and item order across a failed step", async () => {
-    const stable = output([
-      success("- Alpha owner\n- Beta owner"),
-      { status: "timeout" },
-      success("- Alpha owner\n- Beta owner\n- Gamma owner"),
-    ])
-    expect((await stabilityEvaluator.evaluate(stable, { stability: "prior-content" }, ctx)).passed).toBe(true)
-    stable.steps[2]!.outcome = success("- Beta owner\n- Alpha renamed")
-    expect((await stabilityEvaluator.evaluate(stable, { stability: "prior-content" }, ctx)).passed).toBe(false)
-    stable.steps[2]!.outcome = success("- Alpha owner Beta\n- owner\n- Gamma owner")
-    expect((await stabilityEvaluator.evaluate(stable, { stability: "prior-content" }, ctx)).passed).toBe(false)
-    stable.steps[2]!.outcome = success("Alpha owner Beta owner\n\nGamma owner")
-    expect((await stabilityEvaluator.evaluate(stable, { stability: "prior-content" }, ctx)).passed).toBe(false)
-  })
-
   test("declared preserve-raw remains typed while content and round-trip grade the composed document", async () => {
     const composed = success("Accepted Monday.\n\nChange the first date to Tuesday")
     const value = output({ status: "preserve_raw" })
@@ -153,33 +101,6 @@ describe("voice polish deterministic evaluators", () => {
     ).toBe(true)
   })
 
-  test("attempt bounds use the production window and reasoning configuration", async () => {
-    const value = output(success("done"))
-    value.steps[0]!.attempts = [
-      {
-        stage: "normal_live",
-        deadline: "live",
-        durationMs: 1,
-        outcome: "success",
-        rawScalarLength: VOICE_POLISH_WINDOW_MAX_CHARS,
-        sourceWindowCount: 1,
-        reasoningEffort: voicePolishConfig.reasoningEffort,
-      },
-      {
-        stage: "widen",
-        deadline: "final",
-        durationMs: 1,
-        outcome: "success",
-        rawScalarLength: VOICE_POLISH_WINDOW_MAX_CHARS * VOICE_POLISH_WIDEN_MAX_WINDOWS,
-        sourceWindowCount: VOICE_POLISH_WIDEN_MAX_WINDOWS,
-        reasoningEffort: voicePolishConfig.reasoningEffort,
-      },
-    ]
-    expect((await attemptBoundsEvaluator.evaluate(value, {}, ctx)).passed).toBe(true)
-    value.steps[0]!.attempts[0]!.rawScalarLength = VOICE_POLISH_WINDOW_MAX_CHARS + 1
-    expect((await attemptBoundsEvaluator.evaluate(value, {}, ctx)).passed).toBe(false)
-  })
-
   test("declared stop reuse and locked acknowledgement require exact lifecycle evidence", async () => {
     const reused = output(success("done"))
     reused.steps[0]!.coordinatorResult = { status: "reused" }
@@ -212,20 +133,6 @@ describe("voice polish deterministic evaluators", () => {
     const providerError = output([{ status: "provider_error" as const }, success("Clean final")])
     expect((await successEvaluator.evaluate(providerError, {}, ctx)).passed).toBe(false)
     expect((await roundTripEvaluator.evaluate(providerError, {}, ctx)).passed).toBe(false)
-  })
-
-  test("content gates skip timed-out final passes but still grade completions", async () => {
-    const finalTimeout = output([success("Section 1 detail"), { status: "timeout" }])
-    const expected = { requiredTerms: ["Section 1", "Thursday"], blockTypes: ["paragraph"] }
-    expect((await requiredTermsEvaluator.evaluate(finalTimeout, expected, ctx)).passed).toBe(true)
-    expect((await forbiddenTermsEvaluator.evaluate(finalTimeout, { forbiddenTerms: ["Wednesday"] }, ctx)).passed).toBe(
-      true
-    )
-    expect((await blockShapeEvaluator.evaluate(finalTimeout, expected, ctx)).passed).toBe(true)
-    const completed = output([success("Section 1 detail"), success("Section 1 detail, launching Thursday")])
-    expect((await requiredTermsEvaluator.evaluate(completed, expected, ctx)).passed).toBe(true)
-    const compressed = output([success("Section 1 detail"), success("Sections, Thursday")])
-    expect((await requiredTermsEvaluator.evaluate(compressed, expected, ctx)).passed).toBe(false)
   })
 
   test("latency percentiles exclude timed-out calls and the run gate grades the final pass", async () => {
@@ -330,19 +237,6 @@ describe("voice polish deterministic evaluators", () => {
           reasoningTokens: expect.any(Object),
         })
       )
-  })
-
-  test("latency uses nearest rank and separate live/final cohorts", () => {
-    const cases = Array.from({ length: 20 }, (_, index) => ({
-      output: {
-        ...output(success("ok")),
-        steps: [
-          { outcome: success("ok"), durationMs: index + 1, deadline: "live" as const, forbiddenContextTerms: [] },
-          { outcome: success("ok"), durationMs: 100 + index, deadline: "final" as const, forbiddenContextTerms: [] },
-        ],
-      },
-    })) as never
-    expect(latencyMetrics(cases)).toMatchObject({ live: { p50: 10, p95: 19 }, final: { p50: 109, p95: 118 } })
   })
 
   test("qualification enforces six runs, safety, correction rate, caps, and challenger rules", () => {

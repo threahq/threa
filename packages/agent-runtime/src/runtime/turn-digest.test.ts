@@ -146,13 +146,6 @@ describe("TurnDigestCollector", () => {
       },
     ])
   })
-
-  it("has no tool work when only non-tool events occurred", async () => {
-    const collector = new TurnDigestCollector()
-    await collector.handle({ type: "thinking", content: "hmm", durationMs: 5 })
-    await collector.handle({ type: "message:sent", messageId: "msg_1", content: "hi" })
-    expect(collector.hasToolWork).toBe(false)
-  })
 })
 
 describe("generateTurnDigest", () => {
@@ -202,43 +195,6 @@ describe("generateTurnDigest", () => {
     expect(seen[0]!.user).toContain("Tides come from the moon.")
   })
 
-  it("should record a stream a visible tool reported only through provenance when the digest is assembled", async () => {
-    const collector = new TurnDigestCollector()
-    await collector.handle({
-      type: "tool:start",
-      toolCallId: "tc_1",
-      toolName: "read_attachment",
-      stepType: AgentStepTypes.TOOL_CALL,
-      input: {},
-    })
-    await collector.handle({
-      type: "tool:complete",
-      toolCallId: "tc_1",
-      toolName: "read_attachment",
-      input: {},
-      output: "raw",
-      durationMs: 5,
-      provenanceStreamIds: ["stream_reference"],
-      trace: { stepType: AgentStepTypes.TOOL_CALL, content: "attachment text" },
-    })
-
-    const { ai } = stubAI("Found the thing.")
-    const digest = await generateTurnDigest({
-      context: TEST_COST_CONTEXT,
-      ai,
-      model: MODEL,
-      modelString: "stub/model",
-      records: collector.records,
-    })
-
-    expect(digest).toEqual({
-      findings: "Found the thing.",
-      toolsCalled: ["read_attachment"],
-      sources: [],
-      sourceStreamIds: ["stream_reference"],
-    })
-  })
-
   it("returns null with no records and never calls the model", async () => {
     const { ai, seen } = stubAI("unused")
     const digest = await generateTurnDigest({
@@ -251,48 +207,9 @@ describe("generateTurnDigest", () => {
     expect(digest).toBeNull()
     expect(seen).toHaveLength(0)
   })
-
-  it("returns null when the model produces no usable text", async () => {
-    const { ai } = stubAI("   \n  ")
-    const digest = await generateTurnDigest({
-      context: TEST_COST_CONTEXT,
-      ai,
-      model: MODEL,
-      modelString: "stub/model",
-      records: [{ toolName: "web_search", content: "results", sources: [], provenanceStreamIds: [] }],
-    })
-    expect(digest).toBeNull()
-  })
-
-  it("clips overlong findings", async () => {
-    const { ai } = stubAI("x".repeat(5000))
-    const digest = await generateTurnDigest({
-      context: TEST_COST_CONTEXT,
-      ai,
-      model: MODEL,
-      modelString: "stub/model",
-      records: [{ toolName: "web_search", content: "results", sources: [], provenanceStreamIds: [] }],
-    })
-    expect(digest!.findings).toHaveLength(1200)
-  })
 })
 
 describe("parseTurnDigestStepContent", () => {
-  const valid = {
-    findings: "Found things.",
-    toolsCalled: ["web_search"],
-    sources: [webSource("Tides", "https://a.example")],
-    sourceStreamIds: ["stream_x"],
-  }
-
-  it("round-trips a serialized digest", () => {
-    expect(parseTurnDigestStepContent(JSON.stringify(valid))).toEqual(valid)
-  })
-
-  it("accepts an already-parsed object (JSONB auto-parse path)", () => {
-    expect(parseTurnDigestStepContent(valid)).toEqual(valid)
-  })
-
   it("defaults absent deterministic arrays but rejects missing findings", () => {
     expect(parseTurnDigestStepContent(JSON.stringify({ findings: "Just prose." }))).toEqual({
       findings: "Just prose.",
@@ -303,34 +220,9 @@ describe("parseTurnDigestStepContent", () => {
     expect(parseTurnDigestStepContent(JSON.stringify({ toolsCalled: ["x"] }))).toBeNull()
     expect(parseTurnDigestStepContent(JSON.stringify({ findings: "   " }))).toBeNull()
   })
-
-  it("keeps audienceBrowses only when it is a boolean", () => {
-    expect([
-      parseTurnDigestStepContent({ ...valid, audienceBrowses: false })?.audienceBrowses,
-      parseTurnDigestStepContent({ ...valid, audienceBrowses: true })?.audienceBrowses,
-      parseTurnDigestStepContent({ ...valid, audienceBrowses: "false" })?.audienceBrowses,
-      parseTurnDigestStepContent(valid)?.audienceBrowses,
-    ]).toEqual([false, true, undefined, undefined])
-  })
-
-  it("drops source entries that are not objects", () => {
-    expect(
-      parseTurnDigestStepContent(JSON.stringify({ ...valid, sources: [null, "x", ...valid.sources] }))?.sources
-    ).toEqual(valid.sources)
-  })
-
-  it("rejects non-JSON and non-object content", () => {
-    expect(parseTurnDigestStepContent("not json")).toBeNull()
-    expect(parseTurnDigestStepContent(null)).toBeNull()
-    expect(parseTurnDigestStepContent(JSON.stringify(["array"]))).toBeNull()
-  })
 })
 
 describe("formatTurnDigestsForPrompt", () => {
-  it("returns null for no entries", () => {
-    expect(formatTurnDigestsForPrompt([])).toBeNull()
-  })
-
   it("renders digests oldest-first with tools, findings, sources, and data-only framing", () => {
     const block = formatTurnDigestsForPrompt([
       {

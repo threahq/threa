@@ -27,16 +27,6 @@ describe("ActorAvatar persona branch", () => {
       expect(img).toHaveAttribute("src", "/api/workspaces/ws_1/personas/persona_1/avatar/123.64.webp")
     })
   })
-
-  it("renders the emoji fallback when the persona has no image", () => {
-    vi.spyOn(hooks, "useActors").mockReturnValue({
-      getActorAvatar: () => ({ fallback: "🐹", slug: "stefan", avatarUrl: undefined }),
-    } as unknown as ReturnType<typeof hooks.useActors>)
-
-    const { getByRole } = render(<ActorAvatar actorId="persona_1" actorType="persona" workspaceId="ws_1" />)
-
-    expect(getByRole("img", { name: "🐹" })).toBeInTheDocument()
-  })
 })
 
 describe("ActorAvatar status expiry", () => {

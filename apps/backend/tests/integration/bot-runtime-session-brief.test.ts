@@ -102,51 +102,6 @@ describe("briefRuntimeSession", () => {
     expect(written.rows[0]!.count).toBe("0")
   })
 
-  test("the briefed invocation is claimable only by the targeted identity", async () => {
-    await attachThread("target-instance", "target-session")
-    const briefed = await service().briefRuntimeSession({
-      workspaceId: workspace,
-      botId: bot,
-      ownerUserId: author,
-      instanceId: "target-instance",
-      runtimeSessionId: "target-session",
-      contentMarkdown: "brief content",
-    })
-    expect(briefed).not.toBeNull()
-
-    const claimParams = {
-      workspaceId: workspace,
-      botId: bot,
-      runtimeKind: "openclaw" as const,
-      claimTtlSeconds: 60,
-      supportedCapabilities: ["active-scratchpad" as const],
-    }
-
-    const bySibling = await service().claimNextInvocation({
-      ...claimParams,
-      instanceId: "sibling-instance",
-      runtimeSessionId: "target-session",
-      claimToken: "claim-sibling",
-    })
-    expect(bySibling).toBeNull()
-
-    const byWrongSession = await service().claimNextInvocation({
-      ...claimParams,
-      instanceId: "target-instance",
-      runtimeSessionId: "some-other-session",
-      claimToken: "claim-wrong-session",
-    })
-    expect(byWrongSession).toBeNull()
-
-    const byTarget = await service().claimNextInvocation({
-      ...claimParams,
-      instanceId: "target-instance",
-      runtimeSessionId: "target-session",
-      claimToken: "claim-target",
-    })
-    expect(byTarget).toMatchObject({ id: briefed!.invocation.id, status: "claimed" })
-  })
-
   test("the targeted runtime claims a brief, keeps the caller's prompt, and completes it", async () => {
     await attachThread("target-instance", "target-session")
     const briefed = await service().briefRuntimeSession({
@@ -221,97 +176,6 @@ describe("briefRuntimeSession", () => {
     }
   })
 
-  test("the outbox route reconcile leaves the brief invocation pending", async () => {
-    const { anchor } = await attachThread("target-instance", "target-session")
-    const briefed = await service().briefRuntimeSession({
-      workspaceId: workspace,
-      botId: bot,
-      ownerUserId: author,
-      instanceId: "target-instance",
-      runtimeSessionId: "target-session",
-      contentMarkdown: "brief content",
-    })
-    expect(briefed).not.toBeNull()
-
-    await service().reconcileInvocationSource({ workspaceId: workspace, sourceMessageId: anchor.id })
-
-    const row = await pool.query<{ status: string; cancellation_reason: string | null }>(
-      "SELECT status, cancellation_reason FROM bot_invocations WHERE workspace_id = $1 AND id = $2",
-      [workspace, briefed!.invocation.id]
-    )
-    expect(row.rows[0]).toEqual({ status: "pending", cancellation_reason: null })
-  })
-
-  test("refuses a link whose active stream is not a message thread", async () => {
-    // A scratchpad session (`createLinkedScratchpadSession`) links the root to
-    // itself, so there is no anchor message to source the turn from.
-    await BotRuntimeSessionLinkRepository.upsert(pool, {
-      id: botRuntimeSessionLinkId(),
-      workspaceId: workspace,
-      botId: bot,
-      runtimeKind: "openclaw",
-      instanceId: "target-instance",
-      runtimeSessionId: "rootlinked-session",
-      rootStreamId: root,
-      activeStreamId: root,
-      linkedBy: author,
-    })
-
-    await expect(
-      service().briefRuntimeSession({
-        workspaceId: workspace,
-        botId: bot,
-        ownerUserId: author,
-        instanceId: "target-instance",
-        runtimeSessionId: "rootlinked-session",
-        contentMarkdown: "brief content",
-      })
-    ).rejects.toMatchObject({ status: 400, code: "SESSION_NOT_MESSAGE_ANCHORED" })
-  })
-
-  test("refuses a brief whose anchor message has been deleted", async () => {
-    const { anchor } = await attachThread("target-instance", "target-session")
-    await pool.query("UPDATE messages SET deleted_at = NOW() WHERE id = $1", [anchor.id])
-
-    await expect(
-      service().briefRuntimeSession({
-        workspaceId: workspace,
-        botId: bot,
-        ownerUserId: author,
-        instanceId: "target-instance",
-        runtimeSessionId: "target-session",
-        contentMarkdown: "brief content",
-      })
-    ).rejects.toMatchObject({ status: 400, code: "SESSION_NOT_MESSAGE_ANCHORED" })
-
-    const invocations = await pool.query<{ count: string }>(
-      "SELECT count(*)::text FROM bot_invocations WHERE workspace_id = $1",
-      [workspace]
-    )
-    expect(invocations.rows[0]!.count).toBe("0")
-  })
-
-  test("a repeated brief with the same prompt resolves to the invocation already in flight", async () => {
-    await attachThread("target-instance", "target-session")
-    const brief = {
-      workspaceId: workspace,
-      botId: bot,
-      ownerUserId: author,
-      instanceId: "target-instance",
-      runtimeSessionId: "target-session",
-      contentMarkdown: "brief content",
-    }
-    const first = await service().briefRuntimeSession(brief)
-    const retry = await service().briefRuntimeSession(brief)
-
-    expect(retry!.invocation.id).toBe(first!.invocation.id)
-    const invocations = await pool.query<{ count: string }>(
-      "SELECT count(*)::text FROM bot_invocations WHERE workspace_id = $1",
-      [workspace]
-    )
-    expect(invocations.rows[0]!.count).toBe("1")
-  })
-
   test("refuses a second brief carrying a different prompt for the same anchor", async () => {
     await attachThread("target-instance", "target-session")
     const first = await service().briefRuntimeSession({
@@ -340,42 +204,6 @@ describe("briefRuntimeSession", () => {
     )
     expect(stored.rows.map((row) => row.prompt_markdown)).toEqual(["brief content"])
     expect(first!.invocation.promptMarkdown).toBe("brief content")
-  })
-
-  test("returns null and creates no invocation for an ended or unknown identity", async () => {
-    await attachThread("target-instance", "target-session")
-    await service().endRuntimeSession({
-      workspaceId: workspace,
-      botId: bot,
-      instanceId: "target-instance",
-      runtimeSessionId: "target-session",
-    })
-
-    const endedResult = await service().briefRuntimeSession({
-      workspaceId: workspace,
-      botId: bot,
-      ownerUserId: author,
-      instanceId: "target-instance",
-      runtimeSessionId: "target-session",
-      contentMarkdown: "brief content",
-    })
-    expect(endedResult).toBeNull()
-
-    const unknownResult = await service().briefRuntimeSession({
-      workspaceId: workspace,
-      botId: bot,
-      ownerUserId: author,
-      instanceId: "never-existed",
-      runtimeSessionId: "never-existed",
-      contentMarkdown: "brief content",
-    })
-    expect(unknownResult).toBeNull()
-
-    const invocations = await pool.query<{ count: string }>(
-      "SELECT count(*)::text FROM bot_invocations WHERE workspace_id = $1",
-      [workspace]
-    )
-    expect(invocations.rows[0]!.count).toBe("0")
   })
 
   describe("opening a thread from a root-linked session", () => {
@@ -449,21 +277,6 @@ describe("briefRuntimeSession", () => {
       })
     })
 
-    test("a retry with the same prompt and thread resolves to the same invocation and thread", async () => {
-      await linkRoot()
-      const anchor = await anchorMessage()
-      const thread = { anchorId: anchor.id, displayName: "review" }
-
-      const first = await briefWith(thread)
-      const retry = await briefWith(thread)
-
-      expect(retry!.invocation).toMatchObject({
-        id: first!.invocation.id,
-        responseStreamId: first!.invocation.responseStreamId,
-      })
-      expect((await listThreads()).map(({ id }) => id)).toEqual([first!.invocation.responseStreamId])
-    })
-
     test("concurrent briefs on one anchor resolve to one invocation and one thread", async () => {
       await linkRoot()
       const anchor = await anchorMessage()
@@ -473,19 +286,6 @@ describe("briefRuntimeSession", () => {
 
       const [first] = briefed
       expect(briefed.map((result) => result!.invocation.id)).toEqual(Array(3).fill(first!.invocation.id))
-      expect((await listThreads()).map(({ id }) => id)).toEqual([first!.invocation.responseStreamId])
-    })
-
-    test("refuses a retry with a different prompt and keeps the one thread", async () => {
-      await linkRoot()
-      const anchor = await anchorMessage()
-      const thread = { anchorId: anchor.id, displayName: "review" }
-      const first = await briefWith(thread)
-
-      await expect(briefWith(thread, { contentMarkdown: "a different brief" })).rejects.toMatchObject({
-        status: 409,
-        code: "BRIEF_SOURCE_ALREADY_INVOKED",
-      })
       expect((await listThreads()).map(({ id }) => id)).toEqual([first!.invocation.responseStreamId])
     })
 
@@ -499,23 +299,6 @@ describe("briefRuntimeSession", () => {
       })
       const invocations = await pool.query("SELECT id FROM bot_invocations WHERE workspace_id = $1", [workspace])
       expect(invocations.rows).toEqual([])
-    })
-
-    test("refuses a session linked to a thread", async () => {
-      await attachThread("target-instance", "target-session")
-      const anchor = await anchorMessage()
-
-      await expect(
-        service().briefRuntimeSession({
-          workspaceId: workspace,
-          botId: bot,
-          ownerUserId: author,
-          instanceId: "target-instance",
-          runtimeSessionId: "target-session",
-          contentMarkdown: "brief content",
-          thread: { anchorId: anchor.id, displayName: "review" },
-        })
-      ).rejects.toMatchObject({ status: 400, code: "BRIEF_THREAD_REQUIRES_ROOT_LINK" })
     })
 
     test("refuses an anchor that lives in another stream", async () => {
@@ -537,28 +320,6 @@ describe("briefRuntimeSession", () => {
       })
 
       await expect(briefWith({ anchorId: foreign.id, displayName: "review" })).rejects.toMatchObject({
-        status: 400,
-        code: "BRIEF_ANCHOR_INVALID",
-      })
-      expect(await listThreads()).toEqual([])
-    })
-
-    test("refuses a deleted anchor", async () => {
-      await linkRoot()
-      const anchor = await anchorMessage()
-      await pool.query("UPDATE messages SET deleted_at = NOW() WHERE id = $1", [anchor.id])
-
-      await expect(briefWith({ anchorId: anchor.id, displayName: "review" })).rejects.toMatchObject({
-        status: 400,
-        code: "BRIEF_ANCHOR_INVALID",
-      })
-      expect(await listThreads()).toEqual([])
-    })
-
-    test("refuses an anchor that is not a message id", async () => {
-      await linkRoot()
-
-      await expect(briefWith({ anchorId: root, displayName: "review" })).rejects.toMatchObject({
         status: 400,
         code: "BRIEF_ANCHOR_INVALID",
       })

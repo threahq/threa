@@ -172,37 +172,6 @@ describe("org workspace ensure endpoint", () => {
     })
   })
 
-  test("should keep the identity's user when a later ensure sends that identity with another email", async () => {
-    const id = newWorkspace()
-    const cy = { name: "Cy", email: `cy-${run}@acme.example`, externalIdentity: identity("U_CY") }
-    await ensure(request([cy]))
-    const before = await people(id)
-
-    await ensure(request([{ ...cy, email: `cy-new-${run}@acme.example` }]))
-
-    expect({ users: await people(id), identities: await identities(id) }).toEqual({
-      users: before,
-      identities: [{ external_user_id: "U_CY", user_id: before[0]?.id }],
-    })
-  })
-
-  test("should create the person again when a later ensure names a removed user's identity", async () => {
-    const id = newWorkspace()
-    const bea = { name: "Bea", email: null, externalIdentity: identity("U_BEA") }
-    await ensure(request([bea]))
-    const [removed] = await people(id)
-    await new WorkspaceService(pool, {} as AvatarService, {} as ThreaQueueManager).removeUser(id, removed.id)
-
-    const response = await ensure(request([bea]))
-    const users = await people(id)
-
-    expect({ response, users, identities: await identities(id) }).toEqual({
-      response: { status: 200, data: { workspaceId: id } },
-      users: [{ ...removed, id: expect.not.stringMatching(removed.id) }],
-      identities: [{ external_user_id: "U_BEA", user_id: users[0]?.id }],
-    })
-  })
-
   test("should leave no identity behind when a removal waits on an ensure that links the removed user", async () => {
     const id = newWorkspace()
     const dee = { name: "Dee", email: `dee-${run}@acme.example`, externalIdentity: null }

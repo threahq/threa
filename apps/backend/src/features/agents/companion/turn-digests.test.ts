@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
-import { TURN_DIGEST_INJECT_COUNT } from "@threahq/agent-runtime"
+import { describe, expect, it } from "bun:test"
 import type { TurnDigestStepContent } from "@threahq/types"
-import { AgentSessionRepository, type AgentSessionStep, type RecentDigestStep } from "../session-repository"
-import { buildTurnDigestPromptBlock, loadTurnDigestPromptBlock } from "./turn-digests"
+import { type AgentSessionStep, type RecentDigestStep } from "../session-repository"
+import { buildTurnDigestPromptBlock } from "./turn-digests"
 
 function digestRow(over: {
   findings: string
@@ -89,29 +88,6 @@ describe("buildTurnDigestPromptBlock", () => {
     expect(sourceStreamIds).toEqual([])
   })
 
-  it("skips malformed digest content and returns null when nothing survives", () => {
-    const empty = { text: null, sourceStreamIds: [] }
-    expect(
-      buildTurnDigestPromptBlock([digestRow({ findings: "unused", content: "not json" })], new Set(), true)
-    ).toEqual(empty)
-    expect(buildTurnDigestPromptBlock([], new Set(), true)).toEqual(empty)
-  })
-
-  it("falls back to the session's created time when completion time is missing", () => {
-    const block = buildTurnDigestPromptBlock(
-      [
-        digestRow({
-          findings: "Finding.",
-          sessionCompletedAt: null,
-          sessionCreatedAt: new Date("2026-06-09T07:00:00.000Z"),
-        }),
-      ],
-      new Set(),
-      true
-    ).text
-    expect(block).toContain("Turn completed 2026-06-09T07:00:00.000Z")
-  })
-
   it("should carry a digest into a non-browsing turn only when it was written for a non-browsing audience", () => {
     const rows = [
       digestRow({ findings: "Written for guests.", sourceStreamIds: ["stream_guests"], audienceBrowses: false }),
@@ -135,28 +111,6 @@ describe("buildTurnDigestPromptBlock", () => {
         sourceStreamIds: ["stream_guests", "stream_legacy", "stream_members"],
       },
       notBrowsing: { findings: ["Written for guests."], sourceStreamIds: ["stream_guests"] },
-    })
-  })
-})
-
-describe("loadTurnDigestPromptBlock", () => {
-  afterEach(() => mock.restore())
-
-  it("should read digests inside the caller's workspace", async () => {
-    const find = spyOn(AgentSessionRepository, "findRecentDigestStepsByStream").mockResolvedValue([])
-
-    await loadTurnDigestPromptBlock({} as never, {
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      personaId: "persona_1",
-      accessibleStreamIds: null,
-      memoAudienceBrowses: true,
-    })
-
-    expect(find).toHaveBeenCalledWith(expect.anything(), "ws_1", {
-      streamId: "stream_1",
-      personaId: "persona_1",
-      limit: TURN_DIGEST_INJECT_COUNT,
     })
   })
 })

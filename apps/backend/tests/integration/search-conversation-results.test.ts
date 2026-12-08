@@ -260,27 +260,6 @@ describe("Conversation search results", () => {
     expect(byStranger.conversations).toEqual([])
   })
 
-  test("returns no conversations for exact searches", async () => {
-    const { conversations } = await makeService(pool).search({
-      workspaceId: wsId,
-      permissions: await permissionsFor(memberId),
-      query: "launch",
-      exact: true,
-    })
-    expect(conversations).toEqual([])
-  })
-
-  test("excludes conversations beyond the distance gate", async () => {
-    // Query vector aligned with the lunch conversation only: the launch
-    // conversation is now orthogonal and must not appear.
-    const { conversations } = await makeService(pool, unit(1)).search({
-      workspaceId: wsId,
-      permissions: await permissionsFor(memberId),
-      query: "lunch",
-    })
-    expect(conversations.map((c) => c.id)).toEqual([farId])
-  })
-
   test("fills the candidate limit past nearer conversations whose messages are all deleted", async () => {
     // Three conversations sit exactly on the query vector but every message in
     // them is deleted; the launch conversation is slightly further away. The

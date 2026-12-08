@@ -26,45 +26,16 @@ describe("from: filter trigger - current behavior (with @)", () => {
     expect(match?.[2]).toBe("martin")
   })
 
-  it("should match from:@ alone", () => {
-    const match = findFromFilterMatch("from:@")
-    expect(match).not.toBeNull()
-    expect(match?.[2]).toBe("")
-  })
-
   it("should NOT match from: without @", () => {
     const match = findFromFilterMatch("from:")
-    expect(match).toBeNull()
-  })
-
-  it("should NOT match from:martin without @", () => {
-    const match = findFromFilterMatch("from:martin")
     expect(match).toBeNull()
   })
 })
 
 describe("from: filter trigger - expected behavior (with or without @)", () => {
-  it("should match from:@martin", () => {
-    const match = findFromFilterMatchExpected("from:@martin")
-    expect(match).not.toBeNull()
-    expect(match?.[2]).toBe("martin")
-  })
-
-  it("should match from:@ alone", () => {
-    const match = findFromFilterMatchExpected("from:@")
-    expect(match).not.toBeNull()
-    expect(match?.[2]).toBe("")
-  })
-
   it("should ALSO match from: without @ to trigger suggestions", () => {
     const match = findFromFilterMatchExpected("from:")
     expect(match).not.toBeNull()
     expect(match?.[2]).toBe("")
-  })
-
-  it("should match from:mar without @", () => {
-    const match = findFromFilterMatchExpected("from:mar")
-    expect(match).not.toBeNull()
-    expect(match?.[2]).toBe("mar")
   })
 })

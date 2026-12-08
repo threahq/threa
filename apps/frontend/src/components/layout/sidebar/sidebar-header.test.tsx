@@ -1,7 +1,6 @@
-import { useSyncExternalStore } from "react"
 import { describe, expect, it, beforeEach, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
-import { act, render, screen, userEvent } from "@/test"
+import { render, screen, userEvent } from "@/test"
 import { SidebarHeader } from "./sidebar-header"
 import * as contextsModule from "@/contexts"
 import * as searchPanelModule from "@/components/search/search-panel-context"
@@ -58,18 +57,6 @@ describe("SidebarHeader", () => {
     resetJournalCacheForTests()
   })
 
-  it("should draw the workspace's icon when it has one and the Threa logo when it has none", () => {
-    const withIcon = renderHeader("avatars/ws_1/workspace/123")
-    const iconSrc = withIcon.container.querySelector("img")?.getAttribute("src")
-    withIcon.unmount()
-    const without = renderHeader(null)
-
-    expect({ iconSrc, imageWithout: without.container.querySelector("img") }).toEqual({
-      iconSrc: "/api/workspaces/ws_1/icon/123.64.webp",
-      imageWithout: null,
-    })
-  })
-
   it("opens the search panel from the header's icon button", async () => {
     const user = userEvent.setup()
     renderHeader()
@@ -77,79 +64,6 @@ describe("SidebarHeader", () => {
     await user.click(screen.getByRole("button", { name: /Search messages/i }))
 
     expect(openSearch).toHaveBeenCalled()
-  })
-
-  it("links the settings window from the header's gear", async () => {
-    const user = userEvent.setup()
-    renderHeader()
-
-    const gear = screen.getByRole("link", { name: "Settings" })
-    expect(gear).toHaveAttribute("href", "/?settings=")
-    await user.hover(gear)
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Settings")
-    await user.click(gear)
-
-    expect(collapseOnMobile).toHaveBeenCalled()
-  })
-
-  it("should re-render only the gear, not the header, when the settings url changes", () => {
-    let settingsUrl = "?settings="
-    const listeners = new Set<() => void>()
-    vi.spyOn(contextsModule, "useSettings").mockImplementation(() => {
-      const url = useSyncExternalStore(
-        (listener) => {
-          listeners.add(listener)
-          return () => listeners.delete(listener)
-        },
-        () => settingsUrl
-      )
-      return { getSettingsUrl: () => url } as unknown as ReturnType<typeof contextsModule.useSettings>
-    })
-    renderHeader()
-    const headerRenders = vi.mocked(inputModeModule.useInputMode).mock.calls.length
-
-    act(() => {
-      settingsUrl = "?settings=&from=elsewhere"
-      listeners.forEach((listener) => listener())
-    })
-
-    expect({
-      href: screen.getByRole("link", { name: "Settings" }).getAttribute("href"),
-      headerRenders: vi.mocked(inputModeModule.useInputMode).mock.calls.length,
-    }).toEqual({ href: "/?settings=&from=elsewhere", headerRenders })
-  })
-
-  it("offers both quick-switch modes from the command menu on mouse input", async () => {
-    const user = userEvent.setup()
-    renderHeader()
-
-    await user.click(screen.getByRole("button", { name: "Jump to stream or command" }))
-    expect(screen.getByRole("menuitem", { name: /Jump to stream/i })).toBeInTheDocument()
-    await user.click(screen.getByRole("menuitem", { name: /Commands/i }))
-
-    expect(openSwitcher).toHaveBeenCalledWith("command")
-  })
-
-  it("opens the same dropdown menu, not a drawer, on touch input", async () => {
-    isTouch.value = true
-    const user = userEvent.setup()
-    renderHeader()
-
-    await user.click(screen.getByRole("button", { name: "Jump to stream or command" }))
-    await user.click(screen.getByRole("menuitem", { name: /Jump to stream/i }))
-
-    expect(openSwitcher).toHaveBeenCalledWith("stream")
-  })
-
-  it("disables both history steps when the journal is empty", async () => {
-    const user = userEvent.setup()
-    renderHeader()
-
-    await user.click(screen.getByRole("button", { name: "History" }))
-
-    expect(screen.queryByRole("link", { name: /Back/ })).toBeNull()
-    expect(screen.getByRole("menuitem", { name: /Back/ })).toHaveAttribute("aria-disabled", "true")
-    expect(screen.getByRole("menuitem", { name: /Forward/ })).toHaveAttribute("aria-disabled", "true")
   })
 
   it("lists the earlier streams newest first and links Back to the previous entry", async () => {

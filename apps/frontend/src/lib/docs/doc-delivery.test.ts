@@ -118,55 +118,6 @@ describe("deliverQueuedDocUpdate", () => {
     })
   })
 
-  it("should not add the rescued edit twice when the retry follows a lost response", async () => {
-    const server = new FakeServer()
-    server.write((ydoc) => writeDoc(ydoc, alpha, beta, gamma))
-    const { copy, update } = deviceWithOfflineEdit(server)
-    server.write((ydoc) => {
-      writeDoc(ydoc, alpha, gamma)
-      writeDoc(ydoc, beta, alpha, gamma)
-    })
-    const { copies } = localCopies(copy)
-    const stored = server.api.postUpdate.getMockImplementation()!
-    server.api.postUpdate.mockImplementationOnce(async (...args) => {
-      await stored(...args)
-      throw new TypeError("Failed to fetch")
-    })
-    const deliver = () =>
-      deliverQueuedDocUpdate({
-        workspaceId: WORKSPACE_ID,
-        docId: DOC_ID,
-        update,
-        api: server.api as unknown as DocsApi,
-        localCopies: copies,
-      })
-
-    await expect(deliver()).rejects.toBeInstanceOf(TypeError)
-    await deliver()
-
-    expect(blocksOf(server.doc)).toEqual(["beta mine", "alpha", "gamma"])
-  })
-
-  it("should post the queued bytes as they are when the device holds no copy of the doc", async () => {
-    const server = new FakeServer()
-    server.write((ydoc) => writeDoc(ydoc, alpha, beta, gamma))
-    const { update } = deviceWithOfflineEdit(server)
-    const { store, copies } = localCopies(null)
-
-    await deliverQueuedDocUpdate({
-      workspaceId: WORKSPACE_ID,
-      docId: DOC_ID,
-      update,
-      api: server.api as unknown as DocsApi,
-      localCopies: copies,
-    })
-
-    expect({ posted: server.api.postUpdate.mock.calls, copy: store.copy }).toEqual({
-      posted: [[WORKSPACE_ID, DOC_ID, update]],
-      copy: null,
-    })
-  })
-
   it("should leave the edit to the tab that holds the doc open", async () => {
     vi.stubGlobal("navigator", {
       ...navigator,

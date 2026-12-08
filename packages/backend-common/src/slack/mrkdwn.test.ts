@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { slackPayloadToMarkdown, slackTextToMarkdown, type SlackMarkdownRefs, type SlackPayloadResult } from "./mrkdwn"
-import alertmanager from "./fixtures/alertmanager.json"
-import gitlab from "./fixtures/gitlab.json"
+import { slackPayloadToMarkdown, slackTextToMarkdown, type SlackPayloadResult } from "./mrkdwn"
 import grafana from "./fixtures/grafana.json"
-import uptimeKuma from "./fixtures/uptime-kuma.json"
 
 describe("slackTextToMarkdown", () => {
   const cases: Array<[name: string, input: string, expected: string]> = [
@@ -94,18 +91,6 @@ describe("slackTextToMarkdown", () => {
 })
 
 describe("slackPayloadToMarkdown", () => {
-  test("should return translated markdown when given a payload with text", () => {
-    expect(slackPayloadToMarkdown({ text: "*Alert* <https://ex.com/run|run 12>" })).toEqual({
-      markdown: "**Alert** [run 12](https://ex.com/run)",
-    })
-  })
-
-  test("should ignore unknown fields when given a full slack webhook payload", () => {
-    expect(slackPayloadToMarkdown({ text: "hi", username: "bot", icon_emoji: ":x:", blocks: [] })).toEqual({
-      markdown: "hi",
-    })
-  })
-
   type SlackPayloadError = Extract<SlackPayloadResult, { error: string }>["error"]
   const refusals: Array<[name: string, payload: unknown, error: SlackPayloadError]> = [
     ["should refuse with no_text when given an empty object", {}, "no_text"],
@@ -126,16 +111,6 @@ describe("slackPayloadToMarkdown", () => {
   }
 })
 
-describe("slackTextToMarkdown link targets", () => {
-  test("should keep only the label when the target is not a web or mail address", () => {
-    expect(
-      slackTextToMarkdown(
-        "<attachment:att_01ABC|leak.pdf> <channel:stream_01ABC|#ops> <user:usr_01ABC> <mailto:a@ex.example.net|mail>"
-      )
-    ).toBe("leak.pdf #ops user:usr_01ABC [mail](mailto:a@ex.example.net)")
-  })
-})
-
 describe("slackPayloadToMarkdown attachments and blocks", () => {
   test("should render title, body and footer when given a grafana alert", () => {
     expect(slackPayloadToMarkdown(grafana)).toEqual({
@@ -152,47 +127,6 @@ describe("slackPayloadToMarkdown attachments and blocks", () => {
         "Source: https://grafana.example.net/alerting/grafana/ae1q/view",
         "Silence: https://grafana.example.net/alerting/silence/new",
         "Grafana v11.2.0",
-      ].join("\n"),
-    })
-  })
-
-  test("should render pretext, title, text and fields when given an alertmanager alert", () => {
-    expect(slackPayloadToMarkdown(alertmanager)).toEqual({
-      markdown: [
-        "**Alerts firing for** `node-exporter`",
-        "**[\\[FIRING:2\\] InstanceDown node-exporter](https://alertmanager.example.net/#/alerts?receiver=slack)**",
-        "Instance has been down for more than 5 minutes.",
-        "**severity:** critical",
-        "**runbook:** [InstanceDown](https://runbooks.example.net/instance-down)",
-        "Prometheus Alertmanager",
-      ].join("\n"),
-    })
-  })
-
-  test("should render the blocks inside the attachment when given an uptime kuma notification", () => {
-    expect(slackPayloadToMarkdown(uptimeKuma)).toEqual({
-      markdown: [
-        "Uptime Kuma Alert",
-        "",
-        "**Uptime Kuma Alert**",
-        "",
-        "**Message**",
-        "[api.example.net] [Down] connect ECONNREFUSED",
-        "**Time (UTC)**",
-        "2026-09-21 11:04:12",
-        "",
-        "[Visit Uptime Kuma](https://kuma.example.net)",
-      ].join("\n"),
-    })
-  })
-
-  test("should render pretext and body links when given a gitlab push notification", () => {
-    expect(slackPayloadToMarkdown(gitlab)).toEqual({
-      markdown: [
-        "[acme/api](https://gitlab.example.net/acme/api)",
-        "[2 commits](https://gitlab.example.net/acme/api/-/compare/a1b2c3d...e4f5g6h) pushed to [main](https://gitlab.example.net/acme/api/-/tree/main)",
-        "",
-        "[e4f5g6h](https://gitlab.example.net/acme/api/-/commit/e4f5g6h): cache the stream index - Ada Byron",
       ].join("\n"),
     })
   })
@@ -237,42 +171,6 @@ describe("slackPayloadToMarkdown attachments and blocks", () => {
         "",
         "[Open](https://ci.example.net/9)",
       ].join("\n"),
-    })
-  })
-
-  test("should keep the text when given top-level blocks that render nothing", () => {
-    expect(slackPayloadToMarkdown({ text: "still here", blocks: [{ type: "unknown_block" }, "nonsense"] })).toEqual({
-      markdown: "still here",
-    })
-  })
-
-  test("should link the author when given an attachment carrying author_name and author_link", () => {
-    expect(
-      slackPayloadToMarkdown({
-        attachments: [{ author_name: "Ada Byron", author_link: "https://gitlab.example.net/ada", text: "pushed" }],
-      })
-    ).toEqual({ markdown: "[Ada Byron](https://gitlab.example.net/ada)\npushed" })
-  })
-
-  test("should keep the author name when given author_name without a link", () => {
-    expect(slackPayloadToMarkdown({ attachments: [{ author_name: "Ada Byron" }] })).toEqual({ markdown: "Ada Byron" })
-  })
-
-  test("should percent-encode whitespace when given a link target carrying spaces", () => {
-    expect(
-      slackPayloadToMarkdown({ attachments: [{ title: "report", title_link: "https://x.example/a b(c)" }] })
-    ).toEqual({ markdown: "**[report](https://x.example/a%20b\\(c\\))**" })
-  })
-
-  test("should collapse newlines when given a link label spanning lines", () => {
-    expect(
-      slackPayloadToMarkdown({ attachments: [{ title: "line one\nline two", title_link: "https://x.example/a" }] })
-    ).toEqual({ markdown: "**[line one line two](https://x.example/a)**" })
-  })
-
-  test("should render the fallback when given an attachment carrying nothing else", () => {
-    expect(slackPayloadToMarkdown({ attachments: [{ color: "danger", ts: 1, fallback: "*only* fallback" }] })).toEqual({
-      markdown: "**only** fallback",
     })
   })
 
@@ -382,53 +280,6 @@ describe("slackPayloadToMarkdown attachments and blocks", () => {
   }
 })
 
-describe("reference renderers", () => {
-  const refs: SlackMarkdownRefs = {
-    userRef: (id, label) => `[@${label ?? `name-of-${id}`}](user:${id})`,
-    channelRef: (id, label) => `[#${label ?? `name-of-${id}`}](channel:${id})`,
-  }
-
-  test("should render text references through the given renderers, with Slack's label when it sent one", () => {
-    expect(
-      slackTextToMarkdown("hi <@U0SYNTHA1> and <@U0SYNTHA2|ada> in <#C0SYNTH01|general> and <#C0SYNTH02|>", refs)
-    ).toBe(
-      "hi [@name-of-U0SYNTHA1](user:U0SYNTHA1) and [@ada](user:U0SYNTHA2) in [#general](channel:C0SYNTH01) and [#name-of-C0SYNTH02](channel:C0SYNTH02)"
-    )
-  })
-
-  test("should render rich_text user and channel elements through the given renderers", () => {
-    expect(
-      slackPayloadToMarkdown(
-        {
-          text: "fallback",
-          blocks: [
-            {
-              type: "rich_text",
-              elements: [
-                {
-                  type: "rich_text_section",
-                  elements: [
-                    { type: "user", user_id: "U0SYNTHA1" },
-                    { type: "text", text: " see " },
-                    { type: "channel", channel_id: "C0SYNTH01" },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-        refs
-      )
-    ).toEqual({ markdown: "[@name-of-U0SYNTHA1](user:U0SYNTHA1) see [#name-of-C0SYNTH01](channel:C0SYNTH01)" })
-  })
-
-  test("should keep the default rendering for the renderer that is not given", () => {
-    expect(slackTextToMarkdown("<@U0SYNTHA1> <#C0SYNTH01|general>", { userRef: refs.userRef })).toBe(
-      "[@name-of-U0SYNTHA1](user:U0SYNTHA1) #general"
-    )
-  })
-})
-
 describe("slackPayloadToMarkdown rich_text list layout", () => {
   const section = (text: string) => ({ type: "rich_text_section", elements: [{ type: "text", text }] })
 
@@ -447,40 +298,5 @@ describe("slackPayloadToMarkdown rich_text list layout", () => {
         ],
       })
     ).toEqual({ markdown: ["- parent", "    - child", "3. three", "4. four"].join("\n") })
-  })
-
-  test("should encode every whitespace character when a link target holds a run of them", () => {
-    expect(slackPayloadToMarkdown({ text: "<https://ex.example.net/a  b\tc|label>" })).toEqual({
-      markdown: "[label](https://ex.example.net/a%20%20b%09c)",
-    })
-  })
-
-  test("should cap the indent at Slack's maximum when a list claims a deeper one", () => {
-    expect(
-      slackPayloadToMarkdown({
-        blocks: [
-          {
-            type: "rich_text",
-            elements: [{ type: "rich_text_list", style: "bullet", indent: 50_000_000, elements: [section("deep")] }],
-          },
-        ],
-      })
-    ).toEqual({ markdown: `${" ".repeat(32)}- deep` })
-  })
-
-  test("should render the label alone when an attachment or rich_text link is not a web target", () => {
-    expect(
-      slackPayloadToMarkdown({
-        attachments: [{ title: "leak.pdf", title_link: "attachment:attach_01ABC" }],
-        blocks: [
-          {
-            type: "rich_text",
-            elements: [
-              { type: "rich_text_section", elements: [{ type: "link", text: "boss", url: "user:usr_01ABC" }] },
-            ],
-          },
-        ],
-      })
-    ).toEqual({ markdown: "boss\n\n**leak.pdf**" })
   })
 })

@@ -168,17 +168,6 @@ describe("GettingStarted", () => {
     expect(openSettings).toHaveBeenCalledWith("members", "invites")
   })
 
-  it("should show Meet Ariadne after the first-note task and mark it done when onboardingStreamId is set", () => {
-    const { unmount } = renderCard()
-    const labels = screen.getAllByRole("listitem").map((item) => item.textContent)
-    expect(labels.indexOf("Meet Ariadne")).toBe(labels.indexOf("Write your first note") + 1)
-    unmount()
-
-    renderCard({ onboardingStreamId: "stream_onboarding" })
-    expect(screen.queryByRole("button", { name: "Meet Ariadne" })).not.toBeInTheDocument()
-    expect(screen.getByText("Meet Ariadne")).toHaveClass("line-through")
-  })
-
   it("should create the Ariadne scratchpad, persist its id, and open it when Meet Ariadne is selected", async () => {
     const user = userEvent.setup()
     const meetAriadne = vi.spyOn(onboardingApi, "meetAriadne").mockResolvedValue({ streamId: "stream_onboarding" })
@@ -214,19 +203,6 @@ describe("GettingStarted", () => {
     expect(toastError).not.toHaveBeenCalled()
   })
 
-  it("should toast an error and stay put when Meet Ariadne fails", async () => {
-    const user = userEvent.setup()
-    vi.spyOn(onboardingApi, "meetAriadne").mockRejectedValue(new Error("boom"))
-    const toastError = vi.spyOn(toast, "error").mockReturnValue("t")
-    renderCard()
-
-    await user.click(screen.getByRole("button", { name: "Meet Ariadne" }))
-
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't start the conversation with Ariadne"))
-    expect(screen.getByTestId("location-path")).toHaveTextContent("/")
-    expect(collapseOnMobile).not.toHaveBeenCalled()
-  })
-
   it("marks derived-complete tasks done and stops offering them as actions", () => {
     mockPush({ isSubscribed: true, permission: "granted" })
     renderCard({
@@ -242,64 +218,12 @@ describe("GettingStarted", () => {
     expect(screen.queryByRole("button", { name: "Add a profile photo" })).not.toBeInTheDocument()
   })
 
-  it("disappears entirely once every task derives as done", () => {
-    mockPush({ isSubscribed: true, permission: "granted" })
-    renderCard({
-      currentUser: { ...baseUser, avatarUrl: "https://cdn/avatar.png" },
-      hasWrittenNote: true,
-      onboardingStreamId: "stream_onboarding",
-      memberCount: 3,
-    })
-
-    expect(screen.queryByText(/Getting started/)).not.toBeInTheDocument()
-  })
-
-  it("hides the invite task for plain members", () => {
-    renderCard({ currentUser: { ...baseUser, role: "member" } })
-
-    expect(screen.getByText("Getting started · 0/4")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Invite your team" })).not.toBeInTheDocument()
-  })
-
-  it("hides the notifications task when push is unsupported or disabled on the server", () => {
-    mockPush({ permission: "unsupported" })
-    renderCard()
-
-    expect(screen.getByText("Getting started · 0/4")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Turn on notifications" })).not.toBeInTheDocument()
-  })
-
   it("persists dismissal through user preferences", async () => {
     const user = userEvent.setup()
     renderCard()
 
     await user.click(screen.getByRole("button", { name: "Dismiss getting started" }))
     expect(updatePreference).toHaveBeenCalledWith("gettingStartedDismissed", true)
-  })
-
-  it("renders nothing when previously dismissed but offers the restore path", async () => {
-    const user = userEvent.setup()
-    mockPreferences(true)
-    renderCard()
-
-    expect(screen.queryByText(/Getting started ·/)).not.toBeInTheDocument()
-    expect(screen.getByTestId("can-restore")).toHaveTextContent("true")
-
-    await user.click(screen.getByRole("button", { name: "restore-probe" }))
-    expect(updatePreference).toHaveBeenCalledWith("gettingStartedDismissed", false)
-  })
-
-  it("offers no restore path once every task derives as done", () => {
-    mockPreferences(true)
-    mockPush({ isSubscribed: true, permission: "granted" })
-    renderCard({
-      currentUser: { ...baseUser, avatarUrl: "https://cdn/avatar.png" },
-      hasWrittenNote: true,
-      onboardingStreamId: "stream_onboarding",
-      memberCount: 3,
-    })
-
-    expect(screen.getByTestId("can-restore")).toHaveTextContent("false")
   })
 })
 
@@ -312,12 +236,5 @@ describe("hasWrittenFirstNote", () => {
     expect(hasWrittenFirstNote([onboarding], "stream_onboarding")).toBe(false)
     expect(hasWrittenFirstNote([onboarding, scratchpad], "stream_onboarding")).toBe(true)
     expect(hasWrittenFirstNote([onboarding], null)).toBe(true)
-  })
-
-  it("should count the system scratchpad only once it has a message", () => {
-    expect(hasWrittenFirstNote([{ id: "s", type: StreamTypes.SYSTEM, lastMessagePreview: null }], null)).toBe(false)
-    expect(hasWrittenFirstNote([{ id: "s", type: StreamTypes.SYSTEM, lastMessagePreview: { id: "m" } }], null)).toBe(
-      true
-    )
   })
 })

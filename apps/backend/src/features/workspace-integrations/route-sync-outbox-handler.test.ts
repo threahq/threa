@@ -60,24 +60,4 @@ describe("GithubRouteSyncHandler", () => {
     })
     expect(client.registerIntegrationRoute).not.toHaveBeenCalled()
   })
-
-  it("ignores unrelated event types", async () => {
-    const client = fakeControlPlaneClient()
-    const handler = new GithubRouteSyncHandler(fakeDb, client)
-
-    await processEvent(handler, event("link_preview:ready", { workspaceId: "ws_1" }))
-
-    expect(client.registerIntegrationRoute).not.toHaveBeenCalled()
-    expect(client.unregisterIntegrationRoute).not.toHaveBeenCalled()
-  })
-
-  it("no-ops when no control-plane client is configured", async () => {
-    const handler = new GithubRouteSyncHandler(fakeDb, null)
-
-    // Must not throw — local dev has no control plane (and no events are emitted).
-    await processEvent(
-      handler,
-      event("github_route:register", { workspaceId: "ws_1", installationId: "42", region: "eu-north-1" })
-    )
-  })
 })

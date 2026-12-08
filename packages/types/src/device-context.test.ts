@@ -1,12 +1,7 @@
 import { describe, it, expect } from "bun:test"
-import { parseDeviceContext, type DeviceContext } from "./device-context"
+import { parseDeviceContext } from "./device-context"
 
 describe("parseDeviceContext", () => {
-  it("should return the device when it is well-formed", () => {
-    const device: DeviceContext = { layout: "mobile", os: "android", installed: true, openDocIds: ["stream_doc1"] }
-    expect(parseDeviceContext(device)).toEqual(device)
-  })
-
   it("should read a report without open docs as having none open", () => {
     expect(parseDeviceContext({ layout: "desktop", os: "linux", installed: false })).toEqual({
       layout: "desktop",

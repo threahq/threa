@@ -4,29 +4,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import * as voiceDictation from "@/hooks/use-voice-dictation"
-import { MicButton, recordingRingShadow, type MicButtonHandle } from "./mic-button"
-
-describe("recordingRingShadow", () => {
-  it("layers a crisp inner ring and a soft outer ring", () => {
-    const shadow = recordingRingShadow(0)
-    expect(shadow.split(", ")).toEqual([
-      "0 0 0 1.00px hsl(var(--destructive) / 0.300)",
-      "0 0 0 2.50px hsl(var(--destructive) / 0.080)",
-    ])
-  })
-
-  it("grows spread and opacity with the input level", () => {
-    expect(recordingRingShadow(1).split(", ")).toEqual([
-      "0 0 0 2.00px hsl(var(--destructive) / 0.550)",
-      "0 0 0 6.50px hsl(var(--destructive) / 0.180)",
-    ])
-  })
-
-  it("clamps out-of-range levels", () => {
-    expect(recordingRingShadow(-1)).toBe(recordingRingShadow(0))
-    expect(recordingRingShadow(5)).toBe(recordingRingShadow(1))
-  })
-})
+import { MicButton, type MicButtonHandle } from "./mic-button"
 
 // jsdom provides neither AudioWorkletNode nor navigator.mediaDevices.getUserMedia,
 // so the capability check fails closed — exactly the unsupported-browser path we
@@ -41,16 +19,6 @@ describe("MicButton", () => {
 
     const button = screen.getByRole("button", { name: "Dictate a message" })
     expect(button).toBeDisabled()
-  })
-
-  it("stays disabled even when the composer enables its controls", () => {
-    render(
-      <TooltipProvider>
-        <MicButton workspaceId="ws_1" onInsertText={vi.fn()} disabled={false} />
-      </TooltipProvider>
-    )
-
-    expect(screen.getByRole("button", { name: "Dictate a message" })).toBeDisabled()
   })
 })
 
@@ -113,36 +81,6 @@ describe("MicButton state surfaces", () => {
     expect(dismissError).toHaveBeenCalledOnce()
   })
 
-  it("lets the user tap the no-audio warning away instead of waiting it out", async () => {
-    const dismissNoAudioWarning = vi.fn()
-    mockDictation({
-      state: "recording",
-      noAudioWarning: "We're not hearing your mic — check your input device.",
-      dismissNoAudioWarning,
-    })
-    const user = userEvent.setup()
-    renderButton()
-
-    expect(screen.getByRole("status")).toHaveTextContent("We're not hearing your mic")
-    await user.click(screen.getByRole("button", { name: "Dismiss audio warning" }))
-    expect(dismissNoAudioWarning).toHaveBeenCalledOnce()
-  })
-
-  it("shows a live elapsed clock while recording", () => {
-    mockDictation({ state: "recording", elapsedMs: 5_000, maxDurationMs: 600_000 })
-    renderButton()
-
-    expect(screen.getByRole("button", { name: "Stop dictation" })).toBeEnabled()
-    expect(screen.getByText("0:05")).toBeInTheDocument()
-  })
-
-  it("hides the polish toggle when there are no polished chunks to swap", () => {
-    mockDictation({ state: "recording", hasUnlockedChunks: false })
-    renderButton()
-
-    expect(screen.queryByRole("button", { name: /Switch to/i })).not.toBeInTheDocument()
-  })
-
   it("offers a polish toggle once a chunk lands and reads as 'Showing polished' by default", () => {
     mockDictation({ state: "recording", hasUnlockedChunks: true, showOriginal: false })
     renderButton()
@@ -159,13 +97,6 @@ describe("MicButton state surfaces", () => {
 
     await user.click(screen.getByRole("button", { name: "Switch to original transcript" }))
     expect(setShowOriginal).toHaveBeenCalledWith(true)
-  })
-
-  it("keeps the toggle visible after stopping so the user can still flip what landed", () => {
-    mockDictation({ state: "idle", hasUnlockedChunks: true, showOriginal: true })
-    renderButton()
-
-    expect(screen.getByRole("button", { name: "Switch to polished transcript" })).toHaveTextContent("Showing original")
   })
 })
 

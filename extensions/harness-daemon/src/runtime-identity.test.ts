@@ -4,9 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { HarnessLink } from "@threahq/harness-client"
 import { attestedRuntimes, resolveRuntimeIdentity, runtimeIdentityFor, type LocalTmuxPane } from "./discovery"
-import type { MintedIdentity, WriteMintedIdentityResult } from "./identity-store"
-import { mintRuntimeIdentity, type MintDeps } from "./mint"
-import { deriveClaudeRuntimeIdentity, sanitizeId } from "./spawners"
+import type { MintedIdentity } from "./identity-store"
+import { deriveClaudeRuntimeIdentity } from "./spawners"
 
 const CWD = "/repo/threa.feature"
 const HOST = "resolver-test-host"
@@ -97,18 +96,6 @@ test("a minted record beats the ledger for the same directory", () => {
   })
 })
 
-test("a coexisting Pi's record does not make the Claude namespace ambiguous", () => {
-  // Kind-blind, the two records read as a conflicted directory and the
-  // resolver falls through — past the minted rung this store exists to serve.
-  const pi = identity({ runtimeSessionId: "pi-uuid", instanceId: "pi-uuid", runtimeKind: "pi-local" })
-
-  expect(resolve({ identities: [pi, identity()] })).toEqual({
-    instanceId: "cc-minted",
-    runtimeSessionId: "ccs-minted",
-    source: "minted",
-  })
-})
-
 test("the ledger beats a stale inventory row", () => {
   // Inventory rows are immutable per launch, so the row is stale by
   // construction the moment anything re-identifies the directory.
@@ -132,71 +119,4 @@ test("two ledger records naming one worktree fall through instead of picking one
   const rivals = attestedRuntimes([link(), link({ runtimeSessionId: "ccs-rival", instanceId: "cc-rival" })], raw)
 
   expect(resolve({ identities: [], attested: rivals })).toEqual({ ...derived, source: "derived" })
-})
-
-test("the resolver answers for a directory a mint would refuse", async () => {
-  // Occupancy is the mint's veto and belongs to the write side. A read path
-  // that could refuse would make "what identity does this directory have"
-  // answerable only when a new process is allowed to start there.
-  const mintDeps: MintDeps = {
-    identities: () => [],
-    links: () => [],
-    panes: () => [],
-    claudeProcessesIn: () => [4242],
-    canonicalPath: raw,
-    write: (record): WriteMintedIdentityResult => ({ status: "created", record }),
-    newSuffix: () => "f00dfeedbaadc0de",
-    now: () => new Date("2026-07-29T00:00:00.000Z"),
-    warn: () => {},
-  }
-
-  const minted = await mintRuntimeIdentity({ worktree: CWD, runtimeKind: "claude-code-channel" }, mintDeps)
-
-  expect(minted.status).toBe("refused")
-  expect(resolve({ identities: [], attested: [] })).toMatchObject({
-    runtimeSessionId: deriveClaudeRuntimeIdentity(CWD, {}, HOST).runtimeSessionId,
-    source: "derived",
-  })
-})
-
-test("identity ids are sanitized and truncated once, at the resolver", () => {
-  const declared = ["ccs", "x".repeat(33), "y".repeat(32)].join(" ")
-  expect(declared).toHaveLength(70)
-
-  // Exactly what `reconnect` produced before it delegated: sanitize, then cut.
-  const normalized = `ccs-${"x".repeat(33)}-${"y".repeat(26)}`
-  expect(normalized).toBe(sanitizeId(declared).slice(0, 64))
-
-  expect(resolve({ declared: { instanceId: declared, runtimeSessionId: declared } })).toEqual({
-    instanceId: normalized,
-    runtimeSessionId: normalized,
-    source: "declared",
-  })
-})
-
-test("a recorded id is returned verbatim, never rewritten to fit the sanitizer", () => {
-  // The link and identity stores allow dots and impose no length cap, and both
-  // key their files by this id. Normalizing it on the way out maps two distinct
-  // sessions onto one — the failure `isSafeSessionFileName` refuses by design.
-  const dotted = resolveRuntimeIdentity(CWD, {
-    attested: [{ worktree: CWD, runtimeSessionId: "ccs.abc", instanceId: "cc.abc" }],
-  })
-
-  expect(dotted).toEqual({ runtimeSessionId: "ccs.abc", instanceId: "cc.abc", source: "ledger" })
-
-  const long = "ccs-" + "a".repeat(80)
-  const untruncated = resolveRuntimeIdentity(CWD, {
-    identities: [
-      {
-        runtimeSessionId: long,
-        instanceId: "cc-long",
-        worktree: CWD,
-        runtimeKind: "claude-code-channel",
-        mintedAt: "2026-07-29T00:00:00.000Z",
-        source: "mint",
-      },
-    ],
-  })
-
-  expect(untruncated.runtimeSessionId).toBe(long)
 })

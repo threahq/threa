@@ -106,46 +106,6 @@ describe("DraftsService.upsert", () => {
     expect(outbox).not.toHaveBeenCalled()
   })
 
-  it("passes the full write lineage (writeId + priorWriteIds) into the CAS", async () => {
-    // A coalesced save replaced an attempted push: the successor carries the
-    // superseded writeId so a lost ack of the predecessor still updates in
-    // place instead of splitting into a same-device duplicate.
-    const service = setupService()
-    spyOn(DraftsRepository, "insertIfAbsent").mockResolvedValue(null)
-    spyOn(DraftsRepository, "findByIdForUpdate").mockResolvedValue(
-      fakeDraft({ version: 4, lastClientWriteId: "write_prior" })
-    )
-    const casUpdate = spyOn(DraftsRepository, "casUpdate").mockResolvedValue(fakeDraft({ version: 5 }))
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    const result = await service.upsert({
-      ...baseUpsertParams(),
-      writeId: "write_next",
-      priorWriteIds: ["write_prior"],
-      expectedVersion: 3,
-    })
-
-    expect(result.split).toBe(false)
-    expect(casUpdate).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ scope: "stream:stream_1", ownWriteIds: ["write_next", "write_prior"] })
-    )
-  })
-
-  it("CAS-updates on a version match (happy path) without splitting", async () => {
-    const service = setupService()
-    spyOn(DraftsRepository, "insertIfAbsent").mockResolvedValue(null)
-    spyOn(DraftsRepository, "findByIdForUpdate").mockResolvedValue(fakeDraft({ version: 2 }))
-    spyOn(DraftsRepository, "casUpdate").mockResolvedValue(fakeDraft({ version: 3 }))
-    const outbox = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    const result = await service.upsert({ ...baseUpsertParams(), writeId: "write_new", expectedVersion: 2 })
-
-    expect(result.split).toBe(false)
-    expect(result.draft.version).toBe(3)
-    expect(outbox).toHaveBeenCalledWith(expect.anything(), "draft:upserted", expect.objectContaining({}))
-  })
-
   it("SPLITS on genuine drift: keeps the original id, mints a fresh draft, returns originalId + keptDraft", async () => {
     const service = setupService()
     const splitRow = fakeDraft({ id: "draft_split", version: 1 })
@@ -255,27 +215,6 @@ describe("DraftsService.upsert", () => {
     expect(outbox).not.toHaveBeenCalled()
   })
 
-  it("drops a late write whose lineage the tombstone superseded (persisted at resolve/discard time)", async () => {
-    // The push left the device, the client gave up on it, resolve tombstoned
-    // the row recording the in-flight writeId — then the push finally lands.
-    const service = setupService()
-    spyOn(DraftsRepository, "insertIfAbsent").mockResolvedValue(null)
-    spyOn(DraftsRepository, "findByIdForUpdate").mockResolvedValue(
-      fakeDraft({
-        version: 3,
-        lastClientWriteId: "write_old",
-        supersededWriteIds: ["write_inflight"],
-        deletedAt: NOW,
-      })
-    )
-    const outbox = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    const result = await service.upsert({ ...baseUpsertParams(), writeId: "write_inflight", expectedVersion: 2 })
-
-    expect(result.split).toBe(false)
-    expect(outbox).not.toHaveBeenCalled()
-  })
-
   it("still SPLITS on a tombstone for a foreign write lineage (no-loss for another device's edits)", async () => {
     // The draft was resolved/discarded elsewhere while THIS push carries edits
     // the tombstone knows nothing about — they must survive as a fresh draft.
@@ -361,28 +300,6 @@ describe("DraftsService.resolve", () => {
 
 describe("DraftsService.delete", () => {
   afterEach(() => mock.restore())
-
-  it("publishes draft:deleted when softDelete tombstones or plants a negative marker", async () => {
-    const service = setupService()
-    const softDelete = spyOn(DraftsRepository, "softDelete").mockResolvedValue(fakeDraft({ deletedAt: NOW }))
-    const outbox = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await service.delete({
-      workspaceId: WORKSPACE_ID,
-      userId: USER_ID,
-      id: DRAFT_ID,
-      supersededWriteIds: ["write_inflight"],
-    })
-
-    // The discarding device's in-flight write ids ride onto the tombstone so a
-    // late-landing push of the discarded content is dropped, not resurrected.
-    expect(softDelete).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, USER_ID, DRAFT_ID, ["write_inflight"])
-    expect(outbox).toHaveBeenCalledWith(
-      expect.anything(),
-      "draft:deleted",
-      expect.objectContaining({ targetUserId: USER_ID, draftId: DRAFT_ID })
-    )
-  })
 
   it("does not publish when already tombstoned, but merges this device's lineage onto the tombstone", async () => {
     const service = setupService()

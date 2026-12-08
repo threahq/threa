@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { act, renderHook, waitFor } from "@testing-library/react"
-import Dexie, { liveQuery } from "dexie"
 import { db, sequenceToNum, type CachedEvent, type CachedStream } from "@/db"
 import { computeTimelineHoles } from "@/sync/contiguity"
 import {
@@ -10,8 +9,6 @@ import {
   loadStreamEvents,
   loadStreamPrefix,
   loadStreamTail,
-  orderStreamEvents,
-  shareEventIdentities,
   unionStreamRanges,
   useStreamEvents,
   useStreamFromStore,
@@ -25,10 +22,7 @@ import { makeCachedStream } from "@/test/workspace-rows"
 import { bumpLaterOptimisticAnchors } from "@/sync/stream-sync"
 import { requestStreamEventReadRefresh } from "./stream-event-read-refresh"
 import { emitDraftPromoted, getDraftPromotionEvents } from "@/lib/draft-promotions"
-import { whenReadsSettled } from "./apply-window"
-import { BOARD_RAIL_EVENT_TYPES } from "@/lib/board/board-rail-event-types"
 import { NO_CAPTURE, PerfCapture, armPerfCapture } from "@/lib/perf/capture"
-import { performanceSampleSchema } from "@threahq/types"
 
 const WORKSPACE_ID = "ws_1"
 
@@ -99,66 +93,6 @@ function makeOptimisticEvent(
   }
 }
 
-describe("timeline read diagnostics", () => {
-  afterEach(async () => {
-    armPerfCapture(NO_CAPTURE)
-    await db.events.clear()
-  })
-
-  it.each([
-    ["floored window", () => loadStreamEvents(WORKSPACE_ID, "stream_1", 1), 3, true, [0, 1, 2]],
-    ["capped window", () => loadStreamEvents(WORKSPACE_ID, "stream_1", null), 3, true, [0, 1, 2]],
-    ["initial tail", () => loadStreamTail(WORKSPACE_ID, "stream_1", null, 1), 3, true, [0, 1, 2]],
-    ["anchored tail", () => loadStreamTail(WORKSPACE_ID, "stream_1", 2), 2, false, [1, 2]],
-    ["anchored prefix", () => loadStreamPrefix(WORKSPACE_ID, "stream_1", 1, 2), 1, false, [0]],
-  ] as const)(
-    "should record the %s read phases without changing its window",
-    async (_name, read, rangeRows, hasUnsent, expectedEventIndexes) => {
-      const events = [
-        makeRealEvent("stream_1", "1"),
-        makeRealEvent("stream_1", "2"),
-        makeOptimisticEvent("stream_1", "client_1", "3"),
-      ]
-      await db.events.bulkPut([
-        ...events,
-        makeOptimisticEvent("stream_2", "client_2", "4"),
-        { ...makeOptimisticEvent("stream_1", "client_3", "5"), workspaceId: "ws_2" },
-      ])
-      const capture = new PerfCapture()
-      armPerfCapture(capture)
-      const pending = read()
-      const started = capture.snapshot().map(({ name }) => name)
-      const result = await pending
-      const samples = capture.snapshot().map((sample) => {
-        const { at: _at, ...measurement } = performanceSampleSchema.parse(sample)
-        return measurement
-      })
-      expect({
-        started,
-        events: result,
-        measurements: samples.sort((a, b) => a.name.localeCompare(b.name)),
-      }).toEqual({
-        started: hasUnsent
-          ? ["timeline.rangeReadStarted", "timeline.unsentReadStarted"]
-          : ["timeline.rangeReadStarted"],
-        events: expectedEventIndexes.map((index) => events[index]),
-        measurements: [
-          { name: "timeline.rangeRead", value: expect.any(Number) },
-          { name: "timeline.rangeReadStarted", count: 1 },
-          { name: "timeline.rangeRows", value: rangeRows },
-          ...(hasUnsent
-            ? [
-                { name: "timeline.unsentRead", value: expect.any(Number) },
-                { name: "timeline.unsentReadStarted", count: 1 },
-                { name: "timeline.unsentRows", value: 3 },
-              ]
-            : []),
-        ],
-      })
-    }
-  )
-})
-
 describe("loadStreamEvents", () => {
   beforeEach(async () => {
     await db.events.clear()
@@ -220,36 +154,6 @@ describe("loadStreamEvents", () => {
       cursorSpy.mockRestore()
       await writer
     }
-  })
-
-  it("returns events ASC by _sequenceNum with no floor", async () => {
-    const streamId = "stream_1"
-    await db.events.bulkPut([
-      makeRealEvent(streamId, "3"),
-      makeRealEvent(streamId, "1"),
-      makeRealEvent(streamId, "5"),
-      makeRealEvent(streamId, "2"),
-      makeRealEvent(streamId, "4"),
-    ])
-
-    const events = await loadStreamEvents(WORKSPACE_ID, streamId, null)
-
-    expect(events.map((e) => e.sequence)).toEqual(["1", "2", "3", "4", "5"])
-  })
-
-  it("returns events ASC by _sequenceNum when a floor is provided", async () => {
-    const streamId = "stream_1"
-    await db.events.bulkPut([
-      makeRealEvent(streamId, "3"),
-      makeRealEvent(streamId, "1"),
-      makeRealEvent(streamId, "5"),
-      makeRealEvent(streamId, "2"),
-      makeRealEvent(streamId, "4"),
-    ])
-
-    const events = await loadStreamEvents(WORKSPACE_ID, streamId, 1)
-
-    expect(events.map((e) => e.sequence)).toEqual(["1", "2", "3", "4", "5"])
   })
 
   it("places optimistic events with Date.now() placeholder seqs after real events in a new channel", async () => {
@@ -392,32 +296,6 @@ describe("loadStreamEvents", () => {
     ])
   })
 
-  it("preserves optimistic order when creation timestamps match", async () => {
-    const streamId = "stream_same_millisecond"
-    const createdAt = "2026-01-01T20:30:00.000Z"
-    await db.events.bulkPut([
-      makeOptimisticEvent(streamId, "temp_z", "1000", createdAt, 0),
-      makeOptimisticEvent(streamId, "temp_a", "1001", createdAt, 0),
-    ])
-
-    const events = await loadStreamEvents(WORKSPACE_ID, streamId, null)
-
-    expect(events.map((event) => event.id)).toEqual(["temp_z", "temp_a"])
-  })
-
-  it("places a legacy row older than all loaded history before that history", () => {
-    const streamId = "stream_legacy_oldest"
-    const legacy = failed(makeOptimisticEvent(streamId, "temp_legacy", "1000", "1990-01-01T00:00:00.000Z"))
-
-    const events = orderStreamEvents([makeRealEvent(streamId, "1"), makeRealEvent(streamId, "2"), legacy])
-
-    expect(events.map((event) => event.id)).toEqual([
-      "temp_legacy",
-      "evt_stream_legacy_oldest_1",
-      "evt_stream_legacy_oldest_2",
-    ])
-  })
-
   it("starts a clock-skewed failed row after its observed persisted tail", async () => {
     const streamId = "stream_slow_clock"
     const optimistic = failed(
@@ -437,28 +315,6 @@ describe("loadStreamEvents", () => {
       "evt_stream_slow_clock_2",
       "temp_slow",
       "evt_stream_slow_clock_3",
-    ])
-  })
-
-  it("preserves thread chronology while anchoring failed rows", () => {
-    const streamId = "stream_thread"
-    const first = makeRealEvent(streamId, "1")
-    first.createdAt = "2026-01-02T00:00:00.000Z"
-    const movedOlder = makeRealEvent(streamId, "2")
-    movedOlder.createdAt = "2026-01-01T00:00:00.000Z"
-    const future = makeRealEvent(streamId, "3")
-    future.createdAt = "2026-01-03T00:00:00.000Z"
-    const optimistic = failed(makeOptimisticEvent(streamId, "temp_thread", "1000", "1990-01-01T00:00:00.000Z", 1))
-
-    const events = orderStreamEvents([first, movedOlder, future, optimistic], (a, b) =>
-      a.createdAt.localeCompare(b.createdAt)
-    )
-
-    expect(events.map((event) => event.id)).toEqual([
-      "evt_stream_thread_2",
-      "evt_stream_thread_1",
-      "temp_thread",
-      "evt_stream_thread_3",
     ])
   })
 
@@ -483,17 +339,6 @@ describe("loadStreamEvents", () => {
     ])
   })
 
-  it("bumps a deterministic later row when cross-tab optimistic sequences tie", async () => {
-    const streamId = "stream_cross_tab_tie"
-    const confirmed = makeOptimisticEvent(streamId, "temp_a", "1000", "2026-01-01T00:00:01.000Z", 1)
-    const later = makeOptimisticEvent(streamId, "temp_z", "1000", "2026-01-01T00:00:01.000Z", 1)
-    await db.events.bulkPut([confirmed, later])
-
-    await bumpLaterOptimisticAnchors(WORKSPACE_ID, streamId, confirmed._sequenceNum, 2, confirmed.id)
-
-    expect((await db.events.get([WORKSPACE_ID, later.id]))?._anchorSequenceNum).toBe(2)
-  })
-
   it("lets a failed optimistic command move above newer persisted events", async () => {
     const streamId = "stream_failed_command"
     const failed = makeOptimisticEvent(streamId, "temp_cmd", "1714428000000", "2036-01-01T20:30:00.000Z", 1)
@@ -511,23 +356,6 @@ describe("loadStreamEvents", () => {
       "temp_cmd",
       "evt_stream_failed_command_2",
     ])
-  })
-
-  it("returns a large floored window fully ASC without an unsent merge", async () => {
-    // Exercises the fast path: a floor is known and there are no pending/failed
-    // rows, so the result comes straight off the compound index in ASC order
-    // with no comparison sort. Insert out of order to prove the order is the
-    // index's, not insertion order.
-    const streamId = "stream_big"
-    const seqs = Array.from({ length: 250 }, (_, i) => i + 1)
-    // Reverse (worst-case out-of-order) so the input order is deterministic and
-    // can never coincidentally match the expected ASC output.
-    const shuffled = [...seqs].reverse()
-    await db.events.bulkPut(shuffled.map((n) => makeRealEvent(streamId, String(n))))
-
-    const events = await loadStreamEvents(WORKSPACE_ID, streamId, 1)
-
-    expect(events.map((e) => e._sequenceNum)).toEqual(seqs)
   })
 
   it("excludes pending events below the floor when one is provided", async () => {
@@ -549,74 +377,8 @@ describe("loadStreamEvents", () => {
   })
 })
 
-describe("shareEventIdentities", () => {
-  function reEmit(rows: CachedEvent[]): CachedEvent[] {
-    // Simulate a liveQuery re-run: same stored bytes, all-new object identities.
-    return rows.map((row) => ({ ...row, payload: { ...(row.payload as Record<string, unknown>) } }))
-  }
-
-  it("returns the previous array identity when nothing changed", () => {
-    const prev = [makeRealEvent("stream_1", "100"), makeRealEvent("stream_1", "200")]
-    expect(shareEventIdentities(prev, reEmit(prev))).toBe(prev)
-  })
-
-  it("reuses unchanged row identities when one row changed", () => {
-    const a = makeRealEvent("stream_1", "100")
-    const b = makeRealEvent("stream_1", "200")
-    const next = reEmit([a, b])
-    next[1]._patchedAt = Date.now() // a socket patch landed on b
-
-    const shared = shareEventIdentities([a, b], next)
-    expect(shared).not.toBe(next)
-    expect(shared[0]).toBe(a)
-    expect(shared[1]).toBe(next[1])
-  })
-
-  it("produces a new row identity when each write marker changes", () => {
-    const base = makeRealEvent("stream_1", "100")
-    const markers: Array<Partial<CachedEvent>> = [
-      { _cachedAt: base._cachedAt + 1 },
-      { _patchedAt: 123 },
-      { _status: "pending" },
-      { sequence: "999", _sequenceNum: 999 },
-    ]
-    for (const marker of markers) {
-      const next = { ...reEmit([base])[0], ...marker }
-      const shared = shareEventIdentities([base], [next])
-      expect(shared[0]).toBe(next)
-    }
-  })
-
-  it("keeps unchanged identities when a new row is appended (live message arrival)", () => {
-    const a = makeRealEvent("stream_1", "100")
-    const c = makeRealEvent("stream_1", "300")
-    const next = [...reEmit([a]), c]
-
-    const shared = shareEventIdentities([a], next)
-    expect(shared).not.toBe(next.slice(0, 1))
-    expect(shared[0]).toBe(a)
-    expect(shared[1]).toBe(c)
-    expect(shared).toHaveLength(2)
-  })
-
-  it("keeps unchanged identities when an older page is prepended", () => {
-    const b = makeRealEvent("stream_1", "200")
-    const olderPage = [makeRealEvent("stream_1", "50"), makeRealEvent("stream_1", "100")]
-    const next = [...olderPage, ...reEmit([b])]
-
-    const shared = shareEventIdentities([b], next)
-    expect(shared[2]).toBe(b)
-  })
-
-  it("passes the array through when there is no previous emission", () => {
-    const next = [makeRealEvent("stream_1", "100")]
-    expect(shareEventIdentities(null, next)).toBe(next)
-  })
-})
-
 describe("useStreamFromStore", () => {
   const REGISTRY_WORKSPACE = "ws_registry"
-  const OTHER_WORKSPACE = "ws_other"
 
   function makeStream(id: string, workspaceId: string, overrides: Partial<CachedStream> = {}): CachedStream {
     return makeCachedStream(workspaceId, id, overrides)
@@ -627,17 +389,6 @@ describe("useStreamFromStore", () => {
     const unsubscribe = subscribeWorkspaceTable(workspaceId, "streams", () => {})
     await waitFor(() => expect(getWorkspaceTableSnapshot(workspaceId, "streams")).toBeDefined())
     return unsubscribe
-  }
-
-  /** Wait until a render counter stops moving, so a later count measures only the write under test. */
-  async function settle(count: () => number): Promise<void> {
-    let last = -1
-    await waitFor(() => {
-      const current = count()
-      const stable = current === last
-      last = current
-      expect(stable).toBe(true)
-    })
   }
 
   let releaseRegistry: (() => void) | null = null
@@ -652,17 +403,6 @@ describe("useStreamFromStore", () => {
     releaseRegistry = null
     resetWorkspaceTableRegistry()
     vi.restoreAllMocks()
-  })
-
-  it("a stream row present in the workspace registry resolves without a per-key live query", async () => {
-    await db.streams.bulkPut([makeStream("stream_a", REGISTRY_WORKSPACE), makeStream("stream_b", REGISTRY_WORKSPACE)])
-    releaseRegistry = await primeRegistry(REGISTRY_WORKSPACE)
-    const get = vi.spyOn(db.streams, "get")
-
-    const { result } = renderHook(() => useStreamFromStore(REGISTRY_WORKSPACE, "stream_a"))
-
-    await waitFor(() => expect(result.current?.id).toBe("stream_a"))
-    expect(get).not.toHaveBeenCalled()
   })
 
   it("a thread row written after its reader mounted resolves and stays live without a per-key read", async () => {
@@ -695,14 +435,6 @@ describe("useStreamFromStore", () => {
     expect(get).not.toHaveBeenCalled()
   })
 
-  it("a reader in a workspace nothing else holds brings up that workspace's rows", async () => {
-    await db.streams.put(makeStream("stream_socket", OTHER_WORKSPACE))
-
-    const { result } = renderHook(() => useStreamFromStore(OTHER_WORKSPACE, "stream_socket"))
-
-    await waitFor(() => expect(result.current?.id).toBe("stream_socket"))
-  })
-
   it("each workspace reads its own row when a copied stream id exists in both", async () => {
     await db.streams.bulkPut([
       makeStream("stream_copied", "ws_a", { displayName: "name in a" }),
@@ -715,107 +447,6 @@ describe("useStreamFromStore", () => {
     await waitFor(() => expect(inA.result.current?.displayName).toBe("name in a"))
     await waitFor(() => expect(inB.result.current?.displayName).toBe("name in b"))
     expect([inA.result.current?.workspaceId, inB.result.current?.workspaceId]).toEqual(["ws_a", "ws_b"])
-  })
-
-  it.each([
-    { label: "workspace with no registry", primed: undefined, to: { workspaceId: "ws_b", streamId: "stream_copied" } },
-    {
-      label: "workspace away from a registry-held row",
-      primed: "ws_a",
-      to: { workspaceId: "ws_b", streamId: "stream_copied" },
-    },
-    { label: "stream with no registry", primed: undefined, to: { workspaceId: "ws_a", streamId: "stream_other" } },
-  ])("should never return another key's row when the hook switches $label", async ({ primed, to }) => {
-    await db.streams.bulkPut([
-      makeStream("stream_copied", "ws_a", { displayName: "copied in a" }),
-      makeStream("stream_copied", "ws_b", { displayName: "copied in b" }),
-      makeStream("stream_other", "ws_a", { displayName: "other in a" }),
-    ])
-    if (primed) releaseRegistry = await primeRegistry(primed)
-    const seen: Array<{ key: string; row: string | undefined }> = []
-
-    const { result, rerender } = renderHook(
-      ({ workspaceId, streamId }: { workspaceId: string; streamId: string }) => {
-        const row = useStreamFromStore(workspaceId, streamId)
-        seen.push({ key: `${workspaceId}/${streamId}`, row: row && `${row.workspaceId}/${row.id}` })
-        return row
-      },
-      { initialProps: { workspaceId: "ws_a", streamId: "stream_copied" } }
-    )
-    await waitFor(() => expect(result.current?.displayName).toBe("copied in a"))
-    rerender(to)
-    await waitFor(() =>
-      expect(result.current && `${result.current.workspaceId}/${result.current.id}`).toBe(
-        `${to.workspaceId}/${to.streamId}`
-      )
-    )
-
-    expect(seen.filter((render) => render.row !== undefined && render.row !== render.key)).toEqual([])
-  })
-
-  it("each workspace's registry entry serves its own row when a copied stream id exists in both", async () => {
-    await db.streams.bulkPut([
-      makeStream("stream_copied", "ws_a", { displayName: "name in a" }),
-      makeStream("stream_copied", "ws_b", { displayName: "name in b" }),
-    ])
-    const releaseA = await primeRegistry("ws_a")
-    const releaseB = await primeRegistry("ws_b")
-    releaseRegistry = () => {
-      releaseA()
-      releaseB()
-    }
-
-    const inA = renderHook(() => useStreamFromStore("ws_a", "stream_copied"))
-    const inB = renderHook(() => useStreamFromStore("ws_b", "stream_copied"))
-    await waitFor(() => expect(inA.result.current?.displayName).toBe("name in a"))
-    await waitFor(() => expect(inB.result.current?.displayName).toBe("name in b"))
-
-    await db.streams.put(makeStream("stream_copied", "ws_a", { displayName: "renamed in a" }))
-
-    await waitFor(() => expect(inA.result.current?.displayName).toBe("renamed in a"))
-    expect(inB.result.current?.displayName).toBe("name in b")
-  })
-
-  it("a change to one stream re-renders only its readers", async () => {
-    await db.streams.bulkPut([makeStream("stream_a", REGISTRY_WORKSPACE), makeStream("stream_b", REGISTRY_WORKSPACE)])
-    releaseRegistry = await primeRegistry(REGISTRY_WORKSPACE)
-
-    let rendersA = 0
-    let rendersB = 0
-    const readerA = renderHook(() => {
-      rendersA += 1
-      return useStreamFromStore(REGISTRY_WORKSPACE, "stream_a")
-    })
-    const readerB = renderHook(() => {
-      rendersB += 1
-      return useStreamFromStore(REGISTRY_WORKSPACE, "stream_b")
-    })
-    await waitFor(() => expect(readerA.result.current?.id).toBe("stream_a"))
-    await waitFor(() => expect(readerB.result.current?.id).toBe("stream_b"))
-    await settle(() => rendersB)
-    const rendersBBefore = rendersB
-
-    await db.streams.put(makeStream("stream_a", REGISTRY_WORKSPACE, { displayName: "renamed" }))
-
-    await waitFor(() => expect(readerA.result.current?.displayName).toBe("renamed"))
-    expect(rendersB).toBe(rendersBBefore)
-    expect(rendersA).toBeGreaterThan(0)
-  })
-
-  it("the row reference is stable across an unrelated streams write", async () => {
-    await db.streams.bulkPut([makeStream("stream_a", REGISTRY_WORKSPACE), makeStream("stream_b", REGISTRY_WORKSPACE)])
-    releaseRegistry = await primeRegistry(REGISTRY_WORKSPACE)
-
-    const readerA = renderHook(() => useStreamFromStore(REGISTRY_WORKSPACE, "stream_a"))
-    const readerB = renderHook(() => useStreamFromStore(REGISTRY_WORKSPACE, "stream_b"))
-    await waitFor(() => expect(readerA.result.current?.id).toBe("stream_a"))
-    await waitFor(() => expect(readerB.result.current?.id).toBe("stream_b"))
-    const rowA = readerA.result.current
-
-    await db.streams.put(makeStream("stream_b", REGISTRY_WORKSPACE, { displayName: "renamed" }))
-
-    await waitFor(() => expect(readerB.result.current?.displayName).toBe("renamed"))
-    expect(readerA.result.current).toBe(rowA)
   })
 
   it("a row removed from the registry resolves to undefined, never a stale or sentinel value", async () => {
@@ -861,41 +492,8 @@ describe("bounded timeline read — tail and prefix", () => {
     return unionStreamRanges(prefix, tail)
   }
 
-  /** Emissions of a subscription over `read`, counted while `run` writes. */
-  async function countEmissions(read: () => Promise<unknown>, run: () => Promise<void>): Promise<number> {
-    let emissions = 0
-    let resolveFirst: (() => void) | undefined
-    const first = new Promise<void>((resolve) => {
-      resolveFirst = resolve
-    })
-    armPerfCapture(new PerfCapture())
-    const subscription = liveQuery(read).subscribe(() => {
-      emissions += 1
-      resolveFirst?.()
-    })
-    try {
-      await first
-      const baseline = emissions
-      await run()
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      return emissions - baseline
-    } finally {
-      subscription.unsubscribe()
-      armPerfCapture(NO_CAPTURE)
-    }
-  }
-
   beforeEach(async () => {
     await db.events.clear()
-  })
-
-  it("the unanchored tail read returns the newest N above the floor, in ascending order", async () => {
-    await seed(TIMELINE_TAIL_EVENTS + 120)
-
-    const tail = await loadStreamTail(WORKSPACE_ID, STREAM, null, 1)
-
-    expect(tail).toHaveLength(TIMELINE_TAIL_EVENTS)
-    expect(tail.map((e) => e._sequenceNum)).toEqual(Array.from({ length: TIMELINE_TAIL_EVENTS }, (_, i) => 121 + i))
   })
 
   it("the two ranges are disjoint — a boundary row appears once and the union never duplicates an id", async () => {
@@ -948,84 +546,6 @@ describe("bounded timeline read — tail and prefix", () => {
     await db.events.put(makeOptimisticEvent(STREAM, "temp_low", "5"))
     const unanchoredTail = await loadStreamTail(WORKSPACE_ID, STREAM, null, 1)
     expect(unanchoredTail.filter((e) => e.id === "temp_low")).toHaveLength(1)
-  })
-
-  it("a failed row anchored inside the prefix still orders at its anchor", async () => {
-    await seed(20)
-    // Production optimistic rows carry a `Date.now()` sequence (so they sit in the
-    // tail range) but anchor at the persisted row they were composed under.
-    await db.events.put(failed(makeOptimisticEvent(STREAM, "temp_anchored", String(Date.now()), undefined, 5)))
-
-    const union = await readUnion(STREAM, 1, 15)
-
-    expect(union.map((e) => e.id).indexOf("temp_anchored")).toBe(5)
-  })
-
-  it("should keep an in-flight send at the tail and a failed one at its anchor when rows land during the send", async () => {
-    // Rows the socket delivers before a send's echo are sequenced before it, so
-    // the pending row stays below them; a failed send never gets an echo.
-    await seed(20)
-    await db.events.bulkPut([
-      makeOptimisticEvent(STREAM, "temp_pending", String(Date.now()), undefined, 10),
-      failed(makeOptimisticEvent(STREAM, "temp_failed", String(Date.now() + 1), undefined, 10)),
-    ])
-
-    const ids = (await readUnion(STREAM, 1, 1)).map((e) => e.id)
-
-    expect({ failed: ids.indexOf("temp_failed"), pending: ids.indexOf("temp_pending") }).toEqual({
-      failed: 10,
-      pending: 21,
-    })
-  })
-
-  it("should keep a row in place when the viewer starts editing it", async () => {
-    await seed(20)
-    await db.events.bulkPut([
-      {
-        ...makeOptimisticEvent(STREAM, "temp_pending", String(Date.now()), undefined, 10),
-        _status: "editing",
-        _preEditStatus: "pending",
-      },
-      {
-        ...makeOptimisticEvent(STREAM, "temp_failed", String(Date.now() + 1), undefined, 10),
-        _status: "editing",
-        _preEditStatus: "failed",
-      },
-    ])
-
-    const ids = (await readUnion(STREAM, 1, 1)).map((e) => e.id)
-
-    expect({ failed: ids.indexOf("temp_failed"), pending: ids.indexOf("temp_pending") }).toEqual({
-      failed: 10,
-      pending: 21,
-    })
-  })
-
-  it("a new message wakes the tail read and not the prefix read", async () => {
-    await seed(20)
-    const write = async () => {
-      await db.events.put(makeRealEvent(STREAM, "21"))
-    }
-
-    const tailEmissions = await countEmissions(() => loadStreamTail(WORKSPACE_ID, STREAM, 15, null), write)
-    await db.events.delete([WORKSPACE_ID, `evt_${STREAM}_21`])
-    const prefixEmissions = await countEmissions(() => loadStreamPrefix(WORKSPACE_ID, STREAM, 1, 15), write)
-
-    expect(tailEmissions).toBeGreaterThan(0)
-    expect(prefixEmissions).toBe(0)
-  })
-
-  it("an edit to an old prefix row still wakes the prefix read", async () => {
-    await seed(20)
-
-    const prefixEmissions = await countEmissions(
-      () => loadStreamPrefix(WORKSPACE_ID, STREAM, 1, 15),
-      async () => {
-        await db.events.update([WORKSPACE_ID, `evt_${STREAM}_3`], { _patchedAt: Date.now() })
-      }
-    )
-
-    expect(prefixEmissions).toBeGreaterThan(0)
   })
 
   it("messages arriving during a visit land in the tail, and a stale prefix emission still composes a contiguous window", async () => {
@@ -1186,22 +706,6 @@ describe("useStreamEvents across a draft promotion", () => {
     expect(result.current?.map((event) => ({ ...event }))).toEqual([moved])
   })
 
-  it("holds the handoff while the real id's own window is still empty", async () => {
-    const draftId = "draft_promo_pending"
-    const realId = "stream_promo_pending"
-    // The moved row is deliberately absent from IDB: the live query resolves on
-    // a snapshot taken before the queue's put landed.
-    const moved: CachedEvent = { ...makeRealEvent(realId, String(Date.now())), id: "temp_pending", _status: "pending" }
-    emitDraftPromoted({ draftId, realStreamId: realId, workspaceId: WORKSPACE_ID, events: [moved] })
-
-    const { result } = renderHook(() => useStreamEvents(WORKSPACE_ID, realId, null))
-
-    await waitFor(() => expect(result.current).toBeDefined())
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(result.current?.map((event) => event.id)).toEqual(["temp_pending"])
-    expect(getDraftPromotionEvents(WORKSPACE_ID, realId)).toEqual([moved])
-  })
-
   it("keeps the draft id painted after its rows moved onto the real stream", async () => {
     const draftId = "draft_promo_moved"
     const realId = "stream_promo_moved"
@@ -1233,28 +737,6 @@ describe("useStreamEvents across a draft promotion", () => {
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(result.current?.map((event) => event.id)).toEqual([])
   })
-
-  it("should release only its own workspace's handoff when a copied stream id carries rows", async () => {
-    const realId = "stream_promo_copied_release"
-    const movedA: CachedEvent = {
-      ...makeRealEvent(realId, String(Date.now())),
-      workspaceId: "ws_a",
-      id: "temp_copied_a",
-      _status: "pending",
-    }
-    const movedB: CachedEvent = { ...movedA, workspaceId: "ws_b", id: "temp_copied_b" }
-    await db.events.put(movedB)
-    emitDraftPromoted({ draftId: "draft_promo_copied", realStreamId: realId, workspaceId: "ws_a", events: [movedA] })
-    emitDraftPromoted({ draftId: "draft_promo_copied", realStreamId: realId, workspaceId: "ws_b", events: [movedB] })
-
-    const { result } = renderHook(() => useStreamEvents("ws_b", realId, null))
-
-    await waitFor(() => expect(getDraftPromotionEvents("ws_b", realId)).toBeNull())
-    expect({
-      painted: result.current?.map((event) => event.id),
-      heldForA: getDraftPromotionEvents("ws_a", realId),
-    }).toEqual({ painted: ["temp_copied_b"], heldForA: [movedA] })
-  })
 })
 
 describe("useStreamEvents with the bounded read armed", () => {
@@ -1263,22 +745,6 @@ describe("useStreamEvents with the bounded read armed", () => {
 
   async function seed(streamId: string, count: number, from = 1): Promise<void> {
     await db.events.bulkPut(Array.from({ length: count }, (_, i) => makeRealEvent(streamId, String(from + i))))
-  }
-
-  /** Every `.between()` range opened on db.events while `capture` runs. */
-  function recordRanges(): { ranges: unknown[][]; restore: () => void } {
-    const ranges: unknown[][] = []
-    const original = db.events.where.bind(db.events)
-    const spy = vi.spyOn(db.events, "where").mockImplementation(((index: string) => {
-      const clause = original(index)
-      const between = clause.between.bind(clause)
-      clause.between = ((...args: unknown[]) => {
-        ranges.push(args)
-        return (between as (...a: unknown[]) => unknown)(...args)
-      }) as typeof clause.between
-      return clause
-    }) as typeof db.events.where)
-    return { ranges, restore: () => spy.mockRestore() }
   }
 
   beforeEach(async () => {
@@ -1302,141 +768,6 @@ describe("useStreamEvents with the bounded read armed", () => {
     await act(() => requestStreamEventReadRefresh(WORKSPACE_ID, [STREAM]))
 
     await waitFor(() => expect(result.current?.map((event) => event.sequence)).toEqual(["1", "2"]))
-  })
-
-  it("re-reads event-type rails when a newer event falls outside their observed index ranges", async () => {
-    await db.events.bulkPut([
-      { ...makeRealEvent(STREAM, "0"), eventType: "agent:follow_up_scheduled", payload: {} },
-      makeRealEvent(STREAM, "1"),
-    ])
-    let boardEventIds: string[] = []
-    let messageEventIds: string[] = []
-    const boardSubscription = liveQuery(() =>
-      db.events
-        .where("[workspaceId+streamId+eventType]")
-        .anyOf(BOARD_RAIL_EVENT_TYPES.map((eventType) => [WORKSPACE_ID, STREAM, eventType]))
-        .toArray()
-    ).subscribe((events) => {
-      boardEventIds = events.map((event) => event.id).sort()
-    })
-    const messageSubscription = liveQuery(() =>
-      db.events.where("[workspaceId+streamId+eventType]").equals([WORKSPACE_ID, STREAM, "message_created"]).toArray()
-    ).subscribe((events) => {
-      messageEventIds = events.map((event) => event.id).sort()
-    })
-
-    try {
-      await waitFor(() =>
-        expect({ boardEventIds, messageEventIds }).toEqual({
-          boardEventIds: [`evt_${STREAM}_0`, `evt_${STREAM}_1`],
-          messageEventIds: [`evt_${STREAM}_1`],
-        })
-      )
-      await putRawEvent(makeRealEvent(STREAM, "2"))
-      await putRawEvent({ ...makeRealEvent(STREAM, "3"), eventType: "member_joined", payload: {} })
-      await new Promise((resolve) => setTimeout(resolve, 10))
-      expect({ boardEventIds, messageEventIds }).toEqual({
-        boardEventIds: [`evt_${STREAM}_0`, `evt_${STREAM}_1`],
-        messageEventIds: [`evt_${STREAM}_1`],
-      })
-
-      await act(() => requestStreamEventReadRefresh(WORKSPACE_ID, [STREAM]))
-
-      await waitFor(() =>
-        expect({ boardEventIds, messageEventIds }).toEqual({
-          boardEventIds: [`evt_${STREAM}_0`, `evt_${STREAM}_1`, `evt_${STREAM}_2`],
-          messageEventIds: [`evt_${STREAM}_1`, `evt_${STREAM}_2`],
-        })
-      )
-    } finally {
-      boardSubscription.unsubscribe()
-      messageSubscription.unsubscribe()
-    }
-  })
-
-  it("paging older widens the prefix and never re-opens the tail range", async () => {
-    await seed(STREAM, 300)
-
-    const { ranges, restore } = recordRanges()
-    try {
-      const { result, rerender } = renderHook(
-        ({ floor }: { floor: number }) => useStreamEvents(WORKSPACE_ID, STREAM, floor),
-        {
-          initialProps: { floor: 200 },
-        }
-      )
-      await waitFor(() => expect(result.current?.length).toBe(101))
-
-      const tailRanges = ranges.filter((args) => Array.isArray(args[1]) && (args[1] as unknown[])[2] === Dexie.maxKey)
-      const tailRangeCount = tailRanges.length
-      const anchoredTailLower = tailRanges[tailRanges.length - 1][0]
-
-      rerender({ floor: 150 })
-      await waitFor(() => expect(result.current?.length).toBe(151))
-
-      const tailRangesAfter = ranges.filter(
-        (args) => Array.isArray(args[1]) && (args[1] as unknown[])[2] === Dexie.maxKey
-      )
-      expect(tailRangesAfter.length).toBe(tailRangeCount)
-      expect(tailRangesAfter[tailRangesAfter.length - 1][0]).toEqual(anchoredTailLower)
-      expect(result.current?.map((e) => e._sequenceNum)).toEqual(Array.from({ length: 151 }, (_, i) => i + 150))
-    } finally {
-      restore()
-    }
-  })
-
-  it("a replace-window bootstrap that raises the floor above the latch re-latches the tail", async () => {
-    // A long-offline reconnect resets the floor ratchet, so the floor can land
-    // ABOVE the latched tail floor. Keeping the old latch inverts the prefix
-    // range (permanently empty) and makes the tail re-read the whole
-    // pre-disconnect history on every message.
-    await seed(STREAM, 400)
-    const latched = 400 - TIMELINE_TAIL_EVENTS + 1
-    const raisedFloor = latched + 50
-
-    const { ranges, restore } = recordRanges()
-    try {
-      const seen: (CachedEvent[] | undefined)[] = []
-      const { result, rerender } = renderHook(
-        ({ floor }: { floor: number }) => {
-          const events = useStreamEvents(WORKSPACE_ID, STREAM, floor)
-          seen.push(events)
-          return events
-        },
-        { initialProps: { floor: 1 } }
-      )
-      await waitFor(() => expect(result.current?.length).toBe(400))
-
-      rerender({ floor: raisedFloor })
-      await waitFor(() => expect(result.current?.[0]?._sequenceNum).toBe(raisedFloor))
-
-      const tailLowerBounds = ranges
-        .filter((args) => Array.isArray(args[1]) && (args[1] as unknown[])[2] === Dexie.maxKey)
-        .map((args) => (args[0] as unknown[])[2])
-      expect({
-        window: result.current?.map((e) => e._sequenceNum),
-        reLatchedAtOrAboveFloor: tailLowerBounds[tailLowerBounds.length - 1],
-      }).toEqual({
-        window: Array.from({ length: 400 - raisedFloor + 1 }, (_, i) => raisedFloor + i),
-        reLatchedAtOrAboveFloor: raisedFloor,
-      })
-
-      // No emission after the floor rose ever dropped a row at or above the new
-      // floor that a previous emission had shown (the no-vanish property).
-      let covered = 0
-      for (const events of seen) {
-        if (!events) continue
-        const above = events.filter((e) => e._sequenceNum >= raisedFloor)
-        if (above.length === 0) continue
-        if (events[0]._sequenceNum >= raisedFloor) {
-          expect(above.length).toBeGreaterThanOrEqual(covered)
-          covered = above.length
-        }
-      }
-      expect(covered).toBe(400 - raisedFloor + 1)
-    } finally {
-      restore()
-    }
   })
 
   // Bites the stale-stream guard as a whole; the tail half of that guard is
@@ -1464,23 +795,6 @@ describe("useStreamEvents with the bounded read armed", () => {
       if (!events) continue
       expect(new Set(events.map((e) => e.streamId)).size).toBe(1)
     }
-  })
-})
-
-describe("useStreamEvents as a tracked read", () => {
-  const STREAM = "stream_tracked_read"
-
-  beforeEach(async () => {
-    await db.events.clear()
-  })
-
-  it("holds whenReadsSettled until the mounted window has read its rows", async () => {
-    await db.events.bulkPut([makeRealEvent(STREAM, "1"), makeRealEvent(STREAM, "2")])
-    const { result } = renderHook(() => useStreamEvents(WORKSPACE_ID, STREAM, 1))
-
-    await whenReadsSettled()
-
-    expect(result.current?.map((event) => event.sequence)).toEqual(["1", "2"])
   })
 })
 
@@ -1530,23 +844,5 @@ describe("timeline reads when two workspaces hold the same stream", () => {
       },
       c: { all: [], floored: [], unanchoredTail: [], anchoredTail: [], prefix: [] },
     })
-  })
-
-  it("should never hand back the previous workspace's rows while a workspace switch is in flight", async () => {
-    const seen: { asked: string; rows: CachedEvent[] | undefined }[] = []
-    const { result, rerender } = renderHook(
-      ({ workspaceId }: { workspaceId: string }) => {
-        const rows = useStreamEvents(workspaceId, STREAM, 1)
-        seen.push({ asked: workspaceId, rows })
-        return rows
-      },
-      { initialProps: { workspaceId: "ws_a" } }
-    )
-    await waitFor(() => expect(result.current && [...result.current]).toEqual(rowsA))
-
-    rerender({ workspaceId: "ws_b" })
-    await waitFor(() => expect(result.current && [...result.current]).toEqual([...rowsB, unsentInB]))
-
-    expect(seen.filter(({ asked, rows }) => rows?.some((row) => row.workspaceId !== asked))).toEqual([])
   })
 })

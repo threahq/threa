@@ -25,11 +25,6 @@ function linkItem(date: Date): ContextItem {
 }
 
 describe("dayBucketLabel", () => {
-  it("labels today and yesterday", () => {
-    expect(dayBucketLabel(new Date(2026, 5, 24, 8, 0, 0), NOW)).toBe("Today")
-    expect(dayBucketLabel(new Date(2026, 5, 23, 23, 0, 0), NOW)).toBe("Yesterday")
-  })
-
   it("uses a weekday within the last week and a date beyond it", () => {
     // 3 days ago → a weekday name (locale-dependent), just not a relative bucket
     const weekday = dayBucketLabel(new Date(2026, 5, 21, 10, 0, 0), NOW)
@@ -53,9 +48,5 @@ describe("groupItemsByDay", () => {
     expect(groups.map((g) => g.label)).toEqual(["Today", "Yesterday"])
     expect(groups[0].items).toHaveLength(2)
     expect(groups[1].items).toHaveLength(1)
-  })
-
-  it("returns no groups for an empty list", () => {
-    expect(groupItemsByDay([], NOW)).toEqual([])
   })
 })

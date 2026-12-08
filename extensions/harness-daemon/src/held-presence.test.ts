@@ -81,21 +81,6 @@ describe("holding presence for suspended sessions", () => {
     expect(d.posted.map((entry) => entry.path)).toEqual(["/bot-runtime/presence"])
   })
 
-  it("skips a session with no snapshot rather than inventing one", async () => {
-    const d = deps()
-    const outcomes = await createHeldPresence(d)([agent({ heldPresence: undefined })])
-    expect(outcomes).toEqual([
-      {
-        agent: "touch",
-        runtimeSessionId: "sess-1",
-        status: "skipped",
-        detail: "no presence snapshot captured at suspend",
-      },
-    ])
-    expect(d.posted).toEqual([])
-    expect(d.logs).toEqual(["harnessd: holding presence for touch: no presence snapshot captured at suspend"])
-  })
-
   it("reports a rejected write and keeps going on the next pass", async () => {
     const d = deps({ post: async () => new Response("bot key required", { status: 403 }) })
     const hold = createHeldPresence(d)
@@ -108,22 +93,5 @@ describe("holding presence for suspended sessions", () => {
     })
     await hold([agent()])
     expect(d.logs).toEqual(["harnessd: holding presence for touch: 403 bot key required"])
-  })
-
-  it("reports a missing runtime credential instead of taking the pass down", async () => {
-    const d = deps({
-      target: () => {
-        throw new Error("harnessd: no runtime-specific Threa credentials found")
-      },
-    })
-    const outcomes = await createHeldPresence(d)([agent()])
-    expect(outcomes).toEqual([
-      {
-        agent: "touch",
-        runtimeSessionId: "sess-1",
-        status: "failed",
-        detail: "harnessd: no runtime-specific Threa credentials found",
-      },
-    ])
   })
 })

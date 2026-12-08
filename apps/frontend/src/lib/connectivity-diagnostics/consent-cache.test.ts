@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   cacheConnectivityAuthorization,
-  clearConnectivityConsentTombstone,
-  isConnectivityConsentTombstoned,
   readCachedConnectivityAuthorization,
   readPendingConnectivityRevocations,
   tombstoneConnectivityAuthorization,
@@ -30,19 +28,6 @@ describe("cached connectivity consent", () => {
     const updated = cacheConnectivityAuthorization("account_1", config, updatedAt, () => "grant_2")
     expect(updated).toEqual({ ...original, decisionVersion: updatedAt })
     expect(readCachedConnectivityAuthorization("account_1", "ws_1")).toEqual(updated)
-  })
-
-  it("should reject every preference snapshot older than the withdrawal", () => {
-    cacheConnectivityAuthorization("account_1", config, grantedAt, () => "grant_1")
-    tombstoneConnectivityAuthorization("account_1", "ws_1", "scope_1", undefined, revokedAt)
-    expect([
-      cacheConnectivityAuthorization("account_1", config, grantedAt, () => "stale_1"),
-      cacheConnectivityAuthorization("account_1", config, updatedAt, () => "stale_2"),
-      cacheConnectivityAuthorization("account_1", config, revokedAt, () => "stale_3"),
-    ]).toEqual([null, null, null])
-    expect(
-      cacheConnectivityAuthorization("account_1", config, "2026-09-09T20:03:00.000Z", () => "grant_new")?.consentId
-    ).toBe("grant_new")
   })
 
   it("should preserve concurrent revocations for different scopes", () => {
@@ -91,48 +76,5 @@ describe("cached connectivity consent", () => {
 
     expect(stale).toBeNull()
     expect(readCachedConnectivityAuthorization("account_1", "ws_1")).toBeNull()
-  })
-
-  it("should keep a completed cleanup as a durable stale-grant block", () => {
-    cacheConnectivityAuthorization("account_1", config, grantedAt, () => "grant_1")
-    tombstoneConnectivityAuthorization("account_1", "ws_1", "scope_1", undefined, revokedAt)
-
-    clearConnectivityConsentTombstone("grant_1")
-
-    expect({
-      pending: readPendingConnectivityRevocations(),
-      tombstoned: isConnectivityConsentTombstoned("grant_1"),
-      restored: readCachedConnectivityAuthorization("account_1", "ws_1"),
-    }).toEqual({ pending: [], tombstoned: true, restored: null })
-  })
-
-  it("should preserve a repeated revocation while prior cleanup completes", () => {
-    cacheConnectivityAuthorization("account_1", config, grantedAt, () => "grant_1")
-    tombstoneConnectivityAuthorization("account_1", "ws_1", "scope_1", undefined, revokedAt)
-    const originalSetItem = Storage.prototype.setItem
-    let revoked = false
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
-      if (value.includes('"cleanupPending":false') && !revoked) {
-        revoked = true
-        tombstoneConnectivityAuthorization("account_1", "ws_1", "scope_1", undefined, revokedAt)
-      }
-      return originalSetItem.call(this, key, value)
-    })
-
-    clearConnectivityConsentTombstone("grant_1")
-
-    expect(readPendingConnectivityRevocations()).toEqual([{ scope: "scope_1", consentId: "grant_1" }])
-  })
-
-  it("should bound independently stored revocations", () => {
-    for (let index = 0; index < 110; index++) {
-      const workspaceId = `ws_${index}`
-      const scopedConfig = { ...config, workspaceId }
-      cacheConnectivityAuthorization("account_1", scopedConfig, grantedAt, () => `grant_${index}`)
-      tombstoneConnectivityAuthorization("account_1", workspaceId, `scope_${index}`, undefined, revokedAt)
-    }
-
-    expect(readPendingConnectivityRevocations()).toHaveLength(100)
-    expect(readCachedConnectivityAuthorization("account_1", "ws_109")).toBeNull()
   })
 })

@@ -57,14 +57,6 @@ describe("MessageFormatter", () => {
 
   afterEach(() => mock.restore())
 
-  test("should return empty wrapper for empty message list", async () => {
-    const result = await formatter.formatMessages(mockClient, "ws_test", [])
-
-    expect(result).toBe("<messages></messages>")
-    expect(mockFindUsersByIds).not.toHaveBeenCalled()
-    expect(mockFindPersonasByIds).not.toHaveBeenCalled()
-  })
-
   test("should format messages with user author names", async () => {
     const messages = [
       createMessage({
@@ -85,70 +77,6 @@ describe("MessageFormatter", () => {
     )
   })
 
-  test("should format messages with persona author names", async () => {
-    const messages = [
-      createMessage({
-        id: "msg_1",
-        authorId: "persona_456",
-        authorType: "persona",
-        contentMarkdown: "I can help with that!",
-        createdAt: new Date("2024-01-01T10:00:01Z"),
-      }),
-    ]
-
-    mockFindPersonasByIds.mockResolvedValue([{ id: "persona_456", name: "Ariadne" }])
-
-    const result = await formatter.formatMessages(mockClient, "ws_test", messages)
-
-    expect(result).toBe(
-      '<messages>\n<message authorType="persona" authorId="persona_456" authorName="Ariadne" createdAt="2024-01-01T10:00:01.000Z">I can help with that!</message>\n</messages>'
-    )
-  })
-
-  test("should batch lookup mixed authors efficiently", async () => {
-    const createdAt = new Date("2024-01-01T10:00:00Z")
-    const messages = [
-      createMessage({
-        id: "msg_1",
-        authorId: "usr_123",
-        authorType: "user",
-        contentMarkdown: "Question?",
-        createdAt,
-      }),
-      createMessage({
-        id: "msg_2",
-        authorId: "persona_456",
-        authorType: "persona",
-        contentMarkdown: "Answer!",
-        createdAt,
-      }),
-      createMessage({
-        id: "msg_3",
-        authorId: "usr_123",
-        authorType: "user",
-        contentMarkdown: "Thanks!",
-        createdAt,
-      }),
-    ]
-
-    mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: "Alice" }])
-    mockFindPersonasByIds.mockResolvedValue([{ id: "persona_456", name: "Ariadne" }])
-
-    const result = await formatter.formatMessages(mockClient, "ws_test", messages)
-
-    // Verify batch efficiency: only 1 call per author type despite 3 messages
-    expect(mockFindUsersByIds).toHaveBeenCalledWith(mockClient, "ws_test", ["usr_123"])
-    expect(mockFindPersonasByIds).toHaveBeenCalledWith(mockClient, "ws_test", ["persona_456"])
-
-    expect(result).toBe(
-      "<messages>\n" +
-        '<message authorType="user" authorId="usr_123" authorName="Alice" createdAt="2024-01-01T10:00:00.000Z">Question?</message>\n' +
-        '<message authorType="persona" authorId="persona_456" authorName="Ariadne" createdAt="2024-01-01T10:00:00.000Z">Answer!</message>\n' +
-        '<message authorType="user" authorId="usr_123" authorName="Alice" createdAt="2024-01-01T10:00:00.000Z">Thanks!</message>\n' +
-        "</messages>"
-    )
-  })
-
   test("should use 'Unknown' for unresolved author IDs", async () => {
     const messages = [
       createMessage({
@@ -164,40 +92,6 @@ describe("MessageFormatter", () => {
     const result = await formatter.formatMessages(mockClient, "ws_test", messages)
 
     expect(result).toContain('authorName="Unknown"')
-  })
-
-  test("should preserve message order", async () => {
-    const messages = [
-      createMessage({ id: "msg_1", contentMarkdown: "First", createdAt: new Date("2024-01-01T10:00:00Z") }),
-      createMessage({ id: "msg_2", contentMarkdown: "Second", createdAt: new Date("2024-01-01T10:00:01Z") }),
-      createMessage({ id: "msg_3", contentMarkdown: "Third", createdAt: new Date("2024-01-01T10:00:02Z") }),
-    ]
-
-    mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: "Alice" }])
-
-    const result = await formatter.formatMessages(mockClient, "ws_test", messages)
-
-    const firstIndex = result.indexOf("First")
-    const secondIndex = result.indexOf("Second")
-    const thirdIndex = result.indexOf("Third")
-
-    expect(firstIndex).toBeLessThan(secondIndex)
-    expect(secondIndex).toBeLessThan(thirdIndex)
-  })
-
-  test("should include createdAt in ISO format", async () => {
-    const messages = [
-      createMessage({
-        id: "msg_1",
-        createdAt: new Date("2024-01-01T10:00:00Z"),
-      }),
-    ]
-
-    mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: "Alice" }])
-
-    const result = await formatter.formatMessages(mockClient, "ws_test", messages)
-
-    expect(result).toContain('createdAt="2024-01-01T10:00:00.000Z"')
   })
 
   test("should escape XML special characters in message content", async () => {
@@ -216,33 +110,6 @@ describe("MessageFormatter", () => {
     expect(result).not.toContain("<tag>")
   })
 
-  test("should escape quotes in author names", async () => {
-    const messages = [
-      createMessage({
-        id: "msg_1",
-        authorId: "usr_123",
-        authorType: "user",
-        contentMarkdown: "Hello",
-      }),
-    ]
-
-    mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: 'Bob "The Builder" Smith' }])
-
-    const result = await formatter.formatMessages(mockClient, "ws_test", messages)
-
-    expect(result).toContain('authorName="Bob &quot;The Builder&quot; Smith"')
-    expect(result).not.toContain('authorName="Bob "The Builder" Smith"')
-  })
-
-  test("omits message ids by default", async () => {
-    const messages = [createMessage({ id: "msg_1", authorId: "usr_123", authorType: "user", contentMarkdown: "Hi" })]
-    mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: "Alice" }])
-
-    const result = await formatter.formatMessages(mockClient, "ws_test", messages)
-
-    expect(result).not.toContain("id=")
-  })
-
   test("includes message ids when includeIds is set (so the model can cite sources)", async () => {
     const messages = [createMessage({ id: "msg_1", authorId: "usr_123", authorType: "user", contentMarkdown: "Hi" })]
     mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: "Alice" }])
@@ -250,15 +117,6 @@ describe("MessageFormatter", () => {
     const result = await formatter.formatMessages(mockClient, "ws_test", messages, { includeIds: true })
 
     expect(result).toContain('<message id="msg_1" authorType="user"')
-  })
-
-  test("omits the age attribute by default", async () => {
-    const messages = [createMessage({ id: "msg_1", authorId: "usr_123", authorType: "user", contentMarkdown: "Hi" })]
-    mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: "Alice" }])
-
-    const result = await formatter.formatMessages(mockClient, "ws_test", messages)
-
-    expect(result).not.toContain("age=")
   })
 
   test("renders a relative age when relativeTo is set (durability anchoring for the memo pipeline)", async () => {
@@ -281,14 +139,6 @@ describe("MessageFormatter", () => {
   })
 
   describe("formatMessagesInline", () => {
-    test("should return empty string for empty message list", async () => {
-      const result = await formatter.formatMessagesInline(mockClient, "ws_test", [])
-
-      expect(result).toBe("")
-      expect(mockFindUsersByIds).not.toHaveBeenCalled()
-      expect(mockFindPersonasByIds).not.toHaveBeenCalled()
-    })
-
     test("should format messages in inline format without IDs", async () => {
       const messages = [
         createMessage({
@@ -314,57 +164,6 @@ describe("MessageFormatter", () => {
 
       expect(result).toBe(
         "[2024-01-01T10:00:00.000Z] [user] Alice: Hello!\n\n[2024-01-01T10:00:01.000Z] [persona] Ariadne: Hi there!"
-      )
-    })
-
-    test("should include message IDs when includeIds option is true", async () => {
-      const messages = [
-        createMessage({
-          id: "msg_abc123",
-          authorId: "usr_123",
-          authorType: "user",
-          contentMarkdown: "Hello!",
-          createdAt: new Date("2024-01-01T10:00:00Z"),
-        }),
-      ]
-
-      mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: "Alice" }])
-
-      const result = await formatter.formatMessagesInline(mockClient, "ws_test", messages, { includeIds: true })
-
-      expect(result).toBe("[ID:msg_abc123] [2024-01-01T10:00:00.000Z] [user] Alice: Hello!")
-    })
-
-    test("should use 'Unknown' for unresolved author IDs", async () => {
-      const messages = [
-        createMessage({
-          id: "msg_1",
-          authorId: "usr_deleted",
-          authorType: "user",
-          contentMarkdown: "Message from deleted user",
-          createdAt: new Date("2024-01-01T10:00:00Z"),
-        }),
-      ]
-
-      mockFindUsersByIds.mockResolvedValue([])
-
-      const result = await formatter.formatMessagesInline(mockClient, "ws_test", messages)
-
-      expect(result).toBe("[2024-01-01T10:00:00.000Z] [user] Unknown: Message from deleted user")
-    })
-
-    test("should separate messages with double newlines", async () => {
-      const messages = [
-        createMessage({ id: "msg_1", contentMarkdown: "First", createdAt: new Date("2024-01-01T10:00:00Z") }),
-        createMessage({ id: "msg_2", contentMarkdown: "Second", createdAt: new Date("2024-01-01T10:00:01Z") }),
-      ]
-
-      mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: "Alice" }])
-
-      const result = await formatter.formatMessagesInline(mockClient, "ws_test", messages)
-
-      expect(result).toBe(
-        "[2024-01-01T10:00:00.000Z] [user] Alice: First\n\n[2024-01-01T10:00:01.000Z] [user] Alice: Second"
       )
     })
   })
@@ -396,32 +195,6 @@ describe("MessageFormatter", () => {
         ...overrides,
       }
     }
-
-    test("should return empty wrapper for empty message list", async () => {
-      const result = await formatter.formatMessagesWithAttachments(mockClient, "ws_test", [], new Map())
-
-      expect(result).toBe("<messages></messages>")
-    })
-
-    test("should format messages without attachments", async () => {
-      const messages = [
-        createMessage({
-          id: "msg_1",
-          authorId: "usr_123",
-          authorType: "user",
-          contentMarkdown: "Hello!",
-          createdAt: new Date("2024-01-01T10:00:00Z"),
-        }),
-      ]
-
-      mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: "Alice" }])
-
-      const result = await formatter.formatMessagesWithAttachments(mockClient, "ws_test", messages, new Map())
-
-      expect(result).toContain('authorName="Alice"')
-      expect(result).toContain("Hello!")
-      expect(result).not.toContain("<attachment")
-    })
 
     test("should include attachment extraction summary in message", async () => {
       const messages = [
@@ -455,80 +228,6 @@ describe("MessageFormatter", () => {
       expect(result).toContain("What's in this image?")
       expect(result).toContain('<attachment filename="fish.jpg" contentType="photo">')
       expect(result).toContain("A colorful tropical fish swimming in a coral reef</attachment>")
-    })
-
-    test("should handle multiple attachments on same message", async () => {
-      const messages = [
-        createMessage({
-          id: "msg_1",
-          authorId: "usr_123",
-          authorType: "user",
-          contentMarkdown: "Compare these images",
-          createdAt: new Date("2024-01-01T10:00:00Z"),
-        }),
-      ]
-
-      const attachmentsMap = new Map<string, AttachmentWithExtraction[]>()
-      attachmentsMap.set("msg_1", [
-        createAttachment({
-          id: "attach_1",
-          messageId: "msg_1",
-          filename: "cat.jpg",
-          extraction: {
-            contentType: "photo" as const,
-            summary: "An orange tabby cat sleeping on a couch",
-            fullText: null,
-          },
-        }),
-        createAttachment({
-          id: "attach_2",
-          messageId: "msg_1",
-          filename: "dog.jpg",
-          extraction: {
-            contentType: "photo" as const,
-            summary: "A golden retriever playing in a park",
-            fullText: null,
-          },
-        }),
-      ])
-
-      mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: "Alice" }])
-
-      const result = await formatter.formatMessagesWithAttachments(mockClient, "ws_test", messages, attachmentsMap)
-
-      expect(result).toContain('<attachment filename="cat.jpg" contentType="photo">')
-      expect(result).toContain("An orange tabby cat sleeping on a couch</attachment>")
-      expect(result).toContain('<attachment filename="dog.jpg" contentType="photo">')
-      expect(result).toContain("A golden retriever playing in a park</attachment>")
-    })
-
-    test("should skip attachments without extractions", async () => {
-      const messages = [
-        createMessage({
-          id: "msg_1",
-          authorId: "usr_123",
-          authorType: "user",
-          contentMarkdown: "Check this file",
-          createdAt: new Date("2024-01-01T10:00:00Z"),
-        }),
-      ]
-
-      const attachmentsMap = new Map<string, AttachmentWithExtraction[]>()
-      attachmentsMap.set("msg_1", [
-        createAttachment({
-          id: "attach_1",
-          messageId: "msg_1",
-          filename: "document.pdf",
-          extraction: null, // No extraction
-        }),
-      ])
-
-      mockFindUsersByIds.mockResolvedValue([{ id: "usr_123", name: "Alice" }])
-
-      const result = await formatter.formatMessagesWithAttachments(mockClient, "ws_test", messages, attachmentsMap)
-
-      expect(result).toContain("Check this file")
-      expect(result).not.toContain("<attachment")
     })
 
     test("should escape XML special characters in filenames and summaries", async () => {

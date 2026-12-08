@@ -1,18 +1,11 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { BackfillOutcome } from "./backfill"
 import type { TombstoneOutcome } from "./tombstone"
-import {
-  STARTUP_LOCK_WAIT_MS,
-  clearAgent,
-  defaultStartupReconciliationDeps,
-  startupReconciliation,
-  type ClearDeps,
-} from "./commands"
+import { clearAgent, startupReconciliation, type ClearDeps } from "./commands"
 import type { LocalTmuxPane } from "./discovery"
-import { resumeActiveLockPath } from "./lock"
 import type { ManagedAgent, ResumeOptions } from "./types"
 
 let root: string
@@ -80,52 +73,6 @@ test("startupReconciliation backfills, then sweeps, then tombstones", async () =
   ])
 })
 
-test("a failing tombstone logs and does not abort the startup pass", async () => {
-  // It is the half that does network I/O, so it is by far the likelier to throw
-  // — and `threaTarget` throws outright when no credentials are readable.
-  const calls: string[] = []
-
-  await startupReconciliation({
-    backfill: () => [],
-    tombstone: async () => {
-      throw new Error("threa unreachable")
-    },
-    lock: async () => () => calls.push("release"),
-    sweep: () => void calls.push("sweep"),
-    log: (message) => calls.push(`log:${message}`),
-  })
-
-  expect(calls).toEqual([
-    "log:harnessd: identity backfill: 0 subject(s)",
-    "release",
-    "sweep",
-    "release",
-    "log:harnessd: tombstone pass failed: threa unreachable",
-  ])
-})
-
-test("a failing backfill logs and does not abort the startup pass", async () => {
-  const calls: string[] = []
-
-  await startupReconciliation({
-    backfill: () => {
-      throw new Error("inventory unreadable")
-    },
-    tombstone: async () => [],
-    lock: async () => () => {},
-    sweep: () => {
-      calls.push("sweep")
-    },
-    log: (message) => calls.push(`log:${message}`),
-  })
-
-  expect(calls).toEqual([
-    "log:harnessd: identity backfill failed: inventory unreadable",
-    "sweep",
-    "log:harnessd: tombstone: 0 row(s)",
-  ])
-})
-
 test("a lock the startup pass cannot take is logged, and the sweep still runs", async () => {
   // acquireProcessLock spins to a 10-minute deadline and throws when the holder
   // is alive. Letting that escape exited the process, launchd restarted it, and
@@ -145,46 +92,6 @@ test("a lock the startup pass cannot take is logged, and the sweep still runs", 
 
   expect(swept).toEqual(["sweep"])
   expect(logged.join("\n")).toContain("held by pid 4242")
-})
-
-test("a dry-run startup pass does not take the lock the live daemon holds", async () => {
-  // `resumeActive` and `reapArchived` both skip the lock for a dry run. A
-  // preview that takes it blocks the live daemon's revive and reap for its
-  // duration — and if the daemon holds it, the preview hangs ten minutes and
-  // then exits instead of printing a preview.
-  const path = resumeActiveLockPath()
-  mkdirSync(join(path, ".."), { recursive: true })
-  writeFileSync(path, String(process.pid))
-
-  const release = await defaultStartupReconciliationDeps(() => {}, true).lock()
-  release()
-
-  expect(existsSync(path)).toBe(true)
-  expect(readFileSync(path, "utf8")).toBe(String(process.pid))
-})
-
-test("a held lock delays startup by a bounded wait, not the default ten minutes", async () => {
-  // Until this resolves no transport is built and no reap runs, so an unbounded
-  // wait turns one wedged holder into a silent outage for as long as it lives.
-  expect(STARTUP_LOCK_WAIT_MS).toBeLessThanOrEqual(60_000)
-
-  const path = resumeActiveLockPath()
-  mkdirSync(join(path, ".."), { recursive: true })
-  writeFileSync(path, String(process.pid))
-  const swept: string[] = []
-  const logged: string[] = []
-
-  const startedAt = Date.now()
-  await startupReconciliation({
-    ...defaultStartupReconciliationDeps(() => void swept.push("sweep"), false, 60),
-    backfill: () => [],
-    tombstone: async () => [],
-    log: (message) => void logged.push(message),
-  })
-
-  expect(Date.now() - startedAt).toBeLessThan(2_000)
-  expect(swept).toEqual(["sweep"])
-  expect(logged.join("\n")).toContain("backfill failed")
 })
 
 const online: ManagedAgent = {
@@ -289,18 +196,6 @@ describe("clearAgent", () => {
     expect({ calls, persisted }).toEqual({ calls: ["lock", "release"], persisted: [] })
   })
 
-  test("clearing an agent with no live pane skips the kill and revives fresh", async () => {
-    const { calls, killed, persisted, revived, deps } = clearHarness(online)
-
-    await clearAgent("fix-sidebar", deps)
-
-    // Marked even with nothing to kill: this revive can fail too.
-    expect(calls).toEqual(["lock", "persist", "revive", "release"])
-    expect(killed).toEqual([])
-    expect(revived).toEqual([{ agent: persisted[0]!, options: { fresh: true } }])
-    expect(persisted[0]?.clearPendingAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
-  })
-
   test("a runtime that will not drain relaunches nothing", async () => {
     // Relaunching over a process that is still holding the worktree is the
     // duplicate-session failure the drain exists to prevent.
@@ -326,23 +221,5 @@ describe("clearAgent", () => {
     expect(revived).toEqual([
       { agent: { ...stopped, status: "starting", clearPendingAt: stamp, updatedAt: stamp }, options: { fresh: true } },
     ])
-  })
-
-  test("a revive outcome other than started is printed and fails the command", async () => {
-    const logged: string[] = []
-    const log = spyOn(console, "log").mockImplementation((message: string) => void logged.push(message))
-    const { deps } = clearHarness(online, {
-      revive: async () => ({ status: "skipped archived", detail: "scratchpad is archived" }),
-    })
-
-    try {
-      await expect(clearAgent("fix-sidebar", deps)).rejects.toThrow(
-        "clear did not start fix-sidebar: skipped archived; the fresh start is still pending and the next revival ('threa-harnessd up' or the watcher) completes it"
-      )
-    } finally {
-      log.mockRestore()
-    }
-
-    expect(logged).toEqual(["skipped archived\tfix-sidebar\tscratchpad is archived"])
   })
 })

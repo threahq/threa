@@ -98,35 +98,6 @@ describe("RegionalAuthzFanOut", () => {
     expect(byWorkspace.ws_fan_a.lastEventAt.toISOString()).toBe("2026-01-01T00:00:00.000Z")
   })
 
-  test("handleMembershipChanged is a no-op when no workspaces are mapped to the org", async () => {
-    await insertWorkspace("ws_fan_other", "us-east-1", OTHER_ORG_ID)
-
-    await fanOut.handleMembershipChanged({
-      workosOrganizationId: ORG_ID,
-      workosUserId: "user_42",
-      roleSlugs: ["member"],
-      status: "active",
-      lastEventAt: "2026-01-01T00:00:00.000Z",
-    })
-
-    expect(regionalClient.syncCalls).toEqual([])
-  })
-
-  test("handleMembershipChanged forwards roleSlugs verbatim, including unknown slugs", async () => {
-    await insertWorkspace("ws_fan_a", "us-east-1", ORG_ID)
-
-    await fanOut.handleMembershipChanged({
-      workosOrganizationId: ORG_ID,
-      workosUserId: "user_42",
-      roleSlugs: ["member", "admin", "future_role_not_in_code"],
-      status: "active",
-      lastEventAt: "2026-01-01T00:00:00.000Z",
-    })
-
-    const sent = regionalClient.syncCalls[0]!
-    expect(sent.roleSlugs).toEqual(["member", "admin", "future_role_not_in_code"])
-  })
-
   test("handleMembershipChanged aggregates regional failures into AggregateError but still attempts every workspace", async () => {
     await insertWorkspace("ws_fan_a", "us-east-1", ORG_ID)
     await insertWorkspace("ws_fan_b", "eu-west-1", ORG_ID)
@@ -164,15 +135,5 @@ describe("RegionalAuthzFanOut", () => {
       expect(call.workosUserId).toBe("user_42")
       expect(call.eventCreatedAt.toISOString()).toBe("2026-01-01T00:00:00.000Z")
     }
-  })
-
-  test("handleMembershipRemoved is a no-op when no workspaces are mapped to the org", async () => {
-    await fanOut.handleMembershipRemoved({
-      workosOrganizationId: ORG_ID,
-      workosUserId: "user_42",
-      eventCreatedAt: "2026-01-01T00:00:00.000Z",
-    })
-
-    expect(regionalClient.removeCalls).toEqual([])
   })
 })

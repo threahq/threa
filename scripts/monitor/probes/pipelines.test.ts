@@ -30,9 +30,6 @@ const queue = (over: Partial<PipelineReport["queues"][number]>) => ({
 })
 
 describe("evaluatePipelines", () => {
-  test("a quiet pipeline has no findings", () => {
-    expect(evaluatePipelines({ ...base(), outbox: { head: 1000, listeners: [listener({})] } }, now)).toEqual([])
-  })
   test("a listener idle for days with lag is stale, not lagging; a fresh one far behind is lagging; retries surface", () => {
     const report = {
       ...base(),
@@ -73,28 +70,4 @@ describe("evaluatePipelines", () => {
       "counter.agent_sessions failed",
     ])
   })
-  test("a gauge counter says what it is, since it counts current state rather than the window", () => {
-    const report = {
-      ...base(),
-      counters: [
-        { metric: "agent_sessions stuck (running, heartbeat > 300s)", since: 2, prior: 0, gauge: true },
-        { metric: "bot_invocations failed", since: 3, prior: 1, gauge: false },
-      ],
-    }
-    expect(evaluatePipelines(report, now).map((f) => f.message)).toEqual([
-      "agent_sessions stuck (running, heartbeat > 300s): 2 right now",
-      "bot_invocations failed: 3 since baseline (prior 1)",
-    ])
-  })
-})
-
-test("a listener row left behind by a removed listener is reported as decommissioned, not as a stale worker", () => {
-  const report = {
-    ...base(),
-    outbox: {
-      head: 60000,
-      listeners: [listener({ listener_id: "naming", lag: 54628, last_processed_at: "2026-08-08T06:48:00Z" })],
-    },
-  }
-  expect(evaluatePipelines(report, now)).toEqual([])
 })

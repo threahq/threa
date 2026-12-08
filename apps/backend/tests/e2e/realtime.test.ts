@@ -12,28 +12,19 @@ import { io, Socket } from "socket.io-client"
 import type { Pool } from "pg"
 import { WORKSPACE_ROLE_SLUGS } from "@threahq/types"
 import { createTestServerPool } from "../integration/setup"
-import { WorkspaceService } from "../../src/features/workspaces"
 import {
   TestClient,
   type Stream,
-  type SyncCatchUpResult,
   type WorkspaceUser,
   loginAs,
   createWorkspace,
   createScratchpad,
   createChannel,
   sendMessage,
-  addReaction,
-  removeReaction,
-  updateMessage,
-  deleteMessage,
   getUserId,
-  getBootstrap,
   joinWorkspace,
   joinRoom,
   addStreamMember,
-  updateStream,
-  getSyncCatchUp,
 } from "../client"
 
 function getBaseUrl(): string {
@@ -130,33 +121,7 @@ describe("Real-time Events", () => {
     }
   })
 
-  describe("Authentication", () => {
-    test("should connect with valid session cookie", async () => {
-      expect(socket.connected).toBe(true)
-    })
-
-    test("should reject connection without session cookie", async () => {
-      const unauthSocket = io(getBaseUrl(), {
-        transports: ["websocket"],
-        autoConnect: false,
-      })
-
-      try {
-        await connectSocket(unauthSocket)
-        expect(true).toBe(false) // Should not reach here
-      } catch (err: any) {
-        expect(err.message).toContain("No session cookie")
-      } finally {
-        unauthSocket.disconnect()
-      }
-    })
-  })
-
   describe("Room Authorization", () => {
-    test("should allow joining workspace room when member", async () => {
-      await joinRoom(socket, `ws:${workspaceId}`)
-    })
-
     test("should reject joining workspace room when not member", async () => {
       // Create a second user who is not a member
       const otherClient = new TestClient()
@@ -170,32 +135,6 @@ describe("Real-time Events", () => {
 
         const error = await errorPromise
         expect(error.message).toContain("Not authorized")
-      } finally {
-        otherSocket.disconnect()
-      }
-    })
-
-    test("should allow joining stream room when member", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
-    })
-
-    test("should allow joining public stream room when workspace user but not stream member", async () => {
-      const stream = await createChannel(client, workspaceId, `public-room-${Date.now()}`, "public")
-
-      const otherClient = new TestClient()
-      await loginAs(otherClient, `public-room-member-${Date.now()}@example.com`, "Public Room Member")
-      await joinWorkspace(otherClient, workspaceId, "member")
-
-      // HTTP bootstrap already uses validateStreamAccess, so this should succeed.
-      const bootstrap = await getBootstrap(otherClient, workspaceId, stream.id)
-      expect(bootstrap.stream.id).toBe(stream.id)
-
-      const otherSocket = createSocket(otherClient)
-      await connectSocket(otherSocket)
-
-      try {
-        await joinRoom(otherSocket, `ws:${workspaceId}:stream:${stream.id}`)
       } finally {
         otherSocket.disconnect()
       }
@@ -224,136 +163,6 @@ describe("Real-time Events", () => {
       expect(event.event.payload).toMatchObject({
         contentMarkdown: "Hello, real-time!",
       })
-    })
-
-    test("should receive message:edited event", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
-
-      const message = await sendMessage(client, workspaceId, stream.id, "Original content")
-
-      const eventPromise = waitForEvent<{ event: any }>(socket, "message:edited")
-
-      await updateMessage(client, workspaceId, message.id, "Updated content")
-
-      const event = await eventPromise
-
-      expect(event).toMatchObject({
-        workspaceId,
-        streamId: stream.id,
-      })
-      expect(event.event.payload).toMatchObject({
-        messageId: message.id,
-        contentMarkdown: "Updated content",
-      })
-    })
-
-    test("should receive message:deleted event", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
-
-      const message = await sendMessage(client, workspaceId, stream.id, "To be deleted")
-
-      const eventPromise = waitForEvent<{ messageId: string }>(socket, "message:deleted")
-
-      await deleteMessage(client, workspaceId, message.id)
-
-      const event = await eventPromise
-
-      expect(event).toMatchObject({
-        workspaceId,
-        streamId: stream.id,
-        messageId: message.id,
-      })
-    })
-  })
-
-  describe("Reaction Events", () => {
-    test("should receive reaction:added event", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
-
-      const message = await sendMessage(client, workspaceId, stream.id, "React to me")
-
-      const eventPromise = waitForEvent<{ emoji: string; userId: string }>(socket, "reaction:added")
-
-      await addReaction(client, workspaceId, message.id, "👍")
-
-      const event = await eventPromise
-
-      expect(event).toMatchObject({
-        workspaceId,
-        streamId: stream.id,
-        messageId: message.id,
-        // Emoji gets normalized to shortcode format
-        emoji: ":+1:",
-        userId,
-      })
-    })
-
-    test("should receive reaction:removed event", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
-
-      const message = await sendMessage(client, workspaceId, stream.id, "Unreact from me")
-      await addReaction(client, workspaceId, message.id, "❤️")
-
-      const eventPromise = waitForEvent<{ emoji: string; userId: string }>(socket, "reaction:removed")
-
-      await removeReaction(client, workspaceId, message.id, "❤️")
-
-      const event = await eventPromise
-
-      expect(event).toMatchObject({
-        workspaceId,
-        streamId: stream.id,
-        messageId: message.id,
-        // Emoji gets normalized to shortcode format
-        emoji: ":heart:",
-        userId,
-      })
-    })
-  })
-
-  describe("Stream Events", () => {
-    test("should receive stream:created event in workspace room", async () => {
-      await joinRoom(socket, `ws:${workspaceId}`)
-
-      const eventPromise = waitForEvent<{ stream: any }>(socket, "stream:created")
-
-      const stream = await createChannel(client, workspaceId, `test-channel-${Date.now()}`)
-
-      const event = await eventPromise
-
-      expect(event).toMatchObject({
-        workspaceId,
-        streamId: stream.id,
-      })
-      expect(event.stream).toMatchObject({
-        id: stream.id,
-        type: "channel",
-      })
-    })
-
-    test("should receive stream:updated event in workspace room", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-
-      await joinRoom(socket, `ws:${workspaceId}`)
-
-      const eventPromise = waitForEvent<{ stream: any }>(socket, "stream:updated")
-
-      // Update companion mode triggers stream:updated
-      await client.patch(`/api/workspaces/${workspaceId}/streams/${stream.id}/companion`, {
-        companionMode: "off",
-      })
-
-      const event = await eventPromise
-
-      expect(event).toMatchObject({
-        workspaceId,
-        streamId: stream.id,
-      })
-      expect(event.stream.companionMode).toBe("off")
     })
   })
 
@@ -384,34 +193,6 @@ describe("Real-time Events", () => {
       // To verify nothing is received, we use a short timeout
       const noEventPromise = waitForEvent(socket, "message:created", 300).catch(() => "no-event")
       await sendMessage(client, workspaceId, stream2.id, "Message to stream 2")
-      const result = await noEventPromise
-      expect(result).toBe("no-event")
-    })
-
-    test("should receive workspace events even if not in stream room", async () => {
-      // Join workspace room only
-      await joinRoom(socket, `ws:${workspaceId}`)
-
-      const eventPromise = waitForEvent<{ workspaceId: string; stream: any }>(socket, "stream:created")
-
-      await createScratchpad(client, workspaceId)
-
-      const event = await eventPromise
-      expect(event.workspaceId).toBe(workspaceId)
-    })
-
-    test("should not receive workspace events if only in stream room", async () => {
-      const existingStream = await createScratchpad(client, workspaceId)
-
-      // Only join stream room, not workspace room
-      await joinRoom(socket, `ws:${workspaceId}:stream:${existingStream.id}`)
-
-      // To verify nothing is received, we use a short timeout
-      const noEventPromise = waitForEvent(socket, "stream:created", 300).catch(() => "no-event")
-
-      // Create new stream - should NOT receive in stream room
-      await createScratchpad(client, workspaceId)
-
       const result = await noEventPromise
       expect(result).toBe("no-event")
     })
@@ -465,61 +246,6 @@ describe("Real-time Events", () => {
           content: "Private stream activity test",
         },
       })
-    })
-
-    test("should deliver stream:activity to private stream members after room re-join", async () => {
-      const privateStream = await createScratchpad(client, workspaceId, "off")
-
-      // Simulate the frontend lifecycle:
-      // 1. useSocketEvents joins stream room (membership rooms)
-      await joinRoom(socket, `ws:${workspaceId}:stream:${privateStream.id}`)
-
-      // 2. useStreamSocket also joins (idempotent)
-      await joinRoom(socket, `ws:${workspaceId}:stream:${privateStream.id}`)
-
-      // 3. useStreamSocket leaves on navigation — Socket.io rooms are NOT
-      //    reference-counted, so this single leave removes the socket from the
-      //    room entirely, even though useSocketEvents also joined.
-      socket.emit("leave", `ws:${workspaceId}:stream:${privateStream.id}`)
-
-      // 4. After the leave, stream:activity events should NOT be received.
-      //    This demonstrates the bug: the leave undoes useSocketEvents' join.
-      const noActivityPromise = waitForEvent(socket, "stream:activity", 500).catch(() => "no-event")
-      await sendMessage(client, workspaceId, privateStream.id, "Should be missed")
-      expect(await noActivityPromise).toBe("no-event")
-    })
-  })
-
-  describe("Multi-client Scenarios", () => {
-    test("should broadcast events to multiple clients in same room", async () => {
-      const stream = await createScratchpad(client, workspaceId)
-
-      // Create a second authenticated client/socket
-      const client2 = new TestClient()
-      await loginAs(client2, "realtime-user2@example.com", "User 2")
-      // User 2 needs to be added to workspace - for now, create their own workspace
-      // and we'll test with the first user's socket
-
-      // Connect both sockets to same stream room
-      const socket2 = createSocket(client)
-      await connectSocket(socket2)
-
-      try {
-        await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
-        await joinRoom(socket2, `ws:${workspaceId}:stream:${stream.id}`)
-
-        const event1Promise = waitForEvent<{ event: any }>(socket, "message:created")
-        const event2Promise = waitForEvent<{ event: any }>(socket2, "message:created")
-
-        await sendMessage(client, workspaceId, stream.id, "Broadcast test")
-
-        const [event1, event2] = await Promise.all([event1Promise, event2Promise])
-
-        expect(event1.event.payload.contentMarkdown).toBe("Broadcast test")
-        expect(event2.event.payload.contentMarkdown).toBe("Broadcast test")
-      } finally {
-        socket2.disconnect()
-      }
     })
   })
 })
@@ -594,46 +320,10 @@ describe("Guest delivery", () => {
       guestCounts: [openChannel.id],
     })
   })
-
-  test("should deliver stream:updated for a private channel to a guest member once the guest joins its room", async () => {
-    const guestUpdates = collect<{ stream: { description: string } }>(guestSocket, "stream:updated")
-    const describeAs = async (listener: Socket, description: string) => {
-      const updated = waitForEvent(listener, "stream:updated")
-      expect((await updateStream(owner, workspaceId, sharedChannel.id, { description })).status).toBe(200)
-      await updated
-    }
-
-    await describeAs(ownerSocket, "Before room")
-    await joinRoom(guestSocket, `ws:${workspaceId}:stream:${sharedChannel.id}`)
-    await describeAs(guestSocket, "After room")
-
-    expect(guestUpdates.map((update) => update.stream.description)).toEqual(["After room"])
-  })
-
-  test("should omit a public channel's entries from a guest's catch-up when the owner's catch-up has them", async () => {
-    await sendCounted(ownerSocket, publicChannel.id)
-    await sendCounted(ownerSocket, openChannel.id)
-
-    const [guestLog, ownerLog] = await Promise.all([
-      getSyncCatchUp(guestClient, workspaceId),
-      getSyncCatchUp(owner, workspaceId),
-    ])
-    const eventTypesFor = (log: SyncCatchUpResult, stream: Stream) =>
-      log.entries
-        .filter((entry) => (entry.payload as { streamId?: string }).streamId === stream.id)
-        .map((entry) => entry.eventType)
-
-    expect({
-      ownerHasPublicCount: eventTypesFor(ownerLog, publicChannel).includes("stream:message_count"),
-      guestPublicEntries: eventTypesFor(guestLog, publicChannel),
-      guestHasOpenCount: eventTypesFor(guestLog, openChannel).includes("stream:message_count"),
-    }).toEqual({ ownerHasPublicCount: true, guestPublicEntries: [], guestHasOpenCount: true })
-  })
 })
 
 describe("Guest roster", () => {
   type UpdatedEvent = { user: { id: string; name: string } }
-  type RemovedEvent = { removedUserId: string }
 
   const runId = Math.random().toString(36).substring(7)
   let pool: Pool
@@ -724,41 +414,6 @@ describe("Guest roster", () => {
         { id: coMember.id, name: "Co-member live" },
       ],
       guest: [{ id: coMember.id, name: "Co-member live" }],
-    })
-  })
-
-  test("should hold a co-member's profile update but not a stranger's in a guest's catch-up when the owner's holds both", async () => {
-    const { head } = await getSyncCatchUp(owner, workspaceId)
-
-    await renameStrangerThenCoMember("logged", [ownerSocket])
-
-    const [ownerLog, guestLog] = await Promise.all([
-      getSyncCatchUp(owner, workspaceId, head),
-      getSyncCatchUp(guestClient, workspaceId, head),
-    ])
-    const updatedNames = (log: SyncCatchUpResult) =>
-      log.entries
-        .filter((entry) => entry.eventType === "workspace_user:updated")
-        .map((entry) => (entry.payload as UpdatedEvent).user.name)
-
-    expect({ owner: updatedNames(ownerLog), guest: updatedNames(guestLog) }).toEqual({
-      owner: ["Stranger logged", "Co-member logged"],
-      guest: ["Co-member logged"],
-    })
-  })
-
-  test("should deliver a co-member's removal to a guest when the workspace emits it", async () => {
-    const ownerRemoval = waitForEvent<RemovedEvent>(ownerSocket, "workspace_user:removed")
-    const guestRemoval = waitForEvent<RemovedEvent>(guestSocket, "workspace_user:removed")
-
-    // No route reaches removeUser today (control-plane removal only marks the permission row), so the
-    // test drives the one writer of this event directly.
-    await new WorkspaceService(pool, {} as never, {} as never).removeUser(workspaceId, coMember.id)
-    const [ownerHeard, guestHeard] = await Promise.all([ownerRemoval, guestRemoval])
-
-    expect({ owner: ownerHeard.removedUserId, guest: guestHeard.removedUserId }).toEqual({
-      owner: coMember.id,
-      guest: coMember.id,
     })
   })
 

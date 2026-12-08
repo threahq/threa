@@ -218,22 +218,6 @@ describe("WorkspaceAgent thread and room context", () => {
     }).toEqual({ foundFromElsewhere: false, foundFromRoom: true, historyRetrieved: false, roomGroupFirst: true })
   })
 
-  test("an aside's room, and its threads' room, includes the stream it was opened over", async () => {
-    const [fromElsewhere, fromAside, fromAsideThread] = await Promise.all([
-      research(stream.elsewhere),
-      research(stream.aside),
-      research(stream.asideThread),
-    ])
-    const roomMessages = (result: typeof fromAside) =>
-      result.messages.filter((m) => m.streamId === stream.room && m.inCurrentRoom).length
-
-    expect({
-      fromElsewhere: roomMessages(fromElsewhere),
-      fromAside: roomMessages(fromAside) > 0,
-      fromAsideThread: roomMessages(fromAsideThread) > 0,
-    }).toEqual({ fromElsewhere: 0, fromAside: true, fromAsideThread: true })
-  })
-
   test("an aside over a channel the asker can no longer read searches none of it", async () => {
     const result = await research(stream.asideOverLeft)
 

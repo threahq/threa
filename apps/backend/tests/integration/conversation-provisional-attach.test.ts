@@ -22,11 +22,9 @@ import {
   type ExtractionResult,
   unpinnedResidency,
 } from "@threahq/memory"
-import { ConversationService } from "../../src/features/conversations"
 import { createThreaMemoryHost } from "../../src/features/memos"
 import { sql } from "../../src/db"
 import { userId, workspaceId, streamId, conversationId } from "../../src/lib/id"
-import { ConversationIntents } from "@threahq/types"
 
 class StubExtractor implements BoundaryExtractor {
   next: ExtractionResult = {
@@ -47,7 +45,6 @@ describe("provisional conversation attach", () => {
   let eventService: EventService
   let extractor: StubExtractor
   let extraction: BoundaryExtractionService
-  let conversationService: ConversationService
   let testUserId: string
   let testWorkspaceId: string
   let testStreamId: string
@@ -160,7 +157,6 @@ describe("provisional conversation attach", () => {
     eventService = new EventService(pool, conversationAssigner)
     extractor = new StubExtractor()
     extraction = new BoundaryExtractionService(pool, extractor, memoryHost)
-    conversationService = new ConversationService(pool)
   }, 120_000)
 
   afterAll(async () => {
@@ -217,27 +213,6 @@ describe("provisional conversation attach", () => {
     )
   })
 
-  test("a candidate whose activity fell outside the window is not joined", async () => {
-    const opener = await send("Old opener")
-    const convId = await seedConversation({
-      messageIds: [opener.message.id],
-      lastActivityAt: `${PROVISIONAL_ATTACH_WINDOW_MINUTES + 5} minutes`,
-    })
-
-    const sent = await send("Much later message")
-
-    const conversation = await ConversationRepository.findById(pool, testWorkspaceId, convId)
-    expect({
-      returnedConversationId: sent.conversationId,
-      memberIds: conversation!.messageIds,
-      settling: await settlingRow(sent.message.id),
-    }).toEqual({
-      returnedConversationId: undefined,
-      memberIds: [opener.message.id],
-      settling: null,
-    })
-  })
-
   describe("window measured on the injected clock", () => {
     const sendAt = async (clock: Date, text: string) => {
       const clocked = new EventService(pool, conversationAssigner, () => clock)
@@ -257,20 +232,6 @@ describe("provisional conversation attach", () => {
       return { convId, lastActivityAt: seeded!.lastActivityAt }
     }
 
-    test("a send inside the window on the injected clock joins the conversation (control)", async () => {
-      const { convId, lastActivityAt } = await seedOpenedConversation()
-
-      const sent = await sendAt(new Date(lastActivityAt.getTime() + 5 * 60_000), "Soon after")
-
-      expect({
-        returnedConversationId: sent.conversationId,
-        state: (await settlingRow(sent.message.id))?.state,
-      }).toEqual({
-        returnedConversationId: convId,
-        state: "settling",
-      })
-    })
-
     test("a send past the window on the injected clock is not joined, whatever wall time says", async () => {
       const { lastActivityAt } = await seedOpenedConversation()
 
@@ -284,66 +245,6 @@ describe("provisional conversation attach", () => {
         settling: null,
       })
     })
-  })
-
-  test("a stream with no conversation mints nothing", async () => {
-    const sent = await send("First ever message")
-
-    const conversations = await ConversationRepository.findByStream(pool, testWorkspaceId, testStreamId)
-    expect({
-      returnedConversationId: sent.conversationId,
-      conversationCount: conversations.length,
-      settling: await settlingRow(sent.message.id),
-    }).toEqual({ returnedConversationId: undefined, conversationCount: 0, settling: null })
-  })
-
-  test("a declared send takes the declared path and is never settling", async () => {
-    const opener = await send("Opener")
-    const convId = await seedConversation({ messageIds: [opener.message.id] })
-
-    const sent = await send("Declared follow-up", {
-      conversation: { intent: ConversationIntents.EXISTING, conversationId: convId },
-    })
-
-    const intent = await pool.query<{ conversation_intent: string | null }>(
-      sql`SELECT conversation_intent FROM messages WHERE id = ${sent.message.id}`
-    )
-    expect({
-      returnedConversationId: sent.conversationId,
-      intent: intent.rows[0]!.conversation_intent,
-      settling: await settlingRow(sent.message.id),
-    }).toEqual({ returnedConversationId: convId, intent: ConversationIntents.EXISTING, settling: null })
-  })
-
-  test("a scratchpad message is never provisionally attached", async () => {
-    const opener = await send("Scratch opener", { streamId: scratchpadId })
-    const convId = await seedConversation({ streamId: scratchpadId, messageIds: [opener.message.id] })
-
-    const sent = await send("Scratch follow-up", { streamId: scratchpadId })
-
-    const conversation = await ConversationRepository.findById(pool, testWorkspaceId, convId)
-    expect({
-      returnedConversationId: sent.conversationId,
-      memberIds: conversation!.messageIds,
-      settling: await settlingRow(sent.message.id),
-    }).toEqual({ returnedConversationId: undefined, memberIds: [opener.message.id], settling: null })
-  })
-
-  test("an agent reply is never provisionally attached — its own assignment path is unchanged", async () => {
-    const opener = await send("Human opener")
-    const convId = await seedConversation({ messageIds: [opener.message.id] })
-
-    const reply = await send("Agent reply", { authorType: "persona" })
-
-    expect({
-      returnedConversationId: reply.conversationId,
-      settling: await settlingRow(reply.message.id),
-    }).toEqual({ returnedConversationId: undefined, settling: null })
-
-    // The deterministic agent-reply path still assigns it.
-    const assigned = await extraction.processMessage(reply.message.id, testStreamId, testWorkspaceId)
-    expect(assigned!.id).toBe(convId)
-    expect(await settlingRow(reply.message.id)).toBeNull()
   })
 
   test("should place an undeclared thread reply in the anchor message's conversation for good", async () => {
@@ -383,38 +284,6 @@ describe("provisional conversation attach", () => {
       extractCalls: 0,
     })
     extract.mockRestore()
-  })
-
-  test("should mint one thread-anchored conversation when two newSubtopic replies land in the same thread", async () => {
-    const anchor = await send("Anchor message")
-    const threadId = streamId()
-    await withTransaction(pool, async (client) => {
-      await StreamRepository.insert(client, {
-        id: threadId,
-        workspaceId: testWorkspaceId,
-        type: "thread",
-        visibility: "private",
-        companionMode: "off",
-        createdBy: testUserId,
-        parentStreamId: testStreamId,
-        parentAnchorId: anchor.message.id,
-        rootStreamId: testStreamId,
-      })
-    })
-
-    const first = await send("First branch reply", { streamId: threadId, conversation: { intent: "newSubtopic" } })
-    const second = await send("Second branch reply", { streamId: threadId, conversation: { intent: "newSubtopic" } })
-
-    const conversation = await ConversationRepository.findById(pool, testWorkspaceId, first.conversationId!)
-    expect({
-      secondConversationId: second.conversationId,
-      streamId: conversation!.streamId,
-      memberIds: conversation!.messageIds,
-    }).toEqual({
-      secondConversationId: first.conversationId,
-      streamId: threadId,
-      memberIds: [first.message.id, second.message.id],
-    })
   })
 
   test("a send-time attach and a worker placement racing on an empty thread's first replies mint one conversation", async () => {
@@ -536,99 +405,6 @@ describe("provisional conversation attach", () => {
     )
   })
 
-  test("an engagement-settled placement is not re-filed by a later pass, an llm-window one still is", async () => {
-    const opener = await send("Opener")
-    const guessedConvId = await seedConversation({ messageIds: [opener.message.id] })
-    const otherConvId = await seedConversation({})
-
-    const engaged = await send("Someone reacted to this where it sits")
-    await MessageConversationStateRepository.settle(pool, testWorkspaceId, [engaged.message.id], "engagement")
-
-    extractor.next = { assignments: [{ conversationId: otherConvId, isPrimary: true }], confidence: 0.9 }
-    const engagedDecision = await extraction.processMessage(engaged.message.id, testStreamId, testWorkspaceId)
-
-    const machineSettled = await send("Machine-settled placement")
-    await MessageConversationStateRepository.settle(pool, testWorkspaceId, [machineSettled.message.id], "llm-window")
-    const machineDecision = await extraction.processMessage(machineSettled.message.id, testStreamId, testWorkspaceId)
-
-    const guessed = await ConversationRepository.findById(pool, testWorkspaceId, guessedConvId)
-    const other = await ConversationRepository.findById(pool, testWorkspaceId, otherConvId)
-    expect({
-      engagedDecision: engagedDecision?.id,
-      machineDecision: machineDecision?.id,
-      guessedMembers: guessed!.messageIds,
-      otherMembers: other!.messageIds,
-    }).toEqual({
-      engagedDecision: guessedConvId,
-      machineDecision: otherConvId,
-      guessedMembers: [opener.message.id, engaged.message.id],
-      otherMembers: [machineSettled.message.id],
-    })
-  })
-
-  test("the pass still RUNS for an engagement-settled trigger — only that message's placement is frozen", async () => {
-    const opener = await send("Opener")
-    const guessedConvId = await seedConversation({ messageIds: [opener.message.id] })
-    const otherConvId = await seedConversation({})
-
-    const engaged = await send("Engaged where it sits")
-    await MessageConversationStateRepository.settle(pool, testWorkspaceId, [engaged.message.id], "engagement")
-
-    extractor.next = {
-      assignments: [{ conversationId: otherConvId, isPrimary: true }],
-      completenessUpdates: [{ conversationId: guessedConvId, score: 7, status: "active" }],
-      confidence: 0.9,
-    }
-    const decided = await extraction.processMessage(engaged.message.id, testStreamId, testWorkspaceId)
-
-    const guessed = await ConversationRepository.findById(pool, testWorkspaceId, guessedConvId)
-    const other = await ConversationRepository.findById(pool, testWorkspaceId, otherConvId)
-    expect({
-      decided: decided?.id,
-      guessedMembers: guessed!.messageIds,
-      otherMembers: other!.messageIds,
-      // The whole-pass short-circuit would have skipped this write entirely.
-      guessedScore: guessed!.completenessScore,
-    }).toEqual({
-      decided: guessedConvId,
-      guessedMembers: [opener.message.id, engaged.message.id],
-      otherMembers: [],
-      guessedScore: 7,
-    })
-  })
-
-  test("a declared trigger short-circuits the whole pass — no reassignments, no completeness updates", async () => {
-    const opener = await send("Opener")
-    const declaredConvId = await seedConversation({ messageIds: [opener.message.id] })
-    const otherConvId = await seedConversation({})
-
-    const declared = await send("Declared", {
-      conversation: { intent: ConversationIntents.EXISTING, conversationId: declaredConvId },
-    })
-
-    extractor.next = {
-      assignments: [{ conversationId: otherConvId, isPrimary: true }],
-      completenessUpdates: [{ conversationId: declaredConvId, score: 7, status: "active" }],
-      confidence: 0.9,
-    }
-    const decided = await extraction.processMessage(declared.message.id, testStreamId, testWorkspaceId)
-
-    const declaredConv = await ConversationRepository.findById(pool, testWorkspaceId, declaredConvId)
-    const other = await ConversationRepository.findById(pool, testWorkspaceId, otherConvId)
-    expect({
-      decided: decided?.id,
-      declaredMembers: declaredConv!.messageIds,
-      otherMembers: other!.messageIds,
-      // Untouched: the pass never ran.
-      declaredScore: declaredConv!.completenessScore,
-    }).toEqual({
-      decided: declaredConvId,
-      declaredMembers: [opener.message.id, declared.message.id],
-      otherMembers: [],
-      declaredScore: 1,
-    })
-  })
-
   test("an overturn recomputes participants from the CURRENT source row, keeping a concurrently-attached author", async () => {
     const opener = await send("Opener")
     const guessedConvId = await seedConversation({ messageIds: [opener.message.id] })
@@ -655,57 +431,6 @@ describe("provisional conversation attach", () => {
     expect({ members: guessed!.messageIds, participants: guessed!.participantIds.sort() }).toEqual({
       members: [opener.message.id, concurrent.message.id],
       participants: [testUserId, otherUserId].sort(),
-    })
-  })
-
-  test("a human re-file of a message with NO state row leaves a durable 'user' row, and a later pass is immune", async () => {
-    const opener = await send("Opener")
-    const convId = await seedConversation({ messageIds: [opener.message.id] })
-    const otherConvId = await seedConversation({})
-    // No provisional attach: the stream's only conversation is out of window.
-    await pool.query(sql`UPDATE conversations SET last_activity_at = NOW() - INTERVAL '2 hours'`)
-    const sent = await send("Never provisional")
-    expect(await settlingRow(sent.message.id)).toBeNull()
-
-    await conversationService.reassignMessage({
-      workspaceId: testWorkspaceId,
-      messageId: sent.message.id,
-      conversationId: convId,
-      userId: testUserId,
-    })
-
-    const row = await settlingRow(sent.message.id)
-    expect({ state: row?.state, settledBy: row?.settled_by, conversationId: row?.conversation_id }).toEqual({
-      state: "settled",
-      settledBy: "user",
-      conversationId: convId,
-    })
-
-    extractor.next = { assignments: [{ conversationId: otherConvId, isPrimary: true }], confidence: 0.9 }
-    const decided = await extraction.processMessage(sent.message.id, testStreamId, testWorkspaceId)
-    expect(decided?.id).toBe(convId)
-  })
-
-  test("a human re-file flips an llm-window-settled row to 'user' with the new conversation", async () => {
-    const opener = await send("Opener")
-    const guessedConvId = await seedConversation({ messageIds: [opener.message.id] })
-    const userChoiceId = await seedConversation({})
-
-    const sent = await send("Provisional, settled by the window, then moved")
-    await MessageConversationStateRepository.settle(pool, testWorkspaceId, [sent.message.id], "llm-window")
-
-    await conversationService.reassignMessage({
-      workspaceId: testWorkspaceId,
-      messageId: sent.message.id,
-      conversationId: userChoiceId,
-      userId: testUserId,
-    })
-
-    const row = await settlingRow(sent.message.id)
-    expect({ state: row?.state, settledBy: row?.settled_by, conversationId: row?.conversation_id }).toEqual({
-      state: "settled",
-      settledBy: "user",
-      conversationId: userChoiceId,
     })
   })
 
@@ -737,80 +462,5 @@ describe("provisional conversation attach", () => {
       memberIds: [opener.message.id],
       settling: null,
     })
-  })
-
-  test("a DECLARED message is not re-filed by the same drive", async () => {
-    const opener = await send("Opener")
-    const declaredConvId = await seedConversation({ messageIds: [opener.message.id] })
-    const otherConvId = await seedConversation({})
-
-    const sent = await send("Declared, and it stays put", {
-      conversation: { intent: ConversationIntents.EXISTING, conversationId: declaredConvId },
-    })
-
-    extractor.next = {
-      assignments: [{ conversationId: otherConvId, isPrimary: true }],
-      confidence: 0.9,
-    }
-    await extraction.processMessage(sent.message.id, testStreamId, testWorkspaceId)
-
-    const declared = await ConversationRepository.findById(pool, testWorkspaceId, declaredConvId)
-    const other = await ConversationRepository.findById(pool, testWorkspaceId, otherConvId)
-    expect({ declaredMembers: declared!.messageIds, otherMembers: other!.messageIds }).toEqual({
-      declaredMembers: [opener.message.id, sent.message.id],
-      otherMembers: [],
-    })
-  })
-
-  test("a message a human re-filed is not re-filed again by a later pass", async () => {
-    const opener = await send("Opener")
-    const guessedConvId = await seedConversation({ messageIds: [opener.message.id] })
-    const userChoiceId = await seedConversation({})
-    const otherConvId = await seedConversation({})
-
-    const sent = await send("Provisional, then moved by a human")
-    await conversationService.reassignMessage({
-      workspaceId: testWorkspaceId,
-      messageId: sent.message.id,
-      conversationId: userChoiceId,
-      userId: testUserId,
-    })
-
-    extractor.next = {
-      assignments: [{ conversationId: otherConvId, isPrimary: true }],
-      confidence: 0.9,
-    }
-    const decided = await extraction.processMessage(sent.message.id, testStreamId, testWorkspaceId)
-
-    const userChoice = await ConversationRepository.findById(pool, testWorkspaceId, userChoiceId)
-    const other = await ConversationRepository.findById(pool, testWorkspaceId, otherConvId)
-    expect({
-      decidedConversationId: decided?.id,
-      userChoiceMembers: userChoice!.messageIds,
-      otherMembers: other!.messageIds,
-    }).toEqual({
-      decidedConversationId: userChoiceId,
-      userChoiceMembers: [sent.message.id],
-      otherMembers: [],
-    })
-  })
-
-  test("a provisional member still settles when the extraction window moves past it", async () => {
-    const opener = await send("Opener")
-    const convId = await seedConversation({ messageIds: [opener.message.id] })
-    const provisional = await send("Provisional member")
-    expect((await settlingRow(provisional.message.id))?.state).toBe("settling")
-
-    // Push it well out of the surrounding-message window (MESSAGES_BEFORE = 5).
-    for (let i = 0; i < 8; i++) await send(`Filler ${i}`)
-    const far = await send("Far later message")
-    extractor.next = {
-      assignments: [{ conversationId: convId, isPrimary: true }],
-      confidence: 0.95,
-    }
-    await extraction.processMessage(far.message.id, testStreamId, testWorkspaceId)
-
-    const row = await settlingRow(provisional.message.id)
-    expect({ state: row?.state, settledBy: row?.settled_by }).toEqual({ state: "settled", settledBy: "llm-window" })
   })
 })

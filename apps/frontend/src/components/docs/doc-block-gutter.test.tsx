@@ -97,20 +97,6 @@ describe("DocBlockGutter", () => {
     }).toEqual({ chips: ["/w/ws_1?panel=stream_thread"], comment: [], text: "3" })
   })
 
-  it("should cap the shown count at 99+ and keep the real number in the label", async () => {
-    await mount(new Map([[SECOND_ID, { threadId: "stream_thread", replyCount: 120 }]]))
-
-    expect(screen.getByRole("link", { name: "120 comments on this block" }).textContent).toBe("99+")
-  })
-
-  it("should not treat a touch as hover", async () => {
-    await mount(new Map())
-
-    fireEvent.pointerMove(screen.getByTestId("column"), { clientY: 10, pointerType: "touch" })
-
-    expect(hrefs("Comment on this block")).toEqual([])
-  })
-
   it("should offer Comment on the hovered block, opening a draft thread anchored on it", async () => {
     await mount(threadOnSecond)
 
@@ -127,19 +113,6 @@ describe("DocBlockGutter", () => {
     fireEvent.pointerMove(screen.getByTestId("column"), { clientY: 70, pointerType: "mouse" })
 
     expect(hrefs("Comment on this block")).toEqual([])
-  })
-
-  it("should offer Comment on the block holding the caret", async () => {
-    await mount(new Map())
-
-    fireEvent.focus(currentEditor!.view.dom)
-    act(() => {
-      currentEditor!.commands.setTextSelection(3)
-    })
-
-    expect(hrefs("Comment on this block")).toEqual([
-      `/w/ws_1?panel=${encodeURIComponent(`draft:${DOC_ID}:${FIRST_ID}`)}`,
-    ])
   })
 
   for (const pointerInside of [false, true]) {

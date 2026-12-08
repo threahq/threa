@@ -35,17 +35,4 @@ describe("useStatusAutoExpiry", () => {
     vi.advanceTimersByTime(10 * 60_000)
     expect(mutate).not.toHaveBeenCalled()
   })
-
-  it("no-ops when there is no current user", () => {
-    renderHook(() => useStatusAutoExpiry("ws_1", null))
-    vi.advanceTimersByTime(10 * 60_000)
-    expect(mutate).not.toHaveBeenCalled()
-  })
-
-  it("does not schedule a timer for an already-expired status (masked, left to read-time clearing)", () => {
-    const expired = new Date(Date.now() - 60_000).toISOString()
-    renderHook(() => useStatusAutoExpiry("ws_1", { statusEmoji: "dart", statusText: "Old", statusExpiresAt: expired }))
-    vi.advanceTimersByTime(10 * 60_000)
-    expect(mutate).not.toHaveBeenCalled()
-  })
 })

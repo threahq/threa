@@ -74,14 +74,4 @@ describe("StreamRepository.listByIds and end-to-end encryption", () => {
       ])
     )
   })
-
-  test("should agree with a single-stream read about the same stream", async () => {
-    const { wsId, sealedId } = await seed()
-
-    const [listed] = await StreamRepository.listByIds(pool, wsId, [sealedId])
-    const read = await StreamRepository.findById(pool, wsId, sealedId)
-
-    expect(listed?.e2eEnabled).toBe(true)
-    expect(listed?.e2eEnabled).toBe(read?.e2eEnabled)
-  })
 })

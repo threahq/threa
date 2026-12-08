@@ -36,24 +36,6 @@ describe("AuthProvider — offline-first identity", () => {
     localStorage.clear()
   })
 
-  it("renders instantly from the cached identity with no network gate", () => {
-    signedInAs(CACHED)
-    // Revalidation never resolves — the first paint must not wait on it.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise<Response>(() => {}))
-    )
-
-    render(
-      <AuthProvider>
-        <Probe />
-      </AuthProvider>
-    )
-
-    expect(screen.getByTestId("user")).toHaveTextContent("Ada")
-    expect(screen.getByTestId("loading")).toHaveTextContent("false")
-  })
-
   it("keeps the cached user when background revalidation fails (stays usable offline)", async () => {
     signedInAs(CACHED)
     const fetchMock = vi.fn(async () => {

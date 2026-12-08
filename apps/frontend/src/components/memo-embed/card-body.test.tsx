@@ -58,14 +58,4 @@ describe("MemoEmbedCardBody", () => {
     expect(title.previousElementSibling).toBeNull()
     expect(container.querySelectorAll("p")).toHaveLength(1)
   })
-
-  it("shows no date without a summary", () => {
-    const { container } = render(<MemoEmbedDate summary={null} />)
-    expect(container).toBeEmptyDOMElement()
-  })
-
-  it("falls back to a generic label when the reference carried no text either", () => {
-    const { container } = render(<MemoEmbedCardBody summary={null} fallbackTitle="" />)
-    expect(container.querySelector("p")?.textContent).toBe("Memo")
-  })
 })

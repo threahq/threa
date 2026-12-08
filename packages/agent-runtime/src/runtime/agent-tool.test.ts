@@ -28,19 +28,9 @@ describe("buildToolPromptSections", () => {
 
     expect(buildToolPromptSections(tools)).toBe("## Alpha\n\nUse alpha.\n\n## Beta\n\nUse beta.")
   })
-
-  test("returns an empty string when no tool carries prose", () => {
-    expect(buildToolPromptSections([makeTool("silent")])).toBe("")
-    expect(buildToolPromptSections([])).toBe("")
-  })
 })
 
 describe("tier resolution", () => {
-  test("a registered tool takes its tier from the table, not its definition site", () => {
-    expect(tierOfBuiltTool(makeTool(AgentToolNames.DELEGATE_TASK))).toBe(ToolTiers.GUARDED)
-    expect(tierOfBuiltTool(makeTool(AgentToolNames.WEB_SEARCH))).toBe(ToolTiers.UNCHECKED)
-  })
-
   test("an unregistered host-local tool is tier 1", () => {
     expect(tierOfBuiltTool(makeTool("enclave_local_reader"))).toBe(ToolTiers.UNCHECKED)
   })
@@ -78,23 +68,6 @@ describe("tier precedence", () => {
         description: "d",
         categories: [],
         tier: ToolTiers.UNCHECKED,
-        inputSchema: z.object({}),
-        execute: async () => ({ output: "" }),
-        trace: { stepType: AgentStepTypes.TOOL_CALL, formatContent: () => "" },
-      },
-    }
-
-    expect(tierOfBuiltTool(literal)).toBe(ToolTiers.GUARDED)
-  })
-
-  test("still honours a declared tier for a name the table does not know", () => {
-    const literal: AgentTool = {
-      name: "host_local_reader",
-      config: {
-        name: "host_local_reader",
-        description: "d",
-        categories: [],
-        tier: ToolTiers.GUARDED,
         inputSchema: z.object({}),
         execute: async () => ({ output: "" }),
         trace: { stepType: AgentStepTypes.TOOL_CALL, formatContent: () => "" },

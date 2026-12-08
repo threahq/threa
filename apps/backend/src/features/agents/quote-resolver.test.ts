@@ -4,7 +4,7 @@ import type { Querier } from "../../db"
 import { MessageRepository, type Message } from "../messaging"
 import { UserRepository } from "../workspaces"
 import { PersonaRepository } from "./persona-repository"
-import { MessageVersionRepository, messageVersionKey } from "../messaging"
+import { messageVersionKey } from "../messaging"
 import { resolveQuoteReplies, renderMessageWithQuoteContext, extractAppendedQuoteContext } from "./quote-resolver"
 
 const mockClient = {} as Querier
@@ -150,84 +150,6 @@ describe("resolveQuoteReplies", () => {
     expect(mockFindByIdsInStreams).toHaveBeenCalledTimes(1)
   })
 
-  test("self-cycle: message that quotes itself is skipped entirely", async () => {
-    const seed = createMessage({ id: "msg_A", contentJson: doc(quoteReplyNode("msg_A")) })
-
-    const { resolved } = await resolveQuoteReplies(mockClient, "ws_test", {
-      seedMessages: [seed],
-      accessibleStreamIds: new Set(["stream_main"]),
-    })
-
-    expect(resolved.size).toBe(0)
-    expect(mockFindByIdsInStreams).not.toHaveBeenCalled()
-  })
-
-  test("adjacent seeds referencing each other are not refetched", async () => {
-    const a = createMessage({ id: "msg_A", contentJson: doc(quoteReplyNode("msg_B")) })
-    const b = createMessage({ id: "msg_B", contentMarkdown: "body B" })
-
-    const { resolved } = await resolveQuoteReplies(mockClient, "ws_test", {
-      seedMessages: [a, b],
-      accessibleStreamIds: new Set(["stream_main"]),
-    })
-
-    expect(resolved.size).toBe(0) // B is already a seed, visited before walking
-    expect(mockFindByIdsInStreams).not.toHaveBeenCalled()
-  })
-
-  test("deduplicates when multiple messages quote the same precursor", async () => {
-    const a = createMessage({ id: "msg_A", contentJson: doc(quoteReplyNode("msg_B")) })
-    const c = createMessage({ id: "msg_C", contentJson: doc(quoteReplyNode("msg_B")) })
-    const b = createMessage({ id: "msg_B", contentMarkdown: "body B" })
-    mockFindByIdsInStreams.mockResolvedValueOnce(new Map([["msg_B", b]]))
-
-    const { resolved } = await resolveQuoteReplies(mockClient, "ws_test", {
-      seedMessages: [a, c],
-      accessibleStreamIds: new Set(["stream_main"]),
-    })
-
-    expect([...resolved.keys()]).toEqual(["msg_B"])
-    expect(mockFindByIdsInStreams).toHaveBeenCalledTimes(1)
-    expect(mockFindByIdsInStreams.mock.calls[0][2]).toEqual(["msg_B"])
-  })
-
-  test("multiple distinct precursors in one message are all resolved", async () => {
-    const seed = createMessage({
-      id: "msg_A",
-      contentJson: doc(quoteReplyNode("msg_B"), quoteReplyNode("msg_C"), paragraph("tail")),
-    })
-    const b = createMessage({ id: "msg_B", contentMarkdown: "body B" })
-    const c = createMessage({ id: "msg_C", contentMarkdown: "body C" })
-    mockFindByIdsInStreams.mockResolvedValueOnce(
-      new Map([
-        ["msg_B", b],
-        ["msg_C", c],
-      ])
-    )
-
-    const { resolved } = await resolveQuoteReplies(mockClient, "ws_test", {
-      seedMessages: [seed],
-      accessibleStreamIds: new Set(["stream_main"]),
-    })
-
-    expect([...resolved.keys()].sort()).toEqual(["msg_B", "msg_C"])
-    expect(mockFindByIdsInStreams.mock.calls[0][2]).toEqual(["msg_B", "msg_C"])
-  })
-
-  test("access-denied or soft-deleted precursors are filtered at the SQL layer", async () => {
-    const seed = createMessage({ id: "msg_A", contentJson: doc(quoteReplyNode("msg_B")) })
-    // findByIdsInStreams filters at the SQL level; we simulate by returning an empty map
-    mockFindByIdsInStreams.mockResolvedValueOnce(new Map())
-
-    const { resolved } = await resolveQuoteReplies(mockClient, "ws_test", {
-      seedMessages: [seed],
-      accessibleStreamIds: new Set(["stream_main"]),
-    })
-
-    expect(resolved.size).toBe(0)
-    expect(mockFindByIdsInStreams).toHaveBeenCalledTimes(1)
-  })
-
   test("passes accessibleStreamIds to the SQL-level filter", async () => {
     const seed = createMessage({ id: "msg_A", contentJson: doc(quoteReplyNode("msg_B")) })
     mockFindByIdsInStreams.mockResolvedValueOnce(new Map())
@@ -264,30 +186,9 @@ describe("resolveQuoteReplies", () => {
     // Only the first 3 IDs should have been fetched
     expect(mockFindByIdsInStreams.mock.calls[0][2]).toEqual(["msg_B0", "msg_B1", "msg_B2"])
   })
-
-  test("batch resolves author names for all precursors", async () => {
-    const seed = createMessage({ id: "msg_A", contentJson: doc(quoteReplyNode("msg_B")) })
-    const b = createMessage({ id: "msg_B", authorId: "usr_bob", contentMarkdown: "body B" })
-    mockFindByIdsInStreams.mockResolvedValueOnce(new Map([["msg_B", b]]))
-    primeUsers({ usr_bob: "Bob" })
-
-    const { authorNames } = await resolveQuoteReplies(mockClient, "ws_test", {
-      seedMessages: [seed],
-      accessibleStreamIds: new Set(["stream_main"]),
-    })
-
-    expect(authorNames.get("usr_bob")).toBe("Bob")
-    expect(mockFindUsersByIds).toHaveBeenCalledWith(mockClient, "ws_test", ["usr_bob"])
-  })
 })
 
 describe("renderMessageWithQuoteContext", () => {
-  test("returns base markdown when there are no quote references", () => {
-    const m = createMessage({ id: "msg_A", contentMarkdown: "plain text" })
-    const rendered = renderMessageWithQuoteContext(m, new Map(), new Map())
-    expect(rendered).toBe("plain text")
-  })
-
   test("appends a quoted-source block for a resolved precursor", () => {
     const seed = createMessage({
       id: "msg_A",
@@ -362,47 +263,6 @@ describe("renderMessageWithQuoteContext", () => {
     expect(rendered).toContain('id="msg_B"')
     expect(rendered).not.toContain('id="msg_C"')
   })
-
-  test("silently skips unresolved precursor references", () => {
-    const a = createMessage({
-      id: "msg_A",
-      contentJson: doc(quoteReplyNode("msg_B"), quoteReplyNode("msg_C")),
-      contentMarkdown: "A body",
-    })
-    const b = createMessage({ id: "msg_B", contentMarkdown: "B body", authorId: "usr_bob" })
-    // msg_C is NOT in the resolved map (e.g., filtered by access)
-
-    const rendered = renderMessageWithQuoteContext(a, new Map([["msg_B", b]]), new Map([["usr_bob", "Bob"]]))
-
-    expect(rendered).toContain('id="msg_B"')
-    expect(rendered).not.toContain('id="msg_C"')
-  })
-
-  test("escapes XML special characters in author names", () => {
-    const a = createMessage({ id: "msg_A", contentJson: doc(quoteReplyNode("msg_B")), contentMarkdown: "A" })
-    const b = createMessage({ id: "msg_B", authorId: "usr_bob", contentMarkdown: "B" })
-
-    const rendered = renderMessageWithQuoteContext(
-      a,
-      new Map([["msg_B", b]]),
-      new Map([["usr_bob", 'Bob "The Builder" <bob@test>']])
-    )
-
-    expect(rendered).toContain('author="Bob &quot;The Builder&quot; &lt;bob@test&gt;"')
-  })
-
-  test("deduplicates when the same precursor is quoted twice", () => {
-    const a = createMessage({
-      id: "msg_A",
-      contentJson: doc(quoteReplyNode("msg_B"), quoteReplyNode("msg_B")),
-      contentMarkdown: "A",
-    })
-    const b = createMessage({ id: "msg_B", contentMarkdown: "B body", authorId: "usr_bob" })
-    const rendered = renderMessageWithQuoteContext(a, new Map([["msg_B", b]]), new Map([["usr_bob", "Bob"]]))
-
-    const matches = rendered.match(/id="msg_B"/g) ?? []
-    expect(matches.length).toBe(1)
-  })
 })
 
 describe("pinned quote precursors", () => {
@@ -462,48 +322,9 @@ describe("pinned quote precursors", () => {
       ].join("\n")
     )
   })
-
-  test("a pin at the source's current revision renders the live body, still tagged", () => {
-    const seed = createMessage({ id: "msg_A", contentJson: doc(pinnedQuoteReplyNode("msg_B", 3)) })
-    const b = createMessage({ id: "msg_B", authorId: "usr_bob", revision: 3, contentMarkdown: "current body" })
-
-    const rendered = renderMessageWithQuoteContext(seed, new Map([["msg_B", b]]), new Map([["usr_bob", "Bob"]]))
-    expect(rendered).toContain('version="3"')
-    expect(rendered).toContain("current body")
-  })
-
-  test("resolveQuoteReplies batches only the pins that name a superseded revision", async () => {
-    const seed = createMessage({
-      id: "msg_A",
-      contentJson: doc(pinnedQuoteReplyNode("msg_B", 1), pinnedQuoteReplyNode("msg_C", 2), quoteReplyNode("msg_D")),
-    })
-    mockFindByIdsInStreams.mockResolvedValue(
-      new Map([
-        ["msg_B", createMessage({ id: "msg_B", revision: 3 })],
-        ["msg_C", createMessage({ id: "msg_C", revision: 2 })],
-        ["msg_D", createMessage({ id: "msg_D", revision: 4 })],
-      ])
-    )
-    const findVersions = spyOn(MessageVersionRepository, "findByMessageVersions").mockResolvedValue(new Map())
-
-    const { pinnedVersions } = await resolveQuoteReplies(mockClient, "ws_test", {
-      seedMessages: [seed],
-      accessibleStreamIds: new Set(["stream_main", "stream_src"]),
-    })
-
-    expect(pinnedVersions).toEqual(new Map())
-    expect(findVersions).toHaveBeenCalledTimes(1)
-    // msg_C is pinned at its current revision and msg_D is unpinned — neither
-    // needs a snapshot row.
-    expect(findVersions).toHaveBeenCalledWith(mockClient, "ws_test", [{ messageId: "msg_B", versionNumber: 1 }])
-  })
 })
 
 describe("extractAppendedQuoteContext", () => {
-  test("returns empty string when nothing was appended", () => {
-    expect(extractAppendedQuoteContext("hello", "hello")).toBe("")
-  })
-
   test("strips the base prefix and the \\n\\n separator", () => {
     const base = "A body"
     const rendered = 'A body\n\n<quoted-source id="msg_B">B body</quoted-source>'

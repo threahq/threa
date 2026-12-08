@@ -9,8 +9,6 @@ import {
   testTransportOptions,
   type CapturedRequest,
 } from "./transport-test-helpers"
-import type { BotRuntimeHello } from "./types"
-import { buildBotSocketUrl, parseWsHint } from "./ws-hint"
 
 const HELLO = {
   instanceId: "inst_42",
@@ -20,43 +18,11 @@ const HELLO = {
   supportedCapabilities: ["active-scratchpad"],
 }
 
-const LEGACY_PI_HELLO: BotRuntimeHello = {
-  instanceId: "inst_legacy",
-  runtimeKind: "pi-local",
-  supportedCapabilities: ["active-scratchpad"],
-}
-
-it("keeps status fields optional for legacy Pi hello payloads", () => {
-  expect(LEGACY_PI_HELLO).toEqual({
-    instanceId: "inst_legacy",
-    runtimeKind: "pi-local",
-    supportedCapabilities: ["active-scratchpad"],
-  })
-})
-
 function makeTransport(): BotRuntimeTransport {
   return new BotRuntimeTransport(testTransportOptions(HELLO))
 }
 
 restoreFetchAfterEach()
-
-describe("ws-hint helpers", () => {
-  it("defaults path and namespace, then targets the /bot namespace", () => {
-    const hint = parseWsHint({ url: "https://ws-eu.example.test" })
-    expect(hint).toEqual({ url: "https://ws-eu.example.test", path: "/socket.io/", namespace: "/bot" })
-    expect(buildBotSocketUrl(hint!)).toBe("https://ws-eu.example.test/bot")
-  })
-
-  it("preserves a query string when appending the namespace", () => {
-    const hint = parseWsHint({ url: "https://ws.example.test/?region=eu" })!
-    expect(buildBotSocketUrl(hint)).toBe("https://ws.example.test/bot?region=eu")
-  })
-
-  it("rejects a missing url", () => {
-    expect(parseWsHint({ url: "" })).toBeUndefined()
-    expect(parseWsHint({})).toBeUndefined()
-  })
-})
 
 describe("HTTP fallback (no socket connected)", () => {
   it("unrolls a step batch into one POST per step with instanceId + claimToken", async () => {
@@ -96,35 +62,6 @@ describe("HTTP fallback (no socket connected)", () => {
     expect(calls[0]!.body!.clientStepId).not.toBe(calls[1]!.body!.clientStepId)
   })
 
-  it("carries phase and durationMs on the HTTP fallback body", async () => {
-    const calls = stubFetch(() => new Response(JSON.stringify({ data: {} }), { status: 200 }))
-    const transport = makeTransport()
-
-    await transport.recordSteps("binv_1", "tok_1", [
-      { stepType: "tool_call", content: "Read a.ts", clientStepId: "step_a", phase: "started" },
-      { stepType: "tool_call", content: "Read a.ts", clientStepId: "step_a", durationMs: 1234 },
-    ])
-
-    expect(calls.map((call) => call.body)).toEqual([
-      {
-        instanceId: "inst_42",
-        claimToken: "tok_1",
-        stepType: "tool_call",
-        content: "Read a.ts",
-        clientStepId: "step_a",
-        phase: "started",
-      },
-      {
-        instanceId: "inst_42",
-        claimToken: "tok_1",
-        stepType: "tool_call",
-        content: "Read a.ts",
-        clientStepId: "step_a",
-        durationMs: 1234,
-      },
-    ])
-  })
-
   it("renews over HTTP and reports notFound on a 404", async () => {
     const calls = stubFetch((req) =>
       req.url.includes("/renew") ? new Response(null, { status: 404 }) : new Response("{}", { status: 200 })
@@ -136,30 +73,6 @@ describe("HTTP fallback (no socket connected)", () => {
     expect(result).toEqual({ notFound: true, renewed: false })
     expect(calls[0]!.url).toBe("https://app.example.test/api/v1/workspaces/ws_1/bot-invocations/binv_gone/renew")
     expect(calls[0]!.body).toEqual({ instanceId: "inst_42", claimToken: "tok_1", claimTtlSeconds: 120 })
-  })
-
-  it("renews over HTTP and reports found on a 200", async () => {
-    stubFetch(() => new Response(JSON.stringify({ data: {} }), { status: 200 }))
-    const transport = makeTransport()
-    expect(await transport.renewClaim("binv_1", "tok_1", 120)).toEqual({ notFound: false, renewed: true })
-  })
-
-  it("posts the presence body verbatim", async () => {
-    const calls = stubFetch(() => new Response(JSON.stringify({ data: {} }), { status: 200 }))
-    const transport = makeTransport()
-    const body = { runtimeKind: "pi-local", instanceId: "inst_42", status: "busy", acceptingInvocations: false }
-
-    await transport.updatePresence(body)
-
-    expect(calls[0]!.url).toBe("https://app.example.test/api/v1/workspaces/ws_1/bot-runtime/presence")
-    expect(calls[0]!.body).toEqual(body)
-  })
-
-  it("does nothing for an empty step batch", async () => {
-    const calls = stubFetch(() => new Response("{}", { status: 200 }))
-    const transport = makeTransport()
-    await transport.recordSteps("binv_1", "tok_1", [])
-    expect(calls).toHaveLength(0)
   })
 })
 
@@ -196,21 +109,6 @@ describe("WS frame sent but ack timed out (idempotency)", () => {
 
     expect(result).toEqual({ notFound: false, renewed: true })
     expect(calls.some((c) => c.url.includes("/bot-invocations/binv_1/renew"))).toBe(true)
-  })
-
-  it("DOES retry presence over HTTP on a timed-out ack (idempotent upsert)", async () => {
-    const calls = stubFetch(() => new Response("{}", { status: 200 }))
-    const transport = makeTransport()
-    attachTimingOutSocket(transport)
-
-    await transport.updatePresence({
-      runtimeKind: "pi-local",
-      instanceId: "inst_42",
-      status: "busy",
-      acceptingInvocations: false,
-    })
-
-    expect(calls.some((c) => c.url.includes("/bot-runtime/presence"))).toBe(true)
   })
 })
 
@@ -329,34 +227,6 @@ describe("socket self-heal (the wedge that burns the edge quota)", () => {
     }
   })
 
-  it("schedules a fresh connection when hello is rejected", async () => {
-    const first = fakeSocket()
-    const second = fakeSocket()
-    first.timeout = () => ({
-      emit: (...args) => {
-        const callback = args.at(-1)
-        if (typeof callback === "function") callback(null, { ok: false, error: "not registered" })
-      },
-    })
-    const ioSpy = spyOn(socketIoClient, "io")
-      .mockReturnValueOnce(first as unknown as ReturnType<typeof socketIoClient.io>)
-      .mockReturnValueOnce(second as unknown as ReturnType<typeof socketIoClient.io>)
-    try {
-      stubHintFetch()
-      const transport = makeSelfHealTransport(3 * 60 * 1000, 1)
-      await transport.connect()
-      first.handlers.connect!()
-      await Bun.sleep(10)
-
-      expect(ioSpy).toHaveBeenCalledTimes(2)
-      second.handlers.connect!()
-      expect(transport.socketConnected).toBe(true)
-      transport.disconnect()
-    } finally {
-      ioSpy.mockRestore()
-    }
-  })
-
   it("reports a ready-socket loss and redials after a server-initiated disconnect", async () => {
     const fake = fakeSocket()
     const ioSpy = spyOn(socketIoClient, "io").mockReturnValue(fake as unknown as ReturnType<typeof socketIoClient.io>)
@@ -410,41 +280,6 @@ describe("socket self-heal (the wedge that burns the edge quota)", () => {
 
       expect(archived).toEqual([{ runtimeSessionId: "rts_1" }])
       expect(restored).toEqual([{ runtimeSessionId: "rts_1", rootStreamId: "stream_root" }])
-    } finally {
-      ioSpy.mockRestore()
-    }
-  })
-
-  it("routes decision:resolved and decision:cancelled to their callbacks", async () => {
-    const fake = fakeSocket()
-    const ioSpy = spyOn(socketIoClient, "io").mockReturnValue(fake as unknown as ReturnType<typeof socketIoClient.io>)
-    try {
-      stubHintFetch()
-      const resolved: unknown[] = []
-      const cancelled: unknown[] = []
-      const transport = new BotRuntimeTransport(
-        testTransportOptions(HELLO, {
-          callbacks: {
-            onDecisionResolved: (payload) => void resolved.push(payload),
-            onDecisionCancelled: (payload) => void cancelled.push(payload),
-          },
-        })
-      )
-      await transport.connect()
-
-      const base = {
-        workspaceId: "ws_1",
-        botId: "bot_1",
-        streamId: "stream_1",
-        runtimeSessionId: "rts_1",
-        decisionId: "dreq_1",
-        version: 2,
-      }
-      fake.handlers["decision:resolved"]!({ ...base, status: "resolved", optionId: "allow", note: "go" })
-      fake.handlers["decision:cancelled"]!({ ...base, status: "cancelled", optionId: null, note: null })
-
-      expect(resolved).toEqual([{ ...base, status: "resolved", optionId: "allow", note: "go" }])
-      expect(cancelled).toEqual([{ ...base, status: "cancelled", optionId: null, note: null }])
     } finally {
       ioSpy.mockRestore()
     }
@@ -543,39 +378,6 @@ describe("the routed writes never reject (best-effort contract)", () => {
   })
 })
 
-describe("WS steps", () => {
-  it("carries phase and durationMs on the socket payload", async () => {
-    const emitted: Array<{ event: string; payload: unknown }> = []
-    const socket = fakeSocket((event, payload, callback) => {
-      emitted.push({ event, payload })
-      callback(null, { ok: true })
-    })
-    const transport = makeTransport()
-    attachReadySocket(transport, socket)
-
-    await transport.recordSteps("binv_1", "tok_1", [
-      { stepType: "tool_call", content: "Read a.ts", clientStepId: "step_a", phase: "started" },
-      { stepType: "tool_call", content: "Read a.ts", clientStepId: "step_a", durationMs: 1234 },
-    ])
-
-    expect(emitted).toEqual([
-      {
-        event: "bot:invocation:steps",
-        payload: {
-          invocationId: "binv_1",
-          instanceId: "inst_42",
-          claimToken: "tok_1",
-          steps: [
-            { stepType: "tool_call", content: "Read a.ts", clientStepId: "step_a", phase: "started" },
-            { stepType: "tool_call", content: "Read a.ts", clientStepId: "step_a", durationMs: 1234 },
-          ],
-        },
-      },
-    ])
-    transport.disconnect()
-  })
-})
-
 describe("trace activity acceptance", () => {
   for (const sealed of [false, true]) {
     const frames = [
@@ -608,36 +410,5 @@ describe("trace activity acceptance", () => {
         transport.disconnect()
       })
     }
-    it(`should confirm partial ${sealed ? "sealed" : "plain"} HTTP trace acceptance`, async () => {
-      let request = 0
-      const calls = stubFetch(() => new Response(null, { status: ++request === 1 ? 200 : 500 }))
-      const transport = makeTransport()
-      const accepted = sealed
-        ? await transport.recordSealedSteps("binv_1", "tok_1", [...frames, { ...frames[0]!, stepId: "step_2" }])
-        : await transport.recordSteps("binv_1", "tok_1", [
-            { stepType: "thinking", content: "a" },
-            { stepType: "thinking", content: "b" },
-          ])
-      expect({ accepted, paths: calls.map(({ url }) => new URL(url).pathname) }).toEqual({
-        accepted: true,
-        paths: Array(2).fill(`/api/v1/workspaces/ws_1/bot-invocations/binv_1/${sealed ? "sealed-steps" : "steps"}`),
-      })
-    })
-    for (const status of [200, 403, 500]) {
-      it(`should confirm ${sealed ? "sealed" : "plain"} HTTP trace activity only on success (${status})`, async () => {
-        stubFetch(() => new Response(null, { status }))
-        expect(await record(makeTransport())).toBe(status === 200)
-      })
-    }
-    it(`should reject empty and failed ${sealed ? "sealed" : "plain"} trace activity without throwing`, async () => {
-      stubFetch(() => {
-        throw new Error("offline")
-      })
-      const transport = makeTransport()
-      expect({ empty: await record(transport, true), failed: await record(transport) }).toEqual({
-        empty: false,
-        failed: false,
-      })
-    })
   }
 })

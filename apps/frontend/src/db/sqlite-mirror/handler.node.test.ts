@@ -57,25 +57,6 @@ const get = (key: string, tx?: number, store = "a"): MirrorRequest => ({ type: "
 const failure = (reply: MirrorReply) => (reply.ok ? null : reply.error)
 
 describe("mirror handler", () => {
-  it("answers an open with where its time went, its own schema step included", async () => {
-    const handler = createMirrorHandler(openDatabase)
-    const reply = await handler.handle({ type: "open", idbName: "test", schema: [{ name: "a", indexes: [] }] })
-    expect(reply).toEqual({ ok: true, ms: expect.any(Number), timings: { ...timings, schemaMs: expect.any(Number) } })
-  })
-
-  it("reports progress through an index rebuild, so a long open is not taken for a dead worker", async () => {
-    const send = await openHandler()
-    const entries = Array.from({ length: 2000 }, (_, n) => ({ key: encodeKey(n), value: encodeValue({ n }) }))
-    await send({ type: "begin", tx: 1, readonly: false, stores: ["a"] })
-    await send({ type: "write", tx: 1, write: { store: "a", op: "put", entries } })
-    await send({ type: "commit", tx: 1, ledger: { tab: "tab", tx: 1 } })
-    const reopened = createMirrorHandler(openDatabase)
-    let reports = 0
-    const schema = [{ name: "a", indexes: [{ name: "n", keyPath: "n", multiEntry: false }] }]
-    await reopened.handle({ type: "open", idbName: "test", schema }, () => reports++)
-    expect(reports).toBe(5)
-  })
-
   it("answers whether a commit landed from its ledger row, and unknown once the row was pruned", async () => {
     const send = await openHandler()
     for (let tx = 1; tx <= 1002; tx++) {

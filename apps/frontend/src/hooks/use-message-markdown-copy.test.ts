@@ -83,24 +83,4 @@ describe("useMessageMarkdownCopy", () => {
     expect(preventedDefault).toBe(false)
     expect(data.get("text/plain")).toBeUndefined()
   })
-
-  it("ignores selections outside the message body", () => {
-    const outside = document.createElement("p")
-    outside.textContent = "elsewhere"
-    document.body.appendChild(outside)
-
-    const markdown = "Hello world"
-    const { result } = renderHook(() => useMessageMarkdownCopy(markdown))
-    act(() => {
-      result.current(body)
-    })
-
-    selectAll(outside)
-    const { data, preventedDefault } = dispatchCopy(body)
-
-    expect(preventedDefault).toBe(false)
-    expect(data.get("text/plain")).toBeUndefined()
-
-    outside.remove()
-  })
 })

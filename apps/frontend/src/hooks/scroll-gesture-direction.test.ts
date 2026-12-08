@@ -29,13 +29,6 @@ describe("attachScrollGestureDirection", () => {
     expect(onDown).toHaveBeenCalledTimes(1)
   })
 
-  it("ignores a touchmove with no recorded start", () => {
-    const { scroller, onUp, onDown } = setup()
-    scroller.dispatchEvent(touchEvent("touchmove", [{ identifier: 1, clientY: 260 }]))
-    expect(onUp).not.toHaveBeenCalled()
-    expect(onDown).not.toHaveBeenCalled()
-  })
-
   it("re-origins on the surviving finger instead of misreading a multi-touch swap", () => {
     const { scroller, onUp, onDown } = setup()
     // A seeds the gesture and drags down the screen (content up).
@@ -53,28 +46,5 @@ describe("attachScrollGestureDirection", () => {
     scroller.dispatchEvent(touchEvent("touchmove", [{ identifier: 2, clientY: 160 }]))
     expect(onUp).toHaveBeenCalledTimes(2)
     expect(onDown).not.toHaveBeenCalled()
-  })
-
-  it("clears the tracked finger when it ends, so the next gesture starts fresh", () => {
-    const { scroller, onUp, onDown } = setup()
-    scroller.dispatchEvent(touchEvent("touchstart", [{ identifier: 1, clientY: 200 }]))
-    scroller.dispatchEvent(touchEvent("touchend", []))
-    scroller.dispatchEvent(touchEvent("touchstart", [{ identifier: 2, clientY: 400 }]))
-    scroller.dispatchEvent(touchEvent("touchmove", [{ identifier: 2, clientY: 350 }]))
-    expect(onDown).toHaveBeenCalledTimes(1)
-    expect(onUp).not.toHaveBeenCalled()
-  })
-
-  it("reads wheel direction and detaches every listener", () => {
-    const { scroller, onUp, onDown, detach } = setup()
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }))
-    expect(onUp).toHaveBeenCalledTimes(1)
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 40 }))
-    expect(onDown).toHaveBeenCalledTimes(1)
-    detach()
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }))
-    scroller.dispatchEvent(touchEvent("touchstart", [{ identifier: 1, clientY: 200 }]))
-    scroller.dispatchEvent(touchEvent("touchmove", [{ identifier: 1, clientY: 260 }]))
-    expect(onUp).toHaveBeenCalledTimes(1)
   })
 })

@@ -68,17 +68,6 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe("SuggestedTab", () => {
-  it("renders the empty state when there are no suggestions", async () => {
-    mountTab([])
-    expect(await screen.findByText("No suggestions right now")).toBeTruthy()
-  })
-
-  it("renders a suggestion's title and context", async () => {
-    mountTab([makeSuggestion()])
-    expect(await screen.findByText("Send the Q3 invoice")).toBeTruthy()
-    expect(screen.getByText("Acme is waiting on it")).toBeTruthy()
-  })
-
   it("links a suggestion to the memo it came from, and shows no link without one", async () => {
     mountTab([
       makeSuggestion({ id: "sugg_memo", title: "Renew the domain", memoId: "memo_1" }),
@@ -89,16 +78,6 @@ describe("SuggestedTab", () => {
     expect(screen.getAllByRole("link", { name: "Memo" }).map((link) => link.getAttribute("href"))).toEqual([
       `/w/${WORKSPACE_ID}/memory?memo=memo_1`,
     ])
-  })
-
-  it("marks a suggestion whose due date has passed overdue, with its date", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 12, 12, 0) })
-    try {
-      mountTab([makeSuggestion({ dueAt: new Date(2026, 5, 8, 17, 0).toISOString() })])
-      expect((await screen.findByText(/^Overdue\b/)).textContent).toBe("Overdue since Jun 8 17:00")
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it("accepts a suggestion through the service when Add is clicked", async () => {

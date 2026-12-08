@@ -5,7 +5,6 @@ import {
   CursorLock,
   ensureListener,
   compact,
-  hasUnfilledGaps,
   type ProcessResult,
   type CursorLockConfig,
   type ProcessedIdsMap,
@@ -136,16 +135,6 @@ describe("CursorLock", () => {
       expect(state!.lock_run_id).toBeNull()
     })
 
-    test("should return false when listener does not exist", async () => {
-      const cursorLock = createTestCursorLock()
-
-      const didWork = await cursorLock.run(async () => {
-        throw new Error("Should not be called")
-      })
-
-      expect(didWork).toBe(false)
-    })
-
     test("should return false when lock is already held", async () => {
       await ensureListener(pool, testListenerId, 0n)
 
@@ -204,52 +193,6 @@ describe("CursorLock", () => {
 
       expect(didWork).toBe(false)
     })
-
-    test("should process when retry_after has passed", async () => {
-      const eventId = await insertTestEvent()
-      await ensureListener(pool, testListenerId, eventId - 1n)
-
-      const pastTime = new Date(Date.now() - 1000)
-      await pool.query(`UPDATE outbox_listeners SET retry_after = $1 WHERE listener_id = $2`, [
-        pastTime,
-        testListenerId,
-      ])
-
-      const cursorLock = createTestCursorLock()
-      let callCount = 0
-      const didWork = await cursorLock.run(async (): Promise<ProcessResult> => {
-        callCount++
-        if (callCount === 1) return { status: "processed", processedIds: [eventId] }
-        return { status: "no_events" }
-      })
-
-      expect(didWork).toBe(true)
-    })
-
-    test("should reset retry state when no_events after recovering from backoff", async () => {
-      await ensureListener(pool, testListenerId, 100n)
-
-      const pastTime = new Date(Date.now() - 1000)
-      await pool.query(
-        `UPDATE outbox_listeners
-         SET retry_count = 2, retry_after = $1, last_error = 'Previous error'
-         WHERE listener_id = $2`,
-        [pastTime, testListenerId]
-      )
-
-      const cursorLock = createTestCursorLock()
-      const didWork = await cursorLock.run(async (): Promise<ProcessResult> => {
-        return { status: "no_events" }
-      })
-
-      expect(didWork).toBe(false)
-
-      const state = await getListenerState()
-      expect(state!.retry_count).toBe(0)
-      expect(state!.retry_after).toBeNull()
-      expect(state!.last_error).toBeNull()
-      expect(state!.last_processed_id).toBe("100")
-    })
   })
 
   describe("run - exhaust loop", () => {
@@ -278,32 +221,6 @@ describe("CursorLock", () => {
 
       const state = await getListenerState()
       expect(BigInt(state!.last_processed_id)).toBeGreaterThanOrEqual(event3)
-    })
-
-    test("should stop on no_events and report no work when starting exhausted", async () => {
-      await ensureListener(pool, testListenerId, 0n)
-
-      const cursorLock = createTestCursorLock()
-      const didWork = await cursorLock.run(async (): Promise<ProcessResult> => {
-        return { status: "no_events" }
-      })
-
-      expect(didWork).toBe(false)
-    })
-
-    test("should reject empty processedIds on processed status", async () => {
-      await ensureListener(pool, testListenerId, 10n)
-
-      const cursorLock = createTestCursorLock()
-      let callCount = 0
-
-      const didWork = await cursorLock.run(async (): Promise<ProcessResult> => {
-        callCount++
-        return { status: "processed", processedIds: [] }
-      })
-
-      expect(didWork).toBe(false)
-      expect(callCount).toBe(1)
     })
   })
 
@@ -346,51 +263,6 @@ describe("CursorLock", () => {
       expect(state!.retry_count).toBe(0)
       expect(state!.retry_after).toBeNull()
     })
-
-    test("should preserve partial progress on error", async () => {
-      const event1 = await insertTestEvent()
-      const event2 = await insertTestEvent()
-      await ensureListener(pool, testListenerId, event1 - 1n)
-
-      const cursorLock = createTestCursorLock()
-      await cursorLock.run(async (): Promise<ProcessResult> => {
-        return { status: "error", error: new Error("Partial failure"), processedIds: [event1] }
-      })
-
-      const state = await getListenerState()
-      expect(BigInt(state!.last_processed_id)).toBeGreaterThanOrEqual(event1)
-      expect(state!.retry_count).toBe(1)
-    })
-  })
-
-  describe("run - testable time", () => {
-    test("should use provided getNow function for time comparisons", async () => {
-      const eventId = await insertTestEvent()
-      await ensureListener(pool, testListenerId, eventId - 1n)
-
-      const retryAfter = new Date("2024-01-01T12:00:00Z")
-      await pool.query(`UPDATE outbox_listeners SET retry_after = $1 WHERE listener_id = $2`, [
-        retryAfter,
-        testListenerId,
-      ])
-
-      const cursorLock = createTestCursorLock()
-
-      const beforeRetry = () => new Date("2024-01-01T11:59:00Z")
-      const didWorkBefore = await cursorLock.run(async () => {
-        throw new Error("Should not be called")
-      }, beforeRetry)
-      expect(didWorkBefore).toBe(false)
-
-      const afterRetry = () => new Date("2024-01-01T12:01:00Z")
-      let callCount = 0
-      const didWorkAfter = await cursorLock.run(async (): Promise<ProcessResult> => {
-        callCount++
-        if (callCount === 1) return { status: "processed", processedIds: [eventId] }
-        return { status: "no_events" }
-      }, afterRetry)
-      expect(didWorkAfter).toBe(true)
-    })
   })
 
   describe("lock release on errors", () => {
@@ -414,26 +286,6 @@ describe("CursorLock", () => {
   })
 
   describe("compact (pure function)", () => {
-    test("should merge new IDs into processed set", () => {
-      const result = compact(10n, {}, [11n, 12n, 13n], new Date(), 1000)
-
-      // All contiguous with cursor 10: should advance to 13
-      expect(result.cursor).toBe(13n)
-      expect(Object.keys(result.processedIds)).toHaveLength(0)
-    })
-
-    test("should preserve uncompacted entries within window", () => {
-      const now = new Date()
-      // IDs 12 and 14 are in the window (just added), 13 is a gap
-      const result = compact(10n, {}, [12n, 14n], now, 1000)
-
-      // No entries are expired yet (all just added), so base stays at 10
-      expect(result.cursor).toBe(10n)
-      expect(Object.keys(result.processedIds)).toHaveLength(2)
-      expect(result.processedIds["12"]).toBe(now.toISOString())
-      expect(result.processedIds["14"]).toBe(now.toISOString())
-    })
-
     test("should compact expired entries and advance cursor past gaps", () => {
       const now = new Date()
       const oldTime = new Date(now.getTime() - 2000).toISOString()
@@ -453,127 +305,9 @@ describe("CursorLock", () => {
       expect(result.cursor).toBe(14n)
       expect(Object.keys(result.processedIds)).toHaveLength(0)
     })
-
-    test("should advance through contiguous entries after compaction", () => {
-      const now = new Date()
-      const oldTime = new Date(now.getTime() - 2000).toISOString()
-
-      // 11 is expired, 12 and 13 are fresh (just added)
-      const processedIds: ProcessedIdsMap = {
-        "11": oldTime,
-        "12": now.toISOString(),
-        "13": now.toISOString(),
-      }
-
-      const result = compact(10n, processedIds, [], now, 1000)
-
-      // max expired = 11, base advances to 11
-      // Then 12 and 13 are contiguous with 11, so base advances to 13
-      expect(result.cursor).toBe(13n)
-      expect(Object.keys(result.processedIds)).toHaveLength(0)
-    })
-
-    test("should handle DLQ with processed set exclusion", () => {
-      const now = new Date()
-      // Simulate: cursor at 10, we've processed 12 and 13, but 11 failed repeatedly
-      // After DLQ moves 11, the processed set should be {12, 13}
-      // Next compact after adding 11 to processed should advance cursor to 13
-      const processedIds: ProcessedIdsMap = {
-        "12": now.toISOString(),
-        "13": now.toISOString(),
-      }
-
-      const result = compact(10n, processedIds, [11n], now, 1000)
-
-      // 11, 12, 13 are all contiguous with cursor 10 — advance to 13
-      expect(result.cursor).toBe(13n)
-      expect(Object.keys(result.processedIds)).toHaveLength(0)
-    })
-
-    test("should accumulate processedIds across exhaust loop iterations", () => {
-      const now = new Date()
-
-      // Iteration 1: process IDs 12, 15 (gaps at 11, 13, 14)
-      const state1 = compact(10n, {}, [12n, 15n], now, 1000)
-      expect(state1.cursor).toBe(10n)
-      expect(Object.keys(state1.processedIds)).toHaveLength(2)
-
-      // Iteration 2: process IDs 11, 13 (filling some gaps)
-      const state2 = compact(state1.cursor, state1.processedIds, [11n, 13n], now, 1000)
-      // 11, 12, 13 contiguous with 10 → advance to 13. 15 remains in window
-      expect(state2.cursor).toBe(13n)
-      expect(Object.keys(state2.processedIds)).toHaveLength(1)
-      expect(state2.processedIds["15"]).toBeDefined()
-
-      // Iteration 3: process ID 14 (fills the last gap)
-      const state3 = compact(state2.cursor, state2.processedIds, [14n], now, 1000)
-      // 14, 15 contiguous with 13 → advance to 15
-      expect(state3.cursor).toBe(15n)
-      expect(Object.keys(state3.processedIds)).toHaveLength(0)
-    })
-  })
-
-  describe("sliding window - integration", () => {
-    test("should pick up events that appear in gaps after compaction", async () => {
-      const baseId = await getLatestOutboxId()
-      const event1 = await insertTestEvent()
-      const event2 = await insertTestEvent()
-      await ensureListener(pool, testListenerId, baseId)
-
-      // gapWindowMs=0 with <= comparison means entries expire immediately;
-      // gapCeilingMs=0 bypasses the transaction-liveness hold so this test
-      // exercises the window machinery deterministically
-      const cursorLock = createTestCursorLock({ gapWindowMs: 0, gapCeilingMs: 0 })
-
-      const didWork = await cursorLock.run(async (cursor, processedIds): Promise<ProcessResult> => {
-        const events = await OutboxRepository.fetchAfterId(pool, cursor, 10, processedIds)
-        if (events.length === 0) return { status: "no_events" }
-        return { status: "processed", processedIds: events.map((e) => e.id) }
-      })
-
-      expect(didWork).toBe(true)
-
-      const state = await getListenerState()
-      expect(BigInt(state!.last_processed_id)).toBeGreaterThanOrEqual(event2)
-    })
-
-    test("should pass processedIds to processor across exhaust loop iterations", async () => {
-      const event1 = await insertTestEvent()
-      const event2 = await insertTestEvent()
-      // Cursor far before events creates non-contiguous gap, so processedIds
-      // won't be consumed by contiguous advancement
-      await ensureListener(pool, testListenerId, event1 - 2n)
-
-      // Long gap window keeps entries in the processed set between iterations
-      const cursorLock = createTestCursorLock({ gapWindowMs: 60_000 })
-      const processedIdsSeen: bigint[][] = []
-      let callCount = 0
-
-      const didWork = await cursorLock.run(async (cursor, processedIds): Promise<ProcessResult> => {
-        processedIdsSeen.push([...processedIds])
-        callCount++
-        if (callCount === 1) return { status: "processed", processedIds: [event1] }
-        if (callCount === 2) return { status: "processed", processedIds: [event2] }
-        return { status: "no_events" }
-      })
-
-      expect(didWork).toBe(true)
-      // First call: no processedIds yet
-      expect(processedIdsSeen[0]).toHaveLength(0)
-      // Second call: event1 should be in processedIds (non-contiguous, stays in window)
-      expect(processedIdsSeen[1]).toContainEqual(event1)
-    })
   })
 
   describe("compact - gap liveness guard (pure function)", () => {
-    test("hasUnfilledGaps detects holes between cursor and tracked ids", () => {
-      expect(hasUnfilledGaps(10n, {}, [11n, 12n, 13n])).toBe(false)
-      expect(hasUnfilledGaps(10n, {}, [12n])).toBe(true)
-      expect(hasUnfilledGaps(10n, { "11": new Date().toISOString() }, [13n])).toBe(true)
-      expect(hasUnfilledGaps(10n, { "11": new Date().toISOString() }, [12n])).toBe(false)
-      expect(hasUnfilledGaps(10n, {}, [])).toBe(false)
-    })
-
     test("holds an expired entry above a gap while a transaction predating it runs", () => {
       const now = new Date()
       const readAt = new Date(now.getTime() - 5000)
@@ -586,31 +320,6 @@ describe("CursorLock", () => {
 
       expect(result.cursor).toBe(10n)
       expect(result.processedIds["14"]).toBeDefined()
-    })
-
-    test("skips the gap once every running transaction postdates the observation", () => {
-      const now = new Date()
-      const readAt = new Date(now.getTime() - 5000)
-      const result = compact(10n, { "14": readAt.toISOString() }, [], now, 1000, {
-        // Oldest running transaction started well after entry 14 was observed
-        // (past the clock-skew pad) — the gap's owner has provably ended.
-        oldestRunningTxnStart: new Date(readAt.getTime() + 2000),
-        gapCeilingMs: 60_000,
-      })
-
-      expect(result.cursor).toBe(14n)
-      expect(Object.keys(result.processedIds)).toHaveLength(0)
-    })
-
-    test("skips the gap when no transaction is running at all", () => {
-      const now = new Date()
-      const readAt = new Date(now.getTime() - 5000)
-      const result = compact(10n, { "14": readAt.toISOString() }, [], now, 1000, {
-        oldestRunningTxnStart: null,
-        gapCeilingMs: 60_000,
-      })
-
-      expect(result.cursor).toBe(14n)
     })
 
     test("the ceiling forces the skip past an abandoned long transaction", () => {

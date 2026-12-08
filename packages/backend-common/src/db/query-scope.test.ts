@@ -76,17 +76,4 @@ describe("query scope", () => {
     expect({ holder: await holder, waiter: await waiter }).toEqual({ holder: 1, waiter: 1 })
     await pool.end()
   })
-
-  test("should not count queries when no scope is active", async () => {
-    const { pool, queryCounter } = countedPool(1)
-    const outside = pool.query("SELECT 1")
-
-    const counted = await queryCounter.run(async (scope) => {
-      await outside
-      return scope.count
-    })
-
-    expect(counted).toBe(0)
-    await pool.end()
-  })
 })

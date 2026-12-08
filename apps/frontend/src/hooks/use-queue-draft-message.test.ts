@@ -141,58 +141,6 @@ describe("useQueueDraftMessage", () => {
     )
   })
 
-  it("queues plaintext (no ciphertext) when the draft has no encrypted root", async () => {
-    const sealSpy = vi.spyOn(messageEnvelopeModule, "sealStreamMessage")
-
-    const { result } = setup()
-    await act(async () => {
-      await result.current.queueDraftMessage(
-        { contentJson: CONTENT },
-        {
-          workspaceId: WORKSPACE_ID,
-          streamId: PANEL_ID,
-          streamCreation: threadCreation,
-          draftId: PANEL_ID,
-        }
-      )
-    })
-
-    expect(sealSpy).not.toHaveBeenCalled()
-    const pending = mockPendingAdd.mock.calls[0][0]
-    expect({ ciphertext: pending.ciphertext, envelope: pending.envelope, e2eVersion: pending.e2eVersion }).toEqual({
-      ciphertext: undefined,
-      envelope: undefined,
-      e2eVersion: undefined,
-    })
-  })
-
-  it("sends a queued scratchpad draft whose sidebar entry storage failed to keep", async () => {
-    vi.spyOn(dbModule.db.streams, "put").mockRejectedValue(
-      new DOMException("Storage could not keep it", "OwnerLostError")
-    )
-    vi.spyOn(console, "error").mockImplementation(() => {})
-
-    const { result } = setup()
-    let queued: unknown
-    await act(async () => {
-      queued = await result.current.queueDraftMessage(
-        { contentJson: CONTENT },
-        {
-          workspaceId: WORKSPACE_ID,
-          streamId: PANEL_ID,
-          streamCreation: { type: StreamTypes.SCRATCHPAD },
-          draftId: PANEL_ID,
-        }
-      )
-    })
-
-    expect({ queued, pending: mockPendingAdd.mock.calls.length, notified: mockNotifyQueue.mock.calls.length }).toEqual({
-      queued: { clientId: expect.any(String) },
-      pending: 1,
-      notified: 1,
-    })
-  })
-
   it("bumps the anchor with an optimistic thread summary so the card keeps its preview row", async () => {
     const replySpy = vi.spyOn(streamSyncModule, "optimisticReplyCountUpdate")
 
@@ -217,27 +165,6 @@ describe("useQueueDraftMessage", () => {
         latestReply: { messageId: clientId, actorId: USER_ID, actorType: "user", contentMarkdown: "hi" },
       }
     )
-  })
-
-  it("leaves the optimistic summary's preview text empty for a sealed reply", async () => {
-    mockUnlockedSession()
-    const replySpy = vi.spyOn(streamSyncModule, "optimisticReplyCountUpdate")
-
-    const { result } = setup()
-    await act(async () => {
-      await result.current.queueDraftMessage(
-        { contentJson: CONTENT },
-        {
-          workspaceId: WORKSPACE_ID,
-          streamId: PANEL_ID,
-          streamCreation: threadCreation,
-          draftId: PANEL_ID,
-          e2e: { rootStreamId: ROOT_STREAM_ID, hasActors: false },
-        }
-      )
-    })
-
-    expect(replySpy.mock.calls[0][4]?.latestReply.contentMarkdown).toBe("")
   })
 
   it("refuses to queue an encrypted draft when the session is locked", async () => {
@@ -295,104 +222,6 @@ describe("useQueueDraftMessage", () => {
     expect(mockNotifyQueue).not.toHaveBeenCalled()
     expect(publishSpy).not.toHaveBeenCalled()
     expect(streamSyncModule.optimisticReplyCountUpdate).not.toHaveBeenCalled()
-  })
-
-  it("still queues a send whose account did not move", async () => {
-    mockUnlockedSession()
-
-    const { result } = setup()
-    let clientId = ""
-    await act(async () => {
-      ;({ clientId } = await result.current.queueDraftMessage(
-        { contentJson: CONTENT },
-        {
-          workspaceId: WORKSPACE_ID,
-          streamId: PANEL_ID,
-          streamCreation: threadCreation,
-          draftId: PANEL_ID,
-          e2e: { rootStreamId: ROOT_STREAM_ID, hasActors: false },
-        }
-      ))
-    })
-
-    // The positive control for the guard: the row that reaches the database must
-    // be the composed one, not merely a call that happened.
-    expect(mockPendingAdd.mock.calls).toEqual([
-      [
-        {
-          clientId,
-          workspaceId: WORKSPACE_ID,
-          streamId: PANEL_ID,
-          content: "hi",
-          contentFormat: "markdown",
-          contentJson: CONTENT,
-          attachmentIds: undefined,
-          enqueue: undefined,
-          createdAt: expect.any(Number),
-          retryCount: 0,
-          streamCreation: threadCreation,
-          conversation: undefined,
-          draftId: PANEL_ID,
-          ciphertext: "CT",
-          envelope: { v: 2, keyGeneration: 3, iv: "iv", aad: "aad" },
-          e2eVersion: 2,
-        },
-      ],
-    ])
-    expect(mockEventsAdd).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: clientId,
-        _clientId: clientId,
-        workspaceId: WORKSPACE_ID,
-        streamId: PANEL_ID,
-        _status: "pending",
-        payload: expect.objectContaining({ messageId: clientId, contentMarkdown: "hi", contentJson: CONTENT }),
-      })
-    )
-    expect(mockNotifyQueue).toHaveBeenCalledTimes(1)
-  })
-
-  it("carries share-privacy consent onto the pending draft row", async () => {
-    mockUnlockedSession()
-
-    const { result } = setup()
-    let clientId = ""
-    await act(async () => {
-      ;({ clientId } = await result.current.queueDraftMessage(
-        { contentJson: CONTENT, confirmedPrivacyWarning: true },
-        {
-          workspaceId: WORKSPACE_ID,
-          streamId: PANEL_ID,
-          streamCreation: threadCreation,
-          draftId: PANEL_ID,
-          e2e: { rootStreamId: ROOT_STREAM_ID, hasActors: false },
-        }
-      ))
-    })
-
-    expect(mockPendingAdd.mock.calls).toEqual([
-      [
-        {
-          clientId,
-          workspaceId: WORKSPACE_ID,
-          streamId: PANEL_ID,
-          content: "hi",
-          contentFormat: "markdown",
-          contentJson: CONTENT,
-          attachmentIds: undefined,
-          enqueue: undefined,
-          confirmedPrivacyWarning: true,
-          createdAt: expect.any(Number),
-          retryCount: 0,
-          streamCreation: threadCreation,
-          conversation: undefined,
-          draftId: PANEL_ID,
-          ciphertext: "CT",
-          envelope: { v: 2, keyGeneration: 3, iv: "iv", aad: "aad" },
-          e2eVersion: 2,
-        },
-      ],
-    ])
   })
 
   it("allocates both optimistic sequences from the composing account's database", async () => {

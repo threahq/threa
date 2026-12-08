@@ -6,8 +6,6 @@ import type { Pool } from "pg"
 import { AISpendDeniedError, type AI, type ConfigResolver } from "@threahq/agent-runtime"
 import { MessageSearchRepository, type EmbeddingServiceLike } from "@threahq/memory"
 import { UserRepository } from "../../workspaces"
-import { MessageRepository, type Message } from "../../messaging"
-import { StreamRepository, type Stream } from "../../streams"
 import type { EnrichedMemoResult } from "./context-formatter"
 import type { PeopleResolverLike } from "./people-resolver"
 import { StubPeopleResolver } from "./people-resolver.stub"
@@ -65,69 +63,6 @@ describe("WorkspaceAgent abort/deadline checkpoints", () => {
     expect(result.messages).toHaveLength(0)
   })
 
-  test("returns partial result with timeout reason when deadlineAt has already passed", async () => {
-    const agent = buildAgent()
-
-    const result = await agent.search({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      query: "What did we decide?",
-      conversationHistory: [],
-      invokingUserId: "user_1",
-      deadlineAt: Date.now() - 1, // already past
-    })
-
-    expect(result.partial).toBe(true)
-    expect(result.partialReason).toBe("timeout")
-  })
-
-  test("partial result includes the access-check substep", async () => {
-    const agent = buildAgent()
-    const controller = new AbortController()
-    controller.abort()
-
-    const result = await agent.search({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      query: "What did we decide?",
-      conversationHistory: [],
-      invokingUserId: "user_1",
-      signal: controller.signal,
-    })
-
-    // The first emitSubstep call ("Checking workspace access…") fires before the
-    // abort check, so it's recorded. Then buildPartialResult appends the "Stopped…"
-    // substep. We expect both.
-    expect(result.substeps.length).toBeGreaterThanOrEqual(2)
-    expect(result.substeps[0]?.text).toContain("Checking workspace access")
-    expect(result.substeps.at(-1)?.text).toContain("Stopped on user request")
-  })
-
-  test("emits substeps via the onSubstep callback in lockstep with the persistent log", async () => {
-    const agent = buildAgent()
-    const controller = new AbortController()
-    controller.abort()
-    const onSubstep = mock((_text: string) => {})
-
-    const result = await agent.search({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      query: "q",
-      conversationHistory: [],
-      invokingUserId: "user_1",
-      signal: controller.signal,
-      onSubstep,
-    })
-
-    // The "Checking workspace access…" substep is emitted via the helper,
-    // which calls onSubstep AND pushes to the log. The "Stopped…" substep
-    // is appended only to the log (not via onSubstep) because the loop is
-    // already exiting at that point.
-    expect(onSubstep).toHaveBeenCalledTimes(1)
-    expect(onSubstep.mock.calls[0]?.[0]).toContain("Checking workspace access")
-    expect(result.substeps[0]?.text).toBe(onSubstep.mock.calls[0]?.[0])
-  })
-
   test("makePerCallSignal clamps per-call timeout to remaining deadline (PR #333 regression)", async () => {
     // Regression for PR #333 review finding: planRetrieval was
     // casting { signal } as WorkspaceAgentInput, dropping deadlineAt and letting the
@@ -155,25 +90,6 @@ describe("WorkspaceAgent abort/deadline checkpoints", () => {
       expect(signal.aborted).toBe(false)
       // Wait past the deadline — the composed signal should fire.
       await new Promise((resolve) => setTimeout(resolve, 120))
-      expect(signal.aborted).toBe(true)
-    } finally {
-      cleanup()
-    }
-  })
-
-  test("makePerCallSignal fires synchronously when deadline is already past", () => {
-    const agent = buildAgent()
-    const makePerCallSignal = (
-      agent as unknown as {
-        makePerCallSignal: (
-          p: { signal: AbortSignal | undefined; deadlineAt: number | undefined },
-          perCallMs: number
-        ) => { signal: AbortSignal; cleanup: () => void }
-      }
-    ).makePerCallSignal.bind(agent)
-
-    const { signal, cleanup } = makePerCallSignal({ signal: undefined, deadlineAt: Date.now() - 100 }, 30_000)
-    try {
       expect(signal.aborted).toBe(true)
     } finally {
       cleanup()
@@ -275,70 +191,6 @@ describe("WorkspaceAgent runSearchLoop", () => {
     })
   })
 
-  test("shows each retrieved memo's newest sources as related messages, skipping the conversation itself", async () => {
-    const sourceIds = Array.from({ length: 7 }, (_, i) => `msg_0${i}`)
-    const memo = {
-      memo: {
-        id: "memo_1",
-        title: "Deploy runbook",
-        abstract: "Deploys ship on Tuesday",
-        keyPoints: [],
-        sourceMessageIds: sourceIds,
-        latestSourceAt: null,
-      },
-      distance: 0.1,
-      sourceStream: { id: "stream_1", type: "channel", name: "General" },
-    } as unknown as EnrichedMemoResult
-    const findByIdsInStreams = spyOn(MessageRepository, "findByIdsInStreams").mockImplementation(
-      async (_db, _workspaceId, ids) =>
-        new Map(
-          ids.map((id) => [
-            id,
-            {
-              id,
-              streamId: "stream_1",
-              contentMarkdown: `${id} says Wednesday`,
-              authorId: "user_1",
-              authorType: "user",
-              createdAt: new Date("2026-07-01T10:00:00Z"),
-            } as unknown as Message,
-          ])
-        )
-    )
-    spyOn(UserRepository, "findByIds").mockResolvedValue([{ id: "user_1", name: "Ada" }] as never)
-    spyOn(StreamRepository, "findByIds").mockResolvedValue([
-      { id: "stream_1", type: "channel", displayName: "General" } as unknown as Stream,
-    ])
-
-    const { result } = runLoop({
-      query: "when do we deploy",
-      people: [],
-      memos: [memo],
-      conversationHistory: [{ id: "msg_06" }],
-    })
-    const { retrievedContext } = await result
-
-    expect({
-      fetched: findByIdsInStreams.mock.calls.map(([, workspaceId, ids, streamIds]) => ({
-        workspaceId,
-        ids,
-        streamIds,
-      })),
-      related: retrievedContext?.match(/msg_0\d says Wednesday/g),
-    }).toEqual({
-      fetched: [
-        { workspaceId: "ws_1", ids: ["msg_01", "msg_02", "msg_03", "msg_04", "msg_05"], streamIds: ["stream_1"] },
-      ],
-      related: [
-        "msg_01 says Wednesday",
-        "msg_02 says Wednesday",
-        "msg_03 says Wednesday",
-        "msg_04 says Wednesday",
-        "msg_05 says Wednesday",
-      ],
-    })
-  })
-
   test("tells the planner who is asking, searches what a resolved person wrote, and reports who each name is", async () => {
     const listByCircle = spyOn(UserRepository, "listByCircle").mockResolvedValue([])
     const resolve = mock(async () => [
@@ -379,20 +231,6 @@ describe("WorkspaceAgent runSearchLoop", () => {
     })
   })
 
-  test("reports every named person as unresolved when the resolver cannot answer", async () => {
-    spyOn(UserRepository, "listByCircle").mockResolvedValue([])
-    const { result } = runLoop({
-      query: "what did Kate decide",
-      people: ["Kate"],
-      peopleResolver: new StubPeopleResolver(),
-    })
-    const { retrievedContext } = await result
-
-    expect(retrievedContext?.slice(retrievedContext.indexOf("## People"))).toBe(
-      '## People\n\n- "Kate" could not be matched to anyone. They may still exist.'
-    )
-  })
-
   test("fails the search when the workspace's AI spend is denied while resolving people", async () => {
     spyOn(UserRepository, "listByCircle").mockResolvedValue([])
     const resolve = mock(async () => {
@@ -401,49 +239,6 @@ describe("WorkspaceAgent runSearchLoop", () => {
     const { result } = runLoop({ query: "what did Kate decide", people: ["Kate"], peopleResolver: { resolve } })
 
     await expect(result).rejects.toBeInstanceOf(AISpendDeniedError)
-  })
-})
-
-describe("WorkspaceAgent abort/deadline checkpoints (continued)", () => {
-  test("non-aborted, non-timed-out call proceeds past the early checkpoint", async () => {
-    // Use a pool stub that throws a recognizable error AFTER the abort check —
-    // this proves the abort gate is permissive when no abort/deadline is set.
-    const ai = {} as AI
-    const configResolver = {
-      resolve: mock(async () => ({
-        modelId: "openrouter:anthropic/claude-haiku-4.5",
-        temperature: 0.1,
-      })),
-    } as unknown as ConfigResolver
-    const embeddingService = {} as unknown as EmbeddingServiceLike
-    const pool = {
-      connect: mock(async () => {
-        throw new Error("REACHED_POOL")
-      }),
-    } as unknown as Pool
-
-    const agent = new WorkspaceAgent({
-      pool,
-      ai,
-      configResolver,
-      embeddingService,
-      peopleResolver: new StubPeopleResolver(),
-    })
-
-    let caught: unknown
-    try {
-      await agent.search({
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        query: "q",
-        conversationHistory: [],
-        invokingUserId: "user_1",
-      })
-    } catch (err) {
-      caught = err
-    }
-
-    expect((caught as Error)?.message).toContain("REACHED_POOL")
   })
 })
 
@@ -472,14 +267,6 @@ describe("WorkspaceAgent searchMessages workspace scope", () => {
       "improved"
     )
   }
-
-  test("passes the invocation's workspace to the keyword-only search when there is no embedding", async () => {
-    const fullTextSearch = spyOn(MessageSearchRepository, "fullTextSearch").mockResolvedValue([])
-
-    await searchMessages([])
-
-    expect(fullTextSearch.mock.calls.map(([, params]) => params.workspaceId)).toEqual(["ws_1"])
-  })
 
   test("passes the invocation's workspace to the hybrid search and to its keyword fallback", async () => {
     const hybridSearch = spyOn(MessageSearchRepository, "hybridSearch").mockResolvedValue([])

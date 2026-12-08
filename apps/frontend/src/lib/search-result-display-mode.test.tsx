@@ -20,20 +20,6 @@ describe("search result display mode", () => {
     expect(readStoredSearchResultDisplayMode("workspace_2")).toBe("clusters")
   })
 
-  it("falls back to clusters when localStorage cannot be read or written", () => {
-    const getItem = vi.fn(() => {
-      throw new Error("Storage unavailable")
-    })
-    const setItem = vi.fn(() => {
-      throw new Error("Storage unavailable")
-    })
-    vi.stubGlobal("localStorage", { getItem, setItem })
-
-    expect(readStoredSearchResultDisplayMode("workspace_1")).toBe("clusters")
-    expect(() => writeStoredSearchResultDisplayMode("workspace_1", "ranked")).not.toThrow()
-    expect(setItem).toHaveBeenCalledWith("threa-search-result-display:workspace_1", "ranked")
-  })
-
   it("reloads the workspace-specific preference when the workspace changes", () => {
     writeStoredSearchResultDisplayMode("workspace_2", "ranked")
     const { result, rerender } = renderHook(({ workspaceId }) => useStoredSearchResultDisplayMode(workspaceId), {

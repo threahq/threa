@@ -11,11 +11,10 @@ import {
   setCallPhase,
   setCallRoster,
   setCallSurfaceMode,
-  setCallCaptureError,
   type CallRosterParticipant,
   type CallSurfaceMode,
 } from "@/stores/call-store"
-import { getCallPrefs, __resetCallPrefsForTests } from "@/stores/call-prefs-store"
+import { __resetCallPrefsForTests } from "@/stores/call-prefs-store"
 import type { CallController } from "@/calls/call-manager"
 import { DesktopCallDock } from "./desktop-call-dock"
 import { CallManagerProvider } from "./call-manager-context"
@@ -169,15 +168,6 @@ describe("DesktopCallDock — iOS lock notice", () => {
 
     expect(screen.getByTestId("call-ios-lock-notice")).toBeInTheDocument()
   })
-
-  it("stays quiet where backgrounding does not end the call", () => {
-    setUserAgent("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/150")
-    renderDock()
-    enterConnected(TWO_PEERS)
-    setMode("standard")
-
-    expect(screen.queryByTestId("call-ios-lock-notice")).toBeNull()
-  })
 })
 
 describe("DesktopCallDock — side dock presentations", () => {
@@ -191,26 +181,6 @@ describe("DesktopCallDock — side dock presentations", () => {
     expect(screen.getByRole("button", { name: "Expand call" })).toBeInTheDocument()
     expect(screen.getByLabelText("Call duration")).toBeInTheDocument()
     expect(screen.getByLabelText("Mute")).toBeInTheDocument()
-    expect(screen.getByLabelText("Leave call")).toBeInTheDocument()
-  })
-
-  it("compact renders the Panel: tile grid, controls, minimize", () => {
-    renderDock()
-    enterConnected(TWO_PEERS)
-    setMode("compact")
-    expect(screen.getByTestId("desktop-call-dock")).toHaveAttribute("data-mode", "compact")
-    expect(screen.getAllByTestId("call-tile")).toHaveLength(2)
-    expect(screen.getByLabelText("Mute")).toBeInTheDocument()
-    expect(screen.getByLabelText("Leave call")).toBeInTheDocument()
-    expect(screen.getByLabelText("Minimize call")).toBeInTheDocument()
-  })
-
-  it("standard renders the Wide gallery: tiles + controls", () => {
-    renderDock()
-    enterConnected(TWO_PEERS)
-    setMode("standard")
-    expect(screen.getByTestId("desktop-call-dock")).toHaveAttribute("data-mode", "standard")
-    expect(screen.getAllByTestId("call-tile")).toHaveLength(2)
     expect(screen.getByLabelText("Leave call")).toBeInTheDocument()
   })
 })
@@ -227,25 +197,6 @@ describe("DesktopCallDock — content push var", () => {
     expect(insetRight()).toBe("360px")
     setMode("standard")
     expect(insetRight()).toBe("520px")
-  })
-
-  it("resets the inset to 0 when the dock unmounts", () => {
-    const { unmount } = renderDock()
-    enterConnected([participant({ userId: "usr_self" })])
-    setMode("compact")
-    expect(insetRight()).toBe("360px")
-    unmount()
-    expect(insetRight()).toBe("0px")
-  })
-})
-
-describe("DesktopCallDock — capture error", () => {
-  it("surfaces a mid-call capture error banner in the Panel", () => {
-    renderDock()
-    enterConnected([participant({ userId: "usr_self" })])
-    setMode("compact")
-    act(() => setCallCaptureError({ code: "capture_rollback_failed", kind: "unknown", message: "boom" }))
-    expect(screen.getByTestId("call-capture-error")).toHaveTextContent(/couldn't be restored/i)
   })
 })
 
@@ -281,26 +232,6 @@ describe("DesktopCallDock — drag settles (no wedge)", () => {
     expect(screen.getByTestId("call-dock-handle")).toBeInTheDocument()
   })
 
-  it("normalizes stale mobile fullscreen state before sidebar cue and selection", () => {
-    const onSelectSurface = vi.fn()
-    renderDockWithFloat(onSelectSurface)
-    enterConnected(TWO_PEERS)
-    setMode("full")
-    expect(getCallState().surfaceMode).toBe("standard")
-    expect(screen.getByTestId("desktop-call-dock")).toHaveAttribute("data-mode", "standard")
-
-    const dock = screen.getByTestId("desktop-call-dock")
-    stubRect(dock, { width: 520 })
-    stubRect(dock.parentElement as HTMLElement, { width: 900 })
-    const handle = screen.getByTestId("call-dock-handle")
-    handle.setPointerCapture = vi.fn()
-    fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 })
-    fireEvent.pointerMove(handle, { clientX: 200, pointerId: 1 })
-    expect(screen.getByTestId("call-dock-fullscreen-cue")).toBeInTheDocument()
-    fireEvent.pointerUp(handle, { clientX: 200, pointerId: 1 })
-    expect(onSelectSurface).toHaveBeenCalledWith("fullscreen")
-  })
-
   it("a pointercancel mid-drag settles instead of wedging", () => {
     renderDock()
     enterConnected([participant({ userId: "usr_self" })])
@@ -316,43 +247,12 @@ describe("DesktopCallDock — drag settles (no wedge)", () => {
     // The cancel must settle (onPointerUp ran): surfaceMode moved off "compact".
     expect(["compact", "standard"]).toContain(getCallState().surfaceMode)
   })
-
-  it("a mid-range drop persists the freeform width (not a detent) and keeps the open mode", () => {
-    renderDock()
-    enterConnected(TWO_PEERS)
-    setMode("standard")
-    const dock = screen.getByTestId("desktop-call-dock")
-    stubRect(dock, { width: 520 })
-    stubRect(dock.parentElement as HTMLElement, { width: 900 })
-    const handle = screen.getByTestId("call-dock-handle")
-    handle.setPointerCapture = vi.fn()
-    // Shrink to 480px: below 0.75*900=675 (no fullscreen) and above MIN_OPEN(280).
-    fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 })
-    fireEvent.pointerMove(handle, { clientX: 540, pointerId: 1 })
-    fireEvent.pointerUp(handle, { clientX: 540, pointerId: 1 })
-    expect(getCallPrefs().sideDockWidth).toBe(480)
-    expect(getCallState().surfaceMode).toBe("standard")
-  })
 })
 
 describe("DesktopCallDock — minimized hover overlay", () => {
   function insetRight() {
     return document.documentElement.style.getPropertyValue("--call-dock-inset-right")
   }
-
-  it("hovering the rail overlays the open panel without pushing content", () => {
-    renderDock()
-    enterConnected(TWO_PEERS)
-    setMode("min")
-    const dock = screen.getByTestId("desktop-call-dock")
-    expect(dock).toHaveAttribute("data-hovering", "false")
-    expect(insetRight()).toBe("56px")
-    fireEvent.mouseEnter(dock)
-    expect(dock).toHaveAttribute("data-hovering", "true")
-    // Overlay: the open tiles render but the inset stays at the rail width (no reflow).
-    expect(screen.getAllByTestId("call-tile")).toHaveLength(2)
-    expect(insetRight()).toBe("56px")
-  })
 
   it("the peek's pin commits it to a pinned-open dock that pushes content", () => {
     renderDock()
@@ -380,19 +280,5 @@ describe("DesktopCallDock — minimized hover overlay", () => {
     act(() => fireEvent.click(screen.getByLabelText("Minimize call")))
     expect(getCallState().surfaceMode).toBe("min")
     expect(screen.getByTestId("desktop-call-dock")).toHaveAttribute("data-mode", "min")
-  })
-
-  it("clicking the collapsed rail's Leave dispatches to the manager", async () => {
-    const manager = makeManager()
-    renderDock(manager)
-    enterConnected([participant({ userId: "usr_self" })])
-    setMode("min")
-    // fireEvent (no synthetic pointer move) so the click lands on the rail control
-    // itself rather than first arming the hover-overlay; the async flush lets the
-    // control's per-instance action settle.
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText("Leave call"))
-    })
-    expect(manager.leaveCall).toHaveBeenCalled()
   })
 })

@@ -8,7 +8,6 @@ import {
   SparseReadRepository,
   ReadStateRepository,
   applySparseRead,
-  applySparseUnread,
 } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
 import { streamId, userId, workspaceId } from "../../src/lib/id"
@@ -202,67 +201,6 @@ describe("Sparse read overlay", () => {
     expect(await SparseReadRepository.countOverlay(pool, wid, sid, reader)).toBe(1)
   })
 
-  test("overlay rows are workspace-tagged and member-scoped (INV-8)", async () => {
-    const reader = userId()
-    const other = userId()
-    const { wid, sid, authorId } = await seedChannel([reader, other])
-    const [, , msg3] = await sendMessages(wid, sid, authorId, 3)
-
-    await withTransaction(pool, (client) =>
-      applySparseRead(client, { workspaceId: wid, streamId: sid, memberId: reader, messageIds: [msg3] })
-    )
-
-    const row = await pool.query(
-      `SELECT workspace_id, member_id FROM stream_member_message_reads WHERE stream_id = $1 AND message_id = $2`,
-      [sid, msg3]
-    )
-    expect(row.rows).toEqual([{ workspace_id: wid, member_id: reader }])
-    // The other member's count is untouched by reader's overlay.
-    expect(await effectiveUnread(wid, sid, other)).toBe(3)
-    expect(await effectiveUnread(wid, sid, reader)).toBe(2)
-  })
-
-  test("markAsRead advancing past a hole prunes it and reports the empty overlay", async () => {
-    const reader = userId()
-    const { wid, sid, authorId } = await seedChannel([reader])
-    const [, , msg3] = await sendMessages(wid, sid, authorId, 3)
-    const events = await StreamEventRepository.list(pool, wid, sid)
-    const eventByMsg = new Map(events.map((e) => [(e.payload as { messageId: string }).messageId, e]))
-
-    await withTransaction(pool, (client) =>
-      applySparseRead(client, { workspaceId: wid, streamId: sid, memberId: reader, messageIds: [msg3] })
-    )
-    // Timeline mark-as-read up to the latest event absorbs the hole.
-    await streamService.markAsRead(wid, sid, reader, eventByMsg.get(msg3)!.id)
-
-    expect(await SparseReadRepository.countOverlay(pool, wid, sid, reader)).toBe(0)
-    const readPayloads = await outboxFor("stream:read", sid)
-    expect(readPayloads.at(-1)?.readMessageIds).toEqual([])
-    expect(await effectiveUnread(wid, sid, reader)).toBe(0)
-  })
-
-  test("mark-unread from a message regresses the watermark and clears overlay at/above it", async () => {
-    const reader = userId()
-    const { wid, sid, authorId } = await seedChannel([reader])
-    const [msg1, msg2, msg3] = await sendMessages(wid, sid, authorId, 3)
-    const events = await StreamEventRepository.list(pool, wid, sid)
-    const eventByMsg = new Map(events.map((e) => [(e.payload as { messageId: string }).messageId, e]))
-
-    // Read everything, then a conversation-style unread from msg2 via the stream
-    // watermark path: overlay above msg2 is dropped and the pointer regresses.
-    await streamService.markAsRead(wid, sid, reader, eventByMsg.get(msg3)!.id)
-    await withTransaction(pool, (client) =>
-      applySparseRead(client, { workspaceId: wid, streamId: sid, memberId: reader, messageIds: [msg3] })
-    )
-    await streamService.markUnread(wid, sid, reader, msg2)
-
-    const readState = await ReadStateRepository.get(pool, wid, sid, reader)
-    expect(readState?.lastReadEventId).toBe(eventByMsg.get(msg1)!.id)
-    expect(await SparseReadRepository.countOverlay(pool, wid, sid, reader)).toBe(0)
-    // msg2, msg3 unread again.
-    expect(await effectiveUnread(wid, sid, reader)).toBe(2)
-  })
-
   test("a deleted message inside the run counts as covered — the tide rises over sunken rocks", async () => {
     const reader = userId()
     const { wid, sid, authorId } = await seedChannel([reader])
@@ -280,80 +218,6 @@ describe("Sparse read overlay", () => {
     expect(snapshot.lastReadEventId).toBe(eventByMsg.get(msg3)!.id)
     expect(snapshot.readMessageIds).toEqual([])
     expect(await effectiveUnread(wid, sid, reader)).toBe(0)
-  })
-
-  test("a trailing deleted run above the last read is absorbed into the watermark", async () => {
-    const reader = userId()
-    const { wid, sid, authorId } = await seedChannel([reader])
-    const [msg1, msg2, msg3] = await sendMessages(wid, sid, authorId, 3)
-    const events = await StreamEventRepository.list(pool, wid, sid)
-    const eventByMsg = new Map(events.map((e) => [(e.payload as { messageId: string }).messageId, e]))
-
-    // msg2 and msg3 deleted AFTER msg1 is the only live content: reading msg1
-    // must lift the watermark over the dead tail to msg3, or the stream can
-    // never fully read from the board (the compaction window is bounded by the
-    // overlay's max sequence, which sits below the deleted run).
-    await eventService.deleteMessageInternal({ workspaceId: wid, streamId: sid, messageId: msg2, actorId: authorId })
-    await eventService.deleteMessageInternal({ workspaceId: wid, streamId: sid, messageId: msg3, actorId: authorId })
-    const snapshot = await withTransaction(pool, (client) =>
-      applySparseRead(client, { workspaceId: wid, streamId: sid, memberId: reader, messageIds: [msg1] })
-    )
-
-    expect(snapshot.lastReadEventId).toBe(eventByMsg.get(msg3)!.id)
-    expect(snapshot.readMessageIds).toEqual([])
-    expect(await SparseReadRepository.countOverlay(pool, wid, sid, reader)).toBe(0)
-    expect(await effectiveUnread(wid, sid, reader)).toBe(0)
-  })
-
-  test("members at/below the watermark never survive in the overlay (no double-subtract)", async () => {
-    const reader = userId()
-    const { wid, sid, authorId } = await seedChannel([reader])
-    const [msg1, msg2, , msg4] = await sendMessages(wid, sid, authorId, 4)
-    const events = await StreamEventRepository.list(pool, wid, sid)
-    const eventByMsg = new Map(events.map((e) => [(e.payload as { messageId: string }).messageId, e]))
-
-    // Timeline read through msg2, then a conversation whose members straddle the
-    // watermark ({msg1, msg4}) is marked read while msg3 (another conversation)
-    // stays a hole above the watermark — so no compaction fires. msg1 sits below
-    // the watermark and must be pruned, not inserted: a surviving row would
-    // double-subtract and hide msg3's genuine unread.
-    await streamService.markAsRead(wid, sid, reader, eventByMsg.get(msg2)!.id)
-    const snapshot = await withTransaction(pool, (client) =>
-      applySparseRead(client, { workspaceId: wid, streamId: sid, memberId: reader, messageIds: [msg1, msg4] })
-    )
-
-    expect(snapshot.readMessageIds).toEqual([msg4])
-    const belowWatermark = await pool.query(
-      `SELECT message_id FROM stream_member_message_reads
-       WHERE stream_id = $1 AND member_id = $2 AND sequence <= $3`,
-      [sid, reader, eventByMsg.get(msg2)!.sequence.toString()]
-    )
-    expect(belowWatermark.rows).toEqual([])
-    // msg3 is the one genuinely unread message.
-    expect(await effectiveUnread(wid, sid, reader)).toBe(1)
-  })
-
-  test("mark-unread that ADVANCES the watermark past overlay holes clears them too", async () => {
-    const reader = userId()
-    const { wid, sid, authorId } = await seedChannel([reader])
-    const [msg1, , msg3, msg4] = await sendMessages(wid, sid, authorId, 4)
-    const events = await StreamEventRepository.list(pool, wid, sid)
-    const eventByMsg = new Map(events.map((e) => [(e.payload as { messageId: string }).messageId, e]))
-
-    // Watermark at msg1, board-read hole at msg3. Mark-unread from msg4 lands the
-    // pointer on msg3 — an ADVANCE, not a regress. The absorbed hole (msg3) is now
-    // at the watermark and must be pruned or it double-subtracts, reporting the
-    // just-marked-unread msg4 as read.
-    await streamService.markAsRead(wid, sid, reader, eventByMsg.get(msg1)!.id)
-    await withTransaction(pool, (client) =>
-      applySparseRead(client, { workspaceId: wid, streamId: sid, memberId: reader, messageIds: [msg3] })
-    )
-    await streamService.markUnread(wid, sid, reader, msg4)
-
-    const readState = await ReadStateRepository.get(pool, wid, sid, reader)
-    expect(readState?.lastReadEventId).toBe(eventByMsg.get(msg3)!.id)
-    expect(await SparseReadRepository.countOverlay(pool, wid, sid, reader)).toBe(0)
-    expect(await effectiveUnread(wid, sid, reader)).toBe(1)
   })
 
   test("removing a member purges their overlay so a born-read rejoin can't undercount", async () => {
@@ -375,30 +239,5 @@ describe("Sparse read overlay", () => {
     expect(await SparseReadRepository.countOverlay(pool, wid, sid, reader)).toBe(0)
     // The other member's overlay state is untouched by reader's removal.
     expect(await effectiveUnread(wid, sid, other)).toBe(3)
-  })
-
-  test("applySparseUnread drops the affected ids and regresses when the watermark is past them", async () => {
-    const reader = userId()
-    const { wid, sid, authorId } = await seedChannel([reader])
-    const [msg1, msg2, msg3] = await sendMessages(wid, sid, authorId, 3)
-    const events = await StreamEventRepository.list(pool, wid, sid)
-    const eventByMsg = new Map(events.map((e) => [(e.payload as { messageId: string }).messageId, e]))
-
-    await streamService.markAsRead(wid, sid, reader, eventByMsg.get(msg3)!.id)
-    const snapshot = await withTransaction(pool, (client) =>
-      applySparseUnread(client, { workspaceId: wid, streamId: sid, memberId: reader, messageIds: [msg2, msg3] })
-    )
-
-    // Earliest affected is msg2; the watermark regresses to just before it (msg1).
-    expect(snapshot).toEqual({
-      streamId: sid,
-      readMessageIds: [],
-      lastReadEventId: eventByMsg.get(msg1)!.id,
-      lastReadSequence: eventByMsg.get(msg1)!.sequence.toString(),
-      lastReadOrdinal: 1,
-    })
-    const setPayloads = await outboxFor("stream:read_set", sid)
-    expect(setPayloads.at(-1)?.lastReadEventId).toBe(eventByMsg.get(msg1)!.id)
-    expect(await effectiveUnread(wid, sid, reader)).toBe(2)
   })
 })

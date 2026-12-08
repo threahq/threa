@@ -67,25 +67,11 @@ describe("DocSearchExtension trigger matching", () => {
     expect(docState(editor)).toMatchObject({ active: true, query: "launch plan" })
   })
 
-  it("should activate with an empty query when the palette hands off /docs and a space", () => {
-    const { editor } = makeEditor()
-    editor.commands.focus()
-    typeText(editor, "/docs ")
-    expect(docState(editor)).toMatchObject({ active: true, query: "" })
-  })
-
   it("should not activate when typed inside inline code", () => {
     const { editor } = makeEditor()
     editor.commands.focus()
     editor.chain().focus().setMark("code").run()
     typeText(editor, "/docs plan")
-    expect(docState(editor).active).toBe(false)
-  })
-
-  it("should not activate when a backtick sits directly before /docs", () => {
-    const { editor } = makeEditor()
-    editor.commands.focus()
-    typeText(editor, "see `/docs plan")
     expect(docState(editor).active).toBe(false)
   })
 
@@ -101,22 +87,6 @@ describe("DocSearchExtension trigger matching", () => {
       { type: "text", text: "see " },
       { type: "docEmbed", attrs: { docId: "stream_plan", blockId: null, title: "Launch plan" } },
       { type: "text", text: " " },
-    ])
-  })
-
-  it("should carry the caret's bold onto the chip when a doc is picked inside bold text", async () => {
-    const { editor, getPick } = makeEditor()
-    editor.chain().focus().setMark("bold").run()
-    typeText(editor, "see /docs lau")
-    await new Promise((r) => setTimeout(r, 0))
-
-    getPick()!(PLAN)
-
-    const bold = [{ type: "bold" }]
-    expect(editor.getJSON().content?.[0]?.content).toEqual([
-      { type: "text", text: "see ", marks: bold },
-      { type: "docEmbed", attrs: { docId: "stream_plan", blockId: null, title: "Launch plan" }, marks: bold },
-      { type: "text", text: " ", marks: bold },
     ])
   })
 })

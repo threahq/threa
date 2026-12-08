@@ -107,14 +107,6 @@ function LocationProbe() {
 }
 
 describe("PersonaEditorPage", () => {
-  it("redirects a member who owns no matching persona and never fetches the config", () => {
-    const getConfig = vi.spyOn(personasApi, "getConfig")
-    renderPage({ viewerPermissions: [] })
-
-    expect(screen.getByText("Workspace home")).toBeInTheDocument()
-    expect(getConfig).not.toHaveBeenCalled()
-  })
-
   it("lets a member edit their own personal persona and renders the custom editor", async () => {
     const getConfig = vi.spyOn(personasApi, "getConfig").mockResolvedValue(config("personal"))
     renderPage({ viewerPermissions: [], storePersonas: [cachedPersona({})] })

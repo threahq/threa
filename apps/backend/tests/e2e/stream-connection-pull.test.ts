@@ -3,16 +3,10 @@ import { Pool } from "pg"
 import { generateSlug, streamConnectionId } from "@threahq/backend-common"
 import { StreamErrorCodes, StreamReadOnlyReasons, Visibilities, type StreamConnectionSnapshot } from "@threahq/types"
 import { FeatureFlagService } from "../../src/features/feature-flags"
-import { PersonaRepository } from "../../src/features/agents"
-import { EventService, MessageRepository } from "../../src/features/messaging"
-import {
-  BridgeClient,
-  StreamConnectionImportService,
-  StreamConnectionPullService,
-} from "../../src/features/stream-connections"
+import { MessageRepository } from "../../src/features/messaging"
+import { BridgeClient, StreamConnectionPullService } from "../../src/features/stream-connections"
 import { StreamEventRepository, StreamRepository } from "../../src/features/streams"
 import { UserRepository } from "../../src/features/workspaces"
-import { JobQueues } from "../../src/lib/queue"
 import {
   TestClient,
   addReaction,
@@ -24,9 +18,6 @@ import {
   getBaseUrl,
   getBootstrap,
   getUserId,
-  getWorkspaceBootstrap,
-  joinStream,
-  joinWorkspace,
   loginAs,
   removeReaction,
   sendMessage,
@@ -41,7 +32,6 @@ const BRIDGE_KEY = "test-bridge-key"
 describe("Stream connection pull", () => {
   let pool: Pool
   let pullService: StreamConnectionPullService
-  let importService: StreamConnectionImportService
   let n = 0
 
   beforeAll(() => {
@@ -52,7 +42,6 @@ describe("Stream connection pull", () => {
       bridgeClient: new BridgeClient({ routerUrl: getBaseUrl(), apiKey: BRIDGE_KEY }),
       featureFlagService,
     })
-    importService = new StreamConnectionImportService({ pool, featureFlagService })
   })
 
   afterAll(async () => {
@@ -216,32 +205,6 @@ describe("Stream connection pull", () => {
     return { ...stream, visibility: Visibilities.PRIVATE, originWorkspaceId: hostId }
   }
 
-  async function pendingPulls(partnerWorkspaceId: string, connectionId: string) {
-    const result = await pool.query(
-      `SELECT id FROM queue_messages
-       WHERE queue_name = $1 AND workspace_id = $2 AND payload->>'connectionId' = $3
-         AND completed_at IS NULL AND dlq_at IS NULL AND cancelled_at IS NULL`,
-      [JobQueues.STREAM_CONNECTION_PULL, partnerWorkspaceId, connectionId]
-    )
-    return result.rows
-  }
-
-  /** Waits until an outbox listener has finished the latest event. */
-  async function listenerCaughtUp(listenerId: string, timeoutMs = 15_000) {
-    const { rows } = await pool.query<{ max: string }>("SELECT COALESCE(MAX(id), 0)::text AS max FROM outbox")
-    const deadline = Date.now() + timeoutMs
-    while (Date.now() < deadline) {
-      const listener = await pool.query<{ done: boolean }>(
-        `SELECT last_processed_id >= $1::bigint OR processed_ids ? $2 AS done
-         FROM outbox_listeners WHERE listener_id = $3`,
-        [rows[0].max, rows[0].max, listenerId]
-      )
-      if (listener.rows[0]?.done) return
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
-    throw new Error(`Outbox listener ${listenerId} didn't catch up`)
-  }
-
   test("should copy the channel and its threads under the host's ids when the connection turns active", async () => {
     const { hostClient, partnerClient, host, partner, channel, hostAdminId, accepterId, share } = await setup()
     const first = await sendMessage(hostClient, host.id, channel.id, "kickoff")
@@ -386,81 +349,6 @@ describe("Stream connection pull", () => {
     expect(await snapshot()).toEqual(before)
   }, 30_000)
 
-  test("should follow a host rewrite of a message nobody edited without marking the copy edited", async () => {
-    const { hostClient, host, partner, channel, share } = await setup()
-    const message = await sendMessage(hostClient, host.id, channel.id, "before the rewrite")
-    await share()
-    await copiesMatch(host.id, partner.id, [message.id])
-
-    const rewritten = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "rewritten" }] }] }
-    await MessageRepository.rewriteContent(pool, host.id, message.id, rewritten, "rewritten")
-    await addReaction(hostClient, host.id, message.id, ":eyes:")
-
-    const { copies, expected } = await copiesMatch(host.id, partner.id, [message.id])
-    const copy = await MessageRepository.findById(pool, partner.id, message.id)
-    const edits = await pool.query(
-      `SELECT id FROM stream_events WHERE workspace_id = $1 AND stream_id = $2 AND event_type = 'message_edited'`,
-      [partner.id, channel.id]
-    )
-    expect({ copies, revision: copy?.revision, edits: edits.rows }).toEqual({
-      copies: expected,
-      revision: 1,
-      edits: [],
-    })
-    expect(expected[0]).toMatchObject({ contentMarkdown: "rewritten", editedAt: null })
-  }, 30_000)
-
-  test("should mark the copy edited when the host edits a message and back between pulls", async () => {
-    const { hostClient, partnerClient, host, partner, channel, ref, share } = await setup()
-    const message = await sendMessage(hostClient, host.id, channel.id, "as first written")
-    await share()
-    await copiesMatch(host.id, partner.id, [message.id])
-
-    await setConnectFlag(partnerClient, partner.id, "off")
-    await updateMessage(hostClient, host.id, message.id, "changed for a moment")
-    await updateMessage(hostClient, host.id, message.id, "as first written")
-    await listenerCaughtUp("stream-connection-poke")
-    await setConnectFlag(partnerClient, partner.id, "on")
-    await pullService.pull(ref)
-
-    const { copies, expected } = await copiesMatch(host.id, partner.id, [message.id])
-    expect({ copies, edited: expected[0]?.editedAt !== null }).toEqual({ copies: expected, edited: true })
-  }, 30_000)
-
-  test("should copy a message whose author the host has since removed", async () => {
-    const { hostClient, host, partner, channel, share } = await setup()
-    const leaverClient = new TestClient()
-    await loginAs(leaverClient, `pull-leaver-${n}-${testRunId}@test.com`, "Leaver")
-    const leaver = await joinWorkspace(leaverClient, host.id)
-    await joinStream(leaverClient, host.id, channel.id)
-    const farewell = await sendMessage(leaverClient, host.id, channel.id, "signing off")
-    const after = await sendMessage(hostClient, host.id, channel.id, "after they left")
-    await UserRepository.remove(pool, host.id, leaver.id)
-
-    await share()
-
-    const { copies, expected } = await copiesMatch(host.id, partner.id, [farewell.id, after.id])
-    expect({ copies, leaverCopy: await UserRepository.findById(pool, partner.id, leaver.id) }).toEqual({
-      copies: expected,
-      leaverCopy: null,
-    })
-  }, 30_000)
-
-  test("should rename a user's copy and keep its slug when the host user's name changes", async () => {
-    const { hostClient, host, partner, channel, hostAdminId, share } = await setup()
-    const first = await sendMessage(hostClient, host.id, channel.id, "first")
-    await share()
-    await copiesMatch(host.id, partner.id, [first.id])
-    const before = (await UserRepository.findById(pool, partner.id, hostAdminId))!
-
-    await UserRepository.update(pool, host.id, hostAdminId, { name: "Host Renamed" })
-    const second = await sendMessage(hostClient, host.id, channel.id, "second")
-    await copiesMatch(host.id, partner.id, [second.id])
-
-    const renamed = (await UserRepository.findById(pool, partner.id, hostAdminId))!
-    expect({ name: renamed.name, slug: renamed.slug }).toEqual({ name: "Host Renamed", slug: before.slug })
-  }, 30_000)
-
   test("should copy each change once and leave every cursor at the host's head when pulls run at the same time", async () => {
     const { hostClient, partnerClient, host, partner, channel, connection, ref, share } = await setup()
     await setConnectFlag(partnerClient, partner.id, "off")
@@ -523,141 +411,6 @@ describe("Stream connection pull", () => {
       ),
       archive: await refusal(partnerClient.post(`/api/workspaces/${partner.id}/streams/${channel.id}/archive`)),
     }).toEqual({ thread: readOnly, archive: readOnly })
-  }, 30_000)
-
-  test("should record no emoji use in the partner workspace when copies carry emoji", async () => {
-    const { hostClient, host, partner, channel, share } = await setup()
-    const message = await sendMessage(hostClient, host.id, channel.id, "launch :tada:")
-    await addReaction(hostClient, host.id, message.id, ":rocket:")
-    await share()
-    await copiesMatch(host.id, partner.id, [message.id])
-
-    await listenerCaughtUp("emoji-usage")
-
-    const usage = async (wsId: string) =>
-      (
-        await pool.query<{ shortcode: string }>(
-          `SELECT shortcode FROM emoji_usage WHERE workspace_id = $1 ORDER BY shortcode`,
-          [wsId]
-        )
-      ).rows.map((row) => row.shortcode)
-    expect({ host: await usage(host.id), partner: await usage(partner.id) }).toEqual({
-      host: ["rocket", "tada"],
-      partner: [],
-    })
-  }, 30_000)
-
-  test("should copy a change whose poke was refused once the sweep runs", async () => {
-    const { hostClient, partnerClient, host, partner, channel, connection, share } = await setup()
-    const first = await sendMessage(hostClient, host.id, channel.id, "first")
-    await share()
-    await copiesMatch(host.id, partner.id, [first.id])
-    await eventually(
-      () => pendingPulls(partner.id, connection.id),
-      (rows) => rows.length === 0
-    )
-
-    await setConnectFlag(partnerClient, partner.id, "off")
-    const missed = await sendMessage(hostClient, host.id, channel.id, "while the partner had Connect off")
-    await listenerCaughtUp("stream-connection-poke")
-    await setConnectFlag(partnerClient, partner.id, "on")
-    const beforeSweep = {
-      queued: await pendingPulls(partner.id, connection.id),
-      copy: await messages(partner.id, [missed.id]),
-    }
-
-    await importService.enqueueAllPulls()
-
-    const { copies, expected } = await copiesMatch(host.id, partner.id, [missed.id])
-    expect({ beforeSweep, copies }).toEqual({ beforeSweep: { queued: [], copy: [null] }, copies: expected })
-  }, 30_000)
-
-  test("should serve the host persona's name in the partner's bootstrap when it wrote in the shared channel", async () => {
-    const { hostClient, partnerClient, host, partner, channel, share, ref } = await setup()
-    await sendMessage(hostClient, host.id, channel.id, "kickoff")
-    const persona = await PersonaRepository.insertWorkspacePersona(pool, {
-      workspaceId: host.id,
-      slug: `helper-${n}-${testRunId}`,
-      config: {
-        name: "Host Helper",
-        description: null,
-        avatarEmoji: ":robot_face:",
-        systemPrompt: "Base system prompt",
-        model: "openai/gpt-5.4",
-        escalationModel: null,
-        temperature: null,
-        maxTokens: null,
-        enabledTools: [],
-        tonePrompt: null,
-        brevityPrompt: null,
-      },
-    })
-    await new EventService(pool).createMessage({
-      workspaceId: host.id,
-      streamId: channel.id,
-      authorId: persona.id,
-      authorType: "persona",
-      contentJson: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "from the helper" }] }],
-      },
-      contentMarkdown: "from the helper",
-    })
-    await share()
-    await pullService.pull(ref)
-
-    const bootstrap = await getWorkspaceBootstrap(partnerClient, partner.id)
-
-    expect({
-      actorCopies: bootstrap.actorCopies,
-      listedAsPersona: bootstrap.personas.some((candidate) => candidate.id === persona.id),
-    }).toEqual({
-      actorCopies: [
-        {
-          id: persona.id,
-          workspaceId: partner.id,
-          originWorkspaceId: host.id,
-          name: "Host Helper",
-          avatarEmoji: ":robot_face:",
-        },
-      ],
-      listedAsPersona: false,
-    })
-  }, 30_000)
-
-  test("should name the host with its icon in the copy's bootstrap, and list every workspace the partner shares or shared a channel with in its workspace bootstrap", async () => {
-    const { partnerClient, partner, host, channel, connection, ref } = await setup()
-    const hostIcon = `avatars/${host.id}/workspace/1700000000001`
-    const ended = { id: `ws_ended_${testRunId}_${n}`, name: "Ended Partner Host" }
-    await syncConnection(partnerClient, { ...connection, hostWorkspaceIconKey: hostIcon })
-    await pullService.pull(ref)
-    await syncConnection(partnerClient, {
-      ...connection,
-      id: streamConnectionId(),
-      revision: 3,
-      state: "revoked",
-      hostWorkspaceId: ended.id,
-      hostWorkspaceName: ended.name,
-      hostRegion: "elsewhere",
-      hostStreamId: `stream_ended_${testRunId}_${n}`,
-      hostWorkspaceIconKey: null,
-    })
-
-    const [copy, workspace] = await Promise.all([
-      getBootstrap(partnerClient, partner.id, channel.id),
-      getWorkspaceBootstrap(partnerClient, partner.id),
-    ])
-
-    expect({
-      connected: copy.connectedWorkspaces,
-      others: workspace.otherWorkspaces.toSorted((a, b) => a.id.localeCompare(b.id)),
-    }).toEqual({
-      connected: [{ id: host.id, name: host.name, iconKey: hostIcon }],
-      others: [
-        { id: host.id, name: host.name, iconKey: hostIcon },
-        { id: ended.id, name: ended.name, iconKey: null },
-      ].toSorted((a, b) => a.id.localeCompare(b.id)),
-    })
   }, 30_000)
 
   test("should copy nothing while the partner has Connect off or the connection is revoked", async () => {

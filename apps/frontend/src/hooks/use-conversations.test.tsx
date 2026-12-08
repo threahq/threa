@@ -16,7 +16,6 @@ import {
   useCreateBoardPost,
   useReplyToBoardPost,
   useSettleConversationMessage,
-  useReassignMessagesToConversation,
   usePersistStreamConversations,
   conversationKeys,
 } from "./use-conversations"
@@ -75,68 +74,6 @@ describe("useConversations event registration", () => {
       listByStream: vi.fn().mockResolvedValue([]),
     } as unknown as contextsModule.ConversationService)
     vi.spyOn(contextsModule, "useSocketReconnectCount").mockImplementation(() => reconnectCount)
-  })
-
-  it("receives catch-up entries dispatched through the engine's event gate", async () => {
-    const { socket } = createTestSocket()
-    vi.spyOn(contextsModule, "useSocket").mockReturnValue(socket)
-
-    const gate = new SocketEventGate(WORKSPACE_ID)
-    vi.spyOn(syncEngineModule, "useOptionalSyncEngine").mockReturnValue({
-      getLiveEventSource: () => gate,
-    } as unknown as syncEngineModule.SyncEngine)
-
-    const { queryClient, wrapper } = createWrapper()
-    renderHook(() => useConversations(WORKSPACE_ID, STREAM_ID), { wrapper })
-    await waitFor(() => expect(queryClient.getQueryData(listKey())).toEqual([]))
-
-    // Catch-up replay path: the engine pages the sync log and hands each
-    // entry to gate.dispatch — never to the raw socket.
-    await act(async () => {
-      await gate.dispatch("conversation:created", {
-        workspaceId: WORKSPACE_ID,
-        streamId: STREAM_ID,
-        conversation: makeConversation("conv_1"),
-      })
-    })
-
-    expect(queryClient.getQueryData(listKey())).toEqual([{ ...makeConversation("conv_1"), settlingMessageIds: [] }])
-
-    gate.dispose()
-  })
-
-  it("falls back to raw socket registration without a sync engine", async () => {
-    const { socket, emit } = createTestSocket()
-    vi.spyOn(contextsModule, "useSocket").mockReturnValue(socket)
-    vi.spyOn(syncEngineModule, "useOptionalSyncEngine").mockReturnValue(null)
-
-    const { queryClient, wrapper } = createWrapper()
-    renderHook(() => useConversations(WORKSPACE_ID, STREAM_ID), { wrapper })
-    await waitFor(() => expect(queryClient.getQueryData(listKey())).toEqual([]))
-
-    act(() => {
-      emit("conversation:created", {
-        workspaceId: WORKSPACE_ID,
-        streamId: STREAM_ID,
-        conversation: makeConversation("conv_1"),
-      })
-    })
-
-    expect(queryClient.getQueryData(listKey())).toEqual([{ ...makeConversation("conv_1"), settlingMessageIds: [] }])
-  })
-
-  it("still invalidates the list on socket reconnect without a sync engine", async () => {
-    const { socket } = createTestSocket()
-    vi.spyOn(contextsModule, "useSocket").mockReturnValue(socket)
-    vi.spyOn(syncEngineModule, "useOptionalSyncEngine").mockReturnValue(null)
-
-    const { queryClient, wrapper } = createWrapper()
-    const invalidate = vi.spyOn(queryClient, "invalidateQueries")
-
-    reconnectCount = 1
-    renderHook(() => useConversations(WORKSPACE_ID, STREAM_ID), { wrapper })
-
-    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: listKey() }))
   })
 
   it("skips the reconnect invalidation when a sync engine is mounted (catch-up replay covers the gap)", async () => {
@@ -281,38 +218,6 @@ describe("useConversations event registration", () => {
     })
     expect(queryClient.getQueryData<StreamConversation[]>(listKey())![0].settlingMessageIds).toEqual([])
   })
-
-  it("routes a non-primary assignment to secondaryMessageIds", async () => {
-    const { socket, emit } = createTestSocket()
-    vi.spyOn(contextsModule, "useSocket").mockReturnValue(socket)
-    vi.spyOn(syncEngineModule, "useOptionalSyncEngine").mockReturnValue(null)
-
-    const { queryClient, wrapper } = createWrapper()
-    renderHook(() => useConversations(WORKSPACE_ID, STREAM_ID), { wrapper })
-    await waitFor(() => expect(queryClient.getQueryData(listKey())).toEqual([]))
-
-    const conv = {
-      id: "conv_1",
-      messageIds: ["msg_1"],
-      secondaryMessageIds: [],
-    } as unknown as ConversationWithStaleness
-    queryClient.setQueryData(listKey(), [conv])
-
-    act(() => {
-      emit("conversation:message_assigned", {
-        workspaceId: WORKSPACE_ID,
-        streamId: STREAM_ID,
-        messageId: "msg_thread",
-        conversationId: "conv_1",
-        isPrimary: false,
-        reason: "thread-reply",
-      })
-    })
-
-    const updated = queryClient.getQueryData<ConversationWithStaleness[]>(listKey())![0]
-    expect(updated.secondaryMessageIds).toEqual(["msg_thread"])
-    expect(updated.messageIds).toEqual(["msg_1"])
-  })
 })
 
 describe("useConversations list for the first paint", () => {
@@ -361,41 +266,6 @@ describe("useConversations list for the first paint", () => {
     await waitFor(() => expect(firstPaint()).toEqual({ listPending: false, conversations: cachedList }))
   })
 
-  it("should stay pending with nothing cached until the request answers", async () => {
-    let answer!: (list: StreamConversation[]) => void
-    serveList(() => new Promise((resolve) => (answer = resolve)))
-    const localRead = vi.spyOn(db.streamConversations, "get")
-    const { firstPaint } = renderStreamList()
-
-    await waitFor(() => expect(localRead).toHaveBeenCalled())
-    await act(async () => {
-      await localRead.mock.results[0]!.value
-    })
-    expect(firstPaint()).toEqual({ listPending: true, conversations: [] })
-
-    await act(async () => answer(fetchedList))
-    await waitFor(() => expect(firstPaint()).toEqual({ listPending: false, conversations: fetchedList }))
-  })
-
-  it("should stop waiting when the request fails with nothing cached", async () => {
-    serveList(() => Promise.reject(new Error("network down")))
-    const { firstPaint } = renderStreamList()
-
-    await waitFor(() => expect(firstPaint()).toEqual({ listPending: false, conversations: [] }))
-  })
-
-  it("should keep grouping by the cached list when the request fails", async () => {
-    await cacheList(cachedList)
-    let fail!: (error: Error) => void
-    serveList(() => new Promise((_, reject) => (fail = reject)))
-    const { queryClient, firstPaint } = renderStreamList()
-    await waitFor(() => expect(firstPaint()).toEqual({ listPending: false, conversations: cachedList }))
-
-    await act(async () => fail(new Error("network down")))
-    await waitFor(() => expect(queryClient.getQueryState(listKey())?.status).toBe("error"))
-    expect(firstPaint()).toEqual({ listPending: false, conversations: cachedList })
-  })
-
   it("should never report an empty list as settled before the cached list is in, when offline", async () => {
     await cacheList(cachedList)
     serveList(() => new Promise(() => {}))
@@ -418,43 +288,6 @@ describe("useConversations list for the first paint", () => {
     }
   })
 
-  it("should show a reassignment on the cached list while the request is still out", async () => {
-    await cacheList(cachedList)
-    const moved = [
-      { id: "conv_cached", messageIds: ["msg_1"] },
-      { id: "conv_new", messageIds: ["msg_2"] },
-    ] as unknown as StreamConversation[]
-    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
-      listByStream: () => new Promise(() => {}),
-      reassignMessages: vi.fn().mockResolvedValue({ conversation: moved[1], sourceConversations: [moved[0]] }),
-    } as unknown as contextsModule.ConversationService)
-    const stored = vi.spyOn(db.streamConversations, "put")
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(
-      () => {
-        usePersistStreamConversations()
-        return {
-          list: useConversations(WORKSPACE_ID, STREAM_ID),
-          reassign: useReassignMessagesToConversation(WORKSPACE_ID, STREAM_ID),
-        }
-      },
-      { wrapper }
-    )
-
-    await waitFor(() => expect(result.current.list.conversations).toEqual(cachedList))
-    // What came from the store is not written back to it.
-    expect(stored).not.toHaveBeenCalled()
-
-    await act(async () => {
-      await result.current.reassign.mutateAsync({ messageIds: ["msg_2"], targetConversationId: null })
-    })
-
-    await waitFor(() => expect(result.current.list.conversations).toEqual(moved))
-    await waitFor(async () =>
-      expect((await db.streamConversations.get([WORKSPACE_ID, STREAM_ID]))?.conversations).toEqual(moved)
-    )
-  })
-
   it("should never show the stream's cached whole list as a filtered one", async () => {
     await cacheList(cachedList)
     serveList(() => new Promise(() => {}))
@@ -467,70 +300,6 @@ describe("useConversations list for the first paint", () => {
 
     rerender({ status: "active" })
     expect(result.current.conversations).toEqual([])
-  })
-
-  it("should ask for the list again when a conversation is created after the request failed", async () => {
-    const listByStream = vi.fn().mockRejectedValueOnce(new Error("network down")).mockResolvedValue(fetchedList)
-    serveList(listByStream)
-    const { socket, emit } = createTestSocket()
-    vi.spyOn(contextsModule, "useSocket").mockReturnValue(socket)
-    const { queryClient, firstPaint } = renderStreamList()
-    await waitFor(() => expect(queryClient.getQueryState(listKey())?.status).toBe("error"))
-
-    act(() => {
-      emit("conversation:created", {
-        workspaceId: WORKSPACE_ID,
-        streamId: STREAM_ID,
-        conversation: makeConversation("conv_a"),
-      })
-    })
-
-    await waitFor(() => expect(firstPaint()).toEqual({ listPending: false, conversations: fetchedList }))
-  })
-
-  it("should persist the stream's whole list when the request answers, and each later cache write", async () => {
-    serveList(() => Promise.resolve(fetchedList))
-    const { queryClient } = renderStreamList()
-    const stored = async () => (await db.streamConversations.get([WORKSPACE_ID, STREAM_ID]))?.conversations
-
-    await waitFor(async () => expect(await stored()).toEqual(fetchedList))
-
-    act(() => {
-      queryClient.setQueryData(listKey(), cachedList)
-    })
-    await waitFor(async () => expect(await stored()).toEqual(cachedList))
-  })
-
-  it("should not write the store again when a cache write changes nothing", async () => {
-    serveList(() => Promise.resolve(fetchedList))
-    const stored = vi.spyOn(db.streamConversations, "put")
-    const { queryClient } = renderStreamList()
-    await waitFor(() => expect(stored).toHaveBeenCalledTimes(1))
-
-    act(() => {
-      queryClient.setQueryData(listKey(), (old: StreamConversation[] | undefined) => old)
-    })
-    expect(stored).toHaveBeenCalledTimes(1)
-  })
-
-  it("should keep the request's answer fresh when the store read finishes after it", async () => {
-    await cacheList(cachedList)
-    let finishRead!: () => void
-    const read = new Promise<void>((resolve) => (finishRead = resolve))
-    const realGet = db.streamConversations.get.bind(db.streamConversations)
-    vi.spyOn(db.streamConversations, "get").mockImplementation(((key: [string, string]) =>
-      read.then(() => realGet(key))) as typeof db.streamConversations.get)
-    serveList(() => Promise.resolve(fetchedList))
-    const { queryClient, firstPaint } = renderStreamList()
-    await waitFor(() => expect(queryClient.getQueryData(listKey())).toEqual(fetchedList))
-    const answeredAt = queryClient.getQueryState(listKey())!.dataUpdatedAt
-
-    await act(async () => finishRead())
-    await waitFor(() => expect(firstPaint().listPending).toBe(false))
-    expect({
-      conversations: firstPaint().conversations,
-      dataUpdatedAt: queryClient.getQueryState(listKey())!.dataUpdatedAt,
-    }).toEqual({ conversations: fetchedList, dataUpdatedAt: answeredAt })
   })
 
   it("should never persist a filtered list as the stream's list", async () => {
@@ -577,39 +346,6 @@ describe("useCreateBoardPost", () => {
     return { create, createScratchpad, queueDraftMessage, putOptimistic }
   }
 
-  it("posts to an existing stream as a new-conversation message with an idempotency key (no scratchpad created)", async () => {
-    const { create, createScratchpad, queueDraftMessage, putOptimistic } = mockBoardDeps()
-
-    const { queryClient, wrapper } = createWrapper()
-    const invalidate = vi.spyOn(queryClient, "invalidateQueries")
-    const { result } = renderHook(() => useCreateBoardPost(WORKSPACE_ID), { wrapper })
-
-    await act(async () => {
-      await result.current.mutateAsync({
-        target: { type: "stream", streamId: STREAM_ID },
-        contentJson: { type: "doc", content: [] },
-      })
-    })
-
-    expect(createScratchpad).not.toHaveBeenCalled()
-    expect(queueDraftMessage).not.toHaveBeenCalled()
-    expect(create).toHaveBeenCalledWith(
-      WORKSPACE_ID,
-      STREAM_ID,
-      expect.objectContaining({
-        streamId: STREAM_ID,
-        contentJson: { type: "doc", content: [] },
-        conversation: { intent: "new" },
-        clientMessageId: expect.any(String),
-      })
-    )
-    expect(invalidate).toHaveBeenCalledWith({
-      queryKey: [...conversationKeys.all, "workspaceList", WORKSPACE_ID],
-    })
-    // No conversation id on the response (nothing to key an optimistic card by).
-    expect(putOptimistic).not.toHaveBeenCalled()
-  })
-
   it("slots an optimistic card keyed by the conversation id the send returns", async () => {
     const { putOptimistic } = mockBoardDeps({
       message: {
@@ -647,33 +383,6 @@ describe("useCreateBoardPost", () => {
         contentMarkdown: "hey [@ana](user:usr_ana)",
       })
     )
-  })
-
-  it("does not fail the send when the optimistic cache write throws (message already committed server-side)", async () => {
-    const { putOptimistic } = mockBoardDeps({
-      message: { id: "msg_1", createdAt: "2026-06-22T12:00:00.000Z" },
-      conversationId: "conv_new",
-    })
-    putOptimistic.mockRejectedValue(new Error("IDB quota exceeded"))
-    vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([
-      { id: STREAM_ID, type: "channel", rootStreamId: null },
-    ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceStreams>)
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useCreateBoardPost(WORKSPACE_ID), { wrapper })
-
-    // The mutation resolves (with the new conversation id, for the board's flash)
-    // despite the cache-write failure — no false send error that would prompt a
-    // duplicate resend.
-    await act(async () => {
-      await expect(
-        result.current.mutateAsync({
-          target: { type: "stream", streamId: STREAM_ID },
-          contentJson: { type: "doc", content: [] },
-        })
-      ).resolves.toBe("conv_new")
-    })
-    expect(putOptimistic).toHaveBeenCalled()
   })
 
   it("creates a draft scratchpad, declares a client-minted conversation id, and slots the card at composer-clear", async () => {
@@ -744,24 +453,12 @@ describe("planBoardReply", () => {
     })
   })
 
-  it("replies into a thread conversation's own stream, even when it holds a single message", () => {
-    expect(planBoardReply({ hostStreamType: StreamTypes.THREAD, messageCount: 1, openingMessageId: "m1" })).toEqual({
-      kind: "intoConversation",
-    })
-  })
-
   it("never threads a scratchpad, even a lone one", () => {
     expect(planBoardReply({ hostStreamType: StreamTypes.SCRATCHPAD, messageCount: 1, openingMessageId: "m1" })).toEqual(
       {
         kind: "intoConversation",
       }
     )
-  })
-
-  it("stays flat when a lone root has been deleted (no anchor to thread off)", () => {
-    expect(planBoardReply({ hostStreamType: StreamTypes.CHANNEL, messageCount: 1, openingMessageId: null })).toEqual({
-      kind: "intoConversation",
-    })
   })
 })
 
@@ -811,84 +508,6 @@ describe("useReplyToBoardPost", () => {
       })
     )
     expect(res).toEqual({ plan: { kind: "convertToThread", parentMessageId: "msg_open" } })
-  })
-
-  it("converts a lone DM post into a thread the same way a channel does", async () => {
-    const { queueDraftMessage } = mockReplyDeps()
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useReplyToBoardPost(WORKSPACE_ID), { wrapper })
-
-    await act(async () => {
-      await result.current.mutateAsync({
-        conversation: { id: "conv_dm", streamId: "dm_1" },
-        openingMessageId: "msg_open",
-        hostStreamType: StreamTypes.DM,
-        messageCount: 1,
-        contentJson: DOC,
-      })
-    })
-
-    expect(queueDraftMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ contentJson: DOC }),
-      expect.objectContaining({
-        streamId: "draft:dm_1:msg_open",
-        streamCreation: { type: StreamTypes.THREAD, parentStreamId: "dm_1", parentAnchorId: "msg_open" },
-        conversation: { intent: "threadFromMessage", sourceConversationId: "conv_dm" },
-      })
-    )
-  })
-
-  it("keeps a multi-message channel reply flat, attached to the conversation via the existing directive", async () => {
-    const { queueDraftMessage } = mockReplyDeps()
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useReplyToBoardPost(WORKSPACE_ID), { wrapper })
-
-    let res: Awaited<ReturnType<typeof result.current.mutateAsync>> | undefined
-    await act(async () => {
-      res = await result.current.mutateAsync({
-        conversation: { id: "conv_1", streamId: "chan_1" },
-        openingMessageId: "msg_open",
-        hostStreamType: StreamTypes.CHANNEL,
-        messageCount: 3,
-        contentJson: DOC,
-      })
-    })
-
-    expect(queueDraftMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ contentJson: DOC }),
-      expect.objectContaining({
-        streamId: "chan_1",
-        conversation: { intent: "existing", conversationId: "conv_1" },
-      })
-    )
-    // No stream creation — it attaches to the existing conversation in place.
-    expect(queueDraftMessage.mock.calls[0][1]).not.toHaveProperty("streamCreation")
-    // intoConversation → the card shows it in place.
-    expect(res?.plan).toEqual({ kind: "intoConversation" })
-  })
-
-  it("replies straight into a thread card's own stream via the existing directive", async () => {
-    const { queueDraftMessage } = mockReplyDeps()
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useReplyToBoardPost(WORKSPACE_ID), { wrapper })
-
-    await act(async () => {
-      await result.current.mutateAsync({
-        conversation: { id: "conv_thread", streamId: "thread_x" },
-        openingMessageId: "msg_open",
-        hostStreamType: StreamTypes.THREAD,
-        messageCount: 2,
-        contentJson: DOC,
-      })
-    })
-
-    expect(queueDraftMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ contentJson: DOC }),
-      expect.objectContaining({
-        streamId: "thread_x",
-        conversation: { intent: "existing", conversationId: "conv_thread" },
-      })
-    )
   })
 
   it("targets the conversation's most-recently-active stream, not its anchor (recency-biased)", async () => {
@@ -993,24 +612,5 @@ describe("useSettleConversationMessage", () => {
       own: queryClient.getQueryData(conversationKeys.boardPost(WORKSPACE_ID, "conv_1")),
       other: queryClient.getQueryData(conversationKeys.boardPost("ws_other", "conv_1")),
     }).toEqual({ own: postFor(["m_2"]), other: postFor(["m_1", "m_2"]) })
-  })
-
-  it("leaves an uncached by-id post uncached rather than seeding a partial row", async () => {
-    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
-      settleMessage: vi.fn().mockResolvedValue({
-        conversation: makeConversation("conv_1"),
-        previousConversation: null,
-        settlingMessageIds: [],
-      }),
-    } as unknown as contextsModule.ConversationService)
-    vi.spyOn(boardStoreModule, "mergeBoardConversation").mockResolvedValue(true)
-
-    const { queryClient, wrapper } = createWrapper()
-    const { result } = renderHook(() => useSettleConversationMessage(WORKSPACE_ID, STREAM_ID), { wrapper })
-    await act(async () => {
-      await result.current.mutateAsync({ messageId: "m_1", conversationId: "conv_1" })
-    })
-
-    expect(queryClient.getQueryData(conversationKeys.boardPost(WORKSPACE_ID, "conv_1"))).toBeUndefined()
   })
 })

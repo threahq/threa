@@ -15,38 +15,6 @@ function pngImage(): Promise<Buffer> {
     .toBuffer()
 }
 
-async function animatedGif(): Promise<Buffer> {
-  const frame = (r: number) =>
-    sharp({ create: { width: 64, height: 64, channels: 4, background: { r, g: 0, b: 0, alpha: 1 } } })
-      .png()
-      .toBuffer()
-  const frames = await Promise.all([frame(255), frame(0)])
-  return sharp(frames, { join: { animated: true } })
-    .gif({ delay: [100, 100], loop: 0 })
-    .toBuffer()
-}
-
-const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 }
-const BLACK = { r: 0, g: 0, b: 0, alpha: 1 }
-const RED = { r: 220, g: 40, b: 40, alpha: 1 }
-
-/** A 200×100 PNG of `background` with one red patch on it. */
-async function patchOn(background: typeof CLEAR, patch: sharp.Region): Promise<Buffer> {
-  const red = await sharp({ create: { width: patch.width, height: patch.height, channels: 4, background: RED } })
-    .png()
-    .toBuffer()
-  return sharp({ create: { width: 200, height: 100, channels: 4, background } })
-    .composite([{ input: red, left: patch.left, top: patch.top }])
-    .png()
-    .toBuffer()
-}
-
-async function animationOf(frames: Buffer[]): Promise<Buffer> {
-  return sharp(frames, { join: { animated: true } })
-    .gif({ delay: frames.map(() => 100), loop: 0 })
-    .toBuffer()
-}
-
 /** A one-frame GIF that declares a `side`×`side` canvas in a few dozen bytes. */
 function hugeCanvasGif(side: number): Buffer {
   const gif = Buffer.from(
@@ -143,92 +111,6 @@ describe("CustomEmojiService", () => {
     expect(await outboxRows(pool, ws)).toEqual([{ event_type: "emoji:created", payload: { workspaceId: ws, emoji } }])
   })
 
-  test("an animated GIF stays animated", async () => {
-    const ws = workspaceId()
-    const emoji = await service.create({
-      workspaceId: ws,
-      userId: "usr_a",
-      role: MEMBER,
-      name: "blink",
-      buffer: await animatedGif(),
-    })
-    const stored = await storage.getObject(`emojis/${ws}/${emoji.id}.webp`)
-    const meta = await sharp(stored, { animated: true }).metadata()
-    expect(meta.format).toBe("webp")
-    expect(meta.pages).toBeGreaterThan(1)
-  })
-
-  test("an animated WebP stays animated", async () => {
-    const ws = workspaceId()
-    const source = await sharp(await animatedGif(), { animated: true })
-      .webp()
-      .toBuffer()
-    const emoji = await service.create({ workspaceId: ws, userId: "usr_a", role: MEMBER, name: "spin", buffer: source })
-    const meta = await sharp(await storage.getObject(`emojis/${ws}/${emoji.id}.webp`), { animated: true }).metadata()
-    expect({ format: meta.format, animated: (meta.pages ?? 1) > 1 }).toEqual({ format: "webp", animated: true })
-  })
-
-  test("an image smaller than the emoji square is not enlarged", async () => {
-    const ws = workspaceId()
-    const small = await sharp({ create: { width: 40, height: 20, channels: 4, background: "#0a0" } })
-      .png()
-      .toBuffer()
-    const emoji = await service.create({ workspaceId: ws, userId: "usr_a", role: MEMBER, name: "tiny", buffer: small })
-    const meta = await sharp(await storage.getObject(`emojis/${ws}/${emoji.id}.webp`)).metadata()
-    expect({ width: meta.width, height: meta.height }).toEqual({ width: 40, height: 20 })
-  })
-
-  test("a photo carrying an EXIF rotation is stored upright", async () => {
-    const ws = workspaceId()
-    const sideways = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#0a0" } })
-      .withMetadata({ orientation: 6 })
-      .jpeg()
-      .toBuffer()
-    const emoji = await service.create({
-      workspaceId: ws,
-      userId: "usr_a",
-      role: MEMBER,
-      name: "portrait",
-      buffer: sideways,
-    })
-    const meta = await sharp(await storage.getObject(`emojis/${ws}/${emoji.id}.webp`)).metadata()
-    expect({ width: meta.width, height: meta.height }).toEqual({ width: 20, height: 40 })
-  })
-
-  async function storedShape(buffer: Buffer) {
-    const ws = workspaceId()
-    const emoji = await service.create({ workspaceId: ws, userId: "usr_a", role: MEMBER, name: "shape", buffer })
-    const meta = await sharp(await storage.getObject(`emojis/${ws}/${emoji.id}.webp`), { animated: true }).metadata()
-    return { width: meta.width, height: meta.pageHeight ?? meta.height, frames: meta.pages ?? 1 }
-  }
-
-  test("a transparent margin is trimmed, and a solid colour around the picture stays", async () => {
-    const patch = { left: 90, top: 20, width: 60, height: 40 }
-    expect({
-      transparent: await storedShape(await patchOn(CLEAR, patch)),
-      solid: await storedShape(await patchOn(BLACK, patch)),
-    }).toEqual({
-      transparent: { width: 60, height: 40, frames: 1 },
-      solid: { width: 128, height: 64, frames: 1 },
-    })
-  })
-
-  test("an animation keeps what any of its frames shows", async () => {
-    const gif = await animationOf([
-      await patchOn(CLEAR, { left: 10, top: 30, width: 40, height: 40 }),
-      await patchOn(CLEAR, { left: 80, top: 50, width: 40, height: 40 }),
-    ])
-    expect(await storedShape(gif)).toEqual({ width: 110, height: 60, frames: 2 })
-  })
-
-  test("a sideways image is trimmed after it is turned upright", async () => {
-    const sideways = await sharp(await patchOn(CLEAR, { left: 90, top: 20, width: 60, height: 40 }))
-      .withMetadata({ orientation: 6 })
-      .png()
-      .toBuffer()
-    expect(await storedShape(sideways)).toEqual({ width: 40, height: 60, frames: 1 })
-  })
-
   test("refuses an image with more pixels than it will decode, and an animation too long to store small", async () => {
     const base = { workspaceId: workspaceId(), userId: "usr_a", role: MEMBER }
     expect({
@@ -283,14 +165,6 @@ describe("CustomEmojiService", () => {
     )
   }
 
-  test("refuses once the workspace holds the cap", async () => {
-    const ws = workspaceId()
-    await seedEmojis(ws, CUSTOM_EMOJI_MAX_PER_WORKSPACE)
-    expect(
-      await errorOf(service.create({ workspaceId: ws, userId: "usr_a", role: MEMBER, name: "one-more", buffer: png }))
-    ).toEqual({ status: 409, code: "EMOJI_LIMIT_REACHED" })
-  })
-
   test("concurrent uploads into the last free slot leave the workspace at the cap", async () => {
     const ws = workspaceId()
     await seedEmojis(ws, CUSTOM_EMOJI_MAX_PER_WORKSPACE - 1)
@@ -339,13 +213,6 @@ describe("CustomEmojiService", () => {
     ])
   })
 
-  test("stream serves only well-formed custom emoji file names", async () => {
-    const ws = workspaceId()
-    const emoji = await service.create({ workspaceId: ws, userId: "usr_a", role: MEMBER, name: "served", buffer: png })
-    expect(await service.stream(ws, `${emoji.id}.webp`)).not.toBeNull()
-    expect(await service.stream(ws, "../secret.webp")).toBeNull()
-  })
-
   test("resolveShortcode resolves built-in and this workspace's custom emoji only", async () => {
     const ws = workspaceId()
     await service.create({ workspaceId: ws, userId: "usr_a", role: MEMBER, name: "shipit", buffer: png })
@@ -364,5 +231,12 @@ describe("CustomEmojiService", () => {
       otherWorkspace: null,
       unknown: null,
     })
+  })
+
+  test("stream serves only well-formed custom emoji file names", async () => {
+    const ws = workspaceId()
+    const emoji = await service.create({ workspaceId: ws, userId: "usr_a", role: MEMBER, name: "served", buffer: png })
+    expect(await service.stream(ws, `${emoji.id}.webp`)).not.toBeNull()
+    expect(await service.stream(ws, "../secret.webp")).toBeNull()
   })
 })

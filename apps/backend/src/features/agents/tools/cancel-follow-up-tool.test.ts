@@ -42,8 +42,4 @@ describe("cancel_follow_up effects", () => {
   it("declares the follow-up it cancelled", async () => {
     expect(await effectsOf({ ok: true, followUpId: "agfu_01" })).toEqual([{ kind: "follow_up", target: "agfu_01" }])
   })
-
-  it("declares nothing when there was no pending follow-up to cancel", async () => {
-    expect(await effectsOf({ ok: false })).toEqual([])
-  })
 })

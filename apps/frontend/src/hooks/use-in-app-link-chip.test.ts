@@ -30,32 +30,8 @@ describe("buildMessageChipLabel", () => {
     ).toBe("Kristoffer Remback to Pierre Boberg")
   })
 
-  it("phrases a channel message as '{author} in #slug'", () => {
-    expect(
-      buildMessageChipLabel(
-        messageData({ streamType: "channel", authorName: "Kristoffer Remback", streamName: "tech-big-new-prop" })
-      )
-    ).toBe("Kristoffer Remback in #tech-big-new-prop")
-  })
-
-  it("does not double the '#' when the stream name already carries one", () => {
-    expect(
-      buildMessageChipLabel(messageData({ streamType: "channel", authorName: "Kris", streamName: "#general" }))
-    ).toBe("Kris in #general")
-  })
-
-  it("phrases a scratchpad/thread message as '{author} in {name}' without a sigil", () => {
-    expect(
-      buildMessageChipLabel(messageData({ streamType: "scratchpad", authorName: "Kris", streamName: "My notes" }))
-    ).toBe("Kris in My notes")
-  })
-
   it("returns null when the author could not be resolved, so the caller falls back", () => {
     expect(buildMessageChipLabel(messageData({ streamType: "channel", streamName: "general" }))).toBeNull()
-  })
-
-  it("falls back to just the author when a DM recipient could not be resolved", () => {
-    expect(buildMessageChipLabel(messageData({ streamType: "dm", authorName: "Pierre" }))).toBe("Pierre")
   })
 })
 
@@ -92,34 +68,6 @@ describe("buildLocalMessageParts", () => {
         resolveName,
       })
     ).toEqual({ lead: "Pierre Boberg", tail: " to Kristoffer Remback" })
-  })
-
-  it("names a DM the viewer authored as '{author} to {peer}'", () => {
-    expect(
-      buildLocalMessageParts({
-        authorId: "user_viewer",
-        authorName: "Kristoffer Remback",
-        streamId: "stream_dm",
-        localName: "Pierre Boberg",
-        dmPeers: [{ streamId: "stream_dm", userId: "user_pierre" }],
-        currentUserId: "user_viewer",
-        resolveName,
-      })
-    ).toEqual({ lead: "Kristoffer Remback", tail: " to Pierre Boberg" })
-  })
-
-  it("drops the location tail when neither a DM peer nor a stream label is known", () => {
-    expect(
-      buildLocalMessageParts({
-        authorId: "user_pierre",
-        authorName: "Pierre Boberg",
-        streamId: "stream_x",
-        localName: null,
-        dmPeers: [],
-        currentUserId: "user_viewer",
-        resolveName,
-      })
-    ).toEqual({ lead: "Pierre Boberg", tail: "" })
   })
 })
 

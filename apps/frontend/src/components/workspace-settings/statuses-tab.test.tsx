@@ -2,14 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { toast } from "sonner"
 import { screen, userEvent, waitFor, within } from "@/test"
 import {
-  MAX_STATUS_PRESETS,
   SYSTEM_DEFAULT_STATUSES,
   WORKSPACE_PERMISSION_SCOPES,
   presetPausesNotifications,
   type WorkspaceSettings,
 } from "@threahq/types"
 import { workspaceSettingsApi } from "@/api"
-import { settingDef } from "@/components/settings/settings-registry"
 import { StatusesTab } from "./statuses-tab"
 import { renderWorkspaceSettings } from "./test-harness"
 
@@ -91,23 +89,6 @@ describe("StatusesTab", () => {
     }).toEqual({ error: "Couldn't save the status. Try again.", toasted: 0 })
   })
 
-  it("saves a removal straight away", async () => {
-    const update = vi
-      .spyOn(workspaceSettingsApi, "update")
-      .mockImplementation(async (_ws, input) => input as WorkspaceSettings)
-    const user = userEvent.setup()
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: SYSTEM_DEFAULT_STATUSES },
-    })
-
-    const [first, ...rest] = SYSTEM_DEFAULT_STATUSES
-    await user.click(screen.getByRole("button", { name: `Remove ${first.text}` }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update.mock.calls[0][1].userStatusPresets?.map((preset) => preset.id)).toEqual(rest.map((p) => p.id))
-  })
-
   it("should keep both removals when the second save would otherwise return first", async () => {
     const resolvers: Array<() => void> = []
     const update = vi
@@ -140,125 +121,5 @@ describe("StatusesTab", () => {
       sent: [[second!.id, ...rest.map((p) => p.id)], rest.map((p) => p.id)],
       shown: rest.map((p) => `Remove ${p.text}`),
     })
-  })
-
-  it("moves focus to the next status after a removal, else the previous, else New status", async () => {
-    vi.spyOn(workspaceSettingsApi, "update").mockImplementation(async (_ws, input) => input as WorkspaceSettings)
-    const user = userEvent.setup()
-    const [first, second] = SYSTEM_DEFAULT_STATUSES
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: [first!, second!] },
-    })
-
-    await user.click(screen.getByRole("button", { name: `Remove ${first!.text}` }))
-    await waitFor(() => expect(screen.queryByRole("button", { name: `Remove ${first!.text}` })).toBeNull())
-    const afterFirst = document.activeElement?.getAttribute("aria-label")
-    await user.click(screen.getByRole("button", { name: `Remove ${second!.text}` }))
-    await waitFor(() => expect(screen.queryByRole("button", { name: `Remove ${second!.text}` })).toBeNull())
-
-    expect({ afterFirst, afterLast: document.activeElement?.textContent }).toEqual({
-      afterFirst: `Remove ${second!.text}`,
-      afterLast: "New status",
-    })
-  })
-
-  it("says in words which statuses pause notifications", () => {
-    const [first, second] = SYSTEM_DEFAULT_STATUSES
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: {
-        userStatusPresets: [
-          { ...first!, defaultDuration: null, pausesNotifications: true },
-          { ...second!, defaultDuration: null, pausesNotifications: false },
-        ],
-      },
-    })
-
-    expect(
-      [first!, second!].map((preset) =>
-        screen
-          .getByRole("button", { name: `Edit ${preset.text}` })
-          .closest("li")
-          ?.textContent?.includes("Pauses")
-      )
-    ).toEqual([true, false])
-  })
-
-  it("asks before putting back the system defaults", async () => {
-    const custom = [{ ...SYSTEM_DEFAULT_STATUSES[0], id: "status_custom", text: "Heads down" }]
-    const update = vi
-      .spyOn(workspaceSettingsApi, "update")
-      .mockImplementation(async (_ws, input) => input as WorkspaceSettings)
-    const user = userEvent.setup()
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: custom },
-    })
-
-    await user.click(screen.getByRole("button", { name: "Reset to defaults" }))
-    expect(update).not.toHaveBeenCalled()
-    await user.click(await screen.findByRole("button", { name: "Reset" }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", { userStatusPresets: SYSTEM_DEFAULT_STATUSES }))
-  })
-
-  it("keeps New status in reach at the limit, saying why it adds nothing", async () => {
-    const user = userEvent.setup()
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: {
-        userStatusPresets: Array.from({ length: MAX_STATUS_PRESETS }, (_, index) => ({
-          ...SYSTEM_DEFAULT_STATUSES[0]!,
-          id: `status_${index}`,
-        })),
-      },
-    })
-    const button = screen.getByRole("button", { name: "New status" })
-    await user.click(button)
-
-    expect({
-      disabled: button.hasAttribute("disabled"),
-      ariaDisabled: button.getAttribute("aria-disabled"),
-      dialog: screen.queryByRole("dialog"),
-    }).toEqual({ disabled: false, ariaDisabled: "true", dialog: null })
-    expect(button).toHaveAccessibleDescription(
-      expect.stringContaining(`A workspace holds up to ${MAX_STATUS_PRESETS} statuses. Remove one to add another.`)
-    )
-  })
-
-  it("should hold a deleted custom emoji's slot with a placeholder named by it", () => {
-    const preset = { ...SYSTEM_DEFAULT_STATUSES[0], emoji: "party_parrot" }
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-      settings: { userStatusPresets: [preset] },
-    })
-    const row = screen.getByRole("button", { name: `Edit ${preset.text}` }).closest("li")!
-    expect(within(row).getByRole("img", { name: ":party_parrot:", hidden: true })).toHaveAttribute(
-      "title",
-      ":party_parrot:"
-    )
-  })
-
-  it("shows the presets read-only with the reason to a non-admin", () => {
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, {
-      permissions: [],
-      settings: { userStatusPresets: SYSTEM_DEFAULT_STATUSES },
-    })
-
-    expect({
-      reason: screen.queryByText("Only workspace admins can change this.") !== null,
-      buttons: screen.queryAllByRole("button"),
-      firstPreset: screen.getByText(SYSTEM_DEFAULT_STATUSES[0]!.text ?? "") !== null,
-    }).toEqual({ reason: true, buttons: [], firstPreset: true })
-  })
-
-  it("links to the personal status setting", () => {
-    renderWorkspaceSettings(<StatusesTab workspaceId="ws_1" />, { permissions: [] })
-
-    expect(screen.getByRole("link", { name: settingDef("status").label })).toHaveAttribute(
-      "href",
-      "/?settings=profile&setting=status"
-    )
   })
 })

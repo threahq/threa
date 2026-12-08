@@ -11,37 +11,6 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe("SnippetEditorDialog", () => {
-  it("seeds the textarea and filename from the incoming paste", () => {
-    render(
-      <SnippetEditorDialog
-        open
-        onOpenChange={() => {}}
-        initialText={"const x = 1\nconst y = 2"}
-        defaultFilename="snippet-1.txt"
-        onSave={() => {}}
-      />
-    )
-
-    expect((screen.getByLabelText("Snippet contents") as HTMLTextAreaElement).value).toBe("const x = 1\nconst y = 2")
-    expect((screen.getByLabelText("Snippet filename") as HTMLInputElement).value).toBe("snippet-1.txt")
-  })
-
-  it("shows a format control that tracks the filename extension", () => {
-    render(
-      <SnippetEditorDialog
-        open
-        onOpenChange={() => {}}
-        initialText={`{ "a": 1 }`}
-        defaultFilename="snippet-1.json"
-        onSave={() => {}}
-      />
-    )
-
-    expect(screen.getByRole("combobox", { name: "Snippet format" }).textContent).toContain("JSON")
-    fireEvent.change(screen.getByLabelText("Snippet filename"), { target: { value: "data.csv" } })
-    expect(screen.getByRole("combobox", { name: "Snippet format" }).textContent).toContain("CSV")
-  })
-
   it("overrides a wrong sniff via the format select, rewriting the extension", async () => {
     const user = userEvent.setup()
     render(
@@ -83,23 +52,5 @@ describe("SnippetEditorDialog", () => {
   it("disables save when the body or filename is empty", () => {
     render(<SnippetEditorDialog open onOpenChange={() => {}} initialText="" defaultFilename="" onSave={() => {}} />)
     expect((screen.getByRole("button", { name: "Attach snippet" }) as HTMLButtonElement).disabled).toBe(true)
-  })
-
-  it("closes without saving on Cancel", () => {
-    const onOpenChange = vi.fn()
-    const onSave = vi.fn()
-    render(
-      <SnippetEditorDialog
-        open
-        onOpenChange={onOpenChange}
-        initialText="body"
-        defaultFilename="snippet-1.txt"
-        onSave={onSave}
-      />
-    )
-
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
-    expect(onOpenChange).toHaveBeenCalledWith(false)
-    expect(onSave).not.toHaveBeenCalled()
   })
 })

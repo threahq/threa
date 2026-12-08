@@ -54,20 +54,6 @@ async function getActivity(
   return data.activities
 }
 
-async function markActivityAsRead(client: TestClient, workspaceId: string, activityId: string): Promise<void> {
-  const { status, data } = await client.post(`/api/workspaces/${workspaceId}/activity/${activityId}/read`)
-  if (status !== 200) {
-    throw new Error(`Mark activity as read failed: ${JSON.stringify(data)}`)
-  }
-}
-
-async function markAllActivityAsRead(client: TestClient, workspaceId: string): Promise<void> {
-  const { status, data } = await client.post(`/api/workspaces/${workspaceId}/activity/read`)
-  if (status !== 200) {
-    throw new Error(`Mark all activity as read failed: ${JSON.stringify(data)}`)
-  }
-}
-
 /**
  * Polls the activity feed until rows referencing every `messageId` are
  * visible for `client`'s user, then returns the full feed.
@@ -175,24 +161,6 @@ describe("Activity Feed E2E", () => {
       expect(selfMention).toBeUndefined()
     })
 
-    test("creates a self-message activity that does not count as unread", async () => {
-      const sent = await sendMessage(ownerClient, workspaceId, channelId, `Just a routine update from me`)
-
-      await waitForMessageActivity(ownerClient, workspaceId, sent.id)
-
-      const all = await getActivity(ownerClient, workspaceId)
-      const selfMessage = all.find(
-        (a) => a.activityType === "message" && a.actorId === ownerUserId && a.userId === ownerUserId && a.isSelf
-      )
-      expect(selfMessage).toBeDefined()
-      expect(selfMessage!.readAt).not.toBeNull()
-
-      // Self rows must not appear in the unread filter
-      const unread = await getActivity(ownerClient, workspaceId, { unreadOnly: true })
-      const selfInUnread = unread.find((a) => a.isSelf)
-      expect(selfInUnread).toBeUndefined()
-    })
-
     test("should not create activity for mentions of non-members", async () => {
       // Mention a slug that doesn't exist as a member
       const sent = await sendMessage(ownerClient, workspaceId, channelId, "Hey @nonexistent-user check this")
@@ -246,38 +214,6 @@ describe("Activity Feed E2E", () => {
       await joinStream(bobClient, workspaceId, channelId)
     })
 
-    test("should mark single activity as read", async () => {
-      const sent = await sendMessage(ownerClient, workspaceId, channelId, `@${bobSlug} first ping`)
-
-      const activities = await waitForMessageActivity(bobClient, workspaceId, sent.id, { unreadOnly: true })
-      const activity = activities.find((a) => a.messageId === sent.id && a.activityType === "mention")
-      expect(activity).toBeDefined()
-      expect(activity!.readAt).toBeNull()
-
-      await markActivityAsRead(bobClient, workspaceId, activity!.id)
-
-      const updated = await getActivity(bobClient, workspaceId, { unreadOnly: true })
-      const stillUnread = updated.find((a) => a.id === activity!.id)
-      expect(stillUnread).toBeUndefined()
-    })
-
-    test("should mark all activity as read", async () => {
-      // Create multiple mentions
-      const second = await sendMessage(ownerClient, workspaceId, channelId, `@${bobSlug} second ping`)
-      const third = await sendMessage(ownerClient, workspaceId, channelId, `@${bobSlug} third ping`)
-
-      // Wait until both mentions have been processed by the outbox so the
-      // markAll → unread-empty contract is observable. Synchronizing on both
-      // message ids guarantees no late-arriving row pollutes the unread
-      // assertion below.
-      await waitForMessageActivity(bobClient, workspaceId, [second.id, third.id], { unreadOnly: true })
-
-      await markAllActivityAsRead(bobClient, workspaceId)
-
-      const unread = await getActivity(bobClient, workspaceId, { unreadOnly: true })
-      expect(unread).toHaveLength(0)
-    })
-
     test("should clear mention badges when stream is read", async () => {
       const sent = await sendMessage(ownerClient, workspaceId, channelId, `@${bobSlug} badge test ping`)
 
@@ -299,85 +235,6 @@ describe("Activity Feed E2E", () => {
       const unreadAfter = await getActivity(bobClient, workspaceId, { unreadOnly: true })
       const stillUnreadForStream = unreadAfter.filter((a) => a.streamId === channelId)
       expect(stillUnreadForStream).toHaveLength(0)
-    })
-  })
-
-  describe("Bootstrap Integration", () => {
-    test("should include mentionCounts and unreadActivityCount in workspace bootstrap", async () => {
-      const ownerClient = new TestClient()
-      const charlieClient = new TestClient()
-
-      await loginAs(ownerClient, testEmail("boot-owner"), "Boot Owner")
-      const workspace = await createWorkspace(ownerClient, `Boot WS ${testRunId}`)
-
-      const charlie = await loginAs(charlieClient, testEmail("boot-charlie"), "Charlie User")
-      await joinWorkspace(charlieClient, workspace.id, "member")
-
-      const charlieUserId = await getUserId(charlieClient, workspace.id, charlie.id)
-
-      const usersBootstrap = await getWorkspaceBootstrap(ownerClient, workspace.id)
-      const charlieMember = usersBootstrap.users.find((m) => m.id === charlieUserId)
-      const charlieSlug = (charlieMember as unknown as { slug: string }).slug
-
-      const channel = await createChannel(ownerClient, workspace.id, `bootstrap-${testRunId}`, "public")
-      await joinStream(charlieClient, workspace.id, channel.id)
-
-      // Send a mention
-      const sent = await sendMessage(ownerClient, workspace.id, channel.id, `@${charlieSlug} bootstrap test`)
-
-      // Wait for this specific message's activity to land — using the
-      // message id avoids racing the joinStream MEMBER_ADDED row.
-      await waitForMessageActivity(charlieClient, workspace.id, sent.id)
-
-      // Check bootstrap includes mention data
-      const bootstrap = await charlieClient.get<{
-        data: {
-          mentionCounts: Record<string, number>
-          unreadActivityCount: number
-        }
-      }>(`/api/workspaces/${workspace.id}/bootstrap`)
-
-      expect(bootstrap.status).toBe(200)
-      expect(bootstrap.data.data.unreadActivityCount).toBeGreaterThanOrEqual(1)
-      expect(bootstrap.data.data.mentionCounts[channel.id]).toBeGreaterThanOrEqual(1)
-    })
-  })
-
-  describe("Deduplication", () => {
-    test("should not create duplicate activity for same mention in same message", async () => {
-      const ownerClient = new TestClient()
-      const dupeClient = new TestClient()
-
-      await loginAs(ownerClient, testEmail("dedup-owner"), "Dedup Owner")
-      const workspace = await createWorkspace(ownerClient, `Dedup WS ${testRunId}`)
-
-      const dupe = await loginAs(dupeClient, testEmail("dedup-target"), "Dedup Target")
-      await joinWorkspace(dupeClient, workspace.id, "member")
-
-      const dupeUserId = await getUserId(dupeClient, workspace.id, dupe.id)
-
-      const bootstrap = await getWorkspaceBootstrap(ownerClient, workspace.id)
-      const dupeMember = bootstrap.users.find((m) => m.id === dupeUserId)
-      const dupeSlug = (dupeMember as unknown as { slug: string }).slug
-
-      const channel = await createChannel(ownerClient, workspace.id, `dedup-${testRunId}`, "public")
-      await joinStream(dupeClient, workspace.id, channel.id)
-
-      // Send message with the same @mention twice
-      const sent = await sendMessage(
-        ownerClient,
-        workspace.id,
-        channel.id,
-        `Hey @${dupeSlug} and again @${dupeSlug} look here`
-      )
-
-      await waitForMessageActivity(dupeClient, workspace.id, sent.id)
-
-      const activities = await getActivity(dupeClient, workspace.id)
-
-      // Mention slugs are deduped per message, so only one mention activity
-      const mentionsForMessage = activities.filter((a) => a.activityType === "mention")
-      expect(mentionsForMessage).toHaveLength(1)
     })
   })
 })

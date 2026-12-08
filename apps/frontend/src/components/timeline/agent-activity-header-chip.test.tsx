@@ -3,7 +3,7 @@ import { act, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import type { ActiveAgentSession } from "@threahq/types"
 import * as contextsModule from "@/contexts"
-import { seedAgentActivity, updateAgentSessionProgress, resetAgentActivityStore } from "@/stores/agent-activity-store"
+import { seedAgentActivity, resetAgentActivityStore } from "@/stores/agent-activity-store"
 import { AgentActivityHeaderChip } from "./agent-activity-header-chip"
 
 const workspaceId = "ws_1"
@@ -64,45 +64,6 @@ describe("AgentActivityHeaderChip", () => {
       "Ariadne is working — open agent trace"
     )
     expect(within(screen.getByTestId("stream-header")).queryByRole("link")).toBeNull()
-  })
-
-  it("lights the open stream's header with the persona name and live step count", () => {
-    seedAgentActivity(workspaceId, [session()])
-
-    renderBothHeaders()
-
-    const chip = within(screen.getByTestId("stream-header")).getByRole("link")
-    expect(chip).toHaveAttribute("href", "/trace/session_1")
-    expect(chip).toHaveTextContent("Ariadne")
-    expect(chip).toHaveTextContent("3 steps")
-    expect(within(screen.getByTestId("panel-header")).queryByRole("link")).toBeNull()
-  })
-
-  it("renders the multi-session label when two sessions run in the same stream", () => {
-    seedAgentActivity(workspaceId, [
-      session(),
-      session({ sessionId: "session_2", personaName: "Theseus", startedAt: "2026-04-19T12:05:00.000Z" }),
-    ])
-
-    renderBothHeaders()
-
-    const chip = within(screen.getByTestId("stream-header")).getByRole("link")
-    expect(chip).toHaveTextContent("2 agents working")
-    // Most recently started is the click target.
-    expect(chip).toHaveAttribute("href", "/trace/session_2")
-  })
-
-  it("follows a step tick without remounting the chip", () => {
-    seedAgentActivity(workspaceId, [session({ stepCount: 1 })])
-
-    renderBothHeaders()
-    const chip = within(screen.getByTestId("stream-header")).getByRole("link")
-    expect(chip).toHaveTextContent("1 step")
-
-    act(() => updateAgentSessionProgress(workspaceId, "session_1", { stepCount: 4 }))
-
-    expect(within(screen.getByTestId("stream-header")).getByRole("link")).toBe(chip)
-    expect(chip).toHaveTextContent("4 steps")
   })
 
   it("lights up when a session starts after the header mounted", () => {

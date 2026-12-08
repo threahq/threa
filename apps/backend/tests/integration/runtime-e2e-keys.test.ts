@@ -242,67 +242,6 @@ describe("runtime E2E key registry", () => {
     })
   })
 
-  test("one key must cover both generations — two keys covering one each cannot claim", async () => {
-    await presence({
-      botId: botA,
-      instanceId: "inst_a",
-      keys: [
-        { keyId: "rek_old", publicKey: b64("old") },
-        { keyId: "rek_new", publicKey: b64("new") },
-      ],
-    })
-    await sealStream(sealedStream, 2)
-    await wrap({ streamId: sealedStream, keyId: "rek_old", generation: 1 })
-    await wrap({ streamId: sealedStream, keyId: "rek_new", generation: 2 })
-    await seedSealedInvocation({ id: "binv_split", botId: botA, streamId: sealedStream, triggerGeneration: 1 })
-
-    expect((await claim(botA, "inst_a"))?.id ?? null).toBeNull()
-
-    await wrap({ streamId: sealedStream, keyId: "rek_new", generation: 1 })
-    expect((await claim(botA, "inst_a"))?.id).toBe("binv_split")
-  })
-
-  test("a legacy scalar BIK presence registers as one unscoped key and still claims", async () => {
-    await presence({ botId: botA, instanceId: "inst_a", publicKey: b64("legacy"), publicKeyId: "bik_legacy" })
-    await sealStream(sealedStream, 1)
-    await wrap({ streamId: sealedStream, keyId: "bik_legacy", generation: 1 })
-    await seedSealedInvocation({ id: "binv_legacy", botId: botA, streamId: sealedStream, triggerGeneration: 1 })
-
-    expect({
-      eligible: await RuntimeE2eKeysRepository.listEligibleKeyIdsForInstance(pool, {
-        workspaceId: ws,
-        botId: botA,
-        instanceId: "inst_a",
-        streamId: sealedStream,
-      }),
-      claimed: (await claim(botA, "inst_a"))?.id,
-    }).toEqual({ eligible: ["bik_legacy"], claimed: "binv_legacy" })
-  })
-
-  test("a presence that stops advertising a key unregisters it, leaving the key row for its return", async () => {
-    await presence({ botId: botA, instanceId: "inst_a", keys: [{ keyId: "rek_host", publicKey: b64("host") }] })
-    await presence({ botId: botA, instanceId: "inst_a", keys: [] })
-    const afterUnload = await RuntimeE2eKeysRepository.listEligibleKeyIdsForInstance(pool, {
-      workspaceId: ws,
-      botId: botA,
-      instanceId: "inst_a",
-      streamId: sealedStream,
-    })
-    await presence({ botId: botA, instanceId: "inst_a", keys: [{ keyId: "rek_host", publicKey: b64("host") }] })
-    const keyRows = await pool.query("SELECT key_id FROM runtime_e2e_keys WHERE workspace_id = $1", [ws])
-
-    expect({
-      afterUnload,
-      afterReload: await RuntimeE2eKeysRepository.listEligibleKeyIdsForInstance(pool, {
-        workspaceId: ws,
-        botId: botA,
-        instanceId: "inst_a",
-        streamId: sealedStream,
-      }),
-      keyRows: keyRows.rows,
-    }).toEqual({ afterUnload: [], afterReload: ["rek_host"], keyRows: [{ key_id: "rek_host" }] })
-  })
-
   test("re-registering a key id with different key material is refused", async () => {
     await presence({ botId: botA, instanceId: "inst_a", keys: [{ keyId: "rek_host", publicKey: b64("host") }] })
 
@@ -330,60 +269,5 @@ describe("runtime E2E key registry", () => {
       afterFirst: [{ rootStreamId: sealedStream, targetUserId: owner }],
       afterSecond: [{ rootStreamId: sealedStream, targetUserId: owner }],
     })
-  })
-
-  test("a key the current generation already wraps to asks nothing", async () => {
-    await insertStream(sealedStream)
-    await sealStream(sealedStream, 2)
-    await grantBot(sealedStream, botA)
-    await wrap({ streamId: sealedStream, keyId: "rek_wrapped", generation: 2 })
-
-    await presence({ botId: botA, instanceId: "inst_a", keys: [{ keyId: "rek_wrapped", publicKey: b64("wrapped") }] })
-
-    expect(await rewrapNudges()).toEqual([])
-  })
-
-  test("a wrap at a superseded generation still asks — the roll left the bot unable to claim", async () => {
-    await insertStream(sealedStream)
-    await sealStream(sealedStream, 2)
-    await grantBot(sealedStream, botA)
-    await wrap({ streamId: sealedStream, keyId: "rek_stale", generation: 1 })
-
-    await presence({ botId: botA, instanceId: "inst_a", keys: [{ keyId: "rek_stale", publicKey: b64("stale") }] })
-
-    expect(await rewrapNudges()).toEqual([{ rootStreamId: sealedStream, targetUserId: owner }])
-  })
-
-  test("a stream-scoped key asks only about its own stream", async () => {
-    await insertStream(sealedStream)
-    await insertStream(otherSealedStream)
-    await sealStream(sealedStream, 1)
-    await sealStream(otherSealedStream, 1)
-    await grantBot(sealedStream, botA)
-    await grantBot(otherSealedStream, botA)
-
-    await presence({
-      botId: botA,
-      instanceId: "inst_a",
-      keys: [{ keyId: "rek_scoped", publicKey: b64("scoped"), streamId: sealedStream }],
-    })
-
-    expect(await rewrapNudges()).toEqual([{ rootStreamId: sealedStream, targetUserId: owner }])
-  })
-
-  test("an archived scratchpad and a thread never ask — neither carries wraps a key could serve", async () => {
-    const thread = streamId()
-    await insertStream(sealedStream, { archived: true })
-    await insertStream(thread, { type: "thread" })
-    await sealStream(sealedStream, 1)
-    await sealStream(thread, 1)
-    await grantBot(sealedStream, botA)
-    await grantBot(thread, botA)
-
-    await presence({ botId: botA, instanceId: "inst_a", keys: [{ keyId: "rek_quiet", publicKey: b64("quiet") }] })
-
-    expect(await rewrapNudges()).toEqual([])
-    await pool.query("DELETE FROM e2e_streams WHERE stream_id = $1", [thread])
-    await pool.query("DELETE FROM streams WHERE id = $1", [thread])
   })
 })

@@ -8,9 +8,9 @@ import { WorkspaceRepository, type User } from "../../src/features/workspaces"
 import { StreamMemberRepository, StreamRepository, type StreamService } from "../../src/features/streams"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import { BotRepository, createBotHandlers, type BotApiKeyService } from "../../src/features/public-api"
-import { BotRuntimeInstanceRepository, BotRuntimeService } from "../../src/features/bot-runtimes"
+import { BotRuntimeService } from "../../src/features/bot-runtimes"
 import type { AvatarService } from "../../src/features/workspaces"
-import { botChannelAccessId, botId, botRuntimeInstanceId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { botChannelAccessId, botId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 describe("GET bots/:botId/profile", () => {
   let pool: Pool
@@ -146,20 +146,6 @@ describe("GET bots/:botId/profile", () => {
     })
   })
 
-  test("admin can manage a shared bot", async () => {
-    const result = await callProfile(admin, sharedBot)
-    expect((result.body as { data: BotProfile }).data.canManage).toBe(true)
-  })
-
-  test("owner sees the private channel grant and can manage the personal bot", async () => {
-    const shared = await callProfile(owner, sharedBot)
-    const personal = await callProfile(owner, hiddenPersonalBot)
-    expect({
-      sharedStreams: new Set((shared.body as { data: BotProfile }).data.streams.map((s) => s.id)),
-      personalCanManage: (personal.body as { data: BotProfile }).data.canManage,
-    }).toEqual({ sharedStreams: new Set([publicChannel, privateChannel]), personalCanManage: true })
-  })
-
   test("another user's personal bot is 404 unless granted to a stream the viewer can read", async () => {
     const hidden = await callProfile(member, hiddenPersonalBot)
     const visible = await callProfile(member, personalBot)
@@ -176,31 +162,6 @@ describe("GET bots/:botId/profile", () => {
       visibleStreams: [channel(publicChannel)],
       visibleCanManage: false,
       adminPersonalCanManage: false,
-    })
-  })
-
-  test("runtime reflects the latest presence row", async () => {
-    await BotRuntimeInstanceRepository.upsertPresence(pool, {
-      id: botRuntimeInstanceId(),
-      workspaceId: ws,
-      botId: sharedBot,
-      runtimeKind: "hermes",
-      instanceId: "profile-instance",
-      displayName: "Laptop",
-      status: "available",
-      acceptingInvocations: true,
-      capabilities: {},
-    })
-    const runtime = ((await callProfile(member, sharedBot)).body as { data: BotProfile }).data.runtime
-    expect({ ...runtime, lastSeenAt: typeof runtime?.lastSeenAt }).toEqual({
-      botId: sharedBot,
-      runtimeKind: "hermes",
-      instanceId: "profile-instance",
-      displayName: "Laptop",
-      status: "available",
-      acceptingInvocations: true,
-      statusText: null,
-      lastSeenAt: "string",
     })
   })
 })

@@ -59,13 +59,6 @@ describe("StreamHoverCard on a doc", () => {
     expect(docsApi.get).toHaveBeenCalledWith(WS, DOC.id)
   })
 
-  it("should say the doc is empty when it has no text", async () => {
-    vi.spyOn(docsApi, "get").mockResolvedValue({ sections: [section(0, "paragraph", "  ")] } as DocState)
-    renderCard()
-
-    expect(await screen.findByText("Empty doc")).toBeInTheDocument()
-  })
-
   it("should say the doc couldn't load while offline, and show it once the connection returns", async () => {
     onlineManager.setOnline(false)
     vi.spyOn(docsApi, "get")

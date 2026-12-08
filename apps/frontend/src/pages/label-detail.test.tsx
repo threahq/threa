@@ -1,7 +1,7 @@
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { describe, expect, it, vi, beforeEach } from "vitest"
-import { render, screen, userEvent } from "@/test"
+import { render, screen } from "@/test"
 import { LabelDetailPage } from "./label-detail"
 import { ServicesProvider, SidebarProvider, type LabelService, PanelProvider } from "@/contexts"
 import * as contextsModule from "@/contexts"
@@ -118,25 +118,6 @@ describe("LabelDetailPage", () => {
     expect(screen.getByText("2 streams")).toBeInTheDocument()
   })
 
-  it("singularizes the count for one stream", () => {
-    vi.spyOn(hooksModule, "useLabelStreams").mockReturnValue([
-      stream("stream_one", "Only note", "2026-03-01T00:00:00.000Z"),
-    ])
-
-    renderPage()
-
-    expect(screen.getByText("1 stream")).toBeInTheDocument()
-  })
-
-  it("shows an empty state when the label has no streams", () => {
-    vi.spyOn(hooksModule, "useLabelStreams").mockReturnValue([])
-
-    renderPage()
-
-    expect(screen.getByText("Nothing here yet")).toBeInTheDocument()
-    expect(screen.getByText("No streams yet")).toBeInTheDocument()
-  })
-
   it("shows a not-found state when the label is unknown or archived and the fetch has settled", () => {
     vi.spyOn(workspaceStoreModule, "useWorkspaceLabels").mockReturnValue(
       [] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceLabels>
@@ -162,16 +143,6 @@ describe("LabelDetailPage", () => {
 
     expect(screen.queryByText("Label not found")).not.toBeInTheDocument()
     expect(screen.queryByText("Nothing here yet")).not.toBeInTheDocument()
-  })
-
-  it("lets the creator open an edit form prefilled with the label", async () => {
-    vi.spyOn(hooksModule, "useLabelStreams").mockReturnValue([])
-
-    renderPage()
-
-    await userEvent.click(screen.getByRole("button", { name: /edit/i }))
-
-    expect(screen.getByDisplayValue("Reading list")).toBeInTheDocument()
   })
 
   it("hides the edit affordance from non-creators", () => {

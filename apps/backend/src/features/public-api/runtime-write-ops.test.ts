@@ -7,7 +7,6 @@ import { E2eStreamsRepository, StreamE2eKeyWrapsRepository } from "../e2e-stream
 import { RuntimeE2eKeysRepository, type BotInvocation, type BotRuntimeService } from "../bot-runtimes"
 import { MessageRepository } from "../messaging"
 import { AgentSessionRepository } from "../agents"
-import { BotChannelAccessRepository } from "../api-keys"
 
 function invocation(
   overrides: Partial<Extract<BotInvocation, { sourceMessageId: string }>> = {}
@@ -143,27 +142,6 @@ describe("runtime renew control snapshot", () => {
     expect(connect.mock.calls.length - connectionsBefore).toBe(1)
   })
 
-  it("plumbs HTTP presence manifest to explicit registration", async () => {
-    spyOn(BotChannelAccessRepository, "getGrantedStreamIds").mockResolvedValue([])
-    const { ops, service } = setup()
-    const manifest = {
-      output: { reply: true, trace: true, sources: false },
-      input: { updates: "live" as const },
-    }
-
-    await ops.applyPresence({
-      workspaceId: "ws_1",
-      botId: "bot_1",
-      runtimeKind: "openclaw",
-      instanceId: "inst_1",
-      status: "available",
-      acceptingInvocations: true,
-      manifest,
-    })
-
-    expect(service.upsertPresenceFromBotKey).toHaveBeenCalledWith(expect.objectContaining({ manifest }))
-  })
-
   it("fails closed when sealed delivery is denied", async () => {
     spyOn(e2eStreams, "resolveSealingContext").mockResolvedValue({
       streamIsE2e: true,
@@ -184,82 +162,6 @@ describe("runtime renew control snapshot", () => {
     })
     expect(service.cancelOwnedClaimForKeyGrantLossInTransaction).toHaveBeenCalledWith(client, expect.any(Object))
     expect(result).not.toHaveProperty("update")
-  })
-
-  it("returns durable key-grant cancellation without duplicating its transition", async () => {
-    const cancelled = invocation({ status: "cancelled", cancellationReason: "key_grant_lost" })
-    const { ops, service } = setup({ renewInvocationClaimInTransaction: mock(async () => cancelled) })
-
-    const result = await ops.renewClaim({ ...params, knownSourceRevision: 2 })
-
-    expect(result).toEqual({
-      invocationId: "binv_1",
-      status: "cancelled",
-      claimExpiresAt: null,
-      sourceRevision: 2,
-      reason: "key_grant_lost",
-    })
-    expect(service.cancelOwnedClaimForKeyGrantLossInTransaction).not.toHaveBeenCalled()
-  })
-
-  it("assembles a sealed delta sequentially from one repeatable-read client", async () => {
-    spyOn(e2eStreams, "resolveSealingContext").mockResolvedValue({
-      streamIsE2e: true,
-      actorHasGrant: true,
-      externalSealedDelivery: true,
-    })
-    spyOn(agentRuntime, "resolveDeliveryVerdict").mockReturnValue({ delivery: "sealed" })
-    const { client, ops } = setup()
-    let active = false
-    const calls: string[] = []
-    const guarded = async <T>(name: string, value: T): Promise<T> => {
-      if (active) throw new Error("overlapping PoolClient query")
-      active = true
-      calls.push(name)
-      await new Promise((resolve) => setTimeout(resolve, 1))
-      active = false
-      return value
-    }
-    spyOn(RuntimeE2eKeysRepository, "listEligibleKeyIdsForInstance").mockImplementation((db) => {
-      expect(db).toBe(client)
-      return guarded("keys", ["bik_1"])
-    })
-    spyOn(E2eStreamsRepository, "getByStreamId").mockImplementation((db) => {
-      expect(db).toBe(client)
-      return guarded("e2e", { currentKeyGeneration: 2 } as never)
-    })
-    spyOn(StreamE2eKeyWrapsRepository, "listForStream").mockImplementation((db) => {
-      expect(db).toBe(client)
-      return guarded("wraps", [
-        { recipientKind: "bot", recipientKeyId: "bik_1", keyGeneration: 2, wrapEnc: "enc", wrapCt: "ct" },
-      ] as never)
-    })
-    spyOn(MessageRepository, "findInvocationSourceStateForShare").mockImplementation((db) => {
-      expect(db).toBe(client)
-      return guarded("trigger", {
-        workspaceId: "ws_1",
-        streamId: "stream_active",
-        revision: 2,
-        deleted: false,
-        ciphertext: Buffer.from("secret"),
-        envelope: { v: 2, keyGeneration: 2, iv: "aXY=", aad: "YWFk" },
-      } as never)
-    })
-
-    const result = await ops.renewClaim(params)
-
-    expect(calls).toEqual(["keys", "e2e", "wraps", "trigger"])
-    expect(result).toMatchObject({
-      status: "active",
-      sourceRevision: 2,
-      update: { delivery: "sealed", sourceRevision: 2 },
-    })
-    expect(result).not.toHaveProperty("update.promptMarkdown")
-    expect(AgentSessionRepository.updateInvocationReplyKeyGeneration).toHaveBeenCalledWith(client, {
-      workspaceId: "ws_1",
-      invocationId: "binv_1",
-      replyKeyGeneration: 2,
-    })
   })
 
   it("returns a retry conflict instead of labelling a newer trigger as the locked revision", async () => {

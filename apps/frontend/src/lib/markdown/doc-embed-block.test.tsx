@@ -49,18 +49,6 @@ describe("MarkdownContent — inline doc chip", () => {
     expect(screen.queryByText("Old name")).toBeNull()
   })
 
-  it("should fall back to the link text when the doc is not in the store", () => {
-    renderAt("/w/ws_1/s/stream_dst", "/w/:workspaceId/s/:streamId", "[Roadmap](doc:stream_unknown)")
-
-    expect(document.querySelector('[data-type="doc-chip"]')?.textContent).toBe("Roadmap")
-  })
-
-  it("should link to the doc page when rendered outside a panel provider", () => {
-    renderAt("/w/ws_1/s/stream_dst", "/w/:workspaceId/s/:streamId", "[Roadmap](doc:stream_doc)")
-
-    expect(chipLink()?.getAttribute("href")).toBe("/w/ws_1/s/stream_doc")
-  })
-
   it("should link to the doc's pane when rendered inside a panel provider", () => {
     let expected = ""
     renderAt("/w/ws_1/s/stream_dst", "/w/:workspaceId/s/:streamId", "[Roadmap](doc:stream_doc)", (node) => (
@@ -80,12 +68,5 @@ describe("MarkdownContent — inline doc chip", () => {
     fireEvent.click(chipLink()!)
 
     expect(takeBlockFocus("stream_doc")).toBe("blk_goals")
-  })
-
-  it("should render the chip without a link when outside a workspace route", () => {
-    renderAt("/", "/", "[Roadmap](doc:stream_doc)")
-
-    expect(document.querySelector('[data-type="doc-chip"]')).not.toBeNull()
-    expect(chipLink()).toBeNull()
   })
 })

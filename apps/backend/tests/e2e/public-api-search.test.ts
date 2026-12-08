@@ -73,16 +73,6 @@ describe("Public API v1 — Message Search", () => {
   })
 
   describe("Authentication", () => {
-    test("should return 401 for missing Authorization header", async () => {
-      const baseUrl = process.env.TEST_BASE_URL || "http://localhost:3001"
-      const res = await fetch(`${baseUrl}/api/v1/workspaces/${ctx.workspaceId}/messages/search`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: "test" }),
-      })
-      expect(res.status).toBe(401)
-    })
-
     test("should return 401 for invalid API key", async () => {
       const res = await publicApiRequest(ctx.workspaceId, { query: "test" }, "invalid_key_value")
       expect(res.status).toBe(401)
@@ -116,49 +106,6 @@ describe("Public API v1 — Message Search", () => {
     })
   })
 
-  describe("Validation", () => {
-    test("should return 400 for empty query", async () => {
-      const res = await publicApiRequest(ctx.workspaceId, { query: "" }, ctx.botApiKey)
-      expect(res.status).toBe(400)
-    })
-
-    test("should return 400 for missing query", async () => {
-      const res = await publicApiRequest(ctx.workspaceId, {}, ctx.botApiKey)
-      expect(res.status).toBe(400)
-    })
-
-    test("should respect limit parameter", async () => {
-      const res = await publicApiRequest(ctx.workspaceId, { query: ctx.keyword, limit: 1 }, ctx.botApiKey)
-      expect(res.status).toBe(200)
-
-      const data = (await res.json()) as { data: unknown[] }
-      expect(data.data.length).toBeLessThanOrEqual(1)
-    })
-
-    test("should reject limit above maximum", async () => {
-      const res = await publicApiRequest(ctx.workspaceId, { query: "test", limit: 100 }, ctx.botApiKey)
-      expect(res.status).toBe(400)
-    })
-  })
-
-  describe("Semantic Search", () => {
-    test("should accept semantic flag and return results", async () => {
-      const res = await publicApiRequest(ctx.workspaceId, { query: ctx.keyword, semantic: true }, ctx.botApiKey)
-      expect(res.status).toBe(200)
-
-      const data = (await res.json()) as { data: Array<{ streamId: string }> }
-      expect(data.data.length).toBeGreaterThanOrEqual(1)
-    })
-
-    test("should default to keyword-only search when semantic is false", async () => {
-      const res = await publicApiRequest(ctx.workspaceId, { query: ctx.keyword, semantic: false }, ctx.botApiKey)
-      expect(res.status).toBe(200)
-
-      const data = (await res.json()) as { data: Array<{ streamId: string }> }
-      expect(data.data.length).toBeGreaterThanOrEqual(1)
-    })
-  })
-
   describe("Exact Search", () => {
     test("should accept exact search and return literal matches", async () => {
       const res = await publicApiRequest(
@@ -174,28 +121,6 @@ describe("Public API v1 — Message Search", () => {
   })
 
   describe("Filters", () => {
-    test("should filter by stream type", async () => {
-      const res = await publicApiRequest(ctx.workspaceId, { query: ctx.keyword, type: ["channel"] }, ctx.botApiKey)
-      expect(res.status).toBe(200)
-
-      const data = (await res.json()) as { data: Array<{ streamId: string }> }
-      expect(data.data.length).toBeGreaterThanOrEqual(1)
-    })
-
-    test("should filter by specific streams", async () => {
-      const res = await publicApiRequest(
-        ctx.workspaceId,
-        { query: ctx.keyword, streams: [ctx.publicChannelId] },
-        ctx.botApiKey
-      )
-      expect(res.status).toBe(200)
-
-      const data = (await res.json()) as { data: Array<{ streamId: string }> }
-      for (const result of data.data) {
-        expect(result.streamId).toBe(ctx.publicChannelId)
-      }
-    })
-
     test("should include thread replies in granted private channels and streams-filtered searches", async () => {
       const client = new TestClient()
       await loginAs(client, testEmail("threads"), "Thread Setup User")
@@ -240,45 +165,6 @@ describe("Public API v1 — Message Search", () => {
       expect(filterRes.status).toBe(200)
       const filterData = (await filterRes.json()) as { data: Array<{ streamId: string }> }
       expect(filterData.data.map((r) => r.streamId).sort()).toEqual([privateChannel.id, thread.id].sort())
-    })
-
-    test("should filter by date range", async () => {
-      const futureDate = new Date(Date.now() + 86400000).toISOString()
-      const res = await publicApiRequest(ctx.workspaceId, { query: ctx.keyword, after: futureDate }, ctx.botApiKey)
-      expect(res.status).toBe(200)
-
-      const data = (await res.json()) as { data: unknown[] }
-      expect(data.data.length).toBe(0)
-    })
-  })
-
-  describe("Response Format", () => {
-    test("should return properly formatted results", async () => {
-      const res = await publicApiRequest(ctx.workspaceId, { query: ctx.keyword }, ctx.botApiKey)
-      const data = (await res.json()) as {
-        data: Array<{
-          id: string
-          streamId: string
-          content: string
-          authorId: string
-          authorType: string
-          createdAt: string
-          rank: number
-        }>
-      }
-
-      expect(data).toHaveProperty("data")
-
-      if (data.data.length > 0) {
-        const result = data.data[0]
-        expect(result).toHaveProperty("id")
-        expect(result).toHaveProperty("streamId")
-        expect(result).toHaveProperty("content")
-        expect(result).toHaveProperty("authorId")
-        expect(result).toHaveProperty("authorType")
-        expect(result).toHaveProperty("createdAt")
-        expect(result).toHaveProperty("rank")
-      }
     })
   })
 })

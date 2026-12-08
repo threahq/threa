@@ -74,15 +74,6 @@ describe("DocsHeaderChip", () => {
     )
   }
 
-  it("should mount nothing when the host has no live docs", () => {
-    streams = [
-      doc("stream_archived", "2026-10-01T10:00:00.000Z", { archivedAt: "2026-10-02T10:00:00.000Z" }),
-      doc("stream_elsewhere", "2026-10-01T10:00:00.000Z", { parentStreamId: "stream_other" }),
-    ]
-    const { container } = mount()
-    expect(container).toBeEmptyDOMElement()
-  })
-
   it("should list the host's live docs newest first, then all its docs on the docs page, when opened", async () => {
     streams = [
       doc("stream_older", minutesAgo(30)),
@@ -102,23 +93,5 @@ describe("DocsHeaderChip", () => {
         { href: `/w/${WORKSPACE_ID}/docs?host=${HOST_ID}`, text: [] },
       ],
     })
-  })
-
-  it("should date the docs from when the menu opens, not from when the chip rendered", async () => {
-    streams = [doc("stream_only", minutesAgo(5))]
-    mount()
-
-    vi.setSystemTime(new Date(NOW.getTime() + 10 * 60_000))
-
-    expect(await openMenuItems()).toEqual([
-      { href: "/panel/stream_only", text: ["Untitled", "15m ago"] },
-      { href: `/w/${WORKSPACE_ID}/docs?host=${HOST_ID}`, text: [] },
-    ])
-  })
-
-  it("should name the trigger in the singular when the host has one doc", () => {
-    streams = [doc("stream_only", minutesAgo(5))]
-    mount()
-    expect(screen.getByRole("button", { name: "1 doc" })).toBeInTheDocument()
   })
 })

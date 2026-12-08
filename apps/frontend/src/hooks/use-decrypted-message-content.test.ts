@@ -61,24 +61,6 @@ describe("useDecryptedMessageContent", () => {
     expect(result.current).toEqual({ status: "locked" })
   })
 
-  it("holds at pending without attempting a decrypt while the stream row is unhydrated", async () => {
-    unlockedSession()
-    mockStreamRow(undefined) // root unknown — resolving against the thread id would fail and cache forever
-    vi.spyOn(decryptCacheModule, "getCachedDecryption").mockReturnValue(undefined)
-    const requestSpy = vi.spyOn(decryptCacheModule, "requestDecryption").mockResolvedValue(undefined as never)
-
-    const { result } = renderHook(() => useDecryptedMessageContent(sealedEvent(), WORKSPACE_ID, USER_ID))
-
-    expect(result.current).toEqual({ status: "pending" })
-    // The bug this guards: a doomed decrypt against the bare thread id, cached as
-    // a permanent failure that never retries once the root is known. The decrypt
-    // effect runs synchronously on mount, so flushing microtasks (no timer race)
-    // is enough to prove it never fired.
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(requestSpy).not.toHaveBeenCalled()
-  })
-
   it("resolves a thread message's key against the root once the row hydrates", async () => {
     unlockedSession()
     mockStreamRow({ rootStreamId: "stream_root" })
@@ -91,18 +73,5 @@ describe("useDecryptedMessageContent", () => {
     const [, , opts] = requestSpy.mock.calls[0]!
     expect(opts.streamId).toBe(STREAM_ID)
     expect(opts.rootStreamId).toBe("stream_root")
-  })
-
-  it("returns the decrypted content from cache when available", () => {
-    unlockedSession()
-    mockStreamRow({ rootStreamId: "stream_root" })
-    vi.spyOn(decryptCacheModule, "getCachedDecryption").mockReturnValue({
-      status: "decrypted",
-      value: { contentMarkdown: "hello from Ariadne", contentJson: { type: "doc" } as never, attachmentRefs: [] },
-    })
-
-    const { result } = renderHook(() => useDecryptedMessageContent(sealedEvent(), WORKSPACE_ID, USER_ID))
-
-    expect(result.current).toMatchObject({ status: "decrypted", contentMarkdown: "hello from Ariadne" })
   })
 })

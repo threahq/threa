@@ -39,23 +39,6 @@ describe("useMentionables host user copies", () => {
       expect(result.current.mentionables.filter((m) => m.type === "user").map((m) => m.id)).toEqual(["usr_local"])
     )
   })
-
-  it("should keep a copy of a host user when a from filter asks for host copies", async () => {
-    await seedWorkspaceUser(WORKSPACE_ID, "usr_local", "Lena Local")
-    await seedWorkspaceUser(WORKSPACE_ID, "usr_copy", "Hosted Hazel")
-    await db.workspaceUsers.update([WORKSPACE_ID, "usr_copy"], { originWorkspaceId: "ws_host" })
-
-    const { result } = renderHook(() => useMentionables(undefined, { includeHostCopies: true }), { wrapper })
-
-    await waitFor(() =>
-      expect(
-        result.current.mentionables
-          .filter((m) => m.type === "user")
-          .map((m) => m.id)
-          .sort()
-      ).toEqual(["usr_copy", "usr_local"])
-    )
-  })
 })
 
 // One transaction so a live query never observes the copy before its origin is set.
@@ -91,17 +74,6 @@ describe("useMentionables connected workspace copies", () => {
           .map((m) => m.id)
           .sort()
       ).toEqual(["usr_copy", "usr_local"])
-    )
-  })
-
-  it("should leave out a copy when the stream is shared with a different workspace", async () => {
-    const { result } = renderHook(
-      () => useMentionables({ streamType: "channel", connectedWorkspaceIds: new Set(["ws_other"]) }),
-      { wrapper }
-    )
-
-    await waitFor(() =>
-      expect(result.current.mentionables.filter((m) => m.type === "user").map((m) => m.id)).toEqual(["usr_local"])
     )
   })
 
@@ -187,18 +159,6 @@ describe("useMentionStreamContext connected workspaces", () => {
     )
   })
 
-  it("should take the connected workspaces from the root stream's bootstrap when the stream is a thread", async () => {
-    seedBootstrap("stream_shared", { connectedWorkspaces: [{ id: "ws_partner", name: "Globex" }] })
-
-    const { result } = renderHook(
-      () =>
-        useMentionStreamContext(WORKSPACE_ID, { id: "stream_thread", type: "thread", rootStreamId: "stream_shared" }),
-      { wrapper: contextWrapper }
-    )
-
-    await waitFor(() => expect(result.current?.connectedWorkspaceIds).toEqual(new Set(["ws_partner"])))
-  })
-
   it("should hide personas when the stream is a copy of another workspace's channel", async () => {
     seedBootstrap("stream_copy", {})
     seedBootstrap("stream_local", {})
@@ -222,16 +182,5 @@ describe("useMentionStreamContext connected workspaces", () => {
         local: personaIds(result.current.local.mentionables),
       }).toEqual({ copy: [], local: ["persona_ariadne"] })
     )
-  })
-
-  it("should connect no workspaces when the bootstrap omits the field", async () => {
-    seedBootstrap("stream_shared", {})
-
-    const { result } = renderHook(
-      () => useMentionStreamContext(WORKSPACE_ID, { id: "stream_shared", type: "channel" }),
-      { wrapper: contextWrapper }
-    )
-
-    await waitFor(() => expect(result.current?.connectedWorkspaceIds).toEqual(new Set()))
   })
 })

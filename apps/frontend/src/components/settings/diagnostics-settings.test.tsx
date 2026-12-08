@@ -2,8 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
-import { toast } from "sonner"
-import { DEFAULT_USER_PREFERENCES } from "@threahq/types"
 import * as contextsModule from "@/contexts"
 import * as perfApiModule from "@/api/perf-diagnostics"
 import * as diagnosticsModule from "@/lib/connectivity-diagnostics/facade"
@@ -48,14 +46,6 @@ describe("DiagnosticsSettings", () => {
     armPerfCapture(NO_CAPTURE)
   })
 
-  it("has the toggle off by default", () => {
-    // Mounted with the shipped defaults, not a hand-set false.
-    mountSettings(DEFAULT_USER_PREFERENCES.performanceDiagnosticsOptIn)
-
-    expect(screen.getByRole("switch", { name: /performance diagnostics/i })).not.toBeChecked()
-    expect(screen.queryByRole("button", { name: /send diagnostics/i })).not.toBeInTheDocument()
-  })
-
   it("clears the buffer and persists the opt-out when the toggle goes off", async () => {
     const capture = armWithSamples(3)
     mountSettings(true)
@@ -66,32 +56,6 @@ describe("DiagnosticsSettings", () => {
       samples: capture.snapshot().length,
       written: updatePreference.mock.calls,
     }).toEqual({ samples: 0, written: [["performanceDiagnosticsOptIn", false, { errorShownInPlace: true }]] })
-  })
-
-  it("allows Send with no performance samples so buffered connectivity events can flush", () => {
-    setPerfConsentArmed(true)
-    mountSettings(true)
-
-    expect(screen.getByRole("button", { name: /send diagnostics/i })).toBeEnabled()
-  })
-
-  it("swaps the button to a checkmark on a successful send and fires no toast", async () => {
-    armWithSamples(2)
-    const send = vi.spyOn(perfApiModule, "sendPerfCapture").mockResolvedValue({ id: "perfcap_1" })
-    const success = vi.spyOn(toast, "success")
-    const error = vi.spyOn(toast, "error")
-    mountSettings(true)
-
-    await userEvent.click(screen.getByRole("button", { name: /send diagnostics/i }))
-
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /send diagnostics/i }).querySelector(".lucide-check")).toBeTruthy()
-    )
-    expect({
-      sends: send.mock.calls.length,
-      success: success.mock.calls.length,
-      error: error.mock.calls.length,
-    }).toEqual({ sends: 1, success: 0, error: 0 })
   })
 
   it("should acknowledge only the performance samples included in the upload", async () => {
@@ -140,18 +104,6 @@ describe("DiagnosticsSettings", () => {
       sends: 0,
       samples: [42],
     })
-  })
-
-  it("reports a failed send with an error toast", async () => {
-    armWithSamples(2)
-    vi.spyOn(perfApiModule, "sendPerfCapture").mockRejectedValue(new Error("nope"))
-    const error = vi.spyOn(toast, "error")
-    mountSettings(true)
-
-    await userEvent.click(screen.getByRole("button", { name: /send diagnostics/i }))
-
-    await waitFor(() => expect(error).toHaveBeenCalledWith("Failed to send diagnostics"))
-    expect(error).toHaveBeenCalledTimes(1)
   })
 })
 

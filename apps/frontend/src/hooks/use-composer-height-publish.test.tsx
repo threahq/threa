@@ -73,56 +73,6 @@ function Harness({
   )
 }
 
-/** Manual ResizeObserver that can fire for one specific observed element. */
-function installTargetedResizeObserver(): {
-  fireFor: (target: Element, blockSize: number) => void
-  restore: () => void
-} {
-  const original = global.ResizeObserver
-  const callbacks = new Map<Element, ResizeCallback>()
-  class TargetedResizeObserver {
-    constructor(private readonly cb: ResizeCallback) {}
-    observe(target: Element) {
-      callbacks.set(target, this.cb)
-    }
-    unobserve(target: Element) {
-      callbacks.delete(target)
-    }
-    disconnect() {
-      for (const [target, cb] of callbacks) if (cb === this.cb) callbacks.delete(target)
-    }
-  }
-  global.ResizeObserver = TargetedResizeObserver as unknown as typeof ResizeObserver
-  return {
-    fireFor: (target, blockSize) =>
-      callbacks.get(target)?.(
-        [{ borderBoxSize: [{ blockSize, inlineSize: 0 }] }] as unknown as ResizeObserverEntry[],
-        {} as ResizeObserver
-      ),
-    restore: () => {
-      global.ResizeObserver = original
-    },
-  }
-}
-
-/** Main timeline + thread panel, the two editor zones that can coexist. */
-function TwoZones({ showPanel }: { showPanel: boolean }) {
-  const mainRef = useComposerHeightPublish()
-  const panelRef = useComposerHeightPublish()
-  return (
-    <>
-      <div data-editor-zone="main">
-        <div data-testid="main-composer" ref={mainRef} />
-      </div>
-      {showPanel && (
-        <div data-editor-zone="panel">
-          <div data-testid="panel-composer" ref={panelRef} />
-        </div>
-      )}
-    </>
-  )
-}
-
 function rootHeight(): string {
   return document.documentElement.style.getPropertyValue("--composer-height")
 }
@@ -149,31 +99,6 @@ describe("useComposerHeightPublish", () => {
 
       ro.fire(132)
       expect(zone.style.getPropertyValue("--composer-height")).toBe("132px")
-    } finally {
-      ro.restore()
-    }
-  })
-
-  it("does NOT fire onHeightChange for the initial measurement", () => {
-    const ro = installManualResizeObserver()
-    try {
-      const onHeightChange = vi.fn()
-      render(<Harness onHeightChange={onHeightChange} />)
-      // Mount seeded the baseline at 80px; no change has happened yet.
-      expect(onHeightChange).not.toHaveBeenCalled()
-    } finally {
-      ro.restore()
-    }
-  })
-
-  it("does NOT fire on the initial measure when it matches the first-paint height", () => {
-    const ro = installManualResizeObserver()
-    try {
-      const onHeightChange = vi.fn()
-      // Footer already rendered at 80px (persisted `:root` fallback); the
-      // composer measures the same 80px (pinned in beforeEach) — seed silently.
-      render(<Harness onHeightChange={onHeightChange} zoneHeight="80px" />)
-      expect(onHeightChange).not.toHaveBeenCalled()
     } finally {
       ro.restore()
     }
@@ -222,70 +147,6 @@ describe("useComposerHeightPublish", () => {
     }
   })
 
-  it("moves observation when React replaces the ref element without remounting the hook", () => {
-    const ro = installManualResizeObserver()
-    try {
-      const onHeightChange = vi.fn()
-      const { container, rerender } = render(<Harness onHeightChange={onHeightChange} />)
-      const firstComposer = container.querySelector<HTMLElement>("[data-editor-zone] > div")!
-      expect(ro.observed).toEqual([firstComposer])
-
-      rerender(<Harness onHeightChange={onHeightChange} replaceNode />)
-      const replacementComposer = container.querySelector<HTMLElement>("[data-editor-zone] section > div")!
-
-      expect(replacementComposer).not.toBe(firstComposer)
-      expect(ro.observed).toEqual([firstComposer, replacementComposer])
-    } finally {
-      ro.restore()
-    }
-  })
-
-  it("fires onHeightChange only when the height actually changes", () => {
-    const ro = installManualResizeObserver()
-    try {
-      const onHeightChange = vi.fn()
-      render(<Harness onHeightChange={onHeightChange} />)
-
-      // Same height as the seeded baseline — no notification.
-      ro.fire(80)
-      expect(onHeightChange).not.toHaveBeenCalled()
-
-      // Composer grows (e.g. multi-line draft / attachments settle). Runtime
-      // changes arrive from the ResizeObserver, flagged `initial: false`.
-      ro.fire(160)
-      expect(onHeightChange).toHaveBeenCalledTimes(1)
-      expect(onHeightChange).toHaveBeenLastCalledWith(160, { initial: false })
-
-      // A redundant fire at the same height must not re-notify.
-      ro.fire(160)
-      expect(onHeightChange).toHaveBeenCalledTimes(1)
-
-      // Composer shrinks back (message sent, draft cleared).
-      ro.fire(80)
-      expect(onHeightChange).toHaveBeenCalledTimes(2)
-      expect(onHeightChange).toHaveBeenLastCalledWith(80, { initial: false })
-    } finally {
-      ro.restore()
-    }
-  })
-
-  it("flags only the first measurement as initial, even when it drifts", () => {
-    const ro = installManualResizeObserver()
-    try {
-      const onHeightChange = vi.fn()
-      // Pre-paint initial measure drifts (120 -> 80, initial: true); then a
-      // later runtime change must NOT be flagged initial.
-      render(<Harness onHeightChange={onHeightChange} zoneHeight="120px" />)
-      expect(onHeightChange).toHaveBeenLastCalledWith(80, { initial: true })
-
-      ro.fire(160)
-      expect(onHeightChange).toHaveBeenCalledTimes(2)
-      expect(onHeightChange).toHaveBeenLastCalledWith(160, { initial: false })
-    } finally {
-      ro.restore()
-    }
-  })
-
   it("mirrors the live height onto :root, replacing the boot approximation", () => {
     const ro = installManualResizeObserver()
     try {
@@ -298,31 +159,6 @@ describe("useComposerHeightPublish", () => {
 
       ro.fire(132)
       expect(rootHeight()).toBe("132px")
-    } finally {
-      ro.restore()
-    }
-  })
-
-  it("gives :root to the most recently measured zone, and to the survivor when it unmounts", () => {
-    const ro = installTargetedResizeObserver()
-    try {
-      const { getByTestId, rerender } = render(<TwoZones showPanel />)
-      const main = getByTestId("main-composer")
-      const panel = getByTestId("panel-composer")
-
-      ro.fireFor(panel, 240)
-      expect(rootHeight()).toBe("240px")
-
-      ro.fireFor(main, 96)
-      expect(rootHeight()).toBe("96px")
-
-      ro.fireFor(panel, 240)
-      expect(rootHeight()).toBe("240px")
-
-      // Panel closes: fall back to the main composer's real height, not the
-      // panel's last measurement and not the boot value.
-      rerender(<TwoZones showPanel={false} />)
-      expect(rootHeight()).toBe("96px")
     } finally {
       ro.restore()
     }

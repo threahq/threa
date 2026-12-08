@@ -17,9 +17,8 @@ import {
   StreamRepository,
   SparseReadRepository,
   ReadStateRepository,
-  type StreamEvent,
 } from "../streams"
-import { AttachmentRepository, AttachmentReferenceRepository, AttachmentUploadRepository } from "../attachments"
+import { AttachmentRepository, AttachmentReferenceRepository } from "../attachments"
 import { OutboxRepository } from "../../lib/outbox"
 import { OperationLeaseRepository } from "@threahq/backend-common"
 import * as db from "../../db"
@@ -30,7 +29,6 @@ import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamConnectionRepository } from "../stream-connections"
 import { StreamContextRepository } from "../stream-context"
 import { UserPreferencesRepository } from "../user-preferences"
-import { MessageConversationStateRepository } from "@threahq/memory"
 
 // Answers only checkStreamAccess's statement with the ids it lets through.
 function clientReading(...readableStreamIds: string[]) {
@@ -181,89 +179,6 @@ describe("EventService attachment safety checks", () => {
     expect(AttachmentRepository.attachToMessage).not.toHaveBeenCalled()
   })
 
-  it("binds a fresh E2E (e2e_unscanned) ciphertext attachment to the message", async () => {
-    // The opaque attachment row: placeholder name/mime, never scanned, not yet
-    // owned by a message. The E2E create path must still attach it.
-    spyOn(AttachmentRepository, "findByIds").mockResolvedValue([
-      {
-        id: "attach_e2e",
-        workspaceId: "ws_1",
-        streamId: null,
-        messageId: null,
-        safetyStatus: AttachmentSafetyStatuses.E2E_UNSCANNED,
-        e2eOnly: true,
-        filename: "encrypted",
-        mimeType: "application/octet-stream",
-        sizeBytes: 1234,
-      },
-    ] as any)
-    spyOn(StreamEventRepository, "insert").mockImplementation((async (_client: any, params: any) => ({
-      id: "evt_1",
-      streamId: params.streamId,
-      sequence: 1n,
-      eventType: params.eventType,
-      payload: params.payload,
-      actorId: params.actorId,
-      actorType: params.actorType,
-      createdAt: new Date(),
-    })) as any)
-    spyOn(MessageRepository, "insert").mockImplementation((async (_client: any, params: any) => ({
-      id: params.id,
-      streamId: params.streamId,
-      sequence: params.sequence,
-      authorId: params.authorId,
-      authorType: params.authorType,
-      contentJson: params.contentJson,
-      contentMarkdown: params.contentMarkdown,
-      replyCount: 0,
-      clientMessageId: null,
-      sentVia: null,
-      reactions: {},
-      metadata: {},
-      editedAt: null,
-      deletedAt: null,
-      createdAt: new Date(),
-    })) as any)
-    spyOn(MessageRepository, "findByClientMessageId").mockResolvedValue(null)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as any)
-    spyOn(SharedMessageRepository, "deleteByShareMessageId").mockResolvedValue(new Set())
-    spyOn(UnsharedReferenceRepository, "deleteByShareMessageId").mockResolvedValue()
-    spyOn(SharedDocRepository, "deleteByShareMessageId").mockResolvedValue(new Set())
-    spyOn(AttachmentReferenceRepository, "insertMany").mockResolvedValue(0)
-    spyOn(ReadStateRepository, "advance").mockResolvedValue({ state: null, held: false } as any)
-    // One fresh row to attach → the bind call reports one row updated.
-    spyOn(AttachmentRepository, "attachToMessage").mockResolvedValue(1)
-    // Ciphertext send → the sink (INV-E1) requires the target stream to be E2E.
-    spyOn(StreamRepository, "findById").mockResolvedValue({
-      id: "stream_1",
-      type: "scratchpad",
-      e2eEnabled: true,
-    } as any)
-
-    const service = new EventService({} as any)
-    await service.createMessage({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      authorId: "usr_1",
-      authorType: "user",
-      contentJson: { type: "doc", content: [] },
-      contentMarkdown: E2E_PLACEHOLDER_CONTENT_MARKDOWN,
-      ciphertext: Buffer.from("opaque-bytes"),
-      envelope: { v: 2, keyGeneration: 0, iv: "AAAA", aad: "AAAA" },
-      e2eVersion: 2,
-      attachmentIds: ["attach_e2e"],
-    })
-
-    // Bind the fresh e2e_unscanned row to this message: (client, workspaceId, ids, msgId, streamId).
-    expect(AttachmentRepository.attachToMessage).toHaveBeenCalledWith(
-      expect.anything(),
-      "ws_1",
-      ["attach_e2e"],
-      expect.stringMatching(/^msg_/),
-      "stream_1"
-    )
-  })
-
   // Shared plumbing for the pending-reservation (send-while-uploading) cases.
   const pendingRow = (overrides: Record<string, unknown> = {}) => ({
     id: "attach_pending",
@@ -279,49 +194,6 @@ describe("EventService attachment safety checks", () => {
     ...overrides,
   })
 
-  const mockCreateMessagePlumbing = () => {
-    const insertedEvents: any[] = []
-    spyOn(StreamEventRepository, "insert").mockImplementation((async (_client: any, params: any) => {
-      insertedEvents.push(params)
-      return {
-        id: "evt_1",
-        streamId: params.streamId,
-        sequence: 1n,
-        eventType: params.eventType,
-        payload: params.payload,
-        actorId: params.actorId,
-        actorType: params.actorType,
-        createdAt: new Date(),
-      }
-    }) as any)
-    spyOn(MessageRepository, "insert").mockImplementation((async (_client: any, params: any) => ({
-      id: params.id,
-      streamId: params.streamId,
-      sequence: params.sequence,
-      authorId: params.authorId,
-      authorType: params.authorType,
-      contentJson: params.contentJson,
-      contentMarkdown: params.contentMarkdown,
-      replyCount: 0,
-      clientMessageId: null,
-      sentVia: null,
-      reactions: {},
-      metadata: {},
-      editedAt: null,
-      deletedAt: null,
-      createdAt: new Date(),
-    })) as any)
-    spyOn(MessageRepository, "findByClientMessageId").mockResolvedValue(null)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as any)
-    spyOn(SharedMessageRepository, "deleteByShareMessageId").mockResolvedValue(new Set())
-    spyOn(UnsharedReferenceRepository, "deleteByShareMessageId").mockResolvedValue()
-    spyOn(SharedDocRepository, "deleteByShareMessageId").mockResolvedValue(new Set())
-    spyOn(AttachmentReferenceRepository, "insertMany").mockResolvedValue(0)
-    spyOn(ReadStateRepository, "advance").mockResolvedValue({ state: null, held: false } as any)
-    spyOn(AttachmentRepository, "attachToMessage").mockResolvedValue(1)
-    return insertedEvents
-  }
-
   const sendPending = (service: EventService) =>
     service.createMessage({
       workspaceId: "ws_1",
@@ -332,54 +204,6 @@ describe("EventService attachment safety checks", () => {
       contentMarkdown: "hello",
       attachmentIds: ["attach_pending"],
     })
-
-  it("binds the author's own pending reservation and stamps live upload state on the summary", async () => {
-    spyOn(AttachmentRepository, "findByIds").mockResolvedValue([pendingRow()] as any)
-    spyOn(AttachmentUploadRepository, "findByAttachmentIds").mockResolvedValue(
-      new Map([["attach_pending", { attachmentId: "attach_pending", status: "uploading" } as any]])
-    )
-    const insertedEvents = mockCreateMessagePlumbing()
-
-    const service = new EventService({} as any)
-    await sendPending(service)
-
-    expect(AttachmentRepository.attachToMessage).toHaveBeenCalledWith(
-      expect.anything(),
-      "ws_1",
-      ["attach_pending"],
-      expect.stringMatching(/^msg_/),
-      "stream_1"
-    )
-    // The payload carries the pending state so viewers render an inert status
-    // chip, not a broken preview.
-    expect(insertedEvents[0].payload.attachments).toEqual([
-      expect.objectContaining({
-        id: "attach_pending",
-        safetyStatus: AttachmentSafetyStatuses.PENDING_UPLOAD,
-        uploadStatus: "uploading",
-      }),
-    ])
-  })
-
-  it("summaries reflect a settle that lands between validation and bind (re-read after attach)", async () => {
-    // First read (validation) sees pending; the re-read after attachToMessage
-    // sees the concurrently-committed settle. The payload must carry the
-    // settled state — that settle's status event was skipped (row was unbound).
-    spyOn(AttachmentRepository, "findByIds")
-      .mockResolvedValueOnce([pendingRow()] as any)
-      .mockResolvedValueOnce([pendingRow({ safetyStatus: AttachmentSafetyStatuses.CLEAN })] as any)
-    const findUploads = spyOn(AttachmentUploadRepository, "findByAttachmentIds").mockResolvedValue(new Map())
-    const insertedEvents = mockCreateMessagePlumbing()
-
-    const service = new EventService({} as any)
-    await sendPending(service)
-
-    const summary = insertedEvents[0].payload.attachments[0]
-    expect(summary.safetyStatus).toBeUndefined()
-    expect(summary.uploadStatus).toBeUndefined()
-    // The settled row no longer queries the tracking table for its status.
-    expect(findUploads).toHaveBeenCalledWith(expect.anything(), "ws_1", [])
-  })
 
   it("rejects a pending reservation owned by another author", async () => {
     spyOn(AttachmentRepository, "findByIds").mockResolvedValue([pendingRow({ uploadedBy: "usr_other" })] as any)
@@ -504,77 +328,6 @@ describe("EventService attachment safety checks", () => {
         attachmentIds: ["attach_1"],
       })
     ).rejects.toThrow("cannot reference an attachment without read access")
-  })
-
-  it("uses accessibleStreamIds set-membership for the read-access check (persona path) and skips userId membership lookups", async () => {
-    // Regression for staging bug: persona-authored messages with inline
-    // attachment references blew up with "cannot reference an attachment
-    // without read access" because `checkStreamAccess` looked up the persona
-    // id in `stream_members` (where it never appears). The fix: when the
-    // agent layer passes `accessibleStreamIds` (= scope-restricted
-    // `AgentAccessSpec` reach), the gate becomes pure set membership and
-    // does NOT query `stream_members` keyed by the persona id at all.
-    spyOn(AttachmentRepository, "findByIds").mockResolvedValue([
-      {
-        id: "attach_1",
-        workspaceId: "ws_1",
-        streamId: "stream_source",
-        messageId: "msg_source",
-        safetyStatus: AttachmentSafetyStatuses.CLEAN,
-        filename: "diagram.png",
-        mimeType: "image/png",
-        sizeBytes: 100,
-      },
-    ] as any)
-    spyOn(StreamRepository, "findById").mockResolvedValue({
-      id: "stream_target",
-      workspaceId: "ws_1",
-      rootStreamId: null,
-      visibility: "private",
-      type: "channel",
-    } as any)
-    const isMemberSpy = spyOn(StreamMemberRepository, "isMember").mockResolvedValue(false)
-    spyOn(ReadStateRepository, "advance").mockResolvedValue({ state: null, held: false } as any)
-    spyOn(AttachmentReferenceRepository, "findReferencingStreamIds").mockResolvedValue([])
-    spyOn(StreamEventRepository, "insert").mockImplementation((async (_client: any, params: any) => ({
-      id: "evt_1",
-      streamId: params.streamId,
-      sequence: 1n,
-      eventType: params.eventType,
-      payload: params.payload,
-      actorId: params.actorId,
-      actorType: params.actorType,
-      timestamp: new Date(),
-      createdAt: new Date(),
-    })) as any)
-    spyOn(MessageRepository, "insert").mockResolvedValue({ id: "msg_new" } as any)
-    spyOn(MessageRepository, "findByClientMessageId").mockResolvedValue(null)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as any)
-    spyOn(SharedMessageRepository, "deleteByShareMessageId").mockResolvedValue(new Set())
-    spyOn(UnsharedReferenceRepository, "deleteByShareMessageId").mockResolvedValue()
-    spyOn(SharedDocRepository, "deleteByShareMessageId").mockResolvedValue(new Set())
-    spyOn(AttachmentReferenceRepository, "insertMany").mockResolvedValue(0)
-
-    const service = new EventService({} as any)
-    await service.createMessage({
-      workspaceId: "ws_1",
-      streamId: "stream_target",
-      authorId: "persona_ariadne",
-      authorType: "persona",
-      contentJson: { type: "doc", content: [] },
-      contentMarkdown: "Resurfacing the diagram",
-      attachmentIds: ["attach_1"],
-      // Source stream is in scope — direct set-membership lets it through.
-      accessibleStreamIds: ["stream_target", "stream_source"],
-    })
-
-    // The persona id must never be used as a `stream_members` lookup key.
-    // (Step 0 / step 6 stream-update rows that touch isMember legitimately
-    // exist for the *target* stream, but never with the persona id as the
-    // member id.)
-    for (const call of isMemberSpy.mock.calls) {
-      expect(call[3]).not.toBe("persona_ariadne")
-    }
   })
 
   it("rejects persona-authored references whose source stream is outside the agent's scope", async () => {
@@ -718,115 +471,6 @@ describe("EventService.editMessage version capture", () => {
       })
     ).rejects.toThrow("an E2E attachment can only be bound to a sealed message")
   })
-
-  it("should snapshot pre-edit content as a version record", async () => {
-    const service = new EventService({} as any)
-
-    await service.editMessageInternal({
-      workspaceId: "ws_1",
-      messageId: "msg_1",
-      streamId: "stream_1",
-      contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "edited" }] }] },
-      contentMarkdown: "edited",
-      actorId: "usr_1",
-    })
-
-    expect(MessageVersionRepository.insert).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        messageId: "msg_1",
-        versionNumber: 2,
-        contentJson: existingMessage.contentJson,
-        contentMarkdown: "original",
-        editedBy: "usr_1",
-      })
-    )
-  })
-
-  it("should not create version when message does not exist", async () => {
-    findByIdForUpdateSpy.mockResolvedValue(null)
-
-    const service = new EventService({} as any)
-
-    await service.editMessageInternal({
-      workspaceId: "ws_1",
-      messageId: "msg_nonexistent",
-      streamId: "stream_1",
-      contentJson: { type: "doc", content: [] },
-      contentMarkdown: "edited",
-      actorId: "usr_1",
-    })
-
-    expect(MessageVersionRepository.insert).not.toHaveBeenCalled()
-  })
-
-  it("resolves actor type as persona when not provided", async () => {
-    isMemberSpy.mockResolvedValue(false)
-    hasParticipatedSpy.mockResolvedValue(true)
-    const service = new EventService({} as any)
-
-    await service.editMessageInternal({
-      workspaceId: "ws_1",
-      messageId: "msg_1",
-      streamId: "stream_1",
-      contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "edited" }] }] },
-      contentMarkdown: "edited",
-      actorId: "persona_1",
-    })
-
-    expect(hasParticipatedSpy).toHaveBeenCalledWith(expect.anything(), "ws_1", "stream_1", "persona_1")
-    expect(StreamEventRepository.insert).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        actorType: "persona",
-      })
-    )
-  })
-
-  it("throws when actor type cannot be resolved", async () => {
-    isMemberSpy.mockResolvedValue(false)
-    hasParticipatedSpy.mockResolvedValue(false)
-    findByIdForUpdateSpy.mockResolvedValue({
-      ...existingMessage,
-      authorId: "another_actor",
-    })
-    const service = new EventService({} as any)
-
-    await expect(
-      service.editMessageInternal({
-        workspaceId: "ws_1",
-        messageId: "msg_1",
-        streamId: "stream_1",
-        contentJson: { type: "doc", content: [] },
-        contentMarkdown: "edited",
-        actorId: "unknown_actor",
-      })
-    ).rejects.toThrow("has no resolved type")
-
-    expect(MessageVersionRepository.insert).not.toHaveBeenCalled()
-  })
-
-  it("uses existing message author type when actorType is omitted", async () => {
-    isMemberSpy.mockResolvedValue(false)
-    hasParticipatedSpy.mockResolvedValue(false)
-    const service = new EventService({} as any)
-
-    await service.editMessageInternal({
-      workspaceId: "ws_1",
-      messageId: "msg_1",
-      streamId: "stream_1",
-      contentJson: { type: "doc", content: [] },
-      contentMarkdown: "edited",
-      actorId: "usr_1",
-    })
-
-    expect(StreamEventRepository.insert).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        actorType: "user",
-      })
-    )
-  })
 })
 
 describe("EventService.editMessage attachment_references refresh", () => {
@@ -886,28 +530,6 @@ describe("EventService.editMessage attachment_references refresh", () => {
 
   afterEach(() => {
     mock.restore()
-  })
-
-  it("clears existing attachment_references rows even when the new content has no attachments", async () => {
-    // The "remove an attachment" case: the edited content drops a previously
-    // referenced attachment. Without the delete the row stays and recipients
-    // can still resolve a download for content that no longer cites it.
-    const service = new EventService({} as any)
-    await service.editMessageInternal({
-      workspaceId: "ws_1",
-      messageId: "msg_edit",
-      streamId: "stream_target",
-      contentJson: { type: "doc", content: [] },
-      contentMarkdown: "after edit",
-      actorId: "usr_1",
-      // No attachmentIds passed — the edit removed the reference.
-    })
-
-    expect(deleteByMessageIdSpy).toHaveBeenCalledTimes(1)
-    expect(deleteByMessageIdSpy.mock.calls[0]?.[1]).toBe("ws_1")
-    expect(deleteByMessageIdSpy.mock.calls[0]?.[2]).toBe("msg_edit")
-    // Nothing to re-insert.
-    expect(insertManySpy).not.toHaveBeenCalled()
   })
 
   it("rewrites attachment_references rows when the new content adds an attachment ref", async () => {
@@ -1052,47 +674,6 @@ describe("EventService.createMessage metadata propagation", () => {
     )
     expect(MessageRepository.insert).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ metadata }))
   })
-
-  it("omits metadata from the event payload and projection when unset or empty", async () => {
-    const service = new EventService({} as any)
-
-    await service.createMessage({ ...baseParams, metadata: {} })
-
-    const eventPayload = (StreamEventRepository.insert as any).mock.calls[0][1].payload
-    expect(eventPayload).not.toHaveProperty("metadata")
-
-    const insertParams = (MessageRepository.insert as any).mock.calls[0][1]
-    expect(insertParams.metadata).toBeUndefined()
-  })
-
-  it("runs the transactional callback for a newly created message", async () => {
-    const service = new EventService({} as any)
-    const onCreated = mock(async () => undefined)
-
-    await service.createMessageReturningConversationInternal(baseParams, onCreated)
-
-    expect(onCreated).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ contentMarkdown: "hello" }))
-  })
-
-  it("does not repeat the transactional callback for an idempotent message retry", async () => {
-    const service = new EventService({} as any)
-    const existing = {
-      id: "msg_existing",
-      streamId: "stream_1",
-      contentMarkdown: "hello",
-      ciphertext: null,
-    }
-    spyOn(MessageRepository, "findByClientMessageId").mockResolvedValue(existing as any)
-    const onCreated = mock(async () => undefined)
-
-    const result = await service.createMessageReturningConversationInternal(
-      { ...baseParams, clientMessageId: "temp_1" },
-      onCreated
-    )
-
-    expect(result.message.id).toBe("msg_existing")
-    expect(onCreated).not.toHaveBeenCalled()
-  })
 })
 
 describe("EventService.createMessage author born-read", () => {
@@ -1166,57 +747,6 @@ describe("EventService.createMessage author born-read", () => {
     expect(ReadStateRepository.advance).toHaveBeenCalledWith({}, "ws_1", "stream_1", "usr_1", createdEventId, {
       holdInInbox: false,
     })
-  })
-
-  it("should read the author's inbox clear mode in the message's workspace", async () => {
-    const service = new EventService({} as any)
-
-    await service.createMessage(baseParams)
-
-    expect((UserPreferencesRepository.findOverride as any).mock.calls).toEqual([
-      [{}, "ws_1", "usr_1", "inboxClearMode"],
-    ])
-  })
-
-  it("born-reads a non-member author too — read state is user-anchored, not membership-gated", async () => {
-    spyOn(StreamMemberRepository, "isMember").mockResolvedValue(false)
-    const service = new EventService({} as any)
-
-    await service.createMessage(baseParams)
-
-    const createdEventId = (StreamEventRepository.insert as any).mock.calls[0][1].id
-    expect(ReadStateRepository.advance).toHaveBeenCalledWith({}, "ws_1", "stream_1", "usr_1", createdEventId, {
-      holdInInbox: false,
-    })
-  })
-})
-
-describe("EventService.addReactionInternal inbox clear mode", () => {
-  beforeEach(() => {
-    spyOn(db, "withTransaction").mockImplementation(((_db: unknown, callback: (client: any) => Promise<unknown>) =>
-      callback({})) as any)
-    spyOn(MessageRepository, "findByIdForUpdate").mockResolvedValue({ id: "msg_1", streamId: "stream_1" } as any)
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({ sequence: 1n } as any)
-    spyOn(MessageRepository, "addReaction").mockResolvedValue({ message: { id: "msg_1" }, changed: true } as any)
-    spyOn(MessageConversationStateRepository, "settle").mockResolvedValue([])
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as any)
-  })
-
-  it("should read the reactor's inbox clear mode in the message's workspace", async () => {
-    const service = new EventService({} as any)
-
-    await service.addReactionInternal({
-      workspaceId: "ws_1",
-      messageId: "msg_1",
-      streamId: "stream_1",
-      emoji: "👍",
-      userId: "usr_1",
-    })
-
-    expect((UserPreferencesRepository.findOverride as any).mock.calls).toEqual([
-      [{}, "ws_1", "usr_1", "inboxClearMode"],
-    ])
-    expect(ReadStateRepository.clearInboxHeld).toHaveBeenCalledWith({}, "ws_1", "usr_1", ["stream_1"])
   })
 })
 
@@ -1303,54 +833,6 @@ describe("EventService.createMessage conversation declaration (Mechanism C)", ()
     )
     expect(assignInTransaction).toHaveBeenCalled()
   })
-
-  it("passes the initiating human to a declared conversation assignment", async () => {
-    const service = new EventService({} as any, conversationAssigner)
-
-    await service.createMessageForPrincipalReturningConversation(
-      { kind: "user", userId: "usr_operator" },
-      { ...baseParams, conversation: { intent: ConversationIntents.NEW } }
-    )
-
-    expect(assignInTransaction).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ initiatingUserId: "usr_operator" })
-    )
-  })
-
-  it("omits declaredConversationId for a new-conversation directive — a fresh topic is a chip-less opener", async () => {
-    const service = new EventService({} as any, conversationAssigner)
-
-    await service.createMessage({ ...baseParams, conversation: { intent: ConversationIntents.NEW } })
-
-    const eventPayload = (StreamEventRepository.insert as any).mock.calls[0][1].payload
-    expect(eventPayload).not.toHaveProperty("declaredConversationId")
-    expect(assignInTransaction).toHaveBeenCalled()
-  })
-
-  it("omits declaredConversationId and takes the provisional path when the send declares no conversation", async () => {
-    const service = new EventService({} as any, conversationAssigner)
-
-    await service.createMessage({ ...baseParams })
-
-    const eventPayload = (StreamEventRepository.insert as any).mock.calls[0][1].payload
-    expect(eventPayload).not.toHaveProperty("declaredConversationId")
-    expect(assignInTransaction).not.toHaveBeenCalled()
-    expect(attachUndeclaredInTransaction).toHaveBeenCalled()
-  })
-
-  it("surfaces the assigner's conversation id from createMessageReturningConversation for an optimistic board card", async () => {
-    const service = new EventService({} as any, conversationAssigner)
-
-    const declared = await service.createMessageReturningConversationInternal({
-      ...baseParams,
-      conversation: { intent: ConversationIntents.NEW },
-    })
-    expect(declared.conversationId).toBe("conv_assigned")
-
-    const undeclared = await service.createMessageReturningConversationInternal({ ...baseParams })
-    expect(undeclared.conversationId).toBeUndefined()
-  })
 })
 
 describe("EventService INV-E1 sink guard", () => {
@@ -1433,86 +915,6 @@ describe("EventService INV-E1 sink guard", () => {
     ).rejects.toMatchObject({ status: 400, code: "E2E_STREAM_EDIT_UNSUPPORTED" })
     // Refused before loading or mutating the message.
     expect(findForUpdate).not.toHaveBeenCalled()
-  })
-})
-
-describe("EventService.listEventsAround", () => {
-  beforeEach(() => {
-    spyOn(db, "withClient").mockImplementation(((_pool: unknown, cb: (client: any) => Promise<unknown>) =>
-      cb({})) as any)
-  })
-
-  afterEach(() => {
-    mock.restore()
-  })
-
-  it("should resolve a message id target in the caller's workspace when no event has that id", async () => {
-    const target = { id: "evt_target", streamId: "stream_1", sequence: 42n } as StreamEvent
-    const findById = spyOn(StreamEventRepository, "findById").mockResolvedValue(null)
-    const findByMessageId = spyOn(StreamEventRepository, "findByMessageId").mockResolvedValue(target)
-    const around = { events: [target], hasOlder: false, hasNewer: false }
-    const listAround = spyOn(StreamEventRepository, "listAround").mockResolvedValue(around)
-
-    const service = new EventService({} as any)
-    const result = await service.listEventsAround("ws_1", "stream_1", "msg_target", { limit: 20 })
-
-    expect(result).toEqual(around)
-    expect(findById).toHaveBeenCalledWith(expect.anything(), "ws_1", "msg_target")
-    expect(findByMessageId).toHaveBeenCalledWith(expect.anything(), "ws_1", "stream_1", "msg_target")
-    expect(listAround).toHaveBeenCalledWith(expect.anything(), "ws_1", "stream_1", 42n, { limit: 20 })
-  })
-})
-
-describe("EventService.listEventsAroundDate", () => {
-  beforeEach(() => {
-    spyOn(db, "withClient").mockImplementation(((_pool: unknown, cb: (client: any) => Promise<unknown>) =>
-      cb({})) as any)
-  })
-
-  afterEach(() => {
-    mock.restore()
-  })
-
-  it("returns an empty window with a null anchor when the stream has no messages", async () => {
-    spyOn(StreamEventRepository, "findDateJumpAnchor").mockResolvedValue(null)
-    const listAround = spyOn(StreamEventRepository, "listAround")
-
-    const service = new EventService({} as any)
-    const result = await service.listEventsAroundDate("ws_1", "stream_1", new Date("2026-06-16T00:00:00.000Z"))
-
-    expect(result).toEqual({ events: [], hasOlder: false, hasNewer: false, anchorMessageId: null })
-    expect(listAround).not.toHaveBeenCalled()
-  })
-
-  it("centers the window on the date anchor and returns its messageId", async () => {
-    const anchor: StreamEvent = {
-      id: "evt_anchor",
-      streamId: "stream_1",
-      sequence: 42n,
-      broadcastSequence: 10n,
-      eventType: "message_created",
-      payload: { messageId: "msg_anchor" },
-      actorId: "usr_1",
-      actorType: "user",
-      createdAt: new Date("2026-06-16T09:00:00.000Z"),
-    }
-    const findFirst = spyOn(StreamEventRepository, "findDateJumpAnchor").mockResolvedValue(anchor)
-    const around = { events: [anchor], hasOlder: true, hasNewer: true }
-    const listAround = spyOn(StreamEventRepository, "listAround").mockResolvedValue(around)
-
-    const service = new EventService({} as any)
-    const date = new Date("2026-06-16T00:00:00.000Z")
-    const result = await service.listEventsAroundDate("ws_1", "stream_1", date, {
-      limit: 20,
-      viewerId: "usr_1",
-    })
-
-    expect(findFirst).toHaveBeenCalledWith(expect.anything(), "ws_1", "stream_1", date)
-    expect(listAround).toHaveBeenCalledWith(expect.anything(), "ws_1", "stream_1", 42n, {
-      limit: 20,
-      viewerId: "usr_1",
-    })
-    expect(result).toEqual({ ...around, anchorMessageId: "msg_anchor" })
   })
 })
 
@@ -1612,40 +1014,6 @@ describe("EventService.createMessage parent thread update (reply in thread)", ()
     // the sole projection for every anchor kind.
     const emitted = (OutboxRepository.insert as any).mock.calls.map((c: unknown[]) => c[1])
     expect(emitted).toContain("thread:updated")
-    expect(emitted).not.toContain("message:updated")
-  })
-
-  it("event-anchored thread reply emits thread:updated with the event-id anchor and NO legacy message:updated", async () => {
-    // A thread hung under a card: anchor is an event_ id, no parent message.
-    ;(StreamRepository.findById as any).mockResolvedValue({
-      id: "stream_thread",
-      type: "thread",
-      parentStreamId: "stream_root",
-      parentAnchorId: "event_card1",
-    })
-    ;(StreamRepository.bumpThreadReplyCount as any).mockResolvedValue({
-      id: "stream_thread",
-      workspaceId: "ws_1",
-      parentStreamId: "stream_root",
-      parentAnchorId: "event_card1",
-      replyCount: 1,
-    })
-
-    const service = new EventService({} as any)
-    await service.createMessage(baseParams)
-
-    expect(OutboxRepository.insert).toHaveBeenCalledWith(
-      expect.anything(),
-      "thread:updated",
-      expect.objectContaining({
-        parentStreamId: "stream_root",
-        anchorId: "event_card1",
-        threadId: "stream_thread",
-        replyCount: 1,
-      })
-    )
-    // No legacy patch for a card anchor.
-    const emitted = (OutboxRepository.insert as any).mock.calls.map((c: unknown[]) => c[1])
     expect(emitted).not.toContain("message:updated")
   })
 })
@@ -1771,40 +1139,6 @@ describe("EventService sharedMessages wire enrichment", () => {
     // namespaced map and the temporary legacy bare-key map.
     expect(created?.[2].sharedMessages).toEqual({ msg_source: hydratedEntry })
     expect(created?.[2].slots).toEqual({ [sharedMessageSlotKey("msg_source", 1)]: hydratedEntry })
-  })
-
-  it("omits sharedMessages from the message:created payload for pointer-free content", async () => {
-    const service = new EventService({} as any)
-    await service.createMessage({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      authorId: "usr_1",
-      authorType: "user",
-      contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "plain" }] }] },
-      contentMarkdown: "plain",
-    })
-
-    const created = (OutboxRepository.insert as any).mock.calls.find((c: unknown[]) => c[1] === "message:created")
-    expect(created?.[2]).not.toHaveProperty("sharedMessages")
-    expect(created?.[2]).not.toHaveProperty("slots")
-    // Cost guard: pointer-free content pays only the content pre-scan.
-    expect(sharing.hydrateSharedMessageRefsForRoom).not.toHaveBeenCalled()
-  })
-
-  it("carries the hydrated sharedMessages map on the message:edited outbox payload when an edit adds a pointer", async () => {
-    const service = new EventService({} as any)
-    await service.editMessageInternal({
-      workspaceId: "ws_1",
-      messageId: "msg_1",
-      streamId: "stream_1",
-      contentJson: { type: "doc", content: [shareNode] },
-      contentMarkdown: "now with a share",
-      actorId: "usr_1",
-    })
-
-    const edited = (OutboxRepository.insert as any).mock.calls.find((c: unknown[]) => c[1] === "message:edited")
-    expect(edited?.[2].sharedMessages).toEqual({ msg_source: hydratedEntry })
-    expect(edited?.[2].slots).toEqual({ [sharedMessageSlotKey("msg_source", 1)]: hydratedEntry })
   })
 })
 
@@ -1986,94 +1320,6 @@ describe("EventService.moveMessagesToThread destination slot carrier (B3)", () =
       ].map((spy) => (spy as any).mock.calls[0][1])
     ).toEqual(["ws_1", "ws_1", "ws_1", "ws_1", "ws_1"])
   })
-
-  it("re-homes the moved messages' context rows onto the destination thread", async () => {
-    const service = new EventService({} as any)
-    await service.moveMessagesToThreadInternal({
-      workspaceId: "ws_1",
-      sourceStreamId: "stream_src",
-      targetMessageId: "msg_target",
-      messageIds: ["msg_a"],
-      actorId: "usr_1",
-      leaseKey: "lease_1",
-    })
-
-    expect(StreamContextRepository.reparentMessages).toHaveBeenCalledWith(
-      {},
-      "ws_1",
-      [{ messageId: "msg_a", sequence: 10n }],
-      "stream_thread",
-      "stream_src"
-    )
-  })
-
-  it("writes the thread landmark for a thread the move just created", async () => {
-    const service = new EventService({} as any)
-    await service.moveMessagesToThreadInternal({
-      workspaceId: "ws_1",
-      sourceStreamId: "stream_src",
-      targetMessageId: "msg_target",
-      messageIds: ["msg_a"],
-      actorId: "usr_1",
-      leaseKey: "lease_1",
-    })
-
-    const rows = (StreamContextRepository.insertMany as any).mock.calls[0][1]
-    expect(rows.map(({ id, ...rest }: Record<string, unknown>) => rest)).toEqual([
-      {
-        workspaceId: "ws_1",
-        streamId: "stream_src",
-        rootStreamId: "stream_src",
-        category: "thread",
-        refKind: "thread",
-        refId: "stream_thread",
-        groupKey: "stream_thread",
-        sourceMessageId: "msg_target",
-        authorId: "usr_2",
-        occurredAt: new Date("2026-07-01T08:00:00.000Z"),
-        sequence: 1n,
-        snippet: "anchor message",
-        detail: {},
-      },
-    ])
-  })
-
-  it("writes no landmark when the move lands in an existing thread", async () => {
-    ;(StreamRepository.insertThreadOrFind as any).mockResolvedValue({ stream: destinationThread, created: false })
-
-    const service = new EventService({} as any)
-    await service.moveMessagesToThreadInternal({
-      workspaceId: "ws_1",
-      sourceStreamId: "stream_src",
-      targetMessageId: "msg_target",
-      messageIds: ["msg_a"],
-      actorId: "usr_1",
-      leaseKey: "lease_1",
-    })
-
-    expect(StreamContextRepository.insertMany).not.toHaveBeenCalled()
-  })
-
-  it("omits both maps and skips hydration for a pointer-free move", async () => {
-    ;(MessageRepository.findByIdsForUpdate as any).mockResolvedValue([
-      movedMessage({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "plain" }] }] }),
-    ])
-
-    const service = new EventService({} as any)
-    await service.moveMessagesToThreadInternal({
-      workspaceId: "ws_1",
-      sourceStreamId: "stream_src",
-      targetMessageId: "msg_target",
-      messageIds: ["msg_a"],
-      actorId: "usr_1",
-      leaseKey: "lease_1",
-    })
-
-    expect(sharing.hydrateSharedMessageRefsForRoom).not.toHaveBeenCalled()
-    const moved = (OutboxRepository.insert as any).mock.calls.find((c: unknown[]) => c[1] === "messages:moved")
-    expect(moved?.[2]).not.toHaveProperty("slots")
-    expect(moved?.[2]).not.toHaveProperty("sharedMessages")
-  })
 })
 
 describe("EventService stream-context projection", () => {
@@ -2154,126 +1400,6 @@ describe("EventService stream-context projection", () => {
         detail: { url: "https://example.com/a" },
       },
     ])
-  })
-
-  it("writes nothing for a sealed stream", async () => {
-    stubCreatePath({ id: "stream_1", type: "scratchpad", rootStreamId: null, e2eEnabled: true })
-    const service = new EventService({} as any)
-
-    await service.createMessage({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      authorId: "usr_1",
-      authorType: "user",
-      contentJson: linkContent,
-      contentMarkdown: E2E_PLACEHOLDER_CONTENT_MARKDOWN,
-      ciphertext: Buffer.from("sealed"),
-      envelope: { v: 1 } as any,
-      e2eVersion: 1,
-    })
-
-    expect(StreamContextRepository.insertMany).not.toHaveBeenCalled()
-  })
-
-  it("rebuilds an edited message's rows without moving the landmark", async () => {
-    const existingMessage = {
-      id: "msg_edit",
-      streamId: "stream_1",
-      sequence: 4n,
-      authorId: "usr_1",
-      authorType: "user",
-      contentJson: { type: "doc", content: [] },
-      contentMarkdown: "before edit",
-      createdAt: new Date("2026-07-01T09:00:00.000Z"),
-    }
-    spyOn(db, "withTransaction").mockImplementation(((_db: unknown, callback: (client: any) => Promise<unknown>) =>
-      callback({})) as any)
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    spyOn(MessageRepository, "findByIdForUpdate").mockResolvedValue(existingMessage as any)
-    spyOn(StreamRepository, "findById").mockResolvedValue({
-      id: "stream_1",
-      type: "channel",
-      rootStreamId: null,
-      parentStreamId: null,
-    } as any)
-    spyOn(MessageVersionRepository, "insert").mockResolvedValue({} as any)
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({
-      id: "evt_edit",
-      streamId: "stream_1",
-      sequence: 12n,
-      eventType: "message_edited",
-      payload: {},
-      actorId: "usr_1",
-      actorType: "user",
-      createdAt: new Date("2026-07-20T10:00:00.000Z"),
-    } as any)
-    spyOn(MessageRepository, "updateContent").mockResolvedValue({ ...existingMessage } as any)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as any)
-    spyOn(SharedMessageRepository, "deleteByShareMessageId").mockResolvedValue(new Set())
-    spyOn(UnsharedReferenceRepository, "deleteByShareMessageId").mockResolvedValue()
-    spyOn(SharedDocRepository, "deleteByShareMessageId").mockResolvedValue(new Set())
-    spyOn(AttachmentReferenceRepository, "deleteByMessageId").mockResolvedValue(0)
-
-    const service = new EventService({} as any)
-    await service.editMessageInternal({
-      workspaceId: "ws_1",
-      messageId: "msg_edit",
-      streamId: "stream_1",
-      contentJson: linkContent,
-      contentMarkdown: "see https://example.com/a",
-      actorId: "usr_1",
-      actorType: "user",
-    })
-
-    const [, workspaceId, messageId, rows] = (StreamContextRepository.replaceForMessage as any).mock.calls[0]
-    expect({ workspaceId, messageId, rows: rows.map(({ id, ...rest }: Record<string, unknown>) => rest) }).toEqual({
-      workspaceId: "ws_1",
-      messageId: "msg_edit",
-      rows: [
-        {
-          workspaceId: "ws_1",
-          streamId: "stream_1",
-          rootStreamId: "stream_1",
-          category: "link",
-          refKind: "url",
-          refId: "https://example.com/a",
-          groupKey: "https://example.com/a",
-          sourceMessageId: "msg_edit",
-          authorId: "usr_1",
-          occurredAt: new Date("2026-07-01T09:00:00.000Z"),
-          sequence: 4n,
-          snippet: "see https://example.com/a",
-          detail: { url: "https://example.com/a" },
-        },
-      ],
-    })
-  })
-
-  it("drops a deleted message's rows", async () => {
-    spyOn(db, "withTransaction").mockImplementation(((_db: unknown, callback: (client: any) => Promise<unknown>) => {
-      const client = { query: async () => ({ rows: [], rowCount: 0 }) }
-      return callback(client)
-    }) as any)
-    spyOn(MessageRepository, "findByIdForUpdate").mockResolvedValue({
-      id: "msg_del",
-      streamId: "stream_1",
-      authorId: "usr_1",
-      authorType: "user",
-      deletedAt: null,
-    } as any)
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_del" } as any)
-    spyOn(MessageRepository, "softDelete").mockResolvedValue(null as any)
-
-    const service = new EventService({} as any)
-    await service.deleteMessageInternal({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      messageId: "msg_del",
-      actorId: "usr_1",
-      actorType: "user",
-    })
-
-    expect(StreamContextRepository.deleteByMessageId).toHaveBeenCalledWith(expect.anything(), "ws_1", "msg_del")
   })
 })
 

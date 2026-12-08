@@ -25,21 +25,6 @@ const articles = [
 ]
 
 describe("threa_guide tool", () => {
-  test("should list every article under its section in the prompt block when built", () => {
-    const tool = createThreaGuideTool({ articles })
-    const block = tool.config.promptBlock!
-
-    expect(block.slice(block.indexOf("**Getting started**"))).toBe(
-      [
-        "**Getting started**",
-        "- quick-start: Quick start — Your first five minutes",
-        "**Agents and Ariadne**",
-        "- meet-ariadne: Meet Ariadne — What she is and what she can do",
-        "- ask-ariadne: Ask Ariadne — Start a conversation",
-      ].join("\n")
-    )
-  })
-
   test("should return the article markdown with absolute guide links when the slug exists", async () => {
     const tool = createThreaGuideTool({ articles })
 

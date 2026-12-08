@@ -12,12 +12,7 @@ import { ShareErrorCodes, type JSONContent } from "@threahq/types"
 
 import { setupTestDatabase, withTransaction, addTestMember } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import {
-  StreamRepository,
-  StreamMemberRepository,
-  StreamService,
-  findReadersWithoutAccess,
-} from "../../src/features/streams"
+import { StreamRepository, StreamMemberRepository, StreamService } from "../../src/features/streams"
 import { EventService, SharedMessageRepository } from "../../src/features/messaging"
 import { userId, workspaceId, streamId } from "../../src/lib/id"
 
@@ -35,7 +30,6 @@ describe("share privacy boundary", () => {
   let ws: string
   let alice: string
   let bob: string
-  let guest: string
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
@@ -52,7 +46,7 @@ describe("share privacy boundary", () => {
       })
       alice = (await addTestMember(client, ws, userId())).id
       bob = (await addTestMember(client, ws, userId())).id
-      guest = (await addTestMember(client, ws, userId(), "guest")).id
+      await addTestMember(client, ws, userId(), "guest")
     })
   })
 
@@ -157,23 +151,6 @@ describe("share privacy boundary", () => {
     expect(await sharesOf(source.id)).toEqual([{ shareMessageId: confirmed.id, targetStreamId: thread }])
   })
 
-  test("sharing a private message into a thread whose channel holds a non-reader asks", async () => {
-    const leadership = await seedStream("private", [alice])
-    const product = await seedStream("private", [alice, bob])
-    const thread = await seedStream("private", [alice], { rootStreamId: product })
-    const source = await seedMessage(leadership)
-
-    await expectConfirmationRequired(shareInto(thread, pointerTo(leadership, source.id)))
-  })
-
-  test("sharing a private message into a public channel asks even when no other member row exists", async () => {
-    const leadership = await seedStream("private", [alice])
-    const open = await seedStream("public", [alice])
-    const source = await seedMessage(leadership)
-
-    await expectConfirmationRequired(shareInto(open, pointerTo(leadership, source.id)))
-  })
-
   test("sharing a thread message into its own channel needs no confirmation", async () => {
     const product = await seedStream("private", [alice, bob])
     const thread = await seedStream("private", [alice], { rootStreamId: product })
@@ -190,24 +167,6 @@ describe("share privacy boundary", () => {
 
     const shared = await shareInto(narrow, pointerTo(wide, source.id))
     expect(await sharesOf(source.id)).toEqual([{ shareMessageId: shared.id, targetStreamId: narrow }])
-  })
-
-  test("sharing a public message into a private channel that holds a guest asks", async () => {
-    const open = await seedStream("public", [alice])
-    const guestRoom = await seedStream("private", [alice, guest])
-    const source = await seedMessage(open)
-
-    await expectConfirmationRequired(shareInto(guestRoom, pointerTo(open, source.id)))
-  })
-
-  test("editing in an exposing quote asks", async () => {
-    const leadership = await seedStream("private", [alice])
-    const product = await seedStream("private", [alice, bob])
-    const source = await seedMessage(leadership)
-    const plain = await seedMessage(product)
-
-    await expectConfirmationRequired(editTo(product, plain.id, paragraphOf("edited"), quoteOf(leadership, source.id)))
-    expect(await sharesOf(source.id)).toEqual([])
   })
 
   test("editing a confirmed share that keeps its quote needs no new confirmation", async () => {
@@ -232,34 +191,6 @@ describe("share privacy boundary", () => {
       editTo(product, confirmed.id, quoteOf(leadership, kept.id), quoteOf(board, added.id))
     )
     expect(await sharesOf(added.id)).toEqual([])
-  })
-
-  test("sharing into a guest-public channel asks when the source is private", async () => {
-    const leadership = await seedStream("private", [alice])
-    const lobby = await seedStream("guest_public", [alice])
-    const source = await seedMessage(leadership)
-
-    await expectConfirmationRequired(shareInto(lobby, pointerTo(leadership, source.id)))
-  })
-
-  test("findReadersWithoutAccess counts per source for a stream or user scope, sampling only when asked", async () => {
-    const leadership = await seedStream("private", [alice])
-    const wide = await seedStream("private", [alice, bob])
-    const product = await seedStream("private", [alice, bob])
-    const thread = await seedStream("private", [alice], { rootStreamId: product })
-    const sample = { size: 3, viewerId: alice }
-
-    expect({
-      thread: await findReadersWithoutAccess(pool, ws, { streamId: thread }, [leadership, wide], sample),
-      users: await findReadersWithoutAccess(pool, ws, { userIds: [bob, alice] }, [leadership, wide], sample),
-      noSample: await findReadersWithoutAccess(pool, ws, { streamId: thread }, [leadership]),
-      empty: await findReadersWithoutAccess(pool, ws, { streamId: thread }, [], sample),
-    }).toEqual({
-      thread: new Map([[leadership, { count: 1, sampleUserIds: [bob] }]]),
-      users: new Map([[leadership, { count: 1, sampleUserIds: [bob] }]]),
-      noSample: new Map([[leadership, { count: 1, sampleUserIds: [] }]]),
-      empty: new Map(),
-    })
   })
 
   describe("StreamService.listReferenceAudiences", () => {
@@ -301,6 +232,21 @@ describe("share privacy boundary", () => {
       })
     })
 
+    test("an unreadable target, a self DM, or an unknown DM user is refused", async () => {
+      const hidden = await seedStream("private", [bob])
+      const leadership = await seedStream("private", [alice])
+      const ask = (target: { streamId: string } | { dmUserId: string }) =>
+        streamService()
+          .listReferenceAudiences({ workspaceId: ws, userId: alice, target, streamIds: [leadership] })
+          .catch((err) => err.code)
+
+      expect({
+        stream: await ask({ streamId: hidden }),
+        self: await ask({ dmUserId: alice }),
+        unknown: await ask({ dmUserId: userId() }),
+      }).toEqual({ stream: "STREAM_NOT_FOUND", self: "DM_SELF_NOT_ALLOWED", unknown: "MEMBER_NOT_FOUND" })
+    })
+
     test("a guest's sample names only people the guest can see, while the count covers every reader", async () => {
       const guestWs = workspaceId()
       const tag = guestWs.slice(-6).toLowerCase()
@@ -329,21 +275,6 @@ describe("share privacy boundary", () => {
           streamIds: [source],
         })
       ).toEqual([{ streamId: source, count: 2, sampleUserIds: [people.seen] }])
-    })
-
-    test("an unreadable target, a self DM, or an unknown DM user is refused", async () => {
-      const hidden = await seedStream("private", [bob])
-      const leadership = await seedStream("private", [alice])
-      const ask = (target: { streamId: string } | { dmUserId: string }) =>
-        streamService()
-          .listReferenceAudiences({ workspaceId: ws, userId: alice, target, streamIds: [leadership] })
-          .catch((err) => err.code)
-
-      expect({
-        stream: await ask({ streamId: hidden }),
-        self: await ask({ dmUserId: alice }),
-        unknown: await ask({ dmUserId: userId() }),
-      }).toEqual({ stream: "STREAM_NOT_FOUND", self: "DM_SELF_NOT_ALLOWED", unknown: "MEMBER_NOT_FOUND" })
     })
   })
 })

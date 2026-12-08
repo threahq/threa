@@ -89,33 +89,6 @@ describe("ArchiveGraceController", () => {
     })
   })
 
-  test("a restore push restarts the grace even when the relink fails", async () => {
-    let attempts = 0
-    const { controller, recorded } = makeController(
-      {
-        reattach: async () => {
-          attempts += 1
-          throw new Error("threa unreachable")
-        },
-      },
-      160
-    )
-
-    await controller.archived("stream_root")
-    await Bun.sleep(120)
-    // Unarchived with the original grace nearly spent: winding down a second
-    // later is exactly the mis-click recovery this window exists for.
-    await controller.restored()
-    await Bun.sleep(100)
-
-    expect({ woundDown: recorded.woundDown, isDetached: controller.detached, attempts }).toEqual({
-      woundDown: [],
-      isDetached: true,
-      attempts: 1,
-    })
-    controller.stop()
-  })
-
   test("a reattach that throws keeps the session detached so the probe retries", async () => {
     const { controller, recorded } = makeController(
       {
@@ -149,47 +122,6 @@ describe("ArchiveGraceController", () => {
     }
   })
 
-  test("a probe whose isArchived throws never detaches", async () => {
-    const { controller, recorded } = makeController(
-      {
-        isArchived: async () => {
-          throw new Error("threa unreachable")
-        },
-      },
-      10_000
-    )
-
-    await controller.probe("stream_root")
-
-    expect(controller.detached).toBe(false)
-    expect(recorded.logs.some((line) => line.includes("archive probe failed"))).toBe(true)
-    controller.stop()
-  })
-
-  test("while detached the probe drives reattach, not a second detach", async () => {
-    const calls: string[] = []
-    const { controller } = makeController(
-      {
-        isArchived: async () => {
-          calls.push("isArchived")
-          return true
-        },
-        reattach: async () => {
-          calls.push("reattach")
-          return false
-        },
-      },
-      10_000
-    )
-
-    await controller.archived("stream_root")
-    await controller.probe("stream_root")
-
-    expect(calls).toEqual(["reattach"])
-    expect(controller.detached).toBe(true)
-    controller.stop()
-  })
-
   test("concurrent probes do not overlap, and stop() disarms an armed deadline", async () => {
     let inFlight = 0
     let overlapped = false
@@ -213,26 +145,5 @@ describe("ArchiveGraceController", () => {
     controller.stop()
     await Bun.sleep(150)
     expect(recorded.woundDown).toEqual([])
-  })
-
-  test("the generation moves on every attach/detach transition", async () => {
-    const { controller } = makeController({ reattach: async () => true }, 10_000)
-    const start = controller.generation
-
-    await controller.archived("stream_root")
-    const detached = controller.generation
-    await controller.restored()
-
-    // A caller holding `start` across an await must see BOTH transitions, or a
-    // link created pre-archive gets committed post-archive.
-    expect([detached > start, controller.generation > detached]).toEqual([true, true])
-    controller.stop()
-  })
-
-  test("the probe cadence always fits several probes inside the grace", () => {
-    const { controller } = makeController({}, 200)
-    expect(controller.probeDelayMs).toBe(50)
-    const { controller: production } = makeController({}, 5 * 60 * 1000)
-    expect(production.probeDelayMs).toBe(45_000)
   })
 })

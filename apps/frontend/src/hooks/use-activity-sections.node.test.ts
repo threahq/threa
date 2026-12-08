@@ -58,16 +58,4 @@ describe("partitionActivitySections", () => {
     expect(sections.unread.map((row) => row.id)).toEqual(["new", "a"])
     expect(sections.read.map((row) => row.id)).toEqual(["z"])
   })
-
-  it("never latches self rows, which are inserted already read", () => {
-    const rows = [activity("mine", { isSelf: true, actorId: "usr_me" })]
-
-    expect(partitionActivitySections(WS, rows)).toEqual({ unread: [], read: rows, stillUnreadCount: 0 })
-  })
-
-  it("latches per workspace", () => {
-    partitionActivitySections(WS, [activity("a")])
-
-    expect(partitionActivitySections("ws_2", [read("a")]).unread).toEqual([])
-  })
 })

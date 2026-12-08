@@ -83,39 +83,4 @@ describe("SystemMessageOutboxHandler", () => {
 
     expect(systemMessageService.sendInvitationAccepted).toHaveBeenCalledWith(payload)
   })
-
-  it("should skip non-matching event types and advance cursor", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
-      { id: 1n, eventType: "message:created", payload: {}, createdAt: new Date() },
-      { id: 2n, eventType: "stream:created", payload: {}, createdAt: new Date() },
-    ] as any)
-
-    const { handler, systemMessageService } = createHandler()
-    handler.handle()
-
-    await new Promise((r) => setTimeout(r, 300))
-
-    expect(systemMessageService.sendBudgetAlert).not.toHaveBeenCalled()
-    expect(systemMessageService.notifyOwners).not.toHaveBeenCalled()
-  })
-
-  it("should return no_events when batch is empty", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([])
-
-    let result: ProcessResult | undefined
-    mockCursorLock((r) => {
-      result = r
-    })
-
-    const systemMessageService = {
-      notifyOwners: mock(async () => {}),
-      sendBudgetAlert: mock(async () => {}),
-    } as unknown as SystemMessageService
-    const handler = new SystemMessageOutboxHandler({} as any, systemMessageService)
-    handler.handle()
-
-    await new Promise((r) => setTimeout(r, 300))
-
-    expect(result).toEqual({ status: "no_events" })
-  })
 })

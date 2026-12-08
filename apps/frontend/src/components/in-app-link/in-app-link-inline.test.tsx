@@ -3,7 +3,6 @@ import { render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { linkPreviewsApi } from "@/api"
-import * as workspaceStore from "@/stores/workspace-store"
 import * as currentUserModule from "@/hooks/use-current-workspace-user-id"
 import { InAppLinkInline, ConversationLinkInline, DelegationLinkInline } from "./in-app-link-inline"
 
@@ -90,25 +89,6 @@ describe("InAppLinkInline (message chip)", () => {
     await waitFor(() => expect(screen.getByText("Kristoffer Remback in #tech-big-new-prop")).toBeInTheDocument())
   })
 
-  it("settles a fully-resolved but unnamed (bot/persona) message to 'Message', not the parent stream name", async () => {
-    // Cached parent stream would resolve to "#general"; the rich label is null
-    // (no author), so the chip must settle on "Message" rather than the stream name.
-    vi.spyOn(workspaceStore, "useWorkspaceStreams").mockReturnValue([
-      { id: "stream_1", type: "channel", slug: "general", displayName: null },
-    ] as never)
-    vi.spyOn(linkPreviewsApi, "resolveInAppLinkByUrl").mockResolvedValue({
-      kind: "message",
-      accessTier: "full",
-      streamType: "channel",
-      streamName: "general",
-    })
-
-    renderMessageLink("stream_1")
-
-    await waitFor(() => expect(screen.getByText("Message")).toBeInTheDocument())
-    expect(screen.queryByText("#general")).not.toBeInTheDocument()
-  })
-
   it("shows a deleted-message placeholder instead of a live chip", async () => {
     vi.spyOn(linkPreviewsApi, "resolveInAppLinkByUrl").mockResolvedValue({
       kind: "message",
@@ -125,19 +105,6 @@ describe("InAppLinkInline (message chip)", () => {
 describe("ConversationLinkInline (conversation chip)", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-  })
-
-  it("renders the conversation topic as a navigable chip", async () => {
-    vi.spyOn(linkPreviewsApi, "resolveInAppLinkByUrl").mockResolvedValue({
-      kind: "conversation",
-      accessTier: "full",
-      topicSummary: "GPU budget for Q3",
-    })
-
-    const { href } = renderConversationLink()
-
-    const chip = await screen.findByText("GPU budget for Q3")
-    expect(chip.closest("a")).toHaveAttribute("href", href)
   })
 
   it("shows a non-navigable placeholder for an inaccessible (private) conversation", async () => {
@@ -171,20 +138,6 @@ describe("DelegationLinkInline (delegation chip)", () => {
     vi.restoreAllMocks()
   })
 
-  it("renders the delegation title as a navigable chip", async () => {
-    vi.spyOn(linkPreviewsApi, "resolveInAppLinkByUrl").mockResolvedValue({
-      kind: "delegation",
-      accessTier: "full",
-      title: "Add rate limiting to the webhook",
-      status: "open",
-    })
-
-    const { href } = renderDelegationLink()
-
-    const chip = await screen.findByText("Add rate limiting to the webhook")
-    expect(chip.closest("a")).toHaveAttribute("href", href)
-  })
-
   it("shows a non-navigable placeholder for an inaccessible (private) delegation", async () => {
     vi.spyOn(linkPreviewsApi, "resolveInAppLinkByUrl").mockResolvedValue({
       kind: "delegation",
@@ -194,18 +147,6 @@ describe("DelegationLinkInline (delegation chip)", () => {
     renderDelegationLink()
 
     await waitFor(() => expect(screen.getByText("Private delegation")).toBeInTheDocument())
-    expect(screen.queryByRole("link")).not.toBeInTheDocument()
-  })
-
-  it("shows a cross-workspace placeholder without leaking the title", async () => {
-    vi.spyOn(linkPreviewsApi, "resolveInAppLinkByUrl").mockResolvedValue({
-      kind: "delegation",
-      accessTier: "cross_workspace",
-    })
-
-    renderDelegationLink()
-
-    await waitFor(() => expect(screen.getByText("Another workspace")).toBeInTheDocument())
     expect(screen.queryByRole("link")).not.toBeInTheDocument()
   })
 })

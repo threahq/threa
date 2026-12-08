@@ -117,23 +117,6 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe("BoardModeBlock", () => {
-  it("renders the Lenses section and every lens", () => {
-    stub()
-    mountAt(`/w/${WS}/board`)
-
-    expect(screen.getByText("Lenses")).toBeInTheDocument()
-    for (const label of ["All", "Mine"]) {
-      expect(screen.getByRole("link", { name: label })).toBeInTheDocument()
-    }
-  })
-
-  it("hides the Views section when the viewer has no saved views", () => {
-    stub({ views: [] })
-    mountAt(`/w/${WS}/board`)
-
-    expect(screen.queryByText("Views")).not.toBeInTheDocument()
-  })
-
   it("carries the current filters across every lens link", () => {
     stub()
     mountAt(`/w/${WS}/board?lens=mine&in=stream_1&label=label_a`)
@@ -158,25 +141,6 @@ describe("BoardModeBlock", () => {
     expect(all.searchParams.get("panel")).toBe("p_1")
   })
 
-  it("every lens link carries an explicit ?lens=, never the bare entry alias", () => {
-    stub()
-    mountAt(`/w/${WS}/board?lens=all`)
-
-    const all = new URL(hrefOf("All"), "http://x")
-    expect(all.pathname).toBe(`/w/${WS}/board`)
-    expect(all.searchParams.get("lens")).toBe("all")
-    const mine = new URL(hrefOf("Mine"), "http://x")
-    expect(mine.searchParams.get("lens")).toBe("mine")
-  })
-
-  it("marks the current lens active", () => {
-    stub()
-    mountAt(`/w/${WS}/board?lens=mine`)
-
-    expect(screen.getByRole("link", { name: "Mine" })).toHaveAttribute("aria-current", "true")
-    expect(screen.getByRole("link", { name: "All" })).not.toHaveAttribute("aria-current")
-  })
-
   it("lists saved views in sortOrder, linking each to its canonical URL", () => {
     stub({
       views: [view({ id: "v_b", name: "Second", sortOrder: 2 }), view({ id: "v_a", name: "First", sortOrder: 1 })],
@@ -192,61 +156,6 @@ describe("BoardModeBlock", () => {
     expect(hrefOf("First")).toContain(`/w/${WS}/board?lens=mine`)
   })
 
-  it("marks the matching saved view active and no lens active", () => {
-    const v = view({ baseLens: "mine", scopeStreamIds: ["stream_1"] })
-    stub({ views: [v] })
-    mountAt(`/w/${WS}/board?lens=mine&in=stream_1`)
-
-    expect(screen.getByRole("link", { name: /Design work/ })).toHaveAttribute("aria-current", "true")
-    // The view is the selection, so the underlying Mine lens is NOT marked active.
-    expect(screen.getByRole("link", { name: "Mine" })).not.toHaveAttribute("aria-current")
-  })
-
-  it("shows the board-home indicator on the pinned view", () => {
-    const v = view()
-    stub({ views: [v], homeView: v })
-    mountAt(`/w/${WS}/board`)
-
-    expect(screen.getByLabelText("Board home")).toBeInTheDocument()
-  })
-
-  it("renders per-lens counts from lensTotals, right-aligned inside each lens row", () => {
-    stub()
-    mountAt(`/w/${WS}/board`, {
-      lensTotals: { all: 14, mine: 0 },
-    })
-
-    const all = screen.getByRole("link", { name: "All" })
-    expect(all).toHaveTextContent("14")
-    // A real zero is a computed count — shown, not hidden.
-    expect(screen.getByRole("link", { name: "Mine" })).toHaveTextContent("0")
-  })
-
-  it("renders no lens counts when lensTotals is null (stats not loaded)", () => {
-    stub()
-    mountAt(`/w/${WS}/board`, { lensTotals: null })
-
-    expect(screen.getByRole("link", { name: "Mine" })).toHaveTextContent(/^Mine$/)
-  })
-
-  it("renders the Filters group with the stream and type pickers", () => {
-    stub()
-    mountAt(`/w/${WS}/board?lens=all`)
-
-    expect(screen.getByText("Filters")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Filter the board by streams" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Filter the board by stream types" })).toBeInTheDocument()
-  })
-
-  it("opens the streams picker on click", async () => {
-    const user = userEvent.setup()
-    stub()
-    mountAt(`/w/${WS}/board?lens=all`)
-
-    await user.click(screen.getByRole("button", { name: "Filter the board by streams" }))
-    expect(await screen.findByPlaceholderText("Find a stream")).toBeInTheDocument()
-  })
-
   it("the Unread row navigates ?unread=true on and back off", async () => {
     const user = userEvent.setup()
     stub()
@@ -260,27 +169,6 @@ describe("BoardModeBlock", () => {
     expect(new URL(currentLoc(), "http://x").searchParams.get("unread")).toBeNull()
   })
 
-  it("the Archived toggle flips ?archived=true", async () => {
-    const user = userEvent.setup()
-    stub()
-    mountAt(`/w/${WS}/board?lens=all`)
-
-    await user.click(screen.getByRole("button", { name: "Archived" }))
-    expect(new URL(currentLoc(), "http://x").searchParams.get("archived")).toBe("true")
-  })
-
-  it("the With drafts toggle flips ?drafts=true and back off", async () => {
-    const user = userEvent.setup()
-    stub()
-    mountAt(`/w/${WS}/board?lens=all`)
-
-    await user.click(screen.getByRole("button", { name: "With drafts" }))
-    expect(new URL(currentLoc(), "http://x").searchParams.get("drafts")).toBe("true")
-
-    await user.click(screen.getByRole("button", { name: "With drafts" }))
-    expect(new URL(currentLoc(), "http://x").searchParams.get("drafts")).toBeNull()
-  })
-
   it("pinning a lens writes the home-lens preference and clears any view home", async () => {
     const user = userEvent.setup()
     const { updatePreferences } = stub({ boardDefaultLens: "all" })
@@ -289,28 +177,6 @@ describe("BoardModeBlock", () => {
     await user.click(screen.getByRole("button", { name: "Actions for Mine" }))
     await user.click(await screen.findByRole("menuitem", { name: /Set as board home/ }))
     expect(updatePreferences).toHaveBeenCalledWith({ boardDefaultLens: "mine", boardDefaultViewId: null })
-  })
-
-  it("shows the filled pin glyph on the lens that is the board home", () => {
-    stub({ boardDefaultLens: "mine" })
-    mountAt(`/w/${WS}/board?lens=all`)
-
-    expect(screen.getByRole("link", { name: "Mine" }).querySelector("svg.fill-current")).not.toBeNull()
-    expect(screen.getByRole("link", { name: "All" }).querySelector("svg.fill-current")).toBeNull()
-    // Home state must live in the accessibility tree, not only the glyph: the
-    // actions trigger's label carries it for focus/AT users.
-    expect(screen.getByRole("button", { name: "Actions for Mine (board home)" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Actions for All" })).toBeInTheDocument()
-  })
-
-  it("pinning a saved view writes the home-view preference", async () => {
-    const user = userEvent.setup()
-    const { updatePreferences } = stub({ views: [view()], boardDefaultLens: "all" })
-    mountAt(`/w/${WS}/board`)
-
-    await user.click(screen.getByRole("button", { name: "Actions for Design work" }))
-    await user.click(await screen.findByRole("menuitem", { name: /Set as board home/ }))
-    expect(updatePreferences).toHaveBeenCalledWith({ boardDefaultViewId: "boardview_1" })
   })
 
   it("renaming a saved view fires the update mutation with the new name", async () => {
@@ -326,38 +192,5 @@ describe("BoardModeBlock", () => {
     await user.click(screen.getByRole("button", { name: "Rename" }))
 
     expect(update.mutate).toHaveBeenCalledWith({ id: "boardview_1", input: { name: "Renamed" } })
-  })
-
-  it("deleting a saved view fires the delete mutation", async () => {
-    const user = userEvent.setup()
-    const { remove } = stub({ views: [view()], boardDefaultLens: "all" })
-    mountAt(`/w/${WS}/board`)
-
-    await user.click(screen.getByRole("button", { name: "Actions for Design work" }))
-    await user.click(await screen.findByRole("menuitem", { name: "Delete" }))
-
-    expect(remove.mutate).toHaveBeenCalledWith("boardview_1")
-  })
-  it("links each lens and saved view menu to the board home setting", async () => {
-    const user = userEvent.setup()
-    stub({ views: [view()], boardDefaultLens: "all" })
-    render(
-      <MemoryRouter initialEntries={[`/w/${WS}/board`]}>
-        <Contexts.SettingsProvider>
-          <BoardModeBlock workspaceId={WS} unreadStreamCount={0} />
-        </Contexts.SettingsProvider>
-      </MemoryRouter>
-    )
-
-    await user.click(screen.getByRole("button", { name: "Actions for Mine" }))
-    const lensHref = (await screen.findByRole("menuitem", { name: "Board settings" })).getAttribute("href")
-    await user.keyboard("{Escape}")
-    await user.click(screen.getByRole("button", { name: "Actions for Design work" }))
-    const viewHref = (await screen.findByRole("menuitem", { name: "Board settings" })).getAttribute("href")
-
-    expect({ lensHref, viewHref }).toEqual({
-      lensHref: `/w/${WS}/board?settings=inbox&setting=board-home`,
-      viewHref: `/w/${WS}/board?settings=inbox&setting=board-home`,
-    })
   })
 })

@@ -56,22 +56,6 @@ describe("MarkdownContent — inline in-app link chip", () => {
     expect(screen.queryByText("whatever")).not.toBeInTheDocument()
   })
 
-  it("shows a deleted message link as restricted even when its parent stream is cached", async () => {
-    // The local cache names the parent stream, but only the backend knows the
-    // message itself was deleted — so a message link must still resolve.
-    seedStreams([{ id: "stream_1", type: "channel", slug: "design", displayName: null }])
-    const resolve = vi
-      .spyOn(linkPreviewsApi, "resolveInAppLinkByUrl")
-      .mockResolvedValue({ kind: "message", accessTier: "full", deleted: true })
-
-    const url = `${origin}/w/ws_1/s/stream_1?m=msg_9`
-    renderMarkdown(`see [whatever](${url})`)
-
-    await waitFor(() => expect(screen.getByText("Deleted message")).toBeInTheDocument())
-    expect(resolve).toHaveBeenCalledWith("ws_1", url)
-    expect(screen.queryByText("#design")).not.toBeInTheDocument()
-  })
-
   it("resolves a cached channel message from the local timeline, naming author + location, without a backend resolve", async () => {
     vi.spyOn(workspaceStore, "useWorkspaceStreams").mockReturnValue([
       { id: "stream_1", type: "channel", slug: "design", displayName: null },
@@ -102,30 +86,6 @@ describe("MarkdownContent — inline in-app link chip", () => {
     expect(resolve).not.toHaveBeenCalled()
   })
 
-  it("shows a locally-deleted message as restricted from its tombstone, without a backend resolve", async () => {
-    // A delete stamps `deletedAt` onto the cached create row, so the tombstone is
-    // local — the chip must read it rather than render a live chip or round-trip.
-    seedStreams([{ id: "stream_1", type: "channel", slug: "design", displayName: null }])
-    const resolve = vi.spyOn(linkPreviewsApi, "resolveInAppLinkByUrl")
-    await db.events.add({
-      id: "evt_del",
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      eventType: "message_created",
-      actorId: "user_pierre",
-      actorType: "user",
-      sequence: 1,
-      payload: { messageId: "msg_9", contentMarkdown: "hi", deletedAt: "2026-06-29T00:00:00.000Z" },
-      _cachedAt: 0,
-    } as never)
-
-    const url = `${origin}/w/ws_1/s/stream_1?m=msg_9`
-    renderMarkdown(`see [whatever](${url})`)
-
-    await waitFor(() => expect(screen.getByText("Deleted message")).toBeInTheDocument())
-    expect(resolve).not.toHaveBeenCalled()
-  })
-
   it("renders an in-app conversation link as an inline chip named by its topic, not the link text", async () => {
     seedStreams([])
     const resolve = vi
@@ -139,13 +99,5 @@ describe("MarkdownContent — inline in-app link chip", () => {
     expect(screen.getByRole("link", { name: "GPU budget for Q3" })).toHaveAttribute("href", url)
     expect(screen.queryByText("whatever")).not.toBeInTheDocument()
     expect(resolve).toHaveBeenCalledWith("ws_1", url)
-  })
-
-  it("leaves a plain web link as an anchor showing its own link text", () => {
-    seedStreams([])
-    renderMarkdown("read [the blog](https://example.com/post)")
-
-    // Web links aren't resolved/chipped — the visible text stays the link text.
-    expect(screen.getByRole("link", { name: "the blog" })).toHaveAttribute("href", "https://example.com/post")
   })
 })

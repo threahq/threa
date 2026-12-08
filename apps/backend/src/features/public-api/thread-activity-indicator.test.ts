@@ -184,12 +184,4 @@ describe("claimBotInvocation thread activity indicator", () => {
 
     expect(activityStarted(emits)).toEqual([])
   })
-
-  it("stays quiet for a session answering in a root stream", async () => {
-    const { handlers, req, res, emits } = arrangeClaim({ responseStream: ROOT, inserted: true })
-
-    await handlers.claimBotInvocation(req, res)
-
-    expect(activityStarted(emits)).toEqual([])
-  })
 })

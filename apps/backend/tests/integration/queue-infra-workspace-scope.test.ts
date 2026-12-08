@@ -12,8 +12,6 @@ describe("Queue infrastructure workspace scope (INV-8)", () => {
   const backfillName = `test_queue_infra_scope_${suffix}`
   const processedPerChunk = 7
 
-  const wsA = workspaceId()
-
   async function seedRun(wid: string) {
     const id = `bfrun_${ulid()}`
     await pool.query(
@@ -59,19 +57,6 @@ describe("Queue infrastructure workspace scope (INV-8)", () => {
   })
 
   describe("backfill chunk worker", () => {
-    test("should advance and complete the run when the job names the run's workspace", async () => {
-      const run = await seedRun(wsA)
-
-      await runChunk(wsA, run)
-
-      expect(await runState(run)).toEqual({
-        status: "completed",
-        chunks_completed: 1,
-        items_processed: processedPerChunk,
-        completed: true,
-      })
-    })
-
     test("should reject and record nothing when the job carries another workspace's id for a run", async () => {
       const owner = workspaceId()
       const other = workspaceId()

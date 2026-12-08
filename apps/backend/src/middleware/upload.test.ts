@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net"
 import express from "express"
 import { createErrorHandler } from "@threahq/backend-common"
 import type { AnalyticsEvent, AnalyticsReporter, ExceptionContext } from "@threahq/backend-common"
-import { createAvatarUploadMiddleware, createUploadMiddleware } from "./upload"
+import { createAvatarUploadMiddleware } from "./upload"
 
 function makeRecordingReporter(): AnalyticsReporter & { captured: unknown[] } {
   const captured: unknown[] = []
@@ -36,19 +36,6 @@ async function postAvatar(form: FormData): Promise<{ status: number; body: unkno
 }
 
 describe("upload middleware", () => {
-  it("creates an express middleware handler", () => {
-    const handler = createUploadMiddleware({
-      s3Config: {
-        bucket: "test-bucket",
-        region: "us-east-1",
-        accessKeyId: "test",
-        secretAccessKey: "test",
-      },
-    })
-
-    expect(typeof handler).toBe("function")
-  })
-
   it("answers a disallowed file type with 400 and reports no exception", async () => {
     const form = new FormData()
     form.append("avatar", new Blob(["not-an-image"], { type: "application/pdf" }), "resume.pdf")

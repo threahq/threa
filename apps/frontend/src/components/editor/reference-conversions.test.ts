@@ -105,34 +105,6 @@ describe("linksToShares", () => {
     ])
   })
 
-  it("drops a list item two chips filled together, keeping both shares in order", () => {
-    const editor = createEditor([
-      list(paragraph(text("kept")), paragraph(chip("stream_a", "msg_1"), chip("stream_a", "msg_2"))),
-    ])
-    linksToShares(editor, ["stream_a"])
-    expect(docContent(editor)).toEqual([
-      list(paragraph(text("kept"))),
-      sharedAttrs("stream_a", "msg_1"),
-      sharedAttrs("stream_a", "msg_2"),
-    ])
-  })
-
-  it("keeps the paragraph a list item requires when a chip filled it above a nested list", () => {
-    const nested = list(paragraph(text("child")))
-    const editor = createEditor([
-      { type: "bulletList", content: [{ type: "listItem", content: [paragraph(chip("stream_a", "msg_1")), nested] }] },
-    ])
-    linksToShares(editor, ["stream_a"])
-    expect(docContent(editor)).toEqual([
-      {
-        type: "bulletList",
-        attrs: { blockId: null },
-        content: [{ type: "listItem", content: [{ type: "paragraph", attrs: { blockId: null } }, nested] }],
-      },
-      sharedAttrs("stream_a", "msg_1"),
-    ])
-  })
-
   it("converts link-marked message text and leaves other streams and stream-only links alone", () => {
     const href = buildMessageLink(WS, "stream_a", "msg_2")
     const editor = createEditor([

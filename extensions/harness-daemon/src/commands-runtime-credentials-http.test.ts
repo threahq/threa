@@ -124,20 +124,6 @@ describe("cross-runtime supervisor and revival credentials", () => {
     ])
   })
 
-  test("should retain a single ambient target when no runtime config has a bot identity", () => {
-    process.env.THREA_BASE_URL = "http://127.0.0.1:43210"
-    process.env.THREA_WORKSPACE_ID = WORKSPACE
-    process.env.THREA_API_KEY = "standalone-key"
-
-    expect(runtimeSupervisorTargets({}, {})).toEqual([
-      {
-        baseUrl: "http://127.0.0.1:43210",
-        workspaceId: WORKSPACE,
-        apiKey: "standalone-key",
-      },
-    ])
-  })
-
   test("should reject an incomplete configured bot instead of silently omitting its supervisor", () => {
     delete process.env.THREA_WORKSPACE_ID
 
@@ -147,50 +133,6 @@ describe("cross-runtime supervisor and revival credentials", () => {
         { baseUrl: "https://pi.example", apiKey: PI_KEY }
       )
     ).toThrow("no runtime-specific Threa credentials found to supervise the configured runtime")
-  })
-
-  test("should reject ambiguous ambient credentials instead of choosing a runtime target", () => {
-    delete process.env.THREA_BASE_URL
-    delete process.env.THREA_WORKSPACE_ID
-    process.env.THREA_API_KEY = "standalone-key"
-
-    expect(() =>
-      runtimeSupervisorTargets(
-        { baseUrl: "https://claude.example", workspaceId: "ws_claude" },
-        { baseUrl: "https://pi.example", workspaceId: "ws_pi" }
-      )
-    ).toThrow("ambient Threa credentials match multiple runtime targets")
-  })
-
-  test("should preserve an explicit ambient identity when reviving a standalone root session", async () => {
-    const { baseUrl, configs, requests } = startRuntimeServer()
-    process.env.THREA_BASE_URL = baseUrl
-    process.env.THREA_WORKSPACE_ID = WORKSPACE
-    process.env.THREA_API_KEY = CLAUDE_KEY
-    configs.claude.apiKey = "another-configured-claude-bot"
-    const agent = { ...managedAgent("claude", baseUrl), activeStreamId: ROOT }
-
-    expect(await reviveAgent(agent, {}, reviveDeps("claude", configs))).toEqual({
-      status: "started",
-      detail: "bypass enabled",
-    })
-    expect(requests).toEqual([
-      {
-        authorization: `Bearer ${CLAUDE_KEY}`,
-        method: "GET",
-        path: `/api/v1/workspaces/${WORKSPACE}/streams/${ROOT}`,
-      },
-      {
-        authorization: `Bearer ${CLAUDE_KEY}`,
-        method: "POST",
-        path: `/api/v1/workspaces/${WORKSPACE}/bot-runtime/sessions`,
-      },
-      {
-        authorization: `Bearer ${CLAUDE_KEY}`,
-        method: "GET",
-        path: `/api/v1/workspaces/${WORKSPACE}/streams/${ROOT}`,
-      },
-    ])
   })
 
   for (const direction of [

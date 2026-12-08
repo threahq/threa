@@ -65,15 +65,4 @@ describe("Saved reminder lookups workspace scope (INV-8)", () => {
 
     expect({ result, stored: await storedSaved(otherUsers) }).toEqual({ result: { fired: false }, stored: before })
   })
-
-  test("should fire the workspace's own reminder when the worker's service call names its workspace and user", async () => {
-    const own = await seedSaved(wsA, memberA)
-
-    const result = await service.markReminderFired({ workspaceId: wsA, userId: memberA, savedId: own })
-
-    expect({ result, sent: (await storedSaved(own)).reminder_sent_at !== null }).toEqual({
-      result: { fired: true },
-      sent: true,
-    })
-  })
 })

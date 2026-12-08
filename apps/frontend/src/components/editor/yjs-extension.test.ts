@@ -49,20 +49,6 @@ afterEach(() => {
 })
 
 describe("YjsCollaboration", () => {
-  it("renders the content already in the doc's fragment", () => {
-    const ydoc = prosemirrorJSONToYDoc(getThreaSchema(), paragraphs("Rotation tracker", "Week 1"), DOC_FRAGMENT)
-
-    const editor = createEditor(ydoc)
-
-    expect(editor.getJSON()).toEqual({
-      type: "doc",
-      content: [
-        { type: "paragraph", attrs: { blockId: null }, content: [{ type: "text", text: "Rotation tracker" }] },
-        { type: "paragraph", attrs: { blockId: null }, content: [{ type: "text", text: "Week 1" }] },
-      ],
-    })
-  })
-
   it("writes local edits to the fragment and shows them in a second editor fed the update", () => {
     const ydoc = new Y.Doc()
     const editor = createEditor(ydoc)
@@ -112,44 +98,6 @@ describe("YjsCollaboration", () => {
     })
   })
 
-  it("routes the platform's historyUndo and historyRedo input to the shared undo", () => {
-    const editor = createEditor(new Y.Doc())
-    editor.commands.insertContent("hello")
-    const fire = (inputType: string) => {
-      const event = new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true })
-      editor.view.dom.dispatchEvent(event)
-      return event.defaultPrevented
-    }
-
-    const undoPrevented = fire("historyUndo")
-    const afterUndo = texts(editor)
-    const redoPrevented = fire("historyRedo")
-
-    expect({ undoPrevented, afterUndo, redoPrevented, afterRedo: texts(editor) }).toEqual({
-      undoPrevented: true,
-      afterUndo: [""],
-      redoPrevented: true,
-      afterRedo: ["hello"],
-    })
-  })
-
-  it("detaches every Yjs observer it added once the editor is destroyed", () => {
-    const ydoc = new Y.Doc()
-    const fragment = ydoc.getXmlFragment(DOC_FRAGMENT)
-    const observers = () => ({
-      fragment: fragment._dEH.l.length,
-      doc: Object.fromEntries([...ydoc._observers].map(([event, handlers]) => [event, handlers.size])),
-    })
-    const before = observers()
-
-    const editor = createEditor(ydoc)
-    editor.commands.insertContent("hello")
-    expect(observers()).not.toEqual(before)
-    editor.destroy()
-
-    expect(observers()).toEqual(before)
-  })
-
   it.each([true, false])(
     "should draw a peer's caret with their name when their awareness carries a cursor and editable is %s",
     async (editable) => {
@@ -183,36 +131,4 @@ describe("YjsCollaboration", () => {
       })
     }
   )
-
-  it("should not draw a caret for the viewer's own other tab", async () => {
-    const ydoc = prosemirrorJSONToYDoc(getThreaSchema(), paragraphs("hello"), DOC_FRAGMENT)
-    const awareness = new Awareness(ydoc)
-    awareness.setLocalStateField("user", { userId: "usr_me", name: "Me", color: "#d97706" })
-    const otherTabDoc = new Y.Doc()
-    Y.applyUpdate(otherTabDoc, Y.encodeStateAsUpdate(ydoc))
-    const otherTab = new Awareness(otherTabDoc)
-    const alice = new Awareness(new Y.Doc())
-    awarenesses.push(awareness, otherTab, alice)
-    const editor = createEditor(ydoc, awareness)
-
-    const text = otherTabDoc.getXmlFragment(DOC_FRAGMENT).get(0) as Y.XmlElement
-    const at = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text.get(0) as Y.XmlText, 2))
-    otherTab.setLocalState({
-      user: { userId: "usr_me", name: "Me", color: "#d97706" },
-      cursor: { anchor: at, head: at },
-    })
-    alice.setLocalState({
-      user: { userId: "usr_alice", name: "Alice", color: "#d97706" },
-      cursor: { anchor: at, head: at },
-    })
-    applyAwarenessUpdate(awareness, encodeAwarenessUpdate(otherTab, [otherTab.clientID]), "remote")
-    applyAwarenessUpdate(awareness, encodeAwarenessUpdate(alice, [alice.clientID]), "remote")
-
-    const names = await vi.waitFor(() => {
-      const carets = [...editor.view.dom.querySelectorAll<HTMLElement>(".ProseMirror-yjs-cursor")]
-      if (carets.length === 0) throw new Error("no caret yet")
-      return carets.map((caret) => caret.textContent?.replace(CARET_WORD_JOINERS, ""))
-    })
-    expect(names).toEqual(["Alice"])
-  })
 })

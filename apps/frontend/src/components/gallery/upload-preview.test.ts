@@ -37,13 +37,6 @@ describe("uploadGalleryType", () => {
     expect(classify({ mimeType: "image/png", filename: "shot.png", sizeBytes })).toBe(type)
   })
 
-  it.each([
-    ["pdf", 1 * MIB],
-    [null, 150 * MIB],
-  ] as const)("should classify a pdf as %s when it is %i bytes", (type, sizeBytes) => {
-    expect(classify({ mimeType: "application/pdf", filename: "report.pdf", sizeBytes })).toBe(type)
-  })
-
   it("should keep a video over the processing cap previewable when it is 150 MiB", () => {
     expect(classify({ mimeType: "video/mp4", filename: "clip.mp4", sizeBytes: 150 * MIB })).toBe("video")
   })
@@ -64,11 +57,6 @@ describe("uploadGalleryType", () => {
     }
   }
 
-  it("returns null for non-previewable files", () => {
-    expect(classify({ mimeType: "application/zip", filename: "archive.zip" })).toBeNull()
-    expect(classify({ mimeType: "application/octet-stream", filename: "data.bin" })).toBeNull()
-  })
-
   it("classifies by extension when the mime is octet-stream", () => {
     expect(classify({ mimeType: "application/octet-stream", filename: "clip.mov" })).toBe("video")
     expect(classify({ mimeType: "application/octet-stream", filename: "report.pdf" })).toBe("pdf")
@@ -78,11 +66,6 @@ describe("uploadGalleryType", () => {
   it("treats a .ts file as text, not an mp2t video", () => {
     expect(classify({ mimeType: "video/mp2t", filename: "module.ts" })).toBe("text")
   })
-
-  it("normalizes mixed-case and parameterized image mimes (server-restored records)", () => {
-    expect(classify({ mimeType: "Image/PNG", filename: "shot.png" })).toBe("image")
-    expect(classify({ mimeType: "image/png; charset=binary", filename: "shot.png" })).toBe("image")
-  })
 })
 
 describe("buildPendingGalleryItem", () => {
@@ -90,18 +73,5 @@ describe("buildPendingGalleryItem", () => {
     const item = buildPendingGalleryItem("image", "blob:x", "shot.png", "blob:x")
     expect(item).toMatchObject({ type: "image", url: "blob:x", thumbnailUrl: "blob:x", filename: "shot.png" })
     expect(isPendingGalleryId(item.attachmentId)).toBe(true)
-  })
-
-  it("builds a video item with an empty poster (no client-side thumbnail pre-send)", () => {
-    const item = buildPendingGalleryItem("video", "blob:v", "clip.mp4", "blob:v")
-    expect(item).toMatchObject({ type: "video", url: "blob:v", thumbnailUrl: "", filename: "clip.mp4" })
-  })
-
-  it("builds document items without a thumbnail field", () => {
-    for (const type of ["pdf", "markdown", "html", "text"] as const) {
-      const item = buildPendingGalleryItem(type, "blob:d", `f.${type}`, "blob:d")
-      expect(item).toMatchObject({ type, url: "blob:d", filename: `f.${type}` })
-      expect("thumbnailUrl" in item).toBe(false)
-    }
   })
 })

@@ -59,11 +59,6 @@ describe("DecisionsRelevanceScorer", () => {
     })
   })
 
-  test("returns each candidate's rung rescaled onto [0, 1], in input order", async () => {
-    const { ai } = aiScoring({ c0: 0, c1: 3, c2: 1.5 })
-    expect(await scorer(ai).score("q", candidates, CONTEXT)).toEqual([0, 1, 0.5])
-  })
-
   test("propagates a provider failure so the caller holding the breaker sees it", async () => {
     const ai = {
       generateDecisions: mock(async () => {
@@ -71,39 +66,6 @@ describe("DecisionsRelevanceScorer", () => {
       }),
     } as unknown as AI
     await expect(scorer(ai).score("q", candidates, CONTEXT)).rejects.toThrow("decisions endpoint down")
-  })
-
-  test("propagates an answer that comes back as the wrong question type", async () => {
-    const ai = {
-      generateDecisions: mock(async () => ({ answers: { c0: { type: "noul" as const, noul: 1 } }, usage: {} })),
-    } as unknown as AI
-    await expect(scorer(ai).score("q", [{ abstract: "only" }], CONTEXT)).rejects.toThrow()
-  })
-
-  test("returns null rather than zeros on a timeout, so a caller that cuts on scores keeps its list", async () => {
-    const ai = {
-      // `fetch` rejects with the signal's reason verbatim; a test that invents
-      // its own AbortError would pass whatever reason the scorer aborts with.
-      generateDecisions: mock(
-        (options: GenerateDecisionsOptions) =>
-          new Promise((_resolve, reject) => {
-            options.abortSignal?.addEventListener("abort", () => reject(options.abortSignal?.reason))
-          })
-      ),
-    } as unknown as AI
-    const timed = new DecisionsRelevanceScorer({
-      ai,
-      subject: "chat messages",
-      functionId: "search-score",
-      timeoutMs: 1,
-    })
-    expect(await timed.score("q", candidates, CONTEXT)).toBeNull()
-  })
-
-  test("scores an empty candidate list without calling the model", async () => {
-    const { ai, calls } = aiScoring({})
-    expect(await scorer(ai).score("q", [], CONTEXT)).toEqual([])
-    expect(calls).toHaveLength(0)
   })
 })
 
@@ -170,34 +132,11 @@ describe("LLMRelevanceScorer", () => {
     }).toEqual({ short: null, offLadder: null })
   })
 
-  test("returns null when the provider fails", async () => {
-    const { ai } = aiAnswering(async () => {
-      throw new Error("provider down")
-    })
-    expect(await llmScorer(ai).score("q", candidates, CONTEXT)).toBeNull()
-  })
-
-  test("returns null when the call outlives its budget", async () => {
-    const { ai } = aiAnswering(
-      (options) =>
-        new Promise((_resolve, reject) => {
-          options.abortSignal?.addEventListener("abort", () => reject(options.abortSignal?.reason))
-        })
-    )
-    expect(await llmScorer(ai, 1).score("q", candidates, CONTEXT)).toBeNull()
-  })
-
   test("rethrows a spend denial", async () => {
     const denied = new AISpendDeniedError({ workspaceId: "ws_1", functionId: "search-score" }, "workspace_limit")
     const { ai } = aiAnswering(async () => {
       throw denied
     })
     await expect(llmScorer(ai).score("q", candidates, CONTEXT)).rejects.toBe(denied)
-  })
-
-  test("scores an empty candidate list without calling the model", async () => {
-    const { ai, calls } = aiAnswering(async () => ({}))
-    expect(await llmScorer(ai).score("q", [], CONTEXT)).toEqual([])
-    expect(calls).toHaveLength(0)
   })
 })

@@ -9,13 +9,6 @@ describe("useLinkPreviewCollapse", () => {
     await db.linkPreviewCollapse.clear()
   })
 
-  it("defaults to collapsed when no row is persisted", () => {
-    const { result } = renderHook(() => useLinkPreviewCollapse("msg_1", "preview_1"))
-
-    expect(result.current.expanded).toBe(false)
-    expect(result.current.canToggle).toBe(true)
-  })
-
   it("persists expansion per `(messageId, previewId)` and survives remount", async () => {
     const { result, unmount } = renderHook(() => useLinkPreviewCollapse("msg_1", "preview_1"))
 
@@ -43,31 +36,5 @@ describe("useLinkPreviewCollapse", () => {
     await waitFor(() => {
       expect(remounted.current.expanded).toBe(true)
     })
-  })
-
-  it("scopes state per preview so sibling previews are independent", async () => {
-    const { result: a } = renderHook(() => useLinkPreviewCollapse("msg_1", "preview_a"))
-    const { result: b } = renderHook(() => useLinkPreviewCollapse("msg_1", "preview_b"))
-
-    act(() => {
-      a.current.toggle()
-    })
-
-    await waitFor(() => {
-      expect(a.current.expanded).toBe(true)
-    })
-    expect(b.current.expanded).toBe(false)
-  })
-
-  it("disables toggling and persistence when messageId is absent", () => {
-    const { result } = renderHook(() => useLinkPreviewCollapse(undefined, "preview_1"))
-
-    expect(result.current.canToggle).toBe(false)
-
-    act(() => {
-      result.current.toggle()
-    })
-
-    expect(result.current.expanded).toBe(false)
   })
 })

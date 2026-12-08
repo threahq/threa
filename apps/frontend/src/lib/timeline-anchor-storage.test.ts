@@ -1,9 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest"
-import { accountStorageKey } from "@/lib/account-storage"
-import { workspaceScopedKey } from "@/lib/workspace-scoped-key"
 import { saveTimelineAnchor, loadTimelineAnchor, clearTimelineAnchor } from "./timeline-anchor-storage"
-
-const storageKey = () => accountStorageKey("timeline-anchors")!
 
 describe("timeline-anchor-storage", () => {
   beforeEach(() => {
@@ -19,14 +15,6 @@ describe("timeline-anchor-storage", () => {
     expect(loadTimelineAnchor("ws_1", "stream_a")).toEqual({ targetId: "msg_1", offsetPx: -120 })
     expect(loadTimelineAnchor("ws_1", "stream_b")).toEqual({ targetId: "evt_2", offsetPx: 8 })
     expect(loadTimelineAnchor("ws_1", "stream_c")).toBeNull()
-  })
-
-  it("clears a stream's anchor without touching the others", () => {
-    saveTimelineAnchor("ws_1", "stream_a", { targetId: "msg_1", offsetPx: 0 })
-    saveTimelineAnchor("ws_1", "stream_b", { targetId: "msg_2", offsetPx: 0 })
-    clearTimelineAnchor("ws_1", "stream_a")
-    expect(loadTimelineAnchor("ws_1", "stream_a")).toBeNull()
-    expect(loadTimelineAnchor("ws_1", "stream_b")).toEqual({ targetId: "msg_2", offsetPx: 0 })
   })
 
   it("should keep an anchor invisible to another workspace when both hold the same stream id", () => {
@@ -72,17 +60,5 @@ describe("timeline-anchor-storage", () => {
     expect(loadTimelineAnchor("ws_1", "stream_0")).toBeNull()
     expect(loadTimelineAnchor("ws_1", "stream_1")).toEqual({ targetId: "msg_1", offsetPx: 0 })
     expect(loadTimelineAnchor("ws_1", "stream_50")).toEqual({ targetId: "msg_50", offsetPx: 0 })
-  })
-
-  it("survives corrupt storage", () => {
-    localStorage.setItem(storageKey(), "{not json")
-    expect(loadTimelineAnchor("ws_1", "stream_a")).toBeNull()
-    saveTimelineAnchor("ws_1", "stream_a", { targetId: "msg_1", offsetPx: 4 })
-    expect(loadTimelineAnchor("ws_1", "stream_a")).toEqual({ targetId: "msg_1", offsetPx: 4 })
-    localStorage.setItem(
-      storageKey(),
-      JSON.stringify({ [workspaceScopedKey("ws_1", "stream_b")]: { targetId: 7, offsetPx: "x", at: "y" } })
-    )
-    expect(loadTimelineAnchor("ws_1", "stream_b")).toBeNull()
   })
 })

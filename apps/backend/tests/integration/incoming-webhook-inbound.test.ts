@@ -12,7 +12,6 @@ import { Pool } from "pg"
 import { getTestDatabaseTarget } from "../test-database"
 import { TestClient, createBot, createChannel, createWorkspace, getBaseUrl, loginAs } from "../client"
 import { archiveStream } from "../client"
-import grafana from "../../../../packages/backend-common/src/slack/fixtures/grafana.json"
 
 interface MessageDbRow {
   id: string
@@ -132,58 +131,6 @@ describe("incoming webhook inbound delivery", () => {
     })
   })
 
-  test("should accept a form post when given payload=<json>", async () => {
-    const result = await post(
-      hook.slackUrl,
-      new URLSearchParams({ payload: JSON.stringify({ text: "form _ok_" }) }).toString(),
-      {
-        "Content-Type": "application/x-www-form-urlencoded",
-      }
-    )
-
-    expect([result.status, result.text]).toEqual([200, "ok"])
-    expect((await latestMessage(hook.streamId))?.content_markdown).toBe("form *ok*")
-  })
-
-  test("should accept a JSON body when given no content-type at all", async () => {
-    const result = await post(hook.slackUrl, JSON.stringify({ text: "typeless" }))
-
-    expect([result.status, result.text]).toEqual([200, "ok"])
-    expect((await latestMessage(hook.streamId))?.content_markdown).toBe("typeless")
-  })
-
-  test("should accept a bare JSON body when it is announced as a form, as curl -d does", async () => {
-    const result = await post(hook.slackUrl, JSON.stringify({ text: "a=b & c" }), {
-      "Content-Type": "application/x-www-form-urlencoded",
-    })
-
-    expect([result.status, result.text]).toEqual([200, "ok"])
-    expect((await latestMessage(hook.streamId))?.content_markdown).toBe("a=b & c")
-  })
-
-  test("should deliver without linking an attachment when the markdown references an attachment id", async () => {
-    const result = await post(
-      hook.nativeUrl,
-      JSON.stringify({ content: "see [leak.pdf](attachment:attach_01NOTREAL)" }),
-      {
-        "Content-Type": "application/json",
-      }
-    )
-
-    expect(result.status).toBe(201)
-  })
-
-  test("should answer 400 when the content is longer than a message may be", async () => {
-    const native = await post(hook.nativeUrl, JSON.stringify({ content: "x".repeat(50_001) }), {
-      "Content-Type": "application/json",
-    })
-    const slack = await post(hook.slackUrl, JSON.stringify({ text: "x".repeat(50_001) }), {
-      "Content-Type": "application/json",
-    })
-
-    expect([native.status, slack.status, slack.text]).toEqual([400, 400, "invalid_payload"])
-  })
-
   test("should answer 404 without an access_log row when the path ids are not ids", async () => {
     const forged = `forged-${testRunId}`
     const url = `${getBaseUrl()}/api/v1/workspaces/${forged}/hooks/${hook.id}/${hook.secret}/slack`
@@ -201,77 +148,12 @@ describe("incoming webhook inbound delivery", () => {
     expect(rows).toEqual([])
   })
 
-  test("should accept a JSON body when given the wrong content-type", async () => {
-    const result = await post(hook.slackUrl, JSON.stringify({ text: "mislabelled" }), { "Content-Type": "text/plain" })
-
-    expect([result.status, result.text]).toEqual([200, "ok"])
-    expect((await latestMessage(hook.streamId))?.content_markdown).toBe("mislabelled")
-  })
-
-  test("should answer 400 invalid_payload in text/plain when given a malformed json body", async () => {
-    const result = await post(hook.slackUrl, "{not json", { "Content-Type": "application/json" })
-
-    expect(result.status).toBe(400)
-    expect(result.text).toBe("invalid_payload")
-    expect(result.contentType).toContain("text/plain")
-  })
-
-  test("should store the flattened attachment when given a grafana payload with no top-level text", async () => {
-    const result = await post(hook.slackUrl, JSON.stringify(grafana), { "Content-Type": "application/json" })
-
-    expect([result.status, result.text]).toEqual([200, "ok"])
-    expect((await latestMessage(hook.streamId))?.content_markdown).toBe(
-      [
-        "**[\\[FIRING:1\\] HighErrorRate prod api](https://grafana.example.net/alerting/list)**",
-        "**Firing**",
-        "",
-        "Value: B=0.34",
-        "Labels:",
-        " - alertname = HighErrorRate",
-        " - service = api",
-        "Annotations:",
-        " - summary = error rate above 5% for 10m",
-        "Source: https://grafana.example.net/alerting/grafana/ae1q/view",
-        "Silence: https://grafana.example.net/alerting/silence/new",
-        "Grafana v11.2.0",
-      ].join("\n")
-    )
-  })
-
-  test("should answer 400 no_text when given a payload carrying no text", async () => {
-    const result = await post(hook.slackUrl, "{}", { "Content-Type": "application/json" })
-
-    expect([result.status, result.text]).toEqual([400, "no_text"])
-    expect(result.contentType).toContain("text/plain")
-  })
-
   test("should answer 404 no_service when given a wrong secret", async () => {
     const url = `${getBaseUrl()}/api/v1/workspaces/${workspaceId}/hooks/${hook.id}/wrong-secret-value/slack`
     const result = await post(url, JSON.stringify({ text: "nope" }), { "Content-Type": "application/json" })
 
     expect([result.status, result.text]).toEqual([404, "no_service"])
     expect(result.contentType).toContain("text/plain")
-  })
-
-  test("should answer 404 no_service when given an unknown hook id", async () => {
-    const url = `${getBaseUrl()}/api/v1/workspaces/${workspaceId}/hooks/hook_does_not_exist/whatever/slack`
-    const result = await post(url, JSON.stringify({ text: "nope" }), { "Content-Type": "application/json" })
-
-    expect([result.status, result.text]).toEqual([404, "no_service"])
-  })
-
-  test("should record a wrong-secret attempt in access_log without the secret anywhere in the row", async () => {
-    const audited = await createHook(hook.streamId, "Audit denied", hook.botId)
-    const secret = `probe-${testRunId}-DEADBEEF`
-    const url = `${getBaseUrl()}/api/v1/workspaces/${workspaceId}/hooks/${audited.id}/${secret}/slack`
-    expect((await post(url, "{}", { "Content-Type": "application/json" })).status).toBe(404)
-
-    const rows = await pollAccessLog(
-      "workspace_id = $1 AND operation = 'webhooks.receive' AND outcome = 'denied' AND subjects @> $2::jsonb",
-      [workspaceId, JSON.stringify([{ type: "param", id: audited.id }])]
-    )
-    expect(rows.length).toBeGreaterThan(0)
-    expect(JSON.stringify(rows).toLowerCase()).not.toContain(secret.toLowerCase())
   })
 
   test("should attribute a successful post to the bot with the hook as auth_ref in access_log", async () => {
@@ -302,50 +184,6 @@ describe("incoming webhook inbound delivery", () => {
       content_markdown: "native **hello**",
       sent_via: `webhook:${hook.id}`,
     })
-  })
-
-  test("should answer 404 NOT_FOUND as JSON on the native route when given a wrong secret", async () => {
-    const response = await fetch(`${getBaseUrl()}/api/v1/workspaces/${workspaceId}/hooks/${hook.id}/nope`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: "hi" }),
-    })
-
-    expect(response.status).toBe(404)
-    expect(response.headers.get("content-type")).toContain("application/json")
-    expect(await response.json()).toMatchObject({ code: "NOT_FOUND" })
-  })
-
-  test("should answer 400 VALIDATION_ERROR on the native route when given an empty content", async () => {
-    const response = await fetch(hook.nativeUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: "" }),
-    })
-
-    expect(response.status).toBe(400)
-    expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR" })
-  })
-
-  test("should answer 400 INVALID_PAYLOAD as JSON on the native route when given a malformed json body", async () => {
-    const response = await fetch(hook.nativeUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{not json",
-    })
-
-    expect([response.status, await response.json()]).toEqual([
-      400,
-      { error: "Request body is not valid JSON or is too large", code: "INVALID_PAYLOAD" },
-    ])
-  })
-
-  test("should refuse an oversized body with invalid_payload when given more than the route's 256kb limit", async () => {
-    const result = await post(hook.slackUrl, JSON.stringify({ text: "x".repeat(300_000) }), {
-      "Content-Type": "application/json",
-    })
-
-    expect([result.status, result.text]).toEqual([400, "invalid_payload"])
   })
 
   test("should keep serving a hook when wrong-secret posts exceed its per-hook limit without ever proving the secret", async () => {

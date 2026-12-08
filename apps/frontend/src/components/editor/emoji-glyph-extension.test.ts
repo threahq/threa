@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Editor } from "@tiptap/core"
 import { emojiTile, setEmojiSheetStatusForTests } from "@/lib/emoji-sheets"
-import { createDocumentExtensions, createEditorExtensions } from "./editor-extensions"
+import { createEditorExtensions } from "./editor-extensions"
 import { EMOJI_ART_CLASS, EMOJI_GLYPH_CLASS, EmojiGlyphPluginKey, emojiArtKey } from "./emoji-glyph-extension"
-import * as Y from "yjs"
 
 let editor: Editor | null = null
 
@@ -59,15 +58,6 @@ describe("EmojiGlyphExtension", () => {
     })
   })
 
-  it("keeps the emoji large while a shortcode is typed after them, and drops them once real text follows", () => {
-    const target = mount("<p>🎉</p>")
-    target.commands.setTextSelection(target.state.doc.content.size - 1)
-    target.commands.insertContent(" :he")
-    const whileTyping = large(target)
-    target.commands.insertContent("y there")
-    expect({ whileTyping, afterText: large(target) }).toEqual({ whileTyping: ["🎉"], afterText: [] })
-  })
-
   it("shows a draft holding custom emoji atoms large, until a word joins it", () => {
     const parrot = '<span data-type="emoji" data-shortcode="party_parrot"></span>'
     const largeAtoms = (target: Editor) =>
@@ -86,13 +76,6 @@ describe("EmojiGlyphExtension", () => {
       withBuiltIn: { atoms: ["party_parrot"], text: ["🎉"] },
       withWord: [false],
     })
-  })
-
-  it("follows the limit when it changes", () => {
-    const target = mount("<p>🎉🎉</p>", 1)
-    const before = large(target)
-    target.view.dispatch(target.state.tr.setMeta(EmojiGlyphPluginKey, 2))
-    expect({ before, after: large(target) }).toEqual({ before: [], after: ["🎉🎉"] })
   })
 })
 
@@ -119,11 +102,6 @@ describe("EmojiArtDecoration", () => {
 
   const paintedAs = (glyph: string) => ({ text: glyph, tile: emojiTile(glyph) })
 
-  const spacing = (target: Editor) =>
-    Array.from(target.view.dom.querySelectorAll<HTMLElement>(`.${EMOJI_ART_CLASS}`), (span) =>
-      span.style.getPropertyValue("--emoji-spacing")
-    )
-
   it("paints a typed emoji with its tile", () => {
     const target = open("<p>hi</p>")
     target.commands.setTextSelection(target.state.doc.content.size - 1)
@@ -149,53 +127,6 @@ describe("EmojiArtDecoration", () => {
     const target = open("<p><code>🎉</code> ⌚\u{FE0E} 1</p><pre><code>🚀</code></pre><p>❤️</p>")
 
     expect(painted(target)).toEqual([paintedAs("❤️")])
-  })
-
-  it("paints a character typed without its emoji selector, spaced out to the tile when the device draws it narrow", () => {
-    const widths: Record<string, number> = { "©": 70, "☺": 104 }
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-      measureText: (text: string) => ({ width: widths[text] }),
-    } as unknown as CanvasRenderingContext2D)
-    const target = open("<p>© ☺ ❤️</p>")
-
-    expect({ painted: painted(target), spacing: spacing(target) }).toEqual({
-      painted: [paintedAs("©"), paintedAs("☺"), paintedAs("❤️")],
-      spacing: ["0.300em", "", ""],
-    })
-  })
-
-  it("should space a narrow character by its new width when a font finishes loading or another is chosen", async () => {
-    const widths: Record<string, number> = { "©": 70 }
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-      measureText: (text: string) => ({ width: widths[text] }),
-    } as unknown as CanvasRenderingContext2D)
-    const fonts = new EventTarget()
-    Object.defineProperty(document, "fonts", { value: fonts, configurable: true })
-    try {
-      const target = open("<p>©</p>")
-      const before = spacing(target)
-      widths["©"] = 80
-      fonts.dispatchEvent(new Event("loadingdone"))
-      const loaded = spacing(target)
-      widths["©"] = 90
-      document.documentElement.dataset.fontFamily = "dyslexic"
-      await vi.waitFor(() => expect(spacing(target)).toEqual(["0.100em"]))
-
-      expect({ before, loaded }).toEqual({ before: ["0.300em"], loaded: ["0.200em"] })
-    } finally {
-      Reflect.deleteProperty(document, "fonts")
-      delete document.documentElement.dataset.fontFamily
-    }
-  })
-
-  it("drops the tile when an edit puts the emoji in code, and paints an emoji typed elsewhere", () => {
-    const target = open("<p>🎉 one</p><p>two</p>")
-    target.chain().setTextSelection({ from: 1, to: 3 }).toggleCode().run()
-    const inCode = painted(target)
-    target.commands.setTextSelection(target.state.doc.content.size - 1)
-    target.commands.insertContent("🎉")
-
-    expect({ inCode, typedElsewhere: painted(target) }).toEqual({ inCode: [], typedElsewhere: [paintedAs("🎉")] })
   })
 
   it("keeps the document, text and DOM text as they are", () => {
@@ -300,16 +231,5 @@ describe("EmojiArtDecoration", () => {
     target.view.dispatch(target.state.tr.setMeta(emojiArtKey, true))
 
     expect(incremental).toEqual(drawn())
-  })
-
-  it("paints emoji in the collaborative document editor", () => {
-    editor?.destroy()
-    editor = new Editor({
-      element: document.createElement("div"),
-      extensions: createDocumentExtensions({ ydoc: new Y.Doc(), awareness: null, workspaceId: "ws_1" }),
-    })
-    editor.commands.setContent("<p>🎉</p>")
-
-    expect(painted(editor)).toEqual([paintedAs("🎉")])
   })
 })

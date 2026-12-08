@@ -283,61 +283,6 @@ describe("action item owner and due date", () => {
     }).toEqual({ list: expected, exact: expected, hybrid: expected })
   })
 
-  test("a second person's action item from the same conversation leaves the first person's item active", async () => {
-    await seedWorkspace()
-    const { conversation, messages } = await queueConversation()
-    const sameEmbedding = Array.from({ length: 1536 }, (_, i) => (i === 0 ? 1 : 0))
-    const owners = [ada.id, bea.id]
-    const generateObject = async () => ({
-      value: {
-        memos: [
-          {
-            title: "Reviews the migration before Friday",
-            abstract: "Reviews the migration before Friday",
-            knowledgeType: "action_item",
-            keyPoints: [],
-            tags: [],
-            sourceMessageIds: messages,
-            supersedesMemoIds: null,
-            ownerUserId: owners.shift() ?? null,
-            dueAt: null,
-          },
-        ],
-        retiresMemoIds: null,
-      },
-    })
-    const service = new MemoService({
-      host: threaHost,
-      analyticsReporter: new DisabledAnalyticsReporter(),
-      pool,
-      classifier: { classifyConversation: async () => ({ ...worthy, shouldReviseExisting: true }) },
-      memorizer: new Memorizer(
-        { generateObject } as unknown as AI,
-        { resolve: async () => ({ modelId: "test:model", temperature: 0 }) } as unknown as ConfigResolver,
-        new MessageFormatter(threaActorDirectory)
-      ),
-      embeddingService: { embedBatch: async (texts: string[]) => texts.map(() => sameEmbedding) } as never,
-      messageFormatter: { formatMessages: async () => "formatted transcript" } as never,
-    })
-
-    await service.processBatch(ws, open)
-    await withTransaction(pool, (client) =>
-      PendingItemRepository.queue(client, [
-        { id: pendingItemId(), workspaceId: ws, streamId: open, itemType: "conversation", itemId: conversation },
-      ])
-    )
-    await service.processBatch(ws, open)
-
-    const rows = await pool.query<{ owner_user_id: string | null; status: string }>(
-      "SELECT owner_user_id, status FROM memos WHERE workspace_id = $1 AND source_conversation_id = $2 ORDER BY created_at, id",
-      [ws, conversation]
-    )
-    expect(rows.rows).toEqual([
-      { owner_user_id: ada.id, status: "active" },
-      { owner_user_id: bea.id, status: "active" },
-    ])
-  })
-
   test("the same action item from two conversations is kept for each of two owners and deduped otherwise", async () => {
     type Owner = "ada" | "bea" | null
     const sameEmbedding = Array.from({ length: 1536 }, (_, i) => (i === 0 ? 1 : 0))

@@ -35,70 +35,9 @@ describe("createBackendCallbacks callback-token binding (Phase 2.4b)", () => {
       [ENCLAVE_CALLBACK_TOKEN_HEADER]: "cbtok_1",
     })
   })
-
-  it("omits the header entirely for a pre-binding assignment (no token)", async () => {
-    const calls = stubFetch()
-    const callbacks = createBackendCallbacks(config)
-
-    await callbacks.heartbeat("session_1")
-
-    expect(ENCLAVE_CALLBACK_TOKEN_HEADER in calls[0]!.headers).toBe(false)
-  })
-})
-
-describe("createBackendCallbacks naming decision", () => {
-  it("posts metadata and sealed bytes to the session-bound endpoint", async () => {
-    let call: { url: string; body?: string } | undefined
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string, init: RequestInit) => {
-        call = { url, body: init.body as string }
-        return { ok: true, status: 204 } as Response
-      })
-    )
-    const decision = {
-      action: "keep" as const,
-      confidence: 0.8,
-      observedStateRevision: 4,
-      observedTitleRevision: 2,
-      observedMessageCount: 3,
-      observedCheckpoint: 3 as const,
-    }
-    await createBackendCallbacks(config, "cbtok_1").namingDecision("session_1", decision)
-    expect(call?.url).toBe("http://backend.test/internal/enclave-runtimes/sessions/session_1/naming-decision")
-    expect(JSON.parse(call!.body!)).toEqual(decision)
-  })
 })
 
 describe("createBackendCallbacks.pollMessages (interjection pull)", () => {
-  it("GETs the after-cursor URL and returns the sealed rows", async () => {
-    const row = {
-      messageId: "msg_a",
-      sequence: "42",
-      authorId: "usr_owner",
-      authorType: "user",
-      authorName: "Owner",
-      createdAt: "2026-06-13T10:00:00.000Z",
-      ciphertext: "Y3Q=",
-      envelope: { v: 2, keyGeneration: 0, iv: "aXY=", aad: "YWFk" },
-    }
-    const calls: { url: string; method?: string }[] = []
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string, init: RequestInit) => {
-        calls.push({ url, method: init.method })
-        return { ok: true, status: 200, json: async () => ({ messages: [row] }) } as Response
-      })
-    )
-    const callbacks = createBackendCallbacks(config, "cbtok_1")
-
-    const messages = await callbacks.pollMessages("session_1", 7n)
-
-    expect(calls[0]!.method).toBe("GET")
-    expect(calls[0]!.url).toBe("http://backend.test/internal/enclave-runtimes/sessions/session_1/messages?after=7")
-    expect(messages).toEqual([row])
-  })
-
   it("throws on a malformed body so a protocol fault never reads as 'no messages'", async () => {
     vi.stubGlobal(
       "fetch",

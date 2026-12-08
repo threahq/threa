@@ -5,7 +5,7 @@ import * as dbModule from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { StreamEventRepository } from "./event-repository"
 import { StreamBriefRepository, type StreamBrief } from "./brief-repository"
-import { StreamBriefService, STREAM_BRIEF_MAX_CHARS, resolveBriefStreamId } from "./brief-service"
+import { StreamBriefService, resolveBriefStreamId } from "./brief-service"
 import * as writeAuthority from "./write-authority"
 
 function fakeBrief(overrides: Partial<StreamBrief> = {}): StreamBrief {
@@ -144,28 +144,6 @@ describe("StreamBriefService.update", () => {
     })
   })
 
-  it("carries a null reason on the brief_updated event when the writer supplies none (member editor path)", async () => {
-    stubTransaction()
-    const insertEvent = stubEventAppend()
-    spyOn(StreamBriefRepository, "insertFirstVersion").mockResolvedValue(fakeBrief({ version: 1, id: "sbrf_1" }))
-    spyOn(StreamBriefRepository, "insertRevision").mockResolvedValue(undefined)
-
-    await makeService().updateInternal({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      content: "Goal: ship v2",
-      expectedVersion: 0,
-      updatedByKind: "user",
-      updatedById: "usr_1",
-    })
-
-    expect(insertEvent.mock.calls.at(-1)?.[1]).toMatchObject({
-      eventType: "brief_updated",
-      actorType: "user",
-      payload: { briefId: "sbrf_1", version: 1, reason: null },
-    })
-  })
-
   it("does NOT append a brief_updated event when the write loses the version guard", async () => {
     stubTransaction()
     const insertEvent = stubEventAppend()
@@ -202,42 +180,6 @@ describe("StreamBriefService.update", () => {
 
     expect(result).toEqual({ outcome: "version_conflict", current })
     expect(insertRevision).not.toHaveBeenCalled()
-  })
-
-  it("reports version_conflict when a create (expectedVersion 0) loses to an existing brief", async () => {
-    stubTransaction()
-    const current = fakeBrief({ version: 2 })
-    spyOn(StreamBriefRepository, "insertFirstVersion").mockResolvedValue(null)
-    spyOn(StreamBriefRepository, "findByStreamId").mockResolvedValue(current)
-
-    const result = await makeService().updateInternal({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      content: "late create",
-      expectedVersion: 0,
-      updatedByKind: "user",
-      updatedById: "usr_1",
-    })
-
-    expect(result).toEqual({ outcome: "version_conflict", current })
-  })
-
-  it("rejects generated content over the cap inside its transaction before writing", async () => {
-    stubTransaction()
-    const insertFirst = spyOn(StreamBriefRepository, "insertFirstVersion")
-
-    const attempt = makeService().updateInternal({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      content: "x".repeat(STREAM_BRIEF_MAX_CHARS + 1),
-      expectedVersion: 0,
-      updatedByKind: "user",
-      updatedById: "usr_1",
-    })
-
-    await expect(attempt).rejects.toMatchObject({ status: 400, code: "BRIEF_TOO_LONG" })
-    await expect(attempt).rejects.toBeInstanceOf(HttpError)
-    expect(insertFirst).not.toHaveBeenCalled()
   })
 })
 

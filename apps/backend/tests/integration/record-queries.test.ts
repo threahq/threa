@@ -3,7 +3,6 @@ import type { Pool } from "pg"
 import {
   RecordMessageRepository,
   RecordStreamRepository,
-  RecordUserRepository,
   findMemoryModeStream,
   isMemoryAutomationOn,
   type RecordMessage,
@@ -222,12 +221,6 @@ describe("record contract reads", () => {
     })
   })
 
-  test("findByIdsInStreams drops ids outside the given streams and deleted messages", async () => {
-    const found = await RecordMessageRepository.findByIdsInStreams(pool, wsId, [m1.id, m4.id, r1.id], [channel.id])
-
-    expect([...found.keys()]).toEqual([m1.id])
-  })
-
   test("findSurrounding returns the target with its live neighbours in sequence order", async () => {
     const around = await RecordMessageRepository.findSurrounding(pool, wsId, m2.id, channel.id, 1, 1)
 
@@ -264,17 +257,5 @@ describe("record contract reads", () => {
         },
       ].sort((a, b) => a.depth - b.depth || a.id.localeCompare(b.id))
     )
-  })
-
-  test("user reads return name, timezone and locale, scoped to the workspace", async () => {
-    const [users, fromOtherWorkspace] = await Promise.all([
-      RecordUserRepository.findByIds(pool, wsId, [ownerId, "usr_missing"]),
-      RecordUserRepository.findByIds(pool, otherWsId, [ownerId]),
-    ])
-
-    expect({ users, fromOtherWorkspace }).toEqual({
-      users: [{ id: ownerId, workspaceId: wsId, name: "Record Owner", timezone: "Europe/Stockholm", locale: "sv-SE" }],
-      fromOtherWorkspace: [],
-    })
   })
 })

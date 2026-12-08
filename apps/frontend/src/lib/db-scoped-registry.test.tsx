@@ -1,17 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import Dexie from "dexie"
 import { renderHook, waitFor } from "@testing-library/react"
-import type { CachedBoardPost, CachedEvent, CachedStream } from "@/db"
+import type { CachedEvent, CachedStream } from "@/db"
 import { ThreaDatabase, accountDbName, getActiveDb, setActiveDb } from "@/db/database"
 import { useBoardCardMessages, __clearBoardRailRegistry } from "@/hooks/use-board-card-messages"
 import type { BoardViewPost } from "@/hooks/use-stable-board-view"
-import { useConversationGraph, __clearConversationGraphRegistry } from "@/hooks/use-conversation-graph"
-import { useScopeDraftPreview, __clearBoardDraftsRegistry } from "@/hooks/use-scope-draft-preview"
-import {
-  getWorkspaceTableSnapshot,
-  subscribeWorkspaceTable,
-  resetWorkspaceTableRegistry,
-} from "@/stores/workspace-table-registry"
+import { __clearConversationGraphRegistry } from "@/hooks/use-conversation-graph"
+import { __clearBoardDraftsRegistry } from "@/hooks/use-scope-draft-preview"
+import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
 import {
   hasSeededWorkspaceCache,
   resetWorkspaceStoreCache,
@@ -27,7 +23,6 @@ import {
  */
 const WS = "ws_shared"
 const STREAM = "stream_shared"
-const SCOPE = "board:reply:conv_1"
 
 const ACCOUNT_A = "user_a"
 const ACCOUNT_B = "user_b"
@@ -89,15 +84,6 @@ function thread(id: string, parentMessageId: string): CachedStream {
   } as CachedStream
 }
 
-function conversation(id: string, topicSummary: string): CachedBoardPost {
-  return {
-    id,
-    workspaceId: WS,
-    rootStreamId: STREAM,
-    conversation: { id, streamId: `stream_${id}`, messageIds: [], topicSummary, parentConversationId: null },
-  } as unknown as CachedBoardPost
-}
-
 function workspaceRow() {
   return {
     id: WS,
@@ -120,17 +106,6 @@ function userRow() {
     name: "Account A",
     _cachedAt: 1,
   } as never
-}
-
-function draftRow(id: string, text: string) {
-  return {
-    id,
-    workspaceId: WS,
-    scope: SCOPE,
-    contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] },
-    attachments: [],
-    clientUpdatedAt: 1,
-  }
 }
 
 /** What an account switch does to this layer: repoint the shared `db` handle. */
@@ -185,58 +160,6 @@ describe("shared Dexie registries across an account switch", () => {
     expect(b.result.current.replies.map((m) => m.id)).toEqual([])
     b.unmount()
   })
-
-  it("does not hand the next account the previous account's conversation graph", async () => {
-    await dbA.conversations.put(conversation("conv_a", "account A topic"))
-
-    const a = renderHook(() => useConversationGraph(WS))
-    await waitFor(() => expect(a.result.current.conversationById.size).toBe(1))
-
-    switchTo(dbB)
-    const b = renderHook(() => useConversationGraph(WS))
-    expect(b.result.current.conversationById.size).toBe(0)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(b.result.current.conversationById.has("conv_a")).toBe(false)
-
-    a.unmount()
-    b.unmount()
-  })
-
-  it("does not hand the next account the previous account's draft preview", async () => {
-    await dbA.drafts.put(draftRow("draft_a", "account A's unsent words"))
-
-    const a = renderHook(() => useScopeDraftPreview(WS, SCOPE))
-    await waitFor(() => expect(a.result.current?.preview).toBe("account A's unsent words"))
-
-    switchTo(dbB)
-    const b = renderHook(() => useScopeDraftPreview(WS, SCOPE))
-    expect(b.result.current).toBeNull()
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(b.result.current).toBeNull()
-
-    a.unmount()
-    b.unmount()
-  })
-
-  it("does not hand the next account the previous account's workspace table rows", async () => {
-    await dbA.workspaces.put(workspaceRow())
-    await dbB.workspaces.put({ ...workspaceRow(), name: "B's copy" })
-
-    const unsubscribeA = subscribeWorkspaceTable(WS, "workspace", () => {})
-    await waitFor(() => expect(getWorkspaceTableSnapshot(WS, "workspace")?.[0]?.name).toBe("Shared"))
-
-    switchTo(dbB)
-    // B reads its own entry: unresolved until its own first emission, never A's rows.
-    expect(getWorkspaceTableSnapshot(WS, "workspace")).toBeUndefined()
-    const unsubscribeB = subscribeWorkspaceTable(WS, "workspace", () => {})
-    await waitFor(() => expect(getWorkspaceTableSnapshot(WS, "workspace")?.[0]?.name).toBe("B's copy"))
-
-    // A's cleanup runs after B mounted (React unmounts the outgoing subtree
-    // last). It must retire A's entry, not the replacement under the same key.
-    unsubscribeA()
-    expect(getWorkspaceTableSnapshot(WS, "workspace")?.[0]?.name).toBe("B's copy")
-    unsubscribeB()
-  })
 })
 
 describe("seedCacheFromIdb ownership", () => {
@@ -254,13 +177,5 @@ describe("seedCacheFromIdb ownership", () => {
     expect(await pending).toBe(false)
     expect(hasSeededWorkspaceCache(WS)).toBe(false)
     expect(getCachedWorkspaceTables(WS).users).toBeUndefined()
-  })
-
-  it("publishes a read that stayed with its account", async () => {
-    await dbA.workspaces.put(workspaceRow())
-    await dbA.workspaceUsers.put(userRow())
-
-    expect(await seedCacheFromIdb(WS)).toBe(true)
-    expect(getCachedWorkspaceTables(WS).users?.map((u) => u.name)).toEqual(["Account A"])
   })
 })

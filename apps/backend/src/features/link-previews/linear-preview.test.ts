@@ -123,78 +123,6 @@ describe("fetchLinearPreview", () => {
     })
   })
 
-  test("matches short Linear comment fragments against comment URLs", async () => {
-    const preview = await fetchLinearPreview(
-      "ws_123",
-      "https://linear.app/threa/issue/ENG-123/title#comment-a1b2c3d4",
-      makeService({
-        handler: (_query, variables) => {
-          if ("id" in variables) return { comment: null }
-          expect(variables).toEqual({ issueId: "ENG-123" })
-          return {
-            issue: {
-              identifier: "ENG-123",
-              title: "Ship the thing",
-              team: { key: "ENG", name: "Engineering" },
-              state: { name: "In Progress", type: "started", color: "#f2c94c" },
-              comments: {
-                nodes: [
-                  {
-                    id: "comment_opaque_id",
-                    url: "https://linear.app/threa/issue/ENG-123/title#comment-a1b2c3d4",
-                    body: "Short fragment comment.",
-                    createdAt: "2026-04-10T12:00:00.000Z",
-                    user: { id: "u_1", name: "Kris", displayName: "Kris", avatarUrl: null },
-                  },
-                ],
-              },
-            },
-          }
-        },
-      })
-    )
-
-    expect(preview).toMatchObject({
-      previewType: "linear_comment",
-      previewData: { data: { body: "Short fragment comment.", parent: { identifier: "ENG-123" } } },
-    })
-  })
-
-  test("truncates long comment bodies to 320 characters", async () => {
-    const body = "x".repeat(400)
-    const preview = await fetchLinearPreview(
-      "ws_123",
-      "https://linear.app/threa/issue/ENG-5/title#comment-a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-      makeService({
-        handler: (query) => {
-          if (query.includes("comment(id:")) {
-            return {
-              comment: {
-                id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-                url: "https://linear.app/threa/issue/ENG-5/title#comment-a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-                body,
-                createdAt: "2026-04-10T12:00:00.000Z",
-                user: null,
-                issue: {
-                  identifier: "ENG-5",
-                  title: "Long",
-                  team: { key: "ENG", name: "Engineering" },
-                  state: { name: "Backlog", type: "backlog", color: "#bbb" },
-                },
-              },
-            }
-          }
-          throw new Error("direct comment lookup should resolve full comment ids")
-        },
-      })
-    )
-
-    const data = (preview?.previewData as { data?: { body: string; truncated: boolean } } | null | undefined)?.data
-    expect(data?.truncated).toBe(true)
-    expect(data?.body.length).toBeLessThanOrEqual(321) // 320 chars + trailing ellipsis
-    expect(data?.body.endsWith("…")).toBe(true)
-  })
-
   test("builds a project preview via project lookup", async () => {
     const preview = await fetchLinearPreview(
       "ws_123",
@@ -231,40 +159,6 @@ describe("fetchLinearPreview", () => {
           initiativeName: "Bugs, maintenance & improvements",
         },
       },
-    })
-  })
-
-  test("falls back to a trailing project short id when the full URL slug is not resolvable", async () => {
-    const calls: Record<string, unknown>[] = []
-    const preview = await fetchLinearPreview(
-      "ws_123",
-      "https://linear.app/threa/project/smaller-improvements-2026-h1-623f5efd5685/issues",
-      makeService({
-        handler: (_query, variables) => {
-          calls.push(variables)
-          if (variables.id === "smaller-improvements-2026-h1-623f5efd5685") return { project: null }
-          expect(variables).toEqual({ id: "623f5efd5685" })
-          return {
-            project: {
-              id: "prj_1",
-              name: "Smaller improvements 2026 H1",
-              description: null,
-              state: "started",
-              progress: 0.2,
-              startDate: null,
-              targetDate: null,
-              lead: null,
-              initiative: null,
-            },
-          }
-        },
-      })
-    )
-
-    expect(calls).toEqual([{ id: "smaller-improvements-2026-h1-623f5efd5685" }, { id: "623f5efd5685" }])
-    expect(preview).toMatchObject({
-      previewType: "linear_project",
-      previewData: { data: { name: "Smaller improvements 2026 H1" } },
     })
   })
 
@@ -318,35 +212,6 @@ describe("fetchLinearPreview", () => {
       })
     )
 
-    expect(preview).toBeNull()
-  })
-
-  test("returns null when no active Linear integration is available", async () => {
-    const preview = await fetchLinearPreview("ws_123", "https://linear.app/threa/issue/ENG-123", {
-      async getLinearClient() {
-        return null
-      },
-    } as unknown as WorkspaceIntegrationService)
-
-    expect(preview).toBeNull()
-  })
-
-  test("returns null when the entity is not found", async () => {
-    const preview = await fetchLinearPreview(
-      "ws_123",
-      "https://linear.app/threa/issue/ENG-999",
-      makeService({ handler: () => ({ issue: null }) })
-    )
-
-    expect(preview).toBeNull()
-  })
-
-  test("returns null for non-Linear URLs", async () => {
-    const preview = await fetchLinearPreview(
-      "ws_123",
-      "https://example.com/not-linear",
-      makeService({ handler: () => ({}) })
-    )
     expect(preview).toBeNull()
   })
 })

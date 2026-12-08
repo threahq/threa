@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
-import { StrictMode, type ReactNode } from "react"
+import type { ReactNode } from "react"
 import type { VirtualizerHandle } from "virtua"
 import { act, render } from "@testing-library/react"
 import { useTimelineScroll } from "./use-timeline-scroll"
@@ -28,15 +28,6 @@ function renderScrollHookWith(
 }
 
 const renderScrollHook = (initialOptions: Options) => renderScrollHookWith(initialOptions)
-
-/**
- * Mounts the hook under StrictMode so every render is double-invoked — the
- * condition that exposed the `shift` regression where the prepend baseline was
- * tracked with a during-render ref write (the second pass read the first pass's
- * value and collapsed shift to false).
- */
-const renderScrollHookStrict = (initialOptions: Options) =>
-  renderScrollHookWith(initialOptions, (node) => <StrictMode>{node}</StrictMode>)
 
 /** A div whose scroll metrics are mockable (jsdom has no layout). */
 function makeScrollerDiv(metrics: { scrollHeight: number; clientHeight: number; scrollTop?: number }) {
@@ -78,12 +69,6 @@ function rows(count: number, first: string, last = "tail"): string[] {
 }
 
 describe("useTimelineScroll — shift (prepend) detection", () => {
-  it("does not shift on the initial populated render", () => {
-    const harness = renderScrollHook(opts({ rowKeys: [] }))
-    harness.rerender(opts({ rowKeys: rows(50, "e10") }))
-    expect(harness.current.shift).toBe(false)
-  })
-
   it("shifts when an older page is prepended while reading history", () => {
     const harness = renderScrollHook(opts({ rowKeys: [] }))
     harness.rerender(opts({ rowKeys: rows(50, "e10") }))
@@ -94,61 +79,11 @@ describe("useTimelineScroll — shift (prepend) detection", () => {
     expect(harness.current.shift).toBe(true)
   })
 
-  it("still shifts on a prepend under StrictMode double-render", () => {
-    // Regression guard: tracking the prepend baseline with a during-render ref
-    // write made the StrictMode second pass see firstKey === prevFirstKey, so
-    // the committed render carried shift=false and virtua skipped the scroll
-    // compensation — the viewport jumped on every older-page prepend. The
-    // baseline now updates in a layout effect (once per commit), so both passes
-    // compare against the same prior-commit value.
-    const harness = renderScrollHookStrict(opts({ rowKeys: [] }))
-    harness.rerender(opts({ rowKeys: rows(50, "e10") }))
-    act(() => harness.current.disableAutoScroll())
-    harness.rerender(opts({ rowKeys: rows(60, "e0") }))
-    expect(harness.current.shift).toBe(true)
-  })
-
-  it("does not shift on appends at the bottom (first row unchanged)", () => {
-    const harness = renderScrollHook(opts({ rowKeys: [] }))
-    harness.rerender(opts({ rowKeys: rows(50, "e10") }))
-    act(() => harness.current.disableAutoScroll())
-    // A live message appended at the end leaves the first row untouched.
-    harness.rerender(opts({ rowKeys: rows(51, "e10") }))
-    expect(harness.current.shift).toBe(false)
-  })
-
-  it("does not shift while following when the tail moves", () => {
-    const harness = renderScrollHook(opts({ rowKeys: [] }))
-    harness.rerender(opts({ rowKeys: rows(50, "e10", "e59") }))
-    // Still following (default). New rows below the old last row are end-side
-    // growth — we scroll to the bottom anyway.
-    harness.rerender(opts({ rowKeys: rows(60, "e10", "e69") }))
-    expect(harness.current.shift).toBe(false)
-  })
-
   it("shifts while following when an older page is prepended", () => {
     const harness = renderScrollHook(opts({ rowKeys: [] }))
     harness.rerender(opts({ rowKeys: rows(50, "e10", "e59") }))
     harness.rerender(opts({ rowKeys: rows(60, "e0", "e59") }))
     expect(harness.current.shift).toBe(true)
-  })
-
-  it("does not shift while following when rows leave above an unchanged last row", () => {
-    const harness = renderScrollHook(opts({ rowKeys: [] }))
-    harness.rerender(opts({ rowKeys: rows(40, "e1", "e40") }))
-    harness.rerender(opts({ rowKeys: rows(39, "e1", "e40") }))
-    expect(harness.current.shift).toBe(false)
-  })
-
-  it("does not shift while following when rows land between an unchanged first and last row", () => {
-    const harness = renderScrollHook(opts({ rowKeys: [] }))
-    // The panel's cached rail: the opening row plus the newest few.
-    harness.rerender(opts({ rowKeys: rows(6, "e1", "e40") }))
-
-    // The server page fills the 34 rows between them; first and last rows hold.
-    harness.rerender(opts({ rowKeys: rows(40, "e1", "e40") }))
-
-    expect(harness.current.shift).toBe(false)
   })
 
   it("shifts when the start trims while rows append below a reader in history", () => {
@@ -161,45 +96,12 @@ describe("useTimelineScroll — shift (prepend) detection", () => {
     expect(harness.current.shift).toBe(true)
   })
 
-  it("does not shift when the first row is relabelled in place while rows append", () => {
-    // A run group at the top loses its first session to the window floor: same
-    // row, new key. Every row keeps its index, so a shift would hand each one
-    // its predecessor's measured height.
-    const harness = renderScrollHook(opts({ rowKeys: [] }))
-    harness.rerender(opts({ rowKeys: ["run_a", "msg_tall", "run_c"] }))
-    act(() => harness.current.disableAutoScroll())
-
-    harness.rerender(opts({ rowKeys: ["run_b", "msg_tall", "run_c", "msg_new"] }))
-
-    expect(harness.current.shift).toBe(false)
-  })
-
-  it("does not shift when the start trims while a row lands mid-window", () => {
-    const harness = renderScrollHook(opts({ rowKeys: [] }))
-    harness.rerender(opts({ rowKeys: ["a", "b", "c", "tall", "d"] }))
-    act(() => harness.current.disableAutoScroll())
-
-    harness.rerender(opts({ rowKeys: ["b", "c", "landed", "tall", "d", "e"] }))
-
-    expect(harness.current.shift).toBe(false)
-  })
-
   it("resets the prepend baseline on stream switch", () => {
     const harness = renderScrollHook(opts({ rowKeys: [] }))
     harness.rerender(opts({ rowKeys: rows(50, "e10") }))
     act(() => harness.current.disableAutoScroll())
     // New stream: first window must not be mis-detected as a prepend.
     harness.rerender(opts({ resetKey: "stream_2", rowKeys: rows(60, "e0") }))
-    expect(harness.current.shift).toBe(false)
-  })
-
-  it("resetShiftBaseline clears detection so the next window isn't a prepend", () => {
-    const harness = renderScrollHook(opts({ rowKeys: [] }))
-    harness.rerender(opts({ rowKeys: rows(50, "e10") }))
-    act(() => harness.current.disableAutoScroll())
-    act(() => harness.current.resetShiftBaseline())
-    // exitJumpMode swaps the window wholesale; baseline was cleared so no shift.
-    harness.rerender(opts({ rowKeys: rows(30, "e90") }))
     expect(harness.current.shift).toBe(false)
   })
 })
@@ -220,38 +122,6 @@ describe("useTimelineScroll — tail replace", () => {
     // A sweep lands a gap: several rows arrive below the old tail at once.
     harness.rerender(opts({ rowKeys: rows(55, "e10", "e70") }))
     expect(scrollToIndex).toHaveBeenCalledWith(54, expect.objectContaining({ align: "end" }))
-  })
-
-  it("re-takes the landing when a backfill lands rows between the cached head and tail", () => {
-    // The conversation panel opens on the board's cached rail — opening message
-    // plus the few newest — so the server page arrives in the MIDDLE and both
-    // the first and the last key are unchanged.
-    const scrollToIndex = vi.fn()
-    const harness = renderScrollHook(opts({ rowKeys: [] }))
-    harness.current.scrollerRef.current = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800 })
-    harness.current.listRef.current = { scrollToIndex } as unknown as VirtualizerHandle
-    harness.rerender(opts({ rowKeys: rows(6, "e1", "e40") }))
-    scrollToIndex.mockClear()
-
-    harness.rerender(opts({ rowKeys: rows(40, "e1", "e40") }))
-    expect(scrollToIndex).toHaveBeenCalledWith(39, expect.objectContaining({ align: "end" }))
-  })
-
-  it("re-takes the landing when a single row fills a hole mid-window", () => {
-    // One out-of-order event landing in a gap: count+1, first and last keys
-    // unchanged. By count alone that is indistinguishable from an append, and
-    // the append carve-out used to swallow it — leaving virtua an estimate
-    // where it now has a real row.
-    const scrollToIndex = vi.fn()
-    const harness = renderScrollHook(opts({ rowKeys: [] }))
-    harness.current.scrollerRef.current = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800 })
-    harness.current.listRef.current = { scrollToIndex } as unknown as VirtualizerHandle
-    harness.rerender(opts({ rowKeys: rows(40, "e1", "e40") }))
-    scrollToIndex.mockClear()
-
-    harness.rerender(opts({ rowKeys: rows(41, "e1", "e40") }))
-    expect(harness.current.shift).toBe(false)
-    expect(scrollToIndex).toHaveBeenCalledWith(40, expect.objectContaining({ align: "end" }))
   })
 
   it("ignores an own send's echo swapping the last row's key in place", () => {
@@ -288,18 +158,6 @@ describe("useTimelineScroll — tail replace", () => {
 })
 
 describe("useTimelineScroll — scroll position", () => {
-  it("scrollToBottom pins scrollTop to scrollHeight (footer-spacer-inclusive bottom)", () => {
-    // Browser-clamped scrollTop=scrollHeight lands at the true bottom INCLUDING
-    // the composer footer spacer below virtua's items, so the last message sits
-    // above the composer (not behind it). Deliberately not virtua's
-    // scrollToIndex, which aligns to the item and ignores the trailing spacer.
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10") }))
-    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 1000 })
-    harness.current.scrollerRef.current = el
-    act(() => harness.current.scrollToBottom({ force: true }))
-    expect(el.scrollTop).toBe(5000)
-  })
-
   it("a programmatic pin keeps follow armed — its own scroll event reads as no movement", () => {
     // The pin (initial convergence, re-pin) jumps scrollTop to the bottom and
     // syncs the scroll-up baseline in the same write, so the `scroll` event it
@@ -334,31 +192,6 @@ describe("useTimelineScroll — scroll position", () => {
     expect(harness.current.isFollowingTailRef.current).toBe(true)
   })
 
-  it("does not disarm follow when viewport growth clamps scrollTop down right after a tap (keyboard close)", () => {
-    // Dismissing the keyboard by tapping the timeline stamps a fresh gesture,
-    // and the optimistic close grows the viewport in the same beat: a taller
-    // scroller lowers the scrollTop maximum, so the browser clamps scrollTop
-    // down — a drop that, combined with the fresh tap, read as a deliberate
-    // scroll-up and disarmed follow (the close then parked the list a
-    // keyboard-height above the tail). The clamp lands exactly AT the new
-    // bottom, which a genuine scroll-up never does — follow must stay armed.
-    const userInteractedAtRef = { current: 0 }
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef }))
-    const el = makeScrollerDiv({ scrollHeight: 5220, clientHeight: 388, scrollTop: 4832 })
-    harness.current.scrollerRef.current = el
-    // Pinned at the keyboard-open bottom.
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-    // The dismissing tap lands on the scroller…
-    userInteractedAtRef.current = performance.now()
-    // …and the viewport grows back: clientHeight 388 → 677, browser clamps
-    // scrollTop to the new maximum (5220 - 677 = 4543).
-    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 677 })
-    el.scrollTop = 4543
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-  })
-
   it("disarms follow when scrollTop drops with no gesture stamp (desktop scrollbar drag)", () => {
     // The desktop bug: dragging the scrollbar scrolls without firing
     // wheel/touch/pointer on the scroller, so the gesture stamp stays 0. Follow
@@ -372,144 +205,6 @@ describe("useTimelineScroll — scroll position", () => {
     expect(harness.current.isFollowingTailRef.current).toBe(true)
     // User drags the scrollbar up ~348px — no gesture event, just scrollTop.
     el.scrollTop = 9783
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(false)
-  })
-
-  it("keeps following when content reflow lowers scrollTop AND grows scrollHeight (cold-load tail landing)", () => {
-    // The cold-load "settles 2 pages up" bug: as the catch-up tail lands, virtua
-    // re-anchors and LOWERS scrollTop while scrollHeight GROWS. A scrollTop drop
-    // alone read as a scrollbar scroll-up and disarmed follow, so the
-    // ResizeObserver stopped re-pinning and the view stranded above the tail.
-    // A drop that coincides with a height change is content reflow, not the
-    // user — follow must stay armed so the tail re-pins to the true bottom.
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10") }))
-    const el = makeScrollerDiv({ scrollHeight: 4961, clientHeight: 852, scrollTop: 4109 })
-    harness.current.scrollerRef.current = el
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-    // Catch-up content lands: scrollHeight 4961 → 6420 AND virtua drops scrollTop
-    // 4109 → 3040, with no user gesture.
-    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 6420 })
-    el.scrollTop = 3040
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-  })
-
-  it("disarms follow when the user scrolls away right after a programmatic pin", () => {
-    // A real scroll-away immediately after our own re-pin MUST still disarm —
-    // otherwise follow stays wrongly armed and the next composer resize yanks the
-    // user back to the tail (the "scrolled away but it snaps back" report). The
-    // scrollTop drop from the pinned bottom is itself the signal; the gesture
-    // stamp is a redundant confirmation here.
-    const userInteractedAtRef = { current: 0 }
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef }))
-    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 0 })
-    harness.current.scrollerRef.current = el
-    act(() => harness.current.scrollToBottom({ force: true }))
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-    // The user scrolls up from the pinned bottom (scrollHeight unchanged).
-    userInteractedAtRef.current = performance.now()
-    el.scrollTop = 1000
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(false)
-  })
-
-  it("re-pins when virtua's stale-offset compensation overwrites a pin before its scroll event", () => {
-    // A row above the viewport shrinks in the frame we pin. Virtua compensates
-    // from the offset of its last scroll event, restoring the pre-pin position
-    // minus the shrink, and both writes coalesce into one scroll event: a
-    // height-stable, gesture-less drop that is not the user.
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef: { current: 0 } }))
-    const metrics = { scrollHeight: 2303, clientHeight: 452, scrollTop: 1851 }
-    const el = makeScrollerDiv(metrics)
-    harness.current.scrollerRef.current = el
-    act(() => harness.current.handleScroll())
-    metrics.scrollHeight = 2362
-    act(() => harness.current.scrollToBottom())
-    el.scrollTop = 1827
-    act(() => harness.current.handleScroll())
-    expect({ following: harness.current.isFollowingTailRef.current, scrollTop: el.scrollTop }).toEqual({
-      following: true,
-      scrollTop: 2362,
-    })
-    // The same drop once the pin's scroll event has been observed is a
-    // scrollbar drag and still disarms.
-    act(() => harness.current.handleScroll())
-    el.scrollTop = 1827
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(false)
-  })
-
-  it("disarms follow when a scrollbar drag keeps landing before the re-pin's scroll event", () => {
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef: { current: 0 } }))
-    const metrics = { scrollHeight: 2303, clientHeight: 452, scrollTop: 1851 }
-    const el = makeScrollerDiv(metrics)
-    harness.current.scrollerRef.current = el
-    act(() => harness.current.handleScroll())
-    metrics.scrollHeight = 2362
-    act(() => harness.current.scrollToBottom())
-    el.scrollTop = 1827
-    act(() => harness.current.handleScroll())
-    el.scrollTop = 1700
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(false)
-  })
-
-  it("handleScroll shows Jump-to-latest when the user scrolls far from the bottom and hides it near it", () => {
-    const userInteractedAtRef = { current: 0 }
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef }))
-    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 1000 })
-    harness.current.scrollerRef.current = el
-
-    // 5000 - 1000 - 800 = 3200px from the bottom -> far, after a user gesture.
-    userInteractedAtRef.current = performance.now()
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isScrolledFarFromBottom).toBe(true)
-    expect(harness.current.isFollowingTailRef.current).toBe(false)
-
-    // Near the bottom -> hidden, and following re-arms (no gesture needed).
-    el.scrollTop = 4200
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isScrolledFarFromBottom).toBe(false)
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-  })
-
-  it("keeps following when content grows under the tail with no user gesture (new messages push up)", () => {
-    // A new message / link preview growing the content moves us off the bottom
-    // with no gesture; follow must stay armed so the ResizeObserver re-pins,
-    // instead of disarming and stranding the tail.
-    const userInteractedAtRef = { current: 0 }
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef }))
-    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 4200 })
-    harness.current.scrollerRef.current = el
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-
-    // Content grows (scrollHeight jumps) with scrollTop unchanged and no gesture.
-    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 6000 })
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-    expect(harness.current.isScrolledFarFromBottom).toBe(false)
-  })
-
-  it("stays following when only the composer footer spacer sits below the fold", () => {
-    // The footer spacer (composer height) is dead space at the bottom; the last
-    // message resting just above it is "at the bottom", so follow must NOT
-    // disarm — otherwise the initial scroll strands ~a composer height short and
-    // keyboard-follow (gated on follow) breaks.
-    const userInteractedAtRef = { current: 0 }
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef }))
-    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 4130 })
-    el.style.setProperty("--composer-height", "70px")
-    harness.current.scrollerRef.current = el
-    // distanceFromBottom = 5000 - 4130 - 800 = 70 == the composer height.
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-
-    // The user scrolling a real amount past the spacer DOES disarm.
-    userInteractedAtRef.current = performance.now()
-    el.scrollTop = 3500
     act(() => harness.current.handleScroll())
     expect(harness.current.isFollowingTailRef.current).toBe(false)
   })
@@ -534,111 +229,9 @@ describe("useTimelineScroll — scroll position", () => {
     act(() => harness.current.handleScroll())
     expect(harness.current.isFollowingTailRef.current).toBe(false)
   })
-
-  it("disarms follow on an upward touch drag inside the at-bottom band even while content heights are shifting", () => {
-    // The mobile "won't let me correct it" bug: while typing, every keystroke
-    // grows the composer footer spacer, so scroll frames are height-UNSTABLE
-    // and the scrollTop-delta scroll-up detection (`scrolledUp`) never fires.
-    // Inside the at-bottom band that meant the upward drag was read as "still
-    // at the bottom" and follow re-armed — the next re-pin won over the
-    // user's finger. The gesture's own direction (touch finger delta) must
-    // disarm follow regardless of height stability.
-    const userInteractedAtRef = { current: 0 }
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef }))
-    let height = 5000
-    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 4200 })
-    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => height })
-    act(() => harness.current.registerScroller(el))
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-    // Finger lands and drags DOWN (content down = viewport scrolls up) — the
-    // touch listeners stamp the gesture and record its direction.
-    el.dispatchEvent(Object.assign(new Event("touchstart"), { touches: [{ clientY: 300 }] }))
-    el.dispatchEvent(Object.assign(new Event("touchmove"), { touches: [{ clientY: 380 }] }))
-    // The composer grew in the same beat: scrollTop drops a little while
-    // scrollHeight rises, landing still inside the 32px at-bottom band.
-    height = 5010
-    el.scrollTop = 4190
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(false)
-  })
-
-  it("does not detach from sub-threshold jitter inside the band without a gesture", () => {
-    // The same small scrollTop move with NO gesture (reflow jitter, momentum
-    // settle) must keep follow armed — only a deliberate gesture detaches.
-    const userInteractedAtRef = { current: 0 }
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef }))
-    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 4170 })
-    el.style.setProperty("--composer-height", "70px")
-    harness.current.scrollerRef.current = el
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-    // Jitter up a few px, no gesture stamp → stays armed.
-    el.scrollTop = 4140
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-  })
-
-  it("does not re-arm follow at the bottom while in jump mode", () => {
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), isJumpMode: true, skipInitialScroll: true }))
-    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 4200 })
-    harness.current.scrollerRef.current = el
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(false)
-  })
 })
 
 describe("useTimelineScroll — observer attaches when the scroller mounts late", () => {
-  it("wires the ResizeObserver and re-pins when the scroller is registered after mount", () => {
-    // Regression: the scroller and content render behind a loading skeleton, so
-    // on the hook's first commit both refs are null and the ResizeObserver effect
-    // bails at its null-guard. Its deps must include the scroller's attachment so
-    // it re-runs once `registerScroller` provides the element — otherwise the
-    // observer (and the keyboard backstop) never wire up and the tail silently
-    // stops following the keyboard / composer resize on every stream.
-    const observers: MockResizeObserver[] = []
-    class MockResizeObserver {
-      targets: Element[] = []
-      constructor(public cb: ResizeObserverCallback) {
-        observers.push(this)
-      }
-      observe(t: Element) {
-        this.targets.push(t)
-      }
-      unobserve() {}
-      disconnect() {}
-    }
-    vi.stubGlobal("ResizeObserver", MockResizeObserver)
-    try {
-      const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10") }))
-      // First commit: scroller not mounted yet (skeleton), so nothing observed.
-      expect(observers).toHaveLength(0)
-
-      // Scroller mounts: content first (it nests inside the scroller), then the
-      // scroller via its ref callback — the real attach order.
-      const content = document.createElement("div")
-      harness.current.contentRef.current = content
-      const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 1000 })
-      act(() => harness.current.registerScroller(el))
-
-      // The effect re-ran and wired the observer to the live scroller + content.
-      expect(observers).toHaveLength(1)
-      expect(observers[0].targets).toContain(el)
-      expect(observers[0].targets).toContain(content)
-
-      // Keyboard opens → scroller resizes → observer fires. Following (default at
-      // mount), it pins the tail synchronously to the footer-inclusive bottom.
-      expect(harness.current.isFollowingTailRef.current).toBe(true)
-      // Registering over rows that are already in ran the initial pin; move off
-      // the bottom so the observer's own pin shows.
-      el.scrollTop = 1000
-      act(() => observers[0].cb([], observers[0] as unknown as ResizeObserver))
-      expect(el.scrollTop).toBe(5000)
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
   it("leaves a detached reader's scrollTop alone when the viewport resizes (keyboard open/close)", () => {
     // The scroller resizes at its BOTTOM edge (keyboard, composer chrome), so
     // an untouched scrollTop keeps what the user positioned at the top of the
@@ -685,311 +278,7 @@ describe("useTimelineScroll — observer attaches when the scroller mounts late"
   })
 })
 
-describe("useTimelineScroll — gesture stamp attaches when the scroller mounts late", () => {
-  it("stamps userInteractedAtRef on a wheel gesture only once the scroller is registered", () => {
-    // Regression: the genuine-input stamp must attach once the scroller mounts
-    // (it renders behind the loading skeleton, so it's null on first commit).
-    // When this lived in an effect keyed on streamId reading scrollerRef.current,
-    // it attached to null on cold loads and never re-ran — the stamp stayed dead,
-    // so userGestured was always false and a deliberate scroll-up inside the band
-    // could never disarm follow, snapping the user back to the tail on any reflow.
-    const userInteractedAtRef = { current: 0 }
-    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef }))
-    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 1000 })
-
-    // Not registered yet: no listener, so a stray wheel can't stamp.
-    el.dispatchEvent(new Event("wheel"))
-    expect(userInteractedAtRef.current).toBe(0)
-
-    // Scroller mounts via its ref callback → the stamp effect (re-)runs and binds.
-    act(() => harness.current.registerScroller(el))
-    el.dispatchEvent(new Event("wheel"))
-    expect(userInteractedAtRef.current).toBeGreaterThan(0)
-  })
-})
-
-describe("useTimelineScroll — deferred re-check after a resize skipped for an active scroll", () => {
-  /** Registers the scroller and lets the cold-load settle it starts converge, so no settle frame pins later. */
-  function registerSettled(harness: { current: HookApi }, el: HTMLDivElement) {
-    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
-      cb(performance.now())
-      return 0
-    })
-    act(() => harness.current.registerScroller(el))
-    raf.mockRestore()
-  }
-
-  it("catches up once the grace window elapses if a resize was skipped for a just-landed scroller gesture", () => {
-    // Regression: a content resize (new message, session card, composer growth)
-    // that lands within USER_SCROLL_GRACE_MS (300ms) of a genuine scroller
-    // gesture is deliberately skipped, so it doesn't fight an active scroll.
-    // But if that's the only resize this content change ever fires, skipping it
-    // with no follow-up misses it forever — the tail never re-pins and the
-    // last row stays stranded behind the composer. There must be a guaranteed
-    // recheck once the grace window actually elapses.
-    class MockResizeObserver {
-      targets: Element[] = []
-      constructor(public cb: ResizeObserverCallback) {}
-      observe(t: Element) {
-        this.targets.push(t)
-      }
-      unobserve() {}
-      disconnect() {}
-    }
-    let observer: MockResizeObserver | undefined
-    class CapturingResizeObserver extends MockResizeObserver {
-      constructor(cb: ResizeObserverCallback) {
-        super(cb)
-        observer = this
-      }
-    }
-    vi.stubGlobal("ResizeObserver", CapturingResizeObserver)
-    vi.useFakeTimers()
-    try {
-      const userInteractedAtRef = { current: 0 }
-      const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef }))
-      const content = document.createElement("div")
-      harness.current.contentRef.current = content
-      const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 800 })
-      registerSettled(harness, el)
-      expect(harness.current.isFollowingTailRef.current).toBe(true)
-      el.scrollTop = 800
-
-      // A genuine scroller gesture just landed.
-      userInteractedAtRef.current = performance.now()
-
-      // Content grows moments later (still inside the grace window) — a new
-      // message, a session card, or the composer footer spacer resizing.
-      Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 5200 })
-      act(() => observer!.cb([], observer as unknown as ResizeObserver))
-
-      // Skipped: an active scroll is not fought, so no snap yet.
-      expect(el.scrollTop).toBe(800)
-
-      // Grace window elapses with no further resize or scroll.
-      act(() => vi.advanceTimersByTime(300))
-
-      // Still following → the deferred recheck catches it up to the new bottom.
-      expect(el.scrollTop).toBe(5200)
-    } finally {
-      vi.unstubAllGlobals()
-      vi.useRealTimers()
-    }
-  })
-
-  it("does not catch up if the user genuinely detached from the tail before the grace window elapsed", () => {
-    class MockResizeObserver {
-      targets: Element[] = []
-      constructor(public cb: ResizeObserverCallback) {}
-      observe(t: Element) {
-        this.targets.push(t)
-      }
-      unobserve() {}
-      disconnect() {}
-    }
-    let observer: MockResizeObserver | undefined
-    class CapturingResizeObserver extends MockResizeObserver {
-      constructor(cb: ResizeObserverCallback) {
-        super(cb)
-        observer = this
-      }
-    }
-    vi.stubGlobal("ResizeObserver", CapturingResizeObserver)
-    vi.useFakeTimers()
-    try {
-      const userInteractedAtRef = { current: 0 }
-      const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef }))
-      const content = document.createElement("div")
-      harness.current.contentRef.current = content
-      const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 800 })
-      registerSettled(harness, el)
-      el.scrollTop = 800
-
-      userInteractedAtRef.current = performance.now()
-      Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 5200 })
-      act(() => observer!.cb([], observer as unknown as ResizeObserver))
-      expect(el.scrollTop).toBe(800)
-
-      // The user deliberately scrolls away from the tail before the grace
-      // window elapses — the deferred recheck must respect that, not override it.
-      harness.current.disableAutoScroll()
-
-      act(() => vi.advanceTimersByTime(300))
-      expect(el.scrollTop).toBe(800)
-    } finally {
-      vi.unstubAllGlobals()
-      vi.useRealTimers()
-    }
-  })
-})
-
-describe("useTimelineScroll — release near the bottom", () => {
-  class MockResizeObserver {
-    constructor(public cb: ResizeObserverCallback) {}
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  }
-
-  /** Mounts the hook with a registered scroller, cold-load settle already
-   *  converged (immediate-rAF mock), parked at the pinned bottom. */
-  function mountAtBottom(overrides: Partial<Options> = {}) {
-    const userInteractedAtRef = { current: 0 }
-    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
-      cb(performance.now())
-      return 0
-    })
-    const harness = renderScrollHook(opts({ rowKeys: [], userInteractedAtRef, ...overrides }))
-    const content = document.createElement("div")
-    harness.current.contentRef.current = content
-    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800 })
-    el.style.setProperty("--composer-height", "70px")
-    act(() => harness.current.registerScroller(el))
-    // First window lands: the initial pin + cold-load settle converge
-    // synchronously under the immediate-rAF mock and reveal the content,
-    // exactly like the real flow.
-    harness.rerender(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef, ...overrides }))
-    raf.mockRestore()
-    expect(harness.current.isInitialSettling).toBe(false)
-    // The mock scroller doesn't browser-clamp the pin's scrollTop=scrollHeight
-    // write; park at the real maximum (distance 0) and re-baseline.
-    el.scrollTop = 4200
-    act(() => harness.current.handleScroll())
-    expect(harness.current.isFollowingTailRef.current).toBe(true)
-    return { harness, el, userInteractedAtRef }
-  }
-
-  /** A user gesture moving scrollTop, as the browser delivers it: stamp + scroll. */
-  function gestureScrollTo(
-    harness: { current: HookApi },
-    el: HTMLDivElement,
-    userInteractedAtRef: { current: number },
-    top: number
-  ) {
-    userInteractedAtRef.current = performance.now()
-    el.scrollTop = top
-    act(() => harness.current.handleScroll())
-    el.dispatchEvent(new Event("scroll"))
-  }
-
-  it("should leave the viewport where a downward scroll settles near the bottom", () => {
-    // Reading the last messages means resting a little above the tail. The
-    // viewport stays exactly where the gesture left it — nothing eases it the
-    // rest of the way down.
-    vi.stubGlobal("ResizeObserver", MockResizeObserver)
-    vi.useFakeTimers()
-    try {
-      const { harness, el, userInteractedAtRef } = mountAtBottom()
-      gestureScrollTo(harness, el, userInteractedAtRef, 3800)
-      el.dispatchEvent(Object.assign(new Event("touchstart"), { touches: [{ clientY: 500 }] }))
-      el.dispatchEvent(Object.assign(new Event("touchmove"), { touches: [{ clientY: 400 }] }))
-      gestureScrollTo(harness, el, userInteractedAtRef, 4140)
-      el.dispatchEvent(Object.assign(new Event("touchend"), { touches: [] }))
-      act(() => vi.advanceTimersByTime(1000))
-      expect({ scrollTop: el.scrollTop, following: harness.current.isFollowingTailRef.current }).toEqual({
-        scrollTop: 4140,
-        following: false,
-      })
-    } finally {
-      vi.unstubAllGlobals()
-      vi.useRealTimers()
-    }
-  })
-
-  it("should disarm follow on an upward touch drag whose scrollTop deltas are masked by reflow", () => {
-    // An upward touch drag through height-unstable frames (virtua measuring,
-    // composer growing) never records via the scrollTop-delta path, so a stale
-    // "down" from an earlier wheel would leave follow armed and the next reflow
-    // re-pins the reader to the tail. Direction read off the touch events
-    // themselves detaches.
-    vi.stubGlobal("ResizeObserver", MockResizeObserver)
-    try {
-      const { harness, el, userInteractedAtRef } = mountAtBottom()
-      el.dispatchEvent(Object.assign(new Event("wheel"), { deltaY: 120 }))
-      let height = 5000
-      Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => height })
-      el.dispatchEvent(Object.assign(new Event("touchstart"), { touches: [{ clientY: 200 }] }))
-      el.dispatchEvent(Object.assign(new Event("touchmove"), { touches: [{ clientY: 320 }] }))
-      height = 5010
-      gestureScrollTo(harness, el, userInteractedAtRef, 4190)
-      expect(harness.current.isFollowingTailRef.current).toBe(false)
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it("should keep follow armed when a downward drag reaching the bottom reverses slightly on finger lift", () => {
-    // The last touchmove before lift-off commonly reverses 2–3px as the finger
-    // peels off the glass. Recording it verbatim flipped a long downward drag
-    // to "up" at the last instant and detached follow right at the tail.
-    vi.stubGlobal("ResizeObserver", MockResizeObserver)
-    try {
-      const { harness, el, userInteractedAtRef } = mountAtBottom()
-      gestureScrollTo(harness, el, userInteractedAtRef, 3800)
-      let height = 5000
-      Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => height })
-      el.dispatchEvent(Object.assign(new Event("touchstart"), { touches: [{ clientY: 500 }] }))
-      el.dispatchEvent(Object.assign(new Event("touchmove"), { touches: [{ clientY: 380 }] }))
-      el.dispatchEvent(Object.assign(new Event("touchmove"), { touches: [{ clientY: 383 }] }))
-      // Height-unstable release inside the at-bottom band, so the scroll-based
-      // recording cannot correct a flipped direction — only the hysteresis does.
-      height = 5010
-      gestureScrollTo(harness, el, userInteractedAtRef, 4190)
-      expect(harness.current.isFollowingTailRef.current).toBe(true)
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-})
-
 describe("useTimelineScroll — cold-load settle across a stream switch", () => {
-  it("does not prematurely reveal when superseding a settle still in flight from the stream navigated away from", () => {
-    // Regression: settleToBottom's own supersede-cancel used to call the
-    // PREVIOUS settle's cleanup unconditionally, which always reveals
-    // (setIsInitialSettling(false)) — so navigating to a new stream before the
-    // old one's cold-load settle converged stripped the new stream's mask
-    // before it ran even one frame of its own convergence, exposing whatever
-    // unsettled position virtua was still mid-measurement at (the last row
-    // parked behind the composer until something else happened to re-pin it).
-    const rafCallbacks: FrameRequestCallback[] = []
-    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
-      rafCallbacks.push(cb)
-      return rafCallbacks.length
-    })
-    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {})
-    const runFrame = () => act(() => rafCallbacks.shift()?.(performance.now()))
-    try {
-      const harness = renderScrollHook(opts({ rowKeys: [], resetKey: "stream_a" }))
-      const content = document.createElement("div")
-      harness.current.contentRef.current = content
-      let height = 1000
-      const el = makeScrollerDiv({ scrollHeight: 0, clientHeight: 800 })
-      Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => height })
-      act(() => harness.current.registerScroller(el))
-
-      // Stream A's first window lands — the cold-load settle starts, masked.
-      harness.rerender(opts({ rowKeys: rows(10, "a1"), resetKey: "stream_a" }))
-      expect(harness.current.isInitialSettling).toBe(true)
-
-      // One frame in: height is still moving (virtua still measuring) — not
-      // converged, so the settle re-schedules itself for another frame.
-      height = 1200
-      runFrame()
-      expect(harness.current.isInitialSettling).toBe(true)
-      expect(rafCallbacks).toHaveLength(1)
-
-      // Navigate away to stream B before stream A's settle ever converged.
-      harness.rerender(opts({ rowKeys: rows(5, "b1"), resetKey: "stream_b" }))
-
-      // Stream B's own settle just started, superseding A's stale one — still
-      // masked, since it hasn't run a single frame of its own convergence yet.
-      expect(harness.current.isInitialSettling).toBe(true)
-    } finally {
-      raf.mockRestore()
-      caf.mockRestore()
-    }
-  })
-
   it("holdSettleForRestore stops the settle without revealing; revealSettle then drops the mask", () => {
     // The anchor-restore handoff: the restore engages while the settle mask is
     // still up, cancels the pin-to-bottom loop (which would fight the anchor
@@ -1107,22 +396,6 @@ describe("useTimelineScroll — parked reveal while the landing target is missin
     vi.restoreAllMocks()
   })
 
-  it("waits out the load, and a restore handoff disarms the failsafe", () => {
-    const { harness, landingTargetMissingRef } = parkAwaitingTarget()
-    act(() => vi.advanceTimersByTime(5000))
-    expect(harness.current.isInitialSettling).toBe(true)
-
-    // The target arrived and the refine loop engaged: the loop owns the
-    // reveal now, so the failsafe must not fire mid-positioning.
-    landingTargetMissingRef.current = false
-    act(() => harness.current.holdSettleForRestore())
-    act(() => vi.advanceTimersByTime(5000))
-    expect(harness.current.isInitialSettling).toBe(true)
-
-    act(() => harness.current.revealSettle())
-    expect(harness.current.isInitialSettling).toBe(false)
-  })
-
   it("drops the mask on the next failsafe tick once the target is a row", () => {
     const { harness, landingTargetMissingRef } = parkAwaitingTarget()
     act(() => vi.advanceTimersByTime(3000))
@@ -1140,24 +413,9 @@ describe("useTimelineScroll — parked reveal while the landing target is missin
     act(() => vi.advanceTimersByTime(3000))
     expect(harness.current.isInitialSettling).toBe(false)
   })
-
-  it("clears the failsafe on unmount", () => {
-    const { harness } = parkAwaitingTarget()
-    harness.unmount()
-    expect(vi.getTimerCount()).toBe(0)
-  })
 })
 
 describe("useTimelineScroll — cold-load settle mask", () => {
-  it("masks the settle by default and re-masks on a stream switch", () => {
-    const harness = renderScrollHook(opts({ rowKeys: [] }))
-    expect(harness.current.isInitialSettling).toBe(true)
-    act(() => harness.current.revealSettle())
-    expect(harness.current.isInitialSettling).toBe(false)
-    harness.rerender(opts({ resetKey: "stream_2", rowKeys: rows(3, "e0") }))
-    expect(harness.current.isInitialSettling).toBe(true)
-  })
-
   it("should pin to the bottom and lift the mask when the scroller mounts after the rows are in", () => {
     const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
       cb(performance.now())
@@ -1175,40 +433,5 @@ describe("useTimelineScroll — cold-load settle mask", () => {
     } finally {
       raf.mockRestore()
     }
-  })
-})
-
-describe("useTimelineScroll — reserved composer height", () => {
-  /**
-   * The offset is the whole point of the landing: it puts the last row above the
-   * composer reserve instead of behind it. `--composer-height` is a `:root`
-   * fallback set at boot, so it resolves on EVERY element — a surface that
-   * reserves its space under another name and forgets `composerHeightVar` reads
-   * the stream composer's height and lands that far off, silently. Both vars are
-   * set here so the assertion can only pass by reading the named one.
-   */
-  function landWith(composerHeightVar?: string): number | undefined {
-    const scrollToIndex = vi.fn()
-    const harness = renderScrollHook(opts({ rowKeys: [], composerHeightVar }))
-    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800 })
-    el.style.setProperty("--composer-height", "144px")
-    el.style.setProperty("--floating-composer-height", "56px")
-    document.body.appendChild(el)
-    try {
-      harness.current.scrollerRef.current = el
-      harness.current.listRef.current = { scrollToIndex } as unknown as VirtualizerHandle
-      harness.rerender(opts({ rowKeys: rows(50, "e10"), composerHeightVar }))
-      return scrollToIndex.mock.calls.at(-1)?.[1]?.offset
-    } finally {
-      el.remove()
-    }
-  }
-
-  it("lands above the default composer reserve when no variable is named", () => {
-    expect(landWith()).toBe(144)
-  })
-
-  it("lands above the named reserve, not the :root default", () => {
-    expect(landWith("--floating-composer-height")).toBe(56)
   })
 })

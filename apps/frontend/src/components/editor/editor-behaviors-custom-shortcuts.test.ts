@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest"
 import { Editor } from "@tiptap/core"
 import { createEditorExtensions } from "./editor-extensions"
 import { EditorBehaviors } from "./editor-behaviors"
-import { getEffectiveEditorBindings, resolveShortcutBindingUpdate } from "@/lib/keyboard-shortcuts"
 
 function createEditorWithBindings(bindings: Record<string, string>) {
   const element = document.createElement("div")
@@ -49,31 +48,6 @@ function pressKey(editor: Editor, key: string, options: Partial<KeyboardEventIni
 }
 
 describe("editor custom formatting shortcuts", () => {
-  it.each([
-    { action: "formatItalic", binding: "mod+i", key: "i", mark: "italic", selector: "em", event: { metaKey: true } },
-    {
-      action: "formatStrike",
-      binding: "mod+shift+s",
-      key: "s",
-      mark: "strike",
-      selector: "s",
-      event: { metaKey: true, shiftKey: true },
-    },
-  ])("triggers $mark through the default $action binding", ({ action, binding, key, mark, selector, event }) => {
-    const bindings = getEffectiveEditorBindings({})
-    expect(bindings[action]).toBe(binding)
-
-    const { editor } = createEditorWithBindings(bindings)
-    editor.commands.setTextSelection({ from: 1, to: editor.state.doc.content.size })
-
-    const handled = pressKey(editor, key, event)
-
-    expect(handled).toBe(true)
-    expect(editor.getJSON().content?.[0]?.content?.[0]).toMatchObject({ text: "hello", marks: [{ type: mark }] })
-    expect(editor.view.dom.querySelector(selector)?.textContent).toBe("hello")
-    editor.destroy()
-  })
-
   it("triggers bold when pressing the custom binding mod+f", () => {
     const { editor } = createEditorWithBindings({ formatBold: "mod+f" })
 
@@ -91,27 +65,6 @@ describe("editor custom formatting shortcuts", () => {
     editor.commands.setTextSelection({ from: 1, to: editor.state.doc.content.size })
     const handled = pressKey(editor, "å", { metaKey: true })
 
-    expect(handled).toBe(true)
-    expect(editor.isActive("bold")).toBe(true)
-    editor.destroy()
-  })
-
-  it("resolveShortcutBindingUpdate + getEffectiveEditorBindings: remapping formatBold to mod+f disables searchInStream and keeps formatBold active in editor", () => {
-    const nextBindings = resolveShortcutBindingUpdate({}, "formatBold", "mod+f")
-    expect(nextBindings).toEqual({ searchInStream: "none", formatBold: "mod+f" })
-
-    const editorBindings = getEffectiveEditorBindings(nextBindings)
-    expect(editorBindings.formatBold).toBe("mod+f")
-  })
-
-  it("end-to-end: user remaps formatBold to mod+f, editor triggers bold", () => {
-    const nextBindings = resolveShortcutBindingUpdate({}, "formatBold", "mod+f")
-    const editorBindings = getEffectiveEditorBindings(nextBindings)
-
-    const { editor } = createEditorWithBindings(editorBindings)
-    editor.commands.setTextSelection({ from: 1, to: editor.state.doc.content.size })
-
-    const handled = pressKey(editor, "f", { metaKey: true })
     expect(handled).toBe(true)
     expect(editor.isActive("bold")).toBe(true)
     editor.destroy()

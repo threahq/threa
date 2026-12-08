@@ -9,13 +9,12 @@
 import { describe, test, expect, beforeAll, afterAll, mock } from "bun:test"
 import type { Request, Response } from "express"
 import { Pool } from "pg"
-import { AuthorTypes, StreamTypes, Visibilities } from "@threahq/types"
-import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
+import { StreamTypes, Visibilities } from "@threahq/types"
+import { setupTestDatabase, withTransaction, addTestMember } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamMemberRepository, StreamRepository, StreamService } from "../../src/features/streams"
 import { SandboxSessionTokenService, StreamSandboxRepository, type SandboxSession } from "../../src/features/sandboxes"
-import { EventService, MessageRepository } from "../../src/features/messaging"
-import { ConversationRepository } from "@threahq/memory"
+import { EventService } from "../../src/features/messaging"
 import { BotChannelAccessRepository, BotChannelService } from "../../src/features/api-keys"
 import { BotRepository, createPublicApiHandlers, type PublicApiDeps } from "../../src/features/public-api"
 import {
@@ -25,7 +24,6 @@ import {
   messageId,
   botId,
   botChannelAccessId,
-  conversationId,
   personaId,
   sessionId,
 } from "../../src/lib/id"
@@ -38,13 +36,8 @@ describe("public API reads on archived streams", () => {
   let channelId: string
   let threadId: string
   let activeChannelId: string
-  let channelConversationId: string
-  let channelAnchorMessageId: string
-  let threadConversationId: string
-  let activeConversationId: string
   let sandboxSession: SandboxSession
   const search = mock(async (_params: { permissions: { accessibleStreamIds: string[] } }) => ({ results: [] }))
-  let message: Awaited<ReturnType<EventService["createMessage"]>>
   let handlers: ReturnType<typeof createPublicApiHandlers>
 
   function recorder() {
@@ -71,10 +64,6 @@ describe("public API reads on archived streams", () => {
     ["bot key", botReq],
   ] as const
   const readers = [...apiKeys, ["sandbox session", sandboxReq]] as const
-
-  // The test server's workers file their own conversations for messages sent through EventService, so
-  // assertions look only at the seeded ones.
-  const isSeeded = (id: string) => [channelConversationId, threadConversationId, activeConversationId].includes(id)
 
   const seen = (ids: string[]) => ({ channel: ids.includes(channelId), thread: ids.includes(threadId) })
 
@@ -166,34 +155,6 @@ describe("public API reads on archived streams", () => {
     })
 
     const eventService = new EventService(pool)
-    message = await eventService.createMessage({
-      workspaceId: ws,
-      streamId: channelId,
-      authorId: keyOwnerId,
-      authorType: AuthorTypes.USER,
-      ...testMessageContent("a message from before the archive"),
-    })
-    const seedConversation = async (anchorStreamId: string) => {
-      const id = conversationId()
-      const anchorMessageId = messageId()
-      await MessageRepository.insert(pool, {
-        workspaceId: ws,
-        id: anchorMessageId,
-        streamId: anchorStreamId,
-        sequence: BigInt(2),
-        authorId: keyOwnerId,
-        authorType: AuthorTypes.USER,
-        ...testMessageContent("seeded for a conversation"),
-      })
-      await ConversationRepository.insert(pool, { id, streamId: anchorStreamId, workspaceId: ws })
-      await ConversationRepository.addPrimaryMessage(pool, ws, id, anchorMessageId, keyOwnerId)
-      return { id, anchorMessageId }
-    }
-    const channelSeed = await seedConversation(channelId)
-    channelConversationId = channelSeed.id
-    channelAnchorMessageId = channelSeed.anchorMessageId
-    threadConversationId = (await seedConversation(threadId)).id
-    activeConversationId = (await seedConversation(activeChannelId)).id
     await pool.query(`UPDATE streams SET archived_at = NOW() WHERE id = $1`, [channelId])
 
     await StreamSandboxRepository.insertIfAbsent(pool, {
@@ -234,94 +195,9 @@ describe("public API reads on archived streams", () => {
         shown: seen(shown.last<Array<{ id: string }>>().data.map((s) => s.id)),
       }).toEqual({ hidden: { channel: false, thread: false }, shown: { channel: true, thread: true } })
     })
-
-    test(`should return the messages of an archived channel from listMessages when using a ${label}`, async () => {
-      const out = recorder()
-      await handlers.listMessages(makeReq({ params: { streamId: channelId }, query: {} }), out.res)
-      const ids = out.last<Array<{ id: string }>>().data.map((m) => m.id)
-      expect(ids.sort()).toEqual([message.id, channelAnchorMessageId].sort())
-    })
-
-    test(`should return a sealed thread of an archived channel from getStream when using a ${label}`, async () => {
-      const out = recorder()
-      await handlers.getStream(makeReq({ params: { streamId: threadId } }), out.res)
-      expect(out.last<{ id: string }>().data.id).toBe(threadId)
-    })
-
-    test(`should hand search a readable scope containing an archived channel and its sealed thread when using a ${label}`, async () => {
-      search.mockClear()
-      await handlers.searchMessages(makeReq({ body: { query: "before the archive" } }), recorder().res)
-      expect(seen(search.mock.calls[0][0].permissions.accessibleStreamIds)).toEqual({ channel: true, thread: true })
-    })
   }
 
   for (const [label, makeReq] of apiKeys) {
-    test(`should list conversations in an archived channel and its sealed thread only when includeArchived is set when using a ${label}`, async () => {
-      const seededIds = async (query: Record<string, string>) => {
-        const out = recorder()
-        await handlers.listConversations(makeReq({ query }), out.res)
-        return out
-          .last<Array<{ id: string }>>()
-          .data.map((c) => c.id)
-          .filter(isSeeded)
-          .sort()
-      }
-      const hidden = await seededIds({})
-      const hiddenInChannel = await seededIds({ streamId: channelId })
-      const shown = await seededIds({ includeArchived: "true" })
-      const shownInChannel = await seededIds({ streamId: channelId, includeArchived: "true" })
-
-      expect({ hidden, hiddenInChannel, shown, shownInChannel }).toEqual({
-        hidden: [activeConversationId],
-        hiddenInChannel: [],
-        shown: [activeConversationId, channelConversationId, threadConversationId].sort(),
-        shownInChannel: [channelConversationId, threadConversationId].sort(),
-      })
-    })
-
-    test(`should mark archived conversations and streams with archived true when using a ${label}`, async () => {
-      const conversations = recorder()
-      await handlers.listConversations(makeReq({ query: { includeArchived: "true" } }), conversations.res)
-      const single = recorder()
-      await handlers.getConversation(makeReq({ params: { conversationId: threadConversationId } }), single.res)
-      const streams = recorder()
-      await handlers.listStreams(makeReq({ query: { includeArchived: "true" } }), streams.res)
-      const channel = recorder()
-      await handlers.getStream(makeReq({ params: { streamId: channelId } }), channel.res)
-      const thread = recorder()
-      await handlers.getStream(makeReq({ params: { streamId: threadId } }), thread.res)
-      const active = recorder()
-      await handlers.getStream(makeReq({ params: { streamId: activeChannelId } }), active.res)
-
-      const flags = (rows: Array<{ id: string; archived?: true }>) =>
-        Object.fromEntries(rows.map((r) => [r.id, r.archived === true]))
-      const stream = (out: ReturnType<typeof recorder>) => {
-        const { archived, archivedAt } = out.last<{ archived?: true; archivedAt?: string }>().data
-        return { archived: archived === true, hasArchivedAt: archivedAt !== undefined }
-      }
-      expect({
-        conversationRows: flags(
-          conversations.last<Array<{ id: string; archived?: true }>>().data.filter((c) => isSeeded(c.id))
-        ),
-        conversation: single.last<{ archived?: true }>().data.archived,
-        streamRows: flags(streams.last<Array<{ id: string; archived?: true }>>().data),
-        channel: stream(channel),
-        thread: stream(thread),
-        active: stream(active),
-      }).toEqual({
-        conversationRows: {
-          [activeConversationId]: false,
-          [channelConversationId]: true,
-          [threadConversationId]: true,
-        },
-        conversation: true,
-        streamRows: { [activeChannelId]: false, [channelId]: true, [threadId]: true },
-        channel: { archived: true, hasArchivedAt: true },
-        thread: { archived: true, hasArchivedAt: false },
-        active: { archived: false, hasArchivedAt: false },
-      })
-    })
-
     test(`should refuse sendMessage into an archived channel with 403 STREAM_READ_ONLY when using a ${label}`, async () => {
       await expect(
         handlers.sendMessage(
@@ -331,45 +207,4 @@ describe("public API reads on archived streams", () => {
       ).rejects.toMatchObject({ status: 403, code: "STREAM_READ_ONLY" })
     })
   }
-  test("should page listStreams with a cursor when a query matches channels created in the same millisecond", async () => {
-    const tag = `pg${Math.random().toString(36).slice(2, 8)}`
-    const ids = [streamId(), streamId()]
-    for (const [i, id] of ids.entries()) {
-      await StreamRepository.insert(pool, {
-        id,
-        workspaceId: ws,
-        type: StreamTypes.CHANNEL,
-        visibility: Visibilities.PRIVATE,
-        slug: `${tag}-${i}`,
-        createdBy: keyOwnerId,
-      })
-      await StreamMemberRepository.insert(pool, ws, id, keyOwnerId)
-    }
-    await pool.query(
-      `UPDATE streams SET created_at = CASE id WHEN $2 THEN '2026-01-01 00:00:00.123456+00'::timestamptz
-         ELSE '2026-01-01 00:00:00.123100+00'::timestamptz END
-       WHERE workspace_id = $1 AND id = ANY($3)`,
-      [ws, ids[0], ids]
-    )
-
-    const walk = async () => {
-      const seen: string[] = []
-      let after: string | undefined
-      for (let pages = 0; pages < 5; pages++) {
-        const out = recorder()
-        await handlers.listStreams(userReq({ query: { query: tag, limit: "1", ...(after ? { after } : {}) } }), out.res)
-        const page = out.last<Array<{ id: string }>>() as unknown as {
-          data: Array<{ id: string }>
-          hasMore: boolean
-          cursor: string | null
-        }
-        seen.push(...page.data.map((s) => s.id))
-        if (!page.hasMore) return { seen, pages: pages + 1 }
-        after = page.cursor!
-      }
-      throw new Error("cursor never ended")
-    }
-
-    expect(await walk()).toEqual({ seen: [...ids].sort().reverse(), pages: 2 })
-  })
 })

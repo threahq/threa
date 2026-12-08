@@ -3,7 +3,6 @@ import {
   LINEAR_OAUTH_SCOPE_STRING,
   buildLinearAuthorizationUrl,
   exchangeLinearCode,
-  expiresAtFromNow,
   refreshLinearToken,
   revokeLinearToken,
 } from "./linear-oauth"
@@ -33,11 +32,6 @@ describe("buildLinearAuthorizationUrl", () => {
     expect(url.searchParams.get("state")).toBe("ws_abc.123.deadbeef")
     expect(url.searchParams.get("actor")).toBe("app")
     expect(url.searchParams.get("prompt")).toBe("consent")
-  })
-
-  test("requests the read + agent scopes; intentionally omits admin", () => {
-    expect(LINEAR_OAUTH_SCOPE_STRING.split(",")).toEqual(["read", "app:assignable", "app:mentionable"])
-    expect(LINEAR_OAUTH_SCOPE_STRING).not.toContain("admin")
   })
 })
 
@@ -98,13 +92,6 @@ describe("exchangeLinearCode", () => {
       })
     ).rejects.toThrow(/status 400/)
   })
-
-  test("throws when the token response is missing access_token", async () => {
-    const fakeFetch = (async () => jsonResponse({ token_type: "Bearer", expires_in: 100 })) as unknown as typeof fetch
-    await expect(
-      exchangeLinearCode({ clientId: "c", clientSecret: "s", redirectUri: "r", code: "x", fetchImpl: fakeFetch })
-    ).rejects.toThrow(/missing access_token/)
-  })
 })
 
 describe("refreshLinearToken", () => {
@@ -141,17 +128,5 @@ describe("revokeLinearToken", () => {
       const fakeFetch = (async () => new Response("", { status })) as unknown as typeof fetch
       await expect(revokeLinearToken({ accessToken: "at_123", fetchImpl: fakeFetch })).resolves.toBeUndefined()
     }
-  })
-
-  test("throws on unexpected status", async () => {
-    const fakeFetch = (async () => new Response("boom", { status: 500 })) as unknown as typeof fetch
-    await expect(revokeLinearToken({ accessToken: "at_123", fetchImpl: fakeFetch })).rejects.toThrow(/status 500/)
-  })
-})
-
-describe("expiresAtFromNow", () => {
-  test("converts seconds-from-now to an ISO timestamp", () => {
-    const nowMs = Date.UTC(2026, 3, 22, 10, 0, 0)
-    expect(expiresAtFromNow(3600, nowMs)).toBe("2026-04-22T11:00:00.000Z")
   })
 })

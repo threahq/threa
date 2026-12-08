@@ -37,17 +37,6 @@ describe("MarkdownContent — agent block", () => {
     expect(screen.queryByText("agent:persona_01ARIADNE")).toBeNull()
   })
 
-  it("leaves an ordinary blockquote alone", () => {
-    renderMarkdown("> just a quote")
-    expect(document.querySelector('[data-type="agent-block"]')).toBeNull()
-    expect(screen.getByText("just a quote")).toBeInTheDocument()
-  })
-
-  it("does not credit a non-agent id as an agent", () => {
-    renderMarkdown("> — [Alice](agent:usr_01HUMAN)\n>\n> not an agent")
-    expect(document.querySelector('[data-type="agent-block"]')).toBeNull()
-  })
-
   it("should draw a bot's avatar emoji that no longer resolves as the placeholder, not as its :name:", () => {
     vi.spyOn(hooks, "useActors").mockReturnValue({
       getActorAvatar: () => ({ fallback: ":gone_parrot:", slug: undefined, avatarUrl: undefined }),

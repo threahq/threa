@@ -73,10 +73,4 @@ describe("projectActiveAgentSessions", () => {
     const result = projectActiveAgentSessions(sessions, accessible, names)
     expect(result.map((s) => s.sessionId)).toEqual(["s_visible"])
   })
-
-  it("falls back to a generic name for an unresolved agent id", () => {
-    const sessions = [row({ personaId: "persona_gone", rootStreamId: "stream_a", streamId: "stream_a" })]
-    const result = projectActiveAgentSessions(sessions, new Set(["stream_a"]), new Map())
-    expect(result[0]?.personaName).toBe("Agent")
-  })
 })

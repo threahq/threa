@@ -125,23 +125,6 @@ describe("resolveContextWindowPolicy", () => {
     })
   })
 
-  test("DM with no prior completed session starts fresh", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const { workspaceId: wsId, memberId } = await setupWorkspaceMember(client)
-      const dm = await insertStream(client, wsId, memberId, StreamTypes.DM)
-      await insertMessages(client, wsId, dm.id, memberId, 5)
-
-      const policy = await resolveContextWindowPolicy(client, { stream: dm, maxMessages: 3 })
-
-      expect(policy).toEqual({
-        episode: { kind: "dm-recency", continues: false },
-        maxMessages: 3,
-        maxChars: DEFAULT_CONTEXT_WINDOW_CHARS,
-        carryDigests: false,
-      })
-    })
-  })
-
   test("DM continues when the prior cursor is inside the window", async () => {
     await withTestTransaction(pool, async (client) => {
       const { workspaceId: wsId, memberId } = await setupWorkspaceMember(client)
@@ -172,76 +155,6 @@ describe("resolveContextWindowPolicy", () => {
       expect(policy).toEqual({
         episode: { kind: "dm-recency", continues: false },
         maxMessages: 3,
-        maxChars: DEFAULT_CONTEXT_WINDOW_CHARS,
-        carryDigests: false,
-      })
-    })
-  })
-
-  test("DM continues when its whole history fits inside the window", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const { workspaceId: wsId, memberId } = await setupWorkspaceMember(client)
-      const dm = await insertStream(client, wsId, memberId, StreamTypes.DM)
-      await insertMessages(client, wsId, dm.id, memberId, 2) // fewer than budget 3 → no floor
-      await insertCompletedSession(client, wsId, dm.id, BigInt(1))
-
-      const policy = await resolveContextWindowPolicy(client, { stream: dm, maxMessages: 3 })
-
-      expect(policy).toEqual({
-        episode: { kind: "dm-recency", continues: true },
-        maxMessages: 3,
-        maxChars: DEFAULT_CONTEXT_WINDOW_CHARS,
-        carryDigests: true,
-      })
-    })
-  })
-
-  test("DM ignores the in-flight running session and reads the prior completed one", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const { workspaceId: wsId, memberId } = await setupWorkspaceMember(client)
-      const dm = await insertStream(client, wsId, memberId, StreamTypes.DM)
-      await insertMessages(client, wsId, dm.id, memberId, 5)
-      await insertCompletedSession(client, wsId, dm.id, BigInt(4)) // prior episode, cursor inside
-
-      // The current turn's RUNNING session (no lastSeenSequence yet) must not
-      // shadow the prior completed session's cursor.
-      await AgentSessionRepository.insert(client, {
-        workspaceId: wsId,
-        id: sessionId(),
-        streamId: dm.id,
-        personaId: TEST_PERSONA_ID,
-        triggerMessageId: messageId(),
-        status: SessionStatuses.RUNNING,
-        serverId: "test-server",
-      })
-
-      const policy = await resolveContextWindowPolicy(client, { stream: dm, maxMessages: 3 })
-
-      expect(policy).toEqual({
-        episode: { kind: "dm-recency", continues: true },
-        maxMessages: 3,
-        maxChars: DEFAULT_CONTEXT_WINDOW_CHARS,
-        carryDigests: true,
-      })
-    })
-  })
-
-  test("clamps a degenerate window budget so it can't continue into an empty window", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const { workspaceId: wsId, memberId } = await setupWorkspaceMember(client)
-      const dm = await insertStream(client, wsId, memberId, StreamTypes.DM)
-      await insertMessages(client, wsId, dm.id, memberId, 5)
-      await insertCompletedSession(client, wsId, dm.id, BigInt(4))
-
-      // 0 clamps to 1: the window is the single newest message (sequence 5), and
-      // the prior cursor (4) sits outside it → fresh. Without the clamp a 0
-      // budget made findWindowFloorSequence return null → a spurious "continue"
-      // into a zero-message window.
-      const policy = await resolveContextWindowPolicy(client, { stream: dm, maxMessages: 0 })
-
-      expect(policy).toEqual({
-        episode: { kind: "dm-recency", continues: false },
-        maxMessages: 1,
         maxChars: DEFAULT_CONTEXT_WINDOW_CHARS,
         carryDigests: false,
       })

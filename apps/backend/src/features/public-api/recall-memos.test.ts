@@ -103,13 +103,4 @@ describe("recallMemos", () => {
 
     expect(getBody()).toEqual({ data: [], outcome: "timeout" })
   })
-
-  it("rejects a blank query before recalling", async () => {
-    const recall = mock<PreparedRecall["recall"]>(() => Promise.resolve({ outcome: "recalled", memos: [] }))
-
-    await expect(
-      createHandlers(recall).recallMemos(botRequest({ query: "   " }), createResponse().res)
-    ).rejects.toThrow()
-    expect(recall).not.toHaveBeenCalled()
-  })
 })

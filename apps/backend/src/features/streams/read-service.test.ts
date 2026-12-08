@@ -97,21 +97,4 @@ describe("StreamReadService.clearInbox", () => {
     ])
     expect(markStreamsAsReadInTransaction).toHaveBeenCalledWith(client, "usr_1", "ws_1", ["stream_1", "stream_2"])
   })
-
-  it("fails the transaction when the activity clear fails", async () => {
-    const service = new StreamReadService({
-      pool: {} as never,
-      streamService: {
-        clearInboxInTransaction: mock(() =>
-          Promise.resolve({ accessibleStreamIds: ["stream_1"], clearedStreamIds: ["stream_1"], frontiers: [] })
-        ),
-      } as never,
-      activityService: {
-        markStreamActivityAsReadInTransaction: mock(),
-        markStreamsAsReadInTransaction: mock(() => Promise.reject(new Error("activity write failed"))),
-      },
-    })
-
-    await expect(service.clearInbox("ws_1", "usr_1", ["stream_1"])).rejects.toThrow("activity write failed")
-  })
 })

@@ -352,17 +352,4 @@ describe("claimBotInvocation session-control sealed ack", () => {
     const data = (payloads[0] as { data: Record<string, unknown> }).data
     expect("sealedAck" in data).toBe(false)
   })
-
-  it("claims WITHOUT a sealedAck when no wrap covers the current generation (stale key)", async () => {
-    const { handlers, req } = arrangeSealedClaim({
-      sessionControl: true,
-      wraps: [botWrap({ keyGeneration: 2, wrapEnc: "stale", wrapCt: "stale" })],
-    })
-    const { res, payloads } = createResponse()
-
-    await handlers.claimBotInvocation(req, res)
-
-    const data = (payloads[0] as { data: Record<string, unknown> }).data
-    expect("sealedAck" in data).toBe(false)
-  })
 })

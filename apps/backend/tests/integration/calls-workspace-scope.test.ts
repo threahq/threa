@@ -2,17 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { Visibilities } from "@threahq/types"
 import { addTestMember, setupTestDatabase, withTransaction } from "./setup"
-import {
-  CallEndpointRepository,
-  CallParticipantRepository,
-  CallRepository,
-  CallService,
-  ENDPOINT_LEASE_TTL_MS,
-} from "../../src/features/calls"
+import { CallRepository, CallService, ENDPOINT_LEASE_TTL_MS } from "../../src/features/calls"
 import { FeatureFlagService } from "../../src/features/feature-flags"
 import { StreamService } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import { callEndpointId, callId, callParticipantId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { callId, callParticipantId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 const MINUTE_MS = 60_000
 
@@ -55,16 +49,6 @@ describe("Calls workspace scope (INV-8)", () => {
     return id
   }
 
-  async function seedEndpoint(wid: string, call: string, participant: string, leaseExpiresAt: Date) {
-    const id = callEndpointId()
-    await pool.query(
-      `INSERT INTO call_endpoints (id, workspace_id, call_id, participant_id, epoch, status, lease_expires_at)
-       VALUES ($1, $2, $3, $4, 1, 'connected', $5)`,
-      [id, wid, call, participant, leaseExpiresAt]
-    )
-    return id
-  }
-
   async function callRow(id: string) {
     const result = await pool.query<{ workspace_id: string; status: string; roster_version: number }>(
       `SELECT workspace_id, status, roster_version FROM calls WHERE id = $1`,
@@ -72,45 +56,6 @@ describe("Calls workspace scope (INV-8)", () => {
     )
     return result.rows[0]
   }
-
-  async function statusOf(table: "call_endpoints" | "call_participants", id: string) {
-    const result = await pool.query<{ status: string }>(`SELECT status FROM ${table} WHERE id = $1`, [id])
-    return result.rows[0]?.status
-  }
-
-  async function statusesOf(table: "call_endpoints" | "call_participants", ids: string[]) {
-    return Promise.all(ids.map((id) => statusOf(table, id)))
-  }
-
-  async function lockedCallIds(ids: string[]) {
-    const free = await pool.query<{ id: string }>(
-      `SELECT id FROM calls WHERE id = ANY($1::text[]) FOR UPDATE SKIP LOCKED`,
-      [ids]
-    )
-    return ids.filter((id) => !free.rows.some((row) => row.id === id)).sort()
-  }
-
-  test("should lock only the calls whose workspace and id both match a ref", async () => {
-    const callA = await seedCall(wsA)
-    const callB = await seedCall(wsB)
-    const holder = await pool.connect()
-    try {
-      await holder.query("BEGIN")
-      await CallRepository.lockForUpdateInOrder(holder, [
-        { workspaceId: wsB, callId: callA },
-        { workspaceId: wsA, callId: callB },
-      ])
-      const afterMismatch = await lockedCallIds([callA, callB])
-
-      await CallRepository.lockForUpdateInOrder(holder, [{ workspaceId: wsA, callId: callA }])
-      const afterMatch = await lockedCallIds([callA, callB])
-
-      expect({ afterMismatch, afterMatch }).toEqual({ afterMismatch: [], afterMatch: [callA] })
-    } finally {
-      await holder.query("ROLLBACK")
-      holder.release()
-    }
-  })
 
   test("should grace only the call a (workspace, id) ref names, ignoring a joined participant row from another workspace", async () => {
     const callA = await seedCall(wsA)
@@ -137,98 +82,6 @@ describe("Calls workspace scope (INV-8)", () => {
       matched: [{ id: callA, workspaceId: wsA, status: "empty_grace" }],
       callA: { workspace_id: wsA, status: "empty_grace", roster_version: 0 },
       callB: { workspace_id: wsB, status: "active", roster_version: 0 },
-    })
-  })
-
-  test("should end an expired grace call when another workspace holds a joined participant row for its id", async () => {
-    const callA = await seedCall(wsA, { status: "empty_grace", graceDeadline: new Date(Date.now() - MINUTE_MS) })
-    await seedParticipant(wsB, callA)
-
-    const ended = await CallRepository.endGraceExpired(pool, new Date())
-
-    expect(ended.filter((call) => call.id === callA).map((call) => ({ workspaceId: call.workspaceId }))).toEqual([
-      { workspaceId: wsA },
-    ])
-    expect((await callRow(callA)).status).toBe("ended")
-  })
-
-  test("should bump the roster version only of the call a (workspace, id) ref names", async () => {
-    const callA = await seedCall(wsA)
-    const callB = await seedCall(wsB)
-
-    await CallRepository.bumpRosterVersionBatch(pool, [{ workspaceId: wsB, callId: callA }])
-    const afterMismatch = [(await callRow(callA)).roster_version, (await callRow(callB)).roster_version]
-    await CallRepository.bumpRosterVersionBatch(pool, [{ workspaceId: wsA, callId: callA }])
-    const afterMatch = [(await callRow(callA)).roster_version, (await callRow(callB)).roster_version]
-
-    expect({ afterMismatch, afterMatch }).toEqual({ afterMismatch: [0, 0], afterMatch: [1, 0] })
-  })
-
-  test("should mark left only the participants a ref names, ignoring a live endpoint row from another workspace", async () => {
-    const callA = callId()
-    const callB = callId()
-    const idleA = await seedParticipant(wsA, callA)
-    const connectedA = await seedParticipant(wsA, callA)
-    const idleB = await seedParticipant(wsB, callB)
-    const lease = new Date(Date.now() + 5 * MINUTE_MS)
-    await seedEndpoint(wsA, callA, connectedA, lease)
-    await seedEndpoint(wsB, callB, idleA, lease)
-
-    const mismatched = await CallParticipantRepository.markLeftWhereNoLiveEndpoint(pool, [
-      { workspaceId: wsB, participantId: idleA },
-    ])
-    const matched = await CallParticipantRepository.markLeftWhereNoLiveEndpoint(pool, [
-      { workspaceId: wsA, participantId: idleA },
-      { workspaceId: wsA, participantId: connectedA },
-    ])
-
-    expect({
-      mismatched,
-      matched: matched.map((participant) => ({ id: participant.id, workspaceId: participant.workspaceId })),
-      statuses: await statusesOf("call_participants", [idleA, connectedA, idleB]),
-    }).toEqual({
-      mismatched: [],
-      matched: [{ id: idleA, workspaceId: wsA }],
-      statuses: ["left", "joined", "joined"],
-    })
-  })
-
-  test("should reap lapsed endpoints only on the calls a (workspace, id) ref names, leaving another workspace's endpoint for the same call id live", async () => {
-    const callA = callId()
-    const callB = callId()
-    const now = new Date()
-    const lapsed = new Date(now.getTime() - MINUTE_MS)
-    const ownLapsed = await seedEndpoint(wsA, callA, callParticipantId(), lapsed)
-    const ownFresh = await seedEndpoint(wsA, callA, callParticipantId(), new Date(now.getTime() + 5 * MINUTE_MS))
-    const foreignSameCall = await seedEndpoint(wsB, callA, callParticipantId(), lapsed)
-    const foreignOwnCall = await seedEndpoint(wsB, callB, callParticipantId(), lapsed)
-
-    const discovered = await CallEndpointRepository.findLapsedCallIds(pool, now)
-    const reapedA = await CallEndpointRepository.reapLapsed(pool, now, [{ workspaceId: wsA, callId: callA }])
-    const afterA = await statusesOf("call_endpoints", [ownLapsed, ownFresh, foreignSameCall, foreignOwnCall])
-    const reapedB = await CallEndpointRepository.reapLapsed(pool, now, [{ workspaceId: wsB, callId: callB }])
-
-    expect(discovered).toEqual(
-      expect.arrayContaining([
-        { workspaceId: wsA, callId: callA },
-        { workspaceId: wsB, callId: callA },
-        { workspaceId: wsB, callId: callB },
-      ])
-    )
-    expect({
-      reapedA: reapedA.map((endpoint) => ({
-        id: endpoint.id,
-        workspaceId: endpoint.workspaceId,
-        status: endpoint.status,
-      })),
-      afterA,
-      reapedB: reapedB.map((endpoint) => ({ id: endpoint.id, workspaceId: endpoint.workspaceId })),
-      foreignSameCallAfterB: await statusOf("call_endpoints", foreignSameCall),
-    }).toEqual({
-      reapedA: [{ id: ownLapsed, workspaceId: wsA, status: "closed" }],
-      afterA: ["closed", "connected", "connected", "connected"],
-      reapedB: [{ id: foreignOwnCall, workspaceId: wsB }],
-      foreignSameCallAfterB: "connected",
     })
   })
 

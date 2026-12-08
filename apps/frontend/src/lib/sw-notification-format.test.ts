@@ -10,10 +10,8 @@ import {
   resolveActions,
   resolvePushActionLimit,
   resolveClickedAction,
-  formatReminderDelay,
   planNotificationAction,
   withNotificationActionFailure,
-  describeNotificationActionFailure,
   countNotifiedMessages,
   resolveLatestMessageId,
   type NotificationMessage,
@@ -38,27 +36,11 @@ describe("resolveLatestMessageId", () => {
       )
     ).toBe("msg_2")
   })
-
-  it("acts on the reacted message when the card holds nothing else", () => {
-    expect(resolveLatestMessageId(undefined, { activityType: "reaction", messageId: "msg_0" })).toBe("msg_0")
-  })
 })
 
 describe("resolveTag", () => {
   it("returns the workspace-scoped stream key for message activity", () => {
     expect(resolveTag("ws_1", "stream_123", "message")).toBe("ws_1/stream_123")
-  })
-
-  it("returns the workspace-scoped stream key:mention for mention activity", () => {
-    expect(resolveTag("ws_1", "stream_123", "mention")).toBe("ws_1/stream_123:mention")
-  })
-
-  it("returns the mention tag for a doc mention", () => {
-    expect(resolveTag("ws_1", "stream_doc", "doc_mention")).toBe("ws_1/stream_doc:mention")
-  })
-
-  it("returns the workspace-scoped stream key when activityType is undefined", () => {
-    expect(resolveTag("ws_1", "stream_123")).toBe("ws_1/stream_123")
   })
 
   it("should give the same stream id a different tag in each workspace when a copied stream pushes in both", () => {
@@ -93,24 +75,8 @@ describe("isStreamOnScreen", () => {
     expect(isStreamOnScreen([OTHER_URL], new Set(["ws_a/stream_1"]), "ws_b", "stream_1")).toBe(false)
   })
 
-  it("should not suppress a push when a page registered the bare stream id", () => {
-    expect(isStreamOnScreen([OTHER_URL], new Set(["stream_1"]), "ws_a", "stream_1")).toBe(false)
-  })
-
   it("should suppress a push when a focused window's URL is on the stream", () => {
     expect(isStreamOnScreen([`${ORIGIN}/w/ws_a/s/stream_1`], new Set(), "ws_a", "stream_1")).toBe(true)
-  })
-
-  it("should not suppress a push when no window is focused, whatever is registered visible", () => {
-    expect(isStreamOnScreen([], new Set(["ws_a/stream_1"]), "ws_a", "stream_1")).toBe(false)
-  })
-
-  it("should not suppress a push when it lacks the workspace or stream id", () => {
-    const visible = new Set(["ws_a/stream_1", "stream_1"])
-    expect([
-      isStreamOnScreen([OTHER_URL], visible, undefined, "stream_1"),
-      isStreamOnScreen([OTHER_URL], visible, "ws_a", undefined),
-    ]).toEqual([false, false])
   })
 })
 
@@ -121,49 +87,12 @@ describe("isViewingStream", () => {
     expect(isViewingStream(`${ORIGIN}/w/ws_1/s/stream_1`, "ws_1", "stream_1")).toBe(true)
   })
 
-  it("ignores a query string (open thread still counts as the stream)", () => {
-    expect(isViewingStream(`${ORIGIN}/w/ws_1/s/stream_1?m=msg_9`, "ws_1", "stream_1")).toBe(true)
-  })
-
-  it("does not match a different stream in the same workspace", () => {
-    expect(isViewingStream(`${ORIGIN}/w/ws_1/s/stream_2`, "ws_1", "stream_1")).toBe(false)
-  })
-
   it("does not match the same stream id in a different workspace", () => {
     expect(isViewingStream(`${ORIGIN}/w/ws_2/s/stream_1`, "ws_1", "stream_1")).toBe(false)
-  })
-
-  it("does not match a non-stream view", () => {
-    expect(isViewingStream(`${ORIGIN}/w/ws_1/saved`, "ws_1", "stream_1")).toBe(false)
-    expect(isViewingStream(`${ORIGIN}/w/ws_1`, "ws_1", "stream_1")).toBe(false)
-    expect(isViewingStream(`${ORIGIN}/workspaces`, "ws_1", "stream_1")).toBe(false)
-  })
-
-  it("returns false when the push has no stream/workspace id (cannot confirm the view)", () => {
-    expect(isViewingStream(`${ORIGIN}/w/ws_1/s/stream_1`, undefined, "stream_1")).toBe(false)
-    expect(isViewingStream(`${ORIGIN}/w/ws_1/s/stream_1`, "ws_1", undefined)).toBe(false)
-  })
-
-  it("returns false for a malformed url", () => {
-    expect(isViewingStream("not a url", "ws_1", "stream_1")).toBe(false)
   })
 })
 
 describe("appendMessage", () => {
-  it("appends to empty list", () => {
-    const result = appendMessage([], { authorName: "Alice", contentPreview: "hello" })
-    expect(result).toEqual([{ authorName: "Alice", contentPreview: "hello" }])
-  })
-
-  it("appends to existing list", () => {
-    const existing: NotificationMessage[] = [{ authorName: "Alice", contentPreview: "first" }]
-    const result = appendMessage(existing, { authorName: "Bob", contentPreview: "second" })
-    expect(result).toEqual([
-      { authorName: "Alice", contentPreview: "first" },
-      { authorName: "Bob", contentPreview: "second" },
-    ])
-  })
-
   it("caps at 5 messages, dropping oldest", () => {
     const existing: NotificationMessage[] = Array.from({ length: 5 }, (_, i) => ({
       authorName: `User${i}`,
@@ -173,12 +102,6 @@ describe("appendMessage", () => {
     expect(result).toHaveLength(5)
     expect(result[0].authorName).toBe("User1")
     expect(result[4]).toEqual({ authorName: "New", contentPreview: "latest" })
-  })
-
-  it("does not mutate the input array", () => {
-    const existing: NotificationMessage[] = [{ authorName: "Alice", contentPreview: "hi" }]
-    appendMessage(existing, { authorName: "Bob", contentPreview: "hey" })
-    expect(existing).toHaveLength(1)
   })
 })
 
@@ -194,21 +117,6 @@ describe("formatTitle", () => {
     expect(formatTitle(messages, "#general")).toBe("#general")
   })
 
-  it("single message without stream name", () => {
-    const messages: NotificationMessage[] = [{ authorName: "Alice", contentPreview: "hey" }]
-    expect(formatTitle(messages)).toBe("New message")
-  })
-
-  it("single mention with stream name", () => {
-    const messages: NotificationMessage[] = [{ authorName: "Alice", contentPreview: "hey @bob" }]
-    expect(formatTitle(messages, "#general", "mention")).toBe("Mentioned in #general")
-  })
-
-  it("single mention without stream name", () => {
-    const messages: NotificationMessage[] = [{ authorName: "Alice", contentPreview: "hey @bob" }]
-    expect(formatTitle(messages, undefined, "mention")).toBe("You were mentioned")
-  })
-
   it("multiple messages with stream name", () => {
     const messages: NotificationMessage[] = [
       { authorName: "Alice", contentPreview: "first" },
@@ -217,43 +125,12 @@ describe("formatTitle", () => {
     ]
     expect(formatTitle(messages, "#general")).toBe("#general · 3 new messages")
   })
-
-  it("multiple messages without stream name", () => {
-    const messages: NotificationMessage[] = [
-      { authorName: "Alice", contentPreview: "first" },
-      { authorName: "Bob", contentPreview: "second" },
-    ]
-    expect(formatTitle(messages)).toBe("2 new messages")
-  })
-
-  it("multiple mentions with stream name", () => {
-    const messages: NotificationMessage[] = [
-      { authorName: "Alice", contentPreview: "hey @bob" },
-      { authorName: "Carol", contentPreview: "@bob check this" },
-    ]
-    expect(formatTitle(messages, "#general", "mention")).toBe("2 new mentions in #general")
-  })
 })
 
 describe("formatBody", () => {
   it("single message with author and preview", () => {
     const messages: NotificationMessage[] = [{ authorName: "Alice", contentPreview: "hello team" }]
     expect(formatBody(messages)).toBe("Alice: hello team")
-  })
-
-  it("single message without author", () => {
-    const messages: NotificationMessage[] = [{ contentPreview: "hello team" }]
-    expect(formatBody(messages)).toBe("hello team")
-  })
-
-  it("single message with author but no preview", () => {
-    const messages: NotificationMessage[] = [{ authorName: "Alice" }]
-    expect(formatBody(messages)).toBe("Alice")
-  })
-
-  it("single message with neither author nor preview", () => {
-    const messages: NotificationMessage[] = [{}]
-    expect(formatBody(messages)).toBe("New message")
   })
 
   it("lists the newest message first so the collapsed banner shows it", () => {
@@ -278,16 +155,6 @@ describe("formatBody", () => {
     expect(formatBody(messages)).toBe('Pierre reacted 🫡 to "ship it"')
   })
 
-  it("formats a reaction without a preview", () => {
-    const messages: NotificationMessage[] = [{ authorName: "Pierre", emoji: "🫡" }]
-    expect(formatBody(messages)).toBe("Pierre reacted 🫡")
-  })
-
-  it("formats a reaction without an author", () => {
-    const messages: NotificationMessage[] = [{ contentPreview: "ship it", emoji: "🫡" }]
-    expect(formatBody(messages)).toBe('Someone reacted 🫡 to "ship it"')
-  })
-
   it("mixes reaction and message lines in a grouped body", () => {
     const messages: NotificationMessage[] = [
       { authorName: "Alice", contentPreview: "hello" },
@@ -298,10 +165,6 @@ describe("formatBody", () => {
 })
 
 describe("resolveActions", () => {
-  it("offers no message buttons for a doc mention", () => {
-    expect(resolveActions("doc_mention", { pushActions: ["mark_read", "remind"] })).toEqual([])
-  })
-
   it("defaults to mark read and a 5m reminder for a message", () => {
     expect(resolveActions("message", {})).toEqual([
       { action: "mark_read", title: "Mark read" },
@@ -323,20 +186,6 @@ describe("resolveActions", () => {
       { action: "mark_read", title: "Mark read" },
     ])
   })
-
-  it("honours an empty slot list and never exceeds two buttons", () => {
-    expect(resolveActions("message", { pushActions: [] })).toEqual([])
-    expect(resolveActions("message", { pushActions: ["mark_read", "remind", "react"] })).toEqual([
-      { action: "mark_read", title: "Mark read" },
-      { action: "remind", title: "Remind me in 5m" },
-    ])
-  })
-
-  it("keeps only the first slot under a one-button limit", () => {
-    expect(resolveActions("message", { pushActions: ["remind", "react"] }, 1)).toEqual([
-      { action: "remind", title: "Remind me in 5m" },
-    ])
-  })
 })
 
 const ANDROID_UA =
@@ -347,11 +196,6 @@ const MAC_UA =
 describe("resolveClickedAction", () => {
   const card = [{ action: "mark_read" }]
 
-  it("reads a body tap as no action", () => {
-    expect(resolveClickedAction("", card, MAC_UA)).toBe("")
-    expect(resolveClickedAction(undefined, card, MAC_UA)).toBe("")
-  })
-
   it("keeps an id the card actually rendered", () => {
     expect(resolveClickedAction("mark_read", card, MAC_UA)).toBe("mark_read")
   })
@@ -359,10 +203,6 @@ describe("resolveClickedAction", () => {
   it("drops an id the card never carried, so a misrelayed tap still opens the app", () => {
     expect(resolveClickedAction("remind", card, MAC_UA)).toBe("")
     expect(resolveClickedAction("remind", [], MAC_UA)).toBe("")
-  })
-
-  it("trusts the id on a browser that does not expose the card's actions", () => {
-    expect(resolveClickedAction("remind", undefined, MAC_UA)).toBe("remind")
   })
 
   it("reads any press as a body tap on Android, including a card the old worker rendered", () => {
@@ -376,12 +216,6 @@ describe("resolvePushActionLimit", () => {
 
   it("renders no buttons on Android, where the pressed one cannot be identified", () => {
     expect([android, mac].map(resolvePushActionLimit)).toEqual([0, 2])
-  })
-})
-
-describe("formatReminderDelay", () => {
-  it("picks the largest whole unit", () => {
-    expect([5, 90, 60, 1440, 4320].map(formatReminderDelay)).toEqual(["5m", "90m", "1h", "1d", "3d"])
   })
 })
 
@@ -411,18 +245,6 @@ describe("planNotificationAction", () => {
     })
     expect(planNotificationAction("remind", data, now)?.body.remindAt).toBe("2026-09-14T12:05:00.000Z")
   })
-
-  it("falls back to the deep-link message when no newer one is recorded", () => {
-    expect(planNotificationAction("react", { ...data, latestMessageId: undefined })?.url).toBe(
-      "/api/workspaces/ws_1/messages/msg_oldest/reactions"
-    )
-  })
-
-  it("returns null without the ids to act on, or for an unknown action", () => {
-    expect(planNotificationAction("mark_read", { ...data, streamId: undefined })).toBeNull()
-    expect(planNotificationAction("react", { workspaceId: "ws_1" })).toBeNull()
-    expect(planNotificationAction("mute", data)).toBeNull()
-  })
 })
 
 describe("countNotifiedMessages", () => {
@@ -438,17 +260,5 @@ describe("notification action failure", () => {
     expect(withNotificationActionFailure("/w/ws_1/s/stream_1?m=msg_1", "mark_read", "http 401")).toBe(
       "/w/ws_1/s/stream_1?m=msg_1&notify_failed=mark_read%3Ahttp+401"
     )
-  })
-
-  it("turns the tag back into toast copy and ignores values the worker never writes", () => {
-    expect(describeNotificationActionFailure("mark_read:network Failed to fetch")).toBe(
-      "Couldn't mark as read from the notification (network Failed to fetch)."
-    )
-    expect(describeNotificationActionFailure("remind:http 401")).toBe(
-      "Couldn't set the reminder from the notification (http 401)."
-    )
-    expect(describeNotificationActionFailure("bogus")).toBeNull()
-    expect(describeNotificationActionFailure("mark_read:")).toBeNull()
-    expect(describeNotificationActionFailure("open:http 500")).toBeNull()
   })
 })

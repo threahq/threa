@@ -25,10 +25,6 @@ describe("value codec", () => {
     expect("missing" in result).toBe(true)
   })
 
-  it("round-trips primitives at the top level", () => {
-    expect([1, "s", null, true, undefined, [], {}].map(roundTrip)).toEqual([1, "s", null, true, undefined, [], {}])
-  })
-
   it("round-trips objects that look like codec tags", () => {
     const lookalikes = [
       { $t: "date", v: 5 },

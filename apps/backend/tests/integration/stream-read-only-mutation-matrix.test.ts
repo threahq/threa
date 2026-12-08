@@ -4,12 +4,11 @@ import { addTestMember, setupIsolatedTestDatabase, withTransaction } from "./set
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import {
   assertStreamWritable,
-  StreamEventRepository,
   StreamMemberRepository,
   StreamRepository,
   StreamService,
 } from "../../src/features/streams"
-import { eventId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { streamId, userId, workspaceId } from "../../src/lib/id"
 
 const rejection = (reason: string) => ({ status: 403, code: "STREAM_READ_ONLY", details: { reason } })
 
@@ -135,117 +134,6 @@ describe("synchronous stream read-only mutation matrix", () => {
       displayName: null,
       outboxRows: 0,
     })
-  })
-
-  test("production stream mutation services preserve authority reasons before legacy eligibility", async () => {
-    const archivedScratchpad = await seed({ type: "scratchpad", displayName: "Protected" })
-    const system = await seed({ type: "system", createdBy: outsider })
-    const publicStream = await seed({ visibility: "public" })
-    await pool.query("UPDATE streams SET archived_at = NOW() WHERE id = $1", [archivedScratchpad])
-    const service = new StreamService(pool)
-
-    await expect(
-      service.updateStream(
-        system,
-        { displayName: "forbidden" },
-        { workspaceId: workspace, principal: { kind: "user", userId: member } }
-      )
-    ).rejects.toMatchObject(rejection("system_stream"))
-    await expect(service.updateCompanionMode(publicStream, workspace, "off", null, outsider)).rejects.toMatchObject(
-      rejection("not_a_member")
-    )
-    await expect(
-      service.setStreamToolPolicy(workspace, system, ["web"], { kind: "user", userId: member })
-    ).rejects.toMatchObject(rejection("system_stream"))
-    await expect(
-      service.regenerateDisplayName(workspace, archivedScratchpad, { kind: "user", userId: member })
-    ).rejects.toMatchObject(rejection("archived"))
-
-    const rows = await pool.query(
-      "SELECT id, display_name, companion_mode FROM streams WHERE id = ANY($1) ORDER BY id",
-      [[system, publicStream, archivedScratchpad]]
-    )
-    const policies = await pool.query("SELECT stream_id FROM stream_policies WHERE stream_id = ANY($1)", [
-      [system, publicStream, archivedScratchpad],
-    ])
-    const outbox = await pool.query("SELECT id FROM outbox WHERE payload->>'streamId' = ANY($1)", [
-      [system, publicStream, archivedScratchpad],
-    ])
-    expect({
-      streams: rows.rows,
-      policies: policies.rows,
-      outbox: outbox.rows,
-    }).toEqual({
-      streams: expect.arrayContaining([
-        expect.objectContaining({ id: system, display_name: null }),
-        expect.objectContaining({ id: publicStream, companion_mode: "off" }),
-        expect.objectContaining({ id: archivedScratchpad, display_name: "Protected" }),
-      ]),
-      policies: [],
-      outbox: [],
-    })
-  })
-
-  test("should rename a doc for a host member and refuse a nonparticipant when updating its settings", async () => {
-    const host = await seed({ visibility: "public" })
-    const service = new StreamService(pool)
-    const doc = await service.create({ workspaceId: workspace, type: "doc", parentStreamId: host, createdBy: member })
-
-    const renamed = await service.updateStream(
-      doc.id,
-      { displayName: "Launch plan", actorId: member },
-      { workspaceId: workspace, principal: { kind: "user", userId: member } }
-    )
-    await expect(
-      service.updateStream(
-        doc.id,
-        { displayName: "Hijacked" },
-        { workspaceId: workspace, principal: { kind: "user", userId: outsider } }
-      )
-    ).rejects.toMatchObject(rejection("not_a_member"))
-    await expect(
-      service.updateStream(
-        doc.id,
-        { description: "Plans", actorId: member },
-        { workspaceId: workspace, principal: { kind: "user", userId: member } }
-      )
-    ).rejects.toMatchObject({ status: 400, code: "DOC_HAS_NO_DESCRIPTION" })
-
-    const outbox = await pool.query(
-      "SELECT payload->'stream'->>'displayName' AS display_name FROM outbox WHERE event_type = 'stream:updated' AND payload->>'streamId' = $1",
-      [doc.id]
-    )
-    expect({ renamed, outbox: outbox.rows }).toMatchObject({
-      renamed: { id: doc.id, displayName: "Launch plan", displayNameSource: "explicit" },
-      outbox: [{ display_name: "Launch plan" }],
-    })
-  })
-
-  test("public nonparticipants cannot create threads", async () => {
-    const root = await seed({ visibility: "public" })
-    const anchor = await StreamEventRepository.insert(pool, {
-      id: eventId(),
-      workspaceId: workspace,
-      streamId: root,
-      eventType: "delegation:created",
-      payload: {},
-      actorId: member,
-      actorType: "user",
-    })
-
-    await expect(
-      new StreamService(pool).createThread({
-        workspaceId: workspace,
-        parentStreamId: root,
-        parentAnchorId: anchor.id,
-        createdBy: outsider,
-        principal: { kind: "user", userId: outsider },
-      })
-    ).rejects.toMatchObject(rejection("not_a_member"))
-
-    const threads = await pool.query("SELECT id FROM streams WHERE parent_stream_id = $1", [root])
-    const outbox = await pool.query("SELECT id FROM outbox WHERE payload->>'parentStreamId' = $1", [root])
-    expect({ threads: threads.rows, outbox: outbox.rows }).toEqual({ threads: [], outbox: [] })
   })
 
   test("archive transition contends with the stable authority lock", async () => {

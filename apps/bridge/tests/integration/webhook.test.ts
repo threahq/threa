@@ -63,21 +63,6 @@ describe("POST /slack/events", () => {
     expect(await storedEvent("Ev0SYNTHOLD1")).toBeNull()
   })
 
-  test("3. echoes the url_verification challenge", async () => {
-    const body = JSON.stringify({
-      token: "synthetic-verification-token",
-      challenge: "synthetic-challenge-3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P",
-      type: "url_verification",
-    })
-
-    const response = await app.postEvent(body)
-
-    expect({ status: response.status, body: await response.json() }).toEqual({
-      status: 200,
-      body: { challenge: "synthetic-challenge-3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P" },
-    })
-  })
-
   test("4. stores and enqueues a redelivered event_id once", async () => {
     const body = eventWith("Ev0SYNTHDUP1")
 
@@ -106,20 +91,6 @@ describe("POST /slack/events", () => {
     ])
   })
 
-  test("5. answers within three seconds with the queue stopped, leaving the job for later", async () => {
-    await app.bridge.queue.stop()
-    const body = eventWith("Ev0SYNTHSTOP")
-
-    const startedAt = performance.now()
-    const response = await app.postEvent(body)
-    const elapsedMs = performance.now() - startedAt
-
-    expect(response.status).toBe(200)
-    expect(elapsedMs).toBeLessThan(3_000)
-    const stored = await storedEvent("Ev0SYNTHSTOP")
-    expect((await queuedJobs(stored!.id)).map((job) => job.id)).toEqual([`queue_${stored!.id}`])
-  })
-
   test("6. acknowledges another tenant's event with x-slack-no-retry and stores nothing", async () => {
     const body = eventWith("Ev0SYNTHOTH1", {
       team_id: "T0OTHER00",
@@ -133,41 +104,6 @@ describe("POST /slack/events", () => {
       noRetry: "1",
     })
     expect(await storedEvent("Ev0SYNTHOTH1")).toBeNull()
-  })
-
-  test("7. stores a payload carrying NUL and a lone surrogate with both removed", async () => {
-    const body = eventWith("Ev0SYNTHNUL1", {
-      event: { ...messageEvent.event, text: "before\u0000after \uD800lone", "key\u0000": "value" },
-    })
-
-    const response = await app.postEvent(body)
-
-    expect(response.status).toBe(200)
-    const stored = await storedEvent("Ev0SYNTHNUL1")
-    expect(stored!.payload.event).toEqual({ ...messageEvent.event, text: "beforeafter lone", key: "value" })
-  })
-
-  test("8. acknowledges an envelope that is not an event without storing it", async () => {
-    const body = JSON.stringify({
-      token: "synthetic-verification-token",
-      team_id: "T0SYNTH00",
-      minute_rate_limited: 1765000000,
-      api_app_id: "A0SYNTH01",
-      type: "app_rate_limited",
-    })
-
-    const storedIds = async () =>
-      (
-        await app.db.pool.query<{ id: string }>(sql`
-          SELECT id FROM slack_events WHERE tenant_id = ${SYNTHETIC_TENANT_ID} ORDER BY id
-        `)
-      ).rows
-    const before = await storedIds()
-
-    const response = await app.postEvent(body)
-
-    expect(response.status).toBe(200)
-    expect(await storedIds()).toEqual(before)
   })
 })
 

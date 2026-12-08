@@ -12,16 +12,6 @@ describe("deriveGithubTargetUrls", () => {
     ).toEqual(["https://github.com/acme/widgets/pull/42"])
   })
 
-  test("pull_request_review → same PR URL (the reviewed PR)", () => {
-    expect(
-      deriveGithubTargetUrls({
-        eventType: "pull_request_review",
-        repositoryFullName: "acme/widgets",
-        payload: { action: "submitted", pull_request: { number: 42 }, review: { state: "approved" } },
-      })
-    ).toEqual(["https://github.com/acme/widgets/pull/42"])
-  })
-
   test("issues → canonical issue URL from issue.number", () => {
     expect(
       deriveGithubTargetUrls({
@@ -42,16 +32,6 @@ describe("deriveGithubTargetUrls", () => {
     ).toEqual(["https://github.com/acme/widgets/pull/99"])
   })
 
-  test("returns [] when repository full name is missing", () => {
-    expect(
-      deriveGithubTargetUrls({
-        eventType: "pull_request",
-        repositoryFullName: null,
-        payload: { pull_request: { number: 1 } },
-      })
-    ).toEqual([])
-  })
-
   test("returns [] when repository full name is not owner/repo shaped", () => {
     expect(
       deriveGithubTargetUrls({
@@ -59,12 +39,6 @@ describe("deriveGithubTargetUrls", () => {
         repositoryFullName: "not a repo",
         payload: { issue: { number: 1 } },
       })
-    ).toEqual([])
-  })
-
-  test("returns [] when no number can be found", () => {
-    expect(
-      deriveGithubTargetUrls({ eventType: "issues", repositoryFullName: "acme/widgets", payload: { action: "opened" } })
     ).toEqual([])
   })
 

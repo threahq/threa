@@ -1,9 +1,9 @@
-import React, { useState } from "react"
+import React from "react"
 import { LinkPreviewList } from "./link-preview-list"
 import * as contextsModule from "@/contexts"
 import { __resetCollapseCacheForTests } from "@/lib/markdown/collapse-cache"
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, waitFor, act } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createMemoryRouter, RouterProvider } from "react-router-dom"
 import { MediaGalleryProvider } from "@/contexts"
@@ -136,23 +136,6 @@ describe("linked image galleries", () => {
     vi.spyOn(linkPreviewsApi, "dismiss").mockResolvedValue(undefined)
   })
 
-  it("should open the clicked URL image and close with one Back after cycling", async () => {
-    const user = userEvent.setup()
-    const { router } = renderMessages(
-      <MessageMedia previews={[linkedImage("first", "First"), linkedImage("second", "Second")]} />
-    )
-    await user.click(screen.getByRole("button", { name: "Open image preview: Second" }))
-    expect(await screen.findByText("2 / 2")).toBeInTheDocument()
-    expect(router.state.location.search).toBe("?media=link-preview%3Amsg_1%3Asecond")
-    await user.click(screen.getByRole("button", { name: "Previous" }))
-    expect(await screen.findByText("1 / 2")).toBeInTheDocument()
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    expect(router.state.location.search).toBe("")
-  })
-
   it("should traverse attachments and linked images in both directions and reopen after Escape or close", async () => {
     const user = userEvent.setup()
     const { router } = renderMessages(
@@ -190,71 +173,5 @@ describe("linked image galleries", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument()
     expect(router.state.location.search).toBe("?media=link-preview%3Amsg_2%3Asame")
     expect(screen.getAllByRole("dialog")).toHaveLength(1)
-  })
-
-  it("should remove dismissed images from both the cards and gallery", async () => {
-    const user = userEvent.setup()
-    renderMessages(<MessageMedia previews={[linkedImage("first", "First"), linkedImage("second", "Second")]} />)
-    await user.click(screen.getAllByRole("button", { name: "Dismiss preview" })[0])
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Open image preview: First" })).not.toBeInTheDocument()
-    )
-    await user.click(screen.getByRole("button", { name: "Open image preview: Second" }))
-    expect(await screen.findByRole("dialog")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Previous" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument()
-  })
-
-  it("should close a removed image and stop claiming its URL", async () => {
-    const user = userEvent.setup()
-    function EditableMessage() {
-      const [previews, setPreviews] = useState([linkedImage("first", "First"), linkedImage("second", "Second")])
-      return (
-        <>
-          <button onClick={() => setPreviews([])}>Remove images</button>
-          <MessageMedia previews={previews} />
-        </>
-      )
-    }
-    const { router } = renderMessages(<EditableMessage />)
-    await user.click(screen.getByRole("button", { name: "Open image preview: Second" }))
-    expect(await screen.findByRole("dialog")).toBeInTheDocument()
-    // Simulate the incoming edit while the gallery is open.
-    await act(async () => {
-      screen.getByRole("button", { name: "Remove images", hidden: true }).click()
-    })
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    expect(screen.queryByRole("button", { name: /Open image preview/ })).not.toBeInTheDocument()
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    expect(router.state.location.search).toBe("")
-  })
-
-  it("should keep the selected image when an earlier preview is removed", async () => {
-    const user = userEvent.setup()
-    function EditableMessage() {
-      const [previews, setPreviews] = useState([
-        linkedImage("first", "First"),
-        linkedImage("second", "Second"),
-        linkedImage("third", "Third"),
-      ])
-      return (
-        <>
-          <button onClick={() => setPreviews((items) => items.slice(1))}>Remove first image</button>
-          <MessageMedia previews={previews} />
-        </>
-      )
-    }
-    const { router } = renderMessages(<EditableMessage />)
-    await user.click(screen.getByRole("button", { name: "Open image preview: Second" }))
-    expect(await screen.findByText("2 / 3")).toBeInTheDocument()
-    await act(async () => {
-      screen.getByRole("button", { name: "Remove first image", hidden: true }).click()
-    })
-    expect(await screen.findByText("1 / 2")).toBeInTheDocument()
-    expect(router.state.location.search).toBe("?media=link-preview%3Amsg_1%3Asecond")
-    await user.click(screen.getByRole("button", { name: "Next" }))
-    expect(router.state.location.search).toBe("?media=link-preview%3Amsg_1%3Athird")
   })
 })

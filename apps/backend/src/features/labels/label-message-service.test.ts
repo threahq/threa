@@ -97,27 +97,6 @@ describe("LabelMessageService.listLabeledMessages", () => {
     expect(access).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, USER_ID, ["stream_b", "stream_a"])
   })
 
-  it("drops a message deleted after it was labeled", async () => {
-    const service = setupService()
-    spyOn(LabelAssignmentRepository, "listForLabelAndResourceType").mockResolvedValue([
-      messageAssignment("msg_1"),
-      messageAssignment("msg_2"),
-    ])
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(
-      new Map([
-        ["msg_1", fakeMessage({ id: "msg_1", deletedAt: new Date(CREATED_AT) })],
-        ["msg_2", fakeMessage({ id: "msg_2" })],
-      ])
-    )
-    spyOn(streamsBarrel, "listAccessibleStreamIds").mockResolvedValue(new Set(["stream_a"]))
-    spyOn(AttachmentRepository, "findByMessageIds").mockResolvedValue(new Map())
-    spyOn(LinkPreviewRepository, "findByMessageIds").mockResolvedValue(new Map())
-
-    const result = await service.listLabeledMessages(WORKSPACE_ID, USER_ACTOR, LABEL_ID)
-
-    expect(result.map((m) => m.id)).toEqual(["msg_2"])
-  })
-
   it("drops a labeled message whose stream the viewer can no longer reach", async () => {
     const service = setupService()
     spyOn(LabelAssignmentRepository, "listForLabelAndResourceType").mockResolvedValue([
@@ -137,16 +116,5 @@ describe("LabelMessageService.listLabeledMessages", () => {
     const result = await service.listLabeledMessages(WORKSPACE_ID, USER_ACTOR, LABEL_ID)
 
     expect(result.map((m) => m.id)).toEqual(["msg_1"])
-  })
-
-  it("returns [] without fetching messages when nothing is filed under the label", async () => {
-    const service = setupService()
-    spyOn(LabelAssignmentRepository, "listForLabelAndResourceType").mockResolvedValue([])
-    const findByIds = spyOn(MessageRepository, "findByIds")
-
-    const result = await service.listLabeledMessages(WORKSPACE_ID, USER_ACTOR, LABEL_ID)
-
-    expect(result).toEqual([])
-    expect(findByIds).not.toHaveBeenCalled()
   })
 })

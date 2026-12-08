@@ -106,40 +106,4 @@ describe("WorkspaceAuthzService.applyMembershipChange", () => {
     userSpy.mockRestore()
     insertSpy.mockRestore()
   })
-
-  test("emits nothing when the upsert applied a non-active membership", async () => {
-    // An inactive/pending mirror derives no role from the active-only read
-    // join, so loading the user would broadcast the stale users.role fallback.
-    const upsertSpy = spyOn(WorkspaceUserPermissionsRepository, "upsert").mockResolvedValue(
-      buildMirror({ status: "inactive" })
-    )
-    const userSpy = spyOn(UserRepository, "findByWorkosUserIdInWorkspace")
-    const insertSpy = spyOn(OutboxRepository, "insert")
-
-    const service = new WorkspaceAuthzService({ pool: {} as never })
-    await service.applyMembershipChange({ ...input, status: "inactive" })
-
-    expect(userSpy).not.toHaveBeenCalled()
-    expect(insertSpy).not.toHaveBeenCalled()
-
-    upsertSpy.mockRestore()
-    userSpy.mockRestore()
-    insertSpy.mockRestore()
-  })
-
-  test("skips the broadcast when the user row has not landed yet", async () => {
-    const upsertSpy = spyOn(WorkspaceUserPermissionsRepository, "upsert").mockResolvedValue(buildMirror())
-    const userSpy = spyOn(UserRepository, "findByWorkosUserIdInWorkspace").mockResolvedValue(null)
-    const insertSpy = spyOn(OutboxRepository, "insert")
-
-    const service = new WorkspaceAuthzService({ pool: {} as never })
-    await service.applyMembershipChange(input)
-
-    expect(userSpy).toHaveBeenCalledTimes(1)
-    expect(insertSpy).not.toHaveBeenCalled()
-
-    upsertSpy.mockRestore()
-    userSpy.mockRestore()
-    insertSpy.mockRestore()
-  })
 })

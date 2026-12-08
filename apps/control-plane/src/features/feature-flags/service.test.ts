@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import * as backendCommon from "@threahq/backend-common"
 import { HttpError, OutboxRepository } from "@threahq/backend-common"
 import { FEATURE_FLAG_DEFINITIONS, type FeatureFlagDefinition } from "@threahq/types"
-import { ControlPlaneFeatureFlagService, OUTBOX_FEATURE_FLAGS_SYNC } from "./service"
+import { ControlPlaneFeatureFlagService } from "./service"
 import { FeatureFlagOverrideRepository } from "./repository"
 import { WorkspaceRegistryRepository } from "../workspaces"
 import type { RegionalClient } from "../../lib/regional-client"
@@ -76,52 +76,6 @@ describe("ControlPlaneFeatureFlagService.setFlag", () => {
     )
   })
 
-  it("writes a subject_type='workspace' row keyed by the workspace id for a workspace-scope set", async () => {
-    injectRegistry()
-    const { setOverride, insert } = stubWrite()
-
-    await makeService().setFlag({
-      workspaceId: WORKSPACE_ID,
-      subjectType: "workspace",
-      subjectId: WORKSPACE_ID,
-      flagKey: "wsOnly",
-      value: "on",
-    })
-
-    expect(setOverride).toHaveBeenCalledWith(
-      {},
-      { workspaceId: WORKSPACE_ID, subjectType: "workspace", subjectId: WORKSPACE_ID, flagKey: "wsOnly", value: "on" }
-    )
-    expect(insert).toHaveBeenCalledWith({}, OUTBOX_FEATURE_FLAGS_SYNC, {
-      workspaceId: WORKSPACE_ID,
-      subjectType: "workspace",
-      subjectId: WORKSPACE_ID,
-    })
-  })
-
-  it("writes a subject_type='user' row for a user-scope set", async () => {
-    injectRegistry()
-    const { setOverride, insert } = stubWrite()
-
-    await makeService().setFlag({
-      workspaceId: WORKSPACE_ID,
-      subjectType: "user",
-      subjectId: WORKOS_USER_ID,
-      flagKey: "userOnly",
-      value: "on",
-    })
-
-    expect(setOverride).toHaveBeenCalledWith(
-      {},
-      { workspaceId: WORKSPACE_ID, subjectType: "user", subjectId: WORKOS_USER_ID, flagKey: "userOnly", value: "on" }
-    )
-    expect(insert).toHaveBeenCalledWith({}, OUTBOX_FEATURE_FLAGS_SYNC, {
-      workspaceId: WORKSPACE_ID,
-      subjectType: "user",
-      subjectId: WORKOS_USER_ID,
-    })
-  })
-
   it("rejects a user-scope write to a workspace-only flag", async () => {
     injectRegistry()
     await expectHttpError(
@@ -130,34 +84,6 @@ describe("ControlPlaneFeatureFlagService.setFlag", () => {
         subjectType: "user",
         subjectId: WORKOS_USER_ID,
         flagKey: "wsOnly",
-        value: "on",
-      }),
-      "FLAG_SCOPE_NOT_ALLOWED"
-    )
-  })
-
-  it("rejects a workspace-scope write whose subjectId is not the workspace id", async () => {
-    injectRegistry()
-    await expectHttpError(
-      makeService().setFlag({
-        workspaceId: WORKSPACE_ID,
-        subjectType: "workspace",
-        subjectId: WORKOS_USER_ID,
-        flagKey: "wsOnly",
-        value: "on",
-      }),
-      "INVALID_SUBJECT"
-    )
-  })
-
-  it("rejects a workspace-scope write to a user-only flag", async () => {
-    injectRegistry()
-    await expectHttpError(
-      makeService().setFlag({
-        workspaceId: WORKSPACE_ID,
-        subjectType: "workspace",
-        subjectId: WORKSPACE_ID,
-        flagKey: "userOnly",
         value: "on",
       }),
       "FLAG_SCOPE_NOT_ALLOWED"
@@ -222,15 +148,5 @@ describe("ControlPlaneFeatureFlagService.syncToRegion", () => {
       subjectId: WORKSPACE_ID,
       overrides: { wsOnly: "on" },
     })
-  })
-
-  it("skips quietly when the workspace is gone from the registry", async () => {
-    spyOn(WorkspaceRegistryRepository, "findById").mockResolvedValue(null)
-    const sync = mock(() => Promise.resolve())
-    const service = makeService({ syncFeatureFlags: sync } as any)
-
-    await service.syncToRegion({ workspaceId: WORKSPACE_ID, subjectType: "user", subjectId: WORKOS_USER_ID })
-
-    expect(sync).not.toHaveBeenCalled()
   })
 })

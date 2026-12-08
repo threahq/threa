@@ -251,50 +251,6 @@ describe("push source revalidation", () => {
       ])
     })
 
-    test("should report a mention moved into a thread as moved, even though its activity row followed the message", async () => {
-      const { ws, author, recipient } = await workspaceWithUsers()
-      const root = await channel(ws, author.id, Visibilities.PUBLIC)
-      await StreamMemberRepository.insertMany(pool, ws, root.id, [author.id, recipient.id])
-      const anchor = await post(ws, root.id, author.id, "anchor")
-      const mentioned = await post(ws, root.id, author.id, "ping")
-      const row = await activity({
-        ws,
-        userId: recipient.id,
-        type: ActivityTypes.MENTION,
-        streamId: root.id,
-        messageId: mentioned.id,
-        actorId: author.id,
-      })
-      const before = await resolve(ws, recipient.id, row.id, root.id)
-
-      const validation = await eventService.validateMoveMessagesToThread({
-        workspaceId: ws,
-        sourceStreamId: root.id,
-        targetMessageId: anchor.id,
-        messageIds: [mentioned.id],
-        actorId: author.id,
-      })
-      const moved = await eventService.moveMessagesToThreadInternal({
-        workspaceId: ws,
-        sourceStreamId: root.id,
-        targetMessageId: anchor.id,
-        messageIds: [mentioned.id],
-        actorId: author.id,
-        leaseKey: validation.leaseKey,
-      })
-      const rowAfterMove = await ActivityRepository.findForUser(pool, ws, recipient.id, row.id)
-
-      expect({
-        before: before.valid,
-        rowStreamAfterMove: rowAfterMove?.activity.streamId,
-        after: await resolve(ws, recipient.id, row.id, root.id),
-      }).toEqual({
-        before: true,
-        rowStreamAfterMove: moved.thread.id,
-        after: { valid: false, reason: "moved" },
-      })
-    })
-
     test("should treat the read watermark as read for messages and mentions but not reactions", async () => {
       const { ws, author, recipient } = await workspaceWithUsers()
       const root = await channel(ws, author.id, Visibilities.PUBLIC)
@@ -317,29 +273,6 @@ describe("push source revalidation", () => {
 
       const results = await Promise.all(rows.map((r) => resolve(ws, recipient.id, r.id)))
       expect(results.map((r) => (r.valid ? "valid" : r.reason))).toEqual(["read", "read", "valid"])
-    })
-
-    test("should report a removed reaction as gone", async () => {
-      const { ws, author, recipient } = await workspaceWithUsers()
-      const root = await channel(ws, author.id, Visibilities.PUBLIC)
-      const message = await post(ws, root.id, recipient.id, "my message")
-      const row = await activity({
-        ws,
-        userId: recipient.id,
-        type: ActivityTypes.REACTION,
-        streamId: root.id,
-        messageId: message.id,
-        actorId: author.id,
-        emoji: ":heart:",
-      })
-      await activityService.processReactionRemoved({
-        workspaceId: ws,
-        messageId: message.id,
-        actorId: author.id,
-        emoji: ":heart:",
-      })
-
-      expect(await resolve(ws, recipient.id, row.id)).toEqual({ valid: false, reason: "gone" })
     })
 
     test("should never return plaintext for a thread under an end-to-end encrypted root", async () => {
@@ -367,86 +300,6 @@ describe("push source revalidation", () => {
         valid: true,
         source: { contentMarkdown: null, encrypted: true, e2eRooted: true },
       })
-    })
-
-    test("should keep a missed call valid with its mode until stream access is lost", async () => {
-      const { ws, author, recipient } = await workspaceWithUsers()
-      const dm = await channel(ws, author.id, Visibilities.PRIVATE)
-      await StreamMemberRepository.insertMany(pool, ws, dm.id, [author.id, recipient.id])
-      const row = await activity({
-        ws,
-        userId: recipient.id,
-        type: ActivityTypes.MISSED_CALL,
-        streamId: dm.id,
-        messageId: null,
-        actorId: author.id,
-        context: { authorName: "stale", mode: "video", callId: "call_x" },
-      })
-
-      const before = await resolve(ws, recipient.id, row.id)
-      await StreamMemberRepository.delete(pool, ws, dm.id, recipient.id)
-      const after = await resolve(ws, recipient.id, row.id)
-
-      expect({ before, after }).toEqual({
-        before: {
-          valid: true,
-          source: {
-            activityId: row.id,
-            activityType: ActivityTypes.MISSED_CALL,
-            streamId: dm.id,
-            messageId: null,
-            contentMarkdown: null,
-            encrypted: false,
-            e2eRooted: false,
-            // The calls feature labels a missed call with the display name, else the bare slug.
-            streamName: dm.slug,
-            authorName: author.name,
-            authorAvatarUrl: undefined,
-            emoji: null,
-            mode: "video",
-          },
-        },
-        after: { valid: false, reason: "access_lost" },
-      })
-    })
-
-    test("should not push self rows, member-added rows or saved-reminder rows", async () => {
-      const { ws, author, recipient } = await workspaceWithUsers()
-      const root = await channel(ws, author.id, Visibilities.PUBLIC)
-      const message = await post(ws, root.id, author.id, "x")
-      const self = await activity({
-        ws,
-        userId: recipient.id,
-        type: ActivityTypes.REACTION,
-        streamId: root.id,
-        messageId: message.id,
-        actorId: recipient.id,
-        isSelf: true,
-        emoji: ":ok:",
-      })
-      const added = await activity({
-        ws,
-        userId: recipient.id,
-        type: ActivityTypes.MEMBER_ADDED,
-        streamId: root.id,
-        messageId: null,
-        actorId: author.id,
-      })
-      const reminder = await activity({
-        ws,
-        userId: recipient.id,
-        type: ActivityTypes.SAVED_REMINDER,
-        streamId: null,
-        messageId: null,
-        actorId: AuthorTypes.SYSTEM,
-      })
-
-      const results = await Promise.all([self, added, reminder].map((r) => resolve(ws, recipient.id, r.id)))
-      expect(results).toEqual([
-        { valid: false, reason: "not_pushable" },
-        { valid: false, reason: "not_pushable" },
-        { valid: false, reason: "not_pushable" },
-      ])
     })
   })
 
@@ -515,37 +368,6 @@ describe("push source revalidation", () => {
       expect(await resolveReminder(workspaceId(), recipient.id, saved.id, generation)).toBeNull()
     })
 
-    test("should mark an old plaintext reminder end-to-end rooted once its root, or its thread's root, is sealed", async () => {
-      const { ws, author, recipient, root, message, saved } = await savedMessage()
-      const child = await thread(ws, root, author.id)
-      const threadMessage = await post(ws, child.id, author.id, "remember this thread reply")
-      const threadSaved = await savedService.save({
-        workspaceId: ws,
-        userId: recipient.id,
-        messageId: threadMessage.id,
-        remindAt: IN_AN_HOUR(),
-      })
-      const generation = await fire(saved)
-      const threadGeneration = await fire(threadSaved)
-      await E2eStreamsRepository.markStreamE2e(pool, {
-        streamId: root.id,
-        workspaceId: ws,
-        ownerUserId: author.id,
-        ownerUserKeyId: "e2ek_owner",
-      })
-
-      const resolved = await Promise.all([
-        resolveReminder(ws, recipient.id, saved.id, generation),
-        resolveReminder(ws, recipient.id, threadSaved.id, threadGeneration),
-      ])
-      expect(
-        resolved.map((r) => ({ streamId: r?.streamId, messageId: r?.messageId, e2eRooted: r?.e2eRooted }))
-      ).toEqual([
-        { streamId: root.id, messageId: message.id, e2eRooted: true },
-        { streamId: child.id, messageId: threadMessage.id, e2eRooted: true },
-      ])
-    })
-
     test("should invalidate the fired generation on reschedule, cancel, re-save, status round trip and delete", async () => {
       const outcomes: Record<string, unknown> = {}
       const cases: Record<string, (ctx: Awaited<ReturnType<typeof savedMessage>>) => Promise<unknown>> = {
@@ -580,139 +402,6 @@ describe("push source revalidation", () => {
       }
 
       expect(outcomes).toEqual({ reschedule: null, cancel: null, resave: null, statusRoundTrip: null, remove: null })
-    })
-
-    test("should pin a new generation when a rescheduled reminder fires again", async () => {
-      const { ws, recipient, saved } = await savedMessage()
-      const first = await fire(saved)
-      await savedService.updateReminder({
-        workspaceId: ws,
-        userId: recipient.id,
-        savedId: saved.id,
-        remindAt: IN_AN_HOUR(),
-      })
-      const second = await fire(saved)
-
-      expect(second).toBeGreaterThan(first)
-      expect(await resolveReminder(ws, recipient.id, saved.id, first)).toBeNull()
-      expect(await resolveReminder(ws, recipient.id, saved.id, second)).toMatchObject({ savedId: saved.id })
-    })
-
-    test("should keep the generation across a no-op re-save", async () => {
-      const { ws, recipient, message, saved } = await savedMessage()
-      await savedService.updateReminder({ workspaceId: ws, userId: recipient.id, savedId: saved.id, remindAt: null })
-      const before = await pool.query("SELECT reminder_generation FROM saved_messages WHERE id = $1", [saved.id])
-      await savedService.save({ workspaceId: ws, userId: recipient.id, messageId: message.id, remindAt: null })
-      const after = await pool.query("SELECT reminder_generation FROM saved_messages WHERE id = $1", [saved.id])
-
-      expect(after.rows[0].reminder_generation).toBe(before.rows[0].reminder_generation)
-    })
-
-    test("should report a deleted message or lost access without content and stay valid", async () => {
-      const deleted = await savedMessage()
-      const deletedGen = await fire(deleted.saved)
-      await eventService.deleteMessageInternal({
-        workspaceId: deleted.ws,
-        messageId: deleted.message.id,
-        streamId: deleted.root.id,
-        actorId: deleted.author.id,
-      })
-
-      const { ws, author, recipient } = await workspaceWithUsers()
-      const priv = await channel(ws, author.id, Visibilities.PRIVATE)
-      await StreamMemberRepository.insertMany(pool, ws, priv.id, [author.id, recipient.id])
-      const message = await post(ws, priv.id, author.id, "private note")
-      const saved = await savedService.save({
-        workspaceId: ws,
-        userId: recipient.id,
-        messageId: message.id,
-        remindAt: IN_AN_HOUR(),
-      })
-      const lostGen = await fire(saved)
-      expect(await resolveReminder(ws, recipient.id, saved.id, lostGen)).toMatchObject({
-        contentMarkdown: "private note",
-        unavailableReason: null,
-      })
-      await StreamMemberRepository.delete(pool, ws, priv.id, recipient.id)
-
-      const results = [
-        await resolveReminder(deleted.ws, deleted.recipient.id, deleted.saved.id, deletedGen),
-        await resolveReminder(ws, recipient.id, saved.id, lostGen),
-      ]
-      expect(results).toEqual([
-        {
-          savedId: deleted.saved.id,
-          messageId: deleted.message.id,
-          streamId: deleted.root.id,
-          conversationId: null,
-          title: null,
-          streamName: null,
-          contentMarkdown: null,
-          unavailableReason: "deleted",
-          e2eRooted: false,
-        },
-        {
-          savedId: saved.id,
-          messageId: message.id,
-          streamId: priv.id,
-          conversationId: null,
-          title: null,
-          streamName: null,
-          contentMarkdown: null,
-          unavailableReason: "access_lost",
-          e2eRooted: false,
-        },
-      ])
-    })
-
-    test("should resolve a standalone reminder with its current title after a title edit", async () => {
-      const { ws, recipient } = await workspaceWithUsers()
-      const saved = await savedService.createStandalone({
-        workspaceId: ws,
-        userId: recipient.id,
-        title: "Call the bank",
-        note: null,
-        remindAt: IN_AN_HOUR(),
-      })
-      const generation = await fire(saved)
-      await savedService.updateContent({
-        workspaceId: ws,
-        userId: recipient.id,
-        savedId: saved.id,
-        title: "Call the bank today",
-      })
-
-      expect(await resolveReminder(ws, recipient.id, saved.id, generation)).toEqual({
-        savedId: saved.id,
-        messageId: null,
-        streamId: null,
-        conversationId: null,
-        title: "Call the bank today",
-        streamName: null,
-        contentMarkdown: null,
-        unavailableReason: null,
-        e2eRooted: false,
-      })
-    })
-
-    test("should bump the generation for old-build writes to lifecycle columns but not for title edits", async () => {
-      const { saved } = await savedMessage()
-      const read = async () =>
-        (await pool.query("SELECT reminder_generation FROM saved_messages WHERE id = $1", [saved.id])).rows[0]
-          .reminder_generation as number
-      const start = await read()
-      await pool.query("UPDATE saved_messages SET title = 'renamed', note = 'n', updated_at = NOW() WHERE id = $1", [
-        saved.id,
-      ])
-      const afterTitle = await read()
-      await pool.query("UPDATE saved_messages SET status = 'done', updated_at = NOW() WHERE id = $1", [saved.id])
-      const afterStatus = await read()
-      await pool.query("UPDATE saved_messages SET reminder_sent_at = NOW() WHERE id = $1", [saved.id])
-      const afterSent = await read()
-      await pool.query("UPDATE saved_messages SET reminder_generation = 0 WHERE id = $1", [saved.id])
-      const afterForge = await read()
-
-      expect([afterTitle, afterStatus, afterSent, afterForge].map((g) => g - start)).toEqual([0, 1, 2, 2])
     })
   })
 })

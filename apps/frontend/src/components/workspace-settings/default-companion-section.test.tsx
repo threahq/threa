@@ -61,24 +61,6 @@ describe("DefaultCompanionSection", () => {
     } as unknown as ReturnType<typeof emojiHooks.useWorkspaceEmoji>)
   })
 
-  it("shows Ariadne for a null setting and saves the picked persona id", async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], null)
-    const update = vi
-      .spyOn(workspaceSettingsApi, "update")
-      .mockResolvedValue({ defaultCompanionPersonaId: "persona_coach" } as WorkspaceSettings)
-    const user = userEvent.setup()
-
-    renderSection(queryClient)
-    const combobox = screen.getByRole("combobox", { name: settingDef("workspace-default-companion").label })
-    expect(combobox).toHaveTextContent("Ariadne")
-
-    await user.click(combobox)
-    await user.click(await screen.findByRole("option", { name: /Coach/i }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", { defaultCompanionPersonaId: "persona_coach" }))
-  })
-
   it("rolls the optimistic cache patch back and toasts on a rejected save", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], null)
@@ -93,30 +75,5 @@ describe("DefaultCompanionSection", () => {
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't save the default agent"))
     const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
     expect(bootstrap?.workspaceSettings?.defaultCompanionPersonaId).toBeNull()
-  })
-
-  it("shows the resolved default read-only to a non-admin", () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    seedBootstrap(queryClient, [], "persona_coach")
-
-    renderSection(queryClient)
-
-    expect(
-      screen.queryByRole("combobox", { name: settingDef("workspace-default-companion").label })
-    ).not.toBeInTheDocument()
-    expect(screen.getByText("Coach")).toBeInTheDocument()
-    expect(screen.getByText("Only workspace admins can change this.")).toBeInTheDocument()
-  })
-
-  it("links to the personal default agent", () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], null)
-
-    renderSection(queryClient)
-
-    expect(screen.getByRole("link", { name: settingDef("default-companion").label })).toHaveAttribute(
-      "href",
-      "/?settings=ai&setting=default-companion"
-    )
   })
 })

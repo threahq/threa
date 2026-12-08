@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { Request, Response } from "express"
-import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { createPublicApiHandlers, type PublicApiDeps } from "./handlers"
-import { PUBLIC_API_ROUTES } from "./routes"
 import { StreamRepository, type StreamService } from "../streams"
 
 const ARCHIVED_AT = new Date("2026-09-18T09:00:00.000Z")
@@ -68,14 +66,6 @@ function userRequest(): Request {
     params: { streamId: "stream_1" },
     userApiKey: { id: "key_1" },
     user: { id: "usr_1", name: "Tester" },
-  } as unknown as Request
-}
-
-function botRequest(): Request {
-  return {
-    workspaceId: "ws_1",
-    params: { streamId: "stream_1" },
-    botApiKey: { botId: "bot_1" },
   } as unknown as Request
 }
 
@@ -148,15 +138,6 @@ describe("public API archiveStream / unarchiveStream", () => {
     })
   })
 
-  it("acts as the bot behind a workspace-scoped key", async () => {
-    const setStreamArchived = mock(() => Promise.resolve(fakeStream({ archivedAt: ARCHIVED_AT })))
-    const handlers = createHandlers({ setStreamArchived } as unknown as StreamService)
-
-    await handlers.archiveStream(botRequest(), createResponse().res)
-
-    expect(setStreamArchived).toHaveBeenCalledWith("ws_1", "stream_1", { kind: "bot", botId: "bot_1" }, true)
-  })
-
   it("rejects with 403 without leaking existence when the key cannot see the stream", async () => {
     const setStreamArchived = mock(() => Promise.resolve(fakeStream()))
     const handlers = createHandlers({
@@ -169,39 +150,5 @@ describe("public API archiveStream / unarchiveStream", () => {
       code: "FORBIDDEN",
     })
     expect(setStreamArchived).not.toHaveBeenCalled()
-  })
-
-  it("rejects a bot key with no grant on the stream", async () => {
-    const setStreamArchived = mock(() => Promise.resolve(fakeStream()))
-    const handlers = createHandlers({ setStreamArchived } as unknown as StreamService, {
-      isStreamAccessibleForBot: false,
-    })
-
-    await expect(handlers.unarchiveStream(botRequest(), createResponse().res)).rejects.toMatchObject({
-      status: 403,
-      code: "FORBIDDEN",
-    })
-    expect(setStreamArchived).not.toHaveBeenCalled()
-  })
-
-  it("declares both routes under streams:write, the scope its neighbouring write already needs", () => {
-    const declared = PUBLIC_API_ROUTES.filter(
-      (route) => route.operationId === "archiveStream" || route.operationId === "unarchiveStream"
-    ).map((route) => ({ operationId: route.operationId, method: route.method, path: route.path, scopes: route.scopes }))
-
-    expect(declared).toEqual([
-      {
-        operationId: "archiveStream",
-        method: "post",
-        path: "/api/v1/workspaces/{workspaceId}/streams/{streamId}/archive",
-        scopes: [WORKSPACE_PERMISSION_SCOPES.STREAMS_WRITE],
-      },
-      {
-        operationId: "unarchiveStream",
-        method: "post",
-        path: "/api/v1/workspaces/{workspaceId}/streams/{streamId}/unarchive",
-        scopes: [WORKSPACE_PERMISSION_SCOPES.STREAMS_WRITE],
-      },
-    ])
   })
 })

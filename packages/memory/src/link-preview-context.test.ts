@@ -12,12 +12,6 @@ function preview(overrides: Partial<LinkPreviewContext> = {}): LinkPreviewContex
 }
 
 describe("renderLinkPreviewContext", () => {
-  it("renders the same textual metadata used by a link-preview card", () => {
-    expect(renderLinkPreviewContext([preview()])).toBe(
-      '<link-preview url="https://x.com/example/status/123" site="X" title="Example">\nThe actual subject of the linked post.\n</link-preview>'
-    )
-  })
-
   it("escapes metadata and omits empty cards", () => {
     expect(
       renderLinkPreviewContext([

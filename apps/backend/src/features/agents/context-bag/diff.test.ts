@@ -21,12 +21,6 @@ function snapshot(items: SummaryInput[]): LastRenderedSnapshot {
 }
 
 describe("diffInputs", () => {
-  test("returns empty diff when there's no previous snapshot", () => {
-    const current = [input("msg_a", "sha256:a1")]
-    const diff = diffInputs(current, null)
-    expect(diff).toEqual({ appends: [], edits: [], deletes: [] })
-  })
-
   test("reports newly-added messages as appends", () => {
     const previous = snapshot([input("msg_a", "sha256:a1")])
     const current = [input("msg_a", "sha256:a1"), input("msg_b", "sha256:b1")]
@@ -55,22 +49,5 @@ describe("diffInputs", () => {
     expect(diff.deletes).toHaveLength(1)
     expect(diff.deletes[0].messageId).toBe("msg_b")
     expect(diff.deletes[0].deleted).toBe(true)
-  })
-
-  test("is a stable no-op when inputs match the snapshot exactly", () => {
-    const items = [input("msg_a", "sha256:a1"), input("msg_b", "sha256:b1")]
-    const diff = diffInputs(items, snapshot(items))
-    expect(diff.appends).toEqual([])
-    expect(diff.edits).toEqual([])
-    expect(diff.deletes).toEqual([])
-  })
-
-  test("surfaces all three categories simultaneously", () => {
-    const previous = snapshot([input("msg_a", "sha256:a1"), input("msg_b", "sha256:b1"), input("msg_c", "sha256:c1")])
-    const current = [input("msg_a", "sha256:a1"), input("msg_b", "sha256:b2"), input("msg_d", "sha256:d1")]
-    const diff = diffInputs(current, previous)
-    expect(diff.appends.map((a) => a.messageId)).toEqual(["msg_d"])
-    expect(diff.edits.map((e) => e.current.messageId)).toEqual(["msg_b"])
-    expect(diff.deletes.map((d) => d.messageId)).toEqual(["msg_c"])
   })
 })

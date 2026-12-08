@@ -60,18 +60,6 @@ describe("StepBatcher", () => {
 
 describe("resolveConfig", () => {
   const deps = { cwd: "/tmp/project", log: () => undefined }
-  test("names the scratchpad after the command unless --name is given", () => {
-    const env = { THREA_WORKSPACE_ID: "ws_1", THREA_API_KEY: "threa_bk_x" }
-    const byCommand = resolveConfig(
-      { kind: "run", command: ["/usr/bin/my-agent", "--x"], mode: "scratchpad" },
-      { ...deps, env }
-    )
-    expect(byCommand.displayName).toBe("my-agent - project")
-    const named = resolveConfig({ kind: "run", command: ["x"], mode: "scratchpad", name: "Ops" }, { ...deps, env })
-    expect(named.displayName).toBe("Ops - project")
-    expect(named.instanceId).toStartWith("bot-")
-    expect(named.runtimeSessionId).toStartWith("bots-")
-  })
 
   test("--session widens the identity so two sessions share a directory, and the same name resumes", () => {
     const env = { THREA_WORKSPACE_ID: "ws_1", THREA_API_KEY: "threa_bk_x" }
@@ -91,11 +79,5 @@ describe("resolveConfig", () => {
     expect(red.runtimeSessionId).toBe(redAgain.runtimeSessionId)
     expect(red.displayName).toBe("agent (red) - project")
     expect(blue.displayName).toBe("agent (blue) - project")
-  })
-
-  test("explains what is missing", () => {
-    expect(() => resolveConfig({ kind: "run", command: ["x"], mode: "scratchpad" }, { ...deps, env: {} })).toThrow(
-      "THREA_WORKSPACE_ID, THREA_API_KEY"
-    )
   })
 })

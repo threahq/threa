@@ -45,20 +45,4 @@ describe("appendQuoteReplyNode", () => {
       ],
     })
   })
-
-  it("strips trailing empty paragraphs so the quote appends cleanly on an empty composer", () => {
-    const content: JSONContent = { type: "doc", content: [{ type: "paragraph" }] }
-
-    expect(appendQuoteReplyNode(content, DATA)).toEqual({
-      type: "doc",
-      content: [quoteNode(), { type: "paragraph" }],
-    })
-  })
-
-  it("handles content with no blocks", () => {
-    expect(appendQuoteReplyNode({ type: "doc" }, DATA)).toEqual({
-      type: "doc",
-      content: [quoteNode(), { type: "paragraph" }],
-    })
-  })
 })

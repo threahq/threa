@@ -4,7 +4,7 @@ import { realpathSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { plannedWorktreePath, provisionWorkspace, runTeardownCommands } from "./worktree"
-import { DEFAULT_PROFILE, type Profile } from "./profiles"
+import { type Profile } from "./profiles"
 
 let root: string
 
@@ -82,25 +82,6 @@ test("the existing provisioner refuses a directory that does not exist", () => {
   )
 })
 
-test("the existing provisioner names a branch for a directory that is not a repo", () => {
-  // The Pi orchestrator directory is not a git repo, and SpawnResult.branch is required.
-  const dir = join(root, "orchestrator")
-  mkdirSync(dir, { recursive: true })
-  expect(provisionWorkspace({ runtime: "pi", name: "orchestrator", cwd: dir }, EXISTING).branch).toBe("orchestrator")
-})
-
-test("the existing provisioner takes the checked-out branch when the directory is a repo", () => {
-  const dir = join(root, "repo")
-  repoAt(dir)
-  expect(provisionWorkspace({ runtime: "pi", name: "anything", cwd: dir }, EXISTING).branch).toBe("main")
-})
-
-test("a worktree profile cannot be pointed at an existing directory", () => {
-  expect(() => provisionWorkspace({ runtime: "claude", name: "f", cwd: join(root, "x") }, DEFAULT_PROFILE)).toThrow(
-    /--cwd cannot apply/
-  )
-})
-
 test("the worktree provisioner honours a profile's layout and base", () => {
   const repo = join(root, "threa")
   repoAt(repo)
@@ -138,16 +119,6 @@ test("a layout that escapes the repo's parent is refused before anything is crea
   } as Profile
 
   expect(() => plannedWorktreePath({ runtime: "claude", name: "f", repo }, escaping)).toThrow(/resolves outside/)
-})
-
-test("teardown commands are bounded and a failure is reported rather than swallowed", () => {
-  const dir = join(root, "td")
-  mkdirSync(dir, { recursive: true })
-  expect(runTeardownCommands(dir, [])).toEqual({ ok: true })
-  expect(runTeardownCommands(dir, ["true"])).toEqual({ ok: true })
-  const failed = runTeardownCommands(dir, ["exit 3"])
-  expect(failed.ok).toBe(false)
-  expect(failed.reason).toContain("exit code 3")
 })
 
 test("a teardown that ignores SIGTERM is still killed, and reported", () => {

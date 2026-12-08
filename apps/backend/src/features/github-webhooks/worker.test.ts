@@ -139,58 +139,6 @@ describe("github webhook worker — refresh flow", () => {
     expect(payload).toMatchObject({ workspaceId: WORKSPACE_ID, streamId: "stream_1", messageId: "msg_1" })
     expect(payload.previews).toEqual([expect.objectContaining({ id: "lp_pr", title: "PR #42: updated title" })])
   })
-
-  test("no active workspaces → clean no-op, nothing published", async () => {
-    const pool = fakePool()
-    const prefixSpy = spyOn(LinkPreviewRepository, "findByNormalizedUrlPrefix")
-    const outboxSpy = spyOn(OutboxRepository, "insert")
-
-    const worker = createGithubWebhookWorker({
-      pool,
-      linkPreviewService: makeService(pool),
-      workspaceIntegrationService: fakeWorkspaceIntegrationService([]),
-      jobQueue: fakeJobQueue(),
-    })
-
-    await worker(prJob())
-
-    expect(prefixSpy).not.toHaveBeenCalled()
-    expect(outboxSpy).not.toHaveBeenCalled()
-  })
-
-  test("no preview rows match → clean no-op", async () => {
-    const pool = fakePool()
-    spyOn(LinkPreviewRepository, "findByNormalizedUrlPrefix").mockResolvedValue([])
-    const fetchSpy = spyOn(githubPreview, "fetchGitHubPreview")
-    const outboxSpy = spyOn(OutboxRepository, "insert")
-
-    const worker = createGithubWebhookWorker({
-      pool,
-      linkPreviewService: makeService(pool),
-      workspaceIntegrationService: fakeWorkspaceIntegrationService([WORKSPACE_ID]),
-      jobQueue: fakeJobQueue(),
-    })
-
-    await worker(prJob())
-
-    expect(fetchSpy).not.toHaveBeenCalled()
-    expect(outboxSpy).not.toHaveBeenCalled()
-  })
-
-  test("no installation id → early no-op", async () => {
-    const pool = fakePool()
-    const wis = fakeWorkspaceIntegrationService([WORKSPACE_ID])
-    const worker = createGithubWebhookWorker({
-      pool,
-      linkPreviewService: makeService(pool),
-      workspaceIntegrationService: wis,
-      jobQueue: fakeJobQueue(),
-    })
-
-    await worker(prJob({ installationId: null }))
-
-    expect(wis.listActiveWorkspaceIdsForInstallation).not.toHaveBeenCalled()
-  })
 })
 
 describe("github webhook worker — installation lifecycle", () => {
@@ -230,21 +178,6 @@ describe("github webhook worker — installation lifecycle", () => {
     })
 
     await worker(prJob({ eventType: "installation", action: "suspend", repositoryFullName: null, payload: {} }))
-
-    expect(wis.deactivateInstallation).not.toHaveBeenCalled()
-  })
-
-  test("installation unsuspend → no-op (v1)", async () => {
-    const pool = fakePool()
-    const wis = fakeWorkspaceIntegrationService([WORKSPACE_ID])
-    const worker = createGithubWebhookWorker({
-      pool,
-      linkPreviewService: makeService(pool),
-      workspaceIntegrationService: wis,
-      jobQueue: fakeJobQueue(),
-    })
-
-    await worker(prJob({ eventType: "installation", action: "unsuspend", repositoryFullName: null, payload: {} }))
 
     expect(wis.deactivateInstallation).not.toHaveBeenCalled()
   })

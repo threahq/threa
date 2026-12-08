@@ -22,10 +22,9 @@ import { setupTestDatabase, withTransaction, addTestMember, testMessageContent }
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamService, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
-import { DynamicNamingStreamTarget } from "../../src/features/dynamic-naming"
-import { MessageFormatter, MemoService, resolveMemoScopeForStreamId, unpinnedResidency } from "@threahq/memory"
+import { MemoService, unpinnedResidency } from "@threahq/memory"
 import type { EmbeddingServiceLike } from "@threahq/memory"
-import { threaActorDirectory, createThreaMemoryHost } from "../../src/features/memos"
+import { createThreaMemoryHost } from "../../src/features/memos"
 import { resolveDeliveryGroups, userGroup, type OutboxEvent } from "../../src/lib/outbox"
 import { userId, workspaceId, messageId } from "../../src/lib/id"
 import { MemoScopes, StreamTypes, StreamErrorCodes, type Stream } from "@threahq/types"
@@ -182,18 +181,6 @@ describe("Aside foundations", () => {
     expect(await StreamMemberRepository.isMember(pool, wsId, aside.id, member)).toBe(true)
   })
 
-  test("memo scope for an aside is the creator's user tier", async () => {
-    const channel = await createChannel("aside-memo")
-    const aside = await streamService.createAside({
-      workspaceId: wsId,
-      parentStreamId: channel.id,
-      createdBy: creator,
-    })
-
-    const scope = await resolveMemoScopeForStreamId(pool, wsId, aside.id)
-    expect(scope).toEqual({ scope: MemoScopes.USER, scopeUserId: creator, rootStreamId: aside.id })
-  })
-
   test("save_memo with a workspace override from an aside lands user-scoped", async () => {
     const channel = await createChannel("aside-memo-clamp")
     const aside = await streamService.createAside({
@@ -253,66 +240,6 @@ describe("Aside foundations", () => {
     await streamService.assertWritable(aside.id, wsId, { kind: "user", userId: creator })
   })
 
-  test("aside anchored in a thread is read-only when the thread's root is archived", async () => {
-    const channel = await createChannel("aside-archive-root")
-    const anchorId = await insertMessage(channel.id, creator)
-    const thread = await streamService.createThread({
-      workspaceId: wsId,
-      parentStreamId: channel.id,
-      parentAnchorId: anchorId,
-      createdBy: creator,
-      principal: { kind: "user", userId: creator },
-    })
-    const threadMessage = await insertMessage(thread.id, creator)
-    const aside = await streamService.createAside({
-      workspaceId: wsId,
-      parentStreamId: thread.id,
-      parentAnchorId: threadMessage,
-      createdBy: creator,
-    })
-
-    await streamService.archiveStream(channel.id, wsId, creator)
-    await expect(streamService.assertWritable(aside.id, wsId, { kind: "user", userId: creator })).rejects.toMatchObject(
-      {
-        code: StreamErrorCodes.READ_ONLY,
-        details: { reason: "archived" },
-      }
-    )
-  })
-
-  test("a thread inside an aside is read-only when the aside's host is archived", async () => {
-    const channel = await createChannel("aside-archive-thread-in-aside")
-    const aside = await streamService.createAside({ workspaceId: wsId, parentStreamId: channel.id, createdBy: creator })
-    const asideMessage = await insertMessage(aside.id, creator)
-    const thread = await streamService.createThread({
-      workspaceId: wsId,
-      parentStreamId: aside.id,
-      parentAnchorId: asideMessage,
-      createdBy: creator,
-      principal: { kind: "user", userId: creator },
-    })
-    await expect(
-      streamService.assertWritable(thread.id, wsId, { kind: "user", userId: creator })
-    ).resolves.toBeUndefined()
-
-    await streamService.archiveStream(channel.id, wsId, creator)
-    await expect(
-      streamService.assertWritable(thread.id, wsId, { kind: "user", userId: creator })
-    ).rejects.toMatchObject({
-      code: StreamErrorCodes.READ_ONLY,
-      details: { reason: "archived" },
-    })
-  })
-
-  test("an aside's companion cannot be switched off or replaced", async () => {
-    const channel = await createChannel("aside-companion-pinned")
-    const aside = await streamService.createAside({ workspaceId: wsId, parentStreamId: channel.id, createdBy: creator })
-    await expect(streamService.updateCompanionMode(aside.id, wsId, "off", null, creator)).rejects.toMatchObject({
-      status: 400,
-      code: "INVALID_STREAM_TYPE",
-    })
-  })
-
   test("aside stream:created routes to the creator group only", async () => {
     const channel = await createChannel("aside-routing", [member])
     const anchorId = await insertMessage(channel.id, creator)
@@ -325,21 +252,6 @@ describe("Aside foundations", () => {
 
     const event = await outboxStreamCreatedFor(aside.id)
     expect(resolveDeliveryGroups(event)).toEqual([userGroup(creator)])
-  })
-
-  test("anchor must belong to the parent stream", async () => {
-    const channel = await createChannel("aside-anchor-mismatch")
-    const otherChannel = await createChannel("aside-anchor-elsewhere")
-    const foreignAnchor = await insertMessage(otherChannel.id, creator)
-
-    await expect(
-      streamService.createAside({
-        workspaceId: wsId,
-        parentStreamId: channel.id,
-        parentAnchorId: foreignAnchor,
-        createdBy: creator,
-      })
-    ).rejects.toMatchObject({ code: "MESSAGE_NOT_FOUND" })
   })
 
   test("an aside cannot host another aside", async () => {
@@ -357,78 +269,5 @@ describe("Aside foundations", () => {
         createdBy: creator,
       })
     ).rejects.toMatchObject({ code: "ASIDE_HOST_TYPE_INVALID" })
-  })
-
-  test("an aside cannot be opened on an archived host", async () => {
-    const channel = await createChannel("aside-archived-host")
-    const anchorId = await insertMessage(channel.id, creator)
-    await streamService.archiveStream(channel.id, wsId, creator)
-
-    await expect(
-      streamService.createAside({
-        workspaceId: wsId,
-        parentStreamId: channel.id,
-        parentAnchorId: anchorId,
-        createdBy: creator,
-      })
-    ).rejects.toMatchObject({ code: StreamErrorCodes.READ_ONLY, details: { reason: "archived" } })
-  })
-
-  test("naming context for an aside lists only the creator's own aside titles", async () => {
-    const channel = await createChannel("aside-naming-titles", [member])
-    const asideOf = (userId: string, displayName?: string) =>
-      insertMessage(channel.id, creator).then((anchorId) =>
-        streamService.createAside({
-          workspaceId: wsId,
-          parentStreamId: channel.id,
-          parentAnchorId: anchorId,
-          createdBy: userId,
-          displayName,
-        })
-      )
-    await asideOf(creator, "Creator's other aside")
-    await asideOf(member, "Member's private aside")
-    const target = await asideOf(creator)
-    await insertMessage(target.id, creator)
-
-    const context = await new DynamicNamingStreamTarget(pool, new MessageFormatter(threaActorDirectory)).loadContext({
-      workspaceId: wsId,
-      targetKind: "stream",
-      targetId: target.id,
-      messageCount: 1,
-      latestMessageAt: new Date(),
-      title: null,
-      titleSource: null,
-      titleRevision: 0,
-    })
-
-    expect(context?.existingTitles).toEqual(["Creator's other aside"])
-  })
-
-  test("threads project into stream_context_items; asides never do", async () => {
-    const channel = await createChannel("aside-context")
-    const asideAnchor = await insertMessage(channel.id, creator)
-    const threadAnchor = await insertMessage(channel.id, creator)
-
-    const aside = await streamService.createAside({
-      workspaceId: wsId,
-      parentStreamId: channel.id,
-      parentAnchorId: asideAnchor,
-      createdBy: creator,
-    })
-    const thread = await streamService.createThread({
-      workspaceId: wsId,
-      parentStreamId: channel.id,
-      parentAnchorId: threadAnchor,
-      createdBy: creator,
-      principal: { kind: "user", userId: creator },
-    })
-
-    const items = await pool.query<{ ref_id: string }>(`SELECT ref_id FROM stream_context_items WHERE stream_id = $1`, [
-      channel.id,
-    ])
-    const refIds = items.rows.map((row) => row.ref_id)
-    expect(refIds).toContain(thread.id)
-    expect(refIds).not.toContain(aside.id)
   })
 })

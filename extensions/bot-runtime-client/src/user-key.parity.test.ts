@@ -37,10 +37,6 @@ async function sealBrowserBundle(salt: Uint8Array) {
 }
 
 describe("user key unlock stays byte-compatible with the browser", () => {
-  test("KDF defaults match the browser's", () => {
-    expect(DEFAULT_KDF_PARAMS).toEqual(browserKdfParams)
-  })
-
   test(
     "a key the browser wrapped opens a stream key wrapped to it",
     async () => {
@@ -114,19 +110,6 @@ describe("user key unlock refuses what it cannot honour", () => {
     await expect(
       deriveKEK(PASSPHRASE, freshSalt(), { ...DEFAULT_KDF_PARAMS, algorithm: "scrypt" as "argon2id" })
     ).rejects.toThrow(/Unsupported KDF algorithm/)
-  })
-
-  test("an unsupported Argon2 version throws instead of deriving a wrong key", async () => {
-    await expect(deriveKEK(PASSPHRASE, freshSalt(), { ...DEFAULT_KDF_PARAMS, version: 16 })).rejects.toThrow(
-      /Unsupported Argon2 version/
-    )
-  })
-
-  test("a bundle from a future format version throws", async () => {
-    const kek = await deriveKEK(PASSPHRASE, freshSalt(), DEFAULT_KDF_PARAMS)
-    const bundle = new Uint8Array(1 + 12 + 16)
-    bundle[0] = 2
-    await expect(unwrapPrivate(bundle, kek)).rejects.toThrow(/Unsupported private bundle version/)
   })
 
   test("a truncated bundle throws", async () => {

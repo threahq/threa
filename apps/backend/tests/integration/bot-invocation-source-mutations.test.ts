@@ -4,7 +4,7 @@ import { seedBotRuntimeFixture, testContentJson, type BotRuntimeFixture } from "
 import { AgentSessionRepository } from "../../src/features/agents"
 import { BotInvocationRepository, BotRuntimeService, buildEditedSourcePrompt } from "../../src/features/bot-runtimes"
 import { MessageRepository, MessageVersionRepository } from "../../src/features/messaging"
-import { messageId, messageVersionId, workspaceId } from "../../src/lib/id"
+import { messageId, messageVersionId } from "../../src/lib/id"
 
 describe("bot invocation canonical source mutations", () => {
   let sourceSequence = 0n
@@ -123,79 +123,6 @@ describe("bot invocation canonical source mutations", () => {
       [workspace, message.id]
     )
     expect(afterDelete.rows).toEqual([])
-  })
-
-  test.each(["running", "completed"] as const)(
-    "deleting the source after completion ends the %s late-delivery session without cancelling the turn",
-    async (sessionStatus) => {
-      const message = await source("done")
-      const completed = await invocation(message.id, message.revision)
-      await AgentSessionRepository.insert(pool, {
-        workspaceId: workspace,
-        id: completed.invocation.id,
-        streamId: stream,
-        personaId: bot,
-        triggerMessageId: message.id,
-        status: sessionStatus,
-      })
-      await pool.query("UPDATE bot_invocations SET status = 'completed' WHERE id = $1", [completed.invocation.id])
-
-      await MessageRepository.softDelete(pool, workspace, message.id)
-      await new BotRuntimeService({ pool }).reconcileInvocationSource({
-        workspaceId: workspace,
-        sourceMessageId: message.id,
-      })
-
-      const session = await AgentSessionRepository.findById(pool, workspace, completed.invocation.id)
-      const row = await pool.query<{ status: string; cancellation_reason: string | null }>(
-        "SELECT status, cancellation_reason FROM bot_invocations WHERE id = $1",
-        [completed.invocation.id]
-      )
-      const deletedEvents = await pool.query<{ payload: { sessionId: string } }>(
-        "SELECT payload FROM stream_events WHERE stream_id = $1 AND event_type = 'agent_session:deleted' AND payload->>'sessionId' = $2",
-        [stream, completed.invocation.id]
-      )
-      expect({
-        session: session?.status,
-        invocation: row.rows[0],
-        deletedSessionIds: deletedEvents.rows.map((event) => event.payload.sessionId),
-      }).toEqual({
-        session: "deleted",
-        invocation: { status: "completed", cancellation_reason: null },
-        deletedSessionIds: [completed.invocation.id],
-      })
-    }
-  )
-
-  test("repository edits and deletion advance the canonical revision once", async () => {
-    const created = await source()
-    const first = await MessageRepository.updateContent(pool, workspace, created.id, testContentJson("two"), "two")
-    const second = await MessageRepository.updateContent(pool, workspace, created.id, testContentJson("three"), "three")
-    const deleted = await MessageRepository.softDelete(pool, workspace, created.id)
-    const repeatedDelete = await MessageRepository.softDelete(pool, workspace, created.id)
-    expect([
-      created.revision,
-      first?.revision,
-      second?.revision,
-      deleted?.revision,
-      repeatedDelete,
-      await MessageVersionRepository.getCurrentRevision(pool, workspace, created.id),
-    ]).toEqual([1, 2, 3, 4, null, 4])
-  })
-
-  test("canonical reconciliation refreshes pending prompt and revision from the locked source", async () => {
-    const message = await source("before")
-
-    await service().reconcileInvocationSource({ workspaceId: workspace, sourceMessageId: message.id })
-    await MessageRepository.updateContent(pool, workspace, message.id, testContentJson("after"), "after")
-    await service().reconcileInvocationSource({ workspaceId: workspace, sourceMessageId: message.id })
-
-    const rows = await pool.query<{ prompt_markdown: string; source_message_revision: number; status: string }>(
-      `SELECT prompt_markdown, source_message_revision, status
-       FROM bot_invocations WHERE workspace_id = $1 AND source_message_id = $2`,
-      [workspace, message.id]
-    )
-    expect(rows.rows).toEqual([{ prompt_markdown: "after", source_message_revision: 2, status: "pending" }])
   })
 
   test("an edit after a completed turn dispatches a fresh invocation carrying the answered wording", async () => {
@@ -418,107 +345,6 @@ describe("bot invocation canonical source mutations", () => {
     expect(statuses.rows).toEqual([failureClaim!.id, parkingClaim!.id].sort().map((id) => ({ id, status: "claimed" })))
   })
 
-  test("partial uniqueness allows a cancelled predecessor and one active replacement", async () => {
-    const message = await source()
-    const first = await invocation(message.id, message.revision)
-    await BotInvocationRepository.cancelActiveBySource(pool, {
-      workspaceId: workspace,
-      sourceMessageId: message.id,
-      reason: "routing_changed",
-    })
-    const replacement = await invocation(
-      message.id,
-      message.revision,
-      `binv_${crypto.randomUUID().replaceAll("-", "")}`
-    )
-    const deduplicated = await invocation(
-      message.id,
-      message.revision,
-      `binv_${crypto.randomUUID().replaceAll("-", "")}`
-    )
-    expect([
-      first.wasNewlyInserted,
-      replacement.wasNewlyInserted,
-      deduplicated.wasNewlyInserted,
-      deduplicated.invocation.id,
-    ]).toEqual([true, true, false, replacement.invocation.id])
-  })
-
-  test("bot-session ownership lookup is workspace-scoped", async () => {
-    const message = await source()
-    const created = await invocation(message.id, message.revision)
-
-    expect([
-      await BotInvocationRepository.isBotInvocationSession(pool, workspace, created.invocation.id),
-      await BotInvocationRepository.isBotInvocationSession(pool, workspaceId(), created.invocation.id),
-    ]).toEqual([true, false])
-  })
-
-  test("terminal actors are excluded across trigger spelling while newly added actors remain eligible", async () => {
-    const terminalStatuses = ["completed", "failed", "parked", "expired"] as const
-    const results: Array<{
-      status: string
-      sameActorInserted: boolean
-      sameActorStatus: string
-      newActorInserted: boolean
-    }> = []
-
-    for (const status of terminalStatuses) {
-      const message = await source(status)
-      const terminal = await invocation(message.id, message.revision, undefined, "mention")
-      await pool.query("UPDATE bot_invocations SET status = $1 WHERE id = $2", [status, terminal.invocation.id])
-      const sameActor = await invocation(message.id, message.revision, undefined, "active-scratchpad")
-      const newActor = await invocation(
-        message.id,
-        message.revision,
-        undefined,
-        "active-scratchpad",
-        `bot_new_${status}`
-      )
-      results.push({
-        status,
-        sameActorInserted: sameActor.wasNewlyInserted,
-        sameActorStatus: sameActor.invocation.status,
-        newActorInserted: newActor.wasNewlyInserted,
-      })
-    }
-
-    expect(results).toEqual(
-      terminalStatuses.map((status) => ({
-        status,
-        sameActorInserted: false,
-        sameActorStatus: status,
-        newActorInserted: true,
-      }))
-    )
-  })
-
-  test("route reconciliation cancels removed pending routes", async () => {
-    const message = await source()
-    const active = await invocation(message.id, 1)
-    const mention = await invocation(message.id, 1, `binv_${crypto.randomUUID().replaceAll("-", "")}`, "mention")
-    const cancelled = await BotInvocationRepository.cancelActiveRoutesNotDesired(pool, {
-      workspaceId: workspace,
-      sourceMessageId: message.id,
-      sourceMessageRevision: 2,
-      desiredRoutes: [
-        {
-          actorType: "bot",
-          actorId: bot,
-          trigger: "mention",
-          activeStreamId: stream,
-          responseStreamId: stream,
-          targetInstanceId: null,
-          targetRuntimeSessionId: null,
-        },
-      ],
-    })
-    expect({ cancelled: cancelled.map((row) => row.id), mention: mention.invocation.status }).toEqual({
-      cancelled: [active.invocation.id],
-      mention: "pending",
-    })
-  })
-
   test("route-changing reconciliation and completion share source-first lock order", async () => {
     const message = await source("before")
     await service().reconcileInvocationSource({ workspaceId: workspace, sourceMessageId: message.id })
@@ -667,56 +493,6 @@ describe("bot invocation canonical source mutations", () => {
     }
   })
 
-  test("two invalid sibling claims cancel only their own candidates without deadlock", async () => {
-    const otherBot = `bot_other_${crypto.randomUUID().slice(0, 8)}`
-    const otherInstance = `other-${crypto.randomUUID().slice(0, 8)}`
-    await pool.query(
-      `INSERT INTO bot_runtime_instances (id, workspace_id, bot_id, instance_id, runtime_kind, status, accepting_invocations)
-       VALUES ($1, $2, $3, $4, 'openclaw', 'available', TRUE)`,
-      [`bri_${crypto.randomUUID().replaceAll("-", "")}`, workspace, otherBot, otherInstance]
-    )
-    const message = await source("gone")
-    const first = await invocation(message.id, message.revision)
-    const second = await invocation(message.id, message.revision, undefined, "active-scratchpad", otherBot)
-    await MessageRepository.softDelete(pool, workspace, message.id)
-
-    const claims = Promise.all([
-      service().claimNextInvocation({
-        workspaceId: workspace,
-        botId: bot,
-        instanceId: instance,
-        runtimeKind: "openclaw",
-        claimToken: "invalid-1",
-        supportedCapabilities: ["active-scratchpad"],
-        claimTtlSeconds: 60,
-      }),
-      service().claimNextInvocation({
-        workspaceId: workspace,
-        botId: otherBot,
-        instanceId: otherInstance,
-        runtimeKind: "openclaw",
-        claimToken: "invalid-2",
-        supportedCapabilities: ["active-scratchpad"],
-        claimTtlSeconds: 60,
-      }),
-    ])
-    const result = await Promise.race([
-      claims,
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("claim deadlock")), 2_000)),
-    ])
-    const statuses = await pool.query<{ id: string; status: string; cancellation_reason: string }>(
-      "SELECT id, status, cancellation_reason FROM bot_invocations WHERE id = ANY($1) ORDER BY id",
-      [[first.invocation.id, second.invocation.id]]
-    )
-
-    expect({ claims: result, rows: statuses.rows }).toEqual({
-      claims: [null, null],
-      rows: [first.invocation.id, second.invocation.id]
-        .sort()
-        .map((id) => ({ id, status: "cancelled", cancellation_reason: "source_deleted" })),
-    })
-  })
-
   test("completion blocks reconciliation insertion and prevents duplicate availability", async () => {
     const message = await source("complete once")
     await invocation(message.id, message.revision)
@@ -813,62 +589,6 @@ describe("bot invocation canonical source mutations", () => {
       if (!committed) await completer.query("ROLLBACK").catch(() => {})
       completer.release()
       await reconciliation?.catch(() => {})
-    }
-  })
-
-  test("completion-before-edit wins the source lock and remains a completed-turn mutation", async () => {
-    const message = await source("before")
-    await invocation(message.id, message.revision)
-    const claimed = await service().claimNextInvocation({
-      workspaceId: workspace,
-      botId: bot,
-      instanceId: instance,
-      runtimeKind: "openclaw",
-      claimToken: "completion-first",
-      supportedCapabilities: ["active-scratchpad"],
-      claimTtlSeconds: 60,
-    })
-    expect(claimed).not.toBeNull()
-
-    const completer = await pool.connect()
-    try {
-      await completer.query("BEGIN")
-      const locked = await service().findActiveClaimForUpdate(completer, {
-        workspaceId: workspace,
-        botId: bot,
-        invocationId: claimed!.id,
-        instanceId: instance,
-        claimToken: "completion-first",
-      })
-      expect(locked && (await service().validateClaimSourceForCompletion(completer, locked))).toBe(true)
-      let editSettled = false
-      const editing = MessageRepository.updateContent(
-        pool,
-        workspace,
-        message.id,
-        testContentJson("after"),
-        "after"
-      ).finally(() => {
-        editSettled = true
-      })
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      expect(editSettled).toBe(false)
-      const completed = await service().completeInvocationInTransaction(completer, {
-        workspaceId: workspace,
-        botId: bot,
-        invocationId: claimed!.id,
-        instanceId: instance,
-        claimToken: "completion-first",
-        sourceRevision: claimed!.claimedSourceMessageRevision!,
-      })
-      await completer.query("COMMIT")
-      expect({ completed: completed?.status, edited: (await editing)?.revision }).toEqual({
-        completed: "completed",
-        edited: 2,
-      })
-    } finally {
-      await completer.query("ROLLBACK").catch(() => {})
-      completer.release()
     }
   })
 

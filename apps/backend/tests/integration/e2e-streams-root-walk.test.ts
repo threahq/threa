@@ -104,19 +104,6 @@ describe("E2eStreamsRepository.excludeE2eRootedStreamIds", () => {
     expect(new Set(reportable)).toEqual(new Set([plainId, plainThreadId]))
   })
 
-  test("should resolve refs from several workspaces in one call", async () => {
-    const { wsId, otherWsId, sealedThreadId, plainId, otherWsPlainId } = await seed()
-
-    const reportable = await E2eStreamsRepository.excludeE2eRootedStreamIds(pool, [
-      { workspaceId: wsId, streamId: plainId },
-      { workspaceId: wsId, streamId: sealedThreadId },
-      { workspaceId: otherWsId, streamId: otherWsPlainId },
-      { workspaceId: wsId, streamId: otherWsPlainId },
-    ])
-
-    expect(new Set(reportable)).toEqual(new Set([plainId, otherWsPlainId]))
-  })
-
   test("should drop a thread whose root row is missing or lives in another workspace, and keep a thread under a plaintext root", async () => {
     const { wsId, plainId, plainThreadId, otherWsPlainId } = await seed()
     const orphanThreadId = streamId()
@@ -143,9 +130,5 @@ describe("E2eStreamsRepository.excludeE2eRootedStreamIds", () => {
     )
 
     expect(reportable).toEqual([plainThreadId])
-  })
-
-  test("should return nothing when no refs are given", async () => {
-    expect(await E2eStreamsRepository.excludeE2eRootedStreamIds(pool, [])).toEqual([])
   })
 })

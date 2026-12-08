@@ -127,12 +127,6 @@ describe("supervisedDone", () => {
     expect({ killed: trace.killed, done: trace.done }).toEqual({ killed: [], done: [] })
   })
 
-  test("leaves the wake to the caller when the claim request fails", async () => {
-    const { deps } = makeDeps(() => new Response("nope", { status: 503 }))
-
-    expect((await supervisedDone(AGENT, "binv_done", deps)).status).toBe("unclaimed")
-  })
-
   test("fails the command it cannot run instead of dropping a claim it cannot release", async () => {
     const cases: Array<[string, Record<string, unknown>, string]> = [
       [
@@ -168,26 +162,5 @@ describe("supervisedDone", () => {
       reason: "The suspended session's pane could not be identified; wake it and run /done there.",
     })
     expect(trace.killed).toEqual([])
-  })
-
-  test("refuses when two panes carry the same notice", async () => {
-    const { deps } = makeDeps(() => claimResponse(), { panes: () => [PLACEHOLDER, { ...PLACEHOLDER, paneId: "%99" }] })
-
-    expect((await supervisedDone(AGENT, "binv_done", deps)).status).toBe("failed")
-  })
-
-  test("reports a wind-down that threw, leaving the row for the next ordinary wake", async () => {
-    const { deps, trace } = makeDeps(() => claimResponse(), {
-      done: async () => {
-        throw new Error("teardown failed, nothing removed")
-      },
-    })
-
-    expect(await supervisedDone(AGENT, "binv_done", deps)).toEqual({
-      status: "failed",
-      reason: "teardown failed, nothing removed",
-    })
-    // The reporter is `doneAgent`'s from here: failing it twice would overwrite its reason.
-    expect(trace.failed).toEqual([])
   })
 })

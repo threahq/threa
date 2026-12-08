@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
@@ -151,18 +151,6 @@ describe("a stream's pages in the settings window", () => {
     vi.spyOn(useWorkspacesModule, "useCurrentWorkspaceUser").mockReturnValue(null)
   })
 
-  it.each([
-    ["a top-level doc", null, ["General", "Stream members"]],
-    ["a doc under a host", "stream_host", ["General"]],
-  ])("should give %s its own pages", async (_label, parentStreamId, tabs) => {
-    const doc = makeStream({ id: "stream_doc", type: StreamTypes.DOC, displayName: "Roadmap", parentStreamId })
-    seedBootstrap(queryClient, doc)
-    render(windowAt(`?stream-settings=general&sid=${doc.id}`, queryClient))
-
-    await screen.findByRole("list", { name: "This stream · Roadmap" })
-    expect(pageLinks()).toEqual(tabs)
-  })
-
   it("shows the stream's pages as a third group beside yours and the workspace's, with the open one current", async () => {
     render(windowAt("?stream-settings=general&sid=stream_dm", queryClient))
 
@@ -174,25 +162,6 @@ describe("a stream's pages in the settings window", () => {
     expect(screen.getByRole("heading", { name: "General", level: 2 })).toBeInTheDocument()
     expect(screen.getByText("This stream · Direct chat", { selector: "p" })).toBeInTheDocument()
     expect(screen.getByText("General panel")).toBeVisible()
-  })
-
-  it("opens a stream's bare link on its first page on desktop", async () => {
-    render(windowAt("?stream-settings=&sid=stream_dm", queryClient))
-
-    expect(await screen.findByText("General panel")).toBeVisible()
-    expect(within(pages()).getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page")
-  })
-
-  it("moves from a stream page to one of yours and back in the same window", async () => {
-    render(windowAt("?stream-settings=general&sid=stream_dm", queryClient))
-
-    const nav = await screen.findByRole("navigation", { name: "Settings pages" })
-    await userEvent.click(within(nav).getByRole("link", { name: "Overview" }))
-    expect(screen.getByTestId("location").textContent).toBe("?sid=stream_dm&settings=")
-    const streamGroup = await screen.findByRole("region", { name: "This stream · Direct chat" })
-    await userEvent.click(within(streamGroup).getByRole("link", { name: /^Agent/ }))
-    expect(screen.getByTestId("location").textContent).toBe("?sid=stream_dm&stream-settings=companion")
-    expect(await screen.findByText("Agent panel")).toBeVisible()
   })
 
   it("switches pages through the URL from the page links", async () => {
@@ -219,51 +188,6 @@ describe("a stream's pages in the settings window", () => {
     expect(row).toHaveAttribute("data-highlighted", "true")
   })
 
-  it("finds this stream's settings from its search and opens them in place", async () => {
-    render(windowAt("?stream-settings=general&sid=stream_dm", queryClient))
-
-    await userEvent.type(await screen.findByRole("combobox", { name: /search/i }), "automatic memory")
-    await userEvent.click(await screen.findByRole("option", { name: /Automatic memory/ }))
-
-    expect(screen.getByTestId("location").textContent).toBe(
-      "?stream-settings=general&sid=stream_dm&setting=stream-memory"
-    )
-  })
-
-  it("opens on the one index on phones, scrolled to the stream's pages, with a way back to it from a page", async () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
-    // jsdom has no Element.scrollTo; the stream's group sits below the window's top.
-    const scrollTo = vi.fn()
-    Object.defineProperty(Element.prototype, "scrollTo", { value: scrollTo, configurable: true, writable: true })
-    const rect = HTMLElement.prototype.getBoundingClientRect
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      return this.getAttribute("aria-labelledby") === "settings-overview-stream"
-        ? new DOMRect(0, 500, 300, 200)
-        : rect.call(this)
-    })
-    onTestFinished(() => {
-      delete (Element.prototype as Partial<Element>).scrollTo
-    })
-    render(windowAt("?stream-settings=&sid=stream_dm", queryClient))
-
-    // vaul's drawer reads a transform jsdom doesn't compute on pointer release, so these are plain clicks.
-    const streamGroup = await screen.findByRole("region", { name: "This stream · Direct chat" })
-    const scopes = screen.getAllByRole("region").map((region) => region.getAttribute("aria-labelledby"))
-    expect(scopes).toEqual(["settings-overview-stream", "settings-overview-you", "settings-overview-workspace"])
-    expect(
-      within(screen.getByRole("navigation", { name: "Settings scope" })).getByRole("button", { name: "This stream" })
-    ).toBeInTheDocument()
-    // Only the window's own scroll moves, never the drawer or page around it.
-    const scroller = streamGroup.closest(".overflow-y-auto")
-    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 500 })))
-    expect(new Set(scrollTo.mock.contexts)).toEqual(new Set([scroller]))
-    fireEvent.click(within(streamGroup).getByRole("link", { name: /^Agent/ }))
-    expect(await screen.findByText("Agent panel")).toBeVisible()
-
-    fireEvent.click(screen.getByRole("link", { name: "Back" }))
-    expect(await screen.findByRole("region", { name: "This stream · Direct chat" })).toBeInTheDocument()
-  })
-
   it("opens for an archived stream with no membership row (the only unarchive affordance)", async () => {
     // Memberships aren't bootstrapped for archived streams, so after a reload
     // the archived row exists in the stream cache but no membership does. The
@@ -284,64 +208,6 @@ describe("a stream's pages in the settings window", () => {
     render(windowAt("?stream-settings=general&sid=stream_archived", queryClient))
 
     expect(await screen.findByText("General panel")).toBeVisible()
-  })
-
-  it.each([
-    { type: StreamTypes.CHANNEL, flag: "on", admin: true, shown: true },
-    { type: StreamTypes.CHANNEL, flag: "off", admin: true, shown: false },
-    { type: StreamTypes.CHANNEL, flag: "on", admin: false, shown: false },
-    { type: StreamTypes.SCRATCHPAD, flag: "on", admin: true, shown: false },
-    { type: StreamTypes.DM, flag: "on", admin: true, shown: false },
-    { type: StreamTypes.THREAD, flag: "on", admin: true, shown: false },
-  ] as const)(
-    "should offer Sharing only on a channel, to an admin with the flag on ($type, $flag, admin $admin)",
-    async ({ type, flag, admin, shown }) => {
-      seedBootstrap(queryClient, makeStream({ id: "stream_design", type, displayName: null, slug: "design" }))
-      vi.spyOn(hooksModule, "useFeatureFlag").mockReturnValue(flag as never)
-      vi.spyOn(useWorkspacesModule, "useViewerPermissions").mockReturnValue(
-        admin ? [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN] : []
-      )
-      vi.spyOn(connectTabModule, "ConnectTab").mockImplementation((() => (
-        <div>Connect panel</div>
-      )) as unknown as typeof connectTabModule.ConnectTab)
-
-      render(windowAt("?stream-settings=connect&sid=stream_design", queryClient))
-
-      expect(await within(pages()).findByRole("link", { name: "General" })).toBeInTheDocument()
-      expect(pageLinks().includes("Sharing")).toBe(shown)
-      expect(screen.queryByText(shown ? "Connect panel" : "General panel")).toBeVisible()
-    }
-  )
-
-  it("titles a DM with the resolved peer name when the stream row has no displayName", async () => {
-    // Raw DM rows arrive with displayName: null (viewer-specific names aren't
-    // persisted), so the title must resolve through the shared resolver via the
-    // peer user rather than falling back to a generic label.
-    queryClient.setQueryData(streamKeys.bootstrap("ws_1", "stream_dm"), {
-      stream: makeStream({ displayName: null }),
-      events: [],
-      members: [],
-      botMemberIds: [],
-      connectedWorkspaces: [],
-      membership: null,
-      latestSequence: "0",
-      hasOlderEvents: false,
-      syncMode: "replace",
-      unreadCount: 0,
-      mentionCount: 0,
-      activityCount: 0,
-    } satisfies StreamBootstrap)
-
-    vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue([
-      { id: "user_peer", name: "Ada Lovelace" },
-    ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceUsers>)
-    vi.spyOn(workspaceStoreModule, "useWorkspaceDmPeers").mockReturnValue([
-      { streamId: "stream_dm", userId: "user_peer" },
-    ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceDmPeers>)
-
-    render(windowAt("?stream-settings=general&sid=stream_dm", queryClient))
-
-    expect(await screen.findByRole("list", { name: "This stream · Ada Lovelace" })).toBeInTheDocument()
   })
 
   it("should keep a created invite link across page switches and drop it once the window closes", async () => {

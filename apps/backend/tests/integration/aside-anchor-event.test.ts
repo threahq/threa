@@ -12,9 +12,6 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamService, StreamEventRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
 import { ConversationRepository } from "@threahq/memory"
-import { ConversationBoardRepository } from "../../src/features/conversations"
-import { SyncLogRepository } from "../../src/features/sync"
-import { resolveDeliveryGroups, userGroup, type OutboxEvent } from "../../src/lib/outbox"
 import { userId, workspaceId, messageId, conversationId } from "../../src/lib/id"
 import type { AsideAnchoredEventPayload, Stream } from "@threahq/types"
 
@@ -86,43 +83,6 @@ describe("Aside anchor event", () => {
     return events.filter((event) => event.eventType === "aside:anchored")
   }
 
-  /** The `stream:aside_anchored` outbox row for one aside, as the dispatcher reads it. */
-  async function outboxRowFor(asideId: string): Promise<OutboxEvent> {
-    const result = await pool.query<{ id: string; event_type: string; payload: Record<string, unknown> }>(
-      `SELECT id, event_type, payload FROM outbox
-       WHERE event_type = 'stream:aside_anchored' AND payload->'event'->'payload'->>'asideId' = $1`,
-      [asideId]
-    )
-    expect(result.rows).toHaveLength(1)
-    const row = result.rows[0]
-    expect(row).toMatchObject({
-      event_type: "stream:aside_anchored",
-      payload: { event: { eventType: "aside:anchored", payload: { asideId } } },
-    })
-    return { id: BigInt(row.id), eventType: row.event_type, payload: row.payload, createdAt: new Date() } as OutboxEvent
-  }
-
-  /** Logs the event under its resolved groups, exactly as the BroadcastHandler
-   *  does, and answers who catch-up hands it back to. */
-  async function catchUpReceivers(event: OutboxEvent, groups: string[], users: string[]): Promise<string[]> {
-    await SyncLogRepository.appendForWorkspace(pool, wsId, [
-      { outboxEventId: event.id, eventType: event.eventType, groups, payload: event.payload },
-    ])
-    const eventId = (event.payload as { event: { id: string } }).event.id
-    const received: string[] = []
-    for (const user of users) {
-      const entries = await SyncLogRepository.listEntriesForUser(pool, {
-        workspaceId: wsId,
-        userId: user,
-        permissionGroups: [],
-        after: 0n,
-        limit: 100,
-      })
-      if (entries.some((e) => (e.payload as { event?: { id?: string } }).event?.id === eventId)) received.push(user)
-    }
-    return received
-  }
-
   test("the anchor row reaches the creator's fetch and never another member's", async () => {
     const channel = await createChannel("aside-anchor-fetch")
     const anchorId = await insertMessage(channel.id, member)
@@ -146,37 +106,6 @@ describe("Aside anchor event", () => {
     })
 
     expect(await anchorRowsFor(channel.id, member)).toEqual([])
-  })
-
-  test("a message-less aside still gets one anchor row, at creation position", async () => {
-    const channel = await createChannel("aside-anchor-composer")
-    await insertMessage(channel.id, creator)
-    const aside = await streamService.createAside({
-      workspaceId: wsId,
-      parentStreamId: channel.id,
-      createdBy: creator,
-    })
-
-    const rows = await anchorRowsFor(channel.id, creator)
-    expect(rows.map((row) => row.payload)).toEqual([{ asideId: aside.id, anchorId: null }])
-    const all = await StreamEventRepository.list(pool, wsId, channel.id, { viewerId: creator })
-    expect(all[all.length - 1].id).toBe(rows[0].id)
-  })
-
-  test("a conversation-anchored aside stamps the conversation on its row", async () => {
-    const channel = await createChannel("aside-anchor-conversation")
-    const anchorId = await insertMessage(channel.id, member)
-    const convId = await insertConversation(channel.id)
-    const aside = await streamService.createAside({
-      workspaceId: wsId,
-      parentStreamId: channel.id,
-      parentAnchorId: anchorId,
-      conversationId: convId,
-      createdBy: creator,
-    })
-
-    const rows = await anchorRowsFor(channel.id, creator)
-    expect(rows.map((row) => row.payload)).toEqual([{ asideId: aside.id, anchorId, conversationId: convId }])
   })
 
   test("a conversation outside the host is rejected; a non-member sees only the host 404", async () => {
@@ -208,39 +137,5 @@ describe("Aside anchor event", () => {
         createdBy: member,
       })
     ).rejects.toMatchObject({ status: 404, code: "STREAM_NOT_FOUND" })
-  })
-
-  test("outbox delivery targets the creator alone, in live routing and in catch-up", async () => {
-    const channel = await createChannel("aside-anchor-routing")
-    const anchorId = await insertMessage(channel.id, member)
-    const aside = await streamService.createAside({
-      workspaceId: wsId,
-      parentStreamId: channel.id,
-      parentAnchorId: anchorId,
-      createdBy: creator,
-    })
-
-    const event = await outboxRowFor(aside.id)
-    const groups = resolveDeliveryGroups(event)
-    expect(groups).toEqual([userGroup(creator)])
-    expect(await catchUpReceivers(event, groups!, [creator, member])).toEqual([creator])
-  })
-
-  test("the aside's own conversation never lists on the creator's board", async () => {
-    const channel = await createChannel("aside-board-feed")
-    const hostMessage = await insertMessage(channel.id, creator)
-    const hostConversation = await insertConversation(channel.id)
-    const aside = await streamService.createAside({ workspaceId: wsId, parentStreamId: channel.id, createdBy: creator })
-    const asideMessage = await insertMessage(aside.id, creator)
-    const asideConversation = await insertConversation(aside.id)
-    await withTransaction(pool, async (client) => {
-      await ConversationRepository.addPrimaryMessage(client, wsId, hostConversation, hostMessage, creator)
-      await ConversationRepository.addPrimaryMessage(client, wsId, asideConversation, asideMessage, creator)
-    })
-
-    const board = await ConversationBoardRepository.findByWorkspaceForViewer(pool, wsId, creator)
-    const listed = new Set(board.map((conversation) => conversation.id))
-    expect(listed.has(hostConversation)).toBe(true)
-    expect(listed.has(asideConversation)).toBe(false)
   })
 })

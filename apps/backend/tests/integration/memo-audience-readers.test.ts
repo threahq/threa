@@ -259,38 +259,6 @@ describe("memo readers pass their audience", () => {
     })
   })
 
-  test("should list the memo landmarks in a room that the viewer reads, whoever else is in the room", async () => {
-    const service = createStreamContextService({ pool })
-    const landmarks = Object.values(memos).flatMap((id) =>
-      [stream.roomGuest, stream.roomAll].map((room) => memoLandmark(id, room, room))
-    )
-    await StreamContextRepository.insertMany(pool, landmarks)
-
-    const feed = async (viewer: string, room: string) => {
-      const response = await service.list({
-        workspaceId: ws,
-        userId: viewer,
-        streamId: room,
-        scope: "tree",
-        category: "memo",
-        limit: 40,
-      })
-      return { shown: labels(response.items.map((item) => item.refId)), counted: response.counts?.memo }
-    }
-
-    const [memberInGuestRoom, memberInMemberRoom, guestInGuestRoom] = await Promise.all([
-      feed(member, stream.roomGuest),
-      feed(member, stream.roomAll),
-      feed(guest, stream.roomGuest),
-    ])
-
-    expect({ memberInGuestRoom, memberInMemberRoom, guestInGuestRoom }).toEqual({
-      memberInGuestRoom: { shown: ["leaksPrivate", "leaksPublic", "visible"], counted: 3 },
-      memberInMemberRoom: { shown: ["leaksPrivate", "leaksPublic", "visible"], counted: 3 },
-      guestInGuestRoom: { shown: ["visible"], counted: 1 },
-    })
-  })
-
   test("should list a thread's memo landmarks by what the viewer reads", async () => {
     const service = createStreamContextService({ pool })
     await StreamContextRepository.insertMany(

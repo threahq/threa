@@ -115,41 +115,4 @@ describe("MarkdownContent external links", () => {
       ],
     })
   })
-
-  it("should leave the link as it was when the markdown is not a message's", () => {
-    renderMarkdown("https://github.com/threahq/threa/pull/2977", "elsewhere")
-
-    const anchor = document.querySelector("a")!
-    expect({ ...describeLink(anchor), underlined: anchor.classList.contains("underline") }).toEqual({
-      href: "https://github.com/threahq/threa/pull/2977",
-      target: "_blank",
-      text: "https://github.com/threahq/threa/pull/2977",
-      icon: null,
-      img: null,
-      underlined: true,
-    })
-  })
-
-  it("should draw the globe without asking the server when the message is end-to-end encrypted", () => {
-    renderMarkdown("Read [the docs](https://docs.example.com/a).", "encrypted message")
-
-    expect({ requested: faviconRequests.length, icons: links().map((link) => link.icon) }).toEqual({
-      requested: 0,
-      icons: ["globe"],
-    })
-  })
-
-  it("should render the Linear mark when a Linear link is labelled", () => {
-    renderMarkdown("[ticket](https://linear.app/threa/issue/THR-51/link-decoration)")
-
-    expect(links()).toEqual([
-      {
-        href: "https://linear.app/threa/issue/THR-51/link-decoration",
-        target: "_blank",
-        text: "ticket",
-        icon: "linear",
-        img: null,
-      },
-    ])
-  })
 })

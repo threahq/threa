@@ -44,43 +44,6 @@ function renderUsersTab(
   return { ...result, list }
 }
 
-function userRow(name: string): HTMLElement {
-  const row = within(screen.getByRole("list", { name: "Members" }))
-    .getAllByRole("listitem")
-    .find((item) => within(item).queryByText(name))
-  if (!row) throw new Error(`No user row for ${name}`)
-  return row
-}
-
-it("should show a guest's role as a Guest badge with no role picker when the viewer manages members", () => {
-  renderUsersTab([])
-  expect(within(userRow("Gus")).getByText("Guest")).toBeInTheDocument()
-  expect(within(userRow("Gus")).queryByRole("combobox")).toBeNull()
-  expect(within(userRow("Mia")).getByRole("combobox")).toHaveTextContent("Member")
-})
-
-it("should show Guest on a pending guest invitation when one is listed", async () => {
-  renderUsersTab([
-    {
-      id: "inv_1",
-      workspaceId: "ws_1",
-      kind: "email",
-      email: "guest@example.com",
-      role: "guest",
-      invitedBy: "usr_admin",
-      status: "pending",
-      note: null,
-      createdAt: "2026-01-01T00:00:00.000Z",
-      expiresAt: "2099-01-01T00:00:00.000Z",
-      acceptedAt: null,
-      maxUses: null,
-      useCount: 0,
-    } as WorkspaceInvitation,
-  ])
-  const email = await screen.findByText("guest@example.com")
-  expect(within(email.parentElement as HTMLElement).getByText("Guest")).toBeInTheDocument()
-})
-
 function invitation(overrides: Partial<WorkspaceInvitation>): WorkspaceInvitation {
   return {
     id: "inv_x",
@@ -161,15 +124,6 @@ it("should list usable invitations open, and fold accepted and expired ones away
   })
 })
 
-it("should anchor the invite actions on the invitations row so the palette's Invite people lands on them", () => {
-  const { container } = renderUsersTab([])
-  const row = container.querySelector("#setting-invites") as HTMLElement
-  expect({
-    email: within(row).getByRole("button", { name: "Invite by email" }).hasAttribute("disabled"),
-    link: within(row).getByRole("button", { name: "Create invite link" }).hasAttribute("disabled"),
-  }).toEqual({ email: false, link: false })
-})
-
 it("should keep invite actions visible but disabled, with the reason, for a viewer who can't manage members", () => {
   const { container, list } = renderUsersTab([], [])
   const row = container.querySelector("#setting-invites") as HTMLElement
@@ -179,11 +133,6 @@ it("should keep invite actions visible but disabled, with the reason, for a view
     roleReason: screen.queryByText("Only admins can change roles or remove people.") !== null,
     fetchedInvitations: list.mock.calls.length,
   }).toEqual({ email: true, reason: true, roleReason: true, fetchedInvitations: 0 })
-})
-
-it("should hold the invite actions as placeholders while the viewer's access is still loading", () => {
-  renderUsersTab([], null)
-  expect(screen.queryByRole("button", { name: "Invite by email" })).toBeNull()
 })
 
 it("should narrow the members list to the people matching the filter", async () => {

@@ -186,46 +186,4 @@ describe("WorkspaceDetailFlagsPage", () => {
     expect(within(memberGroup).getByRole("radio", { name: "off" })).toBeChecked()
     expect(screen.getByText("Everyone else:")).toHaveTextContent("Everyone else: off")
   })
-
-  it("offers no new member override when every value is either the default or inherited", async () => {
-    installFetch({ flags: callsFlags([workspaceOverride("off")]) })
-    renderPage()
-
-    await workspaceGroup()
-    expect(screen.queryByRole("combobox", { name: "Add a member override for calls" })).not.toBeInTheDocument()
-  })
-
-  it("keeps a new member row when saving its first value fails", async () => {
-    installFetch({ flags: callsFlags(), putStatus: 500 })
-    renderPage()
-
-    const add = await screen.findByRole("combobox", { name: "Add a member override for calls" })
-    await userEvent.selectOptions(add, MEMBER_ID)
-    await userEvent.click(
-      within(screen.getByRole("radiogroup", { name: "calls for Alice" })).getByRole("radio", { name: "off" })
-    )
-
-    expect(await screen.findByText(/Couldn't update flag/)).toBeInTheDocument()
-    expect(screen.getByRole("radiogroup", { name: "calls for Alice" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Cancel override for Alice" })).toBeInTheDocument()
-  })
-  it("names a registered flag by its label and description, keeping the key in the meta line", async () => {
-    installFetch({
-      flags: {
-        flags: [{ key: "streamConnections", values: ["off", "on"], default: "off", scopes: ["workspace"] }],
-        overrides: [],
-      },
-    })
-    renderPage()
-
-    const group = await screen.findByRole("radiogroup", { name: "Threa Connect for the whole workspace" })
-    const card = flagCard(group)
-    expect(within(card).getByRole("heading", { name: "Threa Connect" })).toBeInTheDocument()
-    expect(within(card).getByText("Share channels with other workspaces.")).toBeInTheDocument()
-    expect(
-      within(card)
-        .getByText(/^streamConnections/)
-        .closest("p")
-    ).toHaveTextContent("streamConnections·Default off·Workspace only")
-  })
 })

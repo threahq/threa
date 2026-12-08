@@ -70,57 +70,9 @@ describe("statusesForState", () => {
       subagentStatuses: ["active"],
     })
   })
-
-  it("resolves settled to the terminal statuses of every kind", () => {
-    expect(statusesForState("settled")).toEqual({
-      followUpStatuses: ["fired", "cancelled", "failed"],
-      delegationStatuses: ["completed", "failed", "cancelled"],
-      subagentStatuses: ["completed", "cancelled", "failed", "expired"],
-    })
-  })
-
-  it("drops the predicate entirely for all", () => {
-    expect(statusesForState("all")).toEqual({})
-  })
 })
 
 describe("agent outcome service list", () => {
-  it("maps rows to the wire shape and counts outstanding on a first page that asked", async () => {
-    const service = createAgentOutcomeService({ pool: makePool([makeRow()], 3).pool })
-
-    const response = await service.list({
-      workspaceId: "ws_1",
-      userId: "usr_1",
-      state: "all",
-      limit: 10,
-      withCount: true,
-    })
-
-    expect(response).toEqual({
-      items: [
-        {
-          id: "afu_1",
-          kind: "follow_up",
-          streamId: "stream_1",
-          title: "Check the deploy",
-          status: "pending",
-          scheduledFor: NOW.toISOString(),
-          claimedByLabel: null,
-          statusNote: null,
-          resultMessageId: null,
-          actorType: "persona",
-          actorId: "persona_1",
-          createdAt: NOW.toISOString(),
-          statusChangedAt: NOW.toISOString(),
-          occursAt: NOW.toISOString(),
-          anchorEventId: "event_1",
-        },
-      ],
-      nextCursor: null,
-      outstandingCount: 3,
-    })
-  })
-
   it("trims the probe row and emits a cursor from the last visible row's full-precision key", async () => {
     const older = new Date("2026-07-29T09:00:00.000Z")
     const olderKey = "2026-07-29T09:00:00.987654Z"

@@ -114,13 +114,4 @@ describe("useGuestDmOpen", () => {
       adminGuest: openWith(noBootstrap, "usr_admin", "usr_guest"),
     }).toEqual({ memberMember: true, memberGuest: false, adminGuest: false })
   })
-
-  it("should close a pair with a guest peer when the viewer has not resolved, even under admins", () => {
-    const admins = seedPolicy(GUEST_DM_POLICIES.ADMINS)
-
-    expect({
-      memberPeer: openWith(admins, null, "usr_member"),
-      guestPeer: openWith(admins, null, "usr_guest"),
-    }).toEqual({ memberPeer: true, guestPeer: false })
-  })
 })

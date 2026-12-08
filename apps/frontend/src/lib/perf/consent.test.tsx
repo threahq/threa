@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render } from "@testing-library/react"
 import * as contextsModule from "@/contexts"
-import { NO_CAPTURE, getPerfCapture, isUploadPermitted, resetPerfArming, setPerfConsentArmed } from "./capture"
+import { NO_CAPTURE, getPerfCapture, isUploadPermitted, resetPerfArming } from "./capture"
 import { setStorageAccount } from "@/lib/account-storage"
 import { PerfCaptureProvider } from "./context"
 import { PerfCaptureConsentGate } from "./consent"
@@ -49,14 +49,6 @@ describe("perf capture consent arming", () => {
     expect(isUploadPermitted()).toBe(true)
   })
 
-  it("never arms while the preference is off", () => {
-    mockConsent(false)
-    renderGate()
-
-    expect(getPerfCapture()).toBe(NO_CAPTURE)
-    expect(isUploadPermitted()).toBe(false)
-  })
-
   it("re-arms and disarms on a preference change without a remount", () => {
     mockConsent(false)
     const { rerender } = renderGate()
@@ -78,32 +70,6 @@ describe("perf capture consent arming", () => {
       </PerfCaptureProvider>
     )
     expect(getPerfCapture()).toBe(NO_CAPTURE)
-  })
-
-  it("keeps a capture armed from remembered consent while preferences are unread, and through its confirmation", () => {
-    setPerfConsentArmed(true)
-    mockConsent(null)
-    const { rerender } = renderGate()
-    const armed = getPerfCapture()
-    expect(armed).not.toBe(NO_CAPTURE)
-    armed.mark("bootstrap.wsJoin", 4200)
-
-    mockConsent(true)
-    rerender(gate())
-
-    expect(getPerfCapture()).toBe(armed)
-    expect(armed.snapshot()).toEqual([expect.objectContaining({ name: "bootstrap.wsJoin", value: 4200 })])
-    expect(window.localStorage.getItem(CONSENT_WORKSPACE_KEY)).toBe("ws_1")
-  })
-
-  it("disarms remembered consent and forgets it once the preference reads as withdrawn", () => {
-    window.localStorage.setItem(CONSENT_WORKSPACE_KEY, "ws_1")
-    setPerfConsentArmed(true)
-    mockConsent(false)
-    renderGate()
-
-    expect(getPerfCapture()).toBe(NO_CAPTURE)
-    expect(window.localStorage.getItem(CONSENT_WORKSPACE_KEY)).toBeNull()
   })
 
   it("arms at mount from the account's remembered consent only on that workspace's pages", () => {

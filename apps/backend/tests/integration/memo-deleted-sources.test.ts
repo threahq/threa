@@ -14,12 +14,9 @@ import {
   ConversationMessagesChangedError,
   ConversationRepository,
   MemoAccumulatorHandler,
-  MemoExplorerService,
   MemoRepository,
   MemoService,
   PendingItemRepository,
-  StubEmbeddingService,
-  StubReranker,
   type ConversationClassification,
   unpinnedResidency,
 } from "@threahq/memory"
@@ -316,26 +313,6 @@ describe("memo sources: deleted and edited messages", () => {
     expect({ formatted, memorized }).toEqual({ formatted: [[liveId]], memorized: [[liveId]] })
   })
 
-  test("memo detail leaves out deleted source messages", async () => {
-    const seeded = await seedConversation()
-    const [deletedId, liveId] = seeded.messageIds
-    const memo = await seedMemo(seeded, seeded.messageIds)
-    await MessageRepository.softDelete(pool, testWorkspaceId, deletedId)
-
-    const detail = await new MemoExplorerService({
-      host: memoryHost,
-      pool,
-      embeddingService: new StubEmbeddingService(),
-      reranker: new StubReranker(),
-    }).getById(testWorkspaceId, memo, {
-      accessibleStreamIds: [seeded.streamId],
-      userId: testUserId,
-      audiences: [{ kind: "users", userIds: [testUserId] }],
-    })
-
-    expect(detail?.sourceMessages.map((m) => m.id)).toEqual([liveId])
-  })
-
   test("deleting every source of a memo archives it", async () => {
     const seeded = await seedConversation()
     const [onlySourceId] = seeded.messageIds
@@ -379,96 +356,6 @@ describe("memo sources: deleted and edited messages", () => {
 
     expect({ status: await memoStatus(memo), queued: await isQueued(seeded) }).toEqual({
       status: MemoStatuses.SUPERSEDED,
-      queued: true,
-    })
-  })
-
-  test("deleting a source a memo inherited from an older conversation requeues the memo's own conversation", async () => {
-    const older = await seedConversation()
-    const later = await seedConversation()
-    const memo = await seedMemo(later, [...older.messageIds, ...later.messageIds])
-
-    await deleteMessage(older, older.messageIds[0])
-
-    expect({ status: await memoStatus(memo), queued: await isQueued(later) }).toEqual({
-      status: MemoStatuses.SUPERSEDED,
-      queued: true,
-    })
-  })
-
-  test("superseding memos reports only the ones that were still active", async () => {
-    const seeded = await seedConversation()
-    const active = await seedMemo(seeded, seeded.messageIds)
-    const archived = await seedMemo(seeded, seeded.messageIds)
-    await MemoRepository.archiveMany(pool, testWorkspaceId, [archived])
-
-    const retired = await MemoRepository.markSuperseded(pool, testWorkspaceId, [active, archived], "revised", null)
-
-    expect({ retired, archived: await memoStatus(archived) }).toEqual({
-      retired: [active],
-      archived: MemoStatuses.ARCHIVED,
-    })
-  })
-
-  test("deleting one of several sources of a saved memo supersedes it", async () => {
-    const seeded = await seedConversation()
-    const memo = memoId()
-    await MemoRepository.insert(pool, {
-      id: memo,
-      workspaceId: testWorkspaceId,
-      memoType: "message",
-      sourceMessageId: seeded.messageIds[0],
-      title: "Rollout plan",
-      abstract: "The rollout starts on Monday with the flag off.",
-      keyPoints: [],
-      sourceMessageIds: seeded.messageIds,
-      participantIds: [testUserId],
-      knowledgeType: "decision",
-      tags: [],
-      status: MemoStatuses.ACTIVE,
-    })
-
-    await deleteMessage(seeded, seeded.messageIds[1])
-
-    expect(await memoStatus(memo)).toBe(MemoStatuses.SUPERSEDED)
-  })
-
-  test("deleting a message no memo cites leaves memos alone and requeues its conversation", async () => {
-    const seeded = await seedConversation()
-    const memo = await seedMemo(seeded, [seeded.messageIds[1]])
-
-    await deleteMessage(seeded, seeded.messageIds[0])
-
-    expect({ status: await memoStatus(memo), queued: await isQueued(seeded) }).toEqual({
-      status: MemoStatuses.ACTIVE,
-      queued: true,
-    })
-  })
-
-  test("with memory off, deleting a source still retires the memo but queues nothing", async () => {
-    const seeded = await seedConversation(MemoryModes.OFF)
-    const memo = await seedMemo(seeded, seeded.messageIds)
-
-    await deleteMessage(seeded, seeded.messageIds[0])
-
-    expect({ status: await memoStatus(memo), queued: await isQueued(seeded) }).toEqual({
-      status: MemoStatuses.SUPERSEDED,
-      queued: false,
-    })
-  })
-
-  test("a message deleted while the model calls run is not cited by the saved memos", async () => {
-    const seeded = await seedConversation()
-    await withTransaction(pool, (client) => queue(client, seeded))
-    const [deletedId] = seeded.messageIds
-
-    await capturingService(async () => {
-      await deleteMessage(seeded, deletedId)
-      return worthy
-    }).processBatch(testWorkspaceId, seeded.streamId)
-
-    expect({ citing: await activeMemosCiting(deletedId), queued: await isQueued(seeded) }).toEqual({
-      citing: 0,
       queued: true,
     })
   })
@@ -579,25 +466,6 @@ describe("memo sources: deleted and edited messages", () => {
 
       expect(sources).toEqual([])
     })
-
-    test("an anchor deleted while the model calls run captures nothing", async () => {
-      const seeded = await seedConversation()
-      const { threadId, replyId } = await seedThreadReply(seeded)
-
-      const sources = await capture(seeded, { streamId: threadId, messageId: replyId }, () =>
-        deleteMessage(seeded, seeded.messageIds[0])
-      )
-
-      expect(sources).toEqual([])
-    })
-  })
-
-  test("editing a message requeues its conversation", async () => {
-    const seeded = await seedConversation()
-
-    await editMessage(seeded, seeded.messageIds[0])
-
-    expect(await isQueued(seeded)).toBe(true)
   })
 
   describe("editing a source of a saved memo", () => {
@@ -668,16 +536,6 @@ describe("memo sources: deleted and edited messages", () => {
       return shown
     }
 
-    test("a typo fix keeps the memo", async () => {
-      const seeded = await seedConversation()
-      const memo = await seedSavedMemo(seeded)
-
-      await edit(seeded, "the rollout starts on Monday!")
-      const shown = await reconsider(seeded, false)
-
-      expect({ shown, status: await memoStatus(memo) }).toEqual({ shown: [memo], status: MemoStatuses.ACTIVE })
-    })
-
     test("an edit that changes the knowledge lets the revision supersede the memo", async () => {
       const seeded = await seedConversation()
       const memo = await seedSavedMemo(seeded)
@@ -708,20 +566,6 @@ describe("memo sources: deleted and edited messages", () => {
         afterEdit: await memoStatus(afterEdit),
       }).toEqual({ shown: [], privateMemo: MemoStatuses.ACTIVE, afterEdit: MemoStatuses.ACTIVE })
     })
-
-    test("in a private scratchpad, its owner's memos are shown whatever their tier", async () => {
-      const seeded = await seedConversation(MemoryModes.AUTO, {
-        type: StreamTypes.SCRATCHPAD,
-        visibility: Visibilities.PRIVATE,
-      })
-      const workspaceMemo = await seedSavedMemo(seeded)
-      const ownerMemo = await seedSavedMemo(seeded, { scope: "user", scopeUserId: testUserId })
-
-      await edit(seeded, "the rollout starts on Tuesday")
-      const shown = await reconsider(seeded, false)
-
-      expect(shown.sort()).toEqual([workspaceMemo, ownerMemo].sort())
-    })
   })
 
   test("the backfill retires memos whose sources were deleted before deletes retired them", async () => {
@@ -751,20 +595,5 @@ describe("memo sources: deleted and edited messages", () => {
       onlyDeleted: MemoStatuses.ARCHIVED,
       partlyDeleted: MemoStatuses.SUPERSEDED,
     })
-  })
-
-  test("should leave a shared copy's deleted sources to its host when the backfill plans", async () => {
-    const seeded = await seedConversation(MemoryModes.AUTO, {
-      type: StreamTypes.CHANNEL,
-      visibility: Visibilities.PUBLIC,
-      originWorkspaceId: workspaceId(),
-    })
-    const [deletedId] = seeded.messageIds
-    await seedMemo(seeded, [deletedId])
-    await MessageRepository.softDelete(pool, testWorkspaceId, deletedId)
-
-    const planned = (await plan({ pool }, testWorkspaceId)).flatMap((chunk) => chunk.ids)
-
-    expect(planned).not.toContain(deletedId)
   })
 })

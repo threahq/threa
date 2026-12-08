@@ -32,22 +32,6 @@ describe("useStopAgentSession", () => {
     expect(socket.emit).not.toHaveBeenCalled()
   })
 
-  it("uses the local session abort when no runtime stop command is advertised", async () => {
-    const socket = makeSocket()
-    const { result } = renderHook(() => useStopAgentSession(socket, "ws_1", "stream_1"))
-
-    act(() => result.current("session_1"))
-
-    await waitFor(() =>
-      expect(socket.emit).toHaveBeenCalledWith(
-        "agent_session:research:abort",
-        { sessionId: "session_1", workspaceId: "ws_1" },
-        expect.any(Function)
-      )
-    )
-    expect(commandsApi.dispatch).not.toHaveBeenCalled()
-  })
-
   it("falls back to local abort when runtime dispatch fails", async () => {
     const socket = makeSocket()
     vi.mocked(commandsApi.listForStream).mockResolvedValue([

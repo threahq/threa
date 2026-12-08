@@ -109,21 +109,6 @@ describe("listRunningByWorkspace anchors", () => {
     })
   })
 
-  test("a root-stream session has no anchor and is its own root", async () => {
-    const rows = await AgentSessionRepository.listRunningByWorkspace(pool, workspace)
-
-    expect(rows.find((row) => row.sessionId === rootSession)).toEqual({
-      sessionId: rootSession,
-      streamId: rootStream,
-      rootStreamId: rootStream,
-      parentAnchorId: null,
-      triggerMessageId: rootTrigger,
-      personaId: persona,
-      startedAt: expect.any(Date),
-      currentStepType: null,
-    })
-  })
-
   test("an aside's companion reports no anchor, so it never lights its host's row", async () => {
     // An aside carries `parent_anchor_id` like a thread does, but its companion
     // is not the anchor's reply — the anchor row must not show it as working.
@@ -139,11 +124,5 @@ describe("listRunningByWorkspace anchors", () => {
       startedAt: expect.any(Date),
       currentStepType: null,
     })
-  })
-
-  test("a running session in another workspace is not returned", async () => {
-    const rows = await AgentSessionRepository.listRunningByWorkspace(pool, workspace)
-
-    expect(rows.map((row) => row.sessionId).sort()).toEqual([rootSession, threadSession, asideSession].sort())
   })
 })

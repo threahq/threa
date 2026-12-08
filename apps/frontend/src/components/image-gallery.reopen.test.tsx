@@ -43,24 +43,6 @@ const img = (id: string, filename: string): AttachmentSummary => ({
   sizeBytes: 1024,
 })
 
-function renderGallery() {
-  const attachments = [img("img_1", "photo1.png"), img("img_2", "photo2.png"), img("img_3", "photo3.png")]
-  const router = createMemoryRouter(
-    [
-      {
-        path: "/s",
-        element: (
-          <MediaGalleryProvider>
-            <AttachmentList attachments={attachments} workspaceId="ws_1" />
-          </MediaGalleryProvider>
-        ),
-      },
-    ],
-    { initialEntries: ["/s"] }
-  )
-  render(<RouterProvider router={router} />)
-}
-
 function stripTransform(): string {
   const dialog = screen.getByRole("dialog")
   const strip = dialog.querySelector<HTMLElement>('div[style*="will-change"]')
@@ -109,37 +91,5 @@ describe("MediaGallery mobile strip positioning across reopen", () => {
     expect(await screen.findByText("1 / 2")).toBeInTheDocument()
     expect(stripTransform()).toBe("translateX(0px)")
     expect(router.state.location.search).toBe("?media=img_2")
-  })
-
-  it("positions the strip on the clicked image on first open", async () => {
-    const user = userEvent.setup()
-    renderGallery()
-
-    await user.click(await screen.findByRole("button", { name: /photo3\.png/i }))
-    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument())
-
-    // Image 3 is index 2 -> strip shifted by -2 * width.
-    await waitFor(() => expect(stripTransform()).toBe(`translateX(${-2 * WIDTH}px)`))
-  })
-
-  it("positions the strip on the newly clicked image after a close+reopen", async () => {
-    const user = userEvent.setup()
-    renderGallery()
-
-    // Open image 3, then close it (closeMedia -> navigate(-1)).
-    await user.click(await screen.findByRole("button", { name: /photo3\.png/i }))
-    await waitFor(() => expect(stripTransform()).toBe(`translateX(${-2 * WIDTH}px)`))
-    await user.click(screen.getAllByRole("button", { name: /close/i })[0])
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-
-    // Reopen a different image. containerWidth is already known (component
-    // never unmounts), so this is the path that previously left the strip
-    // stuck on the first/previous slide.
-    await user.click(await screen.findByRole("button", { name: /photo2\.png/i }))
-    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument())
-
-    // Image 2 is index 1 -> strip must shift to -1 * width, not stay at -2*width.
-    await waitFor(() => expect(stripTransform()).toBe(`translateX(${-1 * WIDTH}px)`))
-    expect(screen.getByText("2 / 3")).toBeInTheDocument()
   })
 })

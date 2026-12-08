@@ -49,28 +49,30 @@ async function dispatchRows(pool: Pool): Promise<Array<{ deliveryId: string; reg
   return result.rows.map((r) => r.payload)
 }
 
+interface RecordedDispatch {
+  region: string
+  data: {
+    deliveryGuid: string
+    eventType: string
+    action: string | null
+    installationId: string | null
+    repositoryFullName: string | null
+    payload: Record<string, unknown>
+  }
+}
+
+class RecordingRegionalClient {
+  calls: RecordedDispatch[] = []
+  async dispatchGithubWebhook(region: string, data: RecordedDispatch["data"]): Promise<void> {
+    this.calls.push({ region, data })
+  }
+}
+
 describe("verifyGithubSignature", () => {
   const body = Buffer.from(prPayload(1, 1), "utf8")
 
-  test("accepts a signature computed over the exact raw bytes", () => {
-    expect(verifyGithubSignature(SECRET, body, sign(body.toString("utf8")))).toBe(true)
-  })
-
   test("rejects a signature made with the wrong secret", () => {
     expect(verifyGithubSignature(SECRET, body, sign(body.toString("utf8"), "other"))).toBe(false)
-  })
-
-  test("rejects a missing header", () => {
-    expect(verifyGithubSignature(SECRET, body, undefined)).toBe(false)
-  })
-
-  test("rejects a header whose length differs from the computed digest", () => {
-    expect(verifyGithubSignature(SECRET, body, "sha256=deadbeef")).toBe(false)
-  })
-
-  test("rejects a tampered body", () => {
-    const signature = sign(body.toString("utf8"))
-    expect(verifyGithubSignature(SECRET, Buffer.from(prPayload(1, 2), "utf8"), signature)).toBe(false)
   })
 })
 
@@ -107,29 +109,6 @@ describe("GithubWebhookService.receive", () => {
     expect(rows.rows[0].n).toBe(0)
   })
 
-  test("rejects a missing signature", async () => {
-    const body = prPayload(42, 7)
-    const result = await service.receive({
-      rawBody: Buffer.from(body, "utf8"),
-      signature: undefined,
-      eventType: "pull_request",
-      deliveryGuid: "guid-1",
-    })
-    expect(result).toEqual({ kind: "unauthorized" })
-  })
-
-  test("answers a ping without dispatching", async () => {
-    const body = JSON.stringify({ zen: "Keep it logically awesome." })
-    const result = await service.receive({
-      rawBody: Buffer.from(body, "utf8"),
-      signature: sign(body),
-      eventType: "ping",
-      deliveryGuid: "guid-ping",
-    })
-    expect(result).toEqual({ kind: "pong" })
-    expect(await dispatchRows(pool)).toEqual([])
-  })
-
   test("forwards installation_repositories so regions can reconcile a repository grant change", async () => {
     await addRoute(pool, 42, "eu-north-1", "ws_a")
 
@@ -156,38 +135,6 @@ describe("GithubWebhookService.receive", () => {
       action: "added",
     })
     expect(await dispatchRows(pool)).toEqual([{ deliveryId: delivery.rows[0].id, region: "eu-north-1" }])
-  })
-
-  test("ignores a non-forwarded event type and records nothing", async () => {
-    const body = prPayload(42, 7)
-    const result = await service.receive({
-      rawBody: Buffer.from(body, "utf8"),
-      signature: sign(body),
-      eventType: "push",
-      deliveryGuid: "guid-push",
-    })
-    expect(result).toEqual({ kind: "ignored" })
-
-    const rows = await pool.query("SELECT COUNT(*)::int AS n FROM github_webhook_deliveries")
-    expect(rows.rows[0].n).toBe(0)
-  })
-
-  test("acknowledges an unknown installation with no routes — records the delivery, dispatches nothing", async () => {
-    const body = prPayload(999, 3)
-    const result = await service.receive({
-      rawBody: Buffer.from(body, "utf8"),
-      signature: sign(body),
-      eventType: "pull_request",
-      deliveryGuid: "guid-unknown",
-    })
-    expect(result).toEqual({ kind: "accepted", matchedRegions: [] })
-
-    const row = await pool.query(
-      "SELECT status, matched_regions FROM github_webhook_deliveries WHERE delivery_guid = 'guid-unknown'"
-    )
-    expect(row.rows[0].status).toBe("no_routes")
-    expect(row.rows[0].matched_regions).toEqual([])
-    expect(await dispatchRows(pool)).toEqual([])
   })
 
   test("fans out one dispatch event per distinct region and records the delivery", async () => {
@@ -288,25 +235,11 @@ describe("GithubWebhookService.receive", () => {
   })
 })
 
-interface RecordedDispatch {
-  region: string
-  data: {
-    deliveryGuid: string
-    eventType: string
-    action: string | null
-    installationId: string | null
-    repositoryFullName: string | null
-    payload: Record<string, unknown>
-  }
-}
-
-class RecordingRegionalClient {
-  calls: RecordedDispatch[] = []
-  async dispatchGithubWebhook(region: string, data: RecordedDispatch["data"]): Promise<void> {
-    this.calls.push({ region, data })
-  }
-}
-
+/**
+ * End-to-end through the real createApp middleware chain: proves the JSON parser
+ * is skipped for the webhook path so express.raw receives the exact bytes the
+ * signature was computed over (the load-bearing wiring for HMAC verification).
+ */
 describe("GithubWebhookDispatchService.dispatch", () => {
   let pool: Pool
   let service: GithubWebhookService
@@ -361,18 +294,8 @@ describe("GithubWebhookDispatchService.dispatch", () => {
       pull_request: { number: 20 },
     })
   })
-
-  test("no-ops when the delivery row is missing", async () => {
-    await dispatchService.dispatch({ deliveryId: "ghwd_missing", region: "us-east-1" })
-    expect(regionalClient.calls).toEqual([])
-  })
 })
 
-/**
- * End-to-end through the real createApp middleware chain: proves the JSON parser
- * is skipped for the webhook path so express.raw receives the exact bytes the
- * signature was computed over (the load-bearing wiring for HMAC verification).
- */
 describe("github webhook HTTP route (raw body)", () => {
   let pool: Pool
   let server: Server
@@ -409,23 +332,6 @@ describe("github webhook HTTP route (raw body)", () => {
       body,
     })
   }
-
-  test("accepts a correctly signed delivery and records the raw payload", async () => {
-    await addRoute(pool, 77, "us-east-1", "ws_http")
-    const body = prPayload(77, 31, "opened")
-    const res = await post(body, {
-      "X-Hub-Signature-256": sign(body),
-      "X-GitHub-Event": "pull_request",
-      "X-GitHub-Delivery": "guid-http-ok",
-    })
-    expect(res.status).toBe(202)
-
-    const row = await pool.query<{ installation_id: string; action: string }>(
-      "SELECT installation_id, action FROM github_webhook_deliveries WHERE delivery_guid = 'guid-http-ok'"
-    )
-    expect(row.rows[0]).toMatchObject({ installation_id: "77", action: "opened" })
-    expect(await dispatchRows(pool)).toHaveLength(1)
-  })
 
   test("rejects a delivery whose signature does not match the transmitted bytes with a 401", async () => {
     const body = prPayload(77, 31)

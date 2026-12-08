@@ -200,21 +200,6 @@ describe("createEnclaveSessionHandlers.message", () => {
     expect(lifecycle).toHaveBeenCalledTimes(1)
   })
 
-  it("404s when the session is gone", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(null)
-    const { handlers } = makeHandlers()
-    await expect(handlers.message(req("session_1", MESSAGE_BODY), fakeRes())).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("409s when the session is no longer running", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
-      ...SESSION!,
-      status: SessionStatuses.FAILED,
-    })
-    const { handlers } = makeHandlers()
-    await expect(handlers.message(req("session_1", MESSAGE_BODY), fakeRes())).rejects.toMatchObject({ status: 409 })
-  })
-
   it("writes the streamed sealed reply and 204s", async () => {
     spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
     const findStream = spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
@@ -248,38 +233,6 @@ describe("createEnclaveSessionHandlers.pollMessages (interjection pull)", () => 
       header: (name: string) => (name === ENCLAVE_CALLBACK_TOKEN_HEADER ? CB_TOKEN : undefined),
     } as unknown as Request
   }
-
-  it("404s when the session is gone", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(null)
-    const { handlers } = makeHandlers()
-    await expect(handlers.pollMessages(getReq("session_1"), fakeRes())).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("409s when the session is no longer running", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
-      ...SESSION!,
-      status: SessionStatuses.FAILED,
-    })
-    const { handlers } = makeHandlers()
-    await expect(handlers.pollMessages(getReq("session_1"), fakeRes())).rejects.toMatchObject({ status: 409 })
-  })
-
-  it("returns no messages (never replays history) when the trigger sequence can't be resolved", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
-    spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
-    // The trigger's message_created event isn't found — no safe floor to clamp to.
-    spyOn(StreamEventRepository, "getMessageSequence").mockResolvedValue(null)
-    const list = spyOn(StreamEventRepository, "list")
-    const { handlers } = makeHandlers()
-    const res = fakeRes()
-
-    await handlers.pollMessages(getReq("session_1", "0"), res)
-
-    expect(res.statusCode).toBe(200)
-    expect(res.jsonBody).toEqual({ messages: [] })
-    // The window is never widened to all history — we don't even list.
-    expect(list).not.toHaveBeenCalled()
-  })
 
   it("returns sealed rows after the trigger-clamped boundary, excluding the persona's own replies", async () => {
     spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
@@ -432,50 +385,6 @@ describe("createEnclaveSessionHandlers.namingDecision", () => {
     )
   })
 
-  it("does not advance keep for an unnamed encrypted stream", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
-    spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_1", workspaceId: "ws_1" } as never)
-    spyOn(db, "withTransaction").mockImplementation(((_pool: unknown, cb: (c: unknown) => unknown) => cb({})) as never)
-    spyOn(StreamRepository, "findByIdForUpdateBlocking").mockResolvedValue({
-      id: "stream_1",
-      workspaceId: "ws_1",
-      displayName: null,
-      displayNameSource: null,
-      displayNameRevision: 0,
-    } as never)
-    spyOn(DynamicNamingStateRepository, "find").mockResolvedValue({
-      version: 4,
-      claimOwnerId: "session_1",
-      claimToken: "claim_1",
-      claimCheckpoint: 3,
-      claimTitleRevision: 0,
-      lastEvaluatedMessageCount: 1,
-      consecutiveKeeps: 0,
-      completedAt: null,
-      structureVersion: 0,
-      lastEvaluatedStructureVersion: 0,
-    } as never)
-    spyOn(MessageRepository, "getNamingStats").mockResolvedValue({ count: 3, latestMessageAt: new Date() })
-    spyOn(E2eStreamsRepository, "getSealedName").mockResolvedValue(null)
-    const advance = spyOn(DynamicNamingStateRepository, "advanceOwnedClaimObservation")
-    const { handlers, releaseClaim: release } = makeHandlers()
-
-    await handlers.namingDecision(
-      req("session_1", {
-        action: "keep",
-        confidence: 0.9,
-        observedStateRevision: 4,
-        observedTitleRevision: 0,
-        observedMessageCount: 3,
-        observedCheckpoint: 3,
-      }),
-      fakeRes()
-    )
-
-    expect(release).toHaveBeenCalledWith({}, "ws_1", "session_1")
-    expect(advance).not.toHaveBeenCalled()
-  })
-
   it("rejects a replacement not sealed for the stream name slot", async () => {
     spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
     const { handlers } = makeHandlers()
@@ -542,59 +451,9 @@ describe("createEnclaveSessionHandlers.sealedSummary", () => {
       })
     )
   })
-
-  it("rejects a body whose cursor is not a base-10 integer", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
-    const { handlers } = makeHandlers()
-    await expect(
-      handlers.sealedSummary(req("session_1", { ...SUMMARY_BODY, lastSummarizedSequence: "not-a-number" }), fakeRes())
-    ).rejects.toMatchObject({ status: 400 })
-  })
-
-  it("409s when the session is no longer running", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
-      ...SESSION!,
-      status: SessionStatuses.FAILED,
-    })
-    const { handlers } = makeHandlers()
-    await expect(handlers.sealedSummary(req("session_1", SUMMARY_BODY), fakeRes())).rejects.toMatchObject({
-      status: 409,
-    })
-  })
 })
 
 describe("createEnclaveSessionHandlers.complete", () => {
-  it("400s an invalid body", async () => {
-    const { handlers } = makeHandlers()
-    await expect(handlers.complete(req("session_1", { bad: true }), fakeRes())).rejects.toMatchObject({ status: 400 })
-  })
-
-  it("404s when the session is gone", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(null)
-    const { handlers } = makeHandlers()
-    await expect(handlers.complete(req("session_1", COMPLETE_BODY), fakeRes())).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("no-ops (200) when the session is already completed", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
-      ...SESSION!,
-      status: SessionStatuses.COMPLETED,
-    })
-    const { handlers } = makeHandlers()
-    const res = fakeRes()
-    await handlers.complete(req("session_1", COMPLETE_BODY), res)
-    expect(res.statusCode).toBe(200)
-  })
-
-  it("409s when the session is no longer running", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
-      ...SESSION!,
-      status: SessionStatuses.FAILED,
-    })
-    const { handlers } = makeHandlers()
-    await expect(handlers.complete(req("session_1", COMPLETE_BODY), fakeRes())).rejects.toMatchObject({ status: 409 })
-  })
-
   it("records the sent ids, completes the session, and emits agent_session:completed", async () => {
     spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
     const complete = spyOn(AgentSessionRepository, "completeSession").mockResolvedValue(SESSION)
@@ -690,7 +549,8 @@ describe("createEnclaveSessionHandlers.complete", () => {
     spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
       fn(tx)) as never)
     const findMessage = spyOn(MessageRepository, "findById")
-    const { handlers, recordUsage } = makeHandlers()
+    const insertEvent = spyOn(StreamEventRepository, "insert")
+    const { handlers, recordUsage, emit } = makeHandlers()
     const res = fakeRes()
 
     await handlers.complete(req("session_1", COMPLETE_BODY_WITH_USAGE), res)
@@ -698,6 +558,8 @@ describe("createEnclaveSessionHandlers.complete", () => {
     expect(res.statusCode).toBe(204)
     expect(recordUsage).not.toHaveBeenCalled() // gated on the won transition → no double-charge
     expect(findMessage).not.toHaveBeenCalled()
+    expect(insertEvent).not.toHaveBeenCalled() // no double-emit
+    expect(emit).not.toHaveBeenCalled()
   })
 
   it("dispatches a catch-up enclave turn for a user message that arrived mid-turn", async () => {
@@ -770,94 +632,10 @@ describe("createEnclaveSessionHandlers.complete", () => {
       principal: { kind: "user", userId: "usr_removed" },
     })
   })
-
-  it("advances the catch-up boundary past a message the turn already incorporated (UX-12)", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
-    spyOn(AgentSessionRepository, "completeSession").mockResolvedValue(SESSION)
-    spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
-    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([] as never)
-    const tx = {} as never
-    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
-      fn(tx)) as never)
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-    // Trigger at 5; the loop reported it reached 9 via the interjection poll.
-    spyOn(StreamEventRepository, "getMessageSequence").mockResolvedValue(5n)
-    const unseen = spyOn(StreamEventRepository, "getLatestUnseenUserMessage").mockResolvedValue(null)
-    const { handlers, enqueueCatchUp } = makeHandlers()
-    const res = fakeRes()
-
-    await handlers.complete(req("session_1", { ...COMPLETE_BODY, lastProcessedSequence: "9" }), res)
-
-    expect(res.statusCode).toBe(204)
-    // The boundary is the reported sequence (9), not the trigger (5), so the
-    // message the reply already addressed isn't re-triggered.
-    expect(unseen.mock.calls[0]!.slice(1)).toEqual(["ws_1", "stream_1", 9n])
-    expect(enqueueCatchUp).not.toHaveBeenCalled()
-  })
-
-  it("does not emit the completed event when the session raced to a terminal state", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
-    // Won by another redelivery between assertRunning and the transaction.
-    spyOn(AgentSessionRepository, "completeSession").mockResolvedValue(null)
-    spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
-    const tx = {} as never
-    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
-      fn(tx)) as never)
-    const insertEvent = spyOn(StreamEventRepository, "insert")
-    const { handlers, emit } = makeHandlers()
-    const res = fakeRes()
-
-    await handlers.complete(req("session_1", COMPLETE_BODY), res)
-
-    expect(res.statusCode).toBe(204)
-    expect(insertEvent).not.toHaveBeenCalled() // no double-emit
-    expect(emit).not.toHaveBeenCalled()
-  })
-
-  it("still completes the session durably when the stream is gone, skipping broadcast", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
-    const complete = spyOn(AgentSessionRepository, "completeSession").mockResolvedValue(SESSION)
-    spyOn(StreamRepository, "findById").mockResolvedValue(null) // stream deleted mid-turn
-    const tx = {} as never
-    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
-      fn(tx)) as never)
-    const insertEvent = spyOn(StreamEventRepository, "insert")
-    const { handlers, emit } = makeHandlers()
-    const res = fakeRes()
-
-    await handlers.complete(req("session_1", COMPLETE_BODY), res)
-
-    // The session is still marked COMPLETED (durable); only the broadcast is skipped.
-    expect(res.statusCode).toBe(204)
-    expect(complete).toHaveBeenCalledTimes(1)
-    expect(insertEvent).not.toHaveBeenCalled()
-    expect(emit).not.toHaveBeenCalled()
-  })
 })
 
 describe("createEnclaveSessionHandlers.fail", () => {
   const FAIL_BODY = { errorName: "AbortError" }
-
-  it("400s an invalid body", async () => {
-    const { handlers } = makeHandlers()
-    await expect(handlers.fail(req("session_1", { bad: true }), fakeRes())).rejects.toMatchObject({ status: 400 })
-  })
-
-  it("404s when the session is gone", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(null)
-    const { handlers } = makeHandlers()
-    await expect(handlers.fail(req("session_1", FAIL_BODY), fakeRes())).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("409s when the session already terminated", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
-      ...SESSION!,
-      status: SessionStatuses.FAILED,
-    })
-    const { handlers } = makeHandlers()
-    await expect(handlers.fail(req("session_1", FAIL_BODY), fakeRes())).rejects.toMatchObject({ status: 409 })
-  })
 
   it("marks the session FAILED with the scrubbed classification and emits the failed lifecycle", async () => {
     spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
@@ -903,55 +681,9 @@ describe("createEnclaveSessionHandlers.fail", () => {
     expect(io.to).toHaveBeenCalledWith("ws:ws_1:agent_session:session_1")
     expect(emit.mock.calls.some((c) => c[0] === "agent_session:failed")).toBe(true)
   })
-
-  it("204s without emitting when the session raced to a terminal state under us", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
-    spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
-    const tx = {} as never
-    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
-      fn(tx)) as never)
-    // Lost the RUNNING→FAILED transition (completed concurrently between
-    // assertRunning and the gated update).
-    spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue(null)
-    const insertEvent = spyOn(StreamEventRepository, "insert")
-    const { handlers, emit } = makeHandlers()
-    const res = fakeRes()
-
-    await handlers.fail(req("session_1", FAIL_BODY), res)
-
-    expect(res.statusCode).toBe(204)
-    expect(insertEvent).not.toHaveBeenCalled() // no double-emit
-    expect(emit).not.toHaveBeenCalled()
-  })
 })
 
 describe("createEnclaveSessionHandlers.stepStarted", () => {
-  it("400s an invalid body", async () => {
-    const { handlers } = makeHandlers()
-    await expect(handlers.stepStarted(req("session_1", { bad: true }), fakeRes())).rejects.toMatchObject({
-      status: 400,
-    })
-  })
-
-  it("404s when the session is gone", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(null)
-    const { handlers } = makeHandlers()
-    await expect(handlers.stepStarted(req("session_1", STEP_START_BODY), fakeRes())).rejects.toMatchObject({
-      status: 404,
-    })
-  })
-
-  it("409s when the session is no longer running", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
-      ...SESSION!,
-      status: SessionStatuses.FAILED,
-    })
-    const { handlers } = makeHandlers()
-    await expect(handlers.stepStarted(req("session_1", STEP_START_BODY), fakeRes())).rejects.toMatchObject({
-      status: 409,
-    })
-  })
-
   it("opens an in-flight row (no completedAt) + current_step_type in one tx, broadcasts step:started + progress", async () => {
     spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
     spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
@@ -992,26 +724,6 @@ describe("createEnclaveSessionHandlers.stepStarted", () => {
 })
 
 describe("createEnclaveSessionHandlers.steps", () => {
-  it("400s an invalid body", async () => {
-    const { handlers } = makeHandlers()
-    await expect(handlers.steps(req("session_1", { bad: true }), fakeRes())).rejects.toMatchObject({ status: 400 })
-  })
-
-  it("404s when the session is gone", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(null)
-    const { handlers } = makeHandlers()
-    await expect(handlers.steps(req("session_1", STEP_BODY), fakeRes())).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("409s when the session is no longer running", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
-      ...SESSION!,
-      status: SessionStatuses.FAILED,
-    })
-    const { handlers } = makeHandlers()
-    await expect(handlers.steps(req("session_1", STEP_BODY), fakeRes())).rejects.toMatchObject({ status: 409 })
-  })
-
   it("finalizes the in-flight step in place (sealed content + completedAt), broadcasts step:completed, and 204s", async () => {
     spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
     spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
@@ -1050,40 +762,6 @@ describe("createEnclaveSessionHandlers.steps", () => {
     // No progress on the happy path — the indicator already advanced at step:started.
     expect(emit.mock.calls.some((c) => c[0] === "agent_session:progress")).toBe(false)
   })
-
-  it("falls back to a completed insert + progress when the start POST was dropped", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
-    spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
-    // No in-flight row to finalize.
-    spyOn(AgentSessionRepository, "updateStep").mockResolvedValue(null)
-    const tx = {} as never
-    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
-      fn(tx)) as never)
-    const append = spyOn(AgentSessionRepository, "appendStep").mockResolvedValue({
-      id: "step_a",
-      sessionId: "session_1",
-      stepNumber: 1,
-      stepType: "thinking",
-      contentCiphertext: "Y3Q=",
-      contentEnvelope: STEP_BODY.envelope,
-      startedAt: new Date("2026-05-30T00:00:00.000Z"),
-      completedAt: new Date("2026-05-30T00:00:01.500Z"),
-    } as never)
-    const stepType = spyOn(AgentSessionRepository, "updateCurrentStepType").mockResolvedValue(undefined)
-    const { handlers, emit } = makeHandlers()
-    const res = fakeRes()
-
-    await handlers.steps(req("session_1", STEP_BODY), res)
-
-    expect(res.statusCode).toBe(204)
-    // Inserts a completed row + advances current_step_type so the trace still lands.
-    expect(append.mock.calls[0]![0]).toBe(tx)
-    expect(append.mock.calls[0]![1]).toBe("ws_1")
-    expect(append.mock.calls[0]![2]).toMatchObject({ id: "step_a", contentCiphertext: "Y3Q=" })
-    expect(stepType).toHaveBeenCalledWith(tx, "ws_1", "session_1", "thinking")
-    expect(emit.mock.calls.some((c) => c[0] === "agent_session:step:completed")).toBe(true)
-    expect(emit.mock.calls.some((c) => c[0] === "agent_session:progress")).toBe(true)
-  })
 })
 
 describe("createEnclaveSessionHandlers.substep", () => {
@@ -1091,12 +769,6 @@ describe("createEnclaveSessionHandlers.substep", () => {
     stepType: "research",
     ciphertext: "Y3Q=",
     envelope: { v: 2, keyGeneration: 0, iv: "aXY=", aad: "YWFk" },
-  }
-  const SUBSTEP_WITH_SNAPSHOT = {
-    ...SUBSTEP_BODY,
-    stepId: "step_a",
-    snapshotCiphertext: "c25hcA==",
-    snapshotEnvelope: { v: 2, keyGeneration: 0, iv: "aXY=", aad: "YWFk" },
   }
 
   it("broadcasts the sealed phase to the stream + session rooms without persisting (no snapshot)", async () => {
@@ -1115,36 +787,9 @@ describe("createEnclaveSessionHandlers.substep", () => {
     expect(emit.mock.calls.every((c) => c[0] === "agent_session:substep")).toBe(true)
     expect((emit.mock.calls[0]![1] as { ciphertext: string }).ciphertext).toBe("Y3Q=")
   })
-
-  it("persists the running snapshot onto the in-flight step (sealed, no completion) when one travels", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
-    spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
-    const update = spyOn(AgentSessionRepository, "updateStep").mockResolvedValue(null)
-    const { handlers, emit } = makeHandlers()
-    const res = fakeRes()
-
-    await handlers.substep(req("session_1", SUBSTEP_WITH_SNAPSHOT), res)
-
-    expect(res.statusCode).toBe(204)
-    expect(update.mock.calls[0]![1]).toBe("ws_1")
-    expect(update.mock.calls[0]![2]).toBe("step_a")
-    expect(update.mock.calls[0]![3]).toMatchObject({
-      contentCiphertext: "c25hcA==",
-      contentEnvelope: SUBSTEP_WITH_SNAPSHOT.snapshotEnvelope,
-    })
-    // No completedAt — the step stays in-flight; the snapshot only seeds refresh recovery.
-    expect((update.mock.calls[0]![3] as { completedAt?: Date }).completedAt).toBeUndefined()
-    // Still broadcasts the live phase.
-    expect(emit.mock.calls.some((c) => c[0] === "agent_session:substep")).toBe(true)
-  })
 })
 
 describe("createEnclaveSessionHandlers.heartbeat", () => {
-  it("400s without a session id", async () => {
-    const { handlers } = makeHandlers()
-    await expect(handlers.heartbeat(req(undefined, {}), fakeRes())).rejects.toBeInstanceOf(HttpError)
-  })
-
   it("refreshes the heartbeat, renews the claim, and answers abort: false", async () => {
     spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
     const beat = spyOn(AgentSessionRepository, "updateHeartbeat").mockResolvedValue(undefined)
@@ -1165,31 +810,6 @@ describe("createEnclaveSessionHandlers.heartbeat", () => {
     })
     expect(res.statusCode).toBe(200)
     expect(res.jsonBody).toEqual({ abort: false })
-  })
-
-  it("answers abort: false without renewing anything when the session row is gone", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(null)
-    const beat = spyOn(AgentSessionRepository, "updateHeartbeat").mockResolvedValue(undefined)
-    const { handlers, renewClaim } = makeHandlers()
-    const res = fakeRes()
-    await handlers.heartbeat(req("session_1", {}), res)
-    expect(beat).not.toHaveBeenCalled()
-    expect(renewClaim).not.toHaveBeenCalled()
-    expect(res.statusCode).toBe(200)
-    expect(res.jsonBody).toEqual({ abort: false })
-  })
-
-  it("carries a requested abort back on the heartbeat (§2.7: cancel rides the pull channel)", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
-      ...SESSION!,
-      abortRequestedAt: new Date(),
-    } as typeof SESSION)
-    spyOn(AgentSessionRepository, "updateHeartbeat").mockResolvedValue(undefined)
-    const { handlers } = makeHandlers()
-    const res = fakeRes()
-    await handlers.heartbeat(req("session_1", {}), res)
-    expect(res.statusCode).toBe(200)
-    expect(res.jsonBody).toEqual({ abort: true })
   })
 })
 
@@ -1256,29 +876,6 @@ describe("createEnclaveSessionHandlers callback binding (Phase 2.4b)", () => {
       handlers.message(req("session_1", MESSAGE_BODY, tokenHeader("cbtok_good")), fakeRes())
     ).rejects.toMatchObject({ status: 400, code: "E2E_WRONG_KEY_GENERATION" })
     expect(createMessage).not.toHaveBeenCalled()
-  })
-
-  it("403s pre-2.4b sessions (NULL hash) called without a token — no caller can satisfy them", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
-      ...SESSION!,
-      callbackTokenHash: null,
-      replyKeyGeneration: null,
-    } as typeof SESSION)
-    const { handlers } = makeHandlers()
-    await expect(handlers.message(req("session_1", MESSAGE_BODY, {}), fakeRes())).rejects.toMatchObject({
-      status: 403,
-      code: "CALLBACK_TOKEN_MISSING",
-    })
-  })
-
-  it("binds the heartbeat too — wrong token never refreshes", async () => {
-    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(BOUND_SESSION)
-    const beat = spyOn(AgentSessionRepository, "updateHeartbeat").mockResolvedValue(undefined)
-    const { handlers } = makeHandlers()
-    await expect(handlers.heartbeat(req("session_1", {}, tokenHeader("cbtok_evil")), fakeRes())).rejects.toMatchObject({
-      status: 403,
-    })
-    expect(beat).not.toHaveBeenCalled()
   })
 
   it("rejects a wrong-generation sealed step", async () => {

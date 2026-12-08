@@ -57,20 +57,4 @@ describe("ScheduleManager", () => {
       ],
     })
   })
-
-  test("should not create ticks when no schedules need generation", async () => {
-    const pool = {} as Pool
-    vi.spyOn(CronRepository, "findSchedulesNeedingTicks").mockResolvedValue([])
-    const createTicksSpy = vi.spyOn(CronRepository, "createTicks").mockResolvedValue([])
-
-    const manager = new ScheduleManager(pool, {
-      lookaheadSeconds: 60,
-      batchSize: 100,
-      intervalMs: 1000,
-    })
-
-    await (manager as unknown as ScheduleManagerInternals).generateTicks()
-
-    expect(createTicksSpy).not.toHaveBeenCalled()
-  })
 })

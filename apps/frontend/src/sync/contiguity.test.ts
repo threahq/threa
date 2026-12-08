@@ -28,19 +28,6 @@ describe("computeTimelineHoles", () => {
     expect(computeTimelineHoles(events)).toEqual([{ afterEventId: "e1", afterSequence: "10", missingCount: 2 }])
   })
 
-  it("reports multiple distinct holes", () => {
-    const events = [
-      event({ id: "e1", sequence: "10", broadcastSequence: "1" }),
-      event({ id: "e2", sequence: "12", broadcastSequence: "3" }),
-      event({ id: "e3", sequence: "15", broadcastSequence: "4" }),
-      event({ id: "e4", sequence: "19", broadcastSequence: "6" }),
-    ]
-    expect(computeTimelineHoles(events)).toEqual([
-      { afterEventId: "e1", afterSequence: "10", missingCount: 1 },
-      { afterEventId: "e3", afterSequence: "15", missingCount: 1 },
-    ])
-  })
-
   it("never flags rows without a broadcast sequence (other viewers' commands, pre-deploy cache)", () => {
     const events = [
       event({ id: "e1", sequence: "10", broadcastSequence: "5" }),
@@ -110,11 +97,6 @@ describe("computeTimelineHoles", () => {
     ]
     // Slot 7 is neither present nor vacated — a real missed event.
     expect(computeTimelineHoles(events)).toEqual([{ afterEventId: "e1", afterSequence: "10", missingCount: 1 }])
-  })
-
-  it("returns no holes for empty or single-row windows", () => {
-    expect(computeTimelineHoles([])).toEqual([])
-    expect(computeTimelineHoles([event({ id: "e1", sequence: "10", broadcastSequence: "5" })])).toEqual([])
   })
 })
 

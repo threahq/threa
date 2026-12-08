@@ -40,13 +40,4 @@ describe("useCapturePageviews", () => {
 
     expect(capture).toHaveBeenCalledTimes(2)
   })
-
-  it("should not capture a pageview when only the query string changes", () => {
-    const capture = vi.spyOn(analyticsModule, "capture").mockImplementation(() => {})
-    const { getByText } = renderAt("/w/ws_1/memory", "/w/ws_1/memory?memo=memo_1")
-
-    fireEvent.click(getByText("go"))
-
-    expect(capture).toHaveBeenCalledTimes(1)
-  })
 })

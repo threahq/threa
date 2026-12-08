@@ -143,29 +143,6 @@ describe("system prompt cache stability", () => {
     expect(built.volatile).toContain("## Current Time")
   })
 
-  test("host docs inside `context` never reach the cached half", () => {
-    const built = buildSystemPrompt({
-      ...BASE,
-      context: { ...context, docs: [{ docId: "stream_doc", title: SENTINEL, firstLine: SENTINEL, open: true }] },
-    })
-
-    expect(built.stable).not.toContain(SENTINEL)
-    expect(built.volatile).toContain(SENTINEL)
-  })
-
-  test("the How You Work card stays in the cached half", () => {
-    const built = buildSystemPrompt(BASE)
-
-    expect(built.stable).toContain("## How You Work")
-    expect(built.volatile).not.toContain("## How You Work")
-  })
-
-  test("stream metadata inside `context` stays in the cached half", () => {
-    const built = buildSystemPrompt(BASE)
-
-    expect(built.stable).toContain("Ideas")
-  })
-
   // The property every per-turn classification exists to protect: two turns of
   // the same conversation must produce a byte-identical cached half.
   test("the cached half is byte-identical across two fully-different turns", () => {

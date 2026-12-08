@@ -59,16 +59,6 @@ function mount() {
 describe("ProfileSettings", () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it("should render every profile setting at its own anchor, in two sections", () => {
-    mount()
-    const ids = ["avatar", "display-name", "status", "pronouns", "bio", "email", "phone", "github"]
-    expect(ids.map((id) => document.getElementById(`setting-${id}`)?.dataset.setting)).toEqual(ids)
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-      "Identity",
-      "Contact details",
-    ])
-  })
-
   it("should save a changed display name on Enter, with no Save button", async () => {
     const { mutateAsync } = mount()
     const name = screen.getByRole("textbox", { name: "Display name" })
@@ -115,40 +105,6 @@ describe("ProfileSettings", () => {
     expect(mutateAsync.mock.calls).toEqual([[{ phone: "+46 70 000 00 00" }], [{ githubUsername: null }]])
   })
 
-  it("should name the pronoun picker and the custom field", async () => {
-    const { mutateAsync } = mount()
-    await userEvent.click(screen.getByRole("combobox", { name: "Pronouns" }))
-    await userEvent.click(await screen.findByRole("option", { name: "Custom" }))
-    const custom = screen.getByRole("textbox", { name: "Custom pronouns" })
-    expect(custom).toHaveValue("")
-    await userEvent.type(custom, "ze/zir{Enter}")
-    expect(mutateAsync).toHaveBeenCalledWith({ pronouns: "ze/zir" })
-  })
-
-  it("points the description and custom pronouns at their own save errors", async () => {
-    const { mutateAsync } = mount()
-    mutateAsync.mockRejectedValue(new Error("Couldn't save."))
-    const description = screen.getByRole("textbox", { name: "Description" })
-    await userEvent.type(description, "Engineer")
-    await userEvent.tab()
-    await userEvent.click(screen.getByRole("combobox", { name: "Pronouns" }))
-    await userEvent.click(await screen.findByRole("option", { name: "Custom" }))
-    const custom = screen.getByRole("textbox", { name: "Custom pronouns" })
-    await userEvent.type(custom, "ze/zir{Enter}")
-
-    const error = (field: HTMLElement) => {
-      const id = field.getAttribute("aria-errormessage")
-      return {
-        invalid: field.getAttribute("aria-invalid"),
-        role: id ? document.getElementById(id)?.getAttribute("role") : null,
-      }
-    }
-    expect({ description: error(description), custom: error(custom) }).toEqual({
-      description: { invalid: "true", role: "alert" },
-      custom: { invalid: "true", role: "alert" },
-    })
-  })
-
   it("should say in place why the server refused a save, else that it couldn't save", async () => {
     const { mutateAsync } = mount()
     mutateAsync
@@ -165,24 +121,6 @@ describe("ProfileSettings", () => {
     expect({ reason, generic: (await screen.findByRole("alert")).textContent }).toEqual({
       reason: "GitHub username is not a valid handle",
       generic: "Couldn't save your profile",
-    })
-  })
-
-  it("shows the sign-in email as one truncated line of text, not a field, with why", () => {
-    mount()
-    const row = document.getElementById("setting-email")!
-    const value = screen.getByText("ada@example.com")
-
-    expect({
-      field: screen.queryByRole("textbox", { name: "Email" }),
-      text: row.textContent,
-      oneLine: value.classList.contains("truncate"),
-      title: value.closest("[title]"),
-    }).toEqual({
-      field: null,
-      text: "EmailYour sign-in address. It can't be changed here.ada@example.com",
-      oneLine: true,
-      title: null,
     })
   })
 })

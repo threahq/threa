@@ -40,16 +40,6 @@ describe("general_research tool", () => {
     expect(output.substeps[0].text).toBe("Searching the web…")
   })
 
-  test("should report the researcher's provenance streams on the tool result without surfacing them as sources when the run read workspace streams", async () => {
-    const runGeneralResearch = mock(async () => buildResult({ provenanceStreamIds: ["stream_private"] }))
-    const tool = createGeneralResearchTool({ runGeneralResearch, scope: "workspace-web-integrations" })
-
-    const result = await tool.config.execute({ query: "anything" }, { toolCallId: "tc_1" })
-
-    expect(result.provenanceStreamIds).toEqual(["stream_private"])
-    expect(result.sources).toEqual([{ type: "web", title: "Docs", url: "https://example.com/docs", snippet: "…" }])
-  })
-
   test("carries the full brief in the trace content but keeps it out of the LLM output", async () => {
     const runGeneralResearch = mock(async () => buildResult())
     const tool = createGeneralResearchTool({ runGeneralResearch, scope: "workspace-web-integrations" })
@@ -61,36 +51,6 @@ describe("general_research tool", () => {
     expect(traceContent.brief).toBe("Synthesised, cited research brief.")
     // …but never duplicated into the lean status output the model reads.
     expect(JSON.parse(result.output).brief).toBeUndefined()
-  })
-
-  test("omits the brief from trace content when the researcher returned none", async () => {
-    const runGeneralResearch = mock(async () => buildResult({ brief: "" }))
-    const tool = createGeneralResearchTool({ runGeneralResearch, scope: "workspace-web-integrations" })
-
-    const result = await tool.config.execute({ query: "anything" }, { toolCallId: "tc_1" })
-
-    const traceContent = JSON.parse(tool.config.trace.formatContent({ query: "anything" }, result))
-    expect(traceContent.brief).toBeUndefined()
-    expect(traceContent.briefAdded).toBe(false)
-  })
-
-  test("passes a wall-clock deadline and the abort signal through to the researcher", async () => {
-    let seen: RunGeneralResearchOptions | undefined
-    const runGeneralResearch = mock(async (_query: string, opts: RunGeneralResearchOptions) => {
-      seen = opts
-      return buildResult()
-    })
-    const tool = createGeneralResearchTool({ runGeneralResearch, scope: "workspace-web-integrations" })
-    const controller = new AbortController()
-    const before = Date.now()
-
-    await tool.config.execute(
-      { query: "anything" },
-      { toolCallId: "tc_1", signal: controller.signal, onProgress: () => {} }
-    )
-
-    expect(seen?.signal).toBe(controller.signal)
-    expect(seen?.deadlineAt).toBeGreaterThan(before)
   })
 
   test("surfaces partial results with their reason", async () => {

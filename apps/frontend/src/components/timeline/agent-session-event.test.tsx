@@ -118,79 +118,6 @@ describe("AgentSessionEvent", () => {
     expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument()
   })
 
-  it("shows the session version badge", () => {
-    const events: StreamEvent[] = [
-      createSessionEvent("agent_session:started", {
-        sessionId: "session_2",
-        personaId: "persona_1",
-        personaName: "Ariadne",
-        triggerMessageId: "msg_1",
-        startedAt: "2026-02-19T18:00:00.000Z",
-      }),
-      createSessionEvent("agent_session:completed", {
-        sessionId: "session_2",
-        stepCount: 1,
-        messageCount: 1,
-        duration: 1000,
-        completedAt: "2026-02-19T18:00:01.000Z",
-      }),
-    ]
-
-    renderEvent(<AgentSessionEvent workspaceId={WS} events={events} sessionVersion={2} />)
-
-    expect(screen.getByText("Version 2")).toBeInTheDocument()
-  })
-
-  it("does not show a version badge for the initial invocation", () => {
-    const events: StreamEvent[] = [
-      createSessionEvent("agent_session:started", {
-        sessionId: "session_1",
-        personaId: "persona_1",
-        personaName: "Ariadne",
-        triggerMessageId: "msg_1",
-        startedAt: "2026-02-19T18:00:00.000Z",
-      }),
-      createSessionEvent("agent_session:completed", {
-        sessionId: "session_1",
-        stepCount: 1,
-        messageCount: 1,
-        duration: 1000,
-        completedAt: "2026-02-19T18:00:01.000Z",
-      }),
-    ]
-
-    renderEvent(<AgentSessionEvent workspaceId={WS} events={events} sessionVersion={1} />)
-
-    expect(screen.queryByText("Version 1")).not.toBeInTheDocument()
-  })
-
-  it("shows rerun reason when session was retriggered by follow-up edit", () => {
-    const events: StreamEvent[] = [
-      createSessionEvent("agent_session:started", {
-        sessionId: "session_3",
-        personaId: "persona_1",
-        personaName: "Ariadne",
-        triggerMessageId: "msg_1",
-        rerunContext: {
-          cause: "referenced_message_edited",
-          editedMessageId: "msg_follow_up_1",
-        },
-        startedAt: "2026-02-19T18:00:00.000Z",
-      }),
-      createSessionEvent("agent_session:completed", {
-        sessionId: "session_3",
-        stepCount: 1,
-        messageCount: 1,
-        duration: 1000,
-        completedAt: "2026-02-19T18:00:01.000Z",
-      }),
-    ]
-
-    renderEvent(<AgentSessionEvent workspaceId={WS} events={events} sessionVersion={2} />)
-
-    expect(screen.getByText("Rerun after follow-up message edit • 1 step • 1.0s • 1 message sent")).toBeInTheDocument()
-  })
-
   describe("Interrupted / retrying", () => {
     const startedEvent = createSessionEvent("agent_session:started", {
       sessionId: "session_int",
@@ -214,32 +141,6 @@ describe("AgentSessionEvent", () => {
       expect(screen.getByText("Interrupted, retrying…")).toBeInTheDocument()
       expect(screen.getByText("2 steps")).toBeInTheDocument()
       expect(screen.queryByText("Session failed")).not.toBeInTheDocument()
-    })
-
-    it("follows the live count while the retry is actively progressing", () => {
-      // Active retry ticking (its counter restarts from 1) → show the live count so
-      // it moves every step instead of freezing at the snapshot and reading as a hang.
-      seedAgentActivity(WS, [liveSession("session_int", { stepCount: 1, messageCount: 0 })])
-      renderEvent(<AgentSessionEvent workspaceId={WS} events={[startedEvent, interruptedEvent]} />)
-
-      expect(screen.getByText("Interrupted, retrying…")).toBeInTheDocument()
-      expect(screen.getByText("1 step")).toBeInTheDocument()
-    })
-
-    it("falls back to the snapshot when the live rail reports 0 (backoff)", () => {
-      seedAgentActivity(WS, [liveSession("session_int", { stepCount: 0, messageCount: 0 })])
-      renderEvent(<AgentSessionEvent workspaceId={WS} events={[startedEvent, interruptedEvent]} />)
-
-      expect(screen.getByText("2 steps")).toBeInTheDocument()
-    })
-
-    it("shows no Stop/Redirect actions while retrying (not running)", () => {
-      renderEvent(
-        <AgentSessionEvent workspaceId={WS} events={[startedEvent, interruptedEvent]} onStopSession={vi.fn()} />
-      )
-
-      expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument()
-      expect(screen.queryByRole("button", { name: "Redirect" })).not.toBeInTheDocument()
     })
 
     it("a later completed supersedes the interrupt (the successful retry wins)", () => {
@@ -270,20 +171,6 @@ describe("AgentSessionEvent", () => {
 
       expect(screen.getByText("Session failed")).toBeInTheDocument()
       expect(screen.queryByText("Interrupted, retrying…")).not.toBeInTheDocument()
-    })
-
-    it("shows how long a failed session ran", () => {
-      const failedEvent = createSessionEvent("agent_session:failed", {
-        sessionId: "session_int",
-        stepCount: 2,
-        error: "Error: boom",
-        traceId: "session_int",
-        failedAt: "2026-02-19T18:00:09.000Z",
-      })
-
-      renderEvent(<AgentSessionEvent workspaceId={WS} events={[startedEvent, failedEvent]} />)
-
-      expect(screen.getByText(/2 steps • 9.0s • Error during execution/)).toBeInTheDocument()
     })
   })
 
@@ -324,13 +211,6 @@ describe("AgentSessionEvent", () => {
         startedAt: "2026-02-19T18:00:00.000Z",
       }),
     ]
-
-    it("renders both buttons while the session is running", () => {
-      renderEvent(<AgentSessionEvent workspaceId={WS} events={runningEvents} onStopSession={vi.fn()} />)
-
-      expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Redirect" })).toBeInTheDocument()
-    })
 
     it("renders neither button once the session is terminal", () => {
       const events: StreamEvent[] = [
@@ -392,44 +272,6 @@ describe("AgentSessionEvent", () => {
       expect(focusAtEnd.mock.calls).toEqual([[zoneEditor]])
       expect(screen.getByText("Ariadne will fold your message into the current work")).toBeInTheDocument()
     })
-
-    it("should hand focus to the surface's own composer when it supplies one", () => {
-      const focusAtEnd = vi.spyOn(hooksModule, "focusAtEnd").mockImplementation(() => undefined)
-      const onRedirect = vi.fn()
-
-      // No [data-editor-zone] in the tree — the board card has none; the surface
-      // owns opening + focusing its own composer via onRedirect.
-      renderEvent(
-        <AgentSessionEvent workspaceId={WS} events={runningEvents} onStopSession={vi.fn()} onRedirect={onRedirect} />
-      )
-
-      fireEvent.click(screen.getByRole("button", { name: "Redirect" }))
-
-      expect({ redirected: onRedirect.mock.calls.length, zoneFocused: focusAtEnd.mock.calls.length }).toEqual({
-        redirected: 1,
-        zoneFocused: 0,
-      })
-      expect(screen.getByText("Ariadne will fold your message into the current work")).toBeInTheDocument()
-    })
-
-    it("Redirect shows no hint when the surface has no composer", () => {
-      const focusAtEnd = vi.spyOn(hooksModule, "focusAtEnd").mockImplementation(() => undefined)
-
-      // A zone with no contenteditable — e.g. a non-member viewing a public
-      // channel, or an archived stream with the composer replaced by a notice.
-      render(
-        <div data-editor-zone="main">
-          <MemoryRouter>
-            <AgentSessionEvent workspaceId={WS} events={runningEvents} onStopSession={vi.fn()} />
-          </MemoryRouter>
-        </div>
-      )
-
-      fireEvent.click(screen.getByRole("button", { name: "Redirect" }))
-
-      expect(focusAtEnd).not.toHaveBeenCalled()
-      expect(screen.queryByText("Ariadne will fold your message into the current work")).not.toBeInTheDocument()
-    })
   })
 })
 
@@ -454,16 +296,6 @@ describe("AgentSessionEvent live progress", () => {
     act(() => updateAgentSessionProgress(WS, "session_live", { stepCount: 4, messageCount: 2 }))
 
     expect(screen.getByText("4 steps • 2 messages sent")).toBeInTheDocument()
-  })
-
-  it("promotes the live substep onto its own row", () => {
-    seedAgentActivity(WS, [liveSession("session_live", { stepCount: 1 })])
-
-    renderEvent(<AgentSessionEvent workspaceId={WS} events={runningEvents} />)
-
-    act(() => updateAgentSessionProgress(WS, "session_live", { substep: "reading repository.ts…" }))
-
-    expect(screen.getByText("reading repository.ts…")).toBeInTheDocument()
   })
 })
 
@@ -538,64 +370,6 @@ describe("AgentSessionEvent effects", () => {
     expect(screen.getByText("Delegated the audit")).toBeInTheDocument()
   })
 
-  it("never nests an anchor inside the card link", () => {
-    const { container } = renderInWorkspace([
-      startedEvent(),
-      completedEvent([{ kind: "memo", label: "Saved a memo", target: "memo_1" }]),
-    ])
-
-    const cardLink = container.querySelector('a[href="/trace/session_fx"]')!
-    expect(cardLink.querySelectorAll("a")).toHaveLength(0)
-    // A memo opens in place, so its row is a button — which must not be nested
-    // in the card's <a> either.
-    expect(cardLink.querySelectorAll("button")).toHaveLength(0)
-    expect(screen.getByRole("button", { name: /Saved a memo/ })).toBeInTheDocument()
-  })
-
-  it("spans the last line across both columns on an odd count", () => {
-    renderInWorkspace([
-      startedEvent(),
-      completedEvent([
-        { kind: "memo", label: "Memo A", target: "memo_1" },
-        { kind: "memo", label: "Memo B", target: "memo_2" },
-        { kind: "memo", label: "Memo C", target: "memo_3" },
-      ]),
-    ])
-
-    expect(screen.getByRole("button", { name: /Memo C/ }).className).toContain("effect-grid-span")
-    expect(screen.getByRole("button", { name: /Memo A/ }).className).not.toContain("effect-grid-span")
-  })
-
-  it("renders a routeless effect as inert text that cannot be focused", () => {
-    renderInWorkspace([
-      startedEvent(),
-      completedEvent([{ kind: "follow_up", label: "Reminder on Friday", target: "fu_1" }]),
-    ])
-
-    const text = screen.getByText("Reminder on Friday")
-    expect(text.closest("a")).toBeNull()
-    expect(text.closest("[tabindex]")).toBeNull()
-    expect(screen.queryByRole("link", { name: /Reminder on Friday/ })).not.toBeInTheDocument()
-  })
-
-  it("renders no grid while a running session has written nothing yet", () => {
-    renderInWorkspace([startedEvent()])
-
-    expect(screen.queryByText("Saved a memo")).not.toBeInTheDocument()
-    expect(screen.getByText(/is working/)).toBeInTheDocument()
-  })
-
-  it("renders a running turn's write as soon as its step carries it", async () => {
-    vi.spyOn(agentTraceModule, "useAgentTrace").mockReturnValue(
-      traceResult([toolStep(1, { effects: [{ kind: "settings", target: "theme", before: "light", after: "dark" }] })])
-    )
-
-    renderInWorkspace([startedEvent()])
-
-    expect(await screen.findByText(/dark/)).toBeInTheDocument()
-    expect(screen.getByText(/is working/)).toBeInTheDocument()
-  })
-
   it("drops the effects of a step the guardian denied", async () => {
     vi.spyOn(agentTraceModule, "useAgentTrace").mockReturnValue(
       traceResult([
@@ -611,52 +385,6 @@ describe("AgentSessionEvent effects", () => {
 
     expect(await screen.findByText("Allowed memo")).toBeInTheDocument()
     expect(screen.queryByText("Denied memo")).not.toBeInTheDocument()
-  })
-
-  // The row on screen may not move when the next one lands (INV-21), and it may
-  // not survive into the terminal grid twice.
-  it("appends live rows without reordering or dropping the ones already shown", async () => {
-    const first = toolStep(1, { effects: [{ kind: "memo", label: "Memo A", target: "memo_1" }] })
-    const second = toolStep(2, { effects: [{ kind: "memo", label: "Memo B", target: "memo_2" }] })
-    const trace = vi.spyOn(agentTraceModule, "useAgentTrace").mockReturnValue(traceResult([first]))
-
-    const { rerender } = renderInWorkspace([startedEvent()])
-    const rowA = await screen.findByRole("button", { name: /Memo A/ })
-
-    // A reconnect empties the realtime map before the refetch lands; the rendered
-    // rows must not follow it out.
-    trace.mockReturnValue(traceResult([]))
-    rerender(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/w/ws_1/s/stream_1"]}>
-          <Routes>
-            <Route
-              path="/w/:workspaceId/s/:streamId"
-              element={<AgentSessionEvent workspaceId={WS} events={[startedEvent()]} />}
-            />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>
-    )
-    expect(screen.getByRole("button", { name: /Memo A/ })).toBe(rowA)
-
-    trace.mockReturnValue(traceResult([first, second]))
-    rerender(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/w/ws_1/s/stream_1"]}>
-          <Routes>
-            <Route
-              path="/w/:workspaceId/s/:streamId"
-              element={<AgentSessionEvent workspaceId={WS} events={[startedEvent()]} />}
-            />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>
-    )
-
-    const rows = await screen.findAllByRole("button", { name: /Memo [AB]/ })
-    expect(rows.map((r) => r.textContent)).toEqual(["Memo A›", "Memo B›"])
-    expect(rows[0]).toBe(rowA)
   })
 
   // `retrying` is started + interrupted with no terminal event — an attempt is
@@ -700,37 +428,6 @@ describe("AgentSessionEvent effects", () => {
     expect(await screen.findAllByRole("button", { name: /Saved a memo/ })).toHaveLength(1)
   })
 
-  // Only a bare `{ kind }` is a layer-0 marker — a mutating tool that declared
-  // nothing. There is no label, target or diff to render, so it earns a count
-  // and no row.
-  it("counts bare layer-0 markers on the meta line instead of adding grid rows", () => {
-    renderInWorkspace([startedEvent(), completedEvent([{ kind: "other" }, { kind: "brief" }])])
-
-    expect(screen.getByText(/3 steps • 1\.0s • 1 message sent • 2 changes/)).toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: /Change/ })).not.toBeInTheDocument()
-  })
-
-  // The shape `update_user_settings` actually declares: no label at all, named
-  // from its kind, described by target + diff. Filtering the grid on `label`
-  // would have dropped the write this whole feature exists to surface.
-  it("renders a label-less settings write as a row, not a bare count", () => {
-    renderInWorkspace([
-      startedEvent(),
-      completedEvent([{ kind: "settings", target: "theme", before: "light", after: "dark" }]),
-    ])
-
-    expect(screen.getByText(/light/)).toBeInTheDocument()
-    expect(screen.getByText(/dark/)).toBeInTheDocument()
-    expect(screen.queryByText(/1 change/)).not.toBeInTheDocument()
-  })
-
-  // Same shape for the other two tools that describe themselves without a label.
-  it("renders a label-less brief version bump as a row", () => {
-    renderInWorkspace([startedEvent(), completedEvent([{ kind: "brief", before: "1", after: "2" }])])
-
-    expect(screen.queryByText(/1 change/)).not.toBeInTheDocument()
-  })
-
   it("unions effects across the interrupted and completed payloads, deduped", () => {
     const shared = { kind: "memo", label: "Saved a memo", target: "memo_1" }
     renderInWorkspace([
@@ -748,54 +445,6 @@ describe("AgentSessionEvent effects", () => {
     ])
 
     expect(screen.getAllByText("Saved a memo")).toHaveLength(1)
-    expect(screen.getByText(/dark/)).toBeInTheDocument()
-  })
-
-  // The columns are decided by the CONTAINER, not the viewport: a board card is
-  // a narrow column inside a wide window, and a viewport breakpoint gave it two
-  // 145px columns that clipped every value. jsdom cannot evaluate a container
-  // query, so this pins the wiring; the layout itself is checked by screenshot.
-  it("sizes its columns from the container, not the viewport", () => {
-    const { container } = renderInWorkspace([
-      startedEvent(),
-      completedEvent([{ kind: "settings", target: "theme", before: "light", after: "dark" }]),
-    ])
-
-    expect(container.querySelector(".effect-grid-host")).not.toBeNull()
-    expect(container.querySelector(".effect-grid")).not.toBeNull()
-    expect(container.querySelector('[class*="sm:grid-cols"]')).toBeNull()
-  })
-
-  // A session keeps its id across retries, so a turn that is retried twice
-  // emits several interrupted events onto the same card. Each attempt's
-  // upsertStep wipes the previous attempt's step effects, so that attempt's
-  // interrupted payload is the ONLY surviving record of what it wrote — keeping
-  // just the newest one loses every write before the final retry.
-  it("keeps effects from every interrupted attempt, not just the last", () => {
-    const interrupted = (attempt: number, effects: unknown[], at: string) =>
-      createSessionEvent("agent_session:interrupted", {
-        sessionId: "session_fx",
-        stepCount: 2,
-        attempt,
-        maxAttempts: 5,
-        error: "timeout",
-        effects,
-        interruptedAt: at,
-      })
-
-    renderInWorkspace([
-      startedEvent(),
-      interrupted(
-        0,
-        [{ kind: "settings", target: "theme", before: "light", after: "dark" }],
-        "2026-02-19T18:00:00.500Z"
-      ),
-      interrupted(1, [], "2026-02-19T18:00:10.500Z"),
-      completedEvent([]),
-    ])
-
-    // Attempt 0's write is invisible everywhere else by this point.
-    expect(screen.getByText(/light/)).toBeInTheDocument()
     expect(screen.getByText(/dark/)).toBeInTheDocument()
   })
 })

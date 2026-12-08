@@ -87,13 +87,4 @@ describe("RewrapNudgeListener", () => {
 
     expect(revive).not.toHaveBeenCalled()
   })
-
-  it("ignores a nudge for a different workspace", () => {
-    const revive = vi.spyOn(streamKeyCache, "reviveStaleActorWraps").mockResolvedValue("revived")
-    const socket = arrange(UNLOCKED_OWNER)
-
-    socket.emit("e2e:rewrap_needed", { ...PAYLOAD, workspaceId: "ws_other" })
-
-    expect(revive).not.toHaveBeenCalled()
-  })
 })

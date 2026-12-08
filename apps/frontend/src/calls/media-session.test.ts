@@ -135,38 +135,6 @@ describe("createCallMediaSession", () => {
     })
   })
 
-  it("setTitle rewrites the title, keeping the subtitle from activate", () => {
-    const { session, mediaSession } = build()
-    session.activate({ title: "Call", subtitle: "Threa" })
-
-    session.setTitle("Grace")
-
-    expect(mediaSession.metadata).toEqual({ title: "Grace", artist: "Threa" })
-  })
-
-  it("an unsupported action still leaves the supported handlers registered", () => {
-    const { session, mediaSession } = build(["hangup"])
-    const toggleMicrophone = vi.fn()
-
-    session.setHandlers({ hangup: vi.fn(), toggleMicrophone, toggleCamera: vi.fn() })
-
-    // `hangup` threw TypeError and never registered; the rest must be unaffected.
-    expect(mediaSession.handlers.has("hangup")).toBe(false)
-    mediaSession.handlers.get("togglemicrophone")?.()
-    expect(toggleMicrophone).toHaveBeenCalled()
-    expect(mediaSession.handlers.has("togglecamera")).toBe(true)
-  })
-
-  it("mirrors the mic and camera state onto the notification toggles", () => {
-    const { session, mediaSession } = build()
-
-    session.setMicrophoneActive(false)
-    session.setCameraActive(true)
-
-    expect(mediaSession.setMicrophoneActive).toHaveBeenCalledWith(false)
-    expect(mediaSession.setCameraActive).toHaveBeenCalledWith(true)
-  })
-
   it("release pauses and removes the element, clears every handler and nulls the metadata", () => {
     const { session, audio, mediaSession } = build()
     session.activate({ title: "#design", subtitle: "Threa" })

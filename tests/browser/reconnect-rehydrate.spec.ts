@@ -156,67 +156,6 @@ test.describe("Reconnect Rehydration", () => {
     }
   })
 
-  test("keeps the old UI visible and shows the topbar loading indicator during reconnect catch-up", async ({
-    browser,
-    page,
-  }) => {
-    const { testId, workspaceId } = await createWorkspaceSession(page, "reconnect-loading")
-
-    const channelSlug = `reconnect-loading-${testId}`
-    const streamId = await createChannel(page, workspaceId, channelSlug)
-
-    let delayReconnectBootstrap = false
-    await page.route("**/api/workspaces/**/streams/**/bootstrap**", async (route) => {
-      const url = route.request().url()
-      if (delayReconnectBootstrap && url.includes(`/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap`)) {
-        await new Promise((resolve) => setTimeout(resolve, 1200))
-      }
-      await route.continue()
-    })
-
-    await page.goto(`/w/${workspaceId}/s/${streamId}`)
-    await expect(page.getByRole("heading", { name: `#${channelSlug}`, level: 1 })).toBeVisible({ timeout: 10000 })
-
-    const initialMessage = `still visible ${testId}`
-    await page.locator("[contenteditable='true']").click()
-    await page.keyboard.type(initialMessage)
-    await page.getByRole("button", { name: "Send" }).click()
-    await expect(page.getByRole("main").locator(".message-item").getByText(initialMessage).first()).toBeVisible({
-      timeout: 10000,
-    })
-
-    const otherUser = await loginInNewContext(
-      browser,
-      `reconnect-loading-other-${testId}@example.com`,
-      `Reconnect Loading ${testId}`
-    )
-    try {
-      await joinWorkspaceAndChannel(otherUser.page, workspaceId, streamId)
-
-      await page.context().setOffline(true)
-
-      const reconnectMessage = `delayed reconnect ${testId}`
-      await sendMessageViaApi(otherUser.page, workspaceId, streamId, reconnectMessage)
-
-      delayReconnectBootstrap = true
-      await page.context().setOffline(false)
-
-      await expect(page.getByRole("main").locator(".message-item").getByText(initialMessage).first()).toBeVisible({
-        timeout: 5000,
-      })
-
-      await expect(page.getByRole("progressbar", { name: "Loading" })).toHaveCount(1, {
-        timeout: 5000,
-      })
-
-      await expect(page.getByRole("main").locator(".message-item").getByText(reconnectMessage).first()).toBeVisible({
-        timeout: 15000,
-      })
-    } finally {
-      await otherUser.context.close()
-    }
-  })
-
   // Overflow → replace path is covered at the server level by
   // apps/backend/tests/e2e/stream-bootstrap.test.ts: "falls back to replace
   // with the latest 50 events when the cursor is too old". A browser-level

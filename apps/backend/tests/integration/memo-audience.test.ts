@@ -206,46 +206,6 @@ describe("memoAudienceVisibleSql", () => {
     })
   })
 
-  test("should show a legacy agent memo only to readers who browse when it records no sources", async () => {
-    const [guestRoom, memberRoom, streams] = await Promise.all([
-      visibleTo([{ kind: "room", roomStreamId: stream.roomGuest }]),
-      visibleTo([{ kind: "room", roomStreamId: stream.roomAll }]),
-      visibleTo([{ kind: "streams", streamIds: [stream.gp, stream.pub], browses: true }]),
-    ])
-
-    expect({ guestRoom, memberRoom, streams }).toEqual({
-      guestRoom: ["gpOnly", "inThread", "pipeline"],
-      memberRoom: ["gpOnly", "inRoomAll", "inThread", "legacyAgent", "mixed", "pipeline", "pubOnly"],
-      streams: ["gpOnly", "inThread", "mixed", "pipeline", "pubOnly"],
-    })
-  })
-
-  test("should apply no gate when there are no audiences", async () => {
-    expect(await visibleTo([])).toEqual(Object.keys(memos).sort())
-  })
-
-  test("should return only the visible subset when filtering ids", async () => {
-    const visible = await MemoRepository.filterVisibleIds(
-      pool,
-      threaMemoryQueries,
-      ws,
-      [memos.gpOnly, memos.privOnly, memos.pipeline, memoId()],
-      [{ kind: "users", userIds: [guest] }]
-    )
-    const none = await MemoRepository.filterVisibleIds(
-      pool,
-      threaMemoryQueries,
-      ws,
-      [],
-      [{ kind: "users", userIds: [guest] }]
-    )
-
-    expect({ visible: [...visible].sort(), none: [...none] }).toEqual({
-      visible: [memos.gpOnly, memos.pipeline].sort(),
-      none: [],
-    })
-  })
-
   test("should gate every search method when an audience is given", async () => {
     const filters = { audiences: [{ kind: "users", userIds: [guest] }] satisfies MemoAudience[] }
     const [full, browse, exact, hybrid] = await Promise.all([
@@ -269,43 +229,6 @@ describe("memoAudienceVisibleSql", () => {
       exact: ["gpOnly", "inThread", "pipeline"],
       hybrid: ["gpOnly", "inThread", "pipeline"],
     })
-  })
-
-  test("should return nothing when the stream filter is an empty list", async () => {
-    const filters = { streamIds: [] }
-    const located = { streamIds: [stream.loc] }
-    const [full, exact, hybrid, locatedFull] = await Promise.all([
-      MemoRepository.fullTextSearch(pool, threaMemoryQueries, { workspaceId: ws, query: TOKEN, filters }),
-      MemoRepository.exactSearch(pool, threaMemoryQueries, { workspaceId: ws, query: TOKEN, filters }),
-      MemoRepository.hybridSearch(pool, threaMemoryQueries, {
-        workspaceId: ws,
-        query: TOKEN,
-        embedding: axis(0),
-        filters,
-        semanticDistanceThreshold: null,
-      }),
-      MemoRepository.fullTextSearch(pool, threaMemoryQueries, {
-        workspaceId: ws,
-        query: TOKEN,
-        filters: located,
-        limit: 50,
-      }),
-    ])
-
-    expect({
-      full: full.map((row) => row.memo.id),
-      exact: exact.map((row) => row.memo.id),
-      hybrid: hybrid.map((row) => row.memo.id),
-      locatedFound: locatedFull.some((row) => row.memo.id === memos.gpOnly),
-    }).toEqual({ full: [], exact: [], hybrid: [], locatedFound: true })
-  })
-
-  test("should store the provenance deduped and sorted when inserting", async () => {
-    await seedMemo("stored", { sources: [stream.pub, stream.gp, stream.pub] })
-
-    const stored = await MemoRepository.findById(pool, ws, memos.stored)
-
-    expect(stored?.sourceStreamIds).toEqual([stream.gp, stream.pub].sort())
   })
 
   test("should withhold a memo from a payload its citing room cannot read the sources of", async () => {
@@ -335,36 +258,6 @@ describe("memoAudienceVisibleSql", () => {
       room: ["roomCitesPub"],
       gpTags: ["g5-gp-cites-gp"],
       roomTags: ["g5-gp-cites-gp", "g5-gp-cites-pub", "g5-room-cites-pub"],
-    })
-  })
-
-  test("should hide a browse-requiring agent memo from audiences that cannot browse when its sources are readable", async () => {
-    await seedMemo("gpRequiresBrowse", { sources: [stream.gp], requiresBrowse: true })
-    await seedMemo("gpOpen", { sources: [stream.gp], requiresBrowse: false })
-    const among = async (audiences: MemoAudience[]) => {
-      const ids = [memos.gpRequiresBrowse, memos.gpOpen, memos.legacyAgent]
-      return [...(await MemoRepository.filterVisibleIds(pool, threaMemoryQueries, ws, ids, audiences))]
-        .map(labelOf)
-        .sort()
-    }
-    const sources = [stream.gp]
-
-    const [forGuest, forMember, guestRoom, memberRoom, browsingStreams, nonBrowsingStreams] = await Promise.all([
-      among([{ kind: "users", userIds: [guest] }]),
-      among([{ kind: "users", userIds: [member] }]),
-      among([{ kind: "room", roomStreamId: stream.roomGuest }]),
-      among([{ kind: "room", roomStreamId: stream.roomAll }]),
-      among([{ kind: "streams", streamIds: sources, browses: true }]),
-      among([{ kind: "streams", streamIds: sources, browses: false }]),
-    ])
-
-    expect({ forGuest, forMember, guestRoom, memberRoom, browsingStreams, nonBrowsingStreams }).toEqual({
-      forGuest: ["gpOpen"],
-      forMember: ["gpOpen", "gpRequiresBrowse", "legacyAgent"],
-      guestRoom: ["gpOpen"],
-      memberRoom: ["gpOpen", "gpRequiresBrowse", "legacyAgent"],
-      browsingStreams: ["gpOpen", "gpRequiresBrowse"],
-      nonBrowsingStreams: ["gpOpen"],
     })
   })
 

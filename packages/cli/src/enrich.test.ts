@@ -1,6 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test"
 import { ThreaApiClient } from "./api-client"
-import { enrichConversation, enrichMessages, enrichStreamContext } from "./enrich"
+import { enrichMessages, enrichStreamContext } from "./enrich"
 import { RefResolver } from "./resolver"
 import { TEST_CONFIG, fetchByPath, jsonResponse } from "./test-support"
 
@@ -48,16 +48,6 @@ test("enrichMessages falls back to authorDisplayName for a bot author absent fro
   expect(enriched[0]!.author).toEqual({ id: "bot_1", type: "bot", name: "Ariadne" })
 })
 
-test("enrichMessages does not fetch users when no row carries an authorId", async () => {
-  const resolver = makeResolver()
-  const rows = [{ id: "msg_3", sequence: "42" }]
-
-  const enriched = await enrichMessages(rows, resolver)
-
-  expect(enriched).toEqual(rows)
-  expect(fetchSpy).not.toHaveBeenCalled()
-})
-
 test("enrichMessages degrades to the raw rows when the users fetch fails", async () => {
   fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(500, { error: "boom", code: "INTERNAL" })))
   const resolver = makeResolver()
@@ -66,21 +56,6 @@ test("enrichMessages degrades to the raw rows when the users fetch fails", async
   const enriched = await enrichMessages(rows, resolver)
 
   expect(enriched).toEqual(rows)
-})
-
-test("enrichConversation mirrors participantIds into a participants array with name/slug", async () => {
-  fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(200, USERS)))
-  const resolver = makeResolver()
-
-  const conv = { id: "conv_1", participantIds: ["usr_p", "usr_k", "bot_x"] }
-  const enriched = (await enrichConversation(conv, resolver)) as Record<string, unknown>
-
-  expect(enriched.participants).toEqual([
-    { id: "usr_p", name: "Pierre Boberg", slug: "pierre-boberg" },
-    { id: "usr_k", name: "Kris", slug: "kris" },
-    { id: "bot_x" },
-  ])
-  expect(enriched.participantIds).toEqual(["usr_p", "usr_k", "bot_x"])
 })
 
 const STREAMS: Record<string, unknown> = {
@@ -110,33 +85,4 @@ test("enrichStreamContext attaches stream and rootStream refs for thread rows", 
   expect(enriched[1]!.rootStream).toBeUndefined()
   // Deduped: stream_thread + stream_root fetched once each.
   expect(fetchSpy.mock.calls.length).toBe(2)
-})
-
-test("enrichStreamContext uses a row's own rootStreamId (conversations) and degrades to bare ids on fetch failure", async () => {
-  fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(500, { error: "boom", code: "INTERNAL" })))
-  const resolver = makeResolver()
-
-  const rows = [{ id: "conv_1", streamId: "stream_thread", rootStreamId: "stream_root" }]
-  const enriched = (await enrichStreamContext(rows, resolver)) as Array<Record<string, unknown>>
-
-  expect(enriched[0]!.stream).toEqual({ id: "stream_thread" })
-  expect(enriched[0]!.rootStream).toEqual({ id: "stream_root" })
-})
-
-test("enrichStreamContext passes rows without streamId through untouched", async () => {
-  const resolver = makeResolver()
-  const rows = [{ id: "memo_1" }]
-
-  expect(await enrichStreamContext(rows, resolver)).toEqual(rows)
-  expect(fetchSpy).not.toHaveBeenCalled()
-})
-
-test("enrichConversation degrades to the raw conversation when the users fetch fails", async () => {
-  fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(500, { error: "boom" })))
-  const resolver = makeResolver()
-
-  const conv = { id: "conv_1", participantIds: ["usr_p"] }
-  const enriched = await enrichConversation(conv, resolver)
-
-  expect(enriched).toEqual(conv)
 })

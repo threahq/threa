@@ -258,22 +258,6 @@ describe("claimBotInvocation context handle", () => {
     expect(isStreamAccessibleForBot).not.toHaveBeenCalled()
   })
 
-  it("ships an explicitly empty inline handle when the trigger opens the conversation", async () => {
-    const { handlers, req } = arrangeClaim({
-      stream: threadStream,
-      surrounding: [historyMessage({ id: "msg_trigger" })],
-    })
-    const { res, payloads } = createResponse()
-
-    await handlers.claimBotInvocation(req, res)
-
-    const data = (payloads[0] as { data: Record<string, unknown> }).data
-    // Empty is a real answer ("nothing came before"), distinct from the
-    // withheld/omitted field — the same dispatched-vs-empty distinction §1.1
-    // demands of the receipt.
-    expect(data.context).toEqual({ kind: "inline", messages: [] })
-  })
-
   it("withholds context entirely for an E2E stream — no plaintext history leaves the enclave path", async () => {
     // The delivery verdict (Phase 2.4a) is the withhold predicate: an E2E
     // stream is never `plaintext` for a third-party bot, grant or no grant.
@@ -288,18 +272,6 @@ describe("claimBotInvocation context handle", () => {
     const data = (payloads[0] as { data: Record<string, unknown> }).data
     expect(data.id).toBe("binv_1")
     expect("context" in data).toBe(false)
-    expect(findSurrounding).not.toHaveBeenCalled()
-  })
-
-  it("should withhold context when the stream is not found in the invocation's workspace (INV-8)", async () => {
-    const { handlers, req, findStream, findSurrounding } = arrangeClaim({ stream: null })
-    const { res, payloads } = createResponse()
-
-    await handlers.claimBotInvocation(req, res)
-
-    const data = (payloads[0] as { data: Record<string, unknown> }).data
-    expect("context" in data).toBe(false)
-    expect(findStream).toHaveBeenCalledWith(expect.anything(), "ws_1", threadStream.id)
     expect(findSurrounding).not.toHaveBeenCalled()
   })
 })

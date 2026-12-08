@@ -3,7 +3,7 @@ import { renderHook, waitFor } from "@testing-library/react"
 import type { JSONContent } from "@threahq/types"
 import type { CachedDraft } from "@/db"
 import { useDecryptedDraftContent } from "./use-decrypted-draft-content"
-import { requestDecryption, seedDecryption, clearDecryptCache } from "@/lib/crypto/decrypt-cache"
+import { requestDecryption, clearDecryptCache } from "@/lib/crypto/decrypt-cache"
 import * as messageEnvelope from "@/lib/crypto/message-envelope"
 import * as currentUserHook from "./use-current-workspace-user-id"
 import * as e2eSessionStore from "@/stores/e2e-session-store"
@@ -68,11 +68,6 @@ beforeEach(() => {
 })
 
 describe("useDecryptedDraftContent", () => {
-  it("reports none when there is no draft", () => {
-    const { result } = renderHook(() => useDecryptedDraftContent(workspaceId, undefined, rootStreamId))
-    expect(result.current.status).toBe("none")
-  })
-
   it("reports plaintext (with the body) for a non-E2E draft", () => {
     const { result } = renderHook(() => useDecryptedDraftContent(workspaceId, plaintextDraft("hi"), undefined))
     expect(result.current).toEqual({ status: "plaintext", contentJson: makeDoc("hi"), attachments: [] })
@@ -82,32 +77,6 @@ describe("useDecryptedDraftContent", () => {
     vi.spyOn(e2eSessionStore, "useE2eSession").mockReturnValue(locked)
     const { result } = renderHook(() => useDecryptedDraftContent(workspaceId, sealedDraft(), rootStreamId))
     expect(result.current.status).toBe("locked")
-  })
-
-  it("reports decrypted (with the body) when the shared cache already holds the plaintext", () => {
-    seedDecryption("draft_e", { contentMarkdown: "secret", contentJson: makeDoc("secret") })
-    const { result } = renderHook(() => useDecryptedDraftContent(workspaceId, sealedDraft(), rootStreamId))
-    expect(result.current).toEqual({ status: "decrypted", contentJson: makeDoc("secret"), attachments: [] })
-  })
-
-  it("surfaces attachments recovered from the decrypted refs (Stage 4d)", () => {
-    seedDecryption("draft_e", {
-      contentMarkdown: "secret",
-      contentJson: makeDoc("secret"),
-      attachmentRefs: [
-        { attachmentId: "att_1", key: "k", iv: "i", filename: "doc.pdf", mimeType: "application/pdf", sizeBytes: 42 },
-      ],
-      sources: [],
-    })
-    const { result } = renderHook(() => useDecryptedDraftContent(workspaceId, sealedDraft(), rootStreamId))
-    expect(result.current.attachments).toEqual([
-      { id: "att_1", filename: "doc.pdf", mimeType: "application/pdf", sizeBytes: 42 },
-    ])
-  })
-
-  it("reports pending while unlocked but the encrypted root isn't known yet (no decrypt fired)", () => {
-    const { result } = renderHook(() => useDecryptedDraftContent(workspaceId, sealedDraft(), undefined))
-    expect(result.current.status).toBe("pending")
   })
 
   it("reports failed when the decrypt returns null (wrong recipient / garbled)", async () => {

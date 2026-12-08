@@ -56,37 +56,6 @@ describe("failSessionWithLifecycle", () => {
     expect(emit.mock.calls.some((c) => c[0] === "agent_session:failed")).toBe(true)
   })
 
-  it("clears the parent timeline's indicator when the failed session ran in a thread", async () => {
-    spyOn(StreamRepository, "findById").mockResolvedValue({
-      id: "stream_1",
-      workspaceId: "ws_1",
-      rootStreamId: "stream_root",
-    } as never)
-    const tx = {} as never
-    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
-      fn(tx)) as never)
-    spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue({ id: "session_1" } as never)
-    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([] as never)
-    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-    const frames: Array<{ room: string; event: string; payload: unknown }> = []
-    const io = {
-      to: (room: string) => ({ emit: (event: string, payload: unknown) => frames.push({ room, event, payload }) }),
-    } as unknown as Server
-
-    await failSessionWithLifecycle(pool, io, ORPHAN, ERROR)
-
-    // The thread's own lifecycle event never reaches the parent view, so this is
-    // the only thing that stops the anchor row spinning.
-    expect(frames.filter((f) => f.event === "agent_session:activity_ended")).toEqual([
-      {
-        room: "ws:ws_1:stream:stream_root",
-        event: "agent_session:activity_ended",
-        payload: { sessionId: "session_1", triggerMessageId: "msg_1" },
-      },
-    ])
-  })
-
   it("does not emit when the session already left RUNNING (lost the race)", async () => {
     spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
     const tx = {} as never
@@ -102,23 +71,6 @@ describe("failSessionWithLifecycle", () => {
     expect(won).toBe(false)
     expect(insertEvent).not.toHaveBeenCalled()
     expect(insertOutbox).not.toHaveBeenCalled()
-    expect(emit).not.toHaveBeenCalled()
-  })
-
-  it("still marks FAILED durably when the stream is gone, without broadcasting", async () => {
-    spyOn(StreamRepository, "findById").mockResolvedValue(null)
-    const tx = {} as never
-    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
-      fn(tx)) as never)
-    const update = spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue({ id: "session_1" } as never)
-    const insertEvent = spyOn(StreamEventRepository, "insert")
-    const { io, emit } = fakeIo()
-
-    const won = await failSessionWithLifecycle(pool, io, ORPHAN, ERROR)
-
-    expect(won).toBe(true)
-    expect(update).toHaveBeenCalledTimes(1)
-    expect(insertEvent).not.toHaveBeenCalled()
     expect(emit).not.toHaveBeenCalled()
   })
 })

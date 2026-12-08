@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test"
+import { test, expect, type Page } from "@playwright/test"
 import {
   SW_MSG_QUERY_STATUS,
   SW_MSG_STATUS_REPLY,
@@ -39,7 +39,6 @@ export const controlApi = {
   clearFailAsset: (path: string) => control("POST", "/__control/clear-fail-asset", { path }),
   corruptAsset: (path: string) => control("POST", "/__control/corrupt-asset", { path }),
   clearCorruptAsset: (path: string) => control("POST", "/__control/clear-corrupt-asset", { path }),
-  stallBootstrap: (ms: number) => control("POST", "/__control/stall-bootstrap", { ms }),
   state: () => control("GET", "/__control/state"),
 }
 
@@ -68,32 +67,6 @@ export async function fixtureVersion(page: Page): Promise<string | undefined> {
 
 export async function fixtureBuildId(page: Page): Promise<string | undefined> {
   return page.evaluate(() => window.__fixtureBuildId)
-}
-
-interface ClickApplyState {
-  phase: string | undefined
-  toastActionPresent: boolean
-}
-
-export async function clickAndReadApplyState(locator: Locator): Promise<ClickApplyState> {
-  return locator.evaluate((el) => {
-    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }))
-    return new Promise<ClickApplyState>((resolve) => {
-      let attempts = 0
-      const read = () => {
-        attempts++
-        const toastButton = document.querySelector("[data-sonner-toast] [data-button]")
-        const state = { phase: window.__appUpdateState?.phase, toastActionPresent: !!toastButton }
-        if (state.phase !== "applying" || !state.toastActionPresent || attempts >= 5) resolve(state)
-        else requestAnimationFrame(read)
-      }
-      requestAnimationFrame(read)
-    })
-  })
-}
-
-export async function clickAndReadPhase(locator: Locator): Promise<string | undefined> {
-  return (await clickAndReadApplyState(locator)).phase
 }
 
 export async function workerStatus(page: Page, target: "controller" | "waiting" | "active") {

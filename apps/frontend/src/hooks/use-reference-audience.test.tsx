@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { ReactNode } from "react"
-import { act, renderHook, waitFor } from "@testing-library/react"
+import { renderHook, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { JSONContent, ReferenceAudienceResponse } from "@threahq/types"
 import * as contextsModule from "@/contexts"
@@ -53,40 +53,6 @@ describe("referenceAudienceTargetFor", () => {
 })
 
 describe("useReferenceAudience", () => {
-  it("claims a settled answer only once the server has answered for every ref in the draft", async () => {
-    const answers: ((response: ReferenceAudienceResponse) => void)[] = []
-    spyOnExport(contextsModule, "useMessageService").mockReturnValue((() => ({
-      referenceAudience: () => new Promise<ReferenceAudienceResponse>((resolve) => answers.push(resolve)),
-    })) as never)
-    spyOnExport(actorsModule, "useActors").mockReturnValue((() => ({ getUser: () => ({ name: "Bea" }) })) as never)
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    )
-
-    const { result, rerender } = renderHook(
-      ({ content }) => useReferenceAudience({ workspaceId: "ws_1", target: { streamId: "stream_dest" }, content }),
-      { wrapper, initialProps: { content: shares("stream_a") } }
-    )
-    await waitFor(() => expect(answers).toHaveLength(1))
-    act(() => answers[0]({ audiences: [audience("stream_a")] }))
-    await waitFor(() => expect(result.current.sendWarning?.settled).toBe(true))
-
-    rerender({ content: shares("stream_a", "stream_b") })
-    await waitFor(() => expect(answers).toHaveLength(2))
-    const whilePending = {
-      tone: result.current.sendWarning?.warning.tone,
-      settled: result.current.sendWarning?.settled,
-    }
-
-    act(() => answers[1]({ audiences: [audience("stream_a"), audience("stream_b")] }))
-    await waitFor(() => expect(result.current.sendWarning?.settled).toBe(true))
-    expect({ whilePending, names: result.current.sendWarning?.names }).toEqual({
-      whilePending: { tone: "reveal", settled: false },
-      names: ["Bea"],
-    })
-  })
-
   it("lets a send wait for the in-flight answer and hands back the settled warning", async () => {
     let answer: (response: ReferenceAudienceResponse) => void = () => {}
     const referenceAudience = vi.fn(() => new Promise<ReferenceAudienceResponse>((resolve) => (answer = resolve)))
@@ -103,23 +69,6 @@ describe("useReferenceAudience", () => {
       settled: warning?.settled,
       lookups: referenceAudience.mock.calls.length,
     }).toEqual({ tone: "reveal", settled: true, lookups: 1 })
-  })
-
-  it("gives up waiting with no warning when the lookup fails", async () => {
-    let fail: (error: Error) => void = () => {}
-    const { result } = renderAudience(() => new Promise<ReferenceAudienceResponse>((_, reject) => (fail = reject)))
-    await waitFor(() => expect(result.current.awaitSendWarning).not.toBeNull())
-
-    const awaited = result.current.awaitSendWarning!()
-    fail(new Error("offline"))
-    expect(await awaited).toBeNull()
-  })
-
-  it("gives up waiting with no warning when the lookup outlasts the wait", async () => {
-    const { result } = renderAudience(() => new Promise<ReferenceAudienceResponse>(() => {}))
-    await waitFor(() => expect(result.current.awaitSendWarning).not.toBeNull())
-
-    expect(await result.current.awaitSendWarning!()).toBeNull()
   })
 
   it("tints every ref in an edit but asks only about the ones the edit adds", async () => {

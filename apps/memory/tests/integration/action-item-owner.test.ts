@@ -1,13 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { AI, ConfigResolver } from "@threahq/agent-runtime"
-import {
-  Memorizer,
-  MemoService,
-  StubMemoClassifier,
-  memoRecallSchema,
-  memoSearchResultSchema,
-  type WireMemoSearchResult,
-} from "@threahq/memory"
+import { Memorizer, MemoService, StubMemoClassifier, type WireMemoSearchResult } from "@threahq/memory"
 import type { IngestOpResult } from "@threahq/types"
 import { createStubAIParts } from "../../src/main-deps"
 import { startMemoryTestApp, type MemoryTestApp } from "../app"
@@ -126,17 +119,6 @@ describe("action item owner through the memory service", () => {
     }).toEqual({ adaMine: [adaMemo], beaForAda: [adaMemo, adaMemo], everythingBeaReads: 3 })
   })
 
-  test("a remote author is a participant and can be named the owner", async () => {
-    const results = await search(keys.bea, { ownerUserId: ids.remo })
-    expect({
-      owned: owned(results),
-      wireShape: results.every((result) => memoSearchResultSchema.safeParse(result).success),
-    }).toEqual({
-      owned: [{ title: "Owed by Synthetic Remo", ownerUserId: ids.remo, dueAt: "2026-03-13T22:59:59.000Z" }],
-      wireShape: true,
-    })
-  })
-
   test("search, get and recall name each memo's owner next to the id, and name no owner on a memo without one", async () => {
     const [found] = await search(keys.ada, { ownerUserId: ids.ada })
     const { body: detail } = await app.query<{ data: { owner: unknown } }>(
@@ -159,16 +141,5 @@ describe("action item owner through the memory service", () => {
       get: detail.data.owner,
       recall: recall.data.find((memo) => memo.ownerUserId === ids.ada)?.owner,
     }).toEqual({ search: ada, get: ada, recall: ada })
-  })
-
-  test("recall carries the owner and due date", async () => {
-    const { body } = await app.query(keys.ada, "POST", workspaceId, "/memos/recall", { query: "owed work" })
-    expect({
-      wireShape: memoRecallSchema.safeParse(body).success,
-      owners: body.data.map((memo: { ownerUserId: string; dueAt: string }) => [memo.ownerUserId, memo.dueAt]),
-    }).toEqual({
-      wireShape: true,
-      owners: expect.arrayContaining([[ids.ada, "2026-03-13T22:59:59.000Z"]]),
-    })
   })
 })

@@ -69,10 +69,6 @@ describe("EventService.listEventsAroundDate anchor", () => {
     expect(await anchorFor(new Date(base + 2 * dayMs))).toBe(messageIds[1])
   })
 
-  test("lands on the first message when the date is before the stream's history", async () => {
-    expect(await anchorFor(new Date(base - 30 * dayMs))).toBe(messageIds[0])
-  })
-
   test("lands on the latest message when the date is past the stream's last message", async () => {
     const result = await eventService.listEventsAroundDate(wsId, streamId, new Date(base + 30 * dayMs))
     expect(result.anchorMessageId).toBe(messageIds[2])

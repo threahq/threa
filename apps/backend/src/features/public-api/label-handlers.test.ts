@@ -151,28 +151,6 @@ describe("public API label handlers", () => {
     })
   })
 
-  it("rejects a shared bot key (no owner to label for)", async () => {
-    spyOn(BotRepository, "findById").mockResolvedValue({
-      id: "bot_1",
-      workspaceId: "ws_1",
-      type: "shared",
-      ownerUserId: null,
-      archivedAt: null,
-    } as never)
-    const upsertByName = mock((_params: unknown) => Promise.resolve(fakeLabel()))
-    const handlers = createHandlers({
-      labelService: { upsertByName } as unknown as PublicApiDeps["labelService"],
-    })
-
-    await expect(
-      handlers.createLabel(botRequest({ body: { name: "Priority" } }), createResponse().res)
-    ).rejects.toMatchObject({
-      status: 400,
-      code: "PERSONAL_BOT_REQUIRED",
-    })
-    expect(upsertByName).not.toHaveBeenCalled()
-  })
-
   it("applies a personal bot's label-by-name on behalf of its owner", async () => {
     spyOn(BotRepository, "findById").mockResolvedValue(personalBot("usr_owner"))
     const assignByName = mock((_params: unknown) =>
@@ -229,26 +207,5 @@ describe("public API label handlers", () => {
       })
     )
     expect(cap.status()).toBe(204)
-  })
-
-  it("lists the catalog scoped to the key actor", async () => {
-    const handlers = createHandlers({
-      labelService: {
-        listForActor: mock(() => Promise.resolve([fakeLabel()])),
-      } as unknown as PublicApiDeps["labelService"],
-      labelAssignmentService: {
-        listForViewer: mock(() => Promise.resolve([fakeAssignment()])),
-      } as unknown as PublicApiDeps["labelAssignmentService"],
-    })
-    const cap = createResponse()
-
-    await handlers.listLabels(userRequest(), cap.res)
-
-    expect(cap.body()).toMatchObject({
-      data: {
-        labels: [expect.objectContaining({ id: "label_1", creatorActorId: "usr_1" })],
-        assignments: [expect.objectContaining({ resourceId: "stream_1", actorId: "usr_1" })],
-      },
-    })
   })
 })

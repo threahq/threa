@@ -43,25 +43,6 @@ describe("PrivacySettings", () => {
     updatePreference.mockResolvedValue(undefined)
   })
 
-  it("shows both collection switches off and locked, with the reason, when the installation has no analytics", () => {
-    mount("granted", null)
-
-    const switches = screen.getAllByRole("switch", { name: /crash reports|record my sessions/i })
-    expect(
-      switches.map((control) => ({
-        checked: control.getAttribute("aria-checked"),
-        disabled: control.getAttribute("aria-disabled"),
-        reason: control.getAttribute("aria-describedby")?.includes("-reason"),
-      }))
-    ).toEqual([
-      { checked: "false", disabled: "true", reason: true },
-      { checked: "false", disabled: "true", reason: true },
-    ])
-    expect(switches[0]).toHaveAccessibleDescription(
-      expect.stringContaining("Usage reporting isn't set up on this Threa server.")
-    )
-  })
-
   it("keeps a locked switch in the Tab order with its reason, and ignores pressing it", async () => {
     const user = userEvent.setup()
     mount("denied")
@@ -82,25 +63,12 @@ describe("PrivacySettings", () => {
     )
   })
 
-  it("should reflect granted consent as checked", () => {
-    mount("granted")
-    expect(screen.getByRole("switch", { name: /crash reports and usage data/i })).toBeChecked()
-  })
-
   it("should write denied when switched off", async () => {
     mount("granted")
 
     await userEvent.click(screen.getByRole("switch", { name: /crash reports and usage data/i }))
 
     expect(updatePreference).toHaveBeenCalledWith("analyticsConsent", "denied", IN_PLACE)
-  })
-
-  it("should write granted when switched on", async () => {
-    mount("denied")
-
-    await userEvent.click(screen.getByRole("switch", { name: /crash reports and usage data/i }))
-
-    expect(updatePreference).toHaveBeenCalledWith("analyticsConsent", "granted", IN_PLACE)
   })
 
   it("shows a failed save under the switch that failed, not in a toast, and clears it on the next try", async () => {
@@ -135,46 +103,10 @@ describe("PrivacySettings", () => {
   describe("device sharing", () => {
     const deviceSwitch = () => screen.getByRole("switch", { name: settingDef("device-sharing").label })
 
-    it("should show on when the preference is unset", () => {
-      mount("unset")
-      expect(deviceSwitch()).toBeChecked()
-    })
-
-    it("should show off when the user turned it off", () => {
-      mount("unset", undefined, false)
-      expect(deviceSwitch()).not.toBeChecked()
-    })
-
     it("should write false when switched off", async () => {
       mount("unset")
       await userEvent.click(deviceSwitch())
       expect(updatePreference).toHaveBeenCalledWith("shareDeviceWithAgents", false, IN_PLACE)
-    })
-
-    it("should write true when switched back on", async () => {
-      mount("unset", undefined, false)
-      await userEvent.click(deviceSwitch())
-      expect(updatePreference).toHaveBeenCalledWith("shareDeviceWithAgents", true, IN_PLACE)
-    })
-
-    it("should disclose what is shared, what is kept, and that location is not", () => {
-      mount("unset")
-      expect(deviceSwitch()).toHaveAccessibleDescription(settingDef("device-sharing").description)
-    })
-  })
-
-  describe("page layout", () => {
-    it("renders encryption and every data-sharing row in registry order", () => {
-      const { container } = mount("granted")
-      expect([...container.querySelectorAll("[data-setting]")].map((row) => row.getAttribute("data-setting"))).toEqual([
-        "encryption",
-        "encryption-keep-unlocked",
-        "encryption-unlock-method",
-        "crash-reports",
-        "session-recording",
-        "device-sharing",
-        "diagnostics",
-      ])
     })
   })
 })

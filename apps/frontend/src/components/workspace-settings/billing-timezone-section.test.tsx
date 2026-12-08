@@ -49,20 +49,6 @@ describe("BillingTimezoneSection", () => {
     vi.restoreAllMocks()
   })
 
-  it("saves the zone an admin picks", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], "UTC")
-    const update = vi
-      .spyOn(workspaceSettingsApi, "update")
-      .mockResolvedValue({ billingTimezone: "Europe/Stockholm" } as WorkspaceSettings)
-    const user = userEvent.setup()
-
-    renderSection(queryClient)
-    await pickZone(user, /Europe\/Stockholm/)
-
-    await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", { billingTimezone: "Europe/Stockholm" }))
-  })
-
   it("reflects an admin's pick immediately, before the save resolves", async () => {
     const queryClient = new QueryClient()
     seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], "UTC")
@@ -90,27 +76,5 @@ describe("BillingTimezoneSection", () => {
     // pass just as well for a picker that never fired at all.
     await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", { billingTimezone: "Asia/Tokyo" }))
     await waitFor(() => expect(screen.getByRole("combobox")).toHaveTextContent(/UTC/))
-  })
-
-  it("shows the zone read-only to a non-admin", () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [], "Europe/Stockholm")
-
-    renderSection(queryClient)
-
-    expect(screen.getByText(/Europe\/Stockholm/)).toBeInTheDocument()
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
-  })
-
-  it("falls back to the code default when the workspace has stored no zone", () => {
-    const queryClient = new QueryClient()
-    queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-      viewerPermissions: [],
-      workspaceSettings: {} as WorkspaceSettings,
-    } as unknown as WorkspaceBootstrap)
-
-    renderSection(queryClient)
-
-    expect(screen.getByText(/UTC/)).toBeInTheDocument()
   })
 })

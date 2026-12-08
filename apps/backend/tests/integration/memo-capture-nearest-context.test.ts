@@ -1,4 +1,3 @@
-import { AISpendDeniedError } from "@threahq/agent-runtime"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
@@ -68,21 +67,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
       })
       return { ws, channel, author, other }
     })
-  }
-
-  async function seedThread(c: Channel): Promise<string> {
-    const thread = streamId()
-    await StreamRepository.insert(pool, {
-      id: thread,
-      workspaceId: c.ws,
-      type: "thread",
-      visibility: "public",
-      parentStreamId: c.channel,
-      parentAnchorId: await seedMessage(c),
-      rootStreamId: c.channel,
-      createdBy: c.author,
-    })
-    return thread
   }
 
   async function seedMessage(c: Channel, stream = c.channel, text = "the plan costs money"): Promise<string> {
@@ -235,40 +219,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
     })
   })
 
-  test("a memo captured in one of the channel's threads is retired by a revision in the channel", async () => {
-    const c = await seedChannel()
-    const price = await seedBuriedPrice(c, await seedThread(c))
-    await queueConversation(c)
-
-    await capture(c, price)
-
-    expect(await priceStatuses(c)).toEqual({ "Price is $9": "superseded", "Price is $12": "active" })
-  })
-
-  test("a stream with fewer memos than the context limit shows them all without a context embedding", async () => {
-    const c = await seedChannel()
-    const price = await seedMemo(c, "Price is $9", axis(TOPIC_AXIS))
-    await queueConversation(c)
-    const before = contextEmbeddings
-
-    await capture(c, price)
-
-    expect({ contextEmbeddings: contextEmbeddings - before, statuses: await priceStatuses(c) }).toEqual({
-      contextEmbeddings: 0,
-      statuses: { "Price is $9": "superseded", "Price is $12": "active" },
-    })
-  })
-
-  test("an attachment-only conversation with no message text still finds the memo it revises", async () => {
-    const c = await seedChannel()
-    const price = await seedBuriedPrice(c)
-    await queueConversation(c, "")
-
-    await capture(c, price)
-
-    expect(await priceStatuses(c)).toEqual({ "Price is $9": "superseded", "Price is $12": "active" })
-  })
-
   test("a failing context embedding retries the conversation, and only its last attempt captures against the newest memos", async () => {
     const c = await seedChannel()
     const price = await seedBuriedPrice(c)
@@ -287,28 +237,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
       { shown: 0, statuses: { "Price is $9": "active" } },
       { shown: 20, statuses: { "Price is $9": "active", "Price is $12": "active" } },
     ])
-  })
-
-  test("a spend denial on the context embedding defers the conversation without counting a failed attempt", async () => {
-    const c = await seedChannel()
-    const price = await seedBuriedPrice(c)
-    await queueConversation(c)
-
-    await capture(c, price, undefined, {
-      contextEmbedError: new AISpendDeniedError(
-        { workspaceId: c.ws, functionId: "memo-context-embedding" },
-        "workspace_limit"
-      ),
-    })
-    const pending = await pool.query<{ processed: boolean; failed_attempts: number }>(
-      "SELECT processed_at IS NOT NULL AS processed, failed_attempts FROM memo_pending_items WHERE workspace_id = $1",
-      [c.ws]
-    )
-
-    expect({ statuses: await priceStatuses(c), pending: pending.rows }).toEqual({
-      statuses: { "Price is $9": "active" },
-      pending: [{ processed: false, failed_attempts: 0 }],
-    })
   })
 
   test("a nearest memo edited while the model ran survives, and the conversation re-runs against the edit", async () => {

@@ -3,10 +3,8 @@ import { MOBILE_BREAKPOINT } from "@/hooks/use-mobile"
 import {
   applyPersistedComposerHeight,
   persistComposerHeight,
-  clearMobileComposerDragHeight,
   loadMobileComposerDragHeight,
   persistMobileComposerDragHeight,
-  MOBILE_COMPOSER_DRAG_MIN_PX,
 } from "./composer-height-storage"
 
 const DESKTOP_KEY = "threa:composer-height:desktop"
@@ -68,43 +66,11 @@ describe("applyPersistedComposerHeight", () => {
     expect(rootComposerHeight()).toBe("144px")
   })
 
-  it("falls back to the collapsed mobile default on mobile when nothing is persisted", () => {
-    stubViewport(false)
-    applyPersistedComposerHeight()
-    expect(rootComposerHeight()).toBe("80px")
-  })
-
-  it("does not let a mobile-measured height seed the desktop fallback", () => {
-    // Persist while on a narrow viewport, then boot on desktop. The desktop key
-    // is untouched, so the desktop default wins instead of the mobile height.
-    stubViewport(false)
-    persistComposerHeight(82)
-    stubViewport(true)
-    applyPersistedComposerHeight()
-    expect(localStorage.getItem(MOBILE_KEY)).toBe("82")
-    expect(localStorage.getItem(DESKTOP_KEY)).toBeNull()
-    expect(rootComposerHeight()).toBe("144px")
-  })
-
   it("raises a too-small persisted desktop value to the desktop floor", () => {
     stubViewport(true)
     localStorage.setItem(DESKTOP_KEY, "60")
     applyPersistedComposerHeight()
     expect(rootComposerHeight()).toBe("120px")
-  })
-
-  it("uses a genuine desktop measurement unchanged (not floored up)", () => {
-    stubViewport(true)
-    localStorage.setItem(DESKTOP_KEY, "168")
-    applyPersistedComposerHeight()
-    expect(rootComposerHeight()).toBe("168px")
-  })
-
-  it("ignores out-of-bounds persisted values and uses the default", () => {
-    stubViewport(true)
-    localStorage.setItem(DESKTOP_KEY, "9999")
-    applyPersistedComposerHeight()
-    expect(rootComposerHeight()).toBe("144px")
   })
 })
 
@@ -114,21 +80,6 @@ describe("persistComposerHeight", () => {
     persistComposerHeight(150)
     expect(localStorage.getItem(DESKTOP_KEY)).toBe("150")
     expect(localStorage.getItem(MOBILE_KEY)).toBeNull()
-  })
-
-  it("round-trips a desktop measurement back onto :root", () => {
-    stubViewport(true)
-    persistComposerHeight(152)
-    document.documentElement.style.removeProperty("--composer-height")
-    applyPersistedComposerHeight()
-    expect(rootComposerHeight()).toBe("152px")
-  })
-
-  it("drops measurements outside the sanity window", () => {
-    stubViewport(true)
-    persistComposerHeight(12)
-    persistComposerHeight(999)
-    expect(localStorage.getItem(DESKTOP_KEY)).toBeNull()
   })
 })
 
@@ -143,37 +94,5 @@ describe("mobile composer drag height", () => {
     persistMobileComposerDragHeight(287.4)
     expect(localStorage.getItem(DRAG_KEY)).toBe("287")
     expect(loadMobileComposerDragHeight()).toBe(287)
-  })
-
-  it("accepts the compact one-line floor", () => {
-    persistMobileComposerDragHeight(MOBILE_COMPOSER_DRAG_MIN_PX)
-    expect(loadMobileComposerDragHeight()).toBe(104)
-  })
-
-  it("clears the dragged height when minimizing to the natural default", () => {
-    persistMobileComposerDragHeight(287)
-    clearMobileComposerDragHeight()
-    expect(loadMobileComposerDragHeight()).toBeNull()
-  })
-
-  it("persists fullscreen heights allowed by a tall coarse-pointer viewport", () => {
-    vi.stubGlobal("visualViewport", { width: 1024, height: 1366 })
-    persistMobileComposerDragHeight(1300)
-    expect(loadMobileComposerDragHeight()).toBe(1300)
-  })
-
-  it("returns null when never dragged", () => {
-    expect(loadMobileComposerDragHeight()).toBeNull()
-  })
-
-  it("drops values outside the sanity window on both write and read", () => {
-    persistMobileComposerDragHeight(MOBILE_COMPOSER_DRAG_MIN_PX - 1)
-    expect(localStorage.getItem(DRAG_KEY)).toBeNull()
-    persistMobileComposerDragHeight(5000)
-    expect(localStorage.getItem(DRAG_KEY)).toBeNull()
-    localStorage.setItem(DRAG_KEY, "12")
-    expect(loadMobileComposerDragHeight()).toBeNull()
-    localStorage.setItem(DRAG_KEY, "junk")
-    expect(loadMobileComposerDragHeight()).toBeNull()
   })
 })

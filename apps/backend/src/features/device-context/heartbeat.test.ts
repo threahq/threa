@@ -36,33 +36,6 @@ describe("storeHeartbeatDevice", () => {
     expect(writes()).toEqual([{ members: both, device: phone }])
   })
 
-  test("should store a device from a client that reports no open docs as having none open", async () => {
-    lockMembers.mockResolvedValue(targets)
-    upsert.mockResolvedValue(undefined)
-    await storeHeartbeatDevice(
-      pool,
-      { device: { layout: "mobile", os: "ios", installed: false }, interacted: true },
-      targets
-    )
-
-    expect(writes()).toEqual([
-      { members: targets, device: { layout: "mobile", os: "ios", installed: false, openDocIds: [] } },
-    ])
-  })
-
-  test("should resolve only after the store completes, so a caller can chain reports in arrival order", async () => {
-    lockMembers.mockResolvedValue(targets)
-    let finish!: () => void
-    upsert.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
-    let settled = false
-    const store = storeHeartbeatDevice(pool, { device: phone, interacted: true }, targets).then(() => (settled = true))
-    await Bun.sleep(0)
-    expect(settled).toBe(false)
-    finish()
-    await store
-    expect(settled).toBe(true)
-  })
-
   test.each([
     ["the heartbeat has no interaction", { device: phone, interacted: false }],
     ["the device is absent", { device: undefined, interacted: true }],

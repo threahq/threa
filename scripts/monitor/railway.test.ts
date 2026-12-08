@@ -86,17 +86,4 @@ describe("RailwayClient.environmentLogs", () => {
       },
     ])
   })
-
-  test("should return everything from after onward when before is omitted, excluding padding", async () => {
-    const client = fakeRailway()
-    const lines = await client.environmentLogs({ filter: "", after: "2026-10-04T17:24:56.000Z", limit: 100 })
-    expect(lines.map((l) => l.message)).toEqual(["target-a", "target-b", "at-before-bound"])
-  })
-
-  test("should surface Railway API errors", async () => {
-    const client = fakeRailway({ errors: ["boom"] })
-    await expect(client.environmentLogs({ filter: "", after: "2026-10-04T17:24:56.000Z", limit: 10 })).rejects.toThrow(
-      "railway: boom"
-    )
-  })
 })

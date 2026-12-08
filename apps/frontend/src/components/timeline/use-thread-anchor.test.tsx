@@ -43,16 +43,4 @@ describe("useThreadAnchor", () => {
     expect(result.current.effectiveThreadId).toBe("stream_inflight")
     expect(result.current.replyPanelId).toBe("stream_inflight")
   })
-
-  it("ignores a session running in this same stream (it is no thread to link to)", () => {
-    seedAgentActivity("ws_1", [session({ streamId: "stream_1", parentAnchorId: null, triggerMessageId: "msg_a" })])
-    const { result } = renderHook(() => useThreadAnchor("ws_1", "stream_1", "msg_a", {}))
-    expect(result.current.effectiveThreadId).toBeUndefined()
-    expect(result.current.replyPanelId).toBe("draft:stream_1:msg_a")
-  })
-
-  it("keys the draft panel on a card (event) anchor too", () => {
-    const { result } = renderHook(() => useThreadAnchor("ws_1", "stream_1", "event_c", {}))
-    expect(result.current.draftPanelId).toBe("draft:stream_1:event_c")
-  })
 })

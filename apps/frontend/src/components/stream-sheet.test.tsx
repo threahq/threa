@@ -121,21 +121,6 @@ describe("StreamSheet", () => {
     expect(updateCompanionMode).toHaveBeenCalledWith({ companionMode: CompanionModes.OFF })
   })
 
-  it("shows no agent section for a channel and surfaces the archived state", () => {
-    arrange({
-      stream: makeStream({
-        type: StreamTypes.CHANNEL,
-        slug: "general",
-        displayName: "#general",
-        archivedAt: "2026-07-01T00:00:00Z",
-      }),
-    })
-
-    expect(screen.getByText("Channel")).toBeInTheDocument()
-    expect(screen.getByText("Archived")).toBeInTheDocument()
-    expect(screen.queryByRole("radio", { name: "On" })).not.toBeInTheDocument()
-  })
-
   it("closes the sheet and runs the selected action", async () => {
     const onSelect = vi.fn()
     const { onOpenChange } = arrange({

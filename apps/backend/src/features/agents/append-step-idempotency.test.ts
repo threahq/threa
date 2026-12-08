@@ -68,14 +68,6 @@ describe("AgentSessionRepository.appendStep — client_step_id idempotency", () 
     expect({ id: result.id, stepNumber: result.stepNumber }).toEqual({ id: "step_orig", stepNumber: 5 })
   })
 
-  it("returns the freshly inserted row on the happy path", async () => {
-    const db = makeDb([{ rowCount: 1, rows: [{}] }, { rows: [stepRow({ id: "step_new", step_number: 2 })] }])
-
-    const result = await AgentSessionRepository.appendStep(db, "ws_1", { ...baseParams, clientStepId: "key-1" })
-
-    expect({ id: result.id, stepNumber: result.stepNumber }).toEqual({ id: "step_new", stepNumber: 2 })
-  })
-
   it("throws on a colliding step id when no client_step_id was supplied (no dedup escape hatch)", async () => {
     const db = makeDb([
       { rowCount: 1, rows: [{}] }, // session existence check

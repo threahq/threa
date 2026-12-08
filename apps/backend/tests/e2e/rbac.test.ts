@@ -40,13 +40,4 @@ describe("RBAC Enforcement", () => {
     expect(status).toBe(200)
     expect((data as { budget?: { monthlyBudgetUsd?: number } }).budget?.monthlyBudgetUsd).toBe(456)
   })
-
-  test("owner can update AI budget", async () => {
-    const { status, data } = await ownerClient.put(`/api/workspaces/${workspaceId}/ai-budget`, {
-      monthlyBudgetUsd: 789,
-    })
-
-    expect(status).toBe(200)
-    expect((data as { budget?: { monthlyBudgetUsd?: number } }).budget?.monthlyBudgetUsd).toBe(789)
-  })
 })

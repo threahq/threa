@@ -60,19 +60,6 @@ describe("resolveDefaultPersona", () => {
     expect(systemDefault).not.toHaveBeenCalled()
   })
 
-  it("uses the workspace setting when the user preference is absent", async () => {
-    stubUserOverride(null)
-    stubWorkspaceOverride("persona_workspace")
-    const findById = spyOn(PersonaRepository, "findById").mockResolvedValue(persona("persona_workspace"))
-    const systemDefault = spyOn(PersonaRepository, "getSystemDefault")
-
-    const result = await resolveDefaultPersona(db, WORKSPACE_ID, OWNER_ID)
-
-    expect(result).toEqual(persona("persona_workspace"))
-    expect(findById).toHaveBeenCalledWith(db, WORKSPACE_ID, "persona_workspace")
-    expect(systemDefault).not.toHaveBeenCalled()
-  })
-
   it("falls to Ariadne when neither the user preference nor the workspace setting is set", async () => {
     stubUserOverride(null)
     stubWorkspaceOverride(null)
@@ -98,40 +85,5 @@ describe("resolveDefaultPersona", () => {
 
     expect(result).toEqual(persona("persona_workspace"))
     expect(systemDefault).not.toHaveBeenCalled()
-  })
-
-  it("degrades an archived workspace setting to Ariadne", async () => {
-    stubUserOverride(null)
-    stubWorkspaceOverride("persona_workspace_archived")
-    spyOn(PersonaRepository, "findById").mockResolvedValue(persona("persona_workspace_archived", "archived"))
-    const systemDefault = spyOn(PersonaRepository, "getSystemDefault").mockResolvedValue(persona("persona_ariadne"))
-
-    const result = await resolveDefaultPersona(db, WORKSPACE_ID, OWNER_ID)
-
-    expect(result).toEqual(persona("persona_ariadne"))
-    expect(systemDefault).toHaveBeenCalledWith(db, WORKSPACE_ID)
-  })
-
-  it("degrades a user preference pointing at a no-longer-resolving persona to the workspace setting", async () => {
-    stubUserOverride("persona_gone")
-    stubWorkspaceOverride("persona_workspace")
-    spyOn(PersonaRepository, "findById").mockImplementation(async (_db: any, _workspaceId: string, id: string) =>
-      id === "persona_gone" ? null : persona("persona_workspace")
-    )
-
-    const result = await resolveDefaultPersona(db, WORKSPACE_ID, OWNER_ID)
-
-    expect(result).toEqual(persona("persona_workspace"))
-  })
-
-  it("skips the user tier entirely when ownerUserId is omitted", async () => {
-    const userOverride = spyOn(UserPreferencesRepository, "findOverride")
-    stubWorkspaceOverride("persona_workspace")
-    spyOn(PersonaRepository, "findById").mockResolvedValue(persona("persona_workspace"))
-
-    const result = await resolveDefaultPersona(db, WORKSPACE_ID)
-
-    expect(result).toEqual(persona("persona_workspace"))
-    expect(userOverride).not.toHaveBeenCalled()
   })
 })

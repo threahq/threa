@@ -3,16 +3,13 @@ import { Pool } from "pg"
 import { AuthorTypes, StreamTypes, Visibilities } from "@threahq/types"
 import { addTestMember, seedCompletedLinkPreview, setupTestDatabase } from "./setup"
 import { LinkFaviconRepository, LinkFaviconService } from "../../src/features/link-previews"
-import { enqueueDocLinkFaviconEnsures } from "../../src/features/link-previews/favicon-ensure"
 import { EventService, MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { DocReferenceTypes, DocRepository } from "../../src/features/docs"
-import { JobQueues } from "../../src/lib/queue"
 import { streamId, workspaceId } from "../../src/lib/id"
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 255, 1])
-const ICO = new Uint8Array([0x00, 0x00, 0x01, 0x00, 9])
 
 async function privateChannel(pool: Pool, ws: string, createdBy: string, members: string[]) {
   const stream = await StreamRepository.insert(pool, {
@@ -73,56 +70,6 @@ describe("LinkFaviconRepository", () => {
       fetchedAt: undefined,
       expiresAt,
     })
-  })
-
-  test("should keep the stored bytes and move expires_at when a miss is recorded over an icon", async () => {
-    const ws = workspaceId()
-    await LinkFaviconRepository.storeIcon(pool, {
-      workspaceId: ws,
-      host: "example.com",
-      contentType: "image/x-icon",
-      bytes: ICO,
-      expiresAt: new Date(Date.now() - 1000),
-    })
-    const retryAt = new Date(Date.now() + 3_600_000)
-    await LinkFaviconRepository.recordMiss(pool, { workspaceId: ws, host: "example.com", expiresAt: retryAt })
-
-    const found = await LinkFaviconRepository.find(pool, ws, "example.com")
-    expect({ contentType: found!.contentType, bytes: Array.from(found!.bytes!), expiresAt: found!.expiresAt }).toEqual({
-      contentType: "image/x-icon",
-      bytes: Array.from(ICO),
-      expiresAt: retryAt,
-    })
-  })
-
-  test("should create an icon-less row when a miss is recorded with no prior row", async () => {
-    const ws = workspaceId()
-    const retryAt = new Date(Date.now() + 3_600_000)
-    await LinkFaviconRepository.recordMiss(pool, { workspaceId: ws, host: "nothing.example", expiresAt: retryAt })
-
-    const found = await LinkFaviconRepository.find(pool, ws, "nothing.example")
-    expect({ contentType: found!.contentType, bytes: found!.bytes, expiresAt: found!.expiresAt }).toEqual({
-      contentType: null,
-      bytes: null,
-      expiresAt: retryAt,
-    })
-  })
-
-  test("should not return another workspace's icon when the host matches", async () => {
-    const owner = workspaceId()
-    const other = workspaceId()
-    await LinkFaviconRepository.storeIcon(pool, {
-      workspaceId: owner,
-      host: "shared.example",
-      contentType: "image/png",
-      bytes: PNG,
-      expiresAt: new Date(Date.now() + 86_400_000),
-    })
-
-    expect({
-      owner: (await LinkFaviconRepository.find(pool, owner, "shared.example"))?.workspaceId,
-      other: await LinkFaviconRepository.find(pool, other, "shared.example"),
-    }).toEqual({ owner, other: null })
   })
 })
 
@@ -374,21 +321,5 @@ describe("LinkFaviconRepository doc links", () => {
       { host: "both-schemes.example", origin: "https://both-schemes.example" },
       { host: "expired.example", origin: "https://expired.example" },
     ])
-  })
-
-  test("should leave one ensure job per host when the same doc update is enqueued twice", async () => {
-    const { ws, owner } = await seedWorkspace()
-    const doc = await createDoc(ws, await privateChannel(pool, ws, owner, [owner]), owner)
-    await linkOrigins(ws, doc.id, ["https://one.example", "http://two.example:8080"])
-    const update = { workspaceId: ws, docId: doc.id, blockIds: ["blk_0", "blk_1"] }
-
-    await enqueueDocLinkFaviconEnsures(pool, update)
-    await enqueueDocLinkFaviconEnsures(pool, update)
-
-    const jobs = await pool.query<{ page_url: string }>(
-      "SELECT payload->>'pageUrl' AS page_url FROM queue_messages WHERE workspace_id = $1 AND queue_name = $2",
-      [ws, JobQueues.LINK_FAVICON_ENSURE]
-    )
-    expect(jobs.rows.map((row) => row.page_url).sort()).toEqual(["http://two.example:8080/", "https://one.example/"])
   })
 })

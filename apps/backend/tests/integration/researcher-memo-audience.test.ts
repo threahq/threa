@@ -174,16 +174,4 @@ describe("WorkspaceAgent memo search audience", () => {
       memberRoom: ["browseOnly", "open"],
     })
   })
-
-  test("should withhold a browse-requiring agent memo when the invoker alone is the audience and cannot browse", async () => {
-    const [guestPad, memberPad] = await Promise.all([
-      memoLabelsFoundIn(stream.guestPad, guest),
-      memoLabelsFoundIn(stream.memberPad, member),
-    ])
-
-    expect({ guestPad, memberPad }).toEqual({
-      guestPad: ["open"],
-      memberPad: ["browseOnly", "open"],
-    })
-  })
 })

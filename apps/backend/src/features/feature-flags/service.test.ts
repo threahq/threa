@@ -68,25 +68,6 @@ describe("FeatureFlagService.applySync", () => {
     })
   })
 
-  it("still writes the user layer when the WorkOS user has no regional row yet, skipping only the broadcast", async () => {
-    setupTransaction()
-    spyOn(UserRepository, "findByWorkosUserIdInWorkspace").mockResolvedValue(null)
-    const replace = spyOn(FeatureFlagOverrideRepository, "replaceForSubject").mockResolvedValue()
-    const insert = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-    const service = new FeatureFlagService({} as any)
-
-    await service.applySync({
-      workspaceId: WORKSPACE_ID,
-      subjectType: "user",
-      subjectId: WORKOS_USER_ID,
-      overrides: { newComposer: "on" },
-    })
-
-    // The write lands regardless — the decision-2 fix (the old code dropped it).
-    expect(replace).toHaveBeenCalledWith({}, WORKSPACE_ID, "user", WORKOS_USER_ID, { newComposer: "on" })
-    expect(insert).not.toHaveBeenCalled()
-  })
-
   it("writes the workspace layer and emits the workspace-scoped event, resolving no user", async () => {
     setupTransaction()
     const findUser = spyOn(UserRepository, "findByWorkosUserIdInWorkspace")

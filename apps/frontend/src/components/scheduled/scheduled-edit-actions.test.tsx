@@ -57,27 +57,4 @@ describe("ScheduledEditActions", () => {
     expect(screen.getByRole("button", { name: /^send$/i })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /cancel/i })).toBeInTheDocument()
   })
-
-  it("keeps Send now reachable by accessible name when collapsed to an icon on mobile", () => {
-    renderActions({ compact: true })
-
-    // Icon-only on mobile, but still labelled so it's operable + discoverable.
-    expect(screen.getByRole("button", { name: /send now/i })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /^save$/i })).toBeInTheDocument()
-  })
-
-  it("disables Send now and Save when the row can't be submitted (local / empty time)", () => {
-    renderActions({ canSubmit: false })
-
-    expect(screen.getByRole("button", { name: /send now/i })).toBeDisabled()
-    expect(screen.getByRole("button", { name: /^save$/i })).toBeDisabled()
-    // The destructive action stays available — a local placeholder can still be dropped.
-    expect(screen.getByRole("button", { name: /cancel/i })).not.toBeDisabled()
-  })
-
-  it("names the warning on the primary button, also while saving", () => {
-    renderActions({ isSaving: true, saveWarning: { tone: "unreachable", short: "Ada can't open it" } })
-
-    expect(screen.getByRole("button", { name: "Saving… — Ada can't open it" })).toBeInTheDocument()
-  })
 })

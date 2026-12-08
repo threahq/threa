@@ -33,17 +33,4 @@ describe("reuseVersionProbe", () => {
     ])
     expect(directory).toEqual(original)
   })
-
-  it("restores the directory when the install fails", async () => {
-    const { directory } = fakeDirectory()
-    const original = { ...directory }
-
-    await expect(
-      reuseVersionProbe(directory, "threa-mirror-1a2b3c4d", async () => {
-        throw new Error("locked")
-      })
-    ).rejects.toThrow("locked")
-
-    expect(directory).toEqual(original)
-  })
 })

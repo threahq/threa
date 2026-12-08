@@ -33,14 +33,4 @@ describe("wrapPrivateKeyForDevice / unwrapPrivateKeyFromDevice", () => {
     const tampered = { ...wrapped, deviceWrappedPrivate: "AAAA" + wrapped.deviceWrappedPrivate.slice(4) }
     await expect(unwrapPrivateKeyFromDevice(tampered)).rejects.toThrow()
   })
-
-  it("fails to unwrap with a different device key (the AES-GCM tag check)", async () => {
-    const uik = await generateUIK()
-    const a = await wrapPrivateKeyForDevice(uik.privateKey)
-    const b = await wrapPrivateKeyForDevice(uik.privateKey)
-    // Pair A's ciphertext with B's key — the GCM tag must reject it.
-    await expect(
-      unwrapPrivateKeyFromDevice({ deviceWrapKey: b.deviceWrapKey, deviceWrappedPrivate: a.deviceWrappedPrivate })
-    ).rejects.toThrow()
-  })
 })

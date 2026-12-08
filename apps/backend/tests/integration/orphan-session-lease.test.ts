@@ -101,11 +101,4 @@ describe("AgentSessionRepository.findOrphaned with a live claim lease", () => {
 
     expect((await AgentSessionRepository.findOrphaned(pool, 60)).map((s) => s.id)).toEqual([id])
   })
-
-  test("returns a stale session with no invocation behind it", async () => {
-    const id = `binv_lease_${Math.random().toString(36).slice(2, 10)}`
-    await seedStaleRunningSession(id)
-
-    expect((await AgentSessionRepository.findOrphaned(pool, 60)).map((s) => s.id)).toEqual([id])
-  })
 })

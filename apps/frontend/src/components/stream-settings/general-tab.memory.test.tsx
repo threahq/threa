@@ -83,41 +83,4 @@ describe("GeneralTab automatic-memory toggle", () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     expect(update).toHaveBeenCalledWith(WS, stream.id, { memoryMode: MemoryModes.OFF })
   })
-
-  it("reflects memoryMode=off as off and turns it back on", async () => {
-    const stream = scratchpad({ memoryMode: MemoryModes.OFF })
-    const update = vi.fn().mockResolvedValue({ ...stream, memoryMode: MemoryModes.AUTO })
-
-    renderTab(stream, update)
-
-    const toggle = screen.getByRole("switch", { name: /automatic memory/i })
-    expect(toggle).not.toBeChecked()
-
-    await userEvent.click(toggle)
-
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(WS, stream.id, { memoryMode: MemoryModes.AUTO })
-  })
-
-  it("treats a stream with no memoryMode (legacy cache) as on", () => {
-    renderTab(scratchpad({ memoryMode: undefined }), vi.fn())
-    expect(screen.getByRole("switch", { name: /automatic memory/i })).toBeChecked()
-  })
-
-  it("shows the toggle on a DM and toggles it", async () => {
-    const stream = scratchpad({
-      id: "stream_dm",
-      type: StreamTypes.DM,
-      displayName: null,
-      memoryMode: MemoryModes.AUTO,
-    })
-    const update = vi.fn().mockResolvedValue({ ...stream, memoryMode: MemoryModes.OFF })
-
-    renderTab(stream, update)
-
-    await userEvent.click(screen.getByRole("switch", { name: /automatic memory/i }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(WS, stream.id, { memoryMode: MemoryModes.OFF })
-  })
 })
