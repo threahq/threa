@@ -1,6 +1,7 @@
 import type { ThreaApiClient } from "../api-client"
 import { renderMemoDetail, renderMemoRecall, renderMemoResults } from "../commands/memos"
 import { renderWhoami } from "../commands/identity"
+import { createSkillCommand } from "../commands/skill"
 import { getMemo, MEMO_LIMIT_MAX, recallMemos, searchMemos, whoami, type MemoSearchArgs } from "../ops"
 import {
   arrayFlag,
@@ -20,7 +21,7 @@ import { connectCommand, type MemoryIo } from "./connect"
 import { conversationsCommand } from "./conversations"
 import { messagesCommand } from "./messages"
 
-/** `connect` is the one no-config command, and gets only `io`. */
+/** The no-config commands (`connect`, `skill`) get only `io`. */
 export interface MemoryContext {
   client: ThreaApiClient
   config: MemoryConfig
@@ -263,6 +264,7 @@ export const MEMORY_COMMANDS: MemoryCommand[] = [
   conversationsCommand,
   whoamiCommand,
   channelsCommand,
+  createSkillCommand<MemoryContext>("memory-cli", "memory"),
   mcpCommand,
   connectCommand,
 ]

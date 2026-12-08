@@ -643,7 +643,7 @@ test("a channel name matching two channels is exit 2 listing both ids; no match 
   })
 })
 
-test("mcp serve signals serve mode without a request; --help lists exactly the ten commands", async () => {
+test("mcp serve signals serve mode without a request; --help lists exactly the eleven commands", async () => {
   const serve = await memory(["mcp", "serve"])
   const help = await memory(["--help"])
 
@@ -655,6 +655,18 @@ test("mcp serve signals serve mode without a request; --help lists exactly the t
   expect({ serve: serve.serve, requests: fake.requests, commands }).toEqual({
     serve: true,
     requests: [],
-    commands: ["search", "list", "get", "recall", "messages", "conversations", "whoami", "channels", "mcp", "connect"],
+    commands: [
+      "search",
+      "list",
+      "get",
+      "recall",
+      "messages",
+      "conversations",
+      "whoami",
+      "channels",
+      "skill",
+      "mcp",
+      "connect",
+    ],
   })
 })

@@ -239,6 +239,7 @@ memory channels off "#partners"                        # pause memory for a chan
 memory channels on stream_123                          # let memory read it again
 memory mcp serve                                       # the MCP server, on stdio
 memory connect --url https://memory.example.com        # sign in and save a key for this machine
+memory skill install                                   # install the memory-cli agent skill into ~/.claude/skills
 ```
 
 `search` and `list` take the same filters: `--knowledge-type` and `--memo-type` (repeatable), `--tag` (repeatable), `--before` and `--after` (ISO-8601, matched against when the source messages were posted), `--limit` (up to 100, default 20), `--exact` and `--mine`. `list` is a search without a query. Output and exit codes are the same as `threa`: text by default, `--json` for the service's response unchanged, and exit 0 on success, 1 on an API error, 2 on a usage or config error. A memo you cannot read is a 404, the same as one that does not exist.
