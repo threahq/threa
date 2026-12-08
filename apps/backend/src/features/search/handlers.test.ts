@@ -88,6 +88,27 @@ describe("search handlers", () => {
     })
   })
 
+  it("should return no results and never call the search service when the in: filter resolves to no streams", async () => {
+    spyOn(accessModule, "resolveInFilterStreamIds").mockResolvedValue([])
+    spyOn(accessModule, "resolveUserAccessibleStreamIds").mockResolvedValue(["stream_everything"])
+    const { handlers, searchClusters } = createHandlers({})
+    const res = createResponse()
+
+    await handlers.search(createRequest({ body: { query: "deploy", in: ["usr_no_dm"] } }) as never, res as never)
+
+    expect({ body: res.body, searched: searchClusters.mock.calls.length }).toEqual({
+      body: {
+        results: [],
+        clusters: [],
+        memos: [],
+        excludedE2eStreamCount: 0,
+        refine: null,
+        queryLogId: null,
+      },
+      searched: 0,
+    })
+  })
+
   it("passes the refine trail to the service, logs it with the params, and echoes the outcome", async () => {
     spyOn(accessModule, "resolveUserAccessibleStreamIds").mockResolvedValue([])
     const refine = { applied: true, note: "Kept the decisions" }
