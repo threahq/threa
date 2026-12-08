@@ -3,7 +3,7 @@ import { type Page } from "@playwright/test"
 // so the bare specifier does not resolve here. Type-only, so nothing of the
 // package is pulled in at runtime.
 import { type PerformanceCapture } from "../../packages/types/src/performance-capture"
-import { expectApiOk } from "./helpers"
+import { expectApiOk, sendApiOk } from "./helpers"
 
 /**
  * Fixture helpers for performance reproduction specs. Helpers only — no new
@@ -31,12 +31,16 @@ export async function seedStream(
     const end = Math.min(start + BATCH_SIZE - 1, count)
     const batch: Promise<void>[] = []
     for (let i = start; i <= end; i++) {
+      // A seed write is idempotent by its own client id: Wrangler's restart 503
+      // can arrive after the row committed, and a retry must return that row
+      // instead of inserting a second one.
+      const data = {
+        streamId,
+        content: `${prefix} msg-${String(i).padStart(4, "0")}`,
+        clientMessageId: crypto.randomUUID(),
+      }
       batch.push(
-        page.request
-          .post(`/api/workspaces/${workspaceId}/messages`, {
-            data: { streamId, content: `${prefix} msg-${String(i).padStart(4, "0")}` },
-          })
-          .then((r) => expectApiOk(r, `Seed message ${i}`))
+        sendApiOk(() => page.request.post(`/api/workspaces/${workspaceId}/messages`, { data }), `Seed message ${i}`)
       )
     }
     await Promise.all(batch)
