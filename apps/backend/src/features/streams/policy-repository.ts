@@ -1,13 +1,13 @@
-import type { ToolPrivacyPolicy } from "@threahq/types"
+import { StreamTypes, type ToolPrivacyPolicy } from "@threahq/types"
 import type { Querier } from "../../db"
+import type { Stream } from "./repository"
 import { sql } from "../../db"
 
 /**
  * Per-stream agent policies (`stream_policies`). A row exists only to RESTRICT:
  * absence means "no restriction", so every stream is unrestricted until a
  * policy is set. Rows are keyed by non-thread root streams — threads inherit
- * their root's policy, mirroring stream access (INV-62) — so callers resolve
- * thread → `rootStreamId` before looking up.
+ * their root's policy, mirroring stream access (INV-62).
  */
 export const StreamPoliciesRepository = {
   /**
@@ -15,7 +15,12 @@ export const StreamPoliciesRepository = {
    * `null` for "no restriction" (no row). Category values are validated in
    * code, not by the schema (INV-3).
    */
-  async getToolPolicy(db: Querier, workspaceId: string, streamId: string): Promise<ToolPrivacyPolicy> {
+  async getToolPolicy(
+    db: Querier,
+    workspaceId: string,
+    stream: Pick<Stream, "id" | "type" | "rootStreamId">
+  ): Promise<ToolPrivacyPolicy> {
+    const streamId = stream.type === StreamTypes.THREAD ? (stream.rootStreamId ?? stream.id) : stream.id
     const result = await db.query<{ allowed_tool_categories: string[] }>(sql`
       SELECT allowed_tool_categories
       FROM stream_policies

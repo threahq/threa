@@ -523,7 +523,7 @@ export class EnclaveClaimService {
       this.userPreferencesService.getPreferences(workspaceId, trigger.authorId),
       UserRepository.findByIds(pool, workspaceId, [trigger.authorId]),
       // Tool-privacy policy, keyed by the root like the rest of the E2E identity.
-      StreamPoliciesRepository.getToolPolicy(pool, workspaceId, e2eStreamId),
+      StreamPoliciesRepository.getToolPolicy(pool, workspaceId, triggerStream),
     ])
     if (!rootStream) return completeAsNoOp("root stream gone")
     // Display name for the enclave's "Triggered by" CONTEXT step (metadata only).

@@ -200,7 +200,7 @@ describe("EnclaveClaimService.claimTurn", () => {
     // the root's SSK and carries no wraps of its own.
     spyOn(StreamRepository, "findById").mockImplementation((async (_p: unknown, _workspaceId: string, id: string) =>
       id === "stream_1"
-        ? { id: "stream_1", workspaceId: "ws_1", rootStreamId: "stream_root" }
+        ? { id: "stream_1", workspaceId: "ws_1", type: "thread", rootStreamId: "stream_root" }
         : { id: "stream_root", workspaceId: "ws_1", rootStreamId: null }) as never)
     const getE2e = spyOn(E2eStreamsRepository, "getByStreamId").mockResolvedValue({ ...E2E, streamId: "stream_root" })
     const listWraps = spyOn(StreamE2eKeyWrapsRepository, "listForStream").mockResolvedValue([WRAP])
@@ -217,7 +217,11 @@ describe("EnclaveClaimService.claimTurn", () => {
     // Key material (e2e row + wraps) and the tool policy are fetched against the root...
     expect(getE2e).toHaveBeenCalledWith(pool, "ws_1", "stream_root")
     expect(listWraps).toHaveBeenCalledWith(pool, "ws_1", "stream_root")
-    expect(getPolicy).toHaveBeenCalledWith(pool, "ws_1", "stream_root")
+    expect(getPolicy).toHaveBeenCalledWith(
+      pool,
+      "ws_1",
+      expect.objectContaining({ id: "stream_1", rootStreamId: "stream_root" })
+    )
     // ...the assignment carries the root id, so the enclave unwraps under the
     // AAD the wraps were sealed with...
     expect(assignment!.streamId).toBe("stream_root")

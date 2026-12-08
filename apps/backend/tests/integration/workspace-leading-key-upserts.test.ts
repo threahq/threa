@@ -208,7 +208,12 @@ describe("workspace-leading ON CONFLICT arbiters", () => {
       landsAs: () => ["workspace"],
       write: (ws, ids, writer) =>
         StreamPoliciesRepository.setToolPolicy(pool, ws, ids.stream, writer === 0 ? ["web"] : ["workspace"]),
-      read: (ws, ids) => StreamPoliciesRepository.getToolPolicy(pool, ws, ids.stream),
+      read: (ws, ids) =>
+        StreamPoliciesRepository.getToolPolicy(pool, ws, {
+          id: ids.stream,
+          type: StreamTypes.SCRATCHPAD,
+          rootStreamId: null,
+        }),
     },
     {
       name: "a brief",

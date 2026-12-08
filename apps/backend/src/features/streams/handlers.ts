@@ -997,7 +997,7 @@ export function createStreamHandlers({
       const toolPolicyReads: Promise<[ToolPrivacyPolicy, ToolPrivacyCategory[] | undefined]> =
         stream.type === StreamTypes.SCRATCHPAD
           ? Promise.all([
-              streamService.getStreamToolPolicy(workspaceId, stream.id),
+              streamService.getStreamToolPolicy(workspaceId, stream),
               workspaceIntegrationService.getAvailableToolCategories(workspaceId),
             ])
           : Promise.resolve([null, undefined])

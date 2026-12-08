@@ -597,7 +597,7 @@ export class PersonaAgent {
       // For a channel mention the eager thread created below inherits from the
       // channel (= this streamId) the same way.
       const policyStreamId = stream.type === StreamTypes.THREAD ? (stream.rootStreamId ?? streamId) : streamId
-      const streamToolPolicy = await StreamPoliciesRepository.getToolPolicy(client, workspaceId, policyStreamId)
+      const streamToolPolicy = await StreamPoliciesRepository.getToolPolicy(client, workspaceId, stream)
 
       // The surface a thread actually belongs to. `update_user_settings` is
       // offered on scratchpads and on threads rooted in one, so it needs the
