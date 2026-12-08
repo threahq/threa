@@ -121,6 +121,43 @@ describe("Sparse read overlay", () => {
     ])
   })
 
+  test("should prune overlay at or below the watermark when no compaction run exists", async () => {
+    const reader = userId()
+    const { wid, sid, authorId } = await seedChannel([reader])
+    const [msg1, msg2, msg3, , msg5] = await sendMessages(wid, sid, authorId, 5)
+    await withTransaction(pool, (client) =>
+      applySparseRead(client, { workspaceId: wid, streamId: sid, memberId: reader, messageIds: [msg1, msg2, msg3] })
+    )
+
+    const snapshot = await withTransaction(pool, (client) =>
+      applySparseRead(client, { workspaceId: wid, streamId: sid, memberId: reader, messageIds: [msg1, msg5] })
+    )
+
+    expect({
+      readMessageIds: snapshot.readMessageIds,
+      unread: await effectiveUnread(wid, sid, reader),
+    }).toEqual({ readMessageIds: [msg5], unread: 1 })
+  })
+
+  test("should prune overlay at or below the previous message when markUnread advances the watermark", async () => {
+    const reader = userId()
+    const { wid, sid, authorId } = await seedChannel([reader])
+    const [msg1, , msg3, , msg5] = await sendMessages(wid, sid, authorId, 5)
+    await withTransaction(pool, (client) =>
+      applySparseRead(client, { workspaceId: wid, streamId: sid, memberId: reader, messageIds: [msg1] })
+    )
+    await withTransaction(pool, (client) =>
+      applySparseRead(client, { workspaceId: wid, streamId: sid, memberId: reader, messageIds: [msg3] })
+    )
+
+    await streamService.markUnread(wid, sid, reader, msg5)
+
+    expect({
+      overlay: await SparseReadRepository.countOverlay(pool, wid, sid, reader),
+      unread: await effectiveUnread(wid, sid, reader),
+    }).toEqual({ overlay: 0, unread: 1 })
+  })
+
   test("compaction absorbs the contiguous run into the watermark and prunes the overlay", async () => {
     const reader = userId()
     const { wid, sid, authorId } = await seedChannel([reader])

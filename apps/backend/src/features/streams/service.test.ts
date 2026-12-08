@@ -330,6 +330,32 @@ describe("StreamService.resolveMessageWriteTarget", () => {
   })
 })
 
+describe("StreamService.createOrFindScratchpadInTransaction memory mode", () => {
+  const mockInsertStream = spyOn(StreamRepository, "insert")
+
+  beforeEach(() => {
+    mockInsertStream
+      .mockReset()
+      .mockImplementation(async (_db, params) => ({ id: params.id, type: "scratchpad", description: null }) as never)
+    mockInsertMember.mockReset().mockResolvedValue({} as never)
+    mockInsertOutbox.mockReset().mockResolvedValue({ id: 1n } as never)
+  })
+
+  test("should start memory off when a scratchpad is created with a companion persona", async () => {
+    const service = new StreamService({} as never)
+
+    await service.createOrFindScratchpadInTransaction({} as never, {
+      workspaceId: "ws_1",
+      createdBy: "usr_1",
+      companionMode: "on",
+      companionPersonaId: "persona_1",
+    })
+    await service.createOrFindScratchpadInTransaction({} as never, { workspaceId: "ws_1", createdBy: "usr_1" })
+
+    expect(mockInsertStream.mock.calls.map(([, params]) => params.memoryMode)).toEqual(["off", "auto"])
+  })
+})
+
 describe("StreamService.findOrCreateDm", () => {
   let service: StreamService
 
@@ -674,6 +700,27 @@ describe("StreamService.createThreadOn anchor routing", () => {
     expect(mockInsertThreadOrFind).not.toHaveBeenCalled()
   })
 
+  test("should reject with ANCHOR_NOT_THREADABLE when the event anchor is a message_created event", async () => {
+    mockEventFindById.mockResolvedValue({
+      id: "event_1",
+      streamId: "stream_channel",
+      eventType: "message_created",
+      actorId: "member_author",
+      actorType: "user",
+    } as never)
+
+    await expect(
+      service.create({
+        workspaceId: "ws_1",
+        type: "thread",
+        parentStreamId: "stream_channel",
+        parentAnchorId: "event_1",
+        createdBy: "member_creator",
+      })
+    ).rejects.toMatchObject({ status: 400, code: "ANCHOR_NOT_THREADABLE" })
+    expect(mockInsertThreadOrFind).not.toHaveBeenCalled()
+  })
+
   test("event anchor: an event on another stream is rejected", async () => {
     mockEventFindById.mockResolvedValue({
       id: "event_1",
@@ -777,6 +824,24 @@ describe("StreamService.inviteActor", () => {
     expect((error as HttpError).code).toBe("NOT_STREAM_OWNER")
     expect(mockAddActor).not.toHaveBeenCalled()
     expect(mockInsertOutbox).not.toHaveBeenCalled()
+  })
+
+  test("should emit bot:e2e_grant scoped to the E2E root when a bot is invited on a thread", async () => {
+    mockGetByStreamId.mockResolvedValue(ownedE2eStream)
+    mockFindById.mockResolvedValue({
+      id: "stream_thread",
+      workspaceId: "ws_1",
+      type: "thread",
+      rootStreamId: "stream_e2e",
+      e2eEnabled: true,
+      e2eActors: [],
+    } as never)
+
+    await service.inviteActor("ws_1", "stream_thread", "usr_owner", "bot", "bot_pi")
+
+    expect(mockInsertOutbox.mock.calls.filter(([, eventType]) => eventType === "bot:e2e_grant")).toEqual([
+      [{}, "bot:e2e_grant", { workspaceId: "ws_1", botId: "bot_pi", streamId: "stream_e2e" }],
+    ])
   })
 })
 
