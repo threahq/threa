@@ -165,6 +165,33 @@ describe("sandbox session tokens", () => {
     expect(await service.validate(`threa_uk_${live.value.slice(9)}`)).toBeNull()
   })
 
+  test("should refuse to record reads for a token whose stream has no sandbox", async () => {
+    const { session } = await mint([channel])
+    await expect(recordSandboxReads(pool, session, [channel])).rejects.toMatchObject({ status: 401 })
+  })
+
+  test("should record the streams the token served on the token and its stream's sandbox, once each, until revoked", async () => {
+    await StreamSandboxRepository.insertIfAbsent(pool, {
+      workspaceId: ws,
+      streamId: channel,
+      sandboxId: "box-channel",
+      runner: "fake",
+      internet: false,
+    })
+    const { session } = await mint([channel, nonMemberThread])
+    await recordSandboxReads(pool, session, [channel])
+    await recordSandboxReads(pool, session, [nonMemberThread, channel])
+
+    const served = await service.revoke(ws, session.id)
+
+    await expect(recordSandboxReads(pool, session, [uncaptured])).rejects.toMatchObject({ status: 401 })
+    const box = await StreamSandboxRepository.find(pool, ws, channel)
+    expect({ served: served.sort(), box: box?.contentStreamIds.sort() }).toEqual({
+      served: [channel, nonMemberThread].sort(),
+      box: [channel, nonMemberThread].sort(),
+    })
+  })
+
   test("should return a command's reads at revoke even after a concurrent replace reset its box", async () => {
     const current = await StreamSandboxRepository.find(pool, ws, channel)
     const { session } = await mint([channel, nonMemberThread])
