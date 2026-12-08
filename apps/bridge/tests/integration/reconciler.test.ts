@@ -11,7 +11,6 @@ import { Reconciler } from "../../src/reconcile/reconciler"
 import { ChannelAllowlist } from "../../src/slack/allowlist"
 import { SlackClient } from "../../src/slack/client"
 import { MethodLimiter, SLACK_METHOD_SPACING_MS } from "../../src/slack/limiter"
-import { SlackTokenSession } from "../../src/slack/tokens"
 import type { SlackMethod } from "../../src/slack/types"
 import { PlanDelivery } from "../../src/target/deliver"
 import { MemoryIngestClient } from "../../src/target/memory-ingest-client"
@@ -241,6 +240,86 @@ describe("Slack reconciler", () => {
     })
   })
 
+  test("3a. a lost reply to a thread quiet for over a day, and a lost edit older than a day, heal on the daily walk back over 30 days", async () => {
+    workspace.replies.set(`${GENERAL}:${m3.ts}`, [r1])
+    m3.reply_count = 1
+    m3.latest_reply = r1.ts
+    await reconciler.backfill("U0SYNTHA1")
+    const r3 = syntheticMessage(tsAgo(60, 330), "U0SYNTHA2", "A late reply", { thread_ts: m3.ts })
+    workspace.replies.get(`${GENERAL}:${m3.ts}`)!.push(r3)
+    m3.reply_count = 2
+    m3.latest_reply = r3.ts
+    m2.edited = { user: "U0SYNTHA2", ts: tsAgo(90) }
+    m2.text = "Five days back, edited"
+    fakeIngest.reset()
+    await reconciler.reconcile()
+    const withinTheDay = sentMessageIds()
+
+    await db.pool.query(sql`
+      UPDATE slack_conversation_cursors SET deep_walked_at = NOW() - INTERVAL '25 hours'
+      WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = ${GENERAL}
+    `)
+    fakeIngest.reset()
+    await reconciler.reconcile()
+    const aDayLater = sentMessageIds()
+    fakeIngest.reset()
+    await reconciler.reconcile()
+
+    expect({
+      withinTheDay,
+      aDayLater,
+      nextPass: sentMessageIds(),
+      thread: await threadCursor(m3.ts),
+    }).toEqual({
+      withinTheDay: [],
+      aDayLater: [id(m2), id(r3)],
+      // The edited m2 is not sent again: the walk a day later recorded itself, so this pass reads back 24 hours only.
+      nextPass: [],
+      thread: r3.ts,
+    })
+  })
+
+  describe("a message memory refuses for good", () => {
+    async function walkTwice(): Promise<unknown> {
+      const outcome = await reconciler.backfill("U0SYNTHA1").then(
+        () => "finished",
+        (error: Error) => error.message
+      )
+      const firstWalk = sentMessageIds()
+      fakeIngest.reset()
+      beforeBatch = null
+      await reconciler.reconcile()
+      return { outcome, firstWalk, nextPass: sentMessageIds(), cursor: await cursor() }
+    }
+
+    test("3b. refused op by op, it is dropped and the rest of its page, its thread and the walk go on", async () => {
+      fakeIngest.reject((op) => op.op === "message.upsert" && op.externalId === id(m3), "placement_changed")
+
+      expect(await walkTwice()).toEqual({
+        outcome: "finished",
+        // The refused page goes out again one message at a time, which finds the refused one.
+        firstWalk: [id(m2), id(m3), id(m2), id(m3), id(r1), id(r2), id(m4), id(m5)],
+        nextPass: [],
+        cursor: { history_ts: m5.ts, backfill_done: true, version: 3 },
+      })
+    })
+
+    test("3c. refused as a whole batch, it is dropped the same way", async () => {
+      beforeBatch = async (ops) => {
+        if (ops.some((op) => op.op === "message.upsert" && op.externalId === id(m3))) {
+          fakeIngest.answerNext(400, { error: "Validation failed", code: "VALIDATION_ERROR" })
+        }
+      }
+
+      expect(await walkTwice()).toEqual({
+        outcome: "finished",
+        firstWalk: [id(m2), id(m3), id(m2), id(m3), id(r1), id(r2), id(m4), id(m5)],
+        nextPass: [],
+        cursor: { history_ts: m5.ts, backfill_done: true, version: 3 },
+      })
+    })
+  })
+
   test("4. a 429 from Slack pauses the walk and it carries on", async () => {
     fakeSlack.rateLimitNext("conversations.history", 0)
 
@@ -271,13 +350,13 @@ describe("Slack reconciler", () => {
     fakeIngest.reset()
     await reconciler.backfill("U0SYNTHA1")
 
-    // The next walk reads from a day before m3, so m3 is read again and dropped as unchanged.
+    // No walk over the 30 days has finished yet, so the next one reads them all again and drops m2 and m3 as unchanged.
     expect({ crashed, interrupted, firstRun, resumed: sentMessageIds(), final: await cursor() }).toEqual({
       crashed: "Backfill of U0SYNTHA1 failed in 1 of 1 conversations",
       interrupted: { history_ts: m3.ts, backfill_done: false, version: 2 },
       firstRun: [id(m2), id(m3)],
       resumed: [id(m4), id(m5)],
-      final: { history_ts: m5.ts, backfill_done: true, version: 5 },
+      final: { history_ts: m5.ts, backfill_done: true, version: 6 },
     })
   })
 
@@ -324,6 +403,24 @@ describe("Slack reconciler", () => {
     expect(fakeIngest.batches.flat().filter((op) => op.op === "author.upsert")).toEqual([
       expect.objectContaining({ externalId: "U0SYNTHA1", deactivated: true, version: (ada.updated as number) + 10 }),
     ])
+  })
+
+  test("8b. a directory sync whose changed authors memory refuses waits the six hours like any other", async () => {
+    await reconciler.backfill("U0SYNTHA1")
+    const ada = workspace.users.get("U0SYNTHA1")!
+    workspace.users.set("U0SYNTHA1", { ...ada, real_name: "Ada Renamed", updated: (ada.updated as number) + 10 })
+    await db.pool.query(sql`UPDATE slack_installation SET users_synced_at = NOW() - INTERVAL '7 hours'`)
+    beforeBatch = async (ops) => {
+      if (ops.every((op) => op.op === "author.upsert")) {
+        fakeIngest.answerNext(400, { error: "Validation failed", code: "VALIDATION_ERROR" })
+      }
+    }
+    fakeSlack.calls.length = 0
+
+    await reconciler.reconcile()
+    await reconciler.reconcile()
+
+    expect(fakeSlack.callsOf("users.list").filter((call) => !call.params.cursor).length).toBe(1)
   })
 
   describe("a conversation memory cannot take", () => {
@@ -439,6 +536,39 @@ describe("Slack reconciler", () => {
     ])
   })
 
+  test("12a. a thread deleted with all its replies is forgotten, and the threads after it still heal", async () => {
+    const laterTs = tsAgo(2 * DAY, 350)
+    const q1 = syntheticMessage(tsAgo(3 * HOUR, 351), "U0SYNTHA2", "A reply to a later thread", { thread_ts: laterTs })
+    const later: SyntheticMessage = syntheticMessage(laterTs, "U0SYNTHA1", "A later thread parent", {
+      thread_ts: laterTs,
+      reply_count: 1,
+      latest_reply: q1.ts,
+    })
+    workspace.history.set(GENERAL, [m1, m2, m3, later, m4, m5])
+    workspace.replies.set(`${GENERAL}:${laterTs}`, [q1])
+    await reconciler.backfill("U0SYNTHA1")
+
+    workspace.history.set(GENERAL, [m1, m2, later, m4, m5])
+    workspace.replies.delete(`${GENERAL}:${m3.ts}`)
+    const q2 = syntheticMessage(tsAgo(60, 352), "U0SYNTHA1", "A late reply", { thread_ts: laterTs })
+    workspace.replies.get(`${GENERAL}:${laterTs}`)!.push(q2)
+    later.reply_count = 2
+    later.latest_reply = q2.ts
+    fakeIngest.reset()
+
+    const outcome = await reconciler.backfill("U0SYNTHA1").then(
+      () => "finished",
+      (error: Error) => error.message
+    )
+
+    expect({
+      outcome,
+      messages: sentMessageIds(),
+      deadThread: await threadCursor(m3.ts),
+      laterThread: await threadCursor(laterTs),
+    }).toEqual({ outcome: "finished", messages: [id(q2)], deadThread: undefined, laterThread: q2.ts })
+  })
+
   describe("a conversation memory has switched off", () => {
     let healthy: SyntheticMessage
 
@@ -458,12 +588,6 @@ describe("Slack reconciler", () => {
           (op) => (op.op === "container.upsert" || op.op === "container.members.set") && op.externalId === channelId
         )
         .map((op) => op.op)
-    async function mirroredOff(): Promise<Record<string, boolean>> {
-      const result = await db.pool.query<{ channel_id: string; memory_off: boolean }>(sql`
-        SELECT channel_id, memory_off FROM slack_channels WHERE tenant_id = ${SYNTHETIC_TENANT_ID} ORDER BY channel_id
-      `)
-      return Object.fromEntries(result.rows.map((row) => [row.channel_id, row.memory_off]))
-    }
 
     test("13. its history and replies are not read while its container and members go out; turned on, the next pass reads it", async () => {
       workspace.channels.set(GENERAL, { ...workspace.channels.get(GENERAL)!, is_private: true })
@@ -476,7 +600,7 @@ describe("Slack reconciler", () => {
         replies: readChannels("conversations.replies"),
         containerOps: containerOpsOf(GENERAL),
         messages: sentMessageIds(),
-        mirror: await mirroredOff(),
+        cursor: await cursor(),
       }
 
       fakeIngest.reset()
@@ -488,7 +612,6 @@ describe("Slack reconciler", () => {
         turnedOn: {
           history: readChannels("conversations.history"),
           messages: sentMessageIds(),
-          mirror: await mirroredOff(),
         },
       }).toEqual({
         whileOff: {
@@ -496,12 +619,11 @@ describe("Slack reconciler", () => {
           replies: [],
           containerOps: ["container.upsert", "container.members.set"],
           messages: [`${OPS}:${healthy.ts}`],
-          mirror: { [GENERAL]: true, [OPS]: false },
+          cursor: undefined,
         },
         turnedOn: {
           history: [GENERAL, OPS],
           messages: [id(m2), id(m3), id(r1), id(r2), id(m4), id(m5)],
-          mirror: { [GENERAL]: false, [OPS]: false },
         },
       })
     })
@@ -556,11 +678,13 @@ describe("Slack reconciler", () => {
         latest_reply: tsAgo(HOUR, 410),
       })
       workspace.history.set(GENERAL, [m1, m2, m3, tombstone, m5])
+      let pages = 0
       beforeBatch = async (ops) => {
         if (!ops.some((op) => op.op === "message.upsert" && op.containerExternalId === GENERAL)) return
-        await db.pool.query(sql`
-          UPDATE slack_channels SET memory_off = true WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = ${GENERAL}
-        `)
+        pages += 1
+        if (pages === 2) {
+          fakeIngest.reject((op) => op.op === "message.upsert" && op.containerExternalId === GENERAL, "container_off")
+        }
       }
 
       await reconciler.reconcile()
@@ -577,7 +701,12 @@ describe("Slack reconciler", () => {
         replies: readChannels("conversations.replies"),
         historyTs: (await cursor())?.history_ts,
       }).toEqual({
-        aboutGeneral: [`message.upsert ${id(m2)}`, `message.upsert ${id(m3)}`, `message.delete ${id(m4)}`],
+        aboutGeneral: [
+          `message.upsert ${id(m2)}`,
+          `message.upsert ${id(m3)}`,
+          `message.upsert ${id(m5)}`,
+          `message.delete ${id(m4)}`,
+        ],
         replies: [],
         historyTs: m3.ts,
       })
@@ -651,20 +780,11 @@ describe("Slack reconciler", () => {
     if (op.op === "message.upsert" || op.op === "message.delete") return op.containerExternalId
     return null
   }
-  const plannedPerConversation = (ops: IngestOp[]) =>
-    ops.flatMap((op) => {
-      const conversation = conversationOf(op)
-      return conversation === null ? [] : [`${op.op} ${conversation}`]
-    })
   const conversationsRead = () => [
     ...new Set(
       fakeSlack.calls.filter((call) => call.method.startsWith("conversations.")).map((call) => call.params.channel)
     ),
   ]
-  const installerSession = () =>
-    new SlackTokenSession({ pool: db.pool, tenantId: SYNTHETIC_TENANT_ID, tokenSecret: SYNTHETIC_SLACK.tokenSecret }, [
-      "U0SYNTHA1",
-    ])
   async function mirror(rows: Array<{ channelId: string; kind: string; isPrivate: boolean; name: string | null }>) {
     for (const row of rows) {
       await db.pool.query(sql`
@@ -700,24 +820,6 @@ describe("Slack reconciler", () => {
       })
     })
 
-    test("21. member snapshots skip a private channel mirrored before it left the allowlist", async () => {
-      const { planner } = compose(new ChannelAllowlist(new Set([GENERAL, "G0SYNTH01"])))
-      const all = syntheticChannels()
-      workspace.channels.set("C0SYNTH03", all.get("C0SYNTH03")!)
-      workspace.channels.set("G0SYNTH01", all.get("G0SYNTH01")!)
-      await mirror([
-        { channelId: "C0SYNTH03", kind: "channel", isPrivate: true, name: "secret-plans" },
-        { channelId: "G0SYNTH01", kind: "channel", isPrivate: true, name: "old-planning" },
-      ])
-
-      const plan = await planner.planMemberSnapshots(installerSession(), "U0SYNTHA1")
-
-      expect({ conversationsRead: conversationsRead(), planned: plannedPerConversation(plan?.ops ?? []) }).toEqual({
-        conversationsRead: ["G0SYNTH01"],
-        planned: ["container.upsert G0SYNTH01", "container.members.set G0SYNTH01"],
-      })
-    })
-
     test("23. a pass hides a mirrored conversation off the list in memory before it reads anything", async () => {
       const { reconciler: restricted } = compose(new ChannelAllowlist(new Set([GENERAL])))
       await mirror([{ channelId: OPS, kind: "channel", isPrivate: false, name: "ops" }])
@@ -738,16 +840,13 @@ describe("Slack reconciler", () => {
       { channelId: "G0SYNTH09", kind: "group_dm", isPrivate: true, name: null },
     ])
 
-    const plan = await compose(new ChannelAllowlist(null)).planner.planMemberSnapshots(installerSession(), "U0SYNTHA1")
     await reconciler.reconcile()
 
     expect({
       conversationsRead: conversationsRead().sort(),
-      planned: plannedPerConversation(plan?.ops ?? []),
       listedTypes: [...new Set(fakeSlack.callsOf("users.conversations").map((call) => call.params.types))],
     }).toEqual({
       conversationsRead: [GENERAL, "C0SYNTH03"],
-      planned: ["container.upsert C0SYNTH03", "container.members.set C0SYNTH03"],
       listedTypes: ["public_channel,private_channel"],
     })
   })

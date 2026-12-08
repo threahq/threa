@@ -784,6 +784,38 @@ export const memorizerCases: EvalCase<MemorizerInput, MemorizerExpected>[] = [
   },
 
   {
+    id: "action-item-owner-kept-across-conversations-001",
+    name: "Action item owner: a deadline moved in a conversation the owner is not in keeps the owner",
+    input: {
+      category: "revision",
+      memoryContext: [
+        {
+          title: "Pelle sends the signed DPA to legal by Friday",
+          abstract: "Pelle owes legal the signed data processing agreement by Friday.",
+          createdDaysAgo: 3,
+          knowledgeType: "action_item",
+          ownerUserId: PIERRE.authorId,
+        },
+      ],
+      messages: [
+        {
+          ...KRIS,
+          contentMarkdown: "Legal just told me they can't review before next week, so Pelle's DPA is now due Monday.",
+          minutesAgo: 30,
+        },
+        { ...SAGA, contentMarkdown: "Noted, I'll let him know.", minutesAgo: 28 },
+      ],
+    },
+    expectedOutput: {
+      minMemos: 1,
+      maxMemos: 1,
+      expectKnowledgeTypes: ["action_item"],
+      expectSupersedes: "Pelle sends the signed DPA to legal by Friday",
+      expectOwner: PIERRE.authorId,
+    },
+  },
+
+  {
     id: "action-item-due-relative-001",
     name: "Action item due date: a relative deadline counts from the day of the message that states it, in the author's timezone",
     input: {

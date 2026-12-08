@@ -1,11 +1,24 @@
 import type { Pool } from "pg"
 import { AI_SPEND_STAGE_CUTOFFS, type AISpendStage } from "@threahq/types"
-import type { SpendAdmissionRequest, SpendDecision, SpendGate } from "@threahq/agent-runtime"
+import {
+  AISpendDeniedError,
+  type SpendAdmissionRequest,
+  type SpendDecision,
+  type SpendGate,
+} from "@threahq/agent-runtime"
 import { withClient } from "../../db"
 import { logger } from "../../lib/logger"
 import { AIBudgetRepository, type SpendPosition } from "./budget-repository"
 import { AI_FUNCTIONS } from "./categories"
 import { resolveBudgetMonthRange } from "./billing-window"
+
+/** How long a job blocked by an AI spend limit waits before it asks again. */
+const SPEND_DENIAL_DEFER_MS = 30 * 60 * 1000
+
+/** The queue's deferral for a job the spend gate refused; null for any other failure. */
+export function deferSpendDeniedJob(error: Error): number | null {
+  return error instanceof AISpendDeniedError ? SPEND_DENIAL_DEFER_MS : null
+}
 
 const AGENT_FUNCTION_IDS = Object.entries(AI_FUNCTIONS)
   .filter(([, fn]) => fn.stage === "agents")

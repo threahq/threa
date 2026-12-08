@@ -2,7 +2,7 @@ services:
   memory-postgres:
     image: pgvector/pgvector:pg17
     ports:
-      - "5460:5432"
+      - "127.0.0.1:5460:5432"
     environment:
       POSTGRES_USER: memory
       POSTGRES_PASSWORD: memory
@@ -20,7 +20,7 @@ services:
       context: .
       dockerfile: Dockerfile.memory
     ports:
-      - "3030:3030"
+      - "127.0.0.1:3030:3030"
     environment:
       - DATABASE_URL=postgresql://memory:memory@memory-postgres:5432/memory
       - USE_STUB_AI=${USE_STUB_AI:-true}
@@ -46,7 +46,7 @@ services:
     profiles: [bridge]
     image: postgres:17
     ports:
-      - "5461:5432"
+      - "127.0.0.1:5461:5432"
     environment:
       POSTGRES_USER: bridge
       POSTGRES_PASSWORD: bridge
@@ -65,7 +65,7 @@ services:
       context: .
       dockerfile: Dockerfile.bridge
     ports:
-      - "3031:3031"
+      - "127.0.0.1:3031:3031"
     environment:
       - DATABASE_URL=postgresql://bridge:bridge@bridge-postgres:5432/bridge
       - BRIDGE_PUBLIC_URL=${BRIDGE_PUBLIC_URL:-http://localhost:3031}

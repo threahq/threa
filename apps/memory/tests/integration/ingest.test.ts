@@ -101,6 +101,36 @@ describe("ingest API", () => {
     })
   }
 
+  /** The text and search columns of a message row, where a delete must leave nothing of what was said. */
+  async function storedText(workspaceId: string, id: string) {
+    const result = await app.db.pool.query<{
+      content_markdown: string
+      content_json: unknown
+      search_vector: string
+      embedded: boolean
+      embedding_source_hash: string | null
+      deleted_at: Date | null
+    }>(sql`
+      SELECT content_markdown, content_json, search_vector::text AS search_vector, embedding IS NOT NULL AS embedded,
+             embedding_source_hash, deleted_at
+      FROM messages WHERE workspace_id = ${workspaceId} AND id = ${id}
+    `)
+    return result.rows[0] ?? null
+  }
+
+  /** Where `phrase` is still stored for the workspace: its message rows and its message events. */
+  async function placesHolding(workspaceId: string, phrase: string) {
+    const result = await app.db.pool.query<{ place: string }>(sql`
+      SELECT 'messages' AS place FROM messages
+      WHERE workspace_id = ${workspaceId} AND to_jsonb(messages)::text LIKE '%' || ${phrase} || '%'
+      UNION ALL
+      SELECT event_type FROM outbox
+      WHERE event_type LIKE 'message:%' AND payload->>'workspaceId' = ${workspaceId}
+        AND payload::text LIKE '%' || ${phrase} || '%'
+    `)
+    return result.rows.map((row) => row.place)
+  }
+
   async function refOf(workspaceId: string, kind: string, externalId: string, source = "slack") {
     const result = await app.db.pool.query<{ record_id: string; state: string; external_version: string }>(sql`
       SELECT record_id, state, external_version FROM ingest_refs
@@ -176,28 +206,101 @@ describe("ingest API", () => {
     expect(await messageEvents(ws.workspaceId)).toEqual([])
   })
 
-  test("3. a delete is terminal: a later upsert with a higher version is stale and the row stays deleted", async () => {
+  test("3. a delete wipes the text and embedding; a later upsert with a higher version is stale and restores neither", async () => {
     const ws = await setUpWorkspace()
-    const original = message(PUBLIC, 10, ADA, "said once")
+    const original = message(PUBLIC, 10, ADA, "said once, then taken back")
 
     const [created] = await ingest(ws, [original])
+    const messageId = recordIdOf(created)!
+    await app.db.pool.query(sql`
+      UPDATE messages SET embedding = array_fill(0.5::real, ARRAY[1536])::vector, embedding_source_hash = 'seeded'
+      WHERE workspace_id = ${ws.workspaceId} AND id = ${messageId}
+    `)
+    expect(await storedText(ws.workspaceId, messageId)).toMatchObject({
+      content_markdown: original.markdown,
+      embedded: true,
+    })
+
     await ingest(ws, [remove(original.externalId, 20)])
     const eventsAfterDelete = await messageEvents(ws.workspaceId)
-    const [upserted] = await ingest(ws, [edit(original, 30, "said again")])
-    const messageId = recordIdOf(created)!
+    const [upserted] = await ingest(ws, [edit(original, 30, "said again, louder")])
 
     expect({
       upserted,
-      row: await messageRow(ws.workspaceId, messageId),
+      text: await storedText(ws.workspaceId, messageId),
+      copies: [
+        ...(await placesHolding(ws.workspaceId, "said once")),
+        ...(await placesHolding(ws.workspaceId, "said again")),
+      ],
       ref: await refOf(ws.workspaceId, "message", original.externalId),
       events: await messageEvents(ws.workspaceId),
     }).toEqual({
       upserted: { index: 0, status: "stale" },
-      row: expect.objectContaining({ content_markdown: "said once", deleted_at: new Date(isoAt(20)) }),
+      text: {
+        content_markdown: "",
+        content_json: { type: "doc", content: [{ type: "paragraph" }] },
+        search_vector: "",
+        embedded: false,
+        embedding_source_hash: null,
+        deleted_at: new Date(isoAt(20)),
+      },
+      copies: [],
       ref: { record_id: messageId, state: "deleted", external_version: String(at(20)) },
       events: eventsAfterDelete,
     })
-    expect(eventsAfterDelete.map(({ type }) => type)).toEqual(["message:created", "message:deleted"])
+    expect(eventsAfterDelete).toEqual([
+      expect.objectContaining({ type: "message:created", messageId, contentMarkdown: "" }),
+      { type: "message:deleted", streamId: ws.streams.public, messageId },
+    ])
+  })
+
+  test("a message created and deleted in one batch leaves no text in its created event", async () => {
+    const ws = await setUpWorkspace()
+    const doomed = message(PUBLIC, 10, ADA, "posted and pulled in one go")
+
+    const results = await ingest(ws, [doomed, remove(doomed.externalId, 20)])
+    const messageId = recordIdOf(results[0])!
+
+    expect({
+      statuses: statuses(results),
+      copies: await placesHolding(ws.workspaceId, "posted and pulled"),
+      events: await messageEvents(ws.workspaceId),
+    }).toEqual({
+      statuses: ["applied", "applied"],
+      copies: [],
+      events: [
+        expect.objectContaining({ type: "message:created", messageId, contentMarkdown: "" }),
+        { type: "message:deleted", streamId: ws.streams.public, messageId },
+      ],
+    })
+  })
+
+  test("a delete that arrives after a newer edit still applies, and a re-sent edit is then stale", async () => {
+    const ws = await setUpWorkspace()
+    const original = message(PUBLIC, 10, ADA, "said once")
+
+    const [created] = await ingest(ws, [original])
+    await ingest(ws, [edit(original, 30, "said twice")])
+    const [deleted] = await ingest(ws, [remove(original.externalId, 20)])
+    const [resent] = await ingest(ws, [edit(original, 30, "said twice")])
+    const [again] = await ingest(ws, [remove(original.externalId, 40)])
+    const messageId = recordIdOf(created)!
+
+    expect({
+      deleted,
+      resent,
+      again,
+      row: await messageRow(ws.workspaceId, messageId),
+      ref: await refOf(ws.workspaceId, "message", original.externalId),
+      events: (await messageEvents(ws.workspaceId)).map(({ type }) => type),
+    }).toEqual({
+      deleted: { index: 0, status: "applied", recordId: messageId },
+      resent: { index: 0, status: "stale" },
+      again: { index: 0, status: "stale" },
+      row: expect.objectContaining({ content_markdown: "", deleted_at: new Date(isoAt(20)) }),
+      ref: { record_id: messageId, state: "deleted", external_version: String(at(30)) },
+      events: ["message:created", "message:edited", "message:deleted"],
+    })
   })
 
   test("an edit that changes the content and a delete each add one to the message's revision; a re-send of the same content adds none", async () => {
@@ -385,7 +488,7 @@ describe("ingest API", () => {
     })
   })
 
-  test("9. deactivation revokes the user's keys and removes their memberships", async () => {
+  test("9. deactivation revokes the user's keys and keeps their memberships, so reactivation restores what they read", async () => {
     const ws = await setUpWorkspace()
     const key = await app.personalKeyFor(ws.workspaceId, ws.users.bea)
     const me = async () =>
@@ -394,30 +497,48 @@ describe("ingest API", () => {
           headers: { authorization: `Bearer ${key}` },
         })
       ).status
+    const accessible = async (userId: string) => [
+      ...(await openStreamAccess.listAccessibleStreamIds(app.db.pool, ws.workspaceId, userId, [ws.streams.private])),
+    ]
     const before = await me()
 
-    const [deactivated] = await ingest(ws, [author(BEA, "Synthetic Bea", { deactivated: true, version: at(5) })])
+    const deactivated = await ingest(ws, [
+      author(BEA, "Synthetic Bea", { deactivated: true, version: at(5) }),
+      author(CY, "Synthetic Cy", { deactivated: true, version: at(5) }),
+    ])
     const revoked = await app.db.pool.query<{ revoked: boolean }>(sql`
       SELECT revoked_at IS NOT NULL AS revoked FROM personal_keys
       WHERE workspace_id = ${ws.workspaceId} AND user_id = ${ws.users.bea}
     `)
+    const whileDeactivated = { me: await me(), keys: revoked.rows }
+    const [snapshot] = await ingest(ws, [members(PRIVATE, [ADA, BEA, CY], at(6))])
+    const reactivated = await ingest(ws, [
+      author(BEA, "Synthetic Bea", { version: at(7) }),
+      author(CY, "Synthetic Cy", { version: at(7) }),
+    ])
+    const [resent] = await ingest(ws, [members(PRIVATE, [ADA, BEA, CY], at(6))])
 
     expect({
       before,
-      deactivated,
-      after: await me(),
-      keys: revoked.rows,
+      deactivated: statuses(deactivated),
+      whileDeactivated,
+      snapshot: snapshot?.status,
+      reactivated: statuses(reactivated),
+      resent,
       members: await memberIds(ws.workspaceId, ws.streams.private),
+      bea: await accessible(ws.users.bea),
+      cy: await accessible(ws.users.cy),
     }).toEqual({
       before: 200,
-      deactivated: { index: 0, status: "applied", recordId: ws.users.bea },
-      after: 401,
-      keys: [{ revoked: true }],
-      members: [ws.users.ada],
+      deactivated: ["applied", "applied"],
+      whileDeactivated: { me: 401, keys: [{ revoked: true }] },
+      snapshot: "applied",
+      reactivated: ["applied", "applied"],
+      resent: { index: 0, status: "stale" },
+      members: [ws.users.ada, ws.users.bea, ws.users.cy].sort(),
+      bea: [ws.streams.private],
+      cy: [ws.streams.private],
     })
-    const [snapshot] = await ingest(ws, [members(PRIVATE, [ADA, BEA], at(6))])
-    expect(snapshot).toMatchObject({ status: "applied" })
-    expect(await memberIds(ws.workspaceId, ws.streams.private)).toEqual([ws.users.ada])
   })
 
   test("an author made guest or external loses their keys: 401 at once and the keys are revoked", async () => {
@@ -691,5 +812,30 @@ describe("ingest API", () => {
       code: "VALIDATION_ERROR",
     })
     expect(await messageEvents(ws.workspaceId)).toEqual([])
+  })
+
+  test("a body that is not JSON is 400 INVALID_PAYLOAD and one over the limit is 413 PAYLOAD_TOO_LARGE", async () => {
+    const ws = await setUpWorkspace()
+    const personalKey = await app.personalKeyFor(ws.workspaceId, ws.users.ada)
+    const post = async (path: string, key: string, body: string) => {
+      const response = await fetch(`${app.baseUrl}${path}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body,
+      })
+      return { status: response.status, body: await response.json() }
+    }
+
+    expect({
+      malformed: await post("/api/ingest/v1/batch", ws.integrationKey, "{not json"),
+      oversized: await post(
+        `/api/v1/workspaces/${ws.workspaceId}/memos/recall`,
+        personalKey,
+        JSON.stringify({ query: "x".repeat(200_000) })
+      ),
+    }).toEqual({
+      malformed: { status: 400, body: { error: "Request body is not valid JSON", code: "INVALID_PAYLOAD" } },
+      oversized: { status: 413, body: { error: "Request body is too large", code: "PAYLOAD_TOO_LARGE" } },
+    })
   })
 })

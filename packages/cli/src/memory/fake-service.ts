@@ -276,6 +276,8 @@ export interface FakeMemoryService {
   authorizationOverrides: Record<string, unknown>
   /** Answers to successive device-token polls, in order; the last one repeats. */
   tokenScript: Array<{ status: number; body: unknown }>
+  /** The bearer of each `DELETE …/keys/current`, which the fake answers 204 for any personal key. */
+  revokedKeys: string[]
   /** The token response that signs in as `usr_ada` with the fake's key; `baseUrl` defaults to the fake's own. */
   tokenGrant: (baseUrl?: string) => { status: number; body: unknown }
   stop: () => Promise<void>
@@ -300,6 +302,7 @@ async function readBody(req: Request): Promise<unknown> {
 export function startFakeMemoryService(): FakeMemoryService {
   const requests: FakeMemoryService["requests"] = []
   const tokenScript: FakeMemoryService["tokenScript"] = []
+  const revokedKeys: string[] = []
   const authorizationOverrides: FakeMemoryService["authorizationOverrides"] = {}
   let tokenPolls = 0
   const server = Bun.serve({
@@ -326,7 +329,13 @@ export function startFakeMemoryService(): FakeMemoryService {
         const answer = tokenScript[Math.min(tokenPolls++, tokenScript.length - 1)]
         return answer ? json(answer.status, answer.body) : json(400, { error: "authorization_pending" })
       }
-      if (req.headers.get("authorization") !== `Bearer ${API_KEY}`) {
+      const bearer = req.headers.get("authorization")?.replace(/^Bearer /, "") ?? ""
+      if (req.method === "DELETE" && path === `/api/v1/workspaces/${WORKSPACE_ID}/keys/current`) {
+        if (!bearer.startsWith("mem_pk_")) return json(401, { error: "Invalid API key", code: "UNAUTHORIZED" })
+        revokedKeys.push(bearer)
+        return new Response(null, { status: 204 })
+      }
+      if (bearer !== API_KEY) {
         return json(401, { error: "Invalid API key", code: "UNAUTHORIZED" })
       }
       const prefix = `/api/v1/workspaces/${WORKSPACE_ID}`
@@ -363,6 +372,7 @@ export function startFakeMemoryService(): FakeMemoryService {
   return {
     config: { baseUrl, apiKey: API_KEY, workspaceId: WORKSPACE_ID },
     requests,
+    revokedKeys,
     authorizationOverrides,
     tokenScript,
     tokenGrant: (grantBaseUrl = baseUrl) => ({

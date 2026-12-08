@@ -14,7 +14,7 @@ import { startTestServer, TestServer } from "./test-server"
 let testServer: TestServer | null = null
 let templatePromise: Promise<string> | undefined
 let ownedTemplateName: string | undefined
-const liveClones = new Set<string>()
+const liveCloneCleanups = new Set<() => Promise<void>>()
 let tearingDown = false
 
 /** A migrated template to clone isolated databases from: the parallel runner's shared one, else one per process. */
@@ -30,10 +30,14 @@ export function getIsolatedTestTemplate(): Promise<string> {
   })())
 }
 
-/** Registers a clone for the teardown sweep; the returned function deregisters it once its owner dropped it. */
-export function trackIsolatedTestDatabase(databaseName: string): () => void {
-  liveClones.add(databaseName)
-  return () => liveClones.delete(databaseName)
+/**
+ * Registers a clone's own cleanup for the teardown sweep; the returned function deregisters it once that cleanup ran.
+ * Bun runs this preload's root `afterAll` before a test file's root `afterAll`, so the sweep can reach a clone first:
+ * running the owner's cleanup, never a second drop by name, keeps one dropper per clone.
+ */
+export function trackIsolatedTestDatabase(cleanup: () => Promise<void>): () => void {
+  liveCloneCleanups.add(cleanup)
+  return () => liveCloneCleanups.delete(cleanup)
 }
 
 async function cleanupIsolatedTestTemplate(): Promise<void> {
@@ -83,7 +87,7 @@ afterAll(async () => {
       }
     })(),
     cleanupIsolatedTestTemplate(),
-    ...[...liveClones].map((name) => dropTestDatabase(name)),
+    ...[...liveCloneCleanups].map((cleanup) => cleanup()),
   ])
   const errors = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []))
   if (errors.length) throw new AggregateError(errors, "Test resource teardown failed")

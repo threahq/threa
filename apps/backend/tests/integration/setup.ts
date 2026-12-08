@@ -109,17 +109,16 @@ async function createTrackedTestDatabase(
     throw error
   }
 
-  const untrack = trackIsolatedTestDatabase(databaseName)
   const endPool = pool.end.bind(pool)
-  let cleanedUp = false
-  const cleanup = async () => {
-    if (cleanedUp) return
-    cleanedUp = true
-    await endPool()
-    await adminPool.query(`DROP DATABASE ${databaseIdentifier} WITH (FORCE)`)
-    untrack()
-    await adminPool.end()
-  }
+  let cleaning: Promise<void> | undefined
+  const cleanup = () =>
+    (cleaning ??= (async () => {
+      await endPool()
+      await adminPool.query(`DROP DATABASE ${databaseIdentifier} WITH (FORCE)`)
+      untrack()
+      await adminPool.end()
+    })())
+  const untrack = trackIsolatedTestDatabase(cleanup)
   pool.end = cleanup as Pool["end"]
   return { pool, cleanup }
 }

@@ -14,21 +14,32 @@ export interface PlacementTurn {
  */
 export const PendingPlacementRepository = {
   /**
-   * Joins the line of the stream's root with the id its job will carry. False when the message already has a row: a
-   * redelivered event keeps the original position, and that row's job was committed with it.
+   * Joins the line of the stream's root with the id its job will carry. `already_in_line` when the message already has
+   * a row: a redelivered event keeps the original position, and that row's job was committed with it.
+   * `stream_missing` when the stream row is gone, so there is no line to join.
    */
   async enqueue(
     db: Querier,
     params: { workspaceId: string; streamId: string; messageId: string; queueMessageId: string }
-  ): Promise<boolean> {
-    const result = await db.query(sql`
-      INSERT INTO boundary_pending_messages (workspace_id, root_stream_id, message_id, queue_message_id)
-      SELECT s.workspace_id, COALESCE(s.root_stream_id, s.id), ${params.messageId}, ${params.queueMessageId}
-      FROM streams s
-      WHERE s.workspace_id = ${params.workspaceId} AND s.id = ${params.streamId}
-      ON CONFLICT (workspace_id, message_id) DO NOTHING
+  ): Promise<"joined" | "already_in_line" | "stream_missing"> {
+    const result = await db.query<{ stream_found: boolean; joined: boolean }>(sql`
+      WITH stream AS (
+        SELECT s.workspace_id, COALESCE(s.root_stream_id, s.id) AS root_stream_id
+        FROM streams s
+        WHERE s.workspace_id = ${params.workspaceId} AND s.id = ${params.streamId}
+      ),
+      joined AS (
+        INSERT INTO boundary_pending_messages (workspace_id, root_stream_id, message_id, queue_message_id)
+        SELECT stream.workspace_id, stream.root_stream_id, ${params.messageId}, ${params.queueMessageId}
+        FROM stream
+        ON CONFLICT (workspace_id, message_id) DO NOTHING
+        RETURNING 1
+      )
+      SELECT EXISTS (SELECT 1 FROM stream) AS stream_found, EXISTS (SELECT 1 FROM joined) AS joined
     `)
-    return (result.rowCount ?? 0) > 0
+    const row = result.rows[0]!
+    if (!row.stream_found) return "stream_missing"
+    return row.joined ? "joined" : "already_in_line"
   },
 
   /**

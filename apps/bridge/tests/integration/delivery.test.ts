@@ -207,6 +207,23 @@ describe("slack.event delivery", () => {
     })
   })
 
+  test("3b. memory refusing the integration key is retried by the queue, so a key fixed in time loses nothing", async () => {
+    fakeIngest.answerNext(401, { error: "Invalid key", code: "INVALID_API_KEY" })
+    fakeIngest.answerNext(403, { error: "Forbidden", code: "FORBIDDEN" })
+    const eventId = await post("message")
+    await retryNow(eventId, 1)
+    await retryNow(eventId, 2)
+    const state = await settled(eventId)
+    expect({ status: state?.status, batches: sent() }).toEqual({
+      status: "delivered",
+      batches: [
+        [ADA, GENERAL, HELLO],
+        [ADA, GENERAL, HELLO],
+        [ADA, GENERAL, HELLO],
+      ],
+    })
+  })
+
   test("4. placement_changed is final: the event is dead at once with the refusal, never retried", async () => {
     fakeIngest.reject((op) => op.op === "message.upsert", "placement_changed")
     const eventId = await post("message")
@@ -328,44 +345,43 @@ describe("slack.event delivery", () => {
     })
   })
 
-  test("11. a reactivated user gets their author back ahead of fresh snapshots of their private conversations", async () => {
-    const cy = { ...ADA, externalId: "U0SYNTHA3", name: "Cy Renamed", locale: "sv-SE", guest: true }
-    const deactivatedUser = { ...workspace.users.get("U0SYNTHA3"), deleted: true, updated: 1765001000 }
-    await settled(await post("user_change", { user: deactivatedUser }, "Ev0SYNTH0101"))
-    await settled(
-      await post(
-        "member_left_channel",
-        { type: "member_joined_channel", channel: "G0SYNTH01", user: "U0SYNTHA3" },
-        "Ev0SYNTH0102"
-      )
+  test("10b. the last installed member leaving a private channel empties its members in memory; one back restores them", async () => {
+    workspace.members.set("C0SYNTH03", ["U0SYNTHA1", "U0SYNTHB1"])
+    await settled(await post("member_left_channel"))
+    workspace.members.set("C0SYNTH03", ["U0SYNTHB1"])
+    const left = await settled(await post("member_left_channel", { type: "group_left" }, "Ev0SYNTH0012"))
+    // Bo is back in the channel, but the join event was lost: their first message brings a fresh snapshot.
+    workspace.members.set("C0SYNTH03", ["U0SYNTHA2", "U0SYNTHB1"])
+    const posted = await settled(
+      await post("message", { channel: "C0SYNTH03", user: "U0SYNTHA2", channel_type: "group" }, "Ev0SYNTH0013")
     )
-    const reactivated = await settled(await post("user_change"))
 
-    const batches = await waitFor(
-      async () => sent(),
-      (all) => all.length >= 4,
-      "the member snapshots"
-    )
-    const oldPlanning = container("G0SYNTH01", { kind: "channel", visibility: "private", name: "old-planning" })
-    const oldPlanningMembers = {
-      op: "container.members.set",
-      externalId: "G0SYNTH01",
-      memberExternalIds: ["U0SYNTHA1", "U0SYNTHA2", "U0SYNTHA3"],
-      version: expect.any(Number),
-    }
-    // The snapshots job is enqueued while the reactivating event is still delivering, so their batches may land in either order.
-    const [deactivation, groupJoin, ...afterReactivation] = batches
+    const memberSets = sent()
+      .flat()
+      .filter((op) => (op as IngestOp).op === "container.members.set") as Array<{ version: number }>
     expect({
-      status: reactivated?.status,
-      batches: [deactivation, groupJoin, ...afterReactivation.sort((a, b) => a.length - b.length)],
+      left: left?.status,
+      posted: posted?.status,
+      batches: sent().slice(1),
+      versionsRise: memberSets.every((op, index) => index === 0 || op.version > memberSets[index - 1]!.version),
     }).toEqual({
-      status: "delivered",
+      left: "delivered",
+      posted: "delivered",
       batches: [
-        [{ ...ADA, externalId: "U0SYNTHA3", name: "Cy", deactivated: true, guest: true, version: 1765001000 }],
-        [ADA, { ...ADA, externalId: "U0SYNTHA2", name: "Bo", version: 1764000002 }, oldPlanning, oldPlanningMembers],
-        [{ ...cy, version: 1765001100 }],
-        [{ ...cy, version: 1765001100 }, oldPlanning, oldPlanningMembers],
+        [{ op: "container.members.set", externalId: "C0SYNTH03", memberExternalIds: [], version: expect.any(Number) }],
+        [
+          { ...ADA, externalId: "U0SYNTHA2", name: "Bo", version: 1764000002 },
+          container("C0SYNTH03", { kind: "channel", visibility: "private", name: "secret-plans" }),
+          {
+            op: "container.members.set",
+            externalId: "C0SYNTH03",
+            memberExternalIds: ["U0SYNTHA2"],
+            version: expect.any(Number),
+          },
+          expect.objectContaining({ op: "message.upsert", containerExternalId: "C0SYNTH03" }),
+        ],
       ],
+      versionsRise: true,
     })
   })
 
@@ -388,41 +404,20 @@ describe("slack.event delivery", () => {
     })
   })
 
-  async function memoryOff(channelId: string): Promise<boolean | undefined> {
-    const result = await app.db.pool.query<{ memory_off: boolean }>(sql`
-      SELECT memory_off FROM slack_channels WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = ${channelId}
-    `)
-    return result.rows[0]?.memory_off
-  }
-
-  test("13. in a conversation memory has off, a message is skipped conversation_off and its delete is delivered", async () => {
-    await app.db.pool.query(sql`
-      INSERT INTO slack_channels (tenant_id, channel_id, kind, is_private, is_ext_shared, name, synced_at, memory_off)
-      VALUES (${SYNTHETIC_TENANT_ID}, 'C0SYNTH01', 'channel', false, false, 'general', NOW(), true)
-    `)
-    fakeSlack.calls.length = 0
-    const message = await settled(await post("message"))
-    const deleted = await settled(await post("message_deleted"))
+  test("13. a conversation memory switches on again takes its next event at once, without waiting for a reconcile pass", async () => {
+    fakeIngest.reject((op) => op.op === "message.upsert", "container_off", 1)
+    const whileOff = await settled(await post("message"))
+    const afterOn = await settled(
+      await post("message", { ts: "1765000001.000200", event_ts: "1765000001.000200" }, "Ev0SYNTH0201")
+    )
     expect({
-      message: { status: message?.status, lastError: message?.last_error },
-      deleted: deleted?.status,
+      whileOff: { status: whileOff?.status, lastError: whileOff?.last_error },
+      afterOn: afterOn?.status,
       batches: sent(),
-      slackReads: fakeSlack.calls.map((call) => call.method),
     }).toEqual({
-      message: { status: "skipped", lastError: "conversation_off" },
-      deleted: "delivered",
-      batches: [
-        [
-          {
-            op: "message.delete",
-            externalId: "C0SYNTH01:1765000000.000100",
-            containerExternalId: "C0SYNTH01",
-            deletedAt: "2025-12-06T05:53:20.000Z",
-            version: 1765000400000500,
-          },
-        ],
-      ],
-      slackReads: [],
+      whileOff: { status: "skipped", lastError: "conversation_off" },
+      afterOn: "delivered",
+      batches: [[ADA, GENERAL, HELLO], [expect.objectContaining({ externalId: "C0SYNTH01:1765000001.000200" })]],
     })
   })
 
@@ -435,14 +430,9 @@ describe("slack.event delivery", () => {
     }
     const delivered = await post("message", {}, "Ev0SYNTHKEEP1")
     await settled(delivered)
-    await app.db.pool.query(sql`
-      UPDATE slack_channels SET memory_off = true WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = 'C0SYNTH01'
-    `)
+    fakeIngest.reject((op) => op.op === "message.upsert", "container_off", 1)
     const skipped = await post("message", { ts: "1765000001.000200" }, "Ev0SYNTHKEEP2")
     await settled(skipped)
-    await app.db.pool.query(sql`
-      UPDATE slack_channels SET memory_off = false WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = 'C0SYNTH01'
-    `)
     fakeIngest.reject((op) => op.op === "message.upsert", "placement_changed")
     const dead = await post("message", { ts: "1765000002.000300" }, "Ev0SYNTHKEEP3")
     await settled(dead)
@@ -458,7 +448,7 @@ describe("slack.event delivery", () => {
     })
   })
 
-  test("14. container_off marks the conversation off in the mirror; the event is skipped, never refreshed or retried", async () => {
+  test("14. container_off settles the event skipped, never refreshed or retried", async () => {
     fakeIngest.reject((op) => op.op === "message.upsert", "container_off")
     const eventId = await post("message")
     const state = await settled(eventId)
@@ -466,12 +456,10 @@ describe("slack.event delivery", () => {
       state: { status: state?.status, lastError: state?.last_error },
       batches: sent(),
       job: await job(eventId),
-      memoryOff: await memoryOff("C0SYNTH01"),
     }).toEqual({
       state: { status: "skipped", lastError: "conversation_off" },
       batches: [[ADA, GENERAL, HELLO]],
       job: { failed_count: 0, dlq_at: null },
-      memoryOff: true,
     })
   })
 })

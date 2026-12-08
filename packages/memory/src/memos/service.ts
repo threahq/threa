@@ -430,8 +430,11 @@ export class MemoService implements MemoServiceLike {
         return null
       }
 
-      // Queued before memory was switched off: dropped, not captured.
-      if (!isMemoryAutomationOn(await findMemoryModeStream(client, workspaceId, streamId))) {
+      // Queued before memory was switched off or the stream sealed: dropped, not captured.
+      if (
+        !isMemoryAutomationOn(await findMemoryModeStream(client, workspaceId, streamId)) ||
+        (await this.host.streams.isSealed(client, workspaceId, streamId))
+      ) {
         await PendingItemRepository.markProcessed(client, workspaceId, pending)
         return null
       }
@@ -919,11 +922,17 @@ export class MemoService implements MemoServiceLike {
     const deferredInSave = new Set<string>()
     const saveBatch = async (client: PoolClient): Promise<boolean> => {
       memosDeduped = 0
-      // Switched off while the model calls ran: save nothing. Share-locked so
-      // the switch can't commit between this read and the memo writes (INV-20).
-      // The stream row is locked before the save lock below, the order
-      // save_memo takes them in, so the two can't deadlock.
-      const memoryOn = isMemoryAutomationOn(await StreamRepository.findByIdForShare(client, workspaceId, streamId))
+      const retiredIds: string[] = []
+      // Switched off or sealed while the model calls ran: save nothing. The stream row is
+      // share-locked so a memory-mode switch can't commit between this read and the memo
+      // writes (INV-20). The sealed check holds no lock: a seal or hide written elsewhere
+      // (the memory service's hide sets `ingest_refs.hidden_at`) can commit after it, and the
+      // memos still land; reads withhold a hidden stream's memos and a purge removes them.
+      // The stream row is locked before the save lock below, the order save_memo takes them
+      // in, so the two can't deadlock.
+      const memoryOn =
+        isMemoryAutomationOn(await StreamRepository.findByIdForShare(client, workspaceId, streamId)) &&
+        !(await this.host.streams.isSealed(client, workspaceId, streamId))
 
       // Serialize batches for this stream so a concurrent batch can't read the
       // dedup gate and insert the same memo in the window before this one
@@ -1124,6 +1133,7 @@ export class MemoService implements MemoServiceLike {
               duplicate.memo.id
             )
             for (const id of ids) retiredAsDuplicateBy.set(id, memoData.sourceConversationId)
+            retiredIds.push(...ids)
             const retired = await MemoRepository.findByIdsInWorkspace(client, workspaceId, explicitSupersedeIds)
             await publishSharedMemoChanges(client, [...retired.values()])
           }
@@ -1152,6 +1162,7 @@ export class MemoService implements MemoServiceLike {
             memoData.id
           )
           ids.forEach((id) => retiredInBatch.add(id))
+          retiredIds.push(...ids)
           logger.info(
             {
               conversationId: memoData.sourceConversationId,
@@ -1192,6 +1203,7 @@ export class MemoService implements MemoServiceLike {
             memoData.id
           )
           ids.forEach((id) => retiredInBatch.add(id))
+          retiredIds.push(...ids)
           logger.info(
             {
               conversationId: memoData.sourceConversationId,
@@ -1256,19 +1268,20 @@ export class MemoService implements MemoServiceLike {
           conversationId: retirement.conversationId,
           sourceMessageIds: retirement.windowMessageIds,
         })
-        const retiredIds = await MemoRepository.markSuperseded(
+        const doneIds = await MemoRepository.markSuperseded(
           client,
           workspaceId,
           retirable,
           `Action item done or dropped in conversation ${retirement.conversationId}`,
           null
         )
-        if (retiredIds.length === 0) continue
+        if (doneIds.length === 0) continue
+        retiredIds.push(...doneIds)
         wroteConversationIds.add(retirement.conversationId)
-        const retired = await MemoRepository.findByIdsInWorkspace(client, workspaceId, retiredIds)
+        const retired = await MemoRepository.findByIdsInWorkspace(client, workspaceId, doneIds)
         await publishSharedMemoChanges(client, [...retired.values()])
         logger.info(
-          { conversationId: retirement.conversationId, retiredIds },
+          { conversationId: retirement.conversationId, retiredIds: doneIds },
           "Retired action items whose work is done or dropped"
         )
       }
@@ -1299,9 +1312,11 @@ export class MemoService implements MemoServiceLike {
           group.map((memo) => toCapturedMemo(memo, conversationId))
         ),
       })
+      // After the capture, which moves an owner's suggestion onto the memo that replaced theirs.
+      await this.host.captures.recordRetired(client, { workspaceId, memoIds: retiredIds })
       if (memosByConversation.size > 0) {
         logger.info(
-          { workspaceId, streamId, conversations: memosByConversation.size, captureEvents: memosByConversation.size },
+          { workspaceId, streamId, conversations: memosByConversation.size },
           "memos:captured timeline events inserted"
         )
       }

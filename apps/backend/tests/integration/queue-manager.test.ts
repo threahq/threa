@@ -11,7 +11,8 @@ import {
   withTransaction,
 } from "@threahq/backend-common"
 import { setupTestDatabase } from "./setup"
-import { deferSpendDeniedJob, type JobDataMap, type JobQueueName } from "../../src/lib/queue"
+import { deferSpendDeniedJob } from "../../src/features/ai-usage"
+import type { JobDataMap, JobQueueName } from "../../src/lib/queue"
 import type { Querier } from "../../src/db"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 

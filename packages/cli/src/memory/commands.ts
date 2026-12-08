@@ -1,6 +1,7 @@
 import type { ThreaApiClient } from "../api-client"
 import { renderMemoDetail, renderMemoRecall, renderMemoResults } from "../commands/memos"
 import { renderWhoami } from "../commands/identity"
+import { createSkillCommand } from "../commands/skill"
 import { getMemo, MEMO_LIMIT_MAX, recallMemos, searchMemos, whoami, type MemoSearchArgs } from "../ops"
 import {
   arrayFlag,
@@ -20,7 +21,7 @@ import { connectCommand, type MemoryIo } from "./connect"
 import { conversationsCommand } from "./conversations"
 import { messagesCommand } from "./messages"
 
-/** `connect` is the one no-config command, and gets only `io`. */
+/** The no-config commands (`connect`, `skill`) get only `io`. */
 export interface MemoryContext {
   client: ThreaApiClient
   config: MemoryConfig
@@ -223,9 +224,10 @@ const channelsCommand: MemoryCommand = {
     "memory channels on <ref>\n" +
     "memory channels off <ref>\n\n" +
     "List every channel, DM and group DM you have access to, with its memory state, kind, name (members for a " +
-    "DM) and whether it is shared with another organization. Memory reads nothing from a channel that is off " +
-    "and keeps what it already captured. Switching applies for everyone in the workspace. <ref> is a channel id " +
-    "or its exact name, with or without a leading #.\n\n" +
+    "DM) and whether it is shared with another organization. Off pauses memory for a channel: new messages are " +
+    "not read or extracted while it is off, and what memory already captured stays. Turning it on again reads " +
+    "what was posted meanwhile. Switching applies for everyone in the workspace. <ref> is a channel id or its " +
+    "exact name, with or without a leading #.\n\n" +
     "Flags:\n" +
     "  --off     list only channels memory is off for\n" +
     "  --on      list only channels memory is on for\n" +
@@ -262,6 +264,7 @@ export const MEMORY_COMMANDS: MemoryCommand[] = [
   conversationsCommand,
   whoamiCommand,
   channelsCommand,
+  createSkillCommand<MemoryContext>("memory-cli", "memory"),
   mcpCommand,
   connectCommand,
 ]

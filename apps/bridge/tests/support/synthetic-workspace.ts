@@ -132,15 +132,19 @@ export function routeSyntheticWorkspace(fake: FakeSlack): SyntheticWorkspace {
       return user ? { ok: true, user } : { ok: false, error: "user_not_found" }
     })
   )
+  // Slack answers a private channel's non-member as if the channel did not exist.
   fake.route("conversations.info", (params, token) =>
     answer(token, () => {
-      const channel = workspace.channels.get(params.channel ?? "")
-      return channel ? { ok: true, channel } : { ok: false, error: "channel_not_found" }
+      const channelId = params.channel ?? ""
+      if (!canRead(channelId, token)) return { ok: false, error: "channel_not_found" }
+      return { ok: true, channel: workspace.channels.get(channelId) }
     })
   )
   fake.route("conversations.members", (params, token) =>
     answer(token, () => {
-      const members = workspace.members.get(params.channel ?? "")
+      const channelId = params.channel ?? ""
+      if (!canRead(channelId, token)) return { ok: false, error: "channel_not_found" }
+      const members = workspace.members.get(channelId)
       return members
         ? { ok: true, members, response_metadata: { next_cursor: "" } }
         : { ok: false, error: "channel_not_found" }

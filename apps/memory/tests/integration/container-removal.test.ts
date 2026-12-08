@@ -1,16 +1,25 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { sql } from "@threahq/backend-common"
+import { messageId, sql, streamId } from "@threahq/backend-common"
 import {
+  createMessageEmbeddingWorker,
+  MemoService,
   StubBoundaryExtractor,
+  StubEmbeddingService,
+  StubMemoClassifier,
+  StubMemorizer,
   type BoundaryExtractor,
+  type ConversationMemorizer,
   type ExtractionContext,
+  type MemorizerContext,
   type SplitContext,
   type WireMemoSearchResult,
 } from "@threahq/memory"
 import type { IngestOp, IngestOpResult } from "@threahq/types"
+import { memoryServiceHost } from "../../src/host"
+import { IngestRepository } from "../../src/ingest/repository"
 import { createStubAIParts } from "../../src/main-deps"
 import { startMemoryTestApp, until, type MemoryTestApp } from "../app"
-import { at, author, container, members, message } from "../ingest-ops"
+import { at, author, container, isoAt, members, message } from "../ingest-ops"
 
 const ADA = "U0SYNTHA1"
 const BEA = "U0SYNTHB2"
@@ -113,6 +122,86 @@ describe("a purge during an extraction", () => {
       deadJobs: [],
       deadEvents: [],
     })
+  })
+})
+
+/** Holds every memorize call until `open`, so a hide can land while the model runs. */
+class GatedMemorizer implements ConversationMemorizer {
+  started = 0
+  private readonly stub = new StubMemorizer()
+  private release: () => void = () => {}
+  private readonly gate = new Promise<void>((resolve) => {
+    this.release = resolve
+  })
+
+  async memorizeConversation(formattedMessages: string, context: MemorizerContext) {
+    this.started++
+    await this.gate
+    return this.stub.memorizeConversation(formattedMessages, context)
+  }
+
+  reviseMemo() {
+    return this.stub.reviseMemo()
+  }
+
+  open() {
+    this.release()
+  }
+}
+
+describe("hiding a container while its work is queued", () => {
+  let app: MemoryTestApp
+  const memorizer = new GatedMemorizer()
+
+  beforeAll(async () => {
+    app = await startMemoryTestApp("container_hidden_inflight", {
+      ai: createStubAIParts({
+        createMemoService: (base) => new MemoService({ ...base, classifier: new StubMemoClassifier(), memorizer }),
+      }),
+    })
+  })
+
+  afterAll(async () => {
+    await app?.stop()
+  })
+
+  test("a memo batch whose model call was running when the container was hidden saves nothing", async () => {
+    const { workspaceId, integrationKey } = await app.createWorkspace()
+    await app.ingest(integrationKey, [author(ADA, "Synthetic Ada"), container(GONE, "public"), goneParent])
+    const drained = app.memory.drain()
+    await until(() => (memorizer.started > 0 ? true : null))
+
+    await app.ingest(integrationKey, [hide(true, 100)])
+    memorizer.open()
+    await drained
+
+    const { rows } = await app.db.pool.query(sql`SELECT id FROM memos WHERE workspace_id = ${workspaceId}`)
+    expect(rows).toEqual([])
+  })
+
+  test("an embedding job for a message in a hidden container embeds and writes nothing", async () => {
+    const { workspaceId, integrationKey } = await app.createWorkspace()
+    const { body } = await app.ingest(integrationKey, [
+      author(ADA, "Synthetic Ada"),
+      container(GONE, "public"),
+      goneParent,
+    ])
+    await app.ingest(integrationKey, [hide(true, 100)])
+    const embedded: string[] = []
+    const embeddingService = new StubEmbeddingService()
+    const embed = embeddingService.embed.bind(embeddingService)
+    embeddingService.embed = async (text, options) => {
+      embedded.push(text)
+      return embed(text, options)
+    }
+    const messageId = recordIdOf(body.results[2])!
+
+    await createMessageEmbeddingWorker({ pool: app.db.pool, embeddingService, streams: memoryServiceHost.streams })({
+      id: "job_synthetic",
+      data: { messageId, workspaceId },
+    } as never)
+
+    expect(embedded).toEqual([])
   })
 })
 
@@ -497,4 +586,103 @@ describe("removing a container", () => {
       })
     })
   })
+})
+
+describe("a purge beside a channel extraction's write", () => {
+  let app: MemoryTestApp
+
+  beforeAll(async () => {
+    app = await startMemoryTestApp("container_removal_locks")
+  })
+
+  afterAll(async () => {
+    await app?.stop()
+  })
+
+  test("a reply whose id sorts before its anchor's cannot close a lock cycle", async () => {
+    // Ingest mints a reply's id before its parent's when the reply arrives first.
+    const { workspaceId } = await app.createWorkspace()
+    const [replyId, anchorId] = [messageId(), messageId()].toSorted()
+    const seeded = { container_id: streamId(), thread_id: streamId(), anchor_id: anchorId!, reply_id: replyId! }
+    const stream = { visibility: "public", displayName: null, createdBy: "synthetic" } as const
+    await IngestRepository.insertStreams(app.db.pool, workspaceId, [
+      {
+        ...stream,
+        id: seeded.container_id,
+        type: "channel",
+        rootStreamId: null,
+        parentStreamId: null,
+        parentAnchorId: null,
+      },
+      {
+        ...stream,
+        id: seeded.thread_id,
+        type: "thread",
+        rootStreamId: seeded.container_id,
+        parentStreamId: seeded.container_id,
+        parentAnchorId: seeded.anchor_id,
+      },
+    ])
+    const content = (text: string) => ({
+      contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] },
+      contentMarkdown: text,
+      authorId: "usr_synthetic",
+      createdAt: isoAt(20),
+      editedAt: null,
+    })
+    await IngestRepository.insertMessages(app.db.pool, workspaceId, [
+      { id: seeded.anchor_id, streamId: seeded.container_id, sequence: 1, ...content(goneParent.markdown) },
+      { id: seeded.reply_id, streamId: seeded.thread_id, sequence: 1, ...content(goneReply.markdown) },
+    ])
+
+    // The extraction's write: the anchor it placed, then the replies that follow it.
+    const extraction = await app.db.pool.connect()
+    const purging = await app.db.pool.connect()
+    try {
+      await extraction.query("BEGIN")
+      // A cycle aborts this side within 10ms, before the purge's own check runs.
+      await extraction.query("SET LOCAL deadlock_timeout = '10ms'")
+      await extraction.query(sql`
+        SELECT id FROM messages WHERE workspace_id = ${workspaceId} AND id = ${seeded.anchor_id} FOR UPDATE
+      `)
+      const extractionPid = (await extraction.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid
+      await purging.query("BEGIN")
+      const purge = IngestRepository.purgeContainers(purging, workspaceId, "slack", [seeded.container_id]).then(
+        async () => {
+          await purging.query("COMMIT")
+          return "committed"
+        },
+        async (error: Error) => {
+          await purging.query("ROLLBACK")
+          return error.message
+        }
+      )
+      await until(async () => {
+        const waiting = await app.db.pool.query(sql`
+          SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> ${extractionPid}
+        `)
+        return waiting.rows.length > 0 ? true : null
+      })
+      const extracted = await extraction
+        .query(sql`SELECT id FROM messages WHERE workspace_id = ${workspaceId} AND id = ${seeded.reply_id} FOR UPDATE`)
+        .then(
+          async () => {
+            await extraction.query("COMMIT")
+            return "committed"
+          },
+          async (error: Error) => {
+            await extraction.query("ROLLBACK")
+            return error.message
+          }
+        )
+      expect({ extraction: extracted, purge: await purge }).toEqual({
+        extraction: "committed",
+        purge: "committed",
+      })
+    } finally {
+      extraction.release()
+      purging.release()
+    }
+  }, 30_000)
 })

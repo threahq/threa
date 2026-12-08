@@ -7,18 +7,20 @@ import {
   ConversationRepository,
   MessageFormatter,
   Memorizer,
+  MemoExplorerService,
   MemoRepository,
   MemoService,
   PendingItemRepository,
   type ConversationClassification,
   type ConversationClassifier,
+  StubReranker,
   unpinnedResidency,
 } from "@threahq/memory"
 import { createThreaMemoryHost, threaActorDirectory, threaCaptureTimeline } from "../../src/features/memos"
 import { MessageRepository } from "../../src/features/messaging"
 import { SavedMessagesService } from "../../src/features/saved-messages"
 import { SavedSuggestionsService, suggestCapturedActionItems } from "../../src/features/saved-suggestions"
-import { StreamRepository } from "../../src/features/streams"
+import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import {
   conversationId,
@@ -57,6 +59,7 @@ describe("suggestions from captured action items", () => {
   let channel: string
   let ada: { id: string; name: string }
   let bea: { id: string; name: string }
+  let cleo: { id: string; name: string }
   let nextSequence = 1n
 
   beforeAll(async () => {
@@ -81,6 +84,7 @@ describe("suggestions from captured action items", () => {
       })
       ada = await addTestMember(client, ws, workosUserId)
       bea = await addTestMember(client, ws, userId())
+      cleo = await addTestMember(client, ws, userId())
       await StreamRepository.insert(client, {
         id: channel,
         workspaceId: ws,
@@ -105,22 +109,23 @@ describe("suggestions from captured action items", () => {
     return id
   }
 
-  /** One conversation between Ada and Bea, memorized in its own batch into the memos `answer` lists. */
+  /** One conversation between two people (Ada and Bea unless named), memorized in its own batch into the memos `answer` lists. */
   async function capture(
     answer: MemoAnswer[],
     retiresMemoIds: string[] | null = null,
-    classifier: ConversationClassifier = { classifyConversation: async () => worthy }
+    classifier: ConversationClassifier = { classifyConversation: async () => worthy },
+    authors: [string, string] = [ada.id, bea.id]
   ): Promise<string[]> {
     const conversation = conversationId()
-    const messages = [await seedMessage(ada.id), await seedMessage(bea.id)]
+    const messages = [await seedMessage(authors[0]), await seedMessage(authors[1])]
     await withTransaction(pool, async (client) => {
       await ConversationRepository.insert(client, {
         id: conversation,
         streamId: channel,
         workspaceId: ws,
       })
-      await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[0]!, ada.id)
-      await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[1]!, bea.id)
+      await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[0]!, authors[0])
+      await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[1]!, authors[1])
       await PendingItemRepository.queue(client, [
         { id: pendingItemId(), workspaceId: ws, streamId: channel, itemType: "conversation", itemId: conversation },
       ])
@@ -168,6 +173,17 @@ describe("suggestions from captured action items", () => {
   async function listed(user: string, status: SavedSuggestionStatus = "suggested") {
     const { suggestions: rows } = await suggestions.list({ workspaceId: ws, userId: user, status })
     return rows.map((row) => ({ title: row.title, context: row.context, dueAt: row.dueAt, memoId: row.memoId }))
+  }
+
+  /** The memo each `saved_suggestion:upserted` event sent to `user` carried, oldest first. */
+  async function eventsFor(user: string): Promise<(string | null)[]> {
+    const { rows } = await pool.query<{ memo_id: string | null }>(
+      `SELECT payload->'suggestion'->>'memoId' AS memo_id FROM outbox
+       WHERE event_type = 'saved_suggestion:upserted' AND payload->>'workspaceId' = $1 AND payload->>'targetUserId' = $2
+       ORDER BY id`,
+      [ws, user]
+    )
+    return rows.map((row) => row.memo_id)
   }
 
   async function pendingId(user: string): Promise<string> {
@@ -300,6 +316,114 @@ describe("suggestions from captured action items", () => {
     expect({ ada: await listed(ada.id), bea: (await listed(bea.id)).map((row) => row.memoId) }).toEqual({
       ada: [],
       bea: [handedOver],
+    })
+  })
+
+  test("an item restated in a conversation its owner is not in keeps that owner and their suggestion", async () => {
+    await seedWorkspace()
+    const [owed] = await capture(
+      [{ title: "Cleo sends the DPA", knowledgeType: "action_item", ownerUserId: cleo.id }],
+      null,
+      undefined,
+      [cleo.id, ada.id]
+    )
+
+    const [restated] = await capture([
+      {
+        title: "Cleo sends the DPA by Monday",
+        knowledgeType: "action_item",
+        ownerUserId: cleo.id,
+        dueAt: "2026-03-16T23:59:59+01:00",
+        supersedesMemoIds: [owed!],
+      },
+    ])
+
+    expect({
+      owner: (await MemoRepository.findById(pool, ws, restated!))?.ownerUserId,
+      cleo: (await listed(cleo.id)).map((row) => ({ title: row.title, memoId: row.memoId })),
+    }).toEqual({ owner: cleo.id, cleo: [{ title: "Cleo sends the DPA by Monday", memoId: restated }] })
+  })
+
+  test("an item restated in a private channel its owner has left keeps that owner but suggests nothing to them", async () => {
+    await seedWorkspace()
+    await pool.query("UPDATE streams SET visibility = 'private' WHERE workspace_id = $1 AND id = $2", [ws, channel])
+    await StreamMemberRepository.insertMany(pool, ws, channel, [ada.id, bea.id, cleo.id])
+    const [owed] = await capture(
+      [{ title: "Cleo sends the DPA", knowledgeType: "action_item", ownerUserId: cleo.id }],
+      null,
+      undefined,
+      [cleo.id, ada.id]
+    )
+    await StreamMemberRepository.delete(pool, ws, channel, cleo.id)
+
+    const [restated] = await capture([
+      {
+        title: "Cleo sends the DPA by Monday",
+        knowledgeType: "action_item",
+        ownerUserId: cleo.id,
+        supersedesMemoIds: [owed!],
+      },
+    ])
+
+    expect({
+      owner: (await MemoRepository.findById(pool, ws, restated!))?.ownerUserId,
+      cleo: await listed(cleo.id),
+      events: await eventsFor(cleo.id),
+    }).toEqual({ owner: cleo.id, cleo: [], events: [owed!, owed!] })
+  })
+
+  test("an owner hears when their pending item is retired or handed to someone else", async () => {
+    await seedWorkspace()
+    const [done, handed] = await capture([
+      { title: "Ada books the venue", knowledgeType: "action_item", ownerUserId: ada.id },
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+    const heardAtCapture = (await eventsFor(ada.id)).length
+    await capture([], [done!])
+    const [taken] = await capture([
+      {
+        title: "Bea publishes the release notes",
+        knowledgeType: "action_item",
+        ownerUserId: bea.id,
+        supersedesMemoIds: [handed!],
+      },
+    ])
+
+    expect({ ada: (await eventsFor(ada.id)).slice(heardAtCapture), bea: await eventsFor(bea.id) }).toEqual({
+      ada: [done, handed],
+      bea: [taken],
+    })
+  })
+
+  test("editing an item's text refreshes its owner's pending suggestion and tells them", async () => {
+    await seedWorkspace()
+    const [todo] = await capture([
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+    const heardAtCapture = (await eventsFor(ada.id)).length
+
+    await new MemoExplorerService({
+      host: threaHost,
+      pool,
+      embeddingService: { embed: async () => Array.from({ length: 1536 }, () => 0) } as never,
+      reranker: new StubReranker(),
+    }).update(
+      ws,
+      todo!,
+      { accessibleStreamIds: [channel], userId: ada.id, audiences: [{ kind: "users", userIds: [ada.id] }] },
+      { title: "Ada publishes the release notes and the changelog", abstract: "Notes and changelog go out Friday." }
+    )
+
+    expect({ pending: await listed(ada.id), heard: (await eventsFor(ada.id)).slice(heardAtCapture) }).toEqual({
+      pending: [
+        {
+          title: "Ada publishes the release notes and the changelog",
+          context: "Notes and changelog go out Friday.",
+          dueAt: null,
+          memoId: todo,
+        },
+      ],
+      heard: [todo],
     })
   })
 
@@ -456,6 +580,14 @@ describe("suggestions from captured action items", () => {
     await recordHidden(ada.id, 5)
 
     expect(await page(ada.id, 2)).toEqual({ titles: ["Ada publishes the release notes"], nextCursor: null })
+  })
+
+  test("an open item behind more hidden ones than a list request ever read is on the first page", async () => {
+    await seedWorkspace()
+    await capture([{ title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id }])
+    await recordHidden(ada.id, 260)
+
+    expect(await page(ada.id, 50)).toEqual({ titles: ["Ada publishes the release notes"], nextCursor: null })
   })
 
   test("a pending list of only hidden items comes back empty with no cursor once read to the end", async () => {

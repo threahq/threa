@@ -80,6 +80,21 @@ function readMemoryConfigFile(path: string, explicit: boolean): { values: Partia
   return { values: config, mode }
 }
 
+/** The complete config the file holds, or null when it is missing, unreadable or incomplete. */
+export function readSavedMemoryConfig(env: NodeJS.ProcessEnv = process.env): MemoryConfig | null {
+  try {
+    const { values } = readMemoryConfigFile(memoryConfigPath(env), false)
+    return values.baseUrl && values.apiKey && values.workspaceId ? (values as MemoryConfig) : null
+  } catch {
+    return null
+  }
+}
+
+/** The environment variables set in `env` that win over the config file. */
+export function memoryEnvOverrides(env: NodeJS.ProcessEnv): string[] {
+  return SETTINGS.filter(({ env: name }) => env[name]).map(({ env: name }) => name)
+}
+
 /**
  * Each setting from its environment variable, else from the config file, which is read only when env leaves a setting
  * out and must then be private to its owner. Throws a UsageError (exit 2) naming what is missing or unsafe.

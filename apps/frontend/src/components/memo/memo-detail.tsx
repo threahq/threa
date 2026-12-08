@@ -129,7 +129,6 @@ export function ActionItemMeta({ memo, size = "sm" }: { memo: Memo; size?: "sm" 
 
 function OwnerAndDueDate({ memo, size }: { memo: Memo; size: "sm" | "xs" }) {
   const { getActorName } = useActors(memo.workspaceId)
-  const { formatDate } = useFormattedDate()
   const iconClass = size === "sm" ? "h-3 w-3 shrink-0" : "h-2.5 w-2.5 shrink-0"
 
   return (
@@ -149,7 +148,7 @@ function OwnerAndDueDate({ memo, size }: { memo: Memo; size: "sm" | "xs" }) {
       {memo.dueAt && (
         <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
           <CalendarDays className={iconClass} aria-hidden="true" />
-          Due {formatDate(new Date(memo.dueAt))}
+          <RelativeTime date={memo.dueAt} due />
         </span>
       )}
     </span>

@@ -100,7 +100,7 @@ export const ingestOpSchema = z.discriminatedUnion("op", [
     permalink: text.url().nullable(),
     version,
   }),
-  /** Terminal: no later `message.upsert` restores the message, whatever its version. */
+  /** Terminal: applies whatever its version, and no `message.upsert` restores the message afterwards. */
   z.object({
     op: z.literal("message.delete"),
     externalId,

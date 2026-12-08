@@ -75,7 +75,7 @@ export function SavedSuggestionItem({
             </FooterSegment>
             {suggestion.dueAt && (
               <FooterSegment className="text-amber-600/80">
-                due <RelativeTime date={suggestion.dueAt} />
+                <RelativeTime date={suggestion.dueAt} due />
               </FooterSegment>
             )}
             {suggestion.memoId && (

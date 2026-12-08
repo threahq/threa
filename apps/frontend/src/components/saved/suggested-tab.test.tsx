@@ -91,6 +91,16 @@ describe("SuggestedTab", () => {
     ])
   })
 
+  it("marks a suggestion whose due date has passed overdue, with its date", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 12, 12, 0) })
+    try {
+      mountTab([makeSuggestion({ dueAt: new Date(2026, 5, 8, 17, 0).toISOString() })])
+      expect((await screen.findByText(/^Overdue\b/)).textContent).toBe("Overdue since Jun 8 17:00")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("accepts a suggestion through the service when Add is clicked", async () => {
     const { accept } = mountTab([makeSuggestion()])
     const addButton = await screen.findByTitle("Add to Saved")

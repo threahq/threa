@@ -276,6 +276,24 @@ describe("channel memory switch", () => {
     })
   })
 
+  test("a deactivated member is left out of a dm's names and back in them once reactivated", async () => {
+    const ws = await setUpWorkspace()
+    const namesOf = async () => {
+      const { body } = await app.query(ws.keys.ada, "GET", ws.workspaceId, "/channels")
+      const listed = body.data as Array<{ id: string; memberNames: string[] }>
+      return listed.filter((c) => c.id === ws.streams.dm || c.id === ws.streams.group).map((c) => c.memberNames)
+    }
+
+    await ingest(ws.integrationKey, [author(BEA, "Synthetic Bea", { deactivated: true, version: at(5) })])
+    const deactivated = await namesOf()
+    await ingest(ws.integrationKey, [author(BEA, "Synthetic Bea", { version: at(6) })])
+
+    expect({ deactivated, reactivated: await namesOf() }).toEqual({
+      deactivated: [[], ["Synthetic Cy"]],
+      reactivated: [["Synthetic Bea"], ["Synthetic Bea", "Synthetic Cy"]],
+    })
+  })
+
   test("PATCH by someone without access is 404 and changes nothing; with access it flips what the memo gate reads", async () => {
     const ws = await setUpWorkspace()
     const parent = message(PRIVATE, 10, ADA, "parent")

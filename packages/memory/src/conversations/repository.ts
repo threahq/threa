@@ -388,8 +388,9 @@ export const ConversationRepository = {
   },
 
   /**
-   * One page of the non-empty conversations anchored in the given streams, newest activity first. The keyset compares
-   * `last_activity_at` truncated to milliseconds, the precision a cursor carries through a JS `Date`.
+   * One page of the conversations anchored in the given streams that still hold an undeleted message, newest activity
+   * first. The keyset compares `last_activity_at` truncated to milliseconds, the precision a cursor carries through a
+   * JS `Date`.
    */
   async findPageInStreams(
     db: Querier,
@@ -405,7 +406,11 @@ export const ConversationRepository = {
       SELECT ${sql`${sql.raw(SELECT_FIELDS)}`} FROM conversations
       WHERE workspace_id = ${workspaceId}
         AND stream_id = ANY(${streamIds}::text[])
-        AND cardinality(message_ids) > 0
+        AND EXISTS (
+          SELECT 1 FROM messages m
+          WHERE m.id = ANY(conversations.message_ids) AND m.workspace_id = conversations.workspace_id
+            AND m.deleted_at IS NULL
+        )
         ${after}
       ORDER BY date_trunc('milliseconds', last_activity_at) DESC, id DESC
       LIMIT ${options.limit}

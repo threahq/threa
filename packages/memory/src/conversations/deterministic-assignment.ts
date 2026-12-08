@@ -13,9 +13,10 @@ import { ConversationStatuses } from "@threahq/types"
 /**
  * Places a message without the extractor: into the conversation `findExisting`
  * picks, else a fresh one in the message's stream. The placement is final — no
- * settling row. The stream row is locked before the lookup so two placements
- * racing in one stream can't both mint (INV-20). The message's own threads
- * follow it there; the caller holds the message's row lock.
+ * settling row. The caller holds the message's row lock and the lock its kind of
+ * placement serializes on, so two of that kind can't both mint (INV-20): the
+ * stream row for an agent reply, `lockThreadPlacement` for a thread reply. The
+ * message's own threads follow it there.
  */
 export async function assignWithoutExtraction(
   client: PoolClient,
@@ -29,8 +30,6 @@ export async function assignWithoutExtraction(
   }
 ): Promise<Conversation> {
   const { workspaceId, message, stream, context, reason, findExisting } = params
-  await client.query(sql`SELECT id FROM streams WHERE id = ${stream.id} AND workspace_id = ${workspaceId} FOR UPDATE`)
-
   const existing = await findExisting()
   const conversation =
     existing ??
@@ -64,11 +63,29 @@ export async function assignWithoutExtraction(
 }
 
 /**
+ * Takes the locks a user reply's placement in `thread` needs, before the reply's
+ * own row: a per-thread advisory lock, so two user replies can't both mint the
+ * thread's conversation, then the anchor row, share-locked, so a pass moving the
+ * anchor commits before the reply reads its placement. An agent reply locks the
+ * thread's stream row instead, so it isn't serialized against a user reply by
+ * this lock. No stream row is locked here: message
+ * writers lock a thread's row after its replies (memory ingest) or before them
+ * (Threa), and a move locks an anchor before re-parenting its thread, so any
+ * stream lock here closes a cycle with one of them. False when the anchor is gone.
+ */
+export async function lockThreadPlacement(client: PoolClient, workspaceId: string, thread: PlacementStream) {
+  await client.query(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`thread-placement:${thread.id}`}, 0))`)
+  const anchor = await client.query(
+    sql`SELECT id FROM messages WHERE id = ${thread.parentAnchorId!} AND workspace_id = ${workspaceId} FOR SHARE`
+  )
+  return anchor.rows.length > 0
+}
+
+/**
  * A reply in a message-anchored thread joins its anchor's conversation. Until
  * the anchor has one, the thread holds its own, which the anchor's placement
- * later folds into the anchor's (`moveThreadsWithAnchors`). The anchor row is
- * share-locked: a pass moving the anchor holds it, so the reply reads the
- * anchor's placement only after that pass commits and can't land behind it.
+ * later folds into the anchor's (`moveThreadsWithAnchors`). The caller holds
+ * `lockThreadPlacement` for the thread.
  */
 export async function assignThreadReply(
   client: PoolClient,
@@ -81,7 +98,6 @@ export async function assignThreadReply(
 ): Promise<Conversation> {
   const { workspaceId, message, thread, context } = params
   const anchorId = thread.parentAnchorId!
-  await client.query(sql`SELECT id FROM messages WHERE id = ${anchorId} AND workspace_id = ${workspaceId} FOR SHARE`)
   return assignWithoutExtraction(client, {
     workspaceId,
     message,

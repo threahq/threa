@@ -132,6 +132,13 @@ export const PersonalKeyRepository = {
     `)
   },
 
+  async revoke(db: Querier, workspaceId: string, id: string): Promise<void> {
+    await db.query(sql`
+      UPDATE personal_keys SET revoked_at = NOW()
+      WHERE workspace_id = ${workspaceId} AND id = ${id} AND revoked_at IS NULL
+    `)
+  },
+
   /** The `createdBefore` bound spares keys minted after the event that revokes. */
   async revokeForUsers(
     db: Querier,

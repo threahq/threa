@@ -30,7 +30,7 @@
   "scripts": {
     "test": "bun test",
     "typecheck": "../../node_modules/typescript7/bin/tsc --noEmit",
-    "build": "bun ../../extensions/scripts/build-package.ts && mkdir -p dist/skills && cp -R ../../.agents/skills/threa-cli dist/skills/",
+    "build": "bun ../../extensions/scripts/build-package.ts && mkdir -p dist/skills && cp -R ../../.agents/skills/threa-cli ../../.agents/skills/memory-cli dist/skills/",
     "pack": "bun run build && cd dist && npm pack --pack-destination .."
   },
   "dependencies": {

@@ -3,7 +3,6 @@ export const BridgeJobQueues = {
   SLACK_EVENT: "slack.event",
   SLACK_RECONCILE: "slack.reconcile",
   SLACK_BACKFILL: "slack.backfill",
-  SLACK_MEMBER_SNAPSHOTS: "slack.member-snapshots",
 } as const
 
 export interface SlackEventJobData {
@@ -21,15 +20,8 @@ export interface SlackBackfillJobData {
   slackUserId: string
 }
 
-/** Fresh member snapshots of the non-public conversations a reactivated user is in. */
-export interface SlackMemberSnapshotsJobData {
-  workspaceId: string
-  slackUserId: string
-}
-
 export interface BridgeJobDataMap {
   [BridgeJobQueues.SLACK_EVENT]: SlackEventJobData
   [BridgeJobQueues.SLACK_RECONCILE]: SlackReconcileJobData
   [BridgeJobQueues.SLACK_BACKFILL]: SlackBackfillJobData
-  [BridgeJobQueues.SLACK_MEMBER_SNAPSHOTS]: SlackMemberSnapshotsJobData
 }

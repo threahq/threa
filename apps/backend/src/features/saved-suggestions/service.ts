@@ -2,10 +2,10 @@ import type { Pool, PoolClient } from "pg"
 import { withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { OutboxRepository } from "../../lib/outbox"
-import { MemoRepository, type CapturedMemo } from "@threahq/memory"
+import { listUsersWithStreamAccess } from "../streams"
+import type { CapturedMemo } from "@threahq/memory"
 import {
   KnowledgeTypes,
-  MemoStatuses,
   SavedSuggestionStatuses,
   type SavedSuggestionView,
   type SavedMessageView,
@@ -24,14 +24,6 @@ export interface SavedItemCreator {
   }): Promise<SavedMessageView>
 }
 
-/**
- * Pages one list request reads while hidden pending rows (their action item
- * retired) leave it short. Bounded so a user with a long run of retired items
- * can't turn one request into an unbounded scan; past it the response comes
- * back short and its cursor resumes where the reading stopped.
- */
-const LIST_MAX_PAGES = 5
-
 export interface SavedSuggestionsServiceConfig {
   pool: Pool
   savedItemCreator: SavedItemCreator
@@ -40,6 +32,8 @@ export interface SavedSuggestionsServiceConfig {
 /**
  * Suggests each captured action item to its owner, in the memo capture's
  * transaction (INV-7). Pull-only: no timeline event, no activity row, no badge.
+ * An owner who can't read the stream gets none: a carried-over owner may have
+ * left it since (INV-62).
  */
 export async function suggestCapturedActionItems(
   tx: PoolClient,
@@ -55,11 +49,14 @@ export async function suggestCapturedActionItems(
       const replaced = captured.get(id)
       return replaced ? [id, ...replacedChain(replaced)] : [id]
     })
-  const suggestions: MemoSuggestionParams[] = params.memos.flatMap((memo) =>
-    memo.knowledgeType === KnowledgeTypes.ACTION_ITEM &&
-    memo.ownerUserId &&
-    memo.conversationId &&
-    !replacedInBatch.has(memo.memoId)
+  const ownedActionItems = params.memos.filter(
+    (memo): memo is CapturedMemo & { ownerUserId: string } =>
+      memo.knowledgeType === KnowledgeTypes.ACTION_ITEM && !!memo.ownerUserId
+  )
+  const owners = new Set(ownedActionItems.map((memo) => memo.ownerUserId))
+  const readers = await listUsersWithStreamAccess(tx, workspaceId, streamId, [...owners])
+  const suggestions: MemoSuggestionParams[] = ownedActionItems.flatMap((memo) =>
+    readers.has(memo.ownerUserId) && memo.conversationId && !replacedInBatch.has(memo.memoId)
       ? [
           {
             userId: memo.ownerUserId,
@@ -76,9 +73,35 @@ export async function suggestCapturedActionItems(
       : []
   )
   const written = await SavedSuggestionsRepository.upsertFromMemos(tx, workspaceId, suggestions)
+  await publishSuggestionUpserts(tx, workspaceId, written)
+}
+
+/**
+ * Tells each owner whose pending suggestion's action item left active memory,
+ * in the retiring transaction (INV-7), so an open Suggested tab drops it.
+ */
+export async function announceRetiredSuggestions(
+  tx: PoolClient,
+  params: { workspaceId: string; memoIds: string[] }
+): Promise<void> {
+  const pending = await SavedSuggestionsRepository.findPendingByMemoIds(tx, params.workspaceId, params.memoIds)
+  await publishSuggestionUpserts(tx, params.workspaceId, pending)
+}
+
+/** Carries an in-place memo edit onto its owner's pending suggestion, in the edit's transaction (INV-7). */
+export async function syncEditedSuggestions(
+  tx: PoolClient,
+  params: { workspaceId: string; memoIds: string[] }
+): Promise<void> {
+  const changed = await SavedSuggestionsRepository.syncPendingWithMemos(tx, params.workspaceId, params.memoIds)
+  await publishSuggestionUpserts(tx, params.workspaceId, changed)
+}
+
+async function publishSuggestionUpserts(tx: PoolClient, workspaceId: string, rows: SavedSuggestion[]): Promise<void> {
+  if (rows.length === 0) return
   await OutboxRepository.insertMany(
     tx,
-    written.map((row) => ({
+    rows.map((row) => ({
       eventType: "saved_suggestion:upserted" as const,
       payload: { workspaceId, targetUserId: row.userId, suggestion: toSuggestionView(row) },
     }))
@@ -102,37 +125,16 @@ export class SavedSuggestionsService {
     cursor?: string
   }): Promise<{ suggestions: SavedSuggestionView[]; nextCursor: string | null }> {
     const limit = params.limit ?? 50
-    const shown: SavedSuggestion[] = []
-    let cursor = params.cursor
-    for (let pages = 0; pages < LIST_MAX_PAGES; pages++) {
-      const rows = await SavedSuggestionsRepository.listByUser(this.pool, params.workspaceId, params.userId, {
-        status: params.status,
-        limit: limit + 1,
-        cursor,
-      })
-      const page = rows.slice(0, limit)
-      const visible =
-        params.status === SavedSuggestionStatuses.SUGGESTED ? await this.withOpenMemos(params.workspaceId, page) : page
-      const visibleIds = new Set(visible.map((row) => row.id))
-      for (const [index, row] of page.entries()) {
-        if (visibleIds.has(row.id)) shown.push(row)
-        if (shown.length === limit) {
-          const more = index < page.length - 1 || rows.length > limit
-          return { suggestions: shown.map(toSuggestionView), nextCursor: more ? row.id : null }
-        }
-      }
-      if (rows.length <= limit) return { suggestions: shown.map(toSuggestionView), nextCursor: null }
-      cursor = page[page.length - 1]!.id
+    const rows = await SavedSuggestionsRepository.listByUser(this.pool, params.workspaceId, params.userId, {
+      status: params.status,
+      limit: limit + 1,
+      cursor: params.cursor,
+    })
+    const page = rows.slice(0, limit)
+    return {
+      suggestions: page.map(toSuggestionView),
+      nextCursor: rows.length > limit ? page[page.length - 1]!.id : null,
     }
-    return { suggestions: shown.map(toSuggestionView), nextCursor: cursor ?? null }
-  }
-
-  /** Drops pending rows whose action item is no longer open. */
-  private async withOpenMemos(workspaceId: string, rows: SavedSuggestion[]): Promise<SavedSuggestion[]> {
-    const memoIds = rows.flatMap((row) => (row.memoId ? [row.memoId] : []))
-    if (memoIds.length === 0) return rows
-    const memos = await MemoRepository.findByIdsInWorkspace(this.pool, workspaceId, memoIds)
-    return rows.filter((row) => !row.memoId || memos.get(row.memoId)?.status === MemoStatuses.ACTIVE)
   }
 
   /**

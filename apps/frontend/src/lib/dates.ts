@@ -325,6 +325,29 @@ export function formatFutureTime(date: Date, now: Date = new Date(), prefs?: Tim
   return `${formatPartInZone(date, tz, { month: "short", day: "numeric", year: "2-digit" })} ${timeStr}`
 }
 
+/**
+ * An action item's due date as a label, in device-local time (INV-42).
+ *
+ *   later today            → "Due 17:00"
+ *   tomorrow               → "Due tomorrow 17:00"
+ *   within next 6 days     → "Due Fri 17:00"
+ *   further out            → "Due Dec 22 17:00" ("Due Jan 4, 2027 17:00" in another year)
+ *   earlier today          → "Overdue since 09:00"
+ *   before today           → "Overdue since Dec 7 17:00", never a weekday or "yesterday"
+ */
+export function formatDueDate(date: Date, now: Date = new Date(), prefs?: Pick<TimePrefs, "timeFormat">): string {
+  const time = formatTime(date, prefs)
+  const days = calendarDaysBetween(now, date, undefined)
+  const day = date.getFullYear() === now.getFullYear() ? format(date, "MMM d") : format(date, "MMM d, yyyy")
+  if (date.getTime() < now.getTime()) {
+    return days === 0 ? `Overdue since ${time}` : `Overdue since ${day} ${time}`
+  }
+  if (days === 0) return `Due ${time}`
+  if (days === 1) return `Due tomorrow ${time}`
+  if (days <= 6) return `Due ${format(date, "EEE")} ${time}`
+  return `Due ${day} ${time}`
+}
+
 function formatTimeInZone(date: Date, prefs?: TimePrefs): string {
   if (!prefs?.timezone) return formatTime(date, prefs)
   const opts: Intl.DateTimeFormatOptions = {

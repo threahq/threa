@@ -4,6 +4,8 @@ export interface ConversationCursor {
   channelId: string
   historyTs: string | null
   backfillDoneAt: Date | null
+  /** When a walk over the whole backfill window last finished. */
+  deepWalkedAt: Date | null
   version: number
 }
 
@@ -11,6 +13,7 @@ interface ConversationCursorRow {
   channel_id: string
   history_ts: string | null
   backfill_done_at: Date | null
+  deep_walked_at: Date | null
   version: number
 }
 
@@ -19,6 +22,7 @@ function mapRow(row: ConversationCursorRow): ConversationCursor {
     channelId: row.channel_id,
     historyTs: row.history_ts,
     backfillDoneAt: row.backfill_done_at,
+    deepWalkedAt: row.deep_walked_at,
     version: row.version,
   }
 }
@@ -34,7 +38,7 @@ export const ConversationCursorRepository = {
       ON CONFLICT (tenant_id, channel_id) DO NOTHING
     `)
     const result = await db.query<ConversationCursorRow>(sql`
-      SELECT channel_id, history_ts, backfill_done_at, version
+      SELECT channel_id, history_ts, backfill_done_at, deep_walked_at, version
       FROM slack_conversation_cursors
       WHERE tenant_id = ${tenantId} AND channel_id = ${channelId}
     `)
@@ -43,7 +47,8 @@ export const ConversationCursorRepository = {
 
   /**
    * Records an acknowledged page: `historyTs` becomes the high-water mark, and a walk's last page also ends the
-   * backfill. Null when another writer moved the cursor first.
+   * backfill and, for a walk over the whole backfill window, records it as the last deep walk. Null when another writer
+   * moved the cursor first.
    */
   async advance(
     db: Querier,
@@ -53,6 +58,7 @@ export const ConversationCursorRepository = {
       expectedVersion: number
       historyTs: string | null
       walkFinished: boolean
+      deep: boolean
     }
   ): Promise<ConversationCursor | null> {
     const result = await db.query<ConversationCursorRow>(sql`
@@ -60,10 +66,12 @@ export const ConversationCursorRepository = {
         history_ts = ${params.historyTs},
         backfill_done_at = CASE WHEN ${params.walkFinished}::boolean THEN COALESCE(backfill_done_at, NOW())
                                 ELSE backfill_done_at END,
+        deep_walked_at = CASE WHEN ${params.walkFinished}::boolean AND ${params.deep}::boolean THEN NOW()
+                              ELSE deep_walked_at END,
         version = version + 1,
         updated_at = NOW()
       WHERE tenant_id = ${params.tenantId} AND channel_id = ${params.channelId} AND version = ${params.expectedVersion}
-      RETURNING channel_id, history_ts, backfill_done_at, version
+      RETURNING channel_id, history_ts, backfill_done_at, deep_walked_at, version
     `)
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
@@ -93,6 +101,13 @@ export const ThreadCursorRepository = {
       ORDER BY thread_ts
     `)
     return new Map(result.rows.map((row) => [row.thread_ts, row.latest_reply_ts]))
+  },
+
+  async remove(db: Querier, tenantId: string, channelId: string, threadTs: string): Promise<void> {
+    await db.query(sql`
+      DELETE FROM slack_thread_cursors
+      WHERE tenant_id = ${tenantId} AND channel_id = ${channelId} AND thread_ts = ${threadTs}
+    `)
   },
 
   async advance(

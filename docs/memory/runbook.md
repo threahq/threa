@@ -11,6 +11,7 @@
 | `POST /api/ingest/v1/batch`                                         | integration | Apply a batch of ingest ops; one result per op              |
 | `GET /api/ingest/v1/containers/off`                                 | integration | External ids of this source's containers memory is off for  |
 | `GET /api/v1/workspaces/:workspaceId/me`                            | personal    | Who the key belongs to                                      |
+| `DELETE /api/v1/workspaces/:workspaceId/keys/current`               | personal    | Revoke the calling key; 204                                 |
 | `GET /api/v1/workspaces/:workspaceId/channels`                      | personal    | Containers the user can access, with their memory state     |
 | `PATCH /api/v1/workspaces/:workspaceId/channels/:id`                | personal    | Switch memory on or off for one container                   |
 | `POST /api/v1/workspaces/:workspaceId/search`                       | personal    | Search messages, each hit with its source and permalink     |
@@ -37,7 +38,7 @@ Memory groups messages into conversations, and message search names the conversa
 docker compose -f docker-compose.memory.yml up --build
 ```
 
-This starts `pgvector/pgvector:pg17` on host port 5460 and the service on port 3030 with `USE_STUB_AI=true`, so no provider key is needed and no model is called. Stub AI makes each top-level message its own conversation and writes one memo per conversation. To run against real models, export `OPENROUTER_API_KEY` and `USE_STUB_AI=false` before `up`.
+This starts `pgvector/pgvector:pg17` on host port 5460 and the service on port 3030, both bound to 127.0.0.1, with `USE_STUB_AI=true`, so no provider key is needed and no model is called. Stub AI makes each top-level message its own conversation and writes one memo per conversation. To run against real models, export `OPENROUTER_API_KEY` and `USE_STUB_AI=false` before `up`. To reach the service from other machines, put a reverse proxy on the host in front of port 3030 rather than publishing the port: the service takes the client address from `X-Forwarded-For`, so a client that reaches it directly could pick its own address and dodge the per-address rate limits.
 
 Without Docker, against any Postgres with the `vector` extension available:
 
@@ -179,9 +180,9 @@ npx -y -p @threahq/cli memory connect --url https://memory.example.com
 
 1. The CLI asks `POST /api/oauth/device_authorization` for a code pair, prints the link and the code, and polls `POST /api/oauth/token`.
 2. The person opens `/connect?code=…`. The page shows the code and the device's host name and says to continue only if the code matches the terminal. Continuing binds the grant to this browser with a cookie and sends it to `SIGN_IN_URL?link=<token>`.
-3. The identity integration signs the person in (the bridge runs its Slack install) and calls `POST /api/ingest/v1/vouch` with its integration key. Memory resolves the external user in the key's own workspace and source, refuses guests, external and deactivated users, and answers with a `finishUrl`.
+3. The identity integration signs the person in (the bridge runs its Slack install) and calls `POST /api/ingest/v1/vouch` with its integration key. Memory resolves the external user in the key's own workspace and source, refuses guests, external and deactivated users (denying the grant), and answers with a `finishUrl`.
 4. The integration redirects the browser to `finishUrl`. Memory approves the grant only if the browser still holds the cookie from step 2. Any other browser that opens `finishUrl` denies the grant instead: the link is spent, the CLI's poll gets `access_denied`, and the person runs `memory connect` again.
-5. The CLI's next poll gets a `mem_pk_` key, its workspace and user, and writes `~/.threa/memory.json` with mode 0600.
+5. The CLI's next poll gets a `mem_pk_` key, its workspace and user, and writes `~/.threa/memory.json` with mode 0600. It then revokes the key the file held before with `DELETE /keys/current`; if that fails, it warns and the old key stays valid.
 
 A grant lasts 15 minutes and yields one key. The device code, the link token, the browser cookie and the finish nonce are stored only as SHA-256 hashes. The key row records the grant (`device_authorization_id`) and the integration key that vouched (`vouched_by_key_id`), so keys minted through a leaked integration key can be found after rotating it.
 
@@ -190,13 +191,13 @@ The vouch contract, for an identity integration. The Slack bridge is the one tha
 - Its sign-in page receives the link token as the `link` query parameter and keeps it server-side across its own sign-in.
 - After sign-in it calls `POST /api/ingest/v1/vouch` with `Authorization: Bearer mem_ik_…` and the JSON body `{ "linkToken", "externalUserId", "externalTeamId" }`, the user's ids at the source (for Slack, the user and team ids).
 - `200 { "finishUrl" }`: redirect the browser to `finishUrl` with a 302 or 303. It is always on `MEMORY_PUBLIC_URL`'s origin; refuse anything else.
-- `403 USER_NOT_ELIGIBLE`: the user is not ingested in this workspace, or is a guest, external or deactivated. Show that they cannot get a key.
+- `403 USER_NOT_ELIGIBLE`: the user is not ingested in this workspace, or is a guest, external or deactivated. Show that they cannot get a key. The grant is denied and the link spent, so the CLI's poll gets `access_denied` and stops.
 - `404 NOT_FOUND`: the link is unknown, already used or expired. Tell them to run `memory connect` again.
 - `400 VALIDATION_ERROR` for a malformed body; `401` for a bad key.
 
 Cookies are named `__Host-mem_csrf` and `__Host-mem_connect_<grant id>`, one binding cookie per confirmed grant so one browser can finish several sign-ins, and are `Secure` when `MEMORY_PUBLIC_URL` is https; on a plain-http localhost origin they drop the prefix and the `Secure` flag. The pages carry no script, and their CSP is `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'`.
 
-The OAuth routes allow 300 requests a minute and the pages 20 a minute per client address. The service trusts one proxy hop (`trust proxy 1`, Railway's edge), so the client address is the last `X-Forwarded-For` entry. Behind more than one proxy that setting must change, or every client shares the proxy's address.
+The OAuth routes allow 300 requests a minute and the pages 20 a minute per client address. The service trusts one proxy hop (`trust proxy 1`: Railway's edge, Cloud Run's front end, or the reverse proxy in front of the compose stack), so the client address is the last `X-Forwarded-For` entry. Behind more than one proxy that setting must change, or every client shares the proxy's address.
 
 Residual risk: someone can send a person their own code and link, and if that person signs in anyway, the sender's device gets the person's key. The confirm page showing the code and host is the only defence, as in every device grant (RFC 8628 §5.4).
 
@@ -260,12 +261,12 @@ Every container has a memory state, `auto` or `off`. A person lists the containe
 
 A container shared with another organization (`external: true` on `container.upsert`) starts off: when it is first ingested, and when an upsert turns it from not external to external. Turning it on afterwards sticks; later upserts of it leave the state alone.
 
-While a container is off, memory stores no new message from it or its threads and the upsert is rejected `container_off`. A switch to off waits for an ingest batch that is already writing to the container, so nothing is stored after the switch has answered. Deletes still apply. Memos and messages captured before it went off stay and are still found by search and recall.
+While a container is off, memory stores no new message from it or its threads and the upsert is rejected `container_off`. A switch to off waits for an ingest batch that is already writing to the container, so nothing is stored after the switch has answered. Deletes still apply. Memos and messages captured before it went off stay and are still found by search and recall. Off is a pause: turning the container on again resumes it, and the integration then reads what was posted while it was off (the bridge does so on its next reconcile pass).
 
 For integration authors:
 
 - `container.upsert` requires `external`, a boolean: true when the container is shared with people outside the source's own organization.
-- A `message.upsert` into an off container is rejected `container_off`. Treat it as final for that message: do not retry it, and stop reading the container.
+- A `message.upsert` into an off container is rejected `container_off`. Do not retry it, and stop reading the container while it is off. Once the off list no longer names the container, read what was posted while it was off, that message included.
 - `GET /api/ingest/v1/containers/off` with the integration key answers `{ "externalIds": [...] }`, the containers of this key's workspace and source that are off or hidden. Ask it before reading a source's history, and read nothing from a container it names.
 
 ## Hiding and deleting a container
@@ -299,7 +300,7 @@ Memos are not immediate. A stream's changed conversations are classified once th
 
 Check, in order:
 
-1. **The ingest response.** Every op has a result: `applied`, `stale` or `rejected` with a code. `stale` means the op's version is not newer than what is stored, which is expected on a replay. An upsert for a deleted message is always `stale`: a delete is final and a deleted message cannot be restored, whatever the upsert's version. The rejection codes:
+1. **The ingest response.** Every op has a result: `applied`, `stale` or `rejected` with a code. `stale` means the op's version is not newer than what is stored, which is expected on a replay. An upsert for a deleted message is always `stale`: a delete is final and a deleted message cannot be restored, whatever the upsert's version. A delete applies whatever its own version, so it lands even after a newer edit; a second delete of the same message is `stale`. A delete wipes the message's text and embedding, and the text its `message:created` event carried. Memos and conversation summaries already written from the message stay. The rejection codes:
    - `unknown_container`: the message or members snapshot names a container that has not been ingested, in this batch or an earlier one.
    - `unknown_author`: the message's author, or the user in `user.revoke_keys`, has not been ingested, or their external id is linked in more than one team.
    - `unknown_member`: a members snapshot names a user that has not been ingested.
@@ -307,7 +308,7 @@ Check, in order:
    - `placement_changed`: an upsert names a different container or thread parent than the stored one, for a message already stored or for a reply whose thread already hangs under another container. Messages and threads do not move.
    - `container_off`: memory is off for the message's container, or the container is hidden. See [Channels and the memory switch](#channels-and-the-memory-switch) and [Hiding and deleting a container](#hiding-and-deleting-a-container).
 
-   A body that fails validation is a 400 `VALIDATION_ERROR` and applies nothing; `details` names each failing op by index and field.
+   A body that fails validation is a 400 `VALIDATION_ERROR` and applies nothing; `details` names each failing op by index and field. A body that is not JSON is a 400 `INVALID_PAYLOAD`, and a batch over 5 MB is a 413 `PAYLOAD_TOO_LARGE`; neither applies anything.
 
    A message with so many unclosed `[` that parsing it would stall the service is stored as plain text: its formatting is dropped and its mentions stay unresolved. The service logs a warning with the message's external id when it does this.
 
@@ -338,4 +339,4 @@ Message search, at the default models (`text-embedding-3-small` at $0.02 per mil
 
 All defaults are low-cost models; `docs/model-reference.md` lists their prices. `ai_daily_spend` holds the recorded spend per workspace per UTC day. Set `MEMORY_AI_DAILY_BUDGET_USD` before a large backfill.
 
-Each personal key gets 30 requests a minute across the `/api/v1/workspaces/…` routes; past that they answer 429 until the minute is up.
+Each person gets 30 requests a minute across the `/api/v1/workspaces/…` routes, shared by all their personal keys; past that they answer 429 until the minute is up.

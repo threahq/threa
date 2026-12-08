@@ -479,3 +479,66 @@ describe("Memorizer — action item owner and due date", () => {
     })
   })
 })
+
+describe("Memorizer — owner carried across a hand-over from another conversation", () => {
+  it("keeps the superseded item's owner when they are not a participant, and shows the model that owner", async () => {
+    const owed = {
+      id: "memo_dpa",
+      title: "Cleo sends the DPA",
+      abstract: "Cleo sends the signed DPA to legal.",
+      keyPoints: [],
+      knowledgeType: "action_item",
+      ownerUserId: "usr_cleo",
+    } as unknown as Memo
+    const generateObject = mock(async (_params: { messages: { content: string }[] }) => ({
+      value: {
+        memos: [
+          {
+            title: "Cleo sends the DPA by Monday",
+            abstract: "Cleo sends the signed DPA to legal, now due Monday.",
+            knowledgeType: "action_item",
+            keyPoints: [],
+            tags: [],
+            sourceMessageIds: [],
+            supersedesMemoIds: ["memo_dpa"],
+            ownerUserId: "usr_cleo",
+            dueAt: null,
+          },
+          {
+            title: "Cleo reviews the SOW",
+            abstract: "Cleo reviews the SOW.",
+            knowledgeType: "action_item",
+            keyPoints: [],
+            tags: [],
+            sourceMessageIds: [],
+            supersedesMemoIds: null,
+            ownerUserId: "usr_cleo",
+            dueAt: null,
+          },
+        ],
+        retiresMemoIds: null,
+      },
+    }))
+    const memorizer = new Memorizer(
+      { generateObject } as unknown as AI,
+      { resolve: async () => ({ modelId: "test:model", temperature: 0 }) } as unknown as ConfigResolver,
+      new MessageFormatter(openActorDirectory)
+    )
+    const result = await memorizer.memorizeConversation("<message/>", {
+      memoryContext: [owed],
+      content: [],
+      workspaceId: "ws_1",
+      participants: [
+        { id: "usr_ada", name: "Ada" },
+        { id: "usr_bob", name: "Bob" },
+      ],
+      now: NOW,
+    })
+    const prompt = generateObject.mock.calls[0]?.[0].messages[1]?.content ?? ""
+
+    expect({
+      owners: result.memos.map((m) => m.ownerUserId),
+      showsOwner: prompt.includes("[memo_dpa] (action_item, owner: usr_cleo) Cleo sends the DPA"),
+    }).toEqual({ owners: ["usr_cleo", null], showsOwner: true })
+  })
+})

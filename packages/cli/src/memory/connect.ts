@@ -1,8 +1,9 @@
 import { hostname } from "node:os"
+import { MEMORY_API, ThreaApiClient, ThreaApiError } from "../api-client"
 import { assertSafeBaseUrl } from "../config"
 import { stringFlag, UsageError } from "../output"
 import type { MemoryCommand } from "./commands"
-import { writeMemoryConfig } from "./config"
+import { memoryEnvOverrides, readSavedMemoryConfig, writeMemoryConfig, type MemoryConfig } from "./config"
 
 /** The outside world `memory connect` touches, injectable so tests run against a fake service with no real time. */
 export interface MemoryIo {
@@ -121,6 +122,28 @@ function isTokenGrant(result: TokenResponse): result is Exclude<TokenResponse, {
   return ["access_token", "base_url", "workspace_id", "user_id"].every((key) => typeof grant[key] === "string")
 }
 
+/** Best effort: the key the file held before is revoked at its own service, and a failure only warns. */
+async function revokePreviousKey(io: MemoryIo, previous: MemoryConfig): Promise<void> {
+  try {
+    assertSafeBaseUrl(previous.baseUrl, "[memory] the previous baseUrl")
+    await new ThreaApiClient({ ...previous, product: MEMORY_API, sleep: io.sleep }).delete("/keys/current")
+  } catch (error) {
+    // 401: the key is already revoked or refused, so nothing is left to revoke.
+    if (error instanceof ThreaApiError && error.status === 401) return
+    const reason = error instanceof Error ? error.message : String(error)
+    io.stderr(`Could not revoke the previous key at ${previous.baseUrl} (${reason}); it stays valid until revoked.\n`)
+  }
+}
+
+function warnOfEnvOverrides(io: MemoryIo, configPath: string): void {
+  const names = memoryEnvOverrides(io.env)
+  if (names.length === 0) return
+  const [verb, pronoun] = names.length === 1 ? ["is", "it"] : ["are", "them"]
+  io.stderr(
+    `Warning: ${names.join(" and ")} ${verb} set in the environment and override ${configPath}; unset ${pronoun} to use the key just saved.\n`
+  )
+}
+
 /**
  * The device half of RFC 8628: ask for a code pair, show the user where to confirm it, poll until the browser has
  * signed in, then save the key. Polling stops when the code expires.
@@ -179,10 +202,13 @@ export async function connectMemory(rawUrl: string | undefined, io: MemoryIo): P
         `The memory service named ${result.base_url} as its address, not ${origin}; the key was not saved`
       )
     }
+    const previous = readSavedMemoryConfig(io.env)
     const configPath = writeMemoryConfig(
       { baseUrl: origin, apiKey: result.access_token, workspaceId: result.workspace_id },
       io.env
     )
+    if (previous && previous.apiKey !== result.access_token) await revokePreviousKey(io, previous)
+    warnOfEnvOverrides(io, configPath)
     return { baseUrl: origin, workspaceId: result.workspace_id, userId: result.user_id, configPath }
   }
   throw new Error(TOKEN_ERRORS.expired_token)
@@ -196,7 +222,8 @@ export const connectCommand: MemoryCommand = {
     "memory connect --url <memory service URL>\n\n" +
     "Sign in to a memory service from this machine. Prints a link and a code; open the link, check the code " +
     "matches, and sign in. The key is saved to ~/.threa/memory.json (or the file in MEMORY_CONFIG) with mode " +
-    "0600, replacing what was there. Instructions go to stderr, so --json output stays clean.\n\n" +
+    "0600, replacing what was there, and the key it held is revoked. Instructions go to stderr, so --json " +
+    "output stays clean.\n\n" +
     "Flags:\n" +
     "  --url u   the memory service's origin, such as https://memory.example.com\n" +
     "  --json    force JSON output\n" +

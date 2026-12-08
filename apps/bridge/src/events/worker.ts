@@ -1,6 +1,6 @@
 import type { Pool } from "pg"
 import { logger, type JobHandler, type OnDLQHook } from "@threahq/backend-common"
-import type { SlackEventJobData, SlackMemberSnapshotsJobData } from "../jobs"
+import type { SlackEventJobData } from "../jobs"
 import { authorizedUserIds, type SlackEventNormalizer } from "../normalize/events"
 import type { IngestPlanner } from "../normalize/plan"
 import { SlackTokenSession } from "../slack/tokens"
@@ -80,30 +80,4 @@ export function createSlackEventWorker(deps: WorkerDeps): {
   }
 
   return { handle, onDLQ }
-}
-
-/**
- * `slack.member-snapshots`: a reactivated user's memberships, which memory dropped on deactivation, come back through
- * fresh snapshots of the non-public conversations they are in. A refusal is thrown, so it ends in the queue's DLQ.
- */
-export function createMemberSnapshotsWorker(
-  deps: Omit<WorkerDeps, "normalizer">
-): JobHandler<SlackMemberSnapshotsJobData> {
-  return async (job) => {
-    const { slackUserId } = job.data
-    const session = new SlackTokenSession({ pool: deps.pool, tenantId: deps.tenantId, tokenSecret: deps.tokenSecret }, [
-      slackUserId,
-    ])
-    const plan = await deps.planner.planMemberSnapshots(session, slackUserId)
-    if (!plan) {
-      logger.info({ slackUserId }, "A reactivated user is in no visible non-public conversation")
-      return
-    }
-    const outcome = await deps.delivery.deliver(session, plan)
-    if (outcome.kind === "dead") {
-      throw new Error(
-        `Memory refused member snapshots for ${slackUserId}: ${outcome.code} ${JSON.stringify(outcome.details)}`
-      )
-    }
-  }
 }

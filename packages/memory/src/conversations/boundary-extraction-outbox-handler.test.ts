@@ -11,9 +11,9 @@ class TestableBoundaryExtractionHandler extends BoundaryExtractionHandler {
   }
 }
 
-function createHandler(isSharedCopy: boolean, joinsLine = true) {
+function createHandler(isSharedCopy: boolean, enqueued: "joined" | "already_in_line" = "joined") {
   spyOn(openStreamGate, "isMirror").mockResolvedValue(isSharedCopy)
-  const enqueue = spyOn(PendingPlacementRepository, "enqueue").mockResolvedValue(joinsLine)
+  const enqueue = spyOn(PendingPlacementRepository, "enqueue").mockResolvedValue(enqueued)
   const send = mock(async (..._args: unknown[]) => "job_1")
   const client = { query: mock(async () => ({ rows: [], rowCount: 0 })), release: () => {} }
   const pool = { connect: async () => client }
@@ -69,7 +69,7 @@ describe("BoundaryExtractionHandler — shared copies", () => {
   })
 
   it("should queue nothing when the message already holds a line row", async () => {
-    const { handler, send } = createHandler(false, false)
+    const { handler, send } = createHandler(false, "already_in_line")
 
     await handler.run(messageCreated)
 

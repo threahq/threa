@@ -1,7 +1,7 @@
 import type { Querier } from "../../db"
 import { sql } from "../../db"
 import { savedSuggestionId } from "../../lib/id"
-import { SavedSuggestionStatuses, type SavedSuggestionStatus } from "@threahq/types"
+import { MemoStatuses, SavedSuggestionStatuses, type SavedSuggestionStatus } from "@threahq/types"
 
 interface SavedSuggestionRow {
   id: string
@@ -224,6 +224,52 @@ export const SavedSuggestionsRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
+  /**
+   * Pending rows on these memos take the memo's current title and abstract.
+   * A title another of the owner's rows in the conversation holds stays as it
+   * was, which the dedup index would refuse. Returns the rows that changed.
+   */
+  async syncPendingWithMemos(db: Querier, workspaceId: string, memoIds: string[]): Promise<SavedSuggestion[]> {
+    if (memoIds.length === 0) return []
+    const result = await db.query<SavedSuggestionRow>(sql`
+      UPDATE saved_suggestions s SET
+        title = CASE
+          WHEN EXISTS (
+            SELECT 1 FROM saved_suggestions t
+            WHERE t.workspace_id = s.workspace_id
+              AND t.conversation_id = s.conversation_id
+              AND t.user_id = s.user_id
+              AND t.title = m.title
+              AND t.id <> s.id
+          ) THEN s.title
+          ELSE m.title
+        END,
+        context = m.abstract,
+        updated_at = NOW()
+      FROM memos m
+      WHERE s.workspace_id = ${workspaceId}
+        AND s.memo_id = ANY(${memoIds}::text[])
+        AND s.status = ${SavedSuggestionStatuses.SUGGESTED}
+        AND m.workspace_id = s.workspace_id
+        AND m.id = s.memo_id
+        AND (s.title IS DISTINCT FROM m.title OR s.context IS DISTINCT FROM m.abstract)
+      RETURNING ${sql.raw(PREFIXED_COLUMNS)}
+    `)
+    return result.rows.map(mapRow)
+  },
+
+  async findPendingByMemoIds(db: Querier, workspaceId: string, memoIds: string[]): Promise<SavedSuggestion[]> {
+    if (memoIds.length === 0) return []
+    const result = await db.query<SavedSuggestionRow>(sql`
+      SELECT ${sql.raw(COLUMNS)}
+      FROM saved_suggestions
+      WHERE workspace_id = ${workspaceId}
+        AND memo_id = ANY(${memoIds}::text[])
+        AND status = ${SavedSuggestionStatuses.SUGGESTED}
+    `)
+    return result.rows.map(mapRow)
+  },
+
   async listByUser(
     db: Querier,
     workspaceId: string,
@@ -233,17 +279,21 @@ export const SavedSuggestionsRepository = {
     const limit = opts.limit ?? 50
     const hasCursor = opts.cursor !== undefined
     const cursor = opts.cursor ?? ""
+    // A pending row whose action item is no longer open is hidden, so a long run
+    // of retired items can never push an open one off the page.
     const result = await db.query<SavedSuggestionRow>(sql`
-      SELECT ${sql.raw(COLUMNS)}
-      FROM saved_suggestions
-      WHERE workspace_id = ${workspaceId}
-        AND user_id = ${userId}
-        AND status = ${opts.status}
-        AND (${!hasCursor} OR (created_at, id) < (
+      SELECT ${sql.raw(PREFIXED_COLUMNS)}
+      FROM saved_suggestions s
+      LEFT JOIN memos m ON m.workspace_id = s.workspace_id AND m.id = s.memo_id
+      WHERE s.workspace_id = ${workspaceId}
+        AND s.user_id = ${userId}
+        AND s.status = ${opts.status}
+        AND (s.status <> ${SavedSuggestionStatuses.SUGGESTED} OR s.memo_id IS NULL OR m.status = ${MemoStatuses.ACTIVE})
+        AND (${!hasCursor} OR (s.created_at, s.id) < (
           SELECT created_at, id FROM saved_suggestions
           WHERE id = ${cursor} AND workspace_id = ${workspaceId} AND user_id = ${userId}
         ))
-      ORDER BY created_at DESC, id DESC
+      ORDER BY s.created_at DESC, s.id DESC
       LIMIT ${limit}
     `)
     return result.rows.map(mapRow)

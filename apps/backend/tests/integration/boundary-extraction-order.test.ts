@@ -3,7 +3,7 @@
  * worker; different root streams do not wait for each other. Real schema (INV-68).
  */
 
-import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test"
+import { describe, test, expect, beforeAll, afterAll, afterEach, spyOn } from "bun:test"
 import { Pool } from "pg"
 import {
   OutboxRepository,
@@ -12,6 +12,7 @@ import {
   QueueRepository,
   QueueTiers,
   TokenPoolRepository,
+  logger,
   type OutboxEvent,
 } from "@threahq/backend-common"
 import {
@@ -544,6 +545,35 @@ describe("boundary extraction order", () => {
       jobs: 2,
       line: [{ messageId: id, rootStreamId: channelA }],
     })
+  }, 60_000)
+
+  test("a message whose stream row is gone joins no line, queues no job, and says why", async () => {
+    const id = await send(channelA, "Its stream vanished before dispatch")
+    const [event] = (await OutboxRepository.fetchAfterId(pool, 0n, 100)).filter(
+      (outboxEvent) => outboxEvent.eventType === "message:created"
+    )
+    const missingStreamId = streamId()
+    const warn = spyOn(logger, "warn")
+
+    try {
+      await handler.run({ ...event!, payload: { ...(event!.payload as object), streamId: missingStreamId } })
+      expect({
+        line: await line(),
+        jobs: (await jobOf(id)).length,
+        warned: warn.mock.calls.filter(([fields]) => (fields as { streamId?: string }).streamId === missingStreamId),
+      }).toEqual({
+        line: [],
+        jobs: 0,
+        warned: [
+          [
+            { streamId: missingStreamId, messageId: id },
+            "Boundary extraction skipped: the message's stream is missing",
+          ],
+        ],
+      })
+    } finally {
+      warn.mockRestore()
+    }
   }, 60_000)
 
   test("a redelivered outbox event while the row exists keeps one row at its position and one job", async () => {

@@ -37,7 +37,7 @@ import {
   isMessageAnchoredThread,
   isMessageAnchorId,
 } from "./extraction-eligibility"
-import { assignThreadReply, assignWithoutExtraction } from "./deterministic-assignment"
+import { assignThreadReply, assignWithoutExtraction, lockThreadPlacement } from "./deterministic-assignment"
 import { isPlacementFrozenByHuman, moveThreadsWithAnchors } from "./thread-follows-anchor"
 import { conversationId } from "@threahq/backend-common"
 import { ConversationStatuses, TitleSources } from "@threahq/types"
@@ -366,9 +366,8 @@ export class BoundaryExtractionService {
       return this.assignOnce(
         message,
         workspaceId,
-        stream.id,
-        (client) => assignThreadReply(client, { workspaceId, message, thread: stream, context: this.host.context }),
-        stream.parentAnchorId!
+        (client) => lockThreadPlacement(client, workspaceId, stream),
+        (client) => assignThreadReply(client, { workspaceId, message, thread: stream, context: this.host.context })
       )
     }
 
@@ -489,11 +488,13 @@ export class BoundaryExtractionService {
       // INV-20 race safety: lock the message rows we're about to (re)assign so
       // two concurrent boundary extractions can't both write the same message
       // into two different conversations. Taken before anything is written: a
-      // message deleted while the model ran gets nothing written back.
+      // message deleted while the model ran gets nothing written back. By id, and
+      // their threads after them, the order a purge locks them in.
       const lockMessageIds = [messageId, ...candidateReassignments.map((r) => r.messageId)]
       const lockedMessages = await client.query<{ id: string }>(sql`
         SELECT id FROM messages
         WHERE workspace_id = ${workspaceId} AND id = ANY(${lockMessageIds}::text[])
+        ORDER BY id
         FOR UPDATE
       `)
       if (!lockedMessages.rows.some((row) => row.id === messageId)) {
@@ -900,7 +901,13 @@ export class BoundaryExtractionService {
    * none yet.
    */
   private assignAgentReply(message: Message, stream: Stream, workspaceId: string): Promise<Conversation | null> {
-    return this.assignOnce(message, workspaceId, stream.id, (client) =>
+    const lockStream = async (client: PoolClient) =>
+      (
+        await client.query(
+          sql`SELECT id FROM streams WHERE id = ${stream.id} AND workspace_id = ${workspaceId} FOR UPDATE`
+        )
+      ).rows.length > 0
+    return this.assignOnce(message, workspaceId, lockStream, (client) =>
       assignWithoutExtraction(client, {
         workspaceId,
         message,
@@ -922,34 +929,25 @@ export class BoundaryExtractionService {
 
   /**
    * Runs a deterministic assignment unless the message already has a primary
-   * (re-delivery, or the send placed it). Locks are taken stream first, then
-   * messages, the order a stream delete takes them in: the placement stream, a
-   * thread reply's anchor (a pass moving the anchor's thread locks anchor then
-   * replies), then the message itself, so a concurrent re-delivery can't
-   * double-assign (INV-20). A stream or message deleted since it was read gets
-   * nothing written.
+   * (re-delivery, or the send placed it). `lockPlacement` takes the locks that
+   * serialize placements in the message's stream, each before the message's own
+   * row, the order a purge takes them in, and reports whether its row still
+   * exists; the message lock keeps a concurrent re-delivery from double-assigning
+   * (INV-20). A row deleted since it was read gets nothing written.
    */
   private async assignOnce(
     message: Message,
     workspaceId: string,
-    streamId: string,
-    assign: (client: PoolClient) => Promise<Conversation>,
-    anchorId?: string
+    lockPlacement: (client: PoolClient) => Promise<boolean>,
+    assign: (client: PoolClient) => Promise<Conversation>
   ): Promise<Conversation | null> {
     return withTransaction(this.pool, async (client) => {
-      const stream = await client.query(
-        sql`SELECT id FROM streams WHERE id = ${streamId} AND workspace_id = ${workspaceId} FOR UPDATE`
-      )
-      if (anchorId) {
-        await client.query(
-          sql`SELECT id FROM messages WHERE id = ${anchorId} AND workspace_id = ${workspaceId} FOR SHARE`
-        )
-      }
+      const placeable = await lockPlacement(client)
       const locked = await client.query(
         sql`SELECT id FROM messages WHERE id = ${message.id} AND workspace_id = ${workspaceId} FOR UPDATE`
       )
-      if (stream.rows.length === 0 || locked.rows.length === 0) {
-        logger.info({ messageId: message.id, streamId }, "Stream or message deleted before placement; nothing written")
+      if (!placeable || locked.rows.length === 0) {
+        logger.info({ messageId: message.id, streamId: message.streamId }, "Placement target deleted; nothing written")
         return null
       }
       const existingPrimary = await ConversationRepository.findPrimaryByMessageId(client, workspaceId, message.id)

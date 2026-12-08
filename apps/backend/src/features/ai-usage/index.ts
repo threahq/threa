@@ -3,7 +3,7 @@ export { createAIUsageHandlers } from "./handlers"
 export { AICostService, createNoOpCostService } from "./cost-service"
 export type { RecordUsageParams, AICostServiceConfig, AICostServiceLike } from "./cost-service"
 
-export { AISpendGate } from "./spend-gate"
+export { AISpendGate, deferSpendDeniedJob } from "./spend-gate"
 
 export { WorkspaceAIResidencyPolicy } from "./residency"
 

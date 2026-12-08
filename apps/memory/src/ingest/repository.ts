@@ -10,6 +10,7 @@ import {
   type StreamType,
   type Visibility,
 } from "@threahq/types"
+import { DELETED_MESSAGE_CONTENT } from "./content"
 
 export type IngestRefKind = "container" | "thread" | "message"
 type IngestRefState = "reference" | "live" | "deleted"
@@ -221,9 +222,9 @@ export const IngestRepository = {
   /**
    * Hard-deletes each container stream, its threads, and everything memory derived from them: messages, conversations,
    * every memo citing any of their messages or conversations (mixed memos included), extraction state, members, and
-   * the source's refs, and the outbox events still carrying them. Stream rows, then message rows, are locked first,
-   * the order every placement takes them in: a pass holding one finishes before this runs, and one that starts after
-   * finds no row. Returns the ids of the streams removed.
+   * the source's refs, and the outbox events still carrying them. Stream rows are locked first, then messages, the
+   * containers' before their threads' and by id within each, the order placements lock messages in: a pass holding one
+   * finishes before this runs, and one that starts after finds no row. Returns the ids of the streams removed.
    */
   async purgeContainers(db: Querier, workspaceId: string, source: string, containerIds: string[]): Promise<string[]> {
     if (containerIds.length === 0) return []
@@ -238,7 +239,7 @@ export const IngestRepository = {
     const anchorIds = locked.rows.flatMap((row) => (row.parent_anchor_id ? [row.parent_anchor_id] : []))
     const lockedMessages = await db.query<{ id: string }>(sql`
       SELECT id FROM messages WHERE workspace_id = ${workspaceId} AND stream_id = ANY(${streamIds})
-      ORDER BY id
+      ORDER BY stream_id = ANY(${containerIds}) DESC, id
       FOR UPDATE
     `)
     const messageIds = lockedMessages.rows.map((row) => row.id)
@@ -325,6 +326,7 @@ export const IngestRepository = {
             permalink = COALESCE(EXCLUDED.permalink, ingest_refs.permalink),
             container_kind = EXCLUDED.container_kind, external = EXCLUDED.external, updated_at = NOW()
         WHERE ingest_refs.external_version < EXCLUDED.external_version
+           OR (EXCLUDED.state = 'deleted' AND ingest_refs.state <> 'deleted')
     `)
   },
 
@@ -404,13 +406,6 @@ export const IngestRepository = {
     `)
   },
 
-  async deleteMembershipsOf(db: Querier, workspaceId: string, userIds: string[]): Promise<void> {
-    if (userIds.length === 0) return
-    await db.query(sql`
-      DELETE FROM stream_members WHERE workspace_id = ${workspaceId} AND member_id = ANY(${userIds})
-    `)
-  },
-
   async insertStreams(db: Querier, workspaceId: string, streams: IngestStreamInsert[]): Promise<void> {
     if (streams.length === 0) return
     await db.query(sql`
@@ -452,7 +447,10 @@ export const IngestRepository = {
     `)
   },
 
-  /** Makes each container's members exactly its snapshot; deactivated users are never added back. */
+  /**
+   * Makes each container's members exactly its snapshot. A deactivated user stays a member: their key is refused, and
+   * their memberships are what they read again once reactivated.
+   */
   async replaceMembers(
     db: Querier,
     workspaceId: string,
@@ -466,8 +464,6 @@ export const IngestRepository = {
       INSERT INTO stream_members (workspace_id, stream_id, member_id)
       SELECT ${workspaceId}, m.stream_id, m.member_id
       FROM unnest(${streamIds}::text[], ${memberIds}::text[]) AS m(stream_id, member_id)
-      JOIN ingest_users iu ON iu.workspace_id = ${workspaceId} AND iu.user_id = m.member_id
-      WHERE iu.deactivated_at IS NULL
       ON CONFLICT DO NOTHING
     `)
     await db.query(sql`
@@ -541,6 +537,7 @@ export const IngestRepository = {
     `)
   },
 
+  /** A delete wipes the message's text and embedding; `search_vector` is generated from the text, so it empties too. */
   async markMessagesDeleted(
     db: Querier,
     workspaceId: string,
@@ -549,12 +546,29 @@ export const IngestRepository = {
     if (deletions.length === 0) return
     await db.query(sql`
       UPDATE messages m
-      SET deleted_at = u.deleted_at, revision = m.revision + 1
+      SET deleted_at = u.deleted_at, revision = m.revision + 1,
+          content_json = ${JSON.stringify(DELETED_MESSAGE_CONTENT.contentJson)}::jsonb,
+          content_markdown = ${DELETED_MESSAGE_CONTENT.contentMarkdown},
+          embedding = NULL, embedding_source_hash = NULL
       FROM unnest(
         ${deletions.map((deletion) => deletion.id)}::text[],
         ${deletions.map((deletion) => deletion.deletedAt)}::timestamptz[]
       ) AS u(id, deleted_at)
       WHERE m.workspace_id = ${workspaceId} AND m.id = u.id AND m.deleted_at IS NULL
+    `)
+  },
+
+  /** Empties the text the `message:created` events of deleted messages carry; the events themselves stay. */
+  async scrubDeletedMessageEvents(db: Querier, workspaceId: string, messageIds: string[]): Promise<void> {
+    if (messageIds.length === 0) return
+    await db.query(sql`
+      UPDATE outbox
+      SET payload = jsonb_set(
+        jsonb_set(payload, '{event,payload,contentMarkdown}', to_jsonb(${DELETED_MESSAGE_CONTENT.contentMarkdown}::text)),
+        '{event,payload,contentJson}', ${JSON.stringify(DELETED_MESSAGE_CONTENT.contentJson)}::jsonb
+      )
+      WHERE event_type = 'message:created' AND payload->>'workspaceId' = ${workspaceId}
+        AND payload->'event'->'payload'->>'messageId' = ANY(${messageIds}::text[])
     `)
   },
 

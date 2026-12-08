@@ -263,7 +263,7 @@ import {
   isOutsideWorkingHours,
 } from "./features/push"
 import { AttachmentUploadedHandler, AttachmentEmbeddingHandler } from "./features/attachments"
-import { AICostService, AISpendGate, WorkspaceAIResidencyPolicy } from "./features/ai-usage"
+import { AICostService, AISpendGate, WorkspaceAIResidencyPolicy, deferSpendDeniedJob } from "./features/ai-usage"
 import {
   CommandRegistry,
   InviteCommand,
@@ -326,7 +326,7 @@ import {
   DecisionsAvailability,
 } from "@threahq/agent-runtime"
 import { createStaticConfigResolver } from "./lib/ai/static-config-resolver"
-import { deferSpendDeniedJob, type JobDataMap, type PersonaAgentJobData, type ThreaQueueManager } from "./lib/queue"
+import type { JobDataMap, PersonaAgentJobData, ThreaQueueManager } from "./lib/queue"
 import { UserSocketRegistry } from "./lib/user-socket-registry"
 import { PoolMonitor, queueMetrics, queueDepthMetrics } from "./lib/observability"
 import { ControlPlaneClient } from "./lib/control-plane-client"
@@ -1524,7 +1524,7 @@ export async function startServer(): Promise<ServerInstance> {
     { tier: QueueTiers.LIGHT, fairness: QueueFairness.NONE }
   )
 
-  const embeddingWorker = createMessageEmbeddingWorker({ pool, embeddingService })
+  const embeddingWorker = createMessageEmbeddingWorker({ pool, embeddingService, streams: memoryHost.streams })
   jobQueue.registerHandler(JobQueues.MESSAGE_EMBEDDING_GENERATE, embeddingWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,

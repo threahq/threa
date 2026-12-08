@@ -30,7 +30,7 @@ export interface IngestTarget {
   listOffContainers(): Promise<string[]>
 }
 
-/** The target refused the batch in a way the same request can never pass: a malformed body, a bad key. */
+/** The target refused the batch in a way the same request can never pass, such as a malformed body. */
 export class IngestRefusedError extends Error {
   constructor(
     readonly status: number | null,

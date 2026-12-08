@@ -22,6 +22,7 @@ export interface EvalExistingMemo {
   createdDaysAgo?: number
   /** Defaults to context. */
   knowledgeType?: KnowledgeType
+  ownerUserId?: string
 }
 
 export interface MemoClassifierInput {

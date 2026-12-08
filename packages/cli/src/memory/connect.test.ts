@@ -108,19 +108,53 @@ test("a token whose base_url is another origin is exit 1 and the key is not save
   })
 })
 
-test("an existing config is replaced", async () => {
+function writeOldConfig(old: { baseUrl: string; apiKey: string; workspaceId: string }) {
   mkdirSync(join(home, ".threa"), { mode: 0o700 })
-  const old = { baseUrl: "https://old.example.test", apiKey: "mem_pk_old", workspaceId: "ws_old" }
   writeFileSync(configPath, JSON.stringify(old), { mode: 0o600 })
+}
+
+test("an existing config is replaced and its key revoked at its service once the new one is saved", async () => {
+  writeOldConfig({ baseUrl: fake.config.baseUrl, apiKey: "mem_pk_old", workspaceId: fake.config.workspaceId })
   fake.tokenScript.push(fake.tokenGrant())
 
   const result = await connect()
 
-  expect({ exitCode: result.exitCode, file: JSON.parse(readFileSync(configPath, "utf8")) }).toEqual({
+  expect({
+    exitCode: result.exitCode,
+    file: JSON.parse(readFileSync(configPath, "utf8")),
+    revoked: fake.revokedKeys,
+    warnings: stderr.filter((line) => !line.startsWith("Open ")),
+  }).toEqual({ exitCode: 0, file: fake.config, revoked: ["mem_pk_old"], warnings: [] })
+  expect(result.stdout).toBe(`Signed in as usr_ada in ws_mem. Key saved to ${configPath}.\n`)
+})
+
+test("an old key that cannot be revoked only warns: the new key is saved and connect succeeds", async () => {
+  writeOldConfig({ baseUrl: "http://127.0.0.1:1", apiKey: "mem_pk_old", workspaceId: "ws_old" })
+  fake.tokenScript.push(fake.tokenGrant())
+
+  const result = await connect()
+
+  expect({
+    exitCode: result.exitCode,
+    file: JSON.parse(readFileSync(configPath, "utf8")),
+    warning: stderr.find((line) => line.startsWith("Could not revoke")),
+  }).toEqual({
     exitCode: 0,
     file: fake.config,
+    warning: expect.stringContaining("Could not revoke the previous key at http://127.0.0.1:1"),
   })
-  expect(result.stdout).toBe(`Signed in as usr_ada in ws_mem. Key saved to ${configPath}.\n`)
+})
+
+test("a MEMORY_API_KEY or MEMORY_BASE_URL in the environment is named as overriding the file just written", async () => {
+  io.env = { ...io.env, MEMORY_API_KEY: "mem_pk_env", MEMORY_BASE_URL: "https://memory.example.test" }
+  fake.tokenScript.push(fake.tokenGrant())
+
+  const result = await connect()
+
+  expect({ exitCode: result.exitCode, warning: stderr.find((line) => line.startsWith("Warning:")) }).toEqual({
+    exitCode: 0,
+    warning: `Warning: MEMORY_BASE_URL and MEMORY_API_KEY are set in the environment and override ${configPath}; unset them to use the key just saved.\n`,
+  })
 })
 
 test("a 503 or 429 while polling backs off five seconds and keeps polling", async () => {

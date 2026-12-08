@@ -61,9 +61,9 @@ export class IngestPlanner {
    * Ops for messages of one conversation: each kept message's `message.upsert`, preceded by the `author.upsert`s
    * memory is owed for their authors and mentioned users, and by the container (and, unless public, its members)
    * when the mirror has not delivered it in the last six hours or `snapshotMembers` asks for a fresh snapshot. A
-   * `tombstone` (a deleted thread parent, see `isTombstone`) becomes its message's delete at the bridge clock. In a
-   * conversation memory has switched off only the deletes are planned, and every kept message is `conversation_off`.
-   * `plan` is null when no message is kept; `skipped` says why each other message was left out.
+   * `tombstone` (a deleted thread parent, see `isTombstone`) becomes its message's delete at the bridge clock. Memory
+   * owns the switch for a conversation and answers `container_off` for one that is off. `plan` is null when no message
+   * is kept; `skipped` says why each other message was left out.
    */
   async planMessages(
     session: SlackTokenSession,
@@ -93,18 +93,6 @@ export class IngestPlanner {
     const deleteOps = tombstones.map((tombstone) => messageDeleteOp(channelId, tombstone.ts, deletedMicros))
 
     const mirrored = await this.deps.channels.find(channelId)
-    if (mirrored?.memoryOff) {
-      skipped.push(...kept.map(({ message }) => ({ ts: message.ts, reason: "conversation_off" })))
-      if (deleteOps.length === 0) return { plan: null, skipped }
-      const plan = this.compose(session, {
-        users: new Map(),
-        authorIds: [],
-        forced: new Set(),
-        snapshots: [],
-        ops: deleteOps,
-      })
-      return { plan, skipped }
-    }
     const container = await this.container(session, channelId, mirrored, options.snapshotMembers === true)
     if ("skip" in container) return skipAll(container.skip)
     const teamUrl = await this.deps.installation.teamUrl(session)
@@ -183,7 +171,25 @@ export class IngestPlanner {
     options: { publicSkips: boolean }
   ): Promise<PlanResult> {
     const snapshot = await this.deps.channels.snapshot(session, channelId)
-    if (!snapshot) return { kind: "skip", reason: "conversation_not_visible" }
+    if (!snapshot) {
+      // No installed member is left to read who is in it, so nobody may read it in memory until one is back, and the
+      // first read after that takes a snapshot.
+      const mirrored = await this.deps.channels.find(channelId)
+      if (!mirrored || conversationVisibility(mirrored) === "public") {
+        return { kind: "skip", reason: "conversation_not_visible" }
+      }
+      await this.deps.channels.markStale(channelId)
+      return {
+        kind: "deliver",
+        plan: this.compose(session, {
+          users: new Map(),
+          authorIds: [],
+          forced: new Set(),
+          snapshots: [],
+          ops: [membersSetOp(channelId, [], bridgeClockVersion(new Date()))],
+        }),
+      }
+    }
     if (options.publicSkips && snapshot.memberIds === null) return { kind: "skip", reason: "public_conversation" }
     const memberIds = snapshot.memberIds ?? []
     const users = await this.deps.users.resolve(session, memberIds)
@@ -193,7 +199,7 @@ export class IngestPlanner {
     }
   }
 
-  /** A profile change: the mirror takes it first (which notices a reactivation), then memory gets the author. */
+  /** A profile change: the mirror takes it first, then memory gets the author. */
   async planAuthor(session: SlackTokenSession, user: SlackUser): Promise<PlanResult> {
     if (user.is_bot) return { kind: "skip", reason: "bot_user" }
     await this.deps.users.record([user])
@@ -219,24 +225,6 @@ export class IngestPlanner {
   planRevocations(session: SlackTokenSession): IngestPlan | null {
     const plan = this.compose(session, { users: new Map(), authorIds: [], forced: new Set(), snapshots: [], ops: [] })
     return plan.ops.length === 0 ? null : plan
-  }
-
-  /**
-   * New member snapshots of every mirrored non-public conversation `slackUserId` is in, with that user's author op
-   * ahead of them in the same batch: memory skips deactivated users in a snapshot, so the reactivation must land first.
-   * Null when no such conversation is visible. A conversation mirrored before it left the allowlist is not read.
-   */
-  async planMemberSnapshots(session: SlackTokenSession, slackUserId: string): Promise<IngestPlan | null> {
-    const snapshots: ChannelSnapshot[] = []
-    for (const channel of await this.deps.channels.listNonPublic()) {
-      if (!this.deps.channelAllowlist.allows(channel.channelId)) continue
-      const snapshot = await this.deps.channels.snapshot(session, channel.channelId)
-      if (snapshot?.memberIds?.includes(slackUserId)) snapshots.push(snapshot)
-    }
-    if (snapshots.length === 0) return null
-    const memberIds = snapshots.flatMap((snapshot) => snapshot.memberIds ?? [])
-    const users = await this.deps.users.resolve(session, memberIds)
-    return this.compose(session, { users, authorIds: memberIds, forced: new Set([slackUserId]), snapshots, ops: [] })
   }
 
   /**
