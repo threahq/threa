@@ -406,6 +406,24 @@ describe("Slack reconciler", () => {
     ])
   })
 
+  test("8b. a directory sync whose changed authors memory refuses waits the six hours like any other", async () => {
+    await reconciler.backfill("U0SYNTHA1")
+    const ada = workspace.users.get("U0SYNTHA1")!
+    workspace.users.set("U0SYNTHA1", { ...ada, real_name: "Ada Renamed", updated: (ada.updated as number) + 10 })
+    await db.pool.query(sql`UPDATE slack_installation SET users_synced_at = NOW() - INTERVAL '7 hours'`)
+    beforeBatch = async (ops) => {
+      if (ops.every((op) => op.op === "author.upsert")) {
+        fakeIngest.answerNext(400, { error: "Validation failed", code: "VALIDATION_ERROR" })
+      }
+    }
+    fakeSlack.calls.length = 0
+
+    await reconciler.reconcile()
+    await reconciler.reconcile()
+
+    expect(fakeSlack.callsOf("users.list").filter((call) => !call.params.cursor).length).toBe(1)
+  })
+
   describe("a conversation memory cannot take", () => {
     let healthy: SyntheticMessage
 

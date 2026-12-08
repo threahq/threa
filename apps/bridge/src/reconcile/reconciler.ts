@@ -418,8 +418,9 @@ export class Reconciler {
       logger.warn({ err: error }, "Listing the Slack directory failed; the next pass tries again")
       return
     }
+    // An author memory refuses stays owed, so the next sync, or a message naming them, sends it again.
     const plan = await this.deps.planner.planChangedAuthors(session)
-    if (plan && !(await this.delivered(session, plan, { what: "authors" }))) return
+    if (plan) await this.delivered(session, plan, { what: "authors" })
     await SlackInstallationRepository.markUsersSynced(pool, tenantId, startedAt)
   }
 
@@ -464,7 +465,7 @@ export class Reconciler {
     return true
   }
 
-  /** Delivers; a refusal is logged and leaves the caller's cursor where it is, so the next pass sends it again. */
+  /** Delivers; a refusal is logged and leaves the caller's cursor where it is, so a later pass sends it again. */
   private async delivered(
     session: SlackTokenSession,
     plan: IngestPlan,
@@ -478,7 +479,7 @@ export class Reconciler {
     }
     logger.error(
       { ...context, code: outcome.code, details: outcome.details },
-      "Memory refused reconciled work; its cursor stays and the next pass sends it again"
+      "Memory refused reconciled work; a later pass sends it again"
     )
     return false
   }
