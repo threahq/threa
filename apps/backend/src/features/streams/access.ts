@@ -35,6 +35,7 @@ export const threaStreamAccessPolicy: StreamAccessPolicy<Stream, StreamAccessOpt
     const stream = sql`${sql.raw(streamAlias)}`
     return composeSql`(${stream}.type = ${StreamTypes.DOC} AND ${docGrantReadableSql(workspaceId, userId, `${streamAlias}.id`)})`
   },
+  boundAliases: ["u", "wup", "sd", "sd_m", "sd_s", "sd_root"],
 }
 
 export const streamAccess = createStreamAccess(threaStreamAccessPolicy)

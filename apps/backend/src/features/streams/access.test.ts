@@ -1,5 +1,6 @@
 import { describe, expect, it, mock } from "bun:test"
-import { resolveEffectiveAccessStreams } from "./access"
+import { sql } from "../../db"
+import { resolveEffectiveAccessStreams, streamAccessPredicateSql } from "./access"
 import { StreamRepository, type Stream } from "./repository"
 
 function stream(id: string, workspaceId = "ws_1", rootStreamId: string | null = null): Stream {
@@ -49,5 +50,29 @@ describe("resolveEffectiveAccessStreams", () => {
     } finally {
       StreamRepository.findByIds = original
     }
+  })
+})
+
+describe("streamAccessPredicateSql", () => {
+  it("should throw when a correlated userId names an alias the browse or doc grant fragments bind", () => {
+    const rejects = (column: string) => {
+      try {
+        streamAccessPredicateSql("ws_1", sql`${sql.raw(column)}`, "s.id")
+        return false
+      } catch {
+        return true
+      }
+    }
+    const columns = ["u.id", "wup.user_id", "sd.doc_id", "sd_m.author_id", "sd_s.created_by", "sd_root.created_by"]
+
+    expect(Object.fromEntries([...columns, "reader.id"].map((column) => [column, rejects(column)]))).toEqual({
+      "u.id": true,
+      "wup.user_id": true,
+      "sd.doc_id": true,
+      "sd_m.author_id": true,
+      "sd_s.created_by": true,
+      "sd_root.created_by": true,
+      "reader.id": false,
+    })
   })
 })

@@ -26,6 +26,7 @@ export const openStreamAccessPolicy: StreamAccessPolicy<RecordStream, never> = {
   anyUserLacksOpenReadSql: () => sql`FALSE`,
   findUsersLackingOpenRead: async () => new Set<string>(),
   extraReadLegSql: () => sql`FALSE`,
+  boundAliases: [],
 }
 
 export const openStreamAccess = createStreamAccess(openStreamAccessPolicy)

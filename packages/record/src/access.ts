@@ -53,12 +53,26 @@ export interface StreamAccessPolicy<S extends AccessResolvable, O> {
    * them. A host that withholds nothing omits it.
    */
   withheldRootSql?(workspaceId: string, rootAlias: string): QueryConfig
+  boundAliases: readonly string[]
+}
+
+const RECORD_BOUND_ALIASES = ["stream_members", "eff_s", "eff_root"] as const
+
+function assertUserIdCorrelatesOutside(userId: string | QueryConfig, boundAliases: ReadonlySet<string>): void {
+  if (typeof userId === "string") return
+  for (const [, alias] of userId.text.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*\./g)) {
+    if (boundAliases.has(alias)) {
+      throw new Error(`A correlated userId must not name "${alias}", an alias the stream access fragment binds`)
+    }
+  }
 }
 
 export type StreamAccess<S extends AccessResolvable, O> = ReturnType<typeof createStreamAccess<S, O>>
 
 /** The thread → root read rule (INV-62), bound once to a host's policy. */
 export function createStreamAccess<S extends AccessResolvable, O = never>(policy: StreamAccessPolicy<S, O>) {
+  const boundAliases: ReadonlySet<string> = new Set([...RECORD_BOUND_ALIASES, ...policy.boundAliases])
+
   function withheldRootSql(workspaceId: string, rootAlias: string): QueryConfig {
     return policy.withheldRootSql?.(workspaceId, rootAlias) ?? sql`FALSE`
   }
@@ -155,6 +169,7 @@ export function createStreamAccess<S extends AccessResolvable, O = never>(policy
     userId: string | QueryConfig,
     rootAlias: string
   ): QueryConfig {
+    assertUserIdCorrelatesOutside(userId, boundAliases)
     const root = sql`${sql.raw(rootAlias)}`
     return composeSql`(
     ${root}.visibility = ${Visibilities.GUEST_PUBLIC}

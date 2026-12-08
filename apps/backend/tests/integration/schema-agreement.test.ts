@@ -393,6 +393,7 @@ describe("slim migration sets agree with Threa's schema", () => {
       anyUserLacksOpenReadSql: () => sql`FALSE`,
       findUsersLackingOpenRead: async () => new Set(),
       extraReadLegSql: () => sql`FALSE`,
+      boundAliases: [],
     })
     const identity = { provider: "chat", externalTeamId: "T1", externalUserId: "U1", userId: "usr_member" }
     await UserExternalIdentityRepository.insertManyIfAbsent(slim, ws, [identity])
