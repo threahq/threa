@@ -134,6 +134,8 @@ export interface CaptureTimeline {
   ): Promise<void>
   /** A memo's content changed in place; runs in the edit's transaction. */
   recordEdited(tx: PoolClient, params: { workspaceId: string; memoIds: string[] }): Promise<void>
+  /** A capture took these memos out of active memory (superseded, handed on, or done); runs in its transaction. */
+  recordRetired(tx: PoolClient, params: { workspaceId: string; memoIds: string[] }): Promise<void>
 }
 
 export interface MemorySqlExtensions {

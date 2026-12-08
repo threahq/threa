@@ -919,6 +919,7 @@ export class MemoService implements MemoServiceLike {
     const deferredInSave = new Set<string>()
     const saveBatch = async (client: PoolClient): Promise<boolean> => {
       memosDeduped = 0
+      const retiredIds: string[] = []
       // Switched off while the model calls ran: save nothing. Share-locked so
       // the switch can't commit between this read and the memo writes (INV-20).
       // The stream row is locked before the save lock below, the order
@@ -1124,6 +1125,7 @@ export class MemoService implements MemoServiceLike {
               duplicate.memo.id
             )
             for (const id of ids) retiredAsDuplicateBy.set(id, memoData.sourceConversationId)
+            retiredIds.push(...ids)
             const retired = await MemoRepository.findByIdsInWorkspace(client, workspaceId, explicitSupersedeIds)
             await publishSharedMemoChanges(client, [...retired.values()])
           }
@@ -1152,6 +1154,7 @@ export class MemoService implements MemoServiceLike {
             memoData.id
           )
           ids.forEach((id) => retiredInBatch.add(id))
+          retiredIds.push(...ids)
           logger.info(
             {
               conversationId: memoData.sourceConversationId,
@@ -1192,6 +1195,7 @@ export class MemoService implements MemoServiceLike {
             memoData.id
           )
           ids.forEach((id) => retiredInBatch.add(id))
+          retiredIds.push(...ids)
           logger.info(
             {
               conversationId: memoData.sourceConversationId,
@@ -1256,19 +1260,20 @@ export class MemoService implements MemoServiceLike {
           conversationId: retirement.conversationId,
           sourceMessageIds: retirement.windowMessageIds,
         })
-        const retiredIds = await MemoRepository.markSuperseded(
+        const doneIds = await MemoRepository.markSuperseded(
           client,
           workspaceId,
           retirable,
           `Action item done or dropped in conversation ${retirement.conversationId}`,
           null
         )
-        if (retiredIds.length === 0) continue
+        if (doneIds.length === 0) continue
+        retiredIds.push(...doneIds)
         wroteConversationIds.add(retirement.conversationId)
-        const retired = await MemoRepository.findByIdsInWorkspace(client, workspaceId, retiredIds)
+        const retired = await MemoRepository.findByIdsInWorkspace(client, workspaceId, doneIds)
         await publishSharedMemoChanges(client, [...retired.values()])
         logger.info(
-          { conversationId: retirement.conversationId, retiredIds },
+          { conversationId: retirement.conversationId, retiredIds: doneIds },
           "Retired action items whose work is done or dropped"
         )
       }
@@ -1299,9 +1304,11 @@ export class MemoService implements MemoServiceLike {
           group.map((memo) => toCapturedMemo(memo, conversationId))
         ),
       })
+      // After the capture, which moves an owner's suggestion onto the memo that replaced theirs.
+      await this.host.captures.recordRetired(client, { workspaceId, memoIds: retiredIds })
       if (memosByConversation.size > 0) {
         logger.info(
-          { workspaceId, streamId, conversations: memosByConversation.size, captureEvents: memosByConversation.size },
+          { workspaceId, streamId, conversations: memosByConversation.size },
           "memos:captured timeline events inserted"
         )
       }

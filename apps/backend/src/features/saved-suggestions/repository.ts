@@ -224,6 +224,18 @@ export const SavedSuggestionsRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
+  async findPendingByMemoIds(db: Querier, workspaceId: string, memoIds: string[]): Promise<SavedSuggestion[]> {
+    if (memoIds.length === 0) return []
+    const result = await db.query<SavedSuggestionRow>(sql`
+      SELECT ${sql.raw(COLUMNS)}
+      FROM saved_suggestions
+      WHERE workspace_id = ${workspaceId}
+        AND memo_id = ANY(${memoIds}::text[])
+        AND status = ${SavedSuggestionStatuses.SUGGESTED}
+    `)
+    return result.rows.map(mapRow)
+  },
+
   async listByUser(
     db: Querier,
     workspaceId: string,

@@ -173,6 +173,17 @@ describe("suggestions from captured action items", () => {
     return rows.map((row) => ({ title: row.title, context: row.context, dueAt: row.dueAt, memoId: row.memoId }))
   }
 
+  /** The memo each `saved_suggestion:upserted` event sent to `user` carried, oldest first. */
+  async function eventsFor(user: string): Promise<(string | null)[]> {
+    const { rows } = await pool.query<{ memo_id: string | null }>(
+      `SELECT payload->'suggestion'->>'memoId' AS memo_id FROM outbox
+       WHERE event_type = 'saved_suggestion:upserted' AND payload->>'workspaceId' = $1 AND payload->>'targetUserId' = $2
+       ORDER BY id`,
+      [ws, user]
+    )
+    return rows.map((row) => row.memo_id)
+  }
+
   async function pendingId(user: string): Promise<string> {
     const { suggestions: rows } = await suggestions.list({ workspaceId: ws, userId: user, status: "suggested" })
     return rows[0]!.id
@@ -329,6 +340,29 @@ describe("suggestions from captured action items", () => {
       owner: (await MemoRepository.findById(pool, ws, restated!))?.ownerUserId,
       cleo: (await listed(cleo.id)).map((row) => ({ title: row.title, memoId: row.memoId })),
     }).toEqual({ owner: cleo.id, cleo: [{ title: "Cleo sends the DPA by Monday", memoId: restated }] })
+  })
+
+  test("an owner hears when their pending item is retired or handed to someone else", async () => {
+    await seedWorkspace()
+    const [done, handed] = await capture([
+      { title: "Ada books the venue", knowledgeType: "action_item", ownerUserId: ada.id },
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+    const heardAtCapture = (await eventsFor(ada.id)).length
+    await capture([], [done!])
+    const [taken] = await capture([
+      {
+        title: "Bea publishes the release notes",
+        knowledgeType: "action_item",
+        ownerUserId: bea.id,
+        supersedesMemoIds: [handed!],
+      },
+    ])
+
+    expect({ ada: (await eventsFor(ada.id)).slice(heardAtCapture), bea: await eventsFor(bea.id) }).toEqual({
+      ada: [done, handed],
+      bea: [taken],
+    })
   })
 
   test("an action item shown done hides its pending suggestion, and accepting that suggestion still works", async () => {

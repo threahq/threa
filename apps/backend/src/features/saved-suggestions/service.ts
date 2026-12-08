@@ -67,9 +67,25 @@ export async function suggestCapturedActionItems(
       : []
   )
   const written = await SavedSuggestionsRepository.upsertFromMemos(tx, workspaceId, suggestions)
+  await publishSuggestionUpserts(tx, workspaceId, written)
+}
+
+/**
+ * Tells each owner whose pending suggestion's action item left active memory,
+ * in the retiring transaction (INV-7), so an open Suggested tab drops it.
+ */
+export async function announceRetiredSuggestions(
+  tx: PoolClient,
+  params: { workspaceId: string; memoIds: string[] }
+): Promise<void> {
+  const pending = await SavedSuggestionsRepository.findPendingByMemoIds(tx, params.workspaceId, params.memoIds)
+  await publishSuggestionUpserts(tx, params.workspaceId, pending)
+}
+
+async function publishSuggestionUpserts(tx: PoolClient, workspaceId: string, rows: SavedSuggestion[]): Promise<void> {
   await OutboxRepository.insertMany(
     tx,
-    written.map((row) => ({
+    rows.map((row) => ({
       eventType: "saved_suggestion:upserted" as const,
       payload: { workspaceId, targetUserId: row.userId, suggestion: toSuggestionView(row) },
     }))

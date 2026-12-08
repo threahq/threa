@@ -63,6 +63,7 @@ export const openActorDirectory: ActorDirectory = {
 export const noCaptureTimeline: CaptureTimeline = {
   recordCaptured: async () => {},
   recordEdited: async () => {},
+  recordRetired: async () => {},
 }
 
 export const nullSessionSql: MemorySqlExtensions = {
