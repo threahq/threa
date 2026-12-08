@@ -166,6 +166,30 @@ describe("memo embed summaries on message payloads", () => {
     expect(payload.memoEmbeds).toBeUndefined()
   })
 
+  test("should carry an empty memoEmbeds on message_edited when the edit drops the last memo reference", async () => {
+    const message = await eventService.createMessage({
+      workspaceId: testWorkspaceId,
+      streamId: channel,
+      authorId: testUserId,
+      authorType: "user",
+      ...bodyCiting("see this", [sameStreamMemo]),
+    })
+
+    await eventService.editMessageInternal({
+      workspaceId: testWorkspaceId,
+      streamId: channel,
+      messageId: message.id,
+      actorId: testUserId,
+      ...bodyCiting("never mind", []),
+    })
+
+    const payload = await payloadOf(message.id, "message_edited")
+    expect({ hasKey: "memoEmbeds" in payload, memoEmbeds: payload.memoEmbeds }).toEqual({
+      hasKey: true,
+      memoEmbeds: [],
+    })
+  })
+
   test("should batch root-specific summaries in one roundtrip and skip empty requests", async () => {
     const publicRoot = streamId()
     const stalePublicThread = streamId()
