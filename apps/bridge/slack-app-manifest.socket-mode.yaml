@@ -1,0 +1,32 @@
+# Slack app manifest for a bridge Slack cannot reach, such as one on a laptop (docs/bridge/runbook.md, "Run locally").
+# Keys per https://docs.slack.dev/reference/app-manifest. The same scopes and user events as slack-app-manifest.yaml;
+# events arrive over Socket Mode, so there is no request URL, and installs are made from the app's settings page and
+# pasted into `install:token`, so there is no redirect URL. The bridge needs an app-level token with
+# connections:write in SLACK_APP_TOKEN.
+_metadata:
+  major_version: 2
+  minor_version: 1
+display_information:
+  name: Memory Bridge
+  description: Copies the channels you can read into your team's memory service.
+oauth_config:
+  scopes:
+    user:
+      - channels:history
+      - groups:history
+      - users:read
+      - channels:read
+      - groups:read
+settings:
+  event_subscriptions:
+    user_events:
+      - message.channels
+      - message.groups
+      - member_joined_channel
+      - member_left_channel
+      - channel_left
+      - group_left
+      - user_change
+  org_deploy_enabled: false
+  socket_mode_enabled: true
+  token_rotation_enabled: false

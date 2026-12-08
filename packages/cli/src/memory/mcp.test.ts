@@ -5,6 +5,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { ISO_INSTANT_FORMAT } from "../ops"
 import { textPayload } from "../test-support"
 import {
+  FAKE_CONVERSATION_DETAIL,
+  FAKE_CONVERSATIONS,
   FAKE_DETAIL,
   FAKE_MESSAGE_SEARCH,
   FAKE_OWED_RESULT,
@@ -35,16 +37,49 @@ afterAll(async () => {
 const call = async (name: string, args: Record<string, unknown> = {}) =>
   (await client.callTool({ name, arguments: args })) as CallToolResult
 
-test("the server exposes exactly search_memos, search_messages, get_memo, recall_memos and whoami", async () => {
+test("the server exposes exactly the memo, message, conversation and whoami tools", async () => {
   const { tools } = await client.listTools()
 
   expect(tools.map((tool) => tool.name).toSorted()).toEqual([
     "get_memo",
+    "list_conversations",
+    "read_conversation",
     "recall_memos",
     "search_memos",
     "search_messages",
     "whoami",
   ])
+})
+
+test("list_conversations and read_conversation send their inputs and pass the answers through", async () => {
+  fake.requests.length = 0
+
+  const list = await call("list_conversations", { stream_id: "stream_1", cursor: "cursor_page_2", limit: 5 })
+  const read = await call("read_conversation", { conversation_id: "conv_1" })
+
+  expect({
+    payloads: [textPayload(list), textPayload(read)],
+    paths: fake.requests.map((request) => `${request.method} ${request.path}`),
+  }).toEqual({
+    payloads: [FAKE_CONVERSATIONS, { data: FAKE_CONVERSATION_DETAIL }],
+    paths: [
+      "GET /api/v1/workspaces/ws_mem/conversations?stream=stream_1&cursor=cursor_page_2&limit=5",
+      "GET /api/v1/workspaces/ws_mem/conversations/conv_1",
+    ],
+  })
+})
+
+test("a conversation the key cannot see is an isError result carrying the service's code", async () => {
+  const result = await call("read_conversation", { conversation_id: "conv_missing" })
+
+  expect({ isError: result.isError, code: textPayload(result).code }).toEqual({ isError: true, code: "NOT_FOUND" })
+})
+
+test("search_messages tells the agent that read_conversation opens a hit's conversation", async () => {
+  const { tools } = await client.listTools()
+  const description = tools.find((tool) => tool.name === "search_messages")?.description ?? ""
+
+  expect(description.includes("read_conversation")).toBe(true)
 })
 
 test("search_messages sends its inputs to /search, dates as UTC instants, and passes the answer through", async () => {

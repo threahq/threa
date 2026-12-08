@@ -31,13 +31,9 @@ export const slackConversationSchema = z.looseObject({
   name: z.string().optional(),
   is_channel: z.boolean().optional(),
   is_group: z.boolean().optional(),
-  is_im: z.boolean().optional(),
-  is_mpim: z.boolean().optional(),
   is_private: z.boolean().optional(),
   is_ext_shared: z.boolean().optional(),
   is_archived: z.boolean().optional(),
-  /** The other member of an im. */
-  user: z.string().optional(),
 })
 export type SlackConversation = z.infer<typeof slackConversationSchema>
 
@@ -77,6 +73,8 @@ export const slackResponseSchemas = {
   "conversations.history": z.looseObject({ messages: z.array(slackMessageSchema), response_metadata: pageMetadata }),
   "conversations.replies": z.looseObject({ messages: z.array(slackMessageSchema), response_metadata: pageMetadata }),
   "conversations.members": z.looseObject({ members: z.array(z.string()), response_metadata: pageMetadata }),
+  /** /reference/methods/apps.connections.open: a single-use `wss://` URL for one Socket Mode connection. */
+  "apps.connections.open": z.looseObject({ url: z.string() }),
 } as const
 
 export type SlackMethod = keyof typeof slackResponseSchemas

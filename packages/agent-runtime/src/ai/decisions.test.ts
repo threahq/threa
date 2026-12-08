@@ -1,8 +1,9 @@
 import { describe, it, expect, mock, spyOn } from "bun:test"
 import { createAI, AISpendDeniedError, type CostRecorder } from "./ai"
 import {
-  DECISIONS_ENDPOINT,
+  DECISIONS_ENDPOINTS,
   choiceAnswer,
+  isDecisionsModel,
   noulAnswer,
   requestDecisions,
   rescaleScore,
@@ -75,7 +76,7 @@ describe("generateDecisions", () => {
       })
 
       const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit]
-      expect(url).toBe(DECISIONS_ENDPOINT)
+      expect(url).toBe(DECISIONS_ENDPOINTS.openrouter)
       expect({
         method: init.method,
         authorization: (init.headers as Record<string, string>).Authorization,
@@ -178,6 +179,7 @@ describe("generateDecisions", () => {
     )
     try {
       const call = requestDecisions({
+        endpoint: DECISIONS_ENDPOINTS.openrouter,
         apiKey: "test-key",
         modelId: "typesafe/jev-1.13",
         state: STATE,
@@ -262,6 +264,7 @@ describe("generateDecisions", () => {
     )
     try {
       const call = requestDecisions({
+        endpoint: DECISIONS_ENDPOINTS.openrouter,
         apiKey: "test-key",
         modelId: "typesafe/jev-1.13",
         state: STATE,
@@ -271,6 +274,100 @@ describe("generateDecisions", () => {
     } finally {
       fetchSpy.mockRestore()
     }
+  })
+})
+
+describe("generateDecisions direct from TypeSafe", () => {
+  const JEV = "typesafe:jev-1.13.0"
+  const TYPESAFE_BODY = {
+    model: "jev-1.13.0",
+    answers: RESPONSE_BODY.answers,
+    usage: { input_tokens: 10_000, output_tokens: 500 },
+  }
+
+  it("calls TypeSafe with the TypeSafe key and records the cost from its own price, output free", async () => {
+    const fetchSpy = stubDecisions(TYPESAFE_BODY)
+    try {
+      const recordUsage = mock<CostRecorder["recordUsage"]>(async () => {})
+      const ai = createAI({
+        openrouter: { apiKey: "openrouter-key" },
+        typesafe: { apiKey: "typesafe-key" },
+        costRecorder: { recordUsage },
+      })
+      const result = await ai.generateDecisions({
+        context: TEST_COST_CONTEXT,
+        model: JEV,
+        state: STATE,
+        questions: QUESTIONS,
+      })
+
+      const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit]
+      // 10,000 input tokens × $0.042 per 1M; TypeSafe bills no output
+      const usage = {
+        promptTokens: 10_000,
+        completionTokens: 500,
+        totalTokens: 10_500,
+        cachedPromptTokens: 0,
+        reasoningTokens: undefined,
+        cost: 0.00042,
+      }
+      const [call] = recordUsage.mock.calls[0]
+      expect({
+        url,
+        authorization: (init.headers as Record<string, string>).Authorization,
+        body: JSON.parse(init.body as string),
+        answers: result.answers,
+        usage: { ...result.usage, cost: Number(result.usage.cost?.toFixed(9)) },
+        recorded: { provider: call.provider, model: call.model, cost: Number(call.usage.cost?.toFixed(9)) },
+      }).toEqual({
+        url: "https://api.typesafe.ai/v1/systemone",
+        authorization: "Bearer typesafe-key",
+        body: { model: "jev-1.13.0", state: STATE, questions: QUESTIONS },
+        answers: RESPONSE_BODY.answers as DecisionsResult["answers"],
+        usage,
+        recorded: { provider: "typesafe", model: "jev-1.13.0", cost: 0.00042 },
+      })
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it("refuses an unpriced TypeSafe model, or one with no key, before the provider is called", async () => {
+    const fetchSpy = stubDecisions(TYPESAFE_BODY)
+    try {
+      const call = (ai: ReturnType<typeof createAI>, model: string) =>
+        ai.generateDecisions({ context: TEST_COST_CONTEXT, model, state: STATE, questions: QUESTIONS })
+      await expect(call(createAI({ typesafe: { apiKey: "typesafe-key" } }), "typesafe:jev-1.13")).rejects.toThrow(
+        /No price for typesafe model "jev-1.13"/
+      )
+      await expect(call(createAI({ openrouter: { apiKey: "openrouter-key" } }), JEV)).rejects.toThrow(
+        /TYPESAFE_API_KEY.*typesafe\.apiKey/
+      )
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it("throws rather than record a free call when TypeSafe omits usage", async () => {
+    const { usage: _usage, ...withoutUsage } = TYPESAFE_BODY
+    const fetchSpy = stubDecisions(withoutUsage)
+    try {
+      const ai = createAI({ typesafe: { apiKey: "typesafe-key" } })
+      await expect(
+        ai.generateDecisions({ context: TEST_COST_CONTEXT, model: JEV, state: STATE, questions: QUESTIONS })
+      ).rejects.toThrow(/did not return token usage for typesafe:jev-1.13.0/)
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it("is a decisions model in both forms, so neither goes down chat completions", () => {
+    expect([JEV, "openrouter:typesafe/jev-1.13", "anthropic:claude-haiku-5-5"].map(isDecisionsModel)).toEqual([
+      true,
+      true,
+      false,
+    ])
   })
 })
 

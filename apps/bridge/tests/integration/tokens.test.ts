@@ -6,6 +6,7 @@ import { ChannelMirror } from "../../src/mirror/channels"
 import { InstallationMirror } from "../../src/mirror/installation"
 import { UserMirror } from "../../src/mirror/users"
 import { IngestPlanner } from "../../src/normalize/plan"
+import { ChannelAllowlist } from "../../src/slack/allowlist"
 import { SlackClient } from "../../src/slack/client"
 import { MethodLimiter, SLACK_METHOD_SPACING_MS } from "../../src/slack/limiter"
 import { sealSlackToken, SlackTokenRepository, SlackTokenSession } from "../../src/slack/tokens"
@@ -44,7 +45,12 @@ describe("a user token Slack refuses as dead", () => {
     const deps = { pool: db.pool, slack, tenantId: SYNTHETIC_TENANT_ID }
     const users = new UserMirror(deps)
     const channels = new ChannelMirror(deps)
-    planner = new IngestPlanner({ users, channels, installation: new InstallationMirror(deps) })
+    planner = new IngestPlanner({
+      users,
+      channels,
+      installation: new InstallationMirror(deps),
+      channelAllowlist: new ChannelAllowlist(null),
+    })
     const target: IngestTarget = {
       deliver: async (ops) => {
         sent.push(...ops)

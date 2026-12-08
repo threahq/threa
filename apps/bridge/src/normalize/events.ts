@@ -1,5 +1,6 @@
 import { logger } from "@threahq/backend-common"
 import { z } from "zod"
+import type { ChannelAllowlist } from "../slack/allowlist"
 import type { SlackTokenSession } from "../slack/tokens"
 import { slackMessageSchema, slackUserSchema } from "../slack/types"
 import { isTombstone, messageDeleteOp } from "./message"
@@ -39,6 +40,8 @@ const userChangeSchema = z.looseObject({ user: slackUserSchema })
 const MEMBERSHIP_EVENTS = new Set(["member_joined_channel", "member_left_channel", "channel_left", "group_left"])
 /** /reference/events/message/channel_convert_to_private and channel_convert_to_public. */
 const CONTAINER_CHANGE_SUBTYPES = new Set(["channel_convert_to_private", "channel_convert_to_public"])
+/** A message event's `channel_type` for a conversation that is not a channel: the bridge reads channels only. */
+const NOT_A_CHANNEL_TYPES = new Set(["im", "mpim", "app_home"])
 
 const skip = (reason: string): PlanResult => ({ kind: "skip", reason })
 
@@ -62,16 +65,18 @@ export function authorizedUserIds(envelope: Record<string, unknown>): string[] {
 
 /**
  * Maps one stored Events API envelope to ingest ops, or to the reason it carries none. Skips are deliberate and
- * recorded: bot posts, system subtypes, files without text, reactions and other unsubscribed types, and
- * `channel_id_changed`, which would split a container (R7-6).
+ * recorded: bot posts, system subtypes, files without text, reactions and other unsubscribed types, messages from a DM
+ * or group DM, `channel_id_changed`, which would split a container (R7-6), and an event stored before its conversation
+ * left the allowlist.
  */
 export class SlackEventNormalizer {
-  constructor(private readonly deps: { planner: IngestPlanner }) {}
+  constructor(private readonly deps: { planner: IngestPlanner; channelAllowlist: ChannelAllowlist }) {}
 
   async plan(session: SlackTokenSession, payload: Record<string, unknown>): Promise<PlanResult> {
     const envelope = envelopeSchema.safeParse(payload)
     if (!envelope.success) return skip("malformed_envelope")
     const { event } = envelope.data
+    if (!this.deps.channelAllowlist.allowsEvent(event)) return skip("conversation_not_allowed")
 
     if (event.type === "message") return this.planMessageEvent(session, event)
     if (MEMBERSHIP_EVENTS.has(event.type)) {
@@ -99,8 +104,8 @@ export class SlackEventNormalizer {
   private async planMessageEvent(session: SlackTokenSession, event: Record<string, unknown>): Promise<PlanResult> {
     const parsed = messageEventSchema.safeParse(event)
     if (!parsed.success) return skip("malformed:message")
-    const { subtype, channel } = parsed.data
-    if (parsed.data.channel_type === "app_home") return skip("app_home")
+    const { subtype, channel, channel_type: channelType } = parsed.data
+    if (channelType !== undefined && NOT_A_CHANNEL_TYPES.has(channelType)) return skip("not_a_channel")
 
     if (subtype !== undefined && CONTAINER_CHANGE_SUBTYPES.has(subtype)) {
       return this.deps.planner.planContainer(session, channel)

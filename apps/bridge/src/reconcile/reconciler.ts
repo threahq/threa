@@ -2,10 +2,12 @@ import type { Pool } from "pg"
 import { logger } from "@threahq/backend-common"
 import { conversationFromSlack, type ChannelMirror } from "../mirror/channels"
 import { SlackInstallationRepository } from "../mirror/installation"
+import type { ChannelRemovals } from "../mirror/removals"
 import type { UserMirror } from "../mirror/users"
 import { isTombstone } from "../normalize/message"
 import { conversationVisibility, microsToSlackTs, slackTsToMicros, type ConversationFields } from "../normalize/ops"
 import type { IngestPlan, IngestPlanner } from "../normalize/plan"
+import type { ChannelAllowlist } from "../slack/allowlist"
 import { SlackApiError, SlackHttpError, type SlackClient } from "../slack/client"
 import { SlackTokenSession } from "../slack/tokens"
 import type { SlackMessage, SlackUser } from "../slack/types"
@@ -16,7 +18,7 @@ import { ConversationCursorRepository, ThreadCursorRepository, type Conversation
 /** How far behind the high-water mark each walk starts again: edits whose events Slack lost heal within a day. */
 const OVERLAP_MICROS = 24 * 60 * 60 * 1_000_000
 /** How far back a conversation with no acknowledged page is read: the install backfill. */
-const BACKFILL_MICROS = 30 * 24 * 60 * 60 * 1_000_000
+export const BACKFILL_MICROS = 30 * 24 * 60 * 60 * 1_000_000
 const USERS_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000
 
 interface ReconcilerDeps {
@@ -29,6 +31,8 @@ interface ReconcilerDeps {
   users: UserMirror
   channels: ChannelMirror
   target: IngestTarget
+  channelAllowlist: ChannelAllowlist
+  removals: ChannelRemovals
 }
 
 /** A conversation as `users.conversations` listed it, with the installed user whose token listed it first. */
@@ -80,7 +84,10 @@ export class Reconciler {
 
   constructor(private readonly deps: ReconcilerDeps) {}
 
-  /** `slack.reconcile`: every conversation any installed user is in, plus the directory every six hours. */
+  /**
+   * `slack.reconcile`: the conversations taken off or put back on the allowlist, every conversation any installed
+   * user is in, plus the directory every six hours.
+   */
   async reconcile(): Promise<void> {
     if (this.reconciling) {
       logger.info("A reconcile pass is already running in this process; skipping this one")
@@ -88,6 +95,7 @@ export class Reconciler {
     }
     this.reconciling = true
     try {
+      await this.deps.removals.run()
       const session = this.session([])
       await this.syncUsers(session)
       const conversations = await this.discover(session, await session.userIds())
@@ -152,7 +160,10 @@ export class Reconciler {
     )
   }
 
-  /** The conversations each user's own token lists, each as the first user that listed it saw it. */
+  /**
+   * The allowed conversations each user's own token lists, each as the first user that listed it saw it. Nothing else
+   * in a pass reads a conversation, so one left out here is not read at all.
+   */
   private async discover(session: SlackTokenSession, slackUserIds: string[]): Promise<Map<string, ListedConversation>> {
     const conversations = new Map<string, ListedConversation>()
     for (const slackUserId of slackUserIds) {
@@ -162,7 +173,7 @@ export class Reconciler {
           do {
             const page = await this.deps.slack.usersConversations(token, cursor)
             for (const listed of page.items) {
-              if (!conversations.has(listed.id)) {
+              if (!conversations.has(listed.id) && this.deps.channelAllowlist.allows(listed.id)) {
                 conversations.set(listed.id, { slackUserId, conversation: conversationFromSlack(listed) })
               }
             }

@@ -267,8 +267,6 @@ export type ExtractionResponse = z.infer<typeof extractionResponseSchema>
 // come from a second call to the prose model — only when a question says they
 // are needed.
 
-export const BOUNDARY_DECISIONS_MODEL_ID = "openrouter:typesafe/jev-1.13"
-
 /** The `placement` option that means "none of these — open a new conversation". */
 export const NEW_CONVERSATION_CHOICE = "new_conversation"
 

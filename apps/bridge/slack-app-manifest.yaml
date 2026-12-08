@@ -1,15 +1,16 @@
 # Slack app manifest for the bridge (docs/bridge/runbook.md, "Deploy on Railway and create the Slack app").
 # Keys per https://docs.slack.dev/reference/app-manifest. Replace bridge.example.com with BRIDGE_PUBLIC_URL's host.
 #
-# User scopes and user events only: each person installs their own user token, and the bridge reads what that token
-# can see. No bot user, so no bot events: app_uninstalled and tokens_revoked would need the bot scope
-# (https://docs.slack.dev/apis/events-api), and the bridge learns of a dead token from the next Web API call instead.
+# User scopes and user events only: each person installs their own user token, and the bridge reads the public and
+# private channels that token can see. No DM or group DM scopes. No bot user, so no bot events: app_uninstalled and
+# tokens_revoked would need the bot scope (https://docs.slack.dev/apis/events-api), and the bridge learns of a dead
+# token from the next Web API call instead.
 _metadata:
   major_version: 2
   minor_version: 1
 display_information:
   name: Memory Bridge
-  description: Copies the conversations you can read into your team's memory service.
+  description: Copies the channels you can read into your team's memory service.
 oauth_config:
   redirect_urls:
     - https://bridge.example.com/slack/oauth/callback
@@ -17,21 +18,15 @@ oauth_config:
     user:
       - channels:history
       - groups:history
-      - im:history
-      - mpim:history
       - users:read
       - channels:read
       - groups:read
-      - im:read
-      - mpim:read
 settings:
   event_subscriptions:
     request_url: https://bridge.example.com/slack/events
     user_events:
       - message.channels
       - message.groups
-      - message.im
-      - message.mpim
       - member_joined_channel
       - member_left_channel
       - channel_left

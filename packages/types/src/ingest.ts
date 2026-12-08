@@ -73,6 +73,18 @@ export const ingestOpSchema = z.discriminatedUnion("op", [
     memberExternalIds: z.array(externalId),
     version,
   }),
+  /**
+   * A hidden container and its threads disappear from every read, the memos written from them included, and take no
+   * new messages; nothing is deleted, and showing it again restores all of it. A container memory does not have is
+   * applied without effect.
+   */
+  z.object({ op: z.literal("container.hidden.set"), externalId, hidden: z.boolean(), version }),
+  /**
+   * Terminal: deletes the container, its threads, their messages, conversations and every memo citing any of their
+   * messages. Applied after a batch's deletes, so it wins over anything else the batch says about the container; a
+   * container memory does not have is applied without effect. A later `container.upsert` creates a new container.
+   */
+  z.object({ op: z.literal("container.purge"), externalId }),
   z.object({
     op: z.literal("message.upsert"),
     externalId,

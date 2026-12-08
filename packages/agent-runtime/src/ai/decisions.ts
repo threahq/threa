@@ -1,5 +1,7 @@
 /**
- * Typed decisions — OpenRouter's `/api/alpha/decisions` protocol.
+ * Typed decisions — TypeSafe's protocol, served by OpenRouter's
+ * `/api/alpha/decisions` and by TypeSafe's own `/v1/systemone` with the same
+ * request and response shape.
  *
  * A decisions model answers a fixed set of questions about one `state` object
  * and cannot emit prose. The questions are evaluated in parallel and in
@@ -14,7 +16,10 @@
 import { z } from "zod"
 import type { UsageWithCost } from "./ai"
 
-export const DECISIONS_ENDPOINT = "https://openrouter.ai/api/alpha/decisions"
+export const DECISIONS_ENDPOINTS = {
+  openrouter: "https://openrouter.ai/api/alpha/decisions",
+  typesafe: "https://api.typesafe.ai/v1/systemone",
+} as const
 
 /**
  * Whether a model string speaks this protocol rather than chat completions.
@@ -23,7 +28,7 @@ export const DECISIONS_ENDPOINT = "https://openrouter.ai/api/alpha/decisions"
  * ask this rather than compare against one pinned id.
  */
 export function isDecisionsModel(model: string): boolean {
-  return model.includes("typesafe/")
+  return model.startsWith("typesafe:") || model.includes("typesafe/")
 }
 
 /** A yes/no question. */
@@ -174,6 +179,7 @@ export class DecisionsRequestError extends Error {
 
 /** Dispatches one decisions request. Throws on a non-2xx, a timeout, or an unreadable body. */
 export async function requestDecisions(params: {
+  endpoint: string
   apiKey: string
   modelId: string
   state: unknown
@@ -182,7 +188,7 @@ export async function requestDecisions(params: {
   timeoutMs?: number
 }): Promise<DecisionsResult> {
   const timeout = AbortSignal.timeout(params.timeoutMs ?? DECISIONS_TIMEOUT_MS)
-  const response = await fetch(DECISIONS_ENDPOINT, {
+  const response = await fetch(params.endpoint, {
     method: "POST",
     headers: { Authorization: `Bearer ${params.apiKey}`, "content-type": "application/json" },
     body: JSON.stringify({ model: params.modelId, state: params.state, questions: params.questions }),

@@ -1,4 +1,4 @@
-import { sql, type Querier } from "@threahq/backend-common"
+import { composeSql, sql, type Querier } from "@threahq/backend-common"
 import {
   ConversationStatuses,
   type ConversationStatus,
@@ -383,6 +383,32 @@ export const ConversationRepository = {
       WHERE workspace_id = ${workspaceId}
       ORDER BY last_activity_at DESC
       LIMIT ${limit}
+    `)
+    return result.rows.map(mapRowToConversation)
+  },
+
+  /**
+   * One page of the non-empty conversations anchored in the given streams, newest activity first. The keyset compares
+   * `last_activity_at` truncated to milliseconds, the precision a cursor carries through a JS `Date`.
+   */
+  async findPageInStreams(
+    db: Querier,
+    workspaceId: string,
+    streamIds: string[],
+    options: { limit: number; after?: { lastActivityAt: Date; id: string } }
+  ): Promise<Conversation[]> {
+    if (streamIds.length === 0) return []
+    const after = options.after
+      ? composeSql`AND (date_trunc('milliseconds', last_activity_at), id) < (${options.after.lastActivityAt}::timestamptz, ${options.after.id})`
+      : composeSql``
+    const result = await db.query<ConversationRow>(composeSql`
+      SELECT ${sql`${sql.raw(SELECT_FIELDS)}`} FROM conversations
+      WHERE workspace_id = ${workspaceId}
+        AND stream_id = ANY(${streamIds}::text[])
+        AND cardinality(message_ids) > 0
+        ${after}
+      ORDER BY date_trunc('milliseconds', last_activity_at) DESC, id DESC
+      LIMIT ${options.limit}
     `)
     return result.rows.map(mapRowToConversation)
   },

@@ -36,7 +36,7 @@ import {
   DecisionsMemoClassifier,
   MemoClassifier,
   MEMO_CLASSIFIER_MODEL_ID,
-  MEMO_DECISIONS_MODEL_ID,
+  DECISIONS_MODEL_ID,
   MEMO_TEMPERATURES,
 } from "@threahq/memory"
 import { formatEvalMessages, toConversation, toMemo } from "../../fixtures/memo"
@@ -97,7 +97,7 @@ export const memoClassifierSuite: EvalSuite<MemoClassifierInput, MemoClassifierO
   // The decision model first: it is what every unpinned workspace runs, which
   // is every workspace today. The inference model is the residency-pinned path.
   defaultPermutations: [
-    { model: MEMO_DECISIONS_MODEL_ID },
+    { model: DECISIONS_MODEL_ID },
     { model: MEMO_CLASSIFIER_MODEL_ID, temperature: MEMO_TEMPERATURES.classification },
   ],
 }

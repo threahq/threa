@@ -4,26 +4,32 @@
 
 ## Routes
 
-| Route                                                | Key         | Purpose                                                     |
-| ---------------------------------------------------- | ----------- | ----------------------------------------------------------- |
-| `GET /health`                                        | none        | Process is up                                               |
-| `GET /readyz`                                        | none        | Database answers; Railway's health check                    |
-| `POST /api/ingest/v1/batch`                          | integration | Apply a batch of ingest ops; one result per op              |
-| `GET /api/ingest/v1/containers/off`                  | integration | External ids of this source's containers memory is off for  |
-| `GET /api/v1/workspaces/:workspaceId/me`             | personal    | Who the key belongs to                                      |
-| `GET /api/v1/workspaces/:workspaceId/channels`       | personal    | Containers the user can access, with their memory state     |
-| `PATCH /api/v1/workspaces/:workspaceId/channels/:id` | personal    | Switch memory on or off for one container                   |
-| `POST /api/v1/workspaces/:workspaceId/search`        | personal    | Search messages, each hit with its source and permalink     |
-| `POST /api/v1/workspaces/:workspaceId/memos/search`  | personal    | Search memos (same body and response as Threa's public API) |
-| `POST /api/v1/workspaces/:workspaceId/memos/recall`  | personal    | Recall memos relevant to a question                         |
-| `GET /api/v1/workspaces/:workspaceId/memos/:memoId`  | personal    | One memo with its source messages and their permalinks      |
-| `POST /api/oauth/device_authorization`               | none        | Start a `memory connect` sign-in (RFC 8628)                 |
-| `POST /api/oauth/token`                              | none        | The device polls here for its personal key                  |
-| `GET /connect`, `POST /connect`                      | none        | The browser enters and confirms the code                    |
-| `GET /connect/finish`                                | none        | The browser lands here after signing in, and approves       |
-| `POST /api/ingest/v1/vouch`                          | integration | An identity integration vouches for a signed-in browser     |
+| Route                                                               | Key         | Purpose                                                     |
+| ------------------------------------------------------------------- | ----------- | ----------------------------------------------------------- |
+| `GET /health`                                                       | none        | Process is up                                               |
+| `GET /readyz`                                                       | none        | Database answers; Railway's health check                    |
+| `POST /api/ingest/v1/batch`                                         | integration | Apply a batch of ingest ops; one result per op              |
+| `GET /api/ingest/v1/containers/off`                                 | integration | External ids of this source's containers memory is off for  |
+| `GET /api/v1/workspaces/:workspaceId/me`                            | personal    | Who the key belongs to                                      |
+| `GET /api/v1/workspaces/:workspaceId/channels`                      | personal    | Containers the user can access, with their memory state     |
+| `PATCH /api/v1/workspaces/:workspaceId/channels/:id`                | personal    | Switch memory on or off for one container                   |
+| `POST /api/v1/workspaces/:workspaceId/search`                       | personal    | Search messages, each hit with its source and permalink     |
+| `POST /api/v1/workspaces/:workspaceId/memos/search`                 | personal    | Search memos (same body and response as Threa's public API) |
+| `POST /api/v1/workspaces/:workspaceId/memos/recall`                 | personal    | Recall memos relevant to a question                         |
+| `GET /api/v1/workspaces/:workspaceId/memos/:memoId`                 | personal    | One memo with its source messages and their permalinks      |
+| `GET /api/v1/workspaces/:workspaceId/conversations`                 | personal    | Conversations the user can read, newest activity first      |
+| `GET /api/v1/workspaces/:workspaceId/conversations/:conversationId` | personal    | One conversation with its messages and their permalinks     |
+| `POST /api/oauth/device_authorization`                              | none        | Start a `memory connect` sign-in (RFC 8628)                 |
+| `POST /api/oauth/token`                                             | none        | The device polls here for its personal key                  |
+| `GET /connect`, `POST /connect`                                     | none        | The browser enters and confirms the code                    |
+| `GET /connect/finish`                                               | none        | The browser lands here after signing in, and approves       |
+| `POST /api/ingest/v1/vouch`                                         | integration | An identity integration vouches for a signed-in browser     |
 
 The path workspace must be the key's workspace. A memo the user cannot read is a 404, the same as a memo that does not exist. The sign-in routes are described under [Sign in with `memory connect`](#sign-in-with-memory-connect).
+
+### Conversations
+
+Memory groups messages into conversations, and message search names the conversation of each hit. `GET …/conversations` lists the conversations in containers the user can read, newest activity first, as `{ data, hasMore, cursor? }`. `stream` keeps one container and its threads (a thread id narrows to its container), `limit` is 1 to 100 (default 50), and `cursor` is the value the previous page returned. Each row names its stream, and the channel a thread hangs under, the way a search hit does. `GET …/conversations/:conversationId` returns the conversation with its first 100 messages, oldest first, each with its author and permalink, and `hasMoreMessages` when there are more. A conversation the user cannot read is a 404, the same as one that does not exist. `memory conversations list|read` and the MCP tools `list_conversations` and `read_conversation` call these routes.
 
 ## Run locally
 
@@ -43,32 +49,98 @@ The service runs its migrations on boot: the platform tables from `packages/back
 
 ## Environment
 
-| Variable                     | Required                  | Default | Purpose                                                                                              |
-| ---------------------------- | ------------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`               | yes                       |         | Postgres 17 connection string. The role must be able to create the `vector` extension on first boot. |
-| `PORT`                       | no                        | `3030`  | HTTP port.                                                                                           |
-| `USE_STUB_AI`                | no                        | `false` | `true` boots without provider keys and never calls a model. Not for production.                      |
-| `OPENROUTER_API_KEY`         | unless `USE_STUB_AI=true` |         | Provider key for every default model.                                                                |
-| `ANTHROPIC_API_KEY`          | no                        |         | Direct Anthropic provider, passed to `createAI`.                                                     |
-| `SUBQ_API_KEY`               | no                        |         | SubQ provider; required only if an override selects a `subq:` model.                                 |
-| `MEMORY_MODEL_OVERRIDES`     | no                        | `{}`    | JSON object keyed by component path, each value `{ "modelId"?, "temperature"? }`. See below.         |
-| `MEMORY_AI_DAILY_BUDGET_USD` | no                        | no cap  | Spend cap per workspace per UTC day, in USD. See below.                                              |
-| `MEMORY_PUBLIC_URL`          | with `SIGN_IN_URL`        |         | This service's public origin, such as `https://memory.example.com`. Turns on `memory connect`.       |
-| `SIGN_IN_URL`                | with `MEMORY_PUBLIC_URL`  |         | The identity integration's sign-in page, such as the bridge's `https://…/slack/connect`.             |
-| `LOG_LEVEL`                  | no                        | `info`  | Pino log level.                                                                                      |
-| `NODE_ENV`                   | no                        |         | `production` switches logs to JSON. The image sets it.                                               |
+| Variable                     | Required                 | Default | Purpose                                                                                              |
+| ---------------------------- | ------------------------ | ------- | ---------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | yes                      |         | Postgres 17 connection string. The role must be able to create the `vector` extension on first boot. |
+| `PORT`                       | no                       | `3030`  | HTTP port.                                                                                           |
+| `USE_STUB_AI`                | no                       | `false` | `true` boots without provider keys and never calls a model. Not for production.                      |
+| `OPENROUTER_API_KEY`         | for `openrouter:` models |         | Provider key for every default model. Not needed once overrides move every path off OpenRouter.      |
+| `ANTHROPIC_API_KEY`          | for `anthropic:` models  |         | Direct Anthropic provider, for language models.                                                      |
+| `SUBQ_API_KEY`               | for `subq:` models       |         | SubQ provider, for language models.                                                                  |
+| `OPENAI_API_KEY`             | for `openai:` models     |         | Direct OpenAI provider, for the embedding model and language models.                                 |
+| `TYPESAFE_API_KEY`           | for `typesafe:` models   |         | Direct TypeSafe provider, for the decisions model only.                                              |
+| `MEMORY_MODEL_OVERRIDES`     | no                       | `{}`    | JSON object keyed by component path, each value `{ "modelId"?, "temperature"? }`. See below.         |
+| `MEMORY_AI_DAILY_BUDGET_USD` | no                       | no cap  | Spend cap per workspace per UTC day, in USD. See below.                                              |
+| `MEMORY_PUBLIC_URL`          | with `SIGN_IN_URL`       |         | This service's public origin, such as `https://memory.example.com`. Turns on `memory connect`.       |
+| `SIGN_IN_URL`                | with `MEMORY_PUBLIC_URL` |         | The identity integration's sign-in page, such as the bridge's `https://…/slack/connect`.             |
+| `LOG_LEVEL`                  | no                       | `info`  | Pino log level.                                                                                      |
+| `NODE_ENV`                   | no                       |         | `production` switches logs to JSON. The image sets it.                                               |
 
-Boot fails with a message naming the variable when a value is missing or malformed.
+Boot fails with a message naming the variable when a value is missing or malformed. Unless `USE_STUB_AI=true`, it also fails when a component path's model needs a provider key that is unset, naming the path and the variable.
 
 ### Model overrides
 
-Component paths: `boundary-extraction`, `memo:classifier`, `memo:memorizer`, `embedding`. Example:
+Every model the service calls has a component path. The defaults are the package defaults in `packages/memory`.
+
+| Path                  | Kind                  | Default                                    | Used for                                                                             |
+| --------------------- | --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `boundary-extraction` | language              | `openrouter:openai/gpt-6-luna`             | Conversation names and summaries; placing messages when the decisions model is down. |
+| `memo:classifier`     | language              | `openrouter:openai/gpt-6-luna`             | Judging what is worth a memo when the decisions model is down.                       |
+| `memo:memorizer`      | language              | `openrouter:openai/gpt-6-luna`             | Writing memos.                                                                       |
+| `memo:reranker`       | language              | `openrouter:openai/gpt-6-luna`             | Reranking memo search results.                                                       |
+| `search:expansion`    | language              | `openrouter:openai/gpt-6-luna`             | Rewriting the query in `deep` message search.                                        |
+| `search:refine`       | language              | `openrouter:openai/gpt-6-luna`             | `refine` in message search.                                                          |
+| `decisions`           | decisions or language | `openrouter:typesafe/jev-1.13`             | Placing messages, judging memos, recall scoring and message search scoring.          |
+| `embedding`           | embedding             | `openrouter:openai/text-embedding-3-small` | Memo, conversation, message and query embeddings.                                    |
+
+Example:
 
 ```sh
 MEMORY_MODEL_OVERRIDES='{"memo:memorizer":{"modelId":"openrouter:openai/gpt-6-luna","temperature":0.2}}'
 ```
 
-An unknown path or field, bad JSON, a model id outside the model registry (`packages/agent-runtime/src/ai/models.yaml`), a chat model on `embedding` or an embedding model on any other path, or a model whose provider has no key all stop boot. Pick model ids from `docs/model-reference.md`; the service does not read that file. The defaults are the package defaults in `packages/memory`: `openrouter:openai/gpt-6-luna` for boundary extraction, classification, memorizing and reranking, `openrouter:openai/text-embedding-3-small` for embeddings, and `openrouter:typesafe/jev-1.13` for recall scoring. Message search's models have no override path: `openrouter:typesafe/jev-1.13` scores its candidates and `openrouter:openai/gpt-6-luna` rewrites (`deep`) and refines. Its query embedding uses the `embedding` model.
+Only `boundary-extraction`, `memo:classifier` and `memo:memorizer` take a `temperature`; their components are the ones that read it.
+
+These stop boot: an unknown path or field, bad JSON, a model id not written as `provider:model`, a `temperature` on a path that does not take one, a model the service cannot run and price, a model of the wrong kind for its path, a model whose provider has no key, and a `temperature` for an `openai:` or `subq:` model, which take none (a component's default temperature is left out for them). A model can run when it is an OpenRouter model in the model registry (`packages/agent-runtime/src/ai/models.yaml`), an OpenRouter decisions model (`openrouter:typesafe/...`), or a direct model listed in a price table in `packages/agent-runtime/src/ai/ai.ts`. Pick model ids from `docs/model-reference.md`; the service does not read that file.
+
+Do not change the embedding model away from `text-embedding-3-small`. That is unsupported: the distance cutoffs for search and memo dedup are calibrated to it and the vector columns are `vector(1536)`, so another model needs the cutoffs recalibrated and a schema change. `openai:text-embedding-3-small` and `openrouter:openai/text-embedding-3-small` are the same model, so either works.
+
+#### Without OpenRouter
+
+To call each vendor directly, set the three keys and move every path off OpenRouter:
+
+```sh
+ANTHROPIC_API_KEY=...
+TYPESAFE_API_KEY=...
+OPENAI_API_KEY=...
+MEMORY_MODEL_OVERRIDES='{
+  "boundary-extraction": {"modelId": "anthropic:claude-haiku-5-5"},
+  "memo:classifier": {"modelId": "anthropic:claude-haiku-5-5"},
+  "memo:memorizer": {"modelId": "anthropic:claude-haiku-5-5"},
+  "memo:reranker": {"modelId": "anthropic:claude-haiku-5-5"},
+  "search:expansion": {"modelId": "anthropic:claude-haiku-5-5"},
+  "search:refine": {"modelId": "anthropic:claude-haiku-5-5"},
+  "decisions": {"modelId": "typesafe:jev-1.13.0"},
+  "embedding": {"modelId": "openai:text-embedding-3-small"}
+}'
+```
+
+Leave `OPENROUTER_API_KEY` unset. The service prices each direct call itself, so the spend cap below works the same.
+
+#### Without a decision model
+
+A language model on the `decisions` path replaces the decision model everywhere it would run, so a deployment can run on OpenAI alone:
+
+```sh
+OPENAI_API_KEY=...
+MEMORY_MODEL_OVERRIDES='{
+  "boundary-extraction": {"modelId": "openai:gpt-6-luna"},
+  "memo:classifier": {"modelId": "openai:gpt-6-luna"},
+  "memo:memorizer": {"modelId": "openai:gpt-6-luna"},
+  "memo:reranker": {"modelId": "openai:gpt-6-luna"},
+  "search:expansion": {"modelId": "openai:gpt-6-luna"},
+  "search:refine": {"modelId": "openai:gpt-6-luna"},
+  "decisions": {"modelId": "openai:gpt-6-luna"},
+  "embedding": {"modelId": "openai:text-embedding-3-small"}
+}'
+```
+
+With a language model there:
+
+- Placing messages always runs on the `boundary-extraction` model, and judging memos on the `memo:classifier` model.
+- Recall scoring and message search scoring ask the `decisions` model for one whole rung per candidate, on the ladder the decision model answers. The relevance cutoffs were tuned on the decision model, which can also land between rungs, and have not been re-tuned for a language model.
+- Message search scoring stops after 8 seconds and recall scoring after 4 seconds. A timeout or a failed call leaves the results unscored: message search returns its candidates unfiltered, and recall answers `unscored` with no memos. Measured on direct `openai:gpt-6-luna`: 2.8 to 3.8 seconds for 60 search candidates of 600 characters, about 2 seconds for 30 memos.
+- A scoring call over 60 candidates costs about $0.0012 on `gpt-6-luna`, against about $0.0004 for the decision model. Only a repeat of the same query over the same candidates hits OpenAI's prompt cache.
 
 ### Spend cap
 
@@ -194,15 +266,25 @@ For integration authors:
 
 - `container.upsert` requires `external`, a boolean: true when the container is shared with people outside the source's own organization.
 - A `message.upsert` into an off container is rejected `container_off`. Treat it as final for that message: do not retry it, and stop reading the container.
-- `GET /api/ingest/v1/containers/off` with the integration key answers `{ "externalIds": [...] }`, the containers of this key's workspace and source that are off. Ask it before reading a source's history, and read nothing from a container it names.
+- `GET /api/ingest/v1/containers/off` with the integration key answers `{ "externalIds": [...] }`, the containers of this key's workspace and source that are off or hidden. Ask it before reading a source's history, and read nothing from a container it names.
+
+## Hiding and deleting a container
+
+A source takes a container out of memory in two steps. The Slack bridge uses them for a channel taken off its allowlist: hidden at once, deleted 24 hours later (see `docs/bridge/runbook.md`).
+
+`container.hidden.set` with `hidden: true` hides the container and its threads from every reader: message search, memo search and lists, recall, `GET /memos/:id`, `GET /channels`. Memos from the container, and memos that list it among their source streams, are hidden too. A memo from another container that cites one of its messages stays visible until the purge; the extraction pipeline does not write memos like that. Memory stores no new message for it (`container_off`), lists it as off, and starts no extraction from it. Nothing is deleted, and `hidden: false` restores all of it. The op carries a `version`; an op whose version is not newer than the last one applied is `stale`.
+
+`container.purge` deletes the container in one transaction: the container, its threads, their messages and embeddings, their conversations, every memo citing any of their messages or conversations (mixed memos included), their extraction state, members, the source's refs for all of them, and the outbox events about them, which carry message text. It runs after the batch's deletes. Purging a container memory does not have, or one already purged, is `applied`. A later `container.upsert` with the same external id creates a new, empty container. A worker already holding one of the deleted events finds nothing and finishes.
+
+Work memory started before a hide, such as an extraction already calling the model, may still finish. What it writes is hidden with the rest, and a purge removes it. Extraction and message embeddings skipped while a container was hidden are not run again when it is shown.
 
 ## Deploy on Railway
 
-The service is built from `Dockerfile.memory`; `apps/memory/railway.toml` sets the Dockerfile, watch paths and `healthcheckPath = "/readyz"`.
+The service is built from `Dockerfile.memory`; `apps/memory/railway.toml` sets the Dockerfile, watch paths and `healthcheckPath = "/readyz"`. For Google Cloud (Cloud Run and Cloud SQL), with the Slack bridge, see `docs/memory/gcp.md`.
 
 1. Add a Postgres 17 database with pgvector (the `pgvector/pgvector:pg17` image or Railway's pgvector template). The service needs its own database; it does not share Threa's.
 2. Add a service from this repository with config path `apps/memory/railway.toml`.
-3. Set `DATABASE_URL` to the database's private URL and `OPENROUTER_API_KEY`. Set `MEMORY_AI_DAILY_BUDGET_USD` before the first backfill.
+3. Set `DATABASE_URL` to the database's private URL and `OPENROUTER_API_KEY`, or the direct keys and overrides in [Without OpenRouter](#without-openrouter). Set `MEMORY_AI_DAILY_BUDGET_USD` before the first backfill.
 4. Deploy. The first boot runs every migration; `/readyz` turns green once the database answers.
 5. Run `setup:workspace` against the database (from a Railway shell or with its public URL) and give the integration key to the source.
 6. To let people sign in with `memory connect`, set `MEMORY_PUBLIC_URL` to the service's public domain and `SIGN_IN_URL` to the identity integration's sign-in page. Before launch, run one sign-in by hand in Chrome and in Safari: the binding cookie must survive the round trip through the identity provider.
@@ -223,7 +305,7 @@ Check, in order:
    - `unknown_member`: a members snapshot names a user that has not been ingested.
    - `order_key_conflict`: a new message's `orderKey` is already held by another message in the same container or thread.
    - `placement_changed`: an upsert names a different container or thread parent than the stored one, for a message already stored or for a reply whose thread already hangs under another container. Messages and threads do not move.
-   - `container_off`: memory is off for the message's container. See [Channels and the memory switch](#channels-and-the-memory-switch).
+   - `container_off`: memory is off for the message's container, or the container is hidden. See [Channels and the memory switch](#channels-and-the-memory-switch) and [Hiding and deleting a container](#hiding-and-deleting-a-container).
 
    A body that fails validation is a 400 `VALIDATION_ERROR` and applies nothing; `details` names each failing op by index and field.
 
@@ -232,7 +314,7 @@ Check, in order:
 2. **Who wrote it.** Only top-level messages from user authors start boundary extraction. Thread replies and bot authors join a conversation but make no extraction call of their own.
 3. **The queue.** Look in `queue_messages` for the workspace: jobs on `boundary.extract`, `memo.batch-process`, `conversation-embedding.generate` or `embedding.generate` (message embeddings, for message search) with `dlq_at` set have failed for good, and their `last_error` says why. A job with `process_after` at the next UTC midnight was deferred by the spend cap.
 4. **The pending items.** `memo_pending_items` rows without `processed_at` are conversations waiting for their stream's next batch, at most 5 minutes away.
-5. **Access.** Search, recall and get only return memos whose every source container the user can read. A user who is not a member of a private container does not see its memos, and gets 404 on them.
+5. **Access.** Search, recall and get only return memos whose every source container the user can read. A user who is not a member of a private container does not see its memos, and gets 404 on them. Nobody sees the memos of a hidden container: `SELECT external_id, hidden_at FROM ingest_refs WHERE workspace_id = '…' AND hidden_at IS NOT NULL` lists them.
 
 ## Cost
 

@@ -17,6 +17,8 @@ export interface FakeSlack {
   replyOnce: (method: string, body: unknown, status?: number) => void
   /** Answers the next call of `method` with HTTP 429 and `Retry-After: <seconds>`. */
   rateLimitNext: (method: string, retryAfterSeconds: number) => void
+  /** Sends `X-OAuth-Scopes: <scopes>` with every answer from now on, as Slack does for the calling token; null stops. */
+  grantScopes: (scopes: string | null) => void
   callsOf: (method: string) => FakeSlackCall[]
   stop: () => Promise<void>
 }
@@ -27,6 +29,7 @@ export function startFakeSlack(): FakeSlack {
   const routes = new Map<string, Reply>()
   const queued = new Map<string, { body: unknown; status: number }[]>()
   const rateLimits = new Map<string, number[]>()
+  let grantedScopes: string | null = null
 
   const server = Bun.serve({
     port: 0,
@@ -45,11 +48,12 @@ export function startFakeSlack(): FakeSlack {
           { status: 429, headers: { "retry-after": `${retryAfter}` } }
         )
       }
+      const headers = grantedScopes === null ? undefined : { "x-oauth-scopes": grantedScopes }
       const once = queued.get(method)?.shift()
-      if (once) return Response.json(once.body, { status: once.status })
+      if (once) return Response.json(once.body, { status: once.status, headers })
       const route = routes.get(method)
-      if (route) return Response.json(route(params, token))
-      return Response.json({ ok: false, error: "unknown_method" })
+      if (route) return Response.json(route(params, token), { headers })
+      return Response.json({ ok: false, error: "unknown_method" }, { headers })
     },
   })
 
@@ -65,6 +69,9 @@ export function startFakeSlack(): FakeSlack {
     route: (method, reply) => routes.set(method, reply),
     replyOnce: (method, body, status = 200) => push(queued, method, { body, status }),
     rateLimitNext: (method, retryAfterSeconds) => push(rateLimits, method, retryAfterSeconds),
+    grantScopes: (scopes) => {
+      grantedScopes = scopes
+    },
     callsOf: (method) => calls.filter((call) => call.method === method),
     stop: async () => {
       await server.stop(true)

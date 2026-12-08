@@ -71,10 +71,13 @@ export function messageReferences(message: SlackMessage): { userIds: string[]; c
   return { userIds: [...userIds], channelIds: [...channelIds] }
 }
 
-/** Display names the bridge knows, for mentions Slack sent without a label. */
+/**
+ * The names mentions show. `user` names a mention Slack sent without a label. `channel` gets Slack's label, if any,
+ * and answers the name to show, or null to show the id.
+ */
 export interface MentionNames {
   user: (slackUserId: string) => string | null
-  channel: (channelId: string) => string | null
+  channel: (channelId: string, label: string | null) => string | null
 }
 
 /**
@@ -110,7 +113,7 @@ export function messageUpsertOp(params: {
   const externalId = messageExternalId(channelId, message.ts)
   const rendered = slackPayloadToMarkdown(message, {
     userRef: (id, label) => `[@${escapeLinkLabel(label ?? names.user(id) ?? id)}](user:${id})`,
-    channelRef: (id, label) => `[#${escapeLinkLabel(label ?? names.channel(id) ?? id)}](channel:${id})`,
+    channelRef: (id, label) => `[#${escapeLinkLabel(names.channel(id, label) ?? id)}](channel:${id})`,
   })
   if ("error" in rendered) return null
 

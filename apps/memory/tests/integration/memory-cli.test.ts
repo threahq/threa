@@ -119,7 +119,7 @@ describe("the memory CLI against the real service", () => {
   })
 
   test("messages shows a hit's author, channel, text and the permalink that opens it in its source", async () => {
-    const answer = ok<{ results: Array<{ id: string }> }>(
+    const answer = ok<{ results: Array<{ id: string }>; clusters: Array<{ conversation: { id: string } | null }> }>(
       await memory(keys.ada, ["messages", "offsite budget", "--json"])
     )
     const result = await memory(keys.ada, ["messages", "offsite budget"])
@@ -127,13 +127,18 @@ describe("the memory CLI against the real service", () => {
     const lines = result.stdout
       .trimEnd()
       .split("\n")
-      .map((line) => line.replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/, "T"))
+      .map((line) => line.replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/, "T").replace(/^( {2}conversation \S+):.*$/, "$1"))
     const memosAt = lines.indexOf("memos:")
-    const hit = lines.slice(0, memosAt === -1 ? undefined : memosAt).filter((line) => !line.startsWith("  topic: "))
+    const hit = lines.slice(0, memosAt === -1 ? undefined : memosAt)
     expect({ exitCode: result.exitCode, stderr: result.stderr, hit }).toEqual({
       exitCode: 0,
       stderr: "",
-      hit: [`${answer.results[0]!.id}  T  planning  Synthetic Ada`, `  ${budget.markdown}`, `  ${budget.permalink}`],
+      hit: [
+        `${answer.results[0]!.id}  T  planning  Synthetic Ada`,
+        `  ${budget.markdown}`,
+        `  conversation ${answer.clusters[0]!.conversation!.id}`,
+        `  ${budget.permalink}`,
+      ],
     })
   })
 

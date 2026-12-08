@@ -7,6 +7,8 @@ import { run } from "../memory-cli"
 import { ISO_INSTANT_FORMAT } from "../ops"
 import {
   FAKE_CHANNELS,
+  FAKE_CONVERSATION_DETAIL,
+  FAKE_CONVERSATIONS,
   FAKE_DETAIL,
   FAKE_MESSAGE_SEARCH,
   FAKE_PERMALINK,
@@ -43,6 +45,8 @@ test("every verb answers --json with the service's response unchanged, exit 0", 
     get: await memory(["get", "memo_1", "--json"]),
     recall: await memory(["recall", "when", "is", "the", "launch?", "--json"]),
     messages: await memory(["messages", "launch", "--json"]),
+    conversationsList: await memory(["conversations", "list", "--json"]),
+    conversationsRead: await memory(["conversations", "read", "conv_1", "-o", "json"]),
   }
 
   expect(
@@ -64,6 +68,64 @@ test("every verb answers --json with the service's response unchanged, exit 0", 
     get: { exitCode: 0, payload: { data: FAKE_DETAIL } },
     recall: { exitCode: 0, payload: FAKE_RECALL },
     messages: { exitCode: 0, payload: FAKE_MESSAGE_SEARCH },
+    conversationsList: { exitCode: 0, payload: FAKE_CONVERSATIONS },
+    conversationsRead: { exitCode: 0, payload: { data: FAKE_CONVERSATION_DETAIL } },
+  })
+})
+
+test("conversations list sends the stream, cursor and limit as its query; read asks for the one id", async () => {
+  const list = await memory([
+    "conversations",
+    "list",
+    "--stream",
+    "stream_1",
+    "--cursor",
+    "cursor_page_2",
+    "--limit",
+    "5",
+    "--json",
+  ])
+  const read = await memory(["conversations", "read", "conv_1", "--json"])
+
+  expect({ exitCodes: [list.exitCode, read.exitCode], requests: fake.requests }).toEqual({
+    exitCodes: [0, 0],
+    requests: [
+      {
+        method: "GET",
+        path: "/api/v1/workspaces/ws_mem/conversations?stream=stream_1&cursor=cursor_page_2&limit=5",
+        body: undefined,
+      },
+      { method: "GET", path: "/api/v1/workspaces/ws_mem/conversations/conv_1", body: undefined },
+    ],
+  })
+})
+
+test("conversations list renders each conversation with its channel and topic, then the next cursor; read renders each message with its permalink", async () => {
+  const lines = async (argv: string[]) =>
+    (await memory(argv)).stdout
+      .trimEnd()
+      .split("\n")
+      .map((line) => line.replaceAll(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/g, "T"))
+
+  expect({
+    list: await lines(["conversations", "list"]),
+    read: await lines(["conversations", "read", "conv_1"]),
+  }).toEqual({
+    list: [
+      "conv_2  active  1 msgs  T  general › thread",
+      "  Partners first",
+      "conv_1  active  2 msgs  T  general",
+      "  Launch date",
+      "… more (--cursor cursor_page_2)",
+    ],
+    read: [
+      "conv_1  active  3 msgs  T  general",
+      "  Launch date",
+      "messages (the first 2 of 3):",
+      "  [T] Synthetic Ada: Synthetic launch moves to the second week of March",
+      `    ${FAKE_PERMALINK}`,
+      "  [T] Synthetic Bea: Agreed",
+    ],
   })
 })
 
@@ -126,7 +188,7 @@ test("messages renders each hit once with its author, channel, topic and permali
   const hits = [
     "msg_1  T  general  Synthetic Ada",
     "  Synthetic launch moves to the second week of March",
-    "  topic: Launch date",
+    "  conversation conv_1: Launch date",
     `  ${FAKE_PERMALINK}`,
     "msg_3  T  general › thread  Synthetic Bea",
     "  Partners hear about the move first",
@@ -358,14 +420,23 @@ test("threa memos and the memory bin print the same text for get, search and rec
   }
 })
 
-test("a missing memo is exit 1 with the service's code on stderr", async () => {
-  const result = await memory(["get", "memo_missing", "--json"])
+test("a missing memo or conversation is exit 1 with the service's code on stderr", async () => {
+  const failureOf = async (argv: string[]) => {
+    const result = await memory(argv)
+    return {
+      exitCode: result.exitCode,
+      stdout: result.stdout,
+      code: (JSON.parse(result.stderr) as { code: string }).code,
+    }
+  }
 
   expect({
-    exitCode: result.exitCode,
-    stdout: result.stdout,
-    code: (JSON.parse(result.stderr) as { code: string }).code,
-  }).toEqual({ exitCode: 1, stdout: "", code: "NOT_FOUND" })
+    memo: await failureOf(["get", "memo_missing", "--json"]),
+    conversation: await failureOf(["conversations", "read", "conv_missing"]),
+  }).toEqual({
+    memo: { exitCode: 1, stdout: "", code: "NOT_FOUND" },
+    conversation: { exitCode: 1, stdout: "", code: "NOT_FOUND" },
+  })
 })
 
 test("errors name the Memory API and a 404 carries no key-scope hint, since memory keys have no scopes", async () => {
@@ -415,6 +486,10 @@ test("usage errors are exit 2: search or messages without a query, list with one
       ["search", "x", "--knowledge-type", "rumour"],
       ["messages", "x", "--type", "room"],
       ["get"],
+      ["conversations"],
+      ["conversations", "read"],
+      ["conversations", "read", "conv_1", "--stream", "stream_1"],
+      ["conversations", "list", "--limit", "0"],
     ].map(async (argv) => {
       const result = await memory(argv)
       return { argv, exitCode: result.exitCode, code: (JSON.parse(result.stderr) as { code: string }).code }
@@ -430,6 +505,10 @@ test("usage errors are exit 2: search or messages without a query, list with one
       { argv: ["search", "x", "--knowledge-type", "rumour"], exitCode: 2, code: "USAGE" },
       { argv: ["messages", "x", "--type", "room"], exitCode: 2, code: "USAGE" },
       { argv: ["get"], exitCode: 2, code: "USAGE" },
+      { argv: ["conversations"], exitCode: 2, code: "USAGE" },
+      { argv: ["conversations", "read"], exitCode: 2, code: "USAGE" },
+      { argv: ["conversations", "read", "conv_1", "--stream", "stream_1"], exitCode: 2, code: "USAGE" },
+      { argv: ["conversations", "list", "--limit", "0"], exitCode: 2, code: "USAGE" },
     ],
     requests: [],
   })
@@ -564,7 +643,7 @@ test("a channel name matching two channels is exit 2 listing both ids; no match 
   })
 })
 
-test("mcp serve signals serve mode without a request; --help lists exactly the nine commands", async () => {
+test("mcp serve signals serve mode without a request; --help lists exactly the ten commands", async () => {
   const serve = await memory(["mcp", "serve"])
   const help = await memory(["--help"])
 
@@ -576,6 +655,6 @@ test("mcp serve signals serve mode without a request; --help lists exactly the n
   expect({ serve: serve.serve, requests: fake.requests, commands }).toEqual({
     serve: true,
     requests: [],
-    commands: ["search", "list", "get", "recall", "messages", "whoami", "channels", "mcp", "connect"],
+    commands: ["search", "list", "get", "recall", "messages", "conversations", "whoami", "channels", "mcp", "connect"],
   })
 })

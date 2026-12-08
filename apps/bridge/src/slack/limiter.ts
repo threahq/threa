@@ -20,6 +20,8 @@ export const SLACK_METHOD_SPACING_MS: Record<SlackMethod, number> = {
   "users.info": TIER_4_MS,
   "auth.test": TIER_4_MS,
   "oauth.v2.access": TIER_4_MS,
+  // Once per Socket Mode connection, hours apart while it holds; the socket's own backoff paces a failing reconnect.
+  "apps.connections.open": TIER_2_MS,
 }
 
 /** Slack answered 429; the method may be called again after `retryAfterMs`. */

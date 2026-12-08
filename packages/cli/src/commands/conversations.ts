@@ -55,7 +55,7 @@ const listVerb: VerbSpec = {
     }),
 }
 
-interface ConversationRow {
+export interface ConversationRow {
   id?: string
   status?: string
   topicSummary?: string | null
@@ -68,7 +68,7 @@ interface ConversationRow {
   archived?: boolean
 }
 
-function renderConversationRow(c: ConversationRow): string {
+export function renderConversationRow(c: ConversationRow): string {
   const header = [
     c.id ?? "?",
     c.status ?? "?",

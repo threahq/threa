@@ -7,8 +7,11 @@ import {
   AISpendDeniedError,
   applyCacheBreakpoints,
   extractUsageWithCost,
+  modelKind,
+  type CostRecorder,
   type SpendAdmissionRequest,
 } from "./ai"
+import { createModelRegistry } from "./model-registry"
 
 // Import fixture data captured from real OpenRouter API calls (2026-01-06)
 import fixtures from "./fixtures/openrouter-responses.json"
@@ -693,7 +696,7 @@ describe("direct Anthropic provider", () => {
     expect(() => ai.getLanguageModel("anthropic:claude-fable-5-1")).toThrow(/No price for anthropic model/)
   })
 
-  it("keeps embeddings on OpenRouter", () => {
+  it("serves no embeddings", () => {
     const ai = createAI({ anthropic: { apiKey: "test-key" } })
     expect(() => ai.getEmbeddingModel("anthropic:voyage")).toThrow(/Unsupported embedding provider/)
   })
@@ -850,6 +853,177 @@ describe("SubQ provider", () => {
   })
 })
 
+describe("direct OpenAI embeddings", () => {
+  const SMALL = "openai:text-embedding-3-small"
+
+  function stubEmbeddings(urls: string[]) {
+    return spyOn(globalThis, "fetch").mockImplementation((async (
+      input: Parameters<typeof fetch>[0],
+      init: Parameters<typeof fetch>[1]
+    ) => {
+      urls.push(String(input instanceof Request ? input.url : input))
+      const values = (JSON.parse(String(init?.body)) as { input: string[] }).input
+      return new Response(
+        JSON.stringify({
+          object: "list",
+          data: values.map((_, index) => ({ object: "embedding", index, embedding: [0.1, 0.2] })),
+          model: "text-embedding-3-small",
+          usage: { prompt_tokens: 25_000, total_tokens: 25_000 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    }) as unknown as typeof globalThis.fetch)
+  }
+
+  it("calls api.openai.com and records the cost of embed and embedMany from the per-model table", async () => {
+    const urls: string[] = []
+    const recordUsage = mock<CostRecorder["recordUsage"]>(async () => {})
+    const fetchSpy = stubEmbeddings(urls)
+    try {
+      const ai = createAI({ openai: { apiKey: "test-key" }, costRecorder: { recordUsage } })
+      await ai.embed({ model: SMALL, value: "one", context: TEST_COST_CONTEXT })
+      await ai.embedMany({ model: SMALL, values: ["one", "two"], context: TEST_COST_CONTEXT })
+
+      // 25,000 tokens × $0.02 per 1M
+      expect({
+        urls,
+        recorded: recordUsage.mock.calls.map(([call]) => ({
+          provider: call.provider,
+          model: call.model,
+          totalTokens: call.usage.totalTokens,
+          cost: Number(call.usage.cost?.toFixed(9)),
+        })),
+      }).toEqual({
+        urls: ["https://api.openai.com/v1/embeddings", "https://api.openai.com/v1/embeddings"],
+        recorded: [0, 1].map(() => ({
+          provider: "openai",
+          model: "text-embedding-3-small",
+          totalTokens: 25_000,
+          cost: 0.0005,
+        })),
+      })
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it("refuses an unpriced model of either kind and a missing key", () => {
+    const ai = createAI({ openai: { apiKey: "test-key" } })
+    expect(() => ai.getEmbeddingModel("openai:text-embedding-3-large")).toThrow(/No price for openai model/)
+    expect(() => ai.getLanguageModel("openai:gpt-6-sol")).toThrow(/No price for openai model/)
+    expect(() => createAI({}).getEmbeddingModel(SMALL)).toThrow(/OPENAI_API_KEY.*openai\.apiKey/)
+    expect(() => createAI({}).getLanguageModel("openai:gpt-6-luna")).toThrow(/OPENAI_API_KEY.*openai\.apiKey/)
+  })
+})
+
+describe("direct OpenAI language models", () => {
+  const LUNA_DIRECT = "openai:gpt-6-luna"
+
+  it("generates structured output on Chat Completions without a temperature and prices it, cached input included", async () => {
+    const calls: Array<{ url: string; body: Record<string, any> }> = []
+    const recordUsage = mock<CostRecorder["recordUsage"]>(async () => {})
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: Parameters<typeof fetch>[0],
+      init: Parameters<typeof fetch>[1]
+    ) => {
+      calls.push({ url: String(input instanceof Request ? input.url : input), body: JSON.parse(String(init?.body)) })
+      return new Response(
+        JSON.stringify({
+          id: "chatcmpl_test",
+          object: "chat.completion",
+          created: 0,
+          model: "gpt-6-luna",
+          choices: [{ index: 0, message: { role: "assistant", content: '{"answer":"ok"}' }, finish_reason: "stop" }],
+          usage: {
+            prompt_tokens: 3000,
+            completion_tokens: 500,
+            total_tokens: 3500,
+            prompt_tokens_details: { cached_tokens: 2000 },
+            completion_tokens_details: { reasoning_tokens: 200 },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    }) as unknown as typeof globalThis.fetch)
+    try {
+      const ai = createAI({ openai: { apiKey: "test-key" }, costRecorder: { recordUsage } })
+      const result = await ai.generateObject({
+        model: LUNA_DIRECT,
+        schema: z.object({ answer: z.string() }),
+        messages: [{ role: "user", content: "answer" }],
+        temperature: 0.1,
+        context: TEST_COST_CONTEXT,
+      })
+
+      const [call] = calls
+      // 1000 × $0.125 + 2000 × $0.01 + 500 × $0.50, per 1M tokens
+      expect({
+        value: result.value,
+        url: call?.url,
+        model: call?.body.model,
+        temperature: call?.body.temperature,
+        responseFormat: call?.body.response_format?.type,
+        usage: { ...result.usage, cost: Number(result.usage.cost?.toFixed(9)) },
+        recorded: recordUsage.mock.calls.map(([params]) => ({ provider: params.provider, model: params.model })),
+      }).toEqual({
+        value: { answer: "ok" },
+        url: "https://api.openai.com/v1/chat/completions",
+        model: "gpt-6-luna",
+        temperature: undefined,
+        responseFormat: "json_schema",
+        usage: {
+          promptTokens: 3000,
+          completionTokens: 500,
+          totalTokens: 3500,
+          cachedPromptTokens: 2000,
+          reasoningTokens: 200,
+          cost: 0.000395,
+        },
+        recorded: [{ provider: "openai", model: "gpt-6-luna" }],
+      })
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+})
+
+describe("modelKind", () => {
+  const registry = createModelRegistry()
+
+  it("answers direct providers from their price tables and OpenRouter from the registry", () => {
+    const models = [
+      "anthropic:claude-haiku-5-5",
+      "subq:subq-savant-1.4",
+      "openai:text-embedding-3-small",
+      "openai:gpt-6-luna",
+      "typesafe:jev-1.13.0",
+      "openrouter:openai/gpt-6-luna",
+      "openrouter:openai/text-embedding-3-small",
+      "openrouter:typesafe/jev-1.13",
+      "anthropic:claude-fable-5-1",
+      "openai:gpt-6-sol",
+      "typesafe:jev-1.13",
+      "openrouter:synthetic/not-a-model",
+      "deepgram:nova-3",
+    ]
+    expect(Object.fromEntries(models.map((model) => [model, modelKind(model, registry)]))).toEqual({
+      "anthropic:claude-haiku-5-5": "language",
+      "subq:subq-savant-1.4": "language",
+      "openai:text-embedding-3-small": "embedding",
+      "openai:gpt-6-luna": "language",
+      "typesafe:jev-1.13.0": "decisions",
+      "openrouter:openai/gpt-6-luna": "language",
+      "openrouter:openai/text-embedding-3-small": "embedding",
+      "openrouter:typesafe/jev-1.13": "decisions",
+      "anthropic:claude-fable-5-1": undefined,
+      "openai:gpt-6-sol": undefined,
+      "typesafe:jev-1.13": undefined,
+      "openrouter:synthetic/not-a-model": undefined,
+      "deepgram:nova-3": undefined,
+    })
+  })
+})
+
 describe("canRunModel", () => {
   it("answers from the providers this instance was configured with", () => {
     const ai = createAI({ openrouter: { apiKey: "test-key" } })
@@ -857,9 +1031,15 @@ describe("canRunModel", () => {
       openrouter: ai.canRunModel("openrouter:anthropic/claude-haiku-5.5"),
       anthropic: ai.canRunModel("anthropic:claude-haiku-5-5"),
       subq: ai.canRunModel("subq:subq-savant-1.4"),
+      openai: ai.canRunModel("openai:text-embedding-3-small"),
+      typesafe: ai.canRunModel("typesafe:jev-1.13.0"),
       unknown: ai.canRunModel("luna:gpt"),
-    }).toEqual({ openrouter: true, anthropic: false, subq: false, unknown: false })
-    expect(createAI({ subq: { apiKey: "test-key" } }).canRunModel("subq:subq-savant-1.4")).toBe(true)
+    }).toEqual({ openrouter: true, anthropic: false, subq: false, openai: false, typesafe: false, unknown: false })
+    expect({
+      subq: createAI({ subq: { apiKey: "test-key" } }).canRunModel("subq:subq-savant-1.4"),
+      openai: createAI({ openai: { apiKey: "test-key" } }).canRunModel("openai:text-embedding-3-small"),
+      typesafe: createAI({ typesafe: { apiKey: "test-key" } }).canRunModel("typesafe:jev-1.13.0"),
+    }).toEqual({ subq: true, openai: true, typesafe: true })
   })
 })
 

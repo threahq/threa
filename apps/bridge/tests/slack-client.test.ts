@@ -114,7 +114,7 @@ describe("SlackClient", () => {
     expect(slack.callsOf("users.conversations")[0]).toMatchObject({
       token: TOKEN,
       params: {
-        types: "public_channel,private_channel,mpim,im",
+        types: "public_channel,private_channel",
         exclude_archived: "true",
         limit: "200",
         cursor: "Y3Vyc29yLTE=",

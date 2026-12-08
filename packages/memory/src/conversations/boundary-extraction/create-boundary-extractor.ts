@@ -9,11 +9,15 @@ export function createBoundaryExtractor(deps: {
   configResolver: ConfigResolver
   aiResidency: AIResidencyPolicy
   decisionsAvailability: DecisionsAvailability
+  /** The decision model unpinned workspaces extract with; null when the deployment runs none, so all take inference. */
+  decisionsModel?: string | null
 }): BoundaryExtractor {
+  const inference = new LLMBoundaryExtractor(deps.ai, deps.configResolver)
+  if (deps.decisionsModel === null) return inference
   return new ResidencyRoutedBoundaryExtractor({
     residency: deps.aiResidency,
-    decisions: new DecisionsBoundaryExtractor(deps.ai, deps.configResolver),
-    inference: new LLMBoundaryExtractor(deps.ai, deps.configResolver),
+    decisions: new DecisionsBoundaryExtractor(deps.ai, deps.configResolver, deps.decisionsModel),
+    inference,
     availability: deps.decisionsAvailability,
   })
 }

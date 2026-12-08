@@ -1,12 +1,17 @@
 import type { Pool } from "pg"
 import {
+  acceptsTemperature,
   createAI,
   createModelRegistry,
   createStaticConfigResolver,
   DecisionsAvailability,
+  isDecisionsModel,
+  modelKind,
+  parseModelId,
   type AI,
   type ComponentConfig,
   type ConfigResolver,
+  type ModelKind,
 } from "@threahq/agent-runtime"
 import { logger } from "@threahq/backend-common"
 import {
@@ -14,9 +19,11 @@ import {
   createMemoService,
   DecisionsRelevanceScorer,
   EmbeddingService,
+  LLMRelevanceScorer,
   MEMORY_COMPONENT_DEFAULTS,
   MEMORY_COMPONENT_PATHS,
   MemoService,
+  PREPARED_RECALL_LLM_SCORER_TIMEOUT_MS,
   PREPARED_RECALL_QUESTION,
   Reranker,
   ResidencyRoutedRelevanceScorer,
@@ -36,12 +43,13 @@ import {
   type EmbeddingServiceLike,
   type MemoServiceConfig,
   type QueryExpanderLike,
+  type RelevanceQuestion,
   type RelevanceScorerLike,
   type RerankerLike,
   type SearchRefinerLike,
 } from "@threahq/memory"
 import { DailyBudgetGate, DailySpendRecorder } from "./ai-spend"
-import type { MemoryAIConfig } from "./config"
+import { PROVIDER_KEY_ENV, type MemoryAIConfig, type ModelOverrides } from "./config"
 
 export type MemoServiceBase = Omit<MemoServiceConfig, "classifier" | "memorizer">
 
@@ -84,10 +92,13 @@ function createProviderAI(config: ProviderConfig, pool: Pool): AI {
   } else {
     logger.info({ dailyBudgetUsd: config.dailyBudgetMicroUsd / 1_000_000 }, "AI spend capped per workspace per UTC day")
   }
+  const key = (apiKey: string | undefined) => (apiKey ? { apiKey } : undefined)
   return createAI({
-    openrouter: { apiKey: config.openrouterApiKey },
-    anthropic: config.anthropicApiKey ? { apiKey: config.anthropicApiKey } : undefined,
-    subq: config.subqApiKey ? { apiKey: config.subqApiKey } : undefined,
+    openrouter: key(config.openrouterApiKey),
+    anthropic: key(config.anthropicApiKey),
+    subq: key(config.subqApiKey),
+    openai: key(config.openaiApiKey),
+    typesafe: key(config.typesafeApiKey),
     costRecorder: new DailySpendRecorder(pool),
     spendGate:
       config.dailyBudgetMicroUsd === null
@@ -96,28 +107,50 @@ function createProviderAI(config: ProviderConfig, pool: Pool): AI {
   })
 }
 
+type ComponentPath = (typeof MEMORY_COMPONENT_PATHS)[keyof typeof MEMORY_COMPONENT_PATHS]
+
+/** A language model on the decisions path replaces the decision model everywhere it would run. */
+function kindsFor(path: ComponentPath): readonly ModelKind[] {
+  if (path === MEMORY_COMPONENT_PATHS.EMBEDDING) return ["embedding"]
+  if (path === MEMORY_COMPONENT_PATHS.DECISIONS) return ["decisions", "language"]
+  return ["language"]
+}
+
 /**
- * Fails boot when a component would run a model outside the registry, of the wrong kind (the embedding path needs an
- * embedding model, every other path a non-embedding one), or on a provider without a key.
+ * Resolves every component's model, failing boot when one is unknown, of the wrong kind for its path, on a provider
+ * without a key, or handed a temperature it does not take.
  */
-async function assertComponentModelsRunnable(ai: AI, configResolver: ConfigResolver): Promise<void> {
+async function resolveRunnableModels(
+  ai: AI,
+  configResolver: ConfigResolver,
+  overrides: ModelOverrides
+): Promise<Record<ComponentPath, string>> {
   const registry = createModelRegistry()
+  const models = {} as Record<ComponentPath, string>
   for (const path of Object.values(MEMORY_COMPONENT_PATHS)) {
     const { modelId } = await configResolver.resolve<ComponentConfig>(path)
-    if (!registry.getCapabilities(modelId)) {
-      throw new Error(`MEMORY_MODEL_OVERRIDES: "${path}" names ${modelId}, which is not in the model registry`)
+    const override = overrides[path]
+    if (override && "temperature" in override && override.temperature !== undefined && !acceptsTemperature(modelId)) {
+      throw new Error(`MEMORY_MODEL_OVERRIDES: "${path}" sets a temperature, which ${modelId} does not take`)
     }
-    const embeds = registry.supportsOutputModality(modelId, "embedding")
-    if (path === MEMORY_COMPONENT_PATHS.EMBEDDING && !embeds) {
-      throw new Error(`MEMORY_MODEL_OVERRIDES: "${path}" names ${modelId}, which is not an embedding model`)
+    const kind = modelKind(modelId, registry)
+    if (!kind) {
+      throw new Error(
+        `MEMORY_MODEL_OVERRIDES: "${path}" names ${modelId}, which is neither in the model registry nor priced for a direct provider`
+      )
     }
-    if (path !== MEMORY_COMPONENT_PATHS.EMBEDDING && embeds) {
-      throw new Error(`MEMORY_MODEL_OVERRIDES: "${path}" names ${modelId}, an embedding model`)
+    const kinds = kindsFor(path)
+    if (!kinds.includes(kind)) {
+      throw new Error(
+        `MEMORY_MODEL_OVERRIDES: "${path}" names ${modelId}, of kind ${kind}; this path takes kind ${kinds.join(" or ")}`
+      )
     }
     if (!ai.canRunModel(modelId)) {
-      throw new Error(`MEMORY_MODEL_OVERRIDES: "${path}" names ${modelId}, whose provider has no API key configured`)
+      throw new Error(`"${path}" runs ${modelId}, which needs ${PROVIDER_KEY_ENV[parseModelId(modelId).provider]}`)
     }
+    models[path] = modelId
   }
+  return models
 }
 
 export async function createAIParts(config: MemoryAIConfig, pool: Pool): Promise<MemoryAIParts> {
@@ -130,35 +163,44 @@ export async function createAIParts(config: MemoryAIConfig, pool: Pool): Promise
     defaults: MEMORY_COMPONENT_DEFAULTS,
     overrides: config.modelOverrides,
   })
-  await assertComponentModelsRunnable(ai, configResolver)
+  const models = await resolveRunnableModels(ai, configResolver, config.modelOverrides)
+  const decisionsPathModel = models[MEMORY_COMPONENT_PATHS.DECISIONS]
+  const decisionsModel = isDecisionsModel(decisionsPathModel) ? decisionsPathModel : null
   const decisionsAvailability = new DecisionsAvailability()
-  const embeddingConfig = await configResolver.resolve<ComponentConfig>(MEMORY_COMPONENT_PATHS.EMBEDDING)
+  const relevanceScorer = (
+    judged: { subject: string; question?: RelevanceQuestion; functionId: string },
+    languageTimeoutMs?: number
+  ): RelevanceScorerLike =>
+    decisionsModel === null
+      ? new LLMRelevanceScorer({ ai, ...judged, model: decisionsPathModel, timeoutMs: languageTimeoutMs })
+      : new ResidencyRoutedRelevanceScorer({
+          residency: unpinnedResidency,
+          decisions: new DecisionsRelevanceScorer({ ai, ...judged, model: decisionsModel }),
+          availability: decisionsAvailability,
+        })
   return {
-    embeddingService: new EmbeddingService({ ai, model: embeddingConfig.modelId }),
-    reranker: new Reranker({ ai, subject: "knowledge memos", functionId: "memo-rerank" }),
-    recallScorer: new ResidencyRoutedRelevanceScorer({
-      residency: unpinnedResidency,
-      decisions: new DecisionsRelevanceScorer({
-        ai,
-        subject: "knowledge memos",
-        question: PREPARED_RECALL_QUESTION,
-        functionId: "prepared-recall-score",
-      }),
-      availability: decisionsAvailability,
+    embeddingService: new EmbeddingService({ ai, model: models[MEMORY_COMPONENT_PATHS.EMBEDDING] }),
+    reranker: new Reranker({
+      ai,
+      subject: "knowledge memos",
+      functionId: "memo-rerank",
+      model: models[MEMORY_COMPONENT_PATHS.MEMO_RERANKER],
     }),
-    messageScorer: new ResidencyRoutedRelevanceScorer({
-      residency: unpinnedResidency,
-      decisions: new DecisionsRelevanceScorer({ ai, subject: "chat messages", functionId: "search-score" }),
-      availability: decisionsAvailability,
-    }),
-    queryExpander: new SearchQueryExpander({ ai }),
-    searchRefiner: new SearchRefiner({ ai }),
+    recallScorer: relevanceScorer(
+      { subject: "knowledge memos", question: PREPARED_RECALL_QUESTION, functionId: "prepared-recall-score" },
+      PREPARED_RECALL_LLM_SCORER_TIMEOUT_MS
+    ),
+    messageScorer: relevanceScorer({ subject: "chat messages", functionId: "search-score" }),
+    queryExpander: new SearchQueryExpander({ ai, model: models[MEMORY_COMPONENT_PATHS.SEARCH_EXPANSION] }),
+    searchRefiner: new SearchRefiner({ ai, model: models[MEMORY_COMPONENT_PATHS.SEARCH_REFINE] }),
     boundaryExtractor: createBoundaryExtractor({
       ai,
       configResolver,
       aiResidency: unpinnedResidency,
       decisionsAvailability,
+      decisionsModel,
     }),
-    createMemoService: (base) => createMemoService({ ...base, ai, configResolver, decisionsAvailability }),
+    createMemoService: (base) =>
+      createMemoService({ ...base, ai, configResolver, decisionsAvailability, decisionsModel }),
   }
 }

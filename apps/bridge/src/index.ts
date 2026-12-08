@@ -10,6 +10,7 @@ const pool = createDatabasePool(config.databaseUrl)
 const bridge = composeBridge({
   pool,
   slack: config.slack,
+  channelAllowlist: config.channelAllowlist,
   target: new MemoryIngestClient(config.memory),
   publicUrl: config.publicUrl,
   memoryPublicUrl: config.memory.publicUrl,

@@ -14,7 +14,8 @@ const REQUEST_TIMEOUT_MS = 30_000
 /** Used only when a 429 arrives without a readable `Retry-After`, which Slack documents it always sends. */
 const MISSING_RETRY_AFTER_MS = 30_000
 const DEAD_TOKEN_CODES = new Set(["invalid_auth", "token_revoked", "account_inactive"])
-const CONVERSATION_TYPES = "public_channel,private_channel,mpim,im"
+/** Channels only: the bridge holds no DM or group DM scope, and Slack answers `missing_scope` to `im` or `mpim`. */
+const CONVERSATION_TYPES = "public_channel,private_channel"
 
 /** Slack answered `ok: false`; `code` is its `error` string, such as `not_in_channel`. */
 export class SlackApiError extends Error {
@@ -47,6 +48,11 @@ type Params = Record<string, string | number | boolean | undefined>
 
 type Auth = { kind: "bearer"; token: string } | { kind: "basic"; clientId: string; clientSecret: string }
 
+interface SlackAnswer<M extends SlackMethod> {
+  body: SlackResponse<M>
+  scopes: string | null
+}
+
 function page<T>(items: T[], metadata: { next_cursor?: string } | undefined): SlackPage<T> {
   return { items, nextCursor: metadata?.next_cursor ? metadata.next_cursor : null }
 }
@@ -65,8 +71,16 @@ export class SlackClient {
     this.limiter = options.limiter
   }
 
-  authTest(token: string): Promise<SlackResponse<"auth.test">> {
-    return this.call("auth.test", { kind: "bearer", token }, {})
+  /** `scopes` is what the token was granted, from the `X-OAuth-Scopes` header on Slack's answer; null without one. */
+  async authTest(token: string): Promise<SlackResponse<"auth.test"> & { scopes: string | null }> {
+    const { body, scopes } = await this.answer("auth.test", { kind: "bearer", token }, {})
+    return { ...body, scopes }
+  }
+
+  /** A single-use `wss://` URL for one Socket Mode connection, opened with the app-level token. */
+  async appsConnectionsOpen(appToken: string): Promise<string> {
+    const response = await this.call("apps.connections.open", { kind: "bearer", token: appToken }, {})
+    return response.url
   }
 
   oauthV2Access(params: {
@@ -96,7 +110,7 @@ export class SlackClient {
     return page(response.members, response.response_metadata)
   }
 
-  /** The conversations the token's user is a member of. */
+  /** The public and private channels the token's user is a member of. */
   async usersConversations(token: string, cursor: string | null): Promise<SlackPage<SlackConversation>> {
     const response = await this.call(
       "users.conversations",
@@ -152,11 +166,15 @@ export class SlackClient {
     return page(response.members, response.response_metadata)
   }
 
-  private call<M extends SlackMethod>(method: M, auth: Auth, params: Params): Promise<SlackResponse<M>> {
+  private async call<M extends SlackMethod>(method: M, auth: Auth, params: Params): Promise<SlackResponse<M>> {
+    return (await this.answer(method, auth, params)).body
+  }
+
+  private answer<M extends SlackMethod>(method: M, auth: Auth, params: Params): Promise<SlackAnswer<M>> {
     return this.limiter.run(method, () => this.request(method, auth, params))
   }
 
-  private async request<M extends SlackMethod>(method: M, auth: Auth, params: Params): Promise<SlackResponse<M>> {
+  private async request<M extends SlackMethod>(method: M, auth: Auth, params: Params): Promise<SlackAnswer<M>> {
     const body = new URLSearchParams()
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined) body.set(key, String(value))
@@ -191,6 +209,6 @@ export class SlackClient {
       )
       throw new SlackHttpError(method, response.status)
     }
-    return parsed.data as SlackResponse<M>
+    return { body: parsed.data as SlackResponse<M>, scopes: response.headers.get("x-oauth-scopes") }
   }
 }

@@ -47,12 +47,22 @@ export interface StreamAccessPolicy<S extends AccessResolvable, O> {
     streamAlias: string,
     options: O | undefined
   ): QueryConfig
+  /**
+   * TRUE when the host withholds the effective root `rootAlias` (a trusted alias), and so every stream under it, from
+   * every reader. Denies the per-viewer predicate and room readability without membership, whatever leg would grant
+   * them. A host that withholds nothing omits it.
+   */
+  withheldRootSql?(workspaceId: string, rootAlias: string): QueryConfig
 }
 
 export type StreamAccess<S extends AccessResolvable, O> = ReturnType<typeof createStreamAccess<S, O>>
 
 /** The thread → root read rule (INV-62), bound once to a host's policy. */
 export function createStreamAccess<S extends AccessResolvable, O = never>(policy: StreamAccessPolicy<S, O>) {
+  function withheldRootSql(workspaceId: string, rootAlias: string): QueryConfig {
+    return policy.withheldRootSql?.(workspaceId, rootAlias) ?? sql`FALSE`
+  }
+
   /**
    * Resolves the stream whose `visibility` and `stream_members` rows are
    * authoritative for access decisions. Top-level streams are their own
@@ -235,6 +245,7 @@ export function createStreamAccess<S extends AccessResolvable, O = never>(policy
     WHERE ${sql`eff_s.id = ${sql.raw(streamIdColumn)}`}
       AND eff_s.workspace_id = ${workspaceId}
       AND eff_root.workspace_id = ${workspaceId}
+      AND NOT ${withheldRootSql(workspaceId, "eff_root")}
       AND (
         ${rootReadableConditionSql(workspaceId, userId, "eff_root")}
         OR ${extraReadLegSql}
@@ -278,8 +289,11 @@ export function createStreamAccess<S extends AccessResolvable, O = never>(policy
   ): QueryConfig {
     const root = sql`${sql.raw(rootAlias)}`
     return composeSql`(
-    ${root}.visibility = ${Visibilities.GUEST_PUBLIC}
-    OR (${root}.visibility = ${Visibilities.PUBLIC} AND ${roomReadersAllBrowseSql(workspaceId, roomStreamId)})
+    NOT ${withheldRootSql(workspaceId, rootAlias)}
+    AND (
+      ${root}.visibility = ${Visibilities.GUEST_PUBLIC}
+      OR (${root}.visibility = ${Visibilities.PUBLIC} AND ${roomReadersAllBrowseSql(workspaceId, roomStreamId)})
+    )
   )`
   }
 

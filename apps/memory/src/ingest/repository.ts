@@ -1,4 +1,5 @@
-import { sql, type Querier } from "@threahq/backend-common"
+import type { QueryConfig } from "pg"
+import { composeSql, sql, type Querier } from "@threahq/backend-common"
 import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
 import {
   AuthorTypes,
@@ -28,6 +29,8 @@ export interface IngestRef {
   externalVersion: number
   membersVersion: number
   external: boolean
+  hidden: boolean
+  hiddenVersion: number
 }
 
 export interface IngestRefWrite {
@@ -88,6 +91,34 @@ interface IngestRefRow {
   external_version: string
   members_version: string
   external: boolean
+  hidden: boolean
+  hidden_version: string
+}
+
+/** TRUE when the root stream `rootAlias` (a trusted alias) is a hidden container. */
+export function hiddenRootSql(workspaceId: string, rootAlias: string): QueryConfig {
+  return composeSql`EXISTS (
+    SELECT 1 FROM ingest_refs hidden_ref
+    WHERE hidden_ref.workspace_id = ${workspaceId}
+      AND hidden_ref.record_id = ${sql`${sql.raw(`${rootAlias}.id`)}`}
+      AND hidden_ref.hidden_at IS NOT NULL
+  )`
+}
+
+/**
+ * TRUE when the stream id at `streamIdColumn` (a trusted column ref) is one memory must not read: a hidden container,
+ * a stream under one, or a stream that no longer exists, so work queued before a purge finds nothing to do.
+ */
+export function sealedStreamSql(workspaceId: string, streamIdColumn: string): QueryConfig {
+  return composeSql`NOT EXISTS (
+    SELECT 1 FROM streams sealed_s
+    LEFT JOIN ingest_refs sealed_ref ON sealed_ref.workspace_id = sealed_s.workspace_id
+      AND sealed_ref.record_id = COALESCE(sealed_s.root_stream_id, sealed_s.id)
+      AND sealed_ref.hidden_at IS NOT NULL
+    WHERE sealed_s.workspace_id = ${workspaceId}
+      AND sealed_s.id = ${sql`${sql.raw(streamIdColumn)}`}
+      AND sealed_ref.record_id IS NULL
+  )`
 }
 
 /** Versions are below 2^53 by the ingest contract, so a BIGINT reads back as an exact number. */
@@ -105,7 +136,8 @@ export const IngestRepository = {
   ): Promise<IngestRef[]> {
     if (keys.length === 0) return []
     const result = await db.query<IngestRefRow>(sql`
-      SELECT kind, external_id, record_id, state, external_version, members_version, external
+      SELECT kind, external_id, record_id, state, external_version, members_version, external,
+             hidden_at IS NOT NULL AS hidden, hidden_version
       FROM ingest_refs
       WHERE workspace_id = ${workspaceId} AND source = ${source}
         AND (kind, external_id) IN (
@@ -120,6 +152,8 @@ export const IngestRepository = {
       externalVersion: Number(row.external_version),
       membersVersion: Number(row.members_version),
       external: row.external,
+      hidden: row.hidden,
+      hiddenVersion: Number(row.hidden_version),
     }))
   },
 
@@ -137,17 +171,124 @@ export const IngestRepository = {
     return new Map(result.rows.map((row) => [row.id, row.memory_mode]))
   },
 
-  /** The source's containers whose memory is switched off. */
+  /** The source's containers that take no messages: memory switched off, or hidden. */
   async listOffContainerIds(db: Querier, workspaceId: string, source: string): Promise<string[]> {
     const result = await db.query<{ external_id: string }>(sql`
       SELECT r.external_id
       FROM ingest_refs r
       JOIN streams s ON s.workspace_id = r.workspace_id AND s.id = r.record_id
       WHERE r.workspace_id = ${workspaceId} AND r.source = ${source} AND r.kind = 'container'
-        AND s.memory_mode = ${MemoryModes.OFF}
+        AND (s.memory_mode = ${MemoryModes.OFF} OR r.hidden_at IS NOT NULL)
       ORDER BY r.external_id
     `)
     return result.rows.map((row) => row.external_id)
+  },
+
+  /**
+   * Applies each `container.hidden.set` newer than the last one applied to its container. Hiding keeps the first
+   * hide's time; un-hiding clears it.
+   */
+  async setHidden(
+    db: Querier,
+    workspaceId: string,
+    source: string,
+    entries: Array<{ externalId: string; hidden: boolean; version: number }>
+  ): Promise<void> {
+    if (entries.length === 0) return
+    await db.query(sql`
+      UPDATE ingest_refs r
+      SET hidden_at = CASE WHEN u.hidden THEN COALESCE(r.hidden_at, NOW()) END,
+          hidden_version = u.version, updated_at = NOW()
+      FROM unnest(
+        ${entries.map((entry) => entry.externalId)}::text[],
+        ${entries.map((entry) => entry.hidden)}::boolean[],
+        ${entries.map((entry) => entry.version)}::bigint[]
+      ) AS u(external_id, hidden, version)
+      WHERE r.workspace_id = ${workspaceId} AND r.source = ${source} AND r.kind = 'container'
+        AND r.external_id = u.external_id AND r.hidden_version < u.version
+    `)
+  },
+
+  async filterSealedStreams(db: Querier, workspaceId: string, streamIds: string[]): Promise<string[]> {
+    if (streamIds.length === 0) return []
+    const result = await db.query<{ id: string }>(
+      composeSql`SELECT candidate.id FROM unnest(${streamIds}::text[]) AS candidate(id)
+        WHERE ${sealedStreamSql(workspaceId, "candidate.id")}`
+    )
+    return result.rows.map((row) => row.id)
+  },
+
+  /**
+   * Hard-deletes each container stream, its threads, and everything memory derived from them: messages, conversations,
+   * every memo citing any of their messages or conversations (mixed memos included), extraction state, members, and
+   * the source's refs, and the outbox events still carrying them. Stream rows, then message rows, are locked first,
+   * the order every placement takes them in: a pass holding one finishes before this runs, and one that starts after
+   * finds no row. Returns the ids of the streams removed.
+   */
+  async purgeContainers(db: Querier, workspaceId: string, source: string, containerIds: string[]): Promise<string[]> {
+    if (containerIds.length === 0) return []
+    const locked = await db.query<{ id: string; parent_anchor_id: string | null }>(sql`
+      SELECT id, parent_anchor_id FROM streams
+      WHERE workspace_id = ${workspaceId} AND (id = ANY(${containerIds}) OR root_stream_id = ANY(${containerIds}))
+      ORDER BY id
+      FOR UPDATE
+    `)
+    const streamIds = locked.rows.map((row) => row.id)
+    if (streamIds.length === 0) return []
+    const anchorIds = locked.rows.flatMap((row) => (row.parent_anchor_id ? [row.parent_anchor_id] : []))
+    const lockedMessages = await db.query<{ id: string }>(sql`
+      SELECT id FROM messages WHERE workspace_id = ${workspaceId} AND stream_id = ANY(${streamIds})
+      ORDER BY id
+      FOR UPDATE
+    `)
+    const messageIds = lockedMessages.rows.map((row) => row.id)
+    await db.query(sql`
+      DELETE FROM memos
+      WHERE workspace_id = ${workspaceId}
+        AND (
+          source_stream_ids && ${streamIds}::text[]
+          OR source_message_ids && ${messageIds}::text[]
+          OR source_message_id = ANY(${messageIds}::text[])
+          OR source_conversation_id IN (
+            SELECT id FROM conversations WHERE workspace_id = ${workspaceId} AND stream_id = ANY(${streamIds})
+          )
+        )
+    `)
+    await db.query(sql`
+      DELETE FROM memo_pending_items WHERE workspace_id = ${workspaceId} AND stream_id = ANY(${streamIds})
+    `)
+    await db.query(sql`
+      DELETE FROM memo_stream_state WHERE workspace_id = ${workspaceId} AND stream_id = ANY(${streamIds})
+    `)
+    await db.query(sql`
+      DELETE FROM message_conversation_state WHERE workspace_id = ${workspaceId} AND stream_id = ANY(${streamIds})
+    `)
+    await db.query(sql`
+      DELETE FROM conversations WHERE workspace_id = ${workspaceId} AND stream_id = ANY(${streamIds})
+    `)
+    await db.query(sql`
+      DELETE FROM boundary_pending_messages
+      WHERE workspace_id = ${workspaceId} AND root_stream_id = ANY(${streamIds})
+    `)
+    await db.query(sql`
+      DELETE FROM ingest_refs
+      WHERE workspace_id = ${workspaceId} AND source = ${source}
+        AND record_id = ANY(${[...streamIds, ...anchorIds, ...messageIds]}::text[])
+    `)
+    await db.query(sql`
+      DELETE FROM outbox
+      WHERE payload->>'workspaceId' = ${workspaceId} AND payload->>'streamId' = ANY(${streamIds}::text[])
+    `)
+    await db.query(sql`
+      DELETE FROM stream_members WHERE workspace_id = ${workspaceId} AND stream_id = ANY(${streamIds})
+    `)
+    await db.query(sql`
+      DELETE FROM messages WHERE workspace_id = ${workspaceId} AND stream_id = ANY(${streamIds})
+    `)
+    await db.query(sql`
+      DELETE FROM streams WHERE workspace_id = ${workspaceId} AND id = ANY(${streamIds})
+    `)
+    return streamIds
   },
 
   /** The source's own link for each ingested message, keyed by `msg_` id; messages without one are absent. */
