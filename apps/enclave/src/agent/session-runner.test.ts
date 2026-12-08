@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import pino from "pino"
+import { logger as baseLogger } from "@threahq/agent-runtime/logger"
 import {
   buildWrapAad,
   bytesToBase64,
@@ -126,6 +128,42 @@ describe("runEnclaveSession", () => {
         errorName: "Error",
         model: assignment.model,
         usage: { promptTokens: 0, completionTokens: 0, cost: 0 },
+      },
+    ])
+  })
+
+  it("should log only the error class name when a thrown turn error carries prompt text", async () => {
+    const keyPair = await createEnclaveKeyPair()
+    const assignment = await assignmentFor(keyPair, generateStreamKey(), "my decrypted diary entry")
+    const rawChat: RawChatFn = async (req) => {
+      throw new Error(`upstream rejected: ${JSON.stringify(req.messages)}`)
+    }
+    const stream = (baseLogger as unknown as Record<symbol, { write: (line: string) => boolean }>)[
+      pino.symbols.streamSym
+    ]!
+    const lines: string[] = []
+    const write = vi.spyOn(stream, "write").mockImplementation((line) => {
+      lines.push(String(line))
+      return true
+    })
+
+    try {
+      await runEnclaveSession({ keyPair, rawChat, callbacks: noopCallbacks({}) }, assignment)
+    } finally {
+      write.mockRestore()
+    }
+
+    const logged = lines.map((line) => {
+      const { time: _time, pid: _pid, hostname: _hostname, ...entry } = JSON.parse(line)
+      return entry
+    })
+    expect(logged).toEqual([
+      {
+        level: 50,
+        name: "enclave-session",
+        errorName: "Error",
+        sessionId: "session_test",
+        msg: "Enclave session failed",
       },
     ])
   })

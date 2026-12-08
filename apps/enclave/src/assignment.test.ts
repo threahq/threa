@@ -38,6 +38,36 @@ describe("sessionAssignmentSchema", () => {
   })
 })
 
+describe("sessionAssignmentSchema field retention", () => {
+  const sealed = { ciphertext: "Y3Q=", envelope: { v: 2, keyGeneration: 0, iv: "aXY=", aad: "YWFk" } }
+  const FULL: Required<EnclaveSessionAssignment> = {
+    ...BASE,
+    history: [{ ...sealed, role: "user", sequence: "41" }],
+    systemVolatile: "Today is Tuesday.",
+    temperature: 0.3,
+    maxTokens: 1024,
+    trigger: { messageId: "msg_1", authorName: "Ada", authorType: "user", createdAt: "2026-01-01T00:00:00.000Z" },
+    allowedToolCategories: ["messaging"],
+    attachmentCiphertexts: [{ attachmentId: "attach_1", ciphertext: "b64bytes" }],
+    naming: {
+      stateRevision: 1,
+      titleRevision: 0,
+      checkpoint: 1,
+      messageCount: 1,
+      forced: false,
+      reason: "ordinary",
+    },
+    recentDigests: [{ ...sealed, completedAt: "2026-01-01T00:00:00.000Z" }],
+    maxChars: 80_000,
+    priorSummary: sealed,
+    summaryCursor: "40",
+  }
+
+  it("should keep every declared assignment field when the backend ships all of them", () => {
+    expect(sessionAssignmentSchema.parse(FULL)).toEqual(FULL)
+  })
+})
+
 describe("sessionAssignmentSchema system prompt bounds", () => {
   // Capping each half independently would double the bound the single `system`
   // field used to enforce — the split must not loosen the input limit.
