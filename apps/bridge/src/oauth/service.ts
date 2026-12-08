@@ -1,20 +1,11 @@
 import { createHash, randomBytes } from "node:crypto"
 import type { Pool } from "pg"
-import {
-  enqueueQueuedJob,
-  HttpError,
-  logger,
-  queueId,
-  slackOAuthStateId,
-  withTransaction,
-} from "@threahq/backend-common"
+import { HttpError, logger, slackOAuthStateId } from "@threahq/backend-common"
 import type { SlackAppConfig } from "../config"
-import { BridgeJobQueues, type BridgeJobDataMap } from "../jobs"
-import { SlackInstallationRepository } from "../mirror/installation"
 import type { Reconciler } from "../reconcile/reconciler"
 import { SlackApiError, type SlackClient } from "../slack/client"
-import { sealSlackToken, SlackTokenRepository } from "../slack/tokens"
 import type { IngestTarget, VouchOutcome } from "../target/target"
+import type { SlackTokenInstaller } from "./installer"
 import { SlackOAuthStateRepository } from "./state-repository"
 
 /**
@@ -70,6 +61,7 @@ export class SlackOAuthService {
       pool: Pool
       slack: SlackClient
       config: SlackAppConfig
+      installer: SlackTokenInstaller
       publicUrl: string
       target: IngestTarget
       reconciler: Reconciler
@@ -107,7 +99,7 @@ export class SlackOAuthService {
   }
 
   async complete(params: { state: string; code: string }): Promise<InstallOutcome> {
-    const { pool, slack, config } = this.deps
+    const { pool, slack, config, installer } = this.deps
     const consumed = await SlackOAuthStateRepository.consume(pool, config.tenantId, hashState(params.state))
     if (!consumed) throw invalidState()
 
@@ -125,37 +117,17 @@ export class SlackOAuthService {
       throw new HttpError("Slack refused the install; start it again", { status: 400, code: "OAUTH_FAILED" })
     }
 
-    const installedTenantId = access.enterprise?.id ?? access.team?.id
-    if (installedTenantId !== config.tenantId) {
-      logger.warn({ installedTenantId }, "An install came from a Slack tenant this bridge does not serve")
-      throw new HttpError("This bridge serves a different Slack workspace", { status: 403, code: "WRONG_TENANT" })
-    }
+    installer.assertTenant(access.enterprise?.id ?? access.team?.id)
 
     const { authed_user: user } = access
     const identity = await slack.authTest(user.access_token)
-    await withTransaction(pool, async (tx) => {
-      await SlackTokenRepository.upsert(tx, {
-        tenantId: config.tenantId,
-        slackUserId: user.id,
-        teamId: access.team?.id ?? identity.team_id,
-        tokenSealed: sealSlackToken({
-          tokenSecret: config.tokenSecret,
-          tenantId: config.tenantId,
-          slackUserId: user.id,
-          token: user.access_token,
-        }),
-        scopes: user.scope,
-      })
-      await SlackInstallationRepository.upsert(tx, config.tenantId, identity.url)
-      await enqueueQueuedJob<BridgeJobDataMap, typeof BridgeJobQueues.SLACK_BACKFILL>(tx, {
-        queueName: BridgeJobQueues.SLACK_BACKFILL,
-        workspaceId: config.tenantId,
-        payload: { workspaceId: config.tenantId, slackUserId: user.id },
-        processAfter: new Date(),
-        generateId: queueId,
-      })
+    await installer.install({
+      slackUserId: user.id,
+      token: user.access_token,
+      scopes: user.scope,
+      teamId: access.team?.id ?? identity.team_id,
+      teamUrl: identity.url,
     })
-    logger.info({ slackUserId: user.id }, "Installed a Slack user's token; backfill enqueued")
     if (consumed.linkToken === null) return { kind: "installed" }
     return this.signIn(user.id, consumed.linkToken)
   }

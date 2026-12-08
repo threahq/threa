@@ -73,6 +73,8 @@ export const slackResponseSchemas = {
   "conversations.history": z.looseObject({ messages: z.array(slackMessageSchema), response_metadata: pageMetadata }),
   "conversations.replies": z.looseObject({ messages: z.array(slackMessageSchema), response_metadata: pageMetadata }),
   "conversations.members": z.looseObject({ members: z.array(z.string()), response_metadata: pageMetadata }),
+  /** /reference/methods/apps.connections.open: a single-use `wss://` URL for one Socket Mode connection. */
+  "apps.connections.open": z.looseObject({ url: z.string() }),
 } as const
 
 export type SlackMethod = keyof typeof slackResponseSchemas

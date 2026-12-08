@@ -14,13 +14,14 @@ const DEFAULT_TEST_DATABASE_URL = "postgresql://threa:threa@localhost:5455/threa
 export const SYNTHETIC_TENANT_ID = "T0SYNTH00"
 export const SYNTHETIC_PUBLIC_URL = "http://localhost:3031"
 
-export const SYNTHETIC_SLACK: SlackAppConfig = {
+export const SYNTHETIC_SLACK = {
   tenantId: SYNTHETIC_TENANT_ID,
   clientId: "synthetic-client-id",
   clientSecret: "synthetic-client-secret",
   signingSecret: "synthetic-signing-secret",
+  appToken: null,
   tokenSecret: "synthetic-token-secret-of-32-chars!",
-}
+} satisfies SlackAppConfig
 
 /** Slack's request headers for `body`, signed as Slack signs them; `timestamp` defaults to now, in seconds. */
 export function slackHeaders(
@@ -73,6 +74,8 @@ export interface BridgeTestAppOptions {
   runQueue?: boolean
   /** Unset, every conversation may be read, as without `SLACK_CHANNEL_ALLOWLIST`. */
   channelAllowlist?: ChannelAllowlist
+  /** Set, the bridge runs in Socket Mode with this app-level token and no signing secret. */
+  appToken?: string
 }
 
 const noTarget = async (): Promise<never> => {
@@ -85,7 +88,7 @@ export async function startBridgeTestApp(label: string, options: BridgeTestAppOp
   const db = await createBridgeTestDatabase(label)
   const bridge = composeBridge({
     pool: db.pool,
-    slack: SYNTHETIC_SLACK,
+    slack: options.appToken ? { ...SYNTHETIC_SLACK, signingSecret: null, appToken: options.appToken } : SYNTHETIC_SLACK,
     channelAllowlist: options.channelAllowlist ?? new ChannelAllowlist(null),
     target: options.target ?? unreachableTarget,
     publicUrl: options.publicUrl ?? SYNTHETIC_PUBLIC_URL,

@@ -1,32 +1,27 @@
 import express, { type Express, type Request } from "express"
-import type { Pool } from "pg"
 import {
   createErrorHandler,
   createRateLimit,
   DisabledAnalyticsReporter,
   getClientIp,
   HttpError,
-  type QueueManager,
 } from "@threahq/backend-common"
+import type { SlackEventIntake } from "./events/intake"
 import { createSlackEventHandlers } from "./events/routes"
-import type { BridgeJobDataMap } from "./jobs"
 import { createOAuthHandlers } from "./oauth/routes"
 import type { SlackOAuthService } from "./oauth/service"
-import type { ChannelAllowlist } from "./slack/allowlist"
 
 /** Slack caps an event payload well below this; the limit only stops a forged body before its signature is checked. */
 const EVENT_BODY_LIMIT = "1mb"
 
+/** `signingSecret` null (Socket Mode) leaves `POST /slack/events` unmounted, so it answers 404. */
 export function createApp(deps: {
-  pool: Pool
-  queue: QueueManager<BridgeJobDataMap>
-  signingSecret: string
-  tenantId: string
-  channelAllowlist: ChannelAllowlist
+  signingSecret: string | null
+  intake: SlackEventIntake
   oauth: SlackOAuthService
   publicUrl: string
 }): Express {
-  const events = createSlackEventHandlers(deps)
+  const { signingSecret, intake } = deps
   const oauth = createOAuthHandlers(deps)
   const app = express()
 
@@ -43,7 +38,10 @@ export function createApp(deps: {
     res.json({ status: "ok" })
   })
 
-  app.post("/slack/events", express.raw({ type: "*/*", limit: EVENT_BODY_LIMIT }), events.receive)
+  if (signingSecret !== null) {
+    const events = createSlackEventHandlers({ signingSecret, intake })
+    app.post("/slack/events", express.raw({ type: "*/*", limit: EVENT_BODY_LIMIT }), events.receive)
+  }
   app.get("/slack/install", installLimit, oauth.install)
   app.get("/slack/connect", installLimit, oauth.connect)
   app.get("/slack/oauth/callback", installLimit, oauth.callback)

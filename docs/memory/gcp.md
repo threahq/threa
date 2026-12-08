@@ -23,6 +23,8 @@ You need:
 
 Both services must be reachable from the internet without Google sign-in: Slack posts events to the bridge, and people's `memory` CLI calls memory. Every route is protected by a Slack signature or a memory key. If your organization's policy forbids `allUsers` on Cloud Run, sort that out first.
 
+Socket Mode removes the bridge's public events endpoint: with `SLACK_APP_TOKEN` set, the bridge opens a connection to Slack and receives events over it (bridge runbook, Run locally). The cost is one bridge instance that is always on with CPU always allocated (`--min-instances=1 --no-cpu-throttling`), which this setup already runs for the bridge's job queue. The OAuth install routes stay public unless every installer pastes their token into `install:token` instead.
+
 Set these in the shell you will use for every step:
 
 ```sh

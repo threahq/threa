@@ -18,7 +18,7 @@ import { ConversationCursorRepository, ThreadCursorRepository, type Conversation
 /** How far behind the high-water mark each walk starts again: edits whose events Slack lost heal within a day. */
 const OVERLAP_MICROS = 24 * 60 * 60 * 1_000_000
 /** How far back a conversation with no acknowledged page is read: the install backfill. */
-const BACKFILL_MICROS = 30 * 24 * 60 * 60 * 1_000_000
+export const BACKFILL_MICROS = 30 * 24 * 60 * 60 * 1_000_000
 const USERS_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000
 
 interface ReconcilerDeps {

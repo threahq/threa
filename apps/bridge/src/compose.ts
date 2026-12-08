@@ -13,6 +13,7 @@ import {
 import { createApp } from "./app"
 import type { SlackAppConfig } from "./config"
 import { BRIDGE_MIGRATION_DIRS } from "./db/migrations"
+import { SlackEventIntake } from "./events/intake"
 import { createMemberSnapshotsWorker, createSlackEventWorker } from "./events/worker"
 import { BridgeJobQueues, type BridgeJobDataMap } from "./jobs"
 import { ChannelMirror } from "./mirror/channels"
@@ -21,11 +22,13 @@ import { ChannelRemovals } from "./mirror/removals"
 import { UserMirror } from "./mirror/users"
 import { SlackEventNormalizer } from "./normalize/events"
 import { IngestPlanner } from "./normalize/plan"
+import { SlackTokenInstaller } from "./oauth/installer"
 import { SlackOAuthService } from "./oauth/service"
 import { Reconciler } from "./reconcile/reconciler"
 import { SlackClient } from "./slack/client"
 import type { ChannelAllowlist } from "./slack/allowlist"
 import { MethodLimiter } from "./slack/limiter"
+import { SlackSocketMode } from "./slack/socket-mode"
 import { PlanDelivery } from "./target/deliver"
 import type { IngestTarget } from "./target/target"
 
@@ -48,7 +51,10 @@ export interface ComposedBridge {
   app: Express
   queue: QueueManager<BridgeJobDataMap>
   reconciler: Reconciler
-  /** Migrates, takes the conversations off the allowlist out of memory, then starts the queue, the reconcile cron and queue retention. */
+  /**
+   * Migrates, takes the conversations off the allowlist out of memory, then starts the queue, the reconcile cron, queue
+   * retention and, with an app-level token, the Socket Mode connection.
+   */
   start: () => Promise<void>
   stop: () => Promise<void>
 }
@@ -105,6 +111,11 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
   const cleanupWorker = new CleanupWorker(pool, { intervalMs: 300000, expiredThresholdMs: 300000 })
   const queueRetentionWorker = new QueueRetentionWorker(pool)
 
+  const intake = new SlackEventIntake({ pool, queue, tenantId, channelAllowlist })
+  const socketMode = slack.appToken
+    ? new SlackSocketMode({ appToken: slack.appToken, slack: slackClient, intake })
+    : null
+
   const start = async () => {
     await runMigrations(pool, BRIDGE_MIGRATION_DIRS)
     await removals.run()
@@ -118,9 +129,11 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
     scheduleManager.start()
     cleanupWorker.start()
     queueRetentionWorker.start()
+    socketMode?.start()
   }
 
   const stop = async () => {
+    await socketMode?.stop()
     await queueRetentionWorker.stop()
     await cleanupWorker.stop()
     await scheduleManager.stop()
@@ -129,16 +142,14 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
 
   return {
     app: createApp({
-      pool,
-      queue,
       signingSecret: slack.signingSecret,
-      tenantId,
-      channelAllowlist,
+      intake,
       publicUrl: deps.publicUrl,
       oauth: new SlackOAuthService({
         pool,
         slack: slackClient,
         config: slack,
+        installer: new SlackTokenInstaller({ pool, tenantId, tokenSecret: slack.tokenSecret }),
         publicUrl: deps.publicUrl,
         target,
         reconciler,

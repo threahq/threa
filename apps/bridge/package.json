@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "bun src/index.ts",
+    "install:token": "bun scripts/install-token.ts",
+    "preview": "bun scripts/preview.ts",
     "typecheck": "../../node_modules/typescript7/bin/tsc --noEmit",
     "test": "bun test --timeout 30000 src/ tests/",
     "lint": "eslint src/ tests/ scripts/"
