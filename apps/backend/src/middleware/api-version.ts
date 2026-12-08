@@ -1,8 +1,6 @@
 import type { NextFunction, Request, Response } from "express"
 import { THREA_VERSION_HEADER } from "@threahq/types"
-import type { OperationId } from "../features/public-api/routes"
-import * as versions from "../features/public-api/versions"
-import type { ApiVersion } from "../features/public-api/versions"
+import { apiVersions, type ApiVersion, type OperationId } from "../features/public-api"
 import { publicApiVersionRequests } from "../lib/observability/metrics"
 
 declare global {
@@ -40,7 +38,7 @@ export interface ApiVersionLog {
 export function createApiVersionGate(operationId: OperationId) {
   return function apiVersionGate(req: Request, res: Response, next: NextFunction): void {
     const header = req.header(THREA_VERSION_HEADER)
-    const pinned = req.userApiKey?.apiVersion ?? req.botApiKey?.apiVersion ?? versions.CURRENT_API_VERSION
+    const pinned = req.userApiKey?.apiVersion ?? req.botApiKey?.apiVersion ?? apiVersions.CURRENT_API_VERSION
 
     // Stashed BEFORE parsing so the INVALID_API_VERSION 400 log still carries
     // the offending header value and key context.
@@ -54,13 +52,13 @@ export function createApiVersionGate(operationId: OperationId) {
 
     // parseApiVersion throws HttpError(400 INVALID_API_VERSION) on an unknown
     // header; Express forwards the synchronous throw to the error handler.
-    const version = header ? versions.parseApiVersion(header) : pinned
+    const version = header ? apiVersions.parseApiVersion(header) : pinned
 
     req.apiVersion = version
     res.setHeader(THREA_VERSION_HEADER, version)
     publicApiVersionRequests.inc({ version, source: log.versionSource })
 
-    const pending = versions.changesAfter(version).filter((c) => c.operations.has(operationId))
+    const pending = apiVersions.changesAfter(version).filter((c) => c.operations.has(operationId))
     if (pending.length === 0) return next()
 
     for (const change of pending) {

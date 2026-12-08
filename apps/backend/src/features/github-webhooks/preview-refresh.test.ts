@@ -5,9 +5,7 @@ import {
   githubPreviewRefreshRetryQueueId,
   refreshGithubPreviewWithTrailing,
 } from "./preview-refresh"
-import type { LinkPreview } from "../link-previews/repository"
-import type { LinkPreviewService } from "../link-previews"
-import * as githubPreview from "../link-previews/github-preview"
+import { githubPreview, type LinkPreview, type LinkPreviewService } from "../link-previews"
 
 const WORKSPACE_ID = "ws_1"
 const PREVIEW_ID = "lp_pr"

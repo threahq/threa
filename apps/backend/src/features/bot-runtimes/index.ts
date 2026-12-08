@@ -1,9 +1,5 @@
-export {
-  BotRuntimeService,
-  serializeBotRuntimePresence,
-  isSupervisorHeld,
-  SUPERVISOR_HELD_CAPABILITY,
-} from "./service"
+export { botRuntimeManifestSchema } from "./manifest-schema"
+export { BotRuntimeService, serializeBotRuntimePresence, isSupervisorHeld, SUPERVISOR_HELD_CAPABILITY } from "./service"
 export {
   BotInvocationRepository,
   BotRuntimeInstanceRepository,
@@ -29,6 +25,8 @@ export { resolveRuntimeKindConfig, type BotRuntimeKindConfig } from "./runtime-k
 export { buildEditedSourcePrompt, type EditedSourceContext } from "./invocation-route-resolver"
 export { resolveLinkedRuntimeRouteTarget } from "./runtime-route-selection"
 export { ExternalTurnDriver } from "./external-turn-driver"
+export { BotInvocationOutboxHandler } from "./invocation-outbox-handler"
+export { endSessionLinksForStreams } from "./session-archive"
 export type {
   BotRuntimeWriteOps,
   ApplyPresenceParams,

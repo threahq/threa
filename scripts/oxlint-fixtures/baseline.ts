@@ -48,7 +48,7 @@ export default {
   },
   "apps/control-plane/src/lib/Bad.ts": {
     source: "import x from '../features/users/internal.js'; export const read = () => x",
-    rule: "no-restricted-imports",
+    rule: "threa/feature-boundaries",
   },
   "apps/control-plane/src/features/example/Good.ts": {
     source: "import x from '../../auth'; export const read = () => x",

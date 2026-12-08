@@ -6,7 +6,7 @@
  * handlers.ts and routes.ts.
  */
 import { z } from "zod"
-import { DOC_PUBLIC_MARKDOWN_MAX_CHARS, DOC_REASON_MAX_CHARS } from "../docs/config"
+import { DOC_PUBLIC_MARKDOWN_MAX_CHARS, DOC_REASON_MAX_CHARS } from "../docs"
 import { DECISION_OPTION_TONES, PHASED_STEP_TYPES, STEP_FRAME_PHASES } from "@threahq/types"
 import {
   DECISION_BODY_MAX_CHARS,
@@ -16,11 +16,8 @@ import {
   DECISION_OPTION_ID_MAX_CHARS,
   DECISION_OPTION_LABEL_MAX_CHARS,
   DECISION_TITLE_MAX_CHARS,
-} from "../decisions/config"
-// Deep import, not the barrel: `decisions/index.ts` re-exports the service,
-// which imports this feature's public-api types back — the barrel would cycle.
-// Deep import: the bot-runtimes barrel imports public-api, so the barrel would form a cycle here.
-import { botRuntimeManifestSchema } from "../bot-runtimes/manifest-schema"
+} from "../decisions"
+import { botRuntimeManifestSchema } from "../bot-runtimes"
 import {
   BOT_INVOCATION_CAPABILITIES,
   BOT_RUNTIME_KINDS,

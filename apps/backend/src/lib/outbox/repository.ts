@@ -5,8 +5,7 @@ import type { Stream } from "../../features/streams"
 import type { StreamEvent } from "../../features/streams"
 import type { User } from "../../features/workspaces"
 import type { MemoryOutboxPayloadMap } from "@threahq/memory"
-import type { HydratedSharedMessage } from "../../features/messaging/sharing"
-import { e2eEnvelopeV2Schema } from "../../features/messaging/e2e-schema"
+import { e2eEnvelopeV2Schema, type HydratedSharedMessage } from "../../features/messaging"
 import type { DynamicNamingTargetKind } from "../queue/dynamic-naming-contract"
 import type {
   MemoEmbedSummary,

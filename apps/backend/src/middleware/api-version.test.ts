@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import type { NextFunction, Request, Response } from "express"
 import { createApiVersionGate } from "./api-version"
-import * as versions from "../features/public-api/versions"
-import { CURRENT_API_VERSION, type VersionChange } from "../features/public-api/versions"
+import { apiVersions, CURRENT_API_VERSION, type VersionChange } from "../features/public-api"
 
 function makeReqRes(opts: {
   header?: string
@@ -102,7 +101,7 @@ describe("createApiVersionGate — transform pipeline", () => {
     }
     // changesAfter returns ascending order; the gate applies upgrades in that
     // order and downgrades in reverse.
-    changesAfterSpy = spyOn(versions, "changesAfter").mockReturnValue([older, newer])
+    changesAfterSpy = spyOn(apiVersions, "changesAfter").mockReturnValue([older, newer])
 
     const gate = createApiVersionGate("listMessages")
     const { req, res, jsonCalls } = makeReqRes({

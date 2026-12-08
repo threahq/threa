@@ -7,6 +7,8 @@ import {
   PdfPageExtractionRepository,
   EXCEL_MAX_ROWS_PER_REQUEST,
   exceedsExtractionCeiling,
+  extractExcel,
+  validateExcelFormat,
   type Attachment,
 } from "../../attachments"
 import type { StorageProvider } from "../../../lib/storage/s3-client"
@@ -223,8 +225,6 @@ async function readRows(
     return errorOutput(`Requested rows are out of range; the sheet has ${sheetInfo.rows} rows`, attachment.id)
   }
 
-  const { extractExcel } = await import("../../attachments/excel/extractor")
-  const { validateExcelFormat } = await import("../../attachments/excel/detector")
   const fileBuffer = await storage.getObject(attachment.storagePath)
   const extracted = extractExcel(fileBuffer, validateExcelFormat(fileBuffer))
   const sheet = extracted.sheets.find((s) => s.name === sheetName)

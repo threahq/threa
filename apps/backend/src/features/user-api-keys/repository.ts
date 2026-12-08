@@ -1,6 +1,6 @@
 import { sql } from "../../db"
 import type { Querier } from "../../db"
-import type { ApiVersion } from "../public-api/versions"
+import type { ApiVersion } from "../public-api"
 
 export interface UserApiKeyRow {
   id: string

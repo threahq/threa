@@ -7,7 +7,7 @@ import { userApiKeyId } from "../../lib/id"
 import { HttpError } from "../../lib/errors"
 import type { WorkspacePermissionSlug } from "@threahq/types"
 import { API_KEY_ELIGIBLE_SCOPES } from "@threahq/types"
-import type { ApiVersion } from "../public-api/versions"
+import type { ApiVersion } from "../public-api"
 
 const KEY_PREFIX = "threa_uk_"
 const KEY_BYTE_LENGTH = 32 // 256-bit random key

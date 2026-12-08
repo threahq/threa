@@ -23,7 +23,7 @@ import type {
 import { withClient, withTransaction } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { endSessionLinksForStreams } from "./session-archive"
-import { BotRepository, type Bot } from "../public-api/bot-repository"
+import { BotRepository, type Bot } from "../public-api"
 import {
   botInvocationId,
   botRuntimeInstanceId,

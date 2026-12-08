@@ -1,6 +1,7 @@
 import { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 import { unscopedSqlAllowlist } from "./allowlists/workspace-scoped-sql.js"
 import { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
+import featureBoundaries from "./rules/feature-boundaries.js"
 import noButtonNavigation from "./rules/no-button-navigation.js"
 import noDisabledTests from "./rules/no-disabled-tests.js"
 import noModuleMock from "./rules/no-module-mock.js"
@@ -24,6 +25,7 @@ const threaPlugin = {
     "no-natural-language-regex": noNaturalLanguageRegex,
     "no-sql-text-assertion": noSqlTextAssertion,
     "workspace-scoped-sql": workspaceScopedSql,
+    "feature-boundaries": featureBoundaries,
   },
 }
 
@@ -76,6 +78,10 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
       files: ["src/**/*.ts"],
       ignores: ["src/**/*.test.ts", ...unscopedSqlExemptions(packageDir)],
       rules: { "threa/workspace-scoped-sql": ["error", { column: scopeColumn }] },
+    },
+    {
+      files: ["src/**/*.ts"],
+      rules: { "threa/feature-boundaries": "error" },
     },
   ]
 }

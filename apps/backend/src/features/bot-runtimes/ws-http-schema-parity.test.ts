@@ -11,7 +11,7 @@ import {
   renewInvocationClaimSchema,
   recordInvocationStepSchema,
   recordSealedInvocationStepSchema,
-} from "../public-api/schemas"
+} from "../public-api"
 
 // The `/bot` WebSocket frame schemas deliberately duplicate the HTTP body schemas
 // (importing the HTTP ones into bot-runtimes would create a value cycle back into

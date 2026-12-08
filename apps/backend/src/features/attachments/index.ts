@@ -112,6 +112,8 @@ export {
   StubExcelProcessingService,
   isExcelAttachment,
   EXCEL_MAX_ROWS_PER_REQUEST,
+  extractExcel,
+  validateExcelFormat,
 } from "./excel"
 export type { ExcelProcessingServiceDeps, ExcelProcessingServiceLike } from "./excel"
 

@@ -220,8 +220,8 @@ import { SystemMessageService, SystemMessageOutboxHandler } from "./features/sys
 import { ActivityService, ActivityFeedHandler } from "./features/activity"
 import { SyncService, SyncLogReconciliationWorker, SyncHeartbeatWorker, SyncLogRetentionWorker } from "./features/sync"
 import { PerfCaptureRetentionWorker, PerfDiagnosticsService } from "./features/perf-diagnostics"
-import { BotInvocationOutboxHandler } from "./features/bot-runtimes/invocation-outbox-handler"
 import {
+  BotInvocationOutboxHandler,
   BotRuntimeInstanceRepository,
   BotRuntimeService,
   BotSocketRegistry,

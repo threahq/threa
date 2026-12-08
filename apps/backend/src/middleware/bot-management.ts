@@ -1,6 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express"
 import type { Pool } from "pg"
-import { BotRepository, type Bot } from "../features/public-api/bot-repository"
+import { BotRepository, type Bot } from "../features/public-api"
 import { BotTypes, permissionsForRole, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { HttpError } from "@threahq/backend-common"
 

@@ -32,7 +32,7 @@ import { OutboxRepository } from "../../lib/outbox"
 import { conversationFeedbackId, conversationId as generateConversationId } from "../../lib/id"
 import { HttpError } from "../../lib/errors"
 import { logger } from "../../lib/logger"
-import { DynamicNamingStateRepository } from "../dynamic-naming/state-repository"
+import { DynamicNamingStateRepository } from "../dynamic-naming"
 import { findSharedTree } from "../stream-connections"
 import {
   BOARD_TAIL_MAX_ROWS,

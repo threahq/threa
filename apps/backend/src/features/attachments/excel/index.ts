@@ -13,3 +13,4 @@ export {
   isExcelAttachment,
 } from "./config"
 export { detectExcelFormat, validateExcelFormat } from "./detector"
+export { extractExcel } from "./extractor"

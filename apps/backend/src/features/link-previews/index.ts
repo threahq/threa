@@ -31,6 +31,7 @@ export {
 } from "./visible-refresh"
 
 export { MAX_PREVIEWS_PER_MESSAGE, getAppOrigins } from "./config"
+export * as githubPreview from "./github-preview"
 
 export {
   awaitLinkPreviewProcessing,

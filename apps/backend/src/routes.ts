@@ -93,6 +93,7 @@ import {
   createBotHandlers,
   createDelegationPublicApiHandlers,
   createDocPublicApiHandlers,
+  createDecisionPublicApi,
   PUBLIC_API_ROUTES,
   type OperationId,
   toExpressPath,
@@ -147,7 +148,6 @@ import { createAgentOutcomeHandlers, createAgentOutcomeService } from "./feature
 import { createStreamContextHandlers, createStreamContextService } from "./features/stream-context"
 import { BotAccessRequestService, createBotAccessRequestHandlers } from "./features/bot-access-requests"
 import { createDecisionHandlers, type DecisionService } from "./features/decisions"
-import { createDecisionPublicApi } from "./features/public-api/decision-handlers"
 import type { DraftsService } from "./features/drafts"
 import type { OnboardingService } from "./features/onboarding"
 import type { LabelService, LabelAssignmentService, LabelMessageService } from "./features/labels"

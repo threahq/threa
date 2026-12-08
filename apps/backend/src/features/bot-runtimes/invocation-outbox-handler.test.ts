@@ -12,7 +12,7 @@ import {
 } from "./repository"
 import { StreamRepository } from "../streams"
 import * as streamsModule from "../streams"
-import { BotRepository } from "../public-api/bot-repository"
+import { BotRepository } from "../public-api"
 import { EventService, type InvocationSourceState } from "../messaging"
 import { E2eStreamActorsRepository, E2eStreamsRepository } from "../e2e-streams"
 

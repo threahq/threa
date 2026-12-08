@@ -97,16 +97,11 @@ import { ContextBagRepository, assertAssignablePersona } from "../agents"
 import { draftStreamUniquenessKey } from "../drafts"
 import { DocRepository } from "../docs"
 import { E2eStreamsRepository, E2eStreamActorsRepository, StreamE2eKeyWrapsRepository } from "../e2e-streams"
-import { DynamicNamingStateRepository } from "../dynamic-naming/state-repository"
+import { DynamicNamingStateRepository } from "../dynamic-naming"
 import type { E2eStream, StreamE2eKeyWrap } from "../e2e-streams"
 import { EnclaveRuntimesRepository, ENCLAVE_RUNTIME_STALENESS_MS } from "../enclave-runtimes"
-// Deep imports (not the barrel): the bot-runtimes/public-api barrels pull their
-// services, which risk a cycle back into streams. These repository modules are
-// leaves (db + types only). Same lesson as the BIK schema in lib/schemas.
-import { BOT_RUNTIME_BIK_STALENESS_MS } from "../bot-runtimes/repository"
-import { RuntimeE2eKeysRepository } from "../bot-runtimes/runtime-e2e-keys"
-import { endSessionLinksForStreams } from "../bot-runtimes/session-archive"
-import { BotRepository, serializeBot } from "../public-api/bot-repository"
+import { BOT_RUNTIME_BIK_STALENESS_MS, RuntimeE2eKeysRepository, endSessionLinksForStreams } from "../bot-runtimes"
+import { BotRepository, serializeBot } from "../public-api"
 import {
   streamTypeSchema,
   streamPurposeSchema,

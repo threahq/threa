@@ -5,7 +5,7 @@ import { docReadersGroup, groupToRoom, streamGroup, userGroup } from "./delivery
 import { isOutboxEventType, type OutboxEvent } from "./repository"
 import { logger } from "../logger"
 import { AgentSessionRepository } from "../../features/agents"
-import { SharedDocRepository } from "../../features/messaging/sharing"
+import { SharedDocRepository } from "../../features/messaging"
 import { UserRepository, findUserIdsWithoutBrowse } from "../../features/workspaces"
 import { listAccessibleStreamIds, StreamRepository } from "../../features/streams"
 

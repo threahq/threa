@@ -13,9 +13,7 @@ import {
 import type { Querier } from "../../db"
 import { PeoplePurposes, UserRepository, type PeopleViewer } from "../workspaces"
 import { PersonaRepository } from "../agents"
-// Direct module import (not the barrel) to avoid a cycle: the public-api barrel
-// pulls in handlers → messaging → this resolver.
-import { BotRepository } from "../public-api/bot-repository"
+import { BotRepository } from "../public-api"
 import { StreamRepository } from "../streams"
 
 /**

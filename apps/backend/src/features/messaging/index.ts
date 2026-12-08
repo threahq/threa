@@ -68,6 +68,7 @@ export {
 export {
   ShareService,
   SharedMessageRepository,
+  SharedDocRepository,
   collectShareReferences,
   invalidatePointersForEvent,
   hydrateSharedMessages,

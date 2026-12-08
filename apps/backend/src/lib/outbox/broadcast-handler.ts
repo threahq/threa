@@ -31,7 +31,7 @@ import { resolveAudiences } from "./audiences"
 import { CursorLock, ensureListenerFromLatest, DebounceWithMaxWait, type ProcessResult } from "@threahq/backend-common"
 import type { OutboxHandler } from "@threahq/backend-common"
 import type { DelegationStatusChangedEventPayload } from "@threahq/types"
-import { invalidatePointersForEvent } from "../../features/messaging/sharing"
+import { invalidatePointersForEvent } from "../../features/messaging"
 import { evictRevokedRoomsForEvent } from "./room-eviction"
 import { CALLS_NAMESPACE, callRoom } from "../call-routing"
 import {
