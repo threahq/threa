@@ -1,5 +1,9 @@
 import tsParser from "@typescript-eslint/parser"
-import threaPlugin, { dotenvRestrictedImportPattern } from "../../eslint/threa-plugin.js"
+import threaPlugin, {
+  dotenvRestrictedImportPattern,
+  floatingUiRestrictedImportPattern,
+  primitiveRestrictedImportPattern,
+} from "../../eslint/threa-plugin.js"
 
 /**
  * ESLint config for the Threa backoffice app.
@@ -25,10 +29,18 @@ export default [
       "no-restricted-imports": [
         "error",
         {
-          patterns: [dotenvRestrictedImportPattern],
+          patterns: [
+            dotenvRestrictedImportPattern,
+            primitiveRestrictedImportPattern,
+            floatingUiRestrictedImportPattern,
+          ],
         },
       ],
     },
+  },
+  {
+    files: ["src/components/ui/**/*.{ts,tsx}"],
+    rules: { "no-restricted-imports": ["error", { patterns: [dotenvRestrictedImportPattern] }] },
   },
 
   {

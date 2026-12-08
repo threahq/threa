@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 import type { QueryClient } from "@tanstack/react-query"
 import { API_BASE } from "@/api/client"
 import { FallbackLoader } from "@/components/fallback-loader"
@@ -110,6 +119,12 @@ export function useAccountScope(): AccountScopeValue {
  */
 export function useAccountScopeOptional(): AccountScopeValue | null {
   return useContext(AccountScopeContext)
+}
+
+export function useStorageReconnecting(): boolean {
+  const db = useAccountScopeOptional()?.getDb() ?? null
+  const subscribe = useCallback((listener: () => void) => db?.onStorageReconnecting(listener) ?? (() => {}), [db])
+  return useSyncExternalStore(subscribe, () => db?.storageReconnecting ?? false)
 }
 
 // Module-level store caches survive a React remount, so a switch must flush

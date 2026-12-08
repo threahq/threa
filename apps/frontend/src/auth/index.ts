@@ -4,6 +4,7 @@ export {
   AccountScopeProvider,
   useAccountScope,
   useAccountScopeOptional,
+  useStorageReconnecting,
   type AccountScopeValue,
   type SwitchAccountOptions,
 } from "./account-scope"

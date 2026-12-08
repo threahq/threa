@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatClock } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import { useVoiceDictation, type VoiceDictationState } from "@/hooks/use-voice-dictation"
-import { DictationChunkInspector } from "./dictation-chunk-inspector"
+import { DictationChunkInspector } from "@/components/editor/dictation-chunk-inspector"
 
 // Surface the cap warning in the final stretch so the auto-stop isn't a surprise.
 const NEAR_CAP_MS = 60_000

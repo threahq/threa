@@ -1,6 +1,6 @@
 import { createContext, createElement, useContext, useEffect, useId, useSyncExternalStore } from "react"
 import { registerDecryptedCache } from "@/lib/crypto/decrypted-cache"
-import { clampPlaybackRate, loadMediaPreferences, saveMediaPreferences } from "./preferences"
+import { clampPlaybackRate, loadMediaPreferences, saveMediaPreferences } from "@/stores/media-prefs-store"
 
 const SEEK_OFFSET_SECONDS = 10
 

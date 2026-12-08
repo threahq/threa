@@ -1,9 +1,9 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react"
-import * as SliderPrimitive from "@radix-ui/react-slider"
 import { formatClock } from "@/lib/dates"
 import { clamp } from "@/lib/math-utils"
 import { cn } from "@/lib/utils"
 import { useScrub, type ScrubOptions } from "./use-scrub"
+import { SliderRoot, SliderTrack, SliderRange, SliderThumb } from "@/components/ui/slider"
 
 const BAR_PITCH_PX = 5
 const MIN_BARS = 16
@@ -94,7 +94,7 @@ export function WaveformScrub({ waveform, tall = false, ...options }: WaveformSc
       >
         {formatClock(scrub.bubbleTime ?? 0, duration)}
       </span>
-      <SliderPrimitive.Root
+      <SliderRoot
         {...scrub.rootProps}
         data-waveform={bars ? "bars" : "plain"}
         className={cn(
@@ -103,18 +103,18 @@ export function WaveformScrub({ waveform, tall = false, ...options }: WaveformSc
         )}
       >
         {bars ? (
-          <SliderPrimitive.Track ref={barsRef} className={cn("relative w-full", tall ? "h-24" : "h-7")}>
+          <SliderTrack ref={barsRef} className={cn("relative w-full", tall ? "h-24" : "h-7")}>
             <WaveformBars bars={bars} className="bg-muted-foreground/35" />
             <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - played}% 0 0)` }}>
               <WaveformBars bars={bars} className="bg-primary" />
             </div>
-          </SliderPrimitive.Track>
+          </SliderTrack>
         ) : (
-          <SliderPrimitive.Track className="relative h-1 w-full overflow-hidden rounded-full bg-muted-foreground/25">
-            <SliderPrimitive.Range className="absolute h-full bg-primary" />
-          </SliderPrimitive.Track>
+          <SliderTrack className="relative h-1 w-full overflow-hidden rounded-full bg-muted-foreground/25">
+            <SliderRange className="absolute h-full bg-primary" />
+          </SliderTrack>
         )}
-        <SliderPrimitive.Thumb
+        <SliderThumb
           {...scrub.thumbProps}
           className={cn(
             "block rounded-full bg-primary focus-visible:outline-none",
@@ -127,7 +127,7 @@ export function WaveformScrub({ waveform, tall = false, ...options }: WaveformSc
               : "h-3.5 w-3.5 shadow-sm ring-2 ring-background transition-transform duration-150 focus-visible:ring-ring group-data-[disabled]/scrub:scale-0"
           )}
         />
-      </SliderPrimitive.Root>
+      </SliderRoot>
     </div>
   )
 }

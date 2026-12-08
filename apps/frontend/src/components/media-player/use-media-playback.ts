@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { clamp } from "@/lib/math-utils"
 import { createSeekCoalescer, type SeekCoalescer } from "./seek-coalescer"
 import { NUDGE_CHAIN_MS, nextNudgeChain, type NudgeChain, type NudgeDirection } from "./gestures"
-import { PLAYBACK_RATES, clampPlaybackRate, loadMediaPreferences, saveMediaPreferences } from "./preferences"
+import {
+  PLAYBACK_RATES,
+  clampPlaybackRate,
+  loadMediaPreferences,
+  saveMediaPreferences,
+} from "@/stores/media-prefs-store"
 
 const BUSY_DELAY_MS = 200
 const FRAME_SECONDS = 1 / 30

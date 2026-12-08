@@ -10,7 +10,6 @@ import {
   type ReactNode,
 } from "react"
 import { Link } from "react-router-dom"
-import * as RadioGroupPrimitive from "@radix-ui/react-radio-group"
 import {
   Check,
   ChevronDown,
@@ -32,7 +31,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { RadioGroup, RadioGroupItem, UnstyledRadioGroup, UnstyledRadioGroupItem } from "@/components/ui/radio-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
@@ -1000,22 +999,22 @@ export function SegmentedControl<T extends string>({
   "aria-describedby"?: string
 }) {
   return (
-    <RadioGroupPrimitive.Root
+    <UnstyledRadioGroup
       {...props}
       onValueChange={onValueChange}
       orientation="horizontal"
       className={cn("flex flex-wrap gap-0.5 rounded-lg bg-muted p-0.5", className)}
     >
       {options.map((option) => (
-        <RadioGroupPrimitive.Item
+        <UnstyledRadioGroupItem
           key={option.value}
           value={option.value}
           className="min-h-11 flex-1 basis-auto whitespace-nowrap rounded-md border border-transparent px-2 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-foreground/40 data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-sm motion-reduce:transition-none sm:min-h-8 sm:px-3 [@media(pointer:coarse)]:min-h-11"
         >
           {option.label}
-        </RadioGroupPrimitive.Item>
+        </UnstyledRadioGroupItem>
       ))}
-    </RadioGroupPrimitive.Root>
+    </UnstyledRadioGroup>
   )
 }
 

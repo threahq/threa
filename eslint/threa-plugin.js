@@ -1,9 +1,11 @@
+import { componentApiCallAllowlist } from "./allowlists/no-component-api-calls.js"
 import { errorStatusResponseAllowlist } from "./allowlists/no-error-status-response.js"
 import { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 import { unscopedSqlAllowlist } from "./allowlists/workspace-scoped-sql.js"
 import { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
 import featureBoundaries from "./rules/feature-boundaries.js"
 import noButtonNavigation from "./rules/no-button-navigation.js"
+import noComponentApiCalls from "./rules/no-component-api-calls.js"
 import noComponentStub from "./rules/no-component-stub.js"
 import noDisabledTests from "./rules/no-disabled-tests.js"
 import noErrorStatusResponse from "./rules/no-error-status-response.js"
@@ -16,7 +18,13 @@ import requestInputThroughSchema from "./rules/request-input-through-schema.js"
 import preferOneObjectAssertion from "./rules/prefer-one-object-assertion.js"
 import workspaceScopedSql from "./rules/workspace-scoped-sql.js"
 
-export { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
+export {
+  aiProviderImportRestriction,
+  dotenvRestrictedImportPattern,
+  floatingUiRestrictedImportPattern,
+  primitiveRestrictedImportPattern,
+} from "./patterns.js"
+export { componentApiCallAllowlist } from "./allowlists/no-component-api-calls.js"
 export { errorStatusResponseAllowlist } from "./allowlists/no-error-status-response.js"
 export { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 export { componentStubAllowlist } from "./allowlists/no-component-stub.js"
@@ -31,6 +39,7 @@ const threaPlugin = {
     "no-nested-component-definitions": noNestedComponentDefinitions,
     "no-queryclient-getquerydata-in-render": noQueryClientGetQueryDataInRender,
     "no-button-navigation": noButtonNavigation,
+    "no-component-api-calls": noComponentApiCalls,
     "no-disabled-tests": noDisabledTests,
     "no-module-mock": noModuleMock,
     "no-natural-language-regex": noNaturalLanguageRegex,
@@ -64,6 +73,10 @@ export function errorStatusResponseExemptions(packageDir) {
 }
 
 export const HTTP_HANDLER_FILES = ["src/**/*handlers.ts", "src/**/routes.ts", "src/**/*-routes.ts"]
+
+export function componentApiCallExemptions(packageDir) {
+  return pathsUnderPackage(componentApiCallAllowlist, packageDir)
+}
 
 export function exemptionBlock(paths, ruleNames) {
   if (paths.length === 0 || ruleNames.length === 0) {

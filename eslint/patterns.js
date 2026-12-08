@@ -43,3 +43,14 @@ export const aiProviderImportRestriction = {
   ],
   paths: [{ name: "ai", importNames: aiModelCallingImports, message: aiProviderMessage }],
 }
+
+export const primitiveRestrictedImportPattern = {
+  regex: "^(@radix-ui/|cmdk$|vaul$|react-day-picker$|input-otp$|embla-carousel-react$)",
+  message: "INV-14: wrap the primitive in components/ui and import the wrapper.",
+}
+
+export const floatingUiRestrictedImportPattern = {
+  regex: "^@floating-ui/",
+  message:
+    "INV-14: floating-ui positioning lives in components/editor; elsewhere use the Popover or Tooltip in components/ui.",
+}

@@ -1,5 +1,4 @@
 import { useEffect } from "react"
-import * as SliderPrimitive from "@radix-ui/react-slider"
 import { Loader2 } from "lucide-react"
 import { formatClock } from "@/lib/dates"
 import { clamp } from "@/lib/math-utils"
@@ -8,6 +7,7 @@ import { storyboardTileStyle, type LoadedStoryboard } from "./storyboard"
 import { previewSize, useFramePreview } from "./use-frame-preview"
 import type { BufferedRange } from "./use-media-playback"
 import { useScrub, type ScrubOptions } from "./use-scrub"
+import { SliderRoot, SliderTrack, SliderRange, SliderThumb } from "@/components/ui/slider"
 
 const TIME_BUBBLE_WIDTH = 64
 
@@ -123,14 +123,14 @@ export function ScrubBar({ src, aspect, buffered, touch, storyboard, ...options 
         </span>
       </div>
 
-      <SliderPrimitive.Root
+      <SliderRoot
         {...scrub.rootProps}
         className={cn(
           "group/scrub relative flex w-full cursor-pointer touch-none select-none items-center",
           touch ? "h-8" : "h-6"
         )}
       >
-        <SliderPrimitive.Track
+        <SliderTrack
           className={cn(
             "relative h-1 w-full overflow-hidden rounded-full bg-white/25 transition-transform duration-150",
             "group-hover/scrub:scale-y-150 group-data-[scrubbing]/scrub:scale-y-150"
@@ -143,9 +143,9 @@ export function ScrubBar({ src, aspect, buffered, touch, storyboard, ...options 
               style={{ left: percent(range.start, duration), width: percent(range.end - range.start, duration) }}
             />
           ))}
-          <SliderPrimitive.Range className="absolute h-full bg-white" />
-        </SliderPrimitive.Track>
-        <SliderPrimitive.Thumb
+          <SliderRange className="absolute h-full bg-white" />
+        </SliderTrack>
+        <SliderThumb
           {...scrub.thumbProps}
           className={cn(
             "block h-3.5 w-3.5 rounded-full bg-white shadow-md transition-transform duration-150",
@@ -153,7 +153,7 @@ export function ScrubBar({ src, aspect, buffered, touch, storyboard, ...options 
             touch || scrubbing ? "scale-100" : "scale-0 group-hover/scrub:scale-100"
           )}
         />
-      </SliderPrimitive.Root>
+      </SliderRoot>
     </div>
   )
 }

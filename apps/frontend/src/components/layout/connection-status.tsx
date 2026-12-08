@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
-import { useAccountScopeOptional } from "@/auth/account-scope"
+import { useEffect, useState, useSyncExternalStore } from "react"
+import { useStorageReconnecting } from "@/auth/account-scope"
 import { useCoordinatedLoading, useSocketStatus } from "@/contexts"
 import { usePageActivity } from "@/hooks/use-page-activity"
 import { WifiOff, Loader2 } from "lucide-react"
@@ -22,13 +22,6 @@ export function useIsOnline(): boolean {
 }
 
 type ConnectionState = "connected" | "connecting" | "offline" | "reconnecting" | "disconnected" | "storage"
-
-/** SQLite holds this account's primary copy but nothing serves it right now; its requests wait for the next owner. */
-function useStorageReconnecting(): boolean {
-  const db = useAccountScopeOptional()?.getDb() ?? null
-  const subscribe = useCallback((listener: () => void) => db?.onStorageReconnecting(listener) ?? (() => {}), [db])
-  return useSyncExternalStore(subscribe, () => db?.storageReconnecting ?? false)
-}
 
 export function useConnectionState(): ConnectionState {
   const socketStatus = useSocketStatus()

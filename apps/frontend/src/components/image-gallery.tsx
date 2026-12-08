@@ -39,7 +39,7 @@ import { MarkdownViewer } from "@/components/gallery/markdown-viewer"
 import { HtmlViewer } from "@/components/gallery/html-viewer"
 import { PdfViewer } from "@/components/gallery/pdf-viewer"
 import { TextViewer } from "@/components/gallery/text-viewer"
-import { fetchTextContent } from "@/components/gallery/use-text-content"
+import { fetchAttachmentText } from "@/api/attachment-text"
 import { resolveVideoUrl } from "@/components/gallery/use-gallery-attachment-urls"
 import { DownloadVariantsMenu } from "@/components/media-player/download-variants-menu"
 import { SCRUB_SELECTOR } from "@/components/media-player/use-scrub"
@@ -750,7 +750,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
       ok = await copyImage(current.url)
     } else if (current.type === "markdown" || current.type === "html" || current.type === "text") {
       try {
-        const text = await fetchTextContent(current.url)
+        const text = await fetchAttachmentText(current.url)
         await navigator.clipboard.writeText(text)
         ok = true
       } catch {

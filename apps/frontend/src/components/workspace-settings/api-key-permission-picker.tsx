@@ -1,5 +1,4 @@
 import { useId, useState } from "react"
-import * as RadioGroupPrimitive from "@radix-ui/react-radio-group"
 import { ChevronRight } from "lucide-react"
 import { WORKSPACE_PERMISSIONS, isApiKeyEligibleScope, type WorkspacePermissionSlug } from "@threahq/types"
 import { cn } from "@/lib/utils"
@@ -19,6 +18,7 @@ import {
   type ScopeAreaGroup,
   type ScopeLevel,
 } from "./api-key-scopes"
+import { UnstyledRadioGroup, UnstyledRadioGroupItem } from "@/components/ui/radio-group"
 
 const PERMISSIONS = new Map(WORKSPACE_PERMISSIONS.map((p) => [p.slug, p]))
 
@@ -61,7 +61,7 @@ function PresetChips({ scopes, onChange, disabled }: PickerProps) {
   const labelId = useId()
   const preset = matchingPreset(scopes)
   return (
-    <RadioGroupPrimitive.Root
+    <UnstyledRadioGroup
       aria-labelledby={labelId}
       value={preset?.id ?? ""}
       onValueChange={(id) => {
@@ -76,16 +76,16 @@ function PresetChips({ scopes, onChange, disabled }: PickerProps) {
         Presets
       </span>
       {API_KEY_SCOPE_PRESETS.map(({ id, label, icon: Icon }) => (
-        <RadioGroupPrimitive.Item
+        <UnstyledRadioGroupItem
           key={id}
           value={id}
           className="inline-flex min-h-11 items-center gap-1.5 rounded-full border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_hsl(var(--primary))] motion-reduce:transition-none sm:min-h-8 [@media(pointer:coarse)]:min-h-11 [&[data-state=checked]>svg]:text-primary"
         >
           <Icon aria-hidden className="h-3.5 w-3.5 text-muted-foreground max-sm:hidden" />
           {label}
-        </RadioGroupPrimitive.Item>
+        </UnstyledRadioGroupItem>
       ))}
-    </RadioGroupPrimitive.Root>
+    </UnstyledRadioGroup>
   )
 }
 

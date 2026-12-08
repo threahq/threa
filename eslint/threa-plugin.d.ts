@@ -8,6 +8,11 @@ export declare const aiProviderImportRestriction: {
   patterns: Array<{ group: string[]; message: string }>
   paths: Array<{ name: string; importNames: string[]; message: string }>
 }
+export declare const primitiveRestrictedImportPattern: { regex: string; message: string }
+export declare const floatingUiRestrictedImportPattern: { regex: string; message: string }
+
+export declare const componentApiCallAllowlist: Record<string, number>
+export declare function componentApiCallExemptions(packageDir: string): string[]
 
 /** Repo-relative test file -> count of SQL-text assertions predating INV-68. */
 export declare const sqlTextAssertionAllowlist: Record<string, number>

@@ -1,20 +1,35 @@
 import tsParser from "@typescript-eslint/parser"
-import threaPlugin, { dotenvRestrictedImportPattern } from "../../eslint/threa-plugin.js"
+import threaPlugin, {
+  componentApiCallExemptions,
+  dotenvRestrictedImportPattern,
+  exemptionBlock,
+  floatingUiRestrictedImportPattern,
+  primitiveRestrictedImportPattern,
+} from "../../eslint/threa-plugin.js"
 
-/**
- * ESLint configuration for Threa frontend.
- *
- * Enforces AGENTS.md invariants with clean syntactic signals:
- * - Runtime: do not import dotenv (Bun loads .env automatically)
- * - INV-15: components/pages do not reach into persistence directly
- * - INV-18: do not define components inside other components
- * - INV-40: navigation uses links — no navigate()/router.push() in a button onClick
- * - Frontend Patterns: no direct queryClient.getQueryData() reads during render
- *
- * Components should handle UI rendering and local state only. They receive
- * capabilities via props/context and call them without knowing implementation.
- * This keeps components testable, reusable, and decoupled from persistence.
- */
+const dbRestrictedImportPattern = {
+  regex: "^(@/|(\\.\\./)+)db(/|$)",
+  message: "Components must not import database directly (INV-15). Use hooks or context to access data.",
+}
+
+const tabsRestrictedImportPattern = {
+  regex: "^(@/components/|(\\.\\./)+(components/)?)ui/(responsive-)?tabs$",
+  message: "INV-59: a page's views switch through PageHeaderTabs, whose tabs are links, so the URL holds the view.",
+}
+
+const STORAGE_MESSAGE =
+  "INV-15: components never touch storage or the network. Go through a hook, store or api/ module."
+const STORAGE_GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch"]
+const GLOBAL_OBJECTS = ["window", "globalThis", "self"]
+
+const COMPONENTS = ["src/components/**/*.{ts,tsx}", "src/pages/**/*.{ts,tsx}"]
+const COMPONENT_TESTS = ["src/components/**/*.{test,spec}.{ts,tsx}", "src/pages/**/*.{test,spec}.{ts,tsx}"]
+const TABS_OWNERS = ["src/components/layout/page-header-tabs.tsx", "src/components/quick-switcher/mode-tabs.tsx"]
+
+function restrictedImports(...patterns) {
+  return ["error", { patterns: [dotenvRestrictedImportPattern, ...patterns] }]
+}
+
 export default [
   {
     files: ["src/**/*.{ts,tsx}"],
@@ -29,35 +44,70 @@ export default [
       threa: threaPlugin,
     },
     rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [dotenvRestrictedImportPattern],
-        },
-      ],
+      "no-restricted-imports": restrictedImports(primitiveRestrictedImportPattern, floatingUiRestrictedImportPattern),
     },
   },
-
-  // INV-15: Components must not access database or persistence layer directly.
-  // They receive capabilities (sendMessage, rename, etc.) via props or context.
   {
-    files: ["src/components/**/*.{ts,tsx}", "src/pages/**/*.{ts,tsx}"],
+    files: COMPONENTS,
     rules: {
       "threa/no-nested-component-definitions": "error",
       "threa/no-queryclient-getquerydata-in-render": "error",
       "threa/no-button-navigation": "error",
-      "no-restricted-imports": [
+      "no-restricted-imports": restrictedImports(
+        dbRestrictedImportPattern,
+        primitiveRestrictedImportPattern,
+        floatingUiRestrictedImportPattern,
+        tabsRestrictedImportPattern
+      ),
+      "no-restricted-globals": ["error", ...STORAGE_GLOBALS.map((name) => ({ name, message: STORAGE_MESSAGE }))],
+      "no-restricted-properties": [
+        "error",
+        ...GLOBAL_OBJECTS.flatMap((object) =>
+          STORAGE_GLOBALS.map((property) => ({ object, property, message: STORAGE_MESSAGE }))
+        ),
+      ],
+      "no-restricted-syntax": [
         "error",
         {
-          patterns: [
-            dotenvRestrictedImportPattern,
-            {
-              group: ["@/db", "@/db/*"],
-              message: "Components must not import database directly (INV-15). Use hooks or context to access data.",
-            },
-          ],
+          selector: "CallExpression[callee.name='getDb'], CallExpression[callee.property.name='getDb']",
+          message: "INV-15: components never open the database. Read it through a store hook.",
         },
       ],
     },
   },
+  {
+    files: ["src/components/**/*.tsx", "src/pages/**/*.tsx"],
+    rules: { "threa/no-component-api-calls": "error" },
+  },
+  exemptionBlock(COMPONENT_TESTS, [
+    "no-restricted-globals",
+    "no-restricted-properties",
+    "no-restricted-syntax",
+    "threa/no-component-api-calls",
+  ]),
+  {
+    files: ["src/components/ui/**/*.{ts,tsx}"],
+    rules: { "no-restricted-imports": restrictedImports(dbRestrictedImportPattern) },
+  },
+  {
+    files: ["src/components/editor/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": restrictedImports(
+        dbRestrictedImportPattern,
+        primitiveRestrictedImportPattern,
+        tabsRestrictedImportPattern
+      ),
+    },
+  },
+  {
+    files: TABS_OWNERS,
+    rules: {
+      "no-restricted-imports": restrictedImports(
+        dbRestrictedImportPattern,
+        primitiveRestrictedImportPattern,
+        floatingUiRestrictedImportPattern
+      ),
+    },
+  },
+  exemptionBlock(componentApiCallExemptions("apps/frontend"), ["threa/no-component-api-calls"]),
 ]

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest"
-import { clampPlaybackRate, loadMediaPreferences, saveMediaPreferences } from "./preferences"
+import { clampPlaybackRate, loadMediaPreferences, saveMediaPreferences } from "./media-prefs-store"
 
 const KEY = "threa:media-player:preferences"
 

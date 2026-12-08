@@ -1,5 +1,4 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react"
-import * as SliderPrimitive from "@radix-ui/react-slider"
 import {
   FastForward,
   Loader2,
@@ -35,13 +34,14 @@ import {
   type TapZone,
 } from "./gestures"
 import { mediaKeyAction, type MediaKeyHandle } from "./media-keys"
-import { PLAYBACK_RATES, formatPlaybackRate } from "./preferences"
+import { PLAYBACK_RATES, formatPlaybackRate } from "@/stores/media-prefs-store"
 import { ScrubBar } from "./scrub-bar"
 import type { LoadedStoryboard } from "./storyboard"
 import { SCRUB_SELECTOR } from "./use-scrub"
 import { useFullscreen } from "./use-fullscreen"
 import { useMediaPlayback } from "./use-media-playback"
 import { useRecoverableSrc } from "./use-recoverable-src"
+import { SliderRoot, SliderTrack, SliderRange, SliderThumb } from "@/components/ui/slider"
 
 const NUDGE_SECONDS = 10
 
@@ -113,7 +113,7 @@ function NudgeIndicator({
 
 function VolumeSlider({ value, onChange }: { value: number; onChange(value: number): void }) {
   return (
-    <SliderPrimitive.Root
+    <SliderRoot
       value={[value]}
       min={0}
       max={1}
@@ -121,15 +121,15 @@ function VolumeSlider({ value, onChange }: { value: number; onChange(value: numb
       onValueChange={([v]) => onChange(v)}
       className="group/volume relative flex h-10 w-20 shrink-0 cursor-pointer touch-none select-none items-center"
     >
-      <SliderPrimitive.Track className="relative h-1 w-full overflow-hidden rounded-full bg-white/25">
-        <SliderPrimitive.Range className="absolute h-full bg-white" />
-      </SliderPrimitive.Track>
-      <SliderPrimitive.Thumb
+      <SliderTrack className="relative h-1 w-full overflow-hidden rounded-full bg-white/25">
+        <SliderRange className="absolute h-full bg-white" />
+      </SliderTrack>
+      <SliderThumb
         aria-label="Volume"
         aria-valuetext={`${Math.round(value * 100)}%`}
         className="block h-3 w-3 rounded-full bg-white shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
       />
-    </SliderPrimitive.Root>
+    </SliderRoot>
   )
 }
 
