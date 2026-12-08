@@ -123,7 +123,7 @@ reviews:
         and asserting on the rows that come back. A fake Querier that routes on query text
         to select canned rows is fine; the ban is on assertions. Enforced by the
         threa/no-sql-text-assertion ESLint rule plus a per-file count ratchet in
-        apps/backend/src/db/ratchets/no-sql-text-assertions.test.ts. (INV-68)
+        eslint/ratchets/no-sql-text-assertion.test.ts. (INV-68)
     - path: "apps/frontend/src/**/*.tsx"
       instructions: |
         Do not define React components inside other React components. Extract to separate
@@ -180,7 +180,7 @@ reviews:
         asserting on the rows that come back. A fake Querier that routes on query text to
         select canned rows is fine; the ban is on assertions. Enforced by the
         threa/no-sql-text-assertion ESLint rule plus a per-file count ratchet in
-        apps/backend/src/db/ratchets/no-sql-text-assertions.test.ts. (INV-68)
+        eslint/ratchets/no-sql-text-assertion.test.ts. (INV-68)
     - path: "packages/backend-common/src/**"
       instructions: |
         Never do select-then-update without locking or concurrency control. Use ON CONFLICT,
@@ -204,7 +204,7 @@ reviews:
         asserting on the rows that come back. A fake Querier that routes on query text to
         select canned rows is fine; the ban is on assertions. Enforced by the
         threa/no-sql-text-assertion ESLint rule plus a per-file count ratchet in
-        apps/backend/src/db/ratchets/no-sql-text-assertions.test.ts. (INV-68)
+        eslint/ratchets/no-sql-text-assertion.test.ts. (INV-68)
 
   auto_review:
     enabled: true

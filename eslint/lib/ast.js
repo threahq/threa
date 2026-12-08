@@ -1,0 +1,126 @@
+export function isIdentifierNamed(node, name) {
+  return node?.type === "Identifier" && node.name === name
+}
+
+export function isFunctionNode(node) {
+  return (
+    node?.type === "FunctionDeclaration" ||
+    node?.type === "FunctionExpression" ||
+    node?.type === "ArrowFunctionExpression"
+  )
+}
+
+export function isPascalCaseName(name) {
+  return typeof name === "string" && /^[A-Z][A-Za-z0-9]*$/.test(name)
+}
+
+export function getFunctionName(node) {
+  if (!node) return null
+
+  if (node.type === "FunctionDeclaration" && node.id) {
+    return node.id.name
+  }
+
+  if (
+    (node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression") &&
+    node.parent?.type === "VariableDeclarator" &&
+    node.parent.id.type === "Identifier"
+  ) {
+    return node.parent.id.name
+  }
+
+  return null
+}
+
+export function functionReturnsJsx(node) {
+  if (!node) return false
+
+  if (node.type === "ArrowFunctionExpression" && node.body) {
+    if (node.body.type === "JSXElement" || node.body.type === "JSXFragment") {
+      return true
+    }
+  }
+
+  if (!node.body || node.body.type !== "BlockStatement") {
+    return false
+  }
+
+  const queue = [...node.body.body]
+
+  while (queue.length > 0) {
+    const current = queue.shift()
+    if (!current) continue
+
+    if (isFunctionNode(current)) {
+      continue
+    }
+
+    if (current.type === "ReturnStatement") {
+      const argument = current.argument
+      if (argument?.type === "JSXElement" || argument?.type === "JSXFragment") {
+        return true
+      }
+      continue
+    }
+
+    if (current.type === "BlockStatement") {
+      queue.push(...current.body)
+      continue
+    }
+
+    for (const [key, value] of Object.entries(current)) {
+      if (key === "parent") {
+        continue
+      }
+
+      if (!value) continue
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (item?.type) queue.push(item)
+        }
+      } else if (value.type) {
+        queue.push(value)
+      }
+    }
+  }
+
+  return false
+}
+
+export function isComponentFunction(node) {
+  const name = getFunctionName(node)
+  return isPascalCaseName(name) && functionReturnsJsx(node)
+}
+
+export function getNearestComponentFunction(ancestors) {
+  for (let index = ancestors.length - 1; index >= 0; index -= 1) {
+    const ancestor = ancestors[index]
+    if (isFunctionNode(ancestor) && isComponentFunction(ancestor)) {
+      return ancestor
+    }
+  }
+
+  return null
+}
+
+export function walk(node, visit) {
+  if (!node || typeof node !== "object") return
+  if (Array.isArray(node)) {
+    for (const child of node) walk(child, visit)
+    return
+  }
+  if (typeof node.type !== "string") return
+  visit(node)
+  for (const key of Object.keys(node)) {
+    if (key === "parent") continue
+    walk(node[key], visit)
+  }
+}
+
+export function unwrapTsExpression(node) {
+  let current = node
+  while (["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression"].includes(current?.type)) {
+    current = current.expression
+  }
+  return current
+}

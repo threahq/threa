@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test"
 import { ESLint, RuleTester, type Linter, type Rule } from "eslint"
 import tsParser from "@typescript-eslint/parser"
-import threaPlugin from "../../../../eslint/threa-plugin.js"
+import threaPlugin from "../threa-plugin.js"
 
 /**
  * Pins the matcher behind `threa/workspace-scoped-sql`. The rule has no schema,

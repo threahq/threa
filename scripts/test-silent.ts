@@ -13,8 +13,6 @@ interface ModeConfig {
   cwd: string
   baseOptions: string[]
   defaultPatterns: string[]
-  /** Left out of the default run only, so naming one still runs it. */
-  defaultIgnores?: string[]
   /** Files spread over worker processes, each on its own clone of the migrated test database. */
   workerDatabases?: true
 }
@@ -48,8 +46,6 @@ const modeConfigs: Record<Mode, ModeConfig> = {
     cwd: path.join(rootDir, "apps/backend"),
     baseOptions: [],
     defaultPatterns: ["src/", "evals/"],
-    // ESLint ratchets: each lints whole trees for ~10s, so `bun run lint` runs them.
-    defaultIgnores: ["src/db/ratchets/"],
   },
   "backend-integration": {
     runner: "bun",
@@ -673,13 +669,6 @@ const rerunBlockedByRunner: Record<Runner, Set<string>> = {
   playwright: new Set(["--reporter"]),
 }
 
-function defaultRun(config: ModeConfig): string[] {
-  return [
-    ...config.defaultPatterns,
-    ...(config.defaultIgnores ?? []).map((pattern) => `--path-ignore-patterns=${pattern}`),
-  ]
-}
-
 export function takeWorkersOption(args: string[]): { workers: number; args: string[] } {
   const rest: string[] = []
   let workers = DEFAULT_WORKERS
@@ -965,7 +954,7 @@ async function main(): Promise<number> {
 
   if (forceVerbose) {
     const split = splitArgs(filteredArgs, config.runner)
-    const patterns = split.patternArgs.length > 0 ? split.patternArgs : defaultRun(config)
+    const patterns = split.patternArgs.length > 0 ? split.patternArgs : config.defaultPatterns
 
     let command: string[]
     if (config.runner === "bun") {
@@ -990,7 +979,7 @@ async function main(): Promise<number> {
 
   const firstPassOptions = stripOptions(split.optionArgs, config.runner, firstPassBlockedByRunner[config.runner])
   const rerunOptions = stripOptions(split.optionArgs, config.runner, rerunBlockedByRunner[config.runner])
-  const patterns = split.patternArgs.length > 0 ? split.patternArgs : defaultRun(config)
+  const patterns = split.patternArgs.length > 0 ? split.patternArgs : config.defaultPatterns
 
   const tempDir = mkdtempSync(path.join(tmpdir(), "threa-test-silent-"))
   const stdoutPath = path.join(tempDir, "first-pass.stdout")

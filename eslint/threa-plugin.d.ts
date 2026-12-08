@@ -20,6 +20,11 @@ export declare const unscopedSqlAllowlist: Record<string, number>
 /** The allowlist's paths, rebased onto a package that lints from its own root. */
 export declare function unscopedSqlExemptions(packageDir: string): string[]
 
+export declare function exemptionBlock(
+  paths: string[],
+  ruleNames: string[]
+): { files: string[]; rules: Record<string, "off"> }
+
 /** Flat config for a backend package linting from its own root. */
 export declare function backendPackageLintConfig(opts: {
   packageDir: string

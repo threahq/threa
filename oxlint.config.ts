@@ -1,13 +1,10 @@
-import { fileURLToPath } from "node:url"
 import controlPlane from "./apps/control-plane/eslint.config.js"
 import frontend from "./apps/frontend/eslint.config.js"
 import backoffice from "./apps/backoffice/eslint.config.js"
 import dbReadProxy from "./apps/db-read-proxy/eslint.config.js"
 import enclave from "./apps/enclave/eslint.config.js"
+import { OXLINT_JS_PLUGINS } from "./eslint/lib/oxlint"
 
-const root = new URL(".", import.meta.url)
-const threaPlugin = fileURLToPath(new URL("eslint/threa-plugin.js", root))
-const compatPlugin = fileURLToPath(new URL("eslint/oxlint-compat-plugin.js", root))
 const apps = [
   ["control-plane", controlPlane],
   ["frontend", frontend],
@@ -16,27 +13,37 @@ const apps = [
   ["enclave", enclave],
 ] as const
 
+const CONVERTIBLE_KEYS = new Set(["files", "rules", "languageOptions", "plugins"])
+
 function convertRuleName(name: string) {
   return name === "no-nested-ternary" || name === "no-restricted-syntax" ? `eslint-compat/${name}` : name
 }
 
-const overrides = apps.flatMap(([app, config]) =>
-  config.map(({ files, rules }) => ({
-    files: files.map((pattern) => `apps/${app}/${pattern}`),
-    rules: Object.fromEntries(Object.entries(rules).map(([name, rule]) => [convertRuleName(name), rule])),
-  }))
-)
+export function appOverrides(app: string, config: ReadonlyArray<Record<string, unknown>>) {
+  return config.map((entry, index) => {
+    const dropped = Object.keys(entry).filter((key) => !CONVERTIBLE_KEYS.has(key))
+    const { files, rules } = entry as { files?: string[]; rules?: Record<string, unknown> }
+    if (dropped.length > 0 || !files || !rules) {
+      throw new Error(
+        `apps/${app}/eslint.config.js entry ${index} cannot be converted to an oxlint override: ` +
+          `${dropped.length > 0 ? `oxlint drops ${dropped.join(", ")}` : "it needs both files and rules"}. ` +
+          `Exempt files with a later block from exemptionBlock() (eslint/threa-plugin.js) that turns the rule off.`
+      )
+    }
+    return {
+      files: files.map((pattern) => `apps/${app}/${pattern}`),
+      rules: Object.fromEntries(Object.entries(rules).map(([name, rule]) => [convertRuleName(name), rule])),
+    }
+  })
+}
 
 export default {
   plugins: [],
   categories: { correctness: "off" },
   options: { reportUnusedDisableDirectives: "warn" },
-  jsPlugins: [
-    { name: "threa", specifier: threaPlugin },
-    { name: "eslint-compat", specifier: compatPlugin },
-  ],
+  jsPlugins: OXLINT_JS_PLUGINS,
   overrides: [
-    ...overrides,
+    ...apps.flatMap(([app, config]) => appOverrides(app, config)),
     {
       files: ["apps/memory/src/**"],
       rules: {
