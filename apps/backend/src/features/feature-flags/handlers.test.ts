@@ -5,7 +5,7 @@ import type { FeatureFlagService } from "./service"
 
 describe("createFeatureFlagHandlers.sync", () => {
   it("should accept and store an unknown flag key and value when the control plane is ahead", async () => {
-    const applySync = mock(async () => {})
+    const applySync = mock(async (_params: unknown) => {})
     const handlers = createFeatureFlagHandlers({
       featureFlagService: { applySync } as unknown as FeatureFlagService,
     })

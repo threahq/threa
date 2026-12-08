@@ -201,7 +201,7 @@ describe("claimDelegation", () => {
   it("should 404 a claim by a reads-as-owner bot when it can only read the stream", async () => {
     const claim = mock(async () => makeDelegation())
     const handlers = makeHandlers({
-      delegationService: { getById: mock(async () => makeDelegation()), claim } as Partial<DelegationService>,
+      delegationService: { getById: mock(async () => makeDelegation()), claim } as unknown as DelegationService,
       botChannelService: {
         isStreamAccessibleForBot: mock(async () => true),
         isStreamActionableForBot: mock(async () => false),

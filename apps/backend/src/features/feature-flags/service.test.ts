@@ -105,9 +105,9 @@ describe("FeatureFlagService.applySync", () => {
       overrides: { newComposer: "on" },
     })
 
-    expect({ replaced: replace.mock.calls, broadcasts: insert.mock.calls }).toEqual({
-      replaced: [[{}, WORKSPACE_ID, "user", WORKOS_USER_ID, { newComposer: "on" }]],
-      broadcasts: [],
+    expect({ replaced: replace.mock.calls.map(([, ...args]) => args), broadcasts: insert.mock.calls.length }).toEqual({
+      replaced: [[WORKSPACE_ID, "user", WORKOS_USER_ID, { newComposer: "on" }]],
+      broadcasts: 0,
     })
   })
 })
