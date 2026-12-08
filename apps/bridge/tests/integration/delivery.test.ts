@@ -345,6 +345,46 @@ describe("slack.event delivery", () => {
     })
   })
 
+  test("10b. the last installed member leaving a private channel empties its members in memory; one back restores them", async () => {
+    workspace.members.set("C0SYNTH03", ["U0SYNTHA1", "U0SYNTHB1"])
+    await settled(await post("member_left_channel"))
+    workspace.members.set("C0SYNTH03", ["U0SYNTHB1"])
+    const left = await settled(await post("member_left_channel", { type: "group_left" }, "Ev0SYNTH0012"))
+    // Bo is back in the channel, but the join event was lost: their first message brings a fresh snapshot.
+    workspace.members.set("C0SYNTH03", ["U0SYNTHA2", "U0SYNTHB1"])
+    const posted = await settled(
+      await post("message", { channel: "C0SYNTH03", user: "U0SYNTHA2", channel_type: "group" }, "Ev0SYNTH0013")
+    )
+
+    const memberSets = sent()
+      .flat()
+      .filter((op) => (op as IngestOp).op === "container.members.set") as Array<{ version: number }>
+    expect({
+      left: left?.status,
+      posted: posted?.status,
+      batches: sent().slice(1),
+      versionsRise: memberSets.every((op, index) => index === 0 || op.version > memberSets[index - 1]!.version),
+    }).toEqual({
+      left: "delivered",
+      posted: "delivered",
+      batches: [
+        [{ op: "container.members.set", externalId: "C0SYNTH03", memberExternalIds: [], version: expect.any(Number) }],
+        [
+          { ...ADA, externalId: "U0SYNTHA2", name: "Bo", version: 1764000002 },
+          container("C0SYNTH03", { kind: "channel", visibility: "private", name: "secret-plans" }),
+          {
+            op: "container.members.set",
+            externalId: "C0SYNTH03",
+            memberExternalIds: ["U0SYNTHA2"],
+            version: expect.any(Number),
+          },
+          expect.objectContaining({ op: "message.upsert", containerExternalId: "C0SYNTH03" }),
+        ],
+      ],
+      versionsRise: true,
+    })
+  })
+
   test("11. a reactivated user gets their author back ahead of fresh snapshots of their private conversations", async () => {
     const cy = { ...ADA, externalId: "U0SYNTHA3", name: "Cy Renamed", locale: "sv-SE", guest: true }
     const deactivatedUser = { ...workspace.users.get("U0SYNTHA3"), deleted: true, updated: 1765001000 }

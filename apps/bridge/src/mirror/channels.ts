@@ -94,6 +94,14 @@ export const SlackChannelRepository = {
     `)
   },
 
+  /** The conversation's next read takes a fresh snapshot, whatever the age of the stored one. */
+  async markStale(db: Querier, tenantId: string, channelId: string): Promise<void> {
+    await db.query(sql`
+      UPDATE slack_channels SET synced_at = to_timestamp(0)
+      WHERE tenant_id = ${tenantId} AND channel_id = ${channelId}
+    `)
+  },
+
   /** A row only moves forward: a snapshot read earlier than the stored one never overwrites it. */
   async upsertMany(db: Querier, tenantId: string, snapshots: ChannelSnapshot[]): Promise<void> {
     if (snapshots.length === 0) return
@@ -161,6 +169,10 @@ export class ChannelMirror {
       } while (cursor !== null)
       return { ...snapshot, memberIds: [...new Set(memberIds)] }
     })
+  }
+
+  markStale(channelId: string): Promise<void> {
+    return SlackChannelRepository.markStale(this.deps.pool, this.deps.tenantId, channelId)
   }
 
   record(snapshots: ChannelSnapshot[]): Promise<void> {

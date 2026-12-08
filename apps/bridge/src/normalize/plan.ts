@@ -183,7 +183,25 @@ export class IngestPlanner {
     options: { publicSkips: boolean }
   ): Promise<PlanResult> {
     const snapshot = await this.deps.channels.snapshot(session, channelId)
-    if (!snapshot) return { kind: "skip", reason: "conversation_not_visible" }
+    if (!snapshot) {
+      // No installed member is left to read who is in it, so nobody may read it in memory until one is back, and the
+      // first read after that takes a snapshot.
+      const mirrored = await this.deps.channels.find(channelId)
+      if (!mirrored || conversationVisibility(mirrored) === "public") {
+        return { kind: "skip", reason: "conversation_not_visible" }
+      }
+      await this.deps.channels.markStale(channelId)
+      return {
+        kind: "deliver",
+        plan: this.compose(session, {
+          users: new Map(),
+          authorIds: [],
+          forced: new Set(),
+          snapshots: [],
+          ops: [membersSetOp(channelId, [], bridgeClockVersion(new Date()))],
+        }),
+      }
+    }
     if (options.publicSkips && snapshot.memberIds === null) return { kind: "skip", reason: "public_conversation" }
     const memberIds = snapshot.memberIds ?? []
     const users = await this.deps.users.resolve(session, memberIds)
