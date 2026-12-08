@@ -232,4 +232,11 @@ describe("CustomEmojiService", () => {
       unknown: null,
     })
   })
+
+  test("stream serves only well-formed custom emoji file names", async () => {
+    const ws = workspaceId()
+    const emoji = await service.create({ workspaceId: ws, userId: "usr_a", role: MEMBER, name: "served", buffer: png })
+    expect(await service.stream(ws, `${emoji.id}.webp`)).not.toBeNull()
+    expect(await service.stream(ws, "../secret.webp")).toBeNull()
+  })
 })

@@ -589,6 +589,27 @@ describe("the timeline composer's durable target", () => {
     expect(await bodyOf(boardScope)).toBe("board body")
   })
 
+  it("falls back to the stream scope on an encrypted stream, so the plaintext purge can't see a board scope", async () => {
+    await seedDrafts()
+    await setComposerTarget(workspaceId, hostScope, boardScope)
+    e2eEnabled = true
+
+    mount()
+
+    // Positive sync point first: the stored row exists and the component has had
+    // its liveQuery emission flushed. Without this the assertions below would run
+    // before the target was ever observed and would pass with the carve-out gone.
+    await waitFor(async () => expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined())
+    await settle()
+
+    expect(screen.getByTestId("editor-body")).not.toHaveTextContent("board body")
+    expect(screen.queryByTestId("conversation-reply-strip")).not.toBeInTheDocument()
+    expect(await bodyOf(boardScope)).toBe("board body")
+    // The target survives — the carve-out declines to apply it, it does not
+    // delete it, so unlocking or leaving the encrypted stream restores the arm.
+    expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined()
+  })
+
   it("does not route a restored arm — a page load must not open the panel or focus", async () => {
     await seedDrafts()
     await setComposerTarget(workspaceId, hostScope, boardScope)

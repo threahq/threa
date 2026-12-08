@@ -192,6 +192,29 @@ describe("Conversation Handlers", () => {
     }
   })
 
+  describe("stream access", () => {
+    const reads = [
+      ["getById", null],
+      ["getMessages", mockGetMessages],
+      ["getBoardPost", mockGetBoardPostById],
+    ] as const
+
+    for (const [handler, read] of reads) {
+      test(`${handler} propagates a stream-access rejection without reading or responding`, async () => {
+        mockValidateStreamAccess.mockRejectedValue(new StreamNotFoundError())
+        const res = mockRes()
+        await expect(handlers[handler](mockReq({ params: { conversationId: "conv_1" } }), res)).rejects.toThrow(
+          "Stream not found"
+        )
+        expect({
+          access: mockValidateStreamAccess.mock.calls as unknown[],
+          body: (res as unknown as { body: unknown }).body,
+          reads: read?.mock.calls ?? [],
+        }).toEqual({ access: [["stream_1", "ws_1", "usr_1"]], body: null, reads: [] })
+      })
+    }
+  })
+
   describe("splitThread", () => {
     const req = (overrides: Record<string, unknown> = {}) =>
       mockReq({ params: { conversationId: "conv_1" }, body: { threadStreamId: "thr_1" }, ...overrides })

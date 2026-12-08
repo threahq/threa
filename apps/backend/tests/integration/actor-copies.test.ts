@@ -315,6 +315,23 @@ describe("Actor copies", () => {
     }
   })
 
+  test("should refuse the page and write nothing when it lists a built-in persona as an actor to copy", async () => {
+    const world = await seedWorld()
+    const message = await say(world, world.persona.id, AuthorTypes.PERSONA, "hello")
+    const listsBuiltIn: Tamper = (page) => ({
+      ...page,
+      actors: [...page.actors, { id: ARIADNE_AGENT_ID, name: "Ariadne", avatarEmoji: null }],
+    })
+
+    await expect(world.pull(listsBuiltIn)).rejects.toThrow("is built in and cannot be copied")
+
+    expect({
+      copies: await ActorCopyRepository.listByWorkspace(pool, world.partner.id),
+      announced: await announced(world.partner.id),
+      messageCopied: (await MessageRepository.findByIds(pool, world.partner.id, [message.id])).has(message.id),
+    }).toEqual({ copies: [], announced: [], messageCopied: false })
+  })
+
   describe("when an actor id already has a copy from another workspace", () => {
     const unlisted: Tamper = (page) => ({ ...page, actors: [] })
     const cases = [

@@ -428,6 +428,51 @@ describe("bot invocation control protocol", () => {
     ])
   })
 
+  test("restartRequiredRevision rejects invalid generations and performs one valid replacement", async () => {
+    await setMode("live")
+    const source = await createSource()
+    const claimed = await claim("adapter-token")
+    await edit(source.id, 2)
+    const base = {
+      workspaceId: workspace,
+      botId: bot,
+      invocationId: claimed!.id,
+      instanceId: instance,
+      claimToken: "adapter-token",
+      claimTtlSeconds: 60,
+    }
+    expect([
+      await service().renewInvocationClaim({ ...base, knownSourceRevision: 3 }),
+      await service().renewInvocationClaim({ ...base, knownSourceRevision: 1, restartRequiredRevision: 2 }),
+      await service().renewInvocationClaim({ ...base, knownSourceRevision: 2, restartRequiredRevision: 1 }),
+      await service().renewInvocationClaim({
+        ...base,
+        instanceId: sibling,
+        knownSourceRevision: 2,
+        restartRequiredRevision: 2,
+      }),
+    ]).toEqual([null, null, null, null])
+    const cancelled = await service().renewInvocationClaim({
+      ...base,
+      knownSourceRevision: 2,
+      restartRequiredRevision: 2,
+    })
+    expect({
+      cancelled: cancelled && { status: cancelled.status, reason: cancelled.cancellationReason },
+      rows: await rows(source.id),
+      events: (await controlOutbox())
+        .filter((e) => e.event_type !== "bot_invocation:input_updated")
+        .map((e) => e.event_type),
+    }).toEqual({
+      cancelled: { status: "cancelled", reason: "adapter_restart_required" },
+      rows: [
+        expect.objectContaining({ status: "cancelled" }),
+        expect.objectContaining({ status: "pending", source_message_revision: 2 }),
+      ],
+      events: ["bot_invocation:available", "bot_invocation:cancelled", "bot_invocation:available"],
+    })
+  })
+
   test("renew serialized behind cancellation cannot extend a cancelled claim", async () => {
     const source = await createSource()
     const claimed = await claim("race-token")

@@ -453,6 +453,32 @@ describe("memory connect device grant", () => {
     expect(bindingCookies(http, browser)).toEqual([])
   })
 
+  test("a second browser with a valid CSRF pair cannot re-confirm a confirmed code: 404, row hashes unchanged", async () => {
+    const grant = await authorize(http)
+    await confirm(new Browser(http.app.baseUrl), grant.user_code)
+    const secretHashes = async () => {
+      const result = await http.app.db.pool.query(sql`
+        SELECT status, link_token_hash, browser_binding_hash
+        FROM device_authorizations WHERE device_code_hash = ${hashDeviceCode(grant.device_code)}
+      `)
+      return result.rows[0]
+    }
+    const before = await secretHashes()
+
+    const second = new Browser(http.app.baseUrl)
+    const csrfPage = await second.request("GET", `/connect?code=${(await authorize(http)).user_code}`)
+    const posted = await second.request("POST", "/connect", {
+      code: grant.user_code,
+      csrf: hiddenField(csrfPage.html, "csrf"),
+    })
+
+    expect({
+      status: posted.status,
+      bindings: bindingCookies(http, second),
+      row: await secretHashes(),
+    }).toEqual({ status: 404, bindings: [], row: before })
+  })
+
   test("expired grant at each stage: page, confirm, vouch, finish and token all refuse", async () => {
     const pageGrant = await authorize(http)
     advance(PAST_EXPIRY_MS)

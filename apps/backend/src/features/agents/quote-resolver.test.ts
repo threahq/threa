@@ -150,6 +150,19 @@ describe("resolveQuoteReplies", () => {
     expect(mockFindByIdsInStreams).toHaveBeenCalledTimes(1)
   })
 
+  test("passes accessibleStreamIds to the SQL-level filter", async () => {
+    const seed = createMessage({ id: "msg_A", contentJson: doc(quoteReplyNode("msg_B")) })
+    mockFindByIdsInStreams.mockResolvedValueOnce(new Map())
+
+    await resolveQuoteReplies(mockClient, "ws_test", {
+      seedMessages: [seed],
+      accessibleStreamIds: new Set(["stream_main", "stream_other"]),
+    })
+
+    const streamIdsArg = mockFindByIdsInStreams.mock.calls[0][3]
+    expect(new Set(streamIdsArg)).toEqual(new Set(["stream_main", "stream_other"]))
+  })
+
   test("maxTotalResolved caps total precursors fetched", async () => {
     // Seed with many direct quotes to test the total cap
     const manyQuotes = Array.from({ length: 10 }, (_, i) => quoteReplyNode(`msg_B${i}`))

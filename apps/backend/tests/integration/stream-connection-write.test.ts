@@ -382,6 +382,68 @@ describe("A partner's writes to a shared channel", () => {
     expect(outcomes).toEqual(malformed.map(() => REFUSED))
   })
 
+  test("should refuse an edit and a delete when the message is another author's", async () => {
+    const world = await seedWorld()
+    const hostMessage = await hostSays(world, "host words")
+    const { messageId: patsId } = await send(world, "pat words")
+    const target = (id: string) => ({ ...world.caller, streamId: world.channel.id, messageId: id })
+    const edit = (id: string, author: BridgeWriteUser) =>
+      writer.editMessage({ ...target(id), author, users: [], contentJson: testContentJson("rewritten") })
+
+    const outcomes = await Promise.all([
+      outcome(edit(hostMessage.id, world.pat)),
+      outcome(edit(patsId, world.sam)),
+      outcome(writer.deleteMessage({ ...target(hostMessage.id), authorId: world.pat.id })),
+      outcome(writer.deleteMessage({ ...target(patsId), authorId: world.sam.id })),
+    ])
+
+    expect({
+      outcomes,
+      host: (await stored(world, hostMessage.id))?.contentMarkdown,
+      pat: (await stored(world, patsId))?.contentMarkdown,
+      deleted: [(await stored(world, hostMessage.id))?.deletedAt, (await stored(world, patsId))?.deletedAt],
+    }).toEqual({
+      outcomes: [REFUSED, REFUSED, REFUSED, REFUSED],
+      host: "host words",
+      pat: "pat words",
+      deleted: [null, null],
+    })
+  })
+
+  test("should answer 404 when the host has Connect off", async () => {
+    const world = await seedWorld()
+    await FeatureFlagOverrideRepository.replaceForSubject(pool, world.host.id, "workspace", world.host.id, {
+      streamConnections: "off",
+    })
+
+    expect(await outcome(send(world, "hi"))).toEqual(NOT_FOUND)
+  })
+
+  test("should refuse a reaction when the message is in another stream or the user is not the partner's", async () => {
+    const world = await seedWorld()
+    const elsewhere = await seedChannel(world.host.id, world.host.adminId)
+    const outside = await hostSays(world, "elsewhere", elsewhere.id)
+    const inside = await hostSays(world, "inside")
+    const reactAs = (target: { id: string }, author: BridgeWriteUser) =>
+      writer.addReaction({ ...world.caller, streamId: world.channel.id, messageId: target.id, emoji: ":+1:", author })
+
+    const outcomes = await Promise.all([
+      outcome(reactAs(outside, world.pat)),
+      outcome(reactAs(inside, { id: world.host.adminId, name: "Impostor", slug: "impostor" })),
+      outcome(
+        writer.removeReaction({
+          ...world.caller,
+          streamId: world.channel.id,
+          messageId: inside.id,
+          emoji: ":+1:",
+          authorId: world.pat.id,
+        })
+      ),
+    ])
+
+    expect(outcomes).toEqual([REFUSED, REFUSED, REFUSED])
+  })
+
   describe("when the write carries files", () => {
     const sentFile = () => ({
       id: attachmentId(),
@@ -446,6 +508,29 @@ describe("A partner's writes to a shared channel", () => {
         refused: REFUSED,
         rows: [],
         files: [{ id: file.id, message_id: null, uploaded_by: world.host.adminId, safety_status: "clean" }],
+      })
+    })
+
+    test("should refuse the send and leave the file with its message when the send names a file another of the author's messages holds", async () => {
+      const world = await seedWorld()
+      const file = sentFile()
+      const { messageId: first } = await send(world, withFile(file, " first"), {
+        clientMessageId: "client-first",
+        attachments: [file],
+      })
+
+      const refused = await outcome(
+        send(world, withFile(file, " again"), { clientMessageId: "client-again", attachments: [file] })
+      )
+
+      const { rows } = await pool.query(
+        "SELECT id FROM messages WHERE workspace_id = $1 AND client_message_id = 'client-again'",
+        [world.host.id]
+      )
+      expect({ refused, rows, files: await hostFiles(world, [file.id]) }).toMatchObject({
+        refused: REFUSED,
+        rows: [],
+        files: [{ id: file.id, message_id: first, referenced_by: [first] }],
       })
     })
   })

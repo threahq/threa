@@ -447,6 +447,14 @@ describe("pending local delete is authoritative (no resurrection)", () => {
     // It must NOT be re-created — the queued delete will remove it server-side.
     expect(await db.drafts.get("draft_server1")).toBeUndefined()
   })
+
+  it("applyDraftsBootstrap does not resurrect a draft whose delete is still queued", async () => {
+    await enqueueDraftDelete(workspaceId, "draft_server1")
+
+    await applyDraftsBootstrap(workspaceId, [wireDraft()])
+
+    expect(await db.drafts.get("draft_server1")).toBeUndefined()
+  })
 })
 
 describe("resolve-on-send is authoritative against inbound echoes (no resurrection)", () => {
@@ -457,6 +465,14 @@ describe("resolve-on-send is authoritative against inbound echoes (no resurrecti
     markDraftResolved("draft_server1", 1)
 
     await applyDraftUpserted({ workspaceId, targetUserId: userId, draft: wireDraft({ version: 1 }) }, workspaceId)
+
+    expect(await db.drafts.get("draft_server1")).toBeUndefined()
+  })
+
+  it("applyDraftsBootstrap does not resurrect a draft whose resolve is still queued", async () => {
+    await enqueueDraftResolve(workspaceId, "draft_server1", 1)
+
+    await applyDraftsBootstrap(workspaceId, [wireDraft({ version: 1 })])
 
     expect(await db.drafts.get("draft_server1")).toBeUndefined()
   })

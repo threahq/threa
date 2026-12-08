@@ -202,6 +202,27 @@ describe("delegation lease recovery SQL", () => {
     ).toBeNull()
   })
 
+  it("direct claim accepts open and expired but rejects settled and currently held rows", async () => {
+    for (const status of ["open", "expired"]) {
+      const id = `dlg_claim_yes_${status}`
+      await seed(id, status, { status_note: "stale" })
+      expect(await claim(id)).toMatchObject({ status: "claimed", statusNote: null })
+    }
+    for (const status of ["completed", "failed", "cancelled", "claimed", "running"]) {
+      const id = `dlg_claim_no_${status}`
+      await seed(
+        id,
+        status,
+        status === "claimed" || status === "running"
+          ? { claim_token_hash: "held", claim_expires_at: new Date("2099-01-01") }
+          : {}
+      )
+      expect(await claim(id)).toBeNull()
+    }
+    await seed("dlg_claim_other", "open", {}, "ws_other")
+    expect(await claim("dlg_claim_other")).toBeNull()
+  })
+
   it("does not re-key a lapsed claim; after sweep the same key can claim and a competing claimant loses", async () => {
     await seed("dlg_rekey", "claimed", {
       claim_token_hash: "old",
@@ -318,5 +339,40 @@ describe("delegation lease recovery SQL", () => {
     ])
     expect(Number(released !== null) + Number(swept.some((row) => row.id === "dlg_release_race_sweep"))).toBe(1)
     await expectRow("dlg_release_race_sweep", { status: "open", ...holderFields })
+  })
+
+  it("rejects every old-token operation after replacement claim", async () => {
+    await seed("dlg_old_token", "claimed", { claim_token_hash: "old", claim_expires_at: new Date("2099-01-01") })
+    expect(
+      await DelegatedTaskRepository.release(pool, {
+        workspaceId: "ws_leases",
+        id: "dlg_old_token",
+        claimTokenHash: "old",
+      })
+    ).toMatchObject({ status: "open" })
+    expect(await claim("dlg_old_token", "replacement")).toMatchObject({ status: "claimed" })
+    const results = await Promise.all([
+      DelegatedTaskRepository.renewClaim(pool, {
+        workspaceId: "ws_leases",
+        id: "dlg_old_token",
+        claimTokenHash: "old",
+        ttlSeconds: 900,
+      }),
+      DelegatedTaskRepository.release(pool, { workspaceId: "ws_leases", id: "dlg_old_token", claimTokenHash: "old" }),
+      DelegatedTaskRepository.complete(pool, {
+        workspaceId: "ws_leases",
+        id: "dlg_old_token",
+        claimTokenHash: "old",
+        resultMessageId: null,
+      }),
+      DelegatedTaskRepository.fail(pool, {
+        workspaceId: "ws_leases",
+        id: "dlg_old_token",
+        claimTokenHash: "old",
+        statusNote: "old",
+      }),
+    ])
+    expect(results).toEqual([null, null, null, null])
+    await expectRow("dlg_old_token", { status: "claimed", claimTokenHash: "replacement" })
   })
 })

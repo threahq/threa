@@ -140,6 +140,19 @@ describe("BotAccessRequestService.approve", () => {
     )
     expect(insertOutbox.mock.calls[0]?.[1]).toBe("stream:bot_access_status_changed")
   })
+
+  it("returns null (no grant, no event) when the approve lost the race", async () => {
+    stubTransaction()
+    spyOn(BotAccessRequestRepository, "approve").mockResolvedValue(null)
+    const { insertEvent } = stubEventAppend()
+
+    const { service, addBotToStreamOn } = makeService()
+    const approved = await service.approve({ workspaceId: "ws_1", id: "bareq_1", approvedBy: "usr_kris" })
+
+    expect(approved).toBeNull()
+    expect(addBotToStreamOn).not.toHaveBeenCalled()
+    expect(insertEvent).not.toHaveBeenCalled()
+  })
 })
 
 describe("BotAccessRequestService.deny", () => {

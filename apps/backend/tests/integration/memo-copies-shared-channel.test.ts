@@ -39,7 +39,7 @@ import {
   StreamConnectionPullService,
   StreamConnectionRepository,
 } from "../../src/features/stream-connections"
-import { conversationId, memoId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { conversationId, eventId, memoId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { createThreaMemoryHost } from "../../src/features/memos"
 
 const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
@@ -424,6 +424,54 @@ describe("Memos in a shared channel's copy", () => {
       ],
       landmarks: [memo],
       created: [{ workspaceId: world.partner.id, streamId: world.channel.id, memoId: memo }],
+    })
+  })
+
+  test("should share only workspace memos from the channel and its message threads, naming only people who took part there", async () => {
+    const world = await seedWorld()
+    const message = await hostMessage(world, "we picked postgres")
+    const outsider = await addTestMember(pool, world.host.id, `outsider-${world.host.id}`, "member")
+    const conversation = await hostConversation(world)
+    const otherChannel = await StreamRepository.insert(pool, {
+      id: streamId(),
+      workspaceId: world.host.id,
+      type: "channel",
+      slug: `other-${crypto.randomUUID().slice(0, 8)}`,
+      displayName: "Other",
+      visibility: "public",
+      createdBy: world.host.adminId,
+    })
+    const cardThread = await StreamRepository.insert(pool, {
+      id: streamId(),
+      workspaceId: world.host.id,
+      type: "thread",
+      parentStreamId: world.channel.id,
+      parentAnchorId: eventId(),
+      rootStreamId: world.channel.id,
+      visibility: "public",
+      createdBy: world.host.adminId,
+    })
+    const shared = await hostMemo(world, conversation, "Shared", [message.id], {
+      participantIds: [world.host.adminId, outsider.id],
+    })
+    const personal = await hostMemo(world, conversation, "Personal", [message.id], {
+      scope: "user",
+      scopeUserId: world.host.adminId,
+    })
+    const fromCardThread = await hostMemo(world, await hostConversation(world, cardThread.id), "Card thread", [
+      message.id,
+    ])
+    const otherRoot = await hostMemo(world, conversation, "Other root", [message.id], {
+      sharedRootStreamId: otherChannel.id,
+    })
+    const caller = { workspaceId: world.host.id, connectionId: world.connectionId, callerWorkspaceId: world.partner.id }
+
+    const index = await exporter.getMemoIndex(caller)
+    const { memos } = await exporter.getMemos({ ...caller, memoIds: [shared, personal, fromCardThread, otherRoot] })
+
+    expect({ index, bodies: memos.map((memo) => ({ id: memo.id, participantIds: memo.participantIds })) }).toEqual({
+      index: { memos: [{ id: shared, cardVersion: 1 }] },
+      bodies: [{ id: shared, participantIds: [world.host.adminId] }],
     })
   })
 

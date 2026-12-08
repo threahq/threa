@@ -5,7 +5,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   TranscriptTracer,
-  describeClaudeTool,
   encodeProjectDir,
   mapTranscriptLine,
   type MapContext,

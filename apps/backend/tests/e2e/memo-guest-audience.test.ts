@@ -55,6 +55,7 @@ const EXPECTED_VISIBLE = {
 }
 
 const HIDDEN_FROM_GUEST = FIXTURE_NAMES.filter((name) => !EXPECTED_VISIBLE.guest.includes(name))
+const WIRE_WITHHELD_FIELDS = ["cardVersion", "sourceStreamIds", "requiresBrowse"]
 
 interface MemoHit {
   memo: { id: string }
@@ -284,5 +285,19 @@ describe("memo audience over HTTP", () => {
       "agentPub",
       "pipelineOpen",
     ])
+  })
+
+  test("should leave the provenance fields off the wire when a member opens an agent memo", async () => {
+    const id = idByName.agentMarked
+    const [explorer, publicApiRead] = await Promise.all([
+      clients.member.get<{ memo: { memo: object } }>(`/api/workspaces/${workspaceId}/memos/${id}`),
+      publicApi<{ data: { memo: object } }>("member", "GET", `/memos/${id}`),
+    ])
+    const present = (memo: object) => WIRE_WITHHELD_FIELDS.filter((field) => field in memo)
+
+    expect({
+      explorer: present(explorer.data.memo.memo),
+      publicApi: present(publicApiRead.body.data.memo),
+    }).toEqual({ explorer: [], publicApi: [] })
   })
 })

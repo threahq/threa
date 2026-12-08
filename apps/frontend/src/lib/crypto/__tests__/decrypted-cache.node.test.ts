@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { clearAllDecrypted, createDecryptedCache, type DecryptStatus } from "../decrypted-cache"
+import { clearAllDecrypted, createDecryptedCache, registerDecryptedCache, type DecryptStatus } from "../decrypted-cache"
 
 interface Entry {
   status: DecryptStatus
@@ -60,6 +60,21 @@ describe("lock-clear registry", () => {
     await cache.request("k", async () => ({ status: "decrypted", value: "x" }))
     expect(cache.peek("k")).toEqual({ status: "decrypted", value: "x" })
     clearAllDecrypted()
+    expect(cache.peek("k")).toBeUndefined()
+  })
+  it("runs every registered clear even when one throws, then surfaces the failure", async () => {
+    const cache = makeCache()
+    await cache.request("k", async () => ({ status: "decrypted", value: "x" }))
+    // Throw once so the registered clear doesn't poison later clearAllDecrypted calls.
+    let armed = true
+    registerDecryptedCache(() => {
+      if (armed) {
+        armed = false
+        throw new Error("boom")
+      }
+    })
+    expect(() => clearAllDecrypted()).toThrow()
+    // The healthy cache was still cleared despite the sibling throwing.
     expect(cache.peek("k")).toBeUndefined()
   })
 })

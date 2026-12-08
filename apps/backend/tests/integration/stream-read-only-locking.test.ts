@@ -77,16 +77,18 @@ describe("stream write lock statements", () => {
       )
       await grant.query("COMMIT")
       expect((await archivePromise)?.archivedAt).not.toBeNull()
-      expect(
-        (await pool.query("SELECT 1 FROM bot_channel_access WHERE workspace_id=$1 AND bot_id=$2", [workspaceId, botId]))
-          .rowCount
-      ).toBe(1)
+      const granted = await pool.query("SELECT 1 FROM bot_channel_access WHERE workspace_id=$1 AND bot_id=$2", [
+        workspaceId,
+        botId,
+      ])
+      expect(granted.rowCount).toBe(1)
       await pool.query("DELETE FROM bot_channel_access WHERE workspace_id=$1 AND bot_id=$2", [workspaceId, botId])
       await expect(service.addBotToStream(threadId, botId, workspaceId, userId)).rejects.toMatchObject({ status: 404 })
-      expect(
-        (await pool.query("SELECT 1 FROM bot_channel_access WHERE workspace_id=$1 AND bot_id=$2", [workspaceId, botId]))
-          .rowCount
-      ).toBe(0)
+      const refused = await pool.query("SELECT 1 FROM bot_channel_access WHERE workspace_id=$1 AND bot_id=$2", [
+        workspaceId,
+        botId,
+      ])
+      expect(refused.rowCount).toBe(0)
       await BotRepository.restore(pool, botId, workspaceId)
       await BotChannelAccessRepository.grantAccess(pool, {
         id: `bca_race_restore_${suffix}`,
@@ -100,6 +102,23 @@ describe("stream write lock statements", () => {
       grant.release()
       archive.release()
     }
+  })
+
+  test("refuses a bot grant on an archived stream", async () => {
+    const archivedId = `stream_archived_grant_${suffix}`
+    await pool.query(
+      "INSERT INTO streams (id,workspace_id,type,visibility,created_by,archived_at) VALUES ($1,$2,'channel','private',$3,NOW())",
+      [archivedId, workspaceId, userId]
+    )
+    await expect(new StreamService(pool).addBotToStream(archivedId, botId, workspaceId, userId)).rejects.toMatchObject({
+      status: 404,
+      code: "STREAM_NOT_FOUND",
+    })
+    const granted = await pool.query(
+      "SELECT 1 FROM bot_channel_access WHERE workspace_id=$1 AND bot_id=$2 AND stream_id=$3",
+      [workspaceId, botId, archivedId]
+    )
+    expect(granted.rowCount).toBe(0)
   })
 
   test("checks thread participation at the effective root for users and bots", async () => {
@@ -197,7 +216,8 @@ describe("stream write lock statements", () => {
         ).toBe("blocked")
         await writer.query("COMMIT")
         await transitionPromise
-        expect((await pool.query("SELECT 1 FROM messages WHERE id=$1", [sent.message.id])).rowCount).toBe(1)
+        const kept = await pool.query("SELECT 1 FROM messages WHERE id=$1", [sent.message.id])
+        expect(kept.rowCount).toBe(1)
       } finally {
         await writer.query("ROLLBACK").catch(() => {})
         writer.release()

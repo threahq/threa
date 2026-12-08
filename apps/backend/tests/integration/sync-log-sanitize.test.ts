@@ -182,6 +182,23 @@ describe("sanitizeSyncEntries", () => {
     expect(payload.summary.title).toBe("Cited in its own room")
   })
 
+  test("empties stale memoEmbeds inside a replayed message_created payload", async () => {
+    const e = entry("message:created", {
+      workspaceId: testWorkspaceId,
+      streamId: citingChannel,
+      event: {
+        id: "evt_1",
+        eventType: "message_created",
+        payload: { messageId: messageId(), memoEmbeds: [summaryOf(privateMemo, "Was public when logged")] },
+      },
+    })
+
+    const out = await sanitizeSyncEntries(pool, { workspaceId: testWorkspaceId, userId: viewer, entries: [e] })
+
+    const eventPayload = (out[0].payload as { event: { payload: { memoEmbeds: unknown[] } } }).event.payload
+    expect(eventPayload.memoEmbeds).toEqual([])
+  })
+
   test("re-hydrates slots per viewer: withheld sources turn private, readable ones refresh", async () => {
     const e = entry("message:created", {
       workspaceId: testWorkspaceId,

@@ -129,6 +129,25 @@ describe("WorkosAuthzAdminService", () => {
       const target = memberships.find((m) => m.userId === otherOwnerUserId)
       expect(target!.roleSlugs).toEqual([WORKSPACE_ROLE_SLUGS.ADMIN])
     })
+
+    test("owner cannot demote themselves", async () => {
+      await seedMembership(pool, orgId, otherOwnerUserId, "om_owner_2", [WORKSPACE_ROLE_SLUGS.OWNER])
+      workos.setOrganizationMemberships(orgId, [
+        stubMembership("om_owner", orgId, ownerUserId, WORKSPACE_ROLE_SLUGS.OWNER),
+        stubMembership("om_owner_2", orgId, otherOwnerUserId, WORKSPACE_ROLE_SLUGS.OWNER),
+        stubMembership("om_admin", orgId, adminUserId, WORKSPACE_ROLE_SLUGS.ADMIN),
+        stubMembership("om_member", orgId, memberUserId, WORKSPACE_ROLE_SLUGS.MEMBER),
+      ])
+      await expectHttpError(
+        service.changeRole({
+          actor: ownerActor,
+          organizationId: orgId,
+          targetUserId: ownerUserId,
+          roleSlug: WORKSPACE_ROLE_SLUGS.ADMIN,
+        }),
+        { status: 422, code: "SELF_DEMOTE" }
+      )
+    })
   })
 
   describe("removeMember", () => {

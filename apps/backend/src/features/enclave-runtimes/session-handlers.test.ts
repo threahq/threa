@@ -540,6 +540,28 @@ describe("createEnclaveSessionHandlers.complete", () => {
     })
   })
 
+  it("does not record usage when the completion lost the RUNNING→COMPLETED race", async () => {
+    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
+    // Lost the gated transition to a concurrent redelivery.
+    spyOn(AgentSessionRepository, "completeSession").mockResolvedValue(null)
+    spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
+    const tx = {} as never
+    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
+      fn(tx)) as never)
+    const findMessage = spyOn(MessageRepository, "findById")
+    const insertEvent = spyOn(StreamEventRepository, "insert")
+    const { handlers, recordUsage, emit } = makeHandlers()
+    const res = fakeRes()
+
+    await handlers.complete(req("session_1", COMPLETE_BODY_WITH_USAGE), res)
+
+    expect(res.statusCode).toBe(204)
+    expect(recordUsage).not.toHaveBeenCalled() // gated on the won transition → no double-charge
+    expect(findMessage).not.toHaveBeenCalled()
+    expect(insertEvent).not.toHaveBeenCalled() // no double-emit
+    expect(emit).not.toHaveBeenCalled()
+  })
+
   it("dispatches a catch-up enclave turn for a user message that arrived mid-turn", async () => {
     spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
     spyOn(AgentSessionRepository, "completeSession").mockResolvedValue(SESSION)
@@ -812,6 +834,17 @@ describe("createEnclaveSessionHandlers callback binding (Phase 2.4b)", () => {
     expect(createMessage).not.toHaveBeenCalled()
   })
 
+  it("403s a presented token when the session row carries none", async () => {
+    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
+      ...SESSION!,
+      callbackTokenHash: null,
+    } as typeof SESSION)
+    const { handlers } = makeHandlers()
+    await expect(
+      handlers.message(req("session_1", MESSAGE_BODY, tokenHeader("cbtok_any")), fakeRes())
+    ).rejects.toMatchObject({ status: 403, code: "CALLBACK_TOKEN_MISMATCH" })
+  })
+
   it("accepts the matching token and writes the reply", async () => {
     spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(BOUND_SESSION)
     spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
@@ -843,6 +876,17 @@ describe("createEnclaveSessionHandlers callback binding (Phase 2.4b)", () => {
       handlers.message(req("session_1", MESSAGE_BODY, tokenHeader("cbtok_good")), fakeRes())
     ).rejects.toMatchObject({ status: 400, code: "E2E_WRONG_KEY_GENERATION" })
     expect(createMessage).not.toHaveBeenCalled()
+  })
+
+  it("rejects a wrong-generation sealed step", async () => {
+    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
+      ...BOUND_SESSION!,
+      replyKeyGeneration: 1,
+    } as typeof SESSION)
+    const { handlers } = makeHandlers()
+    await expect(
+      handlers.steps(req("session_1", STEP_BODY, tokenHeader("cbtok_good")), fakeRes())
+    ).rejects.toMatchObject({ status: 400, code: "E2E_WRONG_KEY_GENERATION" })
   })
 
   // Every guarded callback route consults the same chokepoint; these pin the

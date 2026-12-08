@@ -1494,6 +1494,116 @@ describe("registerWorkspaceSocketHandlers", () => {
     cleanup()
   })
 
+  it.each([
+    [
+      "stream:read_messages",
+      {
+        authorId: "member_1",
+        streamId: "stream_1",
+        readMessageIds: ["msg_5"],
+        lastReadEventId: "evt_4",
+        lastReadSequence: "40",
+        lastReadOrdinal: 4,
+      },
+    ],
+    ["stream:inbox_updated", { authorId: "member_1", streamIds: ["stream_1"], held: true }],
+    [
+      "actor_copy:upserted",
+      {
+        actorCopy: { id: "persona_host", workspaceId: "ws_other", originWorkspaceId: "ws_host", name: "Elsewhere" },
+      },
+    ],
+    [
+      "agent_config:updated",
+      {
+        agentId: "persona_forked",
+        persona: {
+          id: "persona_forked",
+          slug: "forked",
+          name: "Forked elsewhere",
+          description: null,
+          avatarEmoji: null,
+          avatarUrl: null,
+          model: "openrouter:anthropic/claude-opus-5",
+          kind: "custom",
+          ownerUserId: null,
+          isCustomized: true,
+          status: "active",
+        },
+      },
+    ],
+    [
+      "stream_connection:updated",
+      {
+        streamId: "stream_shared",
+        connection: {
+          id: "strconn_1",
+          role: "host",
+          state: "revoked",
+          revision: 3,
+          streamId: "stream_shared",
+          remoteWorkspaceId: "ws_partner",
+          remoteWorkspaceName: "Partner",
+          remoteWorkspaceIconKey: null,
+          partnerVisibility: "public",
+          invitedBy: "member_1",
+          acceptedBy: null,
+          expiresAt: "2026-10-08T00:00:00.000Z",
+        },
+      },
+    ],
+    [
+      "conversation:updated",
+      { conversation: { id: "conv_x", topicSummary: "elsewhere", lastActivityAt: "2026-06-22T12:00:00.000Z" } },
+    ],
+  ] as const)("writes nothing when %s arrives for another workspace", async (eventType, payload) => {
+    await Promise.all([db.personas.clear(), db.streamConnections.clear(), db.conversations.clear()])
+    const unread = {
+      id: "ws_1",
+      workspaceId: "ws_1",
+      unreadCounts: { stream_1: 6 },
+      mentionCounts: {},
+      activityCounts: {},
+      unreadActivityCount: 0,
+      unreadActivities: [],
+      latestOrdinals: { stream_1: 10 },
+      mutedStreamIds: [],
+      inboxHeldStreamIds: [],
+      _cachedAt: 1,
+    }
+    await db.unreadState.put(unread)
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap())
+    const bootstrapBefore = queryClient.getQueryData(workspaceKeys.bootstrap("ws_1"))
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries")
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+    await emitAsync(eventType, { workspaceId: "ws_other", ...payload })
+    await new Promise((r) => setTimeout(r, 20))
+
+    expect({
+      unreadState: await db.unreadState.toArray(),
+      streamReadState: await db.streamReadState.toArray(),
+      actorCopies: await db.actorCopies.toArray(),
+      personas: await db.personas.toArray(),
+      streamConnections: await db.streamConnections.toArray(),
+      conversations: await db.conversations.toArray(),
+      bootstrapUnchanged: queryClient.getQueryData(workspaceKeys.bootstrap("ws_1")) === bootstrapBefore,
+      invalidations: invalidate.mock.calls,
+    }).toEqual({
+      unreadState: [unread],
+      streamReadState: [],
+      actorCopies: [],
+      personas: [],
+      streamConnections: [],
+      conversations: [],
+      bootstrapUnchanged: true,
+      invalidations: [],
+    })
+    cleanup()
+  })
+
   it("should refetch a cached stream bootstrap when stream:updated changes its disconnectedAt, and only then", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const host = { id: "ws_host", name: "Acme", iconKey: null }
@@ -2618,6 +2728,64 @@ describe("registerWorkspaceSocketHandlers", () => {
     cleanup()
   })
 
+  it("a sequence-less stream:read never overwrites an EXISTING frontier", async () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(
+      workspaceKeys.bootstrap("ws_1"),
+      makeBootstrap({
+        users: [makeWorkspaceUser()],
+        streams: [],
+        streamMemberships: [
+          {
+            streamId: "stream_1",
+            memberId: "member_1",
+            notificationLevel: null,
+            joinedAt: new Date().toISOString(),
+          },
+        ],
+        streamReadState: {
+          stream_1: { lastReadEventId: "event_new", lastReadSequence: "20", lastReadAt: null },
+        },
+      })
+    )
+    await db.streamReadState.put({
+      id: "ws_1:stream_1",
+      workspaceId: "ws_1",
+      streamId: "stream_1",
+      lastReadEventId: "event_new",
+      lastReadSequence: "20",
+      lastReadAt: null,
+      _cachedAt: Date.now(),
+    })
+
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+    // Legacy payload: no lastReadSequence. Event ids are not order-comparable,
+    // so the frontier must not be touched — the next bootstrap reconciles.
+    emit("stream:read", {
+      workspaceId: "ws_1",
+      authorId: "member_1",
+      streamId: "stream_1",
+      lastReadEventId: "event_legacy",
+      lastReadOrdinal: 3,
+    })
+
+    await Promise.resolve()
+
+    const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
+    expect(bootstrap?.streamReadState?.stream_1?.lastReadEventId).toBe("event_new")
+    expect(bootstrap?.streamReadState?.stream_1?.lastReadSequence).toBe("20")
+    await vi.waitFor(async () => {
+      expect(await db.streamReadState.get("ws_1:stream_1")).toMatchObject({
+        lastReadEventId: "event_new",
+        lastReadSequence: "20",
+      })
+    })
+
+    cleanup()
+  })
+
   it("stream:read_set SETs the standalone frontier — explicit unread may regress it, null included", async () => {
     const queryClient = new QueryClient()
     queryClient.setQueryData(
@@ -3613,6 +3781,21 @@ describe("stream:member_removed board cleanup", () => {
 
   beforeEach(async () => {
     await db.conversations.clear()
+  })
+
+  it("drops the stream's board rows when the viewer loses access to a private stream", async () => {
+    await seedBoardRow("conv_x", "ws_1", "thread_x", "chan_x")
+    await seedBoardRow("conv_keep", "ws_1", "chan_y", "chan_y")
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", seededClient("private"), handlerRefs)
+
+    emit("stream:member_removed", { workspaceId: "ws_1", streamId: "chan_x", memberId: "member_1" })
+
+    await vi.waitFor(async () => {
+      expect(await db.conversations.get(["ws_1", "conv_x"])).toBeUndefined()
+    })
+    expect(await db.conversations.get(["ws_1", "conv_keep"])).toBeDefined()
+    cleanup()
   })
 
   it("drops the cached threads of a private root the viewer was removed from (INV-62)", async () => {

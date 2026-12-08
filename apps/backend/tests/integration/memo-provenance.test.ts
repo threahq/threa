@@ -287,6 +287,23 @@ describe("agent memo provenance", () => {
 
       expect(saved).toEqual({ ok: true, memoId: visible, title: "Rollout plan", deduped: true, scope: "workspace" })
     })
+
+    test("should insert a new memo when no audience resolved and the near-identical memo cites a stream the room can't read", async () => {
+      const stream = streamId()
+      await seedChannel(stream)
+      const anchor = await seedMessage(stream, "the rollout starts on Monday")
+      const hidden = await seedAgentMemo(stream, anchor, [stream, research])
+
+      const saved = await saveAgentMemo({ streamId: stream, anchor, provenanceStreamIds: [], audience: null })
+
+      expect(saved).toEqual({
+        ok: true,
+        memoId: expect.not.stringContaining(hidden),
+        title: "Rollout plan",
+        deduped: false,
+        scope: "workspace",
+      })
+    })
   })
 
   describe("processBatch shows, dedupes against and retires only memos the room reads", () => {
@@ -450,6 +467,23 @@ describe("agent memo provenance", () => {
       expect(shownToMemorizer).toEqual([[visible]])
     })
 
+    test("should insert a new memo when the only near-identical memo cites a stream the room can't read", async () => {
+      const { room, anchor, queueCapture } = await seedRoom()
+      const hidden = await seedMemo(
+        { sourceMessageId: anchor, sourceStreamIds: [room, research] },
+        false,
+        captureEmbedding
+      )
+      await queueCapture()
+
+      const { result, active } = await capture(room)
+
+      expect({ result, active: active.map((memo) => (memo.id === hidden ? "hidden" : "new")).sort() }).toEqual({
+        result: { processed: 1, memosCreated: 1 },
+        active: ["hidden", "new"],
+      })
+    })
+
     test("should give a revision the sources and browse need of the agent memo it supersedes", async () => {
       const { room, pub, anchor, queueCapture } = await seedRoom()
       const retired = await seedMemo({ sourceMessageId: anchor, sourceStreamIds: [room, pub] }, true, unitVector(1403))
@@ -476,6 +510,67 @@ describe("agent memo provenance", () => {
             authoredByKind: AuthoredByKinds.PIPELINE,
           },
         ],
+      })
+    })
+
+    describe("repository reads gate on the audience", () => {
+      test("should leave out of the conversation's memos one citing a stream the room can't read, unless no audience is given", async () => {
+        const { room, anchor, conversation } = await seedRoom()
+        const conv = await conversation()
+        const visible = await seedMemo(
+          { sourceConversationId: conv, cites: anchor, sourceStreamIds: [room] },
+          false,
+          unitVector(1410)
+        )
+        const hidden = await seedMemo(
+          { sourceConversationId: conv, cites: anchor, sourceStreamIds: [room, research] },
+          false,
+          unitVector(1411)
+        )
+        const idsFor = async (audiences: MemoAudience[]) =>
+          (
+            await MemoRepository.findActiveBySourceConversation(
+              pool,
+              threaMemoryQueries,
+              testWorkspaceId,
+              conv,
+              audiences
+            )
+          )
+            .map((memo) => memo.id)
+            .sort()
+
+        const [gated, ungated] = await Promise.all([idsFor([{ kind: "room", roomStreamId: room }]), idsFor([])])
+
+        expect({ gated, ungated }).toEqual({ gated: [visible], ungated: [visible, hidden].sort() })
+      })
+
+      test("should leave out of the edited-citation memos one citing a stream the room can't read, unless no audience is given", async () => {
+        const { room, anchor } = await seedRoom()
+        const visible = await seedMemo({ sourceMessageId: anchor, sourceStreamIds: [room] }, false, unitVector(1412))
+        const hidden = await seedMemo(
+          { sourceMessageId: anchor, sourceStreamIds: [room, research] },
+          false,
+          unitVector(1413)
+        )
+        await pool.query(`UPDATE messages SET edited_at = NOW() + INTERVAL '1 minute' WHERE id = $1`, [anchor])
+        const idsFor = async (audiences: MemoAudience[]) =>
+          (
+            await MemoRepository.findActiveMessageMemosCitingEdited(
+              pool,
+              threaMemoryQueries,
+              testWorkspaceId,
+              [anchor],
+              null,
+              audiences
+            )
+          )
+            .map((memo) => memo.id)
+            .sort()
+
+        const [gated, ungated] = await Promise.all([idsFor([{ kind: "room", roomStreamId: room }]), idsFor([])])
+
+        expect({ gated, ungated }).toEqual({ gated: [visible], ungated: [visible, hidden].sort() })
       })
     })
 

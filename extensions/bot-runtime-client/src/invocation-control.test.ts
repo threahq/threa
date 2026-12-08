@@ -1,7 +1,6 @@
 import { describe, expect, it, mock } from "bun:test"
 import {
   InvocationControlManager,
-  parseCancellationReason,
   type ControlSyncResult,
   type InvocationControlSyncRequest,
   type InvocationControlScheduler,

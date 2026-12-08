@@ -124,6 +124,36 @@ describe("generateDecisions", () => {
       fetchSpy.mockRestore()
     }
   })
+
+  it("records an access-log disclose row for the egress", async () => {
+    const fetchSpy = stubDecisions()
+    const recorded: unknown[] = []
+    try {
+      const ai = createAI({
+        openrouter: { apiKey: "test-key" },
+        accessLogSink: { record: (event) => void recorded.push(event) },
+      })
+      await ai.generateDecisions({
+        model: "openrouter:typesafe/jev-1.13",
+        state: STATE,
+        questions: QUESTIONS,
+        context: { workspaceId: "ws_1" },
+        telemetry: { functionId: "test-decision" },
+      })
+
+      expect(recorded).toEqual([
+        {
+          functionId: "test-decision",
+          provider: "openrouter",
+          modelId: "typesafe/jev-1.13",
+          context: { workspaceId: "ws_1" },
+          metadata: undefined,
+        },
+      ])
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
 })
 
 describe("generateDecisions direct from TypeSafe", () => {

@@ -88,6 +88,13 @@ describe("applyStreamActivityOrdinal", () => {
     expect(next.latestOrdinals?.s1).toBe(6)
   })
 
+  it("keeps newer messages unread when an own send applies out of order", () => {
+    const other = applyStreamActivityOrdinal(seeded, "s1", 7, { isOwnMessage: false })
+    const own = applyStreamActivityOrdinal(other, "s1", 6, { isOwnMessage: true })
+    expect(own.unreadCounts.s1).toBe(1)
+    expect(own.latestOrdinals?.s1).toBe(7)
+  })
+
   it("seeds a baseline as the legacy increment when none exists", () => {
     const noBaseline = makeState({ unreadCounts: { s1: 2 }, latestOrdinals: undefined })
     const next = applyStreamActivityOrdinal(noBaseline, "s1", 9, { isOwnMessage: false })
@@ -128,6 +135,17 @@ describe("applyStreamReadOrdinal", () => {
     const read = applyStreamReadOrdinal(seeded, "s1", 8)
     const stale = applyStreamReadOrdinal(read, "s1", 5)
     expect(stale.unreadCounts.s1).toBe(0)
+  })
+
+  it("does not drop held activity on a strictly stale read (below the current position)", () => {
+    // Caught up at ordinal 8; a reaction then arrives. A stale read-to-3 (e.g.
+    // out-of-order delivery) must not wipe activity that arrived after the real read.
+    let state = makeState({ unreadCounts: { s1: 0 }, latestOrdinals: { s1: 8 } })
+    state = upsertActivity(state, act("a1", "s1", "mention"))
+    expect(state.unreadActivityCount).toBe(1)
+    expect(applyStreamReadOrdinal(state, "s1", 3).unreadActivityCount).toBe(1)
+    // A read at the current position (the D5 caught-up heal) still clears it.
+    expect(applyStreamReadOrdinal(state, "s1", 8).unreadActivityCount).toBe(0)
   })
 
   it("sets held membership absolutely to true from the server's post-write inboxHeld", () => {

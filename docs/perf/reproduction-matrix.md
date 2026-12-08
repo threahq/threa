@@ -4,10 +4,8 @@ Thirteen scenarios, each with the exact `perf-seed` invocation that builds its
 fixture and the capture marks that prove it ran. Operator-run: nothing here is
 asserted in CI, because every threshold worth measuring is device-dependent.
 
-Two things are automated: `scripts/perf-seed-plan.test.ts` (unit tests over the
-pure planning logic) and `tests/browser/perf-capture.spec.ts`, which proves
-the capture plumbing works end to end and carries no content. Neither asserts
-timings.
+One thing is automated: `scripts/perf-seed-plan.test.ts`, unit tests over the
+pure planning logic. It asserts no timings.
 
 ## Running a scenario
 

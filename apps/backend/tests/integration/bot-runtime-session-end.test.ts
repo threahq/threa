@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { seedBotRuntimeFixture, testContentJson, type BotRuntimeFixture, botRuntimeServiceFor } from "./setup"
+import { StreamTypes, Visibilities } from "@threahq/types"
 import { BotRuntimeSessionLinkRepository } from "../../src/features/bot-runtimes"
 import { MessageRepository } from "../../src/features/messaging"
+import { StreamEventRepository, StreamRepository } from "../../src/features/streams"
 import { botRuntimeSessionLinkId, messageId, streamId } from "../../src/lib/id"
 
 describe("ending a bot runtime session", () => {
@@ -117,6 +119,39 @@ describe("ending a bot runtime session", () => {
       runtimeSessionId: "thread-session",
       status: "active",
     })
+  })
+
+  test("`/done` archives only a thread the bot opened, and only once", async () => {
+    const { stream: thread } = await attachThread("guard-instance", "guard-session")
+    const anchor = await anchorMessage()
+    const userThreadId = streamId()
+    await StreamRepository.insert(pool, {
+      id: userThreadId,
+      workspaceId: workspace,
+      type: StreamTypes.THREAD,
+      visibility: Visibilities.PRIVATE,
+      parentStreamId: root,
+      parentAnchorId: anchor.id,
+      rootStreamId: root,
+      createdBy: author,
+    })
+    const archive = (streamIdToClose: string) =>
+      service().archiveOwnCommandThread(pool, { workspaceId: workspace, botId: bot, streamId: streamIdToClose })
+
+    expect({
+      ownThread: await archive(thread.id),
+      ownThreadAgain: await archive(thread.id),
+      scratchpad: await archive(root),
+      userThread: await archive(userThreadId),
+    }).toEqual({ ownThread: thread.id, ownThreadAgain: null, scratchpad: null, userThread: null })
+
+    const lifecycle = await StreamEventRepository.list(pool, workspace, thread.id, { types: ["stream_archived"] })
+    expect(lifecycle).toMatchObject([{ eventType: "stream_archived", actorId: bot, actorType: "bot" }])
+    const untouched = await pool.query<{ archived_at: Date | null }>(
+      "SELECT archived_at FROM streams WHERE id = ANY($1) ORDER BY id",
+      [[root, userThreadId]]
+    )
+    expect(untouched.rows.map((row) => row.archived_at)).toEqual([null, null])
   })
 
   test("cancels pending invocations targeted at the ended session and leaves other pending rows alone", async () => {

@@ -4,7 +4,8 @@ import type { Socket } from "socket.io-client"
 import * as Y from "yjs"
 import type { Stream } from "@threahq/types"
 import { decodeUpdateBase64, encodeUpdateBase64, writeContentJson, ydocToContentJson } from "../../src/features/docs"
-import { WorkspaceService, type AvatarService } from "../../src/features/workspaces"
+import { WorkspaceAuthzService } from "../../src/features/workspace-authz"
+import { UserRepository, WorkspaceService, type AvatarService } from "../../src/features/workspaces"
 import { blockId } from "../../src/lib/id"
 import type { ThreaQueueManager } from "../../src/lib/queue"
 import { getTestIo } from "../setup"
@@ -17,6 +18,7 @@ import {
   createSocket,
   createThread,
   createWorkspace,
+  deleteMessage,
   joinAck,
   joinWorkspace,
   loginAs,
@@ -77,6 +79,16 @@ async function ownerSends(ownerSocket: Socket, otherSocket: Socket, send: () => 
 describe("socket room eviction on lost access", () => {
   let pool: Pool
 
+  async function demoteToGuest(workspaceId: string, userId: string) {
+    const user = await UserRepository.findById(pool, workspaceId, userId)
+    await new WorkspaceAuthzService({ pool }).applyMembershipChange({
+      workspaceId,
+      workosUserId: user!.workosUserId!,
+      roleSlugs: ["guest"],
+      status: "active",
+      lastEventAt: new Date(),
+    })
+  }
   beforeAll(() => {
     pool = new Pool({ connectionString: getTestDatabaseTarget().connectionUrl })
   })
@@ -229,6 +241,65 @@ describe("socket room eviction on lost access", () => {
     }
   })
 
+  test("should stop delivering a channel to a guest once it narrows from guest_public to public", async () => {
+    const { owner, otherUser, workspaceId, ownerSocket, otherSocket } = await setup("guest-public")
+    try {
+      const channel = await createChannel(owner, workspaceId, `evict-guest-public-${testRunId}`, "guest_public")
+      await demoteToGuest(workspaceId, otherUser.id)
+      expect({
+        owner: await joinAck(ownerSocket, roomOf(workspaceId, channel.id)),
+        other: await joinAck(otherSocket, roomOf(workspaceId, channel.id)),
+      }).toEqual({ owner: { ok: true }, other: { ok: true } })
+      const before = record(otherSocket, ["message:created"])
+      await ownerSends(
+        ownerSocket,
+        otherSocket,
+        () => sendMessage(owner, workspaceId, channel.id, "before"),
+        "message:created"
+      )
+      expect(before).toEqual(["message:created"])
+
+      expect((await updateStream(owner, workspaceId, channel.id, { visibility: "public" })).status).toBe(200)
+      const seen = record(otherSocket, ["message:created"])
+      await ownerSends(
+        ownerSocket,
+        otherSocket,
+        () => sendMessage(owner, workspaceId, channel.id, "after"),
+        "message:created"
+      )
+
+      expect(seen).toEqual([])
+    } finally {
+      ownerSocket.disconnect()
+      otherSocket.disconnect()
+    }
+  })
+
+  test("should stop delivering a public channel to a member demoted to guest", async () => {
+    const { owner, otherUser, workspaceId, ownerSocket, otherSocket } = await setup("demoted")
+    try {
+      const channel = await createChannel(owner, workspaceId, `evict-demoted-${testRunId}`, "public")
+      expect({
+        owner: await joinAck(ownerSocket, roomOf(workspaceId, channel.id)),
+        other: await joinAck(otherSocket, roomOf(workspaceId, channel.id)),
+      }).toEqual({ owner: { ok: true }, other: { ok: true } })
+
+      await demoteToGuest(workspaceId, otherUser.id)
+      const seen = record(otherSocket, ["message:created"])
+      await ownerSends(
+        ownerSocket,
+        otherSocket,
+        () => sendMessage(owner, workspaceId, channel.id, "after"),
+        "message:created"
+      )
+
+      expect(seen).toEqual([])
+    } finally {
+      ownerSocket.disconnect()
+      otherSocket.disconnect()
+    }
+  })
+
   describe("a reader whose only access is a share grant", () => {
     async function sharedDoc(label: string, { hostMember = false } = {}) {
       const context = await setup(label)
@@ -279,6 +350,21 @@ describe("socket room eviction on lost access", () => {
       const { owner, workspaceId, ownerSocket, otherSocket, shareMessageId, appendParagraph } = await sharedDoc("edit")
       try {
         await updateMessage(owner, workspaceId, shareMessageId, "no longer shared")
+        const seen = record(otherSocket, ["doc:updated"])
+        await ownerSends(ownerSocket, otherSocket, appendParagraph, "doc:updated")
+
+        expect(seen).toEqual([])
+      } finally {
+        ownerSocket.disconnect()
+        otherSocket.disconnect()
+      }
+    })
+
+    test("should stop delivering the doc once the share message is deleted", async () => {
+      const { owner, workspaceId, ownerSocket, otherSocket, shareMessageId, appendParagraph } =
+        await sharedDoc("delete")
+      try {
+        await deleteMessage(owner, workspaceId, shareMessageId)
         const seen = record(otherSocket, ["doc:updated"])
         await ownerSends(ownerSocket, otherSocket, appendParagraph, "doc:updated")
 

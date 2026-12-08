@@ -1448,6 +1448,24 @@ describe("registerStreamSocketHandlers — sequence gap detection (INV-53)", () 
     cleanup()
   })
 
+  it("detects gaps on append-style events (membership, sessions) too", async () => {
+    const streamId = "stream_gap_member"
+    await seedPersisted(streamId, "evt_100", 100)
+    const onSequenceGap = vi.fn()
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, new QueryClient(), { onSequenceGap })
+
+    await emit("stream:member_joined", {
+      workspaceId: "ws_1",
+      streamId,
+      event: { ...makeWireEvent("evt_103", streamId, "103"), eventType: "member_joined", payload: {} },
+    })
+
+    expect(onSequenceGap).toHaveBeenCalledWith({ streamId, afterSequence: "100" })
+    expect(await db.events.get(["ws_1", "evt_103"])).toBeDefined()
+    cleanup()
+  })
+
   // -------------------------------------------------------------------------
   // Broadcast-chain detection (INV-61) — exact, no command-event phantoms
   // -------------------------------------------------------------------------
@@ -2374,6 +2392,23 @@ describe("applyStreamBootstrap standalone frontier persistence (non-member unloc
     })
   })
 
+  it("a confirmed absence does not clobber an existing frontier row", async () => {
+    await db.streamReadState.put({
+      id: `ws_1:${streamId}`,
+      workspaceId: "ws_1",
+      streamId,
+      lastReadEventId: "evt_9",
+      lastReadSequence: "42",
+      lastReadAt: "2026-07-24T00:00:00.000Z",
+      _cachedAt: Date.now(),
+    })
+
+    // A snapshot with no row (null) must not wipe a fresher locally-written row.
+    await applyStreamBootstrap("ws_1", streamId, { ...makeBootstrap([], streamId), readState: null })
+
+    expect(await db.streamReadState.get(`ws_1:${streamId}`)).toMatchObject({ lastReadEventId: "evt_9" })
+  })
+
   it("never overwrites an explicit unread-to-zero row with a snapshot frontier that may predate the unread", async () => {
     await db.streamReadState.put({
       id: `ws_1:${streamId}`,
@@ -3043,6 +3078,70 @@ describe("registerStreamSocketHandlers — stream:created never treats an aside 
       stream: anchored("stream_thread_1", "thread"),
     })
     expect((await db.events.get(["ws_1", "evt_anchor"]))?.payload).toMatchObject({ threadId: "stream_thread_1" })
+
+    cleanup()
+  })
+
+  it("should leave this workspace's anchor and stream rows untouched when stream:created or messages:moved arrives for another workspace", async () => {
+    const hostId = "stream_host_copied"
+    const anchor = {
+      ...makeEvent({ id: "evt_anchor_copied", streamId: hostId, sequence: "1", payload: { messageId: "msg_anchor" } }),
+      workspaceId: "ws_1",
+      _sequenceNum: 1,
+      _cachedAt: 1,
+    }
+    await db.events.put(anchor)
+    const queryClient = new QueryClient()
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", hostId, queryClient)
+    const foreignThread: Stream = {
+      id: "stream_thread_copied",
+      workspaceId: "ws_other",
+      type: "thread",
+      displayName: null,
+      slug: null,
+      description: null,
+      visibility: "private",
+      parentStreamId: hostId,
+      parentAnchorId: "msg_anchor",
+      rootStreamId: hostId,
+      companionMode: "off",
+      companionPersonaId: null,
+      createdBy: "user_1",
+      createdAt: "2026-08-20T10:00:00.000Z",
+      updatedAt: "2026-08-20T10:00:00.000Z",
+      archivedAt: null,
+    }
+
+    await emit("stream:created", { workspaceId: "ws_other", streamId: foreignThread.id, stream: foreignThread })
+    await emit("messages:moved", {
+      workspaceId: "ws_other",
+      streamId: hostId,
+      sourceStreamId: hostId,
+      destinationStreamId: foreignThread.id,
+      targetMessageId: "msg_anchor",
+      movedMessageIds: ["msg_anchor"],
+      thread: foreignThread,
+      events: [],
+      removedEventIds: [anchor.id],
+      sourceTombstoneEvent: {
+        id: "event_tomb_copied",
+        streamId: hostId,
+        sequence: "2",
+        eventType: "messages_moved",
+        payload: {},
+        actorId: "user_1",
+        actorType: "user",
+        createdAt: "2026-08-20T10:00:00.000Z",
+      },
+      parentReplyCount: 1,
+      parentThreadSummary: null,
+    })
+
+    expect({ events: await db.events.toArray(), streams: await db.streams.toArray() }).toEqual({
+      events: [anchor],
+      streams: [],
+    })
 
     cleanup()
   })

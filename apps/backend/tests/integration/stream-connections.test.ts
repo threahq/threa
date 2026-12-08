@@ -11,7 +11,7 @@ import {
 } from "@threahq/types"
 import { streamConnectionId } from "@threahq/backend-common"
 import { setupTestDatabase, addTestMember, withTransaction } from "./setup"
-import { UserRepository, WorkspaceRepository } from "../../src/features/workspaces"
+import { ActorCopyRepository, UserRepository, WorkspaceRepository } from "../../src/features/workspaces"
 import { WorkspaceUserPermissionsRepository } from "../../src/features/workspace-authz"
 import { assertStreamWritable, StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
@@ -20,7 +20,8 @@ import { StreamConnectionService } from "../../src/features/stream-connections"
 import { StreamConnectionRepository } from "../../src/features/stream-connections/repository"
 import { ControlPlaneClient } from "../../src/lib/control-plane-client"
 import type { StreamConnectionUpdatedOutboxPayload } from "../../src/lib/outbox"
-import { streamId, userId, workspaceId } from "../../src/lib/id"
+import { attachmentId, extractionId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { AttachmentExtractionRepository, AttachmentRepository } from "../../src/features/attachments"
 
 interface CpRequest {
   path: string
@@ -496,6 +497,103 @@ describe("StreamConnectionService", () => {
     expect(cp.requests).toEqual([])
   })
 
+  test("should answer with the newer projection when the control plane's reply is already stale", async () => {
+    const host = await seedWorkspace("Acme")
+    const partner = await seedWorkspace("Globex")
+    const stream = await seedStream(host.id, host.adminId)
+    const active = activated(snapshot(host, stream.id), partner)
+    const newer = { ...active, revision: active.revision + 1, partnerVisibility: "public" as const }
+    await service.applySnapshot(newer)
+    cp.respond(200, { snapshot: active })
+
+    const accepted = await service.accept({
+      workspaceId: partner.id,
+      userId: partner.adminId,
+      token: "tok_secret",
+      visibility: "private",
+    })
+
+    expect(accepted).toEqual(seenBy(newer, "partner", host))
+  })
+
+  test("should keep the newer state when an older snapshot arrives late", async () => {
+    const host = await seedWorkspace("Acme")
+    const partner = await seedWorkspace("Globex")
+    const stream = await seedStream(host.id, host.adminId)
+    const invited = snapshot(host, stream.id)
+
+    await service.applySnapshot(activated(invited, partner))
+    await service.applySnapshot(invited)
+
+    const listed = await StreamConnectionRepository.listLiveForStream(pool, host.id, stream.id)
+    expect(listed.map((c) => ({ state: c.state, remote: c.remoteWorkspaceId }))).toEqual([
+      { state: "active", remote: partner.id },
+    ])
+  })
+
+  test("should name the channel and call it shareable only while it is an active, unencrypted channel with sharing on", async () => {
+    const host = await seedWorkspace("Acme")
+    const switchedOff = await seedWorkspace("Initech", "off")
+    const channel = await seedStream(host.id, host.adminId)
+    const dm = await seedStream(host.id, host.adminId, StreamTypes.DM)
+    const archived = await seedStream(host.id, host.adminId)
+    await pool.query("UPDATE streams SET archived_at = NOW() WHERE id = $1", [archived.id])
+    const sealed = await seedStream(host.id, host.adminId)
+    await E2eStreamsRepository.markStreamE2e(pool, {
+      streamId: sealed.id,
+      workspaceId: host.id,
+      ownerUserId: host.adminId,
+      ownerUserKeyId: "e2ek_owner",
+    })
+    const offChannel = await seedStream(switchedOff.id, switchedOff.adminId)
+
+    const inHost = { workspaceId: host.id, invitedBy: host.adminId }
+    const answers = await Promise.all([
+      service.describeChannel({ ...inHost, streamId: channel.id }),
+      service.describeChannel({ ...inHost, streamId: dm.id }),
+      service.describeChannel({ ...inHost, streamId: archived.id }),
+      service.describeChannel({ ...inHost, streamId: sealed.id }),
+      service.describeChannel({ ...inHost, streamId: streamId() }),
+      service.describeChannel({ ...inHost, streamId: offChannel.id }),
+      service.describeChannel({ workspaceId: switchedOff.id, streamId: offChannel.id, invitedBy: switchedOff.adminId }),
+    ])
+
+    const named = (stream: { slug: string | null }, shareable: boolean) => ({
+      shareable,
+      slug: stream.slug,
+      displayName: "Launch",
+    })
+    const unknown = { shareable: false, slug: null, displayName: null }
+    expect(answers).toEqual([
+      named(channel, true),
+      named(dm, false),
+      named(archived, false),
+      named(sealed, false),
+      unknown,
+      unknown,
+      named(offChannel, false),
+    ])
+  })
+
+  test("should hide every action while the workspace flag is off", async () => {
+    const host = await seedWorkspace("Acme", "off")
+    const stream = await seedStream(host.id, host.adminId)
+    const ids = { workspaceId: host.id, streamId: stream.id, userId: host.adminId }
+
+    const outcomes = await Promise.allSettled([
+      service.createInvite(ids),
+      service.listForStream(ids),
+      service.revokeInvite({ workspaceId: host.id, connectionId: streamConnectionId(), userId: host.adminId }),
+      service.accept({ workspaceId: host.id, userId: host.adminId, token: "tok", visibility: "public" }),
+      service.assertCanAccept({ workspaceId: host.id, userId: host.adminId }),
+    ])
+
+    expect(outcomes.map((o) => (o.status === "rejected" ? (o.reason as { status: number; code: string }) : o))).toEqual(
+      Array(5).fill(expect.objectContaining({ status: 404, code: StreamConnectionErrorCodes.DISABLED }))
+    )
+    expect(cp.requests).toEqual([])
+  })
+
   describe("when a share is disconnected", () => {
     /** A host channel shared with a partner in this region, whose copy holds one thread. */
     async function seedShare() {
@@ -630,6 +728,136 @@ describe("StreamConnectionService", () => {
         disconnected: {
           channel: refusal(StreamReadOnlyReasons.DISCONNECTED),
           thread: refusal(StreamReadOnlyReasons.DISCONNECTED),
+        },
+      })
+    })
+
+    test("should refuse the other side's files and their extractions on both sides while the share is ended, keep each side's own, and serve them again on a reconnect", async () => {
+      const { host, partner, channel, thread, active } = await seedShare()
+      const pat = await UserRepository.insertCopy(pool, {
+        id: userId(),
+        workspaceId: host.id,
+        originWorkspaceId: partner.id,
+        name: "Pat",
+        slug: `pat-${partner.id.slice(-6).toLowerCase()}`,
+      })
+      await UserRepository.insertCopy(pool, {
+        id: host.adminId,
+        workspaceId: partner.id,
+        originWorkspaceId: host.id,
+        name: "Ada",
+        slug: `ada-${host.id.slice(-6).toLowerCase()}`,
+      })
+      const persona = "persona_ariadne_copy"
+      await ActorCopyRepository.upsert(pool, {
+        workspaceId: partner.id,
+        originWorkspaceId: host.id,
+        actors: [{ id: persona, name: "Ariadne", avatarEmoji: null }],
+      })
+      const file = async (wsId: string, inStream: string, uploadedBy: string) => {
+        const id = attachmentId()
+        await AttachmentRepository.insert(pool, {
+          id,
+          workspaceId: wsId,
+          streamId: inStream,
+          uploadedBy,
+          filename: "notes.txt",
+          mimeType: "text/plain",
+          sizeBytes: 12,
+          storagePath: `${wsId}/${id}/notes.txt`,
+          safetyStatus: "clean",
+        })
+        const msgId = messageId()
+        await AttachmentRepository.attachToMessage(pool, wsId, [id], msgId, inStream)
+        await AttachmentExtractionRepository.insert(pool, {
+          id: extractionId(),
+          attachmentId: id,
+          workspaceId: wsId,
+          contentType: "document",
+          summary: "notes",
+        })
+        return { wsId, id, msgId }
+      }
+      const files = {
+        hostFromPartner: await file(host.id, channel.id, pat!.id),
+        hostOwn: await file(host.id, channel.id, host.adminId),
+        partnerFromHost: await file(partner.id, thread.id, host.adminId),
+        partnerFromHostAgent: await file(partner.id, channel.id, persona),
+        partnerOwn: await file(partner.id, channel.id, partner.adminId),
+      }
+      const refused = async () => {
+        const endedIds = new Set([
+          ...(await AttachmentRepository.listFromEndedShare(pool, host.id, [
+            files.hostFromPartner.id,
+            files.hostOwn.id,
+          ])),
+          ...(await AttachmentRepository.listFromEndedShare(pool, partner.id, [
+            files.partnerFromHost.id,
+            files.partnerFromHostAgent.id,
+            files.partnerOwn.id,
+          ])),
+        ])
+        const searchable = new Set(
+          [
+            ...(await AttachmentRepository.searchWithExtractions(pool, {
+              workspaceId: host.id,
+              streamIds: [channel.id],
+            })),
+            ...(await AttachmentRepository.searchWithExtractions(pool, {
+              workspaceId: partner.id,
+              streamIds: [channel.id, thread.id],
+            })),
+          ].map((a) => a.id)
+        )
+        const withExtraction = new Map(
+          (
+            await Promise.all(
+              [host.id, partner.id].map((wsId) =>
+                AttachmentRepository.findByMessageIdsWithExtractions(
+                  pool,
+                  wsId,
+                  Object.values(files)
+                    .filter((f) => f.wsId === wsId)
+                    .map((f) => f.msgId)
+                )
+              )
+            )
+          ).flatMap((byMessage) => [...byMessage.values()].flat().map((a) => [a.id, a.extraction !== null] as const))
+        )
+        return Object.fromEntries(
+          Object.entries(files).map(([name, f]) => [
+            name,
+            { refused: endedIds.has(f.id), searchable: searchable.has(f.id), extracted: withExtraction.get(f.id) },
+          ])
+        )
+      }
+
+      const whileShared = await refused()
+      await service.applySnapshot(ended(active))
+      const whileEnded = await refused()
+      await service.applySnapshot(activated(snapshot(host, channel.id), partner))
+
+      expect({ whileShared, whileEnded, reconnected: await refused() }).toEqual({
+        whileShared: {
+          hostFromPartner: { refused: false, searchable: true, extracted: true },
+          hostOwn: { refused: false, searchable: true, extracted: true },
+          partnerFromHost: { refused: false, searchable: true, extracted: true },
+          partnerFromHostAgent: { refused: false, searchable: true, extracted: true },
+          partnerOwn: { refused: false, searchable: true, extracted: true },
+        },
+        whileEnded: {
+          hostFromPartner: { refused: true, searchable: false, extracted: false },
+          hostOwn: { refused: false, searchable: true, extracted: true },
+          partnerFromHost: { refused: true, searchable: false, extracted: false },
+          partnerFromHostAgent: { refused: true, searchable: false, extracted: false },
+          partnerOwn: { refused: false, searchable: true, extracted: true },
+        },
+        reconnected: {
+          hostFromPartner: { refused: false, searchable: true, extracted: true },
+          hostOwn: { refused: false, searchable: true, extracted: true },
+          partnerFromHost: { refused: false, searchable: true, extracted: true },
+          partnerFromHostAgent: { refused: false, searchable: true, extracted: true },
+          partnerOwn: { refused: false, searchable: true, extracted: true },
         },
       })
     })

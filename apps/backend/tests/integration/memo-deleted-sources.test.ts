@@ -139,6 +139,35 @@ describe("memo sources: deleted and edited messages", () => {
     ])
   }
 
+  /** A thread under the conversation's first message, holding one reply. */
+  async function seedThreadReply(seeded: Seeded): Promise<{ threadId: string; replyId: string }> {
+    const threadId = streamId()
+    const replyId = messageId()
+    await withTransaction(pool, async (client) => {
+      await StreamRepository.insert(client, {
+        id: threadId,
+        workspaceId: testWorkspaceId,
+        type: StreamTypes.THREAD,
+        visibility: Visibilities.PUBLIC,
+        parentStreamId: seeded.streamId,
+        rootStreamId: seeded.streamId,
+        parentAnchorId: seeded.messageIds[0],
+        createdBy: testUserId,
+        memoryMode: MemoryModes.AUTO,
+      })
+      await MessageRepository.insert(client, {
+        workspaceId: testWorkspaceId,
+        id: replyId,
+        streamId: threadId,
+        sequence: 1n,
+        authorId: testUserId,
+        authorType: "user",
+        ...testMessageContent("the flag flips on Wednesday"),
+      })
+    })
+    return { threadId, replyId }
+  }
+
   async function deleteMessage(seeded: { streamId: string }, id: string): Promise<void> {
     const deleted = await MessageRepository.softDelete(pool, testWorkspaceId, id)
     await handler.run({
@@ -367,6 +396,78 @@ describe("memo sources: deleted and edited messages", () => {
     })
   })
 
+  test("a thread message deleted while save_memo saves in that thread retires the memo", async () => {
+    const seeded = await seedConversation()
+    const { threadId, replyId } = await seedThreadReply(seeded)
+    const findNearDuplicate = MemoRepository.findNearDuplicate
+    let deletion: Promise<void> | undefined
+    const spy = spyOn(MemoRepository, "findNearDuplicate").mockImplementation(async (...args) => {
+      deletion ??= deleteMessage({ streamId: threadId }, replyId)
+      await finishedOrBlocked(deletion, seeded.streamId)
+      return findNearDuplicate(...args)
+    })
+
+    try {
+      await capturingService().saveMemo({
+        workspaceId: testWorkspaceId,
+        streamId: threadId,
+        sessionId: null,
+        sourceStreamIds: [threadId, seeded.streamId],
+        provenanceStreamIds: [],
+        audience: null,
+        requiresBrowse: true,
+        title: "Flag flip",
+        abstract: "The flag flips on Wednesday.",
+        keyPoints: [],
+        tags: [],
+        knowledgeType: "decision",
+        sourceMessageIds: [replyId],
+      })
+      await deletion
+    } finally {
+      spy.mockRestore()
+    }
+
+    expect(await activeMemosCiting(replyId)).toBe(0)
+  })
+
+  describe("reflective capture", () => {
+    async function capture(
+      seeded: Seeded,
+      cited: { streamId: string; messageId: string },
+      onClassify: () => Promise<void>
+    ): Promise<string[][]> {
+      const session = `session_${seeded.conversationId}`
+      await capturingService(async () => {
+        await onClassify()
+        return worthy
+      }).captureSessionReflection({
+        workspaceId: testWorkspaceId,
+        streamId: seeded.streamId,
+        sessionId: session,
+        digest: "Trigger: when does the flag flip?",
+        anchorMessageId: seeded.messageIds[0],
+        participantIds: [testUserId],
+        citedStreamIds: [cited.streamId],
+        citedMessageIds: [cited.messageId],
+        requiresBrowse: false,
+      })
+      const { rows } = await pool.query(`SELECT source_message_ids FROM memos WHERE source_session_id = $1`, [session])
+      return rows.map((row) => row.source_message_ids)
+    }
+
+    test("research deleted while the model calls run captures nothing", async () => {
+      const seeded = await seedConversation()
+      const { threadId, replyId } = await seedThreadReply(seeded)
+
+      const sources = await capture(seeded, { streamId: threadId, messageId: replyId }, () =>
+        deleteMessage({ streamId: threadId }, replyId)
+      )
+
+      expect(sources).toEqual([])
+    })
+  })
+
   describe("editing a source of a saved memo", () => {
     async function seedSavedMemo(
       seeded: Seeded,
@@ -449,6 +550,21 @@ describe("memo sources: deleted and edited messages", () => {
         status: MemoStatuses.SUPERSEDED,
         revised: [{ parentMemoId: memo, abstract: "The rollout starts on Tuesday with the flag off." }],
       })
+    })
+
+    test("a private memo, or one made after the edit, is not shown to the channel's batch", async () => {
+      const seeded = await seedConversation()
+      const privateMemo = await seedSavedMemo(seeded, { scope: "user", scopeUserId: testUserId })
+
+      await edit(seeded, "the rollout starts on Tuesday")
+      const afterEdit = await seedSavedMemo(seeded)
+      const shown = await reconsider(seeded, false)
+
+      expect({
+        shown,
+        privateMemo: await memoStatus(privateMemo),
+        afterEdit: await memoStatus(afterEdit),
+      }).toEqual({ shown: [], privateMemo: MemoStatuses.ACTIVE, afterEdit: MemoStatuses.ACTIVE })
     })
   })
 

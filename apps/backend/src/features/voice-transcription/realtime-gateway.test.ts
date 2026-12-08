@@ -275,6 +275,20 @@ describe("registerVoiceGateway voice:start", () => {
     })
     expect(cb).toHaveBeenCalledWith({ ok: false, error: "Failed to start voice session", protocolVersion: 3 })
   })
+
+  it("refuses a second start while a session is already active", async () => {
+    const { socket } = setup()
+    await socket.trigger(
+      "voice:start",
+      START_PAYLOAD,
+      mock(() => {})
+    )
+
+    const cb = mock(() => {})
+    await socket.trigger("voice:start", START_PAYLOAD, cb)
+
+    expect(cb).toHaveBeenCalledWith({ ok: false, error: "Session already started", protocolVersion: 3 })
+  })
 })
 
 describe("registerVoiceGateway lifecycle", () => {

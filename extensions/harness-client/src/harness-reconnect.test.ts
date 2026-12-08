@@ -1,6 +1,6 @@
 import { describe, expect, it, mock } from "bun:test"
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { homedir, tmpdir } from "node:os"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   harnessReconnectAvailable,

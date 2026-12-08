@@ -103,6 +103,17 @@ describe("isBlockedUrl", () => {
     expect(isBlockedUrl("http://10.255.255.255/")).toBe(true)
   })
 
+  test.each([
+    "http://172.16.0.1/",
+    "http://172.31.255.255/",
+    "http://192.168.1.1/",
+    "http://[::]:8080/",
+    "http://[0:0:0:0:0:0:0:0]/",
+    "not-a-url",
+  ])("blocks %s (private class B/C, unspecified IPv6, unparseable)", (url) => {
+    expect(isBlockedUrl(url)).toBe(true)
+  })
+
   test("does not block non-private 172.x", () => {
     expect(isBlockedUrl("http://172.15.0.1/")).toBe(false)
     expect(isBlockedUrl("http://172.32.0.1/")).toBe(false)

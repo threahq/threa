@@ -219,6 +219,49 @@ describe("push delivery ledger", () => {
     })
   })
 
+  describe("attempt starts", () => {
+    test("should reject a settle or send record from an earlier start of the same attempt", async () => {
+      const { ws, device } = await planOne()
+      const earlier = await PushDeliveryRepository.startAttempt(pool, {
+        workspaceId: ws,
+        deliveryId: device.id,
+        attempt: 0,
+      })
+      const later = await PushDeliveryRepository.startAttempt(pool, {
+        workspaceId: ws,
+        deliveryId: device.id,
+        attempt: 0,
+      })
+      const staleRecord = await PushDeliveryRepository.recordSend(pool, {
+        workspaceId: ws,
+        deliveryId: device.id,
+        version: earlier!.version,
+        sent: { topic: "t", withReceipt: false, endpointHash: "h" },
+      })
+      const staleSettle = await PushDeliveryRepository.settle(pool, {
+        workspaceId: ws,
+        deliveryId: device.id,
+        version: earlier!.version,
+        settlement: {
+          kind: "terminal",
+          status: PUSH_DELIVERY_STATUSES.ACCEPTED,
+          attempted: true,
+          outcome: "accepted",
+          statusCode: 201,
+          reason: null,
+        },
+      })
+
+      expect({ earlier: earlier?.version, later: later?.version, staleRecord, staleSettle }).toEqual({
+        earlier: 1,
+        later: 2,
+        staleRecord: false,
+        staleSettle: null,
+      })
+      expect(await deviceRow(device.id)).toMatchObject({ status: "pending", version: 2 })
+    })
+  })
+
   describe("settling", () => {
     test("should never start an accepted delivery again on job or cursor replay", async () => {
       const { ws, device } = await planOne()

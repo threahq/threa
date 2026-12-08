@@ -252,6 +252,13 @@ describe("describe_memo viewer", () => {
     })
   })
 
+  test("a turn in a private scratchpad another member can read cannot describe the private memo", async () => {
+    expect(await describeFrom(sharedScratchpadId, privateMemoId)).toEqual({
+      error: "Memo not found, archived, or you don't have access to its source stream",
+      memoId: privateMemoId,
+    })
+  })
+
   test("should describe an agent memo only when a guest audience can read its provenance", async () => {
     expect([await describeAsGuest(memberOnlyMemoId), await describeAsGuest(guestReadableMemoId)]).toEqual([
       { error: "Memo not found, archived, or you don't have access to its source stream", memoId: memberOnlyMemoId },

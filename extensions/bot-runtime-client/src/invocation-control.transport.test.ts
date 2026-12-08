@@ -16,7 +16,6 @@ import {
 import type { ObserveClaimParams } from "./invocation-control"
 import { BotRuntimeTransport } from "./transport"
 import {
-  attachReadySocket,
   FakeScheduler,
   fakeSocket,
   json,

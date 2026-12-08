@@ -455,6 +455,64 @@ describe("calls P2P schema and negotiation state", () => {
     expect(open.rows).toEqual([])
   })
 
+  test("should reject a generation-qualified SFU publish when its transport session closes in flight", async () => {
+    const scenario = await seedScenario()
+    let callId = ""
+    const service = new CallService({
+      pool,
+      featureFlagService: featureFlags,
+      cloudflare: {
+        createSession: async () => ({ sessionId: "cf_sfu" }),
+        addLocalTracks: async () => {
+          await CallTransportSessionRepository.closeGeneration(pool, {
+            workspaceId: scenario.workspaceId,
+            callId,
+            generation: 1,
+          })
+          return {
+            requiresImmediateRenegotiation: false,
+            tracks: [{ trackName: "stale-mic" }],
+          }
+        },
+      } as never,
+    })
+    const started = await service.startCall({
+      ...scenario,
+      userId: scenario.aUserId,
+      mode: "video",
+      mediaIncarnation: "inc_sfu",
+    })
+    callId = started.call.id
+    const session = await service.createEndpointCfSession({
+      workspaceId: scenario.workspaceId,
+      callId,
+      userId: scenario.aUserId,
+      endpointId: started.endpoint.id,
+      mediaIncarnation: "inc_sfu",
+      generation: 1,
+    })
+
+    const result = await service
+      .publishTracks({
+        workspaceId: scenario.workspaceId,
+        callId,
+        userId: scenario.aUserId,
+        endpointId: started.endpoint.id,
+        mediaIncarnation: "inc_sfu",
+        generation: 1,
+        sessionId: session.cfSessionId,
+        sdp: { type: "offer", sdp: "v=0" },
+        tracks: [{ kind: "mic", mid: "0", trackName: "stale-mic" }],
+      })
+      .catch((error: Error & { code?: string }) => error)
+
+    const persisted = await CallEndpointRepository.findById(pool, scenario.workspaceId, started.endpoint.id)
+    expect({
+      code: result instanceof Error ? result.code : null,
+      publishedTracks: persisted?.publishedTracks,
+    }).toEqual({ code: "CALL_STALE_GENERATION", publishedTracks: [] })
+  })
+
   test("should complete, reverse, replay acknowledgements, and retain an abort target until source restoration", async () => {
     const scenario = await seedScenario()
     let sessionCounter = 0

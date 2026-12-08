@@ -8,8 +8,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { HttpError } from "@threahq/backend-common"
 import { AuthorTypes, StreamErrorCodes, Visibilities, type StreamReadOnlyReason, type Visibility } from "@threahq/types"
-import { type Querier } from "../../src/db"
+import { composeSql, type Querier } from "../../src/db"
 import { computeAgentAccessSpec } from "../../src/features/agents"
+import { findUserIdsWithoutBrowse, viewerLacksBrowseSql } from "../../src/features/workspaces"
 import {
   StreamRepository,
   StreamService,
@@ -105,6 +106,91 @@ async function insertStream(
   }
 }
 
+describe("viewer browse fact", () => {
+  let pool: Pool
+  let wsA: string
+  let wsB: string
+
+  interface BrowseCase {
+    role: string
+    mirror?: { slugs: string[]; status?: string }
+    lacksBrowse: boolean
+  }
+
+  const cases: Record<string, BrowseCase> = {
+    memberRole: { role: "member", lacksBrowse: false },
+    adminRole: { role: "admin", lacksBrowse: false },
+    ownerRole: { role: "owner", lacksBrowse: false },
+    guestRole: { role: "guest", lacksBrowse: true },
+    guestMirrorOverMemberRole: { role: "member", mirror: { slugs: ["guest"] }, lacksBrowse: true },
+    memberMirrorOverGuestRole: { role: "guest", mirror: { slugs: ["member"] }, lacksBrowse: false },
+    guestAndMemberMirror: { role: "guest", mirror: { slugs: ["guest", "member"] }, lacksBrowse: false },
+    guestAndUnknownMirror: { role: "member", mirror: { slugs: ["guest", "wizard"] }, lacksBrowse: true },
+    inactiveMemberMirrorOverGuestRole: {
+      role: "guest",
+      mirror: { slugs: ["member"], status: "inactive" },
+      lacksBrowse: true,
+    },
+    inactiveGuestMirrorOverMemberRole: {
+      role: "member",
+      mirror: { slugs: ["guest"], status: "inactive" },
+      lacksBrowse: false,
+    },
+    emptyMirrorOverGuestRole: { role: "guest", mirror: { slugs: [] }, lacksBrowse: true },
+    unknownRole: { role: "wizard", lacksBrowse: true },
+    unknownMirrorOverGuestRole: { role: "guest", mirror: { slugs: ["wizard"] }, lacksBrowse: true },
+    unknownMirrorOverMemberRole: { role: "member", mirror: { slugs: ["wizard"] }, lacksBrowse: false },
+  }
+
+  const ids: Record<string, string> = {}
+  const bot = botId()
+
+  beforeAll(async () => {
+    pool = await setupTestDatabase()
+    wsA = await insertWorkspace(pool, "browse-a")
+    wsB = await insertWorkspace(pool, "browse-b")
+
+    for (const [label, seed] of Object.entries(cases)) {
+      const id = userId()
+      ids[label] = id
+      await insertUser(pool, wsA, id, seed.role)
+      if (seed.mirror) await insertMirror(pool, wsA, id, seed.mirror.slugs, seed.mirror.status)
+
+      const decoyRole = seed.lacksBrowse ? "member" : "guest"
+      await insertUser(pool, wsB, id, decoyRole)
+      await insertMirror(pool, wsB, id, [decoyRole])
+    }
+    await insertUser(pool, wsB, bot, "guest")
+  })
+
+  afterAll(async () => {
+    await pool.end()
+  })
+
+  const expectedLacksBrowse = Object.fromEntries([
+    ...Object.entries(cases).map(([label, seed]) => [label, seed.lacksBrowse]),
+    ["bot", false],
+  ])
+
+  test("should report who lacks browse when users are read in a batch", async () => {
+    const lacking = await findUserIdsWithoutBrowse(pool, wsA, [...Object.values(ids), bot])
+
+    expect(
+      Object.fromEntries([...Object.entries(ids), ["bot", bot]].map(([label, id]) => [label, lacking.has(id)]))
+    ).toEqual(expectedLacksBrowse)
+  })
+
+  test("should report who lacks browse when the condition is spliced into a statement", async () => {
+    const lacksBrowse: Record<string, boolean> = {}
+    for (const [label, id] of [...Object.entries(ids), ["bot", bot]]) {
+      const result = await pool.query<{ lacks: boolean }>(composeSql`SELECT ${viewerLacksBrowseSql(wsA, id)} AS lacks`)
+      lacksBrowse[label] = result.rows[0].lacks
+    }
+
+    expect(lacksBrowse).toEqual(expectedLacksBrowse)
+  })
+})
+
 describe("stream access without membership", () => {
   let pool: Pool
   let wsA: string
@@ -142,6 +228,7 @@ describe("stream access without membership", () => {
     wsA = await insertWorkspace(pool, "access-a")
     wsB = await insertWorkspace(pool, "access-b")
     guest = userId()
+    member = userId()
     await insertUser(pool, wsA, guest, "guest")
     await insertUser(pool, wsA, member, "member")
 
@@ -358,6 +445,28 @@ describe("stream access without membership", () => {
     otherWorkspace: "hidden",
   }
 
+  const memberOutcomes: Outcomes = {
+    P: NOT_A_MEMBER,
+    G: NOT_A_MEMBER,
+    M: "writable",
+    N: "hidden",
+    PG: NOT_A_MEMBER,
+    TP: NOT_A_MEMBER,
+    TPThreadMember: NOT_A_MEMBER,
+    TG: NOT_A_MEMBER,
+    TPG: NOT_A_MEMBER,
+    TM: "writable",
+    TN: "hidden",
+    TStale: "hidden",
+    TNThreadMember: "hidden",
+    TDangling: "hidden",
+    AP: ARCHIVED,
+    AG: ARCHIVED,
+    AM: ARCHIVED,
+    AN: "hidden",
+    otherWorkspace: "hidden",
+  }
+
   const grantlessBotOutcomes: Outcomes = {
     P: NOT_A_MEMBER,
     G: NOT_A_MEMBER,
@@ -401,6 +510,27 @@ describe("stream access without membership", () => {
   function projectedOutcome(projected: { readOnlyReason: StreamReadOnlyReason | null } | null | undefined): Outcome {
     if (!projected) return "hidden"
     return projected.readOnlyReason ? `read-only:${projected.readOnlyReason}` : "writable"
+  }
+
+  type Gate = "hidden" | "reached"
+
+  async function gateOutcome(attempt: () => Promise<unknown>, reachedCodes: string[]): Promise<Gate> {
+    try {
+      await attempt()
+    } catch (error) {
+      if (error instanceof StreamNotFoundError) return "hidden"
+      if (error instanceof HttpError && error.code && reachedCodes.includes(error.code)) return "reached"
+      throw error
+    }
+    return "reached"
+  }
+
+  function gatesReachedWhere(outcomes: Outcomes): Record<string, Gate> {
+    const gates = Object.entries(outcomes).map(([key, outcome]): [string, Gate] => [
+      key,
+      outcome === "hidden" ? "hidden" : "reached",
+    ])
+    return { ...Object.fromEntries(gates), missing: "hidden" }
   }
 
   async function writeAuthorityFor(principal: StreamWritePrincipal) {
@@ -458,6 +588,29 @@ describe("stream access without membership", () => {
     return outcomes
   }
 
+  async function lifecycleGatesFor(principal: StreamWritePrincipal) {
+    const archive: Record<string, Gate> = {}
+    const addMember: Record<string, Gate> = {}
+    const removeMember: Record<string, Gate> = {}
+    for (const key of allKeys()) {
+      archive[key] = await gateOutcome(
+        () => service().setStreamArchived(wsA, idOfKey(key), principal, true),
+        ["FORBIDDEN", "CHANNEL_MANAGEMENT_FORBIDDEN"]
+      )
+      if (principal.kind === "user") {
+        addMember[key] = await gateOutcome(
+          () => service().addMember(idOfKey(key), userId(), wsA, principal.userId),
+          ["MEMBER_NOT_FOUND"]
+        )
+        removeMember[key] = await gateOutcome(
+          () => service().removeMember(idOfKey(key), userId(), wsA, principal.userId),
+          ["LAST_MEMBER"]
+        )
+      }
+    }
+    return principal.kind === "user" ? { archive, addMember, removeMember } : { archive }
+  }
+
   test("should resolve a guest's write authority by the root they read and belong to", async () => {
     expect({
       ...(await writeAuthorityFor(asUser(guest))),
@@ -475,6 +628,32 @@ describe("stream access without membership", () => {
       assertStreamWritable: { ...grantlessBotOutcomes, missing: "hidden" },
       projectStreamForPrincipal: grantlessBotOutcomes,
       projectStreamsForPrincipal: grantlessBotOutcomes,
+    })
+  })
+
+  test("should let a guest reach the lifecycle gates only on the roots they read", async () => {
+    const reached = gatesReachedWhere(guestOutcomes)
+
+    expect(await lifecycleGatesFor(asUser(guest))).toEqual({
+      archive: reached,
+      addMember: reached,
+      removeMember: reached,
+    })
+  })
+
+  test("should let a member reach the lifecycle gates only on the roots they read", async () => {
+    const reached = gatesReachedWhere(memberOutcomes)
+
+    expect(await lifecycleGatesFor(asUser(member))).toEqual({
+      archive: reached,
+      addMember: reached,
+      removeMember: reached,
+    })
+  })
+
+  test("should let a bot with no grants reach the archive gate only on open roots", async () => {
+    expect(await lifecycleGatesFor({ kind: "bot", botId: grantlessBot })).toEqual({
+      archive: gatesReachedWhere(grantlessBotOutcomes),
     })
   })
 
@@ -912,6 +1091,7 @@ describe("agent research scope", () => {
     pool = await setupTestDatabase()
     const seeded = await insertGuestAndMember(pool, "scope")
     ws = seeded.ws
+    member = seeded.member
     const { guest } = seeded
 
     for (const key of keys) ids[key] = streamId()
@@ -965,5 +1145,17 @@ describe("agent research scope", () => {
 
   test("should withhold public channels from an agent when its public channel has a guest member", async () => {
     expect(await readableFor(ids.publicGuestRoom)).toEqual(["G", "publicGuestRoom"])
+  })
+
+  test("should withhold public channels from an agent when its channel is guest_public", async () => {
+    expect(await readableFor(ids.guestPublicRoom)).toEqual(["G", "guestPublicRoom"])
+  })
+
+  test("should withhold public channels but keep the room and its threads when its private channel has a guest member", async () => {
+    expect(await readableFor(ids.guestPrivateRoom)).toEqual(["G", "guestPrivateRoom", "guestPrivateRoomThread"])
+  })
+
+  test("should limit an agent to guest_public channels when its thread has no root", async () => {
+    expect(await readableFor(ids.orphanThread)).toEqual(["G"])
   })
 })

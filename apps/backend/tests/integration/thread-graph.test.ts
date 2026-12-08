@@ -327,6 +327,35 @@ describe("Thread Graph", () => {
       // First creator owns the row; a second caller does not clobber it.
       expect(second.createdBy).toBe(first.createdBy)
     })
+
+    test("an event on another stream is rejected with ANCHOR_NOT_FOUND", async () => {
+      const { wsId, ownerId, actorId, channelId } = await seedChannel("event-crossstream")
+      const other = await streamService.createChannel({
+        workspaceId: wsId,
+        slug: `event-crossstream-other-${Date.now()}`,
+        createdBy: ownerId,
+        visibility: Visibilities.PUBLIC,
+      })
+      const event = await StreamEventRepository.insert(pool, {
+        id: eventId(),
+        workspaceId: wsId,
+        streamId: other.id,
+        eventType: "delegation:created",
+        payload: {},
+        actorId,
+        actorType: "user",
+      })
+
+      await expect(
+        streamService.createThread({
+          workspaceId: wsId,
+          parentStreamId: channelId,
+          parentAnchorId: event.id,
+          createdBy: ownerId,
+          principal: { kind: "user", userId: ownerId },
+        })
+      ).rejects.toMatchObject({ code: "ANCHOR_NOT_FOUND" })
+    })
   })
 
   describe("Projections: streams.reply_count maintenance + thread:updated", () => {

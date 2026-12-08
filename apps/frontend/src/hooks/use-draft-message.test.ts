@@ -323,6 +323,28 @@ describe("useDraftMessage", () => {
       expect(await db.composerLoaded.get([workspaceId, draftKey])).toBeDefined()
     })
 
+    it("a save queued behind another before the send does NOT resurrect the draft when it finally runs", async () => {
+      // Under a slow write chain a keystroke's save can still be waiting when the
+      // send resolves the scope. It was issued for pre-send content, so it is
+      // stale however late it starts.
+      const { result } = renderHook(() => useDraftMessage(workspaceId, draftKey))
+      await act(async () => {
+        const inFlight = result.current.saveDraft(makeDoc("Fi"))
+        const queued = result.current.saveDraft(makeDoc("First m"))
+        await result.current.resolveDraft()
+        await Promise.all([inFlight, queued])
+      })
+
+      expect(await db.composerLoaded.get([workspaceId, draftKey])).toBeUndefined()
+      expect((await db.drafts.toArray()).filter((d) => d.scope === draftKey)).toEqual([])
+
+      // The dropped saves left no identity behind: the next message saves normally.
+      await act(async () => {
+        await result.current.saveDraft(makeDoc("next message"))
+      })
+      expect((await loadedDraft(draftKey))?.contentJson).toEqual(makeDoc("next message"))
+    })
+
     it("an attachment add queued before the send does NOT bring the sent file back when it finally runs", async () => {
       // The composer re-adds an uploading file on every progress tick; one of
       // those adds can still be queued when the send that carried the file
@@ -546,6 +568,25 @@ describe("draft staging (synchronous reload safety)", () => {
 
     await resolveLoadedDraft(workspaceId, draftKey)
 
+    expect(readStagedDraft(workspaceId, draftKey)).toBeNull()
+  })
+
+  it("clears the staging buffer on stash-restore so a reload can't overwrite the restored draft", async () => {
+    // Loaded draft A (with staged keystrokes) plus a separate stash entry B.
+    await upsertLoadedDraft(workspaceId, draftKey, { contentJson: makeDoc("draft A"), attachments: [] })
+    await db.drafts.put({
+      id: "draft_B",
+      workspaceId,
+      scope: draftKey,
+      contentJson: makeDoc("draft B"),
+      attachments: [],
+      clientUpdatedAt: Date.now(),
+    })
+    stageDraftContent(workspaceId, draftKey, makeDoc("draft A edited"))
+
+    await restoreStashedDraftToComposer(workspaceId, draftKey, "draft_B")
+
+    // The swapped-out draft's buffer is gone, so reconcile can't apply it over B.
     expect(readStagedDraft(workspaceId, draftKey)).toBeNull()
   })
 })

@@ -149,6 +149,36 @@ describe("EventService attachment safety checks", () => {
     expect(AttachmentRepository.attachToMessage).not.toHaveBeenCalled()
   })
 
+  it("rejects binding an E2E attachment to a plaintext message (INV-E1 backstop)", async () => {
+    spyOn(AttachmentRepository, "findByIds").mockResolvedValue([
+      {
+        id: "attach_e2e",
+        workspaceId: "ws_1",
+        streamId: null,
+        messageId: null,
+        safetyStatus: AttachmentSafetyStatuses.E2E_UNSCANNED,
+        e2eOnly: true,
+        filename: "encrypted",
+        mimeType: "application/octet-stream",
+        sizeBytes: 10,
+      },
+    ] as any)
+
+    const service = new EventService({} as any)
+    await expect(
+      service.createMessage({
+        workspaceId: "ws_1",
+        streamId: "stream_1",
+        authorId: "usr_1",
+        authorType: "user",
+        contentJson: { type: "doc", content: [] },
+        contentMarkdown: "hello",
+        attachmentIds: ["attach_e2e"],
+      })
+    ).rejects.toThrow("an E2E attachment can only be bound to a sealed message")
+    expect(AttachmentRepository.attachToMessage).not.toHaveBeenCalled()
+  })
+
   // Shared plumbing for the pending-reservation (send-while-uploading) cases.
   const pendingRow = (overrides: Record<string, unknown> = {}) => ({
     id: "attach_pending",
@@ -177,6 +207,15 @@ describe("EventService attachment safety checks", () => {
 
   it("rejects a pending reservation owned by another author", async () => {
     spyOn(AttachmentRepository, "findByIds").mockResolvedValue([pendingRow({ uploadedBy: "usr_other" })] as any)
+    spyOn(MessageRepository, "findByClientMessageId").mockResolvedValue(null)
+
+    const service = new EventService({} as any)
+    await expect(sendPending(service)).rejects.toThrow("this author's own pending upload")
+    expect(AttachmentRepository.attachToMessage).not.toHaveBeenCalled()
+  })
+
+  it("rejects a pending attachment already bound to another message", async () => {
+    spyOn(AttachmentRepository, "findByIds").mockResolvedValue([pendingRow({ messageId: "msg_other" })] as any)
     spyOn(MessageRepository, "findByClientMessageId").mockResolvedValue(null)
 
     const service = new EventService({} as any)
@@ -826,6 +865,36 @@ describe("EventService INV-E1 sink guard", () => {
       code: "E2E_STREAM_REQUIRES_CIPHERTEXT",
     })
     // The guard fires before any write — no orphaned event row.
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it("rejects a half-formed sealed create (ciphertext, no envelope/e2eVersion) into an E2E stream", async () => {
+    // A ciphertext row with no envelope is undecryptable — the sink must require
+    // the full E2E triple, not just the presence of ciphertext.
+    spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_1", e2eEnabled: true } as any)
+    const insert = spyOn(StreamEventRepository, "insert")
+    const service = new EventService({} as any)
+
+    await expect(service.createMessage({ ...baseParams, ciphertext: Buffer.from("opaque") })).rejects.toMatchObject({
+      status: 400,
+      code: "E2E_STREAM_REQUIRES_CIPHERTEXT",
+    })
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it("rejects a ciphertext create into a non-E2E stream (E2E_PAYLOAD_REQUIRES_E2E_STREAM)", async () => {
+    spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_1", e2eEnabled: false } as any)
+    const insert = spyOn(StreamEventRepository, "insert")
+    const service = new EventService({} as any)
+
+    await expect(
+      service.createMessage({
+        ...baseParams,
+        ciphertext: Buffer.from("opaque"),
+        envelope: { v: 2, keyGeneration: 0, iv: "AAAA", aad: "AAAA" },
+        e2eVersion: 2,
+      })
+    ).rejects.toMatchObject({ status: 400, code: "E2E_PAYLOAD_REQUIRES_E2E_STREAM" })
     expect(insert).not.toHaveBeenCalled()
   })
 

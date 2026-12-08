@@ -179,6 +179,20 @@ describe("share privacy boundary", () => {
     expect(await sharesOf(source.id)).toEqual([{ shareMessageId: confirmed.id, targetStreamId: product }])
   })
 
+  test("editing a confirmed share to add a second exposing quote asks", async () => {
+    const leadership = await seedStream("private", [alice])
+    const board = await seedStream("private", [alice])
+    const product = await seedStream("private", [alice, bob])
+    const kept = await seedMessage(leadership)
+    const added = await seedMessage(board)
+    const confirmed = await shareInto(product, quoteOf(leadership, kept.id), { confirmedPrivacyWarning: true })
+
+    await expectConfirmationRequired(
+      editTo(product, confirmed.id, quoteOf(leadership, kept.id), quoteOf(board, added.id))
+    )
+    expect(await sharesOf(added.id)).toEqual([])
+  })
+
   describe("StreamService.listReferenceAudiences", () => {
     const streamService = () => new StreamService(pool)
 
@@ -231,6 +245,36 @@ describe("share privacy boundary", () => {
         self: await ask({ dmUserId: alice }),
         unknown: await ask({ dmUserId: userId() }),
       }).toEqual({ stream: "STREAM_NOT_FOUND", self: "DM_SELF_NOT_ALLOWED", unknown: "MEMBER_NOT_FOUND" })
+    })
+
+    test("a guest's sample names only people the guest can see, while the count covers every reader", async () => {
+      const guestWs = workspaceId()
+      const tag = guestWs.slice(-6).toLowerCase()
+      const people = await withTransaction(pool, async (client) => {
+        await WorkspaceRepository.insert(client, {
+          id: guestWs,
+          name: "Share Privacy Guest",
+          slug: `share-privacy-guest-${guestWs}`,
+          createdBy: userId(),
+        })
+        return {
+          guest: (await addTestMember(client, guestWs, `wos_${tag}_guest`, "guest")).id,
+          seen: (await addTestMember(client, guestWs, `wos_${tag}_seen`)).id,
+          unseen: (await addTestMember(client, guestWs, `wos_${tag}_unseen`)).id,
+          sourceMember: (await addTestMember(client, guestWs, `wos_${tag}_source`)).id,
+        }
+      })
+      const lobby = await seedStream("guest_public", [people.guest, people.seen], undefined, guestWs)
+      const source = await seedStream("private", [people.guest, people.sourceMember], undefined, guestWs)
+
+      expect(
+        await streamService().listReferenceAudiences({
+          workspaceId: guestWs,
+          userId: people.guest,
+          target: { streamId: lobby },
+          streamIds: [source],
+        })
+      ).toEqual([{ streamId: source, count: 2, sampleUserIds: [people.seen] }])
     })
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { channelActivation, isChannelLaunch, launchedWithSettings, readParentCommand } from "./channel-detect"
+import { channelActivation, isChannelLaunch, launchedWithSettings } from "./channel-detect"
 
 // Real launch shapes captured from running sessions (spawn.sh and harnessd).
 const SPAWN_SH_CMD =

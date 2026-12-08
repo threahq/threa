@@ -811,6 +811,26 @@ describe("EmojiImportService", () => {
         { name: "fa", id: a.id, image_id: again.items[0].emojiId, pack_sha: "sha_fa_v2" },
       ])
     })
+
+    test("should refuse an older review's replace when a later one already replaced the image", async () => {
+      const ws = newWorkspaceId()
+      const [a] = (await importPack(ws, ["fa.png"])).emojis
+      const older = await readAgain(ws, [{ ...blob("fa.png"), sha: "sha_fa_v2" }])
+      const later = await readAgain(ws, [{ ...blob("fa.png"), sha: "sha_fa_v3" }])
+      const replace = (review: typeof older) => ({
+        workspaceId: ws,
+        userId: USER,
+        role: MEMBER,
+        importId: review.import.id,
+        items: [{ emojiId: review.items[0].emojiId, name: "fa" }],
+      })
+      await confirm(replace(later))
+
+      expect({ older: await errorOf(confirm(replace(older))), rows: await emojiRows(ws) }).toEqual({
+        older: { status: 409, code: "EMOJI_IMPORT_NOT_READY" },
+        rows: [{ name: "fa", id: a.id, image_id: later.items[0].emojiId, pack_sha: "sha_fa_v3" }],
+      })
+    })
   })
 
   describe("removing a pack", () => {
@@ -871,6 +891,23 @@ describe("EmojiImportService", () => {
           { event_type: "emoji:deleted", payload: { workspaceId: ws, emojiId: a.id, shortcode: "fa" } },
           { event_type: "emoji:deleted", payload: { workspaceId: ws, emojiId: b.id, shortcode: "fb" } },
         ],
+      })
+    })
+
+    test("should refuse a member who uploaded only some of the pack and let an admin remove it", async () => {
+      const ws = newWorkspaceId()
+      const first = await importPack(ws, ["fa.png", "fb.png"])
+      await pool.query(`UPDATE custom_emojis SET created_by = 'usr_other' WHERE id = $1`, [first.emojis[1].id])
+
+      const refused = await errorOf(removePack(ws, PACK))
+      const kept = (await customEmoji(ws)).map((row) => row.name)
+      const removed = await removePack(ws, PACK, { userId: "usr_admin", isAdmin: true })
+
+      expect({ refused, kept, removed: removed.length, after: await customEmoji(ws) }).toEqual({
+        refused: { status: 403, code: "EMOJI_CHANGE_FORBIDDEN" },
+        kept: ["fa", "fb"],
+        removed: 2,
+        after: [],
       })
     })
   })

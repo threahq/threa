@@ -15,27 +15,53 @@
  * passes with BOTH indexes present.
  */
 
+import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamService, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
+import { MemoService, unpinnedResidency } from "@threahq/memory"
+import type { EmbeddingServiceLike } from "@threahq/memory"
+import { createThreaMemoryHost } from "../../src/features/memos"
 import { resolveDeliveryGroups, userGroup, type OutboxEvent } from "../../src/lib/outbox"
 import { userId, workspaceId, messageId } from "../../src/lib/id"
-import { StreamTypes, StreamErrorCodes, type Stream } from "@threahq/types"
+import { MemoScopes, StreamTypes, StreamErrorCodes, type Stream } from "@threahq/types"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
+
+const EMBEDDING_DIMENSIONS = 1536
 
 describe("Aside foundations", () => {
   let pool: Pool
   let streamService: StreamService
+  let memoService: MemoService
   let wsId: string
   let creator: string
   let member: string
   let sequence = 1n
+  let embeddingsIssued = 0
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
     streamService = new StreamService(pool)
+    memoService = new MemoService({
+      host: memoryHost,
+      analyticsReporter: new DisabledAnalyticsReporter(),
+      pool,
+      classifier: {} as never,
+      memorizer: {} as never,
+      messageFormatter: {} as never,
+      embeddingService: {
+        embedBatch: async (texts: string[]) =>
+          texts.map(() => {
+            const vector = new Array(EMBEDDING_DIMENSIONS).fill(0)
+            vector[embeddingsIssued++ % EMBEDDING_DIMENSIONS] = 1
+            return vector
+          }),
+      } as unknown as EmbeddingServiceLike,
+    })
     wsId = workspaceId()
     await withTransaction(pool, async (client) => {
       creator = (await addTestMember(client, wsId, userId())).id
@@ -153,6 +179,41 @@ describe("Aside foundations", () => {
     expect(await StreamMemberRepository.isMember(pool, wsId, channel.id, member)).toBe(false)
     expect(await StreamMemberRepository.isMember(pool, wsId, thread.id, member)).toBe(false)
     expect(await StreamMemberRepository.isMember(pool, wsId, aside.id, member)).toBe(true)
+  })
+
+  test("save_memo with a workspace override from an aside lands user-scoped", async () => {
+    const channel = await createChannel("aside-memo-clamp")
+    const aside = await streamService.createAside({
+      workspaceId: wsId,
+      parentStreamId: channel.id,
+      createdBy: creator,
+    })
+    const sourceId = await insertMessage(aside.id, creator)
+
+    const saved = await memoService.saveMemo({
+      workspaceId: wsId,
+      streamId: aside.id,
+      sessionId: null,
+      sourceStreamIds: [aside.id],
+      provenanceStreamIds: [],
+      audience: null,
+      requiresBrowse: true,
+      title: "Churn numbers are quarterly",
+      abstract: "The churn figures in the deck are quarterly, not monthly.",
+      keyPoints: ["quarterly"],
+      tags: ["metrics"],
+      knowledgeType: "context",
+      sourceMessageIds: [sourceId],
+      invokingUserId: creator,
+      scope: MemoScopes.WORKSPACE,
+    })
+    expect(saved).toMatchObject({ ok: true, scope: MemoScopes.USER })
+
+    const memo = await pool.query<{ scope: string; scope_user_id: string | null }>(
+      `SELECT scope, scope_user_id FROM memos WHERE id = $1`,
+      [(saved as { memoId: string }).memoId]
+    )
+    expect(memo.rows[0]).toEqual({ scope: MemoScopes.USER, scope_user_id: creator })
   })
 
   test("aside is read-only while its direct parent is archived", async () => {

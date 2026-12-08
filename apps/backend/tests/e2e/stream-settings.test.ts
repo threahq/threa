@@ -59,6 +59,7 @@ describe("Stream Settings E2E", () => {
     let adminClient: TestClient
     let memberClient: TestClient
     let workspaceId: string
+    let ownerUserId: string
     let adminUserId: string
     let memberUserId: string
 
@@ -67,9 +68,10 @@ describe("Stream Settings E2E", () => {
       adminClient = new TestClient()
       memberClient = new TestClient()
 
-      await loginAs(ownerClient, testEmail("rm-owner"), "Remove Owner")
+      const ownerUser = await loginAs(ownerClient, testEmail("rm-owner"), "Remove Owner")
       const workspace = await createWorkspace(ownerClient, `Remove Member WS ${testRunId}`)
       workspaceId = workspace.id
+      ownerUserId = await getUserId(ownerClient, workspaceId, ownerUser.id)
 
       const adminUser = await loginAs(adminClient, testEmail("rm-admin"), "Remove Admin")
       await joinWorkspace(adminClient, workspaceId, "admin")
@@ -113,6 +115,16 @@ describe("Stream Settings E2E", () => {
       expect(status).toBe(403)
       const body = data as { error: string }
       expect(body.error).toContain("Insufficient permissions")
+    })
+
+    test("should reject removing the only member", async () => {
+      const channel = await createChannel(ownerClient, workspaceId, `rm-last-${testRunId}`, "private")
+
+      const { status, data } = await removeStreamMember(ownerClient, workspaceId, channel.id, ownerUserId)
+
+      expect(status).toBe(400)
+      const body = data as { error: string }
+      expect(body.error).toContain("only member")
     })
   })
 

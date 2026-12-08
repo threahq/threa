@@ -27,12 +27,15 @@ import {
   AuthorTypes,
   BotInvocationCapabilities,
   BotInvocationTriggers,
+  ENCLAVE_CALLBACK_TOKEN_HEADER,
   THREA_CALLBACK_TOKEN_HEADER,
 } from "@threahq/types"
 import { CommandRegistry, createCommandWorker, insertCommandDispatchedEvent } from "../../src/features/commands"
 import {
   AgentFollowUpService,
   AgentSessionRepository,
+  ARIADNE_AGENT_ID,
+  createPersonaAgentWorker,
   hashCallbackToken,
   withCompanionSession,
 } from "../../src/features/agents"
@@ -42,9 +45,16 @@ import { createPublicApiHandlers, type PublicApiDeps } from "../../src/features/
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
 import { DelegationService } from "../../src/features/delegations"
 import { createDelegationPublicApiHandlers } from "../../src/features/public-api"
+import { createEnclaveSessionHandlers } from "../../src/features/enclave-runtimes/session-handlers"
 import { EnclaveInvocationsRepository } from "../../src/features/enclave-runtimes"
 
 const rejection = (reason: string) => ({ code: "STREAM_READ_ONLY", details: { reason } })
+
+const botCallbackDenialReason = {
+  archived: "archived",
+  public_revoked: "not_a_member",
+  system: "system_stream",
+} as const
 
 describe("deferred generated output authority", () => {
   let pool: Pool
@@ -270,6 +280,29 @@ describe("deferred generated output authority", () => {
       return res
     }) as Response["json"]
     return { res, payloads }
+  }
+
+  async function sendPlaintextCallback(
+    handlers: ReturnType<typeof createPublicApiHandlers>,
+    fixture: BotCallbackFixture,
+    content = "interim bot message"
+  ) {
+    const { res, payloads } = responseRecorder()
+    await handlers.sendBotInvocationMessage(
+      {
+        workspaceId: workspace,
+        params: { invocationId: fixture.invocationId },
+        botApiKey: { botId: fixture.botId },
+        body: {
+          instanceId: fixture.instanceId,
+          claimToken: fixture.claimToken,
+          content,
+          clientMessageId: `remote-send-${fixture.invocationId}-1`,
+        },
+      } as unknown as Request,
+      res
+    )
+    return payloads[0] as { data: { invocationId: string; sessionId: string; messageId: string } }
   }
 
   async function completePlaintextCallback(
@@ -1141,5 +1174,377 @@ describe("deferred generated output authority", () => {
       writer.release()
       archiver.release()
     }
+  })
+
+  test("persona worker rejects missing initiating identity before session execution", async () => {
+    let agentRuns = 0
+    const worker = createPersonaAgentWorker({
+      pool,
+      serverId: "deferred-test",
+      jobQueue: { send: async () => "queue_unused" } as any,
+      agent: {
+        run: async () => {
+          agentRuns += 1
+          return {
+            status: "completed" as const,
+            sessionId: sessionId(),
+            streamId: "unused",
+            personaId: "persona_deferred",
+            messagesSent: 0,
+            sentMessageIds: [],
+            lastSeenSequence: 0n,
+          }
+        },
+      },
+    })
+    const target = await seed({ visibility: "public" })
+
+    for (const [index, triggeredBy] of [undefined, "system"].entries()) {
+      await worker({
+        id: `persona_missing_identity_${index}`,
+        name: "persona.agent",
+        attempt: 0,
+        maxAttempts: 3,
+        data: {
+          workspaceId: workspace,
+          streamId: target,
+          messageId: `trigger_${index}`,
+          personaId: "persona_deferred",
+          triggeredBy,
+        },
+      } as any)
+    }
+    expect(agentRuns).toBe(0)
+  })
+
+  test("plaintext bot completion hides private-revoked and mismatched callback credentials", async () => {
+    const fixture = await seedBotCallback()
+    const handlers = buildBotCallbackHandlers()
+    await completePlaintextCallback(handlers, fixture)
+    await BotChannelAccessRepository.revokeAccess(pool, workspace, fixture.botId, fixture.target)
+    await expect(completePlaintextCallback(handlers, fixture)).rejects.toMatchObject({ status: 404 })
+
+    const visible = await seedBotCallback({ visibility: "public" })
+    const visibleHandlers = buildBotCallbackHandlers()
+    await completePlaintextCallback(visibleHandlers, visible)
+    await expect(
+      completePlaintextCallback(visibleHandlers, visible, { claimToken: "wrong-token" })
+    ).rejects.toMatchObject({ status: 404 })
+    await expect(
+      completePlaintextCallback(visibleHandlers, visible, { instanceId: "wrong-instance" })
+    ).rejects.toMatchObject({ status: 404 })
+
+    const otherBotId = `bot_deferred_${crypto.randomUUID()}`
+    await pool.query("INSERT INTO bots (id, workspace_id, api_key_id, name) VALUES ($1,$2,$3,'Other bot')", [
+      otherBotId,
+      workspace,
+      `key_${crypto.randomUUID()}`,
+    ])
+    await expect(completePlaintextCallback(visibleHandlers, visible, { botId: otherBotId })).rejects.toMatchObject({
+      status: 404,
+    })
+  })
+
+  test("plaintext/sealed trace and interim bot callbacks deny revoked grants without sink rows", async () => {
+    for (const callback of [
+      "plaintext_step",
+      "plaintext_message",
+      "plaintext_message_hidden",
+      "sealed_step",
+      "sealed_message",
+    ] as const) {
+      const fixture = await seedBotCallback({
+        visibility: callback === "plaintext_message_hidden" ? "private" : "public",
+        sealed: callback === "sealed_step" || callback === "sealed_message",
+      })
+      const handlers = buildBotCallbackHandlers()
+      await BotChannelAccessRepository.revokeAccess(pool, workspace, fixture.botId, fixture.target)
+      const { res } = responseRecorder()
+      if (callback === "plaintext_step") {
+        await expect(
+          handlers.recordBotInvocationStep(
+            {
+              workspaceId: workspace,
+              params: { invocationId: fixture.invocationId },
+              botApiKey: { botId: fixture.botId },
+              body: {
+                instanceId: fixture.instanceId,
+                claimToken: fixture.claimToken,
+                stepType: "thinking",
+                content: "must not land",
+              },
+            } as unknown as Request,
+            res
+          )
+        ).rejects.toMatchObject(rejection("not_a_member"))
+      } else if (callback === "plaintext_message" || callback === "plaintext_message_hidden") {
+        await expect(sendPlaintextCallback(handlers, fixture, "must not land")).rejects.toMatchObject(
+          callback === "plaintext_message_hidden" ? { code: "STREAM_NOT_FOUND" } : rejection("not_a_member")
+        )
+      } else if (callback === "sealed_step") {
+        await expect(
+          handlers.recordBotInvocationSealedStep(
+            {
+              workspaceId: workspace,
+              params: { invocationId: fixture.invocationId },
+              botApiKey: { botId: fixture.botId },
+              header: () => fixture.claimToken,
+              body: {
+                stepId: `step_${crypto.randomUUID()}`,
+                stepType: "thinking",
+                ciphertext: Buffer.from("sealed step").toString("base64"),
+                envelope: { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" },
+              },
+            } as unknown as Request,
+            res
+          )
+        ).rejects.toMatchObject(rejection("not_a_member"))
+      } else {
+        await expect(
+          handlers.sendBotInvocationSealedMessage(
+            {
+              workspaceId: workspace,
+              params: { invocationId: fixture.invocationId },
+              botApiKey: { botId: fixture.botId },
+              header: () => fixture.claimToken,
+              body: {
+                messageId: `msg_interim_${crypto.randomUUID()}`,
+                ciphertext: Buffer.from("sealed interim").toString("base64"),
+                envelope: { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" },
+              },
+            } as unknown as Request,
+            res
+          )
+        ).rejects.toMatchObject(rejection("not_a_member"))
+      }
+
+      const rows = await pool.query(
+        `SELECT
+           (SELECT status FROM bot_invocations WHERE id=$1) invocation_status,
+           (SELECT status FROM agent_sessions WHERE id=$1) session_status,
+           (SELECT count(*) FROM agent_session_steps WHERE session_id=$1) steps,
+           (SELECT count(*) FROM messages WHERE stream_id=$2 AND author_id=$3) bot_messages,
+           (SELECT count(*) FROM stream_events WHERE stream_id=$2 AND event_type='agent_session:failed' AND payload->>'sessionId'=$1) failed_events`,
+        [fixture.invocationId, fixture.target, fixture.botId]
+      )
+      expect(rows.rows[0]).toEqual({
+        invocation_status: "failed",
+        session_status: "failed",
+        steps: "0",
+        bot_messages: "0",
+        failed_events: "1",
+      })
+    }
+  })
+
+  test("sealed bot callback denial terminalizes once without ciphertext output", async () => {
+    for (const scenario of ["archived", "public_revoked", "system"] as const) {
+      const fixture = await seedBotCallback({
+        visibility: scenario === "public_revoked" ? "public" : "private",
+        sealed: true,
+      })
+      const handlers = buildBotCallbackHandlers()
+      if (scenario === "archived") {
+        await pool.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [fixture.target])
+      } else if (scenario === "system") {
+        await pool.query("UPDATE streams SET type='system', created_by=$2 WHERE id=$1", [fixture.target, fixture.botId])
+      } else {
+        await BotChannelAccessRepository.revokeAccess(pool, workspace, fixture.botId, fixture.target)
+      }
+      const reason = botCallbackDenialReason[scenario]
+      await expect(completeSealedCallback(handlers, fixture)).rejects.toMatchObject(rejection(reason))
+      const rows = await pool.query(
+        `SELECT
+           (SELECT status FROM bot_invocations WHERE id=$1) invocation_status,
+           (SELECT status FROM agent_sessions WHERE id=$1) session_status,
+           (SELECT count(*) FROM messages WHERE stream_id=$2 AND author_id=$3) bot_messages,
+           (SELECT count(*) FROM stream_events WHERE stream_id=$2 AND event_type='agent_session:failed' AND payload->>'sessionId'=$1) failed_events`,
+        [fixture.invocationId, fixture.target, fixture.botId]
+      )
+      expect(rows.rows[0]).toEqual({
+        invocation_status: "failed",
+        session_status: "failed",
+        bot_messages: "0",
+        failed_events: "1",
+      })
+    }
+  })
+
+  test("enclave sealed output denial and missing trigger identity fail the session once", async () => {
+    for (const scenario of ["archived", "removed", "missing_identity"] as const) {
+      const target = await seed()
+      await E2eStreamsRepository.markStreamE2e(pool, {
+        streamId: target,
+        workspaceId: workspace,
+        ownerUserId: member,
+        ownerUserKeyId: `ukey_${crypto.randomUUID()}`,
+        currentKeyGeneration: 3,
+      })
+      const trigger =
+        scenario === "missing_identity"
+          ? null
+          : (
+              await new EventService(pool).createMessageForPrincipalReturningConversation(
+                { kind: "user", userId: member },
+                {
+                  workspaceId: workspace,
+                  streamId: target,
+                  authorId: member,
+                  authorType: AuthorTypes.USER,
+                  contentJson: { type: "doc", content: [] },
+                  contentMarkdown: "",
+                  ciphertext: Buffer.from("sealed trigger"),
+                  envelope: { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" },
+                  e2eVersion: 2,
+                }
+              )
+            ).message
+      const id = sessionId()
+      const token = `enclave_${crypto.randomUUID()}`
+      await AgentSessionRepository.insertRunningOrSkip(pool, {
+        workspaceId: workspace,
+        id,
+        streamId: target,
+        personaId: ARIADNE_AGENT_ID,
+        triggerMessageId: trigger?.id ?? messageId(),
+        initialSequence: trigger?.sequence ?? 0n,
+        callbackTokenHash: hashCallbackToken(token),
+        replyKeyGeneration: 3,
+      })
+      if (scenario === "archived") {
+        await pool.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [target])
+      } else if (scenario === "removed") {
+        await pool.query("DELETE FROM stream_members WHERE stream_id=$1 AND member_id=$2", [target, member])
+      }
+
+      const io = { to: () => ({ emit: () => undefined }) } as unknown as PublicApiDeps["io"]
+      const handlers = createEnclaveSessionHandlers({
+        pool,
+        io,
+        eventService: new EventService(pool),
+        costService: { recordUsage: async () => undefined },
+      })
+      const { res } = responseRecorder()
+      const req = {
+        params: { id },
+        header: (name: string) => (name === ENCLAVE_CALLBACK_TOKEN_HEADER ? token : undefined),
+        body: {
+          messageId: `msg_enclave_${crypto.randomUUID()}`,
+          ciphertext: Buffer.from("sealed output").toString("base64"),
+          envelope: { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" },
+        },
+      } as unknown as Request
+      await expect(handlers.message(req, res)).rejects.toMatchObject(
+        scenario === "removed" ? { code: "STREAM_NOT_FOUND" } : { code: "STREAM_READ_ONLY" }
+      )
+      await expect(handlers.message(req, res)).rejects.toMatchObject({ status: 409 })
+
+      const sessionErrorReason = {
+        archived: "archived",
+        removed: "not_a_member",
+        missing_identity: "missing_initiating_user",
+      } as const
+      const rows = await pool.query(
+        `SELECT
+           (SELECT status FROM agent_sessions WHERE id=$1) session_status,
+           (SELECT error FROM agent_sessions WHERE id=$1) session_error,
+           (SELECT count(*) FROM messages WHERE stream_id=$2 AND author_id=$3) persona_messages,
+           (SELECT count(*) FROM stream_events WHERE stream_id=$2 AND event_type='agent_session:failed' AND payload->>'sessionId'=$1) failed_events`,
+        [id, target, ARIADNE_AGENT_ID]
+      )
+      expect(rows.rows[0]).toEqual({
+        session_status: "failed",
+        session_error: `STREAM_READ_ONLY:${sessionErrorReason[scenario]}`,
+        persona_messages: "0",
+        failed_events: "1",
+      })
+    }
+  })
+
+  test("enclave naming callback cannot mutate a title after archive", async () => {
+    const target = await seed()
+    await E2eStreamsRepository.markStreamE2e(pool, {
+      streamId: target,
+      workspaceId: workspace,
+      ownerUserId: member,
+      ownerUserKeyId: `ukey_${crypto.randomUUID()}`,
+      currentKeyGeneration: 3,
+    })
+    const trigger = (
+      await new EventService(pool).createMessageForPrincipalReturningConversation(
+        { kind: "user", userId: member },
+        {
+          workspaceId: workspace,
+          streamId: target,
+          authorId: member,
+          authorType: AuthorTypes.USER,
+          contentJson: { type: "doc", content: [] },
+          contentMarkdown: "",
+          ciphertext: Buffer.from("sealed trigger"),
+          envelope: { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" },
+          e2eVersion: 2,
+        }
+      )
+    ).message
+    const id = sessionId()
+    const token = `enclave_${crypto.randomUUID()}`
+    await AgentSessionRepository.insertRunningOrSkip(pool, {
+      workspaceId: workspace,
+      id,
+      streamId: target,
+      personaId: ARIADNE_AGENT_ID,
+      triggerMessageId: trigger.id,
+      initialSequence: trigger.sequence,
+      callbackTokenHash: hashCallbackToken(token),
+      replyKeyGeneration: 3,
+    })
+    await pool.query("UPDATE streams SET archived_at=NOW() WHERE id=$1", [target])
+
+    const handlers = createEnclaveSessionHandlers({
+      pool,
+      io: { to: () => ({ emit: () => undefined }) } as unknown as PublicApiDeps["io"],
+      eventService: new EventService(pool),
+      costService: { recordUsage: async () => undefined },
+    })
+    const { res } = responseRecorder()
+    const request = {
+      params: { id },
+      header: (name: string) => (name === ENCLAVE_CALLBACK_TOKEN_HEADER ? token : undefined),
+      body: {
+        action: "rename",
+        confidence: 0.9,
+        observedStateRevision: 0,
+        observedTitleRevision: 0,
+        observedMessageCount: 1,
+        observedCheckpoint: 1,
+        sealedReplacement: {
+          ciphertext: Buffer.from("sealed name").toString("base64"),
+          envelope: {
+            v: 2,
+            keyGeneration: 3,
+            iv: "aXY=",
+            aad: Buffer.from(`${target}|name|3`).toString("base64"),
+          },
+        },
+      },
+    } as unknown as Request
+
+    await expect(handlers.namingDecision(request, res)).rejects.toMatchObject(rejection("archived"))
+    await expect(handlers.namingDecision(request, res)).rejects.toMatchObject({ status: 409 })
+
+    const rows = await pool.query(
+      `SELECT
+         (SELECT status FROM agent_sessions WHERE id=$1) session_status,
+         (SELECT display_name_revision FROM streams WHERE id=$2) title_revision,
+         (SELECT count(*) FROM stream_events WHERE stream_id=$2 AND event_type='agent_session:failed' AND payload->>'sessionId'=$1) failed_events`,
+      [id, target]
+    )
+    expect(rows.rows[0]).toEqual({ session_status: "failed", title_revision: 0, failed_events: "1" })
+    expect(await E2eStreamsRepository.getSealedName(pool, workspace, target)).toBeNull()
+  })
+
+  test("missing initiating identity fails closed before enclave-style generated output", async () => {
+    const target = await seed()
+    await expect(generatedSend(target, "usr_missing")).rejects.toMatchObject({ code: "STREAM_NOT_FOUND" })
   })
 })

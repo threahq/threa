@@ -7,6 +7,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
+import type { Request, Response } from "express"
 import * as Y from "yjs"
 import { ShareErrorCodes, type JSONContent, type Stream } from "@threahq/types"
 import {
@@ -16,7 +17,13 @@ import {
   writeContentJson,
   ydocToContentJson,
 } from "../../src/features/docs"
-import { StreamService, checkStreamAccess, listAccessibleStreamIds } from "../../src/features/streams"
+import {
+  StreamBriefService,
+  StreamService,
+  checkStreamAccess,
+  createStreamBriefHandlers,
+  listAccessibleStreamIds,
+} from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging/event-service"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { blockId, userId, workspaceId } from "../../src/lib/id"
@@ -30,6 +37,7 @@ let eventService: EventService
 let wsId: string
 let owner: string
 let outsider: string
+let peer: string
 
 beforeAll(async () => {
   const db = await setupIsolatedTestDatabase("docs-sharing")
@@ -41,7 +49,7 @@ beforeAll(async () => {
   wsId = workspaceId()
   await withTransaction(pool, async (client) => {
     owner = (await addTestMember(client, wsId, userId())).id
-    await addTestMember(client, wsId, userId())
+    peer = (await addTestMember(client, wsId, userId())).id
     outsider = (await addTestMember(client, wsId, userId())).id
     await WorkspaceRepository.insert(client, {
       id: wsId,
@@ -128,6 +136,20 @@ async function outsiderReads(docId: string) {
   }
 }
 
+async function briefStatus(docId: string, viewer: string): Promise<number> {
+  const handlers = createStreamBriefHandlers({ pool, streamBriefService: new StreamBriefService({ pool }) })
+  const res = { json: () => res } as unknown as Response
+  try {
+    await handlers.get(
+      { user: { id: viewer }, workspaceId: wsId, params: { streamId: docId } } as unknown as Request,
+      res
+    )
+    return 200
+  } catch (error) {
+    return (error as { status: number }).status
+  }
+}
+
 const reads = (docId: string) => ({ checkStreamAccess: docId, listAccessible: [docId] })
 const blocked = { checkStreamAccess: null, listAccessible: [] }
 
@@ -178,6 +200,29 @@ describe("doc share grants", () => {
     })
 
     expect(await outsiderReads(doc.id)).toEqual(blocked)
+  })
+
+  test("should leave an outsider blocked when the chip is posted in a private channel they cannot read", async () => {
+    const doc = await createPrivateDoc()
+    const closed = await createChannel("private", [peer])
+
+    await post(closed.id, body(chip(doc.id)), { confirmedPrivacyWarning: true })
+
+    expect({ grants: await grantCount(doc.id), outsider: await outsiderReads(doc.id) }).toEqual({
+      grants: 1,
+      outsider: blocked,
+    })
+  })
+
+  test("should 404 the host-scoped brief when a grant-only reader asks for the doc's", async () => {
+    const doc = await createPrivateDoc()
+    const open = await createChannel("public")
+    await post(open.id, body(chip(doc.id)), { confirmedPrivacyWarning: true })
+
+    expect({
+      ownerBrief: await briefStatus(doc.id, owner),
+      outsiderBrief: await briefStatus(doc.id, outsider),
+    }).toEqual({ ownerBrief: 200, outsiderBrief: 404 })
   })
 
   test("should refuse with SOURCE_FORBIDDEN and grant nothing when a grant-only reader re-shares the doc", async () => {

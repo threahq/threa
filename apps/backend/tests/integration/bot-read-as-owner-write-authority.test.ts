@@ -169,6 +169,10 @@ describe("read-as-owner write authority", () => {
     }
   })
 
+  test("should keep the 404 on an E2E-rooted stream the owner can read", async () => {
+    await expectHidden404(writeAs(readerBotId, e2eChannelId))
+  })
+
   test("should fail a write to an archived stream the owner can read with a 403 STREAM_READ_ONLY / archived", async () => {
     await expectReadOnly(writeAs(readerBotId, archivedChannelId), "archived")
   })

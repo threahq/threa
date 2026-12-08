@@ -54,6 +54,30 @@ describe("createInternalAuthzAdminHandlers", () => {
     mock.restore()
   })
 
+  test("changeRole resolves org id, forwards actor with isPlatformAdmin=false", async () => {
+    const pool = createPoolWithOrg("org_workos_123")
+    const adminService = createAdminServiceStub()
+    const handlers = createInternalAuthzAdminHandlers({ pool, adminService })
+    const res = createResponse()
+
+    await handlers.changeRole(
+      {
+        params: { workspaceId: "ws_1", userId: "user_target" },
+        body: { actor: { workosUserId: "user_caller" }, roleSlug: WORKSPACE_ROLE_SLUGS.ADMIN },
+      } as any,
+      res as any
+    )
+
+    expect(adminService.changeRole).toHaveBeenCalledTimes(1)
+    expect(adminService.changeRole.mock.calls[0][0]).toEqual({
+      actor: { workosUserId: "user_caller", isPlatformAdmin: false },
+      organizationId: "org_workos_123",
+      targetUserId: "user_target",
+      roleSlug: WORKSPACE_ROLE_SLUGS.ADMIN,
+    })
+    expect(res.statusCode).toBe(204)
+  })
+
   test("rejects when workspace not linked to a WorkOS org", async () => {
     const pool = createPoolWithOrg(null)
     const adminService = createAdminServiceStub()

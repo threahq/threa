@@ -19,6 +19,14 @@ describe("wrapPrivateKeyForDevice / unwrapPrivateKeyFromDevice", () => {
     )
   })
 
+  it("seals under a non-extractable AES-GCM key that can never be exported", async () => {
+    const uik = await generateUIK()
+    const { deviceWrapKey } = await wrapPrivateKeyForDevice(uik.privateKey)
+    expect(deviceWrapKey.algorithm.name).toBe("AES-GCM")
+    expect(deviceWrapKey.extractable).toBe(false)
+    await expect(crypto.subtle.exportKey("raw", deviceWrapKey)).rejects.toThrow()
+  })
+
   it("fails to unwrap when the sealed bytes are tampered with", async () => {
     const uik = await generateUIK()
     const wrapped = await wrapPrivateKeyForDevice(uik.privateKey)

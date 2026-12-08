@@ -174,6 +174,16 @@ describe("e2e session store", () => {
 })
 
 describe("e2e session store — keep me unlocked on this device", () => {
+  it("setupNewKey without trust does not persist a device key", async () => {
+    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
+    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).deviceTrusted).toBe(false)
+    expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeUndefined()
+
+    await reload()
+    // No device key → a reload must land back on the unlock prompt.
+    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("locked")
+  })
+
   it("unlock with trustDevice persists the key and a reload resumes unlocked", async () => {
     await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
     await lock(WORKSPACE_ID, USER_ID)

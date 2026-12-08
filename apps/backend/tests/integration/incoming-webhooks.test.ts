@@ -242,6 +242,49 @@ describe("IncomingWebhookService", () => {
     expect(posted.rows[0].stream_id).toBe(otherChannel)
   })
 
+  test("should refuse an edit against a thread, an E2E stream, an inaccessible stream or a revoked hook", async () => {
+    const { row } = await service.create({
+      workspaceId: ws,
+      botId: bot,
+      streamId: channel,
+      name: "Editable",
+      createdBy: owner.id,
+    })
+    const edit = (patch: { streamId?: string; actorId?: string; id?: string }) =>
+      service.update({
+        workspaceId: ws,
+        botId: bot,
+        id: patch.id ?? row.id,
+        actorId: patch.actorId ?? owner.id,
+        ...(patch.streamId !== undefined && { streamId: patch.streamId }),
+        ...(patch.streamId === undefined && { name: "Renamed" }),
+      })
+
+    expect(await capture(() => edit({ streamId: thread }))).toEqual({ status: 400, code: "STREAM_TYPE_NOT_SUPPORTED" })
+    expect(await capture(() => edit({ streamId: e2eChannel }))).toEqual({
+      status: 400,
+      code: "E2E_STREAM_NOT_SUPPORTED",
+    })
+    expect(await capture(() => edit({ streamId: archivedChannel }))).toEqual({ status: 404, code: "STREAM_NOT_FOUND" })
+
+    const stranger = await withTransaction(pool, (client) => addTestMember(client, ws, userId()))
+    expect(await capture(() => edit({ streamId: channel, actorId: stranger.id }))).toEqual({
+      status: 404,
+      code: "NOT_FOUND",
+    })
+
+    // The rejected moves rolled back: the hook is untouched.
+    expect((await service.listByBot(ws, bot)).find((h) => h.id === row.id)).toMatchObject({
+      name: "Editable",
+      streamId: channel,
+    })
+
+    expect(await capture(() => edit({ id: `${row.id}x` }))).toEqual({ status: 404, code: "NOT_FOUND" })
+
+    await service.revoke(ws, bot, row.id)
+    expect(await capture(() => edit({}))).toEqual({ status: 400, code: "ALREADY_REVOKED" })
+  })
+
   test("should refuse creation when the target stream is E2E, a thread, archived or a system stream", async () => {
     expect(
       await capture(() =>
@@ -283,5 +326,14 @@ describe("IncomingWebhookService", () => {
         service.create({ workspaceId: ws, botId: bot, streamId: systemStream, name: "System", createdBy: owner.id })
       )
     ).toEqual({ status: 400, code: "STREAM_TYPE_NOT_SUPPORTED" })
+  })
+
+  test("should refuse creation when the creator cannot access the stream", async () => {
+    const stranger = await withTransaction(pool, (client) => addTestMember(client, ws, userId()))
+    expect(
+      await capture(() =>
+        service.create({ workspaceId: ws, botId: bot, streamId: channel, name: "Nope", createdBy: stranger.id })
+      )
+    ).toEqual({ status: 404, code: "NOT_FOUND" })
   })
 })

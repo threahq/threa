@@ -430,6 +430,22 @@ describe("PersonaConfigService.restoreRevision", () => {
 describe("PersonaConfigService draft lifecycle", () => {
   afterEach(() => mock.restore())
 
+  it("saveDraft rejects a model outside the registry chat set (same gate as the override)", async () => {
+    const upsert = spyOn(PersonaConfigDraftRepository, "upsert").mockResolvedValue({
+      patch: {},
+      testStreamId: null,
+      updatedAt: "2026-07-04T00:00:00.000Z",
+    })
+
+    spyOn(AgentConfigOverrideRepository, "findActiveDetailByWorkspaceAndAgent").mockResolvedValue(null)
+    await expect(
+      makeService().saveDraft(WORKSPACE_ID, ARIADNE_AGENT_ID, CALLER, {
+        model: "openrouter:elevenlabs/scribe",
+      })
+    ).rejects.toMatchObject({ status: 400, code: "UNSUPPORTED_PERSONA_MODEL" })
+    expect(upsert).not.toHaveBeenCalled()
+  })
+
   it("discardDraft archives the bound test stream before deleting the draft row", async () => {
     const order: string[] = []
     spyOn(PersonaConfigDraftRepository, "findByOwner").mockResolvedValue({
@@ -576,6 +592,24 @@ describe("PersonaConfigService.forkPersona", () => {
     expect(insertArg.config.escalationModel).toBeNull()
   })
 
+  it("refuses a later draft naming the escalation the fork clamped away — the row's own value is null now", async () => {
+    // The fork landed with `escalationModel: null` (clamped above), so the
+    // ∪-current allowance has nothing to bless: the owner cannot re-enter the
+    // ungoverned model through the draft path either.
+    spyOn(PersonaRepository, "resolveEditable").mockResolvedValue({
+      kind: "custom",
+      row: customPersona({ managedBy: "user", ownerUserId: CALLER_ID, escalationModel: null }),
+    })
+    const upsert = spyOn(PersonaConfigDraftRepository, "upsert")
+
+    await expect(
+      makeService().saveDraft(WORKSPACE_ID, "persona_custom_1", CALLER, {
+        escalationModel: "openrouter:anthropic/claude-sonnet-5",
+      })
+    ).rejects.toMatchObject({ status: 400, code: "UNSUPPORTED_PERSONA_MODEL" })
+    expect(upsert).not.toHaveBeenCalled()
+  })
+
   it("retries the slug with a -2 suffix on a unique-constraint collision", async () => {
     setupTransaction()
     spyOn(PersonaRepository, "findById").mockResolvedValue(customPersona())
@@ -644,6 +678,21 @@ describe("PersonaConfigService.updateCustom", () => {
       "agent_config:updated",
       expect.objectContaining({ agentId: "persona_custom_1" })
     )
+  })
+  it("rejects Savant on a custom persona in a workspace that pins AI residency", async () => {
+    spyOn(PersonaRepository, "resolveEditable").mockResolvedValue({ kind: "custom", row: customPersona() })
+    const update = spyOn(PersonaRepository, "updateWorkspacePersona")
+
+    await expect(
+      makeService(undefined, { pinned: true, subqKey: true }).updateCustom(
+        WORKSPACE_ID,
+        "persona_custom_1",
+        { ...validConfig, model: SAVANT },
+        "2026-02-02T00:00:00.000Z",
+        CALLER
+      )
+    ).rejects.toMatchObject({ status: 400, code: "UNSUPPORTED_PERSONA_MODEL" })
+    expect(update).not.toHaveBeenCalled()
   })
 
   it("refuses an escalation model outside the workspace's delegation set — a personal persona is no loophole", async () => {
@@ -781,6 +830,14 @@ describe("PersonaConfigService lifecycle authorization (user-scoped-personas)", 
     await expect(
       makeService().updateCustom(WORKSPACE_ID, "persona_custom_1", validConfig, null, MEMBER)
     ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" })
+  })
+
+  it("member getConfig on a workspace custom gets 403", async () => {
+    spyOn(PersonaRepository, "resolveEditable").mockResolvedValue({ kind: "custom", row: customPersona() })
+    await expect(makeService().getConfig(WORKSPACE_ID, "persona_custom_1", MEMBER)).rejects.toMatchObject({
+      status: 403,
+      code: "FORBIDDEN",
+    })
   })
 
   it("a non-owner (or admin) acting on someone else's personal persona gets 404, never 403", async () => {
@@ -1114,6 +1171,23 @@ describe("PersonaConfigService.attachFromExisting — source gates", () => {
 
     await expect(
       makeService(streamService, { attachmentService }).attachFromExisting(
+        WORKSPACE_ID,
+        "persona_custom_1",
+        ADMIN,
+        "attach_source_1"
+      )
+    ).rejects.toMatchObject({ status: 404, code: "PERSONA_ATTACHMENT_SOURCE_NOT_FOUND" })
+    expect(attachmentService.copyForPersona).not.toHaveBeenCalled()
+  })
+
+  it("404s an UNBOUND source uploaded by someone else (uploader-only), no copy", async () => {
+    spyOn(PersonaRepository, "resolveEditable").mockResolvedValue({ kind: "custom", row: customPersona() })
+    const { attachmentService } = makeAttachDeps({
+      getById: mock(async () => sourceAttachment({ streamId: null, messageId: null, uploadedBy: "usr_someone_else" })),
+    })
+
+    await expect(
+      makeService(grantingStreamService(), { attachmentService }).attachFromExisting(
         WORKSPACE_ID,
         "persona_custom_1",
         ADMIN,

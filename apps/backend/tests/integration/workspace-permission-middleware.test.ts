@@ -51,6 +51,21 @@ describe("requireWorkspacePermission", () => {
     expect(result.error?.status).toBe(403)
   })
 
+  test("session path: explicit empty claim denies without falling back to role", async () => {
+    // An empty `permissions` array is a meaningful signal from WorkOS that the
+    // user has been granted nothing. Falling back to role here would silently
+    // re-grant access to a just-demoted admin (plan decision 3).
+    const middleware = requireWorkspacePermission(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
+    const req = {
+      authUser: { permissions: [] },
+      user: { role: "owner" },
+    } as unknown as Request
+
+    const result = await runMiddleware(middleware, req)
+    expect(result.allowed).toBe(false)
+    expect(result.error?.status).toBe(403)
+  })
+
   test("user API key: denied with 403 when slug is missing from clamped scopes", async () => {
     const middleware = requireWorkspacePermission(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
     const req = {

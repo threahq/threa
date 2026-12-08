@@ -126,6 +126,21 @@ describe("Attachment sweeps and the unnest pair claim workspace scope (INV-8)", 
         mislabelled: mislabelledBefore,
       })
     })
+
+    test("should quarantine a stale workspace A pending_scan attachment when only a workspace B upload row names its id", async () => {
+      const stale = await addAttachment(wsA, { safetyStatus: "pending_scan", createdAt: LONG_AGO })
+      await addUpload(wsB, stale)
+
+      const quarantined = await AttachmentRepository.quarantineStalePendingScans(pool, {
+        olderThan: SWEEP_CUTOFF,
+        limit: 100,
+      })
+
+      expect({
+        quarantined: quarantined.filter((id) => id === stale),
+        stale: (await rowsOf("attachments", "id", stale)).map((row) => [row.safety_status, row.processing_status]),
+      }).toEqual({ quarantined: [stale], stale: [["quarantined", "skipped"]] })
+    })
   })
 
   describe("AttachmentUploadRepository", () => {

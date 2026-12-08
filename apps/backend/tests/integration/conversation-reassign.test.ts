@@ -303,6 +303,30 @@ describe("ConversationService.reassignMessage", () => {
     })
   }, 15_000)
 
+  test("settle retries stale placement and denies the archived current stream without feedback or outbox", async () => {
+    const { convAId, msg2Id } = await seedTwoConversations()
+    await expect(
+      raceMessagePlacement({
+        messageId: msg2Id,
+        invoke: () =>
+          service.settleMessage({
+            workspaceId: testWorkspaceId,
+            conversationId: convAId,
+            messageId: msg2Id,
+            userId: testUserId,
+          }),
+      })
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "STREAM_READ_ONLY",
+      details: { reason: "archived" },
+    })
+    const effects = await pool.query(
+      "SELECT (SELECT COUNT(*)::int FROM conversation_feedback) AS feedback, (SELECT COUNT(*)::int FROM outbox WHERE event_type LIKE 'conversation:%') AS outbox"
+    )
+    expect(effects.rows).toEqual([{ feedback: 0, outbox: 0 }])
+  }, 15_000)
+
   test("rejects a conversation from a different workspace", async () => {
     const { convBId, msg2Id } = await seedTwoConversations()
 

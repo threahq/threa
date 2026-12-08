@@ -351,6 +351,36 @@ describe("message reference resolution", () => {
       expect(quoteAttrs(stored)).toEqual({ ...before, blockId: anyBlockId })
       expect(stored.contentMarkdown).toContain("and one more thing")
     })
+
+    test("(j) an unpinned quote added by the edit itself is still rejected", async () => {
+      const src = await eventService.createMessage({
+        workspaceId: testWorkspaceId,
+        streamId: source,
+        authorId: author,
+        authorType: "user",
+        contentJson: docOf("alpha beta gamma"),
+        contentMarkdown: "alpha beta gamma",
+      })
+      const legacy = await insertLegacyQuoting(src, "beta")
+
+      await expectReferenceError(
+        eventService.editMessageInternal({
+          workspaceId: testWorkspaceId,
+          messageId: legacy.id,
+          streamId: source,
+          actorId: author,
+          contentJson: {
+            type: "doc",
+            content: [
+              ...legacy.contentJson.content!,
+              quoteNode({ messageId: src.id, streamId: source, snippet: "never written anywhere" }),
+            ],
+          },
+          contentMarkdown: "> beta\n\nmy take\n\n> never written anywhere",
+        }),
+        MessageReferenceErrorCodes.RANGE_NOT_FOUND
+      )
+    })
   })
 
   test("(h) editing around a pinned quote leaves the quote byte-identical", async () => {

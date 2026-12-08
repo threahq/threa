@@ -20,10 +20,10 @@ import { StreamTypes, Visibilities } from "@threahq/types"
 import { setupTestDatabase, withTransaction, addTestMember } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
-import { BotChannelService, isStreamReadableAsOwner } from "../../src/features/api-keys"
+import { BotChannelService, BotChannelAccessRepository, isStreamReadableAsOwner } from "../../src/features/api-keys"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
 import { BotRepository } from "../../src/features/public-api"
-import { userId, workspaceId, streamId, messageId, botId } from "../../src/lib/id"
+import { userId, workspaceId, streamId, messageId, botId, botChannelAccessId } from "../../src/lib/id"
 const DENIED = {
   accessible: { point: false, listed: false },
   actionable: { point: false, listed: false },
@@ -192,11 +192,52 @@ describe("read-as-owner access", () => {
     }
   })
 
+  test("should exclude an E2E root and its thread from the owner arm, while an explicit grant still works", async () => {
+    expect(await service.isStreamAccessibleForBot(testWorkspaceId, readerBotId, e2eRootId)).toBe(false)
+    expect(await service.isStreamAccessibleForBot(testWorkspaceId, readerBotId, e2eThreadId)).toBe(false)
+    const ids = await service.getAccessibleStreamIdsForBot(testWorkspaceId, readerBotId)
+    expect(ids).not.toContain(e2eRootId)
+    expect(ids).not.toContain(e2eThreadId)
+
+    // The existing grant + key-wrap path is untouched by the owner arm.
+    await BotChannelAccessRepository.grantAccess(pool, {
+      id: botChannelAccessId(),
+      workspaceId: testWorkspaceId,
+      botId: readerBotId,
+      streamId: e2eRootId,
+      grantedBy: ownerId,
+    })
+    expect(await service.isStreamAccessibleForBot(testWorkspaceId, readerBotId, e2eRootId)).toBe(true)
+  })
+
   test("should deny a bot with no claim on an archived private channel", async () => {
     expect({
       archivedChannel: await tiers(sharedBotId, archivedChannelId),
       privateChannel: await tiers(sharedBotId, privateChannelId),
     }).toEqual({ archivedChannel: DENIED, privateChannel: DENIED })
+  })
+
+  test("should keep an archived E2E root and its thread out of the owner arm", async () => {
+    const root = streamId()
+    const thread = streamId()
+    await withTransaction(pool, async (client) => {
+      await insertChannel(client, root, Visibilities.PRIVATE, ownerId)
+      await insertThread(client, thread, root)
+      await StreamMemberRepository.insert(client, testWorkspaceId, root, ownerId)
+      await E2eStreamsRepository.markStreamE2e(client, {
+        streamId: root,
+        workspaceId: testWorkspaceId,
+        ownerUserId: ownerId,
+        ownerUserKeyId: "e2ek_test",
+      })
+    })
+    await pool.query(`UPDATE streams SET archived_at = NOW() WHERE id = $1`, [root])
+
+    expect(await service.isStreamAccessibleForBot(testWorkspaceId, readerBotId, root)).toBe(false)
+    expect(await service.isStreamAccessibleForBot(testWorkspaceId, readerBotId, thread)).toBe(false)
+    const ids = await service.getAccessibleStreamIdsForBot(testWorkspaceId, readerBotId)
+    expect(ids).not.toContain(root)
+    expect(ids).not.toContain(thread)
   })
 
   test("should deny a nonexistent stream and a stream in another workspace", async () => {

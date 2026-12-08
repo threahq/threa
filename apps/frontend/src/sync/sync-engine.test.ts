@@ -965,6 +965,27 @@ describe("SyncEngine sync cursor (active mode)", () => {
     }
   })
 
+  it("does not acknowledge recovery when a mounted-list refetch fails", async () => {
+    await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
+    const catchUp = vi.fn().mockResolvedValue({ entries: [], head: "500", requiresBootstrap: true })
+    const deps = makeActiveDeps(catchUp)
+    const refetchSpy = vi.spyOn(deps.queryClient, "refetchQueries").mockRejectedValue(new Error("saved list failed"))
+    const engine = new SyncEngine(deps)
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      await engine.onConnect(asSocket(new MockSocket()))
+      await vi.waitFor(() => expect(deps.workspaceService.bootstrap).toHaveBeenCalledTimes(2))
+      expect(engine.getSyncCursor()).toBe("10")
+
+      refetchSpy.mockResolvedValue(undefined)
+      await vi.waitFor(() => expect(engine.getSyncCursor()).toBe("500"), { timeout: 2_000 })
+      expect(refetchSpy.mock.calls.length).toBeGreaterThan(4)
+    } finally {
+      errorSpy.mockRestore()
+      engine.destroy()
+    }
+  })
+
   it("forces a snapshot after gate overflow and resumes newer buffered events", async () => {
     await db.syncCursors.put({ key: "ws_1:sync-log", cursor: "10", updatedAt: Date.now() })
     let resolveCatchUp: ((value: SyncCatchUpResponse) => void) | undefined

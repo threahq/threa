@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import * as Y from "yjs"
-import { StreamErrorCodes, type JSONContent, type Stream, type Visibility } from "@threahq/types"
+import { DocErrorCodes, StreamErrorCodes, type JSONContent, type Stream, type Visibility } from "@threahq/types"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import {
   DocService,
@@ -35,6 +35,7 @@ let wsId: string
 let owner: string
 let alice: string
 let bob: string
+let guest: string
 
 beforeAll(async () => {
   const db = await setupIsolatedTestDatabase("docs-top-level")
@@ -47,7 +48,7 @@ beforeAll(async () => {
     owner = (await addTestMember(client, wsId, userId())).id
     alice = (await addTestMember(client, wsId, userId())).id
     bob = (await addTestMember(client, wsId, userId())).id
-    await addTestMember(client, wsId, userId(), "guest")
+    guest = (await addTestMember(client, wsId, userId(), "guest")).id
     await WorkspaceRepository.insert(client, {
       id: wsId,
       name: "Top-level Docs Test Workspace",
@@ -160,6 +161,27 @@ describe("top-level docs", () => {
       readers: { [alice]: [doc.id], [bob]: [doc.id] },
       before: { status: 403, code: StreamErrorCodes.READ_ONLY },
       members: [owner, bob].sort(),
+    })
+  })
+
+  test("should refuse guests, bots and a visibility on a hosted doc", async () => {
+    const host = await createChannel([])
+
+    expect({
+      guest: await refusal(createTopLevelDoc({ createdBy: guest })),
+      bot: await refusal(streamService.createDoc({ workspaceId: wsId, principal: { kind: "bot", botId: botId() } })),
+      hostedVisibility: await refusal(
+        streamService.createDoc({
+          workspaceId: wsId,
+          parentStreamId: host.id,
+          visibility: "public",
+          principal: { kind: "user", userId: owner },
+        })
+      ),
+    }).toEqual({
+      guest: { status: 403, code: StreamErrorCodes.CHANNEL_MANAGEMENT_FORBIDDEN },
+      bot: { status: 403, code: DocErrorCodes.TOP_LEVEL_REQUIRES_USER },
+      hostedVisibility: { status: 400, code: DocErrorCodes.VISIBILITY_INHERITED },
     })
   })
 })

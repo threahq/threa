@@ -46,6 +46,28 @@ describe("createSocketAuthMiddleware", () => {
     })
   })
 
+  it("refuses a handshake whose assertion is supplied but unreadable", async () => {
+    // The handshake auth object is client JSON, so the assertion can arrive as
+    // any type. A `typeof === "string"` guard treats a non-string as absent and
+    // lets a long-lived subscription past the check entirely.
+    const authService = {
+      authenticateSession: mock(async () => ({ success: true, user: { id: "workos_b" } })),
+    } as unknown as AuthService
+    const socket = fakeSocket(COOKIE, { [ACCOUNT_ASSERTION_SOCKET_FIELD]: ["workos_a"] })
+    const next = mock((_err?: unknown) => {})
+
+    await createSocketAuthMiddleware({ authService, sessionCookies })(socket, next)
+
+    const error = next.mock.calls[0][0] as Error & { data?: unknown }
+    expect({ message: error.message, data: error.data, stamped: socket.data.workosUserId }).toEqual({
+      message: "Malformed account assertion",
+      // No revalidate code: a malformed claim is a client bug, not an account
+      // that moved, so the client must not treat it as one.
+      data: undefined,
+      stamped: undefined,
+    })
+  })
+
   it("rejects when the session cookie is missing", async () => {
     const authService = { authenticateSession: mock(async () => ({ success: true })) } as unknown as AuthService
     const next = mock((_err?: unknown) => {})

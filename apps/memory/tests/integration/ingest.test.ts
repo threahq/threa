@@ -253,6 +253,34 @@ describe("ingest API", () => {
     ])
   })
 
+  test("a delete that arrives after a newer edit still applies, and a re-sent edit is then stale", async () => {
+    const ws = await setUpWorkspace()
+    const original = message(PUBLIC, 10, ADA, "said once")
+
+    const [created] = await ingest(ws, [original])
+    await ingest(ws, [edit(original, 30, "said twice")])
+    const [deleted] = await ingest(ws, [remove(original.externalId, 20)])
+    const [resent] = await ingest(ws, [edit(original, 30, "said twice")])
+    const [again] = await ingest(ws, [remove(original.externalId, 40)])
+    const messageId = recordIdOf(created)!
+
+    expect({
+      deleted,
+      resent,
+      again,
+      row: await messageRow(ws.workspaceId, messageId),
+      ref: await refOf(ws.workspaceId, "message", original.externalId),
+      events: (await messageEvents(ws.workspaceId)).map(({ type }) => type),
+    }).toEqual({
+      deleted: { index: 0, status: "applied", recordId: messageId },
+      resent: { index: 0, status: "stale" },
+      again: { index: 0, status: "stale" },
+      row: expect.objectContaining({ content_markdown: "", deleted_at: new Date(isoAt(20)) }),
+      ref: { record_id: messageId, state: "deleted", external_version: String(at(30)) },
+      events: ["message:created", "message:edited", "message:deleted"],
+    })
+  })
+
   test("5. a members snapshot that drops a user takes the private channel off their accessible streams", async () => {
     const ws = await setUpWorkspace()
     const accessible = async () =>

@@ -56,6 +56,14 @@ const failing =
   () =>
     Promise.reject(Object.assign(new Error("Received unexpected response code"), { statusCode, headers, body: "" }))
 
+async function waitFor(condition: () => boolean, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error("condition never held")
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
+
 function registrationKeys(): { p256dh: string; auth: string } {
   return { p256dh: webpush.generateVAPIDKeys().publicKey, auth: randomBytes(16).toString("base64url") }
 }
@@ -553,6 +561,40 @@ describe("durable push delivery", () => {
       expect((await deliveries(ws))[0]).toMatchObject({ status: "accepted", attempts: 1 })
     })
 
+    test("should write nothing when a stale response arrives after its successor started", async () => {
+      const service = createService()
+      const sub = await subscribe(ws, uid, "https://push.example.com/stale-response")
+      await service.planActivityPush(event(), activityPayload())
+      const [job] = await listPushJobs(pool, ws)
+      const stale = await claimPushJob(pool, job!.id)
+      let releaseStale!: () => void
+      scripts.set(sub.endpoint, [
+        () =>
+          new Promise((resolve, reject) => {
+            releaseStale = () => reject(Object.assign(new Error("gone"), { statusCode: 410, headers: {}, body: "" }))
+          }),
+        failing(503),
+      ])
+      const staleRun = runPushDeliverUnder(service, job!, stale!)
+      await waitFor(() => sendsTo(sub.endpoint).length === 1)
+
+      // The claim lapses; a new owner runs the attempt and schedules its retry.
+      await makeDeliveryDue(pool, (await deliveries(ws))[0]!.id)
+      await runPushJob(pool, service, job!)
+      releaseStale()
+      await expect(staleRun).rejects.toThrow(PushClaimLostError)
+
+      expect({
+        row: (await deliveries(ws))[0],
+        registrations: (await PushSubscriptionRepository.findByUserId(pool, ws, uid)).map((s) => s.id),
+        jobs: (await listPushJobs(pool, ws)).map((j) => j.id),
+      }).toMatchObject({
+        row: { status: "pending", attempts: 1 },
+        registrations: [sub.id],
+        jobs: [job!.id, `${(await deliveries(ws))[0]!.id}_a1`],
+      })
+    })
+
     test("should let one of two concurrent workers claim an attempt's job, and send once", async () => {
       const service = createService()
       const sub = await subscribe(ws, uid, "https://push.example.com/race")
@@ -687,6 +729,52 @@ describe("durable push delivery", () => {
       })
     })
 
+    test("should keep a registration that signs back in while its session-expired notice sends, and remove a stale one", async () => {
+      const service = createService()
+      const reRegistered = await subscribe(ws, uid, "https://push.example.com/re-registered")
+      const heartbeat = await subscribe(ws, uid, "https://push.example.com/heartbeat")
+      const stale = await subscribe(ws, uid, "https://push.example.com/still-stale")
+      await pool.query(
+        `UPDATE push_subscriptions SET updated_at = NOW() - INTERVAL '60 days' WHERE workspace_id = $1`,
+        [ws]
+      )
+      scripts.set(reRegistered.endpoint, [
+        async () => {
+          await PushSubscriptionRepository.insert(pool, {
+            workspaceId: ws,
+            userId: uid,
+            endpoint: reRegistered.endpoint,
+            p256dh: reRegistered.p256dh,
+            auth: reRegistered.auth,
+            deviceKey: reRegistered.deviceKey,
+          })
+          return accepted()
+        },
+      ])
+      scripts.set(heartbeat.endpoint, [
+        async () => {
+          await UserSessionRepository.upsert(pool, { workspaceId: ws, userId: uid, deviceKey: heartbeat.deviceKey })
+          return accepted()
+        },
+      ])
+
+      await service.planActivityPush(event(), activityPayload())
+      await drainDuePushJobs(pool, service, ws)
+
+      const remaining = await PushSubscriptionRepository.findByUserId(pool, ws, uid)
+      expect({
+        notices: [reRegistered, heartbeat, stale].map((s) => sendsTo(s.endpoint).length),
+        remaining: remaining
+          .map((s) => ({ id: s.id, generation: s.generation }))
+          .sort((a, b) => a.id.localeCompare(b.id)),
+      }).toEqual({
+        notices: [1, 1, 1],
+        remaining: [reRegistered, heartbeat]
+          .map((s) => ({ id: s.id, generation: s.generation }))
+          .sort((a, b) => a.id.localeCompare(b.id)),
+      })
+    })
+
     test("should fail a delivery as infrastructure after three abandoned claims, never sending", async () => {
       const service = createService()
       const sub = await subscribe(ws, uid, "https://push.example.com/poisoned-read")
@@ -708,6 +796,7 @@ describe("durable push delivery", () => {
       const hashOf = (token: string) => createHash("sha256").update(token).digest("hex")
       /** A consent grant's value generation, as the preferences table would hand it out. */
       const GRANT = "9001"
+      const REGRANT = "9002"
       const tokensSentTo = (endpoint: string) => sendsTo(endpoint).map((s) => s.receipt?.token ?? null)
 
       async function receiptRow(deliveryId: string) {
@@ -900,6 +989,51 @@ describe("durable push delivery", () => {
         )
       })
 
+      test("should refuse to re-arm under a different consent grant and revoke the old grant's token and facts", async () => {
+        const service = createService()
+        const observed: Record<string, unknown> = {}
+        for (const [name, retryGrant] of [
+          ["withdrawn", null],
+          ["withdrawn and given again", REGRANT],
+        ] as const) {
+          ws = workspaceId()
+          sources.consent = GRANT
+          const sub = await subscribe(ws, uid, `https://push.example.com/lineage-${encodeURIComponent(name)}`, 1)
+          scripts.set(sub.endpoint, [failing(503)])
+          await service.planActivityPush(event(), activityPayload())
+          await drainDuePushJobs(pool, service, ws)
+          const delivery = await deliveryFor(ws, sub.id)
+          const [first] = tokensSentTo(sub.endpoint)
+          await service.recordReceipt({ workspaceId: ws, token: first!, stage: "received", reason: null })
+
+          sources.consent = retryGrant
+          await makeDeliveryDue(pool, delivery.id)
+          await drainDuePushJobs(pool, service, ws)
+          await service.recordReceipt({ workspaceId: ws, token: first!, stage: "notification_created", reason: null })
+          const { rows } = await pool.query(
+            `SELECT token_hash, consent_generation::text AS consent_generation, received_at IS NOT NULL AS received,
+                    outcome, revoked_at IS NOT NULL AS revoked
+               FROM push_receipts WHERE workspace_id = $1 AND delivery_id = $2`,
+            [ws, delivery.id]
+          )
+          observed[name] = {
+            tokens: tokensSentTo(sub.endpoint).map((t) => t !== null),
+            receipt: rows[0],
+            withReceipt: (
+              await pool.query(`SELECT sent_with_receipt FROM push_deliveries WHERE id = $1`, [delivery.id])
+            ).rows[0].sent_with_receipt,
+          }
+        }
+
+        const refused = {
+          tokens: [true, false],
+          // Revocation erases the stage the old grant allowed; the row stays in its old lineage.
+          receipt: { token_hash: null, consent_generation: GRANT, received: false, outcome: null, revoked: true },
+          withReceipt: false,
+        }
+        expect(observed).toEqual({ withdrawn: refused, "withdrawn and given again": refused })
+      })
+
       test("should hold the job's queue row while arming, so a competing claim waits until the send is recorded", async () => {
         const service = createService()
         sources.consent = GRANT
@@ -939,6 +1073,37 @@ describe("durable push delivery", () => {
           status: delivery.status,
           stored: (await receiptRow(delivery.id))?.token_hash === hashOf(token!),
         }).toEqual({ competingClaim: "blocked", sends: 1, status: "accepted", stored: true })
+      })
+
+      test("should refuse a send when the claim expires after the arming transaction commits", async () => {
+        const service = createService()
+        sources.consent = GRANT
+        const sub = await subscribe(ws, uid, "https://push.example.com/post-commit-lapse", 1)
+        await service.planActivityPush(event(), activityPayload())
+        const [job] = await listPushJobs(pool, ws)
+        const claim = await claimPushJob(pool, job!.id, 10_000)
+        const realNow = Date.now.bind(Date)
+        let elapsed = 0
+        const clock = spyOn(Date, "now").mockImplementation(() => realNow() + elapsed)
+        const issued = spyOn(PushTelemetry.prototype, "recordReceipt").mockImplementation((result) => {
+          if (result === "issued") elapsed = 61_000
+        })
+        try {
+          await expect(runPushDeliverUnder(service, job!, claim!)).rejects.toThrow(PushClaimLostError)
+        } finally {
+          issued.mockRestore()
+          clock.mockRestore()
+        }
+        const delivery = await deliveryFor(ws, sub.id)
+        expect({
+          committedReceipt: (await receiptRow(delivery.id)) !== null,
+          sends: sendsTo(sub.endpoint).length,
+          status: delivery.status,
+        }).toEqual({
+          committedReceipt: true,
+          sends: 0,
+          status: "pending",
+        })
       })
 
       test("should serialize a report with a concurrent re-arm: the re-arm waits, then rotates the token and keeps the reported stage", async () => {

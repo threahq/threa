@@ -32,9 +32,25 @@ describe("buildNameAad", () => {
     const wrap = buildWrapAad({ streamId: "stream_1", keyGeneration: 1, recipientKeyId: "uik_alice" })
     expect(utf8Decode(name)).not.toBe(utf8Decode(wrap))
   })
+
+  it("rejects an empty streamId, a delimiter in the id, and a bad generation", () => {
+    expect(() => buildNameAad({ streamId: "", keyGeneration: 0 })).toThrow()
+    expect(() => buildNameAad({ streamId: "a|b", keyGeneration: 0 })).toThrow()
+    expect(() => buildNameAad({ streamId: "stream_1", keyGeneration: -1 })).toThrow()
+    expect(() => buildNameAad({ streamId: "stream_1", keyGeneration: 1.5 })).toThrow()
+  })
 })
 
 describe("buildDecisionAad", () => {
+  it("rejects an empty part and a delimiter in any of them", () => {
+    expect(() => buildDecisionAad({ streamId: "", decisionId: "dreq_1", requesterBotId: "bot_1" })).toThrow()
+    expect(() => buildDecisionAad({ streamId: "stream_1", decisionId: "", requesterBotId: "bot_1" })).toThrow()
+    expect(() => buildDecisionAad({ streamId: "stream_1", decisionId: "dreq_1", requesterBotId: "" })).toThrow()
+    expect(() => buildDecisionAad({ streamId: "a|b", decisionId: "dreq_1", requesterBotId: "bot_1" })).toThrow()
+    expect(() => buildDecisionAad({ streamId: "stream_1", decisionId: "d|1", requesterBotId: "bot_1" })).toThrow()
+    expect(() => buildDecisionAad({ streamId: "stream_1", decisionId: "dreq_1", requesterBotId: "b|1" })).toThrow()
+  })
+
   it("seals a card that opens under its slot but rejects relocation to another card, stream or message", async () => {
     const key = generateStreamKey()
     const content = JSON.stringify({ title: "Run migrations on prod?", optionLabels: { allow: "Allow once" } })
@@ -61,6 +77,11 @@ describe("buildDecisionAad", () => {
 })
 
 describe("buildDecisionNoteAad", () => {
+  it("rejects an empty part and a delimiter in any of them", () => {
+    expect(() => buildDecisionNoteAad({ streamId: "stream_1", decisionId: "dreq_1", decidedBy: "" })).toThrow()
+    expect(() => buildDecisionNoteAad({ streamId: "stream_1", decisionId: "dreq_1", decidedBy: "u|1" })).toThrow()
+  })
+
   it("rejects a note re-presented as another member's answer", async () => {
     const key = generateStreamKey()
     const { envelope, ciphertext } = await sealMessage({
@@ -85,6 +106,13 @@ describe("buildSummaryAad", () => {
     const summary = buildSummaryAad({ streamId: "stream_1", keyGeneration: 1 })
     const name = buildNameAad({ streamId: "stream_1", keyGeneration: 1 })
     expect(utf8Decode(summary)).not.toBe(utf8Decode(name))
+  })
+
+  it("rejects an empty streamId, a delimiter in the id, and a bad generation", () => {
+    expect(() => buildSummaryAad({ streamId: "", keyGeneration: 0 })).toThrow()
+    expect(() => buildSummaryAad({ streamId: "a|b", keyGeneration: 0 })).toThrow()
+    expect(() => buildSummaryAad({ streamId: "stream_1", keyGeneration: -1 })).toThrow()
+    expect(() => buildSummaryAad({ streamId: "stream_1", keyGeneration: 1.5 })).toThrow()
   })
 
   it("seals a summary that opens under its slot but rejects relocation to the name or message slot", async () => {
@@ -232,6 +260,34 @@ describe("wrapStreamKey / unwrapStreamKey", () => {
     await expect(
       unwrapStreamKey({ enc: wrap.enc, ct: wrap.ct, recipientPrivateKey: alice.privateKey, aad: relocated })
     ).rejects.toThrow()
+  })
+})
+
+describe("empty AAD", () => {
+  const empty = new Uint8Array(0)
+  it.each([
+    ["sealing", async () => sealMessage({ key: generateStreamKey(), keyGeneration: 1, payload: "x", aad: empty })],
+    [
+      "wrapping",
+      async () => {
+        const alice = await makeRecipient()
+        return wrapStreamKey({ key: generateStreamKey(), recipientPublicKey: alice.publicKey, aad: empty })
+      },
+    ],
+    [
+      "unwrapping",
+      async () => {
+        const alice = await makeRecipient()
+        const wrap = await wrapStreamKey({
+          key: generateStreamKey(),
+          recipientPublicKey: alice.publicKey,
+          aad: WRAP_AAD,
+        })
+        return unwrapStreamKey({ enc: wrap.enc, ct: wrap.ct, recipientPrivateKey: alice.privateKey, aad: empty })
+      },
+    ],
+  ])("rejects %s with empty AAD", async (_label, run) => {
+    await expect(run()).rejects.toThrow(/aad must be non-empty/)
   })
 })
 

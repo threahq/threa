@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs"
+import { mkdtempSync, readFileSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { assertSecureBaseUrl, runConnect, readStoredConfig, defaultConfigPath } from "./connect"
-import { chmodSync, writeFileSync } from "node:fs"
 import { resolveConfig } from "./run"
 
 function fakeThrea(tokenResults: Array<Record<string, unknown>>) {

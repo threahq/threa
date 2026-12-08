@@ -3,6 +3,7 @@ import * as aiSdk from "ai"
 import { createAI, type AccessLogSink } from "./ai"
 
 const embedResponse = { embedding: [0.1, 0.2, 0.3], usage: { tokens: 3 } }
+const embedManyResponse = { embeddings: [[0.1], [0.2]], usage: { tokens: 6 } }
 
 describe("access-log disclose sink", () => {
   it("invokes the sink with provider/model/context after an embed call", async () => {
@@ -28,6 +29,31 @@ describe("access-log disclose sink", () => {
       modelId: "openai/text-embedding-3-small",
       context: { workspaceId: "ws_1", userId: "usr_1", sessionId: "ses_1" },
       metadata: undefined,
+    })
+  })
+
+  it("forwards embedMany batch count in metadata", async () => {
+    const embedManySpy = spyOn(aiSdk, "embedMany").mockResolvedValue(embedManyResponse as never)
+    const record = mock((_event: Parameters<AccessLogSink["record"]>[0]) => {})
+    const ai = createAI({ openrouter: { apiKey: "test-key" }, accessLogSink: { record } })
+
+    try {
+      await ai.embedMany({
+        model: "openrouter:openai/text-embedding-3-small",
+        values: ["a", "b"],
+        telemetry: { functionId: "message-embedding" },
+        context: { workspaceId: "ws_1" },
+      })
+    } finally {
+      embedManySpy.mockRestore()
+    }
+
+    expect(record).toHaveBeenCalledTimes(1)
+    expect(record.mock.calls[0][0]).toMatchObject({
+      functionId: "message-embedding",
+      provider: "openrouter",
+      modelId: "openai/text-embedding-3-small",
+      metadata: { count: 2 },
     })
   })
 

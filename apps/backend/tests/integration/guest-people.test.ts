@@ -277,4 +277,32 @@ describe("guest people", () => {
 
     expect(actual).toEqual(expected)
   })
+
+  test("should take browse from the role mirror over users.role when naming guests", async () => {
+    const [mirroredGuest, mirroredMember] = [userId(), userId()]
+    const room = streamId()
+    for (const [id, role, roleSlugs] of [
+      [mirroredGuest, "member", ["guest"]],
+      [mirroredMember, "guest", ["member"]],
+    ] as const) {
+      await pool.query(
+        `INSERT INTO users (id, workspace_id, workos_user_id, email, role, slug, name) VALUES ($1, $2, $3, $4, $5, $1, $1)`,
+        [id, wsA, `workos_${id}`, `${id}@example.com`, role]
+      )
+      await pool.query(
+        `INSERT INTO workspace_user_permissions (workspace_id, workos_user_id, role_slugs, status, last_event_at)
+         VALUES ($1, $2, $3, 'active', NOW())`,
+        [wsA, `workos_${id}`, roleSlugs]
+      )
+    }
+    await insertStream(wsA, { id: room, visibility: Visibilities.PRIVATE, members: ["m1"] })
+    await pool.query(
+      `INSERT INTO stream_members (workspace_id, stream_id, member_id) VALUES ($1, $2, $3), ($1, $2, $4)`,
+      [wsA, room, mirroredGuest, mirroredMember]
+    )
+
+    const guests = (await listGuestViewers(pool, wsA, [ids.m1])).get(ids.m1) ?? []
+
+    expect([...guests].sort()).toEqual([ids.guest2, mirroredGuest].sort())
+  })
 })

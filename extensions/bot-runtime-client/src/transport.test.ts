@@ -9,20 +9,12 @@ import {
   testTransportOptions,
   type CapturedRequest,
 } from "./transport-test-helpers"
-import type { BotRuntimeHello } from "./types"
-import { buildBotSocketUrl, parseWsHint } from "./ws-hint"
 
 const HELLO = {
   instanceId: "inst_42",
   runtimeKind: "pi-local",
   status: "available" as const,
   acceptingInvocations: true,
-  supportedCapabilities: ["active-scratchpad"],
-}
-
-const LEGACY_PI_HELLO: BotRuntimeHello = {
-  instanceId: "inst_legacy",
-  runtimeKind: "pi-local",
   supportedCapabilities: ["active-scratchpad"],
 }
 

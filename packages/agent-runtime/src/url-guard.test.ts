@@ -81,6 +81,15 @@ describe("url-guard", () => {
       })
     })
 
+    it("should refuse a host that resolves to a private address via AAAA records", async () => {
+      dnsResolve4Spy.mockRejectedValue(new Error("No A records"))
+      dnsResolve6Spy.mockResolvedValue(["::1"])
+      expect(await validateUrlWithDns("https://evil.example.com/ipv6-only")).toEqual({
+        reason: "URL resolves to a private or reserved IP address.",
+        unresolved: false,
+      })
+    })
+
     it("should fail closed and mark it unresolved when DNS resolution fails", async () => {
       dnsResolve4Spy.mockRejectedValue(new Error("DNS timeout"))
       dnsResolve6Spy.mockRejectedValue(new Error("DNS timeout"))

@@ -361,4 +361,38 @@ describe("Attachments in a shared channel's copy", () => {
       jobs: [],
     })
   })
+
+  test("should refuse a wire attachment when its id is not an attachment id", () => {
+    const page = {
+      changes: [],
+      users: [],
+      cursor: "0",
+      hasMore: false,
+    }
+    const withAttachment = (id: string) => ({
+      ...page,
+      changes: [
+        {
+          kind: "message",
+          message: {
+            id: "msg_1",
+            streamId: "stream_1",
+            authorId: "usr_1",
+            authorType: "user",
+            contentJson: { type: "doc", content: [] },
+            contentMarkdown: "",
+            reactions: {},
+            revision: 1,
+            editedAt: null,
+            createdAt: new Date().toISOString(),
+            attachments: [{ id, filename: "f", mimeType: "text/plain", sizeBytes: 1, safetyStatus: "clean" }],
+          },
+        },
+      ],
+    })
+
+    expect(bridgeEventsSchema.safeParse(withAttachment("attach_01ABC")).success).toBe(true)
+    expect(bridgeEventsSchema.safeParse(withAttachment("usr_01ABC")).success).toBe(false)
+    expect(bridgeEventsSchema.safeParse(withAttachment("attach_x/../y")).success).toBe(false)
+  })
 })

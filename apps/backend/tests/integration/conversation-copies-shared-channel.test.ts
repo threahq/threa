@@ -236,6 +236,46 @@ describe("Conversations in a shared channel's copy", () => {
     })
   })
 
+  test("should copy a conversation without its title or summary when they were written before the share, until a rename while shared", async () => {
+    const world = await seedWorld()
+    const message = await hostMessage(world, "we picked postgres")
+    const before = await hostConversation(world, [message.id], { sharedRootStreamId: null })
+
+    await world.pull()
+    const [untitled] = await rows(world.partner.id, [before])
+    await conversationService.updateConversation({
+      workspaceId: world.host.id,
+      conversationId: before,
+      topicSummary: "Postgres it is",
+      actorUserId: world.host.adminId,
+    })
+    await world.pull()
+    const [renamed] = await rows(world.partner.id, [before])
+
+    expect({
+      untitled: { title: untitled.topic_summary, source: untitled.topic_summary_source, summary: untitled.summary },
+      renamed: { title: renamed.topic_summary, source: renamed.topic_summary_source, summary: renamed.summary },
+    }).toEqual({
+      untitled: { title: null, source: null, summary: null },
+      renamed: { title: "Postgres it is", source: "explicit", summary: null },
+    })
+  })
+
+  test("should copy a conversation without its title or summary when they were written for another shared channel", async () => {
+    const world = await seedWorld()
+    const message = await hostMessage(world, "we picked postgres")
+    const elsewhere = await hostConversation(world, [message.id], { sharedRootStreamId: streamId() })
+
+    await world.pull()
+    const [copy] = await rows(world.partner.id, [elsewhere])
+
+    expect({ title: copy.topic_summary, source: copy.topic_summary_source, summary: copy.summary }).toEqual({
+      title: null,
+      source: null,
+      summary: null,
+    })
+  })
+
   test("should move the copy to the host's newest version when the conversation changes, and fetch nothing when it did not", async () => {
     const world = await seedWorld()
     const message = await hostMessage(world, "we picked postgres")
@@ -281,6 +321,48 @@ describe("Conversations in a shared channel's copy", () => {
       messageIds: [inside.id],
       participantIds: [world.host.adminId],
     })
+  })
+
+  test("should keep the newer copy when a body from an older version arrives after it", async () => {
+    const world = await seedWorld()
+    const message = await hostMessage(world, "we picked postgres")
+    const conversation = await hostConversation(world, [message.id])
+    let firstBodies: BridgeConversation[] = []
+    world.bridgeClient.tamper = (conversations) => {
+      firstBodies = conversations
+      return conversations
+    }
+    await world.pull()
+    world.bridgeClient.tamper = null
+    await ConversationRepository.update(pool, world.host.id, conversation, { status: ConversationStatuses.RESOLVED })
+    await world.pull()
+    const newer = await rows(world.partner.id)
+    await ConversationRepository.update(pool, world.host.id, conversation, { completenessScore: 5 })
+    world.bridgeClient.tamper = () => firstBodies
+
+    expect(await world.pull()).toBe(true)
+
+    expect({
+      copies: await rows(world.partner.id),
+      outbox: (await partnerOutbox(world)).map((event) => [event.eventType, event.status]),
+    }).toEqual({
+      copies: newer,
+      outbox: [
+        ["conversation:created", ConversationStatuses.ACTIVE],
+        ["conversation:updated", ConversationStatuses.RESOLVED],
+      ],
+    })
+  })
+
+  test("should not copy a conversation from a channel the connection does not share", async () => {
+    const world = await seedWorld()
+    const elsewhere = await seedChannel(world.host, "Private")
+    const message = await hostMessage(world, "the budget is tight", elsewhere.id)
+    await hostConversation(world, [message.id], { streamId: elsewhere.id })
+
+    await world.pull()
+
+    expect(await rows(world.partner.id)).toEqual([])
   })
 
   test("should fail the pull and write nothing when a conversation names a stream of the partner's own", async () => {

@@ -330,5 +330,28 @@ describe("memo embed summaries on message payloads", () => {
       )?.payload as MessageCreatedPayload
       expect(payload.memoEmbeds).toEqual([])
     })
+
+    // The scope is the caller's statement of which streams it authorized. An
+    // event from any other stream is a caller bug, and resolving its memos
+    // would answer for a room nobody checked.
+    test("rejects a window holding an event from outside the declared scope", async () => {
+      const message = await eventService.createMessage({
+        workspaceId: testWorkspaceId,
+        streamId: channel,
+        authorId: testUserId,
+        authorType: "user",
+        ...bodyCiting("cited in the channel", [sameStreamMemo]),
+      })
+      const events = (await eventService.listEvents(testWorkspaceId, channel, { limit: 200 })).filter(
+        (e) => (e.payload as { messageId?: string }).messageId === message.id
+      )
+
+      await expect(
+        eventService.enrichBootstrapEvents(events, new Map(), new Map(), {
+          workspaceId: testWorkspaceId,
+          streamId: privateElsewhere,
+        })
+      ).rejects.toThrow("Memo embed message is outside bootstrap stream scope")
+    })
   })
 })

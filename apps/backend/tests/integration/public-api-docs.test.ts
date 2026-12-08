@@ -25,7 +25,7 @@ import {
 } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { botChannelAccessId, botId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
-import { addTestMember, setupIsolatedTestDatabase, withTransaction } from "./setup"
+import { addTestMember, refusal, setupIsolatedTestDatabase, withTransaction } from "./setup"
 
 let pool: Pool
 let cleanup: () => Promise<void>
@@ -448,6 +448,18 @@ describe("public API docs", () => {
       )
     })
 
+    test("should 404 when the block is not in the doc", async () => {
+      const { docId } = await seededDoc()
+      const other = await seededDoc()
+
+      for (const blockId of ["blk_missing", other.blocks[0]]) {
+        await expect(comment(ownerReq({ params: { docId, blockId }, body: { content: "Hi" } }))).rejects.toMatchObject({
+          status: 404,
+          code: DocErrorCodes.SECTION_NOT_FOUND,
+        })
+      }
+    })
+
     test("should refuse with STREAM_READ_ONLY when a non-member comments on a doc in a public channel", async () => {
       const { docId, blocks } = await seededDoc()
 
@@ -575,6 +587,30 @@ describe("public API doc moves", () => {
       sealed: { status: 400, code: DocErrorCodes.E2E_HOST_NOT_ALLOWED },
       publicNotMember: { status: 403, code: StreamErrorCodes.READ_ONLY },
       unreadable: { status: 404, code: "NOT_FOUND" },
+    })
+  })
+
+  test("should create a top-level doc without a host and refuse a visibility on a hosted one, a guest or a bot owner", async () => {
+    const host = await privateChannel([owner], [grantedBotId])
+    const guest = await withTransaction(pool, async (client) => (await addTestMember(client, ws, userId(), "guest")).id)
+
+    const created = await createDoc(asMember(owner, { body: { title: "Charter", visibility: "public" } }))
+    const read = await readDoc(asMember(outsider, { params: { docId: created.data.id } }))
+
+    expect({
+      created: { status: created.status, hostStreamId: created.data.hostStreamId, title: created.data.title },
+      readByOutsider: { status: read.status, id: read.data.id, hostStreamId: read.data.hostStreamId },
+      visibility: (await StreamRepository.findById(pool, ws, created.data.id))?.visibility,
+      hostedVisibility: await refusal(createDoc(asMember(owner, { body: { streamId: host, visibility: "public" } }))),
+      guest: await refusal(createDoc(asMember(guest, { body: {} }))),
+      bot: await refusal(createDoc(botReq(grantedBotId, { body: {} }))),
+    }).toEqual({
+      created: { status: 201, hostStreamId: null, title: "Charter" },
+      readByOutsider: { status: 200, id: created.data.id, hostStreamId: null },
+      visibility: Visibilities.PUBLIC,
+      hostedVisibility: { status: 400, code: DocErrorCodes.VISIBILITY_INHERITED },
+      guest: { status: 403, code: StreamErrorCodes.CHANNEL_MANAGEMENT_FORBIDDEN },
+      bot: { status: 403, code: DocErrorCodes.TOP_LEVEL_REQUIRES_USER },
     })
   })
 })

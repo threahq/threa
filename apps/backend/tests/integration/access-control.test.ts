@@ -418,6 +418,60 @@ describe("Access Control", () => {
       const access = await streamService.validateStreamAccess(thread.id, wsId, nonMemberWorkspaceId)
       expect(access.id).toBe(thread.id)
     })
+
+    test("adding member to thread adds them to root stream", async () => {
+      const ownerId = userId()
+      const newMemberId = userId()
+      const wsId = workspaceId()
+      let newMemberWorkspaceId = ""
+
+      await withTransaction(pool, async (client) => {
+        await WorkspaceRepository.insert(client, {
+          id: wsId,
+          name: "Thread Add Member Workspace",
+          slug: `thread-add-member-ws-${wsId}`,
+          createdBy: ownerId,
+        })
+        newMemberWorkspaceId = (await addTestMember(client, wsId, newMemberId)).id
+      })
+
+      // Create a private channel and thread
+      const channel = await streamService.createChannel({
+        workspaceId: wsId,
+        slug: `thread-add-member-channel-${Date.now()}`,
+        displayName: "Thread Add Member Channel",
+        createdBy: ownerId,
+        visibility: Visibilities.PRIVATE,
+      })
+
+      // Create a message in the channel
+      const parentMessage = await eventService.createMessage({
+        workspaceId: wsId,
+        streamId: channel.id,
+        authorId: ownerId,
+        authorType: "user",
+        ...testMessageContent("Message for add member to thread test"),
+      })
+
+      const thread = await streamService.createThread({
+        workspaceId: wsId,
+        parentStreamId: channel.id,
+        parentAnchorId: parentMessage.id,
+        createdBy: ownerId,
+        principal: { kind: "user", userId: ownerId },
+      })
+
+      // Initially not a member of either
+      expect(await streamService.isMember(wsId, channel.id, newMemberWorkspaceId)).toBe(false)
+      expect(await streamService.isMember(wsId, thread.id, newMemberWorkspaceId)).toBe(false)
+
+      // Add them to the thread
+      await streamService.addMember(thread.id, newMemberWorkspaceId, wsId, ownerId)
+
+      // Should now be member of both thread AND root channel
+      expect(await streamService.isMember(wsId, thread.id, newMemberWorkspaceId)).toBe(true)
+      expect(await streamService.isMember(wsId, channel.id, newMemberWorkspaceId)).toBe(true)
+    })
   })
 
   describe("Command Event Visibility", () => {

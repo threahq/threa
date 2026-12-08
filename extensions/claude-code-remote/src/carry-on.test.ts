@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import { CarryOnController, buildResumePrompt, type CarryOnHost, type CarryOnTiming } from "./carry-on"
+import { CarryOnController, type CarryOnHost, type CarryOnTiming } from "./carry-on"
 
 const SESSION_LIMIT = "You've hit your session limit · resets 10:20pm (Europe/Stockholm)"
 const MONTHLY_LIMIT = "You've hit your org's monthly spend limit · ask your admin to raise it"

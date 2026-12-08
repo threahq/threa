@@ -19,6 +19,33 @@ describe("dynamic naming state repository", () => {
     await pool.query("DELETE FROM dynamic_naming_state WHERE workspace_id IN ($1, $2)", [workspace, otherWorkspace])
   })
 
+  test("read and claim cannot cross workspace boundaries", async () => {
+    const state = await repo.ensure(pool, {
+      workspaceId: workspace,
+      targetKind: "stream",
+      targetId: "stream_dn_isolation",
+    })
+    expect(await repo.find(pool, otherWorkspace, "stream", state.targetId)).toBeNull()
+    expect(
+      await repo.claim(pool, {
+        workspaceId: otherWorkspace,
+        targetKind: "stream",
+        targetId: state.targetId,
+        ownerId: "worker",
+        checkpoint: 1,
+        messageCount: 1,
+        structureVersion: 0,
+        titleRevision: 1,
+        expectedVersion: state.version,
+        leaseSeconds: 60,
+      })
+    ).toBeNull()
+    expect(await repo.find(pool, workspace, "stream", state.targetId)).toMatchObject({
+      claimToken: null,
+      version: state.version,
+    })
+  })
+
   test("two concurrent claimers have one winner", async () => {
     const state = await repo.ensure(pool, { workspaceId: workspace, targetKind: "stream", targetId: "stream_dn_claim" })
     const claims = await Promise.all([
@@ -250,6 +277,52 @@ describe("dynamic naming state repository", () => {
         expectedVersion: claim!.version,
       })
     ).toMatchObject({ claimToken: null })
+  })
+
+  test("expired claims cannot apply directly and wrong workspace cannot mutate", async () => {
+    const state = await repo.ensure(pool, {
+      workspaceId: workspace,
+      targetKind: "stream",
+      targetId: "stream_dn_direct_expired",
+    })
+    const claim = await repo.claim(pool, {
+      workspaceId: workspace,
+      targetKind: "stream",
+      targetId: state.targetId,
+      ownerId: "worker",
+      checkpoint: 1,
+      messageCount: 1,
+      structureVersion: 0,
+      titleRevision: 3,
+      expectedVersion: state.version,
+      leaseSeconds: -1,
+    })
+    const apply = {
+      targetKind: "stream" as const,
+      targetId: state.targetId,
+      token: claim!.claimToken!,
+      expectedVersion: claim!.version,
+      titleRevision: 3,
+      decision: { action: "keep" as const },
+    }
+    expect(await repo.applyDecision(pool, { workspaceId: workspace, ...apply })).toBeNull()
+    expect(await repo.applyDecision(pool, { workspaceId: otherWorkspace, ...apply })).toBeNull()
+    expect(
+      await repo.recordStructuralEvent(pool, {
+        workspaceId: otherWorkspace,
+        targetKind: "stream",
+        targetId: state.targetId,
+        eventId: "1",
+      })
+    ).toBeNull()
+    expect(
+      await repo.resetForRegeneration(pool, {
+        workspaceId: otherWorkspace,
+        targetKind: "stream",
+        targetId: state.targetId,
+        expectedVersion: claim!.version,
+      })
+    ).toBeNull()
   })
 
   test("apply enforces pinned revision and forced checkpoint policy", async () => {

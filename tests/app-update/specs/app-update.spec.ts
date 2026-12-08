@@ -206,3 +206,25 @@ test("asset fallback rejects poisoned HTML and returns valid retained JS offline
 
   expect(await page.evaluate((assetUrl) => import(assetUrl).then((mod) => mod.default), url)).toBe("retained")
 })
+
+test("unknown client retains legacy precache until it closes", async ({ page, context }) => {
+  const blank = await context.newPage()
+  await blank.goto("/recover/blank.html")
+  await expect(blank).toHaveTitle("blank")
+  await seedPrecacheEntry(page, "workbox-precache-legacy-v1", "/legacy-asset.js", "legacy")
+  await createDomainCacheSentinel(page, "threa-test-domain", "/__domain-sentinel")
+
+  await runGc(page)
+  await expect.poll(() => precacheNames(page)).toContain("workbox-precache-legacy-v1")
+  await blank.close()
+  await expect
+    .poll(
+      async () => {
+        await runGc(page)
+        return precacheNames(page)
+      },
+      { timeout: 15000 }
+    )
+    .not.toContain("workbox-precache-legacy-v1")
+  expect(await hasCustomCache(page, "threa-test-domain")).toBe(true)
+})

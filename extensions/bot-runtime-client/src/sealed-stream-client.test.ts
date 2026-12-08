@@ -1,7 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { describe, expect, test } from "bun:test"
 import {
   base64ToBytes,
   buildMessageAad,
@@ -15,19 +12,10 @@ import {
   parseSealedPayload,
   sealMessage,
   serializeSealedPayload,
-  unwrapStreamKey,
   wrapStreamKey,
   type StreamEnvelope,
 } from "./crypto"
-import { E2eKeyring, FileKeyStore } from "./keyring"
-import { mintE2eKeyRecord } from "./sealed"
-import { keyringKeySource, SealedStreamClient, type SealedKeySource } from "./sealed-stream-client"
-
-const dirs: string[] = []
-
-afterEach(() => {
-  while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true })
-})
+import { SealedStreamClient, type SealedKeySource } from "./sealed-stream-client"
 
 const WORKSPACE = "ws_test"
 const ROOT = "stream_root"

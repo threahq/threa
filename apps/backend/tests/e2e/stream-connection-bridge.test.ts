@@ -30,6 +30,7 @@ import {
   updateMessage,
   updateStream,
   uploadAttachment,
+  validateMoveMessagesToThread,
   type Message,
 } from "../client"
 import { getTestDatabaseTarget } from "../test-database"
@@ -324,6 +325,22 @@ describe("Stream connection bridge", () => {
       cursor: (await manifest(partner)).streams[0].head,
       hasMore: false,
     })
+  })
+
+  test("should refuse to move messages when the channel is shared", async () => {
+    const { client, workspace, channel } = await setup()
+    const anchor = await sendMessage(client, workspace.id, channel.id, "anchor")
+    const moving = await sendMessage(client, workspace.id, channel.id, "moving")
+
+    const { status, data } = await validateMoveMessagesToThread<{ code: string }>(
+      client,
+      workspace.id,
+      channel.id,
+      anchor.id,
+      [moving.id]
+    )
+
+    expect({ status, code: data.code }).toEqual({ status: 403, code: "STREAM_SHARED" })
   })
 
   test("should land the partner's message in the host channel and record the write when the partner posts through the bridge", async () => {

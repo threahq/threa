@@ -167,6 +167,31 @@ describe("Public API v1 — sandbox tokens", () => {
     expect({ found, content: await boxContent(box) }).toEqual({ found: [capturedId], content: [capturedId] })
   })
 
+  test("should record the stream of a quoted message it hydrated on the sandbox", async () => {
+    const reader = await mint(quotingId, [quotingId, uncapturedId])
+    const list = await api(`/api/v1/workspaces/${workspaceId}/streams/${quotingId}/messages`, reader.value)
+    const slots = Object.values(((await list.json()) as { slots: Record<string, { state: string }> }).slots)
+
+    expect({ slots: slots.map((s) => s.state), content: await boxContent(quotingId) }).toEqual({
+      slots: ["ok"],
+      content: [quotingId, uncapturedId].sort(),
+    })
+  })
+
+  test("should refuse a read when the token's stream has no sandbox to record it on", async () => {
+    const orphan = await tokens.mint({
+      workspaceId,
+      invokingUserId: invokerId,
+      personaId: persona,
+      sessionId: sessionId(),
+      streamId: streamId(),
+      capturedStreamIds: [capturedId],
+      ttlSec: 300,
+    })
+    const res = await api(`/api/v1/workspaces/${workspaceId}/streams/${capturedId}/messages`, orphan.value)
+    expect(res.status).toBe(401)
+  })
+
   test("should stop answering once the token is revoked, its reads kept on the sandbox", async () => {
     await tokens.revoke(workspaceId, tokenId)
     const res = await api(`/api/v1/workspaces/${workspaceId}/streams`, token)

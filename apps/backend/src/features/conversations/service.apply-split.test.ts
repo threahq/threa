@@ -269,4 +269,16 @@ describe("ConversationService.applySplit", () => {
     expect(spies.insert).not.toHaveBeenCalled()
     expect(spies.outboxInsert).not.toHaveBeenCalled()
   })
+  test("rejects a group message from another stream (400)", async () => {
+    setup({
+      source: makeConversation({ messageIds: ["m1", "m2", "m_foreign"] }),
+      primaries: { m1: "conv_a", m2: "conv_a", m_foreign: "conv_a" },
+    })
+    await expect(
+      applySplit("conv_a", [
+        { title: "Keep", messageIds: ["m1"] },
+        { title: "Foreign", messageIds: ["m2", "m_foreign"] },
+      ])
+    ).rejects.toMatchObject({ code: "MESSAGE_NOT_IN_STREAM", status: 400 })
+  })
 })

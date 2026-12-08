@@ -9,6 +9,7 @@ import {
   SecretServiceStore,
   e2eKeyAccount,
   e2eStreamKeyAccount,
+  e2eUserKeyAccount,
   readLegacyBikFile,
   resolveKeyStore,
   runKeychainCommand,
@@ -49,6 +50,26 @@ describe("e2eKeyAccount", () => {
     const account = e2eKeyAccount({ ...base, scope: "host" })
     expect(account).toBe(e2eKeyAccount({ ...base, scope: "host", instanceId: "inst/two" }))
     expect(account).toMatch(/^host-/)
+  })
+
+  test("no account leaks the secret it is derived from, or a path separator", () => {
+    for (const scope of ["host", "identity", "instance"] as const) {
+      const account = e2eKeyAccount({ ...base, scope })
+      expect(account).not.toContain("bot_key_secret")
+      expect(account).toMatch(/^[A-Za-z0-9_-]+$/)
+    }
+  })
+})
+
+describe("e2eUserKeyAccount", () => {
+  test("a person's own key is filed per workspace and per user, never on a bot scope", () => {
+    const base = { hostname: "box.local", instanceId: "inst/one", identitySeed: "bot_key_secret" }
+    const mine = e2eUserKeyAccount("ws_1", "usr_1")
+
+    expect(mine).toBe(e2eUserKeyAccount("ws_1", "usr_1"))
+    expect(new Set([mine, e2eUserKeyAccount("ws_2", "usr_1"), e2eUserKeyAccount("ws_1", "usr_2")]).size).toBe(3)
+    expect(mine).not.toBe(e2eKeyAccount({ ...base, scope: "host" }))
+    expect(mine).toMatch(/^user-[0-9a-f]{16}$/)
   })
 })
 

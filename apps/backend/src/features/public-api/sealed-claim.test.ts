@@ -266,6 +266,25 @@ describe("claimBotInvocation sealed delivery", () => {
     expect(sessionParams.replyKeyGeneration).toBe(3)
   })
 
+  it("rejects a soft-deleted sealed trigger before building context or assigning a session", async () => {
+    const { handlers, req, insertSession, findSurrounding } = arrangeSealedClaim({
+      trigger: sealedMessage({ id: "msg_trigger", deletedAt: new Date("2026-06-12T08:30:00Z") }),
+    })
+    const { res } = createResponse()
+
+    await expect(handlers.claimBotInvocation(req, res)).rejects.toMatchObject({
+      status: 409,
+      code: "TRIGGER_MESSAGE_GONE",
+    })
+    expect({
+      surroundingReads: findSurrounding.mock.calls.length,
+      sessionInserts: insertSession.mock.calls.length,
+    }).toEqual({
+      surroundingReads: 1,
+      sessionInserts: 0,
+    })
+  })
+
   it("fails the claim loudly when the claiming instance has no registered identity key (INV-11)", async () => {
     const { handlers, req } = arrangeSealedClaim({ keyIds: [] })
     const { res } = createResponse()

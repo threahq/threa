@@ -10,7 +10,15 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { getTestDatabaseTarget } from "../test-database"
-import { TestClient, loginAs, createWorkspace, createScratchpad, sendMessage, getUserId } from "../client"
+import {
+  TestClient,
+  loginAs,
+  createWorkspace,
+  createScratchpad,
+  sendMessage,
+  getUserId,
+  joinWorkspace,
+} from "../client"
 
 interface AccessLogDbRow {
   workspace_id: string | null
@@ -140,5 +148,28 @@ describe("access-log HTTP capture", () => {
     expect(rows[0].subjects).toEqual(
       expect.arrayContaining([expect.objectContaining({ type: "workspace", id: targetWs.id })])
     )
+  })
+
+  test("permission-guard 403 records outcome 'denied' (audit runs before requireX guards)", async () => {
+    const owner = new TestClient()
+    await loginAs(owner, email("guard-owner"), "Guard Owner")
+    const ws = await createWorkspace(owner, "Guard WS")
+
+    const memberClient = new TestClient()
+    const member = await loginAs(memberClient, email("guard-member"), "Guard Member")
+    await joinWorkspace(memberClient, ws.id)
+    const memberId = await getUserId(memberClient, ws.id, member.id)
+
+    const { status } = await memberClient.patch(`/api/workspaces/${ws.id}/workspace-settings`, {
+      defaultCompanionPersonaId: null,
+    })
+    expect(status).toBe(403)
+
+    const rows = await pollRow(
+      "workspace_id = $1 AND operation = 'workspace_settings.update' AND actor_id = $2 AND outcome = 'denied'",
+      [ws.id, memberId]
+    )
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows[0].access_kind).toBe("write")
   })
 })

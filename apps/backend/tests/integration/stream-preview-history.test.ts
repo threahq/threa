@@ -1,7 +1,7 @@
 import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test, spyOn } from "bun:test"
 import type { Pool } from "pg"
-import { type JSONContent, type StreamPreviewHistoryResult } from "@threahq/types"
+import { AUTHOR_SCOPED_EVENT_TYPES, type JSONContent, type StreamPreviewHistoryResult } from "@threahq/types"
 import { setupIsolatedTestDatabase, testMessageContent } from "./setup"
 import { streamId, userId, workspaceId, eventId, messageId, memoId } from "../../src/lib/id"
 import { StreamRepository } from "../../src/features/streams"
@@ -306,6 +306,63 @@ describe("batched preview history", () => {
       "message_created",
       "message_created",
     ])
+  })
+
+  test("should probe latest fifty visible rows in chronological order and retain an unfiltered head", async () => {
+    const visible = await StreamEventRepository.insertMany(
+      pool,
+      Array.from({ length: 51 }, () => ({
+        id: eventId(),
+        workspaceId: workspace,
+        streamId: windowStream,
+        eventType: "member_joined" as const,
+        payload: {},
+        actorId: viewer,
+      }))
+    )
+    const mine = await StreamEventRepository.insert(pool, {
+      id: eventId(),
+      workspaceId: workspace,
+      streamId: windowStream,
+      eventType: AUTHOR_SCOPED_EVENT_TYPES[0],
+      payload: {},
+      actorId: viewer,
+    })
+    const hidden = await StreamEventRepository.insert(pool, {
+      id: eventId(),
+      workspaceId: workspace,
+      streamId: windowStream,
+      eventType: AUTHOR_SCOPED_EVENT_TYPES[0],
+      payload: {},
+      actorId: other,
+    })
+    const windows = await StreamEventRepository.listPreviewWindows(pool, workspace, [windowStream, empty], viewer)
+    const window = windows.get(windowStream)!
+    expect({
+      ids: window.events.map((event) => event.id),
+      older: window.hasOlderEvents,
+      head: window.latestSequence,
+    }).toEqual({
+      ids: [...visible.slice(2).map((event) => event.id), mine.id],
+      older: true,
+      head: hidden.sequence,
+    })
+    expect(windows.get(empty)).toEqual({ events: [], hasOlderEvents: false, latestSequence: null })
+    const exact = await StreamEventRepository.insertMany(
+      pool,
+      Array.from({ length: 50 }, () => ({
+        id: eventId(),
+        workspaceId: workspace,
+        streamId: empty,
+        eventType: "member_joined" as const,
+        payload: {},
+      }))
+    )
+    const exactWindow = (await StreamEventRepository.listPreviewWindows(pool, workspace, [empty], viewer)).get(empty)!
+    expect({ ids: exactWindow.events.map((event) => event.id), older: exactWindow.hasOlderEvents }).toEqual({
+      ids: exact.map((event) => event.id),
+      older: false,
+    })
   })
 
   test("should deny a local thread whose public root belongs to another workspace", async () => {

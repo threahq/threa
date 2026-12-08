@@ -4,7 +4,7 @@ import { seedBotRuntimeFixture, testContentJson, type BotRuntimeFixture, botRunt
 import { BotRuntimeSessionLinkRepository } from "../../src/features/bot-runtimes"
 import { MessageRepository } from "../../src/features/messaging"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
-import { botRuntimeSessionLinkId, messageId } from "../../src/lib/id"
+import { botRuntimeSessionLinkId, messageId, streamId } from "../../src/lib/id"
 
 describe("briefRuntimeSession", () => {
   let fixture: BotRuntimeFixture
@@ -299,6 +299,31 @@ describe("briefRuntimeSession", () => {
       })
       const invocations = await pool.query("SELECT id FROM bot_invocations WHERE workspace_id = $1", [workspace])
       expect(invocations.rows).toEqual([])
+    })
+
+    test("refuses an anchor that lives in another stream", async () => {
+      await linkRoot()
+      const otherStream = streamId()
+      await pool.query(
+        "INSERT INTO streams (id, workspace_id, type, visibility, created_by) VALUES ($1, $2, 'scratchpad', 'private', $3)",
+        [otherStream, workspace, author]
+      )
+      const foreign = await MessageRepository.insert(pool, {
+        workspaceId: workspace,
+        id: messageId(),
+        streamId: otherStream,
+        sequence: 1n,
+        authorId: author,
+        authorType: "user",
+        contentJson: testContentJson("elsewhere"),
+        contentMarkdown: "elsewhere",
+      })
+
+      await expect(briefWith({ anchorId: foreign.id, displayName: "review" })).rejects.toMatchObject({
+        status: 400,
+        code: "BRIEF_ANCHOR_INVALID",
+      })
+      expect(await listThreads()).toEqual([])
     })
   })
 

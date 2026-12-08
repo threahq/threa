@@ -523,6 +523,25 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
     expect(await messageIdsByClientId(world, "client-retry")).toHaveLength(1)
   })
 
+  test("should refuse the write without calling the host when the partner has shared channels off", async () => {
+    const world = await seedWorld()
+    await FeatureFlagOverrideRepository.replaceForSubject(pool, world.partner.id, "workspace", world.partner.id, {
+      streamConnections: "off",
+    })
+    const pullService = new LosingPullService({ pool, bridgeClient: world.bridge, featureFlagService }, 0)
+
+    const refused = await outcome(
+      forwardVia(world.bridge, pullService).sendMessage(patSend(world, "client-off", "flag is off"))
+    )
+
+    expect({
+      refused,
+      sent: world.bridge.sent,
+      pulls: pullService.calls,
+      local: await messageIdsByClientId(world, "client-off"),
+    }).toEqual({ refused: REFUSED, sent: [], pulls: [], local: [] })
+  })
+
   describe("when the partner's write carries files", () => {
     /** A file a partner user uploaded on the partner, bound to nothing yet unless `messageId` is given. */
     async function partnerUpload(
@@ -711,6 +730,31 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
         afterRefusal: null,
         reached: true,
         applied: world.host.adminId,
+      })
+    })
+
+    test("should refuse a page typing a user author as a persona and apply nothing when the page is pulled", async () => {
+      const world = await seedWorld()
+      const news = await hostSays(world.host, world.channel.id, "news")
+      const tampered = new TamperedBridgeClient(host, (page) => ({
+        ...page,
+        changes: page.changes.map((change) =>
+          change.kind === "message"
+            ? { ...change, message: { ...change.message, authorType: AuthorTypes.PERSONA } }
+            : change
+        ),
+      }))
+
+      const refused = await pullVia(tampered)
+        .pull(world.ref)
+        .then(
+          () => "pulled",
+          (error: Error) => error.message
+        )
+
+      expect({ refused, applied: await partnerMessage(world, news.id) }).toEqual({
+        refused: expect.stringContaining("is typed as a persona"),
+        applied: null,
       })
     })
 

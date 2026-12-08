@@ -26,7 +26,7 @@ import { BotRuntimeSessionLinkRepository } from "../../src/features/bot-runtimes
 import { EventService } from "../../src/features/messaging/event-service"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { blockId, botRuntimeSessionLinkId, userId, workspaceId } from "../../src/lib/id"
-import { addTestMember, refusal, setupIsolatedTestDatabase, withTransaction } from "./setup"
+import { addTestMember, refusal, setupIsolatedTestDatabase, testMessageContent, withTransaction } from "./setup"
 
 let pool: Pool
 let cleanup: () => Promise<void>
@@ -293,6 +293,56 @@ describe("moving a doc", () => {
       // An archived link was already announced when its thread was archived.
       notified: archived ? [] : [a.id],
       revived: { byStreams: [], byRuntimeSession: null },
+    })
+  })
+
+  test("should leave a private aside on a section thread, and its threads, on their own root", async () => {
+    const { a, doc, thread } = await seed()
+    const target = await createChannel([], "public")
+    const aside = await streamService.createAside({ workspaceId: wsId, parentStreamId: thread.id, createdBy: owner })
+    const asideMessage = await eventService.createMessage({
+      workspaceId: wsId,
+      streamId: aside.id,
+      authorId: owner,
+      authorType: "user",
+      ...testMessageContent("a private thought"),
+    })
+    const asideThread = await streamService.createThread({
+      workspaceId: wsId,
+      parentStreamId: aside.id,
+      parentAnchorId: asideMessage.id,
+      createdBy: owner,
+      principal: { kind: "user", userId: owner },
+    })
+    const shape = async (id: string) => {
+      const row = await streamService.getStreamById(wsId, id)
+      return {
+        parentStreamId: row?.parentStreamId,
+        rootStreamId: row?.rootStreamId,
+        visibility: row?.visibility,
+        memoryMode: row?.memoryMode,
+      }
+    }
+    const before = { aside: await shape(aside.id), asideThread: await shape(asideThread.id) }
+
+    await move({ docId: doc.id, fromStreamId: a.id, toStreamId: target.id })
+
+    const [docMoved] = await outbox("stream:doc_moved", doc.id)
+    expect({
+      moved: [...(docMoved?.movedStreamIds as string[])].sort(),
+      aside: await shape(aside.id),
+      asideThread: await shape(asideThread.id),
+      bobReads: [...(await listAccessibleStreamIds(pool, wsId, bob, [doc.id, aside.id, asideThread.id]))],
+    }).toEqual({
+      moved: [doc.id, thread.id].sort(),
+      ...before,
+      bobReads: [doc.id],
+    })
+    expect(before.aside).toEqual({
+      parentStreamId: thread.id,
+      rootStreamId: null,
+      visibility: "private",
+      memoryMode: "off",
     })
   })
 

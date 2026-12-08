@@ -13,6 +13,7 @@ import { ANALYTICS_CONSENT_GRANTED, ANALYTICS_CONSENT_KEY } from "@threahq/types
 import { getTestDatabaseTarget } from "../test-database"
 import { TestClient, createChannel, createWorkspace, getBaseUrl, joinWorkspace, loginAs } from "../client"
 import { PushReceiptRepository } from "../../src/features/push"
+import { E2eStreamsRepository } from "../../src/features/e2e-streams"
 import { UserPreferencesRepository } from "../../src/features/user-preferences"
 import { pushDeliveryId, pushSubscriptionId } from "../../src/lib/id"
 
@@ -281,6 +282,79 @@ describe("push receipt routes", () => {
       status: 204,
       waitedOnWithdrawal: true,
       state: { receivedAt: null, outcome: null, outcomeReason: null, revokedAt: expect.any(Date), tokenHash: null },
+    })
+  })
+
+  test("should revoke a delivery receipt whose stream's root became end-to-end encrypted after issuance", async () => {
+    const scratchpad = (await createChannel(owner, workspaceId, `receipts-e2e-${testRunId}`, "private")).id
+    const { token, id } = await armDelivery(scratchpad)
+    await E2eStreamsRepository.markStreamE2e(pool, {
+      streamId: scratchpad,
+      workspaceId,
+      ownerUserId,
+      ownerUserKeyId: "e2ek_owner",
+    })
+
+    await report(token, "received")
+
+    expect(await receiptState(id)).toMatchObject({ receivedAt: null, revokedAt: expect.any(Date), tokenHash: null })
+  })
+
+  test("should record an explicit test receipt with analytics denied and show it only to the test's owner", async () => {
+    await setConsent(owner, "denied")
+    const testId = pushDeliveryId()
+    const token = newToken()
+    const subscriptionId = pushSubscriptionId()
+    const legacySubscriptionId = pushSubscriptionId()
+    await PushReceiptRepository.insertTestDevices(pool, {
+      workspaceId,
+      userId: ownerUserId,
+      testId,
+      devices: [
+        { subscriptionId, deviceKey: "dev-new", userAgent: "UA new", tokenHash: hashOf(token) },
+        { subscriptionId: legacySubscriptionId, deviceKey: "dev-old", userAgent: null, tokenHash: null },
+      ],
+      capabilityExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      retainUntil: new Date(Date.now() + 24 * HOUR_MS),
+    })
+    await PushReceiptRepository.recordTestProviderOutcomes(pool, {
+      workspaceId,
+      testId,
+      results: [
+        { subscriptionId, outcome: "accepted", statusCode: 201 },
+        { subscriptionId: legacySubscriptionId, outcome: "rejected", statusCode: 400 },
+      ],
+    })
+
+    await report(token, "received")
+    const path = `/api/workspaces/${workspaceId}/push/test/${testId}`
+    const own = await owner.get(path)
+    const foreign = await other.get(path)
+    const missing = await owner.get(`/api/workspaces/${workspaceId}/push/test/${pushDeliveryId()}`)
+
+    const expectedDevices = [
+      {
+        subscriptionId,
+        deviceKey: "dev-new",
+        userAgent: "UA new",
+        outcome: "accepted",
+        statusCode: 201,
+        receipt: { expected: true, stage: "received", reason: null },
+      },
+      {
+        subscriptionId: legacySubscriptionId,
+        deviceKey: "dev-old",
+        userAgent: null,
+        outcome: "rejected",
+        statusCode: 400,
+        receipt: { expected: false, stage: null, reason: null },
+      },
+    ].sort((a, b) => a.subscriptionId.localeCompare(b.subscriptionId))
+    expect({ own: own.status, body: own.data, foreign: foreign.status, missing: missing.status }).toEqual({
+      own: 200,
+      body: { testId, expiresAt: expect.any(String), devices: expectedDevices },
+      foreign: 404,
+      missing: 404,
     })
   })
 })

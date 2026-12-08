@@ -9,7 +9,7 @@ import { reportAccountMismatch } from "@/api/account-assertion"
 import { hasSeededWorkspaceCache, seedWorkspaceCache } from "@/stores/workspace-store"
 import { addIncomingCall, getIncomingCalls } from "@/stores/incoming-call-store"
 import { getFloatingSurfaceGeometry, publishFloatingSurfaceGeometry } from "@/stores/floating-surface-geometry-store"
-import { accountDbName, type CachedWorkspace } from "@/db"
+import { accountDbName, getActiveDb, type CachedWorkspace } from "@/db"
 import { setStorageAccount } from "@/lib/account-storage"
 import { TEST_STORAGE_ACCOUNT } from "@/test/setup"
 
@@ -406,5 +406,32 @@ describe("AccountScope", () => {
       // The stale attempt is not the retirement in force: C keeps running.
       staleAttemptRemounts: mounts - mountsAfterAdoption,
     }).toEqual({ active: "workos_C", error: "Error: network down", adoptionRemounts: 1, staleAttemptRemounts: 0 })
+  })
+  it("should let the outgoing subtree's teardown write to its own database", async () => {
+    // Unmount cleanups run under whatever the `db` proxy points at when they
+    // fire. Moving the pointer while the outgoing subtree was still mounted put
+    // its last writes — read state, draft flushes, upload bookkeeping — into the
+    // account that replaced it. The handover drops the subtree first, so the
+    // pointer only moves once there is nothing left to write.
+    let teardownDbName: string | null = null
+    function Departing() {
+      useEffect(() => {
+        return () => {
+          teardownDbName = getActiveDb().name
+        }
+      }, [])
+      return null
+    }
+
+    const { handle } = mountScopeTree({ children: <Departing /> })
+    await waitForActive(handle, "workos_A")
+    teardownDbName = null
+
+    await act(async () => {
+      await handle.current!.switchAccount("workos_B")
+    })
+    await waitForActive(handle, "workos_B")
+
+    expect(teardownDbName).toBe(accountDbName("workos_A"))
   })
 })

@@ -226,6 +226,11 @@ describe("DecisionService.request", () => {
     ).rejects.toMatchObject({ status: 409, code: "DECISION_REQUESTER_NOT_ACTIVE" })
     expect(insert).not.toHaveBeenCalled()
   })
+
+  it("hides a stream the bot cannot act on as a 404", async () => {
+    stubTransaction()
+    await expect(makeService(false).request(REQUEST_PARAMS)).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" })
+  })
 })
 
 describe("DecisionService.resolve", () => {
@@ -341,6 +346,40 @@ describe("DecisionService.resolve", () => {
       decidedBy: "usr_1",
       version: 2,
     })
+  })
+
+  it("refuses a plaintext note on a sealed card and a sealed note on a plaintext one", async () => {
+    stubResolvable(fakeDecision({ allowNote: true, ...SEALED_BODY }))
+    const resolve = spyOn(DecisionRequestRepository, "resolve").mockResolvedValue(fakeDecision())
+
+    await expect(makeService().resolve({ ...RESOLVE_PARAMS, note: "ship it" })).rejects.toMatchObject({
+      status: 400,
+      code: "E2E_STREAM_REQUIRES_CIPHERTEXT",
+    })
+
+    mock.restore()
+    stubResolvable(fakeDecision({ allowNote: true }))
+    spyOn(DecisionRequestRepository, "resolve").mockResolvedValue(fakeDecision())
+    await expect(
+      makeService().resolve({
+        ...RESOLVE_PARAMS,
+        sealedNote: SEALED_NOTE,
+      })
+    ).rejects.toMatchObject({ status: 400, code: "E2E_PAYLOAD_REQUIRES_E2E_STREAM" })
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it("refuses a note sealed to another answer", async () => {
+    stubResolvable(fakeDecision({ allowNote: true, ...SEALED_BODY }))
+    const resolve = spyOn(DecisionRequestRepository, "resolve").mockResolvedValue(fakeDecision())
+
+    await expect(
+      makeService().resolve({
+        ...RESOLVE_PARAMS,
+        sealedNote: { ...SEALED_NOTE, envelope: { ...SEALED_NOTE.envelope, aad: SEALED_CARD_AAD } },
+      })
+    ).rejects.toMatchObject({ status: 400, code: "DECISION_SEAL_AAD_MISMATCH" })
+    expect(resolve).not.toHaveBeenCalled()
   })
 
   it("rejects an option that is not on the card", async () => {

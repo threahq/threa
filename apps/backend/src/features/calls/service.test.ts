@@ -717,6 +717,51 @@ describe("CallService — call_started / call_ended timeline (1.4)", () => {
     expect(listUserIds).toHaveBeenCalledTimes(1)
     expect(listUserIds).toHaveBeenCalledWith(expect.anything(), "ws_1", ["call_done", "call_reaped"])
   })
+
+  it("should read stream members per workspace when the grace sweep ends calls that share a stream id across workspaces", async () => {
+    stubTransaction()
+    const endedAt = new Date(NOW.getTime() + 5000)
+    const cancelRings = spyOn(CallInvitationRepository, "cancelRingingForCalls").mockResolvedValue([])
+    spyOn(CallRepository, "endGraceExpired").mockResolvedValue([
+      fakeCall({ id: "call_a", workspaceId: "ws_1", status: "ended", endedReason: "completed", endedAt }),
+      fakeCall({ id: "call_b", workspaceId: "ws_2", status: "ended", endedReason: "completed", endedAt }),
+    ])
+    spyOn(streamsModule.StreamRepository, "findByIds").mockResolvedValue([
+      { id: "stream_1", visibility: "private" },
+    ] as never)
+    spyOn(CallParticipantRepository, "listUserIdsByCall").mockImplementation(
+      async (_c: unknown, _ws: unknown, ids: readonly string[]) => new Map(ids.map((id) => [id, []]))
+    )
+    spyOn(streamsModule.StreamEventRepository, "insert").mockResolvedValue({ id: "evt_ended" } as never)
+    const memberList = spyOn(streamsModule.StreamMemberRepository, "list").mockImplementation((async (
+      _c: unknown,
+      workspaceId: string
+    ) => [{ streamId: "stream_1", memberId: workspaceId === "ws_1" ? "usr_a" : "usr_b" }]) as never)
+    const emit = spyOn(OutboxRepository, "insert").mockResolvedValue({} as never)
+
+    await makeService().endGraceExpiredCalls(NOW)
+
+    expect(cancelRings.mock.calls.map((c) => c.slice(1))).toEqual([
+      [
+        [
+          { workspaceId: "ws_1", callId: "call_a" },
+          { workspaceId: "ws_2", callId: "call_b" },
+        ],
+      ],
+    ])
+    expect(memberList).toHaveBeenCalledWith(expect.anything(), "ws_1", { streamIds: ["stream_1"] })
+    expect(memberList).toHaveBeenCalledWith(expect.anything(), "ws_2", { streamIds: ["stream_1"] })
+    expect(emit).toHaveBeenCalledWith(
+      expect.anything(),
+      "stream:call_ended",
+      expect.objectContaining({ workspaceId: "ws_1", callId: "call_a", memberUserIds: ["usr_a"] })
+    )
+    expect(emit).toHaveBeenCalledWith(
+      expect.anything(),
+      "stream:call_ended",
+      expect.objectContaining({ workspaceId: "ws_2", callId: "call_b", memberUserIds: ["usr_b"] })
+    )
+  })
 })
 
 function fakeCloudflare(overrides: Record<string, unknown> = {}) {

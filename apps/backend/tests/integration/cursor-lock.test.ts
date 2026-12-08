@@ -83,6 +83,33 @@ describe("CursorLock", () => {
     await pool.query(`DELETE FROM outbox WHERE payload->>'test' = 'true'`)
   })
 
+  describe("ensureListener", () => {
+    test("should create listener with default cursor", async () => {
+      await ensureListener(pool, testListenerId)
+
+      const state = await getListenerState()
+      expect(state).not.toBeNull()
+      expect(state!.last_processed_id).toBe("0")
+      expect(state!.retry_count).toBe(0)
+      expect(state!.retry_after).toBeNull()
+    })
+
+    test("should create listener with specified cursor", async () => {
+      await ensureListener(pool, testListenerId, 100n)
+
+      const state = await getListenerState()
+      expect(state!.last_processed_id).toBe("100")
+    })
+
+    test("should not overwrite existing listener", async () => {
+      await ensureListener(pool, testListenerId, 50n)
+      await ensureListener(pool, testListenerId, 100n)
+
+      const state = await getListenerState()
+      expect(state!.last_processed_id).toBe("50")
+    })
+  })
+
   describe("run - lock acquisition", () => {
     test("should acquire lock and process events", async () => {
       const eventId = await insertTestEvent()
@@ -124,6 +151,28 @@ describe("CursorLock", () => {
       })
 
       expect(didWork).toBe(false)
+    })
+
+    test("should acquire expired lock", async () => {
+      const eventId = await insertTestEvent()
+      await ensureListener(pool, testListenerId, eventId - 1n)
+
+      const pastTime = new Date(Date.now() - 1000)
+      await pool.query(
+        `UPDATE outbox_listeners SET locked_until = $1, lock_run_id = 'old_worker'
+         WHERE listener_id = $2`,
+        [pastTime, testListenerId]
+      )
+
+      const cursorLock = createTestCursorLock()
+      let callCount = 0
+      const didWork = await cursorLock.run(async (): Promise<ProcessResult> => {
+        callCount++
+        if (callCount === 1) return { status: "processed", processedIds: [eventId] }
+        return { status: "no_events" }
+      })
+
+      expect(didWork).toBe(true)
     })
   })
 

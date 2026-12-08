@@ -593,4 +593,27 @@ describe("useLastSeenEvent re-scan triggers", () => {
 
     expect(result.current.lastSeenEventId).toBe("e6")
   })
+
+  it("keeps a pointer below a window with older pages unloaded unknowable", () => {
+    const container = mountWindow({
+      e2: { top: 5, bottom: 35 },
+      e3: { top: 35, bottom: 65 },
+      e4: { top: 65, bottom: 95 },
+    })
+    const scrollContainerRef = { current: container }
+
+    const { result } = renderHook(() =>
+      useLastSeenEvent({
+        scrollContainerRef,
+        events: seqEvents([2, 3, 4]),
+        streamId: "stream_1",
+        lastReadEventId: "e_below_window",
+        lastReadSequence: 1n,
+        hasOlderEvents: true,
+        enabled: true,
+      })
+    )
+
+    expect(result.current.lastSeenEventId).toBeUndefined()
+  })
 })

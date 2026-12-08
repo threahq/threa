@@ -65,6 +65,13 @@ function apiPatch(path: string, body: unknown, apiKey: string) {
   })
 }
 
+function apiDelete(path: string, apiKey: string) {
+  return fetch(`${baseUrl()}${path}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${apiKey}` },
+  })
+}
+
 async function createBotKey(
   client: TestClient,
   workspaceId: string,
@@ -356,6 +363,70 @@ describe("Public API v1 — CRUD Endpoints", () => {
         ctx.secondBotWriteKey
       )
       expect(res.status).toBe(403)
+    })
+
+    test("should return 404 when updating a soft-deleted message", async () => {
+      const createRes = await apiPost(
+        `/api/v1/workspaces/${ctx.workspaceId}/streams/${ctx.publicChannelId}/messages`,
+        { content: `Soft-delete update test ${testRunId}` },
+        ctx.messagesWriteKey
+      )
+      const createBody = (await createRes.json()) as { data: { id: string } }
+
+      await apiDelete(`/api/v1/workspaces/${ctx.workspaceId}/messages/${createBody.data.id}`, ctx.messagesWriteKey)
+
+      const res = await apiPatch(
+        `/api/v1/workspaces/${ctx.workspaceId}/messages/${createBody.data.id}`,
+        { content: "revived" },
+        ctx.messagesWriteKey
+      )
+      expect(res.status).toBe(404)
+    })
+  })
+
+  describe("Delete Message", () => {
+    test("should return 403 when deleting message created by different bot", async () => {
+      const createRes = await apiPost(
+        `/api/v1/workspaces/${ctx.workspaceId}/streams/${ctx.publicChannelId}/messages`,
+        { content: `Cross-bot delete test ${testRunId}` },
+        ctx.messagesWriteKey
+      )
+      const createBody = (await createRes.json()) as { data: { id: string } }
+
+      const res = await apiDelete(
+        `/api/v1/workspaces/${ctx.workspaceId}/messages/${createBody.data.id}`,
+        ctx.secondBotWriteKey
+      )
+      expect(res.status).toBe(403)
+    })
+
+    test("should return 403 when deleting message not created via API", async () => {
+      const res = await apiDelete(
+        `/api/v1/workspaces/${ctx.workspaceId}/messages/${ctx.publicMessageId}`,
+        ctx.messagesWriteKey
+      )
+      expect(res.status).toBe(403)
+    })
+
+    test("should return 404 when deleting an already-deleted message", async () => {
+      const createRes = await apiPost(
+        `/api/v1/workspaces/${ctx.workspaceId}/streams/${ctx.publicChannelId}/messages`,
+        { content: `Double-delete test ${testRunId}` },
+        ctx.messagesWriteKey
+      )
+      const createBody = (await createRes.json()) as { data: { id: string } }
+
+      const firstDelete = await apiDelete(
+        `/api/v1/workspaces/${ctx.workspaceId}/messages/${createBody.data.id}`,
+        ctx.messagesWriteKey
+      )
+      expect(firstDelete.status).toBe(204)
+
+      const secondDelete = await apiDelete(
+        `/api/v1/workspaces/${ctx.workspaceId}/messages/${createBody.data.id}`,
+        ctx.messagesWriteKey
+      )
+      expect(secondDelete.status).toBe(404)
     })
   })
 

@@ -72,6 +72,11 @@ describe("StreamConnectionService", () => {
     return region.requests.filter((r) => r.method === "GET").map((r) => r.url)
   }
 
+  function channelLookup(workspaceId: string, streamId: string) {
+    const query = new URLSearchParams({ workspaceId, streamId, invitedBy: "usr_inviter" })
+    return `/internal/stream-connections/channel?${query}`
+  }
+
   beforeAll(async () => {
     pool = await setupTestDatabase()
     eu = await startMockRegionalBackend()
@@ -243,6 +248,30 @@ describe("StreamConnectionService", () => {
       accept: outcomeOf(accepted, "accepted"),
       revoke: outcomeOf(revoked, "revoked"),
       live: await liveConnections(host),
+    })
+  })
+
+  test("should ask the host region before accepting and refuse when the channel is no longer shareable", async () => {
+    const host = await seedWorkspace("eu", "Acme")
+    const partner = await seedWorkspace("us", "Globex")
+    const { snapshot, token } = await invite(host)
+    eu.setStreamChannel({ shareable: false, slug: "launch", displayName: "Launch" })
+
+    await expect(accept(token, partner)).rejects.toMatchObject({
+      status: 409,
+      code: StreamConnectionErrorCodes.NOT_SHAREABLE,
+    })
+
+    expect({
+      eu: channelLookups(eu),
+      us: channelLookups(us),
+      live: await liveConnections(host),
+      events: await syncEvents(snapshot.id),
+    }).toEqual({
+      eu: [channelLookup(host, snapshot.hostStreamId)],
+      us: [],
+      live: [{ id: snapshot.id, state: "invited" }],
+      events: [{ connectionId: snapshot.id }],
     })
   })
 

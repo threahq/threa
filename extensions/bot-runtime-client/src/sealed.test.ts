@@ -20,8 +20,6 @@ import {
   mintE2eKeyRecord,
   openSealedDecisionNote,
   openSealedTurnContext,
-  parseSealedTurnContext,
-  scrubSealedError,
   sealDecision,
   sealReply,
   sealStep,
@@ -323,6 +321,22 @@ describe("sealReply / sealStep", () => {
       ciphertext: base64ToBytes(body.ciphertext),
     })
     expect(opened).toBe("the answer is 42")
+  })
+
+  test("a sealed step binds its step id into the messageId AAD slot", async () => {
+    const { sealing, ssk } = await makeSealing()
+    const frame = await sealStep(sealing, "tool_call", "$ rm -rf ./build\nexit 0", { durationMs: 12 })
+    expect(frame.stepId.startsWith("step_")).toBe(true)
+    expect(frame.durationMs).toBe(12)
+    expect(new TextDecoder().decode(base64ToBytes(frame.envelope.aad))).toBe(
+      `${STREAM_ID}|${frame.stepId}|${SENDER_ID}`
+    )
+    const opened = await openMessageAsString({
+      key: ssk,
+      envelope: frame.envelope,
+      ciphertext: base64ToBytes(frame.ciphertext),
+    })
+    expect(opened).toBe("$ rm -rf ./build\nexit 0")
   })
 })
 

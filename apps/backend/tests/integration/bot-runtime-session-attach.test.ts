@@ -6,7 +6,7 @@ import { E2eStreamsRepository } from "../../src/features/e2e-streams"
 import { MessageRepository } from "../../src/features/messaging"
 import { BotRepository } from "../../src/features/public-api"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
-import { messageId, streamId } from "../../src/lib/id"
+import { messageId, streamId, userId } from "../../src/lib/id"
 
 describe("attachRuntimeSessionToThread", () => {
   let fixture: BotRuntimeFixture
@@ -179,6 +179,55 @@ describe("attachRuntimeSessionToThread", () => {
       [encrypted]
     )
     expect(threads.rows[0]!.count).toBe("0")
+  })
+
+  test("refuses when the scratchpad belongs to another user", async () => {
+    const otherOwner = userId()
+    const foreign = streamId()
+    await pool.query(
+      "INSERT INTO streams (id, workspace_id, type, visibility, created_by) VALUES ($1, $2, 'scratchpad', 'private', $3)",
+      [foreign, workspace, otherOwner]
+    )
+    const anchor = await anchorMessage(foreign)
+
+    await expect(
+      service().attachRuntimeSessionToThread({
+        workspaceId: workspace,
+        botId: bot,
+        ownerUserId: author,
+        runtimeKind: "pi-local",
+        instanceId: "foreign-instance",
+        runtimeSessionId: "foreign-session",
+        rootStreamId: foreign,
+        anchorId: anchor.id,
+        displayName: "Sub work",
+        traits: ["active-scratchpad"],
+      })
+    ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" })
+  })
+
+  test("refuses when the anchor is not on the root", async () => {
+    const otherStream = streamId()
+    await pool.query(
+      "INSERT INTO streams (id, workspace_id, type, visibility, created_by) VALUES ($1, $2, 'scratchpad', 'private', $3)",
+      [otherStream, workspace, author]
+    )
+    const anchor = await anchorMessage(otherStream)
+
+    await expect(
+      service().attachRuntimeSessionToThread({
+        workspaceId: workspace,
+        botId: bot,
+        ownerUserId: author,
+        runtimeKind: "pi-local",
+        instanceId: "wrong-anchor-instance",
+        runtimeSessionId: "wrong-anchor-session",
+        rootStreamId: root,
+        anchorId: anchor.id,
+        displayName: "Sub work",
+        traits: ["active-scratchpad"],
+      })
+    ).rejects.toMatchObject({ status: 404, code: "MESSAGE_NOT_FOUND" })
   })
 
   test("refuses a second identity on the same anchor and leaves the first link untouched", async () => {

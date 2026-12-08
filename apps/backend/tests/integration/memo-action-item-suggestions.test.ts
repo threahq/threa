@@ -18,7 +18,7 @@ import { createThreaMemoryHost, threaActorDirectory, threaCaptureTimeline } from
 import { MessageRepository } from "../../src/features/messaging"
 import { SavedMessagesService } from "../../src/features/saved-messages"
 import { SavedSuggestionsService } from "../../src/features/saved-suggestions"
-import { StreamRepository } from "../../src/features/streams"
+import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { conversationId, messageId, pendingItemId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
@@ -48,6 +48,7 @@ describe("suggestions from captured action items", () => {
   let channel: string
   let ada: { id: string; name: string }
   let bea: { id: string; name: string }
+  let cleo: { id: string; name: string }
   let nextSequence = 1n
 
   beforeAll(async () => {
@@ -72,7 +73,7 @@ describe("suggestions from captured action items", () => {
       })
       ada = await addTestMember(client, ws, workosUserId)
       bea = await addTestMember(client, ws, userId())
-      await addTestMember(client, ws, userId())
+      cleo = await addTestMember(client, ws, userId())
       await StreamRepository.insert(client, {
         id: channel,
         workspaceId: ws,
@@ -158,6 +159,17 @@ describe("suggestions from captured action items", () => {
     return rows.map((row) => row.id)
   }
 
+  /** The memo each `saved_suggestion:upserted` event sent to `user` carried, oldest first. */
+  async function eventsFor(user: string): Promise<(string | null)[]> {
+    const { rows } = await pool.query<{ memo_id: string | null }>(
+      `SELECT payload->'suggestion'->>'memoId' AS memo_id FROM outbox
+       WHERE event_type = 'saved_suggestion:upserted' AND payload->>'workspaceId' = $1 AND payload->>'targetUserId' = $2
+       ORDER BY id`,
+      [ws, user]
+    )
+    return rows.map((row) => row.memo_id)
+  }
+
   async function listed(user: string, status: SavedSuggestionStatus = "suggested") {
     const { suggestions: rows } = await suggestions.list({ workspaceId: ws, userId: user, status })
     return rows.map((row) => ({ title: row.title, context: row.context, dueAt: row.dueAt, memoId: row.memoId }))
@@ -199,6 +211,34 @@ describe("suggestions from captured action items", () => {
       bea: [],
       events: [{ targetUserId: ada.id, memoId: memo }],
     })
+  })
+
+  test("an item restated in a private channel its owner has left keeps that owner but suggests nothing to them", async () => {
+    await seedWorkspace()
+    await pool.query("UPDATE streams SET visibility = 'private' WHERE workspace_id = $1 AND id = $2", [ws, channel])
+    await StreamMemberRepository.insertMany(pool, ws, channel, [ada.id, bea.id, cleo.id])
+    const [owed] = await capture(
+      [{ title: "Cleo sends the DPA", knowledgeType: "action_item", ownerUserId: cleo.id }],
+      null,
+      undefined,
+      [cleo.id, ada.id]
+    )
+    await StreamMemberRepository.delete(pool, ws, channel, cleo.id)
+
+    const [restated] = await capture([
+      {
+        title: "Cleo sends the DPA by Monday",
+        knowledgeType: "action_item",
+        ownerUserId: cleo.id,
+        supersedesMemoIds: [owed!],
+      },
+    ])
+
+    expect({
+      owner: (await MemoRepository.findById(pool, ws, restated!))?.ownerUserId,
+      cleo: await listed(cleo.id),
+      events: await eventsFor(cleo.id),
+    }).toEqual({ owner: cleo.id, cleo: [], events: [owed!, owed!] })
   })
 
   test("a revision after a dismiss keeps the dismissal and points it at the new memo", async () => {

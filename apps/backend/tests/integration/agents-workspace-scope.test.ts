@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import type { Querier } from "../../src/db"
 import { AgentSessionStatuses, AgentStepTypes, DelegationStatuses } from "@threahq/types"
-import { setupTestDatabase, withTransaction } from "./setup"
+import { setupTestDatabase, withTestTransaction, withTransaction } from "./setup"
 import { AgentSessionRepository } from "../../src/features/agents"
 import { AgentOutcomeReadRepository } from "../../src/features/agent-outcomes"
 import { WorkspaceRepository } from "../../src/features/workspaces"
@@ -21,6 +21,7 @@ import {
 } from "../../src/lib/id"
 
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000)
+const ids = (rows: Array<{ id: string }>) => rows.map((row) => row.id)
 
 interface Scope {
   wsA: string
@@ -132,6 +133,36 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
     return id
   }
 
+  async function addInvocation(
+    wid: string,
+    id: string,
+    stream: string,
+    status: string,
+    extra: Record<string, unknown> = {},
+    db: Querier = pool
+  ) {
+    await insertRow(
+      "bot_invocations",
+      {
+        id,
+        workspace_id: wid,
+        root_stream_id: stream,
+        active_stream_id: stream,
+        source_message_id: messageId(),
+        response_stream_id: stream,
+        actor_type: "persona",
+        actor_id: "persona_scope",
+        trigger: "mention",
+        required_capability: "scope",
+        prompt_markdown: "prompt",
+        author_user_id: "usr_scope",
+        status,
+        ...extra,
+      },
+      db
+    )
+  }
+
   async function addStep(
     wid: string,
     session: string,
@@ -196,6 +227,42 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
 
   afterAll(async () => {
     await pool.end()
+  })
+
+  describe("session reads", () => {
+    test("should treat only its own workspace's live claim as keeping a stale session alive", async () => {
+      const orphans = await seedScope("orphans")
+      const liveClaim = { claim_expires_at: new Date(Date.now() + 3_600_000) }
+      // Uncommitted, so the preloaded server's orphan sweeper cannot fail these rows mid-test.
+      const { seeded, expected, found } = await withTestTransaction(pool, async (client) => {
+        const addStaleSession = async () => {
+          const stream = await addStream(orphans.wsA, orphans.userA)
+          const id = await addSession(
+            orphans.wsA,
+            {
+              streamId: stream,
+              personaId: orphans.personaA,
+              status: AgentSessionStatuses.RUNNING,
+              heartbeat_at: at(24 * 60),
+            },
+            client
+          )
+          return { id, stream }
+        }
+        const bare = await addStaleSession()
+        // B's live claim under the id of A's stale session must not keep it from being swept.
+        const withForeignClaim = await addStaleSession()
+        await addInvocation(orphans.wsB, withForeignClaim.id, withForeignClaim.stream, "claimed", liveClaim, client)
+        const withOwnClaim = await addStaleSession()
+        await addInvocation(orphans.wsA, withOwnClaim.id, withOwnClaim.stream, "claimed", liveClaim, client)
+        return {
+          seeded: [bare.id, withForeignClaim.id, withOwnClaim.id],
+          expected: [bare.id, withForeignClaim.id],
+          found: ids(await AgentSessionRepository.findOrphaned(client, 60)),
+        }
+      })
+      expect(found.filter((id) => seeded.includes(id)).toSorted()).toEqual(expected.toSorted())
+    })
   })
 
   describe("session and step writes", () => {

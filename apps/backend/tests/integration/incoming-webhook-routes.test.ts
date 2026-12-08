@@ -178,4 +178,11 @@ describe("bot webhook management routes", () => {
       code: "FORBIDDEN",
     })
   })
+
+  test("should refuse creation against a stream the caller cannot access", async () => {
+    expect(await call(handlers.create, admin, { body: { name: "Hidden", streamId: privateChannel } })).toEqual({
+      status: 404,
+      code: "NOT_FOUND",
+    })
+  })
 })

@@ -71,6 +71,24 @@ describe("SocketEventGate", () => {
     expect(applied).toEqual(["7"])
   })
 
+  it("does not report a live event whose handler rejected", async () => {
+    const applied: string[] = []
+    const gate = new SocketEventGate(WS, { onApplied: (syncId) => applied.push(syncId) })
+    const socket = new FakeSocket()
+    gate.on("message:created", async () => {
+      throw new Error("idb boom")
+    })
+    gate.attach(asSocket(socket))
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    socket.trigger("message:created", { workspaceId: WS, syncId: "7" })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(applied).toEqual([])
+    expect(errorSpy).toHaveBeenCalledWith("Sync live handler failed", expect.anything())
+    errorSpy.mockRestore()
+  })
+
   it("buffers this workspace's syncId-bearing events while paused and passes others through", () => {
     const gate = new SocketEventGate(WS)
     const socket = new FakeSocket()

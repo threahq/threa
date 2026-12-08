@@ -62,6 +62,32 @@ async function joinWorkspaceAndChannel(page: import("@playwright/test").Page, wo
   await expectApiOk(await page.request.post(`/api/workspaces/${workspaceId}/streams/${streamId}/join`), "Join channel")
 }
 
+async function addMemberToChannel(
+  page: import("@playwright/test").Page,
+  workspaceId: string,
+  streamId: string,
+  memberId: string
+) {
+  await expectApiOk(
+    await page.request.post(`/api/workspaces/${workspaceId}/streams/${streamId}/members`, {
+      data: { memberId },
+    }),
+    "Add channel member"
+  )
+}
+
+async function removeMemberFromChannel(
+  page: import("@playwright/test").Page,
+  workspaceId: string,
+  streamId: string,
+  memberId: string
+) {
+  await expectApiOk(
+    await page.request.delete(`/api/workspaces/${workspaceId}/streams/${streamId}/members/${memberId}`),
+    "Remove channel member"
+  )
+}
+
 async function sendMessageViaApi(
   page: import("@playwright/test").Page,
   workspaceId: string,
@@ -77,6 +103,17 @@ async function sendMessageViaApi(
     }),
     "Send message"
   )
+}
+
+async function getWorkspaceUserIdByEmail(page: import("@playwright/test").Page, workspaceId: string, email: string) {
+  const response = await page.request.get(`/api/workspaces/${workspaceId}/bootstrap`)
+  await expectApiOk(response, "Get workspace bootstrap")
+  const body = (await response.json()) as { data: { users: Array<{ id: string; email: string }> } }
+  const user = body.data.users.find((candidate) => candidate.email === email)
+  if (!user) {
+    throw new Error(`Workspace user not found for email ${email}`)
+  }
+  return user.id
 }
 
 test.describe("Reconnect Rehydration", () => {
@@ -179,6 +216,43 @@ test.describe("Reconnect Rehydration", () => {
         { timeout: 20000 }
       )
       await expect(page.getByTestId("panel").getByText(threadReconnectMessage)).toBeVisible({ timeout: 20000 })
+    } finally {
+      await otherUser.context.close()
+    }
+  })
+
+  test("shows the correct stream error after reconnect when the visible stream becomes inaccessible", async ({
+    browser,
+    page,
+  }) => {
+    test.setTimeout(120000)
+
+    const { testId, workspaceId } = await createWorkspaceSession(page, "reconnect-access")
+
+    const channelSlug = `reconnect-access-${testId}`
+    const streamId = await createChannel(page, workspaceId, channelSlug, "private")
+
+    const memberEmail = `reconnect-access-other-${testId}@example.com`
+    const otherUser = await loginInNewContext(browser, memberEmail, `Reconnect Access ${testId}`)
+    try {
+      await expectApiOk(
+        await otherUser.page.request.post(`/api/dev/workspaces/${workspaceId}/join`, { data: { role: "member" } }),
+        "Join workspace"
+      )
+      const memberId = await getWorkspaceUserIdByEmail(page, workspaceId, memberEmail)
+      await addMemberToChannel(page, workspaceId, streamId, memberId)
+
+      await otherUser.page.goto(`/w/${workspaceId}/s/${streamId}`)
+      await expect(otherUser.page.getByRole("heading", { name: `#${channelSlug}`, level: 1 })).toBeVisible({
+        timeout: 10000,
+      })
+
+      await otherUser.context.setOffline(true)
+      await removeMemberFromChannel(page, workspaceId, streamId, memberId)
+      await otherUser.context.setOffline(false)
+
+      await expect(otherUser.page.getByText("The Thread Has Broken")).toBeVisible({ timeout: 20000 })
+      await expect(otherUser.page.getByText("The path you seek has faded")).toBeVisible({ timeout: 20000 })
     } finally {
       await otherUser.context.close()
     }

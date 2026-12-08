@@ -81,6 +81,26 @@ describe("ReadCommitQueue", () => {
     expect(queue.lastCommitted("stream_a")).toEqual({ lastEventId: "event_1", partial: false })
   })
 
+  it("drains a mark queued behind a not-applied commit", async () => {
+    let releaseFirst!: () => void
+    commit.mockImplementationOnce(
+      () => new Promise<ReadCommitOutcome>((resolve) => (releaseFirst = () => resolve({ applied: false })))
+    )
+    queue.report("stream_a", "event_1", false)
+    await vi.advanceTimersByTimeAsync(READ_COMMIT_DEBOUNCE_MS)
+    queue.report("stream_a", "event_2", false)
+    await vi.advanceTimersByTimeAsync(READ_COMMIT_DEBOUNCE_MS)
+
+    releaseFirst()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(commit.mock.calls).toEqual([
+      ["stream_a", "event_1", { partial: false }],
+      ["stream_a", "event_2", { partial: false }],
+    ])
+    expect(queue.lastCommitted("stream_a")).toEqual({ lastEventId: "event_2", partial: false })
+  })
+
   it("retries a rejected request and records it only after acknowledgement", async () => {
     commit.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ applied: true })
     queue.report("stream_a", "event_1", false)

@@ -673,6 +673,26 @@ describe("StreamService.createThreadOn anchor routing", () => {
     ).rejects.toMatchObject({ status: 400, code: "ANCHOR_NOT_THREADABLE" })
     expect(mockInsertThreadOrFind).not.toHaveBeenCalled()
   })
+
+  test("event anchor: an event on another stream is rejected", async () => {
+    mockEventFindById.mockResolvedValue({
+      id: "event_1",
+      streamId: "stream_other",
+      eventType: "delegation:created",
+      actorId: "member_author",
+      actorType: "user",
+    } as never)
+
+    await expect(
+      service.create({
+        workspaceId: "ws_1",
+        type: "thread",
+        parentStreamId: "stream_channel",
+        parentAnchorId: "event_1",
+        createdBy: "member_creator",
+      })
+    ).rejects.toMatchObject({ status: 404, code: "ANCHOR_NOT_FOUND" })
+  })
 })
 
 describe("StreamService.inviteActor", () => {
@@ -881,6 +901,16 @@ describe("StreamService.rollStreamKey", () => {
     })
   })
 
+  test("throws 403 when the caller is not the owner", async () => {
+    const error = await service
+      .rollStreamKey("ws_1", "stream_e2e", "usr_intruder", { keyGeneration: 1, wraps: [ownerWrap] as never })
+      .catch((e) => e)
+
+    expect((error as HttpError).status).toBe(403)
+    expect(mockInsertManyWraps).not.toHaveBeenCalled()
+    expect(mockBumpGeneration).not.toHaveBeenCalled()
+  })
+
   test("throws 409 when the generation is not exactly current + 1", async () => {
     const error = await service
       .rollStreamKey("ws_1", "stream_e2e", "usr_owner", { keyGeneration: 5, wraps: [ownerWrap] as never })
@@ -977,6 +1007,16 @@ describe("StreamService.reviveActorKeyWraps", () => {
     expect(mockBumpGeneration).not.toHaveBeenCalled()
   })
 
+  test("throws 403 when the caller is not the owner", async () => {
+    const error = await service
+      .reviveActorKeyWraps("ws_1", "stream_e2e", "usr_intruder", { keyGeneration: 1, wraps: [enclaveWrap] as never })
+      .catch((e) => e)
+
+    expect((error as HttpError).status).toBe(403)
+    expect((error as HttpError).code).toBe("NOT_STREAM_OWNER")
+    expect(mockInsertManyWraps).not.toHaveBeenCalled()
+  })
+
   test("throws 400 when a wrap targets a key that is not live for an invited actor", async () => {
     const error = await service
       .reviveActorKeyWraps("ws_1", "stream_e2e", "usr_owner", {
@@ -1007,6 +1047,45 @@ describe("StreamService.reviveActorKeyWraps", () => {
       expect.objectContaining({ keyGeneration: 1, recipientKeyId: "eik_fresh" }),
       expect.objectContaining({ keyGeneration: 0, recipientKeyId: "eik_fresh" }),
     ])
+  })
+
+  test("throws 400 for an older generation no enclave wrap ever existed at", async () => {
+    // No enclave wrap exists at generation 0 (only the owner's user wrap), so
+    // the scoped read returns no held generations — the enclave never held it.
+    mockEnclaveGenerations.mockResolvedValue([])
+
+    const error = await service
+      .reviveActorKeyWraps("ws_1", "stream_e2e", "usr_owner", {
+        keyGeneration: 1,
+        wraps: [{ ...enclaveWrap, keyGeneration: 0 }] as never,
+      })
+      .catch((e) => e)
+
+    expect((error as HttpError).status).toBe(400)
+    expect((error as HttpError).code).toBe("E2E_GENERATION_NOT_HELD")
+    expect(mockInsertManyWraps).not.toHaveBeenCalled()
+  })
+
+  test("throws 400 when a wrap's kind doesn't match the live key's server-resolved kind", async () => {
+    mockListActors.mockResolvedValue([{ kind: "bot", actorId: "bot_1", keyId: null }] as never)
+    mockFindLiveBiks.mockResolvedValue([{ keyId: "bik_live", publicKey: "AA==", streamId: null }] as never)
+    mockListLiveEiks.mockResolvedValue([] as never)
+    // The enclave genuinely held generation 0 — but that must not help a live
+    // bot key that merely relabels itself "enclave".
+    mockEnclaveGenerations.mockResolvedValue([0])
+
+    const error = await service
+      .reviveActorKeyWraps("ws_1", "stream_e2e", "usr_owner", {
+        keyGeneration: 1,
+        wraps: [
+          { keyGeneration: 0, recipientKeyId: "bik_live", recipientKind: "enclave", wrapEnc: "ZW5j", wrapCt: "Y3Q=" },
+        ] as never,
+      })
+      .catch((e) => e)
+
+    expect((error as HttpError).status).toBe(400)
+    expect((error as HttpError).code).toBe("E2E_RECIPIENT_NOT_LIVE_ACTOR")
+    expect(mockInsertManyWraps).not.toHaveBeenCalled()
   })
 })
 

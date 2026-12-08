@@ -313,6 +313,11 @@ describe("@threahq/prosemirror mention/channel pointer round-trip (INV-64)", () 
   ]
 
   for (const c of cases) {
+    it(`parses the ${c.name} pointer back to its node`, () => {
+      const parsed = parseMarkdown(c.md)
+      expect(parsed.content?.[0]?.content?.[0]).toEqual(c.node)
+    })
+
     it(`round-trips ${c.name} md → json → md losslessly`, () => {
       expect(serializeToMarkdown(parseMarkdown(c.md))).toBe(c.md)
     })

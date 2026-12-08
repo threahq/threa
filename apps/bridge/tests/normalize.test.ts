@@ -285,6 +285,38 @@ describe("Slack event normalizer", () => {
       syntheticToken("U0SYNTHA2"),
     ])
   })
+
+  test("22. a channel made private or public sends its container fresh, with members while private", async () => {
+    const madePrivate = withEvent(await fixture("message"), {
+      subtype: "channel_convert_to_private",
+      text: "made this channel *private*. Now, it can only be viewed or joined by invitation.",
+      channel_type: "group",
+    })
+    workspace.channels.set("C0SYNTH01", { ...workspace.channels.get("C0SYNTH01")!, is_private: true })
+    workspace.members.set("C0SYNTH01", ["U0SYNTHA1"])
+    const privateOps = opsOf(await planEvent(madePrivate))
+
+    const madePublic = withEvent(await fixture("message"), {
+      subtype: "channel_convert_to_public",
+      text: "made this channel public.",
+    })
+    workspace.channels.set("C0SYNTH01", { ...workspace.channels.get("C0SYNTH01")!, is_private: false })
+    const publicOps = opsOf(await planEvent(madePublic))
+
+    expect({ privateOps, publicOps }).toEqual({
+      privateOps: [
+        ADA,
+        { ...GENERAL, visibility: "private" },
+        {
+          op: "container.members.set",
+          externalId: "C0SYNTH01",
+          memberExternalIds: ["U0SYNTHA1"],
+          version: READ_VERSION,
+        },
+      ],
+      publicOps: [GENERAL],
+    })
+  })
 })
 
 describe("normalizer units", () => {

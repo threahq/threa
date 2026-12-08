@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { CommandRuntime, describeOutcome, MAX_OUTPUT_CHARS } from "./command-runtime"
+import { CommandRuntime, describeOutcome } from "./command-runtime"
 
 describe("CommandRuntime", () => {
   test("pipes the turn to stdin and returns stdout, streaming stderr lines", async () => {

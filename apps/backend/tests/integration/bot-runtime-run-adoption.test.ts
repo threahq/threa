@@ -153,6 +153,13 @@ describe("runtime run adoption", () => {
     ).rejects.toMatchObject({ status: 404 })
   })
 
+  test("should reject reusing an attachment identity for another external run", async () => {
+    await service().adoptRuntimeRun(params())
+    await expect(service().adoptRuntimeRun({ ...params(), externalRunId: "another-run" })).rejects.toMatchObject({
+      code: "RUNTIME_ATTACHMENT_CONFLICT",
+    })
+  })
+
   test("should let link termination finish while renewal waits for its link lock", async () => {
     const invocation = await service().adoptRuntimeRun(params())
     const ending = await fixture.pool.connect()

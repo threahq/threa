@@ -67,6 +67,21 @@ describe("account fence", () => {
     expect(verdicts).toEqual([false, true])
   })
 
+  it("should keep old work retired after a cross-tab account round trip", async () => {
+    setAssertedAccount("workos_a")
+    const request = deferred<void>()
+    const work = runAccountOwnedWork(async (fence) => {
+      await request.promise
+      return fence.isRetired()
+    })
+
+    setAssertedAccount("workos_b")
+    setAssertedAccount("workos_a")
+    request.resolve()
+
+    await expect(work).resolves.toBe(true)
+  })
+
   it("should keep work owned by an account that is still active", async () => {
     setAssertedAccount("workos_a")
     const request = deferred<void>()

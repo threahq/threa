@@ -141,6 +141,22 @@ describe("AgentFollowUpService.schedule", () => {
     })
     expect(queueInsert).not.toHaveBeenCalled()
   })
+
+  it("writes no projection row for a sealed stream", async () => {
+    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
+    spyOn(AgentFollowUpRepository, "acquireStreamCapLock").mockResolvedValue(undefined)
+    spyOn(AgentFollowUpRepository, "insertIfUnderCap").mockResolvedValue(fakeFollowUp())
+    spyOn(AgentFollowUpRepository, "setQueueMessageId").mockResolvedValue(undefined)
+    spyOn(AgentFollowUpRepository, "countPending").mockResolvedValue(1)
+    spyOn(QueueRepository, "insert").mockResolvedValue({} as never)
+    stubEventAppend()
+    const insertMany = stubContextIndex({ id: "stream_1", rootStreamId: null, e2eEnabled: true })
+
+    const result = await makeService().schedule(scheduleParams)
+
+    expect(result).toMatchObject({ ok: true })
+    expect(insertMany).not.toHaveBeenCalled()
+  })
 })
 
 describe("AgentFollowUpService.cancel", () => {
@@ -169,6 +185,17 @@ describe("AgentFollowUpService.cancel", () => {
 
     expect(result).toBeNull()
     expect(queueCancel).not.toHaveBeenCalled()
+  })
+
+  it("uses the stream-scoped CAS so an agent only cancels its own stream's follow-ups", async () => {
+    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
+    const markInStream = spyOn(AgentFollowUpRepository, "markCancelledInStream").mockResolvedValue(null)
+    const markWorkspace = spyOn(AgentFollowUpRepository, "markCancelled").mockResolvedValue(null)
+
+    await makeService().cancel({ workspaceId: "ws_1", id: "agfu_01", streamId: "stream_1" })
+
+    expect(markInStream.mock.calls[0]?.slice(1)).toEqual(["ws_1", "stream_1", "agfu_01"])
+    expect(markWorkspace).not.toHaveBeenCalled()
   })
 })
 

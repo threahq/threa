@@ -24,6 +24,7 @@ import { setupIsolatedTestDatabase } from "./setup"
 import { createParams, createSubagentTestContext, type SubagentTestContext } from "./subagent-support"
 
 const OFF_POLICY_MODEL = "openrouter:anthropic/claude-opus-5"
+const SINGLE_REGION_MODEL = "subq:subq-savant-1.4"
 const EXEC_OPTS = { toolCallId: "call_1" }
 
 let pool: Pool
@@ -138,6 +139,34 @@ describe("workspace override", () => {
     expect((await workspaceSettingsService.getSettings(ctx.workspaceId)).subagentModels).toEqual(
       DEFAULT_SUBAGENT_MODELS
     )
+  })
+
+  test("a single-region model the workspace ticked is delegable until the workspace pins AI residency", async () => {
+    await workspaceSettingsService.updateSettings(ctx.workspaceId, {
+      subagentModels: [DEFAULT_SUBAGENT_MODELS[0], SINGLE_REGION_MODEL],
+    })
+
+    try {
+      const open = await ctx.createChannel({ slug: "allowlist-unpinned" })
+      const delegated = await (
+        await toolForStream(open.id)
+      ).config.execute({ ...input, model: SINGLE_REGION_MODEL }, EXEC_OPTS)
+
+      residencyPinned = true
+      const pinned = await ctx.createChannel({ slug: "allowlist-pinned" })
+      const refused = await (
+        await toolForStream(pinned.id)
+      ).config.execute({ ...input, model: SINGLE_REGION_MODEL }, EXEC_OPTS)
+
+      expect({ delegated: parse(delegated.output), refused: parse(refused.output) }).toMatchObject({
+        delegated: { ok: true, model: SINGLE_REGION_MODEL },
+        refused: { ok: false, allowedModels: [DEFAULT_SUBAGENT_MODELS[0]] },
+      })
+      expect(await activeRunCount(pinned.id)).toBe(0)
+    } finally {
+      residencyPinned = false
+      await workspaceSettingsService.updateSettings(ctx.workspaceId, { subagentModels: DEFAULT_SUBAGENT_MODELS })
+    }
   })
 })
 

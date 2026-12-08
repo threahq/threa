@@ -239,6 +239,60 @@ describe("SyncLogRepository catch-up reads", () => {
     expect((await listFor(workspaceId, me)).map((e) => e.syncId)).toEqual([deepMessage])
   })
 
+  test("a thread whose root stream row is missing is denied; adding the root restores inheritance", async () => {
+    const workspaceId = uniqueId("ws")
+    const me = uniqueId("usr")
+    const root = uniqueId("stream") // deliberately left out of `streams` at first
+    const thread = uniqueId("stream")
+    await addThread(workspaceId, thread, root, root)
+    await addMembership(workspaceId, root, me) // member of the still-missing root
+
+    const threadMessage = await appendEntry(workspaceId, {
+      eventType: "message:created",
+      groups: [`stream:${thread}`],
+      payload: { workspaceId, kind: "dangling-root-thread" },
+    })
+
+    // Root row absent → no inherited access, and the direct-membership leg only
+    // covers the root id (which carries no entries of its own), never the thread.
+    expect(await listFor(workspaceId, me)).toEqual([])
+
+    // The sole change: the root `streams` row now exists. Inheritance resolves
+    // through it (private root + membership) and the thread message is delivered.
+    await addRootStream(workspaceId, root, "private")
+    expect((await listFor(workspaceId, me)).map((e) => e.syncId)).toEqual([threadMessage])
+  })
+
+  test("inherited thread visibility is bounded by the root membership's join position", async () => {
+    const workspaceId = uniqueId("ws")
+    const joiner = uniqueId("usr")
+    const channel = uniqueId("stream")
+    const thread = uniqueId("stream")
+    await addRootStream(workspaceId, channel, "private")
+    await addThread(workspaceId, thread, channel, channel)
+
+    // Thread content from before the channel join, must never surface.
+    await appendEntry(workspaceId, {
+      eventType: "message:created",
+      groups: [`stream:${thread}`],
+      payload: { workspaceId, kind: "thread-pre-join" },
+    })
+    const joinEntry = await appendEntry(workspaceId, {
+      eventType: "stream:member_added",
+      groups: [`stream:${channel}`, `user:${joiner}`],
+      payload: { workspaceId, streamId: channel, memberId: joiner },
+    })
+    await addMembership(workspaceId, channel, joiner)
+    const postJoinThreadMessage = await appendEntry(workspaceId, {
+      eventType: "message:created",
+      groups: [`stream:${thread}`],
+      payload: { workspaceId, kind: "thread-post-join" },
+    })
+
+    const syncIds = (await listFor(workspaceId, joiner)).map((e) => e.syncId)
+    expect(syncIds).toEqual([joinEntry, postJoinThreadMessage])
+  })
+
   test("a rejoin moves the bound forward — entries from the left period stay hidden", async () => {
     const workspaceId = uniqueId("ws")
     const userId = uniqueId("usr")

@@ -98,6 +98,31 @@ describe("createAuthMiddleware", () => {
     expect(req.workosUserId).toBe("user_123")
   })
 
+  test("empty permission claim is preserved as empty array (not coerced to null)", async () => {
+    // Bootstrap callers rely on this distinction: `[]` means "WorkOS sent an
+    // empty grant" (no fallback), `null` means "no claim — fall back to role".
+    const middleware = createAuthMiddleware({
+      sessionCookies,
+      authService: new FakeAuthService({
+        success: true,
+        refreshed: false,
+        user: {
+          id: "user_123",
+          email: "u@example.com",
+          firstName: null,
+          lastName: null,
+          emailVerified: true,
+          permissions: [],
+        },
+      }),
+    })
+
+    const req = { cookies: { [sessionCookieName]: "session" }, headers: {} } as unknown as Request
+    await middleware(req, makeRes(), () => {})
+
+    expect(req.authUser?.permissions).toEqual([])
+  })
+
   test("non-terminal auth failure 401s WITHOUT clearing the session cookie (refresh race / WorkOS outage)", async () => {
     const middleware = createAuthMiddleware({
       sessionCookies,

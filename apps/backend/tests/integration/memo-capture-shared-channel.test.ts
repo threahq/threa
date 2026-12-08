@@ -281,6 +281,36 @@ describe("memo capture in a channel its workspace shares as host", () => {
     })
   })
 
+  test("should keep a memo made before the share from blocking a near-identical one when the channel is shared", async () => {
+    const ws = await seedWorkspace()
+    const channel = await seedChannel(ws)
+    await seedMemo(ws, channel, { abstract: "pre-share", tags: [] })
+    await queueConversation(ws, channel, [await seedMessage(ws, channel), await seedMessage(ws, channel)])
+    await share(ws, channel)
+    embedAlike = true
+
+    await service().processBatch(ws.id, channel)
+
+    expect(await capturedMemos(ws)).toEqual([{ title: "Start with auth", shared_root_stream_id: channel }])
+  })
+
+  test("should keep a memo made before the share out of the memorizer's nearest context when the channel is shared", async () => {
+    const ws = await seedWorkspace()
+    const channel = await seedChannel(ws)
+    await seedMemo(ws, channel, { abstract: "pre-share", tags: [] })
+    for (let i = 1; i <= 20; i++) {
+      const embedding = Array.from({ length: 1536 }, (_, d) => (d === i ? 1 : 0))
+      await seedMemo(ws, channel, { abstract: `while shared ${i}`, tags: [], sharedRootStreamId: channel, embedding })
+    }
+    await queueConversation(ws, channel, [await seedMessage(ws, channel), await seedMessage(ws, channel)])
+    await share(ws, channel)
+    embedAlike = true
+
+    await service().processBatch(ws.id, channel)
+
+    expect(memorizerContexts.map((c) => c.memoryContext.includes("pre-share"))).toEqual([false])
+  })
+
   test("should let a memo made while shared block a near-identical one when the channel is shared", async () => {
     const ws = await seedWorkspace()
     const channel = await seedChannel(ws)
@@ -298,6 +328,39 @@ describe("memo capture in a channel its workspace shares as host", () => {
     expect({ captured: await capturedMemos(ws), pending: pending.rows }).toEqual({
       captured: [],
       pending: [{ processed: true, failed_attempts: 0 }],
+    })
+  })
+
+  test("should keep a memo made before the share from the classifier when it cites a since-edited message in the shared channel", async () => {
+    const ws = await seedWorkspace()
+    const channel = await seedChannel(ws)
+    const cited = await seedMessage(ws, channel)
+    const saved = memoId()
+    await MemoRepository.insert(pool, {
+      id: saved,
+      workspaceId: ws.id,
+      memoType: "message",
+      sourceMessageId: cited,
+      title: "saved before the share",
+      abstract: "saved before the share",
+      sourceMessageIds: [cited],
+      participantIds: [],
+      knowledgeType: "decision",
+    })
+    await pool.query(`UPDATE memos SET created_at = NOW() - INTERVAL '1 hour' WHERE workspace_id = $1 AND id = $2`, [
+      ws.id,
+      saved,
+    ])
+    await pool.query(`UPDATE messages SET edited_at = NOW() WHERE workspace_id = $1 AND id = $2`, [ws.id, cited])
+    await queueConversation(ws, channel, [cited, await seedMessage(ws, channel)])
+    await share(ws, channel)
+
+    await service().processBatch(ws.id, channel)
+
+    const status = await pool.query(`SELECT status FROM memos WHERE workspace_id = $1 AND id = $2`, [ws.id, saved])
+    expect({ classifierMemos, status: status.rows }).toEqual({
+      classifierMemos: [[]],
+      status: [{ status: "active" }],
     })
   })
 

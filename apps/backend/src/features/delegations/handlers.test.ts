@@ -79,3 +79,18 @@ describe("delegation requeue handler", () => {
     expect(second.payloads[0]).toEqual({ requeued: false })
   })
 })
+
+describe("delegation get handler", () => {
+  afterEach(() => mock.restore())
+
+  it("404s a viewer without access to the delegation's stream", async () => {
+    spyOn(streamsModule, "checkStreamAccess").mockResolvedValue(null)
+    const handlers = makeHandlers({ getByIdWithEvent: mock(async () => makeDelegation()) })
+    const { res } = createResponse()
+
+    await expect(handlers.get(makeRequest(), res)).rejects.toMatchObject({
+      status: 404,
+      code: "DELEGATION_NOT_FOUND",
+    })
+  })
+})

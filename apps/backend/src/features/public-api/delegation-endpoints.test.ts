@@ -398,6 +398,29 @@ describe("completeDelegation", () => {
       resultThreadId: "stream_thread",
     })
   })
+
+  it("still 404s a retry bearing the wrong token", async () => {
+    spyOn(streams, "assertStreamWritable").mockResolvedValue({} as never)
+    spyOn(db, "withTransaction").mockImplementation(async (_pool, fn) => fn({} as PoolClient))
+    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
+    const committed = makeDelegation({
+      status: DelegationStatuses.COMPLETED,
+      claimTokenHash: hashCallbackToken("the-real-token"),
+    })
+    const handlers = makeHandlers({
+      delegationService: {
+        getById: mock(async () => committed),
+        completeInTransaction: mock(async () => null),
+        findClaimedForUpdate: mock(async () => null),
+      },
+      eventService: { createMessageInTransaction: mock(async () => ({ message: { id: "msg_x" } })) as never },
+      streamService: { tryAccess: mock(async () => ({ id: "stream_1" }) as never) },
+    })
+    const { res } = createResponse()
+    await expect(
+      handlers.completeDelegation(makeRequest({ token: "wrong-token", body: { resultMarkdown: "x" } }), res)
+    ).rejects.toMatchObject({ status: 404 })
+  })
 })
 
 describe("requestDelegationAccess", () => {

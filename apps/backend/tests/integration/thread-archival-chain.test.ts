@@ -21,7 +21,7 @@ import {
 } from "../../src/features/streams"
 import { lockEffectiveStreams } from "../../src/features/streams/write-authority"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import { BotChannelAccessRepository } from "../../src/features/api-keys"
+import { BotChannelAccessRepository, BotChannelService } from "../../src/features/api-keys"
 import { botApiKeyId, botChannelAccessId, botId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 describe("thread archival chain", () => {
@@ -201,6 +201,63 @@ describe("thread archival chain", () => {
     ).toMatchObject([
       { event_type: "stream:archived", payload: { streamId: ids.B, threadStreamIds: [ids.C, ids.D].sort() } },
     ])
+  })
+
+  test("a granted bot reads the whole chain and acts only on its unsealed part", async () => {
+    await service.archiveStream(ids.B, workspace, author)
+    const bots = new BotChannelService({ pool })
+    const all = [ids.A, ids.B, ids.C, ids.D, ids.E, ids.F, ids.G]
+
+    const accessible = new Set(await bots.getAccessibleStreamIdsForBot(workspace, bot))
+    const actionable = new Set(await bots.getActionableStreamIdsForBot(workspace, bot))
+    const actionableByPoint = await Promise.all(all.map((id) => bots.isStreamActionableForBot(workspace, bot, id)))
+
+    expect({
+      accessible: all.filter((id) => accessible.has(id)),
+      actionable: all.filter((id) => actionable.has(id)),
+      actionableByPoint: all.filter((_, index) => actionableByPoint[index]),
+    }).toEqual({
+      accessible: all,
+      actionable: [ids.A, ids.E],
+      actionableByPoint: [ids.A, ids.E],
+    })
+  })
+
+  test("the public API entry point flips a scratchpad for its creator and a bot's own thread", async () => {
+    const scratchpad = streamId()
+    await StreamRepository.insert(pool, {
+      id: scratchpad,
+      workspaceId: workspace,
+      type: StreamTypes.SCRATCHPAD,
+      visibility: Visibilities.PRIVATE,
+      createdBy: author,
+    })
+    await StreamMemberRepository.insertMany(pool, workspace, scratchpad, [author])
+    const botThread = streamId()
+    await insertThread(botThread, ids.A, bot)
+
+    const archivedPad = await service.setStreamArchived(workspace, scratchpad, { kind: "user", userId: author }, true)
+    const reopenedPad = await service.setStreamArchived(workspace, scratchpad, { kind: "user", userId: author }, false)
+    const botPrincipal = { kind: "bot", botId: bot } as const
+    const archivedByBot = await service.setStreamArchived(workspace, botThread, botPrincipal, true)
+    const botOnSomeoneElses = await rejection(service.setStreamArchived(workspace, ids.B, botPrincipal, true))
+    const otherPadDenied = await rejection(
+      service.setStreamArchived(workspace, scratchpad, { kind: "user", userId: bystander }, true)
+    )
+
+    expect({
+      archivedPad: archivedPad?.archivedAt !== null,
+      reopenedPad: reopenedPad?.archivedAt,
+      archivedByBot: archivedByBot?.archivedAt !== null,
+      botOnSomeoneElses: { status: botOnSomeoneElses.status, code: botOnSomeoneElses.code },
+      otherPadDenied: { status: otherPadDenied.status, code: otherPadDenied.code },
+    }).toEqual({
+      archivedPad: true,
+      reopenedPad: null,
+      archivedByBot: true,
+      botOnSomeoneElses: { status: 403, code: "FORBIDDEN" },
+      otherPadDenied: { status: 404, code: "STREAM_NOT_FOUND" },
+    })
   })
 
   test("write authority locks the whole chain and refuses a leaf under an archived ancestor", async () => {

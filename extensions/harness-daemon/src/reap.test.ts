@@ -203,6 +203,7 @@ describe("reapArchivedWorktrees", () => {
     const agent: SuspendedAgent = { name: "feature", runtimeSessionId: "ccs-abc" }
     const placeholder = (owner: SuspendedAgent = agent) =>
       pane({ panePid: 9001, startCommand: suspendPlaceholderCommand(owner) })
+    const untouched = { woundDown: [], killed: [], forgotten: [], awaited: [], retired: [] }
 
     test("reaps through the placeholder its suspend left in the pane", async () => {
       const { deps, recorded } = makeDeps({ panes: () => [placeholder()], suspendedAgents: () => [agent] })
@@ -218,6 +219,55 @@ describe("reapArchivedWorktrees", () => {
         retired: [WORKTREE],
       })
     })
+
+    test("refuses when a Claude runs beside the placeholder", async () => {
+      const { deps, recorded } = makeDeps({
+        panes: () => [placeholder()],
+        suspendedAgents: () => [agent],
+        claudeProcessesIn: () => [5150],
+      })
+
+      const [outcome] = await reapArchivedWorktrees(deps)
+
+      expect(outcome.status).toBe("skipped occupied")
+      expect(outcome.detail).toContain("5150")
+      expect(recorded).toEqual(untouched)
+    })
+
+    test("refuses a placeholder that names another agent", async () => {
+      const { deps, recorded } = makeDeps({
+        panes: () => [placeholder({ ...agent, name: "someone-else" })],
+        suspendedAgents: () => [agent],
+      })
+
+      const [outcome] = await reapArchivedWorktrees(deps)
+
+      expect(outcome.status).toBe("skipped occupied")
+      expect(recorded).toEqual(untouched)
+    })
+
+    test("refuses a placeholder when the suspended row belongs to another session", async () => {
+      const { deps, recorded } = makeDeps({
+        panes: () => [placeholder()],
+        suspendedAgents: () => [{ ...agent, runtimeSessionId: "ccs-other" }],
+      })
+
+      const [outcome] = await reapArchivedWorktrees(deps)
+
+      expect(outcome.status).toBe("skipped occupied")
+      expect(recorded).toEqual(untouched)
+    })
+  })
+
+  test("refuses when a second, paneless Claude shares the record's worktree", async () => {
+    // Killing the record's window does not stop the other one.
+    const { deps, recorded } = makeDeps({ claudeProcessesIn: () => [4242, 5150] })
+
+    const [outcome] = await reapArchivedWorktrees(deps)
+
+    expect(outcome.status).toBe("skipped occupied")
+    expect(outcome.detail).toContain("5150")
+    expect(recorded).toEqual({ woundDown: [], killed: [], forgotten: [], awaited: [], retired: [] })
   })
 
   test("the window is closed before the wind-down removes the directory under it", async () => {
@@ -325,6 +375,31 @@ test("disagreeing records on an EMPTY worktree are drained, and the directory is
   expect(recorded.forgotten).toEqual(["ccs-abc", "ccs-xyz"])
   expect(recorded.woundDown).toEqual([])
   expect(recorded.retired).toEqual([])
+})
+
+test("a minted record naming the worktree a different session claims blocks the reap", async () => {
+  // The promotion that made this necessary: the minted rung outranks an
+  // ambiguous ledger, so a pane declaring nothing resolved to THIS record and
+  // the branch below killed a live, differently-identified session's window.
+  const { deps, recorded } = makeDeps({
+    identities: () => [
+      {
+        runtimeSessionId: "ccs-stranger",
+        instanceId: "cc-stranger",
+        worktree: WORKTREE,
+        runtimeKind: "claude-code-channel",
+        mintedAt: "2026-07-29T00:00:00.000Z",
+        source: "mint",
+      },
+    ],
+  })
+
+  const [outcome] = await reapArchivedWorktrees(deps)
+
+  expect(outcome?.status).toBe("skipped ambiguous")
+  expect(outcome?.detail).toContain("ccs-stranger")
+  expect(recorded.killed).toEqual([])
+  expect(recorded.woundDown).toEqual([])
 })
 
 describe("profile teardown and wind-down policy", () => {
