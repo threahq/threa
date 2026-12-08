@@ -256,7 +256,10 @@ export function stripComments(src: string, spans: CommentSpan[]): string {
     } else if (before.trim() === "") {
       out = out.slice(0, start) + out.slice(end).replace(/^[ \t]+/, "")
     } else {
-      out = out.slice(0, start).replace(/[ \t]+$/, " ") + out.slice(end).replace(/^[ \t]+/, "")
+      const left = out.slice(0, start).replace(/[ \t]+$/, "")
+      const right = out.slice(end).replace(/^[ \t]+/, "")
+      const joint = /[([{]$/.test(left) || /^[)\]},;]/.test(right) ? "" : " "
+      out = left + joint + right
     }
   }
   return out

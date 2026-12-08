@@ -71,6 +71,12 @@ describe("stripComments", () => {
       ["const a = 1", "const b = f(2)", "const c = (", "  <div>", "    <span />", "  </div>", ")", ""].join("\n")
     )
   })
+
+  test("should keep the tokens on either side of an inline comment apart", () => {
+    expect(strip("x.ts", "const a = b/*x*/c\nconst d = e-/*y*/-f\nconst g = h(/*z*/i)\n")).toBe(
+      "const a = b c\nconst d = e- -f\nconst g = h(i)\n"
+    )
+  })
 })
 
 describe("sqlExecutableText", () => {
