@@ -1,4 +1,3 @@
-export { botRuntimeManifestSchema } from "./manifest-schema"
 export { BotRuntimeService, serializeBotRuntimePresence, isSupervisorHeld, SUPERVISOR_HELD_CAPABILITY } from "./service"
 export {
   BotInvocationRepository,

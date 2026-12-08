@@ -12,6 +12,7 @@ import {
   isStatusContentful,
   STATUS_TEXT_MAX_LENGTH,
   MAX_STATUS_PRESETS,
+  BOT_INPUT_UPDATE_MODES,
 } from "@threahq/types"
 
 export const streamTypeSchema = z.enum(STREAM_TYPES)
@@ -182,3 +183,12 @@ export const setNotificationPauseSchema = z
     message: "Pause window is too far in the future",
     path: ["until"],
   })
+
+export const botRuntimeManifestSchema = z.object({
+  output: z.object({
+    reply: z.boolean().optional().default(true),
+    trace: z.boolean().optional().default(true),
+    sources: z.boolean().optional().default(false),
+  }),
+  input: z.object({ updates: z.enum(BOT_INPUT_UPDATE_MODES) }).optional(),
+})

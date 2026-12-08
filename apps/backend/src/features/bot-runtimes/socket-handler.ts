@@ -10,12 +10,16 @@ import {
 } from "@threahq/types"
 import { HttpError } from "@threahq/backend-common"
 import type { BotRuntimeService } from "./service"
-import { botRuntimeManifestSchema } from "./manifest-schema"
 import type { BotInvocation, BotInvocationCancellation, BotRuntimeSessionLink, StreamActiveActor } from "./repository"
 import type { BotRuntimeWriteOps } from "./runtime-write-ops"
 import type { BotApiKeyService } from "../public-api"
 import type { AccessLogService, AuditSubjectRef } from "../access-log"
-import { botE2eKeyringFields, botIdentityKeyFields, bothOrNeitherBotIdentityKey } from "../../lib/schemas"
+import {
+  botE2eKeyringFields,
+  botIdentityKeyFields,
+  bothOrNeitherBotIdentityKey,
+  botRuntimeManifestSchema,
+} from "../../lib/schemas"
 import { socketConnectionId } from "../../lib/id"
 import { socketHandshakeIp } from "../../lib/socket-ip"
 import { createBotSocketAuthMiddleware, readSocketToken, type BotSocketData } from "./socket-auth"
