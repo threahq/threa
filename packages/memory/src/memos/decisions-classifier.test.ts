@@ -79,6 +79,17 @@ describe("DecisionsMemoClassifier", () => {
     })
   })
 
+  test("should report the summed worthy probability as confidence when belief splits between decision and learning", async () => {
+    const { ai } = createAI({ worth: "decision" }, 0.45, { decision: 0.45, learning: 0.4, social: 0.15 })
+
+    const result = await classify(ai)
+
+    expect({ isKnowledgeWorthy: result.isKnowledgeWorthy, confidence: result.confidence }).toEqual({
+      isKnowledgeWorthy: true,
+      confidence: expect.closeTo(0.85, 5),
+    })
+  })
+
   test.each([["transient_status"], ["reaction_or_relay"], ["social"], ["unresolved"]])(
     "%s is not knowledge-worthy",
     async (choice) => {

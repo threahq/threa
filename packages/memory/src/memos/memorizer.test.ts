@@ -3,6 +3,12 @@ import { describe, expect, it, mock } from "bun:test"
 import { MessageFormatter } from "../message-formatter"
 import { openActorDirectory } from "../open-host"
 
+import {
+  MEMO_GENERATED_KEY_POINTS_MAX,
+  MEMO_GENERATED_TAGS_MAX,
+  MEMO_MAX_PER_CONVERSATION,
+  memoSetSchema,
+} from "./config"
 import { Memorizer, resolveSourceMessageIds } from "./memorizer"
 import type { Memo } from "./repository"
 
@@ -127,6 +133,29 @@ describe("Memorizer — retiring finished action items", () => {
 })
 
 describe("Memorizer — shape clamps", () => {
+  it("should parse a memo set that is empty or overruns the memo, key point and tag caps when given to memoSetSchema", () => {
+    const overrun = (max: number) => Array.from({ length: max + 1 }, (_, i) => `item ${i}`)
+    const item = {
+      title: "Title",
+      abstract: "Abstract",
+      knowledgeType: "decision",
+      keyPoints: overrun(MEMO_GENERATED_KEY_POINTS_MAX),
+      tags: overrun(MEMO_GENERATED_TAGS_MAX),
+      sourceMessageIds: [],
+      supersedesMemoIds: null,
+      ownerUserId: null,
+      dueAt: null,
+    }
+
+    expect({
+      empty: memoSetSchema.safeParse({ memos: [], retiresMemoIds: null }).success,
+      overrun: memoSetSchema.safeParse({
+        memos: Array.from({ length: MEMO_MAX_PER_CONVERSATION + 1 }, () => item),
+        retiresMemoIds: null,
+      }).success,
+    }).toEqual({ empty: true, overrun: true })
+  })
+
   it("should keep durable knowledge before action items when the set overruns the memo cap", async () => {
     const generated = (title: string, knowledgeType: string) => ({
       title,
