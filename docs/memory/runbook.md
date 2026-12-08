@@ -299,7 +299,7 @@ Memos are not immediate. A stream's changed conversations are classified once th
 
 Check, in order:
 
-1. **The ingest response.** Every op has a result: `applied`, `stale` or `rejected` with a code. `stale` means the op's version is not newer than what is stored, which is expected on a replay. An upsert for a deleted message is always `stale`: a delete is final and a deleted message cannot be restored, whatever the upsert's version. The rejection codes:
+1. **The ingest response.** Every op has a result: `applied`, `stale` or `rejected` with a code. `stale` means the op's version is not newer than what is stored, which is expected on a replay. An upsert for a deleted message is always `stale`: a delete is final and a deleted message cannot be restored, whatever the upsert's version. A delete applies whatever its own version, so it lands even after a newer edit; a second delete of the same message is `stale`. The rejection codes:
    - `unknown_container`: the message or members snapshot names a container that has not been ingested, in this batch or an earlier one.
    - `unknown_author`: the message's author, or the user in `user.revoke_keys`, has not been ingested, or their external id is linked in more than one team.
    - `unknown_member`: a members snapshot names a user that has not been ingested.
