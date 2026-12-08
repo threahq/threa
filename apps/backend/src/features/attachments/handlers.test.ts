@@ -67,7 +67,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -110,7 +109,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -147,7 +145,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -189,7 +186,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -228,7 +224,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -265,7 +260,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -301,7 +295,6 @@ describe("attachment handlers safety gating", () => {
         videoStoryboardService: {} as any,
         streamService,
         storage: {} as any,
-        featureFlagService: {} as any,
         pool: {} as any,
       })
 
@@ -332,7 +325,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -371,7 +363,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -417,7 +408,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -462,7 +452,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -506,7 +495,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -543,7 +531,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -570,7 +557,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -600,7 +586,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -626,7 +611,6 @@ describe("attachment handlers safety gating", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -689,7 +673,6 @@ describe("attachment search handler", () => {
       videoStoryboardService: {} as any,
       streamService,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
   }
@@ -966,7 +949,6 @@ describe("attachment content handler", () => {
         videoStoryboardService: {} as any,
         streamService,
         storage,
-        featureFlagService: {} as any,
         pool: {} as any,
       }),
       storage,
@@ -1143,7 +1125,6 @@ describe("attachment content handler", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createStreamingResponse()
@@ -1287,7 +1268,6 @@ describe("attachment handlers delete", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()
@@ -1310,7 +1290,6 @@ describe("attachment handlers delete", () => {
       videoStoryboardService: {} as any,
       streamService: {} as any,
       storage: {} as any,
-      featureFlagService: {} as any,
       pool: {} as any,
     })
     const res = createResponse()

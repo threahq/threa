@@ -49,18 +49,7 @@ interface Workspace {
   userKey: string
 }
 
-async function setFlag(workspaceId: string, subjectType: "workspace" | "user", subjectId: string) {
-  const client = new TestClient()
-  const { status } = await client.internalRequest("POST", "/internal/feature-flags", {
-    workspaceId,
-    subjectType,
-    subjectId,
-    overrides: { largeUploads: "on" },
-  })
-  expect(status).toBe(204)
-}
-
-async function setupWorkspace(pool: Pool, name: string, flag: "workspace" | "user" | "off") {
+async function setupWorkspace(pool: Pool, name: string) {
   const client = new TestClient()
   const user = await loginAs(client, `${name}-large-${testRunId}@test.com`, `${name} ${testRunId}`)
   const workspace = await createWorkspace(client, `${name} large WS ${testRunId}`)
@@ -92,9 +81,6 @@ async function setupWorkspace(pool: Pool, name: string, flag: "workspace" | "use
   })
   expect(userKey.status).toBe(201)
 
-  if (flag === "workspace") await setFlag(workspace.id, "workspace", workspace.id)
-  if (flag === "user") await setFlag(workspace.id, "user", user.id)
-
   return {
     workspace: {
       id: workspace.id,
@@ -123,16 +109,12 @@ const tooLarge = (maxSizeBytes: number) => ({
 describe("Public API v1 — large uploads", () => {
   let pool: Pool
   let on: Workspace
-  let userOnly: Workspace
-  let off: Workspace
   let sandboxToken: string
 
   beforeAll(async () => {
     pool = createTestServerPool()
-    const onSetup = await setupWorkspace(pool, "on", "workspace")
+    const onSetup = await setupWorkspace(pool, "on")
     on = onSetup.workspace
-    userOnly = (await setupWorkspace(pool, "useronly", "user")).workspace
-    off = (await setupWorkspace(pool, "off", "off")).workspace
 
     const { data } = await onSetup.client.get<{ data: { users: Array<{ id: string; workosUserId: string }> } }>(
       `/api/workspaces/${on.id}/bootstrap`
@@ -160,7 +142,7 @@ describe("Public API v1 — large uploads", () => {
     await pool.end()
   })
 
-  test("should upload a 101 MiB file in parts with a bot key when the workspace flag is on", async () => {
+  test("should upload a 101 MiB file in parts with a bot key", async () => {
     const sizeBytes = 101 * MIB
     const started = await call(startPath(on.id), on.botKey, startBody(sizeBytes))
     expect(started.status).toBe(201)
@@ -242,20 +224,9 @@ describe("Public API v1 — large uploads", () => {
     }
   }, 60_000)
 
-  test("should start an upload with a user key when the flag is on for that user only", async () => {
-    const userStart = await call(startPath(userOnly.id), userOnly.userKey, startBody(200 * MIB))
-    const botStart = await call(startPath(userOnly.id), userOnly.botKey, startBody(200 * MIB))
-    expect({
-      user: { status: userStart.status, partCount: userStart.data.data?.partCount },
-      bot: botStart,
-    }).toEqual({ user: { status: 201, partCount: 13 }, bot: tooLarge(100 * MIB) })
-  })
-
-  test("should reject with maxSizeBytes of 100 MiB when the flag is off", async () => {
-    expect({
-      bot: await call(startPath(off.id), off.botKey, startBody(101 * MIB)),
-      user: await call(startPath(off.id), off.userKey, startBody(101 * MIB)),
-    }).toEqual({ bot: tooLarge(100 * MIB), user: tooLarge(100 * MIB) })
+  test("should start an upload with a user key", async () => {
+    const started = await call(startPath(on.id), on.userKey, startBody(200 * MIB))
+    expect({ status: started.status, partCount: started.data.data?.partCount }).toEqual({ status: 201, partCount: 13 })
   })
 
   test("should reject a file of 100 MiB or less, and a file over 5 GiB with maxSizeBytes of 5 GiB", async () => {

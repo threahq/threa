@@ -16,7 +16,6 @@ import {
   type MediaTools,
 } from "../../src/features/attachments"
 import { StreamMemberRepository, StreamRepository, StreamService } from "../../src/features/streams"
-import { FeatureFlagService } from "../../src/features/feature-flags"
 import type { StorageProvider } from "../../src/lib/storage/s3-client"
 import { attachmentId, streamId, workspaceId } from "../../src/lib/id"
 
@@ -182,7 +181,6 @@ describe("VideoStoryboardService", () => {
       videoStoryboardService: service,
       streamService: new StreamService(pool),
       storage,
-      featureFlagService: new FeatureFlagService(pool),
       pool,
     })
     ownerId = (await addTestMember(pool, ws, `owner-${crypto.randomUUID()}`)).id

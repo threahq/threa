@@ -186,7 +186,6 @@ describe("Copying a shared channel's files", () => {
         bridgeClient,
         attachmentService,
         storage,
-        featureFlagService,
       })(job(id))
     const giveUp = (id: string) =>
       createStreamConnectionCopyAttachmentOnDLQ({ attachmentService })(pool, job(id), new Error("host unreachable"), {
@@ -537,7 +536,6 @@ describe("Copying a shared channel's files", () => {
         bridgeClient: world.bridgeClient,
         attachmentService,
         storage,
-        featureFlagService,
       })({
         id: `scfile_${world.host.id}_${file.id}`,
         name: "stream_connection.copy_attachment",
@@ -701,30 +699,8 @@ describe("Copying a shared channel's files", () => {
       })
     })
 
-    test("should mark the copy failed without asking the host when the file is over the single-request cap and large uploads are off", async () => {
+    test("should download a file over the single-request cap", async () => {
       const world = await seedWorld()
-      const file = await hostFile(world, { safetyStatus: AttachmentSafetyStatuses.CLEAN, sizeBytes: 101 * 1024 * 1024 })
-      await sendWithFiles(world, world.channel.id, [file.id])
-      await world.pull()
-      const callsBefore = world.bridgeClient.attachmentCalls.length
-
-      await world.runJob(file.id)
-
-      expect({
-        calls: world.bridgeClient.attachmentCalls.length - callsBefore,
-        state: await partnerState(world, file.id),
-      }).toEqual({
-        calls: 0,
-        state: { safetyStatus: "pending_upload", upload: { status: "failed", errorCode: "copy_failed" } },
-      })
-    })
-
-    test("should download a file over the single-request cap when large uploads are on for the receiving workspace", async () => {
-      const world = await seedWorld()
-      await FeatureFlagOverrideRepository.replaceForSubject(pool, world.partner.id, "workspace", world.partner.id, {
-        streamConnections: "on",
-        largeUploads: "on",
-      })
       const sizeBytes = 101 * 1024 * 1024
       const file = await hostFile(world, {
         safetyStatus: AttachmentSafetyStatuses.CLEAN,
@@ -960,7 +936,6 @@ describe("Copying a shared channel's files", () => {
         videoStoryboardService: new VideoStoryboardService({ pool, storage, tools: null }),
         streamService: new StreamService(pool),
         storage,
-        featureFlagService,
         pool,
       })
       const answer: { status: number; body: unknown } = { status: 200, body: undefined }

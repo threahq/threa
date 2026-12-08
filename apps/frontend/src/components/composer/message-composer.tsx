@@ -15,7 +15,6 @@ import {
 import { flushSync } from "react-dom"
 import { ArrowUp, AtSign, Slash, Paperclip } from "lucide-react"
 import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
-import { usePrefersFileInput } from "@/hooks/use-prefers-file-input"
 import {
   isEditableFocused,
   KEYBOARD_VIEWPORT_THRESHOLD_PX,
@@ -483,7 +482,6 @@ export function MessageComposer({
   // isn't torn down mid-take.
   const [voiceActive, setVoiceActive] = useState(false)
   const isMobile = useIsMobileOrCoarse()
-  const prefersFileInput = usePrefersFileInput(workspaceId, isMobile)
   // The expanded shell opens its format toolbar from the start on a pointer
   // device: it is a writing surface, and there is no selection bubble to reach
   // formatting from. On touch it starts closed like every other composer in the
@@ -1018,9 +1016,9 @@ export function MessageComposer({
     openFilesFor(fileInputRef.current, {
       onChange: handleFileInputChange,
       onCancel: disarmInlineUpload,
-      preferInput: prefersFileInput,
+      preferInput: isMobile,
     })
-  }, [disarmInlineUpload, fileInputRef, handleFileInputChange, prefersFileInput])
+  }, [disarmInlineUpload, fileInputRef, handleFileInputChange, isMobile])
 
   const handleAttachClick = useCallback(() => {
     disarmInlineUpload()

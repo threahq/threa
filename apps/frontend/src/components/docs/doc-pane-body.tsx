@@ -42,7 +42,6 @@ import { useRevealReady } from "@/contexts/coordinated-loading-context"
 import { useMentionables, useMarkdownTriggerLookups } from "@/hooks/use-mentionables"
 import { useEmoticonConversion, useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import type { EffectiveArchived } from "@/hooks/use-effective-archived"
-import { usePrefersFileInput } from "@/hooks/use-prefers-file-input"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { useAttachments } from "@/hooks/use-attachments"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -154,7 +153,6 @@ function DocEditor({
 }: DocEditorProps) {
   const isMobile = useIsMobile()
   const isTouch = useInputMode() === "touch"
-  const prefersFileInput = usePrefersFileInput(workspaceId, isMobile || isTouch)
   const { openMedia } = useMediaGallery()
   const mediaViewer = useMemo<MediaViewer>(() => ({ open: openMedia, readOnly: !canWrite }), [openMedia, canWrite])
   const threads = useDocBlockThreads(workspaceId, docId, joinCount)
@@ -396,7 +394,7 @@ function DocEditor({
                   <AttachButton
                     touch={isTouch}
                     onAttach={() =>
-                      openFilesFor(fileInputRef.current, { onChange: onFilesPicked, preferInput: prefersFileInput })
+                      openFilesFor(fileInputRef.current, { onChange: onFilesPicked, preferInput: isMobile || isTouch })
                     }
                   />
                 }

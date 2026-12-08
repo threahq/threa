@@ -1,7 +1,7 @@
 import { test, expect, type Page, type Route } from "@playwright/test"
 import * as fs from "fs"
 import { randomBytes } from "crypto"
-import { createChannel, enrollUserFlag, loginAndCreateWorkspace } from "./helpers"
+import { createChannel, loginAndCreateWorkspace } from "./helpers"
 
 const MIB = 1024 * 1024
 const PHONE = { width: 390, height: 800 }
@@ -35,11 +35,8 @@ function sparseFile(name: string, sizeBytes: number): string {
   return file
 }
 
-async function openChannel(page: Page, prefix: string, flag: boolean): Promise<void> {
+async function openChannel(page: Page, prefix: string): Promise<void> {
   await loginAndCreateWorkspace(page, prefix)
-  const workspaceId = page.url().match(/\/w\/([^/]+)/)?.[1]
-  if (!workspaceId) throw new Error(`No workspace id in ${page.url()}`)
-  if (flag) await enrollUserFlag(page, workspaceId, "largeUploads")
   await createChannel(page, `${prefix}-${Date.now().toString(36)}`)
 }
 
@@ -133,7 +130,7 @@ async function pickInChooser(page: Page, trigger: () => Promise<void>, file: str
 
 test("a large file uploads to storage in parts and settles as a normal attachment", async ({ page }) => {
   const { right } = bigFiles()
-  await openChannel(page, "large-upload", true)
+  await openChannel(page, "large-upload")
   const partPuts: string[] = []
   const contentPosts: string[] = []
   page.on("request", (request) => {
@@ -152,7 +149,7 @@ for (const viewport of ["desktop", "mobile"] as const) {
   test(`a reload pauses the upload; only the same file resumes it (${viewport})`, async ({ page }) => {
     const { right, wrong } = bigFiles()
     await withoutRoomForCopies(page)
-    await openChannel(page, "paused-upload", true)
+    await openChannel(page, "paused-upload")
     if (viewport === "mobile") {
       await page.setViewportSize(PHONE)
       await page.reload()
@@ -194,7 +191,7 @@ for (const viewport of ["desktop", "mobile"] as const) {
 }
 
 test("a file picked with a handle continues by itself after a reload", async ({ page }) => {
-  await openChannel(page, "handle-upload", true)
+  await openChannel(page, "handle-upload")
   await page.evaluate(async (sizeBytes) => {
     const root = await navigator.storage.getDirectory()
     const handle = await root.getFileHandle("big.bin", { create: true })
@@ -215,16 +212,16 @@ test("a file picked with a handle continues by itself after a reload", async ({ 
 test("a file picked without a handle continues by itself from its device copy after a reload", async ({ page }) => {
   const right = tempPath("copy", "big.bin")
   fs.writeFileSync(right, randomBytes(33 * MIB))
-  await openChannel(page, "copy-upload", true)
+  await openChannel(page, "copy-upload")
 
   await attachWithPartsHeld(page, () => pickInComposer(page, right))
   await expect.poll(() => uploadRowHasCopy(page), { timeout: 30_000 }).toBe(true)
   await expectContinuesByItselfAfterReload(page)
 })
 
-test("a file over the limit with large uploads off is refused before any bytes move", async ({ page }) => {
-  const oversized = sparseFile("huge.bin", 101 * MIB)
-  await openChannel(page, "over-limit", false)
+test("a file over the limit is refused before any bytes move", async ({ page }) => {
+  const oversized = sparseFile("huge.bin", 5 * 1024 * MIB + 1)
+  await openChannel(page, "over-limit")
   const transfers: string[] = []
   page.on("request", (request) => {
     const url = request.url()
@@ -238,6 +235,6 @@ test("a file over the limit with large uploads off is refused before any bytes m
   const chip = composer(page).getByRole("button", { name: "Remove huge.bin" })
   await expect(chip).toBeVisible()
   await composer(page).getByText("huge.bin").hover()
-  await expect(page.getByText("Over the 100 MB limit").first()).toBeVisible()
+  await expect(page.getByText("Over the 5 GB limit").first()).toBeVisible()
   expect({ reserveStatus: (await reserved).status(), transfers }).toEqual({ reserveStatus: 400, transfers: [] })
 })

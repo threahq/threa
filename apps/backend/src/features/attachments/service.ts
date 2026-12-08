@@ -121,7 +121,6 @@ export interface ReserveAttachmentParams {
   mimeType: string
   sizeBytes: number
   e2e: boolean
-  largeUploadsEnabled: boolean
 }
 
 export interface ReserveAttachmentResult {
@@ -196,11 +195,7 @@ export class AttachmentService {
   async reserve(params: ReserveAttachmentParams): Promise<ReserveAttachmentResult> {
     const filename = params.e2e ? E2E_PLACEHOLDER_FILENAME : params.filename
     const storagePath = `${params.workspaceId}/${params.id}/${filename}`
-    const multipart = shouldOfferMultipart({
-      sizeBytes: params.sizeBytes,
-      e2e: params.e2e,
-      flagOn: params.largeUploadsEnabled,
-    })
+    const multipart = shouldOfferMultipart({ sizeBytes: params.sizeBytes, e2e: params.e2e })
       ? {
           partSizeBytes: MULTIPART_PART_SIZE_BYTES,
           partCount: multipartPartCount(params.sizeBytes, MULTIPART_PART_SIZE_BYTES),

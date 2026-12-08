@@ -66,7 +66,6 @@ import {
   toAttachmentSummary,
 } from "../attachments"
 import type { LabelService, LabelAssignmentService } from "../labels"
-import { FeatureFlagService } from "../feature-flags"
 import { BotRepository, serializeBot, type Bot } from "./bot-repository"
 import {
   AgentSessionStatuses,
@@ -909,8 +908,6 @@ export interface PublicApiDeps {
   conversationService?: ConversationService
   labelService: LabelService
   labelAssignmentService: LabelAssignmentService
-  /** Production wires the shared instance (INV-13); omitted, one is built from `pool`, its only dependency. */
-  featureFlagService?: FeatureFlagService
   pool: Pool
   io: Server
 }
@@ -953,11 +950,9 @@ export function createPublicApiHandlers({
   conversationService: providedConversationService,
   labelService,
   labelAssignmentService,
-  featureFlagService: providedFeatureFlagService,
   pool,
   io,
 }: PublicApiDeps) {
-  const featureFlagService = providedFeatureFlagService ?? new FeatureFlagService(pool)
   const botRuntimeWriteOps =
     providedWriteOps ?? createBotRuntimeWriteOps({ pool, io, botRuntimeService, botChannelService })
   const conversationService = providedConversationService ?? new ConversationService(pool)
@@ -1377,23 +1372,9 @@ export function createPublicApiHandlers({
     return access
   }
 
-  function largeUploader(req: Request): { uploadedBy: string; largeUploadsEnabled: () => Promise<boolean> } {
-    const workspaceId = req.workspaceId!
-    if (req.userApiKey) {
-      const { id, workosUserId } = req.user!
-      return {
-        uploadedBy: id,
-        largeUploadsEnabled: async () =>
-          (await featureFlagService.getFlag(workspaceId, workosUserId, "largeUploads")) === "on",
-      }
-    }
-    if (req.botApiKey) {
-      return {
-        uploadedBy: req.botApiKey.botId,
-        largeUploadsEnabled: async () =>
-          (await featureFlagService.getWorkspaceFlag(workspaceId, "largeUploads")) === "on",
-      }
-    }
+  function largeUploader(req: Request): string {
+    if (req.userApiKey) return req.user!.id
+    if (req.botApiKey) return req.botApiKey.botId
     throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
   }
 
@@ -1444,9 +1425,8 @@ export function createPublicApiHandlers({
           { status: 400, code: "USE_SINGLE_REQUEST_UPLOAD" }
         )
       }
-      const uploader = largeUploader(req)
-      const largeUploadsEnabled = await uploader.largeUploadsEnabled()
-      const maxSizeBytes = maxReservableSizeBytes({ e2e: false, flagOn: largeUploadsEnabled })
+      const uploadedBy = largeUploader(req)
+      const maxSizeBytes = maxReservableSizeBytes({ e2e: false })
       if (body.sizeBytes > maxSizeBytes) {
         throw new HttpError(`Files over ${maxSizeBytes} bytes cannot be uploaded`, {
           status: 400,
@@ -1457,12 +1437,11 @@ export function createPublicApiHandlers({
       const { attachment, multipart } = await attachmentService.reserve({
         id: generateAttachmentId(),
         workspaceId,
-        uploadedBy: uploader.uploadedBy,
+        uploadedBy,
         filename: body.filename,
         mimeType: body.mimeType,
         sizeBytes: body.sizeBytes,
         e2e: false,
-        largeUploadsEnabled,
       })
       if (!multipart) {
         throw new HttpError("Large upload was not offered parts", { status: 500, code: "INTERNAL_ERROR" })
@@ -1477,7 +1456,7 @@ export function createPublicApiHandlers({
       const claim = await attachmentService.claimReservedUpload({
         workspaceId: req.workspaceId!,
         attachmentId: req.params.attachmentId,
-        uploadedBy: largeUploader(req).uploadedBy,
+        uploadedBy: largeUploader(req),
         multipart: true,
       })
       if (claim.status !== "claimed") throw claimRefusalError(claim)
@@ -1500,7 +1479,7 @@ export function createPublicApiHandlers({
       const result = await attachmentService.completeMultipartReservation({
         workspaceId: req.workspaceId!,
         attachmentId: req.params.attachmentId,
-        uploadedBy: largeUploader(req).uploadedBy,
+        uploadedBy: largeUploader(req),
       })
       sendCompletedLargeUpload(res, result)
     },
