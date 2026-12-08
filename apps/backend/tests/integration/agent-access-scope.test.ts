@@ -1,7 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { DM_PARTICIPANT_COUNT, StreamTypes, Visibilities } from "@threahq/types"
-import { computeAgentAccessSpec, type AgentAccessSpec } from "../../src/features/agents"
+import {
+  buildAgentContext,
+  computeAgentAccessSpec,
+  type AgentAccessSpec,
+  type Persona,
+} from "../../src/features/agents"
 import { AttachmentExtractionRepository, AttachmentRepository } from "../../src/features/attachments"
 import { SearchRepository } from "../../src/features/search"
 import { isRoomShared, StreamMemberRepository, StreamRepository } from "../../src/features/streams"
@@ -14,6 +19,31 @@ import { addTestMember, setupTestDatabase, withTestTransaction } from "./setup"
 function makeMalformedUserIntersectionSpec(userIds: string[]): AgentAccessSpec {
   // Intentionally bypass the tuple type to verify the repository still fails closed at runtime.
   return { type: "user_intersection", userIds } as unknown as AgentAccessSpec
+}
+
+const systemPersona: Persona = {
+  id: "persona_reach",
+  workspaceId: null,
+  slug: "ariadne",
+  name: "Ariadne",
+  description: null,
+  avatarEmoji: null,
+  avatarUrl: null,
+  systemPrompt: "Base system prompt",
+  model: "openrouter:anthropic/claude-sonnet-4.6",
+  escalationModel: null,
+  temperature: 0,
+  maxTokens: null,
+  enabledTools: [],
+  tonePreset: null,
+  brevityPreset: null,
+  tonePrompt: null,
+  brevityPrompt: null,
+  managedBy: "system",
+  ownerUserId: null,
+  status: "active",
+  createdAt: new Date("2026-01-01T00:00:00Z"),
+  updatedAt: new Date("2026-01-01T00:00:00Z"),
 }
 
 describe("Agent Access Scope", () => {
@@ -581,5 +611,57 @@ describe("Agent Access Scope", () => {
         )
       ).rejects.toThrow(expectedError)
     })
+  })
+
+  test("should exclude the invoker's private channel from the agent's reach when the turn runs in a public channel", async () => {
+    const testWorkspaceId = workspaceId()
+    const invokerWorkosUserId = userId()
+    await WorkspaceRepository.insert(pool, {
+      id: testWorkspaceId,
+      name: "Public Turn Reach Workspace",
+      slug: `public-turn-reach-${testWorkspaceId}`,
+      createdBy: invokerWorkosUserId,
+    })
+    const invoker = await addTestMember(pool, testWorkspaceId, invokerWorkosUserId)
+    const publicChannelId = streamId()
+    const privateChannelId = streamId()
+    for (const [id, visibility] of [
+      [publicChannelId, Visibilities.PUBLIC],
+      [privateChannelId, Visibilities.PRIVATE],
+    ] as const) {
+      await StreamRepository.insert(pool, {
+        id,
+        workspaceId: testWorkspaceId,
+        type: StreamTypes.CHANNEL,
+        visibility,
+        createdBy: invoker.id,
+      })
+      await StreamMemberRepository.insert(pool, testWorkspaceId, id, invoker.id)
+    }
+    const publicChannel = await StreamRepository.findById(pool, testWorkspaceId, publicChannelId)
+
+    const context = await buildAgentContext(
+      {
+        db: pool,
+        userPreferencesService: { getPreferences: async () => undefined } as never,
+        conversationSummaryService: { updateForContext: async () => null } as never,
+        preparedRecall: { recall: async () => ({ outcome: "nothing_relevant", memos: [] }) } as never,
+      },
+      {
+        workspaceId: testWorkspaceId,
+        streamId: publicChannelId,
+        stream: publicChannel!,
+        messageId: "msg_public_turn_reach",
+        invokingUserOverride: invoker.id,
+        persona: systemPersona,
+        purpose: { kind: "catch_up" },
+        policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+      }
+    )
+
+    expect({
+      publicChannel: context.accessibleStreamIds?.has(publicChannelId),
+      privateChannel: context.accessibleStreamIds?.has(privateChannelId),
+    }).toEqual({ publicChannel: true, privateChannel: false })
   })
 })
