@@ -1,5 +1,11 @@
 import { z } from "zod"
-import { AUTHOR_TYPES, EnclaveNamingInstructionSchema, TOOL_PRIVACY_CATEGORIES } from "@threahq/types"
+import {
+  AUTHOR_TYPES,
+  ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
+  ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
+  EnclaveNamingInstructionSchema,
+  TOOL_PRIVACY_CATEGORIES,
+} from "@threahq/types"
 
 /**
  * Schema for a claimed session assignment — the body of a winning claim
@@ -13,7 +19,7 @@ import { AUTHOR_TYPES, EnclaveNamingInstructionSchema, TOOL_PRIVACY_CATEGORIES }
 // Bounds on a claimed turn, centralized rather than inlined in the schema
 // (INV-33). The history window especially is a tuning knob the backend's
 // claim service owns; the rest cap a malformed body.
-const MAX_HISTORY_MESSAGES = 200
+const MAX_HISTORY_MESSAGES = ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES
 const MAX_WRAP_RECIPIENTS = 64
 const MAX_SYSTEM_PROMPT_CHARS = 100_000
 const MAX_MODEL_ID_CHARS = 200
@@ -24,7 +30,7 @@ const MAX_COMPLETION_TOKENS = 32_000
  * usually binds first, but a flood of tiny files must not reject the whole
  * assignment.
  */
-const MAX_INLINE_ATTACHMENTS = 64
+const MAX_INLINE_ATTACHMENTS = ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS
 /**
  * Upper bound on prior-turn digests per assignment. The claim service ships
  * `TURN_DIGEST_INJECT_COUNT` (5); this caps a malformed body.

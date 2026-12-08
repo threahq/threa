@@ -912,6 +912,12 @@ export {
   type EnclaveNamingDecision,
 } from "./enclave-naming"
 
+export {
+  ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
+  ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
+  ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS,
+} from "./enclave-assignment-limits"
+
 // Slots — canonical hydration envelope for renderable pointers
 export type { Slot, SharedMessageSlot, SlotMap, SharedMessageRef } from "./slots"
 export { sharedMessageSlotKey, parseSharedMessageSlotKey } from "./slots"

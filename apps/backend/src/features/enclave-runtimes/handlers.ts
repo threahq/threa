@@ -12,7 +12,7 @@ import type { EnclaveClaimWaiter } from "./claim-nudge"
  * large value can't pin a request for minutes, and it stays comfortably under
  * the enclave's own claim-request timeout so the server always answers first.
  */
-const ENCLAVE_CLAIM_LONG_POLL_MAX_MS = 30_000
+export const ENCLAVE_CLAIM_LONG_POLL_MAX_MS = 30_000
 
 const registerKeySchema = z.object({
   instanceId: z.string().min(1),

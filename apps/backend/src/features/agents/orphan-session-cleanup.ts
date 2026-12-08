@@ -118,6 +118,8 @@ export async function failSessionWithLifecycle(
  * status flips in the DB but the UI never hears: the inline "Ariadne is working…"
  * indicator and an open trace dialog hang forever until a manual refresh.
  */
+export const ORPHAN_SESSION_STALE_THRESHOLD_SECONDS = 60
+
 export function createOrphanSessionCleanup(
   pool: Pool,
   io: Server,
@@ -133,7 +135,11 @@ export function createOrphanSessionCleanup(
     onSessionFailed?: (tx: Querier, session: { id: string; streamId: string; workspaceId: string }) => Promise<void>
   } = {}
 ): OrphanSessionCleanup {
-  const { intervalMs = 15_000, staleThresholdSeconds = 60, onSessionFailed } = options
+  const {
+    intervalMs = 15_000,
+    staleThresholdSeconds = ORPHAN_SESSION_STALE_THRESHOLD_SECONDS,
+    onSessionFailed,
+  } = options
 
   let timer: ReturnType<typeof setInterval> | null = null
 

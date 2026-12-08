@@ -18,11 +18,25 @@ import type { UserPreferencesService } from "../user-preferences"
 import {
   ENCLAVE_CLAIM_MAX_ATTEMPTS,
   ENCLAVE_CLAIM_TTL_SECONDS,
+  ENCLAVE_PENDING_PARK_AFTER_MS,
   EnclaveInvocationsRepository,
   type EnclaveInvocation,
 } from "./invocations-repository"
 import { RewrapNotificationsRepository } from "../e2e-streams"
-import { EnclaveClaimService, enqueueEnclaveInvocation } from "./claim-service"
+import {
+  ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
+  ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
+  ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS,
+} from "@threahq/types"
+import {
+  EnclaveClaimService,
+  enqueueEnclaveInvocation,
+  MAX_INLINE_ATTACHMENT_COUNT,
+  REWRAP_WEBPUSH_GRACE_MS,
+  REWRAP_WEBPUSH_REEMIT_MS,
+  STALE_RUNNING_HEARTBEAT_MS,
+} from "./claim-service"
+import { ENCLAVE_CLAIM_LONG_POLL_MAX_MS } from "./handlers"
 import { ENCLAVE_INVOCATION_CHANNEL } from "./claim-nudge"
 
 const pool = {} as Pool
@@ -296,6 +310,19 @@ describe("EnclaveClaimService.claimTurn", () => {
     expect(findNextClaimable).toHaveBeenCalledTimes(1) // defer ends the poll, no spin
   })
 
+  it("should still claim a turn when the unservable-owner nudge sweep throws", async () => {
+    arrangeClaim()
+    spyOn(EnclaveInvocationsRepository, "findUnservablePending").mockRejectedValue(new Error("nudge query failed"))
+    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
+      id: "session_1",
+      createdAt: new Date("2026-06-02T09:27:01.000Z"),
+    } as never)
+    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
+    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
+
+    expect(await service().claimTurn("eik_live")).not.toBeNull()
+  })
+
   it("re-assigns a fresh session when the trigger's prior session FAILED", async () => {
     arrangeClaim()
     spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue({
@@ -445,5 +472,24 @@ describe("EnclaveClaimService re-wrap nudge sweep", () => {
     const types = insertOutbox.mock.calls.map((c) => c[1])
     expect(types).toContain("e2e:rewrap_needed")
     expect(types).toContain("e2e:rewrap_nudge")
+  })
+})
+
+describe("EnclaveClaimService contract with the enclave and its own timers", () => {
+  it("should keep claim caps within the enclave assignment limits when either side changes", () => {
+    expect({
+      inlineAttachments: MAX_INLINE_ATTACHMENT_COUNT <= ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
+      historyMessages: agents.CONTEXT_WINDOW_CANDIDATE_CEILING <= ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
+      longPollAnswersBeforeEnclaveTimeout: ENCLAVE_CLAIM_LONG_POLL_MAX_MS < ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS,
+    }).toEqual({ inlineAttachments: true, historyMessages: true, longPollAnswersBeforeEnclaveTimeout: true })
+  })
+
+  it("should keep the enclave timers ordered when one window changes", () => {
+    expect({
+      staleHeartbeatMatchesOrphanCleanup:
+        STALE_RUNNING_HEARTBEAT_MS === agents.ORPHAN_SESSION_STALE_THRESHOLD_SECONDS * 1000,
+      graceBeforeReemit: REWRAP_WEBPUSH_GRACE_MS < REWRAP_WEBPUSH_REEMIT_MS,
+      reemitBeforePark: REWRAP_WEBPUSH_REEMIT_MS < ENCLAVE_PENDING_PARK_AFTER_MS,
+    }).toEqual({ staleHeartbeatMatchesOrphanCleanup: true, graceBeforeReemit: true, reemitBeforePark: true })
   })
 })

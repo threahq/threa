@@ -1,5 +1,9 @@
 import { logger as baseLogger } from "@threahq/agent-runtime/logger"
-import { INTERNAL_API_KEY_HEADER, type EnclaveSessionAssignment } from "@threahq/types"
+import {
+  ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS,
+  INTERNAL_API_KEY_HEADER,
+  type EnclaveSessionAssignment,
+} from "@threahq/types"
 import type { EnclaveConfig } from "./config"
 import type { EnclaveKeyPair } from "./keystore"
 import { sessionAssignmentSchema } from "./assignment"
@@ -26,7 +30,7 @@ const logger = baseLogger.child({ name: "enclave-claim-loop" })
  */
 
 /** Claim responses carry the full assignment (inline attachment ciphertext can be tens of MB), so allow a slow transfer. */
-const CLAIM_TIMEOUT_MS = 60_000
+const CLAIM_TIMEOUT_MS = ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS
 
 export interface ClaimLoop {
   stop: () => void

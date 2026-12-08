@@ -131,6 +131,7 @@ export { collectSessionEffects } from "./session-effects"
 export { buildSessionDigest } from "./session-digest"
 export type { SessionDigest } from "./session-digest"
 export {
+  ORPHAN_SESSION_STALE_THRESHOLD_SECONDS,
   createOrphanSessionCleanup,
   failSessionWithLifecycle,
   failSessionWithLifecycleInTransaction,

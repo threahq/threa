@@ -63,7 +63,7 @@ const MAX_INLINE_ATTACHMENT_BYTES = 16 * 1024 * 1024
 const MAX_INLINE_TOTAL_BASE64_CHARS = 32 * 1024 * 1024
 /** Count cap, mirrored by the enclave schema's `MAX_INLINE_ATTACHMENTS` — a
  *  flood of tiny files must not push the assignment past what it accepts. */
-const MAX_INLINE_ATTACHMENT_COUNT = 64
+export const MAX_INLINE_ATTACHMENT_COUNT = 64
 
 /**
  * How many no-op claims (trigger gone, actor uninvited, turn already done, …)
@@ -80,7 +80,7 @@ const MAX_NO_OP_CLAIMS_PER_POLL = 20
  * is about to flip the session FAILED, so the claim defers instead of
  * completing the invocation (which would silently drop the turn).
  */
-const STALE_RUNNING_HEARTBEAT_MS = 60_000
+export const STALE_RUNNING_HEARTBEAT_MS = 60_000
 
 /**
  * Re-emit window for the web-push re-wrap nudge (the socket signal's window
@@ -104,7 +104,7 @@ export const REWRAP_WEBPUSH_REEMIT_MS = 10 * 60 * 1000
  * a device. Well inside `ENCLAVE_PENDING_PARK_AFTER_MS`, so the nudge lands with
  * room for the owner to act before the turn parks.
  */
-const REWRAP_WEBPUSH_GRACE_MS = 2 * 60 * 1000
+export const REWRAP_WEBPUSH_GRACE_MS = 2 * 60 * 1000
 
 /**
  * One claimed invocation's resolution: an assignment to hand the poller, a
