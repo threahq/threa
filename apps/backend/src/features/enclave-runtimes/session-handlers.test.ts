@@ -483,8 +483,8 @@ describe("createEnclaveSessionHandlers.complete", () => {
     expect(releaseClaim).toHaveBeenCalledWith(tx, "ws_1", "session_1")
     // Completion + event are one atomic transaction (INV-7): completeSession runs
     // on the tx client, not the bare pool.
-    expect(complete.mock.calls[0]).toMatchObject([
-      tx,
+    expect(complete.mock.calls[0]![0]).toBe(tx)
+    expect(complete.mock.calls[0]!.slice(1)).toMatchObject([
       "ws_1",
       "session_1",
       { sentMessageIds: ["msg_a", "msg_b"], responseMessageId: "msg_a" },
