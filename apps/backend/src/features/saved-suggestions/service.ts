@@ -82,6 +82,15 @@ export async function announceRetiredSuggestions(
   await publishSuggestionUpserts(tx, params.workspaceId, pending)
 }
 
+/** Carries an in-place memo edit onto its owner's pending suggestion, in the edit's transaction (INV-7). */
+export async function syncEditedSuggestions(
+  tx: PoolClient,
+  params: { workspaceId: string; memoIds: string[] }
+): Promise<void> {
+  const changed = await SavedSuggestionsRepository.syncPendingWithMemos(tx, params.workspaceId, params.memoIds)
+  await publishSuggestionUpserts(tx, params.workspaceId, changed)
+}
+
 async function publishSuggestionUpserts(tx: PoolClient, workspaceId: string, rows: SavedSuggestion[]): Promise<void> {
   await OutboxRepository.insertMany(
     tx,

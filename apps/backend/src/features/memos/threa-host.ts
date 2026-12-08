@@ -25,7 +25,7 @@ import type {
 import { AgentSessionRepository, PersonaRepository } from "../agents"
 import { AttachmentRepository, awaitAttachmentProcessing } from "../attachments"
 import { E2eStreamsRepository } from "../e2e-streams"
-import { announceRetiredSuggestions, suggestCapturedActionItems } from "../saved-suggestions"
+import { announceRetiredSuggestions, suggestCapturedActionItems, syncEditedSuggestions } from "../saved-suggestions"
 import {
   awaitLinkPreviewProcessing,
   enrichMessagesWithLinkPreviews,
@@ -164,8 +164,8 @@ export const threaActorDirectory: ActorDirectory = {
  * Shows captured memos in the stream they came from (INV-69): each memo's "in
  * this stream" landmark, then one broadcast `memos:captured` event per
  * conversation, all in the caller's transaction (INV-7). An owned action item
- * also becomes a suggestion for its owner in the same transaction, and its
- * owner hears when it retires.
+ * also becomes a suggestion for its owner in the same transaction, which
+ * follows the memo's edits and tells its owner when the memo retires.
  */
 export const threaCaptureTimeline: CaptureTimeline = {
   async recordCaptured(client, { workspaceId, streamId, memos }) {
@@ -206,7 +206,10 @@ export const threaCaptureTimeline: CaptureTimeline = {
     )
   },
 
-  recordEdited: (client, { workspaceId, memoIds }) => publishMemoCardUpdates(client, workspaceId, memoIds),
+  async recordEdited(client, params) {
+    await publishMemoCardUpdates(client, params.workspaceId, params.memoIds)
+    await syncEditedSuggestions(client, params)
+  },
 
   recordRetired: announceRetiredSuggestions,
 }

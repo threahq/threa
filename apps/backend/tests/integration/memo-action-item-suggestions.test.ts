@@ -7,11 +7,13 @@ import {
   ConversationRepository,
   MessageFormatter,
   Memorizer,
+  MemoExplorerService,
   MemoRepository,
   MemoService,
   PendingItemRepository,
   type ConversationClassification,
   type ConversationClassifier,
+  StubReranker,
   unpinnedResidency,
 } from "@threahq/memory"
 import { createThreaMemoryHost, threaActorDirectory, threaCaptureTimeline } from "../../src/features/memos"
@@ -362,6 +364,38 @@ describe("suggestions from captured action items", () => {
     expect({ ada: (await eventsFor(ada.id)).slice(heardAtCapture), bea: await eventsFor(bea.id) }).toEqual({
       ada: [done, handed],
       bea: [taken],
+    })
+  })
+
+  test("editing an item's text refreshes its owner's pending suggestion and tells them", async () => {
+    await seedWorkspace()
+    const [todo] = await capture([
+      { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
+    ])
+    const heardAtCapture = (await eventsFor(ada.id)).length
+
+    await new MemoExplorerService({
+      host: threaHost,
+      pool,
+      embeddingService: { embed: async () => Array.from({ length: 1536 }, () => 0) } as never,
+      reranker: new StubReranker(),
+    }).update(
+      ws,
+      todo!,
+      { accessibleStreamIds: [channel], userId: ada.id, audiences: [{ kind: "users", userIds: [ada.id] }] },
+      { title: "Ada publishes the release notes and the changelog", abstract: "Notes and changelog go out Friday." }
+    )
+
+    expect({ pending: await listed(ada.id), heard: (await eventsFor(ada.id)).slice(heardAtCapture) }).toEqual({
+      pending: [
+        {
+          title: "Ada publishes the release notes and the changelog",
+          context: "Notes and changelog go out Friday.",
+          dueAt: null,
+          memoId: todo,
+        },
+      ],
+      heard: [todo],
     })
   })
 

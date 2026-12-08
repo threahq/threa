@@ -224,6 +224,40 @@ export const SavedSuggestionsRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
+  /**
+   * Pending rows on these memos take the memo's current title and abstract.
+   * A title another of the owner's rows in the conversation holds stays as it
+   * was, which the dedup index would refuse. Returns the rows that changed.
+   */
+  async syncPendingWithMemos(db: Querier, workspaceId: string, memoIds: string[]): Promise<SavedSuggestion[]> {
+    if (memoIds.length === 0) return []
+    const result = await db.query<SavedSuggestionRow>(sql`
+      UPDATE saved_suggestions s SET
+        title = CASE
+          WHEN EXISTS (
+            SELECT 1 FROM saved_suggestions t
+            WHERE t.workspace_id = s.workspace_id
+              AND t.conversation_id = s.conversation_id
+              AND t.user_id = s.user_id
+              AND t.title = m.title
+              AND t.id <> s.id
+          ) THEN s.title
+          ELSE m.title
+        END,
+        context = m.abstract,
+        updated_at = NOW()
+      FROM memos m
+      WHERE s.workspace_id = ${workspaceId}
+        AND s.memo_id = ANY(${memoIds}::text[])
+        AND s.status = ${SavedSuggestionStatuses.SUGGESTED}
+        AND m.workspace_id = s.workspace_id
+        AND m.id = s.memo_id
+        AND (s.title IS DISTINCT FROM m.title OR s.context IS DISTINCT FROM m.abstract)
+      RETURNING ${sql.raw(PREFIXED_COLUMNS)}
+    `)
+    return result.rows.map(mapRow)
+  },
+
   async findPendingByMemoIds(db: Querier, workspaceId: string, memoIds: string[]): Promise<SavedSuggestion[]> {
     if (memoIds.length === 0) return []
     const result = await db.query<SavedSuggestionRow>(sql`
