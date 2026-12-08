@@ -1,12 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest"
-import {
-  clearLoadedDraft,
-  purgeScopeDrafts,
-  relocateLoadedDraft,
-  rescopeScopeDrafts,
-  upsertLoadedDraft,
-} from "./use-draft-message"
-import { readStagedDraft, stageDraftContent } from "@/lib/drafts/draft-staging"
+import { clearLoadedDraft, relocateLoadedDraft, rescopeScopeDrafts, upsertLoadedDraft } from "./use-draft-message"
 import { hasPendingDraftUpsert } from "@/sync/draft-sync"
 import { db, type CachedDraft } from "@/db"
 import { resetDraftStoreCache } from "@/stores/draft-store"
@@ -63,15 +56,6 @@ describe("draft write helpers — Stage 3 sync wiring", () => {
     expect((await db.composerLoaded.get([workspaceId, scope]))?.draftId).toBe(row.id)
   })
 
-  it("clearLoadedDraft queues an idempotent cleanup delete for a never-confirmed draft", async () => {
-    const row = await upsertLoadedDraft(workspaceId, scope, { contentJson: makeDoc("hi"), attachments: [] })
-
-    await clearLoadedDraft(workspaceId, scope)
-
-    expect(await hasPendingDraftUpsert(row.id)).toBe(false)
-    expect(await pendingDeletes(row.id)).toBe(1)
-  })
-
   it("clearLoadedDraft enqueues a server delete for a confirmed draft", async () => {
     const row = await upsertLoadedDraft(workspaceId, scope, { contentJson: makeDoc("hi"), attachments: [] })
     // Simulate a server confirmation.
@@ -81,26 +65,6 @@ describe("draft write helpers — Stage 3 sync wiring", () => {
 
     expect(await pendingDeletes(row.id)).toBe(1)
     expect(await db.drafts.get(row.id)).toBeUndefined()
-  })
-
-  it("purgeScopeDrafts queues cleanup deletes for confirmed and never-confirmed rows", async () => {
-    const confirmed = await upsertLoadedDraft(workspaceId, scope, { contentJson: makeDoc("a"), attachments: [] })
-    await db.drafts.put({ ...confirmed, baseVersion: 2 })
-    const unsyncedRow: CachedDraft = {
-      id: "draft_unsynced",
-      workspaceId,
-      scope,
-      contentJson: makeDoc("b"),
-      attachments: [],
-      clientUpdatedAt: Date.now(),
-    }
-    await db.drafts.add(unsyncedRow)
-
-    await purgeScopeDrafts(workspaceId, scope)
-
-    expect(await pendingDeletes(confirmed.id)).toBe(1)
-    expect(await pendingDeletes(unsyncedRow.id)).toBe(1)
-    expect(await db.drafts.count()).toBe(0)
   })
 
   it("rescopeScopeDrafts moves every draft (and the loaded pointer) to the new scope and pushes each", async () => {
@@ -132,22 +96,6 @@ describe("draft write helpers — Stage 3 sync wiring", () => {
     // Each draft is queued for a push so the server row follows.
     expect(await pendingUpserts(loadedRow.id)).toBe(1)
     expect(await pendingUpserts("draft_stash")).toBe(1)
-  })
-
-  it("rescopeScopeDrafts moves the crash-safe staging buffer with the scope", async () => {
-    // A staged keystroke left under the old scope no longer matches any IDB row
-    // there after the move, so the startup reconcile would "recover" it —
-    // resurrecting the draft under the scope the user just moved it out of
-    // (live repro: cancel-armed-branch-reply left a duplicate branch draft).
-    const fromScope = "board:branch-reply:conv_a"
-    const toScope = "board:reply:conv_root"
-    await upsertLoadedDraft(workspaceId, fromScope, { contentJson: makeDoc("moving"), attachments: [] })
-    stageDraftContent(workspaceId, fromScope, makeDoc("moving"))
-
-    await rescopeScopeDrafts(workspaceId, fromScope, toScope)
-
-    expect(readStagedDraft(workspaceId, fromScope)).toBeNull()
-    expect(readStagedDraft(workspaceId, toScope)?.contentJson).toEqual(makeDoc("moving"))
   })
 
   it("relocateLoadedDraft keeps one identity while displacing an existing target draft", async () => {

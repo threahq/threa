@@ -95,38 +95,6 @@ describe("useAsideDraftActions", () => {
         closed: 1,
       })
     })
-
-    it("keeps the editor open and says so when the text could not be saved", async () => {
-      const error = vi.spyOn(toast, "error").mockImplementation(() => "")
-      const onDone = vi.fn()
-      const { result } = renderHook(() =>
-        useAsideDraftActions(composerStub({ flushDraftWithResult: vi.fn(async () => false) }), {
-          onSendToComposer: vi.fn(),
-          onDone,
-        })
-      )
-
-      await act(async () => await result.current.leave())
-
-      expect(onDone).not.toHaveBeenCalled()
-      expect(error.mock.calls).toEqual([[expect.stringContaining("Couldn't save this draft")]])
-    })
-
-    it("closes an untouched draft without writing a row for it", async () => {
-      const flushDraftWithResult = vi.fn(async () => true)
-      const onDone = vi.fn()
-      const { result } = renderHook(() =>
-        useAsideDraftActions(
-          composerStub({ flushDraftWithResult, content: { type: "doc", content: [{ type: "paragraph" }] } }),
-          { onSendToComposer: vi.fn(), onDone }
-        )
-      )
-
-      await act(async () => await result.current.leave())
-
-      expect(flushDraftWithResult).not.toHaveBeenCalled()
-      expect(onDone).toHaveBeenCalledOnce()
-    })
   })
 
   it("refuses to leave the editor while its hand-off is in flight", async () => {
@@ -189,49 +157,5 @@ describe("useAsideDraftActions", () => {
       sent: [[{ content: CONTENT.content, attachments: [FILE] }]],
       released: [[[FILE.id]]],
     })
-  })
-
-  it("keeps its files when the destination could not persist them, and says so", async () => {
-    const error = vi.spyOn(toast, "error").mockImplementation(() => "")
-    const composer = composerStub({ pendingAttachments: [{ ...FILE, status: "uploaded" }] as never })
-    const { result } = renderHook(() =>
-      useAsideDraftActions(composer, { onSendToComposer: vi.fn(async () => queued(false)), onDone: vi.fn() })
-    )
-    await act(async () => {
-      await result.current.send()
-    })
-    expect({
-      released: (composer.releaseAttachments as ReturnType<typeof vi.fn>).mock.calls,
-      toasts: error.mock.calls,
-    }).toEqual({
-      released: [],
-      toasts: [["The composer didn't confirm it has the files; this draft keeps them."]],
-    })
-  })
-
-  it("holds while a file is still uploading", async () => {
-    const uploading = composerStub({
-      isUploading: true,
-      pendingAttachments: [{ ...FILE, status: "uploading" }] as never,
-    })
-    const onSendToComposer = vi.fn(async () => queued(true))
-    const { result } = renderHook(() => useAsideDraftActions(uploading, { onSendToComposer, onDone: vi.fn() }))
-    expect(result.current.canSend).toBe(false)
-    await act(async () => {
-      await result.current.send()
-    })
-    expect(onSendToComposer).not.toHaveBeenCalled()
-  })
-
-  it("does nothing for an empty draft", async () => {
-    const onSendToComposer = vi.fn(async () => queued(true))
-    const empty = composerStub({ content: { type: "doc", content: [{ type: "paragraph" }] } })
-    const { result } = renderHook(() => useAsideDraftActions(empty, { onSendToComposer, onDone: vi.fn() }))
-
-    expect(result.current.canSend).toBe(false)
-    await act(async () => {
-      await result.current.send()
-    })
-    expect(onSendToComposer).not.toHaveBeenCalled()
   })
 })

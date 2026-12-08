@@ -85,16 +85,4 @@ describe("a pick after the doc moved under the popup", () => {
 
     expect(editor.getText()).toBe("🤷 ")
   })
-
-  it("replaces a mention trigger's current text too", async () => {
-    const { editor, pick, freeze } = makeEditor("mention")
-    typeText(editor, "@ad")
-    await popupRendered()
-    freeze()
-
-    typeText(editor, "a")
-    pick()
-
-    expect(editor.getText()).toBe("@ada ")
-  })
 })

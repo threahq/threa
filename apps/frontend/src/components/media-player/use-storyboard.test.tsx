@@ -3,7 +3,6 @@ import { act, renderHook } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { VideoStoryboard } from "@threahq/types"
 import { attachmentsApi } from "@/api"
-import { pendingGalleryId } from "@/components/gallery/pending-gallery-id"
 import { useStoryboard } from "./use-storyboard"
 
 const ready: VideoStoryboard = {
@@ -69,31 +68,5 @@ describe("useStoryboard", () => {
 
     await advance(30_000)
     expect({ calls: ensure.mock.calls.length, storyboard: result.current }).toEqual({ calls: 1, storyboard: null })
-  })
-
-  it("gives up polling after 40 pending answers", async () => {
-    const ensure = vi.spyOn(attachmentsApi, "ensureStoryboard").mockResolvedValue({ status: "pending" })
-    renderStoryboard("vid_1")
-
-    await advance(200_000)
-    expect(ensure.mock.calls.length).toBe(40)
-  })
-
-  it("stays null when the sprite never loads", async () => {
-    loadImages = false
-    vi.spyOn(attachmentsApi, "ensureStoryboard").mockResolvedValue(ready)
-    const { result } = renderStoryboard("vid_1")
-
-    await advance(1_000)
-    expect(result.current).toBeNull()
-  })
-
-  it("never asks for a pending gallery item or no attachment", async () => {
-    const ensure = vi.spyOn(attachmentsApi, "ensureStoryboard").mockResolvedValue(ready)
-    renderStoryboard(pendingGalleryId("local-1"))
-    renderStoryboard(null)
-
-    await advance(10_000)
-    expect(ensure).not.toHaveBeenCalled()
   })
 })

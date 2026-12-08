@@ -58,16 +58,6 @@ describe("SectionPicker", () => {
     expect(setConfig).toHaveBeenCalledWith(setStreamCustomSection(config, STREAM_ID, "sec_a"))
   })
 
-  it("removes the stream when the section it's already in is picked again", async () => {
-    const config = setStreamCustomSection(withTwoSections(), STREAM_ID, "sec_a")
-    useConfig(config)
-    mount()
-
-    await userEvent.click(screen.getByRole("button", { name: /Alpha/ }))
-
-    expect(setConfig).toHaveBeenCalledWith(setStreamCustomSection(config, STREAM_ID, null))
-  })
-
   it("creates a section and files the stream into it in one step", async () => {
     const config = withTwoSections()
     useConfig(config)

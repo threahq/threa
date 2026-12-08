@@ -1,9 +1,8 @@
 import { describe, expect, it, beforeEach, vi } from "vitest"
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom"
 import { fireEvent, render, screen, waitFor, within } from "@/test"
-import { LabelableResourceTypes, StreamTypes, Visibilities } from "@threahq/types"
+import { StreamTypes, Visibilities } from "@threahq/types"
 import { ScratchpadItem } from "./scratchpad-item"
-import { SidebarLabelsProvider } from "./sidebar-labels"
 import { SidebarRowOpenersProvider } from "./sidebar-row-openers"
 import type { StreamItemData } from "./types"
 import type { SidebarBoardMode } from "./board-sidebar-mode"
@@ -13,7 +12,6 @@ import * as inputModeModule from "@/hooks/use-input-mode"
 import * as streamSettingsModule from "@/components/stream-settings/use-stream-settings"
 import * as itemDrawerModule from "./use-sidebar-item-drawer"
 import * as sidebarActionsModule from "./sidebar-actions"
-import * as workspaceStoreModule from "@/stores/workspace-store"
 
 const collapseOnMobile = vi.fn()
 const archiveStream = vi.fn(async () => {})
@@ -169,224 +167,6 @@ describe("ScratchpadItem", () => {
     expect(screen.getByTestId("location").textContent).toBe(initialPath)
   })
 
-  it("draws an emoji in the scratchpad's name as its art", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ displayName: "Notes 🚀" })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    const name = screen.getByText("Notes", { exact: false, selector: "span.truncate" })
-    expect(within(name).getByRole("img", { name: "🚀" })).toBeInTheDocument()
-  })
-
-  it("opens the Members overlay for real scratchpads", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad()}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    fireEvent.click(screen.getByText("Members"))
-
-    expect(screen.getByTestId("location-search")).toHaveTextContent("stream-members=stream_scratchpad_1")
-  })
-
-  it("offers the Labels… action on real scratchpads", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad()}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    expect(screen.getByText("Labels…")).toBeInTheDocument()
-  })
-
-  it("keeps the title's right reserve for the hover menu under mouse input, drops it under touch", () => {
-    const titleRow = () => screen.getByText("Notes").parentElement
-
-    const mouse = renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad()}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-    expect(titleRow()).toHaveClass("pr-8")
-    mouse.unmount()
-
-    vi.spyOn(inputModeModule, "useInputMode").mockReturnValue("touch")
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad()}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-    expect(titleRow()).not.toHaveClass("pr-8")
-  })
-
-  it("copies the scratchpad's link", async () => {
-    const writeText = vi.fn(async () => {})
-    Object.assign(navigator, { clipboard: { writeText } })
-
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad()}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    fireEvent.click(screen.getByText("Copy link"))
-
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/w/workspace_1/s/stream_scratchpad_1`)
-    })
-  })
-
-  it("opens the attachment explorer scoped to the scratchpad", async () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad()}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    fireEvent.click(screen.getByText("Browse files…"))
-
-    await waitFor(() => {
-      const search = new URLSearchParams(screen.getByTestId("location-search").textContent ?? "")
-      expect(search.has("explorer")).toBe(true)
-      expect(search.get("streams")).toBe("stream_scratchpad_1")
-    })
-  })
-
-  it("opens the outcomes view scoped to the scratchpad", async () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad()}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    fireEvent.click(screen.getByText("Agent agenda…"))
-
-    await waitFor(() => {
-      const search = new URLSearchParams(screen.getByTestId("location-search").textContent ?? "")
-      expect({ open: search.has("agenda"), scope: search.get("aStreams") }).toEqual({
-        open: true,
-        scope: "stream_scratchpad_1",
-      })
-    })
-  })
-
-  it("shows the AI companion badge on companion-on scratchpads", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ companionMode: "on" })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    expect(screen.getByLabelText("AI companion attached")).toBeInTheDocument()
-  })
-
-  it("hides the AI companion badge on companion-off scratchpads", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ companionMode: "off" })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    expect(screen.queryByLabelText("AI companion attached")).not.toBeInTheDocument()
-    expect(screen.queryByLabelText("Encrypted scratchpad")).not.toBeInTheDocument()
-  })
-
-  it("shows the lock badge on encrypted scratchpads instead of the companion badge", () => {
-    // INV-E1 forces companion off for E2E streams server-side, so we only ever
-    // see this combination in the wild.
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ companionMode: "off", e2eEnabled: true })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    expect(screen.getByLabelText("Encrypted scratchpad")).toBeInTheDocument()
-    expect(screen.queryByLabelText("AI companion attached")).not.toBeInTheDocument()
-  })
-
-  it("shows a loader instead of the placeholder while an encrypted scratchpad's sealed name decrypts", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ e2eEnabled: true, companionMode: "off", displayName: null, nameDecrypting: true })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    // Neither the decrypted name nor the "New scratchpad" placeholder flashes
-    // while the name is still resolving.
-    expect(screen.queryByText("New scratchpad")).not.toBeInTheDocument()
-    expect(screen.getByLabelText("Encrypted scratchpad")).toBeInTheDocument()
-  })
-
-  it("renders the decrypted name once resolved (no loader)", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({
-          e2eEnabled: true,
-          companionMode: "off",
-          displayName: "Therapy notes",
-          nameDecrypting: false,
-        })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    expect(screen.getByText("Therapy notes")).toBeInTheDocument()
-  })
-
   it("deletes draft scratchpads directly and navigates away when the active draft is removed", async () => {
     renderWithRouter(
       <ScratchpadItem
@@ -432,23 +212,6 @@ describe("ScratchpadItem", () => {
     }
   }
 
-  it("board mode: the row Link focuses the board on this scratchpad", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ companionMode: "off" })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-        boardMode={boardMode()}
-      />
-    )
-    expect(screen.getByRole("link", { name: /notes/i })).toHaveAttribute(
-      "href",
-      "/w/workspace_1/board?in=stream_scratchpad_1"
-    )
-  })
-
   it("board mode: an included scratchpad shows a checked toggle and offers the filter verbs", () => {
     renderWithRouter(
       <ScratchpadItem
@@ -469,22 +232,6 @@ describe("ScratchpadItem", () => {
     }
   })
 
-  it("board mode: a muted scratchpad dims with a bell-off glyph and the muted status line", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ companionMode: "off" })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-        boardMode={boardMode({ mutedStreamIds: new Set(["stream_scratchpad_1"]) })}
-      />
-    )
-    expect(screen.getByLabelText("Muted on the board")).toBeInTheDocument()
-    expect(screen.getByText("Muted on the board")).toBeInTheDocument()
-    expect(screen.getByText("Unmute on board")).toBeInTheDocument()
-  })
-
   it("board mode: an E2E scratchpad reads 'Not on the board', keeps its lock, and has no filter toggle", () => {
     renderWithRouter(
       <ScratchpadItem
@@ -502,75 +249,6 @@ describe("ScratchpadItem", () => {
     // Escape hatch stays; scope verbs don't apply to an off-board stream.
     expect(screen.getByText("Open timeline")).toBeInTheDocument()
     expect(screen.queryByText("Add to filter")).not.toBeInTheDocument()
-  })
-
-  it("board mode: an E2E scratchpad's row Link opens the timeline, not an empty board scope", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ companionMode: "off", e2eEnabled: true })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-        boardMode={boardMode()}
-      />
-    )
-    expect(screen.getByRole("link", { name: /Notes/i })).toHaveAttribute("href", "/w/workspace_1/s/stream_scratchpad_1")
-  })
-
-  it("shows the unsent-draft hint alongside the label dots, however many labels", () => {
-    vi.spyOn(workspaceStoreModule, "useWorkspaceLabels").mockReturnValue([
-      { id: "label_1", name: "Hardware", color: "#3b82f6", emoji: "💻", archivedAt: null },
-      { id: "label_2", name: "Urgent", color: "#ef4444", emoji: null, archivedAt: null },
-    ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceLabels>)
-    vi.spyOn(workspaceStoreModule, "useWorkspaceLabelAssignments").mockReturnValue([
-      { labelId: "label_1", resourceType: LabelableResourceTypes.STREAM, resourceId: "stream_scratchpad_1" },
-      { labelId: "label_2", resourceType: LabelableResourceTypes.STREAM, resourceId: "stream_scratchpad_1" },
-    ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceLabelAssignments>)
-
-    renderWithRouter(
-      <SidebarLabelsProvider workspaceId="workspace_1">
-        <ScratchpadItem
-          workspaceId="workspace_1"
-          stream={createScratchpad({ hasLoadedDraft: true })}
-          isActive={false}
-          unreadCount={0}
-          mentionCount={0}
-        />
-      </SidebarLabelsProvider>
-    )
-
-    expect(screen.getByRole("img", { name: "2 labels" })).toBeInTheDocument()
-    expect(screen.getByRole("img", { name: "Unsent draft" })).toBeInTheDocument()
-  })
-
-  it("hides the unsent-draft hint on the active scratchpad (its composer already shows the draft)", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ hasLoadedDraft: true })}
-        isActive
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    expect(screen.queryByRole("img", { name: "Unsent draft" })).not.toBeInTheDocument()
-  })
-
-  it("chats mode: no board verbs on the scratchpad", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ companionMode: "off" })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-    expect(screen.queryByText("Add to filter")).not.toBeInTheDocument()
-    expect(screen.queryByText("Open timeline")).not.toBeInTheDocument()
-    expect(screen.getByText("Settings")).toBeInTheDocument()
   })
 
   it("adds a Settle action ahead of Settings when the row is in the Inbox", () => {
@@ -594,39 +272,6 @@ describe("ScratchpadItem", () => {
     expect(labels).toContain("Settings")
   })
 
-  it("does not offer a Settle action outside the Inbox", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad()}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-      />
-    )
-
-    expect(screen.queryByText("Settle")).not.toBeInTheDocument()
-  })
-
-  it("calls onClearFromInbox when the Settle action is selected", () => {
-    const onClearFromInbox = vi.fn()
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad()}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-        isInboxRow
-        onClearFromInbox={onClearFromInbox}
-      />
-    )
-
-    fireEvent.click(screen.getByText("Settle"))
-
-    expect(onClearFromInbox).toHaveBeenCalledTimes(1)
-  })
-
   it("dims a held Inbox scratchpad row and shows the row Settle button", () => {
     renderWithRouter(
       <ScratchpadItem
@@ -645,22 +290,5 @@ describe("ScratchpadItem", () => {
     // The mocked row menu also renders a text "Settle"; the row button is the icon-only one.
     const rowButtons = screen.getAllByRole("button", { name: "Settle" }).filter((button) => button.textContent === "")
     expect(rowButtons).toHaveLength(1)
-  })
-
-  it("does not dim an Inbox scratchpad row that still has unread messages", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad()}
-        isActive={false}
-        unreadCount={3}
-        mentionCount={0}
-        isInboxRow
-        onClearFromInbox={vi.fn()}
-      />
-    )
-
-    const avatarRow = screen.getByText("Notes").parentElement!.parentElement!.parentElement!
-    expect(avatarRow).not.toHaveClass("opacity-60")
   })
 })

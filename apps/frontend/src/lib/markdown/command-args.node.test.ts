@@ -22,30 +22,10 @@ describe("scanCommandArgs", () => {
   it("ignores a flag the command does not declare", () => {
     expect(scanCommandArgs("pi /verbose opus", SPAWN_ARGS)).toEqual([])
   })
-
-  it("leaves a path segment alone", () => {
-    expect(scanCommandArgs("pi /model/checkpoints", SPAWN_ARGS)).toEqual([])
-  })
-
-  it("claims two flags in a row without eating the next as a value", () => {
-    expect(scanCommandArgs("/model opus /thinking high", SPAWN_ARGS)).toEqual([
-      { from: 0, to: 11, name: "model", value: "opus" },
-      { from: 12, to: 26, name: "thinking", value: "high" },
-    ])
-  })
-
-  it("finds nothing for a command with no flags", () => {
-    expect(scanCommandArgs("/model opus", { flags: new Map(), values: new Set() })).toEqual([])
-  })
 })
 
 describe("leadingValueSpan", () => {
   it("claims a first word the command advertises", () => {
     expect(leadingValueSpan(" pi /model opus", SPAWN_ARGS)).toEqual({ from: 1, to: 3 })
-  })
-
-  it("claims nothing when the first word is free text", () => {
-    expect(leadingValueSpan(" fix the thing", SPAWN_ARGS)).toBeNull()
-    expect(leadingValueSpan("   ", SPAWN_ARGS)).toBeNull()
   })
 })

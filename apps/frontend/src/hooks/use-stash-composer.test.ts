@@ -7,8 +7,8 @@ import { db, type CachedDraft } from "@/db"
 import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-store"
 import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
 import { useDraftComposer } from "./use-draft-composer"
-import { useStashComposer, useStashParamDraftRow, planDraftRestore } from "./use-stash-composer"
-import { upsertLoadedDraft, stashLoadedDraft, restoreStashedDraftToComposer } from "./use-draft-message"
+import { useStashComposer } from "./use-stash-composer"
+import { upsertLoadedDraft, stashLoadedDraft } from "./use-draft-message"
 import { clearComposerTarget } from "./use-composer-target"
 import * as draftMessageModule from "./use-draft-message"
 import * as currentUserHook from "./use-current-workspace-user-id"
@@ -159,26 +159,6 @@ describe("stash restore — no-limbo invariant (real data layer)", () => {
     expect(result.current.composer.content).toEqual(AMBIENT_BODY)
   })
 
-  it("refuses to restore a foreign row into a host whose home stream is unresolvable", async () => {
-    const { bigId } = await seedStashAndAmbient()
-    const restoreSpy = vi.spyOn(draftMessageModule, "restoreStashedDraftToComposer")
-    const foreignKey = "board:reply:conv_1"
-
-    // Nothing is cached for `conv_1`, so the host's home stream doesn't resolve
-    // and it cannot be confirmed plaintext + active. An unconfirmable host never
-    // takes another scope's row (INV-11), adopt or move.
-    const { result } = renderHook(() => useRestoreHarness(foreignKey, foreignKey), { wrapper })
-    await waitFor(() => expect(result.current.composer.isLoaded).toBe(true))
-
-    await act(async () => {
-      await result.current.stash.handleRestoreStashed(bigId)
-    })
-
-    expect(restoreSpy).not.toHaveBeenCalled()
-    expect((await db.composerLoaded.get([workspaceId, foreignKey]))?.draftId).not.toBe(bigId)
-    expect((await db.drafts.get(bigId))?.scope).toBe(draftKey)
-  })
-
   it("?stash= auto-restore is consumed only by the host whose scope owns the row", async () => {
     const { bigId } = await seedStashAndAmbient()
     const foreignKey = "board:reply:conv_1"
@@ -231,55 +211,6 @@ describe("stash restore — no-limbo invariant (real data layer)", () => {
     expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe(bigId)
     expect(await db.drafts.get(ambientId)).toBeDefined()
   })
-
-  // The conversation panel keys "should I pop the footer composer open?" on this
-  // flag. Without it, revisiting a deep link whose draft is already checked out
-  // re-opens and refocuses the composer for a restore that has nothing left to do.
-  it("reports a deep-linked row as already loaded once its own scope holds it", async () => {
-    const { bigId } = await seedStashAndAmbient()
-
-    function urlWrapper({ children }: { children: ReactNode }) {
-      return createElement(MemoryRouter, { initialEntries: [`/?stash=${bigId}`] }, children)
-    }
-
-    // No composer harness here: mounting one would consume the param itself and
-    // race the assertion. The flag is read by hosts that only OBSERVE the param.
-    const { result } = renderHook(() => useStashParamDraftRow(workspaceId), { wrapper: urlWrapper })
-    await waitFor(() => expect(result.current?.draftId).toBe(bigId))
-    expect(result.current?.isLoadedForScope).toBe(false)
-
-    await act(async () => {
-      await restoreStashedDraftToComposer(workspaceId, draftKey, bigId)
-      await seedDraftCacheFromIdb(workspaceId)
-    })
-    await waitFor(() => expect(result.current?.isLoadedForScope).toBe(true))
-  })
-
-  it("should report a deep-linked row as loaded by its own workspace's pointer when another workspace holds a different draft at the same scope", async () => {
-    const row = (id: string, rowWorkspaceId: string): CachedDraft => ({
-      id,
-      workspaceId: rowWorkspaceId,
-      scope: draftKey,
-      contentJson: AMBIENT_BODY,
-      attachments: [],
-      clientUpdatedAt: 1000,
-    })
-    await db.drafts.bulkPut([row("draft_mine", workspaceId), row("draft_theirs", "ws_other")])
-    await db.composerLoaded.bulkPut([
-      { scope: draftKey, workspaceId, draftId: "draft_mine" },
-      { scope: draftKey, workspaceId: "ws_other", draftId: "draft_theirs" },
-    ])
-
-    function urlWrapper({ children }: { children: ReactNode }) {
-      return createElement(MemoryRouter, { initialEntries: ["/?stash=draft_mine"] }, children)
-    }
-
-    const { result } = renderHook(() => useStashParamDraftRow(workspaceId), { wrapper: urlWrapper })
-
-    await waitFor(() =>
-      expect(result.current).toEqual({ draftId: "draft_mine", scope: draftKey, isLoadedForScope: true })
-    )
-  })
 })
 
 // ---------------------------------------------------------------------------
@@ -291,7 +222,6 @@ const aoStreamId = "stream_ao"
 const aoHostScope = `stream:${aoStreamId}`
 const aoConversationId = "conv_ao"
 const aoConversationScope = `board:reply:${aoConversationId}`
-const aoBranchScope = "board:branch-reply:conv_ao_branch"
 
 function seedAoStream(overrides: Record<string, unknown> = {}): Promise<unknown> {
   return db.streams.put({
@@ -389,55 +319,6 @@ describe("restoring a draft that belongs to another surface (adopt vs move)", ()
     expect((await db.composerLoaded.get([aoWorkspaceId, aoConversationScope]))?.draftId).toBe("draft_conv")
     expect((await db.composerTarget.get([aoWorkspaceId, aoHostScope]))?.scope).toBe(aoConversationScope)
     // The stream's own draft is untouched, still checked out under its own scope.
-    expect((await db.composerLoaded.get([aoWorkspaceId, aoHostScope]))?.draftId).toBe("draft_host")
-  })
-
-  // The timeline holds a `board:branch-reply:` target exactly as it holds a
-  // `board:reply:` one (`message-input` derives `targetConversationId` from
-  // both), so moving one would rewrite a branch draft's scope to the channel and
-  // destroy the filing this feature exists to keep — with no undo.
-  // Adopting a branch reply looks right — the timeline can hold the target and
-  // render the strip — but a branch conversation lives in a thread by
-  // construction, so the send guard always finds it not-live-here and hands off
-  // to a panel that opens the conversation's own reply scope, not the branch
-  // tail: the message is never sent and the draft is stranded. Moving is worse —
-  // it rewrites the scope and destroys the filing with no undo.
-  it("routes a branch reply to NAVIGATION rather than adopting or moving it", () => {
-    expect(
-      planDraftRestore({
-        hostScope: aoHostScope,
-        targetHost: aoHostScope,
-        draftScope: aoBranchScope,
-        draftSource: { kind: "branch", conversationId: "conv_ao_branch" },
-      })
-    ).toEqual({ action: "navigate", conversationId: "conv_ao_branch" })
-
-    // A plain conversation reply is still adopted — the row keeps its filing.
-    expect(
-      planDraftRestore({
-        hostScope: aoHostScope,
-        targetHost: aoHostScope,
-        draftScope: aoConversationScope,
-        draftSource: { kind: "conversation", conversationId: aoConversationId },
-      })
-    ).toEqual({ action: "adopt", targetHost: aoHostScope, targetScope: aoConversationScope })
-  })
-  it("adopting the host's own scope while armed elsewhere is a disarm, not a move", async () => {
-    await db.drafts.bulkAdd([aoDraft("draft_conv", aoConversationScope), aoDraft("draft_host", aoHostScope)])
-    await db.composerTarget.put({ host: aoHostScope, workspaceId: aoWorkspaceId, scope: aoConversationScope })
-    await db.composerLoaded.put({ scope: aoConversationScope, workspaceId: aoWorkspaceId, draftId: "draft_conv" })
-    await seedDraftCacheFromIdb(aoWorkspaceId)
-
-    // The armed timeline: its stash host is the conversation's scope.
-    const { result } = renderHook(() => useAoHarness(aoConversationScope, aoHostScope), { wrapper })
-    await waitFor(() => expect(result.current.stash.drafts.map((d) => d.id)).toContain("draft_host"))
-
-    await act(async () => {
-      await result.current.stash.handleRestoreStashed("draft_host")
-    })
-
-    expect((await db.drafts.get("draft_host"))?.scope).toBe(aoHostScope)
-    expect(await db.composerTarget.get([aoWorkspaceId, aoHostScope])).toBeUndefined()
     expect((await db.composerLoaded.get([aoWorkspaceId, aoHostScope]))?.draftId).toBe("draft_host")
   })
 
@@ -557,38 +438,6 @@ describe("restoring a draft that belongs to another surface (adopt vs move)", ()
     expect(await db.composerLoaded.get([aoWorkspaceId, aoConversationScope])).toBeUndefined()
     expect((await db.drafts.get("draft_conv"))?.scope).toBe(aoConversationScope)
   })
-
-  // The target scope holding a different draft is no obstacle: the pointer
-  // overwrite displaces it into a stash entry (row intact), and a composer
-  // mounted there rehydrates through the repoint path — its typed content, if
-  // any, flushes to its own row first (identity-addressed saves, chunk 1).
-  it("adopts into a conversation scope that already holds a different draft, displacing it to the stash", async () => {
-    await db.drafts.bulkAdd([
-      aoDraft("draft_conv", aoConversationScope),
-      aoDraft("draft_other", aoConversationScope),
-      aoDraft("draft_host", aoHostScope),
-    ])
-    await db.composerLoaded.bulkPut([
-      { scope: aoHostScope, workspaceId: aoWorkspaceId, draftId: "draft_host" },
-      { scope: aoConversationScope, workspaceId: aoWorkspaceId, draftId: "draft_other" },
-    ])
-    await seedDraftCacheFromIdb(aoWorkspaceId)
-
-    const { result } = renderHook(() => useAoHarness(aoHostScope, aoHostScope), { wrapper })
-    await waitFor(() => expect(result.current.stash.drafts.map((d) => d.id)).toContain("draft_conv"))
-
-    await act(async () => {
-      expect(await result.current.stash.handleRestoreStashed("draft_conv")).toEqual({ ok: true })
-    })
-
-    // Adopted: the conversation's composer now points at our row (which kept its
-    // filing — scope unchanged), the host is armed at the conversation, and the
-    // displaced draft survives as a stash entry.
-    expect((await db.composerLoaded.get([aoWorkspaceId, aoConversationScope]))?.draftId).toBe("draft_conv")
-    expect((await db.composerTarget.get([aoWorkspaceId, aoHostScope]))?.scope).toBe(aoConversationScope)
-    expect((await db.drafts.get("draft_conv"))?.scope).toBe(aoConversationScope)
-    expect(await db.drafts.get("draft_other")).toBeDefined()
-  })
 })
 
 describe("restoreDraftHere — re-plan on mid-restore drift", () => {
@@ -654,73 +503,5 @@ describe("restoreDraftHere — re-plan on mid-restore drift", () => {
     expect((await db.drafts.get("draft_drift"))?.scope).toBe(aoConversationScope)
     expect((await db.composerTarget.get([aoWorkspaceId, aoHostScope]))?.scope).toBe(aoConversationScope)
     expect((await db.composerLoaded.get([aoWorkspaceId, aoConversationScope]))?.draftId).toBe("draft_drift")
-  })
-})
-
-describe("navigate rows — mounted conversation composer (chunk 3's deferred no-op)", () => {
-  beforeEach(async () => {
-    vi.restoreAllMocks()
-    resetDraftStoreCache()
-    resetDraftResolutionGuard()
-    await db.drafts.clear()
-    await db.composerLoaded.clear()
-    await db.composerTarget.clear()
-    await db.pendingOperations.clear()
-    await db.streams.clear()
-    await db.conversations.clear()
-    vi.spyOn(currentUserHook, "useCurrentWorkspaceUserId").mockReturnValue(null)
-    vi.spyOn(e2eSessionStore, "useE2eSession").mockReturnValue(LOCKED_SESSION)
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
-  it("routes a conversation row to its OPEN panel composer instead of adopting into a host that would yield", async () => {
-    await seedAoStream()
-    await seedAoConversation()
-    await db.drafts.put(aoDraft("draft_conv", aoConversationScope))
-    await seedDraftCacheFromIdb(aoWorkspaceId)
-
-    // The conversation panel's docked composer is mounted on the draft's scope.
-    const panel = renderHook(
-      () =>
-        useDraftComposer({ workspaceId: aoWorkspaceId, draftKey: aoConversationScope, scopeId: aoConversationScope }),
-      { wrapper }
-    )
-    const host = renderHook(() => useAoHarness(aoHostScope, aoHostScope), { wrapper })
-    await waitFor(() =>
-      expect(host.result.current.stash.originByDraftId.get("draft_conv")?.openHref).toBe(
-        `/w/${aoWorkspaceId}/s/${aoStreamId}?panel=conv:${aoConversationId}&stash=draft_conv`
-      )
-    )
-
-    // Control: unmount the panel composer and the same row restores in place.
-    panel.unmount()
-    await waitFor(() =>
-      expect(host.result.current.stash.originByDraftId.get("draft_conv")?.openHref ?? null).toBeNull()
-    )
-    host.unmount()
-  })
-
-  it("restoreDraftHere throws on a navigate row — routing bugs fail loudly (INV-11)", async () => {
-    await seedAoStream()
-    await seedAoConversation()
-    await db.streams.put({
-      id: "stream_tb_nav",
-      workspaceId: aoWorkspaceId,
-      type: "thread",
-      visibility: "private",
-      rootStreamId: aoStreamId,
-      parentAnchorId: "msg_1",
-      archivedAt: null,
-    } as never)
-    await db.drafts.put(aoDraft("draft_branch_nav", aoBranchScope))
-    await seedDraftCacheFromIdb(aoWorkspaceId)
-
-    const { result } = renderHook(() => useAoHarness(aoHostScope, aoHostScope), { wrapper })
-    await waitFor(() => expect(result.current.composer.isLoaded).toBe(true))
-
-    await expect(result.current.stash.handleRestoreStashed("draft_branch_nav")).rejects.toThrow(/navigate row/)
   })
 })

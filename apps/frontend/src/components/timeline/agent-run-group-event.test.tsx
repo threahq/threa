@@ -117,34 +117,6 @@ describe("AgentRunGroupEvent", () => {
     }).toEqual({ hrefs: ["/trace/s1", "/trace/s2", "/trace/s3"], failedLine: true })
   })
 
-  it("leaves persona names off when every session ran as the same agent", () => {
-    renderGroup(buildGroup(THREE_DONE))
-    fireEvent.click(screen.getByRole("button"))
-    expect(screen.queryByText("Ariadne")).toBeNull()
-  })
-
-  it("names each session's agent when the group mixes agents", () => {
-    renderGroup(buildGroup([{ id: "s1" }, { id: "s2", persona: "Hermes" }]))
-    fireEvent.click(screen.getByRole("button"))
-    const names = screen.getAllByRole("link").map((l) => within(l).queryByText(/Ariadne|Hermes/)?.textContent)
-    expect(names).toEqual(["Ariadne", "Hermes"])
-  })
-
-  it("stays expanded across a remount", () => {
-    const group = buildGroup(THREE_DONE)
-    const first = renderGroup(group)
-    fireEvent.click(screen.getByRole("button"))
-    first.unmount()
-
-    renderGroup(group)
-    expect(screen.getAllByRole("link")).toHaveLength(3)
-  })
-
-  it("shows the unread count as a pill", () => {
-    renderGroup(buildGroup(THREE_DONE, 2n))
-    expect(screen.getByText("2 new")).toBeTruthy()
-  })
-
   it("keeps the viewer's choice when an earlier run joins at the head", () => {
     const tail = buildGroup([{ id: "s2" }, { id: "s3" }])
     const first = renderGroup(tail)

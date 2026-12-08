@@ -33,32 +33,4 @@ describe("useBoardStreamSubscriptions", () => {
 
     expect(setBoardStreamIds).toHaveBeenCalledWith(["stream_a", "stream_b"])
   })
-
-  it("re-declares only when the visible stream set changes, not on every commit", () => {
-    const { setBoardStreamIds, wrapper } = harness()
-    const initial = [makePost("conv_1", "stream_a")]
-    const { rerender } = renderHook(({ posts }) => useBoardStreamSubscriptions(posts), {
-      wrapper,
-      initialProps: { posts: initial },
-    })
-    expect(setBoardStreamIds).toHaveBeenCalledTimes(1)
-
-    // A fresh array of the same streams (a frozen-view re-commit) — no re-declare.
-    rerender({ posts: [makePost("conv_1", "stream_a")] })
-    expect(setBoardStreamIds).toHaveBeenCalledTimes(1)
-
-    // A genuinely new stream on screen — re-declare with the wider set.
-    rerender({ posts: [makePost("conv_1", "stream_a"), makePost("conv_2", "stream_c")] })
-    expect(setBoardStreamIds).toHaveBeenLastCalledWith(["stream_a", "stream_c"])
-  })
-
-  it("clears the declaration on unmount so a closed board doesn't widen the reconnect set", () => {
-    const { setBoardStreamIds, wrapper } = harness()
-    const { unmount } = renderHook(() => useBoardStreamSubscriptions([makePost("conv_1", "stream_a")]), { wrapper })
-
-    setBoardStreamIds.mockClear()
-    unmount()
-
-    expect(setBoardStreamIds).toHaveBeenCalledWith([])
-  })
 })

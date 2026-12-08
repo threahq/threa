@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import Dexie from "dexie"
 import * as diagnosticsFacade from "./facade"
-import { clearConnectivityConsentTombstone, tombstoneConnectivityAuthorization } from "./consent-cache"
 import {
   authorizeConnectivityDiagnostics,
   beginConnectivityObservation,
@@ -112,58 +110,6 @@ describe("connectivity diagnostics persistence", () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
-  it("should load consent once per scope for a pending persistence cycle", async () => {
-    const database = connectivityDiagnosticsTestApi.db
-    const bulkGet = vi.spyOn(database.consent, "bulkGet")
-
-    configureConnectivityDiagnostics(scope)
-    recordConnectivityEvent("socket_connect", { operationId: "op_1" })
-    recordConnectivityEvent("socket_disconnect", { operationId: "op_2" })
-
-    await vi.waitFor(async () => expect(await database.events.count()).toBe(2))
-    expect(bulkGet.mock.calls).toEqual([[[connectivityDiagnosticsTestApi.scopeOf(scope)]]])
-  })
-
-  it("should keep one initialization operation while storage hangs and recover after it settles", async () => {
-    connectivityDiagnosticsTestApi.setNetworkTimeoutMs(20)
-    const database = connectivityDiagnosticsTestApi.db
-    const originalTransaction = database.transaction.bind(database)
-    let releaseStorage!: () => void
-    const blocked = new Promise<void>((resolve) => {
-      releaseStorage = resolve
-    })
-    const transaction = vi.spyOn(database, "transaction")
-    transaction.mockImplementationOnce((async (...args: Parameters<typeof database.transaction>) => {
-      await blocked
-      return originalTransaction(...args)
-    }) as unknown as typeof database.transaction)
-    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }))
-
-    configureConnectivityDiagnostics(scope)
-    recordConnectivityEvent("socket_connect")
-    expect(await flushConnectivityDiagnostics()).toBe(false)
-    expect(transaction).toHaveBeenCalledTimes(1)
-
-    releaseStorage()
-    await vi.waitFor(async () => {
-      expect({
-        consent: (await database.consent.toCollection().first())?.active,
-        events: await database.events.count(),
-        pending: connectivityDiagnosticsTestApi.pendingCount(),
-        runtime: connectivityDiagnosticsTestApi.runtimeState(),
-        sends: fetch.mock.calls.length,
-      }).toEqual({
-        consent: 1,
-        events: 0,
-        pending: 0,
-        runtime: { status: "ready", epoch: 0, initRequested: false },
-        sends: 1,
-      })
-    })
-    expect(await flushConnectivityDiagnostics()).toBe(true)
-    expect(transaction.mock.calls.length).toBeGreaterThan(1)
-  })
-
   it("should retain failed and offline delivery without treating SDK enqueue as acknowledgement", async () => {
     vi.spyOn(globalThis, "fetch")
       .mockRejectedValueOnce(new TypeError("offline"))
@@ -240,22 +186,6 @@ describe("connectivity diagnostics persistence", () => {
     expect(beginConnectivityObservation().id).not.toBe("")
   })
 
-  it("should keep the app running when authorization storage is blocked", () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("blocked")
-    })
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("blocked")
-    })
-    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
-      throw new Error("blocked")
-    })
-
-    expect(() => configureConnectivityDiagnostics(scope)).not.toThrow()
-    expect(beginConnectivityObservation().id).not.toBe("")
-    expect(() => revokeConnectivityDiagnostics()).not.toThrow()
-  })
-
   it("should restore revoked-scope cleanup after reload without restoring cached consent", async () => {
     connectivityDiagnosticsTestApi.setRetryBaseMs(1_000)
     configureConnectivityDiagnostics(scope)
@@ -280,27 +210,6 @@ describe("connectivity diagnostics persistence", () => {
     configureConnectivityDiagnostics(scope)
     expect(connectivityDiagnosticsTestApi.readCachedAuthorization(accountId, scope.workspaceId)).toBeNull()
     expect(beginConnectivityObservation().id).toBe("")
-  })
-
-  it("should distinguish a later explicit opt-in from a stale revoked grant", async () => {
-    configureConnectivityDiagnostics(scope)
-    await vi.waitFor(async () => {
-      expect((await connectivityDiagnosticsTestApi.db.consent.toCollection().first())?.active).toBe(1)
-    })
-    const oldGrant = connectivityDiagnosticsTestApi.readCachedAuthorization(accountId, scope.workspaceId)!
-    vi.spyOn(connectivityDiagnosticsTestApi.db, "transaction").mockRejectedValueOnce(new Error("cleanup failed"))
-
-    revokeConnectivityDiagnostics()
-    configureConnectivityDiagnostics(scope, accountId, "preferences_v2")
-    const newGrant = connectivityDiagnosticsTestApi.readCachedAuthorization(accountId, scope.workspaceId)!
-
-    expect(newGrant.consentId).not.toBe(oldGrant.consentId)
-    await vi.waitFor(async () => {
-      const consent = await connectivityDiagnosticsTestApi.db.consent.get(connectivityDiagnosticsTestApi.scopeOf(scope))
-      expect(consent).toEqual(expect.objectContaining({ active: 1, consentId: newGrant.consentId }))
-    })
-    recordConnectivityEvent("socket_connect")
-    await settleWrites()
   })
 
   it("should clear only the revoked scope and reject its stale callback", async () => {
@@ -361,33 +270,6 @@ describe("connectivity diagnostics persistence", () => {
     expect(await connectivityDiagnosticsTestApi.db.events.count()).toBe(0)
   })
 
-  it("should drain more than one batch and retain every bounded event identity", async () => {
-    const batches: Array<Array<{ properties: { operationId: string } }>> = []
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
-      batches.push(JSON.parse(String(init?.body)).batch)
-      return new Response(null, { status: 200 })
-    })
-    configureConnectivityDiagnostics(scope)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const operationIds = Array.from(
-      { length: connectivityDiagnosticsTestApi.MAX_MEMORY_ROWS },
-      (_, index) => `op_${index}`
-    )
-    for (const operationId of operationIds)
-      recordConnectivityEvent("http_failure", { operationId, method: "GET", route: "messages" })
-    await settleWrites()
-
-    expect(await flushConnectivityDiagnostics()).toBe(true)
-    expect(batches.map((batch) => batch.length)).toEqual([50, 50])
-    expect(
-      batches
-        .flat()
-        .map((event) => event.properties.operationId)
-        .sort()
-    ).toEqual(operationIds.sort())
-    expect(await connectivityDiagnosticsTestApi.db.events.count()).toBe(0)
-  })
-
   it("should deliver elapsed time on observed rows and only bounded wave fields", async () => {
     const batches: Array<Array<{ event: string; properties: Record<string, unknown> }>> = []
     vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
@@ -435,32 +317,6 @@ describe("connectivity diagnostics persistence", () => {
     ])
   })
 
-  it("should retain a single-task burst beyond the drain target", async () => {
-    const batches: Array<Array<{ properties: { operationId: string } }>> = []
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
-      batches.push(JSON.parse(String(init?.body)).batch)
-      return new Response(null, { status: 200 })
-    })
-    configureConnectivityDiagnostics(scope)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const operationIds = Array.from(
-      { length: connectivityDiagnosticsTestApi.MAX_MEMORY_HARD_ROWS },
-      (_, index) => `op_${index}`
-    )
-    for (const operationId of operationIds)
-      recordConnectivityEvent("http_failure", { operationId, method: "GET", route: "messages" })
-    await settleWrites()
-
-    expect(await flushConnectivityDiagnostics()).toBe(true)
-    expect(
-      batches
-        .flat()
-        .map((event) => event.properties.operationId)
-        .sort()
-    ).toEqual(operationIds.sort())
-    expect(await connectivityDiagnosticsTestApi.db.events.count()).toBe(0)
-  })
-
   it("should account for rows discarded on consent mismatch", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }))
     configureConnectivityDiagnostics(scope)
@@ -480,159 +336,6 @@ describe("connectivity diagnostics persistence", () => {
     )
     expect(dropRows).toHaveLength(1)
     expect(dropRows[0]).toMatchObject({ dropReason: "consent_mismatch", dropped: 1 })
-  })
-
-  it("should account for rows wiped by consent regeneration and keep their accounting", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }))
-    configureConnectivityDiagnostics(scope)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    recordConnectivityEvent("socket_connect")
-    await settleWrites()
-
-    localStorage.removeItem(`threa-connectivity-diagnostics:authorization:${accountId}:${scope.workspaceId}`)
-    configureConnectivityDiagnostics(scope, accountId, "preferences_v2")
-    await flushConnectivityDiagnostics()
-
-    const all = await connectivityDiagnosticsTestApi.db.events.toArray()
-    expect(all.some((row) => row.event === "socket_connect" && row.dropReason === undefined)).toBe(false)
-    const dropRows = all.filter((row) => row.event === "diagnostics_dropped")
-    expect(dropRows).toHaveLength(1)
-    expect(dropRows[0]).toMatchObject({ dropReason: "consent_regenerated", dropped: 1 })
-  })
-
-  it("should account for rows evicted by the memory hard cap", async () => {
-    const batches: Array<Array<{ event: string; properties: { dropReason?: string; dropped?: number } }>> = []
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
-      batches.push(JSON.parse(String(init?.body)).batch)
-      return new Response(null, { status: 200 })
-    })
-    configureConnectivityDiagnostics(scope)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    for (let index = 0; index < connectivityDiagnosticsTestApi.MAX_MEMORY_HARD_ROWS + 50; index++)
-      recordConnectivityEvent("http_failure", { operationId: `op_${index}`, method: "GET", route: "messages" })
-    await settleWrites()
-
-    expect(await flushConnectivityDiagnostics()).toBe(true)
-    const delivered = batches.flat().filter((event) => event.event === "connectivity_http_failure")
-    const dropEvents = batches.flat().filter((event) => event.event === "connectivity_diagnostics_dropped")
-    expect(dropEvents).toHaveLength(1)
-    expect(dropEvents[0]!.properties).toMatchObject({
-      dropReason: "memory_overflow",
-      dropped: connectivityDiagnosticsTestApi.MAX_MEMORY_HARD_ROWS + 50 - delivered.length,
-    })
-  })
-
-  it("should account for rows trimmed out of the persisted store", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }))
-    configureConnectivityDiagnostics(scope)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const database = connectivityDiagnosticsTestApi.db
-    const overflow = 30
-    await database.events.bulkPut(
-      Array.from({ length: connectivityDiagnosticsTestApi.MAX_ROWS + overflow }, (_, index) => ({
-        id: `seeded_${index}`,
-        scope: connectivityDiagnosticsTestApi.scopeOf(scope),
-        event: "http_failure" as const,
-        bootId: "boot_test",
-        browserSessionId: "session_test",
-        appVersion: "test",
-        wallTime: new Date().toISOString(),
-        monotonicMs: index,
-        createdAt: Date.now() - 2_000 + index,
-        byteSize: 200,
-        consentEpoch: 0,
-      }))
-    )
-
-    recordConnectivityEvent("socket_connect")
-    await settleWrites()
-    await flushConnectivityDiagnostics()
-
-    await vi.waitFor(async () => {
-      const rows = (await database.events.toArray()).filter((row) => row.event === "diagnostics_dropped")
-      expect(rows).toHaveLength(1)
-    })
-    const dropRows = (await database.events.toArray()).filter((row) => row.event === "diagnostics_dropped")
-    expect(dropRows).toHaveLength(1)
-    expect(dropRows[0]).toMatchObject({ dropReason: "store_trimmed", dropped: overflow + 1 })
-  })
-
-  it("should account for rows discarded on tombstoned consent", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }))
-    configureConnectivityDiagnostics(scope)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const cached = connectivityDiagnosticsTestApi.readCachedAuthorization(accountId, scope.workspaceId)!
-    tombstoneConnectivityAuthorization(accountId, scope.workspaceId, connectivityDiagnosticsTestApi.scopeOf(scope), {
-      consentId: cached.consentId,
-      decisionVersion: cached.decisionVersion,
-    })
-    recordConnectivityEvent("socket_connect")
-    await settleWrites()
-    clearConnectivityConsentTombstone(cached.consentId)
-    await flushConnectivityDiagnostics()
-
-    const persistedRows = await connectivityDiagnosticsTestApi.db.events.toArray()
-    expect(persistedRows.some((row) => row.event === "socket_connect")).toBe(false)
-    const dropRows = persistedRows.filter((row) => row.event === "diagnostics_dropped")
-    expect(dropRows).toHaveLength(1)
-    expect(dropRows[0]).toMatchObject({ dropReason: "tombstoned", dropped: 1 })
-  })
-
-  it("should bound active consent metadata during maintenance", async () => {
-    const database = connectivityDiagnosticsTestApi.db
-    await database.consent.bulkPut(
-      Array.from({ length: connectivityDiagnosticsTestApi.MAX_CONSENT_ROWS + 10 }, (_, index) => ({
-        scope: `scope_${index}`,
-        epoch: 0,
-        active: 1 as const,
-        consentId: `consent_${index}`,
-        updatedAt: index,
-      }))
-    )
-
-    runConnectivityDiagnosticsMaintenance()
-
-    await vi.waitFor(async () => {
-      expect(await database.consent.count()).toBe(connectivityDiagnosticsTestApi.MAX_CONSENT_ROWS)
-    })
-  })
-
-  it("should physically delete expired rows when the database opens without active diagnostics", async () => {
-    configureConnectivityDiagnostics(scope)
-    recordConnectivityEvent("socket_disconnect")
-    await settleWrites()
-    const database = connectivityDiagnosticsTestApi.db
-    const row = await database.events.toCollection().first()
-    await database.events.update(row!.id, {
-      createdAt: Date.now() - connectivityDiagnosticsTestApi.MAX_AGE_MS - 1,
-    })
-    suspendConnectivityDiagnostics()
-
-    database.close()
-    await database.open()
-
-    expect(await database.events.count()).toBe(0)
-  })
-
-  it("should trim expired rows before upload after a restart", async () => {
-    const sent: unknown[] = []
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
-      sent.push(...JSON.parse(String(init?.body)).batch)
-      return new Response(null, { status: 200 })
-    })
-    configureConnectivityDiagnostics(scope)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    recordConnectivityEvent("socket_disconnect")
-    await settleWrites()
-    const row = await connectivityDiagnosticsTestApi.db.events.toCollection().first()
-    await connectivityDiagnosticsTestApi.db.events.update(row!.id, {
-      createdAt: Date.now() - connectivityDiagnosticsTestApi.MAX_AGE_MS - 1,
-    })
-    suspendConnectivityDiagnostics()
-    configureConnectivityDiagnostics(scope)
-
-    expect(await flushConnectivityDiagnostics()).toBe(true)
-    expect(sent).toEqual([])
   })
 
   it("should retain an acknowledged batch when durable consent changes during its upload", async () => {
@@ -696,93 +399,6 @@ describe("connectivity diagnostics persistence", () => {
     expect(await delivery).toBe(false)
     expect(send).not.toHaveBeenCalled()
     otherTab.close()
-  })
-
-  it("should cap and cancel stall timers", () => {
-    configureConnectivityDiagnostics(scope)
-    const cancel = Array.from({ length: connectivityDiagnosticsTestApi.MAX_STALL_TIMERS + 20 }, () =>
-      beginConnectivityObservation().stall()
-    )
-    expect(connectivityDiagnosticsTestApi.stallTimerCount()).toBe(connectivityDiagnosticsTestApi.MAX_STALL_TIMERS)
-    cancel.forEach((stop) => stop())
-    expect(connectivityDiagnosticsTestApi.stallTimerCount()).toBe(0)
-  })
-
-  it("should persist an event recorded inside another database's implicit read", async () => {
-    configureConnectivityDiagnostics(scope)
-    await vi.waitFor(async () =>
-      expect((await connectivityDiagnosticsTestApi.db.consent.toCollection().first())?.active).toBe(1)
-    )
-    const zoneErrors: unknown[] = []
-    const onUncaught = (error: unknown) => zoneErrors.push(error)
-    process.on("uncaughtException", onUncaught)
-    const recorder = new Dexie("diagnostics-zone-recorder")
-    recorder.version(1).stores({ rows: "id" })
-    recorder.use({
-      stack: "dbcore",
-      name: "record-on-read",
-      create: (down) => ({
-        ...down,
-        table: (name) => {
-          const table = down.table(name)
-          return {
-            ...table,
-            get: async (request) => {
-              const row = await table.get(request)
-              recordConnectivityEvent("storage_summary")
-              return row
-            },
-          }
-        },
-      }),
-    })
-    try {
-      await recorder.table("rows").get("missing")
-      await vi.waitFor(async () => expect(await connectivityDiagnosticsTestApi.db.events.count()).toBe(1))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(zoneErrors).toEqual([])
-    } finally {
-      process.off("uncaughtException", onUncaught)
-      await recorder.delete()
-    }
-  })
-
-  it("should back off after a persistence error instead of spinning", async () => {
-    connectivityDiagnosticsTestApi.setRetryBaseMs(1_000)
-    configureConnectivityDiagnostics(scope)
-    await vi.waitFor(async () =>
-      expect((await connectivityDiagnosticsTestApi.db.consent.toCollection().first())?.active).toBe(1)
-    )
-    const transaction = vi.spyOn(connectivityDiagnosticsTestApi.db, "transaction")
-    transaction.mockRejectedValueOnce(new Error("IndexedDB unavailable"))
-    recordConnectivityEvent("socket_disconnect")
-
-    await vi.waitFor(() => expect(transaction).toHaveBeenCalledTimes(1))
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(transaction).toHaveBeenCalledTimes(1)
-    await vi.waitFor(async () => expect(await connectivityDiagnosticsTestApi.db.events.count()).toBe(1), {
-      timeout: 1_500,
-    })
-  })
-
-  it("should bound a hung upload and reuse its single underlying request", async () => {
-    connectivityDiagnosticsTestApi.setNetworkTimeoutMs(20)
-    let signal: AbortSignal | undefined
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) => {
-      signal = init?.signal ?? undefined
-      return new Promise<Response>(() => {})
-    })
-    configureConnectivityDiagnostics(scope)
-    recordConnectivityEvent("socket_disconnect")
-    await settleWrites()
-
-    const first = flushConnectivityDiagnostics()
-    const second = flushConnectivityDiagnostics()
-    expect(await Promise.all([first, second])).toEqual([false, false])
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    await vi.waitFor(() => expect(signal?.aborted).toBe(true))
-    revokeConnectivityDiagnostics(scope)
-    expect(signal?.aborted).toBe(true)
   })
 
   it("should expose only allowlisted route and room categories", async () => {

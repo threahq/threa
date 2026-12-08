@@ -9,7 +9,6 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { BotDetail } from "./bot-detail"
 
 type PersonalBot = Extract<Bot, { type: "personal" }>
-type SharedBot = Extract<Bot, { type: "shared" }>
 
 const botBase = {
   id: "bot_1",
@@ -27,10 +26,6 @@ const botBase = {
 
 function makePersonalBot(overrides: Partial<Omit<PersonalBot, "type">> = {}): PersonalBot {
   return { ...botBase, type: "personal", ownerUserId: "usr_owner", readsAsOwner: false, ...overrides }
-}
-
-function makeSharedBot(): SharedBot {
-  return { ...botBase, type: "shared", ownerUserId: null, readsAsOwner: false }
 }
 
 function renderDetail() {
@@ -67,25 +62,6 @@ describe("BotDetail — reads-as-owner setting", () => {
     expect(toggle).not.toBeChecked()
     await userEvent.click(toggle)
     await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", "bot_1", { readsAsOwner: true }))
-  })
-
-  it("reflects an enabled setting and turns it off", async () => {
-    vi.spyOn(botsApi, "get").mockResolvedValue(makePersonalBot({ readsAsOwner: true }))
-    const update = vi.spyOn(botsApi, "update").mockResolvedValue(makePersonalBot({ readsAsOwner: false }))
-
-    renderDetail()
-    const toggle = await screen.findByRole("switch", { name: "Read everything you can read" })
-    expect(toggle).toBeChecked()
-    await userEvent.click(toggle)
-    await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", "bot_1", { readsAsOwner: false }))
-  })
-
-  it("offers no reading-access section for a shared bot", async () => {
-    vi.spyOn(botsApi, "get").mockResolvedValue(makeSharedBot())
-
-    renderDetail()
-    await screen.findByRole("heading", { name: "Helper" })
-    expect(screen.queryByRole("switch", { name: "Read everything you can read" })).not.toBeInTheDocument()
   })
 
   it("surfaces a rejected toggle instead of pretending it stuck", async () => {

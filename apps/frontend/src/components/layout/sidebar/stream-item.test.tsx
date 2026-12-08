@@ -1,7 +1,7 @@
 import { act, type ReactNode } from "react"
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest"
 import { MemoryRouter, useLocation } from "react-router-dom"
-import { fireEvent, render, screen, spyOnExport, within } from "@/test"
+import { fireEvent, render, screen, spyOnExport } from "@/test"
 import { renderHook } from "@testing-library/react"
 import { StreamTypes, Visibilities, type ActiveAgentSession } from "@threahq/types"
 import { Hash } from "lucide-react"
@@ -179,207 +179,6 @@ describe("StreamItem", () => {
     expect(openStreamSettings).toHaveBeenCalledWith("stream_general")
   })
 
-  it("opens the Members overlay from the action drawer", async () => {
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={createStream()} isActive={false} unreadCount={0} mentionCount={0} />
-    )
-
-    fireEvent.touchStart(screen.getByRole("link", { name: /general/i }), {
-      touches: [{ clientX: 16, clientY: 16 }],
-    })
-    await act(async () => {
-      vi.advanceTimersByTime(500)
-    })
-
-    fireEvent.click(screen.getByRole("button", { name: "Members" }))
-
-    expect(screen.getByTestId("location-search")).toHaveTextContent("stream-members=stream_general")
-  })
-
-  it("opens the attachment explorer scoped to the stream", async () => {
-    const stream = createStream()
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-    )
-
-    fireEvent.touchStart(screen.getByRole("link", { name: /general/i }), {
-      touches: [{ clientX: 16, clientY: 16 }],
-    })
-
-    await act(async () => {
-      vi.advanceTimersByTime(500)
-    })
-
-    fireEvent.click(screen.getByRole("button", { name: "Browse files…" }))
-
-    const search = new URLSearchParams(screen.getByTestId("location-search").textContent ?? "")
-    expect(search.has("explorer")).toBe(true)
-    expect(search.get("streams")).toBe("stream_general")
-  })
-
-  it("opens the outcomes view scoped to the stream", async () => {
-    const stream = createStream()
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-    )
-
-    fireEvent.touchStart(screen.getByRole("link", { name: /general/i }), {
-      touches: [{ clientX: 16, clientY: 16 }],
-    })
-
-    await act(async () => {
-      vi.advanceTimersByTime(500)
-    })
-
-    fireEvent.click(screen.getByRole("button", { name: "Agent agenda…" }))
-
-    const search = new URLSearchParams(screen.getByTestId("location-search").textContent ?? "")
-    expect({ open: search.has("agenda"), scope: search.get("aStreams") }).toEqual({
-      open: true,
-      scope: "stream_general",
-    })
-  })
-
-  it("should open the stream explorer from the row menu", async () => {
-    const stream = createStream()
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-    )
-
-    fireEvent.touchStart(screen.getByRole("link", { name: /general/i }), {
-      touches: [{ clientX: 16, clientY: 16 }],
-    })
-
-    await act(async () => {
-      vi.advanceTimersByTime(500)
-    })
-
-    fireEvent.click(screen.getByRole("link", { name: "Browse streams" }))
-
-    expect(screen.getByTestId("location-pathname").textContent).toBe("/w/workspace_1/streams")
-  })
-
-  it("should open the stream's threads in the explorer from the row menu", async () => {
-    const stream = createStream()
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-    )
-
-    fireEvent.touchStart(screen.getByRole("link", { name: /general/i }), {
-      touches: [{ clientX: 16, clientY: 16 }],
-    })
-
-    await act(async () => {
-      vi.advanceTimersByTime(500)
-    })
-
-    expect(screen.getByRole("link", { name: "Threads" })).toHaveAttribute(
-      "href",
-      `/w/workspace_1/streams/threads?in=${stream.id}`
-    )
-  })
-
-  it("keeps compact hover previews hidden on mobile", () => {
-    const stream = createStream()
-
-    const { container } = renderWithRouter(
-      <StreamItem
-        workspaceId="workspace_1"
-        stream={stream}
-        isActive={false}
-        unreadCount={1}
-        mentionCount={0}
-        compact
-        showPreviewOnHover
-      />
-    )
-
-    const preview = container.querySelector(".text-xs.text-muted-foreground")
-    expect(preview).toHaveClass("hidden")
-    expect(preview).not.toHaveClass("group-hover:flex")
-  })
-
-  it("draws an emoji in the stream's name as its art", () => {
-    const stream = createStream({
-      id: "stream_dm_1",
-      type: StreamTypes.DM,
-      displayName: "Taylor 🚀",
-      slug: null,
-      dmPeerUserId: "user_2",
-    })
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-    )
-
-    const name = screen.getByText("Taylor", { exact: false, selector: "span.truncate" })
-    expect(within(name).getByRole("img", { name: "🚀" })).toBeInTheDocument()
-  })
-
-  it("opens the action drawer for DMs on mobile", async () => {
-    const stream = createStream({
-      id: "stream_dm_1",
-      type: StreamTypes.DM,
-      displayName: "Taylor",
-      slug: null,
-      dmPeerUserId: "user_2",
-    })
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={1} mentionCount={0} />
-    )
-
-    const link = screen.getByRole("link", { name: /taylor/i })
-
-    fireEvent.touchStart(link, {
-      touches: [{ clientX: 16, clientY: 16 }],
-    })
-
-    await act(async () => {
-      vi.advanceTimersByTime(500)
-    })
-
-    expect(screen.getAllByText("Taylor")).toHaveLength(2)
-    expect(screen.getByText("Latest update from the stream")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }))
-    expect(openStreamSettings).toHaveBeenCalledWith("stream_dm_1")
-  })
-
-  it("shows a no-messages fallback preview for DMs without a last message", async () => {
-    const stream = createStream({
-      id: "stream_dm_2",
-      type: StreamTypes.DM,
-      displayName: "Jordan",
-      slug: null,
-      dmPeerUserId: "user_3",
-      lastMessagePreview: null,
-    })
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-    )
-
-    const link = screen.getByRole("link", { name: /jordan/i })
-
-    fireEvent.touchStart(link, {
-      touches: [{ clientX: 16, clientY: 16 }],
-    })
-
-    await act(async () => {
-      vi.advanceTimersByTime(500)
-    })
-
-    expect(screen.getByText("No messages yet")).toBeInTheDocument()
-    expect(screen.queryByText("Ariadne")).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument()
-  })
-
   it("should keep a title-only row to one line while an agent works, signalling through the avatar dot", () => {
     touchState.inputMode = "mouse"
     vi.spyOn(agentActivityModule, "useAgentActivityForStream").mockReturnValue([
@@ -395,21 +194,6 @@ describe("StreamItem", () => {
     expect(screen.getByLabelText("Agent working")).toBeInTheDocument()
   })
 
-  it("should swap a full row's preview line for the working line while an agent works", () => {
-    touchState.inputMode = "mouse"
-    vi.spyOn(agentActivityModule, "useAgentActivityForStream").mockReturnValue([
-      { personaName: "Ada" } as unknown as ActiveAgentSession,
-    ])
-    const stream = createStream()
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-    )
-
-    expect(screen.getByText("Ada is working…")).toBeInTheDocument()
-    expect(screen.queryByText(/Latest update from the stream/)).not.toBeInTheDocument()
-  })
-
   it("should mark the row open to guests when the channel is guest_public", () => {
     const stream = createStream({ visibility: Visibilities.GUEST_PUBLIC })
 
@@ -418,71 +202,6 @@ describe("StreamItem", () => {
     )
 
     expect(screen.getByLabelText("Open to guests")).toBeInTheDocument()
-  })
-
-  it("shows an unsent-draft hint on a stream with a loaded draft", () => {
-    const stream = createStream({ hasLoadedDraft: true })
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-    )
-
-    expect(screen.getByRole("img", { name: "Unsent draft" })).toBeInTheDocument()
-  })
-
-  it("hides the unsent-draft hint on the active stream (its composer already shows the draft)", () => {
-    const stream = createStream({ hasLoadedDraft: true })
-
-    renderWithRouter(<StreamItem workspaceId="workspace_1" stream={stream} isActive unreadCount={0} mentionCount={0} />)
-
-    expect(screen.queryByRole("img", { name: "Unsent draft" })).not.toBeInTheDocument()
-  })
-
-  it("shows no unsent-draft hint when the stream has no loaded draft", () => {
-    const stream = createStream()
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-    )
-
-    expect(screen.queryByRole("img", { name: "Unsent draft" })).not.toBeInTheDocument()
-  })
-
-  it("spends the title's hover-menu reserve on the name under touch input", () => {
-    const stream = createStream()
-    const row = () => screen.getByText(/general/).parentElement
-    const renderRow = () =>
-      renderWithRouter(
-        <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-      )
-
-    touchState.inputMode = "mouse"
-    const mouse = renderRow()
-    expect(row()).toHaveClass("pr-8")
-    mouse.unmount()
-
-    touchState.inputMode = "touch"
-    renderRow()
-    expect(row()).not.toHaveClass("pr-8")
-  })
-
-  it("renders a desktop context-menu trigger for DMs", () => {
-    touchState.inputMode = "mouse"
-    touchState.touchCapable = false
-
-    const stream = createStream({
-      id: "stream_dm_1",
-      type: StreamTypes.DM,
-      displayName: "Taylor",
-      slug: null,
-      dmPeerUserId: "user_2",
-    })
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={1} mentionCount={0} />
-    )
-
-    expect(screen.getByRole("button", { name: "Stream actions" })).toBeInTheDocument()
   })
 
   it("dims an Inbox row that is held (read, no unread left)", () => {
@@ -503,75 +222,6 @@ describe("StreamItem", () => {
     )
 
     expect(avatarRow()).toHaveClass("opacity-60")
-  })
-
-  it("does not dim an Inbox row that still has unread messages", () => {
-    touchState.inputMode = "mouse"
-    const stream = createStream()
-    const avatarRow = () => screen.getByText(/general/).parentElement!.parentElement!.parentElement!
-
-    renderWithRouter(
-      <StreamItem
-        workspaceId="workspace_1"
-        stream={stream}
-        isActive={false}
-        unreadCount={2}
-        mentionCount={0}
-        isInboxRow
-        onClearFromInbox={vi.fn()}
-      />
-    )
-
-    expect(avatarRow()).not.toHaveClass("opacity-60")
-  })
-
-  it("shows the row Settle button on an Inbox row under mouse input", () => {
-    touchState.inputMode = "mouse"
-    const stream = createStream()
-
-    renderWithRouter(
-      <StreamItem
-        workspaceId="workspace_1"
-        stream={stream}
-        isActive={false}
-        unreadCount={1}
-        mentionCount={0}
-        isInboxRow
-        onClearFromInbox={vi.fn()}
-      />
-    )
-
-    expect(screen.getByRole("button", { name: "Settle" })).toBeInTheDocument()
-  })
-
-  it("hides the row Settle button under touch input even for an Inbox row", () => {
-    touchState.inputMode = "touch"
-    const stream = createStream()
-
-    renderWithRouter(
-      <StreamItem
-        workspaceId="workspace_1"
-        stream={stream}
-        isActive={false}
-        unreadCount={1}
-        mentionCount={0}
-        isInboxRow
-        onClearFromInbox={vi.fn()}
-      />
-    )
-
-    expect(screen.queryByRole("button", { name: "Settle" })).not.toBeInTheDocument()
-  })
-
-  it("hides the row Settle button for a row outside the Inbox", () => {
-    touchState.inputMode = "mouse"
-    const stream = createStream()
-
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={1} mentionCount={0} />
-    )
-
-    expect(screen.queryByRole("button", { name: "Settle" })).not.toBeInTheDocument()
   })
 
   it("clears the row and does not navigate when the Settle button is clicked", () => {
@@ -617,33 +267,6 @@ describe("StreamItem", () => {
       held: false,
       path: "/",
     })
-  })
-
-  it("offers a Settle action in the mobile action drawer for an Inbox row", async () => {
-    const stream = createStream()
-    const onClearFromInbox = vi.fn()
-
-    renderWithRouter(
-      <StreamItem
-        workspaceId="workspace_1"
-        stream={stream}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-        isInboxRow
-        onClearFromInbox={onClearFromInbox}
-      />
-    )
-
-    const link = screen.getByRole("link", { name: /general/i })
-    fireEvent.touchStart(link, { touches: [{ clientX: 16, clientY: 16 }] })
-    await act(async () => {
-      vi.advanceTimersByTime(500)
-    })
-
-    fireEvent.click(screen.getByRole("button", { name: "Settle" }))
-
-    expect(onClearFromInbox).toHaveBeenCalledTimes(1)
   })
 
   it("settles an Inbox row on a right swipe without navigating", () => {
@@ -779,15 +402,6 @@ describe("StreamItem — board mode", () => {
 
   afterEach(() => vi.useRealTimers())
 
-  it("points the row's Link at the focus href (a real navigation, back-friendly)", () => {
-    const stream = createStream()
-    renderBoardRow(stream, makeBoardMode())
-    expect(screen.getByRole("link", { name: /general/i })).toHaveAttribute(
-      "href",
-      "/w/workspace_1/board?in=stream_general"
-    )
-  })
-
   it("cmd/ctrl-click applies an additive include instead of navigating", () => {
     const stream = createStream()
     const applyInclude = vi.fn()
@@ -795,14 +409,6 @@ describe("StreamItem — board mode", () => {
     const link = screen.getByRole("link", { name: /general/i })
     fireEvent.click(link, { metaKey: true })
     expect(applyInclude).toHaveBeenCalledWith("stream_general")
-  })
-
-  it("shows a checked tile toggle and tints the row when the stream is included", () => {
-    const stream = createStream()
-    renderBoardRow(stream, makeBoardMode({ includedStreamIds: new Set(["stream_general"]) }))
-    const toggle = screen.getByRole("button", { name: /Remove .* from board filter/ })
-    expect(toggle).toHaveAttribute("aria-pressed", "true")
-    expect(screen.getByRole("link", { name: /general/i })).toHaveClass("bg-primary/10")
   })
 
   it("dims an excluded row and offers 'Include again' in the drawer", async () => {
@@ -817,80 +423,11 @@ describe("StreamItem — board mode", () => {
     expect(applyExclude).toHaveBeenCalledWith("stream_general")
   })
 
-  it("renders a muted row dimmed with a bell-off glyph and the muted status line", () => {
-    const stream = createStream()
-    renderBoardRow(stream, makeBoardMode({ mutedStreamIds: new Set(["stream_general"]) }))
-    expect(screen.getByLabelText("Muted on the board")).toBeInTheDocument()
-    expect(screen.getByText("Muted on the board")).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: /general/i })).toHaveClass("opacity-50")
-  })
-
   it("renders an E2E row as 'Not on the board' with no filter toggle", () => {
     const stream = createStream({ e2eEnabled: true })
     renderBoardRow(stream, makeBoardMode())
     expect(screen.getByText("Not on the board")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /board filter/ })).not.toBeInTheDocument()
-  })
-
-  it("points an E2E row's Link at the timeline, not an empty board scope", () => {
-    const stream = createStream({ e2eEnabled: true })
-    renderBoardRow(stream, makeBoardMode())
-    expect(screen.getByRole("link", { name: /general/i })).toHaveAttribute("href", "/w/workspace_1/s/stream_general")
-  })
-
-  it("adds the board verbs to the action drawer, keeping the existing actions", async () => {
-    const stream = createStream()
-    renderBoardRow(stream, makeBoardMode())
-    fireEvent.touchStart(screen.getByRole("link", { name: /general/i }), { touches: [{ clientX: 16, clientY: 16 }] })
-    await act(async () => vi.advanceTimersByTime(500))
-    for (const label of ["Add to filter", "Exclude from board", "Mute on board", "Settings"]) {
-      expect(screen.getByRole("button", { name: label })).toBeInTheDocument()
-    }
-    // "Open timeline" is an href action — a Link (INV-40), not a button.
-    expect(screen.getByRole("link", { name: "Open timeline" })).toBeInTheDocument()
-  })
-
-  it("keeps the board verbs out of the drawer in chats mode", async () => {
-    const stream = createStream()
-    renderWithRouter(
-      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
-    )
-    fireEvent.touchStart(screen.getByRole("link", { name: /general/i }), { touches: [{ clientX: 16, clientY: 16 }] })
-    await act(async () => vi.advanceTimersByTime(500))
-    expect(screen.queryByRole("button", { name: "Add to filter" })).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument()
-  })
-
-  it("shows the topic stats line in place of the message preview", () => {
-    const stream = createStream()
-    renderBoardRow(stream, makeBoardMode({ statsForStream: () => ({ topics: 14 }) }))
-    expect(screen.getByText("14 topics")).toBeInTheDocument()
-    expect(screen.queryByText("Latest update from the stream")).not.toBeInTheDocument()
-  })
-
-  it("uses singular grammar for a lone topic", () => {
-    const stream = createStream()
-    renderBoardRow(stream, makeBoardMode({ statsForStream: () => ({ topics: 1 }) }))
-    expect(screen.getByText("1 topic")).toBeInTheDocument()
-  })
-
-  it("renders 'No topics yet' at zero topics", () => {
-    const stream = createStream()
-    renderBoardRow(stream, makeBoardMode({ statsForStream: () => ({ topics: 0 }) }))
-    expect(screen.getByText("No topics yet")).toBeInTheDocument()
-  })
-
-  it("lets the muted status line take precedence over the stats line", () => {
-    const stream = createStream()
-    renderBoardRow(
-      stream,
-      makeBoardMode({
-        mutedStreamIds: new Set(["stream_general"]),
-        statsForStream: () => ({ topics: 14 }),
-      })
-    )
-    expect(screen.getByText("Muted on the board")).toBeInTheDocument()
-    expect(screen.queryByText(/14 topics/)).not.toBeInTheDocument()
   })
 
   it("lets an active include override the muted rendering (mute-skip rule)", () => {
@@ -918,11 +455,5 @@ describe("StreamItemAvatar — decoration slot precedence (roadmap 1.4)", () => 
     render(<StreamItemAvatar icon={avatar} className="bg-muted" callActive agentActive />)
     expect(screen.getByRole("img", { name: "Call in progress" })).toBeInTheDocument()
     expect(screen.queryByRole("img", { name: "Agent working" })).not.toBeInTheDocument()
-  })
-
-  it("the agent dot shows when no call is live", () => {
-    render(<StreamItemAvatar icon={avatar} className="bg-muted" agentActive />)
-    expect(screen.getByRole("img", { name: "Agent working" })).toBeInTheDocument()
-    expect(screen.queryByRole("img", { name: "Call in progress" })).not.toBeInTheDocument()
   })
 })

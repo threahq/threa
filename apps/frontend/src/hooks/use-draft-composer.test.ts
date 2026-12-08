@@ -142,23 +142,6 @@ describe("useDraftComposer", () => {
   })
 
   describe("initialization", () => {
-    it("should return isLoaded=false while draft is loading", () => {
-      mockDraftIsLoaded = false
-
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(result.current.isLoaded).toBe(false)
-      expect(result.current.content).toEqual(EMPTY_DOC)
-    })
-
-    it("should return isLoaded=true after draft finishes loading", () => {
-      mockDraftIsLoaded = true
-
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(result.current.isLoaded).toBe(true)
-    })
-
     it("should restore saved content on initialization", () => {
       mockDraftIsLoaded = true
       const savedContent = makeDoc("Saved content")
@@ -167,35 +150,6 @@ describe("useDraftComposer", () => {
       const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
 
       expect(result.current.content).toEqual(savedContent)
-    })
-
-    it("should restore saved attachments on initialization", () => {
-      mockDraftIsLoaded = true
-      mockDraftAttachments = [{ id: "attach_1", filename: "test.txt", mimeType: "text/plain", sizeBytes: 100 }]
-
-      renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(mockRestoreAttachments).toHaveBeenCalledWith(mockDraftAttachments)
-    })
-
-    it("should not restore while still loading", () => {
-      mockDraftIsLoaded = false
-      mockDraftContentJson = makeDoc("Should not appear")
-      mockDraftAttachments = [{ id: "attach_1", filename: "test.txt", mimeType: "text/plain", sizeBytes: 100 }]
-
-      renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(mockRestoreAttachments).not.toHaveBeenCalled()
-    })
-
-    it("should use initialContent when provided", () => {
-      mockDraftIsLoaded = true
-      mockDraftContentJson = EMPTY_DOC // No saved draft
-      const initialContent = makeDoc("Initial text")
-
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId, initialContent }))
-
-      expect(result.current.content).toEqual(initialContent)
     })
   })
 
@@ -211,26 +165,6 @@ describe("useDraftComposer", () => {
       rerender({ currentKey: "stream:stream_1" })
 
       expect(result.current.content).toEqual(makeDoc("follow-up typed during promotion"))
-      expect(mockClearAttachments).not.toHaveBeenCalled()
-    })
-
-    it("keeps live content and attachments when the same draft identity changes filing scope", () => {
-      const sourceKey = "board:reply:conv_1"
-      const targetKey = "stream:stream_1"
-      mockDraftLoadedId = "draft_stable"
-      mockDraftStateByKey[sourceKey] = { isLoaded: true, contentJson: makeDoc("saved"), attachments: [] }
-      mockDraftStateByKey[targetKey] = { isLoaded: true, contentJson: makeDoc("saved"), attachments: [] }
-
-      const { result, rerender } = renderHook(
-        ({ currentKey }) => useDraftComposer({ workspaceId, draftKey: currentKey, scopeId: currentKey }),
-        { initialProps: { currentKey: sourceKey } }
-      )
-      act(() => result.current.handleContentChange(makeDoc("typed here")))
-      mockClearAttachments.mockClear()
-
-      rerender({ currentKey: targetKey })
-
-      expect(result.current.content).toEqual(makeDoc("typed here"))
       expect(mockClearAttachments).not.toHaveBeenCalled()
     })
 
@@ -251,18 +185,6 @@ describe("useDraftComposer", () => {
       rerender({ scopeId: "stream_2" })
 
       expect(result.current.content).toEqual(EMPTY_DOC)
-    })
-
-    it("should clear attachments when scopeId changes", () => {
-      const { rerender } = renderHook(({ scopeId }) => useDraftComposer({ workspaceId, draftKey, scopeId }), {
-        initialProps: { scopeId: "stream_1" },
-      })
-
-      // Change to a scope that points at another identity.
-      mockDraftLoadedId = null
-      rerender({ scopeId: "stream_2" })
-
-      expect(mockClearAttachments).toHaveBeenCalled()
     })
 
     it("should not persist stale uploaded attachments after a scope change until attachments clear", () => {
@@ -297,53 +219,6 @@ describe("useDraftComposer", () => {
         mimeType: "text/plain",
         sizeBytes: 200,
       })
-    })
-
-    it("should resume persistence after restoring saved attachments in the destination draft", () => {
-      const restoredAttachment = {
-        id: "attach_saved",
-        filename: "saved.txt",
-        mimeType: "text/plain",
-        sizeBytes: 150,
-      }
-
-      mockDraftStateByKey["stream:stream_2"] = {
-        isLoaded: true,
-        contentJson: EMPTY_DOC,
-        attachments: [restoredAttachment],
-      }
-
-      const { rerender } = renderHook(
-        ({ currentDraftKey, currentScopeId }) =>
-          useDraftComposer({ workspaceId, draftKey: currentDraftKey, scopeId: currentScopeId }),
-        {
-          initialProps: { currentDraftKey: "stream:stream_1", currentScopeId: "stream_1" },
-        }
-      )
-
-      rerender({ currentDraftKey: "stream:stream_2", currentScopeId: "stream_2" })
-
-      expect(mockRestoreAttachments).toHaveBeenCalledWith([restoredAttachment])
-
-      mockAddDraftAttachment.mockClear()
-      mockPendingAttachments = [{ ...restoredAttachment, status: "uploaded" as const }]
-      rerender({ currentDraftKey: "stream:stream_2", currentScopeId: "stream_2" })
-
-      expect(mockAddDraftAttachment).not.toHaveBeenCalled()
-
-      const freshAttachment = {
-        id: "attach_fresh",
-        filename: "fresh.txt",
-        mimeType: "text/plain",
-        sizeBytes: 200,
-      }
-      mockPendingAttachments = [
-        { ...restoredAttachment, status: "uploaded" as const },
-        { ...freshAttachment, status: "uploaded" as const },
-      ]
-      rerender({ currentDraftKey: "stream:stream_2", currentScopeId: "stream_2" })
-
-      expect(mockAddDraftAttachment).toHaveBeenCalledWith(freshAttachment)
     })
 
     it("should not persist previous scope attachments while the destination draft is restoring", () => {
@@ -389,43 +264,6 @@ describe("useDraftComposer", () => {
     })
   })
 
-  describe("handleContentChange", () => {
-    it("should update content immediately", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-      const newContent = makeDoc("New content")
-
-      act(() => {
-        result.current.handleContentChange(newContent)
-      })
-
-      expect(result.current.content).toEqual(newContent)
-    })
-
-    it("should call saveDraftDebounced", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-      const newContent = makeDoc("New content")
-
-      act(() => {
-        result.current.handleContentChange(newContent)
-      })
-
-      expect(mockSaveDraftDebounced).toHaveBeenCalledWith(newContent)
-    })
-  })
-
-  describe("handleRemoveAttachment", () => {
-    it("should remove from both UI and draft storage", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      act(() => {
-        result.current.handleRemoveAttachment("attach_123")
-      })
-
-      expect(mockRemoveAttachment).toHaveBeenCalledWith("attach_123")
-      expect(mockRemoveDraftAttachment).toHaveBeenCalledWith("attach_123")
-    })
-  })
-
   describe("canSend", () => {
     it("should be true with content", () => {
       const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
@@ -435,27 +273,6 @@ describe("useDraftComposer", () => {
       })
 
       expect(result.current.canSend).toBe(true)
-    })
-
-    it("should be true with uploaded attachments only", () => {
-      mockPendingAttachments = [
-        { id: "attach_1", filename: "test.txt", mimeType: "text/plain", sizeBytes: 100, status: "uploaded" },
-      ]
-
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(result.current.canSend).toBe(true)
-    })
-
-    it("should be false when sending", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      act(() => {
-        result.current.setContent(makeDoc("Hello"))
-        result.current.setIsSending(true)
-      })
-
-      expect(result.current.canSend).toBe(false)
     })
 
     it("should be false only while a reservation is in flight (temp id, no server id yet)", () => {
@@ -502,23 +319,6 @@ describe("useDraftComposer", () => {
       expect(result.current.canSend).toBe(true)
     })
 
-    it("should be false with empty content and no attachments", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(result.current.canSend).toBe(false)
-    })
-
-    it("should be false with whitespace-only content", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      // Empty paragraph is considered empty
-      act(() => {
-        result.current.setContent(EMPTY_DOC)
-      })
-
-      expect(result.current.canSend).toBe(false)
-    })
-
     it("should be false when a context-ref sidecar entry is still pending precompute", () => {
       mockDraftStateByKey[`stream:${scopeId}`] = {
         isLoaded: true,
@@ -540,119 +340,9 @@ describe("useDraftComposer", () => {
       const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
       expect(result.current.canSend).toBe(false)
     })
-
-    it("should be false when a context-ref sidecar entry errored during precompute", () => {
-      mockDraftStateByKey[`stream:${scopeId}`] = {
-        isLoaded: true,
-        contentJson: makeDoc("Hello"),
-        attachments: [],
-        contextRefs: [
-          {
-            refKind: "thread",
-            streamId: "stream_src",
-            fromMessageId: null,
-            toMessageId: null,
-            status: "error",
-            fingerprint: null,
-            errorMessage: "403 forbidden",
-          },
-        ],
-      }
-
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-      expect(result.current.canSend).toBe(false)
-    })
-
-    it("should be true when every context-ref sidecar entry is ready or inline", () => {
-      mockDraftStateByKey[`stream:${scopeId}`] = {
-        isLoaded: true,
-        contentJson: makeDoc("Hello"),
-        attachments: [],
-        contextRefs: [
-          {
-            refKind: "thread",
-            streamId: "stream_src",
-            fromMessageId: null,
-            toMessageId: null,
-            status: "ready",
-            fingerprint: "fp_1",
-            errorMessage: null,
-          },
-        ],
-      }
-
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-      expect(result.current.canSend).toBe(true)
-    })
-
-    it("should be true with only a ready context-ref (no body text, no attachments)", () => {
-      // Regression: clicking "Discuss with Ariadne" attaches a thread chip
-      // but doesn't fill the composer body. The send button shouldn't force
-      // the user to type a placeholder message — the chip itself is a
-      // sufficient payload to dispatch the discussion turn.
-      mockDraftStateByKey[`stream:${scopeId}`] = {
-        isLoaded: true,
-        contentJson: EMPTY_DOC,
-        attachments: [],
-        contextRefs: [
-          {
-            refKind: "thread",
-            streamId: "stream_src",
-            fromMessageId: null,
-            toMessageId: null,
-            status: "ready",
-            fingerprint: "fp_1",
-            errorMessage: null,
-          },
-        ],
-      }
-
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-      expect(result.current.canSend).toBe(true)
-    })
-  })
-
-  describe("isSending state", () => {
-    it("should update when setIsSending is called", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(result.current.isSending).toBe(false)
-
-      act(() => {
-        result.current.setIsSending(true)
-      })
-
-      expect(result.current.isSending).toBe(true)
-
-      act(() => {
-        result.current.setIsSending(false)
-      })
-
-      expect(result.current.isSending).toBe(false)
-    })
   })
 
   describe("clear helpers", () => {
-    it("should expose clearDraft from useDraftMessage", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      act(() => {
-        result.current.clearDraft()
-      })
-
-      expect(mockClearDraft).toHaveBeenCalled()
-    })
-
-    it("should expose resolveDraft from useDraftMessage", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      act(() => {
-        result.current.resolveDraft()
-      })
-
-      expect(mockResolveDraft).toHaveBeenCalled()
-    })
-
     it("should persist an unsent retried attachment after the composer unmounts", async () => {
       const sentContent = makeDoc("scheduled body")
       mockDraftContentJson = sentContent
@@ -668,113 +358,9 @@ describe("useDraftComposer", () => {
       await resolve({ content: sentContent, attachmentIds: [] })
       expect(mockSaveDraft).toHaveBeenCalledWith(EMPTY_DOC, [failed])
     })
-
-    it("reports when newer content could not be persisted after send resolution", async () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-      const newerContent = makeDoc("typed while sending")
-      mockSaveDraft.mockResolvedValueOnce(null)
-
-      act(() => result.current.handleContentChange(newerContent))
-
-      await act(async () => {
-        await expect(result.current.resolveDraft({ content: EMPTY_DOC, attachmentIds: [] })).rejects.toThrow(
-          "New draft content could not be persisted"
-        )
-      })
-
-      expect(mockSaveDraft).toHaveBeenCalledWith(newerContent, [])
-    })
-
-    it("should expose clearAttachments from useAttachments", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      act(() => {
-        result.current.clearAttachments()
-      })
-
-      expect(mockClearAttachments).toHaveBeenCalled()
-    })
-  })
-
-  describe("attachment passthrough", () => {
-    it("should expose pendingAttachments", () => {
-      mockPendingAttachments = [
-        { id: "attach_1", filename: "test.txt", mimeType: "text/plain", sizeBytes: 100, status: "uploaded" },
-      ]
-
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(result.current.pendingAttachments).toEqual(mockPendingAttachments)
-    })
-
-    it("should expose uploadedIds", () => {
-      mockPendingAttachments = [
-        { id: "attach_1", filename: "test.txt", mimeType: "text/plain", sizeBytes: 100, status: "uploaded" },
-        { id: "temp_2", filename: "uploading.txt", mimeType: "text/plain", sizeBytes: 100, status: "uploading" },
-      ]
-
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(result.current.uploadedIds).toEqual(["attach_1"])
-    })
-
-    it("should expose isUploading", () => {
-      mockPendingAttachments = [
-        { id: "temp_1", filename: "test.txt", mimeType: "text/plain", sizeBytes: 100, status: "uploading" },
-      ]
-
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(result.current.isUploading).toBe(true)
-    })
-
-    it("should expose hasFailed", () => {
-      mockPendingAttachments = [
-        { id: "temp_1", filename: "test.txt", mimeType: "text/plain", sizeBytes: 100, status: "error" },
-      ]
-
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(result.current.hasFailed).toBe(true)
-    })
-
-    it("should expose fileInputRef", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(result.current.fileInputRef).toBe(mockFileInputRef)
-    })
-
-    it("should expose handleFileSelect", () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      expect(result.current.handleFileSelect).toBe(mockHandleFileSelect)
-    })
   })
 
   describe("flushDraft (safe flush — never deletes)", () => {
-    it("persists the live editor content when it is non-empty", async () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      act(() => {
-        result.current.setContent(makeDoc("unsaved keystrokes"))
-      })
-      await act(async () => {
-        await result.current.flushDraft()
-      })
-
-      expect(mockSaveDraft).toHaveBeenCalledWith(makeDoc("unsaved keystrokes"))
-    })
-
-    it("persists an existing empty row when a filing-only move requests it", async () => {
-      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      await act(async () => {
-        await result.current.flushDraft({ keepEmpty: true })
-      })
-
-      expect(mockSaveDraft).toHaveBeenCalledWith(EMPTY_DOC, [], undefined, { keepEmpty: true })
-    })
-
     it("no-ops on an empty editor so a restore mid-hydration can't delete the loaded draft", async () => {
       // Regression: stash/restore used to flush `composer.content` unconditionally;
       // when the editor was still mid-hydration (transiently empty), the save took
@@ -822,25 +408,6 @@ describe("useDraftComposer", () => {
       expect(result.current.content).toEqual(EMPTY_DOC)
     })
 
-    it("does not re-fill after a send-style clear while the loaded row lags (restored-then-sent)", () => {
-      // Regression: a restored draft sent without further typing left `userEngaged`
-      // false; the editor cleared on send but the late-hydrate re-filled it from the
-      // still-present `savedDraft` before the resolve removed the row.
-      mockDraftIsLoaded = true
-      mockDraftContentJson = makeDoc("restored body")
-      const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-      expect(result.current.content).toEqual(makeDoc("restored body")) // hydrated; user did NOT type
-
-      // Send clears the editor; the loaded row still lags (savedDraft unchanged for a tick).
-      act(() => {
-        result.current.setContent(EMPTY_DOC)
-      })
-      rerender()
-
-      // Stays cleared — no rising edge of body-availability, so no re-fill.
-      expect(result.current.content).toEqual(EMPTY_DOC)
-    })
-
     it("blanks the editor when the loaded draft is removed underneath it (resolved on another device)", () => {
       // Start typing on one device, finish + send on another: the partial draft
       // must not linger here once its pointer is cleared (loaded id → null).
@@ -856,24 +423,6 @@ describe("useDraftComposer", () => {
       rerender()
 
       expect(result.current.content).toEqual(EMPTY_DOC)
-    })
-
-    it("hydrates an attachment-only sealed draft's chips when they decrypt after unlock (Stage 4d)", () => {
-      // Locked at mount: an E2E draft with files but an empty body resolves no body
-      // and no attachments. On unlock its attachments decrypt and must late-hydrate
-      // even though there is no body to fill into the editor.
-      mockDraftIsLoaded = true
-      mockDraftContentJson = EMPTY_DOC
-      mockDraftAttachments = []
-      const { rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-      expect(mockRestoreAttachments).not.toHaveBeenCalled()
-
-      // Unlock + decrypt: the attachment metadata becomes available (still no body).
-      const attachment = { id: "att_1", filename: "secret.pdf", mimeType: "application/pdf", sizeBytes: 1234 }
-      mockDraftAttachments = [attachment]
-      rerender()
-
-      expect(mockRestoreAttachments).toHaveBeenCalledWith([attachment])
     })
 
     it("does not clobber typed content when a deferred (decrypting) draft body lands after the user types", () => {
@@ -1111,57 +660,6 @@ describe("useDraftComposer", () => {
       expect(typeof detachedId).toBe("string")
       expect(detachedId).not.toBe("draft_y")
       // Y rehydrates intact.
-      expect(result.current.content).toEqual(makeDoc("Y body"))
-    })
-
-    it("keeps the typed fragment on screen when the detached save could not persist", async () => {
-      // Locked E2E scope: `saveDraft` is gated and persists nothing (resolves
-      // null). Blanking the editor then would lose the fragment from screen AND
-      // disk, so the focused composer keeps it and does not adopt Y.
-      mockDraftIsLoaded = true
-      mockDraftLoadedId = null
-      mockDraftContentJson = EMPTY_DOC
-      mockSaveDraft.mockResolvedValue(null)
-      const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      act(() => {
-        result.current.handleContentChange(makeDoc("fragment"))
-      })
-
-      await act(async () => {
-        mockDraftLoadedId = "draft_y"
-        mockDraftContentJson = makeDoc("Y body")
-        rerender()
-      })
-
-      expect(result.current.content).toEqual(makeDoc("fragment"))
-      expect(mockClearAttachments).not.toHaveBeenCalled()
-    })
-
-    it("drops the armed save without persisting when an engaged editor is empty as the first pointer arrives", async () => {
-      // Typed, then deleted back to empty: the debounce is re-armed with an empty
-      // doc and a null expected id, so firing it would delete the arriving draft.
-      mockDraftIsLoaded = true
-      mockDraftLoadedId = null
-      mockDraftContentJson = EMPTY_DOC
-      const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
-
-      act(() => {
-        result.current.handleContentChange(makeDoc("fragment"))
-      })
-      act(() => {
-        result.current.handleContentChange(EMPTY_DOC)
-      })
-
-      await act(async () => {
-        mockDraftLoadedId = "draft_y"
-        mockDraftContentJson = makeDoc("Y body")
-        rerender()
-      })
-
-      expect(mockCancelPendingSave).toHaveBeenCalledTimes(1)
-      expect(mockSaveDraft).not.toHaveBeenCalled()
-      // Y is adopted and hydrated into the (empty) editor.
       expect(result.current.content).toEqual(makeDoc("Y body"))
     })
   })

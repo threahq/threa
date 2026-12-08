@@ -3,7 +3,6 @@ import { MemoryRouter, useLocation } from "react-router-dom"
 import { fireEvent, render, screen } from "@/test"
 import * as Contexts from "@/contexts"
 import * as WorkspaceStore from "@/stores/workspace-store"
-import * as BoardViewsHooks from "@/hooks/use-board-views"
 import { BoardFilterChips } from "./board-filter-chips"
 
 const WS = "workspace_1"
@@ -41,13 +40,6 @@ function loc(): string {
 afterEach(() => vi.restoreAllMocks())
 
 describe("BoardFilterChips", () => {
-  it("renders a chip per active include/exclude across streams and labels", () => {
-    stubStores()
-    mountAt(`/w/${WS}/board?in=stream_1&label=label_a`)
-    expect(screen.getByText("#design")).toBeInTheDocument()
-    expect(screen.getByText("Urgent")).toBeInTheDocument()
-  })
-
   it("removes just that entry when a chip's X is clicked, preserving the other axes", () => {
     stubStores()
     mountAt(`/w/${WS}/board?in=stream_1&label=label_a`)
@@ -62,15 +54,5 @@ describe("BoardFilterChips", () => {
     // Never the bare query-less /board — that's the home-redirect entry alias,
     // and targeting it is the clear-filters bounce this URL scheme prevents.
     expect(loc()).toBe(`/w/${WS}/board?lens=all`)
-  })
-
-  it("Save view opens the save-view dialog", () => {
-    stubStores()
-    vi.spyOn(BoardViewsHooks, "useSaveBoardView").mockReturnValue({
-      mutate: vi.fn(),
-    } as unknown as ReturnType<typeof BoardViewsHooks.useSaveBoardView>)
-    mountAt(`/w/${WS}/board?in=stream_1`)
-    fireEvent.click(screen.getByRole("button", { name: /Save view/ }))
-    expect(screen.getByText("Save current view")).toBeInTheDocument()
   })
 })

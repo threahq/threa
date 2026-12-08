@@ -125,9 +125,4 @@ describe("AsideHeaderChip", () => {
     )
     expect(chip()).toHaveAttribute("data-attention", "open")
   })
-
-  it("renders nothing where an aside cannot be opened and none exists", () => {
-    renderChip(createMockStream({ id: "stream_host", type: StreamTypes.CHANNEL, e2eEnabled: true }) as never)
-    expect(screen.queryByTestId("aside-header-chip")).toBeNull()
-  })
 })

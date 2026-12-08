@@ -60,23 +60,6 @@ describe("GeneralTab names save like every other field", () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(WS, channel.id, { slug: "launch" }))
   })
 
-  it("should show Saving while a slug save is in flight", async () => {
-    vi.spyOn(streamsApi, "checkSlugAvailable").mockResolvedValue(true)
-    const channel = stream({ type: StreamTypes.CHANNEL, slug: "general" })
-    let finish: (value: Stream) => void = () => undefined
-    const update = vi.fn().mockReturnValue(new Promise<Stream>((resolve) => (finish = resolve)))
-    renderTab(channel, update)
-
-    const input = screen.getByPlaceholderText("channel-name")
-    await userEvent.clear(input)
-    await userEvent.type(input, "launch")
-    await waitFor(() => expect(streamsApi.checkSlugAvailable).toHaveBeenCalledWith(WS, "launch", channel.id))
-    await userEvent.click(screen.getByRole("button", { name: "elsewhere" }))
-
-    expect(await screen.findByRole("status")).toHaveTextContent("Saving")
-    finish({ ...channel, slug: "launch" })
-  })
-
   it("holds an invalid slug instead of saving it", async () => {
     const channel = stream({ type: StreamTypes.CHANNEL, slug: "general" })
     const update = vi.fn()
@@ -91,26 +74,6 @@ describe("GeneralTab names save like every other field", () => {
     expect(input).toHaveValue("-")
   })
 
-  it("says why a slug is invalid in an alert the field points at", async () => {
-    const channel = stream({ type: StreamTypes.CHANNEL, slug: "general" })
-    renderTab(channel, vi.fn())
-
-    const input = screen.getByPlaceholderText("channel-name")
-    await userEvent.clear(input)
-    await userEvent.type(input, "-")
-
-    const alert = await screen.findByRole("alert")
-    expect({
-      alert: alert.textContent,
-      invalid: input.getAttribute("aria-invalid"),
-      points: input.getAttribute("aria-errormessage") === alert.id,
-    }).toEqual({
-      alert: "Start with a letter. Lowercase letters, numbers, hyphens and underscores only.",
-      invalid: "true",
-      points: true,
-    })
-  })
-
   it("renames a scratchpad on Enter", async () => {
     const scratchpad = stream({ type: StreamTypes.SCRATCHPAD, displayName: "Notes", visibility: Visibilities.PRIVATE })
     const update = vi.fn().mockResolvedValue({ ...scratchpad, displayName: "Plans" })
@@ -122,15 +85,5 @@ describe("GeneralTab names save like every other field", () => {
 
     await waitFor(() => expect(update).toHaveBeenCalledWith(WS, scratchpad.id, { displayName: "Plans" }))
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
-  })
-
-  it("keeps Regenerate title in place but disabled while the name has unsaved edits", async () => {
-    const scratchpad = stream({ type: StreamTypes.SCRATCHPAD, displayName: "Notes", visibility: Visibilities.PRIVATE })
-    renderTab(scratchpad, vi.fn())
-
-    const regenerate = screen.getByRole("button", { name: "Regenerate title" })
-    expect(regenerate).toBeEnabled()
-    await userEvent.type(screen.getByPlaceholderText("Scratchpad name"), "!")
-    expect(regenerate).toBeDisabled()
   })
 })

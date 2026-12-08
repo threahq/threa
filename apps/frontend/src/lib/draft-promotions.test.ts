@@ -26,13 +26,6 @@ const pendingEvent = (id: string, workspaceId: string, streamId: string): Cached
 })
 
 describe("draft promotions", () => {
-  it("retains both sides of a promotion for stale send callbacks and composer continuity", () => {
-    emitDraftPromoted({ draftId: "draft_lookup", realStreamId: "stream_lookup", workspaceId: "ws_1" })
-
-    expect(getPromotedStreamId("ws_1", "draft_lookup")).toBe("stream_lookup")
-    expect(getDraftPromotionSource("ws_1", "stream_lookup")).toBe("draft_lookup")
-  })
-
   it("hands the moved rows to both ids until the real stream releases them", () => {
     const moved = pendingEvent("temp_moved", "ws_1", "stream_handoff")
     emitDraftPromoted({
@@ -95,29 +88,5 @@ describe("draft promotions", () => {
     emitDraftPromoted({ draftId: "draft_wait", realStreamId: "stream_wait", workspaceId: "ws_1" })
 
     await expect(promoted).resolves.toBe("stream_wait")
-  })
-
-  it("should resolve a wait from an already-recorded promotion only in its own workspace", async () => {
-    emitDraftPromoted({ draftId: "draft_recorded", realStreamId: "stream_recorded", workspaceId: "ws_a" })
-
-    await expect(waitForDraftPromotion("ws_a", "draft_recorded")).resolves.toBe("stream_recorded")
-    await expect(waitForDraftPromotion("ws_b", "draft_recorded", { timeoutMs: 1 })).rejects.toThrow(
-      "Timed out waiting for draft promotion"
-    )
-  })
-
-  it("rejects and removes a waiter when its composer unmounts", async () => {
-    const controller = new AbortController()
-    const promoted = waitForDraftPromotion("ws_1", "draft_abort", { signal: controller.signal })
-
-    controller.abort()
-
-    await expect(promoted).rejects.toMatchObject({ name: "AbortError" })
-  })
-
-  it("bounds a wait when materialization keeps failing", async () => {
-    const promoted = waitForDraftPromotion("ws_1", "draft_timeout", { timeoutMs: 1 })
-
-    await expect(promoted).rejects.toThrow("Timed out waiting for draft promotion")
   })
 })

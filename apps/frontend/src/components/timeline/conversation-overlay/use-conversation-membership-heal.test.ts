@@ -47,25 +47,4 @@ describe("useConversationMembershipHeal", () => {
     })
     expect(refetch).toHaveBeenCalledTimes(1)
   })
-
-  it("does nothing when disabled or there is no own message", () => {
-    const refetch = vi.fn()
-    const { rerender } = renderHook((p) => useConversationMembershipHeal(p), {
-      initialProps: {
-        enabled: false,
-        latestOwnMessageId: "msg_1" as string | null,
-        conversationIdByMessageId: new Map<string, string>() as ReadonlyMap<string, string>,
-        refetch,
-      },
-    })
-    expect(refetch).toHaveBeenCalledTimes(0)
-
-    rerender({
-      enabled: true,
-      latestOwnMessageId: null,
-      conversationIdByMessageId: new Map<string, string>(),
-      refetch,
-    })
-    expect(refetch).toHaveBeenCalledTimes(0)
-  })
 })

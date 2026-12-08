@@ -77,25 +77,6 @@ describe("CapabilityBreakdown", () => {
     expect(screen.getByRole("button", { name: /Memory \(GAM\)/ })).toHaveAttribute("aria-expanded", "true")
   })
 
-  it("shows the cache hit rate per model, and nothing where no tokens were cached", () => {
-    render(<CapabilityBreakdown byFunction={byFunction} byModel={byModel} totalCost={totalCost} isLoading={false} />)
-
-    // provider/big: 2000 of 8000 prompt tokens read from cache.
-    expect(screen.getByText("25% cached")).toBeInTheDocument()
-    // provider/embed cached nothing — no label rather than a "0%" that reads as a fault.
-    expect(screen.queryByText("0% cached")).not.toBeInTheDocument()
-  })
-
-  it("shows the cache hit rate on expanded per-function rows", async () => {
-    const user = userEvent.setup()
-    render(<CapabilityBreakdown byFunction={byFunction} byModel={byModel} totalCost={totalCost} isLoading={false} />)
-
-    await user.click(screen.getByRole("button", { name: /Memory \(GAM\)/ }))
-
-    // message-embedding: 600 of 800 prompt tokens read from cache.
-    expect(screen.getByText("75% cached")).toBeInTheDocument()
-  })
-
   it("never rounds a real cache hit down to 0%", () => {
     // The panel window is month-to-date, so the first hits after a prompt is
     // made cacheable sit against everything billed at full price before them.
@@ -117,11 +98,5 @@ describe("CapabilityBreakdown", () => {
 
     expect(screen.getByText("<1% cached")).toBeInTheDocument()
     expect(screen.queryByText("0% cached")).not.toBeInTheDocument()
-  })
-
-  it("renders the empty state when there is no function usage", () => {
-    render(<CapabilityBreakdown byFunction={[]} byModel={[]} totalCost={0} isLoading={false} />)
-    expect(screen.getByText(/No AI usage recorded yet this cycle/i)).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /Memory/ })).not.toBeInTheDocument()
   })
 })

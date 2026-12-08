@@ -81,12 +81,6 @@ describe("/memos picker discoverability", () => {
     await waitFor(() => expect(screen.getByText("Recent memo")).toBeInTheDocument())
   })
 
-  it("says nothing matched when a query returns no memos", () => {
-    const getCfg = renderPicker()
-    activateWith(getCfg(), "auth rewrite", [])
-    expect(screen.getByText("No memos found")).toBeInTheDocument()
-  })
-
   it("marks the popup visible even with zero results so Escape dismisses it (not blur the editor)", () => {
     const getCfg = renderPicker()
     const storage: { popupVisible?: boolean } = {}

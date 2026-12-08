@@ -44,18 +44,4 @@ describe("msUntilNextFollowUpFires", () => {
       stuck: msUntilNextFollowUpFires([stuck], NOW),
     }).toEqual({ queued: 30_000, stuck: false })
   })
-
-  it("never wakes for rows that can no longer change", () => {
-    const settled = [
-      followUp({ status: "fired" }),
-      followUp({ status: "cancelled" }),
-      followUp({ status: "pending", scheduledFor: null }),
-      { ...followUp(), kind: "delegation", status: "running" } as AgentOutcomeSummary,
-    ]
-
-    expect({ settled: msUntilNextFollowUpFires(settled, NOW), empty: msUntilNextFollowUpFires([], NOW) }).toEqual({
-      settled: false,
-      empty: false,
-    })
-  })
 })

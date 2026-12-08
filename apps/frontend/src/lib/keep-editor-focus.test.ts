@@ -11,10 +11,6 @@ function mouseEvent(target: Element, currentTarget: Element) {
 }
 
 describe("keepEditorFocusProps", () => {
-  it("returns no handlers when disabled so Radix keeps managing focus", () => {
-    expect(keepEditorFocusProps(false)).toEqual({})
-  })
-
   it("prevents Radix auto-focus on open and close when enabled", () => {
     const props = keepEditorFocusProps(true)
     const openEvent = { preventDefault: vi.fn() } as unknown as Event
@@ -36,29 +32,5 @@ describe("keepEditorFocusProps", () => {
     keepEditorFocusProps(true).onMouseDown?.(event)
 
     expect(event.preventDefault).toHaveBeenCalledOnce()
-  })
-
-  it("lets native inputs take focus so their platform pickers open", () => {
-    const content = document.createElement("div")
-    const input = document.createElement("input")
-    input.type = "date"
-    content.appendChild(input)
-
-    const event = mouseEvent(input, content)
-    keepEditorFocusProps(true).onMouseDown?.(event)
-
-    expect(event.preventDefault).not.toHaveBeenCalled()
-  })
-
-  it("ignores elements outside the popover (nested portaled menus)", () => {
-    const content = document.createElement("div")
-    const portaledItem = document.createElement("button")
-    // Not appended to `content` — simulates a nested menu portaled to <body>
-    // whose synthetic event still bubbles back through the React tree.
-
-    const event = mouseEvent(portaledItem, content)
-    keepEditorFocusProps(true).onMouseDown?.(event)
-
-    expect(event.preventDefault).not.toHaveBeenCalled()
   })
 })

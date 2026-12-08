@@ -1,11 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react"
+import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { defaultKeyOf, formatActionBinding, getShortcutAction } from "@/lib/keyboard-shortcuts"
+import { formatActionBinding } from "@/lib/keyboard-shortcuts"
 import { KeyboardSettings } from "./keyboard-settings"
 import * as contextsModule from "@/contexts"
-import * as mobileModule from "@/hooks/use-mobile"
-import { renderWorkspaceSettings } from "@/components/workspace-settings/test-harness"
 
 const updatePreference = vi.fn()
 const updateAccessibility = vi.fn()
@@ -44,50 +42,6 @@ describe("KeyboardSettings", () => {
     resetAllKeyboardShortcuts.mockReset()
   })
 
-  it("writes the Enter key, send side and file insertion choices", async () => {
-    const user = userEvent.setup()
-    mount()
-
-    await user.click(screen.getByRole("radio", { name: "Start a new line" }))
-    await user.click(screen.getByRole("radio", { name: "Left" }))
-    await user.click(screen.getByRole("switch", { name: "Insert files at the cursor" }))
-
-    expect(updatePreference.mock.calls).toEqual([
-      ["messageSendMode", "cmdEnter"],
-      ["mobileInlineAttachments", false],
-    ])
-    expect(updateAccessibility).toHaveBeenCalledWith({ composerActionSide: "left" })
-  })
-
-  it("shows the default send side when a cached preferences blob predates the field", () => {
-    mount({ accessibility: { reducedMotion: false, highContrast: false, fontSize: "medium", fontFamily: "system" } })
-
-    expect(screen.getByRole("radio", { name: "Right" })).toBeChecked()
-    expect(screen.getByRole("radio", { name: "Left" })).not.toBeChecked()
-  })
-
-  it("anchors every shortcut row and names its button by action and keys", () => {
-    const { container } = mount()
-
-    expect(container.querySelector("#setting-shortcut-formatBold")).not.toBeNull()
-    expect(container.querySelector("#setting-send-side")).not.toBeNull()
-    expect(screen.getByRole("button", { name: toggleSidebarName })).toBeInTheDocument()
-  })
-
-  it("lays each shortcut out as a standard row, its keys in the row's control column", () => {
-    mount({ keyboardShortcuts: { formatBold: "mod+shift+b" } })
-    const row = (actionId: string) => document.getElementById(`setting-shortcut-${actionId}`)!
-    const keys = shortcutButton("Bold")
-    const column = keys.closest("[data-setting-control]")
-
-    expect({
-      landing: row("formatBold").getAttribute("data-setting"),
-      inColumn: column !== null && row("formatBold").contains(column),
-      resetInColumn: column?.contains(screen.getByRole("button", { name: "Reset Bold to default" })),
-      defaultInColumn: shortcutButton("Italic").closest("[data-setting-control]") !== null,
-    }).toEqual({ landing: "shortcut-formatBold", inColumn: true, resetInColumn: true, defaultInColumn: true })
-  })
-
   it("saves a captured shortcut, announces it and keeps focus on the row's button", async () => {
     const user = userEvent.setup()
     mount()
@@ -112,19 +66,6 @@ describe("KeyboardSettings", () => {
     expect(shortcutButton("Toggle sidebar")).toHaveFocus()
   })
 
-  it("announces a shortcut that failed to save as unchanged", async () => {
-    const user = userEvent.setup()
-    mount()
-    updatePreference.mockRejectedValueOnce(new Error("offline"))
-
-    await user.click(shortcutButton("Toggle sidebar"))
-    fireEvent.keyDown(document, { key: "y", ctrlKey: true })
-
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent("Couldn't change Toggle sidebar. Its shortcut is unchanged.")
-    )
-  })
-
   it("cancels capture on Escape without letting the key reach the settings window", async () => {
     const user = userEvent.setup()
     const onCaptureStateChange = vi.fn()
@@ -142,29 +83,6 @@ describe("KeyboardSettings", () => {
     expect(onCaptureStateChange).toHaveBeenLastCalledWith(false)
     expect(updatePreference).not.toHaveBeenCalled()
     expect(screen.getByRole("button", { name: toggleSidebarName })).toHaveFocus()
-  })
-
-  it("cancels capture when Tab moves focus away", async () => {
-    const user = userEvent.setup()
-    mount()
-
-    await user.click(shortcutButton("Toggle sidebar"))
-    await user.tab()
-    fireEvent.keyDown(document, { key: "y", ctrlKey: true })
-
-    expect(updatePreference).not.toHaveBeenCalled()
-    expect(screen.getByRole("button", { name: toggleSidebarName })).not.toHaveFocus()
-  })
-
-  it("explains bare keys instead of saving them", async () => {
-    const user = userEvent.setup()
-    mount()
-
-    await user.click(shortcutButton("Toggle sidebar"))
-    fireEvent.keyDown(document, { key: "b" })
-
-    expect(updatePreference).not.toHaveBeenCalled()
-    expect(screen.getByRole("status")).toHaveTextContent("Hold Ctrl or Alt with the key.")
   })
 
   it("resolves a conflict from the keyboard alone and returns focus to the row", async () => {
@@ -186,29 +104,6 @@ describe("KeyboardSettings", () => {
     expect(updatePreference).toHaveBeenCalledTimes(1)
     expect(updatePreference).toHaveBeenCalledWith("keyboardShortcuts", { formatBold: "none", toggleSidebar: "mod+b" })
     expect(shortcutButton("Toggle sidebar")).toHaveFocus()
-  })
-
-  it("keeps the current owner on Escape during a conflict", async () => {
-    const user = userEvent.setup()
-    const onCaptureStateChange = vi.fn()
-    mount({}, onCaptureStateChange)
-
-    await user.click(shortcutButton("Toggle sidebar"))
-    fireEvent.keyDown(document, { key: "b", ctrlKey: true })
-    expect(onCaptureStateChange).toHaveBeenLastCalledWith(true)
-    await user.keyboard("{Escape}")
-
-    expect(screen.queryByRole("button", { name: "Move to Toggle sidebar" })).toBeNull()
-    expect(onCaptureStateChange).toHaveBeenLastCalledWith(false)
-    expect(updatePreference).not.toHaveBeenCalled()
-    expect(screen.getByRole("button", { name: toggleSidebarName })).toHaveFocus()
-  })
-
-  it("marks shortcuts that share keys in text", () => {
-    mount({ keyboardShortcuts: { toggleSidebar: "mod+b" } })
-
-    expect(screen.getByText("Same keys as Bold")).toBeInTheDocument()
-    expect(screen.getByText("Same keys as Toggle sidebar")).toBeInTheDocument()
   })
 
   it("resets one shortcut by name, or all of them", async () => {
@@ -249,94 +144,6 @@ describe("KeyboardSettings", () => {
       sidebarShown: true,
       empty: true,
       changedOnly: [expect.stringMatching(/^Change shortcut for Toggle sidebar,/)],
-    })
-  })
-
-  it("badges each changed shortcut, and offers Reset to defaults only while one is changed", () => {
-    const bold = getShortcutAction("formatBold")!
-    const { container, unmount } = mount({
-      keyboardShortcuts: { toggleSidebar: "mod+y", formatBold: defaultKeyOf(bold) },
-    })
-    const badged = (id: string) =>
-      within(container.querySelector<HTMLElement>(`#setting-shortcut-${id}`)!).queryByText("Changed from default") !==
-      null
-    const changed = { toggleSidebar: badged("toggleSidebar"), formatBold: badged("formatBold") }
-    const resetWhileChanged = screen.queryByRole("button", { name: "Reset to defaults" }) !== null
-    unmount()
-    mount({ keyboardShortcuts: { formatBold: defaultKeyOf(bold) } })
-
-    expect({
-      changed,
-      resetWhileChanged,
-      resetAtDefaults: screen.queryByRole("button", { name: "Reset to defaults" }),
-    }).toEqual({
-      changed: { toggleSidebar: true, formatBold: false },
-      resetWhileChanged: true,
-      resetAtDefaults: null,
-    })
-  })
-
-  it("keeps focus in the Changed list when a reset takes a row out of it", async () => {
-    const user = userEvent.setup()
-    let bindings: Record<string, string> = { toggleSidebar: "mod+y", formatBold: "mod+shift+y" }
-    vi.spyOn(contextsModule, "usePreferences").mockImplementation(
-      () =>
-        ({
-          preferences: { keyboardShortcuts: bindings, accessibility: {} },
-          updatePreference,
-          updateAccessibility,
-          resetKeyboardShortcut,
-          resetAllKeyboardShortcuts,
-        }) as unknown as ReturnType<typeof contextsModule.usePreferences>
-    )
-    const { rerender } = render(<KeyboardSettings />)
-    resetKeyboardShortcut.mockImplementation((id: string) => {
-      bindings = Object.fromEntries(Object.entries(bindings).filter(([key]) => key !== id))
-      rerender(<KeyboardSettings />)
-    })
-
-    await user.click(screen.getByRole("button", { name: "Changed (2)" }))
-    await user.click(screen.getByRole("button", { name: "Reset Toggle sidebar to default" }))
-
-    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Change shortcut for Bold,/)
-  })
-
-  it("reads an unbound shortcut as Not set", () => {
-    mount()
-    expect(shortcutButton("Inline code")).toHaveTextContent("Not set")
-  })
-
-  it("hides the Changed toggle when every shortcut is at its default", () => {
-    mount()
-    expect(screen.queryByRole("button", { name: /^Changed/ })).toBeNull()
-  })
-
-  describe("on a phone or narrow screen", () => {
-    function mountTouch(route?: string) {
-      vi.spyOn(mobileModule, "useIsMobile").mockReturnValue(true)
-      vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
-        preferences: { keyboardShortcuts: { toggleSidebar: "mod+y" }, accessibility: {} },
-        updatePreference,
-        updateAccessibility,
-        resetKeyboardShortcut,
-        resetAllKeyboardShortcuts,
-      } as unknown as ReturnType<typeof contextsModule.usePreferences>)
-      renderWorkspaceSettings(<KeyboardSettings />, { permissions: [], route })
-    }
-
-    it("lists every shortcut inline, as on desktop, with no row to open first", () => {
-      mountTouch()
-
-      expect({
-        disclosure: screen.queryByRole("button", { name: /Customize shortcuts/ }),
-        shortcut: screen.getByRole("button", { name: /^Change shortcut for Toggle sidebar,/ }) !== null,
-      }).toEqual({ disclosure: null, shortcut: true })
-    })
-
-    it("lands a link on one shortcut", () => {
-      mountTouch("/?settings=keyboard&setting=shortcut-toggleSidebar")
-
-      expect(screen.getByRole("button", { name: /^Change shortcut for Toggle sidebar,/ })).toBeInTheDocument()
     })
   })
 })

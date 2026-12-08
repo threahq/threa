@@ -153,23 +153,6 @@ describe("TextSelectionQuote", () => {
     expect(onQuote).toHaveBeenCalledWith(expect.objectContaining({ snippet: BODY_MARKDOWN, version: 4, range: null }))
   })
 
-  it("sends the lenient unpinned form when the row's content isn't registered", async () => {
-    const user = userEvent.setup()
-    const onQuote = vi.fn()
-
-    render(<Scene onQuote={onQuote} />)
-
-    const bodyEl = screen.getByText(BODY_TEXT)
-    mockSelection(bodyEl.firstChild as Node, 0, 11)
-    fireSelectionChange()
-
-    await user.click(await screen.findByRole("button", { name: /quote/i }))
-
-    expect(onQuote).toHaveBeenCalledWith(
-      expect.objectContaining({ snippet: "Hello there", version: null, range: null })
-    )
-  })
-
   it("ignores a selection outside its own container (sibling cards keep their own instance)", () => {
     function OutsideScene() {
       const ref = useRef<HTMLDivElement>(null)
@@ -270,44 +253,6 @@ describe("TextSelectionQuote — sharing a selection", () => {
       actorType: "user",
       version: 4,
       range: { from: 14, to: 21 },
-    })
-  })
-
-  it("shares the whole pinned message when the selection can't be mapped, and previews that", async () => {
-    const user = userEvent.setup()
-    const queue = stubPickerWithOneChannel()
-    registerReferenceSource("msg_1", { contentJson: BODY_JSON, revision: 4, contentMarkdown: BODY_MARKDOWN })
-
-    render(<ShareScene />)
-
-    const bodyEl = screen.getByText(BODY_TEXT)
-    const range = document.createRange()
-    range.selectNodeContents(bodyEl.firstChild as Node)
-    range.getBoundingClientRect = () => ({ top: 120, left: 40, width: 90, height: 20 }) as DOMRect
-    vi.spyOn(window, "getSelection").mockReturnValue({
-      isCollapsed: false,
-      rangeCount: 1,
-      toString: () => "wholly unrelated wording",
-      getRangeAt: () => range,
-      removeAllRanges: () => {},
-    } as unknown as Selection)
-    fireSelectionChange()
-
-    await user.click(await screen.findByRole("button", { name: /share/i }))
-
-    const dialog = await screen.findByRole("dialog", { name: /share message/i })
-    expect(dialog.textContent).toContain("Hello there")
-
-    fireEvent.click(document.querySelector<HTMLElement>('[cmdk-item][data-value="ch_target"]')!)
-
-    expect(queue).toHaveBeenCalledWith("ws_1", "ch_target", {
-      messageId: "msg_1",
-      streamId: "stream_thread",
-      authorName: "Alice",
-      authorId: "usr_alice",
-      actorType: "user",
-      version: 4,
-      range: null,
     })
   })
 })

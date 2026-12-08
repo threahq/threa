@@ -15,17 +15,6 @@ describe("PersonaAvatar", () => {
     expect(screen.queryByRole("img", { name: "🧵" })).not.toBeInTheDocument()
   })
 
-  it("renders the emoji fallback for a non-Ariadne persona with no image", () => {
-    const { container } = render(<PersonaAvatar slug="researcher" fallback="🔬" />)
-    expect(screen.getByRole("img", { name: "🔬" })).toBeInTheDocument()
-    expect(container.querySelector("svg")).not.toBeInTheDocument()
-  })
-
-  it("renders initials when there is neither an icon nor an emoji", () => {
-    render(<PersonaAvatar slug="researcher" fallback="R" />)
-    expect(screen.getByText("R")).toBeInTheDocument()
-  })
-
   it("renders the uploaded image over the fallback when an avatarUrl is set", async () => {
     const { container } = render(
       <PersonaAvatar

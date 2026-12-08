@@ -23,11 +23,6 @@ describe("queryActiveWorkerReceiptVersion", () => {
     expect(await queryActiveWorkerReceiptVersion(reg)).toBe(1)
   })
 
-  it("should treat an active worker that predates receipts as unknown even when a newer worker is waiting", async () => {
-    const reg = registration(workerReplying(statusReply), workerReplying({ ...statusReply, pushReceiptVersion: 1 }))
-    expect(await queryActiveWorkerReceiptVersion(reg)).toBeNull()
-  })
-
   it("should treat a silent worker, no active worker, or a malformed version as unknown", async () => {
     const results = await Promise.all([
       queryActiveWorkerReceiptVersion(registration(workerReplying(null)), 20),

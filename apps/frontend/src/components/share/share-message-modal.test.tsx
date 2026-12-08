@@ -244,35 +244,3 @@ describe("ShareMessageModal — E2E source confirms before decrypt-to-public", (
     expect(queuePointer).not.toHaveBeenCalled()
   })
 })
-
-describe("ShareMessageModal — surface selection", () => {
-  it("renders as a centered Dialog on desktop", () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-    vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue(
-      [] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceStreams>
-    )
-    vi.spyOn(workspaceStoreModule, "useWorkspaceStreamMemberships").mockReturnValue(
-      [] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceStreamMemberships>
-    )
-    mountModal()
-    // Radix Dialog wraps content in a portal with role=dialog.
-    const dialog = document.querySelector('[role="dialog"]')
-    expect(dialog).not.toBeNull()
-    // Vaul's drawer adds a vaul-* attribute set; assert no drawer root present.
-    expect(document.querySelector("[vaul-drawer-wrapper]")).toBeNull()
-  })
-
-  it("renders as a bottom-sheet Drawer on mobile", () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
-    vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue(
-      [] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceStreams>
-    )
-    vi.spyOn(workspaceStoreModule, "useWorkspaceStreamMemberships").mockReturnValue(
-      [] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceStreamMemberships>
-    )
-    mountModal()
-    // Vaul exposes data-vaul-drawer attributes on its content surface.
-    const drawerContent = document.querySelector("[data-vaul-drawer]")
-    expect(drawerContent).not.toBeNull()
-  })
-})

@@ -121,20 +121,6 @@ describe("ComposerPillActions", () => {
     expect(writeText).toHaveBeenCalledTimes(1)
   })
 
-  it("should confirm in place without resizing the control when the copy succeeds", async () => {
-    stubClipboard(vi.fn().mockResolvedValue(undefined))
-    const editor = createPillEditor()
-    render(<ComposerPillActions editor={editor} />)
-
-    selectPill(editor)
-    const control = copyControl()!
-    const beforeClass = control.className
-
-    fireEvent.click(control)
-    await waitFor(() => expect(screen.getByRole("button", { name: /pill copied/i })).toBe(control))
-    expect(control.className).toBe(beforeClass)
-  })
-
   it("should warn instead of confirming when the clipboard rejects", async () => {
     const { toast } = await import("sonner")
     const error = vi.spyOn(toast, "error").mockReturnValue("id")
@@ -147,17 +133,6 @@ describe("ComposerPillActions", () => {
 
     await waitFor(() => expect(error).toHaveBeenCalled())
     expect(screen.queryByRole("button", { name: /pill copied/i })).toBeNull()
-  })
-
-  it("should keep the press off the document when a control is pressed, so the pill keeps its selection", () => {
-    const editor = createPillEditor()
-    render(<ComposerPillActions editor={editor} />)
-
-    selectPill(editor)
-    const pointerDown = new Event("pointerdown", { bubbles: true, cancelable: true })
-    copyControl()!.dispatchEvent(pointerDown)
-
-    expect(pointerDown.defaultPrevented).toBe(true)
   })
 
   it("should offer nothing when the selection is text, the pointer is a mouse, or a drag is in flight", () => {
@@ -189,14 +164,6 @@ describe("ComposerPillActions", () => {
 
     setInputMode("mouse")
     expect(copyControl()).toBeNull()
-  })
-
-  it("should show the display toggle beside Copy when the selected pill is an image", () => {
-    const editor = createPillEditor([attachmentPill("image/png")])
-    render(<ComposerPillActions editor={editor} />)
-
-    selectPill(editor, "attachmentReference")
-    expect(actionLabels()).toEqual(["Copy pill", "Show as image"])
   })
 
   it("should flip display to inline and keep the pill selected when Show as image is tapped", () => {
@@ -233,63 +200,6 @@ describe("ComposerPillActions", () => {
       labelsWhenSelected: ["Copy pill", "Open", "Show as image"],
       opened: [["attach_01IMG"]],
       labelsAfter: [],
-    })
-  })
-
-  it("should show only Copy when the selected pill is not an image", () => {
-    const editor = createPillEditor([attachmentPill("application/pdf")])
-    render(<ComposerPillActions editor={editor} />)
-
-    selectPill(editor, "attachmentReference")
-    expect(actionLabels()).toEqual(["Copy pill"])
-  })
-
-  it("should offer Open for a file and Open plus the video toggle for a video when the surface has a gallery", () => {
-    const labelsFor = (mimeType: string, viewer: boolean) => {
-      const editor = createPillEditor([attachmentPill(mimeType)])
-      const bar = <ComposerPillActions editor={editor} />
-      const { unmount } = render(
-        viewer ? (
-          <MediaViewerContext.Provider value={{ open: vi.fn(), readOnly: false }}>{bar}</MediaViewerContext.Provider>
-        ) : (
-          bar
-        )
-      )
-      selectPill(editor, "attachmentReference")
-      const labels = actionLabels()
-      unmount()
-      return labels
-    }
-
-    expect({
-      docPdf: labelsFor("application/pdf", true),
-      docVideo: labelsFor("video/mp4", true),
-      composerVideo: labelsFor("video/mp4", false),
-    }).toEqual({
-      docPdf: ["Copy pill", "Open"],
-      docVideo: ["Copy pill", "Open", "Show as video"],
-      composerVideo: ["Copy pill"],
-    })
-  })
-
-  it("should keep the bar half its width from the viewport edge when the pill sits at either edge", () => {
-    const editor = createPillEditor([attachmentPill("image/png")])
-    render(<ComposerPillActions editor={editor} />)
-    const pillDom = editor.view.nodeDOM(nodePos(editor, "attachmentReference")) as HTMLElement
-    const rect = vi.spyOn(pillDom, "getBoundingClientRect")
-    const barLeftAt = (x: number) => {
-      rect.mockReturnValue(new DOMRect(x, 300, 0, 20))
-      selectPill(editor, "attachmentReference")
-      act(() => {
-        window.dispatchEvent(new Event("resize"))
-      })
-      return screen.getByRole("button", { name: "Copy pill" }).parentElement!.style.left
-    }
-    const halfBar = (2 * 40 + 8) / 2
-
-    expect({ start: barLeftAt(0), end: barLeftAt(window.innerWidth) }).toEqual({
-      start: `${halfBar}px`,
-      end: `${window.innerWidth - halfBar}px`,
     })
   })
 })

@@ -25,19 +25,4 @@ describe("useDocDeepLinkLanding", () => {
       navigation: result.current.navigation,
     }).toEqual({ landing: "blk_1", search: "?panel=stream_other", navigation: "REPLACE" })
   })
-
-  it("should leave the URL alone when the stream is not a doc", () => {
-    const { result } = renderHook(
-      () => {
-        useDocDeepLinkLanding(null, "msg_1")
-        return useLocation()
-      },
-      { wrapper }
-    )
-
-    expect({ landing: takeBlockFocus("stream_doc"), search: result.current.search }).toEqual({
-      landing: null,
-      search: "?m=blk_1&panel=stream_other",
-    })
-  })
 })

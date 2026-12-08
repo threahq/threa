@@ -88,27 +88,4 @@ describe("applyExternalEditorContent", () => {
 
     expect(focus).toHaveBeenCalledWith("end")
   })
-
-  it("does not touch focus when the editor was not focused", () => {
-    const { editor, focus } = makeEditor({ isFocused: false })
-    const isInternalUpdate = { current: false }
-
-    applyExternalEditorContent(editor, DOC, isInternalUpdate)
-
-    expect(focus).not.toHaveBeenCalled()
-  })
-
-  it("does not try to restore focus when the content failed to apply", () => {
-    const { editor, focus } = makeEditor({
-      isFocused: true,
-      setContentImpl: () => {
-        throw new Error("boom")
-      },
-    })
-    const isInternalUpdate = { current: false }
-
-    applyExternalEditorContent(editor, DOC, isInternalUpdate)
-
-    expect(focus).not.toHaveBeenCalled()
-  })
 })

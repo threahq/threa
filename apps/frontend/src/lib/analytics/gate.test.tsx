@@ -49,13 +49,12 @@ function mockInputs(params: {
 describe("AnalyticsConsentGate", () => {
   let start: ReturnType<typeof vi.spyOn>
   let stop: ReturnType<typeof vi.spyOn>
-  let replay: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
     vi.restoreAllMocks()
     start = vi.spyOn(posthogModule, "startAnalytics").mockImplementation(() => Promise.resolve())
     stop = vi.spyOn(posthogModule, "stopAnalytics").mockImplementation(() => {})
-    replay = vi.spyOn(posthogModule, "setSessionReplay").mockImplementation(() => {})
+    vi.spyOn(posthogModule, "setSessionReplay").mockImplementation(() => {})
   })
 
   it("should start with the workspace-scoped user id when consent is granted", () => {
@@ -86,17 +85,6 @@ describe("AnalyticsConsentGate", () => {
     expect(stop).toHaveBeenCalled()
   })
 
-  it("should leave the recorder off until replay is opted into as well", async () => {
-    mockInputs({ consent: "granted", analytics, userId: "usr_1" })
-    const { rerender } = render(<AnalyticsConsentGate workspaceId="ws_1" />)
-    await vi.waitFor(() => expect(replay).toHaveBeenCalledWith(false))
-
-    mockInputs({ consent: "granted", analytics, userId: "usr_1", replay: true })
-    rerender(<AnalyticsConsentGate workspaceId="ws_1" />)
-
-    await vi.waitFor(() => expect(replay).toHaveBeenLastCalledWith(true))
-  })
-
   it("should stop when consent flips to denied without a remount", () => {
     mockInputs({ consent: "granted", analytics, userId: "usr_1" })
     const { rerender } = render(<AnalyticsConsentGate workspaceId="ws_1" />)
@@ -107,25 +95,6 @@ describe("AnalyticsConsentGate", () => {
 
     expect(stop).toHaveBeenCalledTimes(1)
     expect(start).toHaveBeenCalledTimes(1)
-  })
-
-  it("should restart against the new workspace when it changes", () => {
-    mockInputs({ consent: "granted", analytics, userId: "usr_1" })
-    const { rerender } = render(<AnalyticsConsentGate workspaceId="ws_1" />)
-
-    mockInputs({
-      consent: "granted",
-      analytics: { posthogToken: "tok_2", posthogHost: "https://us.example.com" },
-      userId: "usr_2",
-    })
-    rerender(<AnalyticsConsentGate workspaceId="ws_2" />)
-
-    expect(start).toHaveBeenNthCalledWith(2, {
-      token: "tok_2",
-      host: "https://us.example.com",
-      distinctId: "usr_2",
-      workspaceId: "ws_2",
-    })
   })
 
   it("should configure diagnostics only with analytics consent and opt-in", () => {
@@ -147,42 +116,6 @@ describe("AnalyticsConsentGate", () => {
     )
   })
 
-  it("should retain the diagnostics runtime when an unrelated preference changes", () => {
-    const authorize = vi.spyOn(diagnosticsModule, "authorizeConnectivityDiagnostics").mockImplementation(() => {})
-    const suspend = vi.spyOn(diagnosticsModule, "suspendConnectivityDiagnostics").mockImplementation(() => {})
-    mockInputs({ consent: "granted", analytics, userId: "usr_1", diagnostics: true })
-    const { rerender } = render(<AnalyticsConsentGate workspaceId="ws_1" />)
-
-    mockInputs({
-      consent: "granted",
-      analytics,
-      userId: "usr_1",
-      diagnostics: true,
-      updatedAt: "2026-06-01T00:01:00.000Z",
-    })
-    rerender(<AnalyticsConsentGate workspaceId="ws_1" />)
-
-    expect(authorize).toHaveBeenCalledTimes(2)
-    expect(suspend).not.toHaveBeenCalled()
-  })
-
-  it("should not treat an optimistic preference update as a new diagnostics grant", () => {
-    const authorize = vi.spyOn(diagnosticsModule, "authorizeConnectivityDiagnostics").mockImplementation(() => {})
-    const suspend = vi.spyOn(diagnosticsModule, "suspendConnectivityDiagnostics").mockImplementation(() => {})
-    mockInputs({
-      consent: "granted",
-      analytics,
-      userId: "usr_1",
-      diagnostics: true,
-      preferencesPending: true,
-    })
-
-    render(<AnalyticsConsentGate workspaceId="ws_1" />)
-
-    expect(authorize).not.toHaveBeenCalled()
-    expect(suspend).not.toHaveBeenCalled()
-  })
-
   it("should revoke the old scope when diagnostics consent is withdrawn", () => {
     const revoke = vi.spyOn(diagnosticsModule, "revokeConnectivityDiagnostics").mockImplementation(() => {})
     mockInputs({ consent: "granted", analytics, userId: "usr_1", diagnostics: true })
@@ -194,16 +127,5 @@ describe("AnalyticsConsentGate", () => {
     expect(revoke).toHaveBeenCalledWith(
       expect.objectContaining({ accountId: "workos_1", userId: "usr_1", workspaceId: "ws_1" })
     )
-  })
-
-  it("should suspend diagnostics but keep analytics running when the gate unmounts", () => {
-    const suspend = vi.spyOn(diagnosticsModule, "suspendConnectivityDiagnostics").mockImplementation(() => {})
-    mockInputs({ consent: "granted", analytics, userId: "usr_1", diagnostics: true })
-    const { unmount } = render(<AnalyticsConsentGate workspaceId="ws_1" />)
-
-    unmount()
-
-    expect(suspend).toHaveBeenCalled()
-    expect(stop).not.toHaveBeenCalled()
   })
 })

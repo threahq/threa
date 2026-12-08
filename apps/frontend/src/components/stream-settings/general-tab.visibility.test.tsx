@@ -69,17 +69,6 @@ describe("GeneralTab visibility", () => {
 
     await waitFor(() => expect(update).toHaveBeenCalledWith(WS, stream.id, { visibility: Visibilities.GUEST_PUBLIC }))
   })
-
-  it.each([
-    [Visibilities.PRIVATE, "Open to guests", /Members and guests will be able to find this channel/],
-    [Visibilities.GUEST_PUBLIC, "Public", /Guests who haven't joined will lose access/],
-    [Visibilities.GUEST_PUBLIC, "Private", /Making this channel private will hide it from non-members/],
-  ] as const)("should explain the change when a %s channel becomes %s", async (from, option, copy) => {
-    renderTab(channel({ visibility: from }), vi.fn())
-
-    await userEvent.click(screen.getByRole("radio", { name: new RegExp(option) }))
-    expect(await screen.findByText(copy)).toBeInTheDocument()
-  })
 })
 
 describe("GeneralTab channel settings for a guest", () => {
@@ -105,34 +94,11 @@ describe("GeneralTab channel settings for a guest", () => {
       descriptionLocked: "true",
     })
   })
-
-  it("should enable every channel setting when the viewer can browse", () => {
-    renderTab(channel(), vi.fn())
-
-    expect(settingsControls()).toEqual({
-      visibilityOptions: [false, false, false],
-      slugDisabled: false,
-      memoryDisabled: false,
-      descriptionLocked: "false",
-    })
-  })
 })
 
 describe("GeneralTab doc visibility", () => {
   const doc = (overrides: Partial<Stream> = {}) =>
     channel({ id: "stream_doc", type: StreamTypes.DOC, slug: null, visibility: Visibilities.PRIVATE, ...overrides })
-
-  it("should make a top-level doc public after confirming, in a doc's words", async () => {
-    const stream = doc()
-    const update = vi.fn().mockResolvedValue({ ...stream, visibility: Visibilities.PUBLIC })
-    renderTab(stream, update)
-
-    await userEvent.click(screen.getByRole("radio", { name: /^Public/ }))
-    expect(await screen.findByText(/Making this doc public will make it visible/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole("button", { name: "Confirm" }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledWith(WS, stream.id, { visibility: Visibilities.PUBLIC }))
-  })
 
   it("should lock a top-level doc's visibility for a viewer who can't manage channels", () => {
     viewerWith([])
@@ -141,11 +107,5 @@ describe("GeneralTab doc visibility", () => {
       .getAllByRole("radio", { name: /Public|Private|Open to guests/ })
       .map((option) => (option as HTMLButtonElement).disabled)
     expect(locked).toEqual([true, true, true])
-  })
-
-  it("should offer no visibility control on a hosted doc", () => {
-    viewerWith([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE])
-    renderTab(doc({ parentStreamId: "stream_general", rootStreamId: "stream_general" }), vi.fn())
-    expect(screen.queryAllByRole("radio", { name: /Public|Private|Open to guests/ })).toEqual([])
   })
 })

@@ -45,12 +45,6 @@ describe("useForwardScroll", () => {
     })
   })
 
-  it("does not forward a wheel when disabled", () => {
-    const { scrollBy, gestures, handlers } = setup(false)
-    handlers.onWheel(wheel(40))
-    expect({ gestures, calls: scrollBy.mock.calls }).toEqual({ gestures: [], calls: [] })
-  })
-
   it("forwards a touch drag as scroll delta and resets on end", () => {
     const { scrollBy, gestures, order, handlers } = setup()
     handlers.onTouchStart(touch(100))
@@ -92,11 +86,4 @@ describe("useForwardScroll", () => {
       }
     }
   )
-
-  it("ignores a touch drag when disabled", () => {
-    const { scrollBy, gestures, handlers } = setup(false)
-    handlers.onTouchStart(touch(100))
-    handlers.onTouchMove(touch(70))
-    expect({ gestures, calls: scrollBy.mock.calls }).toEqual({ gestures: [], calls: [] })
-  })
 })

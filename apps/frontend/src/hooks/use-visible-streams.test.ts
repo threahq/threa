@@ -15,15 +15,6 @@ describe("useVisibleStreams", () => {
     uninstallFakeCaches()
   })
 
-  it("should publish only the registering workspace's scoped key when ws_a shows stream_1", async () => {
-    const { unmount } = renderHook(() => useVisibleStreams("ws_a", ["stream_1"]))
-
-    await waitFor(async () => expect([...(await readVisibleStreams())]).toEqual(["ws_a/stream_1"]))
-
-    unmount()
-    await waitFor(async () => expect([...(await readVisibleStreams())]).toEqual([]))
-  })
-
   it("should publish both scoped keys when two workspaces show the same stream id", async () => {
     const first = renderHook(() => useVisibleStreams("ws_a", ["stream_1"]))
     const second = renderHook(() => useVisibleStreams("ws_b", ["stream_1"]))

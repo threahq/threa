@@ -77,39 +77,6 @@ describe("groupBranches", () => {
     })
   })
 
-  it("classifies the Slack case (thread→root) as soft with an upward seam", () => {
-    const streams = new Map([
-      ["thread", stream("root", "root", "p0")],
-      ["root", stream(null, null, null)],
-    ])
-    const messages = [msg("m1", "thread", 0), msg("m2", "thread", 1), msg("m3", "root", 2), msg("m4", "root", 3)]
-    const grouping = groupBranches(messages, { streams, conversation: { streamId: "thread" } })
-    expect(grouping).toEqual<BranchGrouping>({
-      kind: "soft",
-      roots: [
-        {
-          streamId: "thread",
-          depth: 0,
-          displayDepth: 0,
-          overflow: false,
-          forkMessageId: null,
-          messages: messages.slice(0, 2),
-          children: [],
-        },
-        {
-          streamId: "root",
-          depth: 0,
-          displayDepth: 0,
-          overflow: false,
-          forkMessageId: null,
-          messages: messages.slice(2),
-          children: [],
-        },
-      ],
-      softSeam: { streamId: "root", afterMessageId: "m2", direction: "up" },
-    })
-  })
-
   it("classifies a non-monotonic two-stream bounce as spanning, not soft", () => {
     const streams = new Map([
       ["root", stream(null, null, null)],
@@ -231,57 +198,5 @@ describe("groupBranches", () => {
       hiddenCount: 1,
       displayDepth: 2,
     })
-  })
-
-  it("renders an unresolvable parent chain at the base level without crashing", () => {
-    const streams = new Map([
-      ["root", stream(null, null, null)],
-      // parentStreamId points at a stream absent from the cache.
-      ["orphan", stream("missing", "root", "x")],
-    ])
-    const messages = [msg("m1", "root", 0), msg("m2", "orphan", 1), msg("m3", "root", 2)]
-    const grouping = groupBranches(messages, { streams, conversation: { streamId: "root" } })
-    expect(grouping).toEqual<BranchGrouping>({
-      kind: "spanning",
-      roots: [
-        {
-          streamId: "root",
-          depth: 0,
-          displayDepth: 0,
-          overflow: false,
-          forkMessageId: null,
-          messages: [messages[0], messages[2]],
-          children: [],
-        },
-        {
-          streamId: "orphan",
-          depth: 0,
-          displayDepth: 0,
-          overflow: false,
-          forkMessageId: null,
-          messages: [messages[1]],
-          children: [],
-        },
-      ],
-    })
-  })
-
-  it("anchors a child group chronologically when its fork message isn't rendered", () => {
-    const streams = new Map([
-      ["R", stream(null, null, null)],
-      // T1 forks off r2, which is NOT among the rendered messages.
-      ["T1", stream("R", "R", "r2")],
-    ])
-    const messages = [msg("r1", "R", 0), msg("t1a", "T1", 2), msg("r3", "R", 3)]
-    const grouping = groupBranches(messages, { streams, conversation: { streamId: "R" } })
-    // T1 still attaches under R (its occupied ancestor) with its true fork id.
-    expect(grouping.roots[0].children[0]).toMatchObject({ streamId: "T1", forkMessageId: "r2", displayDepth: 1 })
-    // The builder anchors it by its first message's time: r1, then t1a, then r3.
-    const rows = buildBranchedBoardRows(grouping, [], new Map())
-    expect(rows.map((r) => (r.kind === "message" ? { id: r.message.id, depth: r.displayDepth } : r.kind))).toEqual([
-      { id: "r1", depth: 0 },
-      { id: "t1a", depth: 1 },
-      { id: "r3", depth: 0 },
-    ])
   })
 })

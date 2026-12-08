@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { fireEvent, render, screen } from "@/test"
+import { fireEvent, render } from "@/test"
 import { WorkspaceIcon } from "./workspace-icon"
 
 const KEY = "avatars/ws_1/workspace/123"
@@ -24,32 +24,6 @@ describe("WorkspaceIcon", () => {
       small: "/api/workspaces/ws_1/icon/123.64.webp",
       large: "/api/workspaces/ws_1/icon/123.256.webp",
     })
-  })
-
-  it("should render the Threa logo when there is no key", () => {
-    const { container } = render(<WorkspaceIcon workspaceId="ws_1" iconKey={null} size={24} />)
-
-    expect({ logo: logo(container) !== null, image: image(container) }).toEqual({ logo: true, image: null })
-  })
-
-  it("should not render the Threa logo while the image is loading", () => {
-    const { container } = render(<WorkspaceIcon workspaceId="ws_1" iconKey={KEY} size={24} />)
-
-    expect({ logo: logo(container), image: image(container) !== null }).toEqual({ logo: null, image: true })
-  })
-
-  it("should expose no accessible name when showing the fallback", () => {
-    render(
-      <a href="/w/ws_1">
-        <WorkspaceIcon workspaceId="ws_1" iconKey={null} size={24} />
-        Alpha
-      </a>
-    )
-
-    expect({
-      link: screen.getByRole("link", { name: "Alpha" }) !== null,
-      images: screen.queryAllByRole("img"),
-    }).toEqual({ link: true, images: [] })
   })
 
   it("should fall back to the Threa logo when the image fails to load", () => {

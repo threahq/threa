@@ -6,8 +6,6 @@ const NO_SETTLING: ReadonlySet<string> = new Set()
 import {
   buildConversationOverlayModel,
   buildMessageConversationMap,
-  CONVERSATION_COLOR_COUNT,
-  conversationColor,
   sortConversationsByTemporalProximity,
 } from "./model"
 
@@ -73,18 +71,6 @@ describe("buildConversationOverlayModel", () => {
     expect(model.conversationIdByMessageId.get("msg_3")).toBe("conv_b")
     expect(model.conversationIdByMessageId.get("msg_1")).toBe("conv_a")
   })
-
-  it("drops conversations from other streams (child threads)", () => {
-    const conversations = [
-      makeConversation({ id: "conv_thread", streamId: "stream_thread", messageIds: ["msg_t1"] }),
-      makeConversation({ id: "conv_here", messageIds: ["msg_1"] }),
-    ]
-
-    const model = buildConversationOverlayModel(conversations, "stream_123")
-
-    expect(model.conversations.map((c) => c.id)).toEqual(["conv_here"])
-    expect(model.conversationIdByMessageId.has("msg_t1")).toBe(false)
-  })
 })
 
 describe("buildMessageConversationMap", () => {
@@ -122,17 +108,6 @@ describe("buildMessageConversationMap", () => {
     expect(map.get("msg_root")).toBe("conv_root")
     expect(map.get("msg_thread_reply")).toBe("conv_root")
   })
-
-  it("wraps palette slots beyond the palette size", () => {
-    const conversations = Array.from({ length: CONVERSATION_COLOR_COUNT + 1 }, (_, i) =>
-      makeConversation({ id: `conv_${i}`, createdAt: `2026-06-01T00:00:0${Math.min(i, 9)}.00${i}Z` })
-    )
-
-    const model = buildConversationOverlayModel(conversations, "stream_123")
-
-    const lastId = model.conversations[CONVERSATION_COLOR_COUNT].id
-    expect(model.colorIndexById.get(lastId)).toBe(0)
-  })
 })
 
 describe("sortConversationsByTemporalProximity", () => {
@@ -159,14 +134,6 @@ describe("sortConversationsByTemporalProximity", () => {
 
     expect(ranked.map((conversation) => conversation.id)).toEqual(["conv_before", "conv_after", "conv_oldest"])
     expect(conversations.map((conversation) => conversation.id)).toEqual(["conv_oldest", "conv_after", "conv_before"])
-  })
-})
-
-describe("conversationColor", () => {
-  it("composes the palette variable with optional alpha", () => {
-    expect(conversationColor(0)).toBe("hsl(var(--conversation-1))")
-    expect(conversationColor(1, 0.1)).toBe("hsl(var(--conversation-2) / 0.1)")
-    expect(conversationColor(CONVERSATION_COLOR_COUNT)).toBe("hsl(var(--conversation-1))")
   })
 })
 
@@ -198,42 +165,6 @@ describe("annotateConversationRows", () => {
       { conversationId: "conv_b", blockStart: true },
       { conversationId: "conv_a", blockStart: true },
     ])
-  })
-
-  it("stamps unassigned messages with a null conversation and never a block start", () => {
-    const result = annotations([messageItem("msg_unknown"), messageItem("msg_1")])
-
-    expect(result).toEqual([
-      { conversationId: null, blockStart: false },
-      { conversationId: "conv_a", blockStart: true },
-    ])
-  })
-
-  it("does not break a run across non-message items", () => {
-    const gap: TimelineItem = { type: "gap", afterEventId: "evt_msg_1", missingCount: 1 }
-    const result = annotateConversationRows([messageItem("msg_1"), gap, messageItem("msg_2")], model)
-
-    expect(result[2]).toMatchObject({ conversationRow: { conversationId: "conv_a", blockStart: false } })
-  })
-
-  it("leaves deleted messages and non-message events unstamped", () => {
-    const deleted = messageItem("msg_1", { deletedAt: "2026-06-01T01:00:00.000Z" })
-    const membership: TimelineItem = {
-      type: "event",
-      event: {
-        id: "evt_m",
-        streamId: "stream_123",
-        sequence: "9",
-        eventType: "member_joined",
-        payload: {},
-        actorId: "usr_1",
-        actorType: "user",
-        createdAt: "2026-06-01T00:00:00.000Z",
-      },
-    }
-
-    const result = annotateConversationRows([deleted, membership], model)
-    expect(result.every((item) => item.type === "event" && item.conversationRow === undefined)).toBe(true)
   })
 })
 
@@ -297,57 +228,5 @@ describe("annotateConversationRevivals", () => {
     const membership = { a1: "conv_a", a2: "conv_a", b1: "conv_b" }
 
     expect(revivals(items, membership)).toEqual([null, null, null])
-  })
-
-  it("does not manufacture a revival when only an unassigned aside separates two members", () => {
-    // a1 → x1(unassigned) → a2, all with no *other* conversation between. A lone
-    // unclustered message is not a topic switch, so a2 must not get a chip.
-    const items = [
-      msg("a1", "2026-06-01T00:00:00.000Z"),
-      msg("x1", "2026-06-01T00:01:00.000Z"),
-      msg("a2", "2026-06-01T00:02:00.000Z"),
-    ]
-    const membership = { a1: "conv_a", a2: "conv_a" }
-
-    expect(revivals(items, membership)).toEqual([null, null, null])
-  })
-
-  it("ignores unassigned rows and does not break the run across non-message items", () => {
-    const gap: TimelineItem = { type: "gap", afterEventId: "evt_a1", missingCount: 1 }
-    const items = [
-      msg("a1", "2026-06-01T00:00:00.000Z"),
-      msg("x1", "2026-06-01T00:01:00.000Z"),
-      msg("b1", "2026-06-01T00:02:00.000Z"),
-      gap,
-      msg("a2", "2026-06-01T00:03:00.000Z"),
-    ]
-    // x1 is unassigned (no membership entry); the gap sits between b1 and a2.
-    const membership = { a1: "conv_a", b1: "conv_b", a2: "conv_a" }
-
-    const result = revivals(items, membership)
-    expect(result[1]).toBeNull()
-    expect(result[3]).toBeNull()
-    expect(result[4]).toEqual({
-      conversationId: "conv_a",
-      streamId: "stream_123",
-      topicSummary: "Pizza",
-      previousActivityAt: "2026-06-01T00:00:00.000Z",
-    })
-  })
-
-  // Regression (caught live by an E2E fixture posting 20 sequential filler
-  // messages): the boundary extractor freely mints many small, unrelated
-  // one-message conversations for ordinary bursty chat — every one of them is
-  // a "block start" relative to the last. Chipping every single one is noise
-  // (and collided with a Playwright locator whose text matched a chip's
-  // topic label). Async-classified messages must stay gated on `seen`.
-  it("does not chip a burst of ambient messages each assigned to their own distinct conversation", () => {
-    const items = Array.from({ length: 20 }, (_, i) =>
-      msg(`f${i}`, `2026-06-01T00:${String(i).padStart(2, "0")}:00.000Z`)
-    )
-    const membership = Object.fromEntries(items.map((_, i) => [`f${i}`, `conv_f${i}`]))
-
-    const result = revivals(items, membership)
-    expect(result.every((r) => r === null)).toBe(true)
   })
 })

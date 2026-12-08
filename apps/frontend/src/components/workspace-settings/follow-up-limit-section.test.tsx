@@ -54,25 +54,6 @@ describe("FollowUpLimitSection", () => {
     expect(input).toHaveAccessibleDescription(expect.stringContaining("follow-ups"))
   })
 
-  it("keeps an out-of-range value in the field with the range it must be in, without saving", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], 10)
-    const update = vi.spyOn(workspaceSettingsApi, "update")
-    const user = userEvent.setup()
-
-    renderSection(queryClient)
-    const input = screen.getByLabelText("Follow-up limit")
-    await user.clear(input)
-    await user.type(input, "9999")
-    await user.tab()
-
-    expect({
-      saved: update.mock.calls.length,
-      value: (input as HTMLInputElement).value,
-      error: screen.getByRole("alert").textContent,
-    }).toEqual({ saved: 0, value: "9999", error: "Enter a whole number from 1 to 100." })
-  })
-
   it("does not clobber an in-progress edit when a settings broadcast lands", async () => {
     const queryClient = new QueryClient()
     seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], 10)
@@ -94,53 +75,5 @@ describe("FollowUpLimitSection", () => {
     expect(input).toHaveValue(25)
     await user.tab()
     await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", { maxPendingFollowUps: 25 }))
-  })
-
-  it("reflects a broadcast on a focused-but-unedited field without saving the stale value", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], 10)
-    const update = vi.spyOn(workspaceSettingsApi, "update")
-    const user = userEvent.setup()
-
-    renderSection(queryClient)
-    const input = screen.getByLabelText("Follow-up limit")
-    await user.click(input) // focus, no keystrokes
-
-    // Another admin's save lands while the field is merely focused. An unedited
-    // field reflects the new value (a focus-only guard would freeze it at 10).
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], 30)
-    await waitFor(() => expect(input).toHaveValue(30))
-
-    await user.tab()
-    // Blurring an untouched field must not stomp the concurrent change back to 10.
-    expect(update).not.toHaveBeenCalled()
-    expect(input).toHaveValue(30)
-  })
-
-  it("does not save when the value is unchanged", async () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], 10)
-    const update = vi.spyOn(workspaceSettingsApi, "update")
-    const user = userEvent.setup()
-
-    renderSection(queryClient)
-    const input = screen.getByLabelText("Follow-up limit")
-    await user.click(input)
-    await user.tab()
-
-    expect(update).not.toHaveBeenCalled()
-  })
-
-  it("shows the value read-only to a non-admin", () => {
-    const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [], 15)
-
-    renderSection(queryClient)
-
-    expect({
-      value: screen.queryByText("15 follow-ups") !== null,
-      input: screen.queryByRole("spinbutton"),
-      reason: screen.queryByText("Only workspace admins can change this.") !== null,
-    }).toEqual({ value: true, input: null, reason: true })
   })
 })

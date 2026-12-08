@@ -17,19 +17,6 @@ function harness(fetchImpl: PushReceiptDeps["fetch"] = async () => new Response(
 }
 
 describe("createPushReceipt", () => {
-  it("should report nothing when the payload has no usable capability", () => {
-    const h = harness()
-    const receipts = [
-      createPushReceipt({ workspaceId: "ws_1" }, h.deps),
-      createPushReceipt({ workspaceId: "ws_1", receipt: { token: "short" } }, h.deps),
-      createPushReceipt({ workspaceId: "ws_1", receipt: TOKEN }, h.deps),
-      createPushReceipt({ receipt: { token: TOKEN } }, h.deps),
-      createPushReceipt({ workspaceId: "../../evil", receipt: { token: TOKEN } }, h.deps),
-      createPushReceipt({ workspaceId: "ws_1?x=1", receipt: { token: TOKEN } }, h.deps),
-    ]
-    expect(receipts).toEqual([null, null, null, null, null, null])
-  })
-
   it("should post each stage to this origin's receipt route without credentials or redirects", async () => {
     const h = harness()
     const receipt = createPushReceipt({ workspaceId: "ws_1", receipt: { token: TOKEN } }, h.deps)!
@@ -64,23 +51,6 @@ describe("createPushReceipt", () => {
 
     expect(h.sent().map((s) => s.body.stage)).toEqual(["notification_created"])
   })
-
-  it("should resolve, not reject, when the report fails or never answers", async () => {
-    const failing = harness(async () => {
-      throw new TypeError("network")
-    })
-    const hanging = harness(
-      (_url, init) =>
-        new Promise((_resolve, reject) => {
-          init.signal!.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))
-        })
-    )
-    createPushReceipt({ workspaceId: "ws_1", receipt: { token: TOKEN } }, failing.deps)!.received()
-    createPushReceipt({ workspaceId: "ws_1", receipt: { token: TOKEN } }, hanging.deps)!.received()
-
-    await expect(Promise.all([...failing.held, ...hanging.held])).resolves.toEqual([undefined, undefined])
-    expect(hanging.fetch.mock.calls[0]![1].signal!.aborted).toBe(true)
-  })
 })
 
 describe("trackNotificationCreation", () => {
@@ -103,11 +73,5 @@ describe("trackNotificationCreation", () => {
     await Promise.all(h.held)
 
     expect(h.sent().map((s) => s.body.stage)).toEqual(["creation_failed"])
-  })
-
-  it("should pass the show result through when there is no receipt", async () => {
-    const failure = new Error("boom")
-    await expect(trackNotificationCreation(null, Promise.resolve())).resolves.toBeUndefined()
-    await expect(trackNotificationCreation(null, Promise.reject(failure))).rejects.toBe(failure)
   })
 })

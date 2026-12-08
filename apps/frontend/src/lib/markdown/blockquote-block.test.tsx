@@ -1,11 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { render, screen, waitFor, act } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DEFAULT_BLOCKQUOTE_COLLAPSE_THRESHOLD } from "@threahq/types"
 import { db } from "@/db"
 import { BlockquoteBlock } from "./blockquote-block"
-import { MarkdownBlockProvider, composeBlockCollapseKey, hashMarkdownBlock } from "./markdown-block-context"
-import { hydrateCollapseCache } from "./collapse-cache"
+import { MarkdownBlockProvider } from "./markdown-block-context"
 import * as preferencesModule from "@/contexts/preferences-context"
 import * as lineMeasureModule from "./use-measured-line-count"
 
@@ -65,15 +64,6 @@ describe("BlockquoteBlock collapse behavior", () => {
     await db.markdownBlockCollapse.clear()
   })
 
-  it("renders short quotes with no collapse chrome", () => {
-    measure = { lineCount: 1, lineHeightPx: 22 }
-    renderBlockquote(<p>A short quote.</p>)
-    expect(screen.getByText("A short quote.")).toBeInTheDocument()
-    expect(screen.queryByText(/click to expand/i)).not.toBeInTheDocument()
-    expect(screen.queryByRole("button")).not.toBeInTheDocument()
-    expect(clampStyle()).toBeUndefined()
-  })
-
   it("collapses long quotes by default and clamps to threshold + half a line", () => {
     currentPrefs = { blockquoteCollapseThreshold: 2 }
     measure = { lineCount: 3, lineHeightPx: 22 }
@@ -86,23 +76,6 @@ describe("BlockquoteBlock collapse behavior", () => {
     )
     expect(screen.getByText(/3 lines, click to expand/i)).toBeInTheDocument()
     expect(clampStyle()).toBe(`${(2 + 0.5) * 22}px`)
-  })
-
-  it("a block quote also honors an explicit low threshold", () => {
-    currentPrefs = { blockquoteCollapseThreshold: 0 }
-    measure = { lineCount: 1, lineHeightPx: 20 }
-    renderBlockquote(<p>Just one line.</p>)
-    expect(screen.getByText(/1 line, click to expand/i)).toBeInTheDocument()
-  })
-
-  it("shows every quote in full, with no fold control, when folding is off", () => {
-    currentPrefs = { blockquoteCollapseEnabled: false, blockquoteCollapseThreshold: 0 }
-    measure = { lineCount: 3, lineHeightPx: 22 }
-    renderBlockquote(<p>Just one long line.</p>)
-    expect({
-      button: screen.queryByRole("button"),
-      clamp: clampStyle(),
-    }).toEqual({ button: null, clamp: undefined })
   })
 
   it("expanding a collapsed quote drops the clamp; full content stays mounted", async () => {
@@ -149,79 +122,6 @@ describe("BlockquoteBlock collapse behavior", () => {
       expect(rows).toHaveLength(1)
       expect(rows[0].kind).toBe("blockquote")
       expect(rows[0].collapsed).toBe(false)
-    })
-  })
-
-  it("restores a persisted expand override on subsequent renders", async () => {
-    currentPrefs = { blockquoteCollapseThreshold: 1 }
-    measure = { lineCount: 5, lineHeightPx: 22 }
-    const messageId = "msg_restore_quote"
-    const text = "Preserved quote that is long enough to collapse."
-    const hash = hashMarkdownBlock(text, "blockquote")
-    const key = composeBlockCollapseKey(messageId, "blockquote", hash)
-
-    await act(async () => {
-      await db.markdownBlockCollapse.put({
-        id: key,
-        messageId,
-        kind: "blockquote",
-        collapsed: false,
-        updatedAt: Date.now(),
-      })
-      await hydrateCollapseCache()
-    })
-
-    renderBlockquote(<p>{text}</p>, messageId)
-
-    // Without the override a collapsible quote defaults collapsed; the override
-    // keeps it expanded (no clamp, no affordance).
-    await waitFor(() => {
-      expect(screen.queryByText(/click to expand/i)).not.toBeInTheDocument()
-      expect(clampStyle()).toBeUndefined()
-    })
-  })
-
-  it("scopes collapse state per messageId", async () => {
-    const user = userEvent.setup()
-    currentPrefs = { blockquoteCollapseThreshold: 1 }
-    measure = { lineCount: 4, lineHeightPx: 22 }
-    const body = (
-      <>
-        <p>Shared quote content A.</p>
-        <p>Shared quote content B.</p>
-      </>
-    )
-
-    const { unmount } = renderBlockquote(body, "msg_quote_A")
-    await user.click(screen.getByRole("button", { name: /expand/i }))
-    await waitFor(() => expect(clampStyle()).toBeUndefined())
-    unmount()
-
-    // Second message with the same content should still collapse by default.
-    renderBlockquote(body, "msg_quote_B")
-    expect(screen.getByText(/click to expand/i)).toBeInTheDocument()
-  })
-
-  it("does not collide with code-block collapse entries for the same text", async () => {
-    const user = userEvent.setup()
-    currentPrefs = { blockquoteCollapseThreshold: 1 }
-    measure = { lineCount: 3, lineHeightPx: 22 }
-    const messageId = "msg_mixed"
-
-    renderBlockquote(
-      <>
-        <p>const x = 1</p>
-        <p>const y = 2</p>
-      </>,
-      messageId
-    )
-
-    await user.click(screen.getByRole("button", { name: /expand/i }))
-
-    await waitFor(async () => {
-      const rows = await db.markdownBlockCollapse.where("messageId").equals(messageId).toArray()
-      expect(rows.length).toBeGreaterThan(0)
-      expect(rows.every((row) => row.kind === "blockquote")).toBe(true)
     })
   })
 

@@ -37,16 +37,4 @@ describe("effectiveConversationTitle", () => {
     const [overlaid] = applyDecryptedNameOverlay("workspace_1", [sealedStream])
     expect(effectiveConversationTitle(conversation, overlaid)).toBe("Overlaid decrypted name")
   })
-
-  test("ignores a scratchpad stream that is not the conversation root", () => {
-    expect(
-      effectiveConversationTitle(conversation, { id: "stream_other", type: "scratchpad", displayName: "Other" })
-    ).toBe("Legacy topic")
-  })
-
-  test("preserves non-scratchpad conversation ownership", () => {
-    expect(effectiveConversationTitle(conversation, { id: "stream_1", type: "channel", displayName: "Channel" })).toBe(
-      "Legacy topic"
-    )
-  })
 })

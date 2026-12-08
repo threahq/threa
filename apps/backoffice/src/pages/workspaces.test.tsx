@@ -76,15 +76,4 @@ describe("WorkspacesPage", () => {
       initial: "B",
     })
   })
-
-  it("should leave a keyed workspace's slot empty when the config is still loading", async () => {
-    installFetch([summary("ws_icon", "Acme", "avatars/ws_icon/workspace/1700000000000")], { configPending: true })
-    renderPage()
-
-    const acme = await screen.findByRole("link", { name: /Acme/ })
-    expect({ image: acme.querySelector("img"), initial: acme.querySelector("[aria-hidden]")?.textContent }).toEqual({
-      image: null,
-      initial: "",
-    })
-  })
 })

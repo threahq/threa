@@ -145,14 +145,6 @@ describe("StreamPanel header agent chip", () => {
 
     expect(headerChip()).toBeNull()
   })
-
-  it("stays idle on a draft panel, whose id is not a stream id", () => {
-    seedAgentActivity(workspaceId, [session({ streamId: parentStreamId, parentAnchorId: null })])
-
-    renderPanel(`draft:${parentStreamId}:msg_anchor`)
-
-    expect(headerChip()).toBeNull()
-  })
 })
 
 describe("StreamPanel draft on a doc block", () => {

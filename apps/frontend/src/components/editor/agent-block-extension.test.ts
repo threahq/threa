@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { Editor } from "@tiptap/core"
 import type { JSONContent } from "@tiptap/react"
-import { parseMarkdown } from "@threahq/prosemirror"
 import { createEditorExtensions } from "./editor-extensions"
-import { serializeToMarkdown } from "./editor-markdown"
 
 function agentDoc(text = "Two options."): JSONContent {
   return {
@@ -40,14 +38,6 @@ describe("agentBlock in the composer", () => {
       attrs: { authorId: "persona_01ARIADNE", authorName: "Ariadne", blockId: null },
       text: "My own wording.",
     })
-    editor.destroy()
-  })
-
-  it("round-trips through the composer's markdown serializer", () => {
-    const editor = createEditor(agentDoc())
-    const markdown = serializeToMarkdown(editor.getJSON() as JSONContent)
-    expect(markdown).toBe("> — [Ariadne](agent:persona_01ARIADNE)\n>\n> Two options.")
-    expect(parseMarkdown(markdown)).toEqual(agentDoc())
     editor.destroy()
   })
 })

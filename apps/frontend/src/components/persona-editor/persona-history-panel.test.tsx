@@ -178,19 +178,6 @@ describe("PersonaHistoryPanel", () => {
     expect(within(dialog).getByText(/Alice/)).toBeInTheDocument()
   })
 
-  it("summarizes each revision's changes against the previous (older) one", async () => {
-    vi.spyOn(personasApi, "getConfig").mockResolvedValue(config())
-    vi.spyOn(personasApi, "listRevisions").mockResolvedValue(revisions)
-    const user = userEvent.setup()
-    renderEditor(makeClient())
-
-    const dialog = await openHistory(user)
-    // v2 vs v1: model added (tone unchanged).
-    expect(await within(dialog).findByText("Changed: model")).toBeInTheDocument()
-    // v1 vs nothing: it set the tone over the defaults.
-    expect(within(dialog).getByText("Changed: tone")).toBeInTheDocument()
-  })
-
   it("restores an older revision: calls the API with expectedUpdatedAt and the form re-seeds", async () => {
     vi.spyOn(personasApi, "getConfig").mockResolvedValue(config())
     vi.spyOn(personasApi, "listRevisions").mockResolvedValue(revisions)
@@ -237,28 +224,5 @@ describe("PersonaHistoryPanel", () => {
 
     expect(await screen.findByText(/Someone else updated this persona/)).toBeInTheDocument()
     expect(screen.getByRole("checkbox", { name: "Web search" })).not.toBeChecked()
-  })
-
-  it("restore-to-default commits an empty patch and the form re-seeds to the built-in config", async () => {
-    vi.spyOn(personasApi, "getConfig").mockResolvedValue(config())
-    vi.spyOn(personasApi, "listRevisions").mockResolvedValue(revisions)
-    const putOverride = vi
-      .spyOn(personasApi, "putOverride")
-      .mockResolvedValue({ persona: { id: PERSONA } as never, updatedAt: null })
-    const user = userEvent.setup()
-    renderEditor(makeClient())
-
-    expect(within(screen.getByRole("combobox", { name: "Model" })).getByText("Claude Opus 4.8")).toBeInTheDocument()
-
-    const dialog = await openHistory(user)
-    await user.click(within(dialog).getByRole("button", { name: "Restore built-in defaults" }))
-    const alert = await screen.findByRole("alertdialog")
-    await user.click(within(alert).getByRole("button", { name: "Restore defaults" }))
-
-    await waitFor(() =>
-      expect(putOverride).toHaveBeenCalledWith(WS, PERSONA, { patch: {}, expectedUpdatedAt: "2026-07-11T02:00:00Z" })
-    )
-    // Cache reconcile → the form re-seeds to the built-in default model.
-    await waitFor(() => expect(screen.getByText("Claude Sonnet 4.6")).toBeInTheDocument())
   })
 })

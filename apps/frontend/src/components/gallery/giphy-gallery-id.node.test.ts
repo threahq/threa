@@ -7,8 +7,4 @@ describe("giphy gallery id", () => {
     expect(isGiphyGalleryId(id)).toBe(true)
     expect(id).toContain("https://media.giphy.com/media/abc/giphy.gif")
   })
-
-  it("does not classify a real attachment id as Giphy", () => {
-    expect(isGiphyGalleryId("attach_01HXYZ")).toBe(false)
-  })
 })

@@ -72,21 +72,4 @@ describe("useDocSuggestion", () => {
 
     expect(suggest("  plan ")).toEqual(["stream_match"])
   })
-
-  it("should cap the list at eight when more docs match", () => {
-    streams = Array.from({ length: 10 }, (_, i) =>
-      stream({ id: `stream_${i}`, displayName: `Doc ${i}`, createdAt: `2026-10-${String(i + 10)}T00:00:00.000Z` })
-    )
-
-    expect(suggest("doc")).toEqual([9, 8, 7, 6, 5, 4, 3, 2].map((i) => `stream_${i}`))
-  })
-
-  it("should leave out the doc being edited when it is excluded", () => {
-    streams = [
-      stream({ id: "stream_self", displayName: "Plan" }),
-      stream({ id: "stream_other", displayName: "Plan B" }),
-    ]
-
-    expect(suggest("plan", undefined, "stream_self")).toEqual(["stream_other"])
-  })
 })

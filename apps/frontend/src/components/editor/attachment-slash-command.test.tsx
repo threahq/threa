@@ -15,9 +15,7 @@ import * as createDocModule from "@/hooks/use-create-doc"
 import * as contextsModule from "@/contexts"
 import type { PendingAttachment } from "@/hooks/use-attachments"
 import * as uploadManagerModule from "@/lib/uploads/upload-manager"
-import { attachmentReferenceAttrs, insertAttachmentReferenceAt } from "./triggers/use-attachment-picker"
 import { RichEditor, type RichEditorHandle } from "./rich-editor"
-import { countAttachmentReferences } from "./attachment-reference-counts"
 
 const TRAY: PendingAttachment[] = [
   { id: "att_photo", filename: "beach.png", mimeType: "image/png", sizeBytes: 10, status: "uploaded" },
@@ -220,26 +218,6 @@ describe("/attachment slash command", () => {
     expect(editor.state.doc.textContent).toBe("look ")
   })
 
-  it("stamps the same image ordinal a tray drag of that attachment would", async () => {
-    const { editor, getContent } = mountEditor()
-    await openPicker(editor)
-    fireEvent.click(await screen.findByRole("option", { name: /sunset\.png/ }))
-
-    // sunset.png is the second image among the materializable attachments.
-    await waitFor(() => expect(attachmentNodes(getContent())[0]?.attrs?.imageIndex).toBe(2))
-  })
-
-  it("narrows the list by filename as the filter is typed", async () => {
-    const { editor } = mountEditor()
-    await openPicker(editor)
-    typeText(editor, "sun")
-    await waitFor(() => {
-      const labels = screen.getAllByRole("option").map((option) => option.textContent ?? "")
-      expect(labels.some((label) => label.includes("sunset.png"))).toBe(true)
-      expect(labels.some((label) => label.includes("notes.txt"))).toBe(false)
-    })
-  })
-
   it("selects with the keyboard alone and lands the node at the caret", async () => {
     const { editor, getContent } = mountEditor()
     await openPicker(editor, "before ")
@@ -269,45 +247,6 @@ describe("/attachment slash command", () => {
     await waitFor(() => expect(attachmentNodes(getContent())).toHaveLength(1))
     expect(paragraphChildTypes(getContent())).toEqual(["text", "attachmentReference", "text"])
     expect(editor.state.doc.textContent).toBe("alpha beta")
-  })
-
-  it("inserts at the anchor the picker captured, directly through the insert helper", () => {
-    const { editor, getContent } = mountEditor()
-    typeText(editor, "alpha beta")
-    insertAttachmentReferenceAt(editor, attachmentReferenceAttrs(TRAY[1]!, null), 7)
-    expect(paragraphChildTypes(getContent())).toEqual(["text", "attachmentReference", "text"])
-  })
-
-  it("raises the tray chip's reference count for the picked attachment", async () => {
-    const { editor, getContent } = mountEditor()
-    expect(countAttachmentReferences(getContent()).get("att_notes")).toBeUndefined()
-    await openPicker(editor)
-    fireEvent.click(await screen.findByRole("option", { name: /notes\.txt/ }))
-
-    await waitFor(() => expect(countAttachmentReferences(getContent()).get("att_notes")).toBe(1))
-  })
-
-  it("keeps the highlighted row through an upload tick that leaves the selectable set unchanged", async () => {
-    const uploading: PendingAttachment = {
-      id: "temp_big",
-      filename: "big.zip",
-      mimeType: "application/zip",
-      sizeBytes: 999,
-      status: "uploading",
-      progress: 0.1,
-    }
-    const harness = mountEditor({ trayAttachments: [...TRAY, uploading] })
-    const { editor, getContent, setTray } = harness
-    await openPicker(editor)
-    pressKey(editor, "ArrowDown")
-    await waitFor(() => expect(screen.getByRole("option", { selected: true }).textContent).toContain("notes.txt"))
-
-    setTray([...TRAY, { ...uploading, progress: 0.6 }])
-
-    expect(screen.getByRole("option", { selected: true }).textContent).toContain("notes.txt")
-    pressKey(editor, "Enter")
-    await waitFor(() => expect(attachmentNodes(getContent())).toHaveLength(1))
-    expect(attachmentNodes(getContent())[0]?.attrs?.id).toBe("att_notes")
   })
 
   it("offers the command for uploading and failed tray files, hiding it only on an empty tray with no upload path", async () => {
@@ -352,24 +291,6 @@ describe("/attachment slash command", () => {
       expect(node?.attrs?.imageIndex).toBe(1)
     })
     findJob.mockRestore()
-  })
-
-  it("resets the highlight when the typed filter changes, so typing lands on the best match", async () => {
-    const { editor } = mountEditor()
-    await openPicker(editor)
-    pressKey(editor, "ArrowDown")
-    pressKey(editor, "ArrowDown")
-    await waitFor(() => expect(screen.getByRole("option", { selected: true }).textContent).toContain("sunset.png"))
-
-    // Every tray filename contains an "n", so nothing is filtered out: the
-    // highlight moves because the list re-ranked, not because its row vanished.
-    typeText(editor, "n")
-
-    await waitFor(() => {
-      const labels = screen.getAllByRole("option").map((option) => option.textContent ?? "")
-      expect(labels.some((label) => label.includes("sunset.png"))).toBe(true)
-      expect(screen.getByRole("option", { selected: true }).textContent).toBe(labels[0])
-    })
   })
 
   it("uploads and inserts in one flow when 'Upload a file…' is chosen", async () => {

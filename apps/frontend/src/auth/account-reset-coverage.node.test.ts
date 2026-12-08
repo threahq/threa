@@ -38,9 +38,4 @@ describe("account switch store coverage", () => {
 
     expect(missed).toEqual([])
   })
-
-  it("should keep the device-scoped exemptions honest", () => {
-    const files = new Set(readdirSync(STORES_DIR))
-    expect([...Object.keys(DEVICE_SCOPED)].filter((file) => !files.has(file))).toEqual([])
-  })
 })

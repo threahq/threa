@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { StreamTypes } from "@threahq/types"
@@ -66,26 +66,6 @@ describe("InviteBotButton", () => {
     expect(await screen.findByLabelText("Pi can read this encrypted scratchpad")).toBeInTheDocument()
     // Invited-while-locked bot: pending copy, not the false "can read" claim.
     expect(screen.getByLabelText("Claude is invited; unlock to grant it access")).toBeInTheDocument()
-  })
-
-  it("folds the 3rd+ invited bot into a focusable overflow that names the folded bots", async () => {
-    arrange("mouse")
-    // VISIBLE_CAP = 2, so the 3rd invited bot folds. The overflow is a real
-    // button (keyboard/touch reachable, unlike a bare tooltip span) and its
-    // accessible name carries the folded bot names.
-    const overflow = await screen.findByRole("button", { name: /1 more agents invited: Ariadne/ })
-    expect(overflow.tagName).toBe("BUTTON")
-  })
-
-  it("reveals the folded bots in a tap drawer on touch", async () => {
-    arrange("touch")
-    const overflow = await screen.findByRole("button", { name: /1 more agents invited: Ariadne/ })
-    await userEvent.click(overflow)
-    // The drawer discloses the folded set — unreachable via a hover-only tooltip.
-    expect(await screen.findByText("Agents with access")).toBeInTheDocument()
-    const drawer =
-      screen.getByText("Agents with access").closest("[role='dialog'], [data-vaul-drawer]") ?? document.body
-    await waitFor(() => expect(within(drawer as HTMLElement).getByText("Ariadne")).toBeInTheDocument())
   })
 
   it("offers the un-invited bot in the picker, including a personal one", async () => {

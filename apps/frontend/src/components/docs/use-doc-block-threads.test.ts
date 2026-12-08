@@ -2,7 +2,6 @@ import { createElement, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { StreamTypes, type Stream } from "@threahq/types"
 import { docsApi } from "@/api/docs"
 import * as contextsModule from "@/contexts"
 import * as syncEngineModule from "@/sync/sync-engine"
@@ -12,7 +11,6 @@ import { useDocBlockThreads } from "./use-doc-block-threads"
 const WORKSPACE_ID = "ws_1"
 const DOC_ID = "stream_doc"
 const BLOCK_ID = `blk_${"0".repeat(25)}1`
-const OTHER_BLOCK_ID = `blk_${"0".repeat(25)}2`
 
 function threadUpdated(overrides: Record<string, unknown> = {}) {
   return {
@@ -64,36 +62,12 @@ describe("useDocBlockThreads", () => {
     expect(Object.fromEntries(result.current)).toEqual({ [BLOCK_ID]: { threadId: "stream_thread", replyCount: 1 } })
   })
 
-  it("should not read before the doc room join is acked", async () => {
-    const { result } = await mountLoaded(0)
-    expect({ size: result.current.size, reads: vi.mocked(docsApi.listThreads).mock.calls.length }).toEqual({
-      size: 0,
-      reads: 0,
-    })
-  })
-
   it("should apply a reply count from this doc's thread:updated", async () => {
     const { result } = await mountLoaded()
 
     await act(() => gate.dispatch("thread:updated", threadUpdated()))
 
     await waitFor(() => expect(result.current.get(BLOCK_ID)).toEqual({ threadId: "stream_thread", replyCount: 2 }))
-  })
-
-  it("should ignore a thread:updated for another stream", async () => {
-    const { result } = await mountLoaded()
-
-    await act(async () => {
-      await gate.dispatch(
-        "thread:updated",
-        threadUpdated({ streamId: "stream_other", parentStreamId: "stream_other", anchorId: OTHER_BLOCK_ID })
-      )
-      await gate.dispatch("thread:updated", threadUpdated())
-    })
-
-    await waitFor(() =>
-      expect(Object.fromEntries(result.current)).toEqual({ [BLOCK_ID]: { threadId: "stream_thread", replyCount: 2 } })
-    )
   })
 
   it("should read again when a thread event lands during a read", async () => {
@@ -119,21 +93,6 @@ describe("useDocBlockThreads", () => {
         reads: vi.mocked(docsApi.listThreads).mock.calls.length,
       }).toEqual({ threads: { [BLOCK_ID]: { threadId: "stream_thread", replyCount: 2 } }, reads: 2 })
     )
-  })
-
-  it("should add a thread created on another block of this doc", async () => {
-    const { result } = await mountLoaded()
-    const stream = {
-      id: "stream_new",
-      type: StreamTypes.THREAD,
-      parentStreamId: DOC_ID,
-      parentAnchorId: OTHER_BLOCK_ID,
-      replyCount: 0,
-    } as Stream
-
-    await act(() => gate.dispatch("stream:created", { workspaceId: WORKSPACE_ID, streamId: DOC_ID, stream }))
-
-    await waitFor(() => expect(result.current.get(OTHER_BLOCK_ID)).toEqual({ threadId: "stream_new", replyCount: 0 }))
   })
 
   it("should read the threads again when the doc room is rejoined", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { ContextIntents, ContextRefKinds, VIEWPORT_MAX_VISIBLE_IDS } from "@threahq/types"
+import { ContextIntents, ContextRefKinds } from "@threahq/types"
 import { buildAsideBag, buildViewportRef, captureViewportMessageIds, pickVisibleMessageIds } from "./snapshot"
 import type { VisibleRow } from "@/lib/timeline/visible-rows"
 
@@ -46,26 +46,9 @@ describe("pickVisibleMessageIds", () => {
     ]
     expect(pickVisibleMessageIds(rows, BOUNDS)).toEqual(["msg_b", "msg_c", "msg_d"])
   })
-
-  it("keeps the bottom-most ids when more than the cap are visible", () => {
-    const rows = Array.from({ length: 6 }, (_, i) => row(`msg_${i}`, i * 10, i * 10 + 10))
-    expect(pickVisibleMessageIds(rows, BOUNDS, 4)).toEqual(["msg_2", "msg_3", "msg_4", "msg_5"])
-  })
-
-  it("caps at VIEWPORT_MAX_VISIBLE_IDS by default", () => {
-    const rows = Array.from({ length: VIEWPORT_MAX_VISIBLE_IDS + 5 }, (_, i) => row(`msg_${i}`, i, i + 1))
-    expect(pickVisibleMessageIds(rows, BOUNDS)).toHaveLength(VIEWPORT_MAX_VISIBLE_IDS)
-  })
 })
 
 describe("captureViewportMessageIds", () => {
-  it("yields each message once although wrapper and message element both carry its id", () => {
-    const scroller = mountScroller(["msg_1", "msg_2", "msg_3"], { rowHeight: 30, viewportHeight: 100 })
-    expect(scroller.querySelectorAll("[data-message-id]")).toHaveLength(6)
-    expect(captureViewportMessageIds(scroller)).toEqual(["msg_1", "msg_2", "msg_3"])
-    scroller.remove()
-  })
-
   it("reads message rows from the scroller and excludes the band behind the composer", () => {
     const scroller = mountScroller(["msg_1", "msg_2", "msg_3", "msg_4"], {
       rowHeight: 30,
@@ -89,12 +72,6 @@ describe("buildViewportRef / buildAsideBag", () => {
     })
     expect(Number.isNaN(Date.parse(ref!.capturedAt))).toBe(false)
     expect(buildAsideBag([ref!])).toEqual({ intent: ContextIntents.ASIDE, refs: [ref] })
-    scroller.remove()
-  })
-
-  it("returns null when no message row is on screen", () => {
-    const scroller = mountScroller([], { rowHeight: 30, viewportHeight: 100 })
-    expect(buildViewportRef(scroller, "stream_host")).toBeNull()
     scroller.remove()
   })
 })

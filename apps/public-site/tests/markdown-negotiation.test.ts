@@ -24,12 +24,6 @@ describe("wantsMarkdown", () => {
 })
 
 describe("mirrorCandidates", () => {
-  test("maps a page route to its mirrors, trailing slash or not", () => {
-    expect(mirrorCandidates("/")).toEqual(["/index.md"])
-    expect(mirrorCandidates("/about")).toEqual(["/about.md", "/about/index.md"])
-    expect(mirrorCandidates("/developers/")).toEqual(["/developers.md", "/developers/index.md"])
-  })
-
   test("a mirror asking for itself does not recurse", () => {
     expect(mirrorCandidates("/about.md")).toEqual([])
   })

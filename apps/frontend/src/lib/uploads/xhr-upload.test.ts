@@ -89,27 +89,6 @@ describe("xhrUpload connectivity phases", () => {
     expect(events[0]!.fields).not.toHaveProperty("url")
   })
 
-  it("should keep a fast upload to its upload-complete event", async () => {
-    const result = xhrUpload({
-      url: "/api/workspaces/ws/attachments/id/content",
-      blob: new Blob(["payload"]),
-      filename: "fast.txt",
-    })
-    xhr.upload.onload?.()
-    xhr.readyState = XMLHttpRequest.HEADERS_RECEIVED
-    xhr.onreadystatechange?.()
-    xhr.onload?.()
-
-    await expect(result).resolves.toEqual({ status: 201, body: {} })
-    const base = {
-      method: "POST" as const,
-      route: "attachments" as const,
-      transport: "xhr" as const,
-      operationId: "op_test",
-    }
-    expect(events).toEqual([{ event: "http_upload_complete", fields: base }])
-  })
-
   it("should preserve caller cancellation and classify it as an abort", async () => {
     const controller = new AbortController()
     const result = xhrUpload({

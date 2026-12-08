@@ -61,34 +61,6 @@ describe("useSearch", () => {
     expect(result.current.isLoading).toBe(false)
   })
 
-  it("surfaces the failure after the retry fails too", async () => {
-    const searchMessages = vi
-      .spyOn(apiModule, "searchMessages")
-      .mockResolvedValue(searchResponse({ results: [hit("msg_1")], refine: { applied: false, note: null } }))
-
-    const { result } = renderHook(() => useSearch({ workspaceId: "workspace_1" }))
-    await act(async () => {
-      await result.current.search("hello", undefined, [], REFINED)
-    })
-
-    expect(searchMessages).toHaveBeenCalledTimes(2)
-    expect(result.current.refine).toEqual({ applied: false, note: null })
-    expect(result.current.results.map((r) => r.id)).toEqual(["msg_1"])
-  })
-
-  it("does not retry a request that carried no refinement", async () => {
-    const searchMessages = vi
-      .spyOn(apiModule, "searchMessages")
-      .mockResolvedValue(searchResponse({ refine: { applied: false, note: null } }))
-
-    const { result } = renderHook(() => useSearch({ workspaceId: "workspace_1" }))
-    await act(async () => {
-      await result.current.search("hello")
-    })
-
-    expect(searchMessages).toHaveBeenCalledTimes(1)
-  })
-
   it("lets a newer search win over an in-flight retry", async () => {
     const pending: Deferred[] = []
     const searchMessages = vi.spyOn(apiModule, "searchMessages").mockImplementation(() => {

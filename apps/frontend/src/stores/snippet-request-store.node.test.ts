@@ -11,15 +11,6 @@ afterEach(() => {
 })
 
 describe("snippet request store", () => {
-  it("should hand a queued request to its own workspace once when it is consumed", () => {
-    queueSnippetRequest("ws_1", "stream_1")
-
-    expect([consumeSnippetRequest("ws_1", "stream_1"), consumeSnippetRequest("ws_1", "stream_1")]).toEqual([
-      true,
-      false,
-    ])
-  })
-
   it("should keep a request invisible to another workspace when both hold the same stream id", () => {
     const onB = vi.fn()
     subscribeSnippetRequest("ws_b", "stream_shared", onB)

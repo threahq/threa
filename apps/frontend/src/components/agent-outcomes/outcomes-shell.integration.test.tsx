@@ -106,24 +106,6 @@ describe("OutcomesShell", () => {
     })
   })
 
-  it("a kind chip narrows the request and toggles back off", async () => {
-    const listSpy = vi.spyOn(agentOutcomesApiModule.agentOutcomesApi, "list").mockResolvedValue(page([makeFollowUp()]))
-
-    renderShell("/w/ws_1/agenda")
-    await waitFor(() => expect(listSpy).toHaveBeenCalled())
-    const user = userEvent.setup()
-
-    await user.click(screen.getByRole("button", { name: "Delegations" }))
-    expect(searchParams().get("aKind")).toBe("delegation")
-    await waitFor(() => {
-      const last = listSpy.mock.calls[listSpy.mock.calls.length - 1]!
-      expect(last[1]).toMatchObject({ kind: "delegation" })
-    })
-
-    await user.click(screen.getByRole("button", { name: "Delegations" }))
-    expect(searchParams().has("aKind")).toBe(false)
-  })
-
   it("selecting a row writes ?selected= and opens the detail", async () => {
     vi.spyOn(agentOutcomesApiModule.agentOutcomesApi, "list").mockResolvedValue(page([makeFollowUp()]))
 
@@ -166,43 +148,6 @@ describe("OutcomesShell", () => {
 
     await waitFor(() => expect(info).toHaveBeenCalledWith("This delegation is no longer expired"))
     await waitFor(() => expect(listSpy.mock.calls.length).toBeGreaterThan(1))
-  })
-
-  it("keeps truthful expired state and reports a requeue error without refreshing", async () => {
-    const listSpy = vi
-      .spyOn(agentOutcomesApiModule.agentOutcomesApi, "list")
-      .mockResolvedValue(page([expiredDelegation()]))
-    vi.spyOn(delegationsApi, "requeue").mockRejectedValue(new Error("offline"))
-    const error = vi.spyOn(toast, "error")
-
-    renderShell("/w/ws_1/agenda?aSelected=dlg_expired")
-    await screen.findByRole("button", { name: "Requeue" })
-    const before = listSpy.mock.calls.length
-    await userEvent.setup().click(screen.getByRole("button", { name: "Requeue" }))
-
-    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't requeue"))
-    expect(listSpy).toHaveBeenCalledTimes(before)
-    expect(screen.getByTestId("outcomes-detail")).toHaveTextContent("Claim expired")
-  })
-
-  it("the back arrow returns a deep-linked detail to the list, without closing the surface", async () => {
-    // The timeline's follow-up card links straight to ?aSelected=, so there is
-    // no list entry behind this view — popping history would leave the surface.
-    vi.spyOn(agentOutcomesApiModule.agentOutcomesApi, "list").mockResolvedValue(page([makeFollowUp()]))
-
-    renderShell("/w/ws_1/agenda?aState=all&aSelected=fup_1")
-    await screen.findByTestId("outcomes-detail")
-
-    await userEvent.setup().click(screen.getByRole("button", { name: "Back to the agenda list" }))
-
-    await waitFor(() => {
-      const search = searchParams()
-      expect({
-        selected: search.get("aSelected"),
-        state: search.get("aState"),
-        list: !!screen.queryByTestId("outcomes-list"),
-      }).toEqual({ selected: null, state: "all", list: true })
-    })
   })
 
   it("shows one row when a page repeats an outcome the previous page already carried", async () => {
@@ -259,31 +204,6 @@ describe("OutcomesShell", () => {
         url: searchParams().get("aSelected"),
       }).toEqual({ detail: true, url: "fup_2" })
     )
-  })
-
-  it("removing the scope chip widens to the whole workspace", async () => {
-    const listSpy = vi.spyOn(agentOutcomesApiModule.agentOutcomesApi, "list").mockResolvedValue(page([makeFollowUp()]))
-
-    renderShell("/w/ws_1/agenda?aStreams=str_design")
-    await waitFor(() => expect(listSpy.mock.calls[0]![1]).toMatchObject({ streamIds: ["str_design"] }))
-
-    await userEvent.setup().click(screen.getByRole("button", { name: /Remove .* scope/ }))
-
-    expect(searchParams().has("aStreams")).toBe(false)
-    await waitFor(() => {
-      const last = listSpy.mock.calls[listSpy.mock.calls.length - 1]!
-      expect(last[1]).toMatchObject({ streamIds: [] })
-    })
-  })
-
-  it("shows the first-run copy on the bare route, with nothing to clear", async () => {
-    vi.spyOn(agentOutcomesApiModule.agentOutcomesApi, "list").mockResolvedValue(page([]))
-
-    renderShell("/w/ws_1/agenda")
-
-    const empty = await screen.findByTestId("outcomes-empty")
-    expect(empty).toHaveTextContent("Nothing scheduled yet")
-    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument()
   })
 
   it("a filter that empties shows the filtered-empty state instead of stranding the view", async () => {

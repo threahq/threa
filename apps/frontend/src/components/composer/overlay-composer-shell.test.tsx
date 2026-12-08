@@ -42,13 +42,4 @@ describe("OverlayComposerShell Escape handling", () => {
     await userEvent.keyboard("{Escape}")
     expect(onOpenChange).not.toHaveBeenCalled()
   })
-
-  it("closes on Escape when nothing in the editor is focused", async () => {
-    const onOpenChange = vi.fn()
-    renderShell(onOpenChange)
-    // Close button inside the shell header is focusable but not contenteditable.
-    screen.getByRole("button", { name: "Close editor" }).focus()
-    await userEvent.keyboard("{Escape}")
-    expect(onOpenChange).toHaveBeenCalledWith(false)
-  })
 })

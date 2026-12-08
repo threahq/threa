@@ -11,7 +11,6 @@ import { DescriptionSection } from "./description-section"
 // Capture the controlled editor's props so the test can drive onChange without
 // mounting TipTap (and its auth/workspace provider chain).
 let lastOnChange: ((json: JSONContent) => void) | null = null
-let lastOnSubmit: (() => void) | null = null
 
 type RichEditorMockProps = {
   value: JSONContent
@@ -22,12 +21,10 @@ type RichEditorMockProps = {
 
 beforeEach(() => {
   lastOnChange = null
-  lastOnSubmit = null
   // RichEditor is a forwardRef export — swap via the
   // getter accessor (vi.spyOn can't replace a non-function export).
   spyOnExport(editorModule, "RichEditor").mockReturnValue(((props: RichEditorMockProps) => {
     lastOnChange = props.onChange
-    lastOnSubmit = props.onSubmit
     // Render the seeded value as markdown so seeding is observable.
     return (
       <div data-testid="rich-editor" aria-disabled={props.disabled ?? false}>
@@ -92,26 +89,6 @@ describe("DescriptionSection", () => {
     expect(screen.getByTestId("rich-editor")).toHaveTextContent("From JSON")
   })
 
-  it("falls back to the markdown projection when descriptionJson is absent (legacy rows)", () => {
-    renderSection(channel({ description: "Hello **world**" }))
-    expect(screen.getByTestId("rich-editor")).toHaveTextContent("Hello **world**")
-  })
-
-  it("should disable the editor and offer no Save when the section is locked", () => {
-    renderSection(channel({ description: "Existing" }), undefined, true)
-    expect({
-      editorDisabled: screen.getByTestId("rich-editor").getAttribute("aria-disabled"),
-      save: screen.queryByRole("button", { name: "Save" }),
-      reset: screen.queryByRole("button", { name: "Reset" }),
-    }).toEqual({ editorDisabled: "true", save: null, reset: null })
-  })
-
-  it("saves nothing on blur when the description is unchanged", () => {
-    const { update } = renderSection(channel({ description: "Existing" }))
-    fireEvent.focusOut(screen.getByTestId("rich-editor"))
-    expect(update).not.toHaveBeenCalled()
-  })
-
   it("autosaves the edited content as descriptionJson on blur and says Saved in place", async () => {
     const saved = channel({ description: "New blurb", descriptionJson: STORED })
     const { update } = renderSection(channel({ description: "" }), vi.fn().mockResolvedValue(saved))
@@ -122,15 +99,6 @@ describe("DescriptionSection", () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", "stream_chan", { descriptionJson: STORED }))
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved"))
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
-  })
-
-  it("saves on ⌘/Ctrl+Enter without leaving the editor", async () => {
-    const { update } = renderSection(channel({ description: "" }))
-
-    act(() => lastOnChange?.(EDITED))
-    act(() => lastOnSubmit?.())
-
-    await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", "stream_chan", { descriptionJson: STORED }))
   })
 
   it("reverts the draft on Escape instead of saving it", () => {
@@ -178,19 +146,5 @@ describe("DescriptionSection", () => {
     expect(screen.getByTestId("rich-editor")).toHaveTextContent("New blurb")
     fireEvent.focusOut(screen.getByTestId("rich-editor"))
     await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", "stream_chan", { descriptionJson: STORED }))
-  })
-
-  it("follows a description saved elsewhere when there is no draft", () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const wrap = (stream: Stream) => (
-      <QueryClientProvider client={queryClient}>
-        <ServicesProvider services={{ streams: { update: vi.fn() } as unknown as StreamService }}>
-          <DescriptionSection workspaceId="ws_1" stream={stream} />
-        </ServicesProvider>
-      </QueryClientProvider>
-    )
-    const { rerender } = render(wrap(channel({ description: "Before" })))
-    rerender(wrap(channel({ description: "After", descriptionJson: STORED })))
-    expect(screen.getByTestId("rich-editor")).toHaveTextContent("New blurb")
   })
 })

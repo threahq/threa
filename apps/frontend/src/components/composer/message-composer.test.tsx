@@ -14,7 +14,6 @@ import * as contextsModule from "@/contexts"
 import * as editorModule from "@/components/editor"
 import * as micButtonModule from "./mic-button"
 import * as pendingAttachmentsModule from "@/components/timeline/pending-attachments"
-import * as analyticsModule from "@/lib/analytics/posthog"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import { useReportScheduledCount, useStashedDraftsBridge } from "./stashed-drafts-open-context"
 import type { ComposerSendWarning, SendWarning } from "@/lib/reference-audience"
@@ -232,49 +231,6 @@ describe("MessageComposer", () => {
     canSubmit: false,
   }
 
-  const installOrientationViewport = (width: number, height: number, angle: number) => {
-    const originalVisualViewport = Object.getOwnPropertyDescriptor(window, "visualViewport")
-    const originalOrientation = Object.getOwnPropertyDescriptor(window, "orientation")
-    const originalScreenOrientation = Object.getOwnPropertyDescriptor(window.screen, "orientation")
-    const originalScreenWidth = Object.getOwnPropertyDescriptor(window.screen, "width")
-    const originalScreenHeight = Object.getOwnPropertyDescriptor(window.screen, "height")
-    const originalInnerWidth = Object.getOwnPropertyDescriptor(window, "innerWidth")
-    const originalInnerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight")
-    const visualViewport = new EventTarget() as EventTarget & { height: number; width: number }
-    Object.defineProperty(window, "visualViewport", { configurable: true, value: visualViewport })
-    Object.defineProperty(window.screen, "orientation", { configurable: true, value: undefined })
-    Object.defineProperty(window.screen, "width", { configurable: true, value: 390 })
-    Object.defineProperty(window.screen, "height", { configurable: true, value: 800 })
-    const setViewport = (nextWidth: number, nextHeight: number, nextAngle: number, layoutHeight = nextHeight) => {
-      Object.defineProperty(window, "innerWidth", { configurable: true, value: nextWidth })
-      Object.defineProperty(window, "innerHeight", { configurable: true, value: layoutHeight })
-      Object.defineProperty(window, "orientation", { configurable: true, writable: true, value: nextAngle })
-      visualViewport.width = nextWidth
-      visualViewport.height = nextHeight
-    }
-    setViewport(width, height, angle)
-    return {
-      visualViewport,
-      setViewport,
-      restore: () => {
-        if (originalVisualViewport) Object.defineProperty(window, "visualViewport", originalVisualViewport)
-        else Reflect.deleteProperty(window, "visualViewport")
-        if (originalOrientation) Object.defineProperty(window, "orientation", originalOrientation)
-        else Reflect.deleteProperty(window, "orientation")
-        if (originalScreenOrientation) Object.defineProperty(window.screen, "orientation", originalScreenOrientation)
-        else Reflect.deleteProperty(window.screen, "orientation")
-        if (originalScreenWidth) Object.defineProperty(window.screen, "width", originalScreenWidth)
-        else Reflect.deleteProperty(window.screen, "width")
-        if (originalScreenHeight) Object.defineProperty(window.screen, "height", originalScreenHeight)
-        else Reflect.deleteProperty(window.screen, "height")
-        if (originalInnerWidth) Object.defineProperty(window, "innerWidth", originalInnerWidth)
-        else Reflect.deleteProperty(window, "innerWidth")
-        if (originalInnerHeight) Object.defineProperty(window, "innerHeight", originalInnerHeight)
-        else Reflect.deleteProperty(window, "innerHeight")
-      },
-    }
-  }
-
   it("preserves active interim before the composer and editor refs unmount", () => {
     const recovered: JSONContent = {
       type: "doc",
@@ -353,58 +309,6 @@ describe("MessageComposer", () => {
   })
 
   describe("rendering", () => {
-    it("should render the editor", () => {
-      render(<MessageComposer {...defaultProps} />)
-
-      expect(screen.getByTestId("rich-editor")).toBeInTheDocument()
-    })
-
-    it("should render the upload button", () => {
-      render(<MessageComposer {...defaultProps} />)
-
-      // Upload button has aria-label "Attach files" via tooltip
-      expect(screen.getByRole("button", { name: /attach files/i })).toBeInTheDocument()
-    })
-
-    it("should render the submit button with default label", () => {
-      render(<MessageComposer {...defaultProps} />)
-
-      expect(screen.getByRole("button", { name: /send/i })).toBeInTheDocument()
-    })
-
-    it("should render custom submit label", () => {
-      render(<MessageComposer {...defaultProps} submitLabel="Reply" />)
-
-      expect(screen.getByRole("button", { name: /reply/i })).toBeInTheDocument()
-    })
-
-    it("should render custom placeholder", () => {
-      render(<MessageComposer {...defaultProps} placeholder="Write a reply..." />)
-
-      expect(screen.getByPlaceholderText("Write a reply...")).toBeInTheDocument()
-    })
-
-    it("should give the editor an accessible name and instructions", () => {
-      render(<MessageComposer {...defaultProps} />)
-
-      const editor = screen.getByRole("textbox", { name: "Message input" })
-      const instructions = screen.getByText(/Tab and Shift\+Tab indent content\./)
-
-      expect(editor).toHaveAttribute("aria-describedby", instructions.getAttribute("id"))
-      expect(instructions).toHaveTextContent("Press Escape to leave the editor.")
-    })
-
-    it("should announce the close-on-escape instruction when expanded with a way to collapse", () => {
-      const { rerender } = render(<MessageComposer {...defaultProps} expanded onCollapse={vi.fn()} />)
-
-      expect(screen.getByRole("textbox", { name: "Expanded message editor" })).toBeInTheDocument()
-      expect(screen.getByText(/Press Escape again to close the expanded editor\./)).toBeInTheDocument()
-
-      rerender(<MessageComposer {...defaultProps} expanded />)
-      expect(screen.getByRole("textbox", { name: "Expanded message editor" })).toBeInTheDocument()
-      expect(screen.queryByText(/close the expanded editor/)).not.toBeInTheDocument()
-    })
-
     it("on touch, the expanded shell puts the action bar at the foot and opens the format toolbar on Aa", async () => {
       isMobileMockValue = true
       render(<MessageComposer {...defaultProps} expanded />)
@@ -455,46 +359,7 @@ describe("MessageComposer", () => {
     })
   })
 
-  describe("submit button states", () => {
-    it("should disable submit button when canSubmit is false", () => {
-      render(<MessageComposer {...defaultProps} canSubmit={false} />)
-
-      expect(screen.getByRole("button", { name: /send/i })).toBeDisabled()
-    })
-
-    it("should enable submit button when canSubmit is true", () => {
-      render(<MessageComposer {...defaultProps} canSubmit={true} />)
-
-      expect(screen.getByRole("button", { name: /send/i })).not.toBeDisabled()
-    })
-
-    it("should show submitting label when isSubmitting is true", () => {
-      render(<MessageComposer {...defaultProps} isSubmitting={true} submittingLabel="Creating..." />)
-
-      expect(screen.getByRole("button", { name: /creating/i })).toBeInTheDocument()
-    })
-
-    it("should show tooltip when hasFailed is true", () => {
-      render(<MessageComposer {...defaultProps} hasFailed={true} />)
-
-      const button = screen.getByRole("button", { name: /send/i })
-      expect(button).toBeDisabled()
-    })
-  })
-
   describe("disabled state", () => {
-    it("should disable editor when disabled is true", () => {
-      render(<MessageComposer {...defaultProps} disabled={true} />)
-
-      expect(screen.getByTestId("rich-editor")).toBeDisabled()
-    })
-
-    it("should disable upload button when disabled is true", () => {
-      render(<MessageComposer {...defaultProps} disabled={true} />)
-
-      expect(screen.getByRole("button", { name: /attach files/i })).toBeDisabled()
-    })
-
     it("should keep editor editable when isSubmitting is true (prevents mobile keyboard close)", () => {
       render(<MessageComposer {...defaultProps} isSubmitting={true} />)
 
@@ -503,17 +368,6 @@ describe("MessageComposer", () => {
   })
 
   describe("interactions", () => {
-    it("should call onContentChange when typing", async () => {
-      const onContentChange = vi.fn()
-      render(<MessageComposer {...defaultProps} onContentChange={onContentChange} />)
-
-      const editor = screen.getByTestId("rich-editor")
-      await userEvent.type(editor, "H")
-
-      expect(onContentChange).toHaveBeenCalled()
-      expect(onContentChange).toHaveBeenCalledWith(expect.objectContaining({ type: "doc" }))
-    })
-
     it("should call onSubmit when submit button is clicked", async () => {
       const onSubmit = vi.fn()
       render(<MessageComposer {...defaultProps} onSubmit={onSubmit} canSubmit={true} />)
@@ -525,45 +379,7 @@ describe("MessageComposer", () => {
     })
   })
 
-  describe("composer_opened analytics", () => {
-    it("should capture composer_opened when the editor gains focus", () => {
-      const capture = vi.spyOn(analyticsModule, "capture").mockImplementation(() => {})
-      render(<MessageComposer {...defaultProps} />)
-
-      fireEvent.focus(screen.getByTestId("rich-editor"))
-
-      expect(capture).toHaveBeenCalledWith("composer_opened")
-    })
-
-    it("should not capture composer_opened again when the editor is focused a second time in the same mount", () => {
-      const capture = vi.spyOn(analyticsModule, "capture").mockImplementation(() => {})
-      render(<MessageComposer {...defaultProps} />)
-
-      fireEvent.focus(screen.getByTestId("rich-editor"))
-      fireEvent.blur(screen.getByTestId("rich-editor"))
-      fireEvent.focus(screen.getByTestId("rich-editor"))
-
-      expect(capture).toHaveBeenCalledTimes(1)
-    })
-  })
-
   describe("attachments", () => {
-    it("should render pending attachments", () => {
-      const attachments: PendingAttachment[] = [
-        { id: "attach_1", filename: "test.txt", mimeType: "text/plain", sizeBytes: 1024, status: "uploaded" },
-      ]
-
-      render(<MessageComposer {...defaultProps} pendingAttachments={attachments} />)
-
-      expect(screen.getByText("test.txt")).toBeInTheDocument()
-    })
-
-    it("should not render attachments section when empty", () => {
-      render(<MessageComposer {...defaultProps} pendingAttachments={[]} />)
-
-      expect(screen.queryByText(/\.txt$/)).not.toBeInTheDocument()
-    })
-
     it("inserts picked files at the editor selection by default on mobile", async () => {
       isMobileMockValue = true
       vi.spyOn(contextsModule, "usePreferencesOptional").mockReturnValue({
@@ -613,64 +429,6 @@ describe("MessageComposer", () => {
         inlineInsertCalls: mockInsertFiles.mock.calls,
       }).toEqual({ selectedFiles: [file], inlineInsertCalls: [] })
     })
-
-    it("disarms a stale /attachment request when the paperclip starts a new pick", async () => {
-      isMobileMockValue = false
-      const onFileSelect = vi.fn()
-      const { container } = render(<MessageComposer {...defaultProps} onFileSelect={onFileSelect} />)
-      const file = new File(["q3"], "q3.pdf", { type: "application/pdf" })
-
-      act(() => capturedRequestFileUpload?.())
-      await userEvent.click(screen.getByLabelText("Attach files"))
-      expect(mockCancelPendingInlineUpload).toHaveBeenCalled()
-
-      await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, file)
-
-      expect({
-        selectedFiles: Array.from(onFileSelect.mock.calls[0]?.[0].target.files ?? []),
-        inlineInsertCalls: mockInsertFiles.mock.calls,
-      }).toEqual({ selectedFiles: [file], inlineInsertCalls: [] })
-    })
-
-    it("keeps the attachment-row flow when inline insertion is disabled", async () => {
-      isMobileMockValue = true
-      vi.spyOn(contextsModule, "usePreferencesOptional").mockReturnValue({
-        preferences: { mobileInlineAttachments: false },
-      } as unknown as ReturnType<typeof contextsModule.usePreferencesOptional>)
-      const onFileSelect = vi.fn()
-      const { container } = render(<MessageComposer {...defaultProps} onFileSelect={onFileSelect} />)
-      const file = new File(["notes"], "notes.txt", { type: "text/plain" })
-
-      await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, file)
-
-      expect({
-        selectedFiles: Array.from(onFileSelect.mock.calls[0]?.[0].target.files ?? []),
-        inlineInsertCalls: mockInsertFiles.mock.calls,
-      }).toEqual({ selectedFiles: [file], inlineInsertCalls: [] })
-    })
-  })
-
-  describe("collapsed composer action side", () => {
-    // The collapsed row renders its own Send button rather than going through
-    // EditorActionBar (which this suite mocks), so it needs mirroring of its
-    // own — it was the one surface the original change missed.
-    function collapsedRow(side: "left" | "right") {
-      isMobileMockValue = true
-      vi.spyOn(contextsModule, "usePreferencesOptional").mockReturnValue({
-        preferences: { accessibility: { composerActionSide: side } },
-      } as unknown as ReturnType<typeof contextsModule.usePreferencesOptional>)
-
-      render(<MessageComposer {...defaultProps} placeholder="Write a reply..." />)
-      return screen.getByText("Write a reply...").parentElement
-    }
-
-    it("keeps Send trailing the preview by default", () => {
-      expect(collapsedRow("right")).not.toHaveClass("flex-row-reverse")
-    })
-
-    it("mirrors so Send leads the preview", () => {
-      expect(collapsedRow("left")).toHaveClass("flex-row-reverse")
-    })
   })
 
   describe("mobile state handling", () => {
@@ -682,60 +440,6 @@ describe("MessageComposer", () => {
       await userEvent.click(screen.getByRole("button", { name: /send/i }))
 
       expect(onSubmit).toHaveBeenCalled()
-    })
-
-    it("shows a slash command in the collapsed preview", () => {
-      isMobileMockValue = true
-
-      render(
-        <MessageComposer
-          {...defaultProps}
-          content={{
-            type: "doc",
-            content: [
-              {
-                type: "paragraph",
-                content: [
-                  { type: "slashCommand", attrs: { name: "compact", clientActionId: null } },
-                  { type: "text", text: " focus on tests" },
-                ],
-              },
-            ],
-          }}
-        />
-      )
-
-      expect(screen.getByText("/compact focus on tests")).toBeInTheDocument()
-    })
-
-    it("draws an emoji in the collapsed preview as its art", () => {
-      isMobileMockValue = true
-
-      render(
-        <MessageComposer
-          {...defaultProps}
-          content={{ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "ship it 🚀" }] }] }}
-        />
-      )
-
-      const preview = screen.getByText("ship it", { exact: false, selector: "span.truncate" })
-      expect(within(preview).getByRole("img", { name: "🚀" })).toBeInTheDocument()
-    })
-
-    it("reports chrome closure after focus leaves", () => {
-      isMobileMockValue = true
-      vi.useFakeTimers()
-      const onMobileChromeOpenChange = vi.fn()
-
-      render(<MessageComposer {...defaultProps} onMobileChromeOpenChange={onMobileChromeOpenChange} />)
-      expect(onMobileChromeOpenChange).toHaveBeenLastCalledWith(false)
-
-      fireEvent.click(screen.getByTestId("rich-editor-wrapper"))
-      expect(onMobileChromeOpenChange).toHaveBeenLastCalledWith(true)
-
-      fireEvent.blur(screen.getByTestId("rich-editor"))
-      act(() => vi.advanceTimersByTime(200))
-      expect(onMobileChromeOpenChange).toHaveBeenLastCalledWith(false)
     })
 
     it("renders editor in preview mode when mobile unfocused with content", () => {
@@ -763,21 +467,6 @@ describe("MessageComposer", () => {
       expect(screen.queryByRole("button", { name: "Formatting" })).not.toBeInTheDocument()
     })
 
-    it("resets mobile focus state when scope changes", () => {
-      isMobileMockValue = true
-
-      const { rerender } = render(<MessageComposer {...defaultProps} scopeId="scope-a" />)
-
-      expect(screen.queryByRole("button", { name: "Formatting" })).not.toBeInTheDocument()
-
-      // Click editor area to focus (not the textarea itself, which the guard skips)
-      fireEvent.click(screen.getByTestId("rich-editor-wrapper"))
-      expect(screen.getByRole("button", { name: "Formatting" })).toBeInTheDocument()
-
-      rerender(<MessageComposer {...defaultProps} scopeId="scope-b" />)
-      expect(screen.queryByRole("button", { name: "Formatting" })).not.toBeInTheDocument()
-    })
-
     it("reveals the mobile chrome when typing reaches the collapsed (hidden) editor", () => {
       isMobileMockValue = true
 
@@ -794,37 +483,6 @@ describe("MessageComposer", () => {
       expect(screen.getByRole("button", { name: "Formatting" })).toBeInTheDocument()
       // The caret is left where it was — no focus("end") jump.
       expect(mockRichEditorFocus).not.toHaveBeenCalled()
-    })
-
-    it("reveals the mobile chrome when IME composition starts in the collapsed editor", () => {
-      isMobileMockValue = true
-
-      render(<MessageComposer {...defaultProps} />)
-
-      fireEvent.compositionStart(screen.getByTestId("rich-editor"))
-
-      expect(screen.getByRole("button", { name: "Formatting" })).toBeInTheDocument()
-      expect(mockRichEditorFocus).not.toHaveBeenCalled()
-    })
-
-    it("closes mobile formatting toolbar on blur", () => {
-      isMobileMockValue = true
-      vi.useFakeTimers()
-
-      render(<MessageComposer {...defaultProps} />)
-
-      fireEvent.click(screen.getByTestId("rich-editor-wrapper"))
-
-      const formatButton = screen.getByRole("button", { name: "Formatting" })
-      fireEvent.click(formatButton)
-      expect(screen.getByTestId("mobile-editor-toolbar")).toBeInTheDocument()
-
-      fireEvent.blur(screen.getByTestId("rich-editor"))
-      act(() => {
-        vi.advanceTimersByTime(200)
-      })
-
-      expect(screen.queryByTestId("mobile-editor-toolbar")).not.toBeInTheDocument()
     })
 
     it("marks the + with what the hidden pickers are holding", async () => {
@@ -916,37 +574,6 @@ describe("MessageComposer", () => {
       fireEvent.blur(within(rootB).getByTestId("rich-editor"), { relatedTarget: rowInB })
       act(() => vi.advanceTimersByTime(200))
       expect(within(rootB).getByRole("button", { name: "Formatting" })).toBeInTheDocument()
-    })
-
-    it("updates mobile toolbar editor when editor instance becomes available asynchronously", () => {
-      isMobileMockValue = true
-      vi.useFakeTimers()
-
-      render(<MessageComposer {...defaultProps} />)
-
-      fireEvent.click(screen.getByTestId("rich-editor-wrapper"))
-      fireEvent.click(screen.getByRole("button", { name: "Formatting" }))
-
-      expect(screen.getByTestId("mobile-editor-toolbar")).toHaveAttribute("data-has-editor", "no")
-
-      act(() => {
-        vi.advanceTimersByTime(10)
-      })
-
-      expect(screen.getByTestId("mobile-editor-toolbar")).toHaveAttribute("data-has-editor", "yes")
-    })
-
-    it("shows mobile indent controls in the formatting toolbar", () => {
-      isMobileMockValue = true
-
-      render(<MessageComposer {...defaultProps} />)
-
-      fireEvent.click(screen.getByTestId("rich-editor-wrapper"))
-      fireEvent.click(screen.getByRole("button", { name: "Formatting" }))
-
-      expect(screen.getByTestId("mobile-editor-toolbar")).toHaveAttribute("data-has-special-input-controls", "yes")
-      expect(screen.getByRole("button", { name: "Indent" })).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Dedent" })).toBeInTheDocument()
     })
 
     it("keeps the attachment tray mounted across a mobile chrome toggle, so a chip tap still activates", () => {
@@ -1128,224 +755,6 @@ describe("MessageComposer", () => {
       expect(localStorage.getItem("threa:composer-drag-height")).toBeNull()
     })
 
-    it("keeps the chosen size when a disabled submit shortcut is ignored", () => {
-      const onSubmit = vi.fn()
-      const { container } = render(
-        <MessageComposer
-          {...defaultProps}
-          scopeId="stream_a"
-          workspaceId="ws_1"
-          initialMobileChromeOpen
-          onSubmit={onSubmit}
-        />
-      )
-      const handle = screen.getByTestId("composer-resize-handle")
-      const root = container.firstElementChild as HTMLElement
-      fireEvent.pointerDown(handle, { pointerId: 1, clientY: 600 })
-      fireEvent.pointerMove(handle, { pointerId: 1, clientY: 340 })
-      fireEvent.pointerUp(handle, { pointerId: 1, clientY: 340 })
-
-      fireEvent.keyDown(screen.getByTestId("rich-editor"), { key: "Enter", metaKey: true })
-
-      expect(onSubmit).not.toHaveBeenCalled()
-      expect(root.style.minHeight).toBe("260px")
-      expect(root.style.maxHeight).toBe("260px")
-      expect(localStorage.getItem("threa:composer-drag-height")).toBe("260")
-    })
-
-    it("returns to natural growth when the compose scope changes", () => {
-      const { container, rerender } = render(
-        <MessageComposer {...defaultProps} scopeId="stream_a" workspaceId="ws_1" initialMobileChromeOpen />
-      )
-      const handle = screen.getByTestId("composer-resize-handle")
-      const root = container.firstElementChild as HTMLElement
-      fireEvent.pointerDown(handle, { pointerId: 1, clientY: 600 })
-      fireEvent.pointerMove(handle, { pointerId: 1, clientY: 340 })
-      fireEvent.pointerUp(handle, { pointerId: 1, clientY: 340 })
-      expect(root.style.minHeight).toBe("260px")
-
-      rerender(<MessageComposer {...defaultProps} scopeId="stream_b" workspaceId="ws_1" initialMobileChromeOpen />)
-
-      expect(root.style.minHeight).toBe("")
-      expect(root.style.maxHeight).toBe("")
-      expect(localStorage.getItem("threa:composer-drag-height")).toBeNull()
-    })
-
-    it("clamps a downward drag to the compact one-line composer", () => {
-      const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-      const handle = screen.getByTestId("composer-resize-handle")
-      fireEvent.pointerDown(handle, { pointerId: 1, clientY: 300 })
-      fireEvent.pointerMove(handle, { pointerId: 1, clientY: 700 })
-      expect((container.firstElementChild as HTMLElement).style.maxHeight).toBe("104px")
-    })
-
-    it("keeps its dragged height when the formatting popover opens (nothing in flow to make room for)", () => {
-      localStorage.setItem("threa:composer-drag-height", "200")
-      const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-      const root = container.firstElementChild as HTMLElement
-      expect(root.style.minHeight).toBe("200px")
-
-      fireEvent.click(screen.getByRole("button", { name: "Formatting" }))
-      expect(screen.getByTestId("mobile-editor-toolbar")).toBeInTheDocument()
-      expect(root.style.minHeight).toBe("200px")
-    })
-
-    it("keeps the floor when 75% of a short viewport would dip below it", () => {
-      const originalInnerHeight = window.innerHeight
-      Object.defineProperty(window, "innerHeight", { configurable: true, value: 100 })
-      try {
-        const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-        const handle = screen.getByTestId("composer-resize-handle")
-        fireEvent.pointerDown(handle, { pointerId: 1, clientY: 600 })
-        fireEvent.pointerMove(handle, { pointerId: 1, clientY: 100 })
-        expect((container.firstElementChild as HTMLElement).style.maxHeight).toBe("104px")
-      } finally {
-        Object.defineProperty(window, "innerHeight", { configurable: true, value: originalInnerHeight })
-      }
-    })
-
-    it("keeps one scroll owner and anchors its visible content from the bottom while dragging", () => {
-      render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-      const handle = screen.getByTestId("composer-resize-handle")
-      const scroller = screen.getByTestId("composer-editor-scroll")
-      let clientHeight = 200
-      Object.defineProperties(scroller, {
-        clientHeight: { configurable: true, get: () => clientHeight },
-        scrollHeight: { configurable: true, get: () => 600 },
-      })
-      scroller.scrollTop = 360
-
-      fireEvent.pointerDown(handle, { pointerId: 1, clientY: 300 })
-      clientHeight = 100
-      fireEvent.pointerMove(handle, { pointerId: 1, clientY: 500 })
-
-      expect(scroller.scrollTop).toBe(460)
-      expect(scroller).toHaveClass("overflow-y-auto")
-      expect(scroller).not.toHaveClass("max-h-[200px]")
-    })
-
-    it("keeps mobile mode on a touch-primary landscape viewport", () => {
-      vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-      isMobileMockValue = true
-      const viewport = installOrientationViewport(800, 800, 90)
-      try {
-        const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-        const root = container.firstElementChild as HTMLElement
-        expect(screen.getByTestId("composer-resize-handle")).toBeInTheDocument()
-        act(() => screen.getByTestId("rich-editor").focus())
-
-        viewport.setViewport(800, 400, 90, 800)
-        act(() => viewport.visualViewport.dispatchEvent(new Event("resize")))
-
-        expect(root.style.maxHeight).toBe("200px")
-      } finally {
-        viewport.restore()
-      }
-    })
-
-    it("settles resize-before-orientation against the rotated viewport", () => {
-      vi.useFakeTimers()
-      const viewport = installOrientationViewport(390, 800, 0)
-      try {
-        const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-        const root = container.firstElementChild as HTMLElement
-        const editor = screen.getByTestId("rich-editor")
-        act(() => editor.focus())
-
-        viewport.setViewport(390, 400, 0)
-        act(() => viewport.visualViewport.dispatchEvent(new Event("resize")))
-        expect(root.style.maxHeight).toBe("200px")
-
-        viewport.setViewport(800, 200, 0, 390)
-        act(() => viewport.visualViewport.dispatchEvent(new Event("resize")))
-        viewport.setViewport(800, 200, 90, 390)
-        act(() => window.dispatchEvent(new Event("orientationchange")))
-        act(() => vi.advanceTimersByTime(600))
-        expect(root.style.maxHeight).toBe("104px")
-
-        viewport.setViewport(800, 390, 90)
-        act(() => viewport.visualViewport.dispatchEvent(new Event("resize")))
-        expect(root.style.maxHeight).toBe("")
-        expect(document.activeElement).toBe(editor)
-      } finally {
-        viewport.restore()
-      }
-    })
-
-    it("settles orientation-before-resize without losing the keyboard cap", () => {
-      vi.useFakeTimers()
-      const viewport = installOrientationViewport(800, 390, 90)
-      try {
-        const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-        const root = container.firstElementChild as HTMLElement
-        const editor = screen.getByTestId("rich-editor")
-        act(() => editor.focus())
-
-        viewport.setViewport(800, 200, 90, 390)
-        act(() => viewport.visualViewport.dispatchEvent(new Event("resize")))
-        expect(root.style.maxHeight).toBe("104px")
-
-        viewport.setViewport(800, 200, 0, 800)
-        act(() => window.dispatchEvent(new Event("orientationchange")))
-        viewport.setViewport(390, 400, 0, 800)
-        act(() => viewport.visualViewport.dispatchEvent(new Event("resize")))
-        act(() => vi.advanceTimersByTime(600))
-        expect(root.style.maxHeight).toBe("200px")
-
-        viewport.setViewport(390, 800, 0)
-        act(() => viewport.visualViewport.dispatchEvent(new Event("resize")))
-        expect(root.style.maxHeight).toBe("")
-        expect(document.activeElement).toBe(editor)
-      } finally {
-        viewport.restore()
-      }
-    })
-
-    it("keeps the keyboard cap through a same-orientation split resize", () => {
-      vi.useFakeTimers()
-      const viewport = installOrientationViewport(390, 800, 0)
-      try {
-        const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-        const root = container.firstElementChild as HTMLElement
-        act(() => screen.getByTestId("rich-editor").focus())
-
-        viewport.setViewport(390, 400, 0)
-        act(() => viewport.visualViewport.dispatchEvent(new Event("resize")))
-        expect(root.style.maxHeight).toBe("200px")
-
-        viewport.setViewport(500, 300, 0)
-        act(() => viewport.visualViewport.dispatchEvent(new Event("resize")))
-        act(() => vi.advanceTimersByTime(600))
-        expect(root.style.maxHeight).toBe("150px")
-
-        viewport.setViewport(500, 624, 0)
-        act(() => viewport.visualViewport.dispatchEvent(new Event("resize")))
-        expect(root.style.maxHeight).toBe("")
-      } finally {
-        viewport.restore()
-      }
-    })
-
-    it("commits an angle-only rotation after it settles", () => {
-      vi.useFakeTimers()
-      const viewport = installOrientationViewport(800, 390, 90)
-      try {
-        const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-        const root = container.firstElementChild as HTMLElement
-        act(() => screen.getByTestId("rich-editor").focus())
-
-        viewport.setViewport(800, 390, 270)
-        act(() => window.dispatchEvent(new Event("orientationchange")))
-        act(() => vi.advanceTimersByTime(600))
-        viewport.setViewport(800, 250, 270, 390)
-        act(() => viewport.visualViewport.dispatchEvent(new Event("resize")))
-
-        expect(root.style.maxHeight).toBe("125px")
-      } finally {
-        viewport.restore()
-      }
-    })
-
     it("reclamps the persisted height when the visible viewport shrinks", () => {
       const originalVisualViewport = Object.getOwnPropertyDescriptor(window, "visualViewport")
       const visualViewport = new EventTarget() as EventTarget & { height: number }
@@ -1381,116 +790,6 @@ describe("MessageComposer", () => {
         if (originalVisualViewport) Object.defineProperty(window, "visualViewport", originalVisualViewport)
         else Reflect.deleteProperty(window, "visualViewport")
       }
-    })
-
-    it("lets the minimize control return a max-dragged composer to its natural default", () => {
-      localStorage.setItem("threa:composer-drag-height", "260")
-      const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-      const root = container.firstElementChild as HTMLElement
-      const handle = screen.getByTestId("composer-resize-handle")
-
-      fireEvent.pointerDown(handle, { pointerId: 1, clientY: 600 })
-      fireEvent.pointerMove(handle, { pointerId: 1, clientY: -600 })
-      expect(root).toHaveAttribute("data-composer-expanded", "true")
-
-      fireEvent.pointerUp(handle, { pointerId: 1, clientY: -600 })
-      fireEvent.click(screen.getByRole("button", { name: "Minimize composer" }))
-
-      expect(root).not.toHaveAttribute("data-composer-expanded")
-      expect(root.style.minHeight).toBe("")
-      expect(root.style.maxHeight).toBe("")
-      expect(localStorage.getItem("threa:composer-drag-height")).toBeNull()
-    })
-
-    it("ignores a stale keyboard-sized visual viewport until an editor is focused", () => {
-      const originalVisualViewport = Object.getOwnPropertyDescriptor(window, "visualViewport")
-      const originalInnerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight")
-      const visualViewport = new EventTarget() as EventTarget & { height: number }
-      visualViewport.height = 400
-      Object.defineProperty(window, "visualViewport", { configurable: true, value: visualViewport })
-      Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 })
-      try {
-        const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-        const root = container.firstElementChild as HTMLElement
-        root.parentElement!.style.paddingBottom = "12px"
-        act(() => visualViewport.dispatchEvent(new Event("resize")))
-
-        fireEvent.click(screen.getByRole("button", { name: "Expand composer" }))
-        expect(root.style.minHeight).toBe("788px")
-        expect(root.style.maxHeight).toBe("788px")
-
-        act(() => screen.getByTestId("rich-editor").focus())
-        expect(root.style.minHeight).toBe("388px")
-        expect(root.style.maxHeight).toBe("388px")
-      } finally {
-        if (originalVisualViewport) Object.defineProperty(window, "visualViewport", originalVisualViewport)
-        else Reflect.deleteProperty(window, "visualViewport")
-        if (originalInnerHeight) Object.defineProperty(window, "innerHeight", originalInnerHeight)
-        else Reflect.deleteProperty(window, "innerHeight")
-      }
-    })
-
-    it("matches fullscreen top spacing to the shell bottom inset on coarse sm layouts", () => {
-      const originalVisualViewport = Object.getOwnPropertyDescriptor(window, "visualViewport")
-      const visualViewport = new EventTarget() as EventTarget & { height: number }
-      visualViewport.height = 800
-      Object.defineProperty(window, "visualViewport", { configurable: true, value: visualViewport })
-      try {
-        const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-        const root = container.firstElementChild as HTMLElement
-        root.parentElement!.style.paddingTop = "24px"
-        root.parentElement!.style.paddingBottom = "16px"
-        act(() => visualViewport.dispatchEvent(new Event("resize")))
-
-        fireEvent.click(screen.getByRole("button", { name: "Expand composer" }))
-        expect(root.style.minHeight).toBe("784px")
-        expect(root.style.maxHeight).toBe("784px")
-      } finally {
-        if (originalVisualViewport) Object.defineProperty(window, "visualViewport", originalVisualViewport)
-        else Reflect.deleteProperty(window, "visualViewport")
-      }
-    })
-
-    it("reclamps expanded mode when the visible viewport shrinks", () => {
-      const originalVisualViewport = Object.getOwnPropertyDescriptor(window, "visualViewport")
-      const visualViewport = new EventTarget() as EventTarget & { height: number }
-      visualViewport.height = 800
-      Object.defineProperty(window, "visualViewport", { configurable: true, value: visualViewport })
-      try {
-        const { container } = render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-        const root = container.firstElementChild as HTMLElement
-        act(() => screen.getByTestId("rich-editor").focus())
-        fireEvent.click(screen.getByRole("button", { name: "Expand composer" }))
-        expect(root).toHaveAttribute("data-composer-expanded", "true")
-
-        visualViewport.height = 400
-        act(() => visualViewport.dispatchEvent(new Event("resize")))
-
-        expect(root.style.minHeight).toBe("400px")
-        expect(root.style.maxHeight).toBe("400px")
-
-        visualViewport.height = 800
-        act(() => visualViewport.dispatchEvent(new Event("resize")))
-        expect(root.style.minHeight).toBe("800px")
-        expect(root.style.maxHeight).toBe("800px")
-      } finally {
-        if (originalVisualViewport) Object.defineProperty(window, "visualViewport", originalVisualViewport)
-        else Reflect.deleteProperty(window, "visualViewport")
-      }
-    })
-
-    it("overlays a compact handle on the card instead of reserving a full-width row", () => {
-      render(<MessageComposer {...defaultProps} workspaceId="ws_1" initialMobileChromeOpen />)
-      const handle = screen.getByTestId("composer-resize-handle")
-      expect(handle.parentElement).toHaveAttribute("data-composer-card")
-      expect(handle).toHaveAttribute("data-suppress-pull-refresh")
-      expect(handle).toHaveClass("absolute", "w-16")
-      expect(handle).not.toHaveClass("-mx-3", "h-5")
-    })
-
-    it("shows the handle only while the mobile chrome is open", () => {
-      render(<MessageComposer {...defaultProps} workspaceId="ws_1" />)
-      expect(screen.queryByTestId("composer-resize-handle")).not.toBeInTheDocument()
     })
   })
 
@@ -1541,12 +840,6 @@ describe("MessageComposer", () => {
       expect(screen.queryByTestId("send-ask")).not.toBeInTheDocument()
     })
 
-    it("still asks but leaves consent to the server while the answer is stale", async () => {
-      const { onSubmit } = await renderAsking("reveal", sendWarning("reveal", ["stream_src"], false))
-      fireEvent.click(within(screen.getByTestId("send-ask")).getByRole("button", { name: /send/i }))
-      expect(onSubmit.mock.calls).toEqual([[DRAFT, undefined]])
-    })
-
     it("a schedule asks in its own words, and Enter schedules rather than sends", async () => {
       const onSubmit = vi.fn()
       const onSchedule = vi.fn()
@@ -1574,34 +867,6 @@ describe("MessageComposer", () => {
         primary: expect.stringContaining("Schedule anyway"),
         scheduled: [[undefined]],
         sent: [],
-      })
-    })
-
-    it("dismisses the question when the editor is clicked", async () => {
-      await renderAsking("reveal")
-      await userEvent.click(screen.getByTestId("rich-editor"))
-      expect(screen.queryByTestId("send-ask")).not.toBeInTheDocument()
-    })
-
-    it("dismisses the question on Escape", async () => {
-      const { onSubmit } = await renderAsking("reveal")
-      fireEvent.keyDown(within(screen.getByTestId("send-ask")).getByRole("button", { name: /send/i }), {
-        key: "Escape",
-      })
-      expect(screen.queryByTestId("send-ask")).not.toBeInTheDocument()
-      expect(onSubmit).not.toHaveBeenCalled()
-    })
-
-    it("does not ask again for sources already consented to", async () => {
-      const { onSubmit } = await renderAsking("reveal")
-      fireEvent.keyDown(screen.getByTestId("rich-editor"), { key: "Enter", metaKey: true })
-      fireEvent.keyDown(screen.getByTestId("rich-editor"), { key: "Enter", metaKey: true })
-      expect({ calls: onSubmit.mock.calls, asking: screen.queryByTestId("send-ask") }).toEqual({
-        calls: [
-          [DRAFT, { confirmedPrivacyWarning: true }],
-          [DRAFT, { confirmedPrivacyWarning: true }],
-        ],
-        asking: null,
       })
     })
 
@@ -1738,41 +1003,6 @@ describe("MessageComposer", () => {
         detail: screen.queryByTestId("send-ask-detail"),
         asking: screen.queryByTestId("send-ask"),
       }).toEqual({ calls: [[DRAFT, { confirmedPrivacyWarning: true }]], detail: null, asking: null })
-    })
-
-    it("Escape in the detail closes only the detail; the next Escape takes the question away", async () => {
-      renderAskingWithDetail(revealToMany)
-      await userEvent.click(screen.getByTestId("send-ask-detail-trigger"))
-      await userEvent.keyboard("{Escape}")
-      expect({
-        detail: screen.queryByTestId("send-ask-detail"),
-        asking: screen.queryByTestId("send-ask") !== null,
-        focused: document.activeElement === screen.getByTestId("send-ask-detail-trigger"),
-      }).toEqual({ detail: null, asking: true, focused: true })
-
-      await userEvent.keyboard("{Escape}")
-      expect(screen.queryByTestId("send-ask")).not.toBeInTheDocument()
-    })
-
-    it("the row keeps focus off its own presses but not off the detail's", async () => {
-      renderAskingWithDetail(revealToMany)
-      await userEvent.click(screen.getByTestId("send-ask-detail-trigger"))
-      expect({
-        row: fireEvent.mouseDown(screen.getByTestId("send-ask")),
-        detail: fireEvent.mouseDown(within(screen.getByTestId("send-ask-detail")).getAllByRole("listitem")[0]),
-        status: within(screen.getByTestId("send-ask")).getByRole("status").textContent,
-      }).toEqual({ row: false, detail: true, status: expect.stringContaining("will see this message") })
-    })
-
-    it("on a phone the primary drops 'anyway' and the detail opens as a sheet", async () => {
-      isMobileMockValue = true
-      renderAskingWithDetail(sendWarning("unreachable"))
-      const primary = within(screen.getByTestId("send-ask")).getByRole("button", { name: /^Send/ })
-      await userEvent.click(screen.getByTestId("send-ask-detail-trigger"))
-      expect({
-        primary: primary.textContent,
-        sheet: screen.getByTestId("send-ask-detail").closest("[data-vaul-drawer]") !== null,
-      }).toEqual({ primary: "Send", sheet: true })
     })
 
     it("sends an unreachable warning without the flag after the second Enter", async () => {

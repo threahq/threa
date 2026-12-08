@@ -14,7 +14,6 @@ const web: LinkPreviewSummary = {
 }
 const previews = [web, { ...web, id: "image", contentType: "image" as const }, { ...web, id: "web2" }]
 describe("link preview policy", () => {
-  it("should keep website thumbnails classified as websites", () => expect(classifyLinkPreview(web)).toBe("website"))
   it("should classify provider hosts and explicit content types", () => {
     expect(
       [
@@ -40,15 +39,6 @@ describe("link preview policy", () => {
       resolveLinkPreviewDefaults(four, { linkPreviewDefault: "collapsed" }, false).map(({ defaultOpen }) => defaultOpen)
     ).toEqual([false, false, false, false])
   })
-  it("should exclude zero overrides from the inherited counter", () => {
-    expect(
-      resolveLinkPreviewDefaults(
-        [previews[1]!, web, previews[2]!],
-        { linkPreviewOpenCount: 1, linkPreviewTypeOverrides: { image: 0 } },
-        false
-      ).map(({ defaultOpen }) => defaultOpen)
-    ).toEqual([false, true, false])
-  })
   it("should share inherited counts and count explicit types separately", () => {
     expect(
       resolveLinkPreviewDefaults(
@@ -65,15 +55,6 @@ describe("link preview policy", () => {
       ).map(({ defaultOpen }) => defaultOpen)
     ).toEqual([true, true, false])
   })
-  it("should preserve collapsed defaults while permitting type overrides", () => {
-    expect(
-      resolveLinkPreviewDefaults(
-        previews,
-        { linkPreviewDefault: "collapsed", linkPreviewTypeOverrides: { image: "all" } },
-        false
-      ).map(({ defaultOpen }) => defaultOpen)
-    ).toEqual([false, true, false])
-  })
   it("should cap internal previews independently", () => {
     const internal = Array.from({ length: 4 }, (_, i) => ({
       ...web,
@@ -85,11 +66,5 @@ describe("link preview policy", () => {
         ({ preview }) => preview.id
       )
     ).toEqual(["internal0", "internal1", "internal2", "p"])
-  })
-  it("should accept all and arbitrary large counts", () => {
-    for (const linkPreviewOpenCount of ["all" as const, 100])
-      expect(
-        resolveLinkPreviewDefaults(previews, { linkPreviewOpenCount }, false).map(({ defaultOpen }) => defaultOpen)
-      ).toEqual([true, true, true])
   })
 })

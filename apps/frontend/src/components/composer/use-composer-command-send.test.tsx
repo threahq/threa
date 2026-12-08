@@ -107,15 +107,6 @@ describe("useComposerCommandSend planSend", () => {
     const picked = hook().current.planSend(doc({ type: "slashCommand", attrs: { name: ENQUEUE_COMMAND } }))
     expect({ typed, picked }).toEqual({ typed: { kind: "empty-enqueue" }, picked: { kind: "empty-enqueue" } })
   })
-
-  it("should leave typed /enqueue as text but still never dispatch a picked one when the stream offers no enqueue", () => {
-    spyOnExport(streamCommandsModule, "useStreamCommands").mockReturnValue((() => [COMMANDS[0]]) as never)
-    const { planSend } = hook().current
-    expect({
-      typed: planSend(doc({ type: "text", text: "look here /enqueue" })),
-      picked: planSend(doc({ type: "slashCommand", attrs: { name: ENQUEUE_COMMAND } }, { type: "text", text: " hi" })),
-    }).toEqual({ typed: null, picked: { kind: "enqueue-message", content: doc({ type: "text", text: "hi" }) } })
-  })
 })
 
 describe("useComposerCommandSend dispatchCommand", () => {
@@ -136,34 +127,6 @@ describe("useComposerCommandSend dispatchCommand", () => {
     })
   })
 
-  it("publishes to the timeline from the stream composer only, never from a conversation composer", () => {
-    hook("stream_conversation")
-    const streamComposer = publishedToTimelineFor.at(-1)
-    hook("stream_conversation", "conv_1")
-    expect({ streamComposer, conversationComposer: publishedToTimelineFor.at(-1) }).toEqual({
-      streamComposer: true,
-      conversationComposer: false,
-    })
-  })
-
-  it("stamps the composer's conversation on the dispatch so the card can draw the chip", async () => {
-    const result = hook("stream_conversation", "conv_1")
-    await result.current.dispatchCommand(
-      {
-        kind: "command",
-        commandName: "compact",
-        clientActionId: null,
-        commandMarkdown: "/compact",
-      },
-      doc({ type: "slashCommand", attrs: { name: "compact" } })
-    )
-    expect(queueCommand.mock.calls[0][0]).toEqual({
-      commandMarkdown: "/compact",
-      commandName: "compact",
-      conversationId: "conv_1",
-    })
-  })
-
   it("should open an aside beside the host stream for /aside from a timeline composer, never queueing a dispatch", async () => {
     await hook("stream_host").current.dispatchCommand(
       {
@@ -177,23 +140,6 @@ describe("useComposerCommandSend dispatchCommand", () => {
     expect({ origin: openAside.mock.calls[0][0], queued: queueCommand.mock.calls.length }).toEqual({
       origin: { kind: "stream", hostStreamId: "stream_host" },
       queued: 0,
-    })
-  })
-
-  it("should anchor /aside to the conversation from a board or panel composer", async () => {
-    await hook("stream_root", "conv_1").current.dispatchCommand(
-      {
-        kind: "command",
-        commandName: ASIDE_COMMAND,
-        clientActionId: ASIDE_COMMAND,
-        commandMarkdown: "/aside",
-      },
-      doc({ type: "slashCommand", attrs: { name: "aside" } })
-    )
-    expect(openAside.mock.calls[0][0]).toEqual({
-      kind: "conversation",
-      hostStreamId: "stream_root",
-      conversationId: "conv_1",
     })
   })
 

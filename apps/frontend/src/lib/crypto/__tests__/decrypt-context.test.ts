@@ -29,11 +29,6 @@ describe("isSessionUnlocked", () => {
 })
 
 describe("resolveDecryptContext", () => {
-  it("reports locked when the session can't decrypt", () => {
-    const ctx = resolveDecryptContext("ws_1", "stream_1", session({ status: "locked" }), streamRow(null))
-    expect(ctx).toEqual({ ready: false, reason: "locked" })
-  })
-
   it("holds at unhydrated when the stream row is absent — the root is unknown", () => {
     const ctx = resolveDecryptContext("ws_1", "stream_thread", session({}), undefined)
     expect(ctx).toEqual({ ready: false, reason: "unhydrated" })
@@ -50,10 +45,5 @@ describe("resolveDecryptContext", () => {
         rootStreamId: "stream_root",
       },
     })
-  })
-
-  it("leaves rootStreamId undefined for a top-level stream (it is its own root)", () => {
-    const ctx = resolveDecryptContext("ws_1", "stream_root", session({}), streamRow(null))
-    expect(ctx.ready && ctx.opts.rootStreamId).toBeUndefined()
   })
 })

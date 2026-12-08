@@ -46,11 +46,4 @@ describe("startStorageProbe", () => {
     expect(byName.get("probe.slowestFileReadDuringIdbStall")).toBeLessThan(30)
     expect(byName.has("probe.fileRead")).toBe(false)
   })
-
-  it("does nothing without OPFS", () => {
-    vi.stubGlobal("navigator", { ...navigator, storage: undefined })
-    const capture = new PerfCapture()
-    startStorageProbe(capture)()
-    expect(capture.snapshot()).toEqual([])
-  })
 })

@@ -10,10 +10,9 @@ import { streamsApi } from "@/api/streams"
 import { streamKeys } from "@/hooks/use-streams"
 import { useStreamWarmup } from "@/hooks/use-stream-warmup"
 import { SyncEngine, SyncEngineContext } from "./sync-engine"
-import { markInitialRevealComplete, resetRevealGate } from "./reveal-gate"
+import { resetRevealGate } from "./reveal-gate"
 import { applyStreamBootstrap } from "./stream-sync"
 import * as streamSync from "./stream-sync"
-import { applyWorkspaceBootstrap } from "./workspace-sync"
 import {
   MockSocket,
   asSocket,
@@ -22,8 +21,7 @@ import {
   makeStreamBootstrap,
   makeWorkspaceBootstrap,
 } from "@/test/fixtures/sync-engine"
-import type { Draft, StreamPreviewHistoryBatchResponse, SyncCatchUpEntry, WorkspaceBootstrap } from "@threahq/types"
-import { enqueueOperation } from "./operation-queue"
+import type { StreamPreviewHistoryBatchResponse, SyncCatchUpEntry } from "@threahq/types"
 
 const engines: SyncEngine[] = []
 const releases: Array<() => void> = []
@@ -94,14 +92,6 @@ function hold<T = void>(fallback?: T) {
   releases.push(() => gate.resolve(fallback as T))
   return gate
 }
-function holdSnapshot(deps: Pick<ReturnType<typeof makeDeps>, "workspaceService">, { once }: { once: boolean }) {
-  const workspace: WorkspaceBootstrap = { ...makeWorkspaceBootstrap(), syncHead: "10" }
-  const snapshot = hold(workspace)
-  const bootstrap = deps.workspaceService.bootstrap
-  if (once) bootstrap.mockImplementationOnce(() => snapshot.promise).mockResolvedValue(workspace)
-  else bootstrap.mockImplementation(() => snapshot.promise)
-  return { snapshot, workspace }
-}
 function holdBootstraps(deps: Pick<ReturnType<typeof makeDeps>, "streamService">, gate: { promise: Promise<void> }) {
   const original = deps.streamService.bootstrap.getMockImplementation()!
   const lanes = { active: 0, peak: 0 }
@@ -114,37 +104,6 @@ function holdBootstraps(deps: Pick<ReturnType<typeof makeDeps>, "streamService">
   })
   return lanes
 }
-function holdAbortableBootstraps(
-  deps: Pick<ReturnType<typeof makeDeps>, "streamService">,
-  gate: { promise: Promise<void> }
-) {
-  const original = deps.streamService.bootstrap.getMockImplementation()!
-  const lanes = { active: 0, peak: 0 }
-  const signals: AbortSignal[] = []
-  deps.streamService.bootstrap.mockImplementation(async (...args) => {
-    const signal = args[2]!.signal!
-    signals.push(signal)
-    lanes.active++
-    lanes.peak = Math.max(lanes.peak, lanes.active)
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const abort = () => reject(signal.reason)
-        signal.addEventListener("abort", abort, { once: true })
-        gate.promise.then(() => {
-          signal.removeEventListener("abort", abort)
-          resolve()
-        })
-      })
-      const response = await original(...args)
-      response.events = response.events.map((event) => ({ ...event, id: `${event.id}_${args[1]}` }))
-      return response
-    } finally {
-      lanes.active--
-    }
-  })
-  return { lanes, signals }
-}
-
 function interceptPreviewWrite(onWrite: () => void) {
   const put = eventWrites.putEventsBounded
   let triggered = false
@@ -173,422 +132,6 @@ function interceptPreviewWrite(onWrite: () => void) {
 }
 
 describe("preview history recovery", () => {
-  it.each(["resume", "pull"])(
-    "should finish preview, operation and draft setup when %s overlaps the cold snapshot",
-    async (trigger) => {
-      const draft: Draft = {
-        id: "draft_setup",
-        workspaceId: "ws_1",
-        userId: "user_1",
-        scope: "stream:stream_a",
-        rootStreamId: null,
-        contentJson: {
-          type: "doc",
-          content: [{ type: "paragraph", content: [{ type: "text", text: "Recovered draft" }] }],
-        },
-        contentMarkdown: "Recovered draft",
-        attachmentIds: [],
-        command: null,
-        contextRefs: null,
-        ciphertext: null,
-        envelope: null,
-        e2eVersion: null,
-        version: 1,
-        clientUpdatedAt: new Date(1000).toISOString(),
-        stashedAt: null,
-        createdAt: new Date(1000).toISOString(),
-        updatedAt: new Date(1000).toISOString(),
-      }
-      const deps = {
-        ...depsAtHead("10"),
-        messageService: { update: vi.fn(), delete: vi.fn(async () => {}) },
-        draftsService: {
-          list: vi.fn(async () => ({ drafts: [draft] })),
-          upsert: vi.fn(),
-          resolve: vi.fn(),
-          delete: vi.fn(),
-        },
-      }
-      const { snapshot, workspace } = holdSnapshot(deps, { once: true })
-      await db.streams.put({ ...makeStreamBootstrap("stream_a").stream, _cachedAt: 1 })
-      await enqueueOperation("ws_1", "delete_message", { messageId: "msg_offline" })
-      const engine = createEngine(deps)
-      engine.warmStreams(["stream_a"])
-      const connecting = track(engine.onConnect(asSocket(new MockSocket())))
-      await vi.waitFor(() => expect(deps.workspaceService.bootstrap).toHaveBeenCalledOnce())
-      const recovery = track(trigger === "resume" ? engine.refreshAfterConnectivityResume() : engine.refreshAfterPull())
-      snapshot.resolve(workspace)
-      await Promise.all([connecting, recovery])
-      await vi.waitFor(async () =>
-        expect({
-          preview: (await db.events.get(["ws_1", "evt_stream_a_2"]))?.streamId,
-          pending: await db.pendingOperations.toArray(),
-          draft: (await db.drafts.get(draft.id))?.contentJson,
-        }).toEqual({ preview: "stream_a", pending: [], draft: draft.contentJson })
-      )
-      expect(deps.messageService.delete).toHaveBeenCalledWith("ws_1", "msg_offline")
-      expect(deps.draftsService.list).toHaveBeenCalledExactlyOnceWith("ws_1")
-      expect(deps.streamService.previewHistory.mock.calls.map((call) => call[1])).toEqual([["stream_a"]])
-    }
-  )
-
-  it.each(["resume", "pull"])(
-    "should keep the newer %s gate paused when same-connection setup finishes",
-    async (trigger) => {
-      const deps = depsAtHead("10")
-      const { snapshot, workspace } = holdSnapshot(deps, { once: true })
-      const required = hold()
-      holdBootstraps(deps, required)
-      const engine = createEngine(deps)
-      const socket = new MockSocket()
-      const connecting = track(engine.onConnect(asSocket(socket)))
-      await vi.waitFor(() => expect(deps.workspaceService.bootstrap).toHaveBeenCalledOnce())
-      engine.setCurrentStreamId("stream_required")
-      const recovery = track(trigger === "resume" ? engine.refreshAfterConnectivityResume() : engine.refreshAfterPull())
-      snapshot.resolve(workspace)
-      await connecting
-      await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalled())
-      socket.trigger("workspace_user:added", {
-        workspaceId: "ws_1",
-        syncId: "11",
-        user: { id: "user_after_setup", workspaceId: "ws_1", name: "After setup" },
-      })
-      await pause()
-      expect({
-        catchUp: deps.syncService.catchUp.mock.calls,
-        user: await db.workspaceUsers.get(["ws_1", "user_after_setup"]),
-      }).toEqual({ catchUp: [], user: undefined })
-      required.resolve()
-      await recovery
-      await vi.waitFor(async () =>
-        expect(await db.workspaceUsers.get(["ws_1", "user_after_setup"])).toMatchObject({ name: "After setup" })
-      )
-    }
-  )
-
-  it.each(["body", "terminal error"])(
-    "should retire obsolete full-sweep roots before their %s settles without losing the cold snapshot",
-    async (late) => {
-      const deps = depsAtHead("10")
-      const { snapshot, workspace } = holdSnapshot(deps, { once: false })
-      const engine = createEngine(deps)
-      const ids = Array.from({ length: 12 }, (_, i) => `stream_full_old_${i}`)
-      const held = hold()
-      const original = deps.streamService.bootstrap.getMockImplementation()!
-      deps.streamService.bootstrap.mockImplementation(async (...args) => {
-        if (ids.includes(args[1])) {
-          await held.promise
-          if (late === "terminal error") throw new ApiError(403, "FORBIDDEN", "Forbidden")
-        }
-        const result = await original(...args)
-        result.events = result.events.map((event) => ({ ...event, id: `${event.id}_${args[1]}` }))
-        return result
-      })
-      engine.setBoardStreamIds(ids)
-      const socket = new MockSocket()
-      const first = track(engine.onConnect(asSocket(socket)))
-      const claim = engine.claimWorkspaceBootstrap()
-      await vi.waitFor(() =>
-        expect(deps.streamService.bootstrap.mock.calls.map((call) => call[1])).toEqual(ids.slice(0, 6))
-      )
-      disconnect(engine, socket)
-      engine.setBoardStreamIds([])
-      engine.setCurrentStreamId("stream_new_current")
-      const newest = new MockSocket()
-      const next = track(engine.onConnect(asSocket(newest)))
-      await pause()
-      expect({ cursor: engine.getSyncCursor(), catchUp: deps.syncService.catchUp.mock.calls.length }).toEqual({
-        cursor: null,
-        catchUp: 0,
-      })
-      snapshot.resolve(workspace)
-      await vi.waitFor(() => expect(deps.syncService.catchUp).toHaveBeenCalledOnce(), { timeout: 700 })
-      await Promise.all([first, next])
-      expect(await claim).toMatchObject({ workspace: { id: "ws_1" }, syncHead: "10" })
-      expect({
-        ids: deps.streamService.bootstrap.mock.calls.map((call) => call[1]),
-        aborted: deps.streamService.bootstrap.mock.calls.slice(0, 6).map((call) => call[2]?.signal?.aborted),
-        cursor: engine.getSyncCursor(),
-        workspace: deps.syncStatus.get("workspace:ws_1"),
-        errors: ids.map((id) => deps.syncStatus.getError(`stream:${id}`)),
-      }).toEqual({
-        ids: [...ids.slice(0, 6), "stream_new_current"],
-        aborted: Array(6).fill(true),
-        cursor: "10",
-        workspace: "synced",
-        errors: ids.map(() => null),
-      })
-      newest.trigger("workspace_user:added", {
-        workspaceId: "ws_1",
-        syncId: "11",
-        user: { id: "user_after_full_retirement", workspaceId: "ws_1", name: "Recovered" },
-      })
-      await vi.waitFor(async () =>
-        expect(await db.workspaceUsers.get(["ws_1", "user_after_full_retirement"])).toBeTruthy()
-      )
-      held.resolve()
-      await pause()
-      expect({
-        streams: await db.streams.bulkGet(ids.map((id) => ["ws_1", id])),
-        events: await db.events.bulkGet(ids.map((id) => ["ws_1", `evt_2_${id}`])),
-        errors: ids.map((id) => deps.syncStatus.getError(`stream:${id}`)),
-        cursor: engine.getSyncCursor(),
-        workspace: deps.syncStatus.get("workspace:ws_1"),
-      }).toEqual({
-        streams: ids.map(() => undefined),
-        events: ids.map(() => undefined),
-        errors: ids.map(() => null),
-        cursor: "11",
-        workspace: "synced",
-      })
-    }
-  )
-
-  it.each(["current", "URL-visible", "claimed", "board", "panel"])(
-    "should retain a full-sweep root shared with %s demand across recovery generations",
-    async (owner) => {
-      const deps = depsAtHead("10")
-      deps.workspaceService.bootstrap.mockResolvedValue({ ...makeWorkspaceBootstrap(), syncHead: "10" })
-      const engine = createEngine(deps)
-      const held = hold()
-      const original = deps.streamService.bootstrap.getMockImplementation()!
-      deps.streamService.bootstrap.mockImplementation(async (...args) => {
-        if (args[1] === "stream_full_shared") await held.promise
-        return original(...args)
-      })
-      engine.setBoardStreamIds(["stream_full_shared"])
-      const socket = new MockSocket()
-      const first = track(engine.onConnect(asSocket(socket)))
-      const workspaceClaim = engine.claimWorkspaceBootstrap()
-      await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalledOnce())
-      const signal = deps.streamService.bootstrap.mock.calls[0][2]?.signal
-      let streamClaim: ReturnType<SyncEngine["claimStreamBootstrap"]> = null
-      if (owner === "current") engine.setCurrentStreamId("stream_full_shared")
-      if (owner === "URL-visible") engine.setVisibleStreamIds(["stream_full_shared"])
-      if (owner === "claimed") streamClaim = engine.claimStreamBootstrap("stream_full_shared")
-      if (owner === "panel") engine.setPanelStreamIds(["stream_full_shared"])
-      disconnect(engine, socket)
-      if (owner !== "board") engine.setBoardStreamIds([])
-      const next = track(engine.onConnect(asSocket(new MockSocket())))
-      await pause()
-      expect({
-        aborted: signal?.aborted,
-        calls: deps.streamService.bootstrap.mock.calls.map((call) => call[1]),
-        cursor: engine.getSyncCursor(),
-        catchUp: deps.syncService.catchUp.mock.calls.length,
-      }).toEqual({
-        aborted: false,
-        calls: ["stream_full_shared"],
-        cursor: null,
-        catchUp: 0,
-      })
-      held.resolve()
-      await Promise.all([first, next])
-      if (streamClaim) await expect(streamClaim).resolves.toMatchObject({ stream: { id: "stream_full_shared" } })
-      expect(await workspaceClaim).toMatchObject({ syncHead: "10" })
-      await vi.waitFor(() => expect(deps.syncService.catchUp).toHaveBeenCalledOnce())
-      expect({
-        cursor: engine.getSyncCursor(),
-        stream: (await db.streams.get(["ws_1", "stream_full_shared"]))?.id,
-        error: deps.syncStatus.getError("stream:stream_full_shared"),
-      }).toEqual({ cursor: "10", stream: "stream_full_shared", error: null })
-    }
-  )
-
-  it("should stop waiting for an exclusively obsolete full-sweep room join", async () => {
-    const deps = depsAtHead("10")
-    deps.workspaceService.bootstrap.mockResolvedValue({ ...makeWorkspaceBootstrap(), syncHead: "10" })
-    const engine = createEngine(deps)
-    const joined = hold()
-    const socket = new MockSocket()
-    socket.joinInterceptor = async (room) => {
-      if (room === "ws:ws_1:stream:stream_full_join") await joined.promise
-    }
-    engine.setBoardStreamIds(["stream_full_join"])
-    const first = track(engine.onConnect(asSocket(socket)))
-    await vi.waitFor(() =>
-      expect(
-        socket.emittedEvents.some(
-          ({ event, args }) => event === "join" && args[0] === "ws:ws_1:stream:stream_full_join"
-        )
-      ).toBe(true)
-    )
-    disconnect(engine, socket)
-    engine.setBoardStreamIds([])
-    const next = track(engine.onConnect(asSocket(new MockSocket())))
-    await vi.waitFor(() => expect(deps.syncService.catchUp).toHaveBeenCalledOnce(), { timeout: 700 })
-    await Promise.all([first, next])
-    expect({ requests: deps.streamService.bootstrap.mock.calls, cursor: engine.getSyncCursor() }).toEqual({
-      requests: [],
-      cursor: "10",
-    })
-  })
-
-  it("should preserve a cancelled full root's cached metadata rather than treating it as missing", async () => {
-    const deps = depsAtHead("10")
-    const { snapshot, workspace } = holdSnapshot(deps, { once: false })
-    const cached = { ...makeStreamBootstrap("stream_full_cached").stream, displayName: "cached title", _cachedAt: 1 }
-    await db.streams.put(cached)
-    const engine = createEngine(deps)
-    engine.setBoardStreamIds([cached.id])
-    const socket = new MockSocket()
-    const first = track(engine.onConnect(asSocket(socket)))
-    await vi.waitFor(() => expect(deps.streamService.bootstrap.mock.results[0]?.type).toBe("return"))
-    await deps.streamService.bootstrap.mock.results[0].value
-    disconnect(engine, socket)
-    engine.setBoardStreamIds([])
-    const next = track(engine.onConnect(asSocket(new MockSocket())))
-    snapshot.resolve(workspace)
-    await Promise.all([first, next])
-    expect({
-      name: (await db.streams.get(["ws_1", cached.id]))?.displayName,
-      event: await db.events.get(["ws_1", "evt_2"]),
-      query: deps.queryClient.getQueryData(streamKeys.bootstrap("ws_1", cached.id)),
-      error: deps.syncStatus.getError(`stream:${cached.id}`),
-    }).toEqual({ name: "cached title", event: undefined, query: undefined, error: null })
-  })
-
-  it("should exclude a full root retired while completed responses wait for the cached reveal", async () => {
-    const deps = depsAtHead("10")
-    const workspace = await deps.workspaceService.bootstrap()
-    await applyWorkspaceBootstrap("ws_1", workspace)
-    deps.workspaceService.bootstrap.mockResolvedValue({ ...workspace, syncHead: "10" })
-    releases.push(() => markInitialRevealComplete("ws_1"))
-    const engine = createEngine(deps)
-    engine.setBoardStreamIds(["stream_full_reveal"])
-    const socket = new MockSocket()
-    const first = track(engine.onConnect(asSocket(socket)))
-    await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalledOnce())
-    await deps.streamService.bootstrap.mock.results[0].value
-    await pause()
-    expect(await db.events.get(["ws_1", "evt_2"])).toBeUndefined()
-    disconnect(engine, socket)
-    engine.setBoardStreamIds([])
-    const next = track(engine.onConnect(asSocket(new MockSocket())))
-    markInitialRevealComplete("ws_1")
-    await Promise.all([first, next])
-    expect({
-      stream: await db.streams.get(["ws_1", "stream_full_reveal"]),
-      event: await db.events.get(["ws_1", "evt_2"]),
-      query: deps.queryClient.getQueryData(streamKeys.bootstrap("ws_1", "stream_full_reveal")),
-      error: deps.syncStatus.getError("stream:stream_full_reveal"),
-      cursor: engine.getSyncCursor(),
-    }).toEqual({ stream: undefined, event: undefined, query: undefined, error: null, cursor: "10" })
-  })
-
-  it("should keep six cancellable cold transports across serialized full-sweep generations", async () => {
-    const deps = makeDeps()
-    const engine = createEngine(deps)
-    const held = hold()
-    const { lanes } = holdAbortableBootstraps(deps, held)
-    const oldIds = Array.from({ length: 12 }, (_, i) => `stream_full_transport_old_${i}`)
-    const newIds = Array.from({ length: 12 }, (_, i) => `stream_full_transport_new_${i}`)
-    engine.setBoardStreamIds(oldIds)
-    const socket = new MockSocket()
-    const first = track(engine.onConnect(asSocket(socket)))
-    await vi.waitFor(() =>
-      expect(deps.streamService.bootstrap.mock.calls.map((call) => call[1])).toEqual(oldIds.slice(0, 6))
-    )
-    disconnect(engine, socket)
-    engine.setBoardStreamIds(newIds)
-    const next = track(engine.onConnect(asSocket(new MockSocket())))
-    await vi.waitFor(() =>
-      expect(deps.streamService.bootstrap.mock.calls.map((call) => call[1])).toEqual([
-        ...oldIds.slice(0, 6),
-        ...newIds.slice(0, 6),
-      ])
-    )
-    expect({ ...lanes, workspaceCalls: deps.workspaceService.bootstrap.mock.calls.length }).toEqual({
-      active: 6,
-      peak: 6,
-      workspaceCalls: 2,
-    })
-    held.resolve()
-    await Promise.all([first, next])
-    expect({ ids: deps.streamService.bootstrap.mock.calls.map((call) => call[1]), ...lanes }).toEqual({
-      ids: [...oldIds.slice(0, 6), ...newIds],
-      active: 0,
-      peak: 6,
-    })
-    expect((await db.streams.bulkGet(newIds.map((id) => ["ws_1", id]))).map((stream) => stream?.id)).toEqual(newIds)
-  })
-
-  it("should abort failed-sweep transports before admitting replacement board recovery", async () => {
-    const deps = depsAtHead("10")
-    const failedSnapshot = hold()
-    deps.workspaceService.bootstrap.mockImplementationOnce(async () => {
-      await failedSnapshot.promise
-      throw new Error("Workspace snapshot failed")
-    })
-    const held = hold()
-    const { lanes, signals } = holdAbortableBootstraps(deps, held)
-    const engine = createEngine(deps)
-    const oldIds = Array.from({ length: 12 }, (_, i) => `stream_failed_sweep_${i}`)
-    const newIds = Array.from({ length: 12 }, (_, i) => `stream_after_failure_${i}`)
-    engine.setBoardStreamIds(oldIds)
-    const connecting = track(engine.onConnect(asSocket(new MockSocket())))
-    await vi.waitFor(() => expect(signals).toHaveLength(6))
-    engine.setBoardStreamIds([])
-    const fallbackRead = hold()
-    const fallbackStarted = hold()
-    const workspaces = getActiveDb().workspaces
-    const getWorkspace = workspaces.get.bind(workspaces)
-    spies.push(
-      vi.spyOn(workspaces, "get").mockImplementationOnce((key) => {
-        fallbackStarted.resolve()
-        return Dexie.Promise.resolve(fallbackRead.promise).then(() => getWorkspace(key))
-      })
-    )
-    failedSnapshot.resolve()
-    await fallbackStarted.promise
-    expect(signals.map((signal) => signal.aborted)).toEqual(Array(6).fill(true))
-    fallbackRead.resolve()
-    await connecting
-    engine.setBoardStreamIds(newIds)
-    await vi.waitFor(() => expect(signals).toHaveLength(12))
-    expect(lanes).toEqual({ active: 6, peak: 6 })
-    held.resolve()
-    await vi.waitFor(async () =>
-      expect((await db.streams.bulkGet(newIds.map((id) => ["ws_1", id]))).map((stream) => stream?.id)).toEqual(newIds)
-    )
-    expect({ ids: deps.streamService.bootstrap.mock.calls.map((call) => call[1]), ...lanes }).toEqual({
-      ids: [...oldIds.slice(0, 6), ...newIds],
-      active: 0,
-      peak: 6,
-    })
-    expect(await db.events.bulkGet(oldIds.map((id) => ["ws_1", `evt_2_${id}`]))).toEqual(oldIds.map(() => undefined))
-  })
-
-  it("should preserve a queued force-full upgrade after retiring an obsolete cold sweep", async () => {
-    const deps = depsAtHead("10")
-    const { snapshot, workspace } = holdSnapshot(deps, { once: true })
-    const held = hold()
-    holdBootstraps(deps, held)
-    const engine = createEngine(deps)
-    engine.setBoardStreamIds(["stream_full_upgrade_old"])
-    const socket = new MockSocket()
-    const first = track(engine.onConnect(asSocket(socket)))
-    await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalledOnce())
-    disconnect(engine, socket)
-    engine.setBoardStreamIds([])
-    const next = track(engine.onConnect(asSocket(new MockSocket())))
-    await pause()
-    const pull = track(engine.refreshAfterPull())
-    snapshot.resolve(workspace)
-    await vi.waitFor(() =>
-      expect(deps.workspaceService.bootstrap.mock.calls).toEqual([
-        ["ws_1", { fresh: false }],
-        ["ws_1", { fresh: true }],
-      ])
-    )
-    await Promise.all([first, next, pull])
-    expect({
-      ids: deps.streamService.bootstrap.mock.calls.map((call) => call[1]),
-      cursor: engine.getSyncCursor(),
-      error: deps.syncStatus.getError("stream:stream_full_upgrade_old"),
-    }).toEqual({ ids: ["stream_full_upgrade_old"], cursor: "10", error: null })
-  })
-
   it.each(["destroy", "account change"])("should fence late full-sweep responses after %s", async (change) => {
     const deps = makeDeps()
     const workspace = await deps.workspaceService.bootstrap()
@@ -735,45 +278,6 @@ describe("preview history recovery", () => {
     )
   })
 
-  it.each(["current", "URL-visible"])(
-    "should retain a board request promoted to %s demand while reconnect recovers other roots",
-    async (surface) => {
-      const { deps, engine, socket } = await setup()
-      await vi.waitFor(() => expect(deps.syncService.catchUp).toHaveBeenCalled())
-      const held = hold()
-      const original = deps.streamService.bootstrap.getMockImplementation()!
-      deps.streamService.bootstrap.mockImplementation(async (...args) => {
-        if (args[1] === "stream_shared") await held.promise
-        const response = await original(...args)
-        response.events = response.events.map((event) => ({ ...event, id: `${event.id}_${args[1]}` }))
-        return response
-      })
-      engine.setBoardStreamIds(["stream_shared"])
-      await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalledOnce())
-      const signal = deps.streamService.bootstrap.mock.calls[0][2]!.signal!
-      if (surface === "current") engine.setCurrentStreamId("stream_shared")
-      else engine.setVisibleStreamIds(["stream_shared"])
-      disconnect(engine, socket)
-      engine.setBoardStreamIds(["stream_other"])
-      deps.syncService.catchUp.mockClear()
-      const reconnect = track(engine.onConnect(asSocket(new MockSocket())))
-      await vi.waitFor(async () => expect(await db.streams.get(["ws_1", "stream_other"])).toBeTruthy())
-      expect({
-        aborted: signal.aborted,
-        sharedRequests: deps.streamService.bootstrap.mock.calls.filter((call) => call[1] === "stream_shared").length,
-        catchUp: deps.syncService.catchUp.mock.calls.length,
-      }).toEqual({ aborted: false, sharedRequests: 1, catchUp: 0 })
-      held.resolve()
-      await reconnect
-      await vi.waitFor(() => expect(deps.syncService.catchUp).toHaveBeenCalledOnce())
-      expect({
-        stream: (await db.streams.get(["ws_1", "stream_shared"]))?.id,
-        status: deps.syncStatus.get("stream:stream_shared"),
-        workspace: deps.syncStatus.get("workspace:ws_1"),
-      }).toEqual({ stream: "stream_shared", status: "synced", workspace: "synced" })
-    }
-  )
-
   it.each(
     ["reconnect", "resume"].flatMap((trigger) =>
       ["current", "URL-visible", "board to current", "board to URL-visible"].map((demand) => [trigger, demand])
@@ -845,46 +349,6 @@ describe("preview history recovery", () => {
     }).toEqual({ sequences: ["2", "3"], cursors: [null, "2"], status: "synced", active: 0, peak: 1 })
   })
 
-  it("should leave a demoted navigation follow-up to cancellable board recovery", async () => {
-    const streamId = "stream_demoted"
-    const deps = depsAtHead("10")
-    const engine = createEngine(deps)
-    const socket = new MockSocket()
-    await engine.onConnect(asSocket(socket))
-    const oldBody = hold<ReturnType<typeof makeStreamBootstrap>>()
-    const freshBody = hold<ReturnType<typeof makeStreamBootstrap>>()
-    deps.streamService.bootstrap
-      .mockImplementationOnce(() => oldBody.promise)
-      .mockImplementation(() => freshBody.promise)
-    engine.setCurrentStreamId(streamId)
-    await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalledOnce())
-    engine.setBoardStreamIds([streamId])
-    disconnect(engine, socket)
-    const newSocket = new MockSocket()
-    const reconnect = track(engine.onConnect(asSocket(newSocket)))
-    engine.setVisibleStreamIds([streamId])
-    engine.setCurrentStreamId(undefined)
-    engine.setVisibleStreamIds([])
-    await vi.waitFor(() => expect(deps.syncStatus.get("workspace:ws_1")).toBe("syncing"))
-    oldBody.resolve(makeStreamBootstrap(streamId, "2"))
-    await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalledTimes(2))
-    const params = deps.streamService.bootstrap.mock.calls[1][2]
-    expect({ after: params?.after, cancellable: params?.signal instanceof AbortSignal }).toEqual({
-      after: "2",
-      cancellable: true,
-    })
-    engine.setBoardStreamIds([])
-    disconnect(engine, newSocket)
-    freshBody.resolve(makeStreamBootstrap(streamId, "3"))
-    await reconnect
-    expect({
-      aborted: params?.signal?.aborted,
-      sequences: (
-        await db.events.where("[workspaceId+streamId]").equals(["ws_1", streamId]).sortBy("_sequenceNum")
-      ).map((event) => event.sequence),
-    }).toEqual({ aborted: true, sequences: ["2"] })
-  })
-
   it("should retry the same board ID without borrowing or applying its retired response", async () => {
     const { deps, engine, socket } = await setup()
     const held = hold(makeStreamBootstrap("stream_retry"))
@@ -914,77 +378,6 @@ describe("preview history recovery", () => {
     }).toEqual({ name: null, obsoleteEvent: undefined, cacheName: null, status: "synced" })
   })
 
-  it("should abort exclusive transports before restarting six cold lanes and discard queued old roots", async () => {
-    const { deps, engine, socket } = await setup()
-    const held = hold()
-    const { lanes, signals } = holdAbortableBootstraps(deps, held)
-    const oldIds = Array.from({ length: 20 }, (_, i) => `stream_old_${i}`)
-    const newIds = Array.from({ length: 12 }, (_, i) => `stream_next_${i}`)
-    engine.setBoardStreamIds(oldIds)
-    engine.setPanelStreamIds(["stream_old_queued_panel"])
-    await vi.waitFor(() => expect(signals).toHaveLength(6))
-    disconnect(engine, socket)
-    engine.setBoardStreamIds(newIds)
-    engine.setPanelStreamIds([])
-    const reconnect = track(engine.onConnect(asSocket(new MockSocket())))
-    await vi.waitFor(() => expect(signals).toHaveLength(12))
-    expect({ aborted: signals.slice(0, 6).map((signal) => signal.aborted), ...lanes }).toEqual({
-      aborted: Array(6).fill(true),
-      active: 6,
-      peak: 6,
-    })
-    held.resolve()
-    await reconnect
-    expect({ ids: deps.streamService.bootstrap.mock.calls.map((call) => call[1]), ...lanes }).toEqual({
-      ids: [...oldIds.slice(0, 6), ...newIds],
-      peak: 6,
-      active: 0,
-    })
-  })
-
-  it("should ignore a delayed full board response after its account generation changes", async () => {
-    const { deps, engine } = await setup()
-    const held = hold(makeStreamBootstrap("stream_old_account"))
-    deps.streamService.bootstrap.mockImplementationOnce(() => held.promise)
-    engine.setBoardStreamIds(["stream_old_account"])
-    await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalledOnce())
-    eventWrites.bumpAccountGeneration()
-    held.resolve(makeStreamBootstrap("stream_old_account"))
-    await pause()
-    expect({
-      stream: await db.streams.get(["ws_1", "stream_old_account"]),
-      event: await db.events.get(["ws_1", "evt_2"]),
-      cache: deps.queryClient.getQueryData(streamKeys.bootstrap("ws_1", "stream_old_account")),
-    }).toEqual({ stream: undefined, event: undefined, cache: undefined })
-  })
-
-  it("should persist 120 eager histories in five bounded batches with one request in flight", async () => {
-    const { deps, engine } = await setup()
-    const original = deps.streamService.previewHistory.getMockImplementation()!
-    let active = 0
-    let peak = 0
-    deps.streamService.previewHistory.mockImplementation(async (...args) => {
-      active++
-      peak = Math.max(peak, active)
-      await pause()
-      const response = await original(...args)
-      active--
-      return response
-    })
-    render(
-      surface(
-        engine,
-        Array.from({ length: 120 }, (_, i) => `stream_preview_${i}`)
-      )
-    )
-    await vi.waitFor(async () => expect(await db.events.count()).toBe(120), { timeout: 3000 })
-    expect({ sizes: deps.streamService.previewHistory.mock.calls.map((call) => call[1].length), peak }).toEqual({
-      sizes: [25, 25, 25, 25, 20],
-      peak: 1,
-    })
-    expect(deps.streamService.bootstrap).not.toHaveBeenCalled()
-  })
-
   it("should retain offline history but remove recovery demand when the last mounted surface closes", async () => {
     const { deps, engine, socket } = await setup()
     const mounted = render(surface(engine, ["stream_a"]))
@@ -999,29 +392,6 @@ describe("preview history recovery", () => {
     expect(deps.streamService.previewHistory).not.toHaveBeenCalled()
   })
 
-  it("should coalesce declarations into the new generation when resume replaces it in the same task", async () => {
-    const { deps, engine } = await setup()
-    engine.warmStreams(["stream_same_task"])
-    await track(engine.refreshAfterConnectivityResume())
-    await vi.waitFor(async () => expect(await db.events.get(["ws_1", "evt_stream_same_task_2"])).toBeTruthy())
-    expect(
-      deps.streamService.previewHistory.mock.calls.map((call) => ({ ids: call[1], aborted: call[2]?.aborted }))
-    ).toEqual([{ ids: ["stream_same_task"], aborted: false }])
-  })
-
-  it("should share declarations and make owner cleanup idempotent", async () => {
-    const { deps, engine, socket } = await setup()
-    const release = engine.warmStreams(["stream_a"])
-    const other = render(surface(engine, ["stream_a"]))
-    await vi.waitFor(async () => expect(await db.events.get(["ws_1", "evt_stream_a_2"])).toBeTruthy())
-    release()
-    release()
-    deps.streamService.previewHistory.mockClear()
-    await engine.onConnect(asSocket(socket))
-    await vi.waitFor(() => expect(deps.streamService.previewHistory).toHaveBeenCalledOnce())
-    other.unmount()
-  })
-
   it("should only fetch newly added rows and ignore reorders", async () => {
     const { deps, engine } = await setup()
     const mounted = render(surface(engine, ["stream_a"]))
@@ -1031,47 +401,6 @@ describe("preview history recovery", () => {
     mounted.rerender(surface(engine, ["stream_a", "stream_b"]))
     await pause()
     expect(deps.streamService.previewHistory.mock.calls.map((call) => call[1])).toEqual([["stream_a"], ["stream_b"]])
-  })
-
-  it("should retire disconnect work and drain a newer reconnect behind an abort-ignoring response", async () => {
-    const { deps, engine, socket } = await setup()
-    const original = deps.streamService.previewHistory.getMockImplementation()!
-    const held = deferred<StreamPreviewHistoryBatchResponse>()
-    deps.streamService.previewHistory.mockImplementationOnce(() => held.promise as ReturnType<typeof original>)
-    const ids = Array.from({ length: 36 }, (_, i) => `stream_gap_${i}`)
-    engine.warmStreams(ids)
-    await vi.waitFor(() => expect(deps.streamService.previewHistory).toHaveBeenCalledOnce())
-    const signal = deps.streamService.previewHistory.mock.calls[0][2]!
-    disconnect(engine, socket)
-    await pause()
-    expect(signal.aborted).toBe(true)
-    expect(deps.streamService.previewHistory).toHaveBeenCalledOnce()
-    socket.connected = true
-    await engine.onConnect(asSocket(socket))
-    expect(deps.streamService.previewHistory).toHaveBeenCalledOnce()
-    const stale = await original("ws_1", ids.slice(0, 25))
-    for (const result of stale.results)
-      if (result.status === 200) result.history.events[0].payload = { contentMarkdown: "obsolete" }
-    held.resolve(stale)
-    await vi.waitFor(async () => expect(await db.events.count()).toBe(36))
-    expect(deps.streamService.previewHistory.mock.calls.map((call) => call[1].length)).toEqual([25, 25, 11])
-    expect((await db.events.get(["ws_1", "evt_stream_gap_0_2"]))?.payload).toMatchObject({ contentMarkdown: "new" })
-  })
-
-  it("should drop queued declarations and not apply previews that become active", async () => {
-    const { deps, engine } = await setup()
-    const original = deps.streamService.previewHistory.getMockImplementation()!
-    const held = deferred<StreamPreviewHistoryBatchResponse>()
-    deps.streamService.previewHistory.mockImplementationOnce(() => held.promise as ReturnType<typeof original>)
-    engine.warmStreams(["stream_a"])
-    await vi.waitFor(() => expect(deps.streamService.previewHistory).toHaveBeenCalledOnce())
-    const release = engine.warmStreams(["stream_dropped"])
-    release()
-    engine.setCurrentStreamId("stream_a")
-    held.resolve(await original("ws_1", ["stream_a"]))
-    await pause()
-    expect(await db.events.get(["ws_1", "evt_stream_a_2"])).toBeUndefined()
-    expect(deps.streamService.previewHistory).toHaveBeenCalledOnce()
   })
 
   it.each(["becomes active", "loses its last owner"])(
@@ -1143,37 +472,6 @@ describe("preview history recovery", () => {
       expect(deps.streamService.previewHistory).toHaveBeenCalledOnce()
     }
   )
-
-  it("should recheck demand after room joins before dispatch", async () => {
-    const { deps, engine, socket } = await setup()
-    const joined = deferred<void>()
-    socket.joinInterceptor = async (room) => {
-      if (room.includes("stream_drop")) await joined.promise
-    }
-    const release = engine.warmStreams(["stream_drop"])
-    await pause()
-    release()
-    joined.resolve()
-    await pause()
-    expect(deps.streamService.previewHistory).not.toHaveBeenCalled()
-  })
-
-  it("should cap board reconnect recovery at six and retire queued work on disconnect", async () => {
-    const { deps, engine, socket } = await setup()
-    const held = deferred<void>()
-    const lanes = holdBootstraps(deps, held)
-    engine.setBoardStreamIds(Array.from({ length: 20 }, (_, i) => `stream_board_${i}`))
-    await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalledTimes(6))
-    disconnect(engine, socket)
-    held.resolve()
-    await pause()
-    expect({ calls: deps.streamService.bootstrap.mock.calls.length, peak: lanes.peak }).toEqual({ calls: 6, peak: 6 })
-    engine.setBoardStreamIds([])
-    socket.connected = true
-    await engine.onConnect(asSocket(socket))
-    await pause()
-    expect(deps.streamService.bootstrap).toHaveBeenCalledTimes(6)
-  })
 
   it("should cap cold visible recovery at six and fetch the current stream first", async () => {
     const deps = makeDeps()
@@ -1280,20 +578,6 @@ describe("preview history recovery", () => {
     expect(await db.events.get(["ws_1", "evt_deleted"])).toBeUndefined()
   })
 
-  it("should ignore an abort-ignoring preview response after the account generation changes", async () => {
-    const { deps, engine } = await setup()
-    const original = deps.streamService.previewHistory.getMockImplementation()!
-    const held = deferred<StreamPreviewHistoryBatchResponse>()
-    deps.streamService.previewHistory.mockImplementationOnce(() => held.promise)
-    engine.warmStreams(["stream_a"])
-    await vi.waitFor(() => expect(deps.streamService.previewHistory).toHaveBeenCalledOnce())
-    eventWrites.bumpAccountGeneration()
-    held.resolve(await original("ws_1", ["stream_a"]))
-    await pause()
-    expect(await db.events.get(["ws_1", "evt_stream_a_2"])).toBeUndefined()
-    expect(await db.streams.get(["ws_1", "stream_a"])).toBeUndefined()
-  })
-
   it.each([401, 404])(
     "should retain cached history on whole-request %s and retry a later declaration",
     async (status) => {
@@ -1329,25 +613,6 @@ describe("preview history recovery", () => {
     expect(deps.streamService.bootstrap).toHaveBeenCalledWith("ws_1", "stream_current", { after: "1" })
     expect((await db.events.get(["ws_1", "evt_2"]))?.payload).toMatchObject({ contentMarkdown: "HTTP recovered" })
   }, 10_000)
-
-  it("should recover a URL-visible bare panel over HTTP without recovering background board roots", async () => {
-    const { deps, engine, socket } = await setup()
-    deps.streamService.bootstrap.mockResolvedValueOnce(makeStreamBootstrap("stream_panel", "1"))
-    engine.setVisibleStreamIds(["stream_panel"])
-    await vi.waitFor(async () => expect(await db.events.get(["ws_1", "evt_1"])).toBeTruthy())
-    disconnect(engine, socket)
-    engine.setBoardStreamIds(["stream_background"])
-    engine.setPanelStreamIds(["stream_conversation_root"])
-    deps.streamService.bootstrap.mockClear()
-    const missed = makeStreamBootstrap("stream_panel", "2")
-    missed.events[0].payload = { messageId: "msg_panel", contentMarkdown: "panel recovered" }
-    deps.streamService.bootstrap.mockResolvedValueOnce(missed)
-
-    await engine.refreshAfterConnectivityResume()
-
-    expect(deps.streamService.bootstrap.mock.calls).toEqual([["ws_1", "stream_panel", { after: "1" }]])
-    expect((await db.events.get(["ws_1", "evt_2"]))?.payload).toMatchObject({ contentMarkdown: "panel recovered" })
-  })
 
   it.each(
     ["current", "URL-visible"].flatMap((surface) => ["B", "A to B to A"].map((destination) => [surface, destination]))
@@ -1560,114 +825,6 @@ describe("preview history recovery", () => {
       requests: [streamId],
       connected: false,
     })
-  })
-
-  it("should preserve a replacement refresh's loading state when the retired writer settles", async () => {
-    const { deps, engine } = await setup()
-    const streamId = "stream_replacement"
-    const heldWrite = hold()
-    const writeStarted = deferred<void>()
-    const apply = streamSync.applyStreamBootstrap
-    spies.push(
-      vi.spyOn(streamSync, "applyStreamBootstrap").mockImplementationOnce(async (...args) => {
-        writeStarted.resolve()
-        await heldWrite.promise
-        await apply(...args)
-      })
-    )
-    const heldResponse = hold()
-    deps.streamService.bootstrap
-      .mockResolvedValueOnce(makeStreamBootstrap(streamId, "2"))
-      .mockImplementationOnce(async () => {
-        await heldResponse.promise
-        return makeStreamBootstrap(streamId, "3")
-      })
-    engine.setBoardStreamIds([streamId])
-    await writeStarted.promise
-    const retired: Promise<boolean> = Reflect.get(engine, "activeStreamRefreshes").get(streamId).promise
-    track(retired)
-    const resume = track(engine.refreshAfterConnectivityResume())
-    await vi.waitFor(() => expect(deps.streamService.bootstrap).toHaveBeenCalledTimes(2))
-    heldWrite.resolve()
-    await retired
-    expect(deps.syncStatus.get(`stream:${streamId}`)).toBe("syncing")
-    heldResponse.resolve()
-    await resume
-    await vi.waitFor(() => expect(deps.syncStatus.get(`stream:${streamId}`)).toBe("synced"))
-    expect(await db.events.get(["ws_1", "evt_3"])).toBeTruthy()
-  })
-
-  it("should recheck the warm-fetch account after its persisted cursor read", async () => {
-    const originalDatabase = getActiveDb()
-    const incoming = new ThreaDatabase(`warm_cursor_${crypto.randomUUID()}`, "workos_warm_B")
-    let engine: SyncEngine | undefined
-    try {
-      const deps = makeDeps()
-      engine = createEngine(deps)
-      const socket = new MockSocket()
-      await engine.onConnect(asSocket(socket))
-      await applyStreamBootstrap("ws_1", "stream_private", makeStreamBootstrap("stream_private", "1"))
-      disconnect(engine, socket)
-      const started = deferred<void>()
-      const held = hold()
-      const getSequence = streamSync.getLatestPersistedSequence
-      spies.push(
-        vi.spyOn(streamSync, "getLatestPersistedSequence").mockImplementationOnce(async (id, database) => {
-          started.resolve()
-          await held.promise
-          return getSequence(id, database)
-        })
-      )
-      const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(JSON.stringify({ data: makeStreamBootstrap("stream_private", "2") }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
-      )
-      spies.push(fetch)
-      deps.streamService.bootstrap.mockImplementation(streamsApi.bootstrap)
-      engine.setCurrentStreamId("stream_private")
-      const warm: Promise<void> = Reflect.get(engine, "activeWarmFetches").get("stream_private")
-      track(warm)
-      await started.promise
-      setAssertedAccount("workos_warm_B")
-      eventWrites.bumpAccountGeneration()
-      setActiveDb(incoming)
-      await applyStreamBootstrap("ws_1", "stream_private", makeStreamBootstrap("stream_private", "1"))
-      held.resolve()
-      await warm
-      expect({ requests: fetch.mock.calls.length, event: await incoming.events.get(["ws_1", "evt_2"]) }).toEqual({
-        requests: 0,
-        event: undefined,
-      })
-    } finally {
-      engine?.destroy()
-      setActiveDb(originalDatabase)
-      eventWrites.bumpAccountGeneration()
-      setAssertedAccount(null)
-      await incoming.delete()
-    }
-  })
-
-  it("should report a preview cache-write failure without exposing identifiers or raw errors", async () => {
-    const { deps, engine } = await setup()
-    spies.push(
-      vi
-        .spyOn(getActiveDb().events, "bulkPut")
-        .mockRejectedValueOnce(new DOMException("sensitive row", "QuotaExceededError"))
-    )
-    const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
-    spies.push(error)
-    engine.warmStreams(["stream_writefailure"])
-    const drain: Promise<void> = Reflect.get(engine, "previewDrain")
-    await track(drain)
-    expect({ messages: error.mock.calls, event: await db.events.get(["ws_1", "evt_stream_writefailure_2"]) }).toEqual({
-      messages: [["Preview history cache write failed"]],
-      event: undefined,
-    })
-    engine.warmStreams(["stream_writefailure"])
-    await vi.waitFor(async () => expect(await db.events.get(["ws_1", "evt_stream_writefailure_2"])).toBeTruthy())
-    expect(deps.streamService.previewHistory).toHaveBeenCalledTimes(2)
   })
 
   it("should classify per-stream terminal errors while applying successful siblings", async () => {

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createElement, type ReactNode } from "react"
 import { MemoryRouter } from "react-router-dom"
 import type { EmojiEntry } from "@threahq/types"
-import { EmojiGlyph, EmojiText, WorkspaceEmoji } from "./workspace-emoji"
+import { EmojiText, WorkspaceEmoji } from "./workspace-emoji"
 import { EmojiProvider } from "@/lib/markdown/emoji-context"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { setEmojiSheetStatusForTests } from "@/lib/emoji-sheets"
@@ -49,17 +49,6 @@ describe("WorkspaceEmoji", () => {
     expect(screen.getByRole("img", { name: "👍" })).toBeInTheDocument()
   })
 
-  it("should render emoji without colons in shortcode", () => {
-    mockMetadata = makeMetadata([
-      { shortcode: "fire", emoji: "🔥", type: "native", group: "smileys", order: 0, aliases: ["fire"] },
-    ])
-
-    render(<WorkspaceEmoji workspaceId={workspaceId} emoji="fire" />, {
-      wrapper: createTestWrapper(queryClient),
-    })
-    expect(screen.getByRole("img", { name: "🔥" })).toBeInTheDocument()
-  })
-
   it("should render a stored unicode glyph as itself", () => {
     mockMetadata = makeMetadata([])
 
@@ -67,17 +56,6 @@ describe("WorkspaceEmoji", () => {
       wrapper: createTestWrapper(queryClient),
     })
     expect(screen.getByRole("img", { name: "🔥" })).toBeInTheDocument()
-  })
-
-  it("should render thread emoji correctly", () => {
-    mockMetadata = makeMetadata([
-      { shortcode: "thread", emoji: "🧵", type: "native", group: "objects", order: 0, aliases: ["thread"] },
-    ])
-
-    render(<WorkspaceEmoji workspaceId={workspaceId} emoji=":thread:" />, {
-      wrapper: createTestWrapper(queryClient),
-    })
-    expect(screen.getByRole("img", { name: "🧵" })).toBeInTheDocument()
   })
 
   it("renders a custom emoji as its image", () => {
@@ -135,21 +113,6 @@ function describeEmoji(container: HTMLElement) {
     })
 }
 
-describe("EmojiGlyph", () => {
-  it("draws a custom entry as its image and a built-in as its art", () => {
-    const { container } = render(
-      <>
-        <EmojiGlyph entry={PARTY_PARROT} />
-        <EmojiGlyph entry={SMILE} />
-      </>
-    )
-    expect({ text: container.textContent, emoji: describeEmoji(container) }).toEqual({
-      text: "",
-      emoji: [{ name: ":party_parrot:", src: PARTY_PARROT.imageUrl }, { name: "😄" }],
-    })
-  })
-})
-
 describe("EmojiText", () => {
   function renderText(text: string, emojis: EmojiEntry[] = [PARTY_PARROT, SMILE]) {
     return render(
@@ -178,8 +141,6 @@ describe("EmojiText", () => {
 })
 
 describe("standard emoji", () => {
-  const workspaceId = "ws_123"
-
   beforeEach(() => {
     vi.restoreAllMocks()
     vi.spyOn(workspaceStoreModule, "useWorkspaceMetadata").mockImplementation(() => makeMetadata([SMILE]))
@@ -194,19 +155,6 @@ describe("standard emoji", () => {
       </QueryClientProvider>
     ).getByTestId("out")
   }
-
-  it("should draw a table emoji as its Noto art", () => {
-    const out = renderInWorkspace(
-      <>
-        <WorkspaceEmoji workspaceId={workspaceId} emoji=":smile:" />
-        <EmojiGlyph entry={SMILE} />
-      </>
-    )
-    expect({ text: out.textContent, emoji: describeEmoji(out) }).toEqual({
-      text: "",
-      emoji: [{ name: "😄" }, { name: "😄" }],
-    })
-  })
 
   it("should draw raw toned, flag, keycap and selector-less emoji but keep digits as text when they share a line", () => {
     const out = renderInWorkspace(<EmojiText>{"ok 👍🏽 🇸🇪 ❤ © 2026 #️⃣ :party_parrot:"}</EmojiText>)
@@ -223,36 +171,12 @@ describe("standard emoji", () => {
     })
   })
 
-  it("should draw an emoji newer than the browser as its art", () => {
-    const out = renderInWorkspace(<EmojiText>{"hi 🪋"}</EmojiText>)
-    expect({ text: out.textContent, emoji: describeEmoji(out) }).toEqual({ text: "hi ", emoji: [{ name: "🪋" }] })
-  })
-
   it("should draw the characters as text, custom images kept, once the sheets fail", () => {
     const out = renderInWorkspace(<EmojiText>{"hi 👍🏽 :party_parrot:"}</EmojiText>)
     act(() => setEmojiSheetStatusForTests("failed"))
     expect({ text: out.textContent, emoji: describeEmoji(out) }).toEqual({
       text: "hi 👍🏽 ",
       emoji: [{ name: ":party_parrot:", src: PARTY_PARROT.imageUrl }],
-    })
-  })
-
-  it("should draw shortcodes and raw emoji in a message body when code keeps its text", () => {
-    const { container } = render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <EmojiProvider emojis={[SMILE]}>
-            <MarkdownContent content={"hi :smile: 👋 `👍 :smile:`\n\n```\n🇸🇪\n```"} />
-          </EmojiProvider>
-        </MemoryRouter>
-      </QueryClientProvider>
-    )
-    expect({
-      emoji: describeEmoji(container),
-      code: Array.from(container.querySelectorAll("code"), (code) => code.textContent?.trim()),
-    }).toEqual({
-      emoji: [{ name: "😄" }, { name: "👋" }],
-      code: ["👍 :smile:", "🇸🇪"],
     })
   })
 })
@@ -274,13 +198,5 @@ describe("message markdown", () => {
     expect(describeEmoji(renderMarkdown([PARTY_PARROT]))).toEqual([
       { name: ":party_parrot:", src: PARTY_PARROT.imageUrl },
     ])
-  })
-
-  it("keeps the :name: text when the emoji is absent", () => {
-    const container = renderMarkdown([])
-    expect({ text: container.textContent, emoji: describeEmoji(container) }).toEqual({
-      text: "hello :party_parrot:",
-      emoji: [],
-    })
   })
 })

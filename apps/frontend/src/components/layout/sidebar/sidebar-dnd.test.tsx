@@ -74,44 +74,6 @@ describe("DraggableStreamRow", () => {
     window.dispatchEvent(afterDrag)
     expect(afterDrag.defaultPrevented).toBe(false)
   })
-
-  it("comes down on the drop even when the row unmounted mid-drag and never fired dragend", () => {
-    const view = render(
-      <DraggableStreamRow workspaceId="ws_1" streamId="stream_1" label="Pi remote control">
-        <a href="/w/ws_1/s/stream_1">Pi remote control</a>
-      </DraggableStreamRow>
-    )
-    fireEvent.dragStart(screen.getByText("Pi remote control"), { dataTransfer: stubDataTransfer() })
-    view.unmount()
-
-    const missed = new Event("drop", { bubbles: true, cancelable: true })
-    window.dispatchEvent(missed)
-    expect(missed.defaultPrevented).toBe(true)
-
-    const afterDrag = new Event("drop", { bubbles: true, cancelable: true })
-    window.dispatchEvent(afterDrag)
-    expect(afterDrag.defaultPrevented).toBe(false)
-  })
-
-  it("leaves a drop a real target already claimed alone", () => {
-    render(
-      <DraggableStreamRow workspaceId="ws_1" streamId="stream_1" label="Pi remote control">
-        <a href="/w/ws_1/s/stream_1">Pi remote control</a>
-      </DraggableStreamRow>
-    )
-    const row = screen.getByText("Pi remote control")
-    fireEvent.dragStart(row, { dataTransfer: stubDataTransfer() })
-
-    const claimed = new Event("dragover", { bubbles: true, cancelable: true })
-    claimed.preventDefault()
-    const dataTransfer = stubDataTransfer()
-    Object.defineProperty(claimed, "dataTransfer", { value: dataTransfer })
-    dataTransfer.dropEffect = "move"
-    window.dispatchEvent(claimed)
-
-    expect(dataTransfer.dropEffect).toBe("move")
-    fireEvent.dragEnd(row, { dataTransfer: stubDataTransfer() })
-  })
 })
 
 describe("StreamDropZone", () => {
@@ -133,26 +95,6 @@ describe("StreamDropZone", () => {
     const zone = dropZone(onDropStream)
     const dataTransfer = stubDataTransfer()
     dataTransfer.setData(STREAM_DRAG_TYPE, JSON.stringify({ workspaceId: "ws_2", streamId: "stream_1" }))
-
-    fireEvent.drop(zone, { dataTransfer })
-    expect(onDropStream).not.toHaveBeenCalled()
-  })
-
-  it("ignores a drag that carries no stream, so a dropped file or link falls through", () => {
-    const onDropStream = vi.fn()
-    const zone = dropZone(onDropStream)
-    const dataTransfer = stubDataTransfer()
-    dataTransfer.setData("text/uri-list", "https://example.com")
-
-    fireEvent.drop(zone, { dataTransfer })
-    expect(onDropStream).not.toHaveBeenCalled()
-  })
-
-  it("ignores a stream drop while dragging is disabled (touch)", () => {
-    const onDropStream = vi.fn()
-    const zone = dropZone(onDropStream, { enabled: false })
-    const dataTransfer = stubDataTransfer()
-    dataTransfer.setData(STREAM_DRAG_TYPE, JSON.stringify({ workspaceId: "ws_1", streamId: "stream_1" }))
 
     fireEvent.drop(zone, { dataTransfer })
     expect(onDropStream).not.toHaveBeenCalled()

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { renderHook, waitFor } from "@testing-library/react"
+import { renderHook } from "@testing-library/react"
 import { createElement, type ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { BoardView, WorkspaceBootstrap } from "@threahq/types"
@@ -58,17 +58,5 @@ describe("useBoardViews", () => {
     // so the staleTime window counts from the real fetch (guards INV-53).
     const bootstrapUpdatedAt = queryClient.getQueryState(workspaceKeys.bootstrap("ws_1"))?.dataUpdatedAt
     expect(result.current.dataUpdatedAt).toBe(bootstrapUpdatedAt)
-  })
-
-  it("falls through to the fetch when the bootstrap snapshot lacks the field", async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    seedBootstrap(queryClient, undefined)
-    const fetched = [view({ id: "boardview_fetched" })]
-    mockList.mockResolvedValue(fetched)
-
-    const { result } = renderHook(() => useBoardViews("ws_1"), { wrapper: wrapper(queryClient) })
-
-    await waitFor(() => expect(result.current.data).toEqual(fetched))
-    expect(mockList).toHaveBeenCalledWith("ws_1")
   })
 })

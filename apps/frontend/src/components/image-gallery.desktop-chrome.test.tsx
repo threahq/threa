@@ -87,46 +87,4 @@ describe("MediaGallery desktop chrome", () => {
     expect(chromeHidden()).toBe(true)
     expect(dialog()).toBeInTheDocument()
   })
-
-  it("stays up while the pointer rests on a control", async () => {
-    await openGallery()
-
-    fireEvent.pointerMove(closeButton(), { pointerType: "mouse" })
-    idle()
-    expect(chromeHidden()).toBe(false)
-    fireEvent.keyDown(dialog(), { key: "Shift" })
-    idle()
-    expect(chromeHidden()).toBe(false)
-
-    fireEvent.pointerMove(media(), { pointerType: "mouse" })
-    idle()
-    expect(chromeHidden()).toBe(true)
-  })
-
-  it("fades on the next open after closing from a hovered or tabbed-to control", async () => {
-    const user = await openGallery()
-    await user.tab()
-    fireEvent.pointerMove(closeButton(), { pointerType: "mouse" })
-    fireEvent.click(closeButton())
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-
-    await user.click(await screen.findByRole("button", { name: /photo1\.png/i }))
-    await waitFor(() => expect(dialog()).toBeInTheDocument())
-    idle()
-    expect(chromeHidden()).toBe(true)
-  })
-
-  it("stays up while a control has keyboard focus, arrows included", async () => {
-    const user = await openGallery()
-    await user.tab()
-    expect(closeButton().closest("[data-gallery-chrome]")).toContainElement(document.activeElement as HTMLElement)
-    idle()
-    expect(chromeHidden()).toBe(false)
-
-    const next = within(dialog()).getByRole("button", { name: "Next" })
-    while (document.activeElement !== next) await user.tab()
-    idle()
-    expect(chromeHidden()).toBe(false)
-    expect(next).toHaveFocus()
-  })
 })

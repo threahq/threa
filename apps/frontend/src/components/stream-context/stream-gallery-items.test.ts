@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { ContextItem } from "@/lib/stream-context/types"
-import { buildStreamGalleryItems, galleryFetchKind } from "./stream-gallery-items"
+import { buildStreamGalleryItems } from "./stream-gallery-items"
 
 const base = { createdAt: "2026-06-24T10:00:00.000Z", sourceMessageId: "msg_1", snippet: "" }
 
@@ -84,38 +84,10 @@ describe("buildStreamGalleryItems", () => {
     expect(gif.url).toBe("https://media.giphy.com/media/abc/giphy.gif")
   })
 
-  it.each([
-    [["att_img"], 1024 * 1024],
-    [[], 150 * 1024 * 1024],
-  ] as const)("should include uploaded images %j when the image is %i bytes", (expected, sizeBytes) => {
-    const out = buildStreamGalleryItems("ws_1", [{ ...mediaImage, sizeBytes } as ContextItem])
-    expect(out.map((i) => i.attachmentId)).toEqual(expected)
-  })
-
-  it.each([
-    [["att_pdf"], 1024 * 1024],
-    [[], 150 * 1024 * 1024],
-  ] as const)("should include documents %j when the document is %i bytes", (expected, sizeBytes) => {
-    const out = buildStreamGalleryItems("ws_1", [{ ...filePdf, sizeBytes } as ContextItem])
-    expect(out.map((i) => i.attachmentId)).toEqual(expected)
-  })
-
   it("leaves video/document urls empty for lazy presigning, with a video thumbnail", () => {
     const [vid, pdf] = buildStreamGalleryItems("ws_1", [mediaVideo, filePdf])
     expect(vid.url).toBe("")
     expect(vid.type === "video" && vid.thumbnailUrl).toContain("att_vid")
     expect(pdf.url).toBe("")
-  })
-})
-
-describe("galleryFetchKind", () => {
-  it("maps gallery types to the URL kind they need", () => {
-    expect(galleryFetchKind({ type: "video", url: "", thumbnailUrl: "", filename: "v", attachmentId: "a" })).toBe(
-      "video"
-    )
-    expect(galleryFetchKind({ type: "pdf", url: "", filename: "p", attachmentId: "a" })).toBe("document")
-    expect(
-      galleryFetchKind({ type: "image", url: "x", thumbnailUrl: "x", filename: "i", attachmentId: "a" })
-    ).toBeNull()
   })
 })

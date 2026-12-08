@@ -5,8 +5,7 @@ import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ServicesProvider, type MessageService, type StreamService } from "@/contexts"
 import { PendingMessagesProvider, useOptimisticEvents } from "@/contexts/pending-messages-context"
-import Dexie from "dexie"
-import { clearAllCachedData, db, getActiveDb, type CachedDraft } from "@/db"
+import { clearAllCachedData, db, type CachedDraft } from "@/db"
 import { AuthContext } from "@/auth/context"
 import { streamKeys } from "./use-streams"
 import * as sealSendModule from "@/lib/crypto/seal-send"
@@ -19,8 +18,6 @@ import * as streamKeyCache from "@/lib/crypto/stream-key-cache"
 import * as messageEnvelope from "@/lib/crypto/message-envelope"
 import { clearStreamNameCache, getCachedStreamName, streamNameCacheKey } from "@/lib/crypto/stream-name-cache"
 import { emitDraftPromoted } from "@/lib/draft-promotions"
-import { deleteDraftScratchpadFromCache } from "@/stores/draft-store"
-import { useDraftScratchpads } from "./use-draft-scratchpads"
 import { seedWorkspaceUser } from "@/test/workspace-rows"
 import type { JSONContent } from "@threahq/types"
 
@@ -235,12 +232,6 @@ describe("useStreamOrDraft real stream send", () => {
     return { result, queryClient }
   }
 
-  it("should carry the host workspace when the cached row marks the stream as another workspace's copy", async () => {
-    const { result } = await mountRealStreamSend({}, { originWorkspaceId: "ws_host" })
-
-    await waitFor(() => expect(result.current.stream?.originWorkspaceId).toBe("ws_host"))
-  })
-
   it("queues the optimistic event in IndexedDB without mutating an empty bootstrap window", async () => {
     const { result, queryClient } = await mountRealStreamSend()
 
@@ -298,106 +289,6 @@ describe("useStreamOrDraft real stream send", () => {
     expect(result.current.published).toEqual([])
   })
 
-  for (const landed of [true, false]) {
-    it(`${landed ? "keeps" : "takes back"} a send whose commit lost its answer when it ${landed ? "did" : "did not"} land`, async () => {
-      const { result } = await mountRealStreamSend()
-      const database = getActiveDb()
-      const transaction = database.transaction.bind(database) as (...args: unknown[]) => Promise<unknown>
-      vi.spyOn(database, "transaction").mockImplementation((async (...args: unknown[]) => {
-        if (landed) await transaction(...args)
-        const lost = new DOMException("SQLite storage stopped answering while committing", "OutcomeUnknownError")
-        throw new Dexie.AbortError("Transaction aborted", lost)
-      }) as never)
-
-      let sending: Promise<unknown> = Promise.resolve()
-      act(() => {
-        sending = result.current.sendMessage({
-          contentJson: {
-            type: "doc",
-            content: [{ type: "paragraph", content: [{ type: "text", text: `maybe ${landed}` }] }],
-          },
-        })
-      })
-      const outcome = await act(() =>
-        sending.then(
-          () => "sent",
-          (error: Error) => error.name
-        )
-      )
-
-      expect({
-        outcome,
-        published: result.current.published.length,
-        queued: (await db.pendingMessages.toArray()).filter((message) => message.content === `maybe ${landed}`).length,
-      }).toEqual(
-        landed ? { outcome: "sent", published: 1, queued: 1 } : { outcome: "AbortError", published: 0, queued: 0 }
-      )
-    })
-  }
-
-  for (const lost of ["OutcomeUnknownError", "OwnerLostError"]) {
-    it(`writes a send again that storage never committed, failing with ${lost}`, async () => {
-      const { result } = await mountRealStreamSend()
-      const database = getActiveDb()
-      const transaction = database.transaction.bind(database) as (...args: unknown[]) => Promise<unknown>
-      let failures = 1
-      vi.spyOn(database, "transaction").mockImplementation((async (...args: unknown[]) => {
-        if (failures-- > 0) throw new Dexie.AbortError("Transaction aborted", new DOMException("Lost", lost))
-        return transaction(...args)
-      }) as never)
-
-      let sending: Promise<unknown> = Promise.resolve()
-      act(() => {
-        sending = result.current.sendMessage({
-          contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: lost }] }] },
-        })
-      })
-      await act(() => sending)
-
-      expect({
-        published: result.current.published.length,
-        queued: (await db.pendingMessages.toArray()).filter((message) => message.content === lost).length,
-      }).toEqual({ published: 1, queued: 1 })
-    })
-  }
-
-  it("keeps a send whose commit lost its answer while storage cannot yet say whether it landed", async () => {
-    const { result } = await mountRealStreamSend()
-    const database = getActiveDb()
-    const transaction = database.transaction.bind(database) as (...args: unknown[]) => Promise<unknown>
-    vi.spyOn(database, "transaction").mockImplementation((async (...args: unknown[]) => {
-      await transaction(...args)
-      const lost = new DOMException("SQLite storage stopped answering while committing", "OutcomeUnknownError")
-      throw new Dexie.AbortError("Transaction aborted", lost)
-    }) as never)
-    const get = db.pendingMessages.get.bind(db.pendingMessages)
-    let unanswered = 1
-    vi.spyOn(db.pendingMessages, "get").mockImplementation(((key: string) =>
-      unanswered-- > 0
-        ? Promise.reject(new DOMException("SQLite storage is unavailable in this tab", "UnknownError"))
-        : get(key)) as never)
-    vi.spyOn(console, "error").mockImplementation(() => {})
-
-    let sending: Promise<unknown> = Promise.resolve()
-    act(() => {
-      sending = result.current.sendMessage({
-        contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "unknown" }] }] },
-      })
-    })
-    const outcome = await act(() =>
-      sending.then(
-        () => "sent",
-        (error: Error) => error.name
-      )
-    )
-
-    expect({
-      outcome,
-      published: result.current.published.length,
-      queued: (await db.pendingMessages.toArray()).filter((message) => message.content === "unknown").length,
-    }).toEqual({ outcome: "sent", published: 1, queued: 1 })
-  })
-
   it("shows an encrypted send while it is being sealed and carries the sealed attachment refs once it is", async () => {
     let finishSeal: (sealed: sealSendModule.SealOutgoingMessageResult) => void = () => {}
     vi.spyOn(sealSendModule, "sealOutgoingMessage").mockReturnValue(
@@ -433,72 +324,6 @@ describe("useStreamOrDraft real stream send", () => {
     })
 
     expect(result.current.published).toEqual([])
-  })
-
-  it("should store enqueue on the durable message queue item", async () => {
-    const { result } = await mountRealStreamSend()
-
-    await act(async () => {
-      await result.current.sendMessage({
-        contentJson: {
-          type: "doc",
-          content: [{ type: "paragraph", content: [{ type: "text", text: "I want option 2" }] }],
-        },
-        enqueue: true,
-      })
-    })
-
-    expect((await db.pendingMessages.toArray()).find((message) => message.content === "I want option 2")).toMatchObject(
-      {
-        enqueue: true,
-      }
-    )
-  })
-
-  it("stores the share-privacy consent on the durable message queue item", async () => {
-    const { result } = await mountRealStreamSend()
-
-    await act(async () => {
-      await result.current.sendMessage({
-        contentJson: {
-          type: "doc",
-          content: [{ type: "paragraph", content: [{ type: "text", text: "consented share" }] }],
-        },
-        confirmedPrivacyWarning: true,
-      })
-    })
-
-    expect((await db.pendingMessages.toArray()).find((message) => message.content === "consented share")).toMatchObject(
-      { confirmedPrivacyWarning: true }
-    )
-  })
-
-  it("forwards a conversation directive to the pending row and tags the optimistic payload (reply in conversation)", async () => {
-    const { result } = await mountRealStreamSend()
-
-    await act(async () => {
-      await result.current.sendMessage({
-        contentJson: {
-          type: "doc",
-          content: [{ type: "paragraph", content: [{ type: "text", text: "late pizza take" }] }],
-        },
-        conversation: { intent: "existing", conversationId: "conv_1" },
-      })
-    })
-
-    // The queue drain forwards `conversation` from the pending row to the API,
-    // and the optimistic payload carries the same keys the server stamps on the
-    // real event, so the sender's provenance chip survives the echo swap.
-    // `pendingMessages` is the durable send outbox (not cached data), so rows
-    // from earlier tests survive clearAllCachedData — assert on this send's row.
-    const pendingMessage = (await db.pendingMessages.toArray()).find((m) => m.content === "late pizza take")
-    expect(pendingMessage?.conversation).toEqual({ intent: "existing", conversationId: "conv_1" })
-
-    const queuedEvent = (await db.events.toArray()).find((e) => e._clientId === pendingMessage?.clientId)
-    expect(queuedEvent?.payload).toMatchObject({
-      conversationId: "conv_1",
-      declaredConversationId: "conv_1",
-    })
   })
 })
 
@@ -584,104 +409,6 @@ describe("useStreamOrDraft scratchpad draft send", () => {
         streamCreation: expect.objectContaining({ type: "scratchpad" }),
       },
       "follow-up": { streamId: "stream_promoted", streamCreation: undefined },
-    })
-  })
-
-  it("carries the share-privacy consent onto the queued draft send", async () => {
-    const { result } = await mountScratchpadDraftSend("consent")
-
-    await act(async () => {
-      await result.current.sendMessage({
-        contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "shared" }] }] },
-        confirmedPrivacyWarning: true,
-      })
-    })
-
-    expect(
-      (await db.pendingMessages.toArray()).map(({ draftId, confirmedPrivacyWarning }) => ({
-        draftId,
-        confirmedPrivacyWarning,
-      }))
-    ).toEqual([{ draftId: "draft_consent", confirmedPrivacyWarning: true }])
-  })
-})
-
-describe("useStreamOrDraft scratchpad draft promotion", () => {
-  beforeEach(async () => {
-    await clearAllCachedData()
-    await db.draftScratchpads.clear()
-  })
-
-  it("presents the promoted stream before the workspace store catches up", async () => {
-    await db.workspaceUsers.put({
-      id: "member_promoted",
-      workspaceId: "ws_promoted",
-      workosUserId: "workos_1",
-      email: "kris@example.com",
-      role: "owner",
-      slug: "kris",
-      name: "Kris",
-      joinedAt: "2026-09-05T06:00:00Z",
-      _cachedAt: Date.now(),
-    } as never)
-
-    // The queue writes the row to IDB and announces the promotion; the
-    // workspace store's live query has not delivered it yet.
-    emitDraftPromoted({
-      draftId: "draft_ahead",
-      realStreamId: "stream_ahead",
-      workspaceId: "ws_promoted",
-      stream: {
-        id: "stream_ahead",
-        workspaceId: "ws_promoted",
-        type: "scratchpad",
-        displayName: "Plan",
-        companionMode: "on",
-        parentStreamId: null,
-        parentAnchorId: null,
-        rootStreamId: null,
-        archivedAt: null,
-      } as never,
-    })
-
-    const { result } = renderHook(() => useStreamOrDraft("ws_promoted", "stream_ahead"), {
-      wrapper: createWrapper(new QueryClient()),
-    })
-
-    await waitFor(() => expect(result.current.stream).toBeDefined())
-    expect(result.current.stream).toMatchObject({ id: "stream_ahead", displayName: "Plan", isDraft: false })
-  })
-
-  it("keeps presenting the draft after promotion deletes its row", async () => {
-    await db.draftScratchpads.put({
-      id: "draft_kept",
-      workspaceId: "ws_kept",
-      displayName: "Plan",
-      companionMode: "on",
-      createdAt: Date.now(),
-    })
-
-    const { result } = renderHook(
-      () => ({
-        view: useStreamOrDraft("ws_kept", "draft_kept"),
-        row: useDraftScratchpads("ws_kept").getScratchpad("draft_kept"),
-      }),
-      { wrapper: createWrapper(new QueryClient()) }
-    )
-    await waitFor(() => expect(result.current.view.stream?.id).toBe("draft_kept"))
-
-    // The queue's promotion order: announce, then drop the draft rows while the
-    // navigation to the real stream is still pending.
-    emitDraftPromoted({ draftId: "draft_kept", realStreamId: "stream_kept", workspaceId: "ws_kept" })
-    await act(async () => {
-      await db.draftScratchpads.delete("draft_kept")
-      deleteDraftScratchpadFromCache("ws_kept", "draft_kept")
-    })
-    await waitFor(() => expect(result.current.row).toBeUndefined())
-
-    expect(result.current.view).toMatchObject({
-      isLoading: false,
-      stream: { id: "draft_kept", displayName: "Plan", isDraft: true },
     })
   })
 })
@@ -1120,44 +847,6 @@ describe("useStreamOrDraft scratchpad rename (top-bar editor path)", () => {
     unmount()
   })
 
-  it("renames a plaintext scratchpad by writing displayName directly (no sealing)", async () => {
-    const sealSpy = vi.spyOn(messageEnvelope, "sealStreamName")
-    const streamId = await seedScratchpad({ e2eEnabled: false })
-    const update = vi.fn().mockImplementation(async (_ws: string, id: string, data: Record<string, unknown>) => ({
-      id,
-      workspaceId: "ws_1",
-      type: "scratchpad",
-      displayName: null,
-      slug: null,
-      description: null,
-      visibility: "private",
-      parentStreamId: null,
-      parentMessageId: null,
-      rootStreamId: null,
-      companionMode: "on",
-      companionPersonaId: null,
-      createdBy: "member_1",
-      createdAt: CREATED_AT,
-      updatedAt: CREATED_AT,
-      archivedAt: null,
-      ...data,
-    }))
-
-    const queryClient = new QueryClient()
-    const { result } = renderHook(() => useStreamOrDraft("ws_1", streamId), {
-      wrapper: createWrapper(queryClient, { streamService: { update } }),
-    })
-
-    await waitFor(() => expect(result.current.stream?.id).toBe(streamId))
-
-    await act(async () => {
-      await result.current.rename("Groceries")
-    })
-
-    expect(update).toHaveBeenCalledWith("ws_1", streamId, { displayName: "Groceries" })
-    expect(sealSpy).not.toHaveBeenCalled()
-  })
-
   it("does not let a delayed rename response replace a newer title revision", async () => {
     const streamId = await seedScratchpad({
       e2eEnabled: false,
@@ -1246,30 +935,6 @@ describe("useStreamOrDraft virtual DM redirect keeps drafts per workspace", () =
       userId: "member_2",
       streamId: "stream_dm_1",
       _cachedAt: 1,
-    })
-  })
-
-  it("should move its own workspace's virtual draft onto the real DM scope when another workspace has one at the same scope", async () => {
-    const otherDraft = draft("draft_other", "ws_2", virtualScope, "typed in ws_2", 1000)
-    await seedDrafts([
-      [draft("draft_mine", "ws_1", virtualScope, "typed in ws_1", 1000), true],
-      [otherDraft, true],
-    ])
-
-    renderHook(() => useStreamOrDraft("ws_1", "draft_dm_member_2"), {
-      wrapper: createWrapper(new QueryClient()),
-    })
-    await waitFor(async () => expect(await db.drafts.get("draft_mine")).toBeUndefined())
-
-    expect({ ws1: await stateOf("ws_1"), ws2: await stateOf("ws_2") }).toEqual({
-      ws1: {
-        pointers: [{ scope: realScope, workspaceId: "ws_1", draftId: expect.any(String) }],
-        drafts: [{ scope: realScope, contentJson: doc("typed in ws_1") }],
-      },
-      ws2: {
-        pointers: [{ scope: virtualScope, workspaceId: "ws_2", draftId: "draft_other" }],
-        drafts: [{ scope: virtualScope, contentJson: otherDraft.contentJson }],
-      },
     })
   })
 

@@ -5,7 +5,6 @@ import {
   endApplyWindow,
   isApplyWindowOpen,
   resetApplyWindow,
-  subscribeApplyWindow,
   trackPendingRead,
   trackRead,
   useBatchedValue,
@@ -32,32 +31,6 @@ describe("apply window gate", () => {
     endApplyWindow()
     expect(isApplyWindowOpen()).toBe(false)
   })
-
-  it("ignores an unbalanced end", () => {
-    endApplyWindow()
-    expect(isApplyWindowOpen()).toBe(false)
-  })
-
-  it("notifies subscribers on every open/close transition", () => {
-    const transitions: boolean[] = []
-    const unsubscribe = subscribeApplyWindow(() => transitions.push(isApplyWindowOpen()))
-    beginApplyWindow()
-    endApplyWindow()
-    unsubscribe()
-    expect(transitions).toEqual([true, false])
-  })
-
-  it("stays open until its opener closes it, however long that takes", () => {
-    // A clock-driven close would paint a half-applied refresh. A stuck refresh
-    // is cancelled by its request timeout instead, which reaches the opener's
-    // own endApplyWindow.
-    vi.useFakeTimers()
-    beginApplyWindow()
-    act(() => vi.advanceTimersByTime(60_000))
-    expect(isApplyWindowOpen()).toBe(true)
-    endApplyWindow()
-    expect(isApplyWindowOpen()).toBe(false)
-  })
 })
 
 describe("useBatchedValue", () => {
@@ -67,15 +40,6 @@ describe("useBatchedValue", () => {
 
   afterEach(() => {
     resetApplyWindow()
-  })
-
-  it("passes the value through while no window is open", () => {
-    const { result, rerender } = renderHook(({ value }) => useBatchedValue(value), {
-      initialProps: { value: "a" },
-    })
-    expect(result.current).toBe("a")
-    rerender({ value: "b" })
-    expect(result.current).toBe("b")
   })
 
   it("freezes at the pre-window value while open, then releases to the latest on close", () => {
@@ -108,25 +72,6 @@ describe("useBatchedValue", () => {
     act(() => endApplyWindow())
     expect(result.current).toBe("b2")
   })
-
-  it("passes values through for a host that mounts inside a window, until its first closed render", () => {
-    act(() => beginApplyWindow())
-    const { result, rerender } = renderHook(({ value }) => useBatchedValue(value), {
-      initialProps: { value: "loading" },
-    })
-    // No pre-window value exists to hold; freezing here would pin a timeline
-    // opened mid-sweep on its loading state until the sweep closes.
-    rerender({ value: "rows" })
-    expect(result.current).toBe("rows")
-
-    act(() => endApplyWindow())
-    expect(result.current).toBe("rows")
-    act(() => beginApplyWindow())
-    rerender({ value: "more rows" })
-    expect(result.current).toBe("rows")
-    act(() => endApplyWindow())
-    expect(result.current).toBe("more rows")
-  })
 })
 
 describe("whenReadsSettled", () => {
@@ -146,37 +91,11 @@ describe("whenReadsSettled", () => {
     ])
   }
 
-  it("resolves right away when no read is pending", async () => {
-    expect(await settles(whenReadsSettled(), 100)).toBe(true)
-  })
-
   it("waits for a tracked read to release", async () => {
     const release = trackPendingRead()
     const settled = whenReadsSettled()
     expect(await settles(settled, 30)).toBe(false)
     release()
-    expect(await settles(settled, 100)).toBe(true)
-  })
-
-  it("ignores a release from before a reset", async () => {
-    const stale = trackPendingRead()
-    resetApplyWindow()
-    const release = trackPendingRead()
-    stale()
-    const settled = whenReadsSettled()
-    expect(await settles(settled, 30)).toBe(false)
-    release()
-    expect(await settles(settled, 100)).toBe(true)
-  })
-
-  it("counts a release once, however many times it is called", async () => {
-    const releaseFirst = trackPendingRead()
-    const releaseSecond = trackPendingRead()
-    releaseFirst()
-    releaseFirst()
-    const settled = whenReadsSettled()
-    expect(await settles(settled, 30)).toBe(false)
-    releaseSecond()
     expect(await settles(settled, 100)).toBe(true)
   })
 

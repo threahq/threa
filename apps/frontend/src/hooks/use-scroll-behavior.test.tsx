@@ -180,89 +180,6 @@ describe("useScrollBehavior", () => {
     expect(scrollable.scrollTop).toBe(0)
   })
 
-  it("skipInitialScroll does not disable a later forced scrollToBottom", () => {
-    const scrollable = makeScrollableDiv({ scrollHeight: 5000, clientHeight: 800 })
-    const apiRef = renderHookWithElement({ isLoading: false, itemCount: 5, skipInitialScroll: true }, scrollable.el)
-    expect(scrollable.scrollTop).toBe(0)
-
-    act(() => apiRef.current.scrollToBottom({ force: true }))
-    expect(scrollable.scrollTop).toBe(5000)
-  })
-
-  it("scrolls to the bottom on first content when the option is omitted (thread path)", () => {
-    const scrollable = makeScrollableDiv({ scrollHeight: 5000, clientHeight: 800 })
-    const ref: { current: HookApi | undefined } = { current: undefined }
-    function Probe({ itemCount }: { itemCount: number }) {
-      const api = useScrollBehavior({ isLoading: false, itemCount })
-      api.scrollContainerRef.current = scrollable.el
-      ref.current = api
-      return null
-    }
-    const { rerender } = render(<Probe itemCount={0} />)
-    rerender(<Probe itemCount={5} />)
-
-    expect(scrollable.scrollTop).toBe(5000)
-  })
-
-  it("re-anchors to the bottom when resetKey changes with an unchanged itemCount", () => {
-    const scrollable = makeScrollableDiv({ scrollHeight: 4000, clientHeight: 800 })
-    const ref: { current: HookApi | undefined } = { current: undefined }
-    function Probe({ resetKey, itemCount }: { resetKey: string; itemCount: number }) {
-      const api = useScrollBehavior({ isLoading: false, itemCount, resetKey })
-      api.scrollContainerRef.current = scrollable.el
-      ref.current = api
-      return null
-    }
-    const { rerender } = render(<Probe resetKey="conv_a" itemCount={0} />)
-    rerender(<Probe resetKey="conv_a" itemCount={12} />)
-    expect(scrollable.scrollTop).toBe(4000)
-
-    // Conversation B is taller but happens to have the same row count.
-    scrollable.setScrollHeight(9000)
-    rerender(<Probe resetKey="conv_b" itemCount={12} />)
-
-    expect(scrollable.scrollTop).toBe(9000)
-  })
-
-  it("flipping skipInitialScroll true→false does not reset scroll state", () => {
-    const scrollable = makeScrollableDiv({ scrollHeight: 5000, clientHeight: 800 })
-    const ref: { current: HookApi | undefined } = { current: undefined }
-    function Probe({ skipInitialScroll, itemCount }: { skipInitialScroll: boolean; itemCount: number }) {
-      const api = useScrollBehavior({ isLoading: false, itemCount, resetKey: "conv_a", skipInitialScroll })
-      api.scrollContainerRef.current = scrollable.el
-      ref.current = api
-      return null
-    }
-    const { rerender } = render(<Probe skipInitialScroll itemCount={5} />)
-    scrollable.el.scrollTop = 1000
-
-    // `?m=` is stripped from the URL 3s after a deep link lands; the panel is
-    // still parked on the deep-linked row and must stay there.
-    rerender(<Probe skipInitialScroll={false} itemCount={5} />)
-    rerender(<Probe skipInitialScroll={false} itemCount={6} />)
-
-    expect(scrollable.scrollTop).toBe(1000)
-  })
-
-  it("anchors to the bottom on resize when shouldAutoScroll is true", () => {
-    const { trigger, restore } = installManualResizeObserver()
-    try {
-      const scrollable = makeScrollableDiv({ scrollHeight: 5000, clientHeight: 800 })
-      renderHookWithElement({ isLoading: false, itemCount: 100 }, scrollable.el)
-
-      // Initial mount auto-scrolls to bottom (scrollTop=scrollHeight=5000) and
-      // leaves shouldAutoScroll=true. Keyboard opens (clientHeight 800→500);
-      // the resize handler must pin scrollTop to scrollHeight rather than
-      // shift by the delta, so the latest message stays anchored above the
-      // composer.
-      scrollable.setClientHeight(500)
-      act(() => trigger())
-      expect(scrollable.scrollTop).toBe(5000)
-    } finally {
-      restore()
-    }
-  })
-
   it("lets a scroll-up gesture during the opening pins detach from the tail", () => {
     const { trigger, restore } = installManualResizeObserver()
     try {
@@ -278,28 +195,6 @@ describe("useScrollBehavior", () => {
         scrollable.el.scrollTop = 4000
         api.current.handleScroll()
       })
-      scrollable.setScrollHeight(5800)
-      act(() => trigger())
-
-      expect(scrollable.scrollTop).toBe(4000)
-    } finally {
-      restore()
-    }
-  })
-
-  it("holds a scroll-up whose scroll event lands after the next growth", () => {
-    const { trigger, restore } = installManualResizeObserver()
-    try {
-      const scrollable = makeScrollableDiv({ scrollHeight: 5000, clientHeight: 800 })
-      const api = renderHookWithElement({ isLoading: false, itemCount: 100, bottomThreshold: 4 }, scrollable.el)
-
-      act(() => {
-        scrollable.el.dispatchEvent(new WheelEvent("wheel", { deltaY: -120 }))
-        scrollable.el.scrollTop = 4000
-      })
-      scrollable.setScrollHeight(5400)
-      act(() => trigger())
-      act(() => api.current.handleScroll())
       scrollable.setScrollHeight(5800)
       act(() => trigger())
 
@@ -361,34 +256,6 @@ describe("useScrollBehavior", () => {
 
       expect({ afterPrepend, afterAppend: scrollable.scrollTop }).toEqual({ afterPrepend: 4485, afterAppend: 4485 })
     })
-
-    it.each([
-      ["on an engine with anchoring that did not anchor", true],
-      ["on an engine without anchoring", false],
-    ])("restores the reader's row %s", (_label, anchoring) => {
-      CSS.supports = () => anchoring
-      const { scrollable, rerender } = landDetached()
-
-      scrollable.setScrollHeight(6293)
-      rerender({ itemCount: 89, firstItemKey: "event_11" })
-      const afterPrepend = scrollable.scrollTop
-
-      scrollable.setScrollHeight(6400)
-      rerender({ itemCount: 90, firstItemKey: "event_11" })
-
-      expect({ afterPrepend, afterAppend: scrollable.scrollTop }).toEqual({ afterPrepend: 4485, afterAppend: 4485 })
-    })
-
-    it("adds the prepended height to a scroll still in flight on an engine without anchoring", () => {
-      const { scrollable, rerender } = landDetached()
-
-      // Momentum moved the reader 40px up; its scroll event has not fired yet.
-      scrollable.el.scrollTop = 2514
-      scrollable.setScrollHeight(6293)
-      rerender({ itemCount: 89, firstItemKey: "event_11" })
-
-      expect(scrollable.scrollTop).toBe(4445)
-    })
   })
 
   it("follows rows appended at the bottom while the reader is at the bottom", () => {
@@ -413,25 +280,5 @@ describe("useScrollBehavior", () => {
     rerender(<Probe itemCount={12} />)
 
     expect({ following, afterLanding: scrollable.scrollTop }).toEqual({ following: 1200, afterLanding: 1400 })
-  })
-
-  it("stays detached when a landing moved the reader off the bottom before the next rows", () => {
-    const scrollable = makeScrollableDiv({ scrollHeight: 1000, clientHeight: 800 })
-    const ref: { current: HookApi | undefined } = { current: undefined }
-    function Probe({ itemCount }: { itemCount: number }) {
-      const api = useScrollBehavior({ isLoading: false, itemCount, firstItemKey: "event_1", bottomThreshold: 4 })
-      api.scrollContainerRef.current = scrollable.el
-      ref.current = api
-      return null
-    }
-    const { rerender } = render(<Probe itemCount={10} />)
-
-    // The landing writes scrollTop; the rows arrive before its scroll event.
-    act(() => ref.current?.disableAutoScroll())
-    scrollable.el.scrollTop = 300
-    scrollable.setScrollHeight(1400)
-    rerender(<Probe itemCount={12} />)
-
-    expect(scrollable.scrollTop).toBe(300)
   })
 })

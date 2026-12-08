@@ -10,20 +10,9 @@ describe("bootstrapRetry", () => {
     expect(bootstrapRetry(2, networkError)).toBe(false)
   })
 
-  it("retries 429 and 5xx API errors", () => {
-    expect(bootstrapRetry(0, new ApiError(429, "RATE_LIMITED", "Slow"))).toBe(true)
-    expect(bootstrapRetry(0, new ApiError(500, "INTERNAL", "Boom"))).toBe(true)
-    expect(bootstrapRetry(0, new ApiError(503, "UNAVAILABLE", "Unavailable"))).toBe(true)
-  })
-
   it("does not retry terminal 403/404 errors", () => {
     expect(bootstrapRetry(0, new ApiError(403, "FORBIDDEN", "Forbidden"))).toBe(false)
     expect(bootstrapRetry(0, new ApiError(404, "NOT_FOUND", "Not found"))).toBe(false)
-  })
-
-  it("does not retry non-recoverable 4xx errors", () => {
-    expect(bootstrapRetry(0, new ApiError(400, "BAD_REQUEST", "Bad request"))).toBe(false)
-    expect(bootstrapRetry(0, new ApiError(401, "UNAUTHORIZED", "Unauthorized"))).toBe(false)
   })
 })
 

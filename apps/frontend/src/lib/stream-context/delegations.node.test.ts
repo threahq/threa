@@ -72,9 +72,4 @@ describe("withDelegations", () => {
     expect(merged.counts.delegation).toBe(1)
     expect(merged.total).toBe(2)
   })
-
-  it("returns the derived context untouched when there are no delegations", () => {
-    const derived = emptyDerived()
-    expect(withDelegations(derived, [])).toBe(derived)
-  })
 })

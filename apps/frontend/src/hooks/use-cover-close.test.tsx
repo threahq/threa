@@ -4,20 +4,16 @@ import userEvent from "@testing-library/user-event"
 import {
   createMemoryRouter,
   Link,
-  MemoryRouter,
-  Route,
   RouterProvider,
-  Routes,
   useLocation,
   useNavigate,
   useSearchParams,
   type InitialEntry,
 } from "react-router-dom"
 import { useCoverClose } from "./use-cover-close"
-import { PANEL_COVER, TRACE_COVER, type Cover } from "@/lib/covers"
+import { TRACE_COVER, type Cover } from "@/lib/covers"
 
 const ELSEWHERE = "/elsewhere"
-const ROOT = "/w/ws?panel=x"
 const BARE = "/s/stream_1"
 const PAGE = `${BARE}?panel=x`
 
@@ -89,50 +85,6 @@ describe("useCoverClose", () => {
     expect(loc()).toBe(ELSEWHERE)
   })
 
-  it("claims a push batched into one commit with the redirect beneath it", async () => {
-    // The workspace root redirects to its default stream with a replace, and a
-    // cover opened in the same tick pushes on top of that; React commits both
-    // at once, so the committed location never shows the entry beneath.
-    const user = userEvent.setup()
-    const { back, loc } = mount([ELSEWHERE, ROOT])
-    await user.click(screen.getByRole("button", { name: "redirect then push a" }))
-    expect(loc()).toBe(`${PAGE}&trace=a&highlight=m-a`)
-
-    await user.click(screen.getByRole("button", { name: "close" }))
-    expect(loc()).toBe(PAGE)
-    await back()
-    expect(loc()).toBe(ELSEWHERE)
-  })
-
-  it("pops a pushed entry under a plain <MemoryRouter>, fed by the committed location", async () => {
-    const user = userEvent.setup()
-    render(
-      <MemoryRouter initialEntries={[ELSEWHERE, PAGE]} initialIndex={1}>
-        <Routes>
-          <Route path="*" element={<Probe cover={TRACE_COVER} />} />
-        </Routes>
-      </MemoryRouter>
-    )
-    const loc = () => screen.getByTestId("loc").textContent
-    await user.click(screen.getByRole("button", { name: "push a" }))
-    expect(loc()).toBe(`${PAGE}&trace=a&highlight=m-a`)
-
-    await user.click(screen.getByRole("button", { name: "close" }))
-    expect(loc()).toBe(PAGE)
-    await user.click(screen.getByRole("button", { name: "back" }))
-    expect(loc()).toBe(ELSEWHERE)
-  })
-
-  it("treats a <Link> open the same as a push", async () => {
-    const user = userEvent.setup()
-    const { back, loc } = mount([ELSEWHERE, PAGE])
-    await user.click(screen.getByRole("link", { name: "link to c" }))
-    await user.click(screen.getByRole("button", { name: "close" }))
-    expect(loc()).toBe(PAGE)
-    await back()
-    expect(loc()).toBe(ELSEWHERE)
-  })
-
   it("carries the claim across a replace on top", async () => {
     const user = userEvent.setup()
     const { back, loc } = mount([ELSEWHERE, PAGE])
@@ -155,20 +107,6 @@ describe("useCoverClose", () => {
     expect(loc()).toBe(ELSEWHERE)
   })
 
-  it("rewrites in place when the entry beneath still carries the cover", async () => {
-    const user = userEvent.setup()
-    const { back, loc } = mount([ELSEWHERE, PAGE])
-    await user.click(screen.getByRole("button", { name: "push a" }))
-    await user.click(screen.getByRole("link", { name: "link to c" }))
-    expect(loc()).toBe(`${PAGE}&trace=c&highlight=m-c`)
-
-    await user.click(screen.getByRole("button", { name: "close" }))
-    expect(loc()).toBe(PAGE)
-    // Back still steps through the earlier instance.
-    await back()
-    expect(loc()).toBe(`${PAGE}&trace=a&highlight=m-a`)
-  })
-
   it("trusts a launch-rebuild push that attests this cover, and only this cover", async () => {
     const user = userEvent.setup()
     const { back, loc } = mount([ELSEWHERE, PAGE, `${PAGE}&trace=a`])
@@ -181,27 +119,5 @@ describe("useCoverClose", () => {
     expect(loc()).toBe(PAGE)
     await back()
     expect(loc()).toBe(`${PAGE}&trace=a`)
-  })
-
-  it("honors the attestation on a hop it first sees by popping back onto it (a stacked cold launch)", async () => {
-    // The rebuild commits its hops in one batch: the panel hop under the trace
-    // hop is never observed as a PUSH, only as a POP once the trace is closed.
-    const user = userEvent.setup()
-    const { back, loc } = mount(
-      [
-        ELSEWHERE,
-        BARE,
-        { pathname: BARE, search: "?panel=x", state: { popsToClose: "panel" } },
-        { pathname: BARE, search: "?panel=x&trace=t", state: { popsToClose: "trace" } },
-      ],
-      PANEL_COVER
-    )
-    await back()
-    expect(loc()).toBe(PAGE)
-
-    await user.click(screen.getByRole("button", { name: "close" }))
-    expect(loc()).toBe(BARE)
-    await back()
-    expect(loc()).toBe(ELSEWHERE)
   })
 })

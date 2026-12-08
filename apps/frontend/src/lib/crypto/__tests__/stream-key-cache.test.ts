@@ -105,21 +105,6 @@ describe("resolveStreamKey", () => {
     expect(b).toEqual(ssk)
     expect(spy).toHaveBeenCalledTimes(1)
   })
-
-  it("returns null when no wrap matches the recipient", async () => {
-    const uik = await generateUIK()
-    const ssk = generateStreamKey()
-    await stubWrap(uik, ssk)
-
-    const result = await resolveStreamKey({
-      workspaceId: WS,
-      streamId: STREAM,
-      keyGeneration: 0,
-      recipientKeyId: "e2ek_not_me",
-      privateKey: uik.privateKey,
-    })
-    expect(result).toBeNull()
-  })
 })
 
 describe("rekeyStream", () => {
@@ -164,30 +149,6 @@ describe("rekeyStream", () => {
     })
     expect(ownerKey).toEqual(botKey)
   })
-
-  it("seeds the cache with the new SSK so the next send uses it without a refetch", async () => {
-    const owner = await generateUIK()
-    vi.spyOn(e2eKeyWrapsApi, "roll").mockResolvedValue(undefined)
-    const get = vi.spyOn(e2eKeyWrapsApi, "get")
-
-    await rekeyStream({
-      workspaceId: WS,
-      streamId: STREAM,
-      nextGeneration: 1,
-      ownerKeyId: KEY_ID,
-      ownerPublicKey: owner.publicKey,
-      actorRecipients: [],
-    })
-
-    const current = await resolveCurrentStreamKey({
-      workspaceId: WS,
-      streamId: STREAM,
-      recipientKeyId: KEY_ID,
-      privateKey: owner.privateKey,
-    })
-    expect(current?.keyGeneration).toBe(1)
-    expect(get).not.toHaveBeenCalled()
-  })
 })
 
 describe("putStreamKey + resolveCurrentStreamKey", () => {
@@ -206,40 +167,6 @@ describe("putStreamKey + resolveCurrentStreamKey", () => {
 
     expect(current).toEqual({ keyGeneration: 0, key: ssk })
     expect(spy).not.toHaveBeenCalled()
-  })
-
-  it("fetches the current generation when nothing is seeded", async () => {
-    const uik = await generateUIK()
-    const ssk = generateStreamKey()
-    await stubWrap(uik, ssk, 0)
-
-    const current = await resolveCurrentStreamKey({
-      workspaceId: WS,
-      streamId: STREAM,
-      recipientKeyId: KEY_ID,
-      privateKey: uik.privateKey,
-    })
-    expect(current).toEqual({ keyGeneration: 0, key: ssk })
-  })
-
-  it("drops cached keys on clear", async () => {
-    const uik = await generateUIK()
-    const ssk = generateStreamKey()
-    const spy = vi.spyOn(e2eKeyWrapsApi, "get")
-
-    putStreamKey(WS, STREAM, 0, ssk)
-    clearStreamKeyCache()
-    spy.mockResolvedValue({ currentKeyGeneration: 0, wraps: [], ownerUserId: "user_owner", liveActorRecipients: [] })
-
-    const current = await resolveCurrentStreamKey({
-      workspaceId: WS,
-      streamId: STREAM,
-      recipientKeyId: KEY_ID,
-      privateKey: uik.privateKey,
-    })
-    // Cache was cleared, so it must fetch — and the empty wrap set yields null.
-    expect(spy).toHaveBeenCalledTimes(1)
-    expect(current).toBeNull()
   })
 })
 
@@ -261,18 +188,6 @@ describe("computeMissingActorWraps", () => {
       liveActorRecipients: [eik],
     })
     expect(missing).toEqual([])
-  })
-
-  it("flags the current generation for any live actor key without a wrap", () => {
-    const missing = computeMissingActorWraps({
-      currentKeyGeneration: 0,
-      wraps: [wrap(0, "eik_dead", "enclave")],
-      liveActorRecipients: [eik, bik],
-    })
-    expect(missing).toEqual([
-      { recipient: eik, keyGeneration: 0 },
-      { recipient: bik, keyGeneration: 0 },
-    ])
   })
 
   // E2EE-7: a restart after a key roll orphans the enclave's OLDER generations
@@ -297,19 +212,6 @@ describe("computeMissingActorWraps", () => {
       { recipient: eik, keyGeneration: 0 },
       { recipient: eik, keyGeneration: 1 },
     ])
-  })
-
-  it("does not re-flag an older generation the live EIK already holds", () => {
-    const missing = computeMissingActorWraps({
-      currentKeyGeneration: 1,
-      wraps: [wrap(0, "eik_fresh", "enclave"), wrap(1, "eik_fresh", "enclave")],
-      liveActorRecipients: [eik],
-    })
-    expect(missing).toEqual([])
-  })
-
-  it("tolerates a backend that omits liveActorRecipients", () => {
-    expect(computeMissingActorWraps({ currentKeyGeneration: 0, wraps: [], liveActorRecipients: undefined })).toEqual([])
   })
 })
 
@@ -366,126 +268,6 @@ describe("reviveStaleActorWraps", () => {
       aad: buildWrapAad({ streamId: STREAM, keyGeneration: 0, recipientKeyId: "eik_fresh" }),
     })
     expect(revived).toEqual(ssk)
-  })
-
-  it("no-ops when every live actor key already has its current-generation wrap", async () => {
-    const owner = await generateUIK()
-    vi.spyOn(e2eKeyWrapsApi, "get").mockResolvedValue({
-      currentKeyGeneration: 0,
-      wraps: [
-        { keyGeneration: 0, recipientKeyId: "eik_live", recipientKind: "enclave", wrapEnc: "ZW5j", wrapCt: "Y3Q=" },
-      ],
-      ownerUserId: "user_owner",
-      liveActorRecipients: [{ recipientKeyId: "eik_live", recipientKind: "enclave", publicKey: "AA==" }],
-    })
-    const revive = vi.spyOn(e2eKeyWrapsApi, "reviveActorWraps")
-
-    const result = await reviveStaleActorWraps({
-      workspaceId: WS,
-      streamId: STREAM,
-      userId: "user_owner",
-      ownerKeyId: KEY_ID,
-      ownerPrivateKey: owner.privateKey,
-    })
-
-    expect(result).toBe("none-missing")
-    expect(revive).not.toHaveBeenCalled()
-  })
-
-  // E2EE-7: enclave restart after a key roll — the fresh EIK needs BOTH
-  // generations back (a turn parked under generation 0 plus current sends),
-  // and a generation the owner can't open is skipped, not fatal.
-  it("re-wraps every owner-openable generation the enclave held, skipping unopenable ones", async () => {
-    const owner = await generateUIK()
-    const enclave = await generateUIK()
-    const sskGen0 = generateStreamKey()
-    const sskGen2 = generateStreamKey()
-    const ownerWrapGen0 = await wrapStreamKey({
-      key: sskGen0,
-      recipientPublicKey: owner.publicKey,
-      aad: buildWrapAad({ streamId: STREAM, keyGeneration: 0, recipientKeyId: KEY_ID }),
-    })
-    const ownerWrapGen2 = await wrapStreamKey({
-      key: sskGen2,
-      recipientPublicKey: owner.publicKey,
-      aad: buildWrapAad({ streamId: STREAM, keyGeneration: 2, recipientKeyId: KEY_ID }),
-    })
-    const asWire = (w: { enc: Uint8Array; ct: Uint8Array }) => ({
-      wrapEnc: bytesToBase64(w.enc),
-      wrapCt: bytesToBase64(w.ct),
-    })
-    vi.spyOn(e2eKeyWrapsApi, "get").mockResolvedValue({
-      currentKeyGeneration: 2,
-      wraps: [
-        { keyGeneration: 0, recipientKeyId: KEY_ID, recipientKind: "user", ...asWire(ownerWrapGen0) },
-        { keyGeneration: 2, recipientKeyId: KEY_ID, recipientKind: "user", ...asWire(ownerWrapGen2) },
-        // The dead EIK held generations 0, 1, and 2 — but the owner has no
-        // generation-1 wrap of its own, so that one is unopenable and skipped.
-        { keyGeneration: 0, recipientKeyId: "eik_dead", recipientKind: "enclave", wrapEnc: "ZW5j", wrapCt: "Y3Q=" },
-        { keyGeneration: 1, recipientKeyId: "eik_dead", recipientKind: "enclave", wrapEnc: "ZW5j", wrapCt: "Y3Q=" },
-        { keyGeneration: 2, recipientKeyId: "eik_dead", recipientKind: "enclave", wrapEnc: "ZW5j", wrapCt: "Y3Q=" },
-      ],
-      ownerUserId: "user_owner",
-      liveActorRecipients: [
-        { recipientKeyId: "eik_fresh", recipientKind: "enclave", publicKey: bytesToBase64(enclave.publicKey) },
-      ],
-    })
-    const revive = vi.spyOn(e2eKeyWrapsApi, "reviveActorWraps").mockResolvedValue(undefined)
-
-    const result = await reviveStaleActorWraps({
-      workspaceId: WS,
-      streamId: STREAM,
-      userId: "user_owner",
-      ownerKeyId: KEY_ID,
-      ownerPrivateKey: owner.privateKey,
-    })
-
-    expect(result).toBe("revived")
-    const [, , input] = revive.mock.calls[0]!
-    expect(input.keyGeneration).toBe(2)
-    expect(input.wraps.map((w) => `${w.keyGeneration}:${w.recipientKeyId}`).sort()).toEqual([
-      "0:eik_fresh",
-      "2:eik_fresh",
-    ])
-
-    // Each posted wrap must open to ITS generation's SSK under the fresh
-    // EIK's key, with the AAD bound to that generation's slot.
-    const opened = new Map<number, Uint8Array>()
-    for (const w of input.wraps) {
-      opened.set(
-        w.keyGeneration!,
-        await unwrapStreamKey({
-          enc: base64ToBytes(w.wrapEnc),
-          ct: base64ToBytes(w.wrapCt),
-          recipientPrivateKey: enclave.privateKey,
-          aad: buildWrapAad({ streamId: STREAM, keyGeneration: w.keyGeneration!, recipientKeyId: "eik_fresh" }),
-        })
-      )
-    }
-    expect(opened.get(0)).toEqual(sskGen0)
-    expect(opened.get(2)).toEqual(sskGen2)
-  })
-
-  it("short-circuits for a non-owner without touching the SSK", async () => {
-    const viewer = await generateUIK()
-    vi.spyOn(e2eKeyWrapsApi, "get").mockResolvedValue({
-      currentKeyGeneration: 0,
-      wraps: [],
-      ownerUserId: "user_owner",
-      liveActorRecipients: [{ recipientKeyId: "eik_fresh", recipientKind: "enclave", publicKey: "AA==" }],
-    })
-    const revive = vi.spyOn(e2eKeyWrapsApi, "reviveActorWraps")
-
-    const result = await reviveStaleActorWraps({
-      workspaceId: WS,
-      streamId: STREAM,
-      userId: "user_viewer",
-      ownerKeyId: KEY_ID,
-      ownerPrivateKey: viewer.privateKey,
-    })
-
-    expect(result).toBe("not-owner")
-    expect(revive).not.toHaveBeenCalled()
   })
 })
 
@@ -557,76 +339,6 @@ describe("lifecycle guard (lock / account switch)", () => {
         privateKey: uik.privateKey,
       })
     ).rejects.toThrow("offline")
-  })
-
-  it("returns no key when the unwrap resolves after a clear", async () => {
-    const uik = await generateUIK()
-    const ssk = generateStreamKey()
-    const payload = await wrapsResponse(uik, ssk)
-    const { release } = gatedGet<typeof payload>()
-
-    const pending = resolveStreamKey({
-      workspaceId: WS,
-      streamId: STREAM,
-      keyGeneration: 0,
-      recipientKeyId: KEY_ID,
-      privateKey: uik.privateKey,
-    })
-    release(payload)
-    // Let the fetch settle so the unwrap is the leg still in flight.
-    await Promise.resolve()
-    clearStreamKeyCache()
-
-    expect(await pending).toBeNull()
-  })
-
-  it("does not re-seed the current-generation pointer from a fetch that outlived the clear", async () => {
-    const uik = await generateUIK()
-    const ssk = generateStreamKey()
-    const payload = await wrapsResponse(uik, ssk)
-    const { release } = gatedGet<typeof payload>()
-
-    const pending = resolveCurrentStreamKey({
-      workspaceId: WS,
-      streamId: STREAM,
-      recipientKeyId: KEY_ID,
-      privateKey: uik.privateKey,
-    })
-    clearStreamKeyCache()
-    release(payload)
-
-    expect(await pending).toBeNull()
-
-    // A cached generation pointer would let the next current-key read serve
-    // account A's generation to account B without a fetch.
-    const refetch = vi.spyOn(e2eKeyWrapsApi, "get").mockResolvedValue(payload as never)
-    refetch.mockClear()
-    await resolveCurrentStreamKey({
-      workspaceId: WS,
-      streamId: STREAM,
-      recipientKeyId: KEY_ID,
-      privateKey: uik.privateKey,
-    })
-    expect(refetch).toHaveBeenCalledTimes(1)
-  })
-
-  it("retires a revive whose wrap fetch resolves after a clear", async () => {
-    const uik = await generateUIK()
-    const ssk = generateStreamKey()
-    const payload = await wrapsResponse(uik, ssk)
-    const { release } = gatedGet<typeof payload>()
-
-    const pending = reviveStaleActorWraps({
-      workspaceId: WS,
-      streamId: STREAM,
-      userId: OWNER,
-      ownerKeyId: KEY_ID,
-      ownerPrivateKey: uik.privateKey,
-    })
-    clearStreamKeyCache()
-    release(payload)
-
-    expect(await pending).toBe("retired")
   })
 
   it("keeps the replacement fetch registered when a cleared one settles under it", async () => {

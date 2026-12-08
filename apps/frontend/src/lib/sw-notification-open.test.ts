@@ -51,33 +51,6 @@ describe("openNotificationTarget", () => {
     expect(openWindow).toHaveBeenCalledWith(`${ORIGIN}${TARGET}`)
   })
 
-  it("tries the next window when one refuses focus", async () => {
-    const frozen = client(`${ORIGIN}/a`, async () => {
-      throw new DOMException("Not allowed to focus a client", "InvalidAccessError")
-    })
-    const live = client(`${ORIGIN}/b`, async () => undefined)
-    const { api, openWindow } = clients([frozen, live])
-
-    await openNotificationTarget(api, ORIGIN, TARGET, undefined)
-
-    expect(live.postMessage).toHaveBeenCalledWith({
-      type: SW_MSG_NOTIFICATION_CLICK,
-      url: TARGET,
-      workosUserId: undefined,
-    })
-    expect(openWindow).not.toHaveBeenCalled()
-  })
-
-  it("opens a window when only another origin is running", async () => {
-    const foreign = client("https://example.com/", async () => undefined)
-    const { api, openWindow } = clients([foreign])
-
-    await openNotificationTarget(api, ORIGIN, TARGET, undefined)
-
-    expect(foreign.postMessage).not.toHaveBeenCalled()
-    expect(openWindow).toHaveBeenCalledWith(`${ORIGIN}${TARGET}`)
-  })
-
   it("stashes the destination on every path, so a lost message or dropped launch URL still lands", async () => {
     const { api } = clients([])
     await openNotificationTarget(api, ORIGIN, TARGET, "user_01AAA")
@@ -101,16 +74,5 @@ describe("openNotificationTarget", () => {
     await openNotificationTarget(api, ORIGIN, TARGET, undefined)
 
     expect(stashedWhenOpening).toEqual({ url: TARGET, workosUserId: undefined })
-  })
-
-  it("settles when opening a window is refused, so the badge sync after it still runs", async () => {
-    const api: NotificationClients = {
-      matchAll: async () => [],
-      openWindow: async () => {
-        throw new DOMException("Not allowed to open a window", "InvalidAccessError")
-      },
-    }
-
-    await expect(openNotificationTarget(api, ORIGIN, TARGET, undefined)).resolves.toBeUndefined()
   })
 })

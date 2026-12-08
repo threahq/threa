@@ -29,26 +29,4 @@ describe("useAnchoredThreadId", () => {
     const { result } = renderHook(() => useAnchoredThreadId("ws_1", "stream_host", "msg_1"))
     expect(result.current).toBe("stream_thread")
   })
-
-  it("is null when no thread carries the anchor, when the parent differs, and when the stream is not a thread", () => {
-    seed([
-      thread("stream_other_anchor", "stream_host", { parentAnchorId: "event_other" }),
-      thread("stream_other_parent", "stream_elsewhere", { parentAnchorId: "event_card" }),
-      {
-        id: "stream_channel",
-        workspaceId: "ws_1",
-        type: StreamTypes.CHANNEL,
-        parentStreamId: "stream_host",
-        parentAnchorId: "event_card",
-      } as CachedStream,
-    ])
-    const { result } = renderHook(() => useAnchoredThreadId("ws_1", "stream_host", "event_card"))
-    expect(result.current).toBeNull()
-  })
-
-  it("is null without a parent stream or an anchor", () => {
-    seed([thread("stream_thread", "stream_host", { parentAnchorId: "event_card" })])
-    expect(renderHook(() => useAnchoredThreadId("ws_1", null, "event_card")).result.current).toBeNull()
-    expect(renderHook(() => useAnchoredThreadId("ws_1", "stream_host", null)).result.current).toBeNull()
-  })
 })

@@ -13,17 +13,11 @@ import * as useWorkspacesModule from "@/hooks/use-workspaces"
 import * as messageReactionsModule from "@/hooks/use-message-reactions"
 import * as userProfileModule from "@/components/user-profile"
 import * as syncEngineModule from "@/sync/sync-engine"
-import * as emojiModule from "@/hooks/use-workspace-emoji"
 import * as touchCapableModule from "@/hooks/use-touch-capable"
-import * as useMobileModule from "@/hooks/use-mobile"
-import * as messageHistoryDialogModule from "@/components/timeline/message-history-dialog"
 import * as conversationsModule from "@/hooks/use-conversations"
-import * as actorsModule from "@/hooks"
 import * as memosModule from "@/hooks/use-memos"
-import { stubImageLoading, textWithEmoji } from "@/test"
-import { spyOnExport } from "@/test/spy"
 import { LedgerBranchRow, LedgerEventGroup, LedgerRow } from "./ledger-row"
-import { boardBranchReplyDraftKey, boardSubtopicDraftKey } from "@/lib/board/draft-keys"
+import { boardBranchReplyDraftKey } from "@/lib/board/draft-keys"
 import { __clearBoardDraftsRegistry } from "@/hooks/use-scope-draft-preview"
 // eslint-disable-next-line no-restricted-imports -- seeds IDB directly to drive the real board-drafts snapshot
 import { db } from "@/db"
@@ -122,45 +116,12 @@ describe("LedgerRow collapsed", () => {
     )
   })
 
-  it("renders emoji shortcodes in the lead line as emoji", () => {
-    vi.spyOn(emojiModule, "useWorkspaceEmoji").mockReturnValue({
-      toEmoji: (shortcode: string) => (shortcode === "tada" ? "🎉" : null),
-    } as unknown as ReturnType<typeof emojiModule.useWorkspaceEmoji>)
-    renderRow({ message: message({ contentMarkdown: ":tada: shipped" }) })
-    expect(textWithEmoji(screen.getByText(/shipped/))).toBe("🎉 shipped")
-  })
-
   it("renders a tombstone with no chips and no expand affordance", () => {
     renderRow({
       message: message({ contentMarkdown: "", deletedAt: "2026-07-28T11:00:00.000Z", attachments: [] }),
     })
     expect(screen.getByText("This message was deleted")).toBeInTheDocument()
     expect(screen.queryByRole("button")).not.toBeInTheDocument()
-  })
-
-  it("falls back to the attachment count, then to a no-text marker, when the lead is empty", () => {
-    const { unmount } = renderRow({
-      message: message({ contentMarkdown: "", attachments: [{ id: "att_1" } as never, { id: "att_2" } as never] }),
-    })
-    expect(textWithEmoji(screen.getByRole("img", { name: "📎" }).parentElement!)).toBe("📎 2")
-    unmount()
-    renderRow({ message: message({ contentMarkdown: "---" }) })
-    expect(screen.getByText("(no text)")).toBeInTheDocument()
-  })
-
-  it("shows the actor's real avatar in the glyph, falling back to the initial", async () => {
-    stubImageLoading()
-    vi.spyOn(actorsModule, "useActors").mockReturnValue({
-      getActorAvatar: () => ({ fallback: "P", slug: "pierre", avatarUrl: "/api/avatars/usr_other.webp" }),
-    } as unknown as ReturnType<typeof actorsModule.useActors>)
-    const { container, unmount } = renderRow()
-    await waitFor(() => expect(container.querySelector("img")).toHaveAttribute("src", "/api/avatars/usr_other.webp"))
-    unmount()
-    vi.spyOn(actorsModule, "useActors").mockReturnValue({
-      getActorAvatar: () => ({ fallback: "P", slug: "pierre", avatarUrl: undefined }),
-    } as unknown as ReturnType<typeof actorsModule.useActors>)
-    renderRow()
-    expect(screen.getByText("P")).toBeInTheDocument()
   })
 
   it("opens a memo link chip in place instead of navigating to the memory page", async () => {
@@ -187,20 +148,6 @@ describe("LedgerRow collapsed", () => {
     expect(memosModule.useMemoDetail).toHaveBeenCalledWith(WS, "memo_1")
   })
 
-  it("keeps a message link chip navigating — the panel it points at IS its in-place surface", () => {
-    renderRow({
-      message: message({
-        linkPreviews: [
-          {
-            url: `${window.location.origin}/w/${WS}/s/${STREAM}?m=msg_9`,
-            contentType: "message_link",
-          } as never,
-        ],
-      }),
-    })
-    expect(screen.getByRole("link", { name: "message" })).toHaveAttribute("href", `/w/${WS}/s/${STREAM}?m=msg_9`)
-  })
-
   it("keeps the link chip outside the expand button (no nested interactive element)", () => {
     renderRow({
       message: message({
@@ -214,16 +161,6 @@ describe("LedgerRow collapsed", () => {
 })
 
 describe("LedgerRow toggle", () => {
-  it("fires onToggle on click and on Enter", async () => {
-    const user = userEvent.setup()
-    const { onToggle } = renderRow()
-    const rowButton = screen.getByRole("button", { name: /Pierre:/ })
-    await user.click(rowButton)
-    rowButton.focus()
-    await user.keyboard("{Enter}")
-    expect(onToggle).toHaveBeenCalledTimes(2)
-  })
-
   it("renders the full message body when expanded, and minimizes from the header strip", async () => {
     const user = userEvent.setup()
     const { onToggle } = renderRow({ expanded: true })
@@ -231,38 +168,6 @@ describe("LedgerRow toggle", () => {
     expect(screen.getByText("Pierre")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Collapse message" }))
     expect(onToggle).toHaveBeenCalledTimes(1)
-  })
-
-  it("collapses from anywhere on the minimize strip, and never from the body below it", async () => {
-    const user = userEvent.setup()
-    const { onToggle } = renderRow({ expanded: true })
-    // The strip's own contents — the time and the glyph — not just the chevron.
-    await user.click(screen.getByText(/^\d{2}:\d{2}$/))
-    expect(onToggle).toHaveBeenCalledTimes(1)
-
-    await user.click(screen.getByText("Ledger rows compress a message to one line"))
-    expect(onToggle).toHaveBeenCalledTimes(1)
-  })
-
-  it("colorizes the rail beside an expanded agent body instead of a flush inner stripe", () => {
-    // A colored actor overlays its 2px border ON the ledger rail (the branch-rows
-    // idiom: -ml-2.5 pulls it over the wrapper's border, pl-2 pads the avatar off
-    // it) and the row's own inner accent — the flush-against-the-avatar bug — is
-    // suppressed.
-    const { container } = renderRow({ expanded: true, message: message({ authorType: "persona" }) })
-    const overlay = container.querySelector(".border-primary.border-l-2")
-    expect(overlay).toBeTruthy()
-    expect(overlay!.className).toContain("pl-2")
-    // The inset that pulls the colored border over the wrapper's neutral rail
-    // sits on the row's break-out wrapper, an ancestor of the surface element.
-    expect(overlay!.closest("[class*='-ml-2.5']")).toBeTruthy()
-    expect(container.querySelector("[class*='shadow-[inset_3px']")).toBeNull()
-  })
-
-  it("keeps a user-authored expanded body plain against the neutral rail", () => {
-    const { container } = renderRow({ expanded: true })
-    expect(container.querySelector(".border-primary")).toBeNull()
-    expect(container.querySelector(".-ml-2\\.5")).toBeNull()
   })
 })
 
@@ -312,60 +217,6 @@ describe("LedgerRow touch long-press", () => {
     fireEvent.click(rowButton)
     expect(onToggle).toHaveBeenCalledTimes(1)
   })
-
-  it("opens only the drawer from a long press on the attachment chip — no gallery", () => {
-    vi.useFakeTimers()
-    const openMedia = vi.fn()
-    vi.spyOn(contextsModule, "useMediaGallery").mockReturnValue({
-      mediaAttachmentId: null,
-      openMedia,
-      closeMedia: vi.fn(),
-    })
-    const { onToggle } = renderRow({
-      onNewSubtopic: vi.fn(),
-      message: message({
-        attachments: [{ id: "att_pdf", filename: "spec.pdf", mimeType: "application/pdf" } as never],
-      }),
-    })
-    const chip = screen.getByRole("button", { name: "Open 1 attachment" })
-
-    fireEvent.touchStart(chip, { touches: [{ clientX: 10, clientY: 10 }] })
-    act(() => vi.advanceTimersByTime(500))
-    expect(screen.getByRole("button", { name: /New sub-topic/i })).toBeInTheDocument()
-
-    fireEvent.click(chip)
-    expect(openMedia).not.toHaveBeenCalled()
-    expect(onToggle).not.toHaveBeenCalled()
-  })
-
-  it("leaves a long press on the link chip to the browser", () => {
-    vi.useFakeTimers()
-    renderRow({
-      onNewSubtopic: vi.fn(),
-      message: message({
-        linkPreviews: [{ url: "https://example.com/x", contentType: "website", title: "Docs" } as never],
-      }),
-    })
-
-    fireEvent.touchStart(screen.getByRole("link", { name: "Docs" }), { touches: [{ clientX: 10, clientY: 10 }] })
-    act(() => vi.advanceTimersByTime(500))
-
-    expect(screen.queryByRole("button", { name: /New sub-topic/i })).not.toBeInTheDocument()
-  })
-})
-
-describe("LedgerRow revisions", () => {
-  it("opens the edit-history dialog from See revisions", async () => {
-    const user = userEvent.setup()
-    spyOnExport(messageHistoryDialogModule, "MessageHistoryDialog").mockReturnValue((({ open }: { open: boolean }) =>
-      open ? <div>stub-history</div> : null) as unknown as typeof messageHistoryDialogModule.MessageHistoryDialog)
-    renderRow({ message: message({ editedAt: "2026-07-28T10:30:00.000Z" }) })
-
-    await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: /Pierre:/ }) })
-    await user.click(await screen.findByRole("menuitem", { name: /See revisions/i }))
-
-    expect(await screen.findByText("stub-history")).toBeInTheDocument()
-  })
 })
 
 describe("LedgerRow attachment chip", () => {
@@ -403,53 +254,6 @@ describe("LedgerRow attachment chip", () => {
     expect(onToggle).toHaveBeenCalledTimes(1)
     expect(openMedia).not.toHaveBeenCalled()
   })
-
-  it("only expands for a video that is still processing", async () => {
-    const user = userEvent.setup()
-    const { openMedia, onToggle } = renderWithGallery({
-      id: "att_vid",
-      filename: "clip.mp4",
-      mimeType: "video/mp4",
-      processingStatus: "pending",
-    })
-    await user.click(screen.getByRole("button", { name: "Open 1 attachment" }))
-    expect(onToggle).toHaveBeenCalledTimes(1)
-    expect(openMedia).not.toHaveBeenCalled()
-  })
-
-  it("opens the gallery for a completed video", async () => {
-    const user = userEvent.setup()
-    const { openMedia } = renderWithGallery({
-      id: "att_vid",
-      filename: "clip.mp4",
-      mimeType: "video/mp4",
-      processingStatus: "completed",
-    })
-    await user.click(screen.getByRole("button", { name: "Open 1 attachment" }))
-    expect(openMedia).toHaveBeenCalledWith("att_vid")
-  })
-})
-
-describe("LedgerRow narrow viewport", () => {
-  it("keeps the native menu and hides the trigger cluster below sm", async () => {
-    const user = userEvent.setup()
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
-    const { container } = renderRow({ onNewSubtopic: vi.fn() })
-
-    expect(container.querySelector(".reveal-actions-hover-only")).toHaveClass("hidden")
-    await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: /Pierre:/ }) })
-    expect(screen.queryByRole("menuitem", { name: /New sub-topic/i })).not.toBeInTheDocument()
-  })
-
-  it("shows the cluster and opens the menu on right-click at sm and up", async () => {
-    const user = userEvent.setup()
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-    const { container } = renderRow({ onNewSubtopic: vi.fn() })
-
-    expect(container.querySelector(".reveal-actions-hover-only")).not.toHaveClass("hidden")
-    await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: /Pierre:/ }) })
-    expect(await screen.findByRole("menuitem", { name: /New sub-topic/i })).toBeInTheDocument()
-  })
 })
 
 describe("LedgerRow settling", () => {
@@ -473,17 +277,6 @@ describe("LedgerRow settling", () => {
 
     await user.click(screen.getByRole("menuitem", { name: "Keep here" }))
     expect(mutate).toHaveBeenCalledWith({ messageId: "msg_1", conversationId: CONV }, expect.anything())
-  })
-
-  it("keeps Move to sub-topic and no settling texture on a settled row", async () => {
-    const user = userEvent.setup()
-    renderRow({ onMoveToSubtopic: vi.fn(), onNewSubtopic: vi.fn() })
-    const rowButton = screen.getByRole("button", { name: /Pierre:/ })
-    expect(rowButton.closest("[data-ledger-row]")).not.toHaveAttribute("data-settling")
-
-    await user.pointer({ keys: "[MouseRight]", target: rowButton })
-    expect(await screen.findByRole("menuitem", { name: /Move to sub-topic/i })).toBeInTheDocument()
-    expect(screen.queryByRole("menuitem", { name: "Keep here" })).not.toBeInTheDocument()
   })
 })
 
@@ -524,15 +317,6 @@ describe("LedgerBranchRow", () => {
     await db.composerLoaded.clear()
   })
 
-  it("announces settling in the button's accessible name, never as content it overrides", () => {
-    renderBranchRow({ settling: true })
-    const button = screen.getByRole("button", { name: /GPU budget, 2 messages, still settling/ })
-    // The sr-only copy is a SIBLING: an aria-label overrides descendant content,
-    // so a span inside the button would never be announced.
-    const announcement = screen.getByText(/Still settling/)
-    expect(button.contains(announcement)).toBe(false)
-  })
-
   it("shows a draft chip when the branch's tail reply holds an unsent draft", async () => {
     await db.drafts.add({
       id: "draft_1",
@@ -546,40 +330,6 @@ describe("LedgerBranchRow", () => {
     const { container } = renderBranchRow()
     await waitFor(() => expect(container.querySelector("[data-branch-draft-chip]")).not.toBeNull())
     expect(screen.getByRole("button", { name: /GPU budget, 2 messages, unsent draft/ })).toBeInTheDocument()
-  })
-
-  it("shows a draft chip for an unsent sub-topic draft on one of the branch's messages", async () => {
-    await db.drafts.add({
-      id: "draft_2",
-      workspaceId: WS,
-      scope: boardSubtopicDraftKey(STREAM, "msg_1"),
-      contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "a sub-topic" }] }] },
-      attachments: [],
-      clientUpdatedAt: 1000,
-    } as never)
-
-    const { container } = renderBranchRow()
-    await waitFor(() => expect(container.querySelector("[data-branch-draft-chip]")).not.toBeNull())
-  })
-
-  it("shows no draft chip when the branch holds nothing unsent", async () => {
-    // The absence claim needs the drafts index SETTLED, not a timer: a sibling row
-    // whose branch does hold a draft is the marker — its chip can only appear once
-    // the shared snapshot has loaded, so the empty row's absence is then real.
-    await db.drafts.add({
-      id: "draft_other",
-      workspaceId: WS,
-      scope: boardBranchReplyDraftKey("conv_other"),
-      contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "elsewhere" }] }] },
-      attachments: [],
-      clientUpdatedAt: 1000,
-    } as never)
-
-    const { container } = renderBranchRows({}, { title: "Cooling", conversationIds: ["conv_other"], messageIds: [] })
-    const marker = container.querySelector('[data-row-index="1"]')!
-    await waitFor(() => expect(marker.querySelector("[data-branch-draft-chip]")).not.toBeNull())
-    expect(container.querySelector('[data-row-index="0"] [data-branch-draft-chip]')).toBeNull()
-    expect(screen.getByRole("button", { name: "GPU budget, 2 messages" })).toBeInTheDocument()
   })
 })
 

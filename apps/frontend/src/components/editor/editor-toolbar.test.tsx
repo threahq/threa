@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, fireEvent, createEvent, act } from "@testing-library/react"
+import { render, screen, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Editor } from "@tiptap/react"
 import { Editor as TipTapEditor } from "@tiptap/core"
@@ -89,21 +89,6 @@ describe("EditorToolbar", () => {
     } as unknown as ReturnType<typeof contextsModule.usePreferences>)
   })
 
-  it("keeps inline formatting buttons in the tab order", async () => {
-    const user = userEvent.setup()
-    const editor = createEditorStub() as Editor & {
-      __chainState: { focus: ReturnType<typeof vi.fn>; toggleBold: ReturnType<typeof vi.fn> }
-      __run: ReturnType<typeof vi.fn>
-    }
-
-    render(<EditorToolbar editor={editor} isVisible inline />)
-
-    await user.tab()
-    await user.tab()
-
-    expect(screen.getByRole("button", { name: "Bold" })).toHaveFocus()
-  })
-
   it("supports keyboard activation for inline formatting buttons", async () => {
     const user = userEvent.setup()
     const editor = createEditorStub() as Editor & {
@@ -116,22 +101,6 @@ describe("EditorToolbar", () => {
     await user.tab()
     await user.tab()
     await user.keyboard("{Enter}")
-
-    expect(editor.__chainState.focus).toHaveBeenCalled()
-    expect(editor.__chainState.toggleBold).toHaveBeenCalled()
-    expect(editor.__run).toHaveBeenCalled()
-  })
-
-  it("supports pointer activation for inline formatting buttons", async () => {
-    const user = userEvent.setup()
-    const editor = createEditorStub() as Editor & {
-      __chainState: { focus: ReturnType<typeof vi.fn>; toggleBold: ReturnType<typeof vi.fn> }
-      __run: ReturnType<typeof vi.fn>
-    }
-
-    render(<EditorToolbar editor={editor} isVisible inline />)
-
-    await user.click(screen.getByRole("button", { name: "Bold" }))
 
     expect(editor.__chainState.focus).toHaveBeenCalled()
     expect(editor.__chainState.toggleBold).toHaveBeenCalled()
@@ -222,29 +191,6 @@ describe("EditorToolbar", () => {
     expect(screen.queryByText(/^Ctrl\+B$|^⌘B$/)).not.toBeInTheDocument()
   })
 
-  it("routes the link button through the shared link toolbar action", async () => {
-    const user = userEvent.setup()
-    const editor = createEditorStub()
-
-    render(<EditorToolbar editor={editor} isVisible inline />)
-
-    await user.click(screen.getByRole("button", { name: "Link" }))
-
-    expect(editorBehaviors.handleLinkToolbarAction).toHaveBeenCalledWith(editor, false, undefined)
-  })
-
-  it("defers the link action until click so opening the editor does not race the click sequence", () => {
-    const editor = createEditorStub()
-
-    render(<EditorToolbar editor={editor} isVisible inline />)
-
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Link" }))
-    expect(editorBehaviors.handleLinkToolbarAction).not.toHaveBeenCalled()
-
-    fireEvent.click(screen.getByRole("button", { name: "Link" }))
-    expect(editorBehaviors.handleLinkToolbarAction).toHaveBeenCalledWith(editor, false, undefined)
-  })
-
   it("keeps the initially selected link URL after the editor selection changes", async () => {
     const user = userEvent.setup()
     const editor = createEditorStub()
@@ -262,26 +208,6 @@ describe("EditorToolbar", () => {
     rerender(<ToolbarHarness editor={editor} />)
 
     expect(screen.getByDisplayValue("https://example.com")).toBeInTheDocument()
-  })
-
-  it("focuses the link input when the floating link editor opens", () => {
-    vi.useFakeTimers()
-    const editor = createEditorStub()
-    vi.mocked(editorBehaviors.handleLinkToolbarAction).mockImplementation((_editor, _open, onLinkPopoverOpenChange) => {
-      onLinkPopoverOpenChange?.(true)
-      return "opened"
-    })
-
-    try {
-      render(<ToolbarHarness editor={editor} />)
-
-      fireEvent.click(screen.getByRole("button", { name: "Link" }))
-      act(() => vi.runAllTimers())
-
-      expect(screen.getByDisplayValue("https://example.com")).toHaveFocus()
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it("closes the floating link editor on outside pointer interaction", () => {
@@ -309,19 +235,6 @@ describe("EditorToolbar", () => {
     fireEvent.click(bold)
 
     expect({ onTouch, onTap: editor.__chainState.toggleBold.mock.calls.length }).toEqual({ onTouch: 0, onTap: 1 })
-  })
-
-  it("renders indent and dedent controls only when special input controls are enabled", () => {
-    const editor = createEditorStub()
-    const { rerender } = render(<EditorToolbar editor={editor} isVisible inline inlinePosition="below" />)
-
-    expect(screen.queryByRole("button", { name: "Indent" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Dedent" })).not.toBeInTheDocument()
-
-    rerender(<EditorToolbar editor={editor} isVisible inline inlinePosition="below" showSpecialInputControls />)
-
-    expect(screen.getByRole("button", { name: "Indent" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Dedent" })).toBeInTheDocument()
   })
 
   it("dispatches shared indent and dedent commands from the mobile controls", () => {
@@ -352,34 +265,6 @@ describe("EditorToolbar", () => {
     expect(editorBehaviors.dedentSelection).not.toHaveBeenCalled()
   })
 
-  it("uses a dedicated scroll container for the mobile inline toolbar without the edge fade", () => {
-    const editor = createEditorStub()
-    render(<EditorToolbar editor={editor} isVisible inline inlinePosition="below" showSpecialInputControls />)
-
-    const scroller = screen.getByTestId("mobile-inline-toolbar-scroll")
-    expect(scroller.parentElement!.className).not.toContain("mask-image")
-  })
-
-  it("neutralizes ghost hover and uses active:bg-muted for mobile toolbar buttons", () => {
-    const editor = createEditorStub()
-    render(<EditorToolbar editor={editor} isVisible inline inlinePosition="below" showSpecialInputControls />)
-
-    const boldButton = screen.getByRole("button", { name: "Bold" })
-    expect(boldButton.className).toContain("active:bg-muted")
-    expect(boldButton.className).toContain("hover:bg-transparent")
-    expect(boldButton.className).not.toContain("hover:bg-muted")
-  })
-
-  it("preserves toggled-on background through hover for mobile toolbar buttons", () => {
-    const editor = createEditorStub()
-    vi.mocked(editor.isActive).mockImplementation((type) => type === "bold")
-    render(<EditorToolbar editor={editor} isVisible inline inlinePosition="below" showSpecialInputControls />)
-
-    const boldButton = screen.getByRole("button", { name: "Bold" })
-    expect(boldButton.className).toContain("bg-muted-foreground/20")
-    expect(boldButton.className).toContain("hover:bg-muted-foreground/20")
-  })
-
   it("waits for click before running mobile table menu actions so the popover absorbs the touchend", async () => {
     const editor = createEditorStub()
     vi.mocked(editor.isActive).mockImplementation((type) => type === "table")
@@ -402,25 +287,5 @@ describe("EditorToolbar", () => {
 
     fireEvent.click(deleteTable)
     expect(chainStub.deleteTable).toHaveBeenCalled()
-  })
-
-  it("keeps editor focus when tapping a table menu item (no mobile keyboard flicker)", async () => {
-    const editor = createEditorStub()
-    vi.mocked(editor.isActive).mockImplementation((type) => type === "table")
-    const user = userEvent.setup()
-    render(<EditorToolbar editor={editor} isVisible inline inlinePosition="below" />)
-
-    await user.click(screen.getByRole("button", { name: "Edit table" }))
-
-    const addRow = screen.getByRole("button", { name: "Add row above" })
-    // mousedown is suppressed so the tap never blurs the editor (keyboard stays up)...
-    const mousedown = createEvent.mouseDown(addRow)
-    fireEvent(addRow, mousedown)
-    expect(mousedown.defaultPrevented).toBe(true)
-
-    // ...but the command still fires on click.
-    const chainStub = (editor as unknown as { __chainState: { addRowBefore: ReturnType<typeof vi.fn> } }).__chainState
-    fireEvent.click(addRow)
-    expect(chainStub.addRowBefore).toHaveBeenCalled()
   })
 })

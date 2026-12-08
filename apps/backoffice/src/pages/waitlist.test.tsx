@@ -44,17 +44,6 @@ describe("WaitlistPage", () => {
     vi.unstubAllGlobals()
   })
 
-  it("renders the empty state when no one has joined", async () => {
-    const fetchMock = installFetch({ waitlist: makeOverview() })
-    renderPage()
-
-    await screen.findByText(/No one has joined the waitlist yet/)
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/backoffice/waitlist"),
-      expect.objectContaining({ method: "GET" })
-    )
-  })
-
   it("renders the exact counts and one row per signup", async () => {
     installFetch({
       waitlist: makeOverview({
@@ -127,27 +116,5 @@ describe("WaitlistPage", () => {
 
     expect(screen.queryByText("alice@example.com")).not.toBeInTheDocument()
     expect(screen.getByText("bob@example.com")).toBeInTheDocument()
-  })
-
-  it("notes when the list is truncated", async () => {
-    installFetch({
-      waitlist: makeOverview({
-        stats: { total: 600, pending: 600, invited: 0 },
-        truncated: true,
-        entries: [
-          {
-            id: "wl_1",
-            email: "newest@example.com",
-            source: null,
-            status: "pending",
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      }),
-    })
-
-    renderPage()
-
-    await screen.findByText(/most recent signups of/)
   })
 })

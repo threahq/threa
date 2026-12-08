@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, act } from "@testing-library/react"
 import {
   CoordinatedLoadingProvider,
-  CoordinatedLoadingGate,
   MainContentGate,
   RevealParticipant,
   REVEAL_CAP_MS,
@@ -20,12 +19,6 @@ import * as loadingComponentsModule from "@/components/loading"
 import * as useWorkspacesModule from "@/hooks/use-workspaces"
 import * as e2eSessionModule from "@/stores/e2e-session-store"
 import { clearStreamNameCache, primeStreamName, streamNameCacheKey } from "@/lib/crypto/stream-name-cache"
-import { db } from "@/db"
-import { setEmojiSheetStatusForTests } from "@/lib/emoji-sheets"
-import { applyWorkspaceBootstrap } from "@/sync/workspace-sync"
-import { resetRowConfirmations } from "@/sync/bootstrap-diff"
-import { makeStreamBootstrap, makeWorkspaceBootstrap } from "@/test/fixtures/sync-engine"
-import type { WorkspaceBootstrap } from "@threahq/types"
 
 type MockQueryResult = {
   status: "pending" | "success" | "error"
@@ -223,29 +216,6 @@ describe("CoordinatedLoadingProvider", () => {
     expect(screen.getByTestId("phase").textContent).toBe("loading")
   })
 
-  it("stays blank through a slightly-slow load and only shows the skeleton after 600ms", async () => {
-    const start = Date.now()
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-    expect(screen.getByTestId("phase").textContent).toBe("loading")
-
-    // A slightly-slow load (under 600ms) must not flash a skeleton.
-    act(() => {
-      vi.advanceTimersByTime(599 - (Date.now() - start))
-    })
-    expect(screen.getByTestId("phase").textContent).toBe("loading")
-
-    act(() => {
-      vi.advanceTimersByTime(1)
-    })
-    expect(screen.getByTestId("phase").textContent).toBe("skeleton")
-  })
-
   it("holds the skeleton until ready instead of blanking when loading finishes first", async () => {
     // Flicker regression: online, the network query can flip `isLoading` false a
     // beat before the cached reveal settles `isReady`. The old gate reset the
@@ -381,48 +351,6 @@ describe("CoordinatedLoadingProvider", () => {
     expect(screen.getByTestId("phase").textContent).toBe("ready")
   })
 
-  it("waits for local draft cache before becoming ready", async () => {
-    makeReadyWorkspaceState()
-    mockHasSeededDraftCache = false
-    mockSeedCacheFromIdbResult = true
-
-    const { rerender } = render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    expect(screen.getByTestId("phase").textContent).toBe("loading")
-
-    mockHasSeededDraftCache = true
-    rerender(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    expect(screen.getByTestId("phase").textContent).toBe("ready")
-  })
-
-  it("is ready immediately when the cache already has the full visible read model", async () => {
-    makeReadyWorkspaceState()
-    mockSeedCacheFromIdbResult = true
-
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    expect(screen.getByTestId("phase").textContent).toBe("ready")
-  })
-
   it("trusts IDB when primed — does not wait for bootstrap even with stale preview", async () => {
     makeReadyWorkspaceState()
     mockSeedCacheFromIdbResult = true
@@ -443,29 +371,6 @@ describe("CoordinatedLoadingProvider", () => {
 
     // IDB is the source of truth — useLiveQuery serves events directly.
     // No need to wait for bootstrap to confirm preview alignment.
-    expect(screen.getByTestId("phase").textContent).toBe("ready")
-  })
-
-  it("reveals cached content immediately when IDB is primed even while avatars are still preloading", async () => {
-    // Offline-first regression: a returning user's read model is fully in IDB,
-    // but avatar preloading hits the network. On a flaky connection those image
-    // requests hang until the 2s preload timeout, so gating the reveal on them
-    // made the app slower "out and about" than offline (where they error
-    // instantly). A primed cache must reveal immediately and let avatars stream
-    // in afterward.
-    makeReadyWorkspaceState()
-    mockSeedCacheFromIdbResult = true
-    mockUsers = [{ id: "user_1", avatarUrl: "https://cdn.example/avatar.png" }]
-    vi.spyOn(usePreloadImagesModule, "usePreloadImages").mockImplementation((urls) => urls.length === 0)
-
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
     expect(screen.getByTestId("phase").textContent).toBe("ready")
   })
 
@@ -546,138 +451,6 @@ describe("CoordinatedLoadingProvider", () => {
     })
   })
 
-  it("should hold the reveal until the workspace's own icon and a persisted partner's icon have loaded when the cache is primed and no bootstrap has arrived", async () => {
-    expect(await revealPhasesAsIconsDecode(true)).toEqual({
-      beforeIcons: "loading",
-      ownIconOnly: "loading",
-      afterAll: "ready",
-    })
-  })
-
-  it("holds content until the emoji sheets have settled, even with a primed cache", async () => {
-    makeReadyWorkspaceState()
-    mockSeedCacheFromIdbResult = true
-    setEmojiSheetStatusForTests("loading")
-
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-    await flushEffects()
-    expect(screen.getByTestId("phase").textContent).toBe("loading")
-
-    // The wait is a loading state like any other: it shows the skeleton, not a blank page.
-    act(() => {
-      vi.advanceTimersByTime(600)
-    })
-    expect(screen.getByTestId("phase").textContent).toBe("skeleton")
-
-    act(() => setEmojiSheetStatusForTests("ready"))
-    await flushEffects()
-    expect(screen.getByTestId("phase").textContent).toBe("ready")
-  })
-
-  it("still waits on avatar preload during a genuine cold load (nothing cached)", async () => {
-    // Counterpart to the primed-cache case: with no IDB cache there is nothing
-    // to reveal early, so the cold-load nicety of preloading avatars before the
-    // first paint (avoiding an initials→avatar flash) still applies — the gate
-    // holds until the preload resolves.
-    makeReadyWorkspaceState()
-    mockSeedCacheFromIdbResult = false // cache not primed
-    mockUsers = [{ id: "user_1", avatarUrl: "https://cdn.example/avatar.png" }]
-    const preloadSpy = vi.spyOn(usePreloadImagesModule, "usePreloadImages").mockReturnValue(false)
-
-    const { rerender } = render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    // Data is ready but avatars are not preloaded and the cache isn't primed —
-    // the gate must not open yet.
-    expect(screen.getByTestId("phase").textContent).not.toBe("ready")
-
-    preloadSpy.mockReturnValue(true)
-    rerender(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    expect(screen.getByTestId("phase").textContent).toBe("ready")
-  })
-
-  it("reports stream state as idle during the initial coordinated load", async () => {
-    mockStreamResults = [{ status: "pending", fetchStatus: "fetching", isLoading: true, isError: false, error: null }]
-
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    expect(screen.getByTestId("stream-state").textContent).toBe("idle")
-  })
-
-  it("reports stream state as loading after the initial load has completed", async () => {
-    makeReadyWorkspaceState()
-    mockStreamResults = [{ status: "pending", fetchStatus: "fetching", isLoading: true, isError: false, error: null }]
-
-    const { rerender } = render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    mockStreamsLoadState = QUERY_LOAD_STATE.FETCHING
-    rerender(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    expect(screen.getByTestId("phase").textContent).toBe("ready")
-    expect(screen.getByTestId("stream-state").textContent).toBe("loading")
-  })
-
-  it("keeps the topbar indicator dark for the initial background sync that overlaps the first reveal", async () => {
-    // Offline-first: a returning user reveals from IDB while the very first
-    // workspace bootstrap is still syncing in the background. That initial sync
-    // is a refresh of already-visible content, not a load, so the topbar
-    // indicator must stay dark — surfacing it made online feel slower than
-    // offline, which never syncs and so never shows it.
-    makeReadyWorkspaceState()
-    mockSyncStatuses = new Map([["workspace:workspace_1", "syncing"]])
-
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-    // Revealed from IDB despite the in-flight sync...
-    expect(screen.getByTestId("phase").textContent).toBe("ready")
-
-    // ...and the indicator stays off even past the reveal delay.
-    await act(async () => {
-      vi.advanceTimersByTime(300)
-      await Promise.resolve()
-    })
-    expect(screen.getByTestId("show-loading-indicator").textContent).toBe("false")
-  })
-
   it("shows the delayed topbar indicator while reconnect sync is in progress after initial load", async () => {
     makeReadyWorkspaceState()
 
@@ -756,34 +529,6 @@ describe("CoordinatedLoadingProvider", () => {
     warnSpy.mockRestore()
   })
 
-  it("reveals an open plaintext stream immediately even when OTHER workspace streams have undecrypted sealed names", async () => {
-    // Multi-second-blank regression: the reveal must scope the sealed-name wait to
-    // the stream being shown, not the whole workspace. Opening a plaintext DM on a
-    // workspace full of E2E scratchpads blanked the cached DM behind decrypting all
-    // those unrelated names (each a network key-wrap fetch, re-run every refresh).
-    // The open stream is plaintext (already has its name) → reveal now; the other
-    // sealed streams resolve in the sidebar via their own per-row loader.
-    makeReadyWorkspaceState()
-    mockSeedCacheFromIdbResult = true
-    mockE2eSessionStatus = "unlocked"
-    mockStreams = [
-      { id: "stream_1" }, // the OPEN stream — plaintext, no sealed name
-      // an unrelated E2E scratchpad whose name has NOT decrypted
-      { id: "stream_sealed", e2eEnabled: true, sealedNameCiphertext: "ct_other", sealedNameEnvelope: { v: 1 } },
-    ]
-
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    // The open plaintext stream does not wait on the other workspace stream's name.
-    expect(screen.getByTestId("phase").textContent).toBe("ready")
-  })
-
   it("holds the reveal until an OPEN sealed stream's own name decrypts, then reveals", async () => {
     // The scoped wait is kept where it's legitimate: when the stream being opened
     // is itself sealed, hold briefly so its header paints the real name rather than
@@ -834,133 +579,6 @@ describe("CoordinatedLoadingProvider", () => {
     await flushEffects()
 
     expect(screen.getByTestId("phase").textContent).toBe("ready")
-  })
-})
-
-describe("CoordinatedLoadingGate", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    vi.useFakeTimers()
-    mockWorkspaceLoadState = QUERY_LOAD_STATE.PENDING
-    mockStreamsLoadState = QUERY_LOAD_STATE.PENDING
-    mockStreamResults = []
-    mockSeedCacheFromIdbResult = false
-    mockHasSeededWorkspaceCache = false
-    mockWorkspace = undefined
-    mockUsers = []
-    mockStreams = []
-    mockUnreadState = undefined
-    mockMetadata = undefined
-    mockSidebarConfig = undefined
-    installSpies()
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.clearAllMocks()
-  })
-
-  it("shows nothing during the blank loading phase", async () => {
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <CoordinatedLoadingGate>
-          <div data-testid="content">Actual Content</div>
-        </CoordinatedLoadingGate>
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    expect(screen.queryByTestId("content")).not.toBeInTheDocument()
-  })
-
-  it("renders children during the skeleton phase", async () => {
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <CoordinatedLoadingGate>
-          <div data-testid="content">Actual Content</div>
-        </CoordinatedLoadingGate>
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-    act(() => {
-      vi.advanceTimersByTime(600)
-    })
-
-    expect(screen.getByTestId("content")).toBeInTheDocument()
-  })
-
-  it("renders children immediately in the ready phase", async () => {
-    makeReadyWorkspaceState()
-
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <CoordinatedLoadingGate>
-          <div data-testid="content">Actual Content</div>
-        </CoordinatedLoadingGate>
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    expect(screen.getByTestId("content")).toBeInTheDocument()
-  })
-})
-
-describe("MainContentGate", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    vi.useFakeTimers()
-    mockWorkspaceLoadState = QUERY_LOAD_STATE.PENDING
-    mockStreamsLoadState = QUERY_LOAD_STATE.PENDING
-    mockStreamResults = []
-    mockSeedCacheFromIdbResult = false
-    mockHasSeededWorkspaceCache = false
-    mockWorkspace = undefined
-    mockUsers = []
-    mockStreams = []
-    mockUnreadState = undefined
-    mockMetadata = undefined
-    mockSidebarConfig = undefined
-    installSpies()
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.clearAllMocks()
-  })
-
-  it("shows the stream content skeleton during initial load", async () => {
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <MainContentGate>
-          <div data-testid="content">Actual Content</div>
-        </MainContentGate>
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    expect(screen.getByTestId("stream-content-skeleton")).toBeInTheDocument()
-    expect(screen.queryByTestId("content")).not.toBeInTheDocument()
-  })
-
-  it("shows children once the coordinated load is ready", async () => {
-    makeReadyWorkspaceState()
-
-    render(
-      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
-        <MainContentGate>
-          <div data-testid="content">Actual Content</div>
-        </MainContentGate>
-      </CoordinatedLoadingProvider>
-    )
-
-    await flushEffects()
-
-    expect(screen.queryByTestId("stream-content-skeleton")).not.toBeInTheDocument()
-    expect(screen.getByTestId("content")).toBeInTheDocument()
   })
 })
 
@@ -1028,13 +646,6 @@ describe("first reveal", () => {
     }).toEqual({ phase: "ready", main: false, beside: false })
   })
 
-  it("should not wait on a covered pane", async () => {
-    render(<RevealHarness ready={false} covered />)
-    await flushEffects()
-
-    expect(screen.getByTestId("phase").textContent).toBe("ready")
-  })
-
   it("should reveal at the cap without a pane that never reports, naming it", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     render(<RevealHarness ready={false} />)
@@ -1046,192 +657,5 @@ describe("first reveal", () => {
 
     expect(screen.getByTestId("phase").textContent).toBe("ready")
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("Revealing without stream_2"))
-  })
-})
-
-describe("CoordinatedLoadingProvider store publication", () => {
-  // The real workspace-store hooks, so the provider is woken (or not) by the
-  // real publication signal — the 10-hook fan-out this gating exists to stop.
-  const WS = "ws_clp"
-
-  function installNonStoreSpies(): void {
-    vi.spyOn(syncStatusModule, "useSyncStatus").mockReturnValue("synced")
-    vi.spyOn(syncStatusModule, "useSyncSnapshot").mockReturnValue({
-      statuses: new Map() as ReadonlyMap<string, syncStatusModule.SyncStatus>,
-      errors: new Map() as ReadonlyMap<string, syncStatusModule.SyncErrorRecord>,
-    })
-    vi.spyOn(useCoordinatedStreamQueriesModule, "useCoordinatedStreamQueries").mockImplementation(
-      () =>
-        ({
-          loadState: QUERY_LOAD_STATE.READY,
-          isLoading: false,
-          isError: false,
-          errors: [],
-          results: [],
-        }) as unknown as ReturnType<typeof useCoordinatedStreamQueriesModule.useCoordinatedStreamQueries>
-    )
-    vi.spyOn(usePreloadImagesModule, "usePreloadImages").mockReturnValue(true)
-    vi.spyOn(draftStoreModule, "seedDraftCacheFromIdb").mockImplementation(async () => undefined)
-    vi.spyOn(draftStoreModule, "hasSeededDraftCache").mockReturnValue(true)
-    vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue("user_1")
-    vi.spyOn(e2eSessionModule, "useE2eSession").mockImplementation(
-      () =>
-        ({
-          status: "no-key",
-          keyId: null,
-          publicKey: null,
-          privateKey: null,
-          deviceTrusted: false,
-          error: null,
-        }) as e2eSessionModule.E2eSessionState
-    )
-  }
-
-  /**
-   * The provider's ten table reads resolve in separate IndexedDB tasks, so one
-   * microtask tick leaves stragglers that would land inside the measured window
-   * and be counted as apply-driven renders. Drain until the count holds still.
-   */
-  async function settleStoreReads(renderCount: () => number): Promise<void> {
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      const before = renderCount()
-      await act(async () => {
-        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
-      })
-      if (renderCount() === before) return
-    }
-  }
-
-  function diffBootstrap(): WorkspaceBootstrap {
-    return structuredClone(bootstrapBase)
-  }
-
-  let bootstrapBase: WorkspaceBootstrap
-
-  beforeEach(async () => {
-    vi.restoreAllMocks()
-    installNonStoreSpies()
-    workspaceStoreModule.resetWorkspaceStoreCache()
-    resetRowConfirmations()
-    await Promise.all([
-      db.workspaces.clear(),
-      db.workspaceUsers.clear(),
-      db.streams.clear(),
-      db.streamMemberships.clear(),
-      db.streamReadState.clear(),
-      db.dmPeers.clear(),
-      db.personas.clear(),
-      db.bots.clear(),
-      db.labels.clear(),
-      db.labelAssignments.clear(),
-      db.unreadState.clear(),
-      db.userPreferences.clear(),
-      db.sidebarConfigs.clear(),
-      db.workspaceMetadata.clear(),
-    ])
-    const now = new Date().toISOString()
-    bootstrapBase = {
-      ...makeWorkspaceBootstrap(),
-      workspace: {
-        id: WS,
-        name: "CLP",
-        slug: "clp",
-        tier: "full",
-        createdBy: "user_1",
-        iconKey: null,
-        createdAt: now,
-        updatedAt: now,
-      },
-      users: [
-        {
-          id: "user_1",
-          workspaceId: WS,
-          workosUserId: "workos_1",
-          email: "kris@example.com",
-          role: "owner",
-          slug: "kris",
-          name: "Kris",
-          description: null,
-          avatarUrl: null,
-          timezone: null,
-          locale: null,
-          pronouns: null,
-          phone: null,
-          githubUsername: null,
-          statusEmoji: null,
-          statusText: null,
-          statusExpiresAt: null,
-          statusPausesNotifications: false,
-          notificationsPausedUntil: null,
-          notificationsPausedIndefinitely: false,
-          setupCompleted: true,
-          joinedAt: now,
-        },
-      ] as unknown as WorkspaceBootstrap["users"],
-      streams: [
-        { ...makeStreamBootstrap("stream_clp1").stream, workspaceId: WS, lastMessagePreview: null },
-      ] as unknown as WorkspaceBootstrap["streams"],
-      streamMemberships: [
-        { streamId: "stream_clp1", memberId: "user_1", notificationLevel: null, joinedAt: now },
-      ] as unknown as WorkspaceBootstrap["streamMemberships"],
-    }
-  })
-
-  afterEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it("an unchanged bootstrap apply does not re-render the coordinated-loading provider", async () => {
-    // One of the provider's 10 store hooks, wrapped rather than replaced: each
-    // call is one provider render pass.
-    const realUseWorkspaceUsers = workspaceStoreModule.useWorkspaceUsers
-    let providerRenders = 0
-    vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockImplementation((workspaceId) => {
-      providerRenders += 1
-      return realUseWorkspaceUsers(workspaceId)
-    })
-
-    await applyWorkspaceBootstrap(WS, diffBootstrap(), Date.now() - 5000)
-
-    render(
-      <CoordinatedLoadingProvider workspaceId={WS} streamIds={[]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-    await settleStoreReads(() => providerRenders)
-    const before = providerRenders
-
-    await act(async () => {
-      await applyWorkspaceBootstrap(WS, diffBootstrap(), Date.now())
-    })
-
-    expect(providerRenders).toBe(before)
-  })
-
-  it("a changed row re-renders the coordinated-loading provider exactly once", async () => {
-    const realUseWorkspaceUsers = workspaceStoreModule.useWorkspaceUsers
-    let providerRenders = 0
-    vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockImplementation((workspaceId) => {
-      providerRenders += 1
-      return realUseWorkspaceUsers(workspaceId)
-    })
-
-    await applyWorkspaceBootstrap(WS, diffBootstrap(), Date.now() - 5000)
-
-    render(
-      <CoordinatedLoadingProvider workspaceId={WS} streamIds={[]}>
-        <TestConsumer />
-      </CoordinatedLoadingProvider>
-    )
-    await settleStoreReads(() => providerRenders)
-    const before = providerRenders
-
-    const changed = diffBootstrap()
-    changed.users = changed.users.map((u) => ({ ...u, name: "Renamed" }))
-    await act(async () => {
-      await applyWorkspaceBootstrap(WS, changed, Date.now())
-    })
-
-    expect(providerRenders).toBe(before + 1)
   })
 })

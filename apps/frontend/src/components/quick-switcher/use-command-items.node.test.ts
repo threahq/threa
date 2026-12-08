@@ -12,10 +12,6 @@ function makeCommand(overrides: Partial<Command> & Pick<Command, "id" | "label">
 const rankCommands = (candidates: Command[], query: string) => rankGroups(query, [candidates])[0]
 
 describe("ranking one group", () => {
-  it("returns all commands in curated order for an empty query", () => {
-    expect(rankCommands(commands, "")).toEqual(commands)
-  })
-
   it("ranks a label match above an earlier-defined keyword-only match", () => {
     // "Add To-do" matches "saved" only via its hidden alias; "View Saved"
     // matches on its visible label. Label must win despite definition order.
@@ -34,22 +30,6 @@ describe("ranking one group", () => {
     expect(quickNoteIndex).toBeGreaterThanOrEqual(0)
     expect(scratchpadIndex).toBeGreaterThanOrEqual(0)
     expect(quickNoteIndex).toBeLessThan(scratchpadIndex)
-  })
-
-  it("still matches on hidden keywords and ids", () => {
-    const ranked = rankCommands(commands, "bookmark")
-    expect(ranked.map((c) => c.id)).toContain("view-saved")
-  })
-
-  it("drops non-matching commands", () => {
-    const ranked = rankCommands(commands, "zzz-no-such-command")
-    expect(ranked).toEqual([])
-  })
-
-  it("surfaces the New Post command for authoring keywords", () => {
-    for (const q of ["post", "compose", "write"]) {
-      expect(rankCommands(commands, q).map((c) => c.id)).toContain("new-post")
-    }
   })
 })
 

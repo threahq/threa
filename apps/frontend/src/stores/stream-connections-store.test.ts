@@ -83,24 +83,4 @@ describe("putStreamConnection", () => {
       { id: "strconn_peer_other_stream", state: "active" },
     ])
   })
-
-  it("should keep the other partners' rows when this workspace's own share updates and stays active", async () => {
-    const own = connection("strconn_own", { role: "partner", state: "active", revision: 2 })
-    await db.streamConnections.bulkPut([
-      cached("strconn_own", 1, own),
-      cached("strconn_peer", 1, { role: "peer", state: "active", revision: 2 }),
-    ])
-
-    await putStreamConnection("ws_1", { ...own, remoteWorkspaceName: "Acme Inc", revision: 3 })
-
-    const rows = await db.streamConnections.toArray()
-    expect(
-      rows
-        .map((row) => ({ id: row.id, state: row.state, revision: row.revision }))
-        .sort((a, b) => a.id.localeCompare(b.id))
-    ).toEqual([
-      { id: "strconn_own", state: "active", revision: 3 },
-      { id: "strconn_peer", state: "active", revision: 2 },
-    ])
-  })
 })

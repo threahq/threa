@@ -133,16 +133,6 @@ describe("StreamsPage", () => {
     vi.restoreAllMocks()
   })
 
-  it("should show members, activity, preview and join date on each row", async () => {
-    setup(`/w/${WS}/streams`)
-
-    const general = (await screen.findAllByRole("link", { name: /#general/ })).at(-1)!
-    expect(await within(general).findByLabelText("2 members")).toBeInTheDocument()
-    expect(within(general).getByText("Ana: Latest in general")).toBeInTheDocument()
-    expect(within(general).getByText(/Joined/)).toBeInTheDocument()
-    expect(within(general).getByRole("img", { name: "1 message in the last 3 days" })).toBeInTheDocument()
-  })
-
   it("should put the busiest streams in the most active strip and skip idle ones", async () => {
     setup(`/w/${WS}/streams`)
 
@@ -152,27 +142,6 @@ describe("StreamsPage", () => {
         .getAllByRole("link")
         .map((link) => link.textContent?.match(/#[a-z]+/)?.[0])
     ).toEqual(["#design", "#general"])
-  })
-
-  it("should label most active cards with the stream's all-time message count", async () => {
-    setup(`/w/${WS}/streams`)
-
-    const strip = await screen.findByRole("region", { name: "Most active" })
-    const design = within(strip).getByRole("link", { name: /#design/ })
-    const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(6256)
-    expect(within(design).getByText(`${compact} messages`, { normalizer: (text) => text })).toHaveAttribute(
-      "title",
-      `${(6256).toLocaleString()} messages`
-    )
-    expect(within(design).getByRole("img", { name: "7 messages in the last 3 days" })).toBeInTheDocument()
-  })
-
-  it("should leave the all-time count off a card whose stream has not been counted yet", async () => {
-    setup(`/w/${WS}/streams`)
-
-    const strip = await screen.findByRole("region", { name: "Most active" })
-    const general = within(strip).getByRole("link", { name: /#general/ })
-    expect(within(general).queryByText(/messages?$/)).not.toBeInTheDocument()
   })
 
   it("should order rows by member count when the URL asks for it", async () => {

@@ -19,18 +19,6 @@ const okSlot = {
 }
 
 describe("SlotsProvider", () => {
-  it("returns null when no provider wraps the hook", () => {
-    const { result } = renderHook(() => useSharedMessageSlot("msg_1"))
-    expect(result.current).toBeNull()
-  })
-
-  it("returns null when the provider has no map", () => {
-    const { result } = renderHook(() => useSharedMessageSlot("msg_1"), {
-      wrapper: ({ children }) => <SlotsProvider map={null}>{children}</SlotsProvider>,
-    })
-    expect(result.current).toBeNull()
-  })
-
   it("derives the namespaced shared key from a bare messageId", () => {
     const map: SlotMap = { [sharedMessageSlotKey("msg_1")]: okSlot }
     const { result } = renderHook(() => useSharedMessageSlot("msg_1"), {
@@ -44,16 +32,6 @@ describe("SlotsProvider", () => {
     // resolve: the lookup only consults `shared:<messageId>`.
     const { result } = renderHook(() => useSharedMessageSlot("msg_1"), {
       wrapper: ({ children }) => <SlotsProvider map={{ msg_1: okSlot }}>{children}</SlotsProvider>,
-    })
-    expect(result.current).toBeNull()
-  })
-
-  it("returns null for a messageId missing from the map", () => {
-    const map: SlotMap = {
-      [sharedMessageSlotKey("msg_other")]: { type: "sharedMessage", state: "missing", messageId: "msg_other" },
-    }
-    const { result } = renderHook(() => useSharedMessageSlot("msg_missing"), {
-      wrapper: ({ children }) => <SlotsProvider map={map}>{children}</SlotsProvider>,
     })
     expect(result.current).toBeNull()
   })

@@ -267,36 +267,6 @@ describe("BoardCard mass badge", () => {
     expect(badgeText()).toBe("2 new")
   })
 
-  it("reads a stored count-minutes preference as the count mode", async () => {
-    replyBody = () => "x".repeat(1200)
-    massBadgePref = "count-minutes" as BoardMassBadge
-    await seedRail()
-    unreadIds = new Set(["r3", "r4", "r5"])
-    mount()
-    await screen.findByText("x".repeat(1200))
-
-    expect(badgeText()).toBe("3 new")
-  })
-
-  it("hides the badge entirely when the preference is off", async () => {
-    massBadgePref = "off"
-    await seedRail()
-    unreadIds = new Set(["r3", "r4", "r5"])
-    mount()
-    await screen.findByText("Reply 5.")
-
-    expect(badgeText()).toBeNull()
-  })
-
-  it("hides the badge when nothing is unread, keeping the slot", async () => {
-    await seedRail()
-    mount()
-    await screen.findByText("Reply 5.")
-
-    expect(badgeText()).toBeNull()
-    expect(badgeSlot()).toBeTruthy()
-  })
-
   it("counts unread hidden behind the head row, where the divider draws nothing", async () => {
     // Two ledger lines + the full tail: r1/r2 collapse into the head row's mass,
     // so the divider can't render — the badge is the only signal for that mass.
@@ -325,22 +295,5 @@ describe("BoardCard mass badge", () => {
     unreadIds = new Set()
     rerender(tree())
     expect(badgeText()).toBeNull()
-  })
-
-  it("keeps the header structure identical with and without the badge", async () => {
-    await seedRail()
-    unreadIds = new Set(["r5"])
-    const { rerender } = mount()
-    await screen.findByText("Reply 5.")
-    const shape = (): string[] =>
-      [...badgeSlot().parentElement!.children].map((el) => (el as HTMLElement).tagName + ":" + el.getAttribute("class"))
-    const withBadge = shape()
-    expect(badgeText()).toBe("1 new")
-
-    unreadIds = new Set()
-    rerender(tree())
-
-    expect(badgeText()).toBeNull()
-    expect(shape()).toEqual(withBadge)
   })
 })

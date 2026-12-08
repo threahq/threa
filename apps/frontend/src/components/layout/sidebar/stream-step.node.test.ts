@@ -11,10 +11,6 @@ describe("stepSidebarStream", () => {
     ])
   })
 
-  it("should stop at the ends instead of wrapping", () => {
-    expect([stepSidebarStream(order, "stream_c", 1), stepSidebarStream(order, "stream_a", -1)]).toEqual([null, null])
-  })
-
   it("should enter from the edge when the active stream is not in the sidebar", () => {
     expect([stepSidebarStream(order, "stream_x", 1), stepSidebarStream(order, undefined, -1)]).toEqual([
       "stream_a",

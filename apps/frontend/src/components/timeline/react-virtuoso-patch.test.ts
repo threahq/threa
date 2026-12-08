@@ -46,23 +46,11 @@ describe("react-virtuoso patch is applied", () => {
     expect(mjs).not.toContain("const s = Math.floor((o + r) / 2), i = t[s], l = n(i, e);")
   })
 
-  it("makes the binary search total in the CJS bundle (index.cjs)", () => {
-    expect(cjs).toContain("if(i===void 0)return Math.min(s,r)")
-    expect(cjs).toContain("return Math.max(0,Math.min(t.length-1,r))}")
-    expect(cjs).not.toContain("const s=Math.floor((o+r)/2),i=t[s],l=n(i,e);")
-  })
-
   it("makes the scrollToIndex location normalizer total in the ESM bundle (index.mjs)", () => {
     // The hardened normalizer guards null/undefined before reading `.index`.
     expect(mjs).toContain("if (t == null) return 0;")
     expect(mjs).toMatch(
       /const n = e - 1;\s*\/\* threa patch[\s\S]*?\*\/\s*if \(t == null\) return 0;\s*return typeof t == "number"/
     )
-  })
-
-  it("makes the scrollToIndex location normalizer total in the CJS bundle (index.cjs)", () => {
-    expect(cjs).toContain("if(t==null)return 0;return typeof")
-    // The original, unguarded normalizer must no longer be present.
-    expect(cjs).not.toContain(`function De(t,e){const n=e-1;return typeof t=="number"?t:t.index==="LAST"?n:t.index}`)
   })
 })

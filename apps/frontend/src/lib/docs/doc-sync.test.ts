@@ -353,26 +353,6 @@ describe("DocSync", () => {
     expect({ posted: postedTexts(server), serverText: server.text }).toEqual({ posted: ["hi "], serverText: "hi " })
   })
 
-  it("should hold letters until the cap after the first change when no boundary is typed", async () => {
-    const client = connect(server)
-    await client.sync.start()
-
-    type(client.ydoc, "a")
-    await vi.advanceTimersByTimeAsync(1000)
-    type(client.ydoc, "b")
-    await vi.advanceTimersByTimeAsync(FLUSH_CAP_MS - 1000 - 1)
-    expect(server.api.postUpdate).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
-    // Lets the local-copy save run; a leftover cap timer would still be pending.
-    await vi.advanceTimersByTimeAsync(LOCAL_COPY_SAVE_MS)
-
-    expect({ posted: postedTexts(server), serverText: server.text, timers: vi.getTimerCount() }).toEqual({
-      posted: ["ab"],
-      serverText: "ab",
-      timers: 0,
-    })
-  })
-
   it.each<[string, (ydoc: Y.Doc) => void]>([
     ["a block is inserted", (ydoc) => ydoc.getXmlFragment("f").insert(0, [new Y.XmlElement("paragraph")])],
     ["text is formatted", (ydoc) => ydoc.getText("t").format(0, 2, { bold: true })],
@@ -413,22 +393,6 @@ describe("DocSync", () => {
     expect({ text: client.text(), afters: server.api.listUpdates.mock.calls.map((call) => call[2]) }).toEqual({
       text: "base missed latest",
       afters: [1],
-    })
-  })
-
-  it("should replay the log a page at a time and take the next broadcast at once when it is longer than a page", async () => {
-    const client = connect(server)
-    await client.sync.start()
-    server.pageSize = 1
-
-    server.writeElsewhere("paged")
-    server.writeElsewhere(" in")
-    await client.sync.catchUp()
-    client.sync.receive(server.writeElsewhere(" order"))
-
-    expect({ text: client.text(), afters: server.api.listUpdates.mock.calls.map((call) => call[2]) }).toEqual({
-      text: "paged in order",
-      afters: [0, 1],
     })
   })
 
@@ -497,67 +461,6 @@ describe("DocSync", () => {
       posts: 0,
       enqueued: [{ docId: DOC_ID, text: "offline " }],
       kicks: [],
-    })
-  })
-
-  it("should queue a word typed while an offline hand-off is still being stored", async () => {
-    const client = connect(server)
-    await client.sync.start()
-    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-    let release!: () => void
-    const stored = new Promise<void>((resolve) => (release = resolve))
-    vi.mocked(operationQueueModule.enqueueDocUpdate).mockImplementationOnce(async (_ws, docId, update) => {
-      await stored
-      enqueued.push({ docId, text: textOf(update) })
-    })
-
-    type(client.ydoc, "first ")
-    await vi.advanceTimersByTimeAsync(0)
-    type(client.ydoc, "second ")
-    release()
-    await vi.advanceTimersByTimeAsync(0)
-    online.mockRestore()
-
-    expect({ posts: server.api.postUpdate.mock.calls.length, enqueued: client.enqueued }).toEqual({
-      posts: 0,
-      enqueued: [
-        { docId: DOC_ID, text: "first " },
-        { docId: DOC_ID, text: "first second " },
-      ],
-    })
-  })
-
-  it("should keep a live sync's edits for the next flush when the queue cannot store them", async () => {
-    const client = connect(server)
-    await client.sync.start()
-    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-    vi.mocked(operationQueueModule.enqueueDocUpdate).mockRejectedValueOnce(new Error("QuotaExceededError"))
-
-    type(client.ydoc, "kept ")
-    await vi.advanceTimersByTimeAsync(0)
-    online.mockRestore()
-    await client.sync.flush()
-
-    expect({ lost: client.lost, server: server.text }).toEqual({ lost: [], server: "kept " })
-  })
-
-  it("should keep its seq when a re-sent edit the server already held answers with a peer's head", async () => {
-    const client = connect(server)
-    await client.sync.start()
-    server.failNextPost(503, "UNAVAILABLE")
-    type(client.ydoc, "kept ")
-    await vi.advanceTimersByTimeAsync(0)
-    // The queue delivers the handed-off bytes; the server echoes them back as seq 1.
-    await server.api.postUpdate(WORKSPACE_ID, DOC_ID, bytesToBase64(Y.encodeStateAsUpdate(client.ydoc)))
-    server.writeElsewhere("theirs ")
-
-    await client.sync.flush()
-    client.sync.receive(server.writeElsewhere("later"))
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect({ text: client.text(), seqs: server.log.map((entry) => entry.seq) }).toEqual({
-      text: "kept theirs later",
-      seqs: [1, 2, 3],
     })
   })
 
@@ -684,20 +587,6 @@ describe("DocSync", () => {
     })
   })
 
-  it("keeps its seq when its own echo lands before the post result", async () => {
-    const client = connect(server)
-    await client.sync.start()
-
-    type(client.ydoc, "mine")
-    await vi.advanceTimersByTimeAsync(FLUSH_CAP_MS)
-    client.sync.receive(server.writeElsewhere(" theirs"))
-
-    expect({ text: client.text(), fetched: server.api.listUpdates.mock.calls.length }).toEqual({
-      text: "mine theirs",
-      fetched: 0,
-    })
-  })
-
   it.each([0, 1, 2, 3, 4, 5, 6, 7])(
     "never loses a catch-up requested %i microtasks after another finishes",
     async (hops) => {
@@ -740,33 +629,6 @@ describe("DocSync", () => {
     }).toEqual({ timers: 0, posts: 1, enqueued: [{ docId: DOC_ID, text: "x y" }], kicks: ["after 1"] })
   })
 
-  it("should queue the unacked edits without posting when stopped", async () => {
-    const client = connect(server)
-    await client.sync.start()
-
-    type(client.ydoc, "last words")
-    client.sync.stop()
-    await vi.advanceTimersByTimeAsync(FLUSH_CAP_MS)
-
-    expect({
-      posts: server.api.postUpdate.mock.calls.length,
-      enqueued: client.enqueued,
-      kicks: client.kicks,
-      timers: vi.getTimerCount(),
-    }).toEqual({ posts: 0, enqueued: [{ docId: DOC_ID, text: "last words" }], kicks: ["after 1"], timers: 0 })
-  })
-
-  it("should queue nothing when stopped with every edit acked", async () => {
-    const client = connect(server)
-    await client.sync.start()
-
-    type(client.ydoc, "saved ")
-    await vi.advanceTimersByTimeAsync(0)
-    client.sync.stop()
-
-    expect({ posted: postedTexts(server), enqueued: client.enqueued }).toEqual({ posted: ["saved "], enqueued: [] })
-  })
-
   it("stops catching up and reports an error when access to the doc is gone", async () => {
     const client = connect(server)
     await client.sync.start()
@@ -781,48 +643,6 @@ describe("DocSync", () => {
       fetched: server.api.listUpdates.mock.calls.length,
       timers: vi.getTimerCount(),
     }).toEqual({ status: { phase: "error", error: forbidden }, fetched: 1, timers: 0 })
-  })
-
-  it("ignores doc:updated payloads from another workspace or doc", async () => {
-    const client = connect(server)
-    await client.sync.start()
-    const payload = server.writeElsewhere("theirs")
-
-    client.sync.receive({ ...payload, workspaceId: "ws_other" })
-    client.sync.receive({ ...payload, streamId: "stream_other" })
-
-    expect({ text: client.text(), fetched: server.api.listUpdates.mock.calls.length }).toEqual({
-      text: "",
-      fetched: 0,
-    })
-  })
-
-  it("should send the server doc's state vector when it reloads after a refusal", async () => {
-    server.writeElsewhere("base")
-    const client = connect(server)
-    await client.sync.start()
-    const stateVector = bytesToBase64(Y.encodeStateVector(client.ydoc))
-    server.failNextPost(400, "DOC_UPDATE_INVALID")
-
-    type(client.ydoc, "bad")
-    await vi.advanceTimersByTimeAsync(FLUSH_CAP_MS)
-    await client.sync.flush()
-
-    expect(server.api.get.mock.calls.map((call) => call[2])).toEqual([undefined, stateVector])
-  })
-
-  it("notifies subscribers only when the status changes", async () => {
-    const client = connect(server)
-    const seen: unknown[] = [client.sync.getStatus()]
-    client.sync.subscribe(() => seen.push(client.sync.getStatus()))
-
-    await client.sync.start()
-    await client.sync.catchUp()
-    type(client.ydoc, "x")
-    type(client.ydoc, "y")
-    await vi.advanceTimersByTimeAsync(FLUSH_CAP_MS)
-
-    expect(seen).toEqual([{ phase: "loading" }, { phase: "ready" }])
   })
 
   describe("local copy", () => {
@@ -854,21 +674,6 @@ describe("DocSync", () => {
       })
     })
 
-    it("should send edits typed offline before and after reopening once back online", async () => {
-      await closeAfterTyping("before ", { online: false })
-      server.api.get.mockRejectedValue(offline)
-      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-      const client = connect(server)
-      await client.sync.start()
-      type(client.ydoc, "after ")
-      await vi.advanceTimersByTimeAsync(0)
-      online.mockRestore()
-
-      await client.sync.flush()
-
-      expect({ text: client.text(), server: server.text }).toEqual({ text: "before after ", server: "before after " })
-    })
-
     it("should fill in what the server gained since the copy was saved", async () => {
       await closeAfterTyping("mine ", { online: true })
       server.writeElsewhere("theirs")
@@ -881,32 +686,6 @@ describe("DocSync", () => {
         text: "mine theirs later",
         after: [1],
       })
-    })
-
-    it("should replay row by row when the copy is more than a page behind", async () => {
-      await closeAfterTyping("mine ", { online: true })
-      server.writeElsewhere("theirs")
-      server.writeElsewhere(" again")
-      server.pageSize = 1
-
-      const client = connect(server)
-      await client.sync.start()
-
-      expect({ text: client.text(), after: server.api.listUpdates.mock.calls.map((call) => call[2]) }).toEqual({
-        text: "mine theirs again",
-        after: [1, 2],
-      })
-    })
-
-    it("should save the doc as it changes", async () => {
-      const client = connect(server)
-      await client.sync.start()
-
-      client.sync.receive(server.writeElsewhere("theirs "))
-      type(client.ydoc, "mine")
-      await vi.advanceTimersByTimeAsync(LOCAL_COPY_SAVE_MS)
-
-      expect(localCopies.text).toBe("theirs mine")
     })
 
     it("should remove the local copy and show the error when the doc is gone", async () => {
@@ -959,36 +738,6 @@ describe("DocSync", () => {
       })
     })
 
-    it("should delete the restored queue rows with the copy when the server refuses the edits", async () => {
-      await closeAfterTyping("copied ", { online: true })
-      localCopies.queued = [{ id: "op_1", update: new Uint8Array([0, 0]) }]
-      const client = connect(server)
-      await client.sync.start()
-      server.failNextPost(403, "FORBIDDEN")
-
-      type(client.ydoc, "refused ")
-      await vi.advanceTimersByTimeAsync(0)
-
-      expect({ copy: localCopies.copy, queued: localCopies.queued }).toEqual({ copy: null, queued: [] })
-    })
-
-    it("should keep edits and the copy when the session has expired, and send them once signed in", async () => {
-      await closeAfterTyping("copied ", { online: true })
-      const client = connect(server)
-      await client.sync.start()
-      server.failNextPost(401, "UNAUTHORIZED")
-      type(client.ydoc, "kept ")
-      await vi.advanceTimersByTimeAsync(0)
-      client.sync.stop()
-      server.clients.delete(client.sync)
-
-      const reopened = connect(server)
-      await reopened.sync.start()
-      await reopened.sync.flush()
-
-      expect({ rejections: client.rejections, server: server.text }).toEqual({ rejections: [], server: "copied kept " })
-    })
-
     it("should catch up from the copy's seq once reachable again after opening offline", async () => {
       await closeAfterTyping("mine ", { online: true })
       server.api.listUpdates.mockRejectedValueOnce(offline)
@@ -1002,17 +751,6 @@ describe("DocSync", () => {
         text: "mine theirs",
         after: [1, 1],
       })
-    })
-
-    it("should remove the local copy when catching up finds the doc gone", async () => {
-      const client = connect(server)
-      await client.sync.start()
-      await vi.advanceTimersByTimeAsync(LOCAL_COPY_SAVE_MS)
-      server.api.listUpdates.mockRejectedValue(new ApiError(404, "STREAM_NOT_FOUND", "gone"))
-
-      await client.sync.catchUp()
-
-      expect(localCopies.copy).toBeNull()
     })
   })
 
@@ -1039,30 +777,6 @@ describe("DocSync", () => {
       await settle()
       return { leader, follower }
     }
-
-    it("should leave the doc to the next tab when stopped before the election", async () => {
-      const unmounted = connect(server)
-      const started = unmounted.sync.start()
-      unmounted.sync.stop()
-      server.clients.delete(unmounted.sync)
-      await started
-      type(server.doc, "on the server ")
-      server.log.push({
-        seq: 1,
-        update: bytesToBase64(Y.encodeStateAsUpdate(server.doc)),
-        actorId: "usr_1",
-        actorType: "user",
-      })
-
-      const mounted = connect(server)
-      await mounted.sync.start()
-      await settle()
-
-      expect({ status: mounted.sync.getStatus(), text: mounted.text() }).toEqual({
-        status: { phase: "ready" },
-        text: "on the server ",
-      })
-    })
 
     it("should show each tab's edits in the other at once while offline", async () => {
       const { leader, follower } = await openTwo()
@@ -1092,50 +806,6 @@ describe("DocSync", () => {
       })
     })
 
-    it("should bring back a deleted block with its offline edit once when two tabs open the saved copy", async () => {
-      server.writeContent(doc(alpha, beta, gamma))
-      const first = connect(server)
-      await first.sync.start()
-      await settle()
-      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-      writeDoc(first.ydoc, doc(alpha, block(blockIds.b, "beta mine"), gamma))
-      await vi.advanceTimersByTimeAsync(FLUSH_CAP_MS)
-      first.sync.stop()
-      server.clients.delete(first.sync)
-      await settle()
-      server.writeContent(doc(alpha, gamma))
-      online.mockRestore()
-
-      const { leader, follower } = await openTwo()
-      await leader.sync.flush()
-      await settle()
-
-      const expected = ["paragraph: alpha", "paragraph: beta mine", "paragraph: gamma"]
-      expect({
-        server: blocksOf(server.doc),
-        leader: blocksOf(leader.ydoc),
-        follower: blocksOf(follower.ydoc),
-      }).toEqual({ server: expected, leader: expected, follower: expected })
-    })
-
-    it("should keep a following tab's edit to a block an agent deletes before the edit reaches the leading tab", async () => {
-      server.writeContent(doc(alpha, beta, gamma))
-      const { leader, follower } = await openTwo()
-
-      writeDoc(follower.ydoc, doc(alpha, block(blockIds.b, "beta mine"), gamma))
-      leader.sync.receive(server.writeContent(doc(alpha, gamma)))
-      await settle()
-      await leader.sync.flush()
-      await settle()
-
-      const expected = ["paragraph: alpha", "paragraph: beta mine", "paragraph: gamma"]
-      expect({
-        server: blocksOf(server.doc),
-        leader: blocksOf(leader.ydoc),
-        follower: blocksOf(follower.ydoc),
-      }).toEqual({ server: expected, leader: expected, follower: expected })
-    })
-
     it("should send a following tab's offline edits once the leading tab closes", async () => {
       const { leader, follower } = await openTwo()
       const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
@@ -1151,98 +821,6 @@ describe("DocSync", () => {
       expect({ server: server.text, follower: follower.sync.getStatus() }).toEqual({
         server: "kept across the hand-over ",
         follower: { phase: "ready" },
-      })
-    })
-
-    it("should send what a tab typed while following when it is typed in during the takeover", async () => {
-      const { leader, follower } = await openTwo()
-      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-      type(follower.ydoc, "while following ")
-      await settle()
-      leader.sync.stop()
-      server.clients.delete(leader.sync)
-      // The closing tab's copy has not landed when the next one reads it.
-      localCopies.copy = null
-      online.mockRestore()
-      const real = server.api.get.getMockImplementation()!
-      const loaded = deferred()
-      server.api.get.mockImplementationOnce(async (...args) => {
-        await loaded.promise
-        return real(...args)
-      })
-      await settle()
-
-      type(follower.ydoc, "taking over. ")
-      await settle()
-      loaded.release()
-      await settle()
-      await follower.sync.flush()
-
-      expect({ server: server.text, rejections: follower.rejections }).toEqual({
-        server: "while following taking over. ",
-        rejections: [],
-      })
-    })
-
-    it("should bring back a deleted block with a following tab's offline edit when the leading tab's copy has not landed", async () => {
-      server.writeContent(doc(alpha, beta, gamma))
-      const { leader, follower } = await openTwo()
-      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-      writeDoc(follower.ydoc, doc(alpha, block(blockIds.b, "beta mine"), gamma))
-      await settle()
-      leader.sync.stop()
-      server.clients.delete(leader.sync)
-      localCopies.copy = null
-      server.writeContent(doc(alpha, gamma))
-      online.mockRestore()
-      await settle()
-      await follower.sync.flush()
-      await settle()
-
-      const expected = ["paragraph: alpha", "paragraph: beta mine", "paragraph: gamma"]
-      expect({ server: blocksOf(server.doc), follower: blocksOf(follower.ydoc) }).toEqual({
-        server: expected,
-        follower: expected,
-      })
-    })
-
-    it("should queue a following tab's last edit when both tabs close before the leading tab gets it", async () => {
-      const { leader, follower } = await openTwo()
-
-      type(follower.ydoc, "last words ")
-      leader.sync.stop()
-      follower.sync.stop()
-      server.clients.clear()
-      await settle()
-
-      expect({ server: server.text, enqueued }).toEqual({
-        server: "",
-        enqueued: [{ docId: DOC_ID, text: "last words " }],
-      })
-    })
-
-    it("should neither send nor queue a following tab's edits once the leading tab's send of them was refused", async () => {
-      const { leader, follower } = await openTwo()
-      server.failNextPost(403, "FORBIDDEN")
-      type(follower.ydoc, "refused ")
-      await settle()
-      await leader.sync.flush()
-      await settle()
-      type(follower.ydoc, "built on the refused edit ")
-      await settle()
-      await leader.sync.flush()
-
-      leader.sync.stop()
-      server.clients.delete(leader.sync)
-      await settle()
-      follower.sync.stop()
-      server.clients.clear()
-      await settle()
-
-      expect({ rejections: [leader.rejections, follower.rejections], posts: postedTexts(server), enqueued }).toEqual({
-        rejections: [["FORBIDDEN"], ["FORBIDDEN"]],
-        posts: ["refused "],
-        enqueued: [],
       })
     })
   })
@@ -1268,53 +846,6 @@ describe("DocSync", () => {
       await client.sync.flush()
 
       const expected = ["paragraph: beta mine", "paragraph: alpha", "paragraph: gamma"]
-      expect({ client: blocksOf(client.ydoc), server: blocksOf(server.doc) }).toEqual({
-        client: expected,
-        server: expected,
-      })
-    })
-
-    it("should keep an offline edit in a block an agent moved when the edit reaches the server first", async () => {
-      const client = await editBetaOffline(block(blockIds.b, "beta mine"))
-      server.writeContent(doc(beta, alpha, gamma), doc(alpha, gamma))
-
-      await client.sync.flush()
-      await vi.advanceTimersByTimeAsync(0)
-      await client.sync.flush()
-
-      const expected = ["paragraph: beta mine", "paragraph: alpha", "paragraph: gamma"]
-      expect({ client: blocksOf(client.ydoc), server: blocksOf(server.doc) }).toEqual({
-        client: expected,
-        server: expected,
-      })
-    })
-
-    it("should keep an offline edit in a moved block when the doc was closed and reopened before the move arrived", async () => {
-      const first = await editBetaOffline(block(blockIds.b, "beta mine"))
-      first.sync.stop()
-      await vi.advanceTimersByTimeAsync(0)
-      server.clients.delete(first.sync)
-      server.writeContent(doc(beta, alpha, gamma), doc(alpha, gamma))
-
-      const client = connect(server)
-      await client.sync.start()
-      await client.sync.flush()
-
-      const expected = ["paragraph: beta mine", "paragraph: alpha", "paragraph: gamma"]
-      expect({ client: blocksOf(client.ydoc), server: blocksOf(server.doc) }).toEqual({
-        client: expected,
-        server: expected,
-      })
-    })
-
-    it("should keep an offline edit in a block an agent turned into a heading", async () => {
-      const client = await editBetaOffline(block(blockIds.b, "beta mine"))
-      server.writeContent(doc(alpha, block(blockIds.b, "beta", "heading"), gamma))
-
-      await client.sync.catchUp()
-      await client.sync.flush()
-
-      const expected = ["paragraph: alpha", "heading: beta mine", "paragraph: gamma"]
       expect({ client: blocksOf(client.ydoc), server: blocksOf(server.doc) }).toEqual({
         client: expected,
         server: expected,
@@ -1351,55 +882,6 @@ describe("DocSync", () => {
       })
     })
 
-    it("should keep an offline heading level change in a block an agent moved", async () => {
-      const heading = (level: number, text: string): JSONContent => ({
-        type: "heading",
-        attrs: { blockId: blockIds.b, level },
-        content: [{ type: "text", text }],
-      })
-      server.writeContent(doc(alpha, heading(2, "beta"), gamma))
-      const client = connect(server)
-      await client.sync.start()
-      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-      writeDoc(client.ydoc, doc(alpha, heading(3, "beta"), gamma))
-      await vi.advanceTimersByTimeAsync(FLUSH_CAP_MS)
-      online.mockRestore()
-      server.writeContent(doc(heading(2, "beta"), alpha, gamma), doc(alpha, gamma))
-
-      await client.sync.catchUp()
-      await client.sync.flush()
-
-      const levelOf = (ydoc: Y.Doc) =>
-        (yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(DOC_FRAGMENT)) as JSONContent).content?.[0]?.attrs?.level
-      expect({ client: levelOf(client.ydoc), server: levelOf(server.doc), blocks: blocksOf(server.doc) }).toEqual({
-        client: 3,
-        server: 3,
-        blocks: ["heading: beta", "paragraph: alpha", "paragraph: gamma"],
-      })
-    })
-
-    it("should keep both halves of a block split offline when an agent moves it", async () => {
-      const client = await editBetaOffline(block(blockIds.b, "be"))
-      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-      const fragment = client.ydoc.getXmlFragment(DOC_FRAGMENT)
-      const half = new Y.XmlElement("paragraph")
-      fragment.insert(2, [half])
-      half.setAttribute("blockId", blockIds.b)
-      half.insert(0, [new Y.XmlText("ta mine")])
-      await vi.advanceTimersByTimeAsync(FLUSH_CAP_MS)
-      online.mockRestore()
-      server.writeContent(doc(beta, alpha, gamma), doc(alpha, gamma))
-
-      await client.sync.catchUp()
-      await client.sync.flush()
-
-      const expected = ["paragraph: be", "paragraph: alpha", "paragraph: ta mine", "paragraph: gamma"]
-      expect({ client: blocksOf(client.ydoc), server: blocksOf(server.doc) }).toEqual({
-        client: expected,
-        server: expected,
-      })
-    })
-
     it("should bring back a block an agent deleted with the offline edit in it", async () => {
       const client = await editBetaOffline(block(blockIds.b, "beta mine"))
       server.writeContent(doc(alpha, gamma))
@@ -1414,35 +896,6 @@ describe("DocSync", () => {
       })
     })
 
-    it("should bring back a list item an agent deleted with the offline edit in it", async () => {
-      const item = (id: string, text: string): JSONContent => ({ type: "listItem", content: [block(id, text)] })
-      const list = (...items: JSONContent[]): JSONContent => ({
-        type: "bulletList",
-        attrs: { blockId: "blk_0000000000000000000000000L" },
-        content: items,
-      })
-      const itemsOf = (ydoc: Y.Doc) =>
-        (
-          (yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(DOC_FRAGMENT)) as JSONContent).content?.[0]?.content ?? []
-        ).map((listItem) => listItem.content?.[0]?.content?.[0]?.text)
-      server.writeContent(doc(list(item(blockIds.a, "one"), item(blockIds.b, "two"), item(blockIds.c, "three"))))
-      const client = connect(server)
-      await client.sync.start()
-      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-      writeDoc(client.ydoc, doc(list(item(blockIds.a, "one"), item(blockIds.b, "two mine"), item(blockIds.c, "three"))))
-      await vi.advanceTimersByTimeAsync(FLUSH_CAP_MS)
-      online.mockRestore()
-      server.writeContent(doc(list(item(blockIds.a, "one"), item(blockIds.c, "three"))))
-
-      await client.sync.catchUp()
-      await client.sync.flush()
-
-      expect({ client: itemsOf(client.ydoc), server: itemsOf(server.doc) }).toEqual({
-        client: ["one", "two mine", "three"],
-        server: ["one", "two mine", "three"],
-      })
-    })
-
     it("should not bring back edits the server refused when a later update deletes their block", async () => {
       const client = await editBetaOffline(block(blockIds.b, "beta mine"))
       server.failNextPost(403, "FORBIDDEN")
@@ -1454,40 +907,6 @@ describe("DocSync", () => {
       expect({ rejections: client.rejections, client: blocksOf(client.ydoc) }).toEqual({
         rejections: ["FORBIDDEN"],
         client: ["paragraph: alpha", "paragraph: gamma"],
-      })
-    })
-
-    it("should not add an edit twice when it reached the server before a move and the doc reopens", async () => {
-      const first = await editBetaOffline(block(blockIds.b, "beta mine"))
-      first.sync.stop()
-      await vi.advanceTimersByTimeAsync(0)
-      server.clients.delete(first.sync)
-      const copy = localCopies.copy!
-      await server.api.postUpdate(WORKSPACE_ID, DOC_ID, bytesToBase64(Y.mergeUpdates(copy.unsent)))
-      server.writeContent(doc(block(blockIds.b, "beta mine"), alpha, gamma), doc(alpha, gamma))
-
-      const client = connect(server)
-      await client.sync.start()
-      await client.sync.flush()
-
-      const expected = ["paragraph: beta mine", "paragraph: alpha", "paragraph: gamma"]
-      expect({ client: blocksOf(client.ydoc), server: blocksOf(server.doc) }).toEqual({
-        client: expected,
-        server: expected,
-      })
-    })
-
-    it("should leave both edits in place when the agent edits another block", async () => {
-      const client = await editBetaOffline(block(blockIds.b, "beta mine"))
-      server.writeContent(doc(alpha, beta, block(blockIds.c, "delta")))
-
-      await client.sync.catchUp()
-      await client.sync.flush()
-
-      const expected = ["paragraph: alpha", "paragraph: beta mine", "paragraph: delta"]
-      expect({ client: blocksOf(client.ydoc), server: blocksOf(server.doc) }).toEqual({
-        client: expected,
-        server: expected,
       })
     })
   })

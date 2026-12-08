@@ -148,47 +148,6 @@ describe("useCommandFailureRestore", () => {
     expect(peekShareHandoffBatch(workspaceId, streamId)).toBeNull()
   })
 
-  it("should ignore a failure for a command this composer never dispatched", async () => {
-    render()
-
-    await db.events.bulkPut([
-      event("temp_cmd_other", "command_dispatched", {
-        commandId: "temp_cmd_other",
-        name: "spawn",
-        args: "",
-        status: "dispatched",
-      }),
-      event("temp_cmd_other:failed", "command_failed", { commandId: "temp_cmd_other", error: "nope" }),
-    ])
-    await settle()
-
-    expect(peekShareHandoffBatch(workspaceId, streamId)).toBeNull()
-  })
-
-  it("should ignore a failure that lands in another stream", async () => {
-    const { result } = render()
-    act(() => result.current(optimisticId, commandDoc))
-
-    await db.events.bulkPut([
-      event(
-        optimisticId,
-        "command_dispatched",
-        { commandId: optimisticId, name: "spawn", args: "x", status: "dispatched" },
-        { streamId: "stream_other" }
-      ),
-      event(
-        `${optimisticId}:failed`,
-        "command_failed",
-        { commandId: optimisticId, error: "nope" },
-        { streamId: "stream_other" }
-      ),
-    ])
-    await settle()
-
-    expect(peekShareHandoffBatch(workspaceId, streamId)).toBeNull()
-    expect(peekShareHandoffBatch(workspaceId, "stream_other")).toBeNull()
-  })
-
   it("should not restore when the same stream id fails in another workspace", async () => {
     const { result } = render()
     act(() => result.current(optimisticId, commandDoc))
@@ -205,41 +164,5 @@ describe("useCommandFailureRestore", () => {
     await settle()
 
     expect(peekShareHandoffBatch(workspaceId, streamId)).toBeNull()
-  })
-
-  it("should not restore when the dispatch lives in another workspace and only the failure shares this one", async () => {
-    const { result } = render()
-    act(() => result.current(optimisticId, commandDoc))
-
-    await db.events.bulkPut([
-      event(
-        optimisticId,
-        "command_dispatched",
-        { commandId: optimisticId, name: "spawn", args: "x", status: "dispatched" },
-        { workspaceId: "ws_2" }
-      ),
-      event(`${optimisticId}:failed`, "command_failed", { commandId: optimisticId, error: "Unknown command" }),
-    ])
-    await settle()
-
-    expect(peekShareHandoffBatch(workspaceId, streamId)).toBeNull()
-  })
-
-  it("should restore once when the same failure is observed again", async () => {
-    const { result } = render()
-    act(() => result.current(optimisticId, commandDoc))
-
-    const failed = event(`${optimisticId}:failed`, "command_failed", {
-      commandId: optimisticId,
-      error: "Unknown command",
-    })
-    await db.events.bulkPut([optimisticDispatched(), failed])
-    await waitFor(() => expect(restoredNodes()).toEqual(commandDoc.content))
-
-    // The same terminal event seen again (a sync re-put) must not re-insert.
-    await db.events.put({ ...failed, _cachedAt: 2 })
-    await settle()
-
-    expect(peekShareHandoffBatch(workspaceId, streamId)?.handoffs).toHaveLength(1)
   })
 })

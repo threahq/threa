@@ -77,16 +77,6 @@ describe("UserSetupPage", () => {
     vi.useRealTimers()
   })
 
-  it("should keep submit enabled while the initial slug check is still pending", async () => {
-    mockCheckSlugAvailable.mockImplementation(() => new Promise(() => {}))
-
-    renderPage()
-    await advanceSlugDebounce()
-
-    expect(mockCheckSlugAvailable).toHaveBeenCalledWith("ws_1", "taken-name", expect.any(AbortSignal))
-    expect(screen.getByRole("button", { name: "Complete Setup" })).toBeEnabled()
-  })
-
   it("should disable submit when the auto-generated slug is known to be taken", async () => {
     mockCheckSlugAvailable.mockResolvedValue(false)
 

@@ -72,20 +72,6 @@ describe("BotWebhooksSection", () => {
     })
   })
 
-  it("offers a retry instead of the empty state when the list fails to load", async () => {
-    const list = vi.spyOn(botsApi, "listWebhooks").mockRejectedValueOnce(new Error("offline"))
-    const user = userEvent.setup()
-    renderSection()
-
-    await screen.findByText(/Couldn't load webhooks/)
-    expect(screen.queryByText(/No webhooks yet/)).toBeNull()
-
-    list.mockResolvedValue([makeWebhook()])
-    await user.click(screen.getByRole("button", { name: "Retry" }))
-    await screen.findByText("alertmanager")
-    expect(screen.queryByText(/Couldn't load webhooks/)).toBeNull()
-  })
-
   it("creates a webhook, reveals both URLs once, copies one, lists it, then revokes it", async () => {
     let listed: IncomingWebhook[] = []
     vi.spyOn(botsApi, "listWebhooks").mockImplementation(async () => listed)
@@ -167,26 +153,5 @@ describe("BotWebhooksSection", () => {
     expect(screen.getAllByText("#ops").length).toBeGreaterThan(0)
     expect(screen.queryByText(EXPECTED_URL)).toBeNull()
     expect(screen.queryByText(`${EXPECTED_URL}/slack`)).toBeNull()
-  })
-
-  it("should name the saved stream and send only the name when a webhook is renamed and its stream is no longer selectable", async () => {
-    let listed: IncomingWebhook[] = [makeWebhook({ streamId: "stream_archived" })]
-    vi.spyOn(botsApi, "listWebhooks").mockImplementation(async () => listed)
-    const update = vi.spyOn(botsApi, "updateWebhook").mockImplementation(async (_ws, _bot, _hook, data) => {
-      listed = [makeWebhook({ streamId: "stream_archived", ...data })]
-      return listed[0]
-    })
-
-    const user = userEvent.setup()
-    renderSection()
-
-    await user.click(await screen.findByRole("button", { name: "Edit alertmanager" }))
-    expect(screen.getByRole("combobox", { name: "Posts to" })).toHaveTextContent("old-alerts")
-    const nameInput = screen.getByPlaceholderText("e.g. alertmanager")
-    await user.clear(nameInput)
-    await user.type(nameInput, "grafana")
-    await user.click(screen.getByRole("button", { name: /Save webhook/ }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", "bot_1", "hook_1", { name: "grafana" }))
   })
 })

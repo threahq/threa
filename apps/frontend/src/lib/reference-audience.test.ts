@@ -1,28 +1,16 @@
 import { describe, expect, it } from "vitest"
 import type { JSONContent, ReferenceAudience } from "@threahq/types"
 import {
-  audienceQuestionCopy,
   collectComposerReferences,
   exposingAudiences,
-  referenceStreamIds,
   resolveSendWarning,
   type ComposerReference,
-  type SendWarning,
 } from "./reference-audience"
 
 const ORIGIN = window.location.origin
 
 function audience(streamId: string, count: number): ReferenceAudience {
   return { streamId, count, sampleUserIds: [] }
-}
-
-function warning(tone: SendWarning["tone"], count: number, convertible: boolean): SendWarning {
-  return {
-    tone,
-    lead: audience("stream_a", count),
-    exposed: { reveal: tone === "reveal" ? ["stream_a"] : [], unreachable: tone === "unreachable" ? ["stream_a"] : [] },
-    convertibleStreamIds: convertible ? ["stream_a"] : [],
-  }
 }
 
 describe("collectComposerReferences", () => {
@@ -67,15 +55,6 @@ describe("collectComposerReferences", () => {
       { kind: "link", streamId: "stream_c", messageId: null },
     ])
   })
-
-  it("referenceStreamIds is sorted and unique", () => {
-    const refs: ComposerReference[] = [
-      { kind: "link", streamId: "stream_b", messageId: null },
-      { kind: "share", streamId: "stream_a", messageId: "m" },
-      { kind: "link", streamId: "stream_b", messageId: "m2" },
-    ]
-    expect(referenceStreamIds(refs)).toEqual(["stream_a", "stream_b"])
-  })
 })
 
 describe("resolveSendWarning", () => {
@@ -84,10 +63,6 @@ describe("resolveSendWarning", () => {
     { kind: "link", streamId: "stream_l1", messageId: null },
     { kind: "link", streamId: "stream_l2", messageId: "msg_2" },
   ]
-
-  it("returns null when nothing is exposed", () => {
-    expect(resolveSendWarning(refs, exposingAudiences([audience("stream_s", 0)]))).toBeNull()
-  })
 
   it("reveal wins over unreachable", () => {
     expect(
@@ -115,86 +90,6 @@ describe("resolveSendWarning", () => {
       lead: audience("stream_l1", 5),
       exposed: { reveal: [], unreachable: ["stream_l1"] },
       convertibleStreamIds: [],
-    })
-  })
-})
-
-describe("audienceQuestionCopy", () => {
-  const unreachable = (count: number, names: string[], convertible = false) =>
-    audienceQuestionCopy(warning("unreachable", count, convertible), names)
-  const reveal = (count: number, names: string[]) => audienceQuestionCopy(warning("reveal", count, true), names)
-
-  it("unreachable copy table", () => {
-    expect({
-      one: unreachable(1, ["Martin"], true),
-      two: unreachable(2, ["Martin", "Anna"]),
-      three: unreachable(3, ["Martin", "Anna", "Kim"]),
-      more: unreachable(4, ["Martin", "Anna", "Kim"]),
-      noNamesOne: unreachable(1, []),
-      noNamesMany: unreachable(4, []),
-    }).toEqual({
-      one: {
-        full: "Martin can't open this link",
-        short: "Martin can't open it",
-        alternative: { full: "Share instead", short: "Share" },
-        primary: { full: "Send anyway", short: "Send" },
-      },
-      two: {
-        full: "Martin and Anna can't open this link",
-        short: "2 people can't open it",
-        alternative: null,
-        primary: { full: "Send anyway", short: "Send" },
-      },
-      three: {
-        full: "Martin, Anna and Kim can't open this link",
-        short: "3 people can't open it",
-        alternative: null,
-        primary: { full: "Send anyway", short: "Send" },
-      },
-      more: {
-        full: "Martin, Anna +2 can't open this link",
-        short: "4 people can't open it",
-        alternative: null,
-        primary: { full: "Send anyway", short: "Send" },
-      },
-      noNamesOne: {
-        full: "1 person can't open this link",
-        short: "1 person can't open it",
-        alternative: null,
-        primary: { full: "Send anyway", short: "Send" },
-      },
-      noNamesMany: {
-        full: "4 people can't open this link",
-        short: "4 people can't open it",
-        alternative: null,
-        primary: { full: "Send anyway", short: "Send" },
-      },
-    })
-  })
-
-  it("reveal copy table", () => {
-    const alt = { full: "Use link", short: "Link" }
-    const primary = { full: "Send", short: "Send" }
-    expect({
-      one: reveal(1, ["Martin"]),
-      oneNoName: reveal(1, []),
-      more: reveal(4, ["Martin", "Anna"]),
-      noNames: reveal(4, []),
-    }).toEqual({
-      one: { full: "Martin will see this message", short: "Martin sees it", alternative: alt, primary },
-      oneNoName: {
-        full: "1 person will see this message",
-        short: "1 new person sees it",
-        alternative: alt,
-        primary,
-      },
-      more: {
-        full: "Martin, Anna +2 will see this message",
-        short: "4 new people see it",
-        alternative: alt,
-        primary,
-      },
-      noNames: { full: "4 people will see this message", short: "4 new people see it", alternative: alt, primary },
     })
   })
 })

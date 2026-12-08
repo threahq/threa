@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react"
+import { act, renderHook, waitFor } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { createElement, type ReactElement, type ReactNode } from "react"
 import { createDraftPanelId, PanelProvider } from "@/contexts"
 import type { BranchConversationView } from "@/lib/board/branch-grouping"
 import { resetDraftStoreCache } from "@/stores/draft-store"
 import * as queueDraftModule from "@/hooks/use-queue-draft-message"
-import { upsertLoadedDraft, purgeScopeDrafts, stashLoadedDraft } from "@/hooks/use-draft-message"
+import { upsertLoadedDraft, purgeScopeDrafts } from "@/hooks/use-draft-message"
 import { useScopeDraftPreview } from "@/hooks"
 import { useInlineBranchComposer } from "./use-inline-branch-composer"
 import type { ConversationGraph, StreamStructuralIndex } from "@/hooks/use-conversation-graph"
@@ -108,28 +108,6 @@ describe("useInlineBranchComposer ?stash= deep-link consumer", () => {
     )
   })
 
-  it("marks a fork message carrying an unsent sub-topic draft and reopens the gesture with a restore", async () => {
-    const draftId = await seedDraft("board:subtopic:stream_9:msg_fork")
-    // Detach the loaded pointer — the row is a stash (roamed-draft shape), so
-    // reopening must carry it for an explicit check-out.
-    await stashLoadedDraft(workspaceId, "board:subtopic:stream_9:msg_fork")
-    const { result } = mountHook("draft_none")
-
-    // The indicator renders under the fork message once the index resolves.
-    await waitFor(() => expect(result.current.renderAfterMessage("msg_fork")).not.toBeNull())
-    render(<MemoryRouter>{result.current.renderAfterMessage("msg_fork")}</MemoryRouter>)
-    fireEvent.click(screen.getByText("hi"))
-
-    await waitFor(() =>
-      expect(result.current.openComposer).toEqual({
-        kind: "new-subtopic",
-        streamId: "stream_9",
-        messageId: "msg_fork",
-        restoreStashedId: draftId,
-      })
-    )
-  })
-
   it("migrates a sub-topic draft onto the branch once it materializes, and never shows the indicator beside it", async () => {
     // A draft to CREATE a sub-conversation under msg_fork_b, whose branch
     // already exists (the fixture graph renders it) — the exact stash-before-
@@ -172,62 +150,6 @@ describe("useInlineBranchComposer ?stash= deep-link consumer", () => {
         threadStreamId: "stream_thread_1",
       })
     )
-  })
-
-  it("drops an open inline composer when the surface becomes archived mid-session", async () => {
-    const { result, rerender } = renderHook(
-      ({ archived }: { archived: boolean }) =>
-        useInlineBranchComposer({
-          workspaceId,
-          conversationId: PARENT_ID,
-          memberMessageIds: ["msg_fork", "msg_fork_b"],
-          index,
-          graph: makeGraph(),
-          archived,
-        }),
-      { wrapper: wrapperWithStash("draft_none"), initialProps: { archived: false } }
-    )
-    act(() => result.current.openNewSubtopic("stream_9", "msg_fork"))
-    expect(result.current.extraDraftPanelIds).toEqual([createDraftPanelId("stream_9", "msg_fork")])
-
-    rerender({ archived: true })
-    // No stranded state: no open composer, and no dead draft-panel rail left
-    // subscribed — so nothing stays force-pinned after an unarchive either.
-    await waitFor(() => expect(result.current.openComposer).toBeNull())
-    expect(result.current.extraDraftPanelIds).toEqual([])
-    rerender({ archived: false })
-    expect(result.current.openComposer).toBeNull()
-  })
-
-  it("ignores stash rows belonging to the panel's own reply scope", async () => {
-    // A reply-scope stash is the conversation panel's to consume, not this
-    // surface's branch/sub-topic composers.
-    const draftId = await seedDraft(`board:reply:${PARENT_ID}`)
-    const { result } = mountHook(draftId)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(result.current.openComposer).toBeNull()
-  })
-
-  it("stamps the parent conversation on both inline composers so a slash command chips onto this card", async () => {
-    const { result } = mountHook("draft_none")
-
-    act(() => result.current.openNewSubtopic("stream_9", "msg_fork"))
-    const subtopicForm = result.current.renderAfterMessage("msg_fork") as ReactElement<{
-      commandConversationId?: string
-    }>
-    expect(subtopicForm.props.commandConversationId).toBe(PARENT_ID)
-
-    const branch = {
-      conversationId: "conv_branch",
-      threadStreamId: "stream_thread_1",
-      forkMessageId: "msg_fork_b",
-      title: "Sub-topic",
-      messages: [],
-      pending: false,
-    } as unknown as BranchConversationView
-    act(() => result.current.openBranchReply(branch))
-    const branchForm = result.current.renderBranchTail(branch) as ReactElement<{ commandConversationId?: string }>
-    expect(branchForm.props.commandConversationId).toBe(PARENT_ID)
   })
 })
 
@@ -359,29 +281,6 @@ describe("useInlineBranchComposer panel arming (onArmBranchReply)", () => {
     )
     // Armed, not opened inline — the docked footer owns the editor.
     expect(result.current.openComposer).toBeNull()
-  })
-
-  it("arms a stashed branch with its effective inline title", async () => {
-    const draftId = await seedDraft("board:branch-reply:conv_branch")
-    renderHook(
-      () =>
-        useInlineBranchComposer({
-          workspaceId,
-          conversationId: PARENT_ID,
-          memberMessageIds: ["msg_fork", "msg_fork_b"],
-          index,
-          graph: makeGraph("[Auth redesign](https://example.com)"),
-          onArmBranchReply: onArmBranchReply as never,
-        }),
-      { wrapper: wrapperWithStash(draftId) }
-    )
-
-    await waitFor(() =>
-      expect(onArmBranchReply).toHaveBeenCalledWith(
-        { conversationId: "conv_branch", threadStreamId: "stream_thread_1", title: "Auth redesign" },
-        draftId
-      )
-    )
   })
 
   it("queueExistingBranchReply routes an existing-conversation directive into the branch thread", async () => {

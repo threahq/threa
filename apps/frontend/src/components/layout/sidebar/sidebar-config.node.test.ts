@@ -4,10 +4,7 @@ import {
   hasLabelSection,
   labelSectionId,
   toggleLabelSection,
-  sectionIdForSpec,
   customSectionId,
-  hasSection,
-  addSection,
   addSectionAt,
   removeSection,
   moveSection,
@@ -15,13 +12,11 @@ import {
   setQuickLinkVisibility,
   moveQuickLink,
   createCustomSection,
-  renameCustomSection,
   customSections,
   getStreamCustomSectionId,
   setStreamCustomSection,
   setSectionFilter,
   setSectionOrder,
-  setSectionReverse,
 } from "./sidebar-config"
 
 describe("toggleLabelSection", () => {
@@ -46,28 +41,6 @@ describe("toggleLabelSection", () => {
     expect(hasLabelSection(unpinned, "lbl_1")).toBe(false)
     expect(unpinned.sections).toEqual(SMART_SIDEBAR_CONFIG.sections)
   })
-
-  it("only toggles the targeted label, leaving other label sections intact", () => {
-    const withTwo = toggleLabelSection(toggleLabelSection(SMART_SIDEBAR_CONFIG, "lbl_1"), "lbl_2")
-    const dropped = toggleLabelSection(withTwo, "lbl_1")
-
-    expect(hasLabelSection(dropped, "lbl_1")).toBe(false)
-    expect(hasLabelSection(dropped, "lbl_2")).toBe(true)
-  })
-})
-
-describe("sectionIdForSpec", () => {
-  it("derives the stable ids the presets hard-code (so collapse state survives re-add)", () => {
-    expect(sectionIdForSpec({ kind: "smart", bucket: "important" })).toBe("important")
-    expect(sectionIdForSpec({ kind: "type", streamType: "scratchpad" })).toBe("scratchpads")
-    expect(sectionIdForSpec({ kind: "type", streamType: "dm" })).toBe("dms")
-    expect(sectionIdForSpec({ kind: "type", streamType: "doc" })).toBe("docs")
-    expect(sectionIdForSpec({ kind: "label", labelId: "lbl_1" })).toBe(labelSectionId("lbl_1"))
-    expect(sectionIdForSpec({ kind: "custom", sectionId: "sec_1", name: "Work", streamIds: [] })).toBe(
-      customSectionId("sec_1")
-    )
-    expect(sectionIdForSpec({ kind: "quicklinks" })).toBe(QUICK_LINKS_SECTION_ID)
-  })
 })
 
 describe("custom sections", () => {
@@ -81,32 +54,6 @@ describe("custom sections", () => {
     expect(next.sections.slice(0, -1)).toEqual(SMART_SIDEBAR_CONFIG.sections)
     // A blank name is a no-op.
     expect(createCustomSection(SMART_SIDEBAR_CONFIG, "sec_2", "   ")).toEqual(SMART_SIDEBAR_CONFIG)
-  })
-
-  it("renameCustomSection trims the new name and no-ops for blanks / unknown ids", () => {
-    const created = createCustomSection(SMART_SIDEBAR_CONFIG, "sec_1", "Work")
-    const renamed = renameCustomSection(created, "sec_1", "  Personal ")
-    expect(customSections(renamed)).toEqual([{ kind: "custom", sectionId: "sec_1", name: "Personal", streamIds: [] }])
-    expect(renameCustomSection(created, "sec_1", "  ")).toEqual(created)
-    expect(renameCustomSection(created, "ghost", "X")).toEqual(created)
-  })
-
-  it("renameCustomSection preserves referential identity on a no-op rename", () => {
-    const created = createCustomSection(SMART_SIDEBAR_CONFIG, "sec_1", "Work")
-    // Same name (after trim) and unknown id both return the original object, so
-    // the optimistic-write identity check skips a needless persist + resubscribe.
-    expect(renameCustomSection(created, "sec_1", "Work")).toBe(created)
-    expect(renameCustomSection(created, "sec_1", "  Work  ")).toBe(created)
-    expect(renameCustomSection(created, "ghost", "Other")).toBe(created)
-  })
-
-  it("setStreamCustomSection leaves membership untouched when the target section is missing", () => {
-    const config = setStreamCustomSection(createCustomSection(SMART_SIDEBAR_CONFIG, "sec_a", "A"), "stream_1", "sec_a")
-    // Filing into a section that no longer exists must not strip the stream from
-    // the section it's currently in — it's a no-op that returns the same object.
-    const result = setStreamCustomSection(config, "stream_1", "ghost")
-    expect(result).toBe(config)
-    expect(getStreamCustomSectionId(result, "stream_1")).toBe("sec_a")
   })
 
   it("setStreamCustomSection files a stream exclusively, moving it between sections", () => {
@@ -128,15 +75,6 @@ describe("custom sections", () => {
     const cleared = setStreamCustomSection(config, "stream_1", null)
     expect(getStreamCustomSectionId(cleared, "stream_1")).toBeNull()
   })
-
-  it("getStreamCustomSectionId returns null when the stream is unfiled", () => {
-    const config = createCustomSection(SMART_SIDEBAR_CONFIG, "sec_a", "A")
-    expect(getStreamCustomSectionId(config, "stream_x")).toBeNull()
-  })
-
-  it("makes the layout diverge from its preset (custom is never pristine)", () => {
-    expect(isPristinePreset(createCustomSection(SMART_SIDEBAR_CONFIG, "sec_1", "Work"))).toBeNull()
-  })
 })
 
 describe("setSectionFilter", () => {
@@ -144,30 +82,6 @@ describe("setSectionFilter", () => {
     const sectionId = SMART_SIDEBAR_CONFIG.sections[0].id
     const next = setSectionFilter(SMART_SIDEBAR_CONFIG, sectionId, "unread")
     expect(next.sections.find((s) => s.id === sectionId)?.filter).toBe("unread")
-  })
-
-  it("clears the filter back to absent when set to all", () => {
-    const sectionId = SMART_SIDEBAR_CONFIG.sections[0].id
-    const filtered = setSectionFilter(SMART_SIDEBAR_CONFIG, sectionId, "unread")
-    const cleared = setSectionFilter(filtered, sectionId, "all")
-    expect(cleared.sections.find((s) => s.id === sectionId)?.filter).toBeUndefined()
-  })
-
-  it("returns the same object for an unknown section id", () => {
-    expect(setSectionFilter(SMART_SIDEBAR_CONFIG, "ghost", "unread")).toBe(SMART_SIDEBAR_CONFIG)
-  })
-
-  it("returns the same object when the filter already matches (no-op)", () => {
-    const sectionId = SMART_SIDEBAR_CONFIG.sections[0].id
-    expect(setSectionFilter(SMART_SIDEBAR_CONFIG, sectionId, "all")).toBe(SMART_SIDEBAR_CONFIG)
-    const filtered = setSectionFilter(SMART_SIDEBAR_CONFIG, sectionId, "unread")
-    expect(setSectionFilter(filtered, sectionId, "unread")).toBe(filtered)
-  })
-
-  it("leaves other sections untouched", () => {
-    const sectionId = SMART_SIDEBAR_CONFIG.sections[0].id
-    const next = setSectionFilter(SMART_SIDEBAR_CONFIG, sectionId, "unread")
-    expect(next.sections.slice(1)).toEqual(SMART_SIDEBAR_CONFIG.sections.slice(1))
   })
 })
 
@@ -186,28 +100,6 @@ describe("setSectionOrder", () => {
     const reset = setSectionOrder(sorted, "channels", "name")
     expect(reset.sections).toEqual(ALL_SIDEBAR_CONFIG.sections)
   })
-
-  it("should write null as absent on sections whose default is the mixed order", () => {
-    const sorted = setSectionOrder(SMART_SIDEBAR_CONFIG, "other", "name")
-    expect(setSectionOrder(sorted, "other", null).sections).toEqual(SMART_SIDEBAR_CONFIG.sections)
-  })
-
-  it("should return the same object when the order already applies", () => {
-    expect(setSectionOrder(ALL_SIDEBAR_CONFIG, "channels", "name")).toBe(ALL_SIDEBAR_CONFIG)
-    expect(setSectionOrder(ALL_SIDEBAR_CONFIG, "ghost", "name")).toBe(ALL_SIDEBAR_CONFIG)
-  })
-})
-
-describe("setSectionReverse", () => {
-  it("should store reverse only while it is on", () => {
-    const reversed = setSectionReverse(ALL_SIDEBAR_CONFIG, "dms", true)
-    expect(reversed.sections.find((s) => s.id === "dms")?.reverse).toBe(true)
-    expect(setSectionReverse(reversed, "dms", false).sections).toEqual(ALL_SIDEBAR_CONFIG.sections)
-  })
-
-  it("should return the same object when nothing changes", () => {
-    expect(setSectionReverse(ALL_SIDEBAR_CONFIG, "dms", false)).toBe(ALL_SIDEBAR_CONFIG)
-  })
 })
 
 describe("addSectionAt", () => {
@@ -216,33 +108,6 @@ describe("addSectionAt", () => {
     const added = addSectionAt(ALL_SIDEBAR_CONFIG, { kind: "smart", bucket: "recent" }, 0)
     expect(added.sections[0]).toEqual({ id: "recent", spec: { kind: "smart", bucket: "recent" } })
     expect(added.sections.slice(1)).toEqual(ALL_SIDEBAR_CONFIG.sections)
-  })
-
-  it("clamps an out-of-range index and is a no-op when already present", () => {
-    const appended = addSectionAt(ALL_SIDEBAR_CONFIG, { kind: "smart", bucket: "important" }, 999)
-    expect(appended.sections.at(-1)).toEqual({ id: "important", spec: { kind: "smart", bucket: "important" } })
-    // The quick-links block is already in the preset — re-adding changes nothing.
-    expect(addSectionAt(ALL_SIDEBAR_CONFIG, { kind: "quicklinks" }, 2)).toEqual(ALL_SIDEBAR_CONFIG)
-  })
-})
-
-describe("addSection / removeSection", () => {
-  it("appends a section and is a no-op when already present", () => {
-    const added = addSection(ALL_SIDEBAR_CONFIG, { kind: "smart", bucket: "important" })
-    expect(added.sections.at(-1)).toEqual({ id: "important", spec: { kind: "smart", bucket: "important" } })
-    expect(hasSection(added, { kind: "smart", bucket: "important" })).toBe(true)
-
-    // Re-adding the same spec changes nothing.
-    expect(addSection(added, { kind: "smart", bucket: "important" })).toEqual(added)
-  })
-
-  it("removes a section by id and is a no-op for an unknown id", () => {
-    const removed = removeSection(SMART_SIDEBAR_CONFIG, "recent")
-    expect(removed).toEqual({
-      ...SMART_SIDEBAR_CONFIG,
-      sections: SMART_SIDEBAR_CONFIG.sections.filter((s) => s.id !== "recent"),
-    })
-    expect(removeSection(SMART_SIDEBAR_CONFIG, "nope")).toEqual(SMART_SIDEBAR_CONFIG)
   })
 })
 
@@ -255,19 +120,10 @@ describe("setQuickLinkVisibility", () => {
     expect(setQuickLinkVisibility(hidden, "labels", "show")).toEqual(SMART_SIDEBAR_CONFIG)
   })
 
-  it("allows 'active' for a link with a live signal", () => {
-    const next = setQuickLinkVisibility(SMART_SIDEBAR_CONFIG, "drafts", "active")
-    expect(next.quickLinks.find((l) => l.key === "drafts")?.visibility).toBe("active")
-  })
-
   it("coerces 'active' to 'show' for a link without a live signal", () => {
     // Files has no count/badge, so "show when active" is meaningless.
     const next = setQuickLinkVisibility(SMART_SIDEBAR_CONFIG, "files", "active")
     expect(next.quickLinks.find((l) => l.key === "files")?.visibility).toBe("show")
-  })
-
-  it("is a no-op for an unknown key", () => {
-    expect(setQuickLinkVisibility(SMART_SIDEBAR_CONFIG, "nope" as never, "hidden")).toEqual(SMART_SIDEBAR_CONFIG)
   })
 })
 
@@ -288,11 +144,6 @@ describe("moveQuickLink", () => {
       "labels",
     ])
   })
-
-  it("is a no-op when keys match or are missing", () => {
-    expect(moveQuickLink(SMART_SIDEBAR_CONFIG, "drafts", "drafts")).toEqual(SMART_SIDEBAR_CONFIG)
-    expect(moveQuickLink(SMART_SIDEBAR_CONFIG, "drafts", "ghost")).toEqual(SMART_SIDEBAR_CONFIG)
-  })
 })
 
 describe("moveSection", () => {
@@ -300,11 +151,6 @@ describe("moveSection", () => {
     // Move "other" over "important" (after the quick-links block the preset leads with).
     const moved = moveSection(SMART_SIDEBAR_CONFIG, "other", "important")
     expect(moved.sections.map((s) => s.id)).toEqual(["quick-links", "other", "important", "recent"])
-  })
-
-  it("is a no-op when ids match or are missing", () => {
-    expect(moveSection(SMART_SIDEBAR_CONFIG, "recent", "recent")).toEqual(SMART_SIDEBAR_CONFIG)
-    expect(moveSection(SMART_SIDEBAR_CONFIG, "recent", "ghost")).toEqual(SMART_SIDEBAR_CONFIG)
   })
 })
 

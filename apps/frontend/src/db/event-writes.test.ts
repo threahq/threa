@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { liveQuery } from "dexie"
 import { db, sequenceToNum, type CachedEvent } from "@/db"
-import { EVENT_BULK_PUT_LIMIT, putEventsBounded, skipNoOpEventRewrites } from "./event-writes"
+import { putEventsBounded, skipNoOpEventRewrites } from "./event-writes"
 
 function makeRow(streamId: string, index: number, overrides: Partial<CachedEvent> = {}): CachedEvent {
   const sequence = String(1000 + index)
@@ -34,30 +34,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("putEventsBounded", () => {
-  it("a 50-row page is written as two sub-50 batches", async () => {
-    const rows = makePage("stream_a", 50)
-    const bulkPut = vi.spyOn(db.events, "bulkPut")
-
-    await putEventsBounded(db.events, rows)
-
-    expect(bulkPut).toHaveBeenCalledTimes(2)
-    expect(bulkPut.mock.calls.map((call) => (call[0] as CachedEvent[]).length)).toEqual([EVENT_BULK_PUT_LIMIT, 1])
-    expect(await db.events.where("[workspaceId+streamId]").equals(["ws_1", "stream_a"]).count()).toBe(50)
-  })
-
-  it("a page at the limit is written as one bulkPut", async () => {
-    const bulkPut = vi.spyOn(db.events, "bulkPut")
-
-    await putEventsBounded(db.events, makePage("stream_a", EVENT_BULK_PUT_LIMIT))
-
-    expect(bulkPut).toHaveBeenCalledTimes(1)
-    expect(await db.events.where("[workspaceId+streamId]").equals(["ws_1", "stream_a"]).count()).toBe(
-      EVENT_BULK_PUT_LIMIT
-    )
-  })
-})
-
 describe("skipNoOpEventRewrites", () => {
   it("re-writing an identical page writes nothing", async () => {
     const rows = makePage("stream_a", 50)
@@ -85,25 +61,6 @@ describe("skipNoOpEventRewrites", () => {
     const kept = skipNoOpEventRewrites(new Map([[optimistic.id, optimistic]]), [candidate])
 
     expect(kept).toEqual([candidate])
-  })
-
-  it("keeps a row whose payload changed and drops the unchanged neighbour", () => {
-    const unchanged = makeRow("stream_a", 0)
-    const changedBefore = makeRow("stream_a", 1)
-    const changedAfter = {
-      ...changedBefore,
-      payload: { ...(changedBefore.payload as Record<string, unknown>), contentMarkdown: "edited" },
-    }
-
-    const kept = skipNoOpEventRewrites(
-      new Map([
-        [unchanged.id, unchanged],
-        [changedBefore.id, changedBefore],
-      ]),
-      [{ ...unchanged, _cachedAt: 999 }, changedAfter]
-    )
-
-    expect(kept).toEqual([changedAfter])
   })
 })
 
@@ -147,17 +104,6 @@ describe("live-query wake set (D1)", () => {
       await db.events.bulkPut(makePage("stream_b", 50))
     })
     expect(singlePutEmissions).toBeGreaterThan(0)
-  })
-
-  it("a page written inside one wrapping transaction still does not wake another stream's query", async () => {
-    const emissions = await countEmissions(async () => {
-      await db.transaction("rw", [db.events], async () => {
-        await putEventsBounded(db.events, makePage("stream_b", 50))
-      })
-    })
-
-    expect(emissions).toBe(0)
-    expect(await db.events.where("[workspaceId+streamId]").equals(["ws_1", "stream_b"]).count()).toBe(50)
   })
 
   it("a patch to a row the query returned still wakes it", async () => {

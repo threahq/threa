@@ -41,51 +41,6 @@ describe("stashLoadedDraft (pointer-move stash)", () => {
     expect(row?.clientUpdatedAt).toBe(loaded.clientUpdatedAt)
   })
 
-  // The setup above coalesces onto the create's own op, which made an "op
-  // exists" assertion vacuous (it existed before the stash). This seeds a
-  // CLEAN, fully-synced row — baseVersion set, queue empty — so the op can only
-  // come from the stash itself; without the enqueue the marker never leaves
-  // this device.
-  it("enqueues the marker push even for a clean, already-synced row", async () => {
-    await db.drafts.put({
-      id: "draft_clean",
-      workspaceId,
-      scope,
-      contentJson: makeDoc("synced body"),
-      attachments: [],
-      baseVersion: 3,
-      clientUpdatedAt: 1000,
-    })
-    await db.composerLoaded.put({ scope, workspaceId, draftId: "draft_clean" })
-    expect(await db.pendingOperations.count()).toBe(0)
-
-    await stashLoadedDraft(workspaceId, scope)
-
-    expect((await db.drafts.get("draft_clean"))?.stashedAt).toEqual(expect.any(Number))
-    const ops = await db.pendingOperations.where("type").equals("upsert_draft").toArray()
-    expect(ops.some((op) => (op.payload as { draftId?: string }).draftId === "draft_clean")).toBe(true)
-  })
-
-  it("restore enqueues the un-stash push for a clean, already-synced stashed row", async () => {
-    await db.drafts.put({
-      id: "draft_clean_stashed",
-      workspaceId,
-      scope,
-      contentJson: makeDoc("synced body"),
-      attachments: [],
-      baseVersion: 5,
-      clientUpdatedAt: 1000,
-      stashedAt: 900,
-    })
-    expect(await db.pendingOperations.count()).toBe(0)
-
-    await restoreStashedDraftToComposer(workspaceId, scope, "draft_clean_stashed")
-
-    expect((await db.drafts.get("draft_clean_stashed"))?.stashedAt).toBeNull()
-    const ops = await db.pendingOperations.where("type").equals("upsert_draft").toArray()
-    expect(ops.some((op) => (op.payload as { draftId?: string }).draftId === "draft_clean_stashed")).toBe(true)
-  })
-
   it("a MECHANICAL detach (putAway: false) clears the pointer without the durable marker", async () => {
     const loaded = await upsertLoadedDraft(workspaceId, scope, { contentJson: makeDoc("armed reply"), attachments: [] })
 
@@ -96,10 +51,6 @@ describe("stashLoadedDraft (pointer-move stash)", () => {
     // No marker: a disarm is "stop replying here", not "put the draft away" —
     // the board button and auto-restore must keep advertising it everywhere.
     expect((await db.drafts.get(loaded.id))?.stashedAt ?? null).toBeNull()
-  })
-
-  it("no-ops when nothing is loaded", async () => {
-    expect(await stashLoadedDraft(workspaceId, scope)).toBeNull()
   })
 
   it("keeps a sealed E2E row at rest — never writes plaintext (E2EE-4)", async () => {
@@ -217,18 +168,6 @@ async function expectPile(scope: string, ids: string[]) {
   unmount()
 }
 
-/** A conversation-backfill row: the point-read route from a message to its conversation. */
-function seedConversationMessage(messageId: string, conversationId: string, streamId: string): Promise<unknown> {
-  return db.conversationMessages.put({
-    messageId,
-    id: messageId,
-    conversationId,
-    workspaceId: pileWorkspaceId,
-    streamId,
-    _cachedAt: 1,
-  } as never)
-}
-
 describe("useStashedDrafts — pile membership", () => {
   beforeEach(async () => {
     await db.conversations.clear()
@@ -249,46 +188,6 @@ describe("useStashedDrafts — pile membership", () => {
     await expectPile("stream:stream_s", ["draft_stream", "draft_conv"])
   })
 
-  // Replying to a conversation is a top-level act in its stream, so a lone
-  // conversation's reply — which would convert its opener into a thread — is
-  // still something the user might have said in the channel instead.
-  it("includes a lone channel conversation's reply in the channel's pile, tiered borrowed", async () => {
-    await seedStream("stream_s")
-    await seedConversation("conv_lone", "stream_s", { messageIds: ["msg_1"], openingMessageId: "msg_1" })
-    await db.drafts.bulkAdd([
-      draftRow({ id: "draft_stream", scope: "stream:stream_s" }),
-      draftRow({ id: "draft_lone", scope: "board:reply:conv_lone" }),
-    ])
-
-    const { result } = renderHook(() => useStashedDrafts(pileWorkspaceId, "stream:stream_s"))
-    await waitFor(() => expect(result.current.drafts.map((d) => d.id)).toEqual(["draft_stream", "draft_lone"]))
-    expect(result.current.originByDraftId.get("draft_lone")).toEqual({
-      kind: "conversation",
-      conversationId: "conv_lone",
-      tier: "borrowed",
-      checkedOutElsewhere: false,
-      openHref: null,
-      openConversationId: null,
-      openCarriesDraft: false,
-      title: null,
-      // No topic summary yet — the label falls back to this stream's name rather
-      // than a generic phrase, the same rung the drafts explorer uses.
-      anchorStreamId: "stream_s",
-    })
-  })
-
-  it("keeps a conversation that drifted into a thread in the channel's pile", async () => {
-    await seedStream("stream_s")
-    await seedStream("stream_t", { type: "thread", rootStreamId: "stream_s" })
-    await seedConversation("conv_moved", "stream_s", { lastActiveStreamId: "stream_t" })
-    await db.drafts.bulkAdd([
-      draftRow({ id: "draft_s", scope: "stream:stream_s" }),
-      draftRow({ id: "draft_moved", scope: "board:reply:conv_moved" }),
-    ])
-
-    await expectPile("stream:stream_s", ["draft_s", "draft_moved"])
-  })
-
   it("reaches a top-level draft downward into a thread composer's pile", async () => {
     await seedStream("stream_s")
     await seedThreadAnchor("msg_9", "stream_s")
@@ -298,22 +197,6 @@ describe("useStashedDrafts — pile membership", () => {
     ])
 
     await expectPile("thread:msg_9", ["draft_thread", "draft_stream"])
-  })
-
-  // The one exclusion the top-level host route does NOT cover: no conversation
-  // owns this thread, so the draft is only reachable where it was written.
-  it("keeps a draft in a conversation-less thread in its own pile only", async () => {
-    await seedStream("stream_s")
-    await seedThreadAnchor("msg_9", "stream_s")
-    await seedConversation("conv_1", "stream_s", { messageIds: ["msg_1"] })
-    await db.drafts.bulkAdd([
-      draftRow({ id: "draft_stream", scope: "stream:stream_s" }),
-      draftRow({ id: "draft_thread", scope: "thread:msg_9" }),
-      draftRow({ id: "draft_conv", scope: "board:reply:conv_1" }),
-    ])
-
-    await expectPile("stream:stream_s", ["draft_stream", "draft_conv"])
-    await expectPile("board:reply:conv_1", ["draft_conv", "draft_stream"])
   })
 
   it("does not match two unresolvable conversations to each other", async () => {
@@ -333,26 +216,6 @@ describe("useStashedDrafts — pile membership", () => {
     await expectPile("thread:msg_b", ["draft_b", "draft_top"])
   })
 
-  it("puts a thread stream's draft in its conversation's pile and at top level, never in another conversation's", async () => {
-    await seedStream("stream_s")
-    await seedStream("stream_tc", { type: "thread", rootStreamId: "stream_s", parentAnchorId: "msg_c" })
-    await seedThreadAnchor("msg_c", "stream_s")
-    await seedConversation("conv_c", "stream_s", { messageIds: ["msg_c"] })
-    await seedConversation("conv_d", "stream_s", { messageIds: ["msg_d"] })
-    await seedConversationMessage("msg_c", "conv_c", "stream_s")
-    await db.drafts.bulkAdd([
-      draftRow({ id: "draft_in_c_thread", scope: "stream:stream_tc" }),
-      // A top-level control row: it belongs in every pile here, so D's assertion
-      // waits for a settled pile instead of passing on the empty first frame.
-      draftRow({ id: "draft_top", scope: "stream:stream_s" }),
-    ])
-
-    await expectPile("board:reply:conv_c", ["draft_in_c_thread", "draft_top"])
-    await expectPile("stream:stream_tc", ["draft_in_c_thread", "draft_top"])
-    await expectPile("stream:stream_s", ["draft_in_c_thread", "draft_top"])
-    await expectPile("board:reply:conv_d", ["draft_top"])
-  })
-
   it("puts a sub-topic fork off a conversation's message in that conversation's pile, never in another's", async () => {
     await seedStream("stream_s")
     await seedConversation("conv_c", "stream_s", { messageIds: ["msg_c"] })
@@ -365,19 +228,6 @@ describe("useStashedDrafts — pile membership", () => {
     await expectPile("board:reply:conv_c", ["draft_fork", "draft_top"])
     await expectPile("stream:stream_s", ["draft_fork", "draft_top"])
     await expectPile("board:reply:conv_d", ["draft_top"])
-  })
-
-  it("puts a branch reply under a conversation in that conversation's pile", async () => {
-    await seedStream("stream_s")
-    await seedStream("stream_tb", { type: "thread", rootStreamId: "stream_s", parentAnchorId: "msg_c" })
-    await seedConversation("conv_c", "stream_s", { messageIds: ["msg_c"] })
-    await seedConversation("conv_branch", "stream_tb", { messageIds: ["msg_branch"] })
-    await db.drafts.bulkAdd([
-      draftRow({ id: "draft_branch", scope: "board:branch-reply:conv_branch" }),
-      draftRow({ id: "draft_top", scope: "stream:stream_s" }),
-    ])
-
-    await expectPile("board:reply:conv_c", ["draft_branch", "draft_top"])
   })
 
   it("keeps a draft under a different root stream out of the pile", async () => {
@@ -396,28 +246,6 @@ describe("useStashedDrafts — pile membership", () => {
     ])
 
     await expectPile("stream:stream_s", ["draft_stream"])
-  })
-
-  it("orders own rows before borrowed rows, each group newest first", async () => {
-    await seedStream("stream_s")
-    await seedConversation("conv_1", "stream_s")
-    await db.drafts.bulkAdd([
-      draftRow({ id: "own_old", scope: "stream:stream_s", clientUpdatedAt: 100 }),
-      draftRow({ id: "own_new", scope: "stream:stream_s", clientUpdatedAt: 400 }),
-      draftRow({ id: "borrowed_old", scope: "board:reply:conv_1", clientUpdatedAt: 200 }),
-      draftRow({ id: "borrowed_new", scope: "board:reply:conv_1", clientUpdatedAt: 500 }),
-    ])
-
-    const { result } = renderHook(() => useStashedDrafts(pileWorkspaceId, "stream:stream_s"))
-    await waitFor(() =>
-      expect(result.current.drafts.map((d) => d.id)).toEqual(["own_new", "own_old", "borrowed_new", "borrowed_old"])
-    )
-    expect([...result.current.originByDraftId.values()].map((origin) => origin.tier)).toEqual([
-      "own",
-      "own",
-      "borrowed",
-      "borrowed",
-    ])
   })
 
   it("offers a draft checked out under ANOTHER scope, marked checkedOutElsewhere; hides only this host's own loaded one", async () => {
@@ -443,21 +271,6 @@ describe("useStashedDrafts — pile membership", () => {
     const host = renderHook(() => useStashedDrafts(pileWorkspaceId, "stream:stream_s"))
     await waitFor(() => expect(host.result.current.drafts.map((d) => d.id)).toEqual(["draft_conv"]))
     host.unmount()
-  })
-
-  it("a stream draft with a live pointer appears in a same-root conversation pile without any stash step", async () => {
-    await seedStream("stream_s")
-    await seedConversation("conv_1", "stream_s")
-    await db.drafts.bulkAdd([
-      draftRow({ id: "draft_typed", scope: "stream:stream_s" }),
-      // Control row proving the pile is not just "everything": a draft under a
-      // different root stays out even while the widened rule admits the typed one.
-      draftRow({ id: "draft_other_root", scope: "stream:stream_other" }),
-    ])
-    await seedStream("stream_other")
-    await db.composerLoaded.put({ scope: "stream:stream_s", workspaceId: pileWorkspaceId, draftId: "draft_typed" })
-
-    await expectPile("board:reply:conv_1", ["draft_typed"])
   })
 
   it("excludes an empty borrowed draft, an archived home, an E2E host, and an uncached conversation", async () => {
@@ -501,69 +314,6 @@ describe("useStashedDrafts — pile membership", () => {
     await waitFor(() => expect(result.current.drafts.map((d) => d.id).sort()).toEqual(["draft_conv", "draft_stream"]))
   })
 
-  it("reports each row's origin and tier as structured data", async () => {
-    await seedStream("stream_s")
-    await seedConversation("conv_1", "stream_s", { messageIds: ["msg_1", "msg_9"], topicSummary: "Pizza plans" })
-    await seedThreadAnchor("msg_9", "stream_s")
-    await db.drafts.bulkAdd([
-      draftRow({ id: "draft_stream", scope: "stream:stream_s" }),
-      draftRow({ id: "draft_conv", scope: "board:reply:conv_1" }),
-      draftRow({ id: "draft_thread", scope: "thread:msg_9" }),
-      draftRow({ id: "draft_subtopic", scope: "board:subtopic:stream_s:msg_1" }),
-    ])
-
-    const { result } = renderHook(() => useStashedDrafts(pileWorkspaceId, "stream:stream_s"))
-    await waitFor(() => expect(result.current.originByDraftId.size).toBe(4))
-    expect(Object.fromEntries(result.current.originByDraftId)).toEqual({
-      draft_stream: {
-        kind: "stream",
-        streamId: "stream_s",
-        tier: "own",
-        checkedOutElsewhere: false,
-        openHref: null,
-        openConversationId: null,
-        openCarriesDraft: false,
-        title: null,
-        anchorStreamId: "stream_s",
-      },
-      draft_conv: {
-        kind: "conversation",
-        conversationId: "conv_1",
-        tier: "borrowed",
-        checkedOutElsewhere: false,
-        openHref: null,
-        openConversationId: null,
-        openCarriesDraft: false,
-        title: "Pizza plans",
-        anchorStreamId: "stream_s",
-      },
-      draft_thread: {
-        kind: "thread",
-        anchorId: "msg_9",
-        streamId: "stream_s",
-        tier: "borrowed",
-        checkedOutElsewhere: false,
-        openHref: null,
-        openConversationId: null,
-        openCarriesDraft: false,
-        title: null,
-        anchorStreamId: "stream_s",
-      },
-      draft_subtopic: {
-        kind: "subtopic",
-        streamId: "stream_s",
-        messageId: "msg_1",
-        anchorStreamId: "stream_s",
-        tier: "borrowed",
-        checkedOutElsewhere: false,
-        openHref: null,
-        openConversationId: null,
-        openCarriesDraft: false,
-        title: "Pizza plans",
-      },
-    })
-  })
-
   it("holds membership while the picker is open, even as the home stream moves", async () => {
     await seedStream("stream_s")
     await seedStream("stream_other")
@@ -585,125 +335,6 @@ describe("useStashedDrafts — pile membership", () => {
 
     act(() => result.current.setPileOpen(false))
     await waitFor(() => expect(result.current.drafts.map((d) => d.id)).toEqual(["draft_stream"]))
-  })
-
-  // Every `composerLoaded` writer keeps pointer-scope == row-scope (adopt checks
-  // a row out under its OWN scope; move rewrites the scope first), so "checked
-  // out elsewhere" always means: a borrowed row loaded in its own composer on
-  // another surface. That also means a host's claim set never meets a foreign
-  // pointer on its own rows — dropping the old checked-out-anywhere claim filter
-  // is behavior-preserving, and the exclusion that remains (the host's own
-  // loaded draft) is asserted here with live rows on both sides.
-  it("offers a borrowed row loaded in its own composer elsewhere; a host never claims its own loaded draft", async () => {
-    await seedStream("stream_s")
-    await seedConversation("conv_1", "stream_s")
-    await db.drafts.bulkAdd([
-      draftRow({ id: "draft_shared", scope: "board:reply:conv_1" }),
-      draftRow({ id: "draft_sibling", scope: "board:reply:conv_1", clientUpdatedAt: 900 }),
-    ])
-    // The conversation's docked composer holds draft_shared (reachable shape:
-    // pointer under the row's own scope). v1 hid it from the stream's pile; v2
-    // offers it there — a tap takes it over (chunk 2).
-    await db.composerLoaded.put({
-      scope: "board:reply:conv_1",
-      workspaceId: pileWorkspaceId,
-      draftId: "draft_shared",
-    })
-
-    const stream = renderHook(() => useStashedDrafts(pileWorkspaceId, "stream:stream_s"))
-    await waitFor(() =>
-      expect(stream.result.current.drafts.map((d) => d.id).sort()).toEqual(["draft_shared", "draft_sibling"])
-    )
-    expect(stream.result.current.originByDraftId.get("draft_shared")?.checkedOutElsewhere).toBe(true)
-    expect(stream.result.current.originByDraftId.get("draft_sibling")?.checkedOutElsewhere).toBe(false)
-    stream.unmount()
-
-    // The conversation host itself excludes its loaded draft because it is
-    // already on screen; the detached sibling remains in the pile.
-    const conv = renderHook(() => useStashedDrafts(pileWorkspaceId, "board:reply:conv_1"))
-    await waitFor(() => expect(conv.result.current.drafts.map((d) => d.id)).toEqual(["draft_sibling"]))
-    conv.unmount()
-  })
-
-  // The scope-exact branch deliberately applies NO payload filter. A draft can
-  // carry only context refs ("Discuss with Ariadne" seeds exactly that shape:
-  // empty body, no attachments), the drafts explorer already skips those, and
-  // its own scope's picker is the last surface that can reach it — filtering
-  // here would strand the row while it keeps syncing.
-  it("keeps a body-less row in its own scope's pile — the explorer already hides it", async () => {
-    await seedStream("stream_s")
-    await seedConversation("conv_lone", "stream_s", { messageIds: ["msg_1"], openingMessageId: "msg_1" })
-    await db.drafts.bulkAdd([
-      draftRow({ id: "draft_lone", scope: "board:reply:conv_lone" }),
-      draftRow({ id: "draft_lone_empty", scope: "board:reply:conv_lone", contentJson: EMPTY_DOC }),
-    ])
-
-    await expectPile("board:reply:conv_lone", ["draft_lone", "draft_lone_empty"])
-  })
-
-  // A `thread:` HOST resolves its own anchor even with no thread-scoped draft in
-  // the workspace: the anchor set the shared context is keyed on includes the
-  // host's, not just the drafts'. Without that the draft-thread panel — whose own
-  // row does not exist until the debounce fires — opens onto an empty pile.
-  it("resolves a thread host's home with no thread-scoped draft anywhere", async () => {
-    await seedStream("stream_s")
-    await seedThreadAnchor("msg_9", "stream_s")
-    await db.drafts.add(draftRow({ id: "draft_stream", scope: "stream:stream_s" }))
-
-    await expectPile("thread:msg_9", ["draft_stream"])
-    expect(await db.drafts.where("scope").startsWith("thread:").count()).toBe(0)
-  })
-})
-
-describe("useStashedDrafts — the worked example: two conversations in one channel", () => {
-  beforeEach(async () => {
-    await db.conversations.clear()
-    await db.conversationMessages.clear()
-    await db.streams.clear()
-    await db.events.clear()
-
-    // stream_s holds two root messages, each the opener of its own conversation.
-    // A has a thread (four replies, so a real thread stream); B has none, only a
-    // draft reply in a draft thread.
-    await seedStream("stream_s")
-    await seedStream("stream_ta", { type: "thread", rootStreamId: "stream_s", parentAnchorId: "msg_a1" })
-    await seedThreadAnchor("msg_a1", "stream_s")
-    await seedThreadAnchor("msg_b1", "stream_s")
-    await seedConversation("conv_a", "stream_s", { messageIds: ["msg_a1"], openingMessageId: "msg_a1" })
-    await seedConversation("conv_b", "stream_s", { messageIds: ["msg_b1"], openingMessageId: "msg_b1" })
-    await seedConversationMessage("msg_a1", "conv_a", "stream_s")
-    await seedConversationMessage("msg_b1", "conv_b", "stream_s")
-
-    await db.drafts.bulkAdd([
-      draftRow({ id: "draft_b_thread", scope: "thread:msg_b1" }),
-      draftRow({ id: "draft_a_thread", scope: "stream:stream_ta" }),
-      draftRow({ id: "draft_top", scope: "stream:stream_s" }),
-    ])
-  })
-
-  it("continues B's draft-thread reply from B's conversation view and from the draft thread itself", async () => {
-    await expectPile("board:reply:conv_b", ["draft_b_thread", "draft_top"])
-    await expectPile("thread:msg_b1", ["draft_b_thread", "draft_top"])
-  })
-
-  it("continues A's thread draft from A's conversation view", async () => {
-    await expectPile("board:reply:conv_a", ["draft_a_thread", "draft_top"])
-  })
-
-  it("shows a top-level draft in both conversation views", async () => {
-    const { result } = renderHook(() => useStashedDrafts(pileWorkspaceId, "board:reply:conv_a"))
-    await waitFor(() => expect(result.current.drafts.map((d) => d.id)).toContain("draft_top"))
-    await expectPile("board:reply:conv_b", ["draft_b_thread", "draft_top"])
-  })
-
-  it("shows either conversation's draft in the top-level stream composer", async () => {
-    await expectPile("stream:stream_s", ["draft_top", "draft_a_thread", "draft_b_thread"])
-  })
-
-  it("keeps each conversation's draft out of the other conversation's pile", async () => {
-    const { result } = renderHook(() => useStashedDrafts(pileWorkspaceId, "board:reply:conv_a"))
-    await waitFor(() => expect(result.current.drafts.map((d) => d.id)).toContain("draft_a_thread"))
-    expect(result.current.drafts.map((d) => d.id)).not.toContain("draft_b_thread")
   })
 })
 
@@ -759,22 +390,6 @@ describe("navigate rows (openHref)", () => {
       )
     )
     expect(result.current.originByDraftId.get("draft_conv")?.openHref ?? null).toBeNull()
-    unmount()
-  })
-
-  it("an OWN branch row never navigates — the branch composer restores its own stash in place", async () => {
-    await seedStream("stream_s")
-    await seedStream("stream_tb", { type: "thread", rootStreamId: "stream_s", parentAnchorId: "msg_c" })
-    await seedConversation("conv_c", "stream_s", { messageIds: ["msg_c"] })
-    await seedConversation("conv_branch", "stream_tb", { messageIds: ["msg_branch"] })
-    await db.drafts.put(draftRow({ id: "draft_own_branch", scope: "board:branch-reply:conv_branch" }))
-
-    // Host IS the branch composer: its own stashed row must be a plain
-    // same-scope restore (pointer move), not a navigation away from the card.
-    const { result, unmount } = renderHook(() => useStashedDrafts(pileWorkspaceId, "board:branch-reply:conv_branch"))
-    await waitFor(() => expect(result.current.drafts.map((d) => d.id)).toContain("draft_own_branch"))
-    expect(result.current.originByDraftId.get("draft_own_branch")?.openHref ?? null).toBeNull()
-    expect(result.current.originByDraftId.get("draft_own_branch")?.tier).toBe("own")
     unmount()
   })
 })

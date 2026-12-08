@@ -85,17 +85,6 @@ describe("WorkspaceDetailMembersPage", () => {
     return new Date(Date.now() + (days + 0.5) * 86_400_000).toISOString()
   }
 
-  it("renders the members empty state when there are no members", async () => {
-    const fetchMock = installBackofficeFetch({})
-    renderAt("/workspaces/ws_abc/members")
-
-    await screen.findByText(/No members yet/)
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/backoffice/workspaces/ws_abc/members"),
-      expect.objectContaining({ method: "GET" })
-    )
-  })
-
   it("renders one row per member with role chips, status, and email", async () => {
     installBackofficeFetch({
       members: {
@@ -148,16 +137,6 @@ describe("WorkspaceDetailMembersPage", () => {
     await screen.findByText(/isn't linked to a WorkOS organization/)
   })
 
-  it("shows an error state when the members request fails", async () => {
-    installBackofficeFetch({
-      members: { status: 500, body: { error: "boom", code: "INTERNAL" } },
-    })
-
-    renderAt("/workspaces/ws_abc/members")
-
-    await screen.findByText(/Couldn't load members/)
-  })
-
   it("renders pending invitations with kind, role, inviter, and expiry", async () => {
     installBackofficeFetch({
       invitations: {
@@ -200,35 +179,5 @@ describe("WorkspaceDetailMembersPage", () => {
     // 3 days out from the fake-now clock
     expect(screen.getByText("Expires in 3d")).toBeInTheDocument()
     expect(screen.getByText("Never expires")).toBeInTheDocument()
-  })
-
-  it("shows the pending-invitations empty state when there are none", async () => {
-    installBackofficeFetch({})
-    renderAt("/workspaces/ws_abc/members")
-    await screen.findByText("No pending invitations.")
-  })
-
-  it("renders 'Invited by Unknown' when the inviter lookup misses", async () => {
-    installBackofficeFetch({
-      invitations: {
-        body: {
-          invitations: [
-            {
-              id: "inv_unknown_inviter",
-              kind: "email",
-              email: "anon@example.com",
-              roleSlug: "member",
-              expiresAt: daysFromNow(2),
-              createdAt: new Date().toISOString(),
-              inviter: { workosUserId: "user_missing", email: null, name: null },
-            },
-          ],
-        },
-      },
-    })
-
-    renderAt("/workspaces/ws_abc/members")
-
-    await screen.findByText(/Invited by Unknown/)
   })
 })

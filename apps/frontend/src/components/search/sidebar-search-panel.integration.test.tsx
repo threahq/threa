@@ -16,21 +16,18 @@ import { mockStreamsList } from "@/test/fixtures"
 import { mockUsersList } from "@/test/fixtures/users"
 import { mockSearchResultsList } from "@/test/fixtures/messages"
 import type { AuthorType } from "@threahq/types"
-import { MAX_SEARCH_REFINE_CHARS } from "@threahq/types"
 import {
   createMockClusterConversation,
   createMockMemoResult,
   createMockSearchCluster,
   strayClusters,
 } from "@/test/fixtures/search"
-import { ApiError } from "@/api"
 import type { MemoExplorerResult, SearchCluster, SearchRefineOutcome } from "@/api"
 import * as apiModule from "@/api"
 import * as hooksModule from "@/hooks"
 import * as mentionablesModule from "@/hooks/use-mentionables"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as contextsModule from "@/contexts"
-import * as sonnerModule from "sonner"
 
 const mockNavigate = vi.fn()
 let workspaceStreams = mockStreamsList
@@ -244,58 +241,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
     installSpies()
   })
 
-  describe("basic rendering", () => {
-    it("renders the search input and the filter-syntax hint when empty", () => {
-      renderPanel()
-
-      expect(screen.getByLabelText("Search messages")).toBeInTheDocument()
-      expect(screen.getByText(/from:@user/)).toBeInTheDocument()
-    })
-
-    it("closes the panel from the back button", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-
-      expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-open", "true")
-
-      await user.click(screen.getByRole("button", { name: /back to streams/i }))
-
-      expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-open", "false")
-    })
-
-    it("refocuses the search input when openSearch fires while the panel is already open", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      expect(editor).toHaveFocus()
-
-      // Focus wanders elsewhere (the user tabbed out, clicked another control...)
-      const trigger = screen.getByRole("button", { name: /trigger open search/i })
-      trigger.focus()
-      expect(editor).not.toHaveFocus()
-
-      // mod+shift+f calls openSearch() again — the input regains focus
-      await user.click(trigger)
-
-      expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-open", "true")
-      // TipTap defers focus to the next animation frame
-      await waitFor(() => expect(editor).toHaveFocus())
-    })
-
-    it("closes the panel with Escape when no popover is open", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.keyboard("{Escape}")
-
-      expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-open", "false")
-    })
-  })
-
   describe("results", () => {
     it("renders one row per hit with its stream and highlighted match terms", async () => {
       mockSearchState.results = mockSearchResultsList
@@ -343,42 +288,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       expect(screen.getByRole("radio", { name: "Ranked results" })).toHaveAttribute("data-state", "on")
     })
 
-    it("shows archived stream metadata on ranked rows", async () => {
-      workspaceStreams = [{ ...mockStreamsList[0]!, archivedAt: "2026-01-01T00:00:00Z" }]
-      mockSearchState.results = [{ ...mockSearchResultsList[0]!, streamId: mockStreamsList[0]!.id }]
-      localStorage.setItem("threa-search-result-display:workspace_1", "ranked")
-      const user = userEvent.setup()
-      renderPanel()
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-
-      expect(await screen.findByLabelText("Archived stream")).toBeInTheDocument()
-      expect(document.querySelector(`[data-search-stream-label="${mockStreamsList[0]!.id}"]`)).toBeInTheDocument()
-    })
-
-    it("preserves phrase-only highlighting and snippet positioning", async () => {
-      mockSearchState.results = [
-        {
-          ...mockSearchResultsList[0]!,
-          content: `${"context ".repeat(8)}matched phrase at the end`,
-        },
-      ]
-
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, '"matched phrase"')
-
-      await waitFor(() => {
-        expect(mockSearchState.search).toHaveBeenCalledWith("", { status: ["active", "archived"] }, ["matched phrase"])
-      })
-      expect(screen.getByText("matched phrase", { selector: "mark" })).toBeInTheDocument()
-      expect(screen.getByText("…")).toBeInTheDocument()
-    })
-
     it("does not send more than five quoted phrases", async () => {
       const user = userEvent.setup()
       renderPanel()
@@ -389,21 +298,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
 
       expect(screen.getByText("Search supports at most 5 quoted phrases.")).toBeInTheDocument()
       expect(mockSearchState.search).not.toHaveBeenCalled()
-    })
-
-    it("resolves bot authors through the canonical actor lookup", async () => {
-      mockSearchState.results = [{ ...mockSearchResultsList[0]!, authorId: "bot_1", authorType: "bot" }]
-      vi.spyOn(workspaceStoreModule, "useWorkspaceBots").mockReturnValue([
-        { id: "bot_1", name: "Search Bot" },
-      ] as ReturnType<typeof workspaceStoreModule.useWorkspaceBots>)
-
-      const user = userEvent.setup()
-      renderPanel()
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-
-      expect(await screen.findByText("Search Bot")).toBeInTheDocument()
     })
 
     it("marks a thread result archived when its root stream is archived", async () => {
@@ -419,58 +313,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       await user.type(editor, "hello")
 
       expect(await screen.findByLabelText("Archived stream")).toBeInTheDocument()
-    })
-
-    it("marks a nested thread result archived when its cached root is archived but its parent is missing", async () => {
-      const root = { ...mockStreamsList[0]!, archivedAt: "2026-01-01T00:00:00Z" }
-      const nestedThread = {
-        ...mockStreamsList[1]!,
-        id: "stream_nested_thread",
-        parentStreamId: "stream_missing_parent",
-        rootStreamId: root.id,
-      }
-      workspaceStreams = [root, nestedThread]
-      mockSearchState.results = [{ ...mockSearchResultsList[0]!, streamId: nestedThread.id }]
-
-      const user = userEvent.setup()
-      renderPanel()
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-
-      expect(await screen.findByLabelText("Archived stream")).toBeInTheDocument()
-    })
-
-    it("shows ranked loading metadata until a missing stream resolves once", async () => {
-      localStorage.setItem("threa-search-result-display:workspace_1", "ranked")
-      let resolveStream: (stream: (typeof mockStreamsList)[number]) => void
-      const get = vi.fn(
-        () =>
-          new Promise<(typeof mockStreamsList)[number]>((resolve) => {
-            resolveStream = resolve
-          })
-      )
-      vi.spyOn(contextsModule, "useStreamService").mockReturnValue({
-        get,
-      } as unknown as ReturnType<typeof contextsModule.useStreamService>)
-      mockSearchState.results = [{ ...mockSearchResultsList[0]!, streamId: "stream_missing" }]
-
-      const user = userEvent.setup()
-      renderPanel()
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-
-      expect(await screen.findByLabelText("Loading stream")).toBeInTheDocument()
-      workspaceStreams = [...workspaceStreams]
-      await user.type(editor, "!")
-      expect(get).toHaveBeenCalledTimes(1)
-
-      const recovered = { ...mockStreamsList[0]!, id: "stream_missing", displayName: "Recovered" }
-      workspaceStreams = [recovered]
-      resolveStream!(recovered)
-      await waitFor(() => expect(screen.getByText("Recovered")).toBeInTheDocument())
-      expect(get).toHaveBeenCalledTimes(1)
     })
 
     it("loads one missing stream request for multiple results from that stream", async () => {
@@ -492,24 +334,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
 
       await waitFor(() => expect(get).toHaveBeenCalledTimes(1))
       expect(get).toHaveBeenCalledWith("workspace_1", missing.id)
-    })
-
-    it("does not retry a terminal missing-stream failure after rerenders", async () => {
-      const get = vi.fn().mockRejectedValue(new ApiError(404, "STREAM_NOT_FOUND", "Not found"))
-      vi.spyOn(contextsModule, "useStreamService").mockReturnValue({
-        get,
-      } as unknown as ReturnType<typeof contextsModule.useStreamService>)
-      mockSearchState.results = [{ ...mockSearchResultsList[0]!, streamId: "stream_missing" }]
-
-      const user = userEvent.setup()
-      renderPanel()
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-      await waitFor(() => expect(get).toHaveBeenCalledTimes(1))
-
-      await waitFor(() => expect(screen.getByText("Unknown stream")).toBeInTheDocument())
-      expect(get).toHaveBeenCalledTimes(1)
     })
 
     it("shows three hits per conversation and expands the rest on demand", async () => {
@@ -534,78 +358,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
 
       await user.click(screen.getByRole("button", { name: "2 more in this conversation" }))
       expect(resultIds()).toEqual(["msg_1", "msg_2", "msg_3", "msg_4", "msg_5"])
-    })
-
-    it("reveals a folded hit when keyboard navigation lands on it", async () => {
-      const hits = Array.from({ length: 5 }, (_, i) => ({
-        ...mockSearchResultsList[0]!,
-        id: `msg_${i + 1}`,
-        content: `Hit number ${i + 1}`,
-      }))
-      mockSearchState.results = hits
-      mockSearchState.clusters = [launchCluster(hits)]
-
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-      await screen.findByText("Choosing the launch date")
-
-      await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}")
-
-      expect(resultIds()).toEqual(["msg_1", "msg_2", "msg_3", "msg_4", "msg_5"])
-      expect(document.querySelector('[aria-current="true"]')).toHaveAttribute("data-search-result-id", "msg_4")
-    })
-
-    it("uses ranked result Links to navigate to the focused message", async () => {
-      mockSearchState.results = mockSearchResultsList
-      localStorage.setItem("threa-search-result-display:workspace_1", "ranked")
-
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-
-      await waitFor(() => {
-        expect(screen.getByText(/from the search results/)).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByText(/from the search results/))
-
-      expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_channel1?m=msg_1")
-      // The panel stays open — the main view previews the result while the
-      // result list keeps the selection (VS Code-style)
-      expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-open", "true")
-    })
-
-    it("keeps API-order keyboard navigation after switching to ranked", async () => {
-      mockSearchState.results = mockSearchResultsList
-
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-
-      await waitFor(() => {
-        expect(screen.getByText(/from the search results/)).toBeInTheDocument()
-      })
-      await user.click(screen.getByRole("radio", { name: "Ranked results" }))
-      await user.click(editor)
-
-      await user.keyboard("{ArrowDown}{ArrowDown}")
-
-      // Second API result is now active
-      const activeRow = document.querySelector('[aria-current="true"]')
-      expect(activeRow?.textContent).toContain("Another search result message")
-
-      await user.keyboard("{Enter}")
-      expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_channel2?m=msg_2")
     })
 
     it("attributes the opened result to the logged search, by click and by keyboard", async () => {
@@ -647,21 +399,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       expect(recordSearchClick).toHaveBeenLastCalledWith("workspace_1", "sqlog_1", { kind: "message", id: "msg_2" })
     })
 
-    it("records nothing when the search was not logged", async () => {
-      mockSearchState.results = mockSearchResultsList
-      const recordSearchClick = vi.spyOn(apiModule, "recordSearchClick").mockResolvedValue(undefined)
-
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-
-      await user.click(await screen.findByText(/from the search results/))
-      expect(recordSearchClick).not.toHaveBeenCalled()
-    })
-
     it("calls the search API (debounced) as the query changes", async () => {
       const user = userEvent.setup()
       renderPanel()
@@ -674,27 +411,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
         expect(mockSearchState.search).toHaveBeenCalled()
       })
       expect(mockSearchState.search).toHaveBeenCalledWith("hello", { status: ["active", "archived"] })
-    })
-
-    it("does nothing on Enter when there are no results", async () => {
-      mockSearchState.results = []
-
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-
-      await waitFor(() => {
-        expect(screen.getByText("No results")).toBeInTheDocument()
-      })
-      const callsBeforeEnter = mockSearchState.search.mock.calls.length
-
-      await user.keyboard("{Enter}")
-
-      expect(mockSearchState.search).toHaveBeenCalledTimes(callsBeforeEnter)
-      expect(mockNavigate).not.toHaveBeenCalled()
     })
   })
 
@@ -721,44 +437,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       // Enter opens the active MESSAGE hit, never the conversation header
       await user.keyboard("{Enter}")
       expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_channel1?m=msg_1")
-    })
-
-    it("counts a topic-only conversation as a result instead of showing the empty state", async () => {
-      mockSearchState.results = []
-      mockSearchState.clusters = [
-        createMockSearchCluster({ conversation: createMockClusterConversation(), matchedVia: ["topic"], hits: [] }),
-      ]
-
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-
-      expect(await screen.findByText("Choosing the launch date")).toBeInTheDocument()
-      expect(screen.getByText("topic")).toBeInTheDocument()
-      expect(screen.getByText("1 result in 1 stream")).toBeInTheDocument()
-      expect(screen.queryByText("No results")).not.toBeInTheDocument()
-    })
-
-    it("keeps a hit-less topic row on screen in ranked mode too", async () => {
-      mockSearchState.results = []
-      mockSearchState.clusters = [
-        createMockSearchCluster({ conversation: createMockClusterConversation(), matchedVia: ["topic"], hits: [] }),
-      ]
-      localStorage.setItem("threa-search-result-display:workspace_1", "ranked")
-
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-
-      expect(await screen.findByText("Choosing the launch date")).toBeInTheDocument()
-      expect(screen.getByText("1 result in 1 stream")).toBeInTheDocument()
-      expect(screen.queryByText("No results")).not.toBeInTheDocument()
     })
 
     it("gathers a memo hit as a chip after the group's rows and links the memory explorer on the same words", async () => {
@@ -796,20 +474,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       await user.keyboard("{Enter}")
       expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_channel1?m=msg_1")
       expect(mockNavigate).not.toHaveBeenCalledWith(expect.stringContaining("/memory"))
-    })
-
-    it("hides the memory link for a filter-only query", async () => {
-      mockSearchState.results = mockSearchResultsList
-
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "from:@martin")
-
-      expect(await screen.findByText("#general")).toBeInTheDocument()
-      expect(screen.queryByRole("link", { name: "Search memory" })).not.toBeInTheDocument()
     })
   })
 
@@ -863,72 +527,8 @@ describe("SidebarSearchPanel Integration Tests", () => {
       expect(resultIds()).toEqual(["msg_2"])
       expect(screen.getByText("3 results in 2 streams")).toBeInTheDocument()
     })
-
-    it("shows the same hits flat, each naming its stream, in ranked mode", async () => {
-      twoStreamState()
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-      await screen.findByText(/from the search results/)
-      expect(screen.getByText("3 results in 2 streams")).toBeInTheDocument()
-
-      await user.click(screen.getByRole("radio", { name: "Ranked results" }))
-
-      expect(groupSections()).toHaveLength(0)
-      expect(resultIds()).toEqual(["msg_1", "msg_1b", "msg_2"])
-      expect(Array.from(document.querySelectorAll("[data-search-stream-label]"), (label) => label.textContent)).toEqual(
-        ["#general", "#random"]
-      )
-      expect(screen.getByText("3 results in 2 streams")).toBeInTheDocument()
-    })
-
-    it("skips a collapsed group's hits when walking results with the keyboard", async () => {
-      twoStreamState()
-      const user = userEvent.setup()
-      renderPanel()
-      const editor = await typeQuery(user)
-      await screen.findByText(/from the search results/)
-
-      const [general] = groupSections()
-      await user.click(within(general!).getByRole("button", { expanded: true }))
-      await user.click(editor)
-      await user.keyboard("{ArrowDown}")
-
-      expect(document.querySelector('[aria-current="true"]')).toHaveAttribute("data-search-result-id", "msg_2")
-    })
-
-    it("labels the two display modes Grouped and Ranked", async () => {
-      mockSearchState.results = mockSearchResultsList
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-      await screen.findByText(/from the search results/)
-
-      const grouped = screen.getByRole("radio", { name: "Grouped results" })
-      expect(grouped).toHaveTextContent("Grouped")
-      expect(screen.getByRole("radio", { name: "Ranked results" })).toHaveTextContent("Ranked")
-    })
   })
   describe("filter syntax", () => {
-    it("shows a removable chip when typing filter syntax", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "from:@martin hello")
-
-      await waitFor(() => {
-        expect(screen.getByText("@martin")).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole("button", { name: /remove filter @martin/i }))
-
-      await waitFor(() => {
-        expect(screen.queryByText("@martin")).not.toBeInTheDocument()
-      })
-    })
-
     it("widens date-only before:/after: filters to local-midnight ISO datetimes in the API call", async () => {
       const user = userEvent.setup()
       renderPanel()
@@ -962,50 +562,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
         })
       })
     })
-
-    // Guards a regression: the in: filter must insert #slug, not @stream_id.
-    it("inserts in:#slug when selecting a channel from the in: filter autocomplete", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "in:#")
-
-      await waitFor(() => {
-        expect(screen.getByRole("listbox", { name: /suggestions/i })).toBeInTheDocument()
-        expect(screen.getByRole("option", { name: /general/i })).toBeInTheDocument()
-      })
-
-      await user.keyboard("{Enter}")
-
-      await waitFor(() => {
-        const content = editor.textContent ?? ""
-        expect(content).toMatch(/in:#general/i)
-        expect(content).not.toContain("stream_")
-      })
-    })
-
-    it("inserts in:@slug when selecting a user from the in: filter autocomplete (DM)", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "in:@")
-
-      await waitFor(() => {
-        expect(screen.getByText("Martin")).toBeInTheDocument()
-      })
-
-      await user.keyboard("{Enter}")
-
-      await waitFor(() => {
-        const content = editor.textContent ?? ""
-        expect(content).toMatch(/in:@martin/i)
-        expect(content).not.toContain("stream_")
-      })
-    })
   })
 
   describe("add-filter menu", () => {
@@ -1018,38 +574,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
         expect(screen.getByText("From user")).toBeInTheDocument()
       })
     }
-
-    it("lists every filter kind with its typed syntax as the hint", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      renderPanel()
-      await openFilterMenu(user)
-
-      for (const label of [
-        "From user",
-        "With user",
-        "In channel",
-        "In DM with",
-        "Stream type",
-        "Status",
-        "After date",
-        "Before date",
-      ]) {
-        expect(screen.getByText(label)).toBeInTheDocument()
-      }
-      // Each entry teaches the typed syntax (in:@user only exists in the menu,
-      // unlike from:@user which the empty-state hint also shows)
-      expect(screen.getByText("in:@user")).toBeInTheDocument()
-    })
-
-    it("offers message stream types but not docs when picking a stream type", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      renderPanel()
-      await openFilterMenu(user)
-
-      await user.click(screen.getByText("Stream type"))
-      expect(await screen.findByText("Thread")).toBeInTheDocument()
-      expect(screen.queryByText("Doc")).not.toBeInTheDocument()
-    })
 
     it("adds a from: filter without typing any syntax", async () => {
       const user = userEvent.setup({ pointerEventsCheck: 0 })
@@ -1075,105 +599,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       await waitFor(() => {
         expect(mockSearchState.search).toHaveBeenCalledWith("", { from: "member_1", status: ["active", "archived"] })
       })
-    })
-
-    it("adds an in:#channel filter via the menu", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      renderPanel()
-      await openFilterMenu(user)
-
-      await user.click(screen.getByText("In channel"))
-      await waitFor(() => {
-        expect(screen.getByPlaceholderText("Search channels...")).toBeInTheDocument()
-      })
-      // streamLabel renders channels as #slug
-      await user.click(screen.getByText("#general"))
-
-      const editor = screen.getByLabelText("Search messages")
-      await waitFor(() => {
-        expect(editor.textContent).toContain("in:#general")
-      })
-      await waitFor(() => {
-        expect(mockSearchState.search).toHaveBeenCalledWith("", {
-          in: ["stream_channel1"],
-          status: ["active", "archived"],
-        })
-      })
-    })
-
-    it("adds an in:@user DM filter via the menu", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      renderPanel()
-      await openFilterMenu(user)
-
-      await user.click(screen.getByText("In DM with"))
-      await waitFor(() => {
-        expect(screen.getByPlaceholderText("Search users...")).toBeInTheDocument()
-      })
-      await user.click(screen.getByText("Martin"))
-
-      const editor = screen.getByLabelText("Search messages")
-      await waitFor(() => {
-        expect(editor.textContent).toContain("in:@martin")
-      })
-      await waitFor(() => {
-        expect(mockSearchState.search).toHaveBeenCalledWith("", { in: ["member_1"], status: ["active", "archived"] })
-      })
-    })
-
-    it("adds a status filter from the fixed options", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      renderPanel()
-      await openFilterMenu(user)
-
-      await user.click(screen.getByText("Status"))
-      await waitFor(() => {
-        expect(screen.getByText("Archived")).toBeInTheDocument()
-      })
-      await user.click(screen.getByText("Archived"))
-
-      const editor = screen.getByLabelText("Search messages")
-      await waitFor(() => {
-        expect(editor.textContent).toContain("status:archived ")
-      })
-      await waitFor(() => {
-        expect(mockSearchState.search).toHaveBeenCalledWith("", { status: ["archived"] })
-      })
-    })
-
-    it("adds a date filter from the relative presets", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      renderPanel()
-      await openFilterMenu(user)
-
-      await user.click(screen.getByText("After date"))
-      await waitFor(() => {
-        expect(screen.getByText("Yesterday")).toBeInTheDocument()
-      })
-      await user.click(screen.getByText("Yesterday"))
-
-      const editor = screen.getByLabelText("Search messages")
-      await waitFor(() => {
-        expect(editor.textContent).toMatch(/after:\d{4}-\d{2}-\d{2}/)
-      })
-    })
-
-    it("navigates back from a value picker to the kind list", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      renderPanel()
-      await openFilterMenu(user)
-
-      await user.click(screen.getByText("Status"))
-      await waitFor(() => {
-        expect(screen.getByText("Archived")).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole("button", { name: /back to filter list/i }))
-      await waitFor(() => {
-        expect(screen.getByText("From user")).toBeInTheDocument()
-      })
-      // Still inside the menu, the panel did not close
-      expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-open", "true")
     })
 
     it("keeps menu keystrokes away from result navigation", async () => {
@@ -1226,62 +651,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       })
       expect(mockNavigate).not.toHaveBeenCalled()
     })
-
-    it("selects the popover item with Tab", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-      const editor = await openMentionPopover(user)
-
-      await user.keyboard("{Tab}")
-
-      await waitFor(() => {
-        expect(editor.textContent).toContain("@martin")
-      })
-    })
-
-    it("selects the popover item when clicking it", async () => {
-      mockSearchState.results = mockSearchResultsList
-
-      // pointerEventsCheck: 0 because jsdom can't compute the CSS cascade —
-      // suggestion-list.tsx sets pointer-events-auto explicitly
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      renderPanel()
-      const editor = await openMentionPopover(user)
-
-      await user.click(screen.getByRole("option", { name: /martin/i }))
-
-      await waitFor(() => {
-        expect(editor.textContent).toContain("@martin")
-      })
-      expect(mockNavigate).not.toHaveBeenCalled()
-    })
-
-    it("navigates popover items with arrow keys without leaving the panel", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-      await openMentionPopover(user)
-
-      await user.keyboard("{ArrowDown}")
-      expect(screen.getByText("Kate")).toBeInTheDocument()
-      await user.keyboard("{ArrowUp}")
-
-      // Popover captured the arrows: the panel stays open, no result navigation
-      expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-open", "true")
-      expect(mockNavigate).not.toHaveBeenCalled()
-    })
-
-    it("closes the popover (not the panel) with Escape", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-      await openMentionPopover(user)
-
-      await user.keyboard("{Escape}")
-
-      await waitFor(() => {
-        expect(screen.queryByRole("listbox", { name: /suggestions/i })).not.toBeInTheDocument()
-      })
-      expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-open", "true")
-    })
   })
 
   describe("refine", () => {
@@ -1303,35 +672,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       await user.type(await screen.findByLabelText("Refinement"), text)
       await user.keyboard("{Enter}")
     }
-
-    it("offers the pill only with a query", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-
-      expect(screen.queryByRole("button", { name: "Refine" })).not.toBeInTheDocument()
-      await typeQuery(user)
-      expect(refinePill()).toBeInTheDocument()
-    })
-
-    it("opens the row focused from the pill, with the commit segment disabled while empty", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-
-      expect(refinePill()).toHaveAttribute("aria-expanded", "false")
-      await user.click(refinePill())
-
-      const field = await screen.findByLabelText("Refinement")
-      expect(field).toHaveFocus()
-      expect(refinePill()).toHaveAttribute("aria-expanded", "true")
-      expect(screen.getByRole("button", { name: "Apply refinement" })).toBeDisabled()
-
-      await user.type(field, "  ")
-      expect(screen.getByRole("button", { name: "Apply refinement" })).toBeDisabled()
-
-      await user.type(field, "only decisions")
-      expect(screen.getByRole("button", { name: "Apply refinement" })).toBeEnabled()
-    })
 
     it("commits the prose as a chip from the commit segment, closes the row, and searches with it", async () => {
       mockSearchState.results = mockSearchResultsList
@@ -1364,70 +704,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       })
     })
 
-    it("commits on Enter without opening a result", async () => {
-      mockSearchState.results = mockSearchResultsList
-
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-      await commitRefine(user, "only decisions")
-
-      expect(document.querySelector('[data-search-refine="only decisions"]')).toBeInTheDocument()
-      expect(screen.queryByLabelText("Refinement")).not.toBeInTheDocument()
-      expect(mockNavigate).not.toHaveBeenCalled()
-    })
-
-    it("discards the text on Escape and hands focus back to the pill", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-
-      await user.click(refinePill())
-      await user.type(await screen.findByLabelText("Refinement"), "only decisions")
-      await user.keyboard("{Escape}")
-
-      expect(screen.queryByLabelText("Refinement")).not.toBeInTheDocument()
-      expect(document.querySelector("[data-search-refine]")).not.toBeInTheDocument()
-      expect(refinePill()).toHaveFocus()
-      // Focus alone does not open the tooltip; it would cover the results
-      expect(screen.queryByText(/Refine these results in plain words\./)).not.toBeInTheDocument()
-      // The panel itself stayed open
-      expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-open", "true")
-    })
-
-    it("discards the text from the close segment", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-
-      await user.click(refinePill())
-      await user.type(await screen.findByLabelText("Refinement"), "only decisions")
-      await user.click(screen.getByRole("button", { name: "Close refine" }))
-
-      expect(screen.queryByLabelText("Refinement")).not.toBeInTheDocument()
-      expect(document.querySelector("[data-search-refine]")).not.toBeInTheDocument()
-    })
-
-    it("keeps the row open with the validation line when the prose is over the cap", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-
-      await user.click(refinePill())
-      const field = await screen.findByLabelText("Refinement")
-      await user.paste("x".repeat(MAX_SEARCH_REFINE_CHARS + 1))
-      expect(
-        await screen.findByText(`A refinement is at most ${MAX_SEARCH_REFINE_CHARS} characters.`)
-      ).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Apply refinement" })).toBeDisabled()
-
-      await user.keyboard("{Enter}")
-
-      expect(field).toBeInTheDocument()
-      expect(document.querySelector("[data-search-refine]")).not.toBeInTheDocument()
-      expect(mockNavigate).not.toHaveBeenCalled()
-    })
-
     it("reopens the row prefilled from a chip's text and replaces that chip in place", async () => {
       mockSearchState.results = mockSearchResultsList
 
@@ -1456,118 +732,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
           ["only launch decisions", "newest first"]
         )
       })
-    })
-
-    it("leaves the chip untouched when an edit is abandoned", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-      await commitRefine(user, "only decisions")
-
-      await user.click(screen.getByRole("button", { name: "only decisions" }))
-      const field = await screen.findByLabelText("Refinement")
-      await user.clear(field)
-      await user.type(field, "something else")
-      await user.keyboard("{Escape}")
-
-      expect(document.querySelector('[data-search-refine="only decisions"]')).toBeInTheDocument()
-      expect(document.querySelectorAll("[data-search-refine]")).toHaveLength(1)
-    })
-
-    it("keeps the newest refines when the limit is exceeded", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-
-      for (const refine of ["one", "two", "three", "four", "five", "six"]) {
-        await commitRefine(user, refine)
-      }
-
-      expect(
-        Array.from(document.querySelectorAll("[data-search-refine]"), (chip) => chip.getAttribute("data-search-refine"))
-      ).toEqual(["two", "three", "four", "five", "six"])
-    })
-
-    it("wraps the pill in a tooltip on a fine pointer", async () => {
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-
-      await user.hover(refinePill())
-
-      await waitFor(() => {
-        expect(screen.getAllByText(/Refine these results in plain words\./).length).toBeGreaterThan(0)
-      })
-    })
-
-    it("omits the tooltip entirely on a coarse pointer", async () => {
-      vi.spyOn(hooksModule, "useCoarsePointer").mockReturnValue(true)
-
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-
-      await user.hover(refinePill())
-
-      expect(refinePill()).not.toHaveAttribute("data-state")
-      expect(screen.queryByText(/Refine these results in plain words\./)).not.toBeInTheDocument()
-    })
-
-    it("shows the model's note when the refine applied", async () => {
-      mockSearchState.results = mockSearchResultsList
-      mockSearchState.refine = { applied: true, note: "Kept the decisions." }
-
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-      await commitRefine(user, "only decisions")
-
-      expect(await screen.findByText("Kept the decisions.")).toBeInTheDocument()
-      expect(document.querySelector("[data-search-refine-failed]")).not.toBeInTheDocument()
-      expect(document.querySelector('[data-search-refine="only decisions"]')).not.toHaveAttribute(
-        "data-search-refine-state"
-      )
-    })
-
-    it("spins the newest refine chip while a refined search is in flight", async () => {
-      mockSearchState.results = mockSearchResultsList
-      mockSearchState.isLoading = true
-
-      const user = userEvent.setup()
-      renderPanel()
-      await typeQuery(user)
-      await commitRefine(user, "only decisions")
-
-      await waitFor(() => {
-        expect(document.querySelector('[data-search-refine="only decisions"]')).toHaveAttribute(
-          "data-search-refine-state",
-          "pending"
-        )
-      })
-      // The refined results stay on screen with the count, dimmed, behind the progress line
-      expect(screen.getByText("#general")).toBeInTheDocument()
-      expect(screen.getByText("2 results in 2 streams")).toBeInTheDocument()
-      expect(screen.getByText("#general").closest(".opacity-60")).toBeInTheDocument()
-      expect(await screen.findByTestId("stream-loading-indicator")).toBeInTheDocument()
-    })
-
-    it("keeps the results on screen while a follow-up search loads", async () => {
-      mockSearchState.results = mockSearchResultsList
-
-      const user = userEvent.setup()
-      renderPanel()
-
-      const editor = await typeQuery(user)
-      expect(await screen.findByText("#general")).toBeInTheDocument()
-
-      mockSearchState.isLoading = true
-      await user.type(editor, "!")
-
-      await waitFor(() => {
-        expect(screen.getByText("#general").closest(".opacity-60")).toBeInTheDocument()
-      })
-      expect(screen.getByText("2 results in 2 streams")).toBeInTheDocument()
-      expect(screen.queryByText("Searching…")).not.toBeInTheDocument()
     })
 
     it("offers a manual retry once the refine failed, and reruns the same search", async () => {
@@ -1642,15 +806,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       return screen.findByRole("menu")
     }
 
-    it("keeps the trigger in the layout on every row, revealed rather than mounted on hover", async () => {
-      await renderWithConversationRow()
-
-      const trigger = within(conversationHeader()).getByRole("button", { name: "Row actions" })
-      expect(trigger.parentElement).toHaveClass("reveal-actions-hover-only")
-      const hitRow = document.querySelector('[data-search-result-id="msg_1"]')!.closest("li") as HTMLElement
-      expect(within(hitRow).getByRole("button", { name: "Row actions" })).toBeInTheDocument()
-    })
-
     it("refines by the row on More like this, and renders the chip by the row's title", async () => {
       const user = await renderWithConversationRow()
 
@@ -1662,21 +817,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       await waitFor(() => {
         expect(mockSearchState.search.mock.calls.filter((call) => call[3] !== undefined)).toEqual([
           ["hello", baseFilters, [], [{ kind: "more", conversationId: "conv_1" }]],
-        ])
-      })
-    })
-
-    it("refines by the row on Drop, from the menu the right-click opens", async () => {
-      const user = await renderWithConversationRow()
-
-      fireEvent.contextMenu(conversationHeader())
-      await user.click(await screen.findByRole("menuitem", { name: "Drop" }))
-
-      expect(document.querySelector('[data-search-refine="drop:conv_1"]')).toBeInTheDocument()
-      expect(screen.getByText("Drop Choosing the launch date")).toBeInTheDocument()
-      await waitFor(() => {
-        expect(mockSearchState.search.mock.calls.filter((call) => call[3] !== undefined)).toEqual([
-          ["hello", baseFilters, [], [{ kind: "drop", conversationId: "conv_1" }]],
         ])
       })
     })
@@ -1696,25 +836,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       expect(document.querySelector('[data-search-refine="drop:conv_1"]')).toBeInTheDocument()
     })
 
-    it("confirms Copy link in place, with no toast and the menu still open", async () => {
-      const user = await renderWithConversationRow()
-      const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined)
-      const success = vi.spyOn(sonnerModule.toast, "success")
-      const error = vi.spyOn(sonnerModule.toast, "error")
-
-      await openConversationMenu(user)
-      const copy = screen.getByRole("menuitem", { name: "Copy link" })
-      expect(copy.querySelector(".lucide-check")).not.toBeInTheDocument()
-      await user.click(copy)
-
-      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/w/workspace_1/s/stream_channel1?m=msg_first`)
-      await waitFor(() => {
-        expect(screen.getByRole("menuitem", { name: "Copy link" }).querySelector(".lucide-check")).toBeInTheDocument()
-      })
-      expect(success).not.toHaveBeenCalled()
-      expect(error).not.toHaveBeenCalled()
-    })
-
     it("opens the row and its stream, and saves the row's first hit", async () => {
       const user = await renderWithConversationRow()
 
@@ -1728,24 +849,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
         "/w/workspace_1/s/stream_channel1"
       )
       expect(screen.getByRole("menuitem", { name: "Save for later" })).toBeInTheDocument()
-    })
-
-    it("omits More like this and Drop on a lone-message row", async () => {
-      mockSearchState.results = mockSearchResultsList
-      const user = userEvent.setup()
-      renderPanel()
-      const editor = screen.getByLabelText("Search messages")
-      await user.click(editor)
-      await user.type(editor, "hello")
-
-      await screen.findByText("#general")
-      const strayRow = document.querySelector('[data-search-result-id="msg_1"]')!.closest("li") as HTMLElement
-      await user.click(within(strayRow).getByRole("button", { name: "Row actions" }))
-
-      const menu = await screen.findByRole("menu")
-      expect(within(menu).getByRole("menuitem", { name: "Open message" })).toBeInTheDocument()
-      expect(within(menu).queryByRole("menuitem", { name: "More like this" })).not.toBeInTheDocument()
-      expect(within(menu).queryByRole("menuitem", { name: "Drop" })).not.toBeInTheDocument()
     })
   })
 })

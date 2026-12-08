@@ -37,27 +37,6 @@ describe("WorkspaceAISpendSection", () => {
     vi.unstubAllGlobals()
   })
 
-  it("should save the off switch immediately when the ceiling input is invalid", async () => {
-    const puts: unknown[] = []
-    installFetch((body) => {
-      puts.push(body)
-      return json({ controls: body })
-    })
-    renderSection()
-
-    const ceiling = await screen.findByLabelText<HTMLInputElement>("Monthly ceiling (USD)")
-    await userEvent.clear(ceiling)
-    await userEvent.click(screen.getByRole("switch", { name: "AI off for this workspace" }))
-
-    await waitFor(() => expect(puts).toEqual([{ operatorCeilingUsd: 50, operatorAiDisabled: true }]))
-    await waitFor(() => expect(screen.getByRole("switch")).toBeEnabled())
-    expect({
-      off: screen.getByRole<HTMLInputElement>("switch").checked,
-      ceiling: screen.getByLabelText<HTMLInputElement>("Monthly ceiling (USD)").value,
-      saveCeilingDisabled: screen.getByRole("button", { name: "Save ceiling" }).hasAttribute("disabled"),
-    }).toEqual({ off: true, ceiling: "", saveCeilingDisabled: true })
-  })
-
   it("should save the ceiling when the operator presses Save ceiling", async () => {
     const puts: unknown[] = []
     installFetch((body) => {

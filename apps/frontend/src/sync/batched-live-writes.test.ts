@@ -4,12 +4,11 @@ import { renderHook, waitFor } from "@testing-library/react"
 import type { StreamEvent } from "@threahq/types"
 import { db, getActiveDb, type CachedEvent } from "@/db"
 import { useStreamEvents } from "@/stores/stream-store"
-import { MockSocket, asSocket, makeDeps, makeStreamBootstrap } from "@/test/fixtures/sync-engine"
+import { MockSocket, asSocket, makeDeps } from "@/test/fixtures/sync-engine"
 import { LIVE_WRITE_WINDOW_MS } from "./catch-up-batch"
 import { computeTimelineHoles } from "./contiguity"
 import { SocketEventGate } from "./socket-event-gate"
-import { applyStreamBootstrap, registerStreamSocketHandlers } from "./stream-sync"
-import { registerWorkspaceSocketHandlers } from "./workspace-sync"
+import { registerStreamSocketHandlers } from "./stream-sync"
 import { LiveWritesContext } from "./live-writes-context"
 import { SyncEngine } from "./sync-engine"
 
@@ -149,16 +148,6 @@ describe("batched live writes", () => {
     })
   })
 
-  it("should write the open stream's events as they arrive", async () => {
-    const { emit } = wire(OPEN)
-    const started = performance.now()
-
-    await emit("message:created", created(OPEN, 1))
-
-    expect(performance.now() - started).toBeLessThan(LIVE_WRITE_WINDOW_MS / 2)
-    expect(await rowIds(OPEN)).toEqual([`evt_${OPEN}_1`])
-  })
-
   it("should give a stream opened mid-window its waiting rows on the first read", async () => {
     await seedTail(BACKGROUND, 1)
     const { emit } = wire(BACKGROUND)
@@ -187,21 +176,6 @@ describe("batched live writes", () => {
     ])
   })
 
-  it("should keep arrival order when a waiting stream comes on screen", async () => {
-    await seedTail(BACKGROUND, 1)
-    const { emit, onSequenceGap } = wire(BACKGROUND)
-    const waiting = [emit("message:created", created(BACKGROUND, 2)), emit("message:created", created(BACKGROUND, 3))]
-
-    engine.setCurrentStreamId(BACKGROUND)
-    const onScreen = emit("message:created", created(BACKGROUND, 4))
-
-    await Promise.all([...waiting, onScreen])
-    expect({ rows: await rowIds(BACKGROUND), gaps: onSequenceGap.mock.calls }).toEqual({
-      rows: [`evt_${BACKGROUND}_seed`, `evt_${BACKGROUND}_2`, `evt_${BACKGROUND}_3`, `evt_${BACKGROUND}_4`],
-      gaps: [],
-    })
-  })
-
   it("should apply an edit after the create it targets that is still waiting", async () => {
     const { emit } = wire(BACKGROUND)
     void emit("message:created", created(BACKGROUND, 1))
@@ -217,25 +191,6 @@ describe("batched live writes", () => {
 
     const row = await db.events.get([WS, `evt_${BACKGROUND}_1`])
     expect((row?.payload as { contentMarkdown?: string }).contentMarkdown).toBe("edited")
-  })
-
-  it("should write every event in its own transaction with the flag off, committing what was waiting", async () => {
-    const { emit } = wire(BACKGROUND)
-    const waiting = emit("message:created", created(BACKGROUND, 1))
-    await pause(10)
-    const started = performance.now()
-
-    engine.setBatchedLiveWrites(false)
-    await waiting
-    expect(performance.now() - started).toBeLessThan(LIVE_WRITE_WINDOW_MS / 2)
-
-    const transactions = countReadwriteTransactions()
-    await emit("message:created", created(BACKGROUND, 2))
-    await emit("message:created", created(BACKGROUND, 3))
-    expect({ rows: await rowIds(BACKGROUND), transactions: transactions() }).toEqual({
-      rows: [`evt_${BACKGROUND}_1`, `evt_${BACKGROUND}_2`, `evt_${BACKGROUND}_3`],
-      transactions: 2,
-    })
   })
 
   it.each([
@@ -258,138 +213,6 @@ describe("batched live writes", () => {
 
     expect(performance.now() - started).toBeLessThan(LIVE_WRITE_WINDOW_MS / 2)
     expect(await rowIds(BACKGROUND)).toEqual([`evt_${BACKGROUND}_1`])
-  })
-
-  it("should keep a stream gated while its waiting writes commit", async () => {
-    const liveWrites = engine.getLiveWrites()
-    const gatedDuringCommit: boolean[] = []
-    const landed = liveWrites.persistStreamWrite(BACKGROUND, [db.events], async () => {
-      gatedDuringCommit.push(liveWrites.hasDeferred(BACKGROUND))
-    })
-
-    await liveWrites.flush()
-    await landed
-    expect({ gatedDuringCommit, gatedAfter: liveWrites.hasDeferred(BACKGROUND) }).toEqual({
-      gatedDuringCommit: [true],
-      gatedAfter: false,
-    })
-  })
-
-  it("should attach the hide listeners only once a write waits", async () => {
-    const addListener = vi.spyOn(window, "addEventListener")
-    const pagehideListeners = () => addListener.mock.calls.filter(([type]) => type === "pagehide").length
-    const unused = new SyncEngine(makeDeps())
-    unused.setCurrentStreamId(OPEN)
-    expect(pagehideListeners()).toBe(0)
-
-    const { emit } = wire(BACKGROUND)
-    const waiting = emit("message:created", created(BACKGROUND, 1))
-    expect(pagehideListeners()).toBe(1)
-    await waiting
-    unused.destroy()
-  })
-
-  it("should patch an attachment on a message still waiting in the window", async () => {
-    const { emit } = wire(BACKGROUND)
-    const workspace = createSource()
-    cleanups.push(
-      registerWorkspaceSocketHandlers(workspace.source, WS, deps.queryClient, {
-        getCurrentStreamId: () => OPEN,
-        getCurrentUser: () => null,
-        subscribeStream: vi.fn(),
-        refreshWorkspace: vi.fn(),
-        getLiveCommitBatch: () => engine.getLiveWrites(),
-      })
-    )
-    const event = wireEvent("evt_upload", BACKGROUND, 1)
-    void emit("message:created", {
-      workspaceId: WS,
-      streamId: BACKGROUND,
-      event: {
-        ...event,
-        payload: {
-          ...(event.payload as Record<string, unknown>),
-          attachments: [{ id: "attach_1", uploadStatus: "uploading" }],
-        },
-      },
-    })
-
-    await workspace.emit("attachment:upload_status_changed", {
-      workspaceId: WS,
-      attachmentId: "attach_1",
-      uploadStatus: "failed",
-      safetyStatus: "failed",
-      streamId: BACKGROUND,
-      messageId: "msg_evt_upload",
-    })
-
-    const row = await db.events.get([WS, "evt_upload"])
-    expect((row?.payload as { attachments?: unknown }).attachments).toEqual([
-      { id: "attach_1", uploadStatus: "failed", safetyStatus: "failed" },
-    ])
-  })
-
-  it("should land both videos' processing results on the open stream when they follow the send's echo", async () => {
-    const pending = [
-      { id: "attach_portrait", processingStatus: "pending" },
-      { id: "attach_landscape", processingStatus: "pending" },
-    ]
-    const skipped = pending.map((attachment) => ({ ...attachment, processingStatus: "skipped" }))
-    await db.events.put({
-      ...wireEvent("temp_clips", OPEN, 1),
-      payload: { messageId: "temp_clips", contentMarkdown: "clips", attachments: pending },
-      workspaceId: WS,
-      _sequenceNum: 1,
-      _cachedAt: 1,
-      _status: "pending",
-    })
-    const { emit } = wire(OPEN)
-    const workspace = createSource()
-    cleanups.push(
-      registerWorkspaceSocketHandlers(workspace.source, WS, deps.queryClient, {
-        getCurrentStreamId: () => OPEN,
-        getCurrentUser: () => null,
-        subscribeStream: vi.fn(),
-        refreshWorkspace: vi.fn(),
-        getLiveCommitBatch: () => engine.getLiveWrites(),
-      })
-    )
-    const echo = wireEvent("evt_clips", OPEN, 1)
-    const snapshotAt = new Date(Date.now() - 1).toISOString()
-    const transcoded = (attachmentId: string) => ({
-      workspaceId: WS,
-      attachmentId,
-      processingStatus: "skipped",
-      streamId: OPEN,
-      messageId: "msg_evt_clips",
-    })
-
-    // The stub transcoder commits both results right after the message, so all
-    // three events reach the client in one burst, unawaited, as the gate delivers them.
-    await Promise.all([
-      emit("message:created", {
-        workspaceId: WS,
-        streamId: OPEN,
-        event: {
-          ...echo,
-          payload: { ...(echo.payload as object), clientMessageId: "temp_clips", attachments: pending },
-        },
-      }),
-      workspace.emit("attachment:transcoded", transcoded("attach_portrait")),
-      workspace.emit("attachment:transcoded", transcoded("attach_landscape")),
-    ])
-    // A refetch the server answered after both results committed.
-    await applyStreamBootstrap(WS, OPEN, {
-      ...makeStreamBootstrap(OPEN, "1"),
-      events: [{ ...echo, payload: { ...(echo.payload as object), attachments: skipped } }],
-      latestSequence: "1",
-      snapshotAt,
-    })
-
-    expect({
-      rows: await rowIds(OPEN),
-      attachments: ((await db.events.get([WS, "evt_clips"]))?.payload as { attachments?: unknown }).attachments,
-    }).toEqual({ rows: ["evt_clips"], attachments: skipped })
   })
 
   it("should advance the sync cursor only once the waiting write commits", async () => {

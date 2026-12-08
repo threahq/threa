@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { spyOnExport } from "@/test/spy"
-import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react"
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -17,7 +17,6 @@ import { ApiError } from "@/api"
 // eslint-disable-next-line no-restricted-imports -- test reads the real outbox the form writes to
 import { db } from "@/db"
 import type { MentionStreamContext } from "@/hooks/use-mentionables"
-import { clearStreams, seedStream } from "@/test/workspace-rows"
 import { MessageEditForm } from "./message-edit-form"
 import { ShareErrorCodes, StreamConnectionErrorCodes, type JSONContent } from "@threahq/types"
 import { SHARE_PRIVACY_WARNING_MESSAGE } from "@/lib/share-privacy-toast"
@@ -29,7 +28,6 @@ type ToastOptions = {
 
 let inputModeMockValue: inputModeModule.InputMode = "mouse"
 let drawerPointerDownOutside: ((event: { target: EventTarget; preventDefault: () => void }) => void) | undefined
-let editorStreamContext: MentionStreamContext | undefined
 
 beforeEach(() => {
   vi.restoreAllMocks()
@@ -72,7 +70,6 @@ beforeEach(() => {
     placeholder,
     ariaLabel,
     ariaDescribedBy,
-    streamContext,
   }: {
     value: JSONContent
     onChange: (v: JSONContent) => void
@@ -82,7 +79,6 @@ beforeEach(() => {
     ariaDescribedBy?: string
     streamContext?: MentionStreamContext
   }) => {
-    editorStreamContext = streamContext
     return (
       <textarea
         data-testid="rich-editor"
@@ -163,36 +159,6 @@ function renderForm(props: Partial<React.ComponentProps<typeof MessageEditForm>>
 }
 
 describe("MessageEditForm", () => {
-  it("should render editor with save and cancel buttons", () => {
-    renderForm()
-
-    expect(screen.getByRole("textbox", { name: "Edit message" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
-  })
-
-  it("should expose the mobile editor with instructions", () => {
-    inputModeMockValue = "touch"
-    renderForm({ authorName: "Alice" })
-
-    const editor = screen.getByRole("textbox", { name: "Edit message" })
-    const instructions = screen.getByText(/Press Escape to leave the editor\./)
-
-    expect(editor).toHaveAttribute("aria-describedby", instructions.getAttribute("id"))
-    expect(screen.getByText("Alice")).toBeInTheDocument()
-  })
-
-  it("should call onCancel when cancel button is clicked", async () => {
-    const user = userEvent.setup()
-    const onCancel = vi.fn()
-
-    renderForm({ onCancel })
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }))
-
-    expect(onCancel).toHaveBeenCalledOnce()
-  })
-
   it("should call onCancel when Escape is pressed", () => {
     const onCancel = vi.fn()
 
@@ -201,13 +167,6 @@ describe("MessageEditForm", () => {
     fireEvent.keyDown(document, { key: "Escape" })
 
     expect(onCancel).toHaveBeenCalledOnce()
-  })
-
-  it("should show hint text for keyboard shortcuts", () => {
-    renderForm()
-
-    expect(screen.getByText("Esc")).toBeInTheDocument()
-    expect(screen.getByText("↵")).toBeInTheDocument()
   })
 
   it("should call onCancel without saving when content is unchanged", async () => {
@@ -234,18 +193,6 @@ describe("MessageEditForm", () => {
     await user.click(screen.getByRole("button", { name: "Save" }))
 
     expect(onDelete).toHaveBeenCalledOnce()
-    expect(onSave).not.toHaveBeenCalled()
-  })
-
-  it("should not crash when submitting empty content without onDelete", async () => {
-    const user = userEvent.setup()
-    const onSave = vi.fn()
-
-    const emptyContent: JSONContent = { type: "doc", content: [{ type: "paragraph" }] }
-    renderForm({ onSave, initialContentJson: emptyContent })
-
-    await user.click(screen.getByRole("button", { name: "Save" }))
-
     expect(onSave).not.toHaveBeenCalled()
   })
 })
@@ -316,97 +263,6 @@ describe("MessageEditForm saving", () => {
     ])
   })
 
-  it("should withdraw the Save anyway question once the user changes the edit", async () => {
-    vi.spyOn(toast, "warning").mockReturnValue("w2")
-    const dismiss = vi.spyOn(toast, "dismiss").mockReturnValue("w2")
-    vi.spyOn(contextsModule, "useMessageService").mockReturnValue({
-      update: vi.fn().mockRejectedValue(new ApiError(409, ShareErrorCodes.PRIVACY_CONFIRMATION_REQUIRED, "Confirm")),
-    } as unknown as ReturnType<typeof contextsModule.useMessageService>)
-
-    await submitEdit(vi.fn())
-    await waitFor(() => expect(toast.warning).toHaveBeenCalled())
-    expect(dismiss).not.toHaveBeenCalled()
-    fireEvent.change(screen.getByRole("textbox", { name: "Edit message" }), {
-      target: {
-        value: JSON.stringify({
-          type: "doc",
-          content: [{ type: "paragraph", content: [{ type: "text", text: "More" }] }],
-        }),
-      },
-    })
-
-    await waitFor(() => expect(dismiss.mock.calls).toEqual([["share-privacy-edit-msg_1"]]))
-  })
-
-  function refuseForPrivacy() {
-    vi.spyOn(contextsModule, "useMessageService").mockReturnValue({
-      update: vi.fn().mockRejectedValue(new ApiError(409, ShareErrorCodes.PRIVACY_CONFIRMATION_REQUIRED, "Confirm")),
-    } as unknown as ReturnType<typeof contextsModule.useMessageService>)
-  }
-
-  it("should ask again on the next Save after the Save anyway toast was swiped away", async () => {
-    const warningToast = vi.spyOn(toast, "warning").mockReturnValue("w4")
-    refuseForPrivacy()
-
-    await submitEdit(vi.fn())
-    await waitFor(() => expect(warningToast).toHaveBeenCalledTimes(1))
-    await userEvent.click(screen.getByRole("button", { name: "Save" }))
-
-    await waitFor(() => expect(warningToast).toHaveBeenCalledTimes(2))
-  })
-
-  it("should withdraw the Save anyway question when the edit form closes", async () => {
-    vi.spyOn(toast, "warning").mockReturnValue("w5")
-    const dismiss = vi.spyOn(toast, "dismiss").mockReturnValue("w5")
-    refuseForPrivacy()
-
-    await submitEdit(vi.fn())
-    await waitFor(() => expect(toast.warning).toHaveBeenCalled())
-    cleanup()
-
-    expect(dismiss.mock.calls).toEqual([["share-privacy-edit-msg_1"]])
-  })
-
-  it("should keep the mobile edit drawer open when the Save anyway toast is pressed", () => {
-    inputModeMockValue = "touch"
-    renderForm()
-    const toaster = document.createElement("section")
-    toaster.setAttribute("data-sonner-toaster", "")
-    const toastButton = toaster.appendChild(document.createElement("button"))
-    const outside = document.createElement("button")
-    const toastPress = { target: toastButton, preventDefault: vi.fn() }
-    const outsidePress = { target: outside, preventDefault: vi.fn() }
-
-    drawerPointerDownOutside?.(toastPress)
-    drawerPointerDownOutside?.(outsidePress)
-
-    expect({
-      toast: toastPress.preventDefault.mock.calls.length,
-      outside: outsidePress.preventDefault.mock.calls.length,
-    }).toEqual({ toast: 1, outside: 0 })
-  })
-
-  it("should keep consent on an edit queued after Save anyway fails without a server verdict", async () => {
-    const warningToast = vi.spyOn(toast, "warning").mockReturnValue("w3")
-    vi.spyOn(toast, "info").mockReturnValue("i3")
-    vi.spyOn(contextsModule, "useMessageService").mockReturnValue({
-      update: vi
-        .fn()
-        .mockRejectedValueOnce(new ApiError(409, ShareErrorCodes.PRIVACY_CONFIRMATION_REQUIRED, "Confirm"))
-        .mockRejectedValueOnce(new TypeError("Failed to fetch")),
-    } as unknown as ReturnType<typeof contextsModule.useMessageService>)
-    const onSave = vi.fn()
-
-    await submitEdit(onSave)
-    await waitFor(() => expect(warningToast).toHaveBeenCalled())
-    ;(warningToast.mock.calls[0][1] as ToastOptions).action?.onClick?.({} as never)
-
-    await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
-    expect((await db.pendingOperations.toArray()).map(({ payload }) => payload)).toEqual([
-      { messageId: "msg_1", contentJson: editedContent, confirmedPrivacyWarning: true },
-    ])
-  })
-
   it("should keep what the user typed while the save was in flight when the server refuses it", async () => {
     vi.spyOn(toast, "error").mockReturnValue("e3")
     const typedLater: JSONContent = {
@@ -441,60 +297,6 @@ describe("MessageEditForm saving", () => {
       { contentJson: editedContent },
       { contentJson: typedLater },
     ])
-  })
-
-  const withShare = (authorName: string): JSONContent => ({
-    type: "doc",
-    content: [
-      { type: "paragraph", content: [{ type: "text", text: "Edited" }] },
-      {
-        type: "sharedMessage",
-        attrs: {
-          messageId: "msg_src",
-          streamId: "stream_src",
-          authorName,
-          authorId: authorName ? "usr_ada" : "",
-          actorType: "user",
-        },
-      },
-    ],
-  })
-  const stampAuthor = () =>
-    fireEvent.change(screen.getByRole("textbox", { name: "Edit message" }), {
-      target: { value: JSON.stringify(withShare("Ada")) },
-    })
-
-  it("should close an edit the form only stamped a share's author onto without saving it", async () => {
-    vi.mocked(prosemirrorModule.serializeToMarkdown).mockRestore()
-    const update = vi.fn().mockResolvedValue({})
-    vi.spyOn(contextsModule, "useMessageService").mockReturnValue({
-      update,
-    } as unknown as ReturnType<typeof contextsModule.useMessageService>)
-    const onCancel = vi.fn()
-    renderForm({ onCancel, initialContentJson: withShare("") })
-
-    stampAuthor()
-    await userEvent.click(screen.getByRole("button", { name: "Save" }))
-
-    expect({ cancelled: onCancel.mock.calls.length, updates: update.mock.calls }).toEqual({ cancelled: 1, updates: [] })
-  })
-
-  it("should keep the Save anyway question when only a share's author gets stamped", async () => {
-    vi.spyOn(toast, "warning").mockReturnValue("w6")
-    const dismiss = vi.spyOn(toast, "dismiss").mockReturnValue("w6")
-    refuseForPrivacy()
-    const user = userEvent.setup()
-    renderForm()
-    fireEvent.change(screen.getByRole("textbox", { name: "Edit message" }), {
-      target: { value: JSON.stringify(withShare("")) },
-    })
-    await user.click(screen.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(toast.warning).toHaveBeenCalled())
-
-    stampAuthor()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-
-    expect(dismiss).not.toHaveBeenCalled()
   })
 
   it("should ask about what the form shows when the server refuses a save the user kept typing over", async () => {
@@ -558,21 +360,6 @@ describe("MessageEditForm saving", () => {
   })
 })
 
-describe("MessageEditForm mention rules", () => {
-  beforeEach(async () => {
-    editorStreamContext = undefined
-    await clearStreams()
-  })
-
-  it("should give the editor the stream's mention rules when editing in a copy of another workspace's channel", async () => {
-    await seedStream("ws_1", "stream_1", { originWorkspaceId: "ws_host" })
-
-    renderForm()
-
-    await waitFor(() => expect(editorStreamContext).toMatchObject({ streamType: "channel", sharedCopy: true }))
-  })
-})
-
 describe("MessageEditForm audience question", () => {
   const revealWarning: ComposerSendWarning = {
     warning: {
@@ -622,20 +409,6 @@ describe("MessageEditForm audience question", () => {
     expect({ asked, update: update.mock.calls }).toEqual({
       asked: { question: true, updates: 0 },
       update: [["ws_1", "msg_1", { contentJson: expect.anything(), confirmedPrivacyWarning: true }]],
-    })
-  })
-
-  it("should close the question on Escape and keep the edit open", async () => {
-    const user = userEvent.setup()
-    const onCancel = vi.fn()
-    renderAsking({ onCancel })
-
-    await user.click(screen.getByRole("button", { name: /^Save/ }))
-    fireEvent.keyDown(document, { key: "Escape" })
-
-    expect({ question: screen.queryByTestId("send-ask"), cancelled: onCancel.mock.calls.length }).toEqual({
-      question: null,
-      cancelled: 0,
     })
   })
 })

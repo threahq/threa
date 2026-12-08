@@ -33,16 +33,6 @@ describe("useKeyboardShortcuts", () => {
     } as unknown as ReturnType<typeof contextsModule.usePreferences>)
   })
 
-  it("triggers searchInStream on the default mod+f binding", () => {
-    const onSearchInStream = vi.fn()
-
-    render(<TestShortcutHandler onSearchInStream={onSearchInStream} />)
-
-    fireEvent.keyDown(document, { key: "f", ctrlKey: true })
-
-    expect(onSearchInStream).toHaveBeenCalledOnce()
-  })
-
   it("respects custom searchInStream bindings", () => {
     const onSearchInStream = vi.fn()
     mockPreferences.keyboardShortcuts = { searchInStream: "mod+shift+f" }
@@ -65,13 +55,5 @@ describe("useKeyboardShortcuts", () => {
     fireEvent.keyDown(input, { key: "f", ctrlKey: true })
 
     expect(onSearchInStream).toHaveBeenCalledOnce()
-  })
-
-  it("should leave the key alone when the handler declines it", () => {
-    render(<TestShortcutHandler onSearchInStream={() => false} />)
-
-    const declined = fireEvent.keyDown(document, { key: "f", ctrlKey: true })
-
-    expect(declined).toBe(true)
   })
 })

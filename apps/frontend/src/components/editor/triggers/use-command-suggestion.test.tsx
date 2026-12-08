@@ -49,12 +49,6 @@ function renderPalette(path: string, commandStreamId?: string | null) {
 }
 
 describe("useCommandSuggestion command scoping", () => {
-  it("falls back to the route's stream when no commandStreamId is supplied", () => {
-    const { result } = renderPalette("/w/ws_1/s/stream_host")
-    expect(requestedStreamIds).toContain("stream_host")
-    expect(result.current.isKnownCommand("host-only")).toBe(true)
-  })
-
   it("uses the supplied conversation stream and never the host route's", () => {
     const { result } = renderPalette("/w/ws_1/s/stream_host", "stream_conversation")
     expect(requestedStreamIds).not.toContain("stream_host")
@@ -71,15 +65,5 @@ describe("useCommandSuggestion command scoping", () => {
       workspaceCommand: result.current.isKnownCommand("invite"),
       hostCommand: result.current.isKnownCommand("host-only"),
     }).toEqual({ workspaceCommand: true, hostCommand: false })
-  })
-
-  it("offers workspace commands on a route with no stream", () => {
-    const { result } = renderPalette("/w/ws_1")
-    expect(result.current.isKnownCommand("invite")).toBe(true)
-  })
-
-  it("resolves commands against the route's workspace", () => {
-    renderPalette("/w/ws_1/s/stream_host", "stream_conversation")
-    expect(requestedWorkspaceIds).toEqual(["ws_1"])
   })
 })

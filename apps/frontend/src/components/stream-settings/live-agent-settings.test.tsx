@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, within } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createElement, type ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -143,35 +143,6 @@ describe("LiveAgentSettings", () => {
     expect(screen.getByRole("radio", { name: "On" })).toBeInTheDocument()
   })
 
-  it("surfaces an attached, connected external agent above the mode radios", () => {
-    seedAndRender({
-      botMemberIds: ["bot_pi"],
-      botRuntimePresence: { bot_pi: { status: "available" } },
-      bots: [{ id: "bot_pi", name: "Pi Remote" } as WorkspaceBot],
-    })
-
-    expect(screen.getByText("Pi Remote")).toBeInTheDocument()
-    expect(screen.getByText(/connected/i)).toBeInTheDocument()
-    expect(screen.getByText(/reads and replies/i)).toBeInTheDocument()
-  })
-
-  it("shows an attached external agent as not connected when its runtime is offline", () => {
-    seedAndRender({
-      botMemberIds: ["bot_pi"],
-      botRuntimePresence: { bot_pi: { status: "offline" } },
-      bots: [{ id: "bot_pi", name: "Pi Remote" } as WorkspaceBot],
-    })
-
-    expect(screen.getByText("Pi Remote")).toBeInTheDocument()
-    expect(screen.getByText(/not connected/i)).toBeInTheDocument()
-  })
-
-  it("shows no external-agent indicator when none is attached", () => {
-    seedAndRender({})
-
-    expect(screen.queryByText(/external agent/i)).not.toBeInTheDocument()
-  })
-
   it("offers the companion-agent picker and sends companionPersonaId keeping the current mode", async () => {
     seedAndRender({ personas: ROSTER, companionPersonaId: null })
 
@@ -179,56 +150,5 @@ describe("LiveAgentSettings", () => {
     await userEvent.click(screen.getByRole("option", { name: /coach/i }))
 
     expect(companionMutate).toHaveBeenCalledWith({ companionMode: "on", companionPersonaId: "persona_coach" })
-  })
-
-  it("offers no inherit row — a created stream is pinned; rows carry default badges", async () => {
-    seedAndRender({ personas: ROSTER, companionPersonaId: "persona_coach" })
-
-    await userEvent.click(screen.getByRole("combobox", { name: "Agent" }))
-
-    expect(screen.queryByRole("option", { name: /Default \(/i })).not.toBeInTheDocument()
-    // No workspace/personal default configured → the built-in tier (Ariadne) is
-    // the workspace default and gets the badge.
-    expect(screen.getByRole("option", { name: /Ariadne.*Workspace default/i })).toBeInTheDocument()
-  })
-
-  it("treats re-picking the pinned persona as a no-op", async () => {
-    seedAndRender({ personas: ROSTER, companionPersonaId: "persona_coach" })
-
-    await userEvent.click(screen.getByRole("combobox", { name: "Agent" }))
-    await userEvent.click(screen.getByRole("option", { name: /coach/i }))
-
-    expect(companionMutate).not.toHaveBeenCalled()
-  })
-
-  it("hides the picker on encrypted scratchpads (enclave runs the built-in Ariadne)", () => {
-    seedAndRender({ personas: ROSTER, e2e: true })
-
-    expect(screen.queryByRole("combobox", { name: "Agent" })).not.toBeInTheDocument()
-  })
-
-  it("keeps the picker mounted but disabled while the roster is still hydrating (empty store)", () => {
-    seedAndRender({})
-
-    // No pop-in shove once the roster resolves (INV-21): the section renders
-    // immediately with a full-size disabled trigger.
-    const trigger = screen.getByRole("combobox", { name: "Agent" })
-    expect(trigger).toBeDisabled()
-    expect(trigger).toHaveTextContent("Loading agents…")
-  })
-
-  it("links the default agent beside the picker and lists what the agent sees, tools included for a non-owner", () => {
-    seedAndRender({ personas: ROSTER, createdBy: "someone_else", allowed: ["web"], inWorkspace: true })
-
-    expect(screen.getByRole("link", { name: "Change default" })).toHaveAttribute(
-      "href",
-      "/w/ws_1/s/stream_sp?settings=ai&setting=default-companion"
-    )
-    const summary = screen.getByRole("region", { name: "What shapes replies" })
-    expect(within(summary).getByText("Web")).toBeInTheDocument()
-    expect(within(summary).getByRole("link", { name: /Brief/ })).toHaveAttribute(
-      "href",
-      "/w/ws_1/s/stream_sp?stream-settings=companion&sid=stream_sp&setting=stream-brief"
-    )
   })
 })

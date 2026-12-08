@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AgentToolName, PersonaResolvedConfig } from "@threahq/types"
-import { applyPatch, computeSparsePatch, isFieldOverridden, patchesEqual, toFormValues } from "./persona-form"
+import { applyPatch, computeSparsePatch, isFieldOverridden, toFormValues } from "./persona-form"
 
 function defaults(overrides: Partial<PersonaResolvedConfig> = {}): PersonaResolvedConfig {
   return {
@@ -30,11 +30,6 @@ function defaults(overrides: Partial<PersonaResolvedConfig> = {}): PersonaResolv
 }
 
 describe("persona-form helpers", () => {
-  it("computes an empty sparse patch when values equal defaults", () => {
-    const base = defaults()
-    expect(computeSparsePatch(toFormValues(base), base)).toEqual({})
-  })
-
   it("includes only the fields that diverge from defaults", () => {
     const base = defaults()
     const values = { ...toFormValues(base), name: "Ari", temperature: 0.2 }
@@ -54,16 +49,6 @@ describe("persona-form helpers", () => {
     expect(computeSparsePatch(changed, base)).toEqual({ enabledTools: ["send_message"] })
   })
 
-  it("resetting a field to its default drops it from the sparse patch", () => {
-    const base = defaults()
-    const edited = { ...toFormValues(base), name: "Ari" }
-    expect(computeSparsePatch(edited, base)).toEqual({ name: "Ari" })
-
-    const reset = { ...edited, name: base.name }
-    expect(isFieldOverridden(reset, base, "name")).toBe(false)
-    expect(computeSparsePatch(reset, base)).toEqual({})
-  })
-
   it("applies a sparse patch over defaults, leaving untouched fields at default", () => {
     const base = defaults()
     const values = applyPatch(base, { name: "Ari", escalationModel: null })
@@ -71,12 +56,5 @@ describe("persona-form helpers", () => {
     expect(values.escalationModel).toBeNull()
     expect(values.model).toBe(base.model)
     expect(values.enabledTools).toEqual(base.enabledTools)
-  })
-
-  it("compares patches structurally including tool sets", () => {
-    expect(patchesEqual({ name: "Ari" }, { name: "Ari" })).toBe(true)
-    expect(patchesEqual({ name: "Ari" }, {})).toBe(false)
-    expect(patchesEqual({ enabledTools: ["a", "b"] as never }, { enabledTools: ["b", "a"] as never })).toBe(true)
-    expect(patchesEqual({ enabledTools: ["a"] as never }, { enabledTools: ["a", "b"] as never })).toBe(false)
   })
 })

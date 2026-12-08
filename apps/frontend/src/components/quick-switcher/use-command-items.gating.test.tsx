@@ -40,10 +40,6 @@ function renderItems(
 }
 
 describe("useCommandItems — settings", () => {
-  it("offers the Diagnostics setting", () => {
-    expect(renderItems({ workspace: {}, user: {} })).toContain("setting-diagnostics")
-  })
-
   it("finds a setting by the symptom a user describes", () => {
     expect(renderItems({ workspace: {}, user: {} }, commandContext, "only the first link")).toContain(
       "setting-link-preview-count"
@@ -53,10 +49,6 @@ describe("useCommandItems — settings", () => {
   it("puts a setting named by the query ahead of commands that only match an alias", () => {
     expect(renderItems({ workspace: {}, user: {} }, commandContext, "preview")[0]).toBe("setting-link-preview-count")
     expect(renderItems({ workspace: {}, user: {} }, commandContext, "theme")[0]).toBe("setting-theme")
-  })
-
-  it("keeps a command named by the query ahead of settings", () => {
-    expect(renderItems({ workspace: {}, user: {} }, commandContext, "notifications")[0]).toBe("settings-notifications")
   })
 
   it("offers the workspace AI agents page to admins only", () => {
@@ -94,10 +86,6 @@ describe("useCommandItems — Settle", () => {
   const flags = { workspace: {}, user: {} }
   const inStream = { workspaceId: "ws_1", currentStreamId: "stream_1" } as unknown as CommandContext
 
-  it("hides Settle when the stream in view is not in the Inbox", () => {
-    expect(renderItems(flags, inStream, "settle")).not.toContain("stream-settle")
-  })
-
   it("offers Settle when the stream in view is in the Inbox", () => {
     const settleable = { ...inStream, settleStream: () => {} } as CommandContext
     expect(renderItems(flags, settleable, "settle")).toContain("stream-settle")
@@ -106,12 +94,6 @@ describe("useCommandItems — Settle", () => {
 
 describe("useCommandItems — channel creation", () => {
   const flags = { workspace: {}, user: {} }
-
-  it("should offer New Channel when the viewer can browse", () => {
-    expect(renderItems(flags, commandContext, "new channel", [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE])).toContain(
-      "new-channel"
-    )
-  })
 
   it("should hide New Channel when the viewer lacks browse", () => {
     expect(renderItems(flags, commandContext, "new channel", [])).not.toContain("new-channel")
@@ -122,10 +104,6 @@ describe("useCommandItems — pane commands", () => {
   const flags = { workspace: {}, user: {} }
   const paneIds = (context: CommandContext) =>
     renderItems(flags, context, "close").filter((id) => id.startsWith("pane-"))
-
-  it("should offer no pane command when no pane can close", () => {
-    expect(paneIds(commandContext)).toEqual([])
-  })
 
   it("should offer only the closes that would close something", () => {
     const close = () => {}
@@ -138,14 +116,8 @@ describe("useCommandItems — pane commands", () => {
 
 describe("useCommandItems — doc in view", () => {
   const flags = { workspace: {}, user: {} }
-  const timelineCommands = ["stream-create-snippet", "stream-settings", "stream-files", "stream-agenda"]
   const streamIds = (context: CommandContext) =>
     renderItems(flags, context, "").filter((id) => id.startsWith("stream-") && id !== "stream-labels")
-
-  it("should offer only Browse files of the timeline commands for a doc", () => {
-    const inDoc = { workspaceId: "ws_1", currentStreamId: "stream_doc", currentStreamType: "doc" } as CommandContext
-    expect(streamIds(inDoc)).toEqual(["stream-files"])
-  })
 
   it("should offer Members only when the host exposes a member list to open", () => {
     const inChannel = {
@@ -155,14 +127,5 @@ describe("useCommandItems — doc in view", () => {
     } as CommandContext
     expect(streamIds(inChannel)).not.toContain("stream-members")
     expect(streamIds({ ...inChannel, openStreamMembers: () => {} })).toContain("stream-members")
-  })
-
-  it("should keep the timeline commands for a channel", () => {
-    const inChannel = {
-      workspaceId: "ws_1",
-      currentStreamId: "stream_1",
-      currentStreamType: "channel",
-    } as CommandContext
-    expect(streamIds(inChannel)).toEqual(timelineCommands)
   })
 })

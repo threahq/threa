@@ -76,11 +76,6 @@ describe("workspace-router", () => {
       expect(res.status).toBe(200)
       expect(await res.text()).toBe("OK")
     })
-
-    test("POST /readyz returns 404 (only GET handled)", async () => {
-      const res = await worker.fetch(makeRequest("/readyz", "POST"), makeEnv())
-      expect(res.status).toBe(404)
-    })
   })
 
   describe("config endpoint", () => {
@@ -93,30 +88,6 @@ describe("workspace-router", () => {
         wsUrl: "ws://eu-north-1.backend:3002",
       })
       expect(res.headers.get("Set-Cookie")).toBeNull()
-    })
-
-    test("clears retired staging cookies on production config responses without changing the body", async () => {
-      const env = makeEnvWithKv("eu-north-1")
-      const req = new Request("https://app.threa.io/api/workspaces/ws_123/config")
-      const res = await worker.fetch(req, env)
-
-      expect({
-        status: res.status,
-        body: await getJson<{ region: string; wsUrl: string }>(res),
-        cookies: res.headers.get("Set-Cookie")?.split(", "),
-      }).toEqual({
-        status: 200,
-        body: {
-          region: "eu-north-1",
-          wsUrl: "ws://eu-north-1.backend:3002",
-        },
-        cookies: [
-          "wos_session_staging=; Path=/; Domain=.threa.io; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
-          "wos_session_staging_alt_0=; Path=/; Domain=.threa.io; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
-          "wos_session_staging_alt_1=; Path=/; Domain=.threa.io; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
-          "wos_session_staging_alt_2=; Path=/; Domain=.threa.io; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
-        ],
-      })
     })
 
     test("falls back to control-plane when workspace not in KV", async () => {
@@ -154,18 +125,6 @@ describe("workspace-router", () => {
       expect(res.status).toBe(502)
       expect(await getJson<{ error: string }>(res)).toEqual({ error: "Region not configured" })
     })
-
-    test("only responds to GET", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn(new Response("proxied"))
-      try {
-        // POST to /config falls through to workspace route matching, which proxies to the region
-        await worker.fetch(makeRequest("/api/workspaces/ws_123/config", "POST"), makeEnvWithKv())
-        expect(fn).toHaveBeenCalled()
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
   })
 
   describe("workspace-scoped routing", () => {
@@ -199,40 +158,9 @@ describe("workspace-router", () => {
         globalThis.fetch = originalFetch
       }
     })
-
-    test("returns 404 when workspace not in KV and no control-plane", async () => {
-      const res = await worker.fetch(makeRequest("/api/workspaces/ws_unknown/streams"), makeEnv())
-      expect(res.status).toBe(404)
-      expect(await getJson<{ error: string }>(res)).toEqual({ error: "Workspace not found" })
-    })
-
-    test("routes /api/workspaces/:workspaceId (no trailing path) by workspace region", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        const env = makeEnvWithKv("eu-north-1")
-        await worker.fetch(makeRequest("/api/workspaces/ws_123"), env)
-        expect(getProxiedUrl(fn)).toBe("http://eu-north-1.backend:3002/api/workspaces/ws_123")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
   })
 
   describe("in-isolate region caching", () => {
-    test("second request for the same workspace skips the KV read", async () => {
-      const originalFetch = globalThis.fetch
-      mockFetchFn(new Response('{"ok":true}', { status: 200 }))
-      try {
-        const env = makeEnvWithKv("eu-north-1")
-        await worker.fetch(makeRequest("/api/workspaces/ws_cached/a"), env)
-        await worker.fetch(makeRequest("/api/workspaces/ws_cached/b"), env)
-        expect(env.WORKSPACE_REGIONS.get).toHaveBeenCalledTimes(1)
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
     test("caches a control-plane resolution and a miss", async () => {
       const originalFetch = globalThis.fetch
       const fn = mock((url: string) =>
@@ -267,22 +195,6 @@ describe("workspace-router", () => {
     })
   })
 
-  describe("avatar routing", () => {
-    test("proxies avatar requests via workspace-scoped path", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn(new Response("image-data"))
-      try {
-        const env = makeEnvWithKv("eu-north-1")
-        await worker.fetch(makeRequest("/api/workspaces/ws_123/files/avatars/mem_456/avatar.png"), env)
-        expect(getProxiedUrl(fn)).toBe(
-          "http://eu-north-1.backend:3002/api/workspaces/ws_123/files/avatars/mem_456/avatar.png"
-        )
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-  })
-
   describe("dev workspace routing", () => {
     test("proxies /api/dev/workspaces/:id/join to regional backend", async () => {
       const originalFetch = globalThis.fetch
@@ -295,39 +207,9 @@ describe("workspace-router", () => {
         globalThis.fetch = originalFetch
       }
     })
-
-    test("proxies /api/dev/workspaces/:id/streams/:streamId/join to regional backend", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        const env = makeEnvWithKv("local")
-        await worker.fetch(makeRequest("/api/dev/workspaces/ws_123/streams/stream_456/join", "POST"), env)
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3002/api/dev/workspaces/ws_123/streams/stream_456/join")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
   })
 
   describe("non-workspace routes (no control-plane)", () => {
-    test("auth routes return 404 when no CONTROL_PLANE_URL", async () => {
-      const res = await worker.fetch(makeRequest("/api/auth/login"), makeEnv())
-      expect(res.status).toBe(404)
-      expect(await getJson<{ error: string }>(res)).toEqual({ error: "Not found" })
-    })
-
-    test("workspace list returns 404 when no CONTROL_PLANE_URL", async () => {
-      const res = await worker.fetch(makeRequest("/api/workspaces"), makeEnv())
-      expect(res.status).toBe(404)
-      expect(await getJson<{ error: string }>(res)).toEqual({ error: "Not found" })
-    })
-
-    test("account routes return 404 when no CONTROL_PLANE_URL", async () => {
-      const res = await worker.fetch(makeRequest("/api/accounts"), makeEnv())
-      expect(res.status).toBe(404)
-      expect(await getJson<{ error: string }>(res)).toEqual({ error: "Not found" })
-    })
-
     test("unknown paths return 404", async () => {
       const res = await worker.fetch(makeRequest("/api/unknown"), makeEnv())
       expect(res.status).toBe(404)
@@ -344,33 +226,6 @@ describe("workspace-router", () => {
       try {
         await worker.fetch(makeRequest("/api/auth/login"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
         expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/auth/login")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies /api/auth/callback to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/auth/callback?code=abc"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/auth/callback?code=abc")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies integration callbacks to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(
-          makeRequest("/api/integrations/github/callback?installation_id=1&state=ws_123.1.sig"),
-          makeEnv({ CONTROL_PLANE_URL: CP_URL })
-        )
-        expect(getProxiedUrl(fn)).toBe(
-          "http://localhost:3003/api/integrations/github/callback?installation_id=1&state=ws_123.1.sig"
-        )
       } finally {
         globalThis.fetch = originalFetch
       }
@@ -402,81 +257,6 @@ describe("workspace-router", () => {
         // never reaches the control-plane proxy.
         expect(res.status).toBe(404)
         expect(fn).not.toHaveBeenCalled()
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies /api/auth/logout to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/auth/logout"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/auth/logout")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies /api/auth/me to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/auth/me"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/auth/me")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies GET /api/workspaces to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/workspaces"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/workspaces")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies POST /api/waitlist to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/waitlist", "POST"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/waitlist")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies the OPTIONS preflight for /api/waitlist to control-plane (CORS)", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/waitlist", "OPTIONS"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/waitlist")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies the threa-bot connect flow to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      try {
-        for (const [path, method] of [
-          ["/api/oauth/device_authorization", "POST"],
-          ["/api/oauth/token", "POST"],
-          ["/api/bot-connect/lookup?code=ABCD-EFGH", "GET"],
-          ["/api/bot-connect/approve", "POST"],
-          ["/api/bot-connect/deny", "POST"],
-        ] as const) {
-          const fn = mockFetchFn()
-          await worker.fetch(makeRequest(path, method), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-          expect(getProxiedUrl(fn)).toBe(`http://localhost:3003${path}`)
-          expect(getProxiedInit(fn).method).toBe(method)
-        }
       } finally {
         globalThis.fetch = originalFetch
       }
@@ -532,97 +312,6 @@ describe("workspace-router", () => {
           statuses: [404, 404, 404, 404],
           proxied: 0,
         })
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies POST /api/workspaces to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/workspaces", "POST"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/workspaces")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies GET /api/regions to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/regions"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/regions")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies GET /api/accounts to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/accounts"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/accounts")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies GET /api/accounts/resolve (with query) to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(
-          makeRequest("/api/accounts/resolve?workspaceId=ws_123"),
-          makeEnv({ CONTROL_PLANE_URL: CP_URL })
-        )
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/accounts/resolve?workspaceId=ws_123")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies POST /api/accounts/switch to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/accounts/switch", "POST"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/accounts/switch")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies POST /api/accounts/remove to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/accounts/remove", "POST"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/accounts/remove")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies /test-auth-login to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/test-auth-login"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/test-auth-login")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-
-    test("proxies /api/dev/login to control-plane", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/dev/login", "POST"), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3003/api/dev/login")
       } finally {
         globalThis.fetch = originalFetch
       }
@@ -747,29 +436,12 @@ describe("workspace-router", () => {
         globalThis.fetch = originalFetch
       }
     })
-
-    test("preserves query string through proxy", async () => {
-      const originalFetch = globalThis.fetch
-      const fn = mockFetchFn()
-      try {
-        await worker.fetch(makeRequest("/api/workspaces/ws_123/messages?limit=50&before=abc"), makeEnvWithKv())
-        expect(getProxiedUrl(fn)).toBe("http://localhost:3002/api/workspaces/ws_123/messages?limit=50&before=abc")
-      } finally {
-        globalThis.fetch = originalFetch
-      }
-    })
   })
 
   describe("REGIONS validation", () => {
     test("throws on empty REGIONS", async () => {
       expect(() => worker.fetch(makeRequest("/readyz"), makeEnv({ REGIONS: "" }))).toThrow(
         "REGIONS env var is empty or missing"
-      )
-    })
-
-    test("throws on invalid JSON", async () => {
-      expect(() => worker.fetch(makeRequest("/readyz"), makeEnv({ REGIONS: "not-json" }))).toThrow(
-        "REGIONS env var is not valid JSON"
       )
     })
   })

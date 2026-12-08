@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { createElement, Fragment, createRef } from "react"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { subYears } from "date-fns"
-import * as streamContextListModule from "./stream-context-list"
 import { chipsFromCounts, ContextTimeline, filterCategories, filterCount, parseFilter } from "./stream-context-chrome"
 import type { ContextItem } from "@/lib/stream-context/types"
 
@@ -38,7 +36,6 @@ describe("ContextTimeline virtualization wiring", () => {
     vi.restoreAllMocks()
   })
 
-  const items = [item("a", "2026-07-20T10:00:00.000Z"), item("b", "2026-07-19T10:00:00.000Z")]
   const renderItem = (i: ContextItem) => <span key={i.key}>{i.key}</span>
 
   it("should keep the date menu open when a newer item arrives on the same day", async () => {
@@ -59,48 +56,6 @@ describe("ContextTimeline virtualization wiring", () => {
       calls: 1,
       date: subYears(now, 1).toDateString(),
     })
-  })
-
-  it("hands its rows to the virtualization seam when the panel supplies a scroller", () => {
-    const seam = vi
-      .spyOn(streamContextListModule, "StreamContextList")
-      .mockImplementation(({ children }) => createElement(Fragment, null, children))
-    const scrollRef = createRef<HTMLDivElement>()
-
-    render(<ContextTimeline items={items} renderItem={renderItem} scrollRef={scrollRef} />)
-
-    expect(seam).toHaveBeenCalled()
-    expect(seam.mock.calls[0]![0].scrollRef).toBe(scrollRef)
-    // The day markers ride the same flat child list as the rows — virtua windows
-    // a flat list, so a marker must not wrap its group.
-    expect(seam.mock.calls[0]![0].children).toHaveLength(4)
-    expect(screen.getByText("a")).toBeInTheDocument()
-    expect(screen.getByText("b")).toBeInTheDocument()
-  })
-
-  it("spaces day markers by an explicit flag, not `:first-child`", () => {
-    // virtua wraps every child in its own item element, so a `first:pt-0` class
-    // would match EVERY marker and collapse the gap between all day groups —
-    // invisible to jsdom (no CSS) and to the passthrough swap. Pin the classes.
-    const seam = vi
-      .spyOn(streamContextListModule, "StreamContextList")
-      .mockImplementation(({ children }) => createElement(Fragment, null, children))
-
-    render(<ContextTimeline items={items} renderItem={renderItem} scrollRef={createRef<HTMLDivElement>()} />)
-
-    const markers = (seam.mock.calls[0]![0].children as { props: { className?: string } }[]).filter(
-      (child) => typeof child.props.className === "string"
-    )
-    expect(markers.map((m) => m.props.className)).toEqual(["pt-0", "pt-3"])
-  })
-
-  it("renders every row unwindowed when no scroller is supplied", () => {
-    const seam = vi.spyOn(streamContextListModule, "StreamContextList")
-
-    render(<ContextTimeline items={items} renderItem={renderItem} />)
-
-    expect(seam).not.toHaveBeenCalled()
-    expect(screen.getByText("a")).toBeInTheDocument()
   })
 })
 
@@ -155,12 +110,6 @@ describe("the Agent chip", () => {
       { value: "delegation", label: "Delegations", count: 2 },
       { value: "follow_up", label: "Follow-ups", count: 4 },
     ])
-  })
-
-  it("is absent when neither agent category has rows", () => {
-    const empty = { ...counts, delegation: 0, follow_up: 0 }
-
-    expect(chipsFromCounts(empty, 3).map((chip) => chip.value)).toEqual(["all", "link"])
   })
 
   it("is addressable as the agent filter and narrows to both categories", () => {

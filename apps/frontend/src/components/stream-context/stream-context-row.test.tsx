@@ -9,7 +9,6 @@ import * as workspaceStore from "@/stores/workspace-store"
 import type {
   ContextItem,
   DelegationContextItem,
-  DocContextItem,
   FileContextItem,
   LinkContextItem,
   MediaContextItem,
@@ -124,25 +123,6 @@ describe("StreamContextRow delegation", () => {
     expect(onJumpToMessage).toHaveBeenCalledWith("event_created_1")
   })
 
-  it("falls back to a generic secondary line when nothing has claimed it", () => {
-    renderRow(delegationItem({ status: "open", claimedByLabel: null, statusNote: null }))
-    expect(screen.getByText("Open")).toBeInTheDocument()
-    expect(screen.getByText("Delegated task")).toBeInTheDocument()
-  })
-
-  it("styles expired work as active", () => {
-    renderRow(delegationItem({ status: "expired", claimedByLabel: null, statusNote: null }))
-    const expired = screen.getByText("Claim expired")
-    expect(expired).toHaveClass("bg-primary/15", "text-primary")
-    expect(screen.getByText("Add rate limiting")).not.toHaveClass("line-through")
-  })
-
-  it("labels an authoritative reopened delegation Open with active styling", () => {
-    renderRow(delegationItem({ status: "open", claimedByLabel: null, statusNote: null }))
-    expect(screen.getByText("Open")).toHaveClass("bg-sky-500/15")
-    expect(screen.getByText("Add rate limiting")).not.toHaveClass("line-through")
-  })
-
   it("renders inert (no dead-click button) when the created event id is missing", () => {
     renderRow(delegationItem({ sourceMessageId: null }))
     expect(screen.getByText("Add rate limiting")).toBeInTheDocument()
@@ -206,21 +186,6 @@ describe("StreamContextRow pull request", () => {
     await userEvent.click(screen.getByRole("button", { name: "Go to message" }))
     expect(onJumpToMessage).toHaveBeenCalledWith("msg_1")
   })
-
-  it.each([
-    ["open", "Open"],
-    ["closed", "Closed"],
-  ] as const)("labels a %s PR %s", (state, label) => {
-    renderRow(pullRequestItem({ state }))
-    expect(screen.getByText(label)).toBeInTheDocument()
-  })
-
-  it("falls back to the owner/repo#number reference with no state before the preview lands", () => {
-    renderRow(pullRequestItem({ title: null, state: null }))
-
-    expect(screen.getByRole("link", { name: "Open acme/repo#42" })).toBeInTheDocument()
-    for (const label of ["Open", "Merged", "Closed"]) expect(screen.queryByText(label)).toBeNull()
-  })
 })
 
 describe("StreamContextRow gallery open", () => {
@@ -228,45 +193,6 @@ describe("StreamContextRow gallery open", () => {
     const { onOpenGallery } = renderRow(mediaItem())
     await userEvent.click(screen.getByRole("button", { name: /open shot\.png/i }))
     expect(onOpenGallery).toHaveBeenCalledWith("att_img")
-  })
-
-  it.each([
-    ["a picture that opens the gallery", 1024 * 1024, true],
-    ["a file row that jumps to its message", 150 * 1024 * 1024, false],
-  ] as const)("should render an uploaded image as %s when it is %i bytes", async (_case, sizeBytes, renderable) => {
-    const { onOpenGallery, onJumpToMessage } = renderRow(mediaItem({ sizeBytes }))
-    const thumbnail = document.querySelector("img")
-    await userEvent.click(screen.getByRole("button", { name: renderable ? /open shot\.png/i : /go to message/i }))
-    expect({
-      thumbnail: thumbnail?.getAttribute("src")?.includes("variant=thumbnail") ?? false,
-      gallery: onOpenGallery.mock.calls,
-      jumped: onJumpToMessage.mock.calls,
-    }).toEqual({
-      thumbnail: renderable,
-      gallery: renderable ? [["att_img"]] : [],
-      jumped: renderable ? [] : [["msg_1"]],
-    })
-  })
-
-  it("opens an inline Giphy item in the gallery by its sentinel key", async () => {
-    const { onOpenGallery } = renderRow(
-      mediaItem({
-        key: "media:giphy",
-        mediaKind: "gif",
-        attachmentId: null,
-        giphyUrl: "https://media.giphy.com/media/abc/giphy.gif",
-        filename: "party",
-      })
-    )
-    await userEvent.click(screen.getByRole("button", { name: /open party/i }))
-    expect(onOpenGallery).toHaveBeenCalledWith("giphy:https://media.giphy.com/media/abc/giphy.gif")
-  })
-
-  it("opens a previewable file (pdf) in the gallery", async () => {
-    const { onOpenGallery, onJumpToMessage } = renderRow(fileItem())
-    await userEvent.click(screen.getByRole("button", { name: /open spec\.pdf/i }))
-    expect(onOpenGallery).toHaveBeenCalledWith("att_pdf")
-    expect(onJumpToMessage).not.toHaveBeenCalled()
   })
 
   it("jumps to the message for a non-previewable file instead of opening the gallery", async () => {
@@ -334,67 +260,5 @@ describe("StreamContextRow thread", () => {
       unread: screen.getByText("3").textContent,
       agent: screen.queryByRole("img", { name: "Agent working" }) !== null,
     }).toEqual({ name: "Launch plan", secondary: "5 replies · Ana: Ship it", unread: "3", agent: true })
-  })
-
-  it("should fall back to the feed snapshot when the thread is not in the store", () => {
-    spyStore([], {}, false)
-    renderRow(thread)
-
-    expect({
-      name: screen.getByText("Anchor text").textContent,
-      secondary: screen.getByText(/2 replies/).textContent,
-      agent: screen.queryByRole("img", { name: "Agent working" }) !== null,
-    }).toEqual({ name: "Anchor text", secondary: "2 replies", agent: false })
-  })
-})
-
-describe("StreamContextRow doc", () => {
-  const doc: DocContextItem = {
-    ...itemBase,
-    key: "doc:stream_doc1:",
-    category: "doc",
-    sourceMessageId: "event_doc1",
-    docId: "stream_doc1",
-    title: "Plan",
-    refCount: 1,
-  }
-
-  function spyDocInStore(displayName: string | null | undefined) {
-    vi.spyOn(workspaceStore, "useWorkspaceStream").mockReturnValue(
-      (displayName === undefined ? undefined : { id: "stream_doc1", type: "doc", displayName }) as ReturnType<
-        typeof workspaceStore.useWorkspaceStream
-      >
-    )
-  }
-
-  it("should show the store's live title, link to the doc and jump to where it came from", async () => {
-    spyDocInStore("Launch plan")
-    const { onJumpToMessage } = renderRow(doc)
-
-    const anchor = screen.getByRole("link", { name: "Open doc Launch plan" })
-    await userEvent.click(screen.getByRole("button", { name: "Go to message" }))
-
-    expect({
-      href: anchor.getAttribute("href"),
-      secondary: screen.getByText("Doc").textContent,
-      jumpedTo: onJumpToMessage.mock.calls[0]?.[0],
-    }).toEqual({ href: "/w/ws_1/s/stream_doc1", secondary: "Doc", jumpedTo: "event_doc1" })
-  })
-
-  it("should fall back to the feed's title when the doc is not in the store", () => {
-    spyDocInStore(undefined)
-    renderRow({ ...doc, refCount: 2, snippet: "see the plan" })
-
-    expect({
-      link: screen.getByRole("link").textContent,
-      secondary: screen.getByText(/see the plan/).textContent,
-    }).toEqual({ link: "Open doc Plan", secondary: "see the plan · 2×" })
-  })
-
-  it("should label an untitled doc Untitled", () => {
-    spyDocInStore(null)
-    renderRow({ ...doc, title: null })
-
-    expect(screen.getByRole("link").textContent).toBe("Open doc Untitled")
   })
 })

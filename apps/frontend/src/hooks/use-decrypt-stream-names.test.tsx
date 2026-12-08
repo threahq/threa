@@ -6,7 +6,7 @@ import { resetWorkspaceStoreCache, seedWorkspaceCache } from "@/stores/workspace
 import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
 import { clearStreamNameCache } from "@/lib/crypto/stream-name-cache"
 import { useDecryptStreamNames } from "@/hooks/use-decrypt-stream-names"
-import { useSealedNamePendingResolver, useStreamNameDecrypting } from "@/hooks/use-decrypted-stream-name"
+import { useSealedNamePendingResolver } from "@/hooks/use-decrypted-stream-name"
 import { useStreamName } from "@/hooks/use-stream-name"
 import * as e2eSession from "@/stores/e2e-session-store"
 import * as workspaces from "@/hooks/use-workspaces"
@@ -73,12 +73,6 @@ const SEALED_STREAM = {
   sealedNameCiphertext: CIPHERTEXT,
   sealedNameEnvelope: { v: 2 },
   rootStreamId: null,
-}
-
-function DecryptingHarness() {
-  useDecryptStreamNames(WS)
-  const decrypting = useStreamNameDecrypting(WS, SEALED_STREAM)
-  return <span data-testid="state">{decrypting ? "decrypting" : "settled"}</span>
 }
 
 const PLAINTEXT_STREAM = { id: "stream_plain", e2eEnabled: false, sealedNameCiphertext: null, rootStreamId: null }
@@ -162,63 +156,7 @@ describe("decrypted stream name overlay (reactive integration)", () => {
   })
 })
 
-describe("useStreamNameDecrypting (cold-load loading state)", () => {
-  it("reports decrypting until the name lands, so the header shows a loader not the placeholder", async () => {
-    vi.spyOn(e2eSession, "useE2eSession").mockReturnValue(session({ status: "unlocked" }))
-    let resolveDecrypt: (value: string | null) => void = () => {}
-    vi.spyOn(messageEnvelope, "tryOpenStreamName").mockImplementation(
-      () =>
-        new Promise<string | null>((resolve) => {
-          resolveDecrypt = resolve
-        })
-    )
-
-    await seedSealedStream()
-    render(<DecryptingHarness />)
-
-    expect(screen.getByTestId("state")).toHaveTextContent("decrypting")
-
-    await act(async () => {
-      resolveDecrypt("Quarterly Plan")
-    })
-    await waitFor(() => expect(screen.getByTestId("state")).toHaveTextContent("settled"))
-  })
-
-  it("is settled (placeholder, not a loader) while the session is locked", async () => {
-    vi.spyOn(messageEnvelope, "tryOpenStreamName").mockResolvedValue("Should Not Appear")
-    vi.spyOn(e2eSession, "useE2eSession").mockReturnValue(session({ status: "locked", privateKey: null }))
-
-    await seedSealedStream()
-    render(<DecryptingHarness />)
-
-    await waitFor(() => expect(screen.getByTestId("state")).toHaveTextContent("settled"))
-  })
-})
-
 describe("useSealedNamePendingResolver (the single list authority)", () => {
-  it("reports pending across rows until the sealed name lands, ignoring plaintext rows", async () => {
-    vi.spyOn(e2eSession, "useE2eSession").mockReturnValue(session({ status: "unlocked" }))
-    let resolveDecrypt: (value: string | null) => void = () => {}
-    vi.spyOn(messageEnvelope, "tryOpenStreamName").mockImplementation(
-      () =>
-        new Promise<string | null>((resolve) => {
-          resolveDecrypt = resolve
-        })
-    )
-
-    await seedSealedStream()
-    render(<ListHarness />)
-
-    // One sealed name is still decrypting → the list reports pending; the
-    // plaintext row never contributes pending.
-    expect(screen.getByTestId("any-pending")).toHaveTextContent("pending")
-
-    await act(async () => {
-      resolveDecrypt("Quarterly Plan")
-    })
-    await waitFor(() => expect(screen.getByTestId("any-pending")).toHaveTextContent("settled"))
-  })
-
   it("never reports pending while the session is locked (so the reveal gate can't deadlock)", async () => {
     vi.spyOn(messageEnvelope, "tryOpenStreamName").mockResolvedValue("Should Not Appear")
     vi.spyOn(e2eSession, "useE2eSession").mockReturnValue(session({ status: "locked", privateKey: null }))

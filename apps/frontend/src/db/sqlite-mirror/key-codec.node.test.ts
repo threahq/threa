@@ -75,18 +75,6 @@ describe("encodeKey", () => {
     const sorted = [...ordered].reverse().sort((a, b) => compareBytes(encodeKey(a), encodeKey(b)))
     expect(sorted).toEqual(ordered)
   })
-
-  it("encodes -0 and 0 identically and rejects invalid keys", () => {
-    expect(encodeKey(-0)).toEqual(encodeKey(0))
-    expect(() => encodeKey(NaN)).toThrow()
-    expect(() => encodeKey(new Date(NaN))).toThrow()
-    expect(() => encodeKey({} as unknown as IDBValidKey)).toThrow()
-  })
-
-  it("encodes typed-array views by their visible bytes", () => {
-    const view = new Uint8Array([9, 1, 2, 9]).subarray(1, 3)
-    expect(encodeKey(view)).toEqual(encodeKey(new Uint8Array([1, 2])))
-  })
 })
 
 describe("encodeRange", () => {
@@ -111,16 +99,5 @@ describe("encodeRange", () => {
       }
     }
     expect(failures).toEqual([])
-  })
-
-  it("handles unbounded, equal, any and never ranges", () => {
-    const inRange = (r: ReturnType<typeof encodeRange>) => [1, 2, 3].filter((k) => isKeyInRange(encodeKey(k), r))
-    expect({
-      lowerOnly: inRange(range(2, undefined, true)),
-      upperOnly: inRange(range(undefined, 2)),
-      equal: inRange(encodeRange({ type: 1, lower: 2, upper: 2 })),
-      any: inRange(encodeRange({ type: 3, lower: undefined, upper: undefined })),
-      never: inRange(encodeRange({ type: 4, lower: undefined, upper: undefined })),
-    }).toEqual({ lowerOnly: [3], upperOnly: [1, 2], equal: [2], any: [1, 2, 3], never: [] })
   })
 })

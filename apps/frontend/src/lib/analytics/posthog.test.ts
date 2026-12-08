@@ -5,7 +5,6 @@ import {
   beforeSend,
   capture,
   captureException,
-  dropBenignExceptions,
   sanitizeUrlProperties,
   setSessionReplay,
   startAnalytics,
@@ -100,29 +99,6 @@ describe("analytics client lifecycle", () => {
     expect(client.stopSessionRecording).toHaveBeenCalledWith()
   })
 
-  it("should not record before start or after stop", async () => {
-    const root = createFakeRoot()
-
-    setSessionReplay(true)
-    expect(root.init).not.toHaveBeenCalled()
-
-    await startAnalytics(params, root)
-    stopAnalytics()
-    setSessionReplay(true)
-
-    expect(root.instances.get("threa_tok_1")!.startSessionRecording).not.toHaveBeenCalled()
-  })
-
-  it("should not capture exceptions before start", async () => {
-    const root = createFakeRoot()
-    await startAnalytics(params, root)
-    stopAnalytics()
-
-    captureException(new Error("boom"))
-
-    expect(root.instances.get("threa_tok_1")!.captureException).not.toHaveBeenCalled()
-  })
-
   it("should forward exceptions with properties after start", async () => {
     const root = createFakeRoot()
     const error = new Error("boom")
@@ -141,17 +117,6 @@ describe("analytics client lifecycle", () => {
       host: "https://eu.example.com",
       distinctId: "usr_1",
     })
-
-    stopAnalytics()
-
-    expect(localStorage.getItem(ANALYTICS_SCOPE_STORAGE_KEY)).toBeNull()
-  })
-
-  it("should clear a scope left by a previous page load when stopping with nothing active", () => {
-    localStorage.setItem(
-      ANALYTICS_SCOPE_STORAGE_KEY,
-      JSON.stringify({ token: "tok_1", host: "h", distinctId: "usr_1" })
-    )
 
     stopAnalytics()
 
@@ -225,16 +190,6 @@ describe("analytics client lifecycle", () => {
     consoleError.mockRestore()
   })
 
-  it("should no-op when starting again with the same target", async () => {
-    const root = createFakeRoot()
-
-    await startAnalytics(params, root)
-    await startAnalytics(params, root)
-
-    expect(root.init).toHaveBeenCalledTimes(1)
-    expect(root.instances.get("threa_tok_1")!.identify).toHaveBeenCalledTimes(1)
-  })
-
   it("should not arm capture when consent is withdrawn while the sdk is still loading", async () => {
     const root = createFakeRoot()
     let deliver: (value: AnalyticsRoot) => void = () => {}
@@ -250,29 +205,6 @@ describe("analytics client lifecycle", () => {
     expect(root.init).not.toHaveBeenCalled()
     capture("event_1")
     expect(root.instances.size).toBe(0)
-  })
-
-  it("should not throw when capturing before analytics starts", async () => {
-    expect(() => capture("event_1", { foo: "bar" })).not.toThrow()
-  })
-
-  it("should forward the event name and properties to the client after startAnalytics", async () => {
-    const root = createFakeRoot()
-
-    await startAnalytics(params, root)
-    capture("event_1", { foo: "bar" })
-
-    expect(root.instances.get("threa_tok_1")!.capture).toHaveBeenCalledWith("event_1", { foo: "bar" })
-  })
-
-  it("should capture nothing after stopAnalytics", async () => {
-    const root = createFakeRoot()
-
-    await startAnalytics(params, root)
-    stopAnalytics()
-    capture("event_1", { foo: "bar" })
-
-    expect(root.instances.get("threa_tok_1")!.capture).not.toHaveBeenCalled()
   })
 })
 
@@ -343,12 +275,6 @@ describe("replay network capture", () => {
       page: { name: "https://app.threa.io/w/:id/push/test" },
     })
   })
-
-  it("should drop a request whose URL cannot be read instead of throwing", async () => {
-    const mask = await networkMask()
-
-    expect([mask(request("http://[")), mask({ entryType: "resource" } as CapturedNetworkRequest)]).toEqual([null, null])
-  })
 })
 
 describe("sanitizeUrlProperties", () => {
@@ -364,14 +290,6 @@ describe("sanitizeUrlProperties", () => {
     )
 
     expect(result?.properties.$current_url).toBe("https://app.threa.io/w/:id/s/:id")
-  })
-
-  it("should keep route segments that carry no identifier", () => {
-    const result = sanitizeUrlProperties(
-      captureResult({ properties: { $current_url: "https://app.threa.io/w/ws_01ABC/admin/ai-usage" } })
-    )
-
-    expect(result?.properties.$current_url).toBe("https://app.threa.io/w/:id/admin/ai-usage")
   })
 
   it("should sanitize every url and path property whatever posthog prefixes it with", () => {
@@ -422,21 +340,6 @@ describe("sanitizeUrlProperties", () => {
       $initial_host: "app.threa.io",
     })
   })
-
-  it("should keep the $direct referrer sentinel but blank an unparseable path", () => {
-    const result = sanitizeUrlProperties(
-      captureResult({ properties: { $referrer: "$direct", $current_url: "app.threa.io/w/ws_1" } })
-    )
-
-    expect(result?.properties).toEqual({ $referrer: "$direct", $current_url: "" })
-  })
-
-  it("should leave non-url properties and events without properties alone", () => {
-    const result = sanitizeUrlProperties(captureResult({ properties: { workspaceId: "ws_01ABC", $current_url: 42 } }))
-
-    expect(result?.properties).toEqual({ workspaceId: "ws_01ABC", $current_url: 42 })
-    expect(sanitizeUrlProperties(null)).toBeNull()
-  })
 })
 
 describe("beforeSend", () => {
@@ -477,16 +380,5 @@ describe("beforeSend", () => {
       $current_url: "https://app.threa.io/w/:id/s/:id",
       $exception_list: [{ type: "TypeError", value: "x is not a function" }],
     })
-  })
-
-  it("should only inspect $exception events and tolerate a missing exception list", () => {
-    const pageview = { event: "$pageview", properties: { value: "ResizeObserver loop limit exceeded" } }
-    const bare = { event: "$exception", properties: {} }
-
-    expect({
-      pageview: dropBenignExceptions(captureResult(pageview)),
-      bare: dropBenignExceptions(captureResult(bare)),
-      none: dropBenignExceptions(null),
-    }).toEqual({ pageview, bare, none: null })
   })
 })

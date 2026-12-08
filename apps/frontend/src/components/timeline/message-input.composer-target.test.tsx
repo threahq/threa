@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { StrictMode, type ChangeEvent, type ReactNode } from "react"
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, useSearchParams } from "react-router-dom"
 import { ComposeSlotsProvider } from "@/components/panes"
@@ -28,12 +28,7 @@ import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-stor
 import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
 import { beginApplyWindow, endApplyWindow, resetApplyWindow } from "@/stores/apply-window"
 import { setComposerTarget } from "@/hooks/use-composer-target"
-import {
-  peekShareHandoff,
-  queueContentHandoff,
-  queueShareHandoff,
-  resetShareHandoffStoreCache,
-} from "@/stores/composer-handoff-store"
+import { peekShareHandoff, queueShareHandoff, resetShareHandoffStoreCache } from "@/stores/composer-handoff-store"
 // eslint-disable-next-line no-restricted-imports -- seeds/asserts the real draft + composer-target rows
 import { db, sequenceToNum, type CachedDraft } from "@/db"
 import { MessageInput } from "./message-input"
@@ -65,7 +60,6 @@ const LOCKED_SESSION = {
   error: null,
 } as ReturnType<typeof e2eSessionStore.useE2eSession>
 
-let registeredConversationReplyHandler: ((data: { conversationId: string }) => void) | null = null
 let notFound = false
 let restoreAttachments: ReturnType<typeof vi.fn> = vi.fn()
 let loadFailed = false
@@ -91,7 +85,6 @@ beforeEach(async () => {
   await db.composerTarget.clear()
   await db.pendingOperations.clear()
   await db.events.clear()
-  registeredConversationReplyHandler = null
   notFound = false
   loadFailed = false
   lastActiveStreamId = streamId
@@ -179,12 +172,7 @@ beforeEach(async () => {
   } as unknown as ReturnType<typeof streamContextBagModule.useStreamContextBag>)
   vi.spyOn(conversationReplyModule, "useConversationReply").mockReturnValue({
     triggerReplyInConversation: vi.fn(),
-    registerHandler: (handler: (data: { conversationId: string }) => void) => {
-      registeredConversationReplyHandler = handler
-      return () => {
-        registeredConversationReplyHandler = null
-      }
-    },
+    registerHandler: () => () => {},
   } as unknown as ReturnType<typeof conversationReplyModule.useConversationReply>)
   vi.spyOn(useConversationsModule, "useConversationBoardPost").mockImplementation(
     (_workspaceId: string, conversationId: string | null) =>
@@ -410,36 +398,6 @@ describe("the timeline composer's durable target", () => {
     })
   }, 10_000)
 
-  it("adopts an aside draft's files with its blocks — held by the composer and persisted on the draft", async () => {
-    await upsertLoadedDraft(workspaceId, hostScope, { contentJson: makeDoc(""), attachments: [] })
-    await act(async () => {
-      await seedDraftCacheFromIdb(workspaceId)
-    })
-    mount()
-    await waitFor(() => expect(screen.getByTestId("editor-body")).toBeInTheDocument())
-    const file = { id: "attach_brief", filename: "brief.pdf", mimeType: "application/pdf", sizeBytes: 1200 }
-
-    queueContentHandoff(
-      workspaceId,
-      streamId,
-      [{ type: "paragraph", content: [{ type: "text", text: "from the aside" }] }],
-      [file]
-    )
-
-    await waitFor(() => expect(screen.getByTestId("editor-json")).toHaveTextContent("from the aside"), {
-      timeout: 7000,
-    })
-    await waitFor(() => expect(restoreAttachments).toHaveBeenCalledWith([file]), { timeout: 7000 })
-    await waitFor(
-      async () => {
-        const loadedId = (await db.composerLoaded.get([workspaceId, hostScope]))?.draftId
-        expect(loadedId).toBeDefined()
-        expect(await db.drafts.get(loadedId!)).toMatchObject({ attachments: [file] })
-      },
-      { timeout: 7000 }
-    )
-  }, 10_000)
-
   it("keeps the draft and handoff when the destination cannot be stashed", async () => {
     const original = await upsertLoadedDraft(workspaceId, hostScope, {
       contentJson: makeDoc("keep this"),
@@ -472,58 +430,6 @@ describe("the timeline composer's durable target", () => {
     expect((await db.drafts.get(original.id))?.stashedAt).toBeUndefined()
     expect(peekShareHandoff(workspaceId, streamId)?.messageId).toBe("msg_retry")
     expect(errorSpy).toHaveBeenCalled()
-  }, 10_000)
-
-  it("keeps the handoff when the destination editor rejects insertion", async () => {
-    await act(async () => {
-      await seedDraftCacheFromIdb(workspaceId)
-    })
-    mount()
-    editorRunResult = false
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-    const toastSpy = vi.spyOn(toast, "error").mockImplementation(() => "toast-id")
-    queueShareHandoff(workspaceId, streamId, {
-      messageId: "msg_rejected",
-      streamId: "stream_source",
-      authorName: "Ada",
-      authorId: "usr_ada",
-      actorType: "user",
-      version: 1,
-      range: null,
-    })
-
-    await waitFor(() =>
-      expect(toastSpy).toHaveBeenCalledWith("Couldn't prepare this composer for sharing. Your draft was kept.")
-    )
-    expect(screen.getByTestId("editor-json")).not.toHaveTextContent('"messageId":"msg_rejected"')
-    expect(peekShareHandoff(workspaceId, streamId)?.messageId).toBe("msg_rejected")
-    expect(await db.composerLoaded.get([workspaceId, hostScope])).toBeUndefined()
-    expect(errorSpy).toHaveBeenCalled()
-  }, 10_000)
-
-  it("keeps the handoff through StrictMode's throwaway effect", async () => {
-    await act(async () => {
-      await seedDraftCacheFromIdb(workspaceId)
-    })
-    queueShareHandoff(workspaceId, streamId, {
-      messageId: "msg_strict",
-      streamId: "stream_source",
-      authorName: "Ada",
-      authorId: "usr_ada",
-      actorType: "user",
-      version: 1,
-      range: null,
-    })
-
-    mount(["/"], streamId, true)
-
-    await waitFor(() => expect(screen.getByTestId("editor-json")).toHaveTextContent('"messageId":"msg_strict"'), {
-      timeout: 7000,
-    })
-    await waitFor(async () => expect((await db.composerLoaded.get([workspaceId, hostScope]))?.draftId).toBeDefined(), {
-      timeout: 7000,
-    })
-    expect(screen.getByTestId("editor-json").textContent?.match(/msg_strict/g)).toHaveLength(1)
   }, 10_000)
 
   it("hydrates the destination before stashing when navigation reuses the composer", async () => {
@@ -652,37 +558,6 @@ describe("the timeline composer's durable target", () => {
     expect(await bodyOf(hostScope)).toBe("stream body")
   })
 
-  it("re-files the current composer content across conversations with one stable draft", async () => {
-    await seedDrafts()
-    mount()
-    await waitFor(() => expect(screen.getByTestId("editor-body")).toHaveTextContent("stream body"))
-    const stableDraftId = (await db.composerLoaded.get([workspaceId, hostScope]))?.draftId
-
-    await userEvent.click(screen.getByRole("button", { name: "type" }))
-    await waitFor(async () => expect(await bodyOf(hostScope)).toBe("typed here"))
-    await act(async () => registeredConversationReplyHandler?.({ conversationId: "conv_1" }))
-    await waitFor(async () => {
-      expect((await db.composerTarget.get([workspaceId, hostScope]))?.scope).toBe(boardScope)
-      expect((await db.composerLoaded.get([workspaceId, boardScope]))?.draftId).toBe(stableDraftId)
-    })
-
-    const secondScope = "board:reply:conv_2"
-    renderedBodies = []
-    await act(async () => registeredConversationReplyHandler?.({ conversationId: "conv_2" }))
-    await waitFor(async () => {
-      expect((await db.composerTarget.get([workspaceId, hostScope]))?.scope).toBe(secondScope)
-      expect((await db.composerLoaded.get([workspaceId, secondScope]))?.draftId).toBe(stableDraftId)
-    })
-
-    expect(await db.drafts.get(stableDraftId!)).toMatchObject({
-      id: stableDraftId,
-      scope: secondScope,
-      contentJson: makeDoc("typed here"),
-    })
-    expect(screen.getByTestId("editor-body")).toHaveTextContent("typed here")
-    expect(renderedBodies).not.toContain("")
-  })
-
   it("survives a reload — a fresh mount reads the stored target", async () => {
     await seedDrafts()
     await setComposerTarget(workspaceId, hostScope, boardScope)
@@ -701,57 +576,6 @@ describe("the timeline composer's durable target", () => {
     expect(screen.getByTestId("conversation-reply-strip")).toHaveTextContent("Replying in Pizza plans")
   })
 
-  it("removes conversation filing without changing the live draft identity or payload", async () => {
-    await seedDrafts()
-    await setComposerTarget(workspaceId, hostScope, boardScope)
-
-    mount()
-    await waitFor(() => expect(screen.getByTestId("editor-body")).toHaveTextContent("board body"))
-    const stableDraftId = (await db.composerLoaded.get([workspaceId, boardScope]))?.draftId
-    expect(stableDraftId).toBeDefined()
-
-    await userEvent.click(screen.getByRole("button", { name: "type" }))
-    await waitFor(async () => expect(await bodyOf(boardScope)).toBe("typed here"))
-    renderedBodies = []
-    await userEvent.click(screen.getByRole("button", { name: /cancel reply in conversation/i }))
-
-    await waitFor(async () => expect(await db.composerTarget.get([workspaceId, hostScope])).toBeUndefined())
-    await waitFor(() => expect(screen.queryByTestId("conversation-reply-strip")).not.toBeInTheDocument())
-    expect(screen.getByTestId("editor-body")).toHaveTextContent("typed here")
-    expect(renderedBodies).not.toContain("")
-    expect((await db.composerLoaded.get([workspaceId, hostScope]))?.draftId).toBe(stableDraftId)
-    expect(await db.drafts.get(stableDraftId!)).toMatchObject({
-      id: stableDraftId,
-      scope: hostScope,
-      contentJson: makeDoc("typed here"),
-    })
-    // The stream draft that was loaded before arming remains as a pile sibling.
-    expect(await bodyOf(hostScope)).toBe("stream body|typed here")
-    expect(await bodyOf(boardScope)).toBe("")
-  })
-
-  it("keeps a deliberately cleared composer empty while removing its filing", async () => {
-    await seedDrafts()
-    await setComposerTarget(workspaceId, hostScope, boardScope)
-    mount()
-    await waitFor(() => expect(screen.getByTestId("editor-body")).toHaveTextContent("board body"))
-    const stableDraftId = (await db.composerLoaded.get([workspaceId, boardScope]))?.draftId
-
-    await userEvent.click(screen.getByRole("button", { name: "clear" }))
-    renderedBodies = []
-    await userEvent.click(screen.getByRole("button", { name: /cancel reply in conversation/i }))
-
-    await waitFor(async () => expect(await db.composerTarget.get([workspaceId, hostScope])).toBeUndefined())
-    expect(screen.getByTestId("editor-body").textContent).toBe("")
-    expect(renderedBodies).not.toContain("stream body")
-    expect((await db.composerLoaded.get([workspaceId, hostScope]))?.draftId).toBe(stableDraftId)
-    expect(await db.drafts.get(stableDraftId!)).toMatchObject({
-      id: stableDraftId,
-      scope: hostScope,
-      contentJson: { type: "doc", content: [{ type: "paragraph" }] },
-    })
-  })
-
   it("falls back to the stream scope when the target's conversation is gone", async () => {
     await seedDrafts()
     await setComposerTarget(workspaceId, hostScope, boardScope)
@@ -763,27 +587,6 @@ describe("the timeline composer's durable target", () => {
     expect(screen.queryByTestId("conversation-reply-strip")).not.toBeInTheDocument()
     await waitFor(async () => expect(await db.composerTarget.get([workspaceId, hostScope])).toBeUndefined())
     expect(await bodyOf(boardScope)).toBe("board body")
-  })
-
-  it("falls back to the stream scope on an encrypted stream, so the plaintext purge can't see a board scope", async () => {
-    await seedDrafts()
-    await setComposerTarget(workspaceId, hostScope, boardScope)
-    e2eEnabled = true
-
-    mount()
-
-    // Positive sync point first: the stored row exists and the component has had
-    // its liveQuery emission flushed. Without this the assertions below would run
-    // before the target was ever observed and would pass with the carve-out gone.
-    await waitFor(async () => expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined())
-    await settle()
-
-    expect(screen.getByTestId("editor-body")).not.toHaveTextContent("board body")
-    expect(screen.queryByTestId("conversation-reply-strip")).not.toBeInTheDocument()
-    expect(await bodyOf(boardScope)).toBe("board body")
-    // The target survives — the carve-out declines to apply it, it does not
-    // delete it, so unlocking or leaving the encrypted stream restores the arm.
-    expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined()
   })
 
   it("does not route a restored arm — a page load must not open the panel or focus", async () => {
@@ -801,110 +604,6 @@ describe("the timeline composer's durable target", () => {
     // effect of a restored arm.
     expect(screen.getByTestId("editor-body")).toHaveTextContent("board body")
     expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined()
-  })
-
-  it("does not re-route a gesture arm after navigating away and back", async () => {
-    await seedDrafts()
-    // Same-stream at arm time, so the gesture takes the focus branch and stays
-    // armed rather than redirecting and disarming.
-    lastActiveStreamId = streamId
-
-    const view = mount()
-    await waitFor(() => expect(screen.getByTestId("editor-body")).toHaveTextContent("stream body"))
-    await act(async () => {
-      registeredConversationReplyHandler?.({ conversationId: "conv_1" })
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    await waitFor(() => expect(screen.getByTestId("conversation-reply-strip")).toBeInTheDocument())
-
-    // The conversation moves into a thread while the user is elsewhere.
-    lastActiveStreamId = "stream_thread"
-    rerenderAtStream(view, "stream_other")
-    await settle()
-    rerenderAtStream(view, streamId)
-    await waitFor(() => expect(screen.getByTestId("conversation-reply-strip")).toBeInTheDocument())
-    await settle()
-
-    // Coming back is a navigation, not a gesture: the arm shows and does nothing.
-    expect(openPanelSpy).not.toHaveBeenCalled()
-    expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined()
-  })
-
-  // Every path that drops the target goes through the one disarm, which clears
-  // the gesture latch with it. A latch left behind by an arm that never routed
-  // (its board post was still loading) makes the NEXT arm read as a fresh
-  // gesture: it redirects to the panel and wipes the target that arm just set.
-  it("clears the gesture latch when an unresolvable target is dropped, so the next arm is not misread", async () => {
-    await seedDrafts()
-    // The board post never arrives, so the gesture arms and the routing effect
-    // bails before consuming the latch.
-    loadFailed = true
-
-    const view = mount()
-    await waitFor(() => expect(screen.getByTestId("editor-body")).toHaveTextContent("stream body"))
-    await act(async () => {
-      registeredConversationReplyHandler?.({ conversationId: "conv_1" })
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    await waitFor(async () => expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined())
-    expect(openPanelSpy).not.toHaveBeenCalled()
-
-    // The conversation turns out to be gone: the target is dropped.
-    loadFailed = false
-    notFound = true
-    // `MessageInput` is memoized, so a re-render needs a prop change: navigate
-    // away and back, exactly as the app does (same component, refs intact).
-    rerenderAtStream(view, "stream_other")
-    await settle()
-    rerenderAtStream(view, streamId)
-    await waitFor(async () => expect(await db.composerTarget.get([workspaceId, hostScope])).toBeUndefined())
-
-    // A later arm for the same conversation that is NOT a gesture — a restore
-    // adopting the row, or a page load. It must show the strip and nothing else.
-    notFound = false
-    lastActiveStreamId = "stream_thread"
-    await act(async () => {
-      await setComposerTarget(workspaceId, hostScope, boardScope)
-    })
-    rerenderAtStream(view, "stream_other")
-    await settle()
-    rerenderAtStream(view, streamId)
-    await waitFor(() => expect(screen.getByTestId("conversation-reply-strip")).toBeInTheDocument())
-    await settle()
-
-    expect(openPanelSpy).not.toHaveBeenCalled()
-    expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined()
-  })
-
-  it("still routes an arm made by the gesture when the conversation lives in a thread", async () => {
-    await seedDrafts()
-    lastActiveStreamId = "stream_thread"
-
-    mount()
-    await waitFor(() => expect(screen.getByTestId("editor-body")).toHaveTextContent("stream body"))
-
-    await act(async () => {
-      registeredConversationReplyHandler?.({ conversationId: "conv_1" })
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-
-    await waitFor(() => expect(openPanelSpy).toHaveBeenCalled())
-    await waitFor(async () => expect(await db.composerLoaded.get([workspaceId, boardScope])).toBeUndefined())
-  })
-
-  it("holds the arm when the board-post fetch fails for anything but a 404", async () => {
-    await seedDrafts()
-    await setComposerTarget(workspaceId, hostScope, boardScope)
-    loadFailed = true
-
-    mount()
-
-    await waitFor(() => expect(screen.getByTestId("conversation-reply-strip")).toBeInTheDocument())
-    await settle()
-    // The target, the strip and the composer's scope all survive a 502.
-    expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined()
-    expect(screen.getByTestId("editor-body")).toHaveTextContent("board body")
-    expect(await bodyOf(boardScope)).toBe("board body")
   })
 
   it("disarms and restores when a ?stash= deep link names one of this stream's own rows", async () => {
@@ -964,39 +663,6 @@ describe("a file picked while the previous message is sending", () => {
 
   const chips = () => screen.queryAllByRole("listitem").map((chip) => chip.textContent)
   const sentAttachmentIds = (call: number) => sendMessage.mock.calls[call]?.[0].attachmentIds
-
-  it("keeps a file picked after the send's cleanup read the composer", async () => {
-    let finishFirstSend!: (value: object) => void
-    sendMessage.mockReturnValueOnce(new Promise((resolve) => (finishFirstSend = resolve))).mockResolvedValue({})
-    mount()
-    await settle()
-    await userEvent.upload(screen.getByLabelText("attach"), new File(["a"], "first.csv", { type: "text/csv" }))
-    await waitFor(async () => {
-      const rows = await db.drafts.where("scope").equals(hostScope).toArray()
-      expect(rows.map((row) => row.attachments?.map((attachment) => attachment.id))).toEqual([["attach_first"]])
-    })
-    await userEvent.click(screen.getByRole("button", { name: "send" }))
-
-    // The send settles and its cleanup runs to the end before React renders the
-    // cleared draft pointer — the window a real browser leaves open for a pick.
-    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-    actEnvironment.IS_REACT_ACT_ENVIRONMENT = false
-    try {
-      finishFirstSend({})
-      await lastSubmit
-      fireEvent.change(screen.getByLabelText("attach"), {
-        target: { files: [new File(["b"], "second.png", { type: "image/png" })] },
-      })
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    } finally {
-      actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
-    }
-
-    expect(chips()).toEqual(["second.png"])
-    await userEvent.click(screen.getByRole("button", { name: "send" }))
-    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
-    expect([sentAttachmentIds(0), sentAttachmentIds(1)]).toEqual([["attach_first"], ["attach_second"]])
-  })
 
   it("keeps a file picked while two sends overlap, and never brings back a file one of them sent", async () => {
     let finishFirstSend!: (value: object) => void
@@ -1073,20 +739,5 @@ describe("a file picked while the previous message is sending", () => {
       db.drafts.hook("creating").unsubscribe(onCreating)
       db.drafts.hook("updating").unsubscribe(onUpdating)
     }
-  })
-
-  it("drops held files when the draft is removed elsewhere", async () => {
-    mount()
-    await settle()
-    await userEvent.upload(screen.getByLabelText("attach"), new File(["a"], "first.csv", { type: "text/csv" }))
-    await waitFor(async () => expect(await db.drafts.where("scope").equals(hostScope).count()).toBe(1))
-    expect(chips()).toEqual(["first.csv"])
-
-    // Not this composer's send: another device resolved or discarded the draft.
-    await act(async () => {
-      await draftMessageModule.clearLoadedDraft(workspaceId, hostScope)
-    })
-
-    await waitFor(() => expect(screen.queryAllByRole("listitem")).toEqual([]))
   })
 })

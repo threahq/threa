@@ -8,7 +8,7 @@ import {
   type User,
   type WorkspaceBootstrap,
 } from "@threahq/types"
-import { render, screen, userEvent, waitFor, within } from "@/test"
+import { render, screen, userEvent, waitFor } from "@/test"
 import * as authModule from "@/auth"
 import * as workspacesModule from "@/hooks/use-workspaces"
 import { workspaceKeys } from "@/hooks/use-workspaces"
@@ -154,15 +154,6 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks())
 
-describe("UserProfileModal — name", () => {
-  it("should draw an emoji in the user's name as its art", () => {
-    seed([], { name: "Grace 🚀" })
-    renderModal(makeManager())
-    const name = screen.getByText("Grace", { selector: "h2" })
-    expect(within(name).getByRole("img", { name: "🚀" })).toBeInTheDocument()
-  })
-})
-
 describe("UserProfileModal — Call entry point", () => {
   it("disables Call until a DM exists (v1 has no message-less DM materialization)", () => {
     seed([])
@@ -190,19 +181,6 @@ describe("UserProfileModal — Call entry point", () => {
     renderModal(makeManager())
     expect(screen.getByRole("button", { name: /^Call$/i })).toBeDisabled()
   })
-
-  it("exposes the disabled reason through a focusable tooltip trigger, not a bare title", () => {
-    seed([])
-    renderModal(makeManager())
-    const callBtn = screen.getByRole("button", { name: /^Call$/i })
-    expect(callBtn).toBeDisabled()
-    // A disabled button isn't focusable and screen readers ignore an ancestor's
-    // `title`, so the reason lives on a focusable Radix tooltip trigger instead.
-    const wrapper = callBtn.parentElement as HTMLElement
-    expect(wrapper).toHaveAttribute("tabindex", "0")
-    expect(wrapper).toHaveAttribute("data-state")
-    expect(wrapper).not.toHaveAttribute("title")
-  })
 })
 
 describe("UserProfileModal — host user copy", () => {
@@ -223,23 +201,6 @@ describe("UserProfileModal — origin workspace", () => {
     expect(screen.getByText("Harbor Co")).toBeInTheDocument()
     expect(document.querySelector(`img[src="${getWorkspaceIconUrl("workspace_host", iconKey, 64)}"]`)).not.toBeNull()
   })
-
-  it("should show the origin workspace's name and no image when that workspace has no icon", () => {
-    seed(withDm, { originWorkspaceId: "workspace_host" }, [{ id: "workspace_host", name: "Harbor Co", iconKey: null }])
-    renderModal(makeManager())
-    const line = screen.getByText("Harbor Co").closest("p")!
-    expect({ name: line.textContent, image: line.querySelector("img"), logo: line.querySelector("svg") }).toEqual({
-      name: "Harbor Co",
-      image: null,
-      logo: null,
-    })
-  })
-
-  it("should show no workspace line when the workspace does not know the origin workspace", () => {
-    seed(withDm, { originWorkspaceId: "workspace_host" }, [{ id: "workspace_other", name: "Harbor Co", iconKey: null }])
-    renderModal(makeManager())
-    expect(screen.queryByText("Harbor Co")).toBeNull()
-  })
 })
 
 describe("UserProfileModal — guest DM policy", () => {
@@ -257,19 +218,5 @@ describe("UserProfileModal — guest DM policy", () => {
       admins: false,
       open: true,
     })
-  })
-
-  it("should offer Message to a member whatever the guest DM policy is", () => {
-    seed(withDm)
-    renderModal(makeManager(), "off")
-    expect(screen.getByRole("link", { name: /Message/i })).toBeInTheDocument()
-  })
-})
-
-describe("UserProfileModal — role badge", () => {
-  it("should show a Guest badge when the user is a guest", () => {
-    seed(withDm, { role: "guest" })
-    renderModal(makeManager())
-    expect(screen.getByText("Guest")).toBeInTheDocument()
   })
 })

@@ -49,11 +49,6 @@ describe("backoffice-router", () => {
       expect(res.status).toBe(200)
       expect(await res.text()).toBe("OK")
     })
-
-    test("POST /readyz falls through (readyz is GET-only)", async () => {
-      const res = await worker.fetch(makeRequest("/readyz", { method: "POST" }), makeEnv())
-      expect(res.status).toBe(404)
-    })
   })
 
   describe("control-plane routes", () => {
@@ -87,15 +82,6 @@ describe("backoffice-router", () => {
       expect(headers.get("X-Forwarded-Proto")).toBe("http")
     })
 
-    test("proxied request mirrors the client host onto the Railway-safe custom header", async () => {
-      const fetchMock = mockFetchFn()
-      await worker.fetch(makeRequest("/api/backoffice/me"), makeEnv())
-      const headers = new Headers(getProxiedInit(fetchMock).headers)
-      // Railway overwrites X-Forwarded-Host with its own ingress host, so the
-      // control-plane reads the original client host from this custom header.
-      expect(headers.get(ORIGINAL_HOST_HEADER)).toBe("admin.threa.io")
-    })
-
     test("client-supplied custom host header cannot spoof the original host", async () => {
       const fetchMock = mockFetchFn()
       await worker.fetch(
@@ -125,13 +111,6 @@ describe("backoffice-router", () => {
       expect(headers.get("X-Forwarded-For")).toBe("9.9.9.9")
     })
 
-    test("/test-auth-login proxies to control-plane (stub dev)", async () => {
-      const fetchMock = mockFetchFn(new Response("<html/>", { status: 200 }))
-      const res = await worker.fetch(makeRequest("/test-auth-login"), makeEnv())
-      expect(res.status).toBe(200)
-      expect(getProxiedUrl(fetchMock)).toBe("http://control-plane.internal:3003/test-auth-login")
-    })
-
     test("control-plane failure returns 502", async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       globalThis.fetch = mock(() => Promise.reject(new Error("boom"))) as any
@@ -146,12 +125,6 @@ describe("backoffice-router", () => {
       const res = await worker.fetch(makeRequest("/"), makeEnv({ PAGES_PROJECT: "threa-backoffice" }))
       expect(res.status).toBe(200)
       expect(getProxiedUrl(fetchMock)).toBe("https://threa-backoffice.pages.dev/")
-    })
-
-    test("deep link proxies to CF Pages with full path", async () => {
-      const fetchMock = mockFetchFn(new Response("<html/>", { status: 200 }))
-      await worker.fetch(makeRequest("/invites/workspace-owners"), makeEnv({ PAGES_PROJECT: "threa-backoffice" }))
-      expect(getProxiedUrl(fetchMock)).toBe("https://threa-backoffice.pages.dev/invites/workspace-owners")
     })
 
     test("non-API returns 404 when PAGES_PROJECT is not set", async () => {

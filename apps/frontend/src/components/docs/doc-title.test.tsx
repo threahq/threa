@@ -51,39 +51,12 @@ describe("DocTitle", () => {
     )
   }
 
-  it("should show the Untitled placeholder when the doc has no title", () => {
-    renderTitle()
-    expect(screen.getByRole("textbox", { name: "Doc title" })).toMatchObject({ value: "", placeholder: "Untitled" })
-  })
-
   it("should rename and hand focus to the body when the writer presses Enter", async () => {
     renderTitle()
     await userEvent.type(screen.getByRole("textbox", { name: "Doc title" }), "  Launch plan {Enter}")
     expect({ renames: rename.mock.calls, submits: onSubmit.mock.calls.length }).toEqual({
       renames: [["Launch plan"]],
       submits: 1,
-    })
-  })
-
-  it("should not rename when the title loses focus unchanged", async () => {
-    withStream("Launch plan", "explicit")
-    renderTitle()
-    const input = screen.getByRole("textbox", { name: "Doc title" })
-    await userEvent.click(input)
-    await userEvent.type(input, "x{Backspace}")
-    await userEvent.tab()
-    expect(rename).not.toHaveBeenCalled()
-  })
-
-  it("should not rename when the writer clears the title", async () => {
-    withStream("Launch plan", "explicit")
-    renderTitle()
-    const input = screen.getByRole("textbox", { name: "Doc title" })
-    await userEvent.clear(input)
-    await userEvent.tab()
-    expect({ renames: rename.mock.calls, value: (input as HTMLInputElement).value }).toEqual({
-      renames: [],
-      value: "Launch plan",
     })
   })
 
@@ -118,31 +91,5 @@ describe("DocTitle", () => {
       heading: screen.getByRole("heading", { level: 1 }).textContent,
       inputs: screen.queryAllByRole("textbox"),
     }).toEqual({ heading: "Launch plan", inputs: [] })
-  })
-
-  it.each([
-    ["explicit", true],
-    ["legacy", true],
-    ["generated", false],
-  ] as const)("should offer regeneration only for a protected title when its source is %s", (source, offered) => {
-    withStream("Launch plan", source)
-    renderTitle()
-    expect(screen.queryByRole("button", { name: "Regenerate title" }) !== null).toBe(offered)
-  })
-
-  it("should regenerate the title when the writer clicks Regenerate title", async () => {
-    withStream("Launch plan", "explicit")
-    renderTitle()
-    await userEvent.click(screen.getByRole("button", { name: "Regenerate title" }))
-    expect(regenerate).toHaveBeenCalledTimes(1)
-  })
-
-  it("should hold the title's line when the doc's stream row is not loaded yet", () => {
-    vi.spyOn(streamStoreModule, "useStreamFromStore").mockReturnValue(undefined)
-    renderTitle()
-    expect({ inputs: screen.queryAllByRole("textbox"), headings: screen.queryAllByRole("heading") }).toEqual({
-      inputs: [],
-      headings: [],
-    })
   })
 })

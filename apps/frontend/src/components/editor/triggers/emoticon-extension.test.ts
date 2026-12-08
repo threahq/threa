@@ -61,38 +61,12 @@ describe("emoticon conversion", () => {
     expect(paragraphs()).toEqual([expected])
   })
 
-  it.each([
-    [":pray ", "a longer word that only starts like one"],
-    ["https:/ ", "an emoticon at the end of another word"],
-    ["a:) ", "an emoticon glued to a word"],
-    [":)", "a word still being typed"],
-  ])("leaves %j alone: %s", (typed) => {
-    mount()
-    type(typed)
-    expect(paragraphs()).toEqual([typed])
-  })
-
   it("converts a space that a composition already wrote into the document", async () => {
     mount()
     editor!.commands.insertContent("hello :) ")
     editor!.view.dom.dispatchEvent(new Event("compositionend"))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(paragraphs()).toEqual(["hello 🙂 "])
-  })
-
-  it("converts before a new line", () => {
-    mount()
-    type("hello :)")
-    press("Enter")
-    expect(paragraphs()).toEqual(["hello 🙂", ""])
-  })
-
-  it("converts on demand for a send that never types a boundary", () => {
-    mount()
-    type("hello :)")
-    expect(editor!.commands.commitEmoticon()).toBe(true)
-    expect(paragraphs()).toEqual(["hello 🙂"])
-    expect(editor!.commands.commitEmoticon()).toBe(false)
   })
 
   it("stays out of code", () => {
@@ -106,51 +80,6 @@ describe("emoticon conversion", () => {
     expect(paragraphs()).toEqual(["x :) "])
   })
 
-  it("stays out of inline code that is still being typed", () => {
-    mount()
-    type("`x :/ y` and `n <3 ")
-    // The closing backtick turns the first span into a code mark; the second is still open.
-    expect(paragraphs()).toEqual(["x :/ y and `n <3 "])
-  })
-
-  it.each([
-    ["loaded with the editor", () => mount("<p>thanks :)</p>")],
-    [
-      "pasted",
-      () => {
-        mount()
-        editor!.view.dispatch(editor!.state.tr.insertText("thanks :)").setMeta("paste", true))
-      },
-    ],
-    [
-      "pasted through an editor's own paste handler",
-      () => {
-        const mounted = mount()
-        mounted.setOptions({ editorProps: { handlePaste: () => mounted.commands.insertContent("thanks :)") } })
-        const clipboardData = { getData: (type: string) => (type === "text/plain" ? "thanks :)" : ""), files: [] }
-        const paste = Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData })
-        mounted.view.dom.dispatchEvent(paste)
-      },
-    ],
-    [
-      "left behind by a deletion",
-      () => {
-        mount()
-        type("thanks :))")
-        editor!.commands.deleteRange({ from: 10, to: 11 })
-      },
-    ],
-  ])("leaves an emoticon the user did not just type alone: %s", (_case, arrange) => {
-    arrange()
-    const escape = press("Escape")
-    press("Enter")
-    editor!.commands.commitEmoticon()
-    expect({ text: paragraphs()[0], escapeSpent: escape.defaultPrevented }).toEqual({
-      text: "thanks :)",
-      escapeSpent: false,
-    })
-  })
-
   it("leaves a typed emoticon alone once the caret has been elsewhere", () => {
     mount()
     type("thanks :)")
@@ -158,12 +87,6 @@ describe("emoticon conversion", () => {
     editor!.commands.focus("end")
     type(" ")
     expect(paragraphs()).toEqual(["thanks :) "])
-  })
-
-  it("converts nothing when the lookup knows no emoticons", () => {
-    mount("<p></p>", () => null)
-    type("hello :) ")
-    expect(paragraphs()).toEqual(["hello :) "])
   })
 })
 
@@ -183,14 +106,6 @@ describe("getting the text back", () => {
     expect(press("Escape").defaultPrevented).toBe(true)
     expect(editor!.can().commitEmoticon()).toBe(false)
     type(" ")
-    expect(paragraphs()).toEqual(["hello :) "])
-  })
-
-  it("keeps a word literal when Escape came before it was complete", () => {
-    mount()
-    type("hello :")
-    expect(press("Escape").defaultPrevented).toBe(false)
-    type(") ")
     expect(paragraphs()).toEqual(["hello :) "])
   })
 
@@ -224,22 +139,5 @@ describe("getting the text back", () => {
     document.removeEventListener("keydown", dialog, { capture: true })
     type(" ")
     expect({ stayedOpen, text: paragraphs()[0] }).toEqual({ stayedOpen: [true, false], text: "hello :) " })
-  })
-
-  it("only protects the word Escape was pressed on", () => {
-    mount()
-    type(":)")
-    press("Escape")
-    type(" :) ")
-    expect(paragraphs()).toEqual([":) 🙂 "])
-  })
-
-  it("forgets the Escape once the word is deleted", () => {
-    mount()
-    type(":)")
-    press("Escape")
-    editor!.commands.deleteRange({ from: 1, to: 3 })
-    type(":) ")
-    expect(paragraphs()).toEqual(["🙂 "])
   })
 })

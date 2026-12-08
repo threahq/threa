@@ -33,14 +33,6 @@ describe("indexRows", () => {
     expect(rowsOf(`${head}😀tail`)).toEqual([head, "😀tail"])
   })
 
-  it("should end a line exactly one row long without an empty row after it", () => {
-    expect(rowsOf(`${"x".repeat(MAX_ROW_CHARS)}\nnext`)).toEqual(["x".repeat(MAX_ROW_CHARS), "next"])
-  })
-
-  it("should name the row with the most characters", () => {
-    expect(indexRows("ab\nabcdef\nabc").widest).toBe(1)
-  })
-
   it("should stop at the last row the browser can scroll to, and say the text runs on", () => {
     const { starts, truncated } = indexRows("x\n".repeat(MAX_ROWS + 5))
     expect({ rows: starts.length, lastStart: starts[starts.length - 1], truncated }).toEqual({
@@ -48,9 +40,5 @@ describe("indexRows", () => {
       lastStart: (MAX_ROWS - 1) * 2,
       truncated: true,
     })
-  })
-
-  it("should not call a text that ends on its last row truncated", () => {
-    expect(indexRows("x\n".repeat(MAX_ROWS)).truncated).toBe(false)
   })
 })

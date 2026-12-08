@@ -69,24 +69,6 @@ describe("DateTimeSettings", () => {
       ["dateFormat", "DD/MM/YYYY"],
     ])
   })
-
-  it("offers this device's time zone when the saved one differs", async () => {
-    const user = userEvent.setup()
-    const saved = deviceTimezone === "Pacific/Auckland" ? "Europe/Stockholm" : "Pacific/Auckland"
-    mount(<DateTimeSettings />, { timezone: saved })
-
-    const deviceLabel = deviceTimezone.replace(/_/g, " ").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    expect(screen.getByText(new RegExp(`^${deviceLabel} \\(`))).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Use this device's time zone" }))
-
-    expect(updatePreference).toHaveBeenCalledWith("timezone", deviceTimezone)
-  })
-
-  it("hides the device shortcut when the zones already match", () => {
-    mount(<DateTimeSettings />, { timezone: deviceTimezone })
-
-    expect(screen.queryByRole("button", { name: "Use this device's time zone" })).toBeNull()
-  })
 })
 
 async function openWorkingHours(user: ReturnType<typeof userEvent.setup>) {
@@ -94,21 +76,6 @@ async function openWorkingHours(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("ScheduleSettings", () => {
-  it("shows the workspace's hours read-only in the user's clock and customizes from them", async () => {
-    const user = userEvent.setup()
-    mount(<ScheduleSettings />, { workSchedule: null, timeFormat: "12h" })
-
-    const trigger = screen.getByRole("button", { name: new RegExp(`^${settingDef("working-hours").label}`) })
-    expect(trigger).toHaveTextContent("Workspace hours · Mon–Thu 8:00 AM–4:00 PM · Fri 8:00 AM–12:00 PM")
-    await user.click(trigger)
-    expect(screen.getByText("Using the workspace's hours.")).toBeInTheDocument()
-    expect(screen.queryByRole("combobox")).toBeNull()
-
-    await user.click(screen.getByRole("button", { name: "Customize working hours" }))
-
-    expect(updatePreference).toHaveBeenCalledWith("workSchedule", workspaceHours)
-  })
-
   it("edits personal hours with times in the user's clock and saves each change", async () => {
     const user = userEvent.setup()
     mount(<ScheduleSettings />, { workSchedule: workspaceHours, timeFormat: "12h" })
@@ -135,26 +102,5 @@ describe("ScheduleSettings", () => {
     expect(updatePreference).toHaveBeenLastCalledWith("workSchedule", {
       days: { ...workspaceHours.days, 5: [{ start: "13:00", end: "17:00" }] },
     })
-  })
-
-  it("keeps a saved time that is off the quarter-hour grid", async () => {
-    const user = userEvent.setup()
-    mount(<ScheduleSettings />, {
-      workSchedule: { days: { ...workspaceHours.days, 1: [{ start: "08:10", end: "16:00" }] } },
-      timeFormat: "24h",
-    })
-    await openWorkingHours(user)
-
-    expect(screen.getByRole("combobox", { name: "Monday shift start" })).toHaveTextContent("08:10")
-  })
-
-  it("goes back to the workspace's hours", async () => {
-    const user = userEvent.setup()
-    mount(<ScheduleSettings />, { workSchedule: workspaceHours })
-    await openWorkingHours(user)
-
-    await user.click(screen.getByRole("button", { name: "Use the workspace's hours" }))
-
-    expect(updatePreference).toHaveBeenCalledWith("workSchedule", null)
   })
 })

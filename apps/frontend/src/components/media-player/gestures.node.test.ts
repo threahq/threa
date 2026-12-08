@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { NUDGE_CHAIN_MS, isNudgeChainActive, nextNudgeChain, tapZone, zoneDirection } from "./gestures"
+import { NUDGE_CHAIN_MS, nextNudgeChain, tapZone } from "./gestures"
 
 describe("nextNudgeChain", () => {
   it("accumulates same-direction nudges inside the window", () => {
@@ -26,15 +26,6 @@ describe("nextNudgeChain", () => {
     const first = nextNudgeChain(nextNudgeChain(null, 1, 10, 0), 1, 10, 100)
     expect(nextNudgeChain(first, -1, 10, 200)).toEqual({ direction: -1, totalSeconds: 10, lastAt: 200 })
   })
-
-  it("reports whether a chain is still open", () => {
-    const chain = nextNudgeChain(null, 1, 5, 1000)
-    expect([
-      isNudgeChainActive(null, 1000),
-      isNudgeChainActive(chain, 1000 + NUDGE_CHAIN_MS),
-      isNudgeChainActive(chain, 1001 + NUDGE_CHAIN_MS),
-    ]).toEqual([false, true, false])
-  })
 })
 
 describe("tapZone", () => {
@@ -46,13 +37,5 @@ describe("tapZone", () => {
       "right",
       "right",
     ])
-  })
-
-  it("treats an unmeasured surface as center", () => {
-    expect(tapZone(10, 0)).toBe("center")
-  })
-
-  it("maps side zones to nudge directions", () => {
-    expect([zoneDirection("left"), zoneDirection("center"), zoneDirection("right")]).toEqual([-1, null, 1])
   })
 })

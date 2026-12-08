@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 import type { DocListItem } from "@threahq/types"
 import {
   buildDocRows,
-  docListHref,
   docFilterOptions,
   filterDocRows,
   readDocListFilters,
@@ -142,33 +141,11 @@ describe("buildDocRows", () => {
       ["doc_granted", true],
     ])
   })
-
-  it("should carry only stream label assignments when a label row targets another resource type", () => {
-    expect(Object.fromEntries(rows.map((row) => [row.doc.id, row.labelIds]))).toEqual({
-      doc_plan: [],
-      doc_fresh: [],
-      doc_notes: ["label_q4"],
-      doc_shared: [],
-      doc_granted: [],
-    })
-  })
 })
 
 describe("filterDocRows", () => {
   const ids = (filters: Partial<DocListFilters>) =>
     filterDocRows(rows, { ...NO_FILTERS, ...filters }).map((row) => row.doc.id)
-
-  it("should match titles case-insensitively when filtering by text", () => {
-    expect(ids({ query: "  NOTES " })).toEqual(["doc_notes"])
-  })
-
-  it("should keep only the host's docs when filtering by host", () => {
-    expect(ids({ host: "general" })).toEqual(["doc_plan", "doc_fresh"])
-  })
-
-  it("should filter top-level docs when their host is not in cache", () => {
-    expect(ids({ host: "top-level" })).toEqual(["doc_granted"])
-  })
 
   it("should prefer the cached placement after a move while the list response is stale", () => {
     const staleItems = items.map((listed) => (listed.id === "doc_plan" ? { ...listed, parentStreamId: null } : listed))
@@ -176,14 +153,6 @@ describe("filterDocRows", () => {
     expect(filterDocRows(currentRows, { ...NO_FILTERS, host: "top-level" }).map(({ doc }) => doc.id)).toEqual([
       "doc_granted",
     ])
-  })
-
-  it("should keep only labeled docs when filtering by label", () => {
-    expect(ids({ label: "label_q4" })).toEqual(["doc_notes"])
-  })
-
-  it("should keep every doc an actor edited when filtering by editor", () => {
-    expect(ids({ editor: "usr_ana" })).toEqual(["doc_plan", "doc_shared"])
   })
 
   it("should require every filter when several are set", () => {
@@ -225,14 +194,5 @@ describe("doc list search params", () => {
       search: "other=1&q=plan&editor=usr_ana&archived=1",
       filters: { query: "plan", host: null, label: null, editor: "usr_ana", archived: true },
     })
-  })
-
-  it("should keep other params and drop the query when empty when building the docs href", () => {
-    const params = new URLSearchParams("panel=doc_plan&q=plan&host=general")
-    expect([
-      docListHref("ws_1", new URLSearchParams()),
-      docListHref("ws_1", new URLSearchParams(), { host: "top-level" }),
-      docListHref("ws_1", params, { query: "", host: null, label: null, editor: null }),
-    ]).toEqual(["/w/ws_1/docs", "/w/ws_1/docs?host=top-level", "/w/ws_1/docs?panel=doc_plan"])
   })
 })

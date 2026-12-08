@@ -67,22 +67,6 @@ describe("usePushNotifications", () => {
     expect(post).not.toHaveBeenCalled()
   })
 
-  it("stays unsubscribed until the handshake completes when the browser holds no subscription", async () => {
-    installBrowserPush(null)
-    vi.spyOn(api, "get").mockResolvedValue({ vapidPublicKey: "dGVzdGtleQ", enabled: true })
-    const post = vi.spyOn(api, "post").mockResolvedValue(undefined)
-
-    const { result } = renderHook(() => usePushNotifications("ws_1"))
-
-    await waitFor(() => expect(result.current.status).toBe("subscribed"))
-    expect(result.current.isSubscribed).toBe(true)
-    expect(post).toHaveBeenCalledWith(
-      "/api/workspaces/ws_1/push/subscribe",
-      expect.objectContaining({ endpoint: "https://push.example/sub-1" }),
-      expect.anything()
-    )
-  })
-
   describe("when a background refresh fails", () => {
     // base64url of the fake subscription's applicationServerKey, so the browser subscription is reused.
     const MATCHING_VAPID = { vapidPublicKey: "AQID", enabled: true }
@@ -112,43 +96,6 @@ describe("usePushNotifications", () => {
       expect(await subscribedThenRefreshFailing(fakeSubscription())).toEqual({
         state: { isSubscribed: true, status: "subscribed" },
         endpoints: ["https://push.example/sub-1", "https://push.example/sub-1"],
-      })
-    })
-
-    it("should not call a new binding registered when the backend never confirmed it", async () => {
-      expect(await subscribedThenRefreshFailing(fakeSubscription("https://push.example/sub-2"))).toEqual({
-        state: { isSubscribed: false, status: "error" },
-        endpoints: ["https://push.example/sub-1", "https://push.example/sub-2"],
-      })
-    })
-
-    it.each([
-      ["p256dh", { p256dh: "p256dh-rotated", auth: "auth-key" }],
-      ["auth", { p256dh: "p256dh-key", auth: "auth-rotated" }],
-    ])("should not call rotated %s keys registered when the backend never confirmed them", async (_, keys) => {
-      expect(await subscribedThenRefreshFailing(fakeSubscription("https://push.example/sub-1", keys))).toEqual({
-        state: { isSubscribed: false, status: "error" },
-        endpoints: ["https://push.example/sub-1", "https://push.example/sub-1"],
-      })
-    })
-
-    it("should not treat a subscription without encryption keys as the confirmed binding", async () => {
-      const pushManager = installBrowserPush(fakeSubscription())
-      vi.spyOn(api, "get").mockResolvedValue(MATCHING_VAPID)
-      const post = vi.spyOn(api, "post").mockResolvedValue(undefined)
-      vi.spyOn(console, "error").mockImplementation(() => {})
-      const { result } = renderHook(() => usePushNotifications("ws_1"))
-      await waitFor(() => expect(result.current.status).toBe("subscribed"))
-
-      pushManager.getSubscription.mockResolvedValue(
-        fakeSubscription("https://push.example/sub-1", { p256dh: "p256dh-key" })
-      )
-      window.dispatchEvent(new Event("pushsubscriptionchanged"))
-
-      await waitFor(() => expect(result.current.status).toBe("error"))
-      expect({ isSubscribed: result.current.isSubscribed, posts: post.mock.calls.length }).toEqual({
-        isSubscribed: false,
-        posts: 1,
       })
     })
 

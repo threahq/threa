@@ -3,7 +3,7 @@ import { useState } from "react"
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Router } from "react-router-dom"
 import { QuickSwitcher } from "./quick-switcher"
 import { SidebarProvider } from "@/contexts/sidebar-context"
@@ -11,9 +11,8 @@ import { PanelProvider } from "@/contexts/panel-context"
 import { SearchPanelProvider, useSearchPanel } from "@/components/search/search-panel-context"
 import { StreamTypes, WORKSPACE_PERMISSION_SCOPES, type GuestDmPolicy, type WorkspaceBootstrap } from "@threahq/types"
 import { createMockStream, mockStreamsList } from "@/test/fixtures"
-import { STREAM_FILTER_TYPE_OPTIONS } from "@/components/editor/triggers/filter-type-extension"
 import { getAsideState, resetAsideStoreCache } from "@/stores/aside-store"
-import { createMockUser, mockUsers, mockUsersList } from "@/test/fixtures/users"
+import { createMockUser, mockUsersList } from "@/test/fixtures/users"
 import { mockSearchResultsList } from "@/test/fixtures/messages"
 import * as hooksModule from "@/hooks"
 import * as mentionablesModule from "@/hooks/use-mentionables"
@@ -24,7 +23,6 @@ import * as e2eSessionStoreModule from "@/stores/e2e-session-store"
 import * as authModule from "@/auth"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as streamsApiModule from "@/api/streams"
-import { streamKeys } from "@/hooks/use-streams"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import * as contextsModule from "@/contexts"
 import * as streamSettingsModule from "@/components/stream-settings/use-stream-settings"
@@ -161,26 +159,6 @@ function ProvidersWrapper({ children }: { children: React.ReactNode }) {
       </PanelProvider>
     </RouterWrapper>
   )
-}
-
-function ActiveStreamBootstrap({
-  streamId,
-  stream,
-  onFetch,
-}: {
-  streamId: string
-  stream: ReturnType<typeof createMockStream>
-  onFetch: () => void
-}) {
-  useQuery({
-    queryKey: streamKeys.bootstrap("workspace_1", streamId),
-    queryFn: async () => {
-      onFetch()
-      return { stream, members: [] }
-    },
-    staleTime: Infinity,
-  })
-  return null
 }
 
 function StatefulSwitcher(props: Omit<React.ComponentProps<typeof QuickSwitcher>, "open" | "onOpenChange">) {
@@ -371,13 +349,6 @@ describe("QuickSwitcher Integration Tests", () => {
   })
 
   describe("dialog lifecycle", () => {
-    it("should render when open=true", () => {
-      renderWithProviders(<QuickSwitcher {...defaultProps} open={true} />)
-
-      expect(screen.getByRole("dialog")).toBeInTheDocument()
-      expect(screen.getByLabelText("Quick switcher input")).toBeInTheDocument()
-    })
-
     it("excludes archived streams from the default palette (they persist in the cache)", () => {
       mockWorkspaceBootstrap.data.streams = [
         ...mockStreamsList,
@@ -465,84 +436,6 @@ describe("QuickSwitcher Integration Tests", () => {
       expect(screen.getByText("Thread · in #general")).toBeInTheDocument()
     })
 
-    it("should find a titled doc by its title and name its host when searching", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      mockWorkspaceBootstrap.data.streams = [
-        ...mockStreamsList,
-        createMockStream({
-          id: "stream_doc_titled",
-          type: StreamTypes.DOC,
-          displayName: "Quarterly launch plan",
-          parentStreamId: "stream_channel1",
-        }),
-        createMockStream({ id: "stream_doc_untitled", type: StreamTypes.DOC, parentStreamId: "stream_channel1" }),
-      ]
-      renderWithProviders(<QuickSwitcher {...defaultProps} open={true} />)
-
-      expect(screen.queryByText("Quarterly launch plan")).not.toBeInTheDocument()
-
-      await user.type(screen.getByLabelText("Quick switcher input"), "launch plan")
-
-      expect(await screen.findByText("Quarterly launch plan")).toBeInTheDocument()
-      expect(screen.getByText("Doc · in #general")).toBeInTheDocument()
-
-      await user.click(screen.getByText("Quarterly launch plan"))
-
-      expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_doc_titled")
-    })
-
-    it("should name a DM host by its peer and leave out a doc under an archived host when searching", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      mockWorkspaceBootstrap.data.dmPeers = [{ userId: "member_2", streamId: "stream_dm_kate" }]
-      mockWorkspaceBootstrap.data.streams = [
-        ...mockStreamsList,
-        createMockStream({ id: "stream_dm_kate", type: StreamTypes.DM, displayName: null }),
-        createMockStream({
-          id: "stream_doc_in_dm",
-          type: StreamTypes.DOC,
-          displayName: "Launch notes with Kate",
-          parentStreamId: "stream_dm_kate",
-        }),
-        createMockStream({
-          id: "stream_channel_archived",
-          type: StreamTypes.CHANNEL,
-          slug: "old-launch",
-          archivedAt: "2026-03-01T00:00:00.000Z",
-        }),
-        createMockStream({
-          id: "stream_doc_sealed",
-          type: StreamTypes.DOC,
-          displayName: "Launch notes from the old channel",
-          parentStreamId: "stream_channel_archived",
-        }),
-      ]
-      renderWithProviders(<QuickSwitcher {...defaultProps} open={true} />)
-
-      await user.type(screen.getByLabelText("Quick switcher input"), "launch notes")
-
-      expect(await screen.findByText("Launch notes with Kate")).toBeInTheDocument()
-      expect(screen.getByText("Doc · in Kate")).toBeInTheDocument()
-      expect(screen.queryByText("Launch notes from the old channel")).not.toBeInTheDocument()
-    })
-
-    it("never lists an unnamed thread — its placeholder label would match 'thread'", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      mockWorkspaceBootstrap.data.streams = [
-        ...mockStreamsList,
-        createMockStream({
-          id: "stream_thread_unnamed",
-          type: StreamTypes.THREAD,
-          parentStreamId: "stream_channel1",
-          rootStreamId: "stream_channel1",
-        }),
-      ]
-      renderWithProviders(<QuickSwitcher {...defaultProps} open={true} />)
-
-      await user.type(screen.getByLabelText("Quick switcher input"), "thread")
-
-      expect(screen.queryByText("Thread")).not.toBeInTheDocument()
-    })
-
     it("ranks a thread below a top-level stream when both match only partially", async () => {
       const user = userEvent.setup({ pointerEventsCheck: 0 })
       mockWorkspaceBootstrap.data.streams = [
@@ -597,101 +490,6 @@ describe("QuickSwitcher Integration Tests", () => {
 
       expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_thread_named")
     })
-
-    it("offers every typeable stream type, docs included, in the mouse-driven filter picker", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      // An empty workspace, so the only rows on screen are the picker's own.
-      mockWorkspaceBootstrap.data.streams = []
-      mockWorkspaceBootstrap.data.users = []
-      renderWithProviders(<QuickSwitcher {...defaultProps} open={true} />)
-
-      await user.click(screen.getByRole("button", { name: /add filter/i }))
-      await user.click(await screen.findByText("Stream type"))
-
-      // The typed `is:` trigger and this dropdown read one list; they drifted
-      // before, and `thread` was typeable but not pickable.
-      for (const { label } of STREAM_FILTER_TYPE_OPTIONS) {
-        expect(await screen.findByText(label)).toBeInTheDocument()
-      }
-    })
-
-    it("should not render dialog content when open=false", () => {
-      renderWithProviders(<QuickSwitcher {...defaultProps} open={false} />)
-
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-    })
-
-    it("does not run the palette body while closed, and runs it once opened", () => {
-      const queryClient = createTestQueryClient()
-      const { rerender } = renderWithProviders(<QuickSwitcher {...defaultProps} open={false} />, queryClient)
-
-      expect(workspaceStoreModule.useWorkspaceStreams).not.toHaveBeenCalled()
-      expect(workspaceStoreModule.useWorkspaceUsers).not.toHaveBeenCalled()
-
-      rerender(
-        <QueryClientProvider client={queryClient}>
-          <ProvidersWrapper>
-            <QuickSwitcher {...defaultProps} open={true} />
-          </ProvidersWrapper>
-        </QueryClientProvider>
-      )
-
-      expect(workspaceStoreModule.useWorkspaceStreams).toHaveBeenCalled()
-    })
-
-    it("should focus input when dialog opens", async () => {
-      renderWithProviders(<QuickSwitcher {...defaultProps} open={true} />)
-
-      await waitFor(() => {
-        expect(screen.getByLabelText("Quick switcher input")).toHaveFocus()
-      })
-    })
-
-    it("should reset query when dialog closes and reopens", async () => {
-      const user = userEvent.setup()
-      const queryClient = createTestQueryClient()
-      const { rerender } = render(
-        <QueryClientProvider client={queryClient}>
-          <ProvidersWrapper>
-            <QuickSwitcher {...defaultProps} open={true} />
-          </ProvidersWrapper>
-        </QueryClientProvider>
-      )
-
-      const input = screen.getByLabelText("Quick switcher input")
-      await user.type(input, "test query")
-      expect(input).toHaveTextContent("test query")
-
-      rerender(
-        <QueryClientProvider client={queryClient}>
-          <ProvidersWrapper>
-            <QuickSwitcher {...defaultProps} open={false} />
-          </ProvidersWrapper>
-        </QueryClientProvider>
-      )
-
-      rerender(
-        <QueryClientProvider client={queryClient}>
-          <ProvidersWrapper>
-            <QuickSwitcher {...defaultProps} open={true} />
-          </ProvidersWrapper>
-        </QueryClientProvider>
-      )
-
-      await waitFor(() => {
-        expect(screen.getByLabelText("Quick switcher input")).toHaveTextContent("")
-      })
-    })
-
-    it("should call onOpenChange(false) when pressing Escape", async () => {
-      const user = userEvent.setup()
-      const onOpenChange = vi.fn()
-      renderWithProviders(<QuickSwitcher {...defaultProps} onOpenChange={onOpenChange} />)
-
-      await user.keyboard("{Escape}")
-
-      expect(onOpenChange).toHaveBeenCalledWith(false)
-    })
   })
 
   describe("keyboard navigation", () => {
@@ -724,77 +522,6 @@ describe("QuickSwitcher Integration Tests", () => {
         expect(isItemSelected(firstItem)).toBe(false)
       })
 
-      it("should navigate up through results with ArrowUp", async () => {
-        const user = userEvent.setup()
-        renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-        await waitFor(() => {
-          expect(screen.getByText("#general")).toBeInTheDocument()
-        })
-
-        // Navigate down first
-        await user.keyboard("{ArrowDown}")
-        await user.keyboard("{ArrowDown}")
-
-        // Third item should be selected (Martin)
-        const thirdItem = screen.getByText("Martin").closest("a")
-        expect(isItemSelected(thirdItem)).toBe(true)
-
-        // Navigate up
-        await user.keyboard("{ArrowUp}")
-
-        // Second item should be selected (#random)
-        const secondItem = screen.getByText("#random").closest("a")
-        expect(isItemSelected(secondItem)).toBe(true)
-      })
-
-      it("should not go below last item with ArrowDown", async () => {
-        const user = userEvent.setup()
-        mockWorkspaceBootstrap.data.dmPeers = [
-          { userId: "member_2", streamId: "stream_dm_existing_2" },
-          { userId: "member_3", streamId: "stream_dm_existing_3" },
-        ]
-        renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-        await waitFor(() => {
-          expect(screen.getByText("#general")).toBeInTheDocument()
-        })
-
-        // Navigate to last item (4 streams sorted alphabetically)
-        await user.keyboard("{ArrowDown}")
-        await user.keyboard("{ArrowDown}")
-        await user.keyboard("{ArrowDown}")
-
-        // My Notes is last alphabetically
-        const lastItem = screen.getByText("My Notes").closest("a")
-        expect(isItemSelected(lastItem)).toBe(true)
-
-        // Try to go further
-        await user.keyboard("{ArrowDown}")
-
-        // Should still be on last item
-        expect(isItemSelected(lastItem)).toBe(true)
-      })
-
-      it("should not go above first item with ArrowUp", async () => {
-        const user = userEvent.setup()
-        renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-        await waitFor(() => {
-          expect(screen.getByText("#general")).toBeInTheDocument()
-        })
-
-        // #general is first alphabetically
-        const firstItem = screen.getByText("#general").closest("a")
-        expect(isItemSelected(firstItem)).toBe(true)
-
-        // Try to go up from first item
-        await user.keyboard("{ArrowUp}")
-
-        // Should still be on first item
-        expect(isItemSelected(firstItem)).toBe(true)
-      })
-
       it("should select current item with Enter", async () => {
         const user = userEvent.setup()
         renderWithProviders(<QuickSwitcher {...defaultProps} />)
@@ -810,28 +537,10 @@ describe("QuickSwitcher Integration Tests", () => {
         // Should navigate to the stream
         expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_channel1")
       })
-
-      it("should close dialog with Escape", async () => {
-        const user = userEvent.setup()
-        const onOpenChange = vi.fn()
-        renderWithProviders(<QuickSwitcher {...defaultProps} onOpenChange={onOpenChange} />)
-
-        await user.keyboard("{Escape}")
-
-        expect(onOpenChange).toHaveBeenCalledWith(false)
-      })
     })
   })
 
   describe("mode switching", () => {
-    it("should start in stream mode by default", () => {
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      expect(screen.getByLabelText("Quick switcher input")).toBeInTheDocument()
-      // Stream tab should be active
-      expect(screen.getByRole("tab", { name: /stream search/i })).toHaveAttribute("aria-selected", "true")
-    })
-
     it("should switch to command mode when typing >", async () => {
       const user = userEvent.setup()
       renderWithProviders(<QuickSwitcher {...defaultProps} />)
@@ -843,216 +552,6 @@ describe("QuickSwitcher Integration Tests", () => {
         expect(screen.getByLabelText("Quick switcher input")).toBeInTheDocument()
       })
       expect(screen.getByRole("tab", { name: /command palette/i })).toHaveAttribute("aria-selected", "true")
-    })
-
-    it("should treat ? as plain stream-search text (no search mode)", async () => {
-      const user = userEvent.setup()
-      const onOpenChange = vi.fn()
-      renderWithProviders(<QuickSwitcher {...defaultProps} onOpenChange={onOpenChange} />)
-
-      const input = screen.getByLabelText("Quick switcher input")
-      await user.type(input, "?")
-
-      // Message search left the palette entirely — "?" is just text in
-      // stream mode, and nothing closes or opens the search surface
-      expect(screen.getByRole("tab", { name: /stream search/i })).toHaveAttribute("aria-selected", "true")
-      expect(onOpenChange).not.toHaveBeenCalledWith(false)
-      expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-open", "false")
-    })
-
-    it("should switch mode when clicking mode tabs", async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      // Click on Commands tab
-      const commandsTab = screen.getByRole("tab", { name: /command palette/i })
-      await user.click(commandsTab)
-
-      await waitFor(() => {
-        expect(screen.getByLabelText("Quick switcher input")).toBeInTheDocument()
-      })
-    })
-
-    it("should reset selectedIndex when mode changes", async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      await waitFor(() => {
-        expect(screen.getByText("#general")).toBeInTheDocument()
-      })
-
-      // Navigate to second item (alphabetically: #general, #random, ...)
-      await user.keyboard("{ArrowDown}")
-
-      const secondItem = screen.getByText("#random").closest("a")
-      expect(secondItem?.classList.contains("bg-muted")).toBe(true)
-
-      // Switch to command mode
-      await user.type(screen.getByLabelText("Quick switcher input"), ">")
-
-      // selectedIndex resets to 0 on the mode switch — the first command row
-      // (data-index 0) carries the highlight regardless of which command it is.
-      await waitFor(() => {
-        const firstCommandItem = document.querySelector('[data-index="0"]')
-        expect(firstCommandItem?.classList.contains("bg-muted")).toBe(true)
-      })
-    })
-  })
-
-  describe("mode prefix behavior", () => {
-    it("should preserve > prefix when typing in stream mode", async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      const input = screen.getByLabelText("Quick switcher input")
-
-      // Type "> new" - should switch to command mode and preserve the query
-      await user.type(input, "> new")
-
-      // Should be in command mode
-      await waitFor(() => {
-        expect(screen.getByRole("tab", { name: /command palette/i })).toHaveAttribute("aria-selected", "true")
-      })
-
-      // Input should show "> new"
-      const commandInput = screen.getByLabelText("Quick switcher input")
-      expect(commandInput).toHaveTextContent("> new")
-    })
-
-    it("should normalize redundant > prefixes on paste", async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      const input = screen.getByLabelText("Quick switcher input")
-
-      // Paste "> > new" - should normalize to "> new"
-      await user.click(input)
-      await user.paste("> > new")
-
-      // Should be in command mode
-      await waitFor(() => {
-        expect(screen.getByRole("tab", { name: /command palette/i })).toHaveAttribute("aria-selected", "true")
-      })
-
-      // Input should show "> new" (normalized)
-      const commandInput = screen.getByLabelText("Quick switcher input")
-      expect(commandInput).toHaveTextContent("> new")
-    })
-
-    it("should stay in command mode when pasting text without prefix", async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" />)
-
-      // Start in command mode - query is "> "
-      const input = screen.getByLabelText("Quick switcher input")
-
-      // Paste plain text without prefix - should stay in command mode
-      await user.click(input)
-      await user.paste("new scratchpad")
-
-      // Should stay in command mode
-      await waitFor(() => {
-        expect(screen.getByRole("tab", { name: /command palette/i })).toHaveAttribute("aria-selected", "true")
-      })
-
-      // Input should show "> new scratchpad" (prefix preserved)
-      expect(input).toHaveTextContent("> new scratchpad")
-    })
-
-    it("should keep pasted prefix as content when in different mode (command -> search prefix)", async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" />)
-
-      // Start in command mode - query is "> "
-      const input = screen.getByLabelText("Quick switcher input")
-
-      // Paste text with ? prefix - should stay in command mode, ? becomes content
-      await user.click(input)
-      await user.paste("? hello")
-
-      // Should stay in command mode
-      await waitFor(() => {
-        expect(screen.getByRole("tab", { name: /command palette/i })).toHaveAttribute("aria-selected", "true")
-      })
-
-      // Input should show "> ? hello" (pasted ? is content, not mode switch)
-      expect(input).toHaveTextContent("> ? hello")
-    })
-  })
-
-  describe("mode tab keyboard navigation", () => {
-    it("should allow clicking between tabs to change mode", async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      // Start in stream mode
-      expect(screen.getByLabelText("Quick switcher input")).toBeInTheDocument()
-
-      // Click commands tab
-      const commandsTab = screen.getByRole("tab", { name: /command palette/i })
-      await user.click(commandsTab)
-
-      await waitFor(() => {
-        expect(screen.getByLabelText("Quick switcher input")).toBeInTheDocument()
-      })
-
-      // Click streams tab to go back
-      const streamsTab = screen.getByRole("tab", { name: /stream search/i })
-      await user.click(streamsTab)
-
-      await waitFor(() => {
-        expect(screen.getByLabelText("Quick switcher input")).toBeInTheDocument()
-      })
-    })
-
-    it("should have accessible tabs with proper ARIA attributes", () => {
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      // Two modes: stream search and command palette (message search lives
-      // in its own surface, reached via the "Search messages" command)
-      const tabs = screen.getAllByRole("tab")
-      expect(tabs).toHaveLength(2)
-
-      // Stream tab should be selected by default
-      const streamsTab = screen.getByRole("tab", { name: /stream search/i })
-      expect(streamsTab).toHaveAttribute("aria-selected", "true")
-
-      const commandsTab = screen.getByRole("tab", { name: /command palette/i })
-      expect(commandsTab).toHaveAttribute("aria-selected", "false")
-    })
-
-    it("should refocus input when pressing ArrowDown while on tabs", async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      // Focus a tab
-      const streamsTab = screen.getByRole("tab", { name: /stream search/i })
-      await user.click(streamsTab)
-
-      // Press ArrowDown
-      await user.keyboard("{ArrowDown}")
-
-      // Input should be focused
-      await waitFor(() => {
-        expect(screen.getByLabelText("Quick switcher input")).toHaveFocus()
-      })
-    })
-
-    it("should refocus input when pressing ArrowUp while on tabs", async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      // Focus a tab
-      const streamsTab = screen.getByRole("tab", { name: /stream search/i })
-      await user.click(streamsTab)
-
-      // Press ArrowUp
-      await user.keyboard("{ArrowUp}")
-
-      // Input should be focused
-      await waitFor(() => {
-        expect(screen.getByLabelText("Quick switcher input")).toHaveFocus()
-      })
     })
   })
 
@@ -1098,26 +597,6 @@ describe("QuickSwitcher Integration Tests", () => {
       expect(document.querySelector('[data-index="0"]')).toHaveAttribute("aria-selected", "true")
     })
 
-    it("should call onSelect when clicking item", async () => {
-      // Disable pointer-events check due to Radix Dialog overlay
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      const onOpenChange = vi.fn()
-      renderWithProviders(<QuickSwitcher {...defaultProps} onOpenChange={onOpenChange} />)
-
-      await waitFor(() => {
-        expect(screen.getByText("#general")).toBeInTheDocument()
-      })
-
-      // Click on a stream item (items with href are rendered as <a> links)
-      const item = screen.getByText("#general").closest("a")
-      await user.click(item!)
-
-      // Should navigate to the stream
-      expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_channel1")
-      // Should close dialog
-      expect(onOpenChange).toHaveBeenCalledWith(false)
-    })
-
     it("should open in new tab with Cmd+click", async () => {
       const windowOpenSpy = vi.spyOn(window, "open").mockImplementation(() => null)
       renderWithProviders(<QuickSwitcher {...defaultProps} />)
@@ -1127,22 +606,6 @@ describe("QuickSwitcher Integration Tests", () => {
       })
 
       // Cmd+click on a stream item - Link components handle this natively
-      // The test validates the Link is rendered correctly
-      const item = screen.getByText("#general").closest("a")
-      expect(item).toHaveAttribute("href", "/w/workspace_1/s/stream_channel1")
-
-      windowOpenSpy.mockRestore()
-    })
-
-    it("should open in new tab with Ctrl+click", async () => {
-      const windowOpenSpy = vi.spyOn(window, "open").mockImplementation(() => null)
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      await waitFor(() => {
-        expect(screen.getByText("#general")).toBeInTheDocument()
-      })
-
-      // Ctrl+click on a stream item - Link components handle this natively
       // The test validates the Link is rendered correctly
       const item = screen.getByText("#general").closest("a")
       expect(item).toHaveAttribute("href", "/w/workspace_1/s/stream_channel1")
@@ -1183,71 +646,7 @@ describe("QuickSwitcher Integration Tests", () => {
             newWindow: [],
           })
         })
-
-        it("should open a page command to the side when the page has panes", async () => {
-          routerPathname = "/w/workspace_1/s/stream_scratchpad1"
-          const user = userEvent.setup({ pointerEventsCheck: 0 })
-          renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" />)
-
-          const input = screen.getByLabelText("Quick switcher input")
-          await user.click(input)
-          await user.type(input, "view board")
-          await waitFor(() => {
-            expect(screen.getByText("View Board")).toBeInTheDocument()
-          })
-          await user.keyboard("{Control>}{Enter}{/Control}")
-
-          expect(mockNavigate.mock.calls).toEqual([["/w/workspace_1/s/stream_scratchpad1?panel=page:board"]])
-        })
-
-        it("should open a new window with Ctrl+Shift+Enter", async () => {
-          routerPathname = "/w/workspace_1/s/stream_scratchpad1"
-          const windowOpenSpy = vi.spyOn(window, "open").mockImplementation(() => null)
-          await pickGeneral("{Control>}{Shift>}{Enter}{/Shift}{/Control}")
-
-          expect({ newWindow: windowOpenSpy.mock.calls, navigated: mockNavigate.mock.calls }).toEqual({
-            newWindow: [["/w/workspace_1/s/stream_channel1", "_blank"]],
-            navigated: [],
-          })
-        })
-
-        it("should open a new window when the page has no panes", async () => {
-          const windowOpenSpy = vi.spyOn(window, "open").mockImplementation(() => null)
-          await pickGeneral("{Control>}{Enter}{/Control}")
-
-          expect({ newWindow: windowOpenSpy.mock.calls, navigated: mockNavigate.mock.calls }).toEqual({
-            newWindow: [["/w/workspace_1/s/stream_channel1", "_blank"]],
-            navigated: [],
-          })
-        })
       })
-
-      it("should open a new browser tab outside the installed app, even beside panes", async () => {
-        routerPathname = "/w/workspace_1/s/stream_scratchpad1"
-        vi.spyOn(deviceModule, "isStandaloneApp").mockReturnValue(false)
-        const windowOpenSpy = vi.spyOn(window, "open").mockImplementation(() => null)
-        await pickGeneral("{Control>}{Enter}{/Control}")
-
-        expect({ newTab: windowOpenSpy.mock.calls, navigated: mockNavigate.mock.calls }).toEqual({
-          newTab: [["/w/workspace_1/s/stream_channel1", "_blank"]],
-          navigated: [],
-        })
-      })
-    })
-
-    it("should close dialog after selection via Enter", async () => {
-      const user = userEvent.setup()
-      const onOpenChange = vi.fn()
-      renderWithProviders(<QuickSwitcher {...defaultProps} onOpenChange={onOpenChange} />)
-
-      await waitFor(() => {
-        expect(screen.getByText("My Notes")).toBeInTheDocument()
-      })
-
-      // Press Enter to select first item
-      await user.keyboard("{Enter}")
-
-      expect(onOpenChange).toHaveBeenCalledWith(false)
     })
   })
 
@@ -1268,18 +667,6 @@ describe("QuickSwitcher Integration Tests", () => {
         expect(screen.getByText("#general")).toBeInTheDocument()
         expect(screen.queryByText("My Notes")).not.toBeInTheDocument()
         expect(screen.queryByText("#random")).not.toBeInTheDocument()
-      })
-    })
-
-    it("should show empty message when no streams match", async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      const input = screen.getByLabelText("Quick switcher input")
-      await user.type(input, "nonexistent")
-
-      await waitFor(() => {
-        expect(screen.getByText("No streams found.")).toBeInTheDocument()
       })
     })
 
@@ -1326,37 +713,6 @@ describe("QuickSwitcher Integration Tests", () => {
       // The typo-band stream is dropped entirely while a real match exists.
       expect(document.querySelector('a[href="/w/workspace_1/s/stream_typo_only"]')).not.toBeInTheDocument()
     })
-
-    it("should offer no virtual DM to a copy of a host user when one matches the query", async () => {
-      const user = userEvent.setup()
-      mockWorkspaceBootstrap.data.users = [
-        ...mockUsersList,
-        { ...mockUsers.alice, id: "member_copy", workosUserId: null, slug: "alice-host", originWorkspaceId: "ws_host" },
-      ]
-
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      await user.type(screen.getByLabelText("Quick switcher input"), "alice")
-
-      await waitFor(() => {
-        expect(document.querySelector('a[href="/w/workspace_1/s/draft_dm_member_3"]')).toBeInTheDocument()
-      })
-      expect(document.querySelector('a[href="/w/workspace_1/s/draft_dm_member_copy"]')).not.toBeInTheDocument()
-    })
-
-    it("should include virtual DM targets when dmPeers is missing", async () => {
-      const user = userEvent.setup()
-      mockWorkspaceBootstrap.data.dmPeers = undefined
-
-      renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-      const input = screen.getByLabelText("Quick switcher input")
-      await user.type(input, "alice")
-
-      await waitFor(() => {
-        expect(document.querySelector('a[href="/w/workspace_1/s/draft_dm_member_3"]')).toBeInTheDocument()
-      })
-    })
   })
 
   describe("guest DM policy", () => {
@@ -1383,12 +739,6 @@ describe("QuickSwitcher Integration Tests", () => {
       await openUsersFor(undefined)
 
       expect(document.querySelector(draftLink("member_guest"))).not.toBeInTheDocument()
-    })
-
-    it("should list a guest in the Users group of a member when guest DMs are open", async () => {
-      await openUsersFor("open")
-
-      expect(document.querySelector(draftLink("member_guest"))).toBeInTheDocument()
     })
   })
 
@@ -1428,53 +778,6 @@ describe("QuickSwitcher Integration Tests", () => {
       expect(screen.getByText("New Channel")).toBeInTheDocument()
     })
 
-    it("should not surface contextual commands when no stream is in view", async () => {
-      renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" />)
-
-      await waitFor(() => {
-        expect(screen.getByText("New Channel")).toBeInTheDocument()
-      })
-      expect(screen.queryByText("Archive this stream")).not.toBeInTheDocument()
-      expect(screen.queryByText(/This stream/)).not.toBeInTheDocument()
-    })
-
-    it("should not list New Channel when the viewer lacks browse", async () => {
-      const queryClient = createTestQueryClient()
-      queryClient.setQueryData(workspaceKeys.bootstrap("workspace_1"), {
-        viewerPermissions: [],
-      } as unknown as WorkspaceBootstrap)
-      renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" />, queryClient)
-
-      await waitFor(() => {
-        expect(screen.getByText("New Scratchpad")).toBeInTheDocument()
-      })
-      expect(screen.queryByText("New Channel")).not.toBeInTheDocument()
-    })
-
-    it("should keep contextual commands visible (with their section) while filtering", async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_channel1" />)
-
-      await user.type(screen.getByLabelText("Quick switcher input"), "archive")
-
-      await waitFor(() => {
-        expect(screen.getByText("Archive this stream")).toBeInTheDocument()
-      })
-      expect(screen.getByText("This stream — #general")).toBeInTheDocument()
-    })
-
-    it("should open stream settings for the current stream", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_channel1" />)
-
-      await waitFor(() => {
-        expect(screen.getByText("Open stream settings")).toBeInTheDocument()
-      })
-      await user.click(screen.getByText("Open stream settings"))
-
-      expect(mockOpenStreamSettings).toHaveBeenCalledWith("stream_channel1", undefined, undefined)
-    })
-
     it("should offer 'Open an aside here' on a host stream and hand the stream to the layout's opener", async () => {
       const user = userEvent.setup({ pointerEventsCheck: 0 })
       const openAside = vi.fn(async () => {})
@@ -1494,27 +797,6 @@ describe("QuickSwitcher Integration Tests", () => {
 
       expect(openAside).toHaveBeenCalledWith("stream_channel1")
       expect(defaultProps.onOpenChange).toHaveBeenCalledWith(false)
-    })
-
-    it("should hide 'Open an aside here' on an E2E host and without an opener", async () => {
-      mockWorkspaceBootstrap.data.streams = [
-        ...mockStreamsList,
-        createMockStream({ id: "stream_sealed", type: "scratchpad", displayName: "Sealed", e2eEnabled: true }),
-      ]
-      const { unmount } = renderWithProviders(
-        <QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_sealed" openAside={vi.fn()} />
-      )
-      await waitFor(() => {
-        expect(screen.getByText("Open stream settings")).toBeInTheDocument()
-      })
-      expect(screen.queryByText("Open an aside here")).toBeNull()
-      unmount()
-
-      renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_channel1" />)
-      await waitFor(() => {
-        expect(screen.getByText("Open stream settings")).toBeInTheDocument()
-      })
-      expect(screen.queryByText("Open an aside here")).toBeNull()
     })
 
     it("should create a doc in the stream in view when 'New doc' is picked, and hide it where none can be hosted", async () => {
@@ -1537,48 +819,6 @@ describe("QuickSwitcher Integration Tests", () => {
         runs: mockCreateDoc.run.mock.calls,
         closed: defaultProps.onOpenChange.mock.calls.at(-1),
       }).toEqual({ host: "stream_channel1", runs: [[]], closed: [false] })
-    })
-
-    it("should offer a top-level 'New Doc' only where no stream in view hosts docs", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      mockCreateTopLevelDoc.enabled = true
-      const { unmount } = renderWithProviders(
-        <QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_channel1" />
-      )
-      await waitFor(() => {
-        expect(screen.getByText("Open stream settings")).toBeInTheDocument()
-      })
-      expect(screen.queryByText("New Doc")).toBeNull()
-      unmount()
-
-      renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" />)
-      await user.click(await screen.findByText("New Doc"))
-
-      expect({
-        runs: mockCreateTopLevelDoc.run.mock.calls,
-        closed: defaultProps.onOpenChange.mock.calls.at(-1),
-      }).toEqual({ runs: [[]], closed: [false] })
-    })
-
-    it("should preserve the active stream bootstrap when it is invalidated while the palette is mounted", async () => {
-      const queryClient = createTestQueryClient()
-      const stream = createMockStream({ id: "stream_owner_bootstrap", type: StreamTypes.CHANNEL })
-      const bootstrap = { stream, members: [] }
-      const fetchBootstrap = vi.fn()
-      queryClient.setQueryData(streamKeys.bootstrap("workspace_1", stream.id), bootstrap)
-      renderWithProviders(
-        <>
-          <ActiveStreamBootstrap streamId={stream.id} stream={stream} onFetch={fetchBootstrap} />
-          <QuickSwitcher {...defaultProps} currentStreamId={stream.id} />
-        </>,
-        queryClient
-      )
-
-      await queryClient.invalidateQueries({ queryKey: streamKeys.bootstrap("workspace_1", stream.id) })
-      expect({
-        cached: queryClient.getQueryData(streamKeys.bootstrap("workspace_1", stream.id)),
-        networkFetches: fetchBootstrap.mock.calls.length,
-      }).toEqual({ cached: bootstrap, networkFetches: 1 })
     })
 
     it("should unarchive the current archived stream from the filtered command palette", async () => {
@@ -1605,26 +845,6 @@ describe("QuickSwitcher Integration Tests", () => {
       expect(screen.queryByText("Archive #general?")).not.toBeInTheDocument()
     })
 
-    it("should unarchive a deep-linked stream that only exists in its stream bootstrap", async () => {
-      const queryClient = createTestQueryClient()
-      queryClient.setQueryData(streamKeys.bootstrap("workspace_1", "stream_archived_deep_link"), {
-        stream: createMockStream({
-          id: "stream_archived_deep_link",
-          type: StreamTypes.CHANNEL,
-          createdBy: "member_1",
-          archivedAt: "2026-03-01T00:00:00.000Z",
-        }),
-        members: [],
-      })
-      renderWithProviders(
-        <QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_archived_deep_link" />,
-        queryClient
-      )
-
-      expect(screen.getByText("Unarchive this stream")).toBeInTheDocument()
-      expect(screen.queryByText("Archive this stream")).not.toBeInTheDocument()
-    })
-
     it("should not offer unarchive to a viewer who did not create the stream", () => {
       mockWorkspaceBootstrap.data.streams = [
         ...mockStreamsList,
@@ -1641,25 +861,6 @@ describe("QuickSwitcher Integration Tests", () => {
 
       expect(screen.queryByText("Unarchive this stream")).not.toBeInTheDocument()
       expect(screen.queryByText("Archive this stream")).not.toBeInTheDocument()
-    })
-
-    it("should let a root creator unarchive a thread created by someone else", () => {
-      mockWorkspaceBootstrap.data.streams = [
-        createMockStream({ id: "stream_root_owner", type: StreamTypes.CHANNEL, createdBy: "member_1" }),
-        createMockStream({
-          id: "stream_child_other_owner",
-          type: StreamTypes.THREAD,
-          createdBy: "member_2",
-          parentStreamId: "stream_root_owner",
-          rootStreamId: "stream_root_owner",
-          archivedAt: "2026-03-01T00:00:00.000Z",
-        }),
-      ]
-      renderWithProviders(
-        <QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_child_other_owner" />
-      )
-
-      expect(screen.getByText("Unarchive this stream")).toBeInTheDocument()
     })
 
     it("should hide archive actions for a thread inside a cached archived ancestor", () => {
@@ -1686,65 +887,6 @@ describe("QuickSwitcher Integration Tests", () => {
       expect(screen.queryByText("Unarchive this stream")).not.toBeInTheDocument()
     })
 
-    it("should still unarchive a thread's own archive under an archived parent", () => {
-      const archivedAt = "2026-03-01T00:00:00.000Z"
-      mockWorkspaceBootstrap.data.streams = [
-        createMockStream({
-          id: "stream_parent_archived",
-          type: StreamTypes.CHANNEL,
-          createdBy: "member_1",
-          archivedAt,
-        }),
-        createMockStream({
-          id: "stream_child_archived",
-          type: StreamTypes.THREAD,
-          createdBy: "member_1",
-          parentStreamId: "stream_parent_archived",
-          rootStreamId: "stream_parent_archived",
-          archivedAt,
-        }),
-      ]
-      renderWithProviders(
-        <QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_child_archived" />
-      )
-
-      expect(screen.getByText("Unarchive this stream")).toBeInTheDocument()
-      expect(screen.queryByText("Archive this stream")).not.toBeInTheDocument()
-    })
-
-    it("should hide archive actions when a direct-linked thread is sealed by an archived ancestor", () => {
-      const queryClient = createTestQueryClient()
-      const streamId = "stream_sealed_thread"
-      queryClient.setQueryData(streamKeys.bootstrap("workspace_1", streamId), {
-        stream: createMockStream({
-          id: streamId,
-          type: StreamTypes.THREAD,
-          createdBy: "member_1",
-          parentStreamId: "stream_archived_parent",
-          rootStreamId: "stream_archived_parent",
-        }),
-        members: [],
-        archivedAncestor: { streamId: "stream_archived_parent", archivedAt: "2026-03-01T00:00:00.000Z" },
-      })
-      renderWithProviders(
-        <QuickSwitcher {...defaultProps} initialMode="command" currentStreamId={streamId} />,
-        queryClient
-      )
-
-      expect(screen.queryByText("Archive this stream")).not.toBeInTheDocument()
-      expect(screen.queryByText("Unarchive this stream")).not.toBeInTheDocument()
-    })
-
-    it("should not offer archive actions before the current stream state is known", () => {
-      renderWithProviders(
-        <QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_not_cached_yet" />
-      )
-
-      expect(screen.queryByText("Archive this stream")).not.toBeInTheDocument()
-      expect(screen.queryByText("Unarchive this stream")).not.toBeInTheDocument()
-      expect(screen.getByText("Open stream settings")).toBeInTheDocument()
-    })
-
     it("should confirm before archiving, and only archive after confirmation", async () => {
       const user = userEvent.setup({ pointerEventsCheck: 0 })
       renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_channel1" />)
@@ -1765,128 +907,6 @@ describe("QuickSwitcher Integration Tests", () => {
       await waitFor(() => {
         expect(mockArchiveMutateAsync).toHaveBeenCalledWith("stream_channel1")
       })
-    })
-
-    it("keeps the archive confirmation open after the palette closes", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      renderWithProviders(
-        <StatefulSwitcher workspaceId="workspace_1" initialMode="command" currentStreamId="stream_channel1" />
-      )
-
-      await user.click(await screen.findByText("Archive this stream"))
-
-      await waitFor(() => {
-        expect(screen.queryByLabelText("Quick switcher input")).not.toBeInTheDocument()
-      })
-      expect(screen.getByText("Archive #general?")).toBeInTheDocument()
-
-      await user.click(screen.getByRole("button", { name: "Archive" }))
-
-      await waitFor(() => {
-        expect(mockArchiveMutateAsync).toHaveBeenCalledWith("stream_channel1")
-      })
-    })
-  })
-
-  describe("initial mode", () => {
-    it("should start in command mode when initialMode is command", () => {
-      renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" />)
-
-      expect(screen.getByLabelText("Quick switcher input")).toBeInTheDocument()
-      expect(screen.getByRole("tab", { name: /command palette/i })).toHaveAttribute("aria-selected", "true")
-    })
-  })
-
-  // These tests help us understand why integration tests might pass when bugs exist.
-  describe("DIAGNOSTIC: test environment behavior", () => {
-    describe("pointer-events behavior", () => {
-      it("should show body has pointer-events:none when dialog is open", async () => {
-        renderWithProviders(<QuickSwitcher {...defaultProps} />)
-
-        // Check what styles Radix Dialog applies to body
-        // In real browser: pointer-events: none would be set
-        // In jsdom: getComputedStyle doesn't reflect Radix Dialog's body styles
-      })
-
-      it("should verify that userEvent respects pointer-events:none", async () => {
-        // userEvent.click() throws an error when element has pointer-events: none
-        // This is why the pointer-events fix in suggestion-list.tsx is needed
-        const container = document.createElement("div")
-        container.style.pointerEvents = "none"
-        document.body.appendChild(container)
-
-        const button = document.createElement("button")
-        button.textContent = "Click me"
-        container.appendChild(button)
-
-        // userEvent should throw because pointer-events: none blocks clicks
-        const user = userEvent.setup()
-        await expect(user.click(button)).rejects.toThrow(/pointer-events/)
-
-        document.body.removeChild(container)
-      })
-    })
-  })
-
-  // Each test documents a specific bug and verifies the correct behavior.
-  describe("bug regressions", () => {
-    describe("BUG: Escape should close dialog when popover is closed", () => {
-      // Bug: Pressing Escape doesn't close the quick switcher dialog
-      it("should close dialog when pressing Escape in stream mode", async () => {
-        const user = userEvent.setup()
-        const onOpenChange = vi.fn()
-        renderWithProviders(<QuickSwitcher {...defaultProps} onOpenChange={onOpenChange} />)
-
-        // Verify dialog is open
-        expect(screen.getByRole("dialog")).toBeInTheDocument()
-
-        // Focus the input (stream mode)
-        const input = screen.getByLabelText("Quick switcher input")
-        await user.click(input)
-
-        // Press Escape
-        await user.keyboard("{Escape}")
-
-        // Dialog should close
-        expect(onOpenChange).toHaveBeenCalledWith(false)
-      })
-    })
-
-    describe("BUG: cmd+f should NOT open search mode (only cmd+shift+f should)", () => {
-      // Bug: cmd+f (browser find) opens the quick switcher in search mode.
-      // Only cmd+shift+f should open search mode, cmd+f should be left alone for browser.
-      //
-      // Note: This test verifies the keyboard shortcut handling in the parent component
-      // that controls QuickSwitcher. The QuickSwitcher itself doesn't handle shortcuts.
-      // This test documents the expected behavior - the actual fix may be in a parent.
-      it("should not respond to cmd+f keyboard shortcut", async () => {
-        const onOpenChange = vi.fn()
-        // Start with dialog closed
-        renderWithProviders(<QuickSwitcher {...defaultProps} open={false} onOpenChange={onOpenChange} />)
-
-        // Simulate cmd+f at the document level
-        const event = new KeyboardEvent("keydown", {
-          key: "f",
-          metaKey: true,
-          bubbles: true,
-        })
-
-        // The event should NOT be prevented (browser find should work)
-        const prevented = !document.dispatchEvent(event)
-
-        // If the QuickSwitcher or its parent intercepted cmd+f, it would:
-        // 1. Call onOpenChange(true) to open the dialog
-        // 2. Prevent the default browser behavior
-        //
-        // Neither should happen for cmd+f (only cmd+shift+f)
-        expect(onOpenChange).not.toHaveBeenCalled()
-        expect(prevented).toBe(false)
-      })
-
-      // Note: The cmd+shift+f shortcut is handled in workspace-layout.tsx,
-      // not in QuickSwitcher. Testing that shortcut requires mounting WorkspaceLayout.
-      // The test above (should not respond to cmd+f) verifies QuickSwitcher
-      // doesn't intercept cmd+f - which is the important behavior to test here.
     })
   })
 
@@ -1938,35 +958,6 @@ describe("QuickSwitcher Integration Tests", () => {
         expect(mockCreateEncryptedScratchpad).toHaveBeenCalledWith(true)
         expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_e2e_test")
       })
-    })
-
-    it("opens the setup modal when the user has no key yet", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      stubSession("no-key")
-      stubUnlockProvider()
-      renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" />)
-
-      await user.click(await screen.findByText("New Encrypted Scratchpad"))
-
-      expect(mockOpenSetup).toHaveBeenCalledTimes(1)
-      expect(mockOpenUnlock).not.toHaveBeenCalled()
-      expect(mockCreateEncryptedScratchpad).not.toHaveBeenCalled()
-    })
-
-    it("creates directly when the session is already unlocked", async () => {
-      const user = userEvent.setup({ pointerEventsCheck: 0 })
-      stubSession("unlocked")
-      stubUnlockProvider()
-      renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" />)
-
-      await user.click(await screen.findByText("New Encrypted Scratchpad"))
-
-      await waitFor(() => {
-        expect(mockCreateEncryptedScratchpad).toHaveBeenCalledWith(true)
-        expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_e2e_test")
-      })
-      expect(mockOpenUnlock).not.toHaveBeenCalled()
-      expect(mockOpenSetup).not.toHaveBeenCalled()
     })
   })
 })

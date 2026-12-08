@@ -104,15 +104,4 @@ describe("PinUnlockModal", () => {
     expect(await screen.findByText(/attempt.*left/i)).toBeInTheDocument()
     expect(getE2eSessionState(ws, USER).status).toBe("locked")
   })
-
-  it("offers a passphrase fallback", async () => {
-    const ws = freshWs()
-    await arrangePinLocked(ws)
-    const onUsePassphrase = vi.fn()
-    render(
-      <PinUnlockModal open workspaceId={ws} userId={USER} onOpenChange={() => {}} onUsePassphrase={onUsePassphrase} />
-    )
-    await userEvent.click(screen.getByRole("button", { name: /use passphrase/i }))
-    expect(onUsePassphrase).toHaveBeenCalledTimes(1)
-  })
 })

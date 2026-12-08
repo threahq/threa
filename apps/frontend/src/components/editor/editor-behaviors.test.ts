@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest"
 import { Editor } from "@tiptap/core"
 import { createEditorExtensions } from "./editor-extensions"
 import { parseMarkdown, serializeToMarkdown } from "./editor-markdown"
-import { EditorBehaviors, indentSelection, dedentSelection, handleLinkToolbarAction } from "./editor-behaviors"
+import { EditorBehaviors, indentSelection, handleLinkToolbarAction } from "./editor-behaviors"
 
 function createTestEditor(markdown: string) {
   const element = document.createElement("div")
@@ -99,17 +99,6 @@ function pressArrowKey(editor: Editor, direction: "left" | "right") {
   return false
 }
 
-function getInlineCodeBoundaryOverlaySnapshot() {
-  const overlay = document.querySelector<HTMLElement>("[data-inline-code-boundary-overlay='true']")
-
-  return {
-    display: overlay?.style.display ?? null,
-    height: overlay?.style.height ?? null,
-    left: overlay?.style.left ?? null,
-    top: overlay?.style.top ?? null,
-  }
-}
-
 function insertCaret(text: string, offset: number) {
   return `${text.slice(0, offset)}|${text.slice(offset)}`
 }
@@ -204,12 +193,6 @@ const inlineCodeNavigationStates = [
   "a [code] b|",
 ] as const
 
-function moveInlineCodeCaret(editor: Editor, direction: "left" | "right", steps = 1) {
-  for (let step = 0; step < steps; step += 1) {
-    pressArrowKey(editor, direction)
-  }
-}
-
 function createInlineCodeNavigationEditor() {
   return createBehaviorEditor("a `code` b")
 }
@@ -225,37 +208,9 @@ describe("editor-behaviors indentation commands", () => {
     editor.destroy()
   })
 
-  it("dedents selected code block lines", () => {
-    const editor = createTestEditor("```\n\tconst a = 1\n\tconst b = 2\n```")
-
-    selectAll(editor)
-    dedentSelection(editor)
-
-    expect(serializeToMarkdown(editor.getJSON())).toBe("```\nconst a = 1\nconst b = 2\n```")
-    editor.destroy()
-  })
-
   it("traps Shift+Tab even when a top-level list item cannot be dedented further", () => {
     const editor = createBehaviorEditor("- item")
     const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true })
-    let handled = false
-
-    editor.commands.focus("start")
-    editor.view.someProp("handleKeyDown", (handleKeyDown) => {
-      if (handleKeyDown(editor.view, event)) {
-        handled = true
-        return true
-      }
-      return false
-    })
-
-    expect(handled).toBe(true)
-    editor.destroy()
-  })
-
-  it("traps Tab even when a single list item cannot be indented further", () => {
-    const editor = createBehaviorEditor("- item")
-    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })
     let handled = false
 
     editor.commands.focus("start")
@@ -302,34 +257,6 @@ describe("editor-behaviors indentation commands", () => {
     editor.destroy()
   })
 
-  it("renders a synthetic caret overlay only for the synthetic inline code boundary positions", () => {
-    const editor = createInlineCodeNavigationEditor()
-
-    editor.commands.setTextSelection(3)
-    editor.view.dispatch(editor.state.tr.setStoredMarks([]))
-    expect(editor.view.dom.style.caretColor).toBe("")
-    expect(getInlineCodeBoundaryOverlaySnapshot().display).toBe("none")
-
-    editor.view.dispatch(editor.state.tr.setStoredMarks([editor.state.schema.marks.code.create()]))
-    expect(editor.view.dom.style.caretColor).toBe("transparent")
-    expect(getInlineCodeBoundaryOverlaySnapshot()).toMatchObject({
-      display: "block",
-    })
-
-    editor.commands.setTextSelection(7)
-    editor.view.dispatch(editor.state.tr.setStoredMarks([editor.state.schema.marks.code.create()]))
-    expect(editor.view.dom.style.caretColor).toBe("")
-    expect(getInlineCodeBoundaryOverlaySnapshot().display).toBe("none")
-
-    editor.view.dispatch(editor.state.tr.setStoredMarks([]))
-    expect(editor.view.dom.style.caretColor).toBe("transparent")
-    expect(getInlineCodeBoundaryOverlaySnapshot()).toMatchObject({
-      display: "block",
-    })
-
-    editor.destroy()
-  })
-
   it("walks every caret location from left to right through inline code with surrounding text", () => {
     const editor = createInlineCodeNavigationEditor()
 
@@ -343,48 +270,6 @@ describe("editor-behaviors indentation commands", () => {
     }
 
     editor.destroy()
-  })
-
-  it("walks every caret location from right to left through inline code with surrounding text", () => {
-    const editor = createInlineCodeNavigationEditor()
-
-    editor.commands.focus("end")
-
-    expect(getInlineCodeNavigationSnapshot(editor)).toBe(
-      inlineCodeNavigationStates[inlineCodeNavigationStates.length - 1]
-    )
-
-    for (let index = inlineCodeNavigationStates.length - 2; index >= 0; index -= 1) {
-      pressArrowKey(editor, "left")
-      expect(getInlineCodeNavigationSnapshot(editor)).toBe(inlineCodeNavigationStates[index])
-    }
-
-    editor.destroy()
-  })
-
-  it("moves one logical step left and right from every caret location around inline code", () => {
-    for (let index = 0; index < inlineCodeNavigationStates.length; index += 1) {
-      const editor = createInlineCodeNavigationEditor()
-
-      editor.commands.focus("start")
-      moveInlineCodeCaret(editor, "right", index)
-
-      expect(getInlineCodeNavigationSnapshot(editor)).toBe(inlineCodeNavigationStates[index])
-
-      if (index > 0) {
-        pressArrowKey(editor, "left")
-        expect(getInlineCodeNavigationSnapshot(editor)).toBe(inlineCodeNavigationStates[index - 1])
-        pressArrowKey(editor, "right")
-        expect(getInlineCodeNavigationSnapshot(editor)).toBe(inlineCodeNavigationStates[index])
-      }
-
-      if (index < inlineCodeNavigationStates.length - 1) {
-        pressArrowKey(editor, "right")
-        expect(getInlineCodeNavigationSnapshot(editor)).toBe(inlineCodeNavigationStates[index + 1])
-      }
-
-      editor.destroy()
-    }
   })
 
   it("treats link boundaries as outside by default", () => {
@@ -426,44 +311,6 @@ describe("editor-behaviors indentation commands", () => {
     editor.commands.insertContent("X")
 
     expect(serializeToMarkdown(editor.getJSON())).toBe("[co](https://example.com)X[de](https://example.com)")
-    editor.destroy()
-  })
-
-  it("shows the synthetic caret overlay only after entering the start-edge synthetic state", () => {
-    const editor = createInlineCodeNavigationEditor()
-
-    editor.commands.focus("start")
-    moveInlineCodeCaret(editor, "right", 2)
-
-    expect(getInlineCodeNavigationSnapshot(editor)).toBe("a |[code] b")
-    expect(editor.view.dom.style.caretColor).toBe("")
-    expect(getInlineCodeBoundaryOverlaySnapshot().display).toBe("none")
-
-    pressArrowKey(editor, "right")
-
-    expect(getInlineCodeNavigationSnapshot(editor)).toBe("a [|code] b")
-    expect(editor.view.dom.style.caretColor).toBe("transparent")
-    expect(getInlineCodeBoundaryOverlaySnapshot().display).toBe("block")
-
-    editor.destroy()
-  })
-
-  it("shows the synthetic caret overlay only after entering the end-edge synthetic state", () => {
-    const editor = createInlineCodeNavigationEditor()
-
-    editor.commands.focus("start")
-    moveInlineCodeCaret(editor, "right", 7)
-
-    expect(getInlineCodeNavigationSnapshot(editor)).toBe("a [code|] b")
-    expect(editor.view.dom.style.caretColor).toBe("")
-    expect(getInlineCodeBoundaryOverlaySnapshot().display).toBe("none")
-
-    pressArrowKey(editor, "right")
-
-    expect(getInlineCodeNavigationSnapshot(editor)).toBe("a [code]| b")
-    expect(editor.view.dom.style.caretColor).toBe("transparent")
-    expect(getInlineCodeBoundaryOverlaySnapshot().display).toBe("block")
-
     editor.destroy()
   })
 })

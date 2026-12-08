@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react"
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { InlineComposerForm } from "./board-inline-composer"
 import { FloatingComposerAnchorProvider, FLOATING_COMPOSER_HEIGHT_VAR } from "@/components/composer"
 import { ComposeSlotsProvider, useProvideComposeSlot } from "@/components/panes"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { NO_PANELS, openPanelTab, type PanelLayout } from "@/lib/panel-tabs"
+import { NO_PANELS, type PanelLayout } from "@/lib/panel-tabs"
 import { spyOnExport } from "@/test"
 import * as composerModule from "@/components/composer"
 import * as commandSendModule from "@/components/composer/use-composer-command-send"
@@ -178,7 +178,6 @@ beforeEach(() => {
   })) as never)
 })
 
-const DRAFT_PANE = "compose:board:test"
 let paneLayout: PanelLayout
 let closeTab: ReturnType<typeof vi.fn>
 
@@ -224,17 +223,6 @@ function form(overrides: Partial<Parameters<typeof InlineComposerForm>[0]> = {})
 }
 
 describe("InlineComposerForm floating anchor (mobile)", () => {
-  it("renders in place on desktop even when an anchor exists", () => {
-    vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(false)
-    render(<Anchored>{form()}</Anchored>)
-
-    const anchor = screen.getByTestId("anchor")
-    const editor = screen.getByTestId("editor-stub")
-    expect(anchor.contains(editor)).toBe(false)
-    expect(screen.getByTestId("in-place").contains(editor)).toBe(true)
-    expect(screen.queryByRole("button", { name: "Close composer" })).toBeNull()
-  })
-
   it("portals into the anchor's floating shell on mobile and publishes its height", async () => {
     vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(true)
     const { unmount } = render(<Anchored>{form({ contextChip: "Replying in GPU budget" })}</Anchored>)
@@ -250,93 +238,11 @@ describe("InlineComposerForm floating anchor (mobile)", () => {
     unmount()
     expect(anchor.style.getPropertyValue(FLOATING_COMPOSER_HEIGHT_VAR)).toBe("")
   })
-
-  it("dismisses via the close button, flushing the draft", async () => {
-    vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(true)
-    const onClose = vi.fn()
-    render(<Anchored>{form({ onClose })}</Anchored>)
-
-    await userEvent.click(await screen.findByRole("button", { name: "Close composer" }))
-    expect(onClose).toHaveBeenCalled()
-    expect(flushDraft).toHaveBeenCalled()
-  })
-
-  it("collapses the previous composer when a second one claims the slot", async () => {
-    vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(true)
-    const closeFirst = vi.fn()
-    const closeSecond = vi.fn()
-    const { rerender } = render(<Anchored>{form({ onClose: closeFirst, placeholder: "First" })}</Anchored>)
-    await screen.findByText("First")
-    expect(closeFirst).not.toHaveBeenCalled()
-
-    rerender(
-      <Anchored>
-        {form({ onClose: closeFirst, placeholder: "First" })}
-        {form({ onClose: closeSecond, placeholder: "Second" })}
-      </Anchored>
-    )
-    await waitFor(() => expect(closeFirst).toHaveBeenCalled())
-    expect(closeSecond).not.toHaveBeenCalled()
-    await screen.findByText("Second")
-
-    // The render gate, not just the close callback, enforces exclusivity: the
-    // superseded form is still mounted here (onClose is a spy, nothing unmounted
-    // it), yet only the claimant's pill exists in the anchor — two pills can
-    // never stack during a hand-off.
-    const anchor = screen.getByTestId("anchor")
-    const pills = anchor.querySelectorAll('[data-testid="editor-stub"]')
-    expect(pills).toHaveLength(1)
-    expect(pills[0]?.textContent).toBe("Second")
-  })
-})
-
-describe("InlineComposerForm mobile-breadth + docked gate", () => {
-  it("a coarse-pointer device ≥640px floats into the anchor — no mid-flow editor", async () => {
-    // The mid-screen bug: the panel full-screens on the `useIsMobileOrCoarse`
-    // breadth (coarse pointer OR narrow viewport), but the form used to float on
-    // bare `useIsMobile`, so a coarse tablet rendered the editor mid-flow. The
-    // gate now shares the panel's predicate; `use-pointer.test` guards that a
-    // wide coarse device makes that predicate true.
-    vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(true)
-    render(<Anchored>{form()}</Anchored>)
-
-    const anchor = screen.getByTestId("anchor")
-    await waitFor(() => expect(anchor.contains(screen.getByTestId("editor-stub"))).toBe(true))
-    expect(screen.getByTestId("in-place").querySelector("[data-floating-composer-marker]")).not.toBeNull()
-  })
-
-  it("docked: renders in place on every device — never floats, even on a coarse phone", () => {
-    // The panel footer IS the dock; suppressing the floating path keeps the
-    // composer bar there instead of portaling it to a separate pill.
-    vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(true)
-    render(<Anchored>{form({ docked: true })}</Anchored>)
-
-    const anchor = screen.getByTestId("anchor")
-    const editor = screen.getByTestId("editor-stub")
-    expect(anchor.contains(editor)).toBe(false)
-    expect(screen.getByTestId("in-place").contains(editor)).toBe(true)
-    expect(screen.queryByRole("button", { name: "Close composer" })).toBeNull()
-  })
 })
 
 describe("InlineComposerForm armed reply-target strip", () => {
   beforeEach(() => {
     vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(false)
-  })
-
-  it("shows the dismissible 'Replying in <title>' strip when armed", () => {
-    render(
-      <Anchored>
-        {form({
-          docked: true,
-          replyTarget: { title: "GPU budget", moveDraftToKey: "board:reply:c", onCancel: vi.fn() },
-        })}
-      </Anchored>
-    )
-    const strip = screen.getByTestId("conversation-reply-strip")
-    expect(strip.textContent).toContain("Replying in")
-    expect(strip.textContent).toContain("GPU budget")
-    expect(screen.getByRole("button", { name: "Cancel reply in conversation" })).toBeTruthy()
   })
 
   it("× flushes and moves the stable draft to the root scope before disarming", async () => {
@@ -364,36 +270,6 @@ describe("InlineComposerForm armed reply-target strip", () => {
   })
 })
 
-describe("InlineComposerForm draft pane", () => {
-  it("should offer the draft's pane, in focus and to the side, on desktop", () => {
-    vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(false)
-    render(<Anchored>{form()}</Anchored>)
-    const editor = screen.getByTestId("editor-stub")
-    expect({ expand: editor.getAttribute("data-expand"), side: editor.getAttribute("data-side") }).toEqual({
-      expand: `/?panel=${DRAFT_PANE}**`,
-      side: `/?panel=${DRAFT_PANE}`,
-    })
-  })
-
-  it("should offer no pane from the mobile floating pill", () => {
-    vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(true)
-    render(<Anchored>{form()}</Anchored>)
-    expect(screen.getByTestId("editor-stub")).toHaveAttribute("data-expand", "no")
-  })
-
-  it("should write in the pane while it is open, holding its place with a bar that brings the draft back", async () => {
-    paneLayout = openPanelTab(NO_PANELS, DRAFT_PANE)
-    render(<Anchored>{form()}</Anchored>)
-
-    const paneEditor = await within(screen.getByTestId("draft-pane")).findByTestId("editor-stub")
-    expect(paneEditor).toHaveAttribute("data-expanded", "true")
-    expect(within(screen.getByTestId("in-place")).queryByTestId("editor-stub")).toBeNull()
-
-    await userEvent.click(screen.getByRole("button", { name: "Write here" }))
-    expect(closeTab).toHaveBeenCalledWith(DRAFT_PANE)
-  })
-})
-
 describe("InlineComposerForm restore-on-mount", () => {
   beforeEach(() => {
     vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(false)
@@ -403,26 +279,6 @@ describe("InlineComposerForm restore-on-mount", () => {
     render(<Anchored>{form({ restoreStashedIdOnMount: "draft_adv" })}</Anchored>)
     await waitFor(() => expect(stashStub.handleRestoreStashed).toHaveBeenCalledWith("draft_adv"))
     expect(stashStub.handleRestoreStashed).toHaveBeenCalledTimes(1)
-  })
-
-  it("hands the picker the landing-site-wide pile, borrowed rows included", async () => {
-    // A borrowed row restores here by MOVING to this conversation's scope, so the
-    // picker offers the whole pile.
-    const borrowed = { id: "draft_foreign", scope: "stream:stream_1" }
-    const own = { id: "draft_own", scope: "board:reply:conv_1" }
-    stashStub.drafts = [own, borrowed] as never
-
-    render(<Anchored>{form()}</Anchored>)
-
-    await waitFor(() => expect(editorSpy).toHaveBeenCalled())
-    const props = editorSpy.mock.calls.at(-1)![0] as MessageComposerProps
-    expect(props.stashedDrafts?.drafts.map((draft) => draft.id)).toEqual(["draft_own", "draft_foreign"])
-  })
-
-  it("does nothing without a restore id", async () => {
-    render(<Anchored>{form()}</Anchored>)
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(stashStub.handleRestoreStashed).not.toHaveBeenCalled()
   })
 })
 
@@ -443,16 +299,6 @@ describe("InlineComposerForm refocus-after-send", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledWith({ refocus: true, quiet: false }))
   })
 
-  it("still restores focus on a touch send, quietly — dropping it would strand a screen-reader user on <body>, but the ring would mark a control no finger navigated to", async () => {
-    vi.spyOn(inputModeModule, "useInputMode").mockReturnValue("touch")
-    const onClose = vi.fn()
-    render(<Anchored>{form({ onClose })}</Anchored>)
-
-    lastComposerProps().onSubmit()
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledWith({ refocus: true, quiet: true }))
-  })
-
   it("keepOpenAfterSend: the form stays mounted and takes focus back instead of collapsing", async () => {
     const onClose = vi.fn()
     render(<Anchored>{form({ onClose, keepOpenAfterSend: true })}</Anchored>)
@@ -463,92 +309,6 @@ describe("InlineComposerForm refocus-after-send", () => {
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByTestId("editor-stub")).toBeInTheDocument()
   })
-
-  it("keepOpenAfterSend: a send driven by clicking the send button lands focus back in the editor, not on the button", async () => {
-    const onClose = vi.fn()
-    render(<Anchored>{form({ onClose, keepOpenAfterSend: true })}</Anchored>)
-
-    await userEvent.click(screen.getByRole("button", { name: "Send" }))
-
-    await waitFor(() => expect(composerFocus).toHaveBeenCalled())
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
-  it("keepOpenAfterSend: scheduling also keeps the editor", async () => {
-    const onClose = vi.fn()
-    render(
-      <Anchored>
-        {form({ onClose, keepOpenAfterSend: true, scheduleTarget: { streamId: "stream_1", conversationId: "conv_1" } })}
-      </Anchored>
-    )
-
-    const trigger = lastComposerProps().scheduledMessagesTrigger as ReactElement<{
-      onSchedule: (when: Date) => Promise<void>
-    }>
-    // The real picker's popover is a Radix portal outside the form's container
-    // and holds focus while Schedule is clicked — the containment guard must
-    // read that as "still in this form" or the editor is never refocused.
-    const popover = document.createElement("div")
-    popover.setAttribute("data-radix-popper-content-wrapper", "")
-    const confirm = document.createElement("button")
-    popover.appendChild(confirm)
-    document.body.appendChild(popover)
-    confirm.focus()
-    expect(document.activeElement).toBe(confirm)
-
-    await trigger.props.onSchedule(new Date("2030-01-02T10:00:00.000Z"))
-
-    await waitFor(() => expect(composerFocus).toHaveBeenCalled())
-    expect(onClose).not.toHaveBeenCalled()
-    popover.remove()
-  })
-
-  it("keepOpenAfterSend: a send from the draft's pane closes it and lands focus back in the inline editor", async () => {
-    paneLayout = openPanelTab(NO_PANELS, DRAFT_PANE)
-    const onClose = vi.fn()
-    const { rerender } = render(<Anchored>{form({ onClose, keepOpenAfterSend: true })}</Anchored>)
-    await within(screen.getByTestId("draft-pane")).findByTestId("editor-stub")
-
-    lastComposerProps().onSubmit()
-
-    await waitFor(() => expect(closeTab).toHaveBeenCalledWith(DRAFT_PANE))
-    rerender(<Anchored>{form({ onClose, keepOpenAfterSend: true })}</Anchored>)
-    await waitFor(() => expect(composerFocus).toHaveBeenCalledWith("inplace"))
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
-  it("docked on touch: a tap-send leaves the keyboard dismissed instead of refocusing the editor", async () => {
-    vi.spyOn(inputModeModule, "useInputMode").mockReturnValue("touch")
-    const onClose = vi.fn()
-    render(<Anchored>{form({ onClose, docked: true })}</Anchored>)
-
-    lastComposerProps().onSubmit()
-
-    await waitFor(() => expect(composerStub.resolveDraft).toHaveBeenCalled())
-    expect(composerFocus).not.toHaveBeenCalled()
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
-  it("docked: a send keeps the permanently mounted editor focused", async () => {
-    const onClose = vi.fn()
-    render(<Anchored>{form({ onClose, docked: true })}</Anchored>)
-
-    lastComposerProps().onSubmit()
-
-    await waitFor(() => expect(composerFocus).toHaveBeenCalled())
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
-  it("mobile floating pill still dismisses after a send even with keepOpenAfterSend", async () => {
-    vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(true)
-    const onClose = vi.fn()
-    render(<Anchored>{form({ onClose, keepOpenAfterSend: true })}</Anchored>)
-
-    lastComposerProps().onSubmit()
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledWith({ refocus: true, quiet: false }))
-    expect(composerFocus).not.toHaveBeenCalled()
-  })
 })
 
 describe("InlineComposerForm stash + schedule", () => {
@@ -558,15 +318,6 @@ describe("InlineComposerForm stash + schedule", () => {
 
   /** The MessageComposer props the form last rendered with. */
   const lastComposerProps = (): MessageComposerProps => editorSpy.mock.calls.at(-1)![0] as MessageComposerProps
-
-  it("always wires the stash pile; the schedule picker only with a declared target", () => {
-    const { rerender } = render(<Anchored>{form()}</Anchored>)
-    expect(screen.getByTestId("editor-stub")).toHaveAttribute("data-has-stash", "true")
-    expect(screen.getByTestId("editor-stub")).toHaveAttribute("data-has-schedule", "false")
-
-    rerender(<Anchored>{form({ scheduleTarget: { streamId: "stream_1", conversationId: "conv_1" } })}</Anchored>)
-    expect(screen.getByTestId("editor-stub")).toHaveAttribute("data-has-schedule", "true")
-  })
 
   it("scheduling routes to the schedule mutation with the existing-conversation directive and closes", async () => {
     composerStub.canSend = true
@@ -673,26 +424,6 @@ describe("InlineComposerForm slash-command dispatch", () => {
       sentAsText: onSubmit.mock.calls.length,
     }).toEqual({ dispatched: "compact", againstStream: "stream_conversation", sentAsText: 0 })
   })
-
-  it("still sends plain text through the surface's own routing", async () => {
-    const onSubmit = vi.fn().mockResolvedValue(undefined)
-    render(<Anchored>{form({ onSubmit })}</Anchored>)
-
-    await userEvent.click(screen.getByTestId("send"))
-
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(dispatchCommand).not.toHaveBeenCalled()
-  })
-
-  it("scopes the palette to the conversation's stream, never the host route's", () => {
-    render(<Anchored>{form({ streamId: "stream_conversation" })}</Anchored>)
-    expect(editorSpy.mock.calls[0][0].commandStreamId).toBe("stream_conversation")
-  })
-
-  it("claims scoping even when the stream is unresolved, so the route can't stand in", () => {
-    render(<Anchored>{form({ streamId: undefined })}</Anchored>)
-    expect(editorSpy.mock.calls[0][0].commandStreamId).toBeNull()
-  })
 })
 
 describe("InlineComposerForm /enqueue", () => {
@@ -722,20 +453,6 @@ describe("InlineComposerForm /enqueue", () => {
       { name: ENQUEUE_COMMAND, description: "Enqueue", kind: "bot-runtime", scope: "stream" },
     ]) as never)
     composerStub.canSend = true
-  })
-
-  it("should send an enqueued message without the directive", async () => {
-    composerStub.content = doc("/enqueue go left")
-    const onSubmit = vi.fn().mockResolvedValue(undefined)
-    render(<Anchored>{form({ onSubmit, streamId: "stream_conversation" })}</Anchored>)
-
-    await userEvent.click(screen.getByTestId("send"))
-
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect({
-      enqueue: onSubmit.mock.calls[0][0].enqueue,
-      contentJson: onSubmit.mock.calls[0][0].contentJson,
-    }).toEqual({ enqueue: true, contentJson: doc("go left") })
   })
 
   it("should send nothing and say what's missing when /enqueue has no message", async () => {

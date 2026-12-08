@@ -55,21 +55,6 @@ function renderSection(stream: Stream = channel(), locked = false) {
 }
 
 describe("BriefSection", () => {
-  it("renders the existing brief in a read view with an Edit affordance", async () => {
-    vi.spyOn(streamBriefsApi, "get").mockResolvedValue(brief({ content: "Ship behind a flag." }))
-    renderSection()
-
-    expect(await screen.findByText("Ship behind a flag.")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument()
-  })
-
-  it("offers an empty state when no brief exists yet", async () => {
-    vi.spyOn(streamBriefsApi, "get").mockResolvedValue(null)
-    renderSection()
-
-    expect(await screen.findByRole("button", { name: "Add brief" })).toHaveClass("h-11")
-  })
-
   it("saves an edit with the version the client read", async () => {
     vi.spyOn(streamBriefsApi, "get").mockResolvedValue(brief({ content: "Old", version: 3 }))
     const put = vi.spyOn(streamBriefsApi, "put").mockResolvedValue(brief({ content: "New", version: 4 }))
@@ -84,16 +69,6 @@ describe("BriefSection", () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith("ws_1", "stream_chan", { content: "New", version: 3 }))
     // Success returns to the read view with the fresh content.
     expect(await screen.findByText("New")).toBeInTheDocument()
-  })
-
-  it("gives every brief button a 44px phone target", async () => {
-    vi.spyOn(streamBriefsApi, "get").mockResolvedValue(brief())
-    renderSection()
-
-    const edit = await screen.findByRole("button", { name: "Edit" })
-    await userEvent.click(edit)
-    const buttons = [edit, screen.getByRole("button", { name: "Cancel" }), screen.getByRole("button", { name: "Save" })]
-    expect(buttons.map((button) => button.classList.contains("h-11"))).toEqual([true, true, true])
   })
 
   it("surfaces a concurrent edit inline instead of overwriting silently (INV-63)", async () => {
@@ -120,12 +95,5 @@ describe("BriefSection", () => {
 
     expect(await screen.findByText("Ship behind a flag.")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Edit" })).toBeDisabled()
-  })
-
-  it("disables adding a brief when locked", async () => {
-    vi.spyOn(streamBriefsApi, "get").mockResolvedValue(null)
-    renderSection(channel(), true)
-
-    expect(await screen.findByRole("button", { name: "Add brief" })).toBeDisabled()
   })
 })

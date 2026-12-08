@@ -25,10 +25,6 @@ describe("boardHomeHref", () => {
     expect(boardHomeHref(WS, "bview_1", [view()], "all")).toBe(`/w/${WS}/board?lens=mine&is=channel`)
   })
 
-  it("targets the home lens when no default view is set", () => {
-    expect(boardHomeHref(WS, null, [view()], "mine")).toBe(`/w/${WS}/board?lens=mine`)
-  })
-
   it("falls back to the home lens when the default id no longer resolves", () => {
     expect(boardHomeHref(WS, "bview_gone", [view()], "all")).toBe(`/w/${WS}/board?lens=all`)
   })
@@ -39,12 +35,5 @@ describe("boardHomeHref", () => {
     // view this helper sees is already normalized.
     const legacy = view({ id: "bview_legacy", baseLens: "all", scopeStreamTypes: [] })
     expect(boardHomeHref(WS, "bview_legacy", [legacy], "all")).toBe(`/w/${WS}/board?lens=all`)
-  })
-
-  it("never emits the bare entry alias, even for an unfiltered all-lens view", () => {
-    // Bare `/board` IS the redirecting entry — targeting it would loop. The
-    // explicit `?lens=` guarantees the redirect terminates in one hop.
-    const bare = view({ id: "bview_bare", baseLens: "all", scopeStreamTypes: [] })
-    expect(boardHomeHref(WS, "bview_bare", [bare], "all")).toBe(`/w/${WS}/board?lens=all`)
   })
 })

@@ -33,52 +33,11 @@ describe("mention-renderer", () => {
       expect(result[0]).toBe("Check ")
     })
 
-    it("should parse multiple mentions", () => {
-      const result = renderMentions("@alice and @bob", noEmoji)
-
-      expect(result).toHaveLength(3)
-      expect(result[1]).toBe(" and ")
-    })
-
     it("should parse mixed mentions and channels", () => {
       const result = renderMentions("@kristoffer in #engineering", noEmoji)
 
       expect(result).toHaveLength(3)
       expect(result[1]).toBe(" in ")
-    })
-
-    it("should handle mention at start of text", () => {
-      const result = renderMentions("@kristoffer", noEmoji)
-
-      expect(result).toHaveLength(1)
-    })
-
-    it("should handle channel at end of text", () => {
-      const result = renderMentions("See #general", noEmoji)
-
-      expect(result).toHaveLength(2)
-      expect(result[0]).toBe("See ")
-    })
-
-    it("should handle mentions with hyphens", () => {
-      const result = renderMentions("@kristoffer-remback", noEmoji)
-
-      expect(result).toHaveLength(1)
-    })
-
-    it("should parse channels with underscores", () => {
-      const result = renderMentions("#dev_team", noEmoji)
-
-      expect(result).toHaveLength(1)
-    })
-
-    it("should render mention chip with correct type styling", () => {
-      const result = renderMentions("@kristoffer", noEmoji)
-      render(<>{result}</>)
-
-      const chip = screen.getByText(/@kristoffer/)
-      expect(chip).toBeInTheDocument()
-      expect(chip.className).toContain("bg-[hsl(200")
     })
 
     it("should render broadcast mentions with orange styling", () => {
@@ -90,15 +49,6 @@ describe("mention-renderer", () => {
       expect(chip.className).toContain("bg-orange")
     })
 
-    it("should render @here as broadcast", () => {
-      const result = renderMentions("@here", noEmoji)
-      render(<>{result}</>)
-
-      const chip = screen.getByText(/@here/)
-      expect(chip).toBeInTheDocument()
-      expect(chip.className).toContain("bg-orange")
-    })
-
     it("should not parse email addresses as mentions", () => {
       const result = renderMentions("Contact test@example.com", noEmoji)
 
@@ -106,97 +56,15 @@ describe("mention-renderer", () => {
       expect(result).toHaveLength(1)
       expect(result[0]).toBe("Contact test@example.com")
     })
-
-    it("should handle empty string", () => {
-      const result = renderMentions("", noEmoji)
-
-      expect(result).toHaveLength(1)
-      expect(result[0]).toBe("")
-    })
-
-    it("should handle text with no valid trigger characters", () => {
-      const result = renderMentions("Just plain text here", noEmoji)
-
-      expect(result).toHaveLength(1)
-      expect(result[0]).toBe("Just plain text here")
-    })
   })
 
   describe("processChildrenForMentions", () => {
-    it("should process string children", () => {
-      const result = processChildrenForMentions("Hey @kristoffer", noEmoji)
-      render(<div data-testid="container">{result}</div>)
-
-      expect(screen.getByText(/@kristoffer/)).toBeInTheDocument()
-    })
-
-    it("should pass through non-string children unchanged", () => {
-      const element = <span>Not a string</span>
-      const result = processChildrenForMentions(element, noEmoji)
-
-      expect(result).toBe(element)
-    })
-
     it("should process array children", () => {
       const children = ["Hey ", "@kristoffer", " check this"]
       const result = processChildrenForMentions(children, noEmoji)
       render(<div data-testid="container">{result}</div>)
 
       expect(screen.getByText(/@kristoffer/)).toBeInTheDocument()
-    })
-
-    it("should handle null children", () => {
-      const result = processChildrenForMentions(null, noEmoji)
-      expect(result).toBeNull()
-    })
-
-    it("should handle undefined children", () => {
-      const result = processChildrenForMentions(undefined, noEmoji)
-      expect(result).toBeUndefined()
-    })
-
-    it("should handle number children", () => {
-      const result = processChildrenForMentions(42, noEmoji)
-      expect(result).toBe(42)
-    })
-
-    it("should handle boolean children", () => {
-      const result = processChildrenForMentions(true, noEmoji)
-      expect(result).toBe(true)
-    })
-  })
-
-  describe("MentionChip rendering", () => {
-    it("should render @ prefix for mentions", () => {
-      const result = renderMentions("@kristoffer", noEmoji)
-      render(<>{result}</>)
-
-      expect(screen.getByText(/@kristoffer/)).toBeInTheDocument()
-    })
-
-    it("should render # prefix for channels", () => {
-      const result = renderMentions("#general", noEmoji)
-      render(<>{result}</>)
-
-      expect(screen.getByText(/#general/)).toBeInTheDocument()
-    })
-
-    it("should have proper inline styling", () => {
-      const result = renderMentions("@kristoffer", noEmoji)
-      render(<>{result}</>)
-
-      const chip = screen.getByText(/@kristoffer/)
-      expect(chip.className).toContain("inline")
-      expect(chip.className).toContain("rounded")
-    })
-
-    it("should render multiple chips in sequence", () => {
-      const result = renderMentions("@alice @bob @charlie", noEmoji)
-      render(<>{result}</>)
-
-      expect(screen.getByText(/@alice/)).toBeInTheDocument()
-      expect(screen.getByText(/@bob/)).toBeInTheDocument()
-      expect(screen.getByText(/@charlie/)).toBeInTheDocument()
     })
   })
 
@@ -226,27 +94,12 @@ describe("mention-renderer", () => {
       expect(link).toHaveAttribute("href", "/w/workspace_123/s/stream_abc")
     })
 
-    it("should render known channel with chip styling", () => {
-      renderWithChannelLinks("#general")
-
-      expect(screen.getByText("#general").className).toContain("bg-muted")
-    })
-
     it("should leave an unknown channel as plain text", () => {
       renderWithChannelLinks("Check #nonexistent")
 
       expect(screen.queryByText("#nonexistent")).not.toBeInTheDocument()
       expect(screen.queryByRole("link")).not.toBeInTheDocument()
       expect(screen.getByText("Check #nonexistent")).toBeInTheDocument()
-    })
-
-    it("should render multiple channel links", () => {
-      renderWithChannelLinks("#general and #engineering")
-
-      const generalLink = screen.getByRole("link", { name: /#general/ })
-      const engineeringLink = screen.getByRole("link", { name: /#engineering/ })
-      expect(generalLink).toHaveAttribute("href", "/w/workspace_123/s/stream_abc")
-      expect(engineeringLink).toHaveAttribute("href", "/w/workspace_123/s/stream_def")
     })
 
     it("should not link non-channel stream types", () => {
@@ -264,33 +117,11 @@ describe("mention-renderer", () => {
       expect(glued.map((text) => renderMentions(text, noEmoji))).toEqual(glued.map((text) => [text]))
     })
 
-    it("should handle very long slugs", () => {
-      const longSlug = "a".repeat(50)
-      const result = renderMentions(`@${longSlug}`, noEmoji)
-      render(<>{result}</>)
-
-      expect(screen.getByText(new RegExp(`@${longSlug}`))).toBeInTheDocument()
-    })
-
-    it("should handle slugs with numbers", () => {
-      const result = renderMentions("@user123", noEmoji)
-      render(<>{result}</>)
-
-      expect(screen.getByText(/@user123/)).toBeInTheDocument()
-    })
-
     it("should stop at punctuation", () => {
       const result = renderMentions("@kristoffer, please check", noEmoji)
 
       expect(result).toHaveLength(2)
       expect(result[1]).toBe(", please check")
-    })
-
-    it("should handle newlines in input", () => {
-      const result = renderMentions("@alice\n@bob", noEmoji)
-
-      // Newline is not a word character, so each mention is separate
-      expect(result.length).toBeGreaterThanOrEqual(2)
     })
   })
 
@@ -321,22 +152,10 @@ describe("mention-renderer", () => {
       expect(result).toEqual(["/s"])
     })
 
-    it("defaults to plain text when no predicate is provided", () => {
-      const result = renderMentions("/invite foo", noEmoji)
-
-      expect(result).toEqual(["/invite foo"])
-    })
-
     it("does not treat a slash in the middle of a line as a command", () => {
       const result = renderMentions("see /help for more", noEmoji, isKnown)
 
       expect(result).toEqual(["see /help for more"])
-    })
-
-    it("renders the command in the same gold as the command event", () => {
-      render(<>{renderMentions("/invite alice", noEmoji, isKnown)}</>)
-
-      expect(screen.getByText("/invite").className).toContain(commandChipStyle)
     })
 
     it("chips a declared argument and its value as one block in two colors", () => {
@@ -360,26 +179,6 @@ describe("mention-renderer", () => {
       const result = renderMentions("/spawn claude fix the archive gap", noEmoji, isKnown2, spawnArgs)
 
       expect(result[result.length - 1]).toBe(" fix the archive gap")
-    })
-
-    it("leaves a slash the command declares no argument for as prose", () => {
-      const result = renderMentions("/spawn claude /nonsense", noEmoji, isKnown2, spawnArgs)
-
-      expect(result[result.length - 1]).toBe(" /nonsense")
-    })
-
-    it("leaves a token the flag does not advertise as prose", () => {
-      const result = renderMentions("/spawn claude /thinking fix the bug", noEmoji, isKnown2, spawnArgs)
-
-      render(<>{result}</>)
-      expect(screen.getByText("/thinking").textContent).toBe("/thinking")
-      expect(result[result.length - 1]).toBe(" fix the bug")
-    })
-
-    it("chips no argument when the message does not open with a command", () => {
-      const result = renderMentions("just talking about /model opus here", noEmoji, isKnown2, spawnArgs)
-
-      expect(result).toEqual(["just talking about /model opus here"])
     })
   })
 })

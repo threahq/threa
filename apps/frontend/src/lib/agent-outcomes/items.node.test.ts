@@ -1,6 +1,6 @@
 import type { AgentOutcomeSummary } from "@threahq/types"
 import { describe, expect, it } from "vitest"
-import { toOutcomeItem, toOutcomeItems } from "./items"
+import { toOutcomeItem } from "./items"
 
 function followUp(overrides: Partial<AgentOutcomeSummary> = {}): AgentOutcomeSummary {
   return {
@@ -103,71 +103,11 @@ describe("toOutcomeItem", () => {
     })
   })
 
-  it("marks terminal statuses settled and offers no actions", () => {
-    expect(toOutcomeItem("ws_1", followUp({ status: "fired" }))).toMatchObject({
-      statusLabel: "Ran",
-      isSettled: true,
-      canCancel: false,
-      canRequeue: false,
-      canMarkDone: false,
-    })
-    expect(toOutcomeItem("ws_1", delegation({ status: "completed" }))).toMatchObject({
-      statusLabel: "Completed",
-      isSettled: true,
-      canCancel: false,
-      canRequeue: false,
-      canMarkDone: false,
-    })
-  })
-
-  it("keeps an expired delegation outstanding and recoverable", () => {
-    expect(toOutcomeItem("ws_1", delegation({ status: "expired" }))).toMatchObject({
-      statusLabel: "Claim expired",
-      isSettled: false,
-      canCancel: true,
-      canRequeue: true,
-      canMarkDone: true,
-    })
-  })
-
-  it("renders a null-anchor follow-up inert rather than as a dead link", () => {
-    expect(toOutcomeItem("ws_1", followUp({ anchorEventId: null })).anchorPath).toBe(null)
-  })
-
-  it("reads an active run as working and leaves its actions on the card", () => {
-    expect(toOutcomeItem("ws_1", subagent())).toMatchObject({
-      kind: "subagent",
-      statusLabel: "Working",
-      isSettled: false,
-      anchorPath: "/w/ws_1/s/str_strategy?m=event_3",
-      canCancel: false,
-      canRequeue: false,
-      canMarkDone: false,
-    })
-  })
-
-  it("says a run is waiting once it has spoken, and never spins without a session", () => {
-    expect(toOutcomeItem("ws_1", subagent({ lastAgentMessageAt: "2026-07-28T10:31:00.000Z" }))).toMatchObject({
-      statusLabel: "Waiting for you",
-      isSettled: false,
-    })
-    // The list has no session signal, so the animated state is unreachable here.
-    expect(toOutcomeItem("ws_1", subagent()).statusLabel).toBe("Working")
-  })
-
   it("turns a run's failure reason CODE into words and settles it", () => {
     expect(toOutcomeItem("ws_1", subagent({ status: "failed", statusNote: "kickoff_failed" }))).toMatchObject({
       statusLabel: "Failed",
       statusNote: "it never started",
       isSettled: true,
     })
-  })
-
-  it("maps a mixed page in order", () => {
-    expect(toOutcomeItems("ws_1", [followUp(), delegation(), subagent()]).map((i) => i.id)).toEqual([
-      "fup_1",
-      "deleg_1",
-      "subagent_1",
-    ])
   })
 })

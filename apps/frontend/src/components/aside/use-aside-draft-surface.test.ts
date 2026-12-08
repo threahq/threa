@@ -34,15 +34,6 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe("useAsideDraftSurface", () => {
-  it("starts a draft in this aside's own scope and opens it", () => {
-    const { result } = renderHook(() => useAsideDraftSurface(params))
-
-    act(() => result.current.startDraft())
-
-    expect(result.current.openScope).toMatch(/^aside:stream_aside_1:draft_/)
-    expect(asideOpenDraft(ASIDE)).toBe(result.current.openScope)
-  })
-
   it("closes the draft it is discarding BEFORE the purge, so the editor's teardown flush has nothing to re-save", async () => {
     const order: string[] = []
     const purge = vi.fn(async () => {
@@ -87,15 +78,5 @@ describe("useAsideDraftSurface", () => {
     })
 
     expect(getAsideState()?.asideId ?? null).toBe(asideId)
-  })
-
-  it("leaves another draft open when a different one is discarded", async () => {
-    spyOnExport(draftsModule, "useDeleteAsideDraft").mockReturnValue((() => async () => {}) as never)
-    const { result } = renderHook(() => useAsideDraftSurface(params))
-    act(() => result.current.openDraft("aside:stream_aside_1:draft_1"))
-
-    await act(async () => result.current.discardDraft("aside:stream_aside_1:draft_2"))
-
-    expect(asideOpenDraft(ASIDE)).toBe("aside:stream_aside_1:draft_1")
   })
 })

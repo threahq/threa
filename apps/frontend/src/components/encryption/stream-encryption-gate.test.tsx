@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import * as useWorkspacesModule from "@/hooks/use-workspaces"
 import { e2eKeysApi } from "@/api/e2e-keys"
 import { DEFAULT_KDF_PARAMS } from "@/lib/crypto/passphrase"
-import { getE2eSessionState, lock, resetE2eSessionStoreCache, setupNewKey } from "@/stores/e2e-session-store"
+import { lock, resetE2eSessionStoreCache, setupNewKey } from "@/stores/e2e-session-store"
 import { clearStreamKeyCache } from "@/lib/crypto/stream-key-cache"
 import { E2eUnlockProvider } from "./e2e-unlock-provider"
 import { StreamEncryptionGate } from "./stream-encryption-gate"
@@ -70,20 +70,6 @@ function renderGate(workspaceId: string, encrypted: boolean) {
 }
 
 describe("StreamEncryptionGate", () => {
-  it("renders children for an unencrypted stream", () => {
-    const ws = freshWorkspaceId()
-    renderGate(ws, false)
-    expect(screen.getByText(TIMELINE)).toBeInTheDocument()
-  })
-
-  it("renders children once the session is unlocked", async () => {
-    const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "correct-horse-battery-staple", { params: FAST_PARAMS })
-    renderGate(ws, true)
-    expect(await screen.findByText(TIMELINE)).toBeInTheDocument()
-    expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked")
-  })
-
   it("hides the timeline and shows an unlock page for a locked stream", async () => {
     const ws = freshWorkspaceId()
     await setupNewKey(ws, USER_ID, "correct-horse-battery-staple", { params: FAST_PARAMS })

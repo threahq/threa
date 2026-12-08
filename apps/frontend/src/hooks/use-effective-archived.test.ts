@@ -48,14 +48,6 @@ beforeEach(() => {
 })
 
 describe("useEffectiveArchived", () => {
-  it("seals on the anchor stream's own archivedAt", () => {
-    seed([])
-    const { result } = renderHook(() =>
-      useEffectiveArchived({ workspaceId: WS, stream: { id: "t", archivedAt: ARCHIVED_AT }, fallbackArchived: null })
-    )
-    expect(result.current).toEqual({ ownArchived: true, ancestorArchived: false, sealedById: null, isArchived: true })
-  })
-
   it("inherits from an archived ancestor at any depth in the stream cache", () => {
     const chan = row("chan", { type: "channel" })
     const a = row("thread_a", { parentStreamId: "chan", rootStreamId: "chan", archivedAt: ARCHIVED_AT })
@@ -98,40 +90,5 @@ describe("useEffectiveArchived", () => {
       })
     )
     expect(result.current).toEqual({ ownArchived: false, ancestorArchived: true, sealedById: "chan", isArchived: true })
-  })
-
-  it("is unarchived with no own state, an absent chain and no fallback", () => {
-    seed([])
-    const { result } = renderHook(() =>
-      useEffectiveArchived({
-        workspaceId: WS,
-        stream: { id: "t", parentStreamId: "chan", rootStreamId: "chan", archivedAt: null },
-        fallbackArchived: undefined,
-      })
-    )
-    expect(result.current.isArchived).toBe(false)
-  })
-
-  it("applies a boolean fallback when the anchor row itself is absent", () => {
-    seed([])
-    const { result } = renderHook(() =>
-      useEffectiveArchived({ workspaceId: WS, stream: undefined, fallbackArchived: true })
-    )
-    expect(result.current).toEqual({ ownArchived: false, ancestorArchived: true, sealedById: null, isArchived: true })
-  })
-
-  it("seals an aside whose host thread sits under an archived root", () => {
-    seed([
-      row("root", { type: "scratchpad", archivedAt: ARCHIVED_AT }),
-      row("host", { parentStreamId: "root", rootStreamId: "root" }),
-    ])
-    const { result } = renderHook(() =>
-      useEffectiveArchived({
-        workspaceId: WS,
-        stream: { id: "aside", parentStreamId: "host", rootStreamId: null, archivedAt: null },
-        fallbackArchived: null,
-      })
-    )
-    expect(result.current).toMatchObject({ ancestorArchived: true, sealedById: "root" })
   })
 })

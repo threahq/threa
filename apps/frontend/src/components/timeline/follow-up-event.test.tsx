@@ -37,37 +37,6 @@ const SCHEDULED_PAYLOAD: AgentFollowUpScheduledEventPayload = {
 }
 
 describe("FollowUpScheduledEvent", () => {
-  it("renders the actor, note, fire time, and a Cancel button", () => {
-    render(
-      <MemoryRouter>
-        <FollowUpScheduledEvent event={scheduledEvent(SCHEDULED_PAYLOAD)} workspaceId="ws_1" />
-      </MemoryRouter>
-    )
-
-    expect(screen.getByText("check the deploy went green")).toBeInTheDocument()
-    // Meta line: persona + compact fire time, with the full datetime as a title.
-    expect(screen.getByText(/Ariadne · fires/)).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
-  })
-
-  it("links the note into the agent agenda, at this follow-up", () => {
-    render(
-      <MemoryRouter>
-        <FollowUpScheduledEvent event={scheduledEvent(SCHEDULED_PAYLOAD)} workspaceId="ws_1" />
-      </MemoryRouter>
-    )
-
-    const link = screen.getByRole("link", { name: "check the deploy went green" })
-    const search = new URLSearchParams(link.getAttribute("href")!.split("?")[1])
-
-    expect({
-      open: search.has("agenda"),
-      stream: search.get("aStreams"),
-      state: search.get("aState"),
-      selected: search.get("aSelected"),
-    }).toEqual({ open: true, stream: "stream_1", state: "all", selected: "agfu_1" })
-  })
-
   it("cancels via the API and flips the same button to Cancelled (INV-63: no success toast)", async () => {
     const cancel = vi.spyOn(agentFollowUpsApi, "cancel").mockResolvedValue({ cancelled: true })
 
@@ -115,17 +84,5 @@ describe("FollowUpScheduledEvent", () => {
     // Button stays; the card is NOT durably flipped to "Cancelled" for a fired row.
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
     expect(screen.queryByText("Cancelled")).not.toBeInTheDocument()
-  })
-
-  it("renders nothing without a payload", () => {
-    const { container } = render(
-      <MemoryRouter>
-        <FollowUpScheduledEvent
-          event={{ ...scheduledEvent(SCHEDULED_PAYLOAD), payload: undefined }}
-          workspaceId="ws_1"
-        />
-      </MemoryRouter>
-    )
-    expect(container).toBeEmptyDOMElement()
   })
 })

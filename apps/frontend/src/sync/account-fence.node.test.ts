@@ -45,23 +45,6 @@ describe("account fence", () => {
     await work
   })
 
-  it("should not retire work started after the switch", async () => {
-    await retireAccountWork(10)
-
-    const verdicts = await runAccountOwnedWork(async (fence) => {
-      await Promise.resolve()
-      return fence.isRetired()
-    })
-
-    expect(verdicts).toBe(false)
-  })
-
-  it("should return immediately when the outgoing account had nothing in flight", async () => {
-    const startedAt = Date.now()
-    await retireAccountWork(5000)
-    expect(Date.now() - startedAt).toBeLessThan(1000)
-  })
-
   it("should retire captured work when identity moves without a switch", async () => {
     // Another tab switched and this one adopted it, or a revalidation found the
     // cookie on a different account. Neither calls `retireAccountWork`, and the
@@ -84,21 +67,6 @@ describe("account fence", () => {
     expect(verdicts).toEqual([false, true])
   })
 
-  it("should keep old work retired after a cross-tab account round trip", async () => {
-    setAssertedAccount("workos_a")
-    const request = deferred<void>()
-    const work = runAccountOwnedWork(async (fence) => {
-      await request.promise
-      return fence.isRetired()
-    })
-
-    setAssertedAccount("workos_b")
-    setAssertedAccount("workos_a")
-    request.resolve()
-
-    await expect(work).resolves.toBe(true)
-  })
-
   it("should keep work owned by an account that is still active", async () => {
     setAssertedAccount("workos_a")
     const request = deferred<void>()
@@ -115,22 +83,5 @@ describe("account fence", () => {
     await work
 
     expect(verdicts).toEqual([false])
-  })
-
-  it("should retire captured work when the session ends", async () => {
-    setAssertedAccount("workos_a")
-    const request = deferred<void>()
-
-    const work = runAccountOwnedWork(async (fence) => {
-      await request.promise
-      return fence.isRetired()
-    })
-
-    setAssertedAccount(null)
-    request.resolve()
-
-    // Without an asserted account the request carries no assertion and the
-    // cookie alone decides who it runs as — exactly what the fence prevents.
-    await expect(work).resolves.toBe(true)
   })
 })

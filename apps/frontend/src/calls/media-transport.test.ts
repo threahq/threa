@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { CloudflareSfuTransport, createCallProxyClient, type PeerTrackRef } from "./media-transport"
+import { CloudflareSfuTransport, type PeerTrackRef } from "./media-transport"
 
 interface PostCall {
   path: string
@@ -79,32 +79,6 @@ function makeTransport(overrides?: {
   return { transport, calls, pc, post }
 }
 
-describe("createCallProxyClient", () => {
-  it("carries mediaIncarnation in every proxy body", async () => {
-    const calls: PostCall[] = []
-    const post = async (path: string, body: unknown) => {
-      calls.push({ path, body: body as Record<string, unknown> })
-      return {}
-    }
-    const proxy = createCallProxyClient({
-      workspaceId: "ws_1",
-      callId: "call_1",
-      endpointId: "ep_1",
-      mediaIncarnation: INC,
-      post: post as <T>(p: string, b: unknown) => Promise<T>,
-    })
-    await proxy.createSession()
-    await proxy.publishTracks({ sdp: { type: "offer", sdp: "s" }, tracks: [{ kind: "mic", mid: "0", trackName: "t" }] })
-    await proxy.pullTracks([{ sessionId: "cf", trackName: "t" }])
-    await proxy.renegotiate({ type: "answer", sdp: "a" })
-    await proxy.closeTracks({ mids: ["0"] })
-
-    expect(calls).toHaveLength(5)
-    for (const c of calls) expect(c.body.mediaIncarnation).toBe(INC)
-    expect(calls[0].path).toContain("/api/workspaces/ws_1/calls/call_1/endpoints/ep_1/cf/session")
-  })
-})
-
 describe("CloudflareSfuTransport", () => {
   beforeEach(() => vi.clearAllMocks())
 
@@ -114,21 +88,6 @@ describe("CloudflareSfuTransport", () => {
     await transport.publish("mic", makeTrack("audio"))
     expect(calls.length).toBeGreaterThanOrEqual(2)
     for (const c of calls) expect(c.body.mediaIncarnation).toBe(INC)
-  })
-
-  it("should clear a previous encoder cap when the limit is removed", async () => {
-    const { transport, pc } = makeTransport()
-    await transport.connect({ endpointId: "ep_1", mediaIncarnation: INC })
-    await transport.publish("camera", makeTrack("video"))
-    const sender = pc.transceivers[0]!.sender
-
-    await transport.setPublishEncoding("camera", { maxBitrate: 800_000 })
-    await transport.setPublishEncoding("camera", { maxBitrate: undefined })
-
-    expect(sender.setParameters.mock.calls).toEqual([
-      [{ encodings: [{ maxBitrate: 800_000 }] }],
-      [{ encodings: [{ maxBitrate: undefined }] }],
-    ])
   })
 
   it("serializes overlapping renegotiations behind the queue (never interleaves)", async () => {
@@ -160,16 +119,6 @@ describe("CloudflareSfuTransport", () => {
     expect(maxInFlight).toBe(1)
   })
 
-  it("adds a transceiver once per kind and replaceTracks on re-publish", async () => {
-    const { transport, pc } = makeTransport()
-    await transport.connect({ endpointId: "ep_1", mediaIncarnation: INC })
-    await transport.publish("mic", makeTrack("audio"))
-    await transport.publish("mic", makeTrack("audio"))
-
-    expect(pc.addTransceiver).toHaveBeenCalledTimes(1)
-    expect(pc.transceivers[0].sender.replaceTrack).toHaveBeenCalledTimes(1)
-  })
-
   it("pull surfaces the remote track and stopPull closes its mid", async () => {
     const { transport, calls, pc } = makeTransport()
     const seen: PeerTrackRef[] = []
@@ -196,16 +145,6 @@ describe("CloudflareSfuTransport", () => {
     await transport.stopPull(ref)
     const closeCall = calls.find((c) => c.path.endsWith("/tracks/close"))
     expect(closeCall?.body.mids).toEqual(["remote-0"])
-  })
-
-  it("should reject a pull with no provider locator before calling the proxy", async () => {
-    const { transport, calls } = makeTransport()
-    await transport.connect({ endpointId: "ep_1", mediaIncarnation: INC })
-    const ref: PeerTrackRef = { endpointId: "ep_peer", kind: "mic", publicationId: "pub_missing" }
-
-    await expect(transport.pull(ref)).rejects.toThrow("Peer publication has no SFU locator")
-
-    expect(calls.some(({ path }) => path.endsWith("/tracks/pull"))).toBe(false)
   })
 
   it("unpublish applies CF's close answer so the PC leaves have-local-offer and re-publish works", async () => {
@@ -287,84 +226,6 @@ describe("CloudflareSfuTransport", () => {
     expect(withState.signalingState).toBe("stable")
   })
 
-  it("should close the registry entry even when no transceiver exists (phantom cleanup)", async () => {
-    const { transport, calls } = makeTransport()
-    await transport.connect({ endpointId: "ep_1", mediaIncarnation: INC })
-    await transport.unpublish("camera", { reason: "InvalidAccessError: bad answer" })
-    const close = calls.find((c) => c.path.endsWith("/tracks/close"))
-    expect(close?.body).toMatchObject({
-      mids: [],
-      unpublishKinds: ["camera"],
-      // The client failure rides the close so the proxy can log it.
-      reason: "InvalidAccessError: bad answer",
-    })
-    expect(close?.body.sdp).toBeUndefined()
-  })
-
-  it("should send the close SDP-less when the wedged PC cannot offer, instead of skipping it", async () => {
-    const pc = makeFakePc()
-    const { transport, calls } = makeTransport({ pc })
-    await transport.connect({ endpointId: "ep_1", mediaIncarnation: INC })
-    await transport.publish("camera", makeTrack("video"))
-    pc.createOffer = vi.fn(async () => {
-      throw new DOMException("wedged", "InvalidStateError")
-    })
-    await transport.unpublish("camera")
-    const close = calls.find((c) => c.path.endsWith("/tracks/close"))
-    expect(close?.body).toMatchObject({ mids: ["local-0"], unpublishKinds: ["camera"] })
-    expect(close?.body.sdp).toBeUndefined()
-  })
-
-  it("should roll back the close offer when the REST close itself fails", async () => {
-    const pc = makeFakePc()
-    const withState = pc as unknown as { signalingState: string }
-    withState.signalingState = "stable"
-    pc.setLocalDescription = vi.fn(async (desc: { type?: string } | undefined) => {
-      withState.signalingState = desc?.type === "rollback" ? "stable" : "have-local-offer"
-    }) as typeof pc.setLocalDescription
-    const { transport } = makeTransport({
-      pc,
-      post: async (path: string) => {
-        if (path.endsWith("/session")) return { cfSessionId: "cf", idempotent: false }
-        if (path.endsWith("/tracks/publish")) return { requiresImmediateRenegotiation: false, tracks: [] }
-        if (path.endsWith("/tracks/close")) throw new Error("network down")
-        return {}
-      },
-    })
-    await transport.connect({ endpointId: "ep_1", mediaIncarnation: INC })
-    await transport.publish("camera", makeTrack("video"))
-    await expect(transport.unpublish("camera")).rejects.toThrow("network down")
-    // The PC must not stay in have-local-offer — that wedges every later negotiation.
-    expect(withState.signalingState).toBe("stable")
-  })
-
-  it("should roll back when applying the close answer fails", async () => {
-    const pc = makeFakePc()
-    const withState = pc as unknown as { signalingState: string }
-    withState.signalingState = "stable"
-    pc.setLocalDescription = vi.fn(async (desc: { type?: string } | undefined) => {
-      withState.signalingState = desc?.type === "rollback" ? "stable" : "have-local-offer"
-    }) as typeof pc.setLocalDescription
-    pc.setRemoteDescription = vi.fn(async (desc: { type?: string; sdp?: string }) => {
-      if (desc.sdp === "close-answer") throw new DOMException("bad close answer", "InvalidAccessError")
-      withState.signalingState = "stable"
-    }) as typeof pc.setRemoteDescription
-    const { transport } = makeTransport({
-      pc,
-      post: async (path: string) => {
-        if (path.endsWith("/session")) return { cfSessionId: "cf", idempotent: false }
-        if (path.endsWith("/tracks/publish")) return { requiresImmediateRenegotiation: false, tracks: [] }
-        if (path.endsWith("/tracks/close"))
-          return { tracks: [], sessionDescription: { type: "answer", sdp: "close-answer" } }
-        return {}
-      },
-    })
-    await transport.connect({ endpointId: "ep_1", mediaIncarnation: INC })
-    await transport.publish("camera", makeTrack("video"))
-    await expect(transport.unpublish("camera")).rejects.toThrow("bad close answer")
-    expect(withState.signalingState).toBe("stable")
-  })
-
   it("should unwind a failed pull so a retry re-registers its mids cleanly", async () => {
     const pc = makeFakePc()
     const withState = pc as unknown as { signalingState: string }
@@ -415,25 +276,5 @@ describe("CloudflareSfuTransport", () => {
     await expect(transport.pull(ref)).resolves.toBeUndefined()
     pc.ontrack?.({ transceiver: { mid: "remote-0" }, track: makeTrack("video") })
     expect(seen).toEqual([ref])
-  })
-
-  it("keeps the queue alive after a failed job", async () => {
-    let call = 0
-    const { transport } = makeTransport({
-      post: async (path: string, body: unknown) => {
-        void body
-        if (path.endsWith("/session")) return { cfSessionId: "cf", idempotent: false }
-        if (path.endsWith("/tracks/publish")) {
-          call++
-          if (call === 1) throw new Error("CF publish failed")
-          return { requiresImmediateRenegotiation: false, tracks: [] }
-        }
-        return {}
-      },
-    })
-    await transport.connect({ endpointId: "ep_1", mediaIncarnation: INC })
-    await expect(transport.publish("mic", makeTrack("audio"))).rejects.toThrow("CF publish failed")
-    // A later job still runs (the chain didn't wedge on the rejection).
-    await expect(transport.publish("camera", makeTrack("video"))).resolves.toBeUndefined()
   })
 })

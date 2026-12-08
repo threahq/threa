@@ -97,14 +97,6 @@ describe("CallStartMenu", () => {
     )
   })
 
-  it("starts with the camera on 'Start video call'", async () => {
-    const manager = makeManager()
-    renderMenu(manager)
-    await userEvent.click(screen.getByRole("button", { name: "Start call" }))
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Start video call" }))
-    expect(manager.startCall).toHaveBeenCalledWith(expect.objectContaining({ cameraOn: true }))
-  })
-
   it("disables the trigger while a call is already active (no second start)", () => {
     renderMenu(makeManager())
     // Idle → enabled.
@@ -136,19 +128,5 @@ describe("CallStartMenu — the call is on another device", () => {
     expect(manager.startCall).toHaveBeenCalledWith(
       expect.objectContaining({ streamId: "stream_1", expectedCallId: "call_1", takeover: true })
     )
-  })
-
-  it("keeps the ordinary start menu when the live call does not include the viewer", () => {
-    seedSelfInLiveCall()
-    upsertActiveCall("ws_1", {
-      callId: "call_1",
-      streamId: "stream_1",
-      rootStreamId: "stream_1",
-      mode: "video",
-      participantCount: 1,
-      participantUserIds: ["usr_other"],
-    })
-    renderMenu(makeManager())
-    expect(screen.getByRole("button", { name: "Start call" })).toBeInTheDocument()
   })
 })

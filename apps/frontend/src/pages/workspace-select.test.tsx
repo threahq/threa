@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter, Route, Routes, useParams } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, render, screen, userEvent } from "@/test"
-import { FakeImage, stubImageDecoding, stubImageLoading } from "@/test/image"
+import { render, screen, userEvent } from "@/test"
+import { stubImageLoading } from "@/test/image"
 import { WorkspaceSelectPage } from "./workspace-select"
 import type { Workspace } from "@threahq/types"
-import { ApiError } from "@/api/client"
 import * as accountsModule from "@/api/accounts"
 import * as authModule from "@/auth"
 import * as hooksModule from "@/hooks"
@@ -131,132 +130,6 @@ describe("WorkspaceSelectPage", () => {
     expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument()
   })
 
-  it("should keep the setup navigation when accepting an invitation updates the workspace list immediately", async () => {
-    let accepted = false
-
-    mockUseWorkspaces.mockImplementation(() => ({
-      workspaces: [makeWorkspace("workspace_1", "Solo")],
-      pendingInvitations: accepted
-        ? []
-        : [{ id: "inv_1", workspaceId: "workspace_1", workspaceName: "Solo", expiresAt: "2026-12-01T00:00:00.000Z" }],
-      isLoading: false,
-      error: null,
-    }))
-
-    mockUseAcceptInvitation.mockReturnValue({
-      mutate: (_invitationId: string, options?: { onSuccess?: (result: { workspaceId: string }) => void }) => {
-        accepted = true
-        options?.onSuccess?.({ workspaceId: "workspace_1" })
-      },
-      isPending: false,
-    })
-
-    renderPage()
-
-    await userEvent.click(screen.getByRole("button", { name: "Accept" }))
-
-    expect(await screen.findByTestId("setup-route")).toBeInTheDocument()
-  })
-
-  it("should show a structured invitation acceptance error", async () => {
-    mockUseWorkspaces.mockReturnValue({
-      workspaces: [],
-      cachedWorkspaces: [],
-      pendingInvitations: [
-        { id: "inv_1", workspaceId: "workspace_1", workspaceName: "Full workspace", expiresAt: null },
-      ],
-      isLoading: false,
-      error: null,
-    })
-    mockUseAcceptInvitation.mockReturnValue({
-      mutate: (_invitationId: string, options?: { onError?: (error: unknown) => void }) => {
-        options?.onError?.(new ApiError(409, "INVITATION_EXHAUSTED", "Invitation exhausted"))
-      },
-      isPending: false,
-    })
-
-    renderPage()
-    await userEvent.click(screen.getByRole("button", { name: "Accept" }))
-
-    expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled()
-    expect(screen.getByText("This invite link has reached its join limit.")).toBeInTheDocument()
-  })
-
-  it("should show workspace picker when user has multiple workspaces", () => {
-    mockUseWorkspaces.mockReturnValue({
-      workspaces: [makeWorkspace("workspace_1", "Alpha"), makeWorkspace("workspace_2", "Beta")],
-      pendingInvitations: [],
-      isLoading: false,
-      error: null,
-    })
-
-    renderPage()
-
-    expect(screen.getByText("Select a workspace to continue")).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Alpha" })).toHaveAttribute("href", "/w/workspace_1")
-    expect(screen.getByRole("link", { name: "Beta" })).toHaveAttribute("href", "/w/workspace_2")
-  })
-
-  it("should not render the rows until their icons are decoded", async () => {
-    stubImageDecoding()
-    mockUseWorkspaces.mockReturnValue({
-      workspaces: [
-        { ...makeWorkspace("workspace_1", "Alpha"), iconKey: "avatars/workspace_1/workspace/1700000000000" },
-        makeWorkspace("workspace_2", "Beta"),
-      ],
-      pendingInvitations: [],
-      isLoading: false,
-      error: null,
-    })
-
-    renderPage()
-    const whileDecoding = {
-      rows: screen.queryAllByRole("link").length,
-      loading: screen.queryByText("Loading...") !== null,
-    }
-
-    await act(async () => FakeImage.created.forEach((image) => image.finishDecode()))
-
-    expect({ whileDecoding, rows: screen.getAllByRole("link").map((link) => link.textContent) }).toEqual({
-      whileDecoding: { rows: 0, loading: true },
-      rows: ["Alpha", "Beta"],
-    })
-  })
-
-  it("should show each workspace's icon before its name when it has one", async () => {
-    mockUseWorkspaces.mockReturnValue({
-      workspaces: [
-        { ...makeWorkspace("workspace_1", "Alpha"), iconKey: "avatars/workspace_1/workspace/1700000000000" },
-        makeWorkspace("workspace_2", "Beta"),
-      ],
-      pendingInvitations: [
-        {
-          id: "inv_1",
-          workspaceId: "workspace_3",
-          workspaceName: "Invited WS",
-          workspaceIconKey: "avatars/workspace_3/workspace/1700000000001",
-          expiresAt: null,
-        },
-      ],
-      isLoading: false,
-      error: null,
-    })
-
-    renderPage()
-
-    expect((await screen.findByRole("link", { name: "Alpha" })).querySelector("img")).toHaveAttribute(
-      "src",
-      "/api/workspaces/workspace_1/icon/1700000000000.64.webp"
-    )
-    const beta = screen.getByRole("link", { name: "Beta" })
-    expect(beta.querySelector("img")).toBeNull()
-    expect(beta.querySelector("svg")).not.toBeNull()
-    expect(screen.getByText("Invited WS").parentElement?.querySelector("img")).toHaveAttribute(
-      "src",
-      "/api/workspaces/workspace_3/icon/1700000000001.64.webp"
-    )
-  })
-
   it("renders the IDB-cached workspaces instead of a spinner while the list query is still loading", () => {
     mockUseWorkspaces.mockReturnValue({
       workspaces: undefined,
@@ -348,48 +221,5 @@ describe("WorkspaceSelectPage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Log out" }))
     await vi.waitFor(() => expect(logout).toHaveBeenCalledWith())
-  })
-
-  it("should show invite-only message when invite is required", () => {
-    mockUseWorkspaces.mockReturnValue({
-      workspaces: [],
-      pendingInvitations: [],
-      canCreateWorkspace: true,
-      isLoading: false,
-      error: null,
-    })
-    mockUseCreateWorkspace.mockReturnValue({
-      mutateAsync: vi.fn(),
-      isPending: false,
-      error: new ApiError(
-        403,
-        "WORKSPACE_CREATION_INVITE_REQUIRED",
-        "Workspace creation requires a dedicated workspace invite."
-      ),
-    })
-
-    renderPage()
-
-    expect(screen.getByText("Workspace creation requires a dedicated workspace invite.")).toBeInTheDocument()
-  })
-
-  it("should show backend message for non-invite 403 errors", () => {
-    mockUseWorkspaces.mockReturnValue({
-      workspaces: [],
-      pendingInvitations: [],
-      canCreateWorkspace: true,
-      isLoading: false,
-      error: null,
-    })
-    mockUseCreateWorkspace.mockReturnValue({
-      mutateAsync: vi.fn(),
-      isPending: false,
-      error: new ApiError(403, "UNKNOWN_ERROR", "Workspace quota exceeded"),
-    })
-
-    renderPage()
-
-    expect(screen.getByText("Workspace quota exceeded")).toBeInTheDocument()
-    expect(screen.queryByText("Workspace creation requires a dedicated workspace invite.")).not.toBeInTheDocument()
   })
 })

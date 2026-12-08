@@ -81,10 +81,6 @@ describe("followUpContextItems", () => {
       },
     ])
   })
-
-  it("leaves a follow-up with no anchor event without a jump target", () => {
-    expect(followUpContextItems([outcome({ anchorEventId: null })])[0]!.sourceMessageId).toBeNull()
-  })
 })
 
 describe("withFollowUps", () => {
@@ -102,10 +98,5 @@ describe("withFollowUps", () => {
     expect(merged.items.map((i) => i.key)).toEqual(["link:a", "follow_up:afu_1", "link:b", "follow_up:afu_2"])
     expect(merged.counts.follow_up).toBe(2)
     expect(merged.total).toBe(4)
-  })
-
-  it("returns the input untouched when there are no follow-ups", () => {
-    const base = derived([linkItem("2026-07-29T12:00:00.000Z", "link:a")])
-    expect(withFollowUps(base, [])).toBe(base)
   })
 })

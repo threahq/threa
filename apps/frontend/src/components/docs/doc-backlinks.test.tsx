@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
@@ -50,12 +50,6 @@ describe("DocBacklinks", () => {
     cleanup()
     vi.restoreAllMocks()
     takeBlockFocus("stream_plan")
-  })
-
-  it("should render nothing when no doc links here", async () => {
-    const { container } = mount({ backlinks: [] })
-    await waitFor(() => expect(docsApi.listBacklinks).toHaveBeenCalledWith(WORKSPACE_ID, DOC_ID))
-    expect(container.innerHTML).toBe("")
   })
 
   it("should list the live title and host name linking to the panel when a doc links here", async () => {

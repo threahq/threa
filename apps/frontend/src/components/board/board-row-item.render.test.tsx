@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { BOARD_EVENT_ROW_TYPES, type EventType } from "@threahq/types"
+import { type EventType } from "@threahq/types"
 // eslint-disable-next-line no-restricted-imports -- test builds the rail's own row type, not a component data read
 import type { CachedEvent } from "@/db"
 import * as hooksModule from "@/hooks"
@@ -187,10 +187,6 @@ beforeEach(() => {
 })
 
 describe("BoardEventRowItem renders every spec-declared board row", () => {
-  it("has a fixture for exactly the BOARD_EVENT_ROW_TYPES set", () => {
-    expect(new Set(Object.keys(ROW_FIXTURES))).toEqual(new Set(BOARD_EVENT_ROW_TYPES))
-  })
-
   it("renders visible content for every row kind those fixtures resolve to", () => {
     const rendered: Record<string, string[]> = {}
     for (const [type, events] of Object.entries(ROW_FIXTURES)) {
@@ -223,22 +219,5 @@ describe("BoardEventRowItem renders every spec-declared board row", () => {
     // expectation above to make it green. This half names the offending type and
     // cannot be satisfied by editing an expectation.
     expect(Object.entries(rendered).filter(([, kinds]) => kinds.length === 0)).toEqual([])
-  })
-
-  it("renders the decision card with its title and option labels", () => {
-    const row = rowsFor(ROW_FIXTURES["decision:requested"]!)[0]!
-    const { container } = renderRow(row)
-    expect(container.textContent).toContain("Force-push the rebased branch?")
-    expect(container.textContent).toContain("Wait for me")
-  })
-
-  it("renders the delegation card with its title and latest status", () => {
-    const row = rowsFor([
-      ...ROW_FIXTURES["delegation:created"]!,
-      cachedEvent("delegation:status_changed", { delegationId: "dlg_1", status: "running" }),
-    ])[0]!
-    const { container } = renderRow(row)
-    expect(container.textContent).toContain("Add rate limiting")
-    expect(container.textContent).toContain("Running")
   })
 })

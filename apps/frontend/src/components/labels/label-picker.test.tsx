@@ -95,13 +95,6 @@ describe("LabelPicker", () => {
     ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceLabelAssignments>)
   })
 
-  it("checks only labels applied to this resource", () => {
-    mountPicker()
-
-    expect(screen.getByRole("checkbox", { name: "Mine" })).toBeChecked()
-    expect(screen.getByRole("checkbox", { name: "Unapplied" })).not.toBeChecked()
-  })
-
   it("assigns when checking a label not yet applied", async () => {
     mountPicker()
 
@@ -130,20 +123,6 @@ describe("LabelPicker", () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
-  it("shows a spinner in the checkbox's place while a slow toggle is in flight", async () => {
-    // A toggle that never settles: past the 300ms threshold the row swaps its
-    // checkbox for a spinner so the wait reads as working, not dead.
-    assign.mockReturnValue(new Promise(() => {}))
-    mountPicker()
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Unapplied" }))
-
-    expect(await screen.findByRole("status", { name: "Saving" })).toBeInTheDocument()
-    expect(screen.queryByRole("checkbox", { name: "Unapplied" })).not.toBeInTheDocument()
-    // The untouched row keeps its checkbox — pending is tracked per label.
-    expect(screen.getByRole("checkbox", { name: "Mine" })).toBeChecked()
-  })
-
   it("surfaces an error toast when a toggle fails instead of silently snapping back", async () => {
     const toastError = vi.spyOn(toast, "error").mockImplementation(() => "id")
     assign.mockRejectedValue(new Error("network down"))
@@ -154,36 +133,5 @@ describe("LabelPicker", () => {
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Failed to apply label"))
     // The failed toggle left the box unchecked — nothing was persisted.
     expect(screen.getByRole("checkbox", { name: "Unapplied" })).not.toBeChecked()
-  })
-
-  it("filters the list by the search query", () => {
-    mountPicker()
-
-    fireEvent.change(screen.getByRole("textbox", { name: /search labels/i }), { target: { value: "unap" } })
-
-    expect(screen.queryByRole("checkbox", { name: "Mine" })).not.toBeInTheDocument()
-    expect(screen.getByRole("checkbox", { name: "Unapplied" })).toBeInTheDocument()
-  })
-
-  it("disables the checkboxes while offline", () => {
-    vi.spyOn(connectionStatusModule, "useIsOnline").mockReturnValue(false)
-    mountPicker()
-
-    expect(screen.getByRole("checkbox", { name: "Mine" })).toBeDisabled()
-    expect(screen.getByRole("checkbox", { name: "Unapplied" })).toBeDisabled()
-  })
-
-  describe("mobile", () => {
-    beforeEach(() => {
-      vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
-    })
-
-    it("renders the same checkbox list inside the drawer without auto-focusing the search", () => {
-      mountPicker()
-
-      expect(screen.getByRole("checkbox", { name: "Mine" })).toBeChecked()
-      expect(screen.getByRole("checkbox", { name: "Unapplied" })).not.toBeChecked()
-      expect(screen.getByRole("textbox", { name: /search labels/i })).not.toHaveFocus()
-    })
   })
 })

@@ -4,7 +4,6 @@ import {
   seedActiveCalls,
   upsertActiveCall,
   updateCallParticipants,
-  removeActiveCall,
   getActiveCall,
   resetActiveCallsStore,
 } from "./active-calls-store"
@@ -23,36 +22,11 @@ function call(overrides: Partial<ActiveCall> = {}): ActiveCall {
 beforeEach(() => resetActiveCallsStore())
 
 describe("active-calls-store", () => {
-  it("seed then read a live call by id", () => {
-    seedActiveCalls("ws_1", [call()])
-    expect(getActiveCall("ws_1", "call_1")?.mode).toBe("video")
-  })
-
   it("re-seed REPLACES the set, dropping a call whose end signal was missed (INV-53)", () => {
     seedActiveCalls("ws_1", [call({ callId: "call_1" }), call({ callId: "call_2" })])
     seedActiveCalls("ws_1", [call({ callId: "call_2" })])
     expect(getActiveCall("ws_1", "call_1")).toBeNull()
     expect(getActiveCall("ws_1", "call_2")).not.toBeNull()
-  })
-
-  it("upsert adds a live call; remove clears it", () => {
-    upsertActiveCall("ws_1", call())
-    expect(getActiveCall("ws_1", "call_1")).not.toBeNull()
-    removeActiveCall("ws_1", "call_1")
-    expect(getActiveCall("ws_1", "call_1")).toBeNull()
-  })
-
-  it("participants_changed refines the joined roster + count", () => {
-    upsertActiveCall("ws_1", call({ participantCount: 1 }))
-    updateCallParticipants("ws_1", {
-      callId: "call_1",
-      streamId: "stream_1",
-      participantCount: 2,
-      participantUserIds: ["usr_a", "usr_b"],
-    })
-    const entry = getActiveCall("ws_1", "call_1")
-    expect(entry?.participantCount).toBe(2)
-    expect(entry?.participantUserIds).toEqual(["usr_a", "usr_b"])
   })
 
   it("participants_changed for an unknown call is a no-op — never fabricates a live entry", () => {

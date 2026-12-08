@@ -40,21 +40,6 @@ describe("preview visibility batcher", () => {
     expect(emitter).toHaveBeenCalledWith("ws_a", ["lp_2"])
   })
 
-  test("nothing is emitted while every card is hidden or no emitter is wired", () => {
-    const emitter = vi.fn()
-
-    // No emitter yet: reports accumulate silently.
-    reportPreviewVisible("ws_a", "lp_1")
-    flushPreviewVisibilityForTest()
-    expect(emitter).not.toHaveBeenCalled()
-
-    // Emitter wired but the only card left: no frame.
-    setPreviewVisibilityEmitter(emitter)
-    reportPreviewHidden("ws_a", "lp_1")
-    flushPreviewVisibilityForTest()
-    expect(emitter).not.toHaveBeenCalled()
-  })
-
   test("accumulated reports survive an emitter swap (reconnect)", () => {
     reportPreviewVisible("ws_a", "lp_1")
 

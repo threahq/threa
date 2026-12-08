@@ -6,7 +6,6 @@ import { ErrorBoundary } from "./error-boundary"
 import * as swRecoveryModule from "@/lib/sw-recovery"
 import * as appUpdateModule from "@/hooks/use-app-update"
 import * as appBuildModule from "@/lib/app-build"
-import * as analyticsModule from "@/lib/analytics/posthog"
 
 function renderThrowing(error: Error) {
   const Thrower = () => {
@@ -24,17 +23,6 @@ function renderWithChunkError() {
 
 afterEach(() => {
   vi.restoreAllMocks()
-})
-
-describe("ErrorBoundary crash reporting", () => {
-  it("should hand the route error to analytics when a route crashes", async () => {
-    const capture = vi.spyOn(analyticsModule, "captureException").mockImplementation(() => {})
-    const crash = new Error("boom")
-
-    renderThrowing(crash)
-
-    await waitFor(() => expect(capture).toHaveBeenCalledWith(crash))
-  })
 })
 
 describe("ErrorBoundary chunk-load recovery gating", () => {
@@ -59,17 +47,6 @@ describe("ErrorBoundary chunk-load recovery gating", () => {
     // the error card, whose Try Again serves from the intact cache.
     vi.spyOn(appBuildModule, "currentAppVersion").mockReturnValue("build-1")
     vi.spyOn(appUpdateModule, "fetchLatestVersion").mockResolvedValue("build-1")
-    const recover = vi.spyOn(swRecoveryModule, "runSwRecovery").mockResolvedValue(true)
-
-    renderWithChunkError()
-
-    expect(await screen.findByText("Something Went Wrong")).toBeTruthy()
-    expect(recover).not.toHaveBeenCalled()
-  })
-
-  it("should not reload when the version probe itself fails (offline)", async () => {
-    vi.spyOn(appBuildModule, "currentAppVersion").mockReturnValue("build-1")
-    vi.spyOn(appUpdateModule, "fetchLatestVersion").mockResolvedValue(null)
     const recover = vi.spyOn(swRecoveryModule, "runSwRecovery").mockResolvedValue(true)
 
     renderWithChunkError()

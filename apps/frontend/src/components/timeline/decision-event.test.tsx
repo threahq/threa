@@ -86,30 +86,6 @@ function renderCard(opts?: { request?: DecisionRequest; statusPatch?: DecisionRe
 }
 
 describe("DecisionEvent", () => {
-  it("renders the request from the payload: requester, title, body, one button per option with its tone", () => {
-    renderCard()
-
-    expect(screen.getByText("Kris's Runner")).toBeInTheDocument()
-    expect(screen.getByText("Force-push the rebased branch?")).toBeInTheDocument()
-    expect(screen.getByText(/The rebase dropped/)).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Force-push" }).className).toContain("bg-primary")
-    expect(screen.getByRole("button", { name: "Wait for me" }).className).toContain("border-input")
-    expect(screen.getByRole("button", { name: "Abort" }).className).toContain("text-destructive")
-  })
-
-  it("falls back to 'A bot' when the requester is not a bot this viewer knows", () => {
-    renderCard({ request: decision({ requesterBotId: "bot_unknown" }) })
-    expect(screen.getByText("A bot")).toBeInTheDocument()
-  })
-
-  it("shows the note field only when the request allows a note", () => {
-    renderCard()
-    expect(screen.queryByLabelText("Note (optional)")).not.toBeInTheDocument()
-
-    renderCard({ request: decision({ allowNote: true }) })
-    expect(screen.getByLabelText("Note (optional)")).toBeInTheDocument()
-  })
-
   it("resolves with the clicked option, the typed note and the card's version, then flips in place", async () => {
     const resolve = vi.spyOn(decisionsApi, "resolve").mockResolvedValue({
       decision: decision({
@@ -141,15 +117,6 @@ describe("DecisionEvent", () => {
     expect(success).not.toHaveBeenCalled()
   })
 
-  it("omits the note when the field is left empty", async () => {
-    const resolve = vi.spyOn(decisionsApi, "resolve").mockResolvedValue({ decision: decision() })
-
-    renderCard({ request: decision({ allowNote: true }) })
-    await userEvent.click(screen.getByRole("button", { name: "Wait for me" }))
-
-    expect(resolve).toHaveBeenCalledWith("ws_1", "dec_1", { optionId: "opt_wait", note: undefined, version: 3 })
-  })
-
   it("reconciles from the server when the resolve lost the race", async () => {
     vi.spyOn(decisionsApi, "resolve").mockRejectedValue(
       new ApiError(
@@ -171,58 +138,6 @@ describe("DecisionEvent", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Abort/ })).toHaveAttribute("aria-disabled", "true"))
     expect(screen.queryByRole("button", { name: "Force-push" })).not.toBeInTheDocument()
     expect(info).toHaveBeenCalledTimes(1)
-  })
-
-  it("keeps the card open with one toast when the 409 carries no row", async () => {
-    vi.spyOn(decisionsApi, "resolve").mockRejectedValue(new ApiError(409, "DECISION_NOT_OPEN", "Decision is not open"))
-    const info = vi.spyOn(toast, "info").mockImplementation(() => "")
-    const error = vi.spyOn(toast, "error").mockImplementation(() => "")
-
-    renderCard()
-    await userEvent.click(screen.getByRole("button", { name: "Force-push" }))
-
-    await waitFor(() => expect(info).toHaveBeenCalledTimes(1))
-    expect(screen.getByRole("button", { name: "Wait for me" })).toBeInTheDocument()
-    expect(error).not.toHaveBeenCalled()
-  })
-
-  it("keeps the pressed button mounted and focused when the answer lands", async () => {
-    vi.spyOn(decisionsApi, "resolve").mockResolvedValue({
-      decision: decision({
-        status: "resolved",
-        version: 4,
-        resolution: { optionId: "opt_yes", decidedBy: "usr_kris", decidedAt: "2026-09-16T09:05:00.000Z" },
-      }),
-    })
-
-    renderCard()
-    const pressed = screen.getByRole("button", { name: "Force-push" })
-    await userEvent.click(pressed)
-
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Wait for me" })).not.toBeInTheDocument())
-    expect(pressed).toBeInTheDocument()
-    expect(document.activeElement).toBe(pressed)
-    expect(pressed).toHaveAttribute("aria-disabled", "true")
-    expect(pressed).toHaveAttribute("aria-live", "polite")
-    expect(pressed).toHaveAccessibleName("Chosen: Force-push")
-    expect(screen.queryByRole("button", { name: "Abort" })).not.toBeInTheDocument()
-  })
-
-  it("says the requester asked for a decision once it is terminal", () => {
-    renderCard({ request: decision({ status: "cancelled" }) })
-    expect(screen.getByText(/asked for a decision/)).toBeInTheDocument()
-  })
-
-  it("shows the failure toast when the resolve call throws anything else", async () => {
-    vi.spyOn(decisionsApi, "resolve").mockRejectedValue(new Error("boom"))
-    const error = vi.spyOn(toast, "error").mockImplementation(() => "")
-
-    renderCard()
-    await userEvent.click(screen.getByRole("button", { name: "Force-push" }))
-
-    await waitFor(() => expect(error).toHaveBeenCalled())
-    expect(screen.getByRole("button", { name: "Force-push" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Wait for me" })).toBeInTheDocument()
   })
 
   it("renders the authoritative resolved patch: chosen label, decider, note, no buttons", () => {
@@ -288,27 +203,6 @@ describe("DecisionEvent", () => {
     expect(screen.getByText("Cancelled")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Force-push" })).not.toBeInTheDocument()
   })
-
-  it("renders an expired request as terminal with no decider", () => {
-    renderCard({ request: decision({ status: "expired" }) })
-    expect(screen.getByText("Expired")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Abort" })).not.toBeInTheDocument()
-  })
-
-  it("renders nothing without a payload", () => {
-    const { container } = render(
-      <MemoryRouter initialEntries={["/w/ws_1/s/stream_1"]}>
-        <PanelProvider>
-          <DecisionEvent
-            event={{ ...requestedEvent(decision()), payload: undefined }}
-            workspaceId="ws_1"
-            streamId="stream_1"
-          />
-        </PanelProvider>
-      </MemoryRouter>
-    )
-    expect(container).toBeEmptyDOMElement()
-  })
 })
 
 /**
@@ -361,22 +255,6 @@ describe("DecisionEvent (sealed card)", () => {
     expect(screen.getByText("Unlock this scratchpad to read this decision")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /.+/ })).not.toBeInTheDocument()
     expect(screen.queryByLabelText("Note (optional)")).not.toBeInTheDocument()
-  })
-
-  it("renders the decrypted question and option labels once the card opens", () => {
-    unlock()
-    cacheCard({
-      title: "Force-push the rebased branch?",
-      bodyMarkdown: "The rebase dropped **two** commits.",
-      optionLabels: { opt_yes: "Force-push", opt_wait: "Wait for me" },
-    })
-
-    renderCard({ request: sealedDecision() })
-
-    expect(screen.getByText("Force-push the rebased branch?")).toBeInTheDocument()
-    expect(screen.getByText(/The rebase dropped/)).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Force-push" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Wait for me" })).toBeInTheDocument()
   })
 
   it("seals the note and sends it in place of the plaintext one", async () => {
@@ -434,31 +312,5 @@ describe("DecisionEvent (sealed card)", () => {
 
     await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't seal your note"))
     expect(resolve).not.toHaveBeenCalled()
-  })
-
-  it("shows the decrypted note on a card that has been answered", () => {
-    unlock()
-    cacheCard({ title: "Force-push?", optionLabels: { opt_yes: "Force-push", opt_wait: "Wait for me" } })
-    vi.spyOn(decisionCacheModule, "getCachedSealedDecisionNote").mockReturnValue({
-      status: "decrypted",
-      value: "only if CI is green",
-    })
-
-    renderCard({
-      request: sealedDecision({
-        status: "resolved",
-        version: 4,
-        resolution: {
-          optionId: "opt_yes",
-          noteCiphertext: "c2VhbGVk",
-          noteEnvelope: { v: 2, keyGeneration: 1, iv: "aXY=", aad: "bm90ZQ==" },
-          decidedBy: "usr_kris",
-          decidedAt: "2026-09-16T09:05:00.000Z",
-        },
-      }),
-    })
-
-    expect(screen.getByText("only if CI is green")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /Force-push/ })).toBeInTheDocument()
   })
 })

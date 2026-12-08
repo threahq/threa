@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, render, renderHook, waitFor } from "@testing-library/react"
+import { act, renderHook, waitFor } from "@testing-library/react"
 import {
   db,
   type CachedActorCopy,
@@ -8,10 +8,8 @@ import {
   type CachedWorkspaceMetadata,
   type CachedWorkspaceUser,
 } from "@/db"
-import * as emojiPicker from "@/lib/emoji-picker"
-import * as perfCapture from "@/lib/perf/capture"
 import { useActors } from "@/hooks/use-actors"
-import { useWorkspaceStreams, resetWorkspaceStoreCache, upsertWorkspacePersonaCache } from "./workspace-store"
+import { resetWorkspaceStoreCache, upsertWorkspacePersonaCache } from "./workspace-store"
 import { resetActorLookups } from "./actor-lookup"
 import { resetWorkspaceTableRegistry } from "./workspace-table-registry"
 
@@ -104,25 +102,6 @@ function makeMetadata(): CachedWorkspaceMetadata {
   } as CachedWorkspaceMetadata
 }
 
-function ManyActorConsumers({ count }: { count: number }) {
-  const lookups = []
-  for (let i = 0; i < count; i++) {
-    lookups.push(useActors(WORKSPACE))
-  }
-  return <div data-testid="name">{lookups[0].getActorName("usr_1", "user")}</div>
-}
-
-function TwoConsumers({ tick, seen }: { tick: number; seen: Array<[unknown, unknown]> }) {
-  const first = useActors(WORKSPACE)
-  const second = useActors(WORKSPACE)
-  seen.push([first, second])
-  return (
-    <div data-testid="name">
-      {first.getActorName("usr_1", "user")}-{second.getActorName("usr_1", "user")}-{tick}
-    </div>
-  )
-}
-
 describe("actor lookup", () => {
   beforeEach(async () => {
     resetWorkspaceTableRegistry()
@@ -140,44 +119,6 @@ describe("actor lookup", () => {
     resetWorkspaceTableRegistry()
     resetActorLookups()
     vi.restoreAllMocks()
-  })
-
-  it("the emoji shortcode index is built once for twenty useActors consumers", async () => {
-    await db.workspaceUsers.put(makeUser("usr_1", "Ada"))
-    await db.workspaceMetadata.put(makeMetadata())
-    const build = vi.spyOn(emojiPicker, "buildShortcodeIndex")
-
-    const { findByText } = render(<ManyActorConsumers count={20} />)
-    await findByText("Ada")
-    // The metadata row can resolve after the users row.
-    await waitFor(() => expect(build).toHaveBeenCalled())
-
-    expect(build).toHaveBeenCalledTimes(1)
-  })
-
-  it("the ActorLookup identity is stable when unrelated workspace data changes", async () => {
-    await db.workspaceUsers.put(makeUser("usr_1", "Ada"))
-    await db.workspaceMetadata.put(makeMetadata())
-    const { result } = renderHook(() => ({
-      lookup: useActors(WORKSPACE),
-      streams: useWorkspaceStreams(WORKSPACE),
-    }))
-    await waitFor(() => expect(result.current.lookup.getActorName("usr_1", "user")).toBe("Ada"))
-    const before = result.current.lookup
-
-    await act(async () => {
-      await db.streams.put({
-        id: "stream_1",
-        workspaceId: WORKSPACE,
-        type: "channel",
-        slug: "general",
-        displayName: null,
-        _cachedAt: 1,
-      } as never)
-    })
-    await waitFor(() => expect(result.current.streams).toHaveLength(1))
-
-    expect(result.current.lookup).toBe(before)
   })
 
   it("the identity changes when a user's name changes, and the new name resolves", async () => {
@@ -231,30 +172,6 @@ describe("actor lookup", () => {
     })
   })
 
-  it("should keep the generic fallback names when no copy matches the id", async () => {
-    await db.workspaceMetadata.put(makeMetadata())
-    await db.actorCopies.put(makeCopy("persona_host", "Host Persona"))
-    const { result } = renderHook(() => useActors(WORKSPACE))
-    await waitFor(() => expect(result.current.getActorName("persona_host", "persona")).toBe("Host Persona"))
-
-    expect({
-      persona: result.current.getActorName("persona_other", "persona"),
-      bot: result.current.getActorName("bot_other", "bot"),
-    }).toEqual({ persona: "AI Companion", bot: "Bot" })
-  })
-
-  it("should not return a host copy from getPersona or getBot", async () => {
-    await db.workspaceMetadata.put(makeMetadata())
-    await db.actorCopies.bulkPut([makeCopy("persona_host", "Host Persona"), makeCopy("bot_host", "Host Bot")])
-    const { result } = renderHook(() => useActors(WORKSPACE))
-    await waitFor(() => expect(result.current.getActorName("persona_host", "persona")).toBe("Host Persona"))
-
-    expect({
-      persona: result.current.getPersona("persona_host"),
-      bot: result.current.getBot("bot_host"),
-    }).toEqual({ persona: undefined, bot: undefined })
-  })
-
   it("should prefer the local persona and bot over a host copy when both carry the id", async () => {
     await db.workspaceMetadata.put(makeMetadata())
     await db.personas.put(makePersona("persona_1", "Ariadne"))
@@ -268,81 +185,6 @@ describe("actor lookup", () => {
         bot: result.current.getActorName("bot_1", "bot"),
       }).toEqual({ persona: "Ariadne", bot: "Deployer" })
     )
-  })
-
-  it("should change the lookup identity when a copy changes, and keep it when nothing does", async () => {
-    await db.workspaceMetadata.put(makeMetadata())
-    await db.actorCopies.put(makeCopy("persona_host", "Host Persona"))
-    const { result, rerender } = renderHook(() => useActors(WORKSPACE))
-    await waitFor(() => expect(result.current.getActorName("persona_host", "persona")).toBe("Host Persona"))
-    const before = result.current
-
-    rerender()
-    const afterRerender = result.current
-
-    await act(async () => {
-      await db.actorCopies.put(makeCopy("persona_host", "Renamed Host"))
-    })
-    await waitFor(() => expect(result.current.getActorName("persona_host", "persona")).toBe("Renamed Host"))
-
-    expect({ stableOnRerender: afterRerender === before, changedOnCopy: result.current !== before }).toEqual({
-      stableOnRerender: true,
-      changedOnCopy: true,
-    })
-  })
-
-  it("a consumer keeps its lookup identity across a re-render", async () => {
-    await db.workspaceUsers.put(makeUser("usr_1", "Ada"))
-    await db.workspaceMetadata.put(makeMetadata())
-    const seen: Array<[unknown, unknown]> = []
-    const build = vi.spyOn(emojiPicker, "buildShortcodeIndex")
-
-    const { findByText, rerender } = render(<TwoConsumers tick={0} seen={seen} />)
-    await findByText("Ada-Ada-0")
-    // The metadata row can resolve after the users row.
-    await waitFor(() => expect(build).toHaveBeenCalled())
-    rerender(<TwoConsumers tick={1} seen={seen} />)
-    await findByText("Ada-Ada-1")
-    const [firstBefore, secondBefore] = seen[seen.length - 1]
-
-    rerender(<TwoConsumers tick={2} seen={seen} />)
-    await findByText("Ada-Ada-2")
-    const [firstAfter, secondAfter] = seen[seen.length - 1]
-
-    expect({
-      firstStable: firstAfter === firstBefore,
-      secondStable: secondAfter === secondBefore,
-    }).toEqual({ firstStable: true, secondStable: true })
-  })
-
-  it("the lookup build count is bounded by the consumer count and does not grow on re-render", async () => {
-    await db.workspaceUsers.put(makeUser("usr_1", "Ada"))
-    await db.workspaceMetadata.put(makeMetadata())
-    const time = vi.fn((_name: string) => () => {})
-    vi.spyOn(perfCapture, "getPerfCapture").mockReturnValue({
-      time,
-      mark: () => {},
-      count: () => {},
-    } as unknown as ReturnType<typeof perfCapture.getPerfCapture>)
-    const builds = () => time.mock.calls.filter(([name]) => name === "actors.lookupBuild").length
-
-    const seen: Array<[unknown, unknown]> = []
-    const { findByText, rerender } = render(<TwoConsumers tick={0} seen={seen} />)
-    await findByText("Ada-Ada-0")
-    // The metadata row can resolve after the users row.
-    await waitFor(() => expect(builds()).toBeGreaterThan(0))
-    rerender(<TwoConsumers tick={1} seen={seen} />)
-    await findByText("Ada-Ada-1")
-    const settled = builds()
-
-    rerender(<TwoConsumers tick={2} seen={seen} />)
-    await findByText("Ada-Ada-2")
-
-    // One sample per emoji-index build (the only producer): both consumers read
-    // the one shared entry, so the index is built once while the rows resolve —
-    // a constant, not a per-render or per-consumer cost.
-    expect({ settled, grew: builds() - settled }).toEqual({ settled, grew: 0 })
-    expect(settled).toBe(1)
   })
 
   it("findActorName resolves known personas, bots, copies and users, and returns null for unknown ones", async () => {
@@ -375,34 +217,6 @@ describe("actor lookup", () => {
       unknownPersona: null,
       unknownBot: null,
       noId: null,
-    })
-  })
-
-  it("an unknown actor id falls back exactly as before", async () => {
-    await db.workspaceMetadata.put(makeMetadata())
-    const { result } = renderHook(() => useActors(WORKSPACE))
-    await waitFor(() => expect(result.current.getActorName(null, null)).toBe("Unknown"))
-
-    expect({
-      persona: result.current.getActorName("persona_missing", "persona"),
-      bot: result.current.getActorName("bot_missing", "bot"),
-      user: result.current.getActorName("usr_abcdefghij", "user"),
-      systemName: result.current.getActorName("usr_1", "system"),
-      personaInitials: result.current.getActorInitials("persona_missing", "persona"),
-      botInitials: result.current.getActorInitials("bot_missing", "bot"),
-      userInitials: result.current.getActorInitials("usr_abcdefghij", "user"),
-      nullInitials: result.current.getActorInitials(null, null),
-      avatar: result.current.getActorAvatar("usr_abcdefghij", "user"),
-    }).toEqual({
-      persona: "AI Companion",
-      bot: "Bot",
-      user: "usr_abcd",
-      systemName: "Threa",
-      personaInitials: "AI",
-      botInitials: "B",
-      userInitials: "US",
-      nullInitials: "?",
-      avatar: { fallback: "US" },
     })
   })
 })

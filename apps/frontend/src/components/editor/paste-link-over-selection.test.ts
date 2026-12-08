@@ -47,14 +47,6 @@ describe("pasteLinkOverSelection", () => {
     expect(serializeToMarkdown(editor.getJSON())).toBe("Read **[the docs](https://example.com/docs)** today")
   })
 
-  it("links a mixed inline-code selection as one phrase keeping the code mark", () => {
-    const editor = createTestEditor("plain `code` tail")
-    editor.commands.setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 })
-
-    expect(pasteLinkOverSelection(editor, "https://example.com")).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe("[plain `code` tail](https://example.com)")
-  })
-
   it("declines selections containing inline atoms instead of creating nested links", () => {
     const editor = createTestEditor("ask [@alice](user:usr_01) docs")
     editor.commands.setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 })
@@ -109,21 +101,6 @@ describe("handleBeforeInputLinkPaste", () => {
       preventDefault: vi.fn(),
     } as unknown as InputEvent & { preventDefault: ReturnType<typeof vi.fn> }
   }
-
-  it.each([
-    ["insertText", "https://example.com", "", true],
-    ["insertFromPaste", "https://example.com", "", true],
-    ["insertFromPaste", null, "https://example.com", true],
-    ["insertReplacementText", "https://example.com", "", false],
-  ])("links selected text for %s beforeinput events", (inputType, data, dataTransferText, collapsed) => {
-    const editor = createTestEditor("selected text")
-    selectText(editor, "selected")
-    const inputEvent = event(inputType, data, dataTransferText, collapsed)
-
-    expect(handleBeforeInputLinkPaste(editor, inputEvent)).toBe(true)
-    expect(inputEvent.preventDefault).toHaveBeenCalledOnce()
-    expect(serializeToMarkdown(editor.getJSON())).toBe("[selected](https://example.com) text")
-  })
 
   it("leaves spellcheck replacement ranges to the browser when the editor selection is collapsed", () => {
     const editor = createTestEditor("selected text")

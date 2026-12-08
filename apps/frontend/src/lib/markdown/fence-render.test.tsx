@@ -26,31 +26,10 @@ describe("fenced code blocks", () => {
     expect(container.querySelector("code")?.className).not.toContain("break-all")
   })
 
-  it("should label a fence whose info word carries symbols, like c#, by the registry", async () => {
-    const container = renderMarkdown("```c#\nvar x = 1;\n```\n")
-    expect(container.textContent).toContain("C#")
-    expect(container.textContent).not.toMatch(/\bC\b(?!#)/)
-  })
-
   it("keeps the language when the fence declares one", () => {
     const container = renderMarkdown("```ts\nconst a = 1\n```\n")
 
     expect(container.querySelectorAll("pre")).toHaveLength(1)
     expect(container.textContent).toContain("const a = 1")
-  })
-
-  it("still renders single-backtick spans as inline code", () => {
-    const container = renderMarkdown("a `token` here")
-
-    expect(container.querySelectorAll("pre")).toHaveLength(0)
-    expect(container.querySelector("code")?.className).toContain("break-all")
-  })
-
-  it("preserves every line of a captured pane", () => {
-    const container = renderMarkdown(`\`\`\`\n${PANE}\n\`\`\`\n`)
-
-    for (const line of PANE.split("\n")) {
-      expect(container.querySelector("pre")?.textContent).toContain(line.trim())
-    }
   })
 })

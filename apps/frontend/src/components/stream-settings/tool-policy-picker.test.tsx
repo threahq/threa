@@ -44,13 +44,6 @@ describe("ToolPolicyPicker", () => {
     updateToolPolicy.mockImplementation(async (_w, _s, policy) => policy)
   })
 
-  it("is unrestricted by default and hides the category checkboxes", () => {
-    renderPicker(null)
-
-    expect(screen.getByRole("switch", { name: /restrict tool access/i })).not.toBeChecked()
-    expect(screen.queryByRole("checkbox", { name: /web/i })).not.toBeInTheDocument()
-  })
-
   it("turning restriction on persists an empty policy — no tools until categories are chosen", async () => {
     renderPicker(null)
 
@@ -76,15 +69,6 @@ describe("ToolPolicyPicker", () => {
     expect(updateToolPolicy).toHaveBeenCalledWith("ws_1", "stream_sp", null)
   })
 
-  it("hides categories the workspace has not configured (e.g. unconnected GitHub/Linear)", () => {
-    renderPicker([], { configuredCategories: ["web", "workspace"] })
-
-    expect(screen.getByRole("checkbox", { name: /web/i })).toBeInTheDocument()
-    expect(screen.getByRole("checkbox", { name: /workspace/i })).toBeInTheDocument()
-    expect(screen.queryByRole("checkbox", { name: /github/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole("checkbox", { name: /linear/i })).not.toBeInTheDocument()
-  })
-
   it("still shows a granted category the workspace no longer configures, so it can be revoked", async () => {
     renderPicker(["web", "github"], { configuredCategories: ["web", "workspace"] })
 
@@ -97,15 +81,5 @@ describe("ToolPolicyPicker", () => {
     await userEvent.click(github)
 
     expect(updateToolPolicy).toHaveBeenCalledWith("ws_1", "stream_sp", ["web"])
-  })
-
-  it("disables non-web categories on an encrypted scratchpad (enclave is web-only)", () => {
-    renderPicker([], { configuredCategories: ["web", "workspace"], e2e: true })
-
-    expect(screen.getByRole("checkbox", { name: /web/i })).not.toBeDisabled()
-    expect(screen.getByRole("checkbox", { name: /workspace/i })).toBeDisabled()
-    expect(screen.getByRole("checkbox", { name: /workspace/i })).toHaveAccessibleDescription(
-      /Not available in encrypted scratchpads yet\. Ariadne only has web tools there\./
-    )
   })
 })

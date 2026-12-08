@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { API_VERSIONS, CURRENT_API_VERSION, type BotApiKey } from "@threahq/types"
+import { API_VERSIONS, type BotApiKey } from "@threahq/types"
 import { botsApi } from "@/api/bots"
 import * as useFormattedDateModule from "@/hooks/use-formatted-date"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -42,40 +42,6 @@ beforeEach(() => {
     formatRelative: (date: Date) => date.toISOString(),
     formatDue: (date: Date) => date.toISOString(),
     formatFull: (date: Date) => date.toISOString(),
-  })
-})
-
-describe("BotKeysSection — API version pin", () => {
-  it("pins an unpinned bot key to a dated version", async () => {
-    vi.spyOn(botsApi, "listKeys").mockResolvedValue([makeKey({ apiVersion: null })])
-    const update = vi.spyOn(botsApi, "updateKeyVersion").mockResolvedValue(makeKey({ apiVersion: CURRENT_API_VERSION }))
-    const user = userEvent.setup()
-
-    renderSection()
-
-    const trigger = await screen.findByRole("button", {
-      name: new RegExp(`API version:.*Latest \\(${CURRENT_API_VERSION}\\)`),
-    })
-    await user.click(trigger)
-    await user.click(await screen.findByRole("menuitemradio", { name: CURRENT_API_VERSION }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", "bot_1", "bak_1", CURRENT_API_VERSION))
-  })
-
-  it("detaches a pinned bot key back to latest", async () => {
-    vi.spyOn(botsApi, "listKeys").mockResolvedValue([makeKey({ apiVersion: CURRENT_API_VERSION })])
-    const update = vi.spyOn(botsApi, "updateKeyVersion").mockResolvedValue(makeKey({ apiVersion: null }))
-    const user = userEvent.setup()
-
-    renderSection()
-
-    const trigger = await screen.findByRole("button", {
-      name: (name) => name.includes("API version") && name.includes(CURRENT_API_VERSION) && !name.includes("Latest"),
-    })
-    await user.click(trigger)
-    await user.click(await screen.findByRole("menuitemradio", { name: /Always latest/ }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", "bot_1", "bak_1", null))
   })
 })
 

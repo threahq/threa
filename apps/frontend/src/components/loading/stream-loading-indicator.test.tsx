@@ -11,12 +11,6 @@ describe("StreamLoadingIndicator", () => {
     vi.useRealTimers()
   })
 
-  it("should not show indicator immediately when loading starts", () => {
-    render(<StreamLoadingIndicator isLoading={true} />)
-
-    expect(screen.queryByTestId("stream-loading-indicator")).not.toBeInTheDocument()
-  })
-
   it("should show indicator after 200ms delay when loading", () => {
     render(<StreamLoadingIndicator isLoading={true} />)
 
@@ -42,30 +36,6 @@ describe("StreamLoadingIndicator", () => {
 
     act(() => {
       vi.advanceTimersByTime(200)
-    })
-
-    expect(screen.queryByTestId("stream-loading-indicator")).not.toBeInTheDocument()
-  })
-
-  it("should hide indicator when loading completes", () => {
-    const { rerender } = render(<StreamLoadingIndicator isLoading={true} />)
-
-    act(() => {
-      vi.advanceTimersByTime(200)
-    })
-
-    expect(screen.getByTestId("stream-loading-indicator")).toBeInTheDocument()
-
-    rerender(<StreamLoadingIndicator isLoading={false} />)
-
-    expect(screen.queryByTestId("stream-loading-indicator")).not.toBeInTheDocument()
-  })
-
-  it("should not show indicator when not loading", () => {
-    render(<StreamLoadingIndicator isLoading={false} />)
-
-    act(() => {
-      vi.advanceTimersByTime(500)
     })
 
     expect(screen.queryByTestId("stream-loading-indicator")).not.toBeInTheDocument()

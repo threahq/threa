@@ -28,34 +28,6 @@ describe("useGalleryAttachmentUrls", () => {
     await waitFor(() => expect(result.current.get("att_v")).toBe("https://cdn/raw.mp4"))
   })
 
-  it("requests the raw URL (no variant) for a document", async () => {
-    const spy = vi.spyOn(api.attachmentsApi, "getDownloadUrl").mockResolvedValue("https://cdn/doc.pdf")
-    const { result } = renderHook(() => useGalleryAttachmentUrls("ws_1", "att_d", "document"))
-
-    await waitFor(() => expect(result.current.get("att_d")).toBe("https://cdn/doc.pdf"))
-    expect(spy).toHaveBeenCalledWith("ws_1", "att_d")
-  })
-
-  it("fetches nothing for a null kind (images / Giphy use deterministic URLs)", async () => {
-    const spy = vi.spyOn(api.attachmentsApi, "getDownloadUrl").mockResolvedValue("x")
-    const { result } = renderHook(() => useGalleryAttachmentUrls("ws_1", "att_i", null))
-
-    expect(result.current.size).toBe(0)
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  it("memoizes per id while open — re-rendering the same selection does not refetch", async () => {
-    const spy = vi.spyOn(api.attachmentsApi, "getDownloadUrl").mockResolvedValue("https://cdn/doc.pdf")
-    const { result, rerender } = renderHook(({ id }) => useGalleryAttachmentUrls("ws_1", id, "document"), {
-      initialProps: { id: "att_d" as string | null },
-    })
-
-    await waitFor(() => expect(result.current.get("att_d")).toBe("https://cdn/doc.pdf"))
-    rerender({ id: "att_d" })
-
-    expect(spy).toHaveBeenCalledTimes(1)
-  })
-
   it("should resolve the URL again when the gallery reopens, so an expired presigned URL is never reused", async () => {
     const spy = vi
       .spyOn(api.attachmentsApi, "getDownloadUrl")

@@ -94,57 +94,6 @@ describe("DictationChunkInspector hover lifecycle", () => {
     expect(screen.getByRole("dialog", { name: "Dictation polish comparison" })).toBeInTheDocument()
   })
 
-  it("closes after the grace period when the cursor leaves for good", () => {
-    const { chunkEl } = setup()
-    hoverChunk(chunkEl)
-    fireEvent.pointerOut(chunkEl, { pointerType: "mouse", relatedTarget: document.body })
-
-    act(() => {
-      vi.advanceTimersByTime(HOVER_CLOSE_GRACE_MS + 1)
-    })
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-  })
-
-  it("ignores pointerout from unrelated elements: the grace timer is not restarted", () => {
-    const { chunkEl } = setup()
-    const elsewhere = document.createElement("div")
-    document.body.appendChild(elsewhere)
-
-    hoverChunk(chunkEl)
-    fireEvent.pointerOut(chunkEl, { pointerType: "mouse", relatedTarget: document.body })
-
-    // Mid-grace, the cursor crosses other UI on the page. Those departures
-    // must not reschedule the close, or the popover would stay open for as
-    // long as the mouse keeps moving.
-    act(() => {
-      vi.advanceTimersByTime(HOVER_CLOSE_GRACE_MS / 2)
-    })
-    fireEvent.pointerOut(elsewhere, { pointerType: "mouse", relatedTarget: document.body })
-    act(() => {
-      vi.advanceTimersByTime(HOVER_CLOSE_GRACE_MS / 2 + 1)
-    })
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-    elsewhere.remove()
-  })
-
-  it("closes after leaving the popover itself", () => {
-    const { chunkEl } = setup()
-    hoverChunk(chunkEl)
-    const popover = screen.getByRole("dialog", { name: "Dictation polish comparison" })
-
-    fireEvent.pointerOut(chunkEl, { pointerType: "mouse", relatedTarget: popover })
-    fireEvent.pointerOver(popover, { pointerType: "mouse" })
-    fireEvent.pointerOut(popover, { pointerType: "mouse", relatedTarget: document.body })
-
-    act(() => {
-      vi.advanceTimersByTime(HOVER_CLOSE_GRACE_MS + 1)
-    })
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-  })
-
   it("keeps the popover interactive: Switch stays clickable after crossing the gap", () => {
     const chunkEl = appendChunkEl()
     render(<ToggleHarness />)

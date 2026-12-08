@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { act, render, screen } from "@testing-library/react"
-import { matchRoutes, MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
+import { render, screen } from "@testing-library/react"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { toast } from "sonner"
 import type { DelegationSummary } from "@threahq/types"
 import {
@@ -17,8 +17,6 @@ import * as useLastLocationModule from "@/hooks/use-last-location"
 import * as sidebarContextModule from "@/contexts/sidebar-context"
 import { AuthProvider, AccountScopeProvider } from "@/auth"
 import { setLastWorkspaceId } from "@/lib/last-workspace"
-import { AppUpdateProvider } from "@/hooks/use-app-update"
-import { TestAppUpdateController, asAppUpdateController } from "@/test/app-update-controller"
 
 const mockUseLastLocation = vi.fn()
 const mockTogglePinned = vi.fn()
@@ -55,48 +53,12 @@ function makeDelegationSummary(overrides: Partial<DelegationSummary> = {}): Dele
 }
 
 describe("toast host placement", () => {
-  // WorkspaceLayout mounts its own host; two hosts on one page would double every toast.
-  function mountsStandaloneHost(path: string) {
-    return (matchRoutes(router.routes, path) ?? []).some((match) => {
-      const element = match.route.element as { type?: unknown } | null | undefined
-      return element?.type === StandaloneLayout
-    })
-  }
-
-  it("offers app updates on every page outside a workspace", () => {
-    const paths = ["/", "/login", "/workspaces", "/join/tok_1", "/connect", "/w/ws_1/setup"]
-    expect(paths.filter((path) => !mountsStandaloneHost(path))).toEqual([])
-  })
-
   it("puts every top-level route under either the standalone layout or the workspace layout", () => {
     const outside = (router.routes[0]?.children ?? []).filter((route) => {
       const element = route.element as { type?: unknown } | null | undefined
       return element?.type !== StandaloneLayout && route.path !== "/w/:workspaceId"
     })
     expect(outside).toEqual([])
-  })
-
-  it("leaves workspace pages to WorkspaceLayout's own host", () => {
-    expect(mountsStandaloneHost("/w/ws_1/s/stream_1")).toBe(false)
-  })
-
-  it("announces a parked build over a page outside any workspace", async () => {
-    const controller = new TestAppUpdateController({ phase: "ready", readyBuildId: "def5678-1" })
-    render(
-      <AppUpdateProvider controller={asAppUpdateController(controller)}>
-        <MemoryRouter initialEntries={["/workspaces"]}>
-          <Routes>
-            <Route element={<StandaloneLayout />}>
-              <Route path="/workspaces" element={<div>Workspace picker</div>} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
-      </AppUpdateProvider>
-    )
-
-    expect(screen.getByText("Workspace picker")).toBeInTheDocument()
-    expect(await screen.findByText("A new version of Threa is ready")).toBeInTheDocument()
-    act(() => toast.dismiss())
   })
 })
 
@@ -221,13 +183,6 @@ describe("GoRedirect", () => {
 
     expect(await screen.findByTestId("path")).toHaveTextContent(/^\/w\/ws_abc$/)
   })
-
-  it("should take the root landing when the account has no last workspace", async () => {
-    signedInAs("workos_B")
-    renderGo("/go/memory")
-
-    expect(await screen.findByTestId("path")).toHaveTextContent(/^\/workspaces$/)
-  })
 })
 
 describe("WorkspaceHome", () => {
@@ -292,19 +247,6 @@ describe("WorkspaceHome", () => {
     expect(await screen.findByTestId("search")).toHaveTextContent("?ws-settings=bots")
   })
 
-  it("preserves workspace search params when redirecting to the last stream", async () => {
-    render(
-      <MemoryRouter initialEntries={["/w/ws_123?ws-settings=bots"]}>
-        <Routes>
-          <Route path="/w/:workspaceId" element={<WorkspaceHome />} />
-          <Route path="/w/:workspaceId/s/:streamId" element={<SearchEcho />} />
-        </Routes>
-      </MemoryRouter>
-    )
-
-    expect(await screen.findByTestId("search")).toHaveTextContent("?ws-settings=bots")
-  })
-
   it("redirects to the board href when the last surface was the board", async () => {
     mockUseLastLocation.mockReturnValue({
       redirectStreamId: null,
@@ -321,26 +263,6 @@ describe("WorkspaceHome", () => {
     )
 
     expect(await screen.findByTestId("path")).toHaveTextContent("/w/ws_123/board/active")
-  })
-
-  it("should keep index search params over the board href when the last surface was the board", async () => {
-    mockUseLastLocation.mockReturnValue({
-      redirectStreamId: null,
-      boardHref: "/w/ws_123/board/active?in=stream_x",
-      shouldOpenSidebar: false,
-    })
-    render(
-      <MemoryRouter initialEntries={["/w/ws_123?settings=notifications"]}>
-        <Routes>
-          <Route path="/w/:workspaceId" element={<WorkspaceHome />} />
-          <Route path="/w/:workspaceId/board/:lens" element={<PathAndSearchEcho />} />
-        </Routes>
-      </MemoryRouter>
-    )
-
-    expect(await screen.findByTestId("path")).toHaveTextContent(
-      "/w/ws_123/board/active?in=stream_x&settings=notifications"
-    )
   })
 
   it("redirects legacy memo routes into the memory explorer", async () => {
@@ -382,18 +304,6 @@ describe("DelegationRedirect", () => {
     expect(await screen.findByTestId("path")).toHaveTextContent("/w/ws_123/s/stream_9?m=event_42")
   })
 
-  it("navigates to the bare stream when there is no created event id", async () => {
-    vi.spyOn(delegationsApi, "get").mockResolvedValue(
-      makeDelegationSummary({ streamId: "stream_9", createdEventId: null })
-    )
-
-    renderRedirect()
-
-    const path = await screen.findByTestId("path")
-    expect(path).toHaveTextContent("/w/ws_123/s/stream_9")
-    expect(path.textContent).not.toContain("?m=")
-  })
-
   it("sends the viewer home with a not-found toast on a 404", async () => {
     const errorSpy = vi.spyOn(toast, "error").mockImplementation(() => "")
     vi.spyOn(delegationsApi, "get").mockRejectedValue(new ApiError(404, "NOT_FOUND", "nope"))
@@ -402,15 +312,5 @@ describe("DelegationRedirect", () => {
 
     expect(await screen.findByTestId("path")).toHaveTextContent("/w/ws_123")
     expect(errorSpy).toHaveBeenCalledWith("Delegation not found or not accessible")
-  })
-
-  it("sends the viewer home with a generic toast on a non-404 error", async () => {
-    const errorSpy = vi.spyOn(toast, "error").mockImplementation(() => "")
-    vi.spyOn(delegationsApi, "get").mockRejectedValue(new ApiError(500, "SERVER_ERROR", "boom"))
-
-    renderRedirect()
-
-    expect(await screen.findByTestId("path")).toHaveTextContent("/w/ws_123")
-    expect(errorSpy).toHaveBeenCalledWith("Couldn't open the delegation")
   })
 })

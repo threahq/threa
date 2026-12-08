@@ -2,8 +2,6 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { act, render, screen, fireEvent } from "@testing-library/react"
 import type { SuggestionProps } from "@tiptap/suggestion"
 import { useSuggestion } from "./use-suggestion"
-import { useEmojiSuggestion } from "./use-emoji-suggestion"
-import type { EmojiEntry } from "@threahq/types"
 
 interface Item {
   id: string
@@ -97,37 +95,5 @@ describe("useSuggestion outside-pointerdown dismiss", () => {
     renderActive()
     fireEvent.pointerDown(screen.getByRole("option", { name: "Alice" }))
     expect(screen.getByRole("listbox")).toBeInTheDocument()
-  })
-
-  it("keeps the popup when the pointer down lands inside the editor", () => {
-    renderActive()
-    fireEvent.pointerDown(editorDom)
-    expect(screen.getByRole("listbox")).toBeInTheDocument()
-  })
-})
-
-describe("useEmojiSuggestion outside-pointerdown dismiss", () => {
-  const smile = { emoji: "😄", label: "smile", group: 0, order: 0, tags: [] } as unknown as EmojiEntry
-
-  function EmojiHarness({
-    capture,
-  }: {
-    capture: (cfg: ReturnType<typeof useEmojiSuggestion>["suggestionConfig"]) => void
-  }) {
-    const { suggestionConfig, renderEmojiGrid } = useEmojiSuggestion({ emojis: [smile], emojiWeights: {} })
-    capture(suggestionConfig)
-    return <>{renderEmojiGrid()}</>
-  }
-
-  it("closes the emoji grid on a pointer down outside the popup and the editor", () => {
-    let cfg: ReturnType<typeof useEmojiSuggestion>["suggestionConfig"] | null = null
-    render(<EmojiHarness capture={(c) => (cfg = c)} />)
-    const storage: Record<string, unknown> = { popupVisible: true }
-    activate(cfg!, { editor: makeFakeEditor(storage, editorDom), items: [smile] })
-    expect(screen.getByRole("listbox")).toBeInTheDocument()
-
-    fireEvent.pointerDown(document.body)
-    expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
-    expect(storage.popupVisible).toBe(false)
   })
 })

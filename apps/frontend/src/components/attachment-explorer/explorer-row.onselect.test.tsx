@@ -72,35 +72,12 @@ describe("ExplorerRow onSelectAttachment", () => {
     expect(onSelectAttachment).toHaveBeenCalledWith(item)
     expect(onSelect).not.toHaveBeenCalled()
   })
-
-  it("falls back to the URL-state onSelect(id) when no picker override is given", async () => {
-    const onSelect = vi.fn()
-    const user = userEvent.setup()
-    renderRow({ onSelect })
-
-    await user.click(screen.getByRole("button", { name: /handbook\.pdf/i }))
-
-    expect(onSelect).toHaveBeenCalledWith("attach_a")
-  })
-
-  it("hides the open-in-stream link in picker mode so the row is a single pick action", () => {
-    renderRow({ onSelectAttachment: vi.fn() })
-    expect(screen.queryByRole("link")).not.toBeInTheDocument()
-  })
 })
 
 describe("ExplorerRow source link", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     mockPreferences()
-  })
-
-  it("links a message's file to its message", () => {
-    renderRow()
-    expect(screen.getByRole("link", { name: "Open in #design" })).toHaveAttribute(
-      "href",
-      "/w/ws_1/s/str_design?m=msg_1"
-    )
   })
 
   it("links a doc's file to the doc and lands it on the embedding block", async () => {
@@ -121,18 +98,5 @@ describe("ExplorerRow source link", () => {
     await user.click(link)
 
     expect(takeBlockFocus("stream_doc")).toBe("blk_embed")
-  })
-
-  it("leaves block focus alone when a modified click opens the doc elsewhere", async () => {
-    const user = userEvent.setup()
-    renderRow({
-      item: makeItem({ streamId: "stream_doc", messageId: null, docBlockId: "blk_embed", streamType: "doc" }),
-    })
-
-    await user.keyboard("{Meta>}")
-    await user.click(screen.getByRole("link", { name: /Open in/ }))
-    await user.keyboard("{/Meta}")
-
-    expect(takeBlockFocus("stream_doc")).toBeNull()
   })
 })

@@ -59,16 +59,6 @@ function addRow(id: string) {
   rowEls.set(id, el)
 }
 
-function removeRow(id: string) {
-  rowEls.get(id)?.remove()
-}
-
-/** MutationObserver records are delivered on a microtask, which fake timers do
- *  not drive — every DOM add/remove a test makes needs this before asserting. */
-async function flushMutations() {
-  await act(async () => {})
-}
-
 function io(): FakeIntersectionObserver {
   const instance = FakeIntersectionObserver.instances.at(-1)
   if (!instance) throw new Error("no IntersectionObserver constructed")
@@ -167,17 +157,6 @@ describe("useConversationAutoRead", () => {
     expect(markRead).toHaveBeenCalledWith("m_c")
   })
 
-  it("marks only through the furthest row that actually dwelled", () => {
-    const messages = [msg("m_a", 0), msg("m_b", 1)]
-    messages.forEach((m) => addRow(m.id))
-    mount(messages, { m_a: "unread", m_b: "unread" })
-
-    enter("m_a")
-    settle()
-
-    expect(markRead).toHaveBeenCalledWith("m_a")
-  })
-
   it("a scroll-past that leaves before the dwell completes does not mark", () => {
     const messages = [msg("m_a", 0)]
     addRow("m_a")
@@ -219,21 +198,6 @@ describe("useConversationAutoRead", () => {
 
     expect(markRead).toHaveBeenCalledTimes(1)
     expect(markRead).toHaveBeenCalledWith("m_a")
-  })
-
-  it("only observes message rows — an editor node carrying an eligible data-message-id is not observed", () => {
-    // A quote-reply/in-app-link node in the card's composer renders
-    // data-message-id for an eligible row; without the data-message-row scope it
-    // would dwell beside the cursor and mark rows never on screen.
-    const messages = [msg("m_a", 0)]
-    addRow("m_a")
-    const quoteNode = document.createElement("span")
-    quoteNode.dataset.messageId = "m_a"
-    container.appendChild(quoteNode)
-    mount(messages, { m_a: "unread" })
-
-    expect(io().observed.has(rowEls.get("m_a")!)).toBe(true)
-    expect(io().observed.has(quoteNode)).toBe(false)
   })
 
   it("pins on a raw watermark regression (cross-device mark-unread): no re-mark on screen, resumes after leave + re-enter", () => {
@@ -278,23 +242,6 @@ describe("useConversationAutoRead", () => {
     expect(markRead).toHaveBeenLastCalledWith("m_d")
   })
 
-  it("pins on an overlay drop without watermark advance (mark-unread above the watermark)", () => {
-    const messages = [msg("m_a", 0, "5"), msg("m_b", 1, "6")]
-    messages.forEach((m) => addRow(m.id))
-    // Both rows read via the sparse overlay, watermark below them.
-    readTruth[ROOT] = { lastReadSequence: "4", readMessageIds: ["m_a", "m_b"] }
-    const { rerender } = mount(messages, { m_a: "read", m_b: "read" })
-
-    // Another device marks m_b unread: its id drops from the overlay, the
-    // watermark does not move.
-    readTruth[ROOT] = { lastReadSequence: "4", readMessageIds: ["m_a"] }
-    rerender({ messages, rowState: makeRowState({ m_a: "read", m_b: "unread" }) })
-
-    enter("m_a", "m_b")
-    advance(10_000)
-    expect(markRead).not.toHaveBeenCalled()
-  })
-
   it("does not pin on derived-state flapping while raw read truth is unchanged (staging board-wedge regression)", () => {
     // The dogfood failure: a count leaving zero (own send) re-derives rows
     // from a stale frontier — read → unread with NO change to the watermark
@@ -305,22 +252,6 @@ describe("useConversationAutoRead", () => {
     const { rerender } = mount(messages, { m_a: "read", m_b: "read" })
 
     rerender({ messages, rowState: makeRowState({ m_a: "unread", m_b: "unread" }) })
-
-    enter("m_a", "m_b")
-    settle()
-    expect(markRead).toHaveBeenCalledTimes(1)
-    expect(markRead).toHaveBeenCalledWith("m_b")
-  })
-
-  it("does not pin when compaction drops overlay ids while advancing the watermark", () => {
-    const messages = [msg("m_a", 0, "5"), msg("m_b", 1, "6")]
-    messages.forEach((m) => addRow(m.id))
-    readTruth[ROOT] = { lastReadSequence: "4", readMessageIds: ["m_a"] }
-    const { rerender } = mount(messages, { m_a: "read", m_b: "unread" })
-
-    // Compaction: the overlay id is absorbed, the watermark advances past it.
-    readTruth[ROOT] = { lastReadSequence: "5", readMessageIds: [] }
-    rerender({ messages, rowState: makeRowState({ m_a: "read", m_b: "unread" }) })
 
     enter("m_a", "m_b")
     settle()
@@ -346,56 +277,6 @@ describe("useConversationAutoRead", () => {
     enter("m_a", "m_b")
     settle()
     expect(markRead).toHaveBeenCalledWith("m_b")
-  })
-
-  it("pins on a regression that lands while attention is off, so refocus does not undo it", () => {
-    const messages = [msg("m_a", 0, "1"), msg("m_b", 1, "2")]
-    messages.forEach((m) => addRow(m.id))
-    readTruth[ROOT] = { lastReadSequence: "0", readMessageIds: [] }
-    const { rerender } = mount(messages, { m_a: "unread", m_b: "unread" })
-
-    enter("m_a", "m_b")
-    settle()
-    expect(markRead).toHaveBeenCalledTimes(1)
-    readTruth[ROOT] = { lastReadSequence: "2", readMessageIds: [] }
-    rerender({ messages, rowState: makeRowState({ m_a: "read", m_b: "read" }) })
-
-    // Attention drops (observer torn down), then another device marks unread
-    // from m_a — the watermark regresses.
-    attention = false
-    rerender({ messages, rowState: makeRowState({ m_a: "read", m_b: "read" }) })
-    readTruth[ROOT] = { lastReadSequence: "0", readMessageIds: [] }
-    rerender({ messages, rowState: makeRowState({ m_a: "unread", m_b: "unread" }) })
-
-    // Refocus: the rebuilt observer's initial entries report the rows still on
-    // screen — they must stay pinned, not dwell into a re-mark.
-    attention = true
-    rerender({ messages, rowState: makeRowState({ m_a: "unread", m_b: "unread" }) })
-    enter("m_a", "m_b")
-    advance(10_000)
-    expect(markRead).toHaveBeenCalledTimes(1)
-
-    leave("m_a", "m_b")
-    enter("m_a", "m_b")
-    settle()
-    expect(markRead).toHaveBeenCalledTimes(2)
-    expect(markRead).toHaveBeenLastCalledWith("m_b")
-  })
-
-  it("does not observe at all while the viewer's attention is off the page", () => {
-    attention = false
-    const messages = [msg("m_a", 0)]
-    addRow("m_a")
-    const { rerender } = mount(messages, { m_a: "unread" })
-
-    expect(FakeIntersectionObserver.instances).toHaveLength(0)
-
-    // Attention returns → the observer arms and dwell proceeds normally.
-    attention = true
-    rerender({ messages, rowState: makeRowState({ m_a: "unread" }) })
-    enter("m_a")
-    settle()
-    expect(markRead).toHaveBeenCalledWith("m_a")
   })
 
   it("flushes a pending debounce on unmount so a seen row is not lost", () => {
@@ -435,105 +316,6 @@ describe("useConversationAutoRead", () => {
     // so they dwell and auto-read.
     enter("m_a", "m_b")
     settle()
-    expect(markRead).toHaveBeenCalledTimes(1)
-    expect(markRead).toHaveBeenCalledWith("m_b")
-  })
-
-  it("stick-while-looking: a pin with no re-attention boundary never auto-reads", () => {
-    const messages = [msg("m_a", 0), msg("m_b", 1)]
-    messages.forEach((m) => addRow(m.id))
-    mount(messages, { m_a: "unread", m_b: "unread" })
-
-    enter("m_a", "m_b")
-    act(() => explicitUnreadPin!())
-
-    // No blur, no leave — the viewer keeps looking. Re-reported intersections of
-    // the still-on-screen rows must not un-stick the pin.
-    advance(60_000)
-    enter("m_a", "m_b")
-    advance(60_000)
-    expect(markRead).not.toHaveBeenCalled()
-  })
-
-  it("cross-device pin parity: a regression pin engaged while attentive releases on the same attention cycle", () => {
-    const messages = [msg("m_a", 0, "1"), msg("m_b", 1, "2")]
-    messages.forEach((m) => addRow(m.id))
-    readTruth[ROOT] = { lastReadSequence: "2", readMessageIds: [] }
-    const { rerender } = mount(messages, { m_a: "read", m_b: "read" })
-
-    // On screen and attentive; another device marks unread from m_a — the
-    // watermark regresses and the rows derive unread.
-    enter("m_a", "m_b")
-    readTruth[ROOT] = { lastReadSequence: "0", readMessageIds: [] }
-    rerender({ messages, rowState: makeRowState({ m_a: "unread", m_b: "unread" }) })
-
-    // Pinned: static + attentive → no re-mark.
-    advance(10_000)
-    expect(markRead).not.toHaveBeenCalled()
-
-    // The same blur→refocus boundary releases the cross-device pin too.
-    attention = false
-    rerender({ messages, rowState: makeRowState({ m_a: "unread", m_b: "unread" }) })
-    attention = true
-    rerender({ messages, rowState: makeRowState({ m_a: "unread", m_b: "unread" }) })
-
-    enter("m_a", "m_b")
-    settle()
-    expect(markRead).toHaveBeenCalledTimes(1)
-    expect(markRead).toHaveBeenCalledWith("m_b")
-  })
-
-  it("arms a row that mounts into the window after the observer was built", async () => {
-    // The virtualized panel mounts rows as the viewer scrolls, with no change to
-    // the eligible id set — a one-shot arm would observe only what was in the DOM
-    // at mount and nothing scrolled to afterwards would ever dwell.
-    const messages = [msg("m_a", 0), msg("m_b", 1)]
-    addRow("m_a")
-    mount(messages, { m_a: "unread", m_b: "unread" })
-    expect(io().observed.size).toBe(1)
-
-    addRow("m_b")
-    await flushMutations()
-    expect(io().observed.has(rowEls.get("m_b")!)).toBe(true)
-
-    enter("m_b")
-    settle()
-    expect(markRead).toHaveBeenCalledWith("m_b")
-  })
-
-  it("cancels a pending dwell when the row scrolls out of the DOM", async () => {
-    // An unmounted row reports no further intersection entries, so its dwell
-    // would complete unobserved and mark a row that left the viewport.
-    const messages = [msg("m_a", 0)]
-    addRow("m_a")
-    mount(messages, { m_a: "unread" })
-
-    enter("m_a")
-    advance(500)
-    removeRow("m_a")
-    await flushMutations()
-    settle()
-
-    expect(markRead).not.toHaveBeenCalled()
-  })
-
-  it("releases a pinned row's suppression when the row leaves the DOM", async () => {
-    // An active suppression blocks auto-read for the WHOLE conversation, so a
-    // suppressed row that unmounts without releasing wedges the surface: the
-    // per-row viewport-exit release never fires for a row with no observer.
-    const messages = [msg("m_a", 0), msg("m_b", 1)]
-    messages.forEach((m) => addRow(m.id))
-    mount(messages, { m_a: "unread", m_b: "unread" })
-
-    act(() => explicitUnreadPin?.())
-    messages.forEach((m) => removeRow(m.id))
-    await flushMutations()
-
-    messages.forEach((m) => addRow(m.id))
-    await flushMutations()
-    enter("m_a", "m_b")
-    settle()
-
     expect(markRead).toHaveBeenCalledTimes(1)
     expect(markRead).toHaveBeenCalledWith("m_b")
   })

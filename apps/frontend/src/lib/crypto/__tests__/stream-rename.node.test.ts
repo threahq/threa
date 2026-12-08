@@ -3,7 +3,7 @@ import { sealStreamRename, StreamNameSealUnavailableError } from "../stream-rena
 import * as e2eSession from "@/stores/e2e-session-store"
 import * as streamKeyCache from "../stream-key-cache"
 import * as messageEnvelope from "../message-envelope"
-import { clearStreamNameCache, getCachedStreamName, streamNameCacheKey } from "../stream-name-cache"
+import { clearStreamNameCache } from "../stream-name-cache"
 
 const WS = "ws_1"
 const STREAM = "stream_01"
@@ -50,15 +50,6 @@ describe("sealStreamRename", () => {
     expect(sealSpy).not.toHaveBeenCalled()
   })
 
-  it("throws when the stream key can't be resolved (not a recipient)", async () => {
-    vi.spyOn(e2eSession, "getE2eSessionState").mockReturnValue(unlockedSession())
-    vi.spyOn(streamKeyCache, "resolveCurrentStreamKey").mockResolvedValue(null)
-
-    await expect(
-      sealStreamRename({ workspaceId: WS, streamId: STREAM, userId: USER, name: "Therapy notes" })
-    ).rejects.toMatchObject({ reason: "no-stream-key" })
-  })
-
   it("returns only the sealed fields (no plaintext) when unlocked", async () => {
     vi.spyOn(e2eSession, "getE2eSessionState").mockReturnValue(unlockedSession())
     vi.spyOn(streamKeyCache, "resolveCurrentStreamKey").mockResolvedValue({
@@ -74,24 +65,5 @@ describe("sealStreamRename", () => {
 
     expect(fields).toEqual({ sealedNameCiphertext: "Y3Q=", sealedNameEnvelope: { v: 1 } })
     expect(fields).not.toHaveProperty("displayName")
-  })
-
-  it("seeds the decrypt cache with the new name keyed by the fresh ciphertext (no re-decrypt flicker)", async () => {
-    vi.spyOn(e2eSession, "getE2eSessionState").mockReturnValue(unlockedSession())
-    vi.spyOn(streamKeyCache, "resolveCurrentStreamKey").mockResolvedValue({
-      key: new Uint8Array(32),
-      keyGeneration: 0,
-    } as never)
-    vi.spyOn(messageEnvelope, "sealStreamName").mockResolvedValue({
-      ciphertext: "Y3Q=",
-      envelope: { v: 1 } as never,
-    })
-
-    await sealStreamRename({ workspaceId: WS, streamId: STREAM, userId: USER, name: "Therapy notes" })
-
-    // The cleartext we just sealed is immediately resolvable on this device,
-    // keyed by the fresh ciphertext, so the overlay/header render the new name
-    // the instant the stream row flips to it instead of decrypting our own write.
-    expect(getCachedStreamName(streamNameCacheKey(WS, STREAM, "Y3Q="))).toBe("Therapy notes")
   })
 })

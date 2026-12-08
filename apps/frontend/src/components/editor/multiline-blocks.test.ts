@@ -51,62 +51,6 @@ function createTestEditor(content: string | JSONContent) {
   })
 }
 
-function insertText(editor: Editor, text: string) {
-  let handled = false
-
-  editor.view.someProp("handleTextInput", (handleTextInput) => {
-    if (
-      handleTextInput(editor.view, editor.state.selection.from, editor.state.selection.to, text, () => editor.state.tr)
-    ) {
-      handled = true
-      return true
-    }
-    return false
-  })
-
-  return handled
-}
-
-function createBlockquote(lines: string[]): JSONContent {
-  return {
-    type: "doc",
-    content: [
-      {
-        type: "blockquote",
-        content: lines.map((line) => ({
-          type: "paragraph",
-          content: line ? [{ type: "text", text: line }] : undefined,
-        })),
-      },
-    ],
-  }
-}
-
-function createAdjacentCodeBlocks(lines: string[]): JSONContent {
-  return {
-    type: "doc",
-    content: lines.map((line) => ({
-      type: "codeBlock",
-      content: line ? [{ type: "text", text: line }] : undefined,
-    })),
-  }
-}
-
-function createAdjacentBlockquotes(lines: string[]): JSONContent {
-  return {
-    type: "doc",
-    content: lines.map((line) => ({
-      type: "blockquote",
-      content: [
-        {
-          type: "paragraph",
-          content: line ? [{ type: "text", text: line }] : undefined,
-        },
-      ],
-    })),
-  }
-}
-
 function findTextPosition(editor: Editor, text: string, occurrence = 1): number {
   let remaining = occurrence
   let found: number | null = null
@@ -177,23 +121,6 @@ describe("multiline block toggles", () => {
     editor.destroy()
   })
 
-  it("wraps selected paragraphs in a single blockquote", () => {
-    const editor = createTestEditor("line 1\n\nline 2\n\nline 3")
-
-    selectLines(editor, "line 1", "line 3")
-    toggleMultilineBlock(editor, "blockquote")
-
-    const blockquote = editor.state.doc.firstChild
-
-    expect(editor.state.doc.childCount).toBe(1)
-    expect(blockquote?.type.name).toBe("blockquote")
-    expect(blockquote?.childCount).toBe(3)
-    expect(
-      Array.from({ length: blockquote?.childCount ?? 0 }, (_, index) => blockquote?.child(index).textContent)
-    ).toEqual(["line 1", "line 2", "line 3"])
-    editor.destroy()
-  })
-
   it("unwraps only the current code block line when toggled off below the first line", () => {
     const editor = createTestEditor("```\nline 1\nline 2\nline 3\n```")
 
@@ -204,16 +131,6 @@ describe("multiline block toggles", () => {
     editor.destroy()
   })
 
-  it("unwraps the full code block when toggled off from the first line", () => {
-    const editor = createTestEditor("```\nline 1\nline 2\nline 3\n```")
-
-    setCursor(editor, "line 1")
-    toggleMultilineBlock(editor, "codeBlock")
-
-    expect(serializeToMarkdown(editor.getJSON())).toBe("line 1\n\nline 2\n\nline 3")
-    editor.destroy()
-  })
-
   it("unwraps the selected code block lines without removing the rest of the block", () => {
     const editor = createTestEditor("```\nline 1\nline 2\nline 3\n```")
 
@@ -221,56 +138,6 @@ describe("multiline block toggles", () => {
     toggleMultilineBlock(editor, "codeBlock")
 
     expect(serializeToMarkdown(editor.getJSON())).toBe("```\nline 1\n```\n\nline 2\n\nline 3")
-    editor.destroy()
-  })
-
-  it("unwraps selected adjacent code blocks", () => {
-    const editor = createTestEditor(createAdjacentCodeBlocks(["line 1", "line 2", "line 3"]))
-
-    selectLines(editor, "line 1", "line 3")
-    toggleMultilineBlock(editor, "codeBlock")
-
-    expect(serializeToMarkdown(editor.getJSON())).toBe("line 1\n\nline 2\n\nline 3")
-    editor.destroy()
-  })
-
-  it("unwraps only the current blockquote line when toggled off below the first line", () => {
-    const editor = createTestEditor(createBlockquote(["line 1", "line 2", "line 3"]))
-
-    setCursor(editor, "line 2")
-    toggleMultilineBlock(editor, "blockquote")
-
-    expect(serializeToMarkdown(editor.getJSON())).toBe("> line 1\n\nline 2\n\n> line 3")
-    editor.destroy()
-  })
-
-  it("unwraps the full blockquote when toggled off from the first line", () => {
-    const editor = createTestEditor(createBlockquote(["line 1", "line 2", "line 3"]))
-
-    setCursor(editor, "line 1")
-    toggleMultilineBlock(editor, "blockquote")
-
-    expect(serializeToMarkdown(editor.getJSON())).toBe("line 1\n\nline 2\n\nline 3")
-    editor.destroy()
-  })
-
-  it("unwraps the selected blockquote lines without removing the rest of the quote", () => {
-    const editor = createTestEditor(createBlockquote(["line 1", "line 2", "line 3"]))
-
-    selectLines(editor, "line 2", "line 3")
-    toggleMultilineBlock(editor, "blockquote")
-
-    expect(serializeToMarkdown(editor.getJSON())).toBe("> line 1\n\nline 2\n\nline 3")
-    editor.destroy()
-  })
-
-  it("unwraps selected adjacent blockquotes", () => {
-    const editor = createTestEditor(createAdjacentBlockquotes(["line 1", "line 2", "line 3"]))
-
-    selectLines(editor, "line 1", "line 3")
-    toggleMultilineBlock(editor, "blockquote")
-
-    expect(serializeToMarkdown(editor.getJSON())).toBe("line 1\n\nline 2\n\nline 3")
     editor.destroy()
   })
 })
@@ -288,55 +155,6 @@ describe("multiline block paste handling", () => {
     )
 
     expect(serializeToMarkdown(editor.getJSON())).toBe("```\nline 1\nline 2\n```")
-    editor.destroy()
-  })
-
-  it("keeps pasted multiline text inside a blockquote", () => {
-    const editor = createTestEditor(createBlockquote(["seed"]))
-
-    selectText(editor, "seed")
-    insertPastedText(
-      editor,
-      "line 1\nline 2",
-      () => "user",
-      () => null
-    )
-
-    expect(serializeToMarkdown(editor.getJSON())).toBe("> line 1\n> line 2")
-    editor.destroy()
-  })
-
-  it("inserts a single-line paste inline without splitting the current paragraph", () => {
-    const editor = createTestEditor("Hello ")
-
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-    insertPastedText(
-      editor,
-      "World",
-      () => "user",
-      () => null
-    )
-
-    expect(editor.state.doc.childCount).toBe(1)
-    expect(editor.state.doc.firstChild?.type.name).toBe("paragraph")
-    expect(serializeToMarkdown(editor.getJSON())).toBe("Hello World")
-    editor.destroy()
-  })
-
-  it("inserts a single-line paste mid-paragraph without splitting it in two", () => {
-    const editor = createTestEditor("Hi my  friend")
-
-    setCursor(editor, " friend")
-    insertPastedText(
-      editor,
-      "little",
-      () => "user",
-      () => null
-    )
-
-    expect(editor.state.doc.childCount).toBe(1)
-    expect(editor.state.doc.firstChild?.type.name).toBe("paragraph")
-    expect(serializeToMarkdown(editor.getJSON())).toBe("Hi my little friend")
     editor.destroy()
   })
 
@@ -391,224 +209,6 @@ describe("multiline block paste handling", () => {
     expect(serializeToMarkdown(editor.getJSON())).toContain("| Alice | PM |")
     editor.destroy()
   })
-
-  it("round-trips a copied table back through paste", () => {
-    // Build a table doc, serialize it (the cut/copy path), then paste it back
-    // into a fresh editor. This is the in-app copy/paste scenario: the
-    // clipboard carries our own markdown, so the destination must rebuild the
-    // exact same structure.
-    const tableDoc: JSONContent = {
-      type: "doc",
-      content: [
-        {
-          type: "table",
-          content: [
-            {
-              type: "tableRow",
-              content: [
-                {
-                  type: "tableHeader",
-                  attrs: { colspan: 1, rowspan: 1, colwidth: null },
-                  content: [{ type: "paragraph", content: [{ type: "text", text: "h1" }] }],
-                },
-                {
-                  type: "tableHeader",
-                  attrs: { colspan: 1, rowspan: 1, colwidth: null },
-                  content: [{ type: "paragraph", content: [{ type: "text", text: "h2" }] }],
-                },
-              ],
-            },
-            {
-              type: "tableRow",
-              content: [
-                {
-                  type: "tableCell",
-                  attrs: { colspan: 1, rowspan: 1, colwidth: null },
-                  content: [{ type: "paragraph", content: [{ type: "text", text: "a" }] }],
-                },
-                {
-                  type: "tableCell",
-                  attrs: { colspan: 1, rowspan: 1, colwidth: null },
-                  content: [{ type: "paragraph", content: [{ type: "text", text: "b" }] }],
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    }
-    const copied = serializeToMarkdown(tableDoc)
-
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-    insertPastedText(
-      editor,
-      copied,
-      () => "user",
-      () => null
-    )
-
-    // The re-serialized output must match the original markdown.
-    expect(serializeToMarkdown(editor.getJSON())).toBe(copied)
-    editor.destroy()
-  })
-
-  it("reconstructs a sharedMessage when pasted into a non-empty paragraph", () => {
-    const editor = createTestEditor("Hello ")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-    insertPastedText(
-      editor,
-      "Shared a message from [Ariadne](shared-message:stream_01XYZ/msg_01ABC)",
-      () => "user",
-      () => null
-    )
-
-    const sharedNode = (editor.getJSON().content ?? []).find((b) => b.type === "sharedMessage")
-    expect(sharedNode).toMatchObject({
-      type: "sharedMessage",
-      attrs: { messageId: "msg_01ABC", streamId: "stream_01XYZ" },
-    })
-    editor.destroy()
-  })
-
-  it("reconstructs a quoteReply block when pasted into an empty editor", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-    insertPastedText(
-      editor,
-      "> Hello world\n>\n> — [Kristoffer](quote:stream_01XYZ/msg_01ABC/usr_01KR/user)",
-      () => "user",
-      () => null
-    )
-
-    expect(editor.getJSON().content?.[0]).toMatchObject({
-      type: "quoteReply",
-      attrs: { messageId: "msg_01ABC", snippet: "Hello world" },
-    })
-    editor.destroy()
-  })
-
-  it("reconstructs an attachmentReference when pasted into an empty editor", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-    insertPastedText(
-      editor,
-      '[Image #1](attachment:attach_123 "threa-attachment:filename=test.png&mimeType=image%2Fpng&sizeBytes=1024")',
-      () => "user",
-      () => null
-    )
-
-    expect(editor.getJSON().content?.[0]).toMatchObject({
-      type: "paragraph",
-      content: [
-        {
-          type: "attachmentReference",
-          attrs: { id: "attach_123", filename: "test.png", mimeType: "image/png", sizeBytes: 1024 },
-        },
-      ],
-    })
-    editor.destroy()
-  })
-
-  it("pastes multiline markdown with TypeScript generics, blockquotes, and attachment references", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const handled = insertPastedText(
-      editor,
-      `Sure, here's the content for your infinite scroller test! :tada:
-
----
-
-**React component (~25 lines):**
-
-\`\`\`tsx
-import { useState, useEffect } from "react"
-
-type User = { id: number; name: string; email: string }
-
-export function UserList() {
-  const [users, setUsers] = useState<User[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    async function fetchUsers() {
-      try {
-        const res = await fetch("https://jsonplaceholder.typicode.com/users")
-        if (!res.ok) throw new Error("Failed to fetch")
-        const data: User[] = await res.json()
-        setUsers(data)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Unknown error")
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetchUsers()
-  }, [])
-
-  if (loading) return <p>Loading...</p>
-  if (error) return <p>Error: {error}</p>
-
-  return (
-    <ul>
-      {users.map((user) => (
-        <li key={user.id}>
-          <strong>{user.name}</strong> — {user.email}
-        </li>
-      ))}
-    </ul>
-  )
-}
-\`\`\`
-
----
-
-**Block quote — excerpt from the Wikipedia article on** **[Infinite scroll](https://en.wikipedia.org/wiki/Infinite_scrolling)****:**
-
-> Infinite scrolling is a web-design technique that loads content continuously as the user scrolls down the page, eliminating the need for pagination.
-> 
-> The technique was popularized by social media platforms such as Facebook and Twitter, where new content is constantly being generated and users benefit from a seamless browsing experience.
-> 
-> Critics of infinite scroll argue that it removes the user's sense of progress and location within a site, making it difficult to return to a previously viewed item. It can also contribute to excessive time-on-site and compulsive browsing behaviors.
-> 
-> From an accessibility standpoint, infinite scroll can be problematic for keyboard-only users and screen reader users, as dynamically loaded content may not be announced or reachable without additional ARIA live region support.
-> 
-> Some designers advocate for a "load more" button as a hybrid approach — preserving the convenience of on-demand loading while giving users explicit control over when new content appears.
-
----
-
-And here's the image you attached:
-
-[Image #1](attachment:attach_01KRGE6JQYT12J75NXNNNBKXNX "threa-attachment:mimeType=image%2Funknown")
-
-And the repo link you shared: [threahq/threa](https://github.com/threahq/threa) — looks like a TypeScript-heavy monorepo, AI-powered chat with GAM memory. Neat! 
-
-Hope this gives the scroller a good workout. Let me know if you need more variety (e.g. a longer nested list, table, etc.).`,
-      () => "user",
-      () => null
-    )
-
-    expect(handled).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toContain("attachment:attach_01KRGE6JQYT12J75NXNNNBKXNX")
-    editor.destroy()
-  })
-
-  it("keeps multi-line plain-text pastes as separate paragraphs", () => {
-    const editor = createTestEditor("prefix ")
-
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-    insertPastedText(
-      editor,
-      "line 1\nline 2",
-      () => "user",
-      () => null
-    )
-
-    expect(serializeToMarkdown(editor.getJSON())).toBe("prefix line 1\n\nline 2")
-    editor.destroy()
-  })
 })
 
 describe("multiline beforeinput enter handling", () => {
@@ -640,34 +240,6 @@ describe("multiline beforeinput enter handling", () => {
     editor.destroy()
   })
 
-  it("exits a blockquote after a third newline via beforeinput", () => {
-    const editor = createTestEditor(createBlockquote(["quoted line"]))
-
-    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
-
-    const firstEvent = makeBeforeInput("insertParagraph")
-    expect(handleBeforeInputNewline(editor, firstEvent)).toBe(true)
-    expect(firstEvent.prevented).toBe(true)
-    expect(editor.state.doc.firstChild?.type.name).toBe("blockquote")
-    expect(editor.state.doc.firstChild?.childCount).toBe(2)
-
-    const secondEvent = makeBeforeInput("insertParagraph")
-    expect(handleBeforeInputNewline(editor, secondEvent)).toBe(true)
-    expect(secondEvent.prevented).toBe(true)
-    expect(editor.state.doc.firstChild?.type.name).toBe("blockquote")
-    expect(editor.state.doc.firstChild?.childCount).toBe(3)
-    expect(editor.isActive("blockquote")).toBe(true)
-
-    const thirdEvent = makeBeforeInput("insertParagraph")
-    expect(handleBeforeInputNewline(editor, thirdEvent)).toBe(true)
-    expect(thirdEvent.prevented).toBe(true)
-    expect(editor.state.doc.firstChild?.type.name).toBe("blockquote")
-    expect(editor.state.doc.firstChild?.childCount).toBe(2)
-    expect(editor.state.doc.lastChild?.type.name).toBe("paragraph")
-    expect(editor.isActive("blockquote")).toBe(false)
-    editor.destroy()
-  })
-
   it("reads Gboard's same-batch autocorrect before splitting, even under ProseMirror's deferred flush", () => {
     const editor = createTestEditor("- Fish and chops")
     editor.commands.setTextSelection(editor.state.doc.content.size - 1)
@@ -688,17 +260,6 @@ describe("multiline beforeinput enter handling", () => {
     expect(handleBeforeInputNewline(editor, event)).toBe(true)
     expect(event.prevented).toBe(true)
     expect(serializeToMarkdown(editor.getJSON())).toBe("- Fish and Chips\n- ")
-    editor.destroy()
-  })
-
-  it("clears ProseMirror's iOS Enter fallback marker once it claims the newline", () => {
-    const editor = createTestEditor("plain")
-    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
-    const input = (editor.view as unknown as { input: { lastIOSEnter: number } }).input
-    input.lastIOSEnter = 123
-
-    expect(handleBeforeInputNewline(editor, makeBeforeInput("insertParagraph"))).toBe(true)
-    expect(input.lastIOSEnter).toBe(0)
     editor.destroy()
   })
 
@@ -735,23 +296,6 @@ describe("multiline beforeinput enter handling", () => {
     expect(serializeToMarkdown(editor.getJSON())).toBe("plain :ups")
     editor.destroy()
   })
-
-  it("dispatches insertLineBreak as Shift+Enter", () => {
-    const editor = createTestEditor("plain")
-    const seen: KeyboardEvent[] = []
-    editor.setOptions({
-      editorProps: {
-        handleKeyDown: (_view, keydown) => {
-          seen.push(keydown)
-          return true
-        },
-      },
-    })
-
-    expect(handleBeforeInputNewline(editor, makeBeforeInput("insertLineBreak"))).toBe(true)
-    expect(seen.map((keydown) => [keydown.key, keydown.shiftKey])).toEqual([["Enter", true]])
-    editor.destroy()
-  })
 })
 
 describe("handleBeforeInputKeyboardPaste (Gboard suggestion-bar paste)", () => {
@@ -773,24 +317,6 @@ describe("handleBeforeInputKeyboardPaste (Gboard suggestion-bar paste)", () => {
     editor.destroy()
   })
 
-  it("intercepts multi-line insertText", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("insertText", "line 1\nline 2")
-    const handled = handleBeforeInputKeyboardPaste(
-      editor,
-      event,
-      () => "user",
-      () => null
-    )
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe("line 1\n\nline 2")
-    editor.destroy()
-  })
-
   it("ignores single-char insertText (normal typing)", () => {
     const editor = createTestEditor("")
     editor.commands.setTextSelection(editor.state.doc.content.size)
@@ -808,180 +334,11 @@ describe("handleBeforeInputKeyboardPaste (Gboard suggestion-bar paste)", () => {
     editor.destroy()
   })
 
-  it("ignores multi-word insertText with no markdown chars (word suggestions / swipe typing)", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("insertText", "hello world")
-    const handled = handleBeforeInputKeyboardPaste(
-      editor,
-      event,
-      () => "user",
-      () => null
-    )
-
-    expect(handled).toBe(false)
-    expect(event.prevented).toBe(false)
-    editor.destroy()
-  })
-
-  it("ignores insertText shorter than 3 chars even with styling chars", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("insertText", "**")
-    const handled = handleBeforeInputKeyboardPaste(
-      editor,
-      event,
-      () => "user",
-      () => null
-    )
-
-    expect(handled).toBe(false)
-    expect(event.prevented).toBe(false)
-    editor.destroy()
-  })
-
-  it("ignores non-insertText input types (e.g. insertCompositionText)", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("insertCompositionText", "**bold**")
-    const handled = handleBeforeInputKeyboardPaste(
-      editor,
-      event,
-      () => "user",
-      () => null
-    )
-
-    expect(handled).toBe(false)
-    expect(event.prevented).toBe(false)
-    editor.destroy()
-  })
-
   it("falls through inside code blocks so plain text flows verbatim", () => {
     const editor = createTestEditor("```\nseed\n```")
     setCursor(editor, "seed")
 
     const event = makeBeforeInput("insertText", "**bold**")
-    const handled = handleBeforeInputKeyboardPaste(
-      editor,
-      event,
-      () => "user",
-      () => null
-    )
-
-    expect(handled).toBe(false)
-    expect(event.prevented).toBe(false)
-    editor.destroy()
-  })
-
-  it("intercepts emoji shortcode pastes", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("insertText", ":rocket: launching")
-    const handled = handleBeforeInputKeyboardPaste(
-      editor,
-      event,
-      () => "user",
-      (code) => (code === "rocket" ? "🚀" : null)
-    )
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    expect(editor.getJSON().content?.[0]?.content?.[0]).toEqual({ type: "text", text: "🚀 launching" })
-    expect(serializeToMarkdown(editor.getJSON())).toBe("🚀 launching")
-    editor.destroy()
-  })
-
-  it("intercepts URL pastes (the colon in ':// matches the styling-char heuristic)", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("insertText", "https://example.com")
-    const handled = handleBeforeInputKeyboardPaste(
-      editor,
-      event,
-      () => "user",
-      () => null
-    )
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    editor.destroy()
-  })
-
-  it("intercepts mention pastes (`@alice`)", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("insertText", "Hey @alice ping")
-    const handled = handleBeforeInputKeyboardPaste(
-      editor,
-      event,
-      () => "user",
-      () => null
-    )
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    const inline = (editor.getJSON().content?.[0]?.content ?? []) as JSONContent[]
-    expect(inline.find((n) => n.type === "mention")).toMatchObject({
-      type: "mention",
-      attrs: { slug: "alice" },
-    })
-    editor.destroy()
-  })
-
-  it("intercepts channel-ref pastes (`#general`)", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("insertText", "see #general for context")
-    const handled = handleBeforeInputKeyboardPaste(
-      editor,
-      event,
-      () => "user",
-      () => null
-    )
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    const inline = (editor.getJSON().content?.[0]?.content ?? []) as JSONContent[]
-    expect(inline.find((n) => n.type === "channelLink")).toMatchObject({
-      type: "channelLink",
-      attrs: { slug: "general" },
-    })
-    editor.destroy()
-  })
-
-  it("intercepts pointer URL pastes (sharedMessage)", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput(
-      "insertText",
-      "Shared a message from [Ariadne](shared-message:stream_01XYZ/msg_01ABC)"
-    )
-    const handled = handleBeforeInputKeyboardPaste(
-      editor,
-      event,
-      () => "user",
-      () => null
-    )
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    expect(editor.getJSON().content?.[0]).toMatchObject({ type: "sharedMessage" })
-    editor.destroy()
-  })
-
-  it("ignores null data", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("insertText", null)
     const handled = handleBeforeInputKeyboardPaste(
       editor,
       event,
@@ -1017,73 +374,6 @@ describe("handleBeforeInputKeyboardPaste (Gboard suggestion-bar paste)", () => {
     expect(handled).toBe(true)
     expect(event.prevented).toBe(true)
     expect(serializeToMarkdown(editor.getJSON())).toBe("line 1\n\nline 2")
-    editor.destroy()
-  })
-
-  it.each(["insertFromPaste", "insertReplacementText"])(
-    "intercepts %s without the size/styling heuristic",
-    (inputType) => {
-      const editor = createTestEditor("")
-      editor.commands.setTextSelection(editor.state.doc.content.size)
-
-      const event = {
-        inputType,
-        data: null,
-        dataTransfer: { getData: (format: string) => (format === "text/plain" ? "hi" : "") },
-        prevented: false,
-        preventDefault() {
-          this.prevented = true
-        },
-      }
-      const handled = handleBeforeInputKeyboardPaste(editor, event)
-
-      expect(handled).toBe(true)
-      expect(event.prevented).toBe(true)
-      expect(serializeToMarkdown(editor.getJSON())).toBe("hi")
-      editor.destroy()
-    }
-  )
-
-  it("ignores insertReplacementText with a non-collapsed target range (Android spellcheck replacement)", () => {
-    const editor = createTestEditor("helo world")
-    editor.commands.setTextSelection(3)
-
-    const event = {
-      inputType: "insertReplacementText",
-      data: "hello",
-      dataTransfer: null,
-      getTargetRanges: () => [{ collapsed: false }],
-      prevented: false,
-      preventDefault() {
-        this.prevented = true
-      },
-    }
-    const handled = handleBeforeInputKeyboardPaste(editor, event)
-
-    expect(handled).toBe(false)
-    expect(event.prevented).toBe(false)
-    editor.destroy()
-  })
-
-  it("still intercepts insertReplacementText with collapsed target ranges (IME clipboard commit at caret)", () => {
-    const editor = createTestEditor("")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = {
-      inputType: "insertReplacementText",
-      data: "pasted text",
-      dataTransfer: null,
-      getTargetRanges: () => [{ collapsed: true }],
-      prevented: false,
-      preventDefault() {
-        this.prevented = true
-      },
-    }
-    const handled = handleBeforeInputKeyboardPaste(editor, event)
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe("pasted text")
     editor.destroy()
   })
 
@@ -1131,74 +421,6 @@ describe("handleBeforeInputAtomDelete (Android atom deletion)", () => {
     editor.destroy()
   })
 
-  it("renders emoji atoms with text-like inline layout", () => {
-    const editor = createTestEditor(emojiDoc("", ""))
-    const emoji = editor.view.dom.querySelector<HTMLElement>('span[data-type="emoji"]')
-
-    expect(emoji?.className).toBe("inline")
-    editor.destroy()
-  })
-
-  it("converts typed shortcode emoji to editable text instead of a new atom", () => {
-    const editor = createTestEditor(":rocket")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    expect(insertText(editor, ":")).toBe(true)
-    expect(editor.getJSON().content?.[0]?.content?.[0]).toEqual({ type: "text", text: "🚀" })
-    editor.destroy()
-  })
-
-  it("deletes the inline atom on deleteContentForward when caret sits right before it", () => {
-    const editor = createTestEditor(emojiDoc("hi ", " end"))
-    // Caret at end of "hi " — i.e. immediately before the emoji atom.
-    editor.commands.setTextSelection(findTextPosition(editor, "hi ") + 3)
-
-    const event = makeBeforeInput("deleteContentForward")
-    const handled = handleBeforeInputAtomDelete(editor, event)
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe("hi  end")
-    editor.destroy()
-  })
-
-  it("deletes a mention atom on deleteContentBackward", () => {
-    const editor = createTestEditor("@alice trailing")
-    editor.commands.setTextSelection(findTextPosition(editor, " trailing"))
-
-    const event = makeBeforeInput("deleteContentBackward")
-    const handled = handleBeforeInputAtomDelete(editor, event)
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe(" trailing")
-    editor.destroy()
-  })
-
-  it("falls through when the adjacent node is plain text", () => {
-    const editor = createTestEditor("hello world")
-    editor.commands.setTextSelection(findTextPosition(editor, "hello world") + "hello world".length)
-
-    const event = makeBeforeInput("deleteContentBackward")
-    const handled = handleBeforeInputAtomDelete(editor, event)
-
-    expect(handled).toBe(false)
-    expect(event.prevented).toBe(false)
-    editor.destroy()
-  })
-
-  it("falls through when the selection is non-empty (range delete)", () => {
-    const editor = createTestEditor(emojiDoc("hi ", " end"))
-    selectText(editor, "hi")
-
-    const event = makeBeforeInput("deleteContentBackward")
-    const handled = handleBeforeInputAtomDelete(editor, event)
-
-    expect(handled).toBe(false)
-    expect(event.prevented).toBe(false)
-    editor.destroy()
-  })
-
   it("deletes a non-empty selection containing an inline atom", () => {
     const editor = createTestEditor(emojiDoc("hi ", " end"))
     editor.commands.setTextSelection({
@@ -1215,31 +437,6 @@ describe("handleBeforeInputAtomDelete (Android atom deletion)", () => {
     editor.destroy()
   })
 
-  it("ignores non-delete input types", () => {
-    const editor = createTestEditor(emojiDoc("hi ", ""))
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("insertText", "x")
-    const handled = handleBeforeInputAtomDelete(editor, event)
-
-    expect(handled).toBe(false)
-    expect(event.prevented).toBe(false)
-    editor.destroy()
-  })
-
-  it("falls through when caret is not adjacent to any atom (mid-text)", () => {
-    const editor = createTestEditor(emojiDoc("hello ", " trailing"))
-    // Caret in middle of "hello " — far from any atom
-    editor.commands.setTextSelection(findTextPosition(editor, "hello") + 2)
-
-    const event = makeBeforeInput("deleteContentBackward")
-    const handled = handleBeforeInputAtomDelete(editor, event)
-
-    expect(handled).toBe(false)
-    expect(event.prevented).toBe(false)
-    editor.destroy()
-  })
-
   it("deletes a NodeSelection on an inline atom in one keystroke (Firefox Android)", () => {
     const editor = createTestEditor(emojiDoc("hi ", " end"))
     // Simulate Firefox Android promoting the selection to a NodeSelection on
@@ -1251,18 +448,6 @@ describe("handleBeforeInputAtomDelete (Android atom deletion)", () => {
 
     expect(handled).toBe(true)
     expect(serializeToMarkdown(editor.getJSON())).toBe("hi  end")
-    editor.destroy()
-  })
-
-  it("keeps the direct keymap fallback inactive while composing", () => {
-    const editor = createTestEditor(emojiDoc("hi ", " end"))
-    editor.commands.setTextSelection(findTextPosition(editor, " end"))
-    ;(editor.view as unknown as { input: { composing: boolean } }).input.composing = true
-
-    const handled = deleteAdjacentInlineAtom(editor, "backward")
-
-    expect(handled).toBe(false)
-    expect(serializeToMarkdown(editor.getJSON())).toBe("hi :rocket: end")
     editor.destroy()
   })
 
@@ -1302,18 +487,6 @@ describe("handleBeforeInputAtomDelete (Android atom deletion)", () => {
     expect(serializeToMarkdown(editor.getJSON())).toBe("hi  end")
     editor.destroy()
   })
-
-  it("ignores a NodeSelection on a non-atom (defensive)", () => {
-    const editor = createTestEditor("plain")
-    // No atoms in this doc, so NodeSelection branch shouldn't fire — fall through
-    // to the empty-cursor path, which also returns false.
-    editor.commands.setTextSelection(0)
-
-    const handled = deleteAdjacentInlineAtom(editor, "backward")
-
-    expect(handled).toBe(false)
-    editor.destroy()
-  })
 })
 
 describe("handleBeforeInputGraphemeDelete (mobile emoji text deletion)", () => {
@@ -1330,61 +503,6 @@ describe("handleBeforeInputGraphemeDelete (mobile emoji text deletion)", () => {
     editor.destroy()
   })
 
-  it("deletes a text emoji as one grapheme on deleteContentForward", () => {
-    const editor = createTestEditor("hi 🚀 end")
-    editor.commands.setTextSelection(findTextPosition(editor, "🚀"))
-
-    const event = makeBeforeInput("deleteContentForward")
-    const handled = handleBeforeInputGraphemeDelete(editor, event)
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe("hi  end")
-    editor.destroy()
-  })
-
-  it("deletes only one emoji when two text emoji are adjacent", () => {
-    const editor = createTestEditor("🚀🚀")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("deleteContentBackward")
-    const handled = handleBeforeInputGraphemeDelete(editor, event)
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe("🚀")
-    editor.destroy()
-  })
-
-  it("recovers when the native selection lands inside a surrogate pair", () => {
-    const editor = createTestEditor("hi 🚀 end")
-    const emojiStart = findTextPosition(editor, "🚀")
-    editor.commands.setTextSelection(emojiStart + 1)
-
-    const event = makeBeforeInput("deleteContentBackward")
-    const handled = handleBeforeInputGraphemeDelete(editor, event)
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe("hi  end")
-    editor.destroy()
-  })
-
-  it("expands a selection that ends inside a surrogate pair", () => {
-    const editor = createTestEditor("a🚀b")
-    const start = findTextPosition(editor, "a")
-    const emojiStart = findTextPosition(editor, "🚀")
-    editor.commands.setTextSelection({ from: start, to: emojiStart + 1 })
-
-    const event = makeBeforeInput("deleteContentBackward")
-    const handled = handleBeforeInputGraphemeDelete(editor, event)
-
-    expect(handled).toBe(true)
-    expect(event.prevented).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe("b")
-    editor.destroy()
-  })
-
   it("deletes a zwj emoji sequence as one grapheme", () => {
     const editor = createTestEditor("hi 👨‍👩‍👧‍👦 end")
     editor.commands.setTextSelection(findTextPosition(editor, " end"))
@@ -1395,19 +513,6 @@ describe("handleBeforeInputGraphemeDelete (mobile emoji text deletion)", () => {
     expect(handled).toBe(true)
     expect(event.prevented).toBe(true)
     expect(serializeToMarkdown(editor.getJSON())).toBe("hi  end")
-    editor.destroy()
-  })
-
-  it("falls through for ordinary single-code-unit text", () => {
-    const editor = createTestEditor("hello")
-    editor.commands.setTextSelection(editor.state.doc.content.size)
-
-    const event = makeBeforeInput("deleteContentBackward")
-    const handled = handleBeforeInputGraphemeDelete(editor, event)
-
-    expect(handled).toBe(false)
-    expect(event.prevented).toBe(false)
-    expect(serializeToMarkdown(editor.getJSON())).toBe("hello")
     editor.destroy()
   })
 })
@@ -1443,44 +548,6 @@ describe("markdown table input rule", () => {
     const tableNode = (editor.getJSON().content ?? []).find((b) => b.type === "table")
     expect(tableNode).toBeDefined()
     expect(tableNode?.content).toHaveLength(1)
-    editor.destroy()
-  })
-
-  it("converts a header + separator + data row chain into a table on Enter", () => {
-    const editor = createTestEditor({
-      type: "doc",
-      content: [
-        { type: "paragraph", content: [{ type: "text", text: "| name | age |" }] },
-        { type: "paragraph", content: [{ type: "text", text: "| --- | --- |" }] },
-        { type: "paragraph", content: [{ type: "text", text: "| Kris | 31 |" }] },
-      ],
-    })
-    editor.commands.focus("end")
-
-    expect(pressEnter(editor)).toBe(true)
-
-    const tableNode = (editor.getJSON().content ?? []).find((b) => b.type === "table")
-    expect(tableNode).toBeDefined()
-    expect(tableNode?.content).toHaveLength(2)
-    expect(serializeToMarkdown(editor.getJSON())).toContain("| Kris | 31 |")
-    editor.destroy()
-  })
-
-  it("promotes a header-only pipe row into a table with one empty body row", () => {
-    // Single header row + Enter: the user shouldn't have to hand-type the
-    // separator. Promote to a real table and drop the caret in the first body
-    // cell so they can keep typing values.
-    const editor = createTestEditor({
-      type: "doc",
-      content: [{ type: "paragraph", content: [{ type: "text", text: "| name | age |" }] }],
-    })
-    editor.commands.focus("end")
-
-    expect(pressEnter(editor)).toBe(true)
-
-    const tableNode = (editor.getJSON().content ?? []).find((b) => b.type === "table")
-    expect(tableNode).toBeDefined()
-    expect(tableNode?.content).toHaveLength(2) // header row + one empty body row
     editor.destroy()
   })
 

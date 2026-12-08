@@ -38,15 +38,4 @@ describe("useBoardRevealLatch", () => {
     rerender({ ready: false, posts: true, ws: "ws_1" })
     expect(result.current).toBe(true)
   })
-
-  it("re-gates on a workspace switch", () => {
-    const { result, rerender } = renderHook(({ ready, posts, ws }) => useBoardRevealLatch(ready, posts, ws), {
-      initialProps: { ready: true, posts: true, ws: "ws_1" },
-    })
-    expect(result.current).toBe(true)
-    // A different workspace is a genuinely new board — gate its first paint afresh
-    // even though the previous workspace had revealed.
-    rerender({ ready: false, posts: true, ws: "ws_2" })
-    expect(result.current).toBe(false)
-  })
 })

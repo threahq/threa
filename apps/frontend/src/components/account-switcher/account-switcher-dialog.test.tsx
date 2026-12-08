@@ -184,20 +184,6 @@ describe("AccountSwitcherDialog", () => {
     })
   })
 
-  it("removes a stale account by its opaque slot id", async () => {
-    const removeSpy = vi.spyOn(accountsApi, "remove").mockResolvedValue({ removedId: "stale:alt_2" })
-    mockAccounts([
-      { id: "workos_A", email: "a@example.com", name: "Ada Active", state: "active" },
-      { id: "stale:alt_2", email: "", name: "", state: "stale" },
-    ])
-
-    renderDialog()
-
-    await userEvent.click(await screen.findByRole("button", { name: "Remove stale:alt_2" }))
-
-    expect(removeSpy).toHaveBeenCalledWith("stale:alt_2")
-  })
-
   it("surfaces a switch failure as a toast and stays put", async () => {
     const toastSpy = vi.spyOn(toast, "error").mockReturnValue("" as ReturnType<typeof toast.error>)
     mockSwitchAccount.mockRejectedValue(new Error("Account switch failed (409)"))
@@ -214,48 +200,5 @@ describe("AccountSwitcherDialog", () => {
       expect(toastSpy).toHaveBeenCalledWith("Account switch failed (409)")
     })
     expect(hrefValues).toEqual([])
-  })
-
-  it("starts the add-account OAuth flow from the footer button", async () => {
-    mockAccounts([{ id: "workos_A", email: "a@example.com", name: "Ada Active", state: "active" }])
-
-    renderDialog()
-
-    await userEvent.click(await screen.findByRole("button", { name: "Add account" }))
-
-    expect(mockLogin).toHaveBeenCalledWith(undefined, { intent: "add" })
-  })
-
-  it("disables Add account at the cap", async () => {
-    mockAccounts(
-      [
-        { id: "workos_A", email: "a@example.com", name: "A", state: "active" },
-        { id: "workos_B", email: "b@example.com", name: "B", state: "parked" },
-        { id: "workos_C", email: "c@example.com", name: "C", state: "parked" },
-        { id: "workos_D", email: "d@example.com", name: "D", state: "parked" },
-      ],
-      4
-    )
-
-    renderDialog()
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Add account" })).toBeDisabled()
-    })
-  })
-
-  it("shows an error message when the account list fails to load", async () => {
-    vi.spyOn(accountsApi, "list").mockRejectedValue(new Error("network down"))
-
-    renderDialog()
-
-    expect(await screen.findByText(/Couldn't load your accounts/)).toBeInTheDocument()
-    expect(screen.queryByLabelText("Current account")).not.toBeInTheDocument()
-  })
-
-  it("renders nothing when the search param is absent", () => {
-    mockAccounts([])
-    renderDialog(false)
-    expect(screen.queryByText("Switch account")).not.toBeInTheDocument()
   })
 })

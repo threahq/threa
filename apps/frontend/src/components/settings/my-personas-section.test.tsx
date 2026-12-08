@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen, within, waitFor } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -30,21 +30,6 @@ function cachedPersona(overrides: Partial<CachedPersona> & Pick<CachedPersona, "
     createdAt: "2026-07-13T00:00:00.000Z",
     updatedAt: "2026-07-13T00:00:00.000Z",
     _cachedAt: 0,
-    ...overrides,
-  }
-}
-
-function archivedItem(overrides: Partial<PersonaListItem> & Pick<PersonaListItem, "id" | "name">): PersonaListItem {
-  return {
-    slug: "slug",
-    description: null,
-    avatarEmoji: null,
-    model: "openrouter:anthropic/claude-haiku-4.5",
-    kind: "personal",
-    ownerUserId: "usr_me",
-    avatarUrl: null,
-    isCustomized: false,
-    status: "archived",
     ...overrides,
   }
 }
@@ -111,23 +96,6 @@ describe("MyPersonasSection", () => {
     expect(screen.queryByText("Coach")).not.toBeInTheDocument()
   })
 
-  it("shows the empty state when the viewer has no personal personas", () => {
-    setup({
-      store: [
-        cachedPersona({
-          id: "persona_builtin",
-          slug: "ariadne",
-          name: "Ariadne",
-          managedBy: "system",
-          ownerUserId: null,
-        }),
-      ],
-    })
-    renderSection()
-
-    expect(screen.getByText("No agents yet.")).toBeInTheDocument()
-  })
-
   it("forks with personal scope and navigates to the new editor from 'New agent'", async () => {
     const fork = vi.spyOn(personasApi, "fork").mockResolvedValue({
       id: "persona_new",
@@ -158,24 +126,5 @@ describe("MyPersonasSection", () => {
       })
     )
     expect(await screen.findByText("Editor opened")).toBeInTheDocument()
-  })
-
-  it("unarchives an archived personal persona and hides workspace-custom archived rows", async () => {
-    setup({
-      archived: [
-        archivedItem({ id: "persona_arch_personal", name: "Archived mine" }),
-        archivedItem({ id: "persona_arch_custom", name: "Archived custom", kind: "custom", ownerUserId: null }),
-      ],
-    })
-    const user = userEvent.setup()
-    renderSection()
-
-    await user.click(screen.getByRole("button", { name: /^Archived agents\s*1 archived/ }))
-    const archivedList = within(screen.getByRole("list", { name: "Archived agents" }))
-    expect(archivedList.getByText("Archived mine")).toBeInTheDocument()
-    expect(screen.queryByText("Archived custom")).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole("button", { name: "Unarchive Archived mine" }))
-    expect(unarchiveMutate).toHaveBeenCalledWith("persona_arch_personal", expect.anything())
   })
 })

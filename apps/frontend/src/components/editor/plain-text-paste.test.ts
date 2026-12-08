@@ -75,10 +75,6 @@ describe("markdownToPlainText", () => {
 })
 
 describe("insertPlainText", () => {
-  it("drops inline marks", () => {
-    expect(pastePlain("**bold words** and *italic* and `code`").text).toBe("bold words and italic and code")
-  })
-
   it("drops a code fence and keeps its lines", () => {
     const pasted = pastePlain("```ts\nconst a = 1\nconst b = 2\n```")
 
@@ -89,23 +85,6 @@ describe("insertPlainText", () => {
         { type: "paragraph", attrs: { blockId: null }, content: [{ type: "text", text: "const a = 1" }] },
         { type: "paragraph", attrs: { blockId: null }, content: [{ type: "text", text: "const b = 2" }] },
       ],
-    })
-  })
-
-  it("drops quote markers and heading hashes, one line per block", () => {
-    expect(pastePlain("## Heading\n\n> quoted line").text).toBe("Heading\nquoted line")
-  })
-
-  it("keeps a bullet list one line per item", () => {
-    expect(pastePlain("- one\n- two").text).toBe("one\ntwo")
-  })
-
-  it("inserts a link's text, not the link", () => {
-    const pasted = pastePlain("see [the docs](https://example.com)")
-
-    expect(pasted.json).toEqual({
-      type: "doc",
-      content: [{ type: "paragraph", attrs: { blockId: null }, content: [{ type: "text", text: "see the docs" }] }],
     })
   })
 

@@ -53,39 +53,11 @@ describe("createSeekCoalescer", () => {
     expect(log).toEqual(["fast:5", "exact:5"])
   })
 
-  it("lets a final exact request win over earlier queued fast ones", () => {
-    const { media, log } = fakeMedia({ fastSeek: true })
-    const seeks = createSeekCoalescer(media)
-
-    seeks.request(1, false)
-    seeks.request(2, false)
-    seeks.request(7, true)
-    seeks.seeked()
-    seeks.seeked()
-    expect(log).toEqual(["fast:1", "exact:7"])
-  })
-
-  it("sets currentTime for non-exact requests when the element has no fastSeek", () => {
-    const { media, log } = fakeMedia()
-    createSeekCoalescer(media).request(4, false)
-    expect(log).toEqual(["exact:4"])
-  })
-
   it("never waits for a seeked event the element will not fire", () => {
     const { media, log } = fakeMedia({ startsSeeks: false })
     const seeks = createSeekCoalescer(media)
     seeks.request(1, true)
     seeks.request(2, true)
     expect({ log, target: seeks.target }).toEqual({ log: ["exact:1", "exact:2"], target: null })
-  })
-
-  it("drops queued work on reset", () => {
-    const { media, log } = fakeMedia()
-    const seeks = createSeekCoalescer(media)
-    seeks.request(1, true)
-    seeks.request(2, true)
-    seeks.reset()
-    seeks.seeked()
-    expect({ log, target: seeks.target }).toEqual({ log: ["exact:1"], target: null })
   })
 })

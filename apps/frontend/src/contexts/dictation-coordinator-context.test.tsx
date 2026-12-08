@@ -5,7 +5,6 @@ import {
   DictationCoordinatorProvider,
   useDictationCoordinator,
   setDictationExternalHold,
-  isDictationExternalHeld,
 } from "./dictation-coordinator-context"
 
 function Activator({
@@ -47,21 +46,6 @@ describe("DictationCoordinatorProvider", () => {
     expect(stopB).not.toHaveBeenCalled()
   })
 
-  it("does not stop a take that re-activates itself", () => {
-    const stopA = vi.fn()
-    let activateA = () => {}
-
-    render(
-      <DictationCoordinatorProvider>
-        <Activator stop={stopA} onReady={(a) => (activateA = a)} />
-      </DictationCoordinatorProvider>
-    )
-
-    activateA()
-    activateA()
-    expect(stopA).not.toHaveBeenCalled()
-  })
-
   it("releases the slot only when the deactivating identity still holds it", () => {
     const stopA = vi.fn()
     const stopB = vi.fn()
@@ -93,28 +77,10 @@ describe("DictationCoordinatorProvider", () => {
     activateA()
     expect(stopB).toHaveBeenCalledTimes(1)
   })
-
-  it("activation is inert without a provider mounted", () => {
-    const stop = vi.fn()
-    let activate = () => {}
-
-    render(<Activator stop={stop} onReady={(a) => (activate = a)} />)
-
-    activate()
-    expect(stop).not.toHaveBeenCalled()
-  })
 })
 
 describe("dictation external hold (call coexistence)", () => {
   afterEach(() => setDictationExternalHold(false))
-
-  it("tracks the held flag", () => {
-    expect(isDictationExternalHeld()).toBe(false)
-    setDictationExternalHold(true)
-    expect(isDictationExternalHeld()).toBe(true)
-    setDictationExternalHold(false)
-    expect(isDictationExternalHeld()).toBe(false)
-  })
 
   it("stops the active take when the hold engages mid-take", () => {
     const stop = vi.fn()

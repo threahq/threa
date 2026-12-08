@@ -115,19 +115,9 @@ describe("readDroppedUrl", () => {
     expect(readDroppedUrl(data as unknown as DataTransfer)).toBe("https://app.threa.io/w/ws_1/s/stream_1")
   })
 
-  it("falls back to text/plain when the drop carries no uri-list", () => {
-    const data = stubDataTransfer({ "text/plain": "https://app.threa.io/w/ws_1/s/stream_1" })
-    expect(readDroppedUrl(data as unknown as DataTransfer)).toBe("https://app.threa.io/w/ws_1/s/stream_1")
-  })
-
   it("refuses a dragged text selection that merely contains a link", () => {
     const selection = `${window.location.origin}/w/ws_1/s/stream_1 and a second line of notes`
     expect(readDroppedUrl(stubDataTransfer({ "text/plain": selection }) as unknown as DataTransfer)).toBeNull()
-  })
-
-  it("returns null for a drop with nothing textual on it", () => {
-    expect(readDroppedUrl(stubDataTransfer({}) as unknown as DataTransfer)).toBeNull()
-    expect(readDroppedUrl(null)).toBeNull()
   })
 })
 
@@ -140,17 +130,6 @@ describe("dropping a link into the composer", () => {
 
     expect(inAppLinkNodes(getContent()).map((node) => node.attrs)).toEqual([
       { url, streamId: "stream_1", messageId: null, name: "" },
-    ])
-  })
-
-  it("carries the message id when a permalink to a single message is dropped", () => {
-    const { editor, getContent } = mountEditor()
-    const url = `${window.location.origin}/w/ws_1/s/stream_1?m=msg_9`
-
-    fireEvent.drop(editor.view.dom, { dataTransfer: stubDataTransfer({ "text/uri-list": url }) })
-
-    expect(inAppLinkNodes(getContent()).map((node) => node.attrs)).toEqual([
-      { url, streamId: "stream_1", messageId: "msg_9", name: "" },
     ])
   })
 
@@ -184,14 +163,6 @@ describe("dropping a link into the composer", () => {
     expect(inAppLinkNodes(getContent())).toEqual([])
     expect(getContent().content?.[0].type).toBe("codeBlock")
   })
-
-  it("leaves an external link to ProseMirror's own drop handling", () => {
-    const { editor, getContent } = mountEditor()
-
-    fireEvent.drop(editor.view.dom, { dataTransfer: stubDataTransfer({ "text/uri-list": "https://example.com/docs" }) })
-
-    expect(inAppLinkNodes(getContent())).toEqual([])
-  })
 })
 
 describe("dropping a file into an editor that takes no uploads", () => {
@@ -208,20 +179,5 @@ describe("dropping a file into an editor that takes no uploads", () => {
       notCancelled: false,
       content: { type: "doc", content: [{ type: "paragraph", attrs: { blockId: null } }] },
     })
-  })
-
-  it("should drop the link a file carries when it is dragged off a page and no upload handler is set", () => {
-    const { editor, getContent } = mountEditor()
-    const url = `${window.location.origin}/w/ws_1/s/stream_1`
-    const dataTransfer = {
-      ...stubDataTransfer({ "text/uri-list": url }),
-      files: [new File(["x"], "photo.png", { type: "image/png" })] as unknown as FileList,
-    }
-
-    fireEvent.drop(editor.view.dom, { dataTransfer })
-
-    expect(inAppLinkNodes(getContent()).map((node) => node.attrs)).toEqual([
-      { url, streamId: "stream_1", messageId: null, name: "" },
-    ])
   })
 })

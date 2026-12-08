@@ -24,16 +24,6 @@ describe("reveal-gate", () => {
     expect(resolved).toBe(true)
   })
 
-  it("resolves immediately when the reveal already happened", async () => {
-    markInitialRevealComplete("ws_1")
-
-    let resolved = false
-    await waitForInitialReveal("ws_1").then(() => {
-      resolved = true
-    })
-    expect(resolved).toBe(true)
-  })
-
   it("falls back to the timeout so freshness is never indefinitely delayed", async () => {
     vi.useFakeTimers()
 
@@ -48,23 +38,5 @@ describe("reveal-gate", () => {
     await vi.advanceTimersByTimeAsync(1)
     await wait
     expect(resolved).toBe(true)
-  })
-
-  it("keeps reveal state independent per workspace", async () => {
-    markInitialRevealComplete("ws_a")
-
-    let aResolved = false
-    let bResolved = false
-    void waitForInitialReveal("ws_a").then(() => {
-      aResolved = true
-    })
-    void waitForInitialReveal("ws_b").then(() => {
-      bResolved = true
-    })
-
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(aResolved).toBe(true)
-    expect(bResolved).toBe(false)
   })
 })

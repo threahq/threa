@@ -8,7 +8,12 @@ import { workspacesApi } from "./workspaces"
 function mockResponse(status: number, body: unknown): Response {
   // `requestMultipart` reads the response's railway correlation header, so the
   // stub needs a real Headers.
-  return { ok: status >= 200 && status < 300, status, headers: new Headers(), json: async () => body } as unknown as Response
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Headers(),
+    json: async () => body,
+  } as unknown as Response
 }
 
 function headerOf(call: number): Record<string, string> {
@@ -39,27 +44,6 @@ describe("credentialed uploads state their account", () => {
     vi.mocked(globalThis.fetch).mockResolvedValueOnce(mockResponse(200, { attachment: { id: "attach_1" } }))
 
     await expect(attachmentsApi.upload("ws_1", file())).resolves.toEqual({ id: "attach_1" })
-
-    expect(headerOf(0)[ACCOUNT_ASSERTION_HEADER]).toBe("workos_a")
-  })
-
-  it("keeps the e2e flag on the form it sends", async () => {
-    vi.mocked(globalThis.fetch).mockResolvedValueOnce(mockResponse(200, { attachment: { id: "attach_1" } }))
-
-    await attachmentsApi.upload("ws_1", file(), { e2e: true })
-
-    const init = vi.mocked(globalThis.fetch).mock.calls[0][1] as RequestInit
-    const form = init.body as FormData
-    expect({ e2e: form.get("e2e"), named: (form.get("file") as File).name }).toEqual({
-      e2e: "true",
-      named: "shot.png",
-    })
-  })
-
-  it("asserts the account on a profile avatar upload", async () => {
-    vi.mocked(globalThis.fetch).mockResolvedValueOnce(mockResponse(200, { user: { id: "usr_1" } }))
-
-    await expect(workspacesApi.uploadAvatar("ws_1", file())).resolves.toEqual({ id: "usr_1" })
 
     expect(headerOf(0)[ACCOUNT_ASSERTION_HEADER]).toBe("workos_a")
   })

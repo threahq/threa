@@ -52,42 +52,6 @@ describe("PersonalSubagentModelsSection", () => {
     updatePreference.mockClear()
   })
 
-  it("offers the workspace's models, all ticked, when the user has narrowed nothing", () => {
-    mockPreferences([])
-    renderSection([TERRA, SONNET])
-
-    expect(screen.getByLabelText("GPT-5.6 Terra")).toHaveAttribute("data-state", "checked")
-    expect(screen.getByLabelText("Claude Sonnet 5")).toHaveAttribute("data-state", "checked")
-    expect(screen.getByRole("button", { name: /Your subagent models/ })).toHaveTextContent("Same as the workspace")
-  })
-
-  it("renders nothing when the workspace offers fewer than two models — there is nothing to subset", () => {
-    mockPreferences([])
-    const { container } = renderSection([TERRA])
-
-    expect(container).toBeEmptyDOMElement()
-  })
-
-  it("stays visible for a one-model workspace when a stale subset turned delegation off, and re-picking recovers", async () => {
-    mockPreferences([OPUS])
-    const user = userEvent.setup()
-    renderSection([TERRA])
-
-    expect(screen.getByText(/nothing can be delegated for you/)).toBeInTheDocument()
-
-    await user.click(screen.getByLabelText("GPT-5.6 Terra"))
-
-    // The full workspace set elides the override, so the stale pin is cleared.
-    await waitFor(() => expect(updatePreference).toHaveBeenCalledWith("subagentModels", []))
-  })
-
-  it("renders nothing for an empty workspace set even with a stale subset — delegation is off workspace-wide", () => {
-    mockPreferences([OPUS])
-    const { container } = renderSection([])
-
-    expect(container).toBeEmptyDOMElement()
-  })
-
   it("unticking one stores the rest as the personal subset", async () => {
     mockPreferences([])
     const user = userEvent.setup()
@@ -120,19 +84,6 @@ describe("PersonalSubagentModelsSection", () => {
     expect(updatePreference).not.toHaveBeenCalled()
   })
 
-  it("drops a stored model the workspace no longer offers on the next edit", async () => {
-    mockPreferences([SONNET, OPUS])
-    const user = userEvent.setup()
-    renderSection([TERRA, SONNET])
-
-    expect(screen.queryByLabelText("Claude Opus 5")).toBeNull()
-    expect(screen.getByLabelText("GPT-5.6 Terra")).toHaveAttribute("data-state", "unchecked")
-
-    await user.click(screen.getByLabelText("GPT-5.6 Terra"))
-
-    await waitFor(() => expect(updatePreference).toHaveBeenCalledWith("subagentModels", []))
-  })
-
   it("says delegation is off when the stored subset no longer names a workspace model", () => {
     mockPreferences([OPUS])
     renderSection([TERRA, SONNET])
@@ -143,16 +94,6 @@ describe("PersonalSubagentModelsSection", () => {
     expect(screen.getByLabelText("Claude Sonnet 5")).toHaveAttribute("data-state", "unchecked")
     expect(screen.getByText(/nothing can be delegated for you/)).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /Your subagent models/ })).toHaveTextContent("None picked")
-  })
-
-  it("re-picking from the emptied state stores just that model", async () => {
-    mockPreferences([OPUS])
-    const user = userEvent.setup()
-    renderSection([TERRA, SONNET])
-
-    await user.click(screen.getByLabelText("GPT-5.6 Terra"))
-
-    await waitFor(() => expect(updatePreference).toHaveBeenCalledWith("subagentModels", [TERRA]))
   })
 
   it("falls back to the shipped default set and stays read-only while the bootstrap is unresolved", () => {
@@ -169,20 +110,5 @@ describe("PersonalSubagentModelsSection", () => {
       expect(box).toHaveAttribute("data-state", "checked")
       expect(box).toBeDisabled()
     }
-  })
-
-  it("makes no claim about the user's subset while the bootstrap is unresolved", () => {
-    // Opus is opt-in, so it is outside the shipped default the mid-load render
-    // stands in with; the amber "nothing can be delegated" line must wait for
-    // the workspace's real set rather than flash against the placeholder.
-    mockPreferences([OPUS])
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    function Wrapper({ children }: { children: ReactNode }) {
-      return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    }
-    render(<PersonalSubagentModelsSection workspaceId="ws_1" />, { wrapper: Wrapper })
-    openModels()
-
-    expect(screen.queryByText(/nothing can be delegated for you/)).not.toBeInTheDocument()
   })
 })

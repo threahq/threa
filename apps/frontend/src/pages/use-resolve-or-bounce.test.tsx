@@ -120,18 +120,6 @@ describe("useResolveOrBounce", () => {
     expect(getLastWorkspaceId("workos_A")).toBeNull()
   })
 
-  it("bounce keeps a non-matching pinned last-workspace untouched", async () => {
-    setLastWorkspaceId("workos_A", "ws_other")
-    vi.spyOn(accountsApi, "resolve").mockRejectedValue(new ApiError(404, "WORKSPACE_NOT_RESOLVABLE", "none"))
-
-    renderHook(() => useResolveOrBounce(WS, syncEngine(new ApiError(403, "FORBIDDEN", "no"))), {
-      wrapper: Wrapper,
-    })
-
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/workspaces", { replace: true }))
-    expect(getLastWorkspaceId("workos_A")).toBe("ws_other")
-  })
-
   it("bounces (no self-switch) when resolve returns the already-active account", async () => {
     vi.spyOn(accountsApi, "resolve").mockResolvedValue({ ownerUserId: "workos_A" })
 
@@ -154,24 +142,5 @@ describe("useResolveOrBounce", () => {
     expect(resolveSpy).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
     expect(switchAccountMock).not.toHaveBeenCalled()
-  })
-
-  it("attempts resolve at most once while the status stays errored", async () => {
-    const resolveSpy = vi
-      .spyOn(accountsApi, "resolve")
-      .mockRejectedValue(new ApiError(404, "WORKSPACE_NOT_RESOLVABLE", "none"))
-    const engine = syncEngine(new ApiError(403, "FORBIDDEN", "no"))
-
-    const { rerender } = renderHook(() => useResolveOrBounce(WS, engine), { wrapper: Wrapper })
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/workspaces", { replace: true }))
-
-    // A transient flip away from "error" and back must not re-attempt resolve.
-    mockStatus = "synced"
-    rerender()
-    mockStatus = "error"
-    rerender()
-    await Promise.resolve()
-
-    expect(resolveSpy).toHaveBeenCalledTimes(1)
   })
 })

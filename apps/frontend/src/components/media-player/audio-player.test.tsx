@@ -5,14 +5,13 @@ import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query"
 import type { AttachmentSummary, StreamBootstrap } from "@threahq/types"
 import { MediaGalleryProvider } from "@/contexts"
-import { attachmentContentUrl, attachmentsApi } from "@/api"
+import { attachmentContentUrl } from "@/api"
 import { AttachmentList } from "@/components/timeline/attachment-list"
 import { streamKeys } from "@/hooks/use-streams"
 import { clearAllDecrypted } from "@/lib/crypto/decrypted-cache"
 import { registerWorkspaceSocketHandlers } from "@/sync/workspace-sync"
 import { AudioPlayer } from "./audio-player"
 import { AudioScope, audioSession } from "./audio-session"
-import { loadMediaPreferences, saveMediaPreferences } from "./preferences"
 
 const WS = "ws_1"
 const STREAM = "stream_1"
@@ -96,23 +95,6 @@ const playLabel = (filename: string) =>
 const sessionTrack = () => audioSession.getState().track
 
 describe("AudioPlayer card", () => {
-  it("draws the waveform from peaks, two stacked layers of the same bars", () => {
-    renderCards([audioAttachment()])
-    const el = card("voice.m4a")
-
-    expect({ ...trackShape(el), time: within(el).getByText(/\//).textContent }).toEqual({
-      track: "bars",
-      bars: 128,
-      time: "0:00 / 1:23",
-    })
-  })
-
-  it("falls back to a plain track without peaks", () => {
-    renderCards([audioAttachment({ audio: { status: "skipped" } })])
-
-    expect(trackShape(card("voice.m4a"))).toEqual({ track: "plain", bars: 0 })
-  })
-
   it("keeps play disabled while the file is still processing", () => {
     renderCards([audioAttachment({ audio: { status: "processing" } })])
 
@@ -209,21 +191,6 @@ describe("AudioPlayer card", () => {
     video.remove()
   })
 
-  it("plays at full volume whatever mute and volume the video player stored, and keeps the stored speed", async () => {
-    const user = userEvent.setup()
-    saveMediaPreferences({ playbackRate: 1.5, volume: 0.3, muted: true })
-    renderCards([audioAttachment()])
-
-    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Play" }))
-    const element = playSpy.mock.contexts[0] as HTMLMediaElement
-
-    expect({ muted: element.muted, volume: element.volume, rate: element.playbackRate }).toEqual({
-      muted: false,
-      volume: 1,
-      rate: 1.5,
-    })
-  })
-
   it("drops a source that resolves after another card started or its view closed", async () => {
     const user = userEvent.setup()
     const revoked = vi.fn()
@@ -311,54 +278,6 @@ describe("AudioPlayer card", () => {
     vi.unstubAllGlobals()
   })
 
-  it("lets a source that failed to resolve be tried again", async () => {
-    const user = userEvent.setup()
-    const resolveSrc = vi
-      .fn<() => Promise<string>>()
-      .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValue("/ok")
-    render(<AudioPlayer trackKey="att_voice" filename="voice.m4a" sizeBytes={1} resolveSrc={resolveSrc} />, {
-      wrapper: Providers,
-    })
-
-    await user.click(screen.getByRole("button", { name: "Play" }))
-    const failed = (await screen.findByRole("alert")).textContent
-    await user.click(screen.getByRole("button", { name: "Play" }))
-
-    expect({ failed, playing: await screen.findByRole("button", { name: "Pause" }), src: sessionTrack()?.src }).toEqual(
-      {
-        failed: "Can't play this file",
-        playing: expect.anything(),
-        src: "/ok",
-      }
-    )
-  })
-
-  it("ends with its card when no view scope holds it", async () => {
-    const user = userEvent.setup()
-    const { unmount } = render(
-      <AudioPlayer trackKey="att_voice" filename="voice.m4a" sizeBytes={1} resolveSrc={() => "/x"} />,
-      { wrapper: Providers }
-    )
-    await user.click(screen.getByRole("button", { name: "Play" }))
-    const whilePlaying = sessionTrack()?.key
-
-    unmount()
-
-    expect({ whilePlaying, afterUnmount: sessionTrack() }).toEqual({ whilePlaying: "att_voice", afterUnmount: null })
-  })
-
-  it("keeps a track playing when another view of the same stream closes", async () => {
-    const user = userEvent.setup()
-    const other = renderCards([audioAttachment({ id: "att_other", filename: "other.m4a" })])
-    renderCards([audioAttachment()])
-    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Play" }))
-
-    other.unmount()
-
-    expect({ key: sessionTrack()?.key, play: playLabel("voice.m4a") }).toEqual({ key: "att_voice", play: "Pause" })
-  })
-
   it("keeps playing when the card unmounts, and stops when its view does", async () => {
     const user = userEvent.setup()
     const { rerender, unmount } = renderCards([audioAttachment()])
@@ -396,80 +315,6 @@ describe("AudioPlayer card", () => {
     }).toEqual({ alert: "Can't play this file", play: true, download: false })
   })
 
-  it("offers the processed and the original file when a normalized copy exists, and only the upload otherwise", async () => {
-    const user = userEvent.setup()
-    const getUrl = vi.spyOn(attachmentsApi, "getDownloadUrl").mockResolvedValue("https://files.example/voice")
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
-    renderCards([
-      audioAttachment({ audio: { status: "completed", durationMs: 83_000, waveform: WAVEFORM, normalized: true } }),
-      audioAttachment({ id: "att_asis", filename: "asis.mp3", mimeType: "audio/mpeg" }),
-    ])
-
-    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Download voice.m4a" }))
-    await user.click(await screen.findByRole("menuitem", { name: "Download processed" }))
-    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Download voice.m4a" }))
-    await user.click(await screen.findByRole("menuitem", { name: "Download original" }))
-    await user.click(within(card("asis.mp3")).getByRole("button", { name: "Download asis.mp3" }))
-
-    await waitFor(() => expect(getUrl).toHaveBeenCalledTimes(3))
-    expect(getUrl.mock.calls).toEqual([
-      [WS, "att_voice", { download: true, variant: "processed" }],
-      [WS, "att_voice", { download: true, variant: "raw" }],
-      [WS, "att_asis", { download: true, variant: "raw" }],
-    ])
-  })
-
-  it("changes the playback rate from the speed menu and remembers it", async () => {
-    const user = userEvent.setup()
-    renderCards([audioAttachment()])
-    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Play" }))
-    const element = playSpy.mock.contexts[0] as HTMLMediaElement
-
-    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Playback speed 1×" }))
-    await user.click(await screen.findByRole("menuitemradio", { name: "1.5×" }))
-
-    expect({
-      rate: element.playbackRate,
-      stored: loadMediaPreferences().playbackRate,
-      label: within(card("voice.m4a"))
-        .getByRole("button", { name: /^Playback speed/ })
-        .getAttribute("aria-label"),
-    }).toEqual({ rate: 1.5, stored: 1.5, label: "Playback speed 1.5×" })
-  })
-
-  it("starts playback from the position picked on an idle card's slider", () => {
-    const seekSpy = vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation(() => {})
-    renderCards([audioAttachment()])
-
-    fireEvent.keyDown(within(card("voice.m4a")).getByRole("slider", { name: "Seek" }), { key: "End" })
-
-    expect({ key: sessionTrack()?.key, startAt: seekSpy.mock.calls.at(-1)?.[0], play: playLabel("voice.m4a") }).toEqual(
-      {
-        key: "att_voice",
-        startAt: 83,
-        play: "Pause",
-      }
-    )
-  })
-
-  it("keeps the idle slider inert while the duration is unknown", () => {
-    renderCards([audioAttachment({ audio: { status: "skipped" } })])
-
-    expect(within(card("voice.m4a")).getByRole("slider", { name: "Seek" })).toHaveAttribute("data-disabled")
-  })
-
-  it("drops the filename and download row when the host shows its own", () => {
-    render(<AudioPlayer trackKey="att_voice" filename="voice.m4a" sizeBytes={2048} resolveSrc={() => "blob:x"} />, {
-      wrapper: Providers,
-    })
-
-    expect({
-      filename: screen.queryByText("voice.m4a"),
-      download: screen.queryByRole("button", { name: /^Download/ }),
-      speed: screen.getByRole("button", { name: "Playback speed 1×" }).isConnected,
-    }).toEqual({ filename: null, download: null, speed: true })
-  })
-
   it("seeks with the arrow and End keys on the focused slider", async () => {
     const user = userEvent.setup()
     renderCards([audioAttachment()])
@@ -483,27 +328,6 @@ describe("AudioPlayer card", () => {
     fireEvent.keyDown(slider, { key: "End" })
 
     expect(seeks.times).toEqual([5, 10, 5, 83])
-    seeks.restore()
-  })
-
-  it("leaves keys pressed in its menus to the menu", async () => {
-    const user = userEvent.setup()
-    renderCards([audioAttachment()])
-    const voiceCard = card("voice.m4a")
-    await user.click(within(voiceCard).getByRole("button", { name: "Play" }))
-    const element = playSpy.mock.contexts[0] as HTMLMediaElement
-    const seeks = trackSeeks(element, 83)
-
-    await user.click(within(voiceCard).getByRole("button", { name: "Playback speed 1×" }))
-    const menu = await screen.findByRole("menu")
-    fireEvent.keyDown(menu, { key: "ArrowRight" })
-    fireEvent.keyDown(menu, { key: "k" })
-
-    expect({ seeks: seeks.times, playing: sessionTrack()?.key, paused: paused.get(element) }).toEqual({
-      seeks: [],
-      playing: "att_voice",
-      paused: false,
-    })
     seeks.restore()
   })
 

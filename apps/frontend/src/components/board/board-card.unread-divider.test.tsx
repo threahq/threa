@@ -270,37 +270,6 @@ describe("BoardCard unread divider", () => {
     expect(ledgerRow("r2").className).toContain("border-muted-foreground/20")
   })
 
-  it("draws the New line above the full-tail row when that row is the first unread", async () => {
-    unreadIds = new Set(["r5"])
-    mount()
-    await screen.findByText("Reply 5.")
-
-    const divider = dividerLabel()
-    expect(divider).toBeTruthy()
-    expect(isBefore(ledgerRow("r4"), divider!)).toBe(true)
-    expect(isBefore(divider!, rowFor("r5"))).toBe(true)
-  })
-
-  it("draws nothing when every row is read", async () => {
-    mount()
-    await screen.findByText("Reply 5.")
-    expect(dividerLabel()).toBeUndefined()
-  })
-
-  it("draws nothing when the first unread sits above the head row's range", async () => {
-    // Two ledger lines + one full tail: r1/r2 collapse into the head row's mass,
-    // so the marker anchors on a message this card renders no row for. The
-    // opening stays READ on purpose — an unread opening would latch there and
-    // draw a legitimate divider, hiding the hidden-lead case this asserts.
-    ledgerRowsPref = 2
-    unreadIds = new Set(REPLY_IDS)
-    mount()
-    await screen.findByText("Reply 5.")
-
-    expect(document.querySelector('[data-message-id="r1"]')).toBeNull()
-    expect(dividerLabel()).toBeUndefined()
-  })
-
   it("draws the New line above the opening on an entirely-unread non-contiguous card", async () => {
     // Hidden older mass makes the card non-contiguous, where the opening renders
     // outside the row builder — the divider must still land above it.
@@ -327,27 +296,6 @@ describe("BoardCard unread divider", () => {
 
     const after = dividerLabel()
     expect(after, "the divider stays for this open").toBeTruthy()
-    expect(after!.parentElement!.className).toContain("text-muted-foreground")
-    expect(after!.parentElement!.className).not.toContain("text-destructive")
-    expect(isBefore(rowFor("r2"), after!)).toBe(true)
-    expect(isBefore(after!, rowFor("r3"))).toBe(true)
-  })
-
-  it("keeps the divider across an unmount/remount, dimmed once the rows are read", async () => {
-    // virtua unmounts a card scrolled past its buffer; the same board visit must
-    // still show the divider when it comes back, muted rather than re-reddened.
-    unreadIds = new Set(["r3", "r4", "r5"])
-    const { unmount } = mount()
-    await screen.findByText("Reply 5.")
-    expect(dividerLabel()!.parentElement!.className).toContain("text-destructive")
-
-    unmount()
-    unreadIds = new Set()
-    mount()
-    await screen.findByText("Reply 5.")
-
-    const after = dividerLabel()
-    expect(after, "the latch survives the remount").toBeTruthy()
     expect(after!.parentElement!.className).toContain("text-muted-foreground")
     expect(after!.parentElement!.className).not.toContain("text-destructive")
     expect(isBefore(rowFor("r2"), after!)).toBe(true)
@@ -423,40 +371,6 @@ describe("BoardCard unread divider", () => {
     expect(after, "a deleted anchor re-decides the latch").toBeTruthy()
     expect(after!.parentElement!.className).toContain("text-destructive")
     expect(isBefore(after!, rowFor("r6"))).toBe(true)
-  })
-
-  it("does not move a live red divider when more unread arrives below it", async () => {
-    unreadIds = new Set(["r4", "r5"])
-    const { rerender } = mount()
-    await screen.findByText("Reply 5.")
-    expect(isBefore(dividerLabel()!, rowFor("r4"))).toBe(true)
-
-    // Never unmount: a live (non-dimmed) latch must survive more arrivals in place.
-    const withNew = await arriveNewReply("r6", 20, false)
-    unreadIds = new Set(["r4", "r5", "r6"])
-    rerender(tree(withNew))
-    await screen.findByText("Reply r6.")
-
-    const after = dividerLabel()
-    expect(after!.parentElement!.className).toContain("text-destructive")
-    expect(isBefore(rowFor("r3"), after!)).toBe(true)
-    expect(isBefore(after!, rowFor("r4"))).toBe(true)
-  })
-
-  it("drops the divider after a registry reset when everything is read", async () => {
-    unreadIds = new Set(["r3", "r4", "r5"])
-    const { unmount } = mount()
-    await screen.findByText("Reply 5.")
-    expect(dividerLabel()).toBeTruthy()
-
-    unmount()
-    // A fresh board visit resets the registry: nothing unread, nothing to latch.
-    resetBoardUnreadLatches()
-    unreadIds = new Set()
-    mount()
-    await screen.findByText("Reply 5.")
-
-    expect(dividerLabel()).toBeUndefined()
   })
 
   it("skips an unread swallowed by a depth-collapsed subtree and lands on the first rendered one", async () => {

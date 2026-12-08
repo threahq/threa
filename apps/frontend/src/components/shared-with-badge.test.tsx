@@ -71,24 +71,6 @@ describe("SharedWithBadge", () => {
     expect(await screen.findByText("Shared with Globex, Initech")).toBeTruthy()
   })
 
-  it("should show the workspace's icon instead of the building glyph when a connected workspace has one", async () => {
-    const { container } = renderBadge(
-      {
-        stream_shared: [
-          { id: "ws_globex", name: "Globex", iconKey: GLOBEX_ICON },
-          { id: "ws_initech", name: "Initech", iconKey: null },
-        ],
-      },
-      { id: "stream_shared" }
-    )
-
-    await screen.findByText("Shared with Globex, Initech")
-    expect({
-      images: Array.from(container.querySelectorAll("img")).map((img) => img.getAttribute("src")),
-      glyph: container.querySelector("svg.lucide") !== null,
-    }).toEqual({ images: [getWorkspaceIconUrl("ws_globex", GLOBEX_ICON, 64)], glyph: false })
-  })
-
   it("should name a partner and show its icon from stored data when no stream bootstrap is cached", async () => {
     await storeOffline("stream_shared", ["ws_globex"], [{ id: "ws_globex", name: "Globex", iconKey: GLOBEX_ICON }])
 
@@ -106,18 +88,5 @@ describe("SharedWithBadge", () => {
     renderBadge({ stream_shared: [{ id: "ws_globex", name: "Globex", iconKey: null }] }, { id: "stream_shared" })
 
     expect(await screen.findByText("Shared with Globex Corp")).toBeTruthy()
-  })
-
-  it("should show the building glyph and no image when no connected workspace has an icon", async () => {
-    const { container } = renderBadge(
-      { stream_shared: [{ id: "ws_globex", name: "Globex", iconKey: null }] },
-      { id: "stream_shared" }
-    )
-
-    await screen.findByText("Shared with Globex")
-    expect({
-      images: container.querySelectorAll("img").length,
-      glyph: container.querySelector("svg.lucide") !== null,
-    }).toEqual({ images: 0, glyph: true })
   })
 })

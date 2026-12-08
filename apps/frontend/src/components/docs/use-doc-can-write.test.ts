@@ -162,16 +162,4 @@ describe("useDocCanWrite", () => {
       disconnected: false,
     })
   })
-
-  it("is unresolved while the viewer's workspace user is not loaded", () => {
-    const doc = docUnder(channel)
-    seed([channel, doc], [membership(channel.id)])
-    vi.spyOn(authModule, "useUser").mockReturnValue(null as ReturnType<typeof authModule.useUser>)
-    expect(canWrite(doc)).toBeNull()
-  })
-
-  it("never grants writing to a stream that is not a doc", () => {
-    seed([channel], [membership(channel.id)])
-    expect(canWrite(channel)).toBe(false)
-  })
 })

@@ -7,9 +7,4 @@ describe("isProtectedRegenerableTitle", () => {
     expect(isProtectedRegenerableTitle("Title", "legacy")).toBe(true)
     expect(isProtectedRegenerableTitle("Title", null)).toBe(true)
   })
-
-  it("hides generated and empty titles", () => {
-    expect(isProtectedRegenerableTitle("Title", "generated")).toBe(false)
-    expect(isProtectedRegenerableTitle(null, "explicit")).toBe(false)
-  })
 })

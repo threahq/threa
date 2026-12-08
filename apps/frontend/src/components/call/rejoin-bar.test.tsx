@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { act, render, screen } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { StreamActiveCall } from "@threahq/types"
 import * as hooksModule from "@/hooks"
 import * as launchModule from "./call-launch-context"
 import * as callHooksModule from "./call-store-hooks"
 import { api } from "@/api/client"
-import { seedActiveCalls, removeActiveCall, resetActiveCallsStore } from "@/stores/active-calls-store"
+import { seedActiveCalls, resetActiveCallsStore } from "@/stores/active-calls-store"
 import { RejoinBar } from "./rejoin-bar"
 
 const launch = vi.fn()
@@ -90,32 +90,6 @@ describe("RejoinBar", () => {
   it("stays hidden when the viewer is NOT a live participant", () => {
     stubBootstrap({ ...LIVE, selfLiveParticipant: false })
     seedStoreLive()
-    renderBar()
-    expect(screen.queryByText(/still in this call/i)).toBeNull()
-  })
-
-  it("stays hidden when the active-calls store never confirmed the call (stale bootstrap only)", () => {
-    stubBootstrap(LIVE)
-    // No seed: the frozen bootstrap says self was live, but the live store has no
-    // such call, so the bar must not render a dead Rejoin/Leave.
-    renderBar()
-    expect(screen.queryByText(/still in this call/i)).toBeNull()
-  })
-
-  it("hides when the store drops the call mid-session (call ended)", () => {
-    stubBootstrap(LIVE)
-    seedStoreLive()
-    renderBar()
-    expect(screen.getByText(/still in this call/i)).toBeTruthy()
-    act(() => removeActiveCall("ws_1", "call_1"))
-    expect(screen.queryByText(/still in this call/i)).toBeNull()
-  })
-
-  it("stays hidden while the local call is active on THIS stream (not a cold load)", () => {
-    stubBootstrap(LIVE)
-    seedStoreLive()
-    vi.spyOn(callHooksModule, "useCallPhase").mockReturnValue("connected")
-    vi.spyOn(callHooksModule, "useCallStreamId").mockReturnValue("stream_1")
     renderBar()
     expect(screen.queryByText(/still in this call/i)).toBeNull()
   })

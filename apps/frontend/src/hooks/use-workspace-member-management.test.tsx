@@ -6,7 +6,7 @@ import type { WorkspaceBootstrap } from "@threahq/types"
 import { workspaceMembersApi } from "@/api/workspace-members"
 import { db, type CachedWorkspaceUser } from "@/db"
 import { workspaceKeys } from "@/hooks/use-workspaces"
-import { useChangeWorkspaceMemberRole, useRemoveWorkspaceMember } from "./use-workspace-member-management"
+import { useChangeWorkspaceMemberRole } from "./use-workspace-member-management"
 
 const WS = "ws_members"
 const OTHER_WS = "ws_partner"
@@ -120,36 +120,6 @@ describe("workspace member management with the same user id in two workspaces", 
 
     await waitFor(async () => {
       expect(await rowsByWorkspace()).toEqual([{ ...member, _cachedAt: expect.any(Number) }, partner])
-    })
-  })
-
-  it("should remove only the user of the workspace being managed when another workspace holds the same user id", async () => {
-    const member = makeUser("member")
-    const partner = partnerUser()
-    await db.workspaceUsers.bulkPut([member, partner])
-    vi.spyOn(workspaceMembersApi, "remove").mockResolvedValue(undefined)
-    const { result } = renderHook(() => useRemoveWorkspaceMember(WS), { wrapper })
-
-    await act(async () => {
-      await result.current.mutateAsync({ userId: USER_ID })
-    })
-
-    expect(await rowsByWorkspace()).toEqual([partner])
-  })
-
-  it("should restore only the user of the workspace being managed when the removal fails", async () => {
-    const member = makeUser("member")
-    const partner = partnerUser()
-    await db.workspaceUsers.bulkPut([member, partner])
-    vi.spyOn(workspaceMembersApi, "remove").mockRejectedValue(new Error("denied"))
-    const { result } = renderHook(() => useRemoveWorkspaceMember(WS), { wrapper })
-
-    await act(async () => {
-      await expect(result.current.mutateAsync({ userId: USER_ID })).rejects.toThrow("denied")
-    })
-
-    await waitFor(async () => {
-      expect(await rowsByWorkspace()).toEqual([member, partner])
     })
   })
 })

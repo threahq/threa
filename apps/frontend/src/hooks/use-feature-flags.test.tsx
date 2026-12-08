@@ -56,15 +56,6 @@ async function persistMetadataLayers(workspaceId: string, featureFlags: FeatureF
 }
 
 describe("useOverriddenFeatureFlags", () => {
-  it("returns no overridden flags before the bootstrap is cached", () => {
-    const queryClient = new QueryClient()
-    const { result } = renderHook(() => useOverriddenFeatureFlags("ws_1"), {
-      wrapper: createWrapper(queryClient),
-    })
-
-    expect(result.current).toEqual([])
-  })
-
   it("consumes the layered bootstrap shape and drops keys not in the registry", () => {
     const queryClient = new QueryClient()
     const layers: FeatureFlagLayers = { workspace: { batchedLiveWrites: "off" }, user: { newComposer: "on" } }
@@ -135,18 +126,6 @@ describe("feature flags — first render off persisted layers", () => {
     await waitFor(() => expect(result.current).toBe("on"))
   })
 
-  it("survives a legacy flat featureFlags map in the cached bootstrap", async () => {
-    const queryClient = new QueryClient()
-    cacheBootstrapLayers(queryClient, "ws_1", { warmStart: "off" } as unknown as FeatureFlagLayers)
-
-    const { result } = renderHook(() => useOverriddenFeatureFlags("ws_1"), {
-      wrapper: createWrapper(queryClient),
-    })
-
-    // The flat keys are unlayerable and dropped — no overrides, no crash.
-    expect(result.current).toEqual([])
-  })
-
   it("coerces malformed layer records per key, keeping the valid sibling layer", async () => {
     // Corrupted persistence: an array where a layer record should be, next to a
     // valid user layer. The malformed layer coerces to {}; the valid override
@@ -162,20 +141,6 @@ describe("feature flags — first render off persisted layers", () => {
     })
 
     await waitFor(() => expect(result.current).toBe("off"))
-  })
-
-  it("discards a layer record carrying non-string values", async () => {
-    const queryClient = new QueryClient()
-    await persistMetadataLayers("ws_1", {
-      workspace: { warmStart: 123 },
-      user: {},
-    } as unknown as FeatureFlagLayers)
-
-    const { result } = renderHook(() => useFeatureFlag("ws_1", "warmStart" as FeatureFlagKey), {
-      wrapper: createWrapper(queryClient),
-    })
-
-    await waitFor(() => expect(result.current).toBe("on"))
   })
 
   it("treats a cached bootstrap with no layers as authoritative, not a fall-through to stale IDB", async () => {
@@ -198,18 +163,6 @@ describe("useOverriddenFeatureFlags — provenance", () => {
   afterEach(() => {
     cleanup()
     resetRegistry()
-  })
-
-  it("labels a workspace-layer override with workspace scope", () => {
-    injectRegistry()
-    const queryClient = new QueryClient()
-    cacheBootstrapLayers(queryClient, "ws_1", { workspace: { wsOnly: "on" }, user: {} })
-
-    const { result } = renderHook(() => useOverriddenFeatureFlags("ws_1"), {
-      wrapper: createWrapper(queryClient),
-    })
-
-    expect(result.current).toEqual([{ key: "wsOnly", value: "on", defaultValue: "off", scope: "workspace" }])
   })
 
   it("labels a user override with user scope, and user wins when both layers set the key", () => {

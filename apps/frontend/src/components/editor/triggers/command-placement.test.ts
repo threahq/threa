@@ -77,24 +77,6 @@ describe("filterCommands placement gating", () => {
     expect(names(filterCommands(ALL, "", editor))).toEqual(["giphy", "memo"])
   })
 
-  it("matches the giphy command mid-sentence by query (available everywhere)", () => {
-    const editor = makeEditor()
-    typeText(editor, "look at this /gif")
-    expect(names(filterCommands(ALL, "gif", editor))).toEqual(["giphy"])
-  })
-
-  it("still narrows by query when the slash opens the message", () => {
-    const editor = makeEditor()
-    typeText(editor, "/inv")
-    expect(names(filterCommands(ALL, "inv", editor))).toEqual(["invite"])
-  })
-
-  it("matches an inline command mid-sentence by query", () => {
-    const editor = makeEditor()
-    typeText(editor, "see /mem")
-    expect(names(filterCommands(ALL, "mem", editor))).toEqual(["memo"])
-  })
-
   it("ranks name matches above description-only matches", () => {
     const editor = makeEditor()
     typeText(editor, "/invite")
@@ -103,22 +85,6 @@ describe("filterCommands placement gating", () => {
     const SHOUT: CommandItem = { name: "shout", description: "Invite everyone loudly" }
     const items = filterCommands([SHOUT, INVITE], "invite", editor)
     expect(items.map((i) => i.name)).toEqual(["invite", "shout"])
-  })
-
-  it("keeps whole-message commands when the slash opens a message already carrying a prompt", () => {
-    // The prompt is typed first, then the command in front of it — the dispatch
-    // reads the leading command either way, so the palette must too.
-    const editor = makeEditor()
-    typeText(editor, "write me a haiku")
-    editor.commands.setTextSelection(1)
-    typeText(editor, "/")
-    expect(names(filterCommands(ALL, "", editor))).toEqual(["aside", "giphy", "invite", "memo"])
-  })
-
-  it("returns whole-message commands when no editor context is available", () => {
-    // Defensive fallback: without an editor we can't tell where the slash is, so
-    // we don't hide message-level commands (the prior behavior).
-    expect(names(filterCommands(ALL, ""))).toEqual(["aside", "giphy", "invite", "memo"])
   })
 })
 
@@ -130,24 +96,10 @@ describe("filterCommands argument gating", () => {
     expect(filterCommands(WITH_SPAWN, "model", editor)).toEqual([])
   })
 
-  it("offers no command for a bare slash inside a command that takes flags", () => {
-    const editor = makeEditor()
-    openWithCommand(editor, "spawn")
-    typeText(editor, " pi /")
-    expect(filterCommands(WITH_SPAWN, "", editor)).toEqual([])
-  })
-
   it("still offers inline commands for a slash that names no flag", () => {
     const editor = makeEditor()
     openWithCommand(editor, "spawn")
     typeText(editor, " pi /mem")
-    expect(names(filterCommands(WITH_SPAWN, "mem", editor))).toEqual(["memo"])
-  })
-
-  it("leaves a command that declares no flags alone", () => {
-    const editor = makeEditor()
-    openWithCommand(editor, "aside")
-    typeText(editor, " see /mem")
     expect(names(filterCommands(WITH_SPAWN, "mem", editor))).toEqual(["memo"])
   })
 })

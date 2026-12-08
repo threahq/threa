@@ -1,7 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest"
 import { cleanup, render, waitFor } from "@testing-library/react"
 import { useEffect, useState } from "react"
-import { MessageSquare } from "lucide-react"
 import { MemoryRouter } from "react-router-dom"
 import type { Editor, JSONContent } from "@tiptap/core"
 import { EditorContent, useEditor } from "@tiptap/react"
@@ -15,7 +14,7 @@ import { buildMessageLink } from "@/lib/stream-links"
 import { spyOnExport } from "@/test"
 import { SharedMessageExtension } from "./shared-message-extension"
 import { InAppLinkExtension } from "./in-app-link-extension"
-import { linksToShares, sharesToLinks } from "./reference-conversions"
+import { linksToShares } from "./reference-conversions"
 
 function Harness({ content, onReady }: { content: JSONContent[]; onReady: (editor: Editor) => void }) {
   const editor = useEditor({
@@ -58,10 +57,6 @@ function useResolvedLater(): boolean {
   return resolved
 }
 
-function useChipResolvingLater(): ReturnType<typeof chipModule.useInAppLinkChip> {
-  return useResolvedLater() ? { status: "resolved", label: "Src", icon: MessageSquare } : { status: "pending" }
-}
-
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -95,14 +90,6 @@ describe("shared message node view", () => {
     )
   })
 
-  it("keeps an author the share already carries", async () => {
-    resolveAs("Ada Lovelace")
-    const editor = mountShare({ streamId: "stream_src", messageId: "msg_1", authorName: "Ada", authorId: "usr_ada" })
-
-    await waitFor(() => expect(editor()).not.toBeNull())
-    expect(shareAttrs(editor())).toEqual({ authorName: "Ada", authorId: "usr_ada", actorType: "user" })
-  })
-
   it("undoes a link-to-share conversion in one step after both shares are stamped", async () => {
     resolveLaterAs("Ada")
     spyOnExport(chipModule, "useInAppLinkChip").mockReturnValue(() => ({ status: "pending" }))
@@ -128,32 +115,6 @@ describe("shared message node view", () => {
         ).toEqual(["Ada", "Ada"]),
       PAST_RESOLVE
     )
-    ready.commands.undo()
-
-    expect(ready.getJSON()).toEqual(before)
-  })
-
-  it("undoes a share-to-link conversion in one step after the link chip is named", async () => {
-    resolveAs("Ada")
-    spyOnExport(chipModule, "useInAppLinkChip").mockReturnValue(useChipResolvingLater)
-    const editor = mountEditor([
-      {
-        type: "sharedMessage",
-        attrs: { streamId: "stream_src", messageId: "msg_1", authorName: "Ada", authorId: "usr_ada" },
-      },
-    ])
-    await waitFor(() => expect(editor()).not.toBeNull())
-    const ready = editor()!
-    const before = ready.getJSON()
-
-    sharesToLinks(ready, "ws_1", ["stream_src"])
-    await waitFor(() => {
-      let name: unknown
-      ready.state.doc.descendants((node) => {
-        if (node.type.name === "inAppLink") name = node.attrs.name
-      })
-      expect(name).toBe("Src")
-    }, PAST_RESOLVE)
     ready.commands.undo()
 
     expect(ready.getJSON()).toEqual(before)

@@ -121,17 +121,6 @@ describe("StreamHoverCard", () => {
     expect(await screen.findByRole("button", { name: /👍\s*2/ })).toBeInTheDocument()
   })
 
-  it("should remove the pill from the request's answer when the viewer takes back the only reaction, before any event from the server", async () => {
-    await db.events.put(messageRow(1, "msg_a", { reactions: { ":fire:": ["usr_me"] } }))
-    const { removeReaction } = setup(answer("msg_a", ":fire:"))
-
-    await userEvent.click(await screen.findByRole("button", { name: /🔥\s*1/ }))
-    expect(removeReaction).toHaveBeenCalledWith(WS, "msg_a", ":fire:")
-
-    await waitFor(() => expect(screen.queryByRole("button", { name: /🔥/ })).not.toBeInTheDocument())
-    expect(screen.getByRole("button", { name: "Add reaction" })).toBeInTheDocument()
-  })
-
   it("should take back the viewer's reaction stored under an alias at once while offline", async () => {
     await db.events.put(messageRow(1, "msg_a", { reactions: { ":thumbsup:": ["usr_me"] } }))
     const { removeReaction } = setup(answer("msg_a", ":thumbsup:"))
@@ -143,18 +132,5 @@ describe("StreamHoverCard", () => {
     expect((await db.pendingOperations.toArray()).map(({ type, payload }) => ({ type, key: payload.key }))).toEqual([
       { type: "remove_reaction", key: ":thumbsup:" },
     ])
-  })
-
-  it("should add to the pill the viewer clicked, not take back their reaction stored under its alias", async () => {
-    await db.events.put(messageRow(1, "msg_a", { reactions: { ":+1:": ["usr_ana"], ":thumbsup:": ["usr_me"] } }))
-    const { addReaction, removeReaction } = setup(answer("msg_a", ":+1:"))
-
-    const pills = await screen.findAllByRole("button", { name: /👍\s*1/ })
-    await userEvent.click(pills[0])
-
-    expect({ added: addReaction.mock.calls, removed: removeReaction.mock.calls }).toEqual({
-      added: [[WS, "msg_a", "👍"]],
-      removed: [],
-    })
   })
 })

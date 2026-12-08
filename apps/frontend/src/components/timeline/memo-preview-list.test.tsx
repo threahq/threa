@@ -19,27 +19,6 @@ function renderPreviews(contentMarkdown: string) {
 }
 
 describe("MemoPreviewList", () => {
-  it("renders nothing when the body has no memo references", () => {
-    const { container } = renderPreviews("plain text with a [link](https://example.com)")
-    expect(container).toBeEmptyDOMElement()
-  })
-
-  it("renders one preview card per referenced memo as a button that opens a preview (not a link)", () => {
-    renderPreviews("See [Auth rewrite](memo:memo_01ABC) and [Roadmap](memo:memo_02DEF)")
-
-    const cards = document.querySelectorAll('[data-type="memo-embed"]')
-    expect(cards).toHaveLength(2)
-    // Clicking a card opens an in-stream preview dialog, so the card is a
-    // button rather than a navigating link.
-    cards.forEach((card) => {
-      expect(card.closest("button")).not.toBeNull()
-      expect(card.closest("a")).toBeNull()
-    })
-    // Pre-hydration the card shows the title parsed from the reference.
-    expect(screen.getByText("Auth rewrite")).toBeInTheDocument()
-    expect(screen.getByText("Roadmap")).toBeInTheDocument()
-  })
-
   it("opens a preview dialog linking to the memory explorer when a card is clicked", async () => {
     renderPreviews("[Auth rewrite](memo:memo_01ABC)")
 

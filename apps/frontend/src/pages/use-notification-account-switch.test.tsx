@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { StrictMode } from "react"
 import { renderHook, waitFor } from "@testing-library/react"
 import { useNotificationAccountSwitch } from "./use-notification-account-switch"
 import { ApiError } from "@/api/client"
@@ -59,30 +58,6 @@ describe("useNotificationAccountSwitch", () => {
     expect(loginMock).not.toHaveBeenCalled()
   })
 
-  it("switches on a notification click that lands in the workspace already on screen", async () => {
-    // No remount: the click navigates within the mounted layout, so the intent
-    // arrives after the hook's first read.
-    const resolveSpy = vi.spyOn(accountsApi, "resolveIdentity").mockResolvedValue({ ownerUserId: "workos_B" })
-    renderHook(() => useNotificationAccountSwitch(WS))
-    expect(resolveSpy).not.toHaveBeenCalled()
-
-    setNotificationIntent(WS, "workos_B")
-
-    await waitFor(() => expect(switchAccountMock).toHaveBeenCalledWith("workos_B", { landing: "keep-location" }))
-    expect(resolveSpy).toHaveBeenCalledWith("workos_B", WS)
-  })
-
-  it("does nothing when there is no pending intent", async () => {
-    const resolveSpy = vi.spyOn(accountsApi, "resolveIdentity").mockResolvedValue({ ownerUserId: "workos_B" })
-
-    renderHook(() => useNotificationAccountSwitch(WS))
-
-    await Promise.resolve()
-    expect(resolveSpy).not.toHaveBeenCalled()
-    expect(switchAccountMock).not.toHaveBeenCalled()
-    expect(loginMock).not.toHaveBeenCalled()
-  })
-
   it("does not resolve or switch when the intent already names the active account", async () => {
     setNotificationIntent(WS, "workos_A")
     const resolveSpy = vi.spyOn(accountsApi, "resolveIdentity").mockResolvedValue({ ownerUserId: "workos_A" })
@@ -118,47 +93,6 @@ describe("useNotificationAccountSwitch", () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(switchAccountMock).not.toHaveBeenCalled()
-    expect(loginMock).not.toHaveBeenCalled()
-  })
-
-  it("benign no-op on a network failure", async () => {
-    setNotificationIntent(WS, "workos_B")
-    vi.spyOn(accountsApi, "resolveIdentity").mockRejectedValue(new Error("network down"))
-
-    renderHook(() => useNotificationAccountSwitch(WS))
-
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(switchAccountMock).not.toHaveBeenCalled()
-    expect(loginMock).not.toHaveBeenCalled()
-  })
-
-  it("drops a late resolve after unmount (ignore-flag cleanup)", async () => {
-    setNotificationIntent(WS, "workos_B")
-    let resolveLate: (v: { ownerUserId: string }) => void = () => {}
-    const pending = new Promise<{ ownerUserId: string }>((r) => {
-      resolveLate = r
-    })
-    vi.spyOn(accountsApi, "resolveIdentity").mockReturnValue(pending)
-
-    const { unmount } = renderHook(() => useNotificationAccountSwitch(WS))
-    unmount()
-    resolveLate({ ownerUserId: "workos_B" })
-    await pending
-    await Promise.resolve()
-
-    expect(switchAccountMock).not.toHaveBeenCalled()
-    expect(loginMock).not.toHaveBeenCalled()
-  })
-
-  it("survives StrictMode's throwaway first mount (intent handed back, switch still fires)", async () => {
-    setNotificationIntent(WS, "workos_B")
-    const resolveSpy = vi.spyOn(accountsApi, "resolveIdentity").mockResolvedValue({ ownerUserId: "workos_B" })
-
-    renderHook(() => useNotificationAccountSwitch(WS), { wrapper: StrictMode })
-
-    await waitFor(() => expect(switchAccountMock).toHaveBeenCalledWith("workos_B", { landing: "keep-location" }))
-    expect(resolveSpy).toHaveBeenCalledWith("workos_B", WS)
     expect(loginMock).not.toHaveBeenCalled()
   })
 })

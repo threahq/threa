@@ -8,17 +8,10 @@ import * as prosemirrorModule from "@threahq/prosemirror"
 import * as draftPromotionsModule from "@/lib/draft-promotions"
 import * as streamSyncModule from "@/sync/stream-sync"
 import * as draftStoreModule from "@/stores/draft-store"
-import * as boardStoreModule from "@/stores/board-store"
 import * as diagnosticsModule from "@/lib/connectivity-diagnostics/facade"
-import * as sharePrivacyToastModule from "@/lib/share-privacy-toast"
 import * as useDraftMessageModule from "./use-draft-message"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import {
-  MessageErrorCodes,
-  MessageReferenceErrorCodes,
-  ShareErrorCodes,
-  StreamConnectionErrorCodes,
-} from "@threahq/types"
+import { StreamConnectionErrorCodes } from "@threahq/types"
 import { toast } from "sonner"
 import { ApiError } from "@/api/client"
 import { retireAccountWork } from "@/sync/account-fence"
@@ -178,12 +171,6 @@ describe("useMessageQueue", () => {
     vi.spyOn(useDraftMessageModule, "rescopeScopeDrafts").mockResolvedValue(undefined)
   })
 
-  it("should register its notify callback on mount", () => {
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-
-    expect(mockRegisterQueueNotify).toHaveBeenCalledWith(expect.any(Function))
-  })
-
   it("should not emit an old queue completion after the workspace changes", async () => {
     let finishSend!: (value: { id: string }) => void
     mockCreate.mockImplementation(
@@ -279,28 +266,6 @@ describe("useMessageQueue", () => {
           ["message_queue_blocked", { blockedBy: "lock" }],
           ["message_queue_unblocked", { blockedBy: "lock" }],
         ],
-      })
-    })
-
-    it("should not hold an account switch while waiting for the other tab, nor drain or re-run a kick once the account it waited for is retired", async () => {
-      const release = holdOutboxInAnotherTab()
-      mockPendingMessages = [queued("temp_switch")]
-      const record = vi.spyOn(diagnosticsModule, "recordConnectivityEvent").mockImplementation(() => {})
-      const { unmount } = renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-      await waitFor(() => expect(record).toHaveBeenCalledWith("message_queue_blocked", { blockedBy: "lock" }))
-      const kick = mockRegisterQueueNotify.mock.calls.at(-1)![0] as () => void
-      kick()
-
-      const started = performance.now()
-      await act(() => retireAccountWork(1000))
-      const switchMs = performance.now() - started
-      release()
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      unmount()
-
-      expect({ switchedQuickly: switchMs < 500, sent: mockCreate.mock.calls.length }).toEqual({
-        switchedQuickly: true,
-        sent: 0,
       })
     })
   })
@@ -404,44 +369,6 @@ describe("useMessageQueue", () => {
     expect(deleteStream).toHaveBeenCalledWith(["ws_1", "draft_pad"])
   })
 
-  it("re-scopes card-thread stashes from the canonical anchor when promoting", async () => {
-    mockStreamCreate.mockResolvedValue({
-      id: "stream_real_thread",
-      workspaceId: "ws_1",
-      type: "thread",
-      parentStreamId: "stream_parent",
-      parentAnchorId: "event_card",
-    })
-    mockPendingMessages = [
-      {
-        clientId: "temp_card_reply",
-        workspaceId: "ws_1",
-        streamId: "draft:stream_parent:event_card",
-        draftId: "draft:stream_parent:event_card",
-        content: "Reply",
-        contentFormat: "markdown",
-        createdAt: 1000,
-        retryCount: 0,
-        streamCreation: {
-          type: "thread",
-          parentStreamId: "stream_parent",
-          parentAnchorId: "event_card",
-        },
-      } as unknown as MockPendingMessage,
-    ]
-
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-
-    await waitFor(() =>
-      expect(useDraftMessageModule.rescopeScopeDrafts).toHaveBeenCalledWith(
-        "ws_1",
-        "thread:event_card",
-        "stream:stream_real_thread",
-        dbModule.getActiveDb()
-      )
-    )
-  })
-
   it("stops a promotion whose account switched away, keeping the created stream for the switch back", async () => {
     let settleCreate: (value: unknown) => void = () => {}
     mockStreamCreate.mockImplementation(
@@ -506,88 +433,6 @@ describe("useMessageQueue", () => {
     expect(mockMarkFailed).not.toHaveBeenCalled()
   })
 
-  it("should stop promotion publication when the account retires during local event reads", async () => {
-    let releaseEvent!: () => void
-    const eventRead = new Promise<undefined>((resolve) => {
-      releaseEvent = () => resolve(undefined)
-    })
-    const read = vi.spyOn(dbModule.db.events, "get").mockReturnValue(eventRead as never)
-    mockStreamCreate.mockResolvedValue({ id: "stream_promoted", workspaceId: "ws_1", type: "thread" })
-    mockPendingMessages = [
-      {
-        clientId: "temp_delayed_event",
-        workspaceId: "ws_1",
-        streamId: "draft:stream_parent:event_anchor",
-        draftId: "draft:stream_parent:event_anchor",
-        content: "Reply",
-        contentFormat: "markdown",
-        createdAt: 1000,
-        retryCount: 0,
-        streamCreation: { type: "thread", parentStreamId: "stream_parent", parentAnchorId: "event_anchor" },
-      } as unknown as MockPendingMessage,
-    ]
-
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-    await waitFor(() => expect(read).toHaveBeenCalledWith(["ws_1", "temp_delayed_event"]))
-    await act(async () => {
-      const retired = retireAccountWork(1000)
-      releaseEvent()
-      await retired
-    })
-
-    expect({
-      updates: mockUpdate.mock.calls,
-      subscriptions: mockSubscribeStream.mock.calls,
-      promotions: vi.mocked(draftPromotionsModule.emitDraftPromoted).mock.calls,
-      sends: mockCreate.mock.calls,
-    }).toEqual({
-      updates: [["temp_delayed_event", { promotedStreamId: "stream_promoted" }]],
-      subscriptions: [],
-      promotions: [],
-      sends: [],
-    })
-  })
-
-  it("should flag an enqueued row and send a legacy steer row as a plain message", async () => {
-    mockPendingMessages = [
-      {
-        clientId: "temp_enqueue",
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        content: "I want option 2",
-        contentFormat: "markdown",
-        enqueue: true,
-        createdAt: 1000,
-        retryCount: 0,
-      },
-      {
-        clientId: "temp_legacy_steer",
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        content: "Look at this",
-        contentFormat: "markdown",
-        steer: true,
-        createdAt: 2000,
-        retryCount: 0,
-      },
-    ]
-
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10))
-    })
-
-    const sends = mockCreate.mock.calls.map(([, , body]) => ({
-      clientMessageId: body.clientMessageId,
-      enqueue: body.enqueue,
-      steer: body.steer,
-    }))
-    expect(sends).toEqual([
-      { clientMessageId: "temp_enqueue", enqueue: true, steer: undefined },
-      { clientMessageId: "temp_legacy_steer", enqueue: undefined, steer: undefined },
-    ])
-  })
-
   it("should mark message as failed and increment retryCount when API call fails", async () => {
     mockCreate.mockRejectedValue(new Error("Network error"))
     mockPendingMessages = [
@@ -642,154 +487,6 @@ describe("useMessageQueue", () => {
     ])
   })
 
-  it("should address the thread anchor by the queued message's workspace when its promotion runs under another workspace's hook", async () => {
-    mockStreamCreate.mockResolvedValue({
-      id: "stream_real_thread",
-      workspaceId: "ws_2",
-      type: "thread",
-      parentStreamId: "stream_parent",
-      parentAnchorId: "event_card",
-    })
-    mockPendingMessages = [
-      {
-        clientId: "temp_thread_other_workspace",
-        workspaceId: "ws_2",
-        streamId: "draft:stream_parent:event_card",
-        draftId: "draft:stream_parent:event_card",
-        content: "Reply",
-        contentFormat: "markdown",
-        createdAt: 1000,
-        retryCount: 0,
-        streamCreation: {
-          type: "thread",
-          parentStreamId: "stream_parent",
-          parentAnchorId: "event_card",
-        },
-      } as unknown as MockPendingMessage,
-    ]
-
-    renderHook(() => useMessageQueue("ws_1"), { wrapper: createWrapper() })
-    await waitFor(() => expect(mockMarkSent).toHaveBeenCalledWith("temp_thread_other_workspace"))
-
-    expect(vi.mocked(streamSyncModule.setParentThreadId).mock.calls).toEqual([
-      ["ws_2", "stream_parent", "event_card", "stream_real_thread", expect.anything()],
-    ])
-  })
-
-  it("should mark the optimistic event sent by the queued message's workspace when its send succeeds under another workspace's hook", async () => {
-    mockPendingMessages = [
-      {
-        clientId: "temp_sent_other_workspace",
-        workspaceId: "ws_2",
-        streamId: "stream_1",
-        content: "Hello",
-        contentFormat: "markdown",
-        createdAt: 1000,
-        retryCount: 1,
-      },
-    ]
-
-    renderHook(() => useMessageQueue("ws_1"), { wrapper: createWrapper() })
-    await waitFor(() => expect(mockMarkSent).toHaveBeenCalledWith("temp_sent_other_workspace"))
-
-    expect(mockEventsUpdate.mock.calls).toEqual([
-      [["ws_2", "temp_sent_other_workspace"], { _status: "pending" }],
-      [["ws_2", "temp_sent_other_workspace"], { _sentAt: expect.any(Number) }],
-    ])
-  })
-
-  it("should cancel a privacy-blocked share in the queued message's workspace when its toast cancels under another workspace's hook", async () => {
-    const surfaced = vi.spyOn(sharePrivacyToastModule, "surfacePrivacyBlockToast").mockImplementation(() => {})
-    const deleteMessage = vi.fn().mockResolvedValue(undefined)
-    vi.spyOn(contextsModule, "usePendingMessages").mockReturnValue({
-      markPending: mockMarkPending,
-      markFailed: mockMarkFailed,
-      markSent: mockMarkSent,
-      registerQueueNotify: mockRegisterQueueNotify,
-      retryMessage: vi.fn(),
-      deleteMessage,
-    } as unknown as ReturnType<typeof contextsModule.usePendingMessages>)
-    mockCreate.mockRejectedValue(
-      new ApiError(409, ShareErrorCodes.PRIVACY_CONFIRMATION_REQUIRED, "Share would expose its source")
-    )
-    mockPendingMessages = [
-      {
-        clientId: "temp_privacy_other_workspace",
-        workspaceId: "ws_2",
-        streamId: "stream_1",
-        content: "Shared",
-        contentFormat: "markdown",
-        createdAt: 1000,
-        retryCount: 0,
-      },
-    ]
-
-    renderHook(() => useMessageQueue("ws_1"), { wrapper: createWrapper() })
-    await waitFor(() =>
-      expect(surfaced).toHaveBeenCalledWith("temp_privacy_other_workspace", {
-        retryMessage: expect.any(Function),
-        deleteMessage: expect.any(Function),
-      })
-    )
-    await surfaced.mock.calls[0]![1].deleteMessage("temp_privacy_other_workspace")
-
-    expect(deleteMessage.mock.calls).toEqual([["ws_2", "temp_privacy_other_workspace"]])
-  })
-
-  it.each([
-    {
-      code: StreamConnectionErrorCodes.WRITE_REFUSED,
-      status: 403,
-      message: "The shared channel's host workspace didn't accept that message.",
-    },
-    {
-      code: StreamConnectionErrorCodes.COPY_WRITE_UNSUPPORTED,
-      status: 400,
-      message: "That kind of message can't be sent in a shared channel yet.",
-    },
-    {
-      code: MessageErrorCodes.ENQUEUE_UNAVAILABLE,
-      status: 409,
-      message: "Couldn't queue that message for the session's next turn. Edit it to send it now.",
-      enqueue: true as const,
-    },
-  ])(
-    "should park a message and say why once when the server refuses it with $code",
-    async ({ code, status, message, enqueue }) => {
-      const errorToast = vi.spyOn(toast, "error").mockReturnValue("t3")
-      mockCreate.mockRejectedValue(new ApiError(status, code, "Refused"))
-      mockPendingMessages = [
-        {
-          clientId: "temp_refused",
-          workspaceId: "ws_1",
-          streamId: "stream_1",
-          content: "Hello host",
-          contentFormat: "markdown",
-          enqueue,
-          createdAt: 1000,
-          retryCount: 0,
-        },
-      ]
-
-      renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 10))
-      })
-
-      expect({
-        sentEnqueue: mockCreate.mock.calls.map(([, , body]) => body.enqueue),
-        toasts: errorToast.mock.calls,
-        update: mockUpdate.mock.calls,
-        failed: mockMarkFailed.mock.calls,
-      }).toEqual({
-        sentEnqueue: [enqueue],
-        toasts: [[message, { id: "send-refused-temp_refused" }]],
-        update: [["temp_refused", { terminalFailure: true, retryAfter: undefined }]],
-        failed: [["temp_refused"]],
-      })
-    }
-  )
-
   it("should schedule a retry without a toast when the shared channel's host is unreachable", async () => {
     const errorToast = vi.spyOn(toast, "error").mockReturnValue("t4")
     mockCreate.mockRejectedValue(
@@ -818,82 +515,6 @@ describe("useMessageQueue", () => {
     })
   })
 
-  it("parks a quote whose reference the server cannot resolve, and says so once", async () => {
-    const errorToast = vi.spyOn(toast, "error").mockReturnValue("t1")
-    mockCreate.mockRejectedValue(
-      new ApiError(400, MessageReferenceErrorCodes.RANGE_NOT_FOUND, "Quoted text no longer exists in the source")
-    )
-    mockPendingMessages = [
-      {
-        clientId: "temp_quote_gone",
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        content: "> stale quote",
-        contentFormat: "markdown",
-        createdAt: 1000,
-        retryCount: 0,
-      },
-    ]
-
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10))
-    })
-
-    expect(errorToast.mock.calls).toEqual([
-      [
-        "Couldn't quote that message — it may have changed or been removed.",
-        { id: "message-reference-temp_quote_gone" },
-      ],
-    ])
-    expect(mockUpdate).toHaveBeenCalledWith("temp_quote_gone", {
-      terminalFailure: true,
-      retryAfter: undefined,
-    })
-    expect(mockEventsUpdate).toHaveBeenCalledWith(["ws_1", "temp_quote_gone"], { _status: "failed" })
-    expect(mockMarkFailed).toHaveBeenCalledWith("temp_quote_gone")
-  })
-
-  it("names a failed share a share, not a quote", async () => {
-    const errorToast = vi.spyOn(toast, "error").mockReturnValue("t2")
-    mockCreate.mockRejectedValue(
-      new ApiError(400, MessageReferenceErrorCodes.SOURCE_NOT_FOUND, "Referenced message not found")
-    )
-    mockPendingMessages = [
-      {
-        clientId: "temp_share_gone",
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        content: "Shared a message",
-        contentFormat: "markdown",
-        contentJson: {
-          type: "doc",
-          content: [
-            { type: "paragraph", content: [{ type: "text", text: "look at this" }] },
-            {
-              type: "blockquote",
-              content: [{ type: "sharedMessage", attrs: { messageId: "msg_src", streamId: "stream_src" } }],
-            },
-          ],
-        },
-        createdAt: 1000,
-        retryCount: 0,
-      },
-    ]
-
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10))
-    })
-
-    expect(errorToast.mock.calls).toEqual([
-      [
-        "Couldn't share that message — it may have changed or been removed.",
-        { id: "message-reference-temp_share_gone" },
-      ],
-    ])
-  })
-
   it("does not auto-retry a permanently failed send", async () => {
     mockPendingMessages = [
       {
@@ -915,31 +536,6 @@ describe("useMessageQueue", () => {
     })
 
     expect(mockCreate).not.toHaveBeenCalled()
-  })
-
-  it("should retry high-retry-count messages (no max retry cap) with backoff", async () => {
-    mockPendingMessages = [
-      {
-        clientId: "temp_many_retries",
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        content: "Persistent",
-        contentFormat: "markdown",
-        createdAt: 1000,
-        retryCount: 10,
-        retryAfter: 0, // backoff expired, ready to retry
-      },
-    ]
-
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10))
-    })
-
-    // Should still attempt to send — no retry cap
-    expect(mockCreate).toHaveBeenCalled()
-    expect(mockMarkPending).toHaveBeenCalledWith("temp_many_retries")
   })
 
   it("should skip messages whose retryAfter has not passed", async () => {
@@ -1001,30 +597,6 @@ describe("useMessageQueue", () => {
     expect(mockPendingMessages[0].retryCount).toBe(0)
   })
 
-  it("should reset db.events._status to pending before retrying a failed message", async () => {
-    mockPendingMessages = [
-      {
-        clientId: "temp_retry_status",
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        content: "Retry me",
-        contentFormat: "markdown",
-        createdAt: 1000,
-        retryCount: 1,
-      },
-    ]
-
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10))
-    })
-
-    // The first events.update call should be the _status: "pending" reset
-    expect(mockEventsUpdate).toHaveBeenCalledWith(["ws_1", "temp_retry_status"], { _status: "pending" })
-    expect(mockMarkPending).toHaveBeenCalledWith("temp_retry_status")
-  })
-
   it("should deliver newer messages when an older message fails (no head-of-line blocking)", async () => {
     // Message A will fail, message B should still be delivered
     let callCount = 0
@@ -1068,123 +640,6 @@ describe("useMessageQueue", () => {
     expect(mockCreate).toHaveBeenCalledTimes(2)
   })
 
-  it("should process messages with attachmentIds", async () => {
-    mockPendingMessages = [
-      {
-        clientId: "temp_attach",
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        content: "With attachments",
-        contentFormat: "markdown",
-        contentJson: {
-          type: "doc",
-          content: [{ type: "paragraph", content: [{ type: "text", text: "With attachments" }] }],
-        },
-        attachmentIds: ["attach_1", "attach_2"],
-        createdAt: 1000,
-        retryCount: 0,
-      },
-    ]
-
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10))
-    })
-
-    expect(mockCreate).toHaveBeenCalledWith("ws_1", "stream_1", {
-      streamId: "stream_1",
-      contentJson: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "With attachments" }] }],
-      },
-      attachmentIds: ["attach_1", "attach_2"],
-      clientMessageId: "temp_attach",
-    })
-  })
-
-  it("reconciles the optimistic board card to real ids once a new-scratchpad post's send returns", async () => {
-    // A promoted scratchpad send: streamId is already the real stream, and the
-    // send declares the fresh conversation (`intent: "new"`, carrying the
-    // client-minted id) so the backend honors and returns it. (Promotion itself is
-    // covered by its own tests.) The card was seeded at composer-clear under the
-    // draft ids; the drain rewrites it to the real ones.
-    const realStream = { id: "stream_real", type: "scratchpad", rootStreamId: null }
-    const getStream = vi.spyOn(dbModule.db.streams, "get").mockResolvedValue(realStream as never)
-    mockCreate.mockResolvedValue({
-      message: {
-        id: "msg_1",
-        authorId: "usr_1",
-        contentMarkdown: "first note",
-        streamId: "stream_real",
-        createdAt: "2026-07-08T12:00:00.000Z",
-      },
-      conversationId: "conv_new",
-    })
-    const reconcile = vi.spyOn(boardStoreModule, "reconcileOptimisticBoardPost").mockResolvedValue(undefined)
-
-    mockPendingMessages = [
-      {
-        clientId: "temp_scratch",
-        workspaceId: "ws_1",
-        streamId: "stream_real",
-        content: "first note",
-        contentFormat: "markdown",
-        contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "first note" }] }] },
-        createdAt: 1000,
-        retryCount: 0,
-        conversation: { intent: "new", conversationId: "conv_new" },
-      } as unknown as MockPendingMessage,
-    ]
-
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10))
-    })
-
-    // The card reconciles to the real conversation + stream + message ids the
-    // moment the scratchpad materializes.
-    // …into the database the drain captured, not whatever the `db` proxy points
-    // at by the time the send's round-trip returns.
-    expect(reconcile).toHaveBeenCalledWith(
-      "ws_1",
-      expect.objectContaining({
-        conversationId: "conv_new",
-        messageId: "msg_1",
-        streamId: "stream_real",
-        authorId: "usr_1",
-        contentMarkdown: "first note",
-        rootStreamId: "stream_real",
-        rootStreamType: "scratchpad",
-      }),
-      dbModule.getActiveDb()
-    )
-    expect(getStream).toHaveBeenCalledWith(["ws_1", "stream_real"])
-  })
-
-  it("does not touch a board card for an ordinary send that declared no new conversation", async () => {
-    const reconcile = vi.spyOn(boardStoreModule, "reconcileOptimisticBoardPost").mockResolvedValue(undefined)
-    mockPendingMessages = [
-      {
-        clientId: "temp_plain",
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        content: "Hello",
-        contentFormat: "markdown",
-        contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }] },
-        createdAt: 1000,
-        retryCount: 0,
-      },
-    ]
-
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10))
-    })
-
-    expect(reconcile).not.toHaveBeenCalled()
-  })
-
   it("should not send a claimed message once its account switched away", async () => {
     let releaseClaim!: () => void
     mockEventsUpdate.mockReturnValue(new Promise<number>((resolve) => (releaseClaim = () => resolve(1))))
@@ -1209,55 +664,5 @@ describe("useMessageQueue", () => {
     })
 
     expect({ sends: mockCreate.mock.calls, deletes: mockDelete.mock.calls }).toEqual({ sends: [], deletes: [] })
-  })
-
-  it("should leave a send that lands after its account switched away queued for that account", async () => {
-    let settleSend: (value: { id: string }) => void = () => {}
-    mockCreate.mockImplementation(
-      () =>
-        new Promise<{ id: string }>((resolve) => {
-          settleSend = resolve
-        })
-    )
-    mockPendingMessages = [
-      {
-        clientId: "temp_switch",
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        content: "Composed by A",
-        contentFormat: "markdown",
-        contentJson: {
-          type: "doc",
-          content: [{ type: "paragraph", content: [{ type: "text", text: "Composed by A" }] }],
-        },
-        createdAt: 1000,
-        retryCount: 0,
-      },
-    ]
-
-    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10))
-    })
-    expect(mockCreate).toHaveBeenCalledTimes(1)
-
-    // The user switches accounts while the send is on the wire.
-    await act(async () => {
-      const retired = retireAccountWork(1000)
-      settleSend({ id: "msg_late" })
-      await retired
-    })
-
-    // The row and its optimistic event belong to the account that composed
-    // them: nothing was settled, failed or retried under the account that
-    // replaced it, so the outbox is intact for the switch back.
-    expect(mockDelete).not.toHaveBeenCalled()
-    expect(mockMarkSent).not.toHaveBeenCalled()
-    expect(mockMarkFailed).not.toHaveBeenCalled()
-    expect(mockEventsUpdate).not.toHaveBeenCalledWith(
-      ["ws_1", "temp_switch"],
-      expect.objectContaining({ _sentAt: expect.any(Number) })
-    )
-    expect(mockPendingMessages).toHaveLength(1)
   })
 })

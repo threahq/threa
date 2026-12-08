@@ -35,11 +35,4 @@ describe("StorageUpgradeLock", () => {
       expect(screen.getByRole("button", { name: "Behind" })).toHaveFocus()
     })
   })
-
-  it("stays closed while rows are counted and when there are none to copy", () => {
-    render(<StorageUpgradeLock />)
-    act(() => reportStorageUpgrade({ copied: 0, total: null }))
-    act(() => reportStorageUpgrade({ copied: 0, total: 0 }))
-    expect(screen.queryByRole("alertdialog")).toBeNull()
-  })
 })

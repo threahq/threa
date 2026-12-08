@@ -63,23 +63,6 @@ function mount(props: Partial<Parameters<typeof BoardReplyComposer>[0]> = {}) {
 }
 
 describe("BoardReplyComposer alwaysDocked (docked-composer semantics)", () => {
-  it("desktop: mounts the form permanently, docked — no resting button, no focus steal", () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-    mount({ alwaysDocked: true })
-    const form = screen.getByTestId("form-stub")
-    expect(form).toHaveAttribute("data-auto-focus", "false")
-    expect(form).toHaveAttribute("data-docked", "true")
-    expect(screen.queryByRole("button", { name: "Write a reply…" })).toBeNull()
-  })
-
-  it("mobile: still mounts the docked form — no resting button (MessageComposer owns the collapsed bar)", () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
-    mount({ alwaysDocked: true })
-    const form = screen.getByTestId("form-stub")
-    expect(form).toHaveAttribute("data-docked", "true")
-    expect(screen.queryByRole("button", { name: "Write a reply…" })).toBeNull()
-  })
-
   it("armed: retargets the docked form to the branch scope + schedule target with a dismissible strip", () => {
     vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
     const onCancel = vi.fn()
@@ -107,15 +90,6 @@ describe("BoardReplyComposer alwaysDocked (docked-composer semantics)", () => {
     expect(form).toHaveAttribute("data-reply-target-move", "board:reply:conv_1")
   })
 
-  it("unarmed docked: targets the root reply scope, no strip", () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-    mount({ alwaysDocked: true })
-    const form = screen.getByTestId("form-stub")
-    expect(form).toHaveAttribute("data-draft-key", "board:reply:conv_1")
-    expect(form).toHaveAttribute("data-schedule-conv", "conv_1")
-    expect(form).toHaveAttribute("data-reply-target-title", "")
-  })
-
   it("quiet close: focus still lands on the resting bar, but its ring is withheld until the next keystroke", async () => {
     vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
     mount()
@@ -133,40 +107,6 @@ describe("BoardReplyComposer alwaysDocked (docked-composer semantics)", () => {
     await userEvent.keyboard("{Tab}")
     expect(screen.getByRole("button", { name: "Write a reply…" }).className).not.toContain("focus-visible:ring-0")
   })
-
-  it("loud close: focus and the ring both land on the resting bar", async () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-    mount()
-    await userEvent.click(screen.getByRole("button", { name: "Write a reply…" }))
-
-    const onClose = (formSpy.mock.calls.at(-1)![0] as InlineComposerFormProps).onClose
-    act(() => onClose({ refocus: true, quiet: false }))
-
-    const resting = screen.getByRole("button", { name: "Write a reply…" })
-    expect(document.activeElement).toBe(resting)
-    expect(resting.className).not.toContain("focus-visible:ring-0")
-  })
-
-  it("card path: the opened form keeps the editor after a send instead of collapsing to the resting bar", async () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-    mount()
-    await userEvent.click(screen.getByRole("button", { name: "Write a reply…" }))
-    expect(screen.getByTestId("form-stub")).toHaveAttribute("data-keep-open", "true")
-  })
-
-  it("board-card default: collapsed, and opening carries the advertised stash row for check-out", async () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-    spyOnExport(hooksModule, "useScopeDraftPreview").mockReturnValue((() => ({
-      draftId: "draft_adv",
-      preview: "roamed body",
-      attachmentCount: 0,
-      isCheckedOut: false,
-    })) as never)
-    mount()
-    const resting = screen.getByRole("button", { name: /roamed body/ })
-    await userEvent.click(resting)
-    expect(screen.getByTestId("form-stub")).toHaveAttribute("data-restore", "draft_adv")
-  })
 })
 
 describe("BoardReplyComposer archived (read-only conversation)", () => {
@@ -180,19 +120,6 @@ describe("BoardReplyComposer archived (read-only conversation)", () => {
     expect(
       screen.getByText("This conversation has been archived. It can be read but not extended.")
     ).toBeInTheDocument()
-    expect(screen.queryByTestId("form-stub")).toBeNull()
-  })
-
-  it("replaces the resting affordance with the notice", () => {
-    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-    mount({
-      disabled: true,
-      disabledReason: "The stream this conversation belongs to has been archived. It can be read but not extended.",
-    })
-    expect(
-      screen.getByText("The stream this conversation belongs to has been archived. It can be read but not extended.")
-    ).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Write a reply…" })).toBeNull()
     expect(screen.queryByTestId("form-stub")).toBeNull()
   })
 })

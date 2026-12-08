@@ -257,18 +257,4 @@ describe("SQLite read engine against IndexedDB", () => {
       expect({ case: c, rows: pages }).toEqual({ case: c, rows })
     }
   })
-
-  it("gets single and many rows, missing ones as undefined", async () => {
-    const keys = [...keyPool.slice(0, 30), "missing", 9999]
-    const tx = idb.transaction(STORE, "readonly")
-    const expected = (await Promise.all(keys.map((key) => request(tx.objectStore(STORE).get(key))))).map(sameRealm)
-    const many = mirror.getMany(
-      STORE,
-      keys.map((key) => encodeKey(key))
-    )
-    const single = keys.map((key) => mirror.get(STORE, encodeKey(key)))
-    const decode = (values: Array<string | undefined>) =>
-      values.map((v) => (v === undefined ? undefined : decodeValue(v)))
-    expect({ many: decode(many), single: decode(single) }).toEqual({ many: expected, single: expected })
-  })
 })

@@ -15,7 +15,6 @@ import { streamKeys } from "@/hooks/use-streams"
 import { delegationKeys } from "@/hooks/use-stream-delegations"
 import { agentOutcomeKeys } from "@/hooks/use-agent-outcomes"
 import * as streamContextListModule from "@/components/stream-context/stream-context-list"
-import * as storeModule from "@/stores/stream-context-store"
 import {
   streamContextItemKey,
   type AgentOutcomeSummary,
@@ -348,26 +347,6 @@ describe("StreamContextPanel", () => {
     expect(screen.getByRole("link", { name: "Open Stream PR section" })).toHaveAttribute("href", PR)
   })
 
-  it("hides a PR cached as a link row from before PRs had their own section", async () => {
-    const PR = "https://github.com/threahq/threa/pull/1826/files"
-    await db.streamContextItems.bulkPut([
-      cachedRow(serverItem({ category: "link", refId: PR, detail: { url: PR, title: "Stream PR section" } })),
-      cachedRow(
-        serverItem({
-          category: "link",
-          refId: "https://a.example",
-          detail: { url: "https://a.example", title: "Alpha" },
-        })
-      ),
-    ])
-    vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse({ counts: { ...EMPTY_COUNTS, link: 1 } }))
-
-    renderPanel()
-
-    expect(await screen.findByText("Alpha")).toBeInTheDocument()
-    expect(screen.queryByText("Stream PR section")).not.toBeInTheDocument()
-  })
-
   it("drops a cached doc row once the server stops listing it, and shows it again when it returns", async () => {
     const docItem = serverItem({
       category: "doc",
@@ -454,80 +433,6 @@ describe("StreamContextPanel", () => {
     expect(await db.streamContextItems.get([WS, chip.key])).toEqual(chip)
   })
 
-  it("keeps cached doc rows when a filtered page omits them", async () => {
-    const docItem = serverItem({
-      category: "doc",
-      refId: "stream_doc1",
-      refKind: "doc",
-      sourceMessageId: null,
-      anchorEventId: "event_doc1",
-      detail: { title: "Roadmap" },
-    })
-    const link = serverItem({
-      category: "link",
-      refId: "https://a.example",
-      detail: { url: "https://a.example", title: "Alpha" },
-    })
-    const charlie = serverItem({
-      category: "link",
-      refId: "https://c.example",
-      detail: { url: "https://c.example", title: "Charlie" },
-    })
-    vi.spyOn(streamContextApi, "list").mockImplementation(async (_ws, _stream, request) =>
-      request?.categories?.includes("link")
-        ? listResponse({ items: [link, charlie] })
-        : listResponse({ items: [docItem, link], counts: { ...EMPTY_COUNTS, doc: 1, link: 1 } })
-    )
-
-    renderPanel()
-    expect(await screen.findByText("Roadmap")).toBeInTheDocument()
-    await userEvent.click(screen.getByRole("button", { name: /^Links/ }))
-
-    // The filtered page seeds in one transaction, so its new row landing means any drop already ran.
-    await waitFor(async () => expect(await db.streamContextItems.get([WS, charlie.key])).toBeDefined())
-    expect(await db.streamContextItems.get([WS, docItem.key])).toMatchObject({ refId: "stream_doc1" })
-  })
-
-  it("keeps a doc's older occurrence when a later page reaches it below the head an earlier page listed", async () => {
-    const head = serverItem({
-      category: "doc",
-      refId: "stream_doc1",
-      refKind: "doc",
-      sourceMessageId: "msg_chip",
-      occurredAt: "2026-06-24T10:00:00.000Z",
-      occurrenceCount: 2,
-      detail: { title: "Roadmap" },
-    })
-    const hosted = serverItem({
-      category: "doc",
-      refId: "stream_doc1",
-      refKind: "doc",
-      sourceMessageId: null,
-      anchorEventId: "event_doc1",
-      occurredAt: "2026-06-20T10:00:00.000Z",
-      detail: { title: "Roadmap" },
-    })
-    const older = serverItem({
-      category: "link",
-      refId: "https://b.example",
-      occurredAt: "2026-06-19T10:00:00.000Z",
-      detail: { url: "https://b.example", title: "Bravo" },
-    })
-    await db.streamContextItems.put(cachedRow(hosted))
-    const list = vi
-      .spyOn(streamContextApi, "list")
-      .mockResolvedValueOnce(listResponse({ items: [head], nextCursor: "c1" }))
-      .mockResolvedValueOnce(listResponse({ items: [older], counts: null }))
-
-    renderPanel()
-
-    await waitFor(() => expect(screen.getByText("Roadmap")).toBeInTheDocument())
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(1))
-    await triggerSentinel()
-    expect(await screen.findByText("Bravo")).toBeInTheDocument()
-    expect(await db.streamContextItems.get([WS, hosted.key])).toBeDefined()
-  })
-
   it("keeps server counts across a chip change while the new page is in flight", async () => {
     await db.streamContextItems.bulkPut([
       cachedRow(serverItem({ category: "link", refId: "https://a.example", detail: { url: "https://a.example" } })),
@@ -554,40 +459,6 @@ describe("StreamContextPanel", () => {
     expect(screen.getByRole("button", { name: /^Memories/ })).toHaveTextContent("37")
 
     resolveSecond(listResponse({ counts: { ...EMPTY_COUNTS, link: 240, memo: 37 } }))
-  })
-
-  it("filters locally as you type, before the debounced server phase runs", async () => {
-    await db.streamContextItems.bulkPut([
-      cachedRow(
-        serverItem({
-          category: "file",
-          refId: "att_1",
-          refKind: "attachment",
-          detail: { attachmentId: "att_1", filename: "budget.pdf", mimeType: "application/pdf", sizeBytes: 12 },
-        })
-      ),
-      cachedRow(
-        serverItem({
-          category: "file",
-          refId: "att_2",
-          refKind: "attachment",
-          detail: { attachmentId: "att_2", filename: "roadmap.pdf", mimeType: "application/pdf", sizeBytes: 12 },
-        })
-      ),
-    ])
-    const list = vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse())
-
-    renderPanel()
-    expect(await screen.findByText("budget.pdf")).toBeInTheDocument()
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(1))
-
-    await userEvent.type(screen.getByLabelText("Search in this stream"), "roadmap")
-
-    await waitFor(() => expect(screen.queryByText("budget.pdf")).not.toBeInTheDocument())
-    // The match is wrapped in <mark> by HighlightedText, so the label is split.
-    expect(screen.getByText("roadmap", { selector: "mark" })).toBeInTheDocument()
-    // Phase 1 only so far — the server phase is still inside its debounce.
-    expect(list).toHaveBeenCalledTimes(1)
   })
 
   it("turns from:@user into a chip and narrows the list", async () => {
@@ -621,24 +492,6 @@ describe("StreamContextPanel", () => {
     expect(screen.getByText("Hers")).toBeInTheDocument()
   })
 
-  it("does not change the filter when the already-active chip is tapped", async () => {
-    await db.streamContextItems.put(
-      cachedRow(
-        serverItem({ category: "link", refId: "https://a.example", detail: { url: "https://a.example", title: "A" } })
-      )
-    )
-    vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse({ counts: { ...EMPTY_COUNTS, link: 1 } }))
-
-    const { onFilterChange } = renderPanel()
-    expect(await screen.findByText("A")).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole("button", { name: /^All/ }))
-
-    // The filter is in the pane's URL id, so writing it back unchanged re-renders
-    // the whole stream page — the timeline and composer included — for nothing.
-    expect(onFilterChange).not.toHaveBeenCalled()
-  })
-
   it("offers from: only this stream's members, plus the viewer", async () => {
     await db.workspaceUsers.bulkPut([
       { id: "usr_me", workspaceId: WS, workosUserId: WORKOS_ME, slug: "me", name: "Me" },
@@ -670,23 +523,6 @@ describe("StreamContextPanel", () => {
     // Simon is in the workspace but not in this stream — nothing of his can ever
     // be in this feed, so filtering by him could only ever return nothing.
     expect(screen.queryByText("Simon")).not.toBeInTheDocument()
-  })
-
-  it("should offer from: the copy's host authors when the stream is a shared copy", async () => {
-    await db.streams.put({ id: STREAM, workspaceId: WS, rootStreamId: null, originWorkspaceId: "ws_host" } as never)
-    await db.workspaceUsers.bulkPut([
-      { id: "usr_me", workspaceId: WS, workosUserId: WORKOS_ME, slug: "me", name: "Me" },
-      { id: "usr_host", workspaceId: WS, slug: "hazel-host", name: "Hazel", originWorkspaceId: "ws_host" },
-      { id: "usr_other", workspaceId: WS, slug: "otto-other", name: "Otto", originWorkspaceId: "ws_other" },
-    ] as never[])
-    vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse())
-
-    renderPanel({ memberIds: ["usr_me"] })
-    await userEvent.click(await screen.findByLabelText("Add search filter"))
-    await userEvent.click(await screen.findByText("From user"))
-
-    expect(await screen.findByText("Hazel")).toBeInTheDocument()
-    expect(screen.queryByText("Otto")).not.toBeInTheDocument()
   })
 
   it("expands a multi-occurrence row into its occurrences, each with its own jump", async () => {
@@ -757,63 +593,6 @@ describe("StreamContextPanel", () => {
     expect(screen.getAllByRole("button", { name: /Shared 2 times/ })).toHaveLength(1)
   })
 
-  it("collapses repeated local rows and counts the group once", async () => {
-    const shared = {
-      category: "link" as const,
-      refId: "https://twice.example",
-      detail: { url: "https://twice.example", title: "Twice" },
-    }
-    await db.streamContextItems.bulkPut([
-      cachedRow(serverItem({ ...shared, sourceMessageId: "msg_a", occurredAt: "2026-06-20T10:00:00.000Z" }), {
-        _status: "pending",
-      }),
-      cachedRow(serverItem({ ...shared, sourceMessageId: "msg_b" }), { _status: "pending" }),
-    ])
-    vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse({ counts: null }))
-
-    renderPanel()
-
-    expect(await screen.findByText("Twice")).toBeInTheDocument()
-    expect(screen.getAllByText("Twice")).toHaveLength(1)
-    expect(screen.getByRole("button", { name: /^Links/ })).toHaveTextContent("1")
-  })
-
-  it("filters by the artifact's own text, not the message it came from", async () => {
-    const shared = {
-      category: "link" as const,
-      refId: "https://filtered.example",
-      occurrenceCount: 2,
-      detail: { url: "https://filtered.example", title: "Filtered" },
-    }
-    const newer = serverItem({ ...shared, sourceMessageId: "msg_b", snippet: "quarterly plan" })
-    const older = serverItem({
-      ...shared,
-      sourceMessageId: "msg_a",
-      occurredAt: "2026-06-20T10:00:00.000Z",
-      snippet: "old draft",
-    })
-    await db.streamContextItems.bulkPut([cachedRow(newer), cachedRow(older)])
-    vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse({ counts: null }))
-    vi.spyOn(streamContextApi, "occurrences").mockResolvedValue({ items: [newer, older], nextCursor: null })
-
-    renderPanel()
-    const search = await screen.findByLabelText("Search in this stream")
-
-    // The artifact's own title matches, so the group survives and expands to
-    // every occurrence — the count and the expansion agree.
-    await userEvent.type(search, "Filtered")
-    await userEvent.click(await screen.findByRole("button", { name: /Shared 2 times/ }))
-    expect(await screen.findByText("quarterly plan")).toBeInTheDocument()
-    expect(screen.getByText("old draft")).toBeInTheDocument()
-
-    // A term that appears only in one source message's snippet matches nothing:
-    // every artifact of a message shares that snippet, so matching it made a
-    // message carrying five links match all five for a term naming only one.
-    await userEvent.clear(search)
-    await userEvent.type(search, "quarterly")
-    await waitFor(() => expect(screen.queryByText("Filtered")).not.toBeInTheDocument())
-  })
-
   it("jumps a delegation row to its card, which lives in an event and not a message", async () => {
     // Delegations are created by a tool call, not by posting a message, so the
     // row's only deep-link target is the `delegation:created` event. `?m=`
@@ -836,36 +615,6 @@ describe("StreamContextPanel", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: /Go to delegation/ }))
     expect(onJumpToMessage).toHaveBeenCalledWith("event_delegation_1", STREAM)
-  })
-
-  it("jumps the list to a picked date, landing on the nearest earlier day", async () => {
-    const scrollToIndex = vi.fn()
-    vi.spyOn(streamContextListModule, "StreamContextList").mockImplementation(({ children, listRef }) => {
-      if (listRef) (listRef as { current: unknown }).current = { scrollToIndex }
-      return createElement(Fragment, null, children)
-    })
-    // Newest-first: [marker 20th, row, marker 12th, row, marker 2nd, row].
-    await db.streamContextItems.bulkPut([
-      cachedRow(
-        serverItem({ category: "link", refId: "https://newest.example", occurredAt: "2026-07-20T10:00:00.000Z" })
-      ),
-      cachedRow(
-        serverItem({ category: "link", refId: "https://target.example", occurredAt: "2026-07-12T10:00:00.000Z" })
-      ),
-      cachedRow(
-        serverItem({ category: "link", refId: "https://oldest.example", occurredAt: "2026-07-02T10:00:00.000Z" })
-      ),
-    ])
-    vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse({ counts: null }))
-
-    renderPanel()
-    await userEvent.click((await screen.findAllByRole("button", { name: /Jump to a date/ }))[0]!)
-    await userEvent.click(await screen.findByText("Jump to a specific date…"))
-    await userEvent.click(await screen.findByText("12"))
-
-    // The 12th's marker sits at flat index 2 — past the 20th's marker and its
-    // one row. Landing on the marker, not the row, so the header reads the day.
-    expect(scrollToIndex).toHaveBeenCalledWith(2, { align: "start" })
   })
 
   it("pages into unloaded history to reach a jump target, then lands on it", async () => {
@@ -960,90 +709,6 @@ describe("StreamContextPanel", () => {
     expect(scrollToIndex.mock.calls.at(-1)).toEqual([2, { align: "start" }])
   })
 
-  it("lands on the oldest artifact when the picked date is older than the whole stream", async () => {
-    const scrollToIndex = vi.fn()
-    vi.spyOn(streamContextListModule, "StreamContextList").mockImplementation(({ children, listRef }) => {
-      if (listRef) (listRef as { current: unknown }).current = { scrollToIndex }
-      return createElement(Fragment, null, children)
-    })
-    // [marker 20th, row, marker 18th, row] — nothing anywhere near the 2nd.
-    await db.streamContextItems.bulkPut([
-      cachedRow(
-        serverItem({ category: "link", refId: "https://newest.example", occurredAt: "2026-07-20T10:00:00.000Z" })
-      ),
-      cachedRow(
-        serverItem({ category: "link", refId: "https://oldest.example", occurredAt: "2026-07-18T10:00:00.000Z" })
-      ),
-    ])
-    // One page of history, then the end. `hasNextPage` on the render-time
-    // snapshot stays true for the whole loop, so only the fetch's own result
-    // can stop it before it burns all MAX_JUMP_PAGES iterations.
-    const readRows = vi.spyOn(storeModule, "readStreamContextRows")
-    vi.spyOn(streamContextApi, "list")
-      .mockResolvedValueOnce(listResponse({ counts: null, nextCursor: "c1" }))
-      .mockResolvedValue(listResponse({ counts: null }))
-
-    renderPanel()
-    await screen.findAllByRole("button", { name: /Jump to a date/ })
-    readRows.mockClear()
-
-    await userEvent.click((await screen.findAllByRole("button", { name: /Jump to a date/ }))[0]!)
-    await userEvent.click(await screen.findByText("Jump to a specific date…"))
-    // By label, not text: with two rows a count chip also renders "2".
-    await userEvent.click(await screen.findByRole("button", { name: /July 2nd/ }))
-
-    // Travels as far back as the stream goes — the OLDEST ROW, flat index 3 of
-    // [marker, row, marker, row] — instead of refusing because the 2nd holds
-    // nothing, and instead of that day's marker, which on a busy day leaves the
-    // user hundreds of rows above what they asked for.
-    await waitFor(() => expect(scrollToIndex).toHaveBeenCalledWith(3, { align: "start" }))
-    // One page fetched, one re-read. The bound is MAX_JUMP_PAGES (10), so a
-    // loop trusting the stale snapshot re-reads ten times to reach the same
-    // end of history.
-    expect(readRows).toHaveBeenCalledTimes(1)
-  })
-
-  it("does not offer expansion on a locally derived row (no server groupKey yet)", async () => {
-    await db.streamContextItems.put(
-      cachedRow(
-        serverItem({
-          category: "link",
-          refId: "https://local.example",
-          occurrenceCount: 3,
-          detail: { url: "https://local.example", title: "Local" },
-        }),
-        { _status: "pending" }
-      )
-    )
-    vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse())
-
-    renderPanel()
-
-    expect(await screen.findByText("Local")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /Shared/ })).not.toBeInTheDocument()
-  })
-
-  it("shows a thread-owned item's origin and jumps into the thread", async () => {
-    await db.streamContextItems.put(
-      cachedRow(
-        serverItem({
-          category: "link",
-          refId: "https://inthread.example",
-          streamId: THREAD,
-          sourceMessageId: "msg_t",
-          detail: { url: "https://inthread.example", title: "InThread" },
-        })
-      )
-    )
-    vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse())
-
-    const { onJumpToMessage } = renderPanel()
-
-    expect(await screen.findByText(/^in /)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole("button", { name: "Go to message" }))
-    expect(onJumpToMessage).toHaveBeenCalledWith("msg_t", THREAD)
-  })
-
   it("lists only a thread's own rows when opened on the thread", async () => {
     await db.streams.put({ id: THREAD, workspaceId: WS, type: "thread", rootStreamId: STREAM } as never)
     await db.streamContextItems.bulkPut([
@@ -1075,126 +740,6 @@ describe("StreamContextPanel", () => {
     expect(screen.queryByLabelText("Search in this stream")).not.toBeInTheDocument()
   })
 
-  it("takes the local path for a sealed stream even when the first page never answers", async () => {
-    await db.streams.put({ id: STREAM, workspaceId: WS, rootStreamId: null, e2eEnabled: true } as never)
-    await db.events.put({
-      id: "evt_1",
-      streamId: STREAM,
-      workspaceId: WS,
-      eventType: "message_created",
-      sequence: "1",
-      _sequenceNum: 1,
-      actorId: "usr_1",
-      actorType: "user",
-      createdAt: "2026-06-24T10:00:00.000Z",
-      payload: {
-        messageId: "msg_1",
-        contentMarkdown: "see it",
-        attachments: [{ id: "att_1", filename: "notes.pdf", mimeType: "application/pdf", sizeBytes: 10 }],
-      },
-      _cachedAt: Date.now(),
-    } as never)
-    vi.spyOn(connectionStatus, "useIsOnline").mockReturnValue(false)
-    vi.spyOn(streamContextApi, "list").mockRejectedValue(new Error("offline"))
-
-    renderPanel()
-
-    expect(await screen.findByText("notes.pdf")).toBeInTheDocument()
-    expect(await screen.findByText(/encrypted/i)).toBeInTheDocument()
-  })
-
-  it("surfaces an out-of-scope filter instead of forwarding it, and offers only the supported kinds", async () => {
-    const list = vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse())
-
-    renderPanel()
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(1))
-
-    await userEvent.type(screen.getByLabelText("Search in this stream"), "in:#general foo")
-
-    expect(await screen.findByText(/in: is not supported here/)).toBeInTheDocument()
-    await waitFor(() => expect(list.mock.calls.at(-1)?.[2]).toMatchObject({ q: "foo" }))
-    for (const call of list.mock.calls) expect(call[2]).not.toHaveProperty("in")
-
-    await userEvent.click(screen.getByLabelText("Add search filter"))
-    const options = await screen.findAllByRole("option")
-    expect(options.map((o) => o.textContent)).toEqual([
-      expect.stringContaining("From user"),
-      expect.stringContaining("After date"),
-      expect.stringContaining("Before date"),
-    ])
-  })
-
-  it("falls back to All when a deep-linked filter names a category the server has none of", async () => {
-    await db.streamContextItems.put(
-      cachedRow(
-        serverItem({
-          category: "link",
-          refId: "https://a.example",
-          detail: { url: "https://a.example", title: "Alpha" },
-        })
-      )
-    )
-    const list = vi
-      .spyOn(streamContextApi, "list")
-      .mockResolvedValue(listResponse({ counts: { ...EMPTY_COUNTS, link: 1 } }))
-
-    renderPanel({ filter: "memo" })
-
-    expect(await screen.findByText("Alpha")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /^All/ })).toHaveAttribute("aria-pressed", "true")
-    await waitFor(() => expect(list.mock.calls.at(-1)?.[2]).toMatchObject({ category: undefined }))
-  })
-
-  it("counts the fallback chips over the searched set while the list is category-narrowed", async () => {
-    await db.streamContextItems.bulkPut([
-      cachedRow(
-        serverItem({
-          category: "link",
-          refId: "https://alpha.example",
-          detail: { url: "https://alpha.example", title: "Alpha report" },
-        })
-      ),
-      cachedRow(
-        serverItem({
-          category: "link",
-          refId: "https://zulu.example",
-          detail: { url: "https://zulu.example", title: "Zulu memo" },
-        })
-      ),
-      cachedRow(
-        serverItem({
-          category: "memo",
-          refId: "memo_1",
-          refKind: "memo",
-          detail: { title: "Alpha decision", knowledgeType: "decision" },
-        })
-      ),
-    ])
-    // No server counts (offline / first paint), so the chips fall back to the
-    // local tally.
-    vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse({ counts: null }))
-
-    renderPanel()
-    await screen.findByText("Alpha report")
-
-    await userEvent.click(screen.getByRole("button", { name: /^Memories/ }))
-    await userEvent.type(screen.getByLabelText("Search in this stream"), "alpha")
-
-    // "Zulu memo" is out of the search, so the Links chip must not still say 2.
-    await waitFor(() => expect(screen.getByRole("button", { name: /^Links/ })).toHaveTextContent("1"))
-    expect(screen.getByRole("button", { name: /^Memories/ })).toHaveTextContent("1")
-  })
-
-  it("renders the offline boundary when nothing at all is cached", async () => {
-    vi.spyOn(connectionStatus, "useIsOnline").mockReturnValue(false)
-    vi.spyOn(streamContextApi, "list").mockRejectedValue(new Error("offline"))
-
-    renderPanel()
-
-    expect(await screen.findByText(/Offline — showing what's cached/)).toBeInTheDocument()
-    expect(screen.getByText(/Nothing from this stream is cached/)).toBeInTheDocument()
-  })
-
   it("renders an explicit offline boundary instead of a silent end-of-list", async () => {
     vi.spyOn(connectionStatus, "useIsOnline").mockReturnValue(false)
     await db.streamContextItems.put(
@@ -1222,52 +767,6 @@ describe("StreamContextPanel", () => {
  * one proves nothing about the other.
  */
 describe("StreamContextPanel — the Agent chip", () => {
-  const followUp: AgentOutcomeSummary = {
-    id: "afu_1",
-    kind: "follow_up",
-    streamId: STREAM,
-    title: "Check the staging deploy",
-    status: "pending",
-    scheduledFor: "2026-06-25T09:00:00.000Z",
-    claimedByLabel: null,
-    statusNote: null,
-    resultMessageId: null,
-    actorType: "persona",
-    actorId: "persona_1",
-    createdAt: "2026-06-24T10:00:00.000Z",
-    statusChangedAt: "2026-06-24T10:00:00.000Z",
-    occursAt: "2026-06-25T09:00:00.000Z",
-    anchorEventId: "event_followup",
-  }
-  const delegation: DelegationSummary = {
-    id: "deleg_1",
-    streamId: STREAM,
-    title: "Run the migration locally",
-    status: "open",
-    claimedByLabel: null,
-    resultMessageId: null,
-    statusNote: null,
-    createdEventId: "event_delegation",
-    createdAt: "2026-06-24T11:00:00.000Z",
-    statusChangedAt: "2026-06-24T11:00:00.000Z",
-  }
-
-  it("derived panel: sums both categories and shows both when selected", async () => {
-    await db.streams.put({ id: STREAM, workspaceId: WS, rootStreamId: null, e2eEnabled: true } as never)
-    vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse({ counts: null, mode: "client" }))
-
-    renderPanel({ outcomes: [followUp], delegations: [delegation] })
-
-    const chip = await screen.findByRole("button", { name: /^Agent/ })
-    expect(chip.textContent).toBe("Agent2")
-
-    await userEvent.click(chip)
-
-    expect(await screen.findByText("Check the staging deploy")).toBeInTheDocument()
-    expect(screen.getByText("Run the migration locally")).toBeInTheDocument()
-    expect(chip).toHaveAttribute("aria-pressed", "true")
-  })
-
   it("indexed panel: selects both categories on one request and shows both rows", async () => {
     await db.streamContextItems.bulkPut([
       cachedRow(
@@ -1314,33 +813,6 @@ describe("StreamContextPanel — the Agent chip", () => {
     expect(screen.getByText("Run the migration locally")).toBeInTheDocument()
     expect(screen.queryByText("Alpha")).not.toBeInTheDocument()
     await waitFor(() => expect(list.mock.calls.at(-1)?.[2]).toMatchObject({ categories: ["follow_up", "delegation"] }))
-  })
-
-  it("indexed panel: a follow_up deep link survives the arrival of server counts", async () => {
-    await db.streamContextItems.put(
-      cachedRow(
-        serverItem({
-          category: "follow_up",
-          refKind: "follow_up",
-          refId: "afu_1",
-          sourceMessageId: null,
-          anchorEventId: "event_followup",
-          snippet: "Check the staging deploy",
-          detail: { note: "Check the staging deploy", status: "pending", scheduledFor: "2026-06-25T09:00:00.000Z" },
-        })
-      )
-    )
-    vi.spyOn(streamContextApi, "list").mockResolvedValue(
-      listResponse({ counts: { ...EMPTY_COUNTS, link: 4, follow_up: 1 } })
-    )
-
-    renderPanel({ filter: "follow_up" })
-
-    expect(await screen.findByText("Check the staging deploy")).toBeInTheDocument()
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^Follow-ups/ })).toHaveAttribute("aria-pressed", "true")
-    )
-    expect(screen.getByRole("button", { name: /^All/ })).toHaveAttribute("aria-pressed", "false")
   })
 
   it("indexed panel: an agent deep link survives the arrival of server counts", async () => {

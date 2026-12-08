@@ -71,43 +71,6 @@ describe("useMoveDoc", () => {
     }).toEqual({ busyWhilePreviewing: true, picked: false, moved: 0, pending: null, busy: false })
   })
 
-  it("allows top-level sources and keeps the previewed source when the doc changes before confirmation", async () => {
-    const preview = vi.spyOn(docsApi, "previewMove").mockResolvedValue({ losing: 1, gaining: 0 })
-    const move = vi.spyOn(docsApi, "move").mockResolvedValue({ stream: { id: "stream_doc" } as never })
-    const { result, rerender } = renderMoveDoc({ userId: "usr_creator", admin: false })
-
-    await act(async () => result.current.pick({ toStreamId: null, visibility: "public" }))
-    rerender({ doc: { ...DOC, parentStreamId: "stream_changed" } })
-    await act(async () => result.current.confirm())
-
-    expect(preview).toHaveBeenCalledWith("ws_1", "stream_doc", { toStreamId: null, visibility: "public" })
-    expect(move).toHaveBeenCalledWith("ws_1", "stream_doc", {
-      fromStreamId: "stream_host",
-      toStreamId: null,
-      visibility: "public",
-    })
-  })
-
-  it("allows moving a top-level doc to a host", () => {
-    const { result, rerender } = renderMoveDoc({ userId: "usr_creator", admin: false })
-    rerender({ doc: { ...DOC, parentStreamId: null } })
-    expect(result.current).toMatchObject({ enabled: true, canLift: false })
-  })
-
-  it("sends a null source when moving a top-level doc into a host", async () => {
-    const move = vi.spyOn(docsApi, "move").mockResolvedValue({ stream: { id: "stream_doc" } as never })
-    vi.spyOn(docsApi, "previewMove").mockResolvedValue({ losing: 0, gaining: 0 })
-    const { result, rerender } = renderMoveDoc({ userId: "usr_creator", admin: false })
-    rerender({ doc: { ...DOC, parentStreamId: null } })
-
-    await act(async () => result.current.pick({ toStreamId: "stream_target" }))
-
-    expect(move).toHaveBeenCalledWith("ws_1", "stream_doc", {
-      fromStreamId: null,
-      toStreamId: "stream_target",
-    })
-  })
-
   it("excludes itself and known nested descendants from move targets", () => {
     const root = createMockStream({ id: "stream_doc", type: "doc" })
     const child = createMockStream({

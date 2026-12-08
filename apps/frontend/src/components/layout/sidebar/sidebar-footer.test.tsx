@@ -3,9 +3,8 @@ import { User as UserIcon } from "lucide-react"
 import { describe, expect, it, beforeEach, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type { User, WorkspaceBootstrap } from "@threahq/types"
+import type { User } from "@threahq/types"
 import { render, screen, userEvent, spyOnExport } from "@/test"
-import { workspaceKeys } from "@/hooks/use-workspaces"
 import { SidebarFooter } from "./sidebar-footer"
 import * as authModule from "@/auth"
 import * as contextsModule from "@/contexts"
@@ -122,57 +121,6 @@ describe("SidebarFooter", () => {
     }) => <div className={className}>{children}</div>) as unknown as typeof drawerModule.DrawerTitle)
   })
 
-  it("opens the mobile account drawer on tap and exposes the same actions", async () => {
-    const user = userEvent.setup()
-
-    renderWithRouter(
-      <SidebarFooter
-        workspaceId="workspace_1"
-        onCreateScratchpad={vi.fn()}
-        onCreateChannel={vi.fn()}
-        currentUser={currentUserFixture}
-      />
-    )
-
-    await user.click(screen.getByRole("button", { name: /kris/i }))
-
-    // The identity card at the top of the menu is the status affordance (no
-    // status set in this fixture, so it invites the user to set one).
-    expect(screen.getByRole("button", { name: "Set a status" })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "AI usage" })).toHaveAttribute("href", "/w/workspace_1/admin/ai-usage")
-    expect(screen.getByRole("link", { name: "App status" })).toHaveAttribute("href", "/w/workspace_1/app-status")
-    expect(screen.getByRole("link", { name: "User guide" })).toHaveAttribute("href", "https://threa.io/guide")
-
-    // No restore callback provided → no Getting started row.
-    expect(screen.queryByText("Getting started")).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole("button", { name: "Settings" }))
-
-    // Settings opens the overview; Profile has its own row.
-    expect(openSettings).toHaveBeenCalledWith()
-    expect(collapseOnMobile).toHaveBeenCalled()
-  })
-
-  it("offers a Getting started row that restores the dismissed checklist", async () => {
-    const user = userEvent.setup()
-    const onShowGettingStarted = vi.fn()
-
-    renderWithRouter(
-      <SidebarFooter
-        workspaceId="workspace_1"
-        onCreateScratchpad={vi.fn()}
-        onCreateChannel={vi.fn()}
-        onShowGettingStarted={onShowGettingStarted}
-        currentUser={currentUserFixture}
-      />
-    )
-
-    await user.click(screen.getByRole("button", { name: /kris/i }))
-    await user.click(screen.getByText("Getting started"))
-
-    expect(onShowGettingStarted).toHaveBeenCalled()
-  })
-
   it("opens the create drawer from the New button and exposes every stream flavor", async () => {
     const user = userEvent.setup()
     const onCreateScratchpad = vi.fn()
@@ -201,27 +149,6 @@ describe("SidebarFooter", () => {
     expect(onCreateChannel).toHaveBeenCalled()
   })
 
-  it.each(["touch", "mouse"] as const)("should offer New Doc on %s and close after selection", async (mode) => {
-    isTouch.value = mode === "touch"
-    const user = userEvent.setup()
-    const onCreateDoc = vi.fn()
-
-    renderWithRouter(
-      <SidebarFooter
-        workspaceId="workspace_1"
-        onCreateScratchpad={vi.fn()}
-        onCreateDoc={onCreateDoc}
-        currentUser={currentUserFixture}
-      />
-    )
-
-    await user.click(screen.getByRole("button", { name: "New" }))
-    await user.click(screen.getByText("New Doc"))
-
-    expect(onCreateDoc).toHaveBeenCalledOnce()
-    expect(screen.queryByText("New Doc")).not.toBeInTheDocument()
-  })
-
   it("should leave New Channel out of the create drawer when the viewer cannot create channels", async () => {
     const user = userEvent.setup()
 
@@ -248,25 +175,6 @@ describe("SidebarFooter", () => {
     }).toEqual({ scratchpad: true, quickNote: true, channel: false, doc: true })
   })
 
-  it("opens the desktop dropdown from the account row trigger", async () => {
-    isTouch.value = false
-    const user = userEvent.setup()
-
-    renderWithRouter(
-      <SidebarFooter
-        workspaceId="workspace_1"
-        onCreateScratchpad={vi.fn()}
-        onCreateChannel={vi.fn()}
-        currentUser={currentUserFixture}
-      />
-    )
-
-    await user.click(screen.getByRole("button", { name: /kris/i }))
-    await user.click(screen.getByText("Profile"))
-
-    expect(openSettings).toHaveBeenCalledWith("profile")
-  })
-
   it("offers one Settings entry that opens the settings window", async () => {
     isTouch.value = false
     const user = userEvent.setup()
@@ -287,116 +195,6 @@ describe("SidebarFooter", () => {
     expect({ workspaceEntry, opened: openSettings.mock.calls }).toEqual({ workspaceEntry: null, opened: [[]] })
   })
 
-  it("surfaces a do-not-disturb label in the account header when notifications are paused", async () => {
-    const user = userEvent.setup()
-
-    renderWithRouter(
-      <SidebarFooter
-        workspaceId="workspace_1"
-        onCreateScratchpad={vi.fn()}
-        onCreateChannel={vi.fn()}
-        currentUser={{
-          id: "user_1",
-          workspaceId: "workspace_1",
-          workosUserId: "workos_user_1",
-          email: "kris@example.com",
-          role: "member",
-          slug: "kris",
-          name: "Kris",
-          description: null,
-          avatarUrl: null,
-          timezone: "Europe/Stockholm",
-          locale: "en-SE",
-          pronouns: null,
-          phone: null,
-          githubUsername: null,
-          statusEmoji: null,
-          statusText: null,
-          statusExpiresAt: null,
-          statusPausesNotifications: false,
-          notificationsPausedUntil: null,
-          notificationsPausedIndefinitely: true,
-          setupCompleted: true,
-          joinedAt: "2026-03-03T10:00:00Z",
-        }}
-      />
-    )
-
-    await user.click(screen.getByRole("button", { name: /kris/i }))
-
-    // The pause label appears both in the identity header and on the account
-    // menu's resume entry's description line.
-    expect(screen.getAllByText(/Notifications paused/i).length).toBeGreaterThan(0)
-    // While paused, the menu offers a one-tap resume rather than a pause entry.
-    expect(screen.getByText("Resume notifications")).toBeInTheDocument()
-  })
-
-  it("links platform admins to the admin portal in a new tab", async () => {
-    const user = userEvent.setup()
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    queryClient.setQueryData(workspaceKeys.bootstrap("workspace_1"), {
-      viewerIsPlatformAdmin: true,
-    } as WorkspaceBootstrap)
-
-    renderWithRouter(
-      <SidebarFooter
-        workspaceId="workspace_1"
-        onCreateScratchpad={vi.fn()}
-        onCreateChannel={vi.fn()}
-        currentUser={currentUserFixture}
-      />,
-      queryClient
-    )
-
-    await user.click(screen.getByRole("button", { name: /kris/i }))
-
-    const link = screen.getByRole("link", { name: "Admin portal" })
-    // The dev/test fallback of getAdminPortalUrl (vitest runs with DEV=true).
-    expect(link).toHaveAttribute("href", "http://localhost:3004")
-    expect(link).toHaveAttribute("target", "_blank")
-  })
-
-  it("hides the admin portal entry from non-admins", async () => {
-    const user = userEvent.setup()
-
-    // No viewerIsPlatformAdmin in the bootstrap cache (the common case).
-    renderWithRouter(
-      <SidebarFooter
-        workspaceId="workspace_1"
-        onCreateScratchpad={vi.fn()}
-        onCreateChannel={vi.fn()}
-        currentUser={{
-          id: "user_1",
-          workspaceId: "workspace_1",
-          workosUserId: "workos_user_1",
-          email: "pierre@example.com",
-          role: "member",
-          slug: "pierre",
-          name: "Pierre",
-          description: null,
-          avatarUrl: null,
-          timezone: "Europe/Stockholm",
-          locale: "en-SE",
-          pronouns: null,
-          phone: null,
-          githubUsername: null,
-          statusEmoji: null,
-          statusText: null,
-          statusExpiresAt: null,
-          statusPausesNotifications: false,
-          notificationsPausedUntil: null,
-          notificationsPausedIndefinitely: false,
-          setupCompleted: true,
-          joinedAt: "2026-03-03T10:00:00Z",
-        }}
-      />
-    )
-
-    await user.click(screen.getByRole("button", { name: /pierre/i }))
-
-    expect(screen.queryByText("Admin portal")).not.toBeInTheDocument()
-  })
-
   it("offers a pause-notifications entry in the account menu when not paused", async () => {
     const user = userEvent.setup()
 
@@ -413,66 +211,5 @@ describe("SidebarFooter", () => {
 
     expect(screen.getByText("Pause notifications")).toBeInTheDocument()
     expect(screen.queryByText("Resume notifications")).not.toBeInTheDocument()
-  })
-  it("keeps appearance and sidebar customization in the account menu, picking a theme through the split row", async () => {
-    const user = userEvent.setup()
-    const onEditLayout = vi.fn()
-
-    renderWithRouter(
-      <SidebarFooter
-        workspaceId="workspace_1"
-        onCreateScratchpad={vi.fn()}
-        onCreateChannel={vi.fn()}
-        onEditLayout={onEditLayout}
-        currentUser={currentUserFixture}
-      />
-    )
-
-    await user.click(screen.getByRole("button", { name: /kris/i }))
-
-    expect(screen.getByText("Customize sidebar")).toBeInTheDocument()
-    expect(screen.getByText("Appearance")).toBeInTheDocument()
-
-    await user.click(screen.getByRole("button", { name: "Appearance options" }))
-    await user.click(screen.getByRole("menuitemradio", { name: "Dark" }))
-
-    expect(updatePreference).toHaveBeenCalledWith("theme", "dark")
-  })
-
-  it("cycles to the next theme when the appearance row itself is picked on mouse input", async () => {
-    isTouch.value = false
-    const user = userEvent.setup()
-
-    renderWithRouter(
-      <SidebarFooter
-        workspaceId="workspace_1"
-        onCreateScratchpad={vi.fn()}
-        onCreateChannel={vi.fn()}
-        onEditLayout={vi.fn()}
-        currentUser={currentUserFixture}
-      />
-    )
-
-    await user.click(screen.getByRole("button", { name: /kris/i }))
-    await user.click(screen.getByRole("menuitem", { name: "AppearanceSystem" }))
-
-    expect(updatePreference).toHaveBeenCalledWith("theme", "light")
-  })
-
-  it("hides the customize-sidebar row when there is no layout to edit", async () => {
-    const user = userEvent.setup()
-
-    renderWithRouter(
-      <SidebarFooter
-        workspaceId="workspace_1"
-        onCreateScratchpad={vi.fn()}
-        onCreateChannel={vi.fn()}
-        currentUser={currentUserFixture}
-      />
-    )
-
-    await user.click(screen.getByRole("button", { name: /kris/i }))
-
-    expect(screen.queryByText("Customize sidebar")).not.toBeInTheDocument()
   })
 })

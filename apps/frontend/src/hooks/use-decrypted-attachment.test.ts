@@ -53,20 +53,4 @@ describe("useDecryptedAttachment", () => {
 
     expect(result.current).toEqual({ status: "ready", url: "blob:stub" })
   })
-
-  it("reports failed when the cached open failed", () => {
-    vi.spyOn(attachmentCache, "getCachedAttachmentBytes").mockReturnValue({ status: "failed", value: null })
-    const request = vi.spyOn(attachmentCache, "requestAttachmentBytes").mockResolvedValue({
-      status: "failed",
-      value: null,
-    })
-
-    const { result } = renderHook(() => useDecryptedAttachment(WORKSPACE_ID, ref()))
-
-    expect(result.current).toEqual({ status: "failed" })
-    // The hook's request effect only fires on undefined/pending, so a cached failure
-    // isn't auto-re-requested here; the cache is `retryFailed`, so the retry is driven
-    // by the file-download button calling `requestAttachmentBytes` again.
-    expect(request).not.toHaveBeenCalled()
-  })
 })

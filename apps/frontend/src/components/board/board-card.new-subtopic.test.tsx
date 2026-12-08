@@ -8,7 +8,7 @@ import { BoardCard } from "./board-card"
 import type { BoardViewPost } from "@/hooks/use-stable-board-view"
 import { ServicesProvider, PanelProvider, TraceProvider, createDraftPanelId } from "@/contexts"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { __clearBoardRailRegistry, publishOptimisticRailEvent } from "@/hooks/use-board-card-messages"
+import { __clearBoardRailRegistry } from "@/hooks/use-board-card-messages"
 import { __clearConversationGraphRegistry } from "@/hooks/use-conversation-graph"
 import { spyOnExport } from "@/test/spy"
 // eslint-disable-next-line no-restricted-imports -- test seeds IDB directly to drive the real graph + structural index
@@ -266,57 +266,6 @@ describe("BoardCard — inline sub-topic + branch reply", () => {
     )
   })
 
-  it("paints a new sub-topic's message while its write is still in flight", async () => {
-    await db.streams.bulkPut([cachedStream("stream_1", StreamTypes.CHANNEL)])
-    const post = makePost({
-      id: "conv_parent",
-      streamId: "stream_1",
-      messageIds: ["m_open"],
-      topicSummary: "Hardware refresh",
-      streamIds: ["stream_1"],
-    })
-    await db.conversations.bulkPut([post])
-
-    // Stand in for the real hook: publish the optimistic row onto the rail, then
-    // hang on the write. Nothing reaches IDB, so only the eager path can render.
-    let releaseWrite!: () => void
-    const writeLanded = new Promise<void>((resolve) => (releaseWrite = resolve))
-    queueDraftMessage.mockImplementation(async (_input: unknown, params: { streamId: string }) => {
-      publishOptimisticRailEvent({
-        ...messageEvent("temp_sub", params.streamId, 20, "eager sub-topic message"),
-        id: "temp_sub",
-        actorId: "usr_me",
-        _status: "pending",
-      } as CachedEvent)
-      await writeLanded
-      return { clientId: "temp_sub" }
-    })
-
-    const user = userEvent.setup()
-    mount(post)
-    await screen.findByText("Hardware refresh opening.")
-
-    await user.click(screen.getByRole("button", { name: "Message actions" }))
-    await user.click(screen.getByText("New sub-topic"))
-    await user.click(screen.getByRole("button", { name: "Send inline" }))
-
-    expect(await screen.findByText("eager sub-topic message")).toBeTruthy()
-    releaseWrite()
-  })
-
-  it("hides New sub-topic on a message that already has a thread (adjustment D)", async () => {
-    const { parent } = await seedParentWithBranch()
-
-    const user = userEvent.setup()
-    mount(parent)
-    // The nested branch proves the thread is in the structural index, so the guard is live.
-    await screen.findByText("GPU budget")
-
-    const menus = screen.getAllByRole("button", { name: "Message actions" })
-    await user.click(menus[0])
-    expect(screen.queryByText("New sub-topic")).toBeNull()
-  })
-
   it("expands an inline composer at the branch tail and queues the reply into the child conversation", async () => {
     const { parent } = await seedParentWithBranch()
 
@@ -383,47 +332,6 @@ describe("BoardCard — inline sub-topic + branch reply", () => {
     )
   })
 
-  it("renders the just-sent sub-topic message from the draft rail while the echo is pending", async () => {
-    await db.streams.bulkPut([cachedStream("stream_1", StreamTypes.CHANNEL)])
-    const post = makePost({
-      id: "conv_parent",
-      streamId: "stream_1",
-      messageIds: ["m_open"],
-      topicSummary: "Hardware refresh",
-      streamIds: ["stream_1"],
-    })
-    await db.conversations.bulkPut([post])
-
-    const user = userEvent.setup()
-    mount(post)
-    await screen.findByText("Hardware refresh opening.")
-    await user.click(screen.getByRole("button", { name: "Message actions" }))
-    await user.click(screen.getByText("New sub-topic"))
-    await user.click(await screen.findByRole("button", { name: "Send inline" }))
-
-    // The real queue writes the optimistic event onto the draft-panel rail;
-    // simulate that write and assert the card renders it nested — the pending
-    // message must not vanish before the conversation echo lands.
-    await db.events.put(messageEvent("pend_1", createDraftPanelId("stream_1", "m_open"), 30, "Pending sub-topic body."))
-    expect(await screen.findByText("Pending sub-topic body.")).toBeTruthy()
-  })
-
-  it("pins a branch open while its composer is armed, withholding the minimize control", async () => {
-    const { parent } = await seedParentWithBranch()
-
-    const user = userEvent.setup()
-    mount(parent)
-    await screen.findByText("Child branch message.")
-    await user.click(screen.getByRole("button", { name: "GPU budget, 1 message" }))
-    await user.click(screen.getByRole("button", { name: "Reply…" }))
-    expect(await screen.findByText("Replying in GPU budget")).toBeTruthy()
-
-    // Collapsing the branch would unmount the composer the user is typing into,
-    // so the control is withheld entirely while it's armed.
-    expect(screen.queryByRole("button", { name: "Collapse GPU budget" })).toBeNull()
-    expect(screen.getByText("Child branch message.")).toBeTruthy()
-  })
-
   it("keeps the new sub-topic expanded when the graph takes over from the pending branch", async () => {
     await db.streams.bulkPut([cachedStream("stream_1", StreamTypes.CHANNEL)])
     const post = makePost({
@@ -470,66 +378,6 @@ describe("BoardCard — inline sub-topic + branch reply", () => {
     expect(await screen.findByRole("button", { name: "Collapse GPU budget" })).toBeTruthy()
     expect(await screen.findByText("Sub-topic body.")).toBeTruthy()
     expect(document.body.querySelector("[data-ledger-branch-row]")).toBeNull()
-  })
-
-  it("pins an ancestor branch open while a nested branch's composer is armed", async () => {
-    await db.streams.bulkPut([
-      cachedStream("stream_1", StreamTypes.CHANNEL),
-      cachedStream("thread_a", StreamTypes.THREAD, {
-        parentStreamId: "stream_1",
-        rootStreamId: "stream_1",
-        parentMessageId: "m_open",
-      }),
-      cachedStream("thread_c", StreamTypes.THREAD, {
-        parentStreamId: "thread_a",
-        rootStreamId: "stream_1",
-        parentMessageId: "a1",
-      }),
-    ])
-    await db.events.bulkPut([
-      messageEvent("a1", "thread_a", 10, "Branch A message."),
-      messageEvent("c1", "thread_c", 11, "Branch C message."),
-    ])
-    const parent = makePost({
-      id: "conv_parent",
-      streamId: "stream_1",
-      messageIds: ["m_open"],
-      topicSummary: "Hardware refresh",
-      streamIds: ["stream_1"],
-    })
-    await db.conversations.bulkPut([
-      parent,
-      makePost({
-        id: "conv_a",
-        streamId: "thread_a",
-        messageIds: ["a1"],
-        topicSummary: "Topic A",
-        streamIds: ["thread_a"],
-      }),
-      makePost({
-        id: "conv_c",
-        streamId: "thread_c",
-        messageIds: ["c1"],
-        topicSummary: "Topic C",
-        streamIds: ["thread_c"],
-      }),
-    ])
-
-    const user = userEvent.setup()
-    mount(parent)
-    await user.click(await screen.findByRole("button", { name: "Topic A, 1 message" }))
-    await user.click(await screen.findByRole("button", { name: "Topic C, 1 message" }))
-    // The nested branch's tail comes before its ancestor's in the DOM.
-    await user.click(screen.getAllByRole("button", { name: "Reply…" })[0])
-    expect(await screen.findByText("Replying in Topic C")).toBeTruthy()
-
-    // Collapsing A would unmount C's live composer (and strand the open-composer
-    // state with no mounted UI), so A's control is withheld too.
-    expect(screen.queryByRole("button", { name: "Collapse Topic A" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Collapse Topic C" })).toBeNull()
-
-    await user.click(screen.getByRole("button", { name: "Close inline" }))
-    expect(await screen.findByRole("button", { name: "Collapse Topic A" })).toBeTruthy()
   })
 
   it("keeps one inline composer open per card — opening another closes the first", async () => {

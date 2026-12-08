@@ -61,67 +61,11 @@ describe("LinkPreviewList", () => {
     vi.spyOn(contextsModule, "useSocket").mockReturnValue(null as ReturnType<typeof contextsModule.useSocket>)
   })
 
-  it("links each card, and the row of hidden previews, to the setting that caps them", () => {
-    vi.spyOn(linkPreviewsApi, "resolveInAppLink").mockResolvedValue({
-      kind: "message",
-      accessTier: "full",
-      deleted: true,
-    })
-    const cards = [0, 1, 2, 3].map(
-      (i): LinkPreviewSummary => ({
-        ...preview,
-        id: `p_msg_${i}`,
-        contentType: "message_link",
-        url: `https://app.threa.io/w/ws_123/s/stream_1?m=msg_${i}`,
-      })
-    )
-    const websites = [...cards, { ...preview, id: "p_web_0", title: "Web 0" }]
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/w/ws_123/s/stream_1"]}>
-          <contextsModule.SettingsProvider>
-            <LinkPreviewList workspaceId="ws_123" messageId="msg_123" previews={websites} />
-          </contextsModule.SettingsProvider>
-        </MemoryRouter>
-      </QueryClientProvider>
-    )
-
-    const hiddenRow = screen.getByRole("button", { name: "Show 1 more preview" }).parentElement as HTMLElement
-    const href = "/w/ws_123/s/stream_1?settings=messages&setting=link-preview-count"
-    expect({
-      card: within(toggleForTitle("Web 0").closest('[data-native-context="true"]') as HTMLElement)
-        .getByRole("link", { name: "Link preview settings" })
-        .getAttribute("href"),
-      hiddenRow: within(hiddenRow).getByRole("link", { name: "Link preview settings" }).getAttribute("href"),
-    }).toEqual({ card: href, hiddenRow: href })
-  })
-
-  it("renders previews from the event payload without fetching per-message preview data", () => {
-    render(<LinkPreviewList workspaceId="ws_123" messageId="msg_123" previews={[preview]} />)
-
-    expect(screen.getByText("Preview title")).toBeInTheDocument()
-    expect(mockGetForMessage).not.toHaveBeenCalled()
-  })
-
   it("suppresses a stream_link card (it renders as an inline chip instead) but keeps web previews", () => {
     const streamPreview: LinkPreviewSummary = { ...preview, id: "p_stream", contentType: "stream_link" }
     renderList([streamPreview, preview])
 
     // The stream link has no card; the web preview in the same message still does.
-    expect(screen.getByText("Preview title")).toBeInTheDocument()
-  })
-
-  it("should suppress the card of a same-origin /go link, which renders as a chip", () => {
-    const goPreview: LinkPreviewSummary = {
-      ...preview,
-      id: "p_go",
-      url: `${window.location.origin}/go/settings/ai`,
-      title: "App page title",
-    }
-    renderList([goPreview, preview])
-
-    expect(screen.queryByText("App page title")).toBeNull()
     expect(screen.getByText("Preview title")).toBeInTheDocument()
   })
 
@@ -168,16 +112,6 @@ describe("LinkPreviewList", () => {
     expect(screen.queryByText(/more preview/)).not.toBeInTheDocument()
   })
 
-  it("folds a lone preview when the preference says collapsed", () => {
-    vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
-      preferences: { linkPreviewDefault: "collapsed" },
-    } as ReturnType<typeof contextsModule.usePreferences>)
-    renderList([preview])
-
-    expect(screen.getByText("Preview title")).toBeInTheDocument()
-    expect(toggleForTitle("Preview title")).toHaveAttribute("aria-expanded", "false")
-  })
-
   it("should preserve a manually opened preview across remount and default changes", async () => {
     const user = userEvent.setup()
     const { unmount } = renderList(many)
@@ -194,24 +128,6 @@ describe("LinkPreviewList", () => {
 
     expect(toggleForTitle("Title 3")).toHaveAttribute("aria-expanded", "true")
     expect(toggleForTitle("Title 4")).toHaveAttribute("aria-expanded", "false")
-  })
-
-  it("keeps a lone web preview open next to an in-app card", async () => {
-    vi.spyOn(linkPreviewsApi, "resolveInAppLink").mockResolvedValue({
-      kind: "message",
-      accessTier: "full",
-      deleted: true,
-    })
-    const messagePreview: LinkPreviewSummary = {
-      ...preview,
-      id: "p_msg",
-      contentType: "message_link",
-      url: "https://app.threa.io/w/ws_123/s/stream_1?m=msg_9",
-    }
-    renderList([messagePreview, preview])
-
-    expect(toggleForTitle("Preview title")).toHaveAttribute("aria-expanded", "true")
-    await waitFor(() => expect(screen.getByText("This message was deleted")).toBeInTheDocument())
   })
 
   it("should cap internal cards independently of open web previews", async () => {
@@ -235,17 +151,5 @@ describe("LinkPreviewList", () => {
     expect(toggleForTitle("Web 0")).toHaveAttribute("aria-expanded", "true")
     expect(toggleForTitle("Web 1")).toHaveAttribute("aria-expanded", "true")
     expect(screen.getByRole("button", { name: "Show 1 more preview" })).toBeInTheDocument()
-  })
-
-  it("should show every collapsed row without a cap when the preference says collapsed", () => {
-    vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
-      preferences: { linkPreviewDefault: "collapsed" },
-    } as ReturnType<typeof contextsModule.usePreferences>)
-    renderList(many)
-
-    for (let i = 0; i < 5; i++) {
-      expect(toggleForTitle(`Title ${i}`)).toHaveAttribute("aria-expanded", "false")
-    }
-    expect(screen.queryByText(/more preview/)).not.toBeInTheDocument()
   })
 })

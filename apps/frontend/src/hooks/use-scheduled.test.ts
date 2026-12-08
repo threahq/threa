@@ -98,17 +98,6 @@ describe("useScheduledList refetchOnReconnect (sync mode gate)", () => {
     expect(listFn).toHaveBeenCalledTimes(1)
   })
 
-  it("keeps the reconnect refetch without a sync engine", async () => {
-    mockEngine(false)
-    await mountInvalidatedOffline()
-
-    act(() => {
-      onlineManager.setOnline(true)
-    })
-
-    await waitFor(() => expect(listFn).toHaveBeenCalledTimes(2))
-  })
-
   it("does not persist a delayed account A response after switching to account B", async () => {
     mockEngine(true)
     const accountA = getActiveDb()

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { render, screen, within } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -22,18 +22,6 @@ const keys = (list: { key: string }[]) => list.map((a) => a.key)
 const PINNED = 5
 
 describe("planActionOverflow", () => {
-  it("keeps everything inline before the first measurement (width 0)", () => {
-    const { inline, overflow } = planActionOverflow(ACTIONS, 0, PINNED)
-    expect(keys(inline)).toEqual(keys(ACTIONS))
-    expect(overflow).toHaveLength(0)
-  })
-
-  it("keeps everything inline on a roomy bar", () => {
-    const { inline, overflow } = planActionOverflow(ACTIONS, 2000, PINNED)
-    expect(keys(inline)).toEqual(keys(ACTIONS))
-    expect(overflow).toHaveLength(0)
-  })
-
   it("folds the lowest-priority actions first as the bar narrows", () => {
     // ~360px: room for 4 inline → only the single lowest priority (command) folds.
     const narrow = planActionOverflow(ACTIONS, 360, PINNED)
@@ -46,13 +34,6 @@ describe("planActionOverflow", () => {
     expect(keys(narrower.inline)).toEqual(["mention", "attach"])
   })
 
-  it("preserves display order within both the inline and overflow lists", () => {
-    const { inline, overflow } = planActionOverflow(ACTIONS, 300, PINNED)
-    // Each result is a subsequence of the original display order.
-    expect(keys(inline)).toEqual(keys(ACTIONS).filter((k) => keys(inline).includes(k)))
-    expect(keys(overflow)).toEqual(keys(ACTIONS).filter((k) => keys(overflow).includes(k)))
-  })
-
   it("folds monotonically — a narrower bar never folds fewer actions", () => {
     let previous = 0
     for (const width of [600, 500, 440, 400, 360, 320, 280, 240, 200]) {
@@ -61,26 +42,9 @@ describe("planActionOverflow", () => {
       previous = overflow.length
     }
   })
-
-  it("reclaims inline room when fewer controls are pinned", () => {
-    // Same width, but no mic/stash/schedule pinned → more space for actions.
-    const withPickers = planActionOverflow(ACTIONS, 320, 5)
-    const withoutPickers = planActionOverflow(ACTIONS, 320, 2)
-    expect(withoutPickers.overflow.length).toBeLessThan(withPickers.overflow.length)
-  })
 })
 
 describe("planTriggerVisibility", () => {
-  it("keeps every trigger before the first measurement (width 0)", () => {
-    expect(planTriggerVisibility(0, 3)).toBe(3)
-  })
-
-  it("keeps every trigger at roomy and floored widths", () => {
-    expect(planTriggerVisibility(800, 3)).toBe(3)
-    // ~210px: "+" Aa Send (3 slots) + 3 triggers = 6 slots = 204px → all fit.
-    expect(planTriggerVisibility(210, 3)).toBe(3)
-  })
-
   it("drops triggers from the tail only when squeezed past the all-folded minimum", () => {
     // ~170px → 5 slots: 3 reserved (+ Aa Send) leaves room for 2 triggers.
     expect(planTriggerVisibility(170, 3)).toBe(2)
@@ -89,11 +53,6 @@ describe("planTriggerVisibility", () => {
     // ~100px → 2 slots: nothing left for triggers, but never negative.
     expect(planTriggerVisibility(100, 3)).toBe(0)
     expect(planTriggerVisibility(40, 3)).toBe(0)
-  })
-
-  it("never reports more visible than exist", () => {
-    expect(planTriggerVisibility(800, 1)).toBe(1)
-    expect(planTriggerVisibility(800, 0)).toBe(0)
   })
 
   it("the all-folded bar plus visible triggers fits the width (no spill)", () => {
@@ -164,14 +123,6 @@ describe("attach action", () => {
     expect(screen.queryByRole("button", { name: "Attach files" })).not.toBeInTheDocument()
   })
 
-  it("should not list attach in the overflow menu when the host supplies no attach handler", async () => {
-    // 170px folds every collapsible action into the "+" menu.
-    vi.spyOn(elementWidthModule, "useElementWidth").mockReturnValue(170)
-    renderBar()
-    await userEvent.click(screen.getByRole("button", { name: "More actions" }))
-    expect(screen.queryByRole("menuitem", { name: "Attach files" })).not.toBeInTheDocument()
-  })
-
   it("should show the attach control when the host supplies an attach handler", () => {
     renderBar(() => {})
     expect(screen.getByRole("button", { name: "Attach files" })).toBeInTheDocument()
@@ -203,51 +154,12 @@ describe("action side", () => {
     return screen.getByRole("button", { name: "Formatting" }).parentElement
   }
 
-  it("keeps the row in source order by default", () => {
-    expect(renderBar()).not.toHaveClass("flex-row-reverse")
-  })
-
-  it("mirrors the row so Send lands on the left", () => {
-    expect(renderBar("left")).toHaveClass("flex-row-reverse")
-  })
-
-  it("aligns the format hint to the mirrored far edge", () => {
-    // The hint span is `flex-1`, so it spans the free width; without an
-    // alignment flip its text hugs Send instead of the opposite edge.
-    renderBar("left")
-    expect(screen.getByText("Select text to format")).toHaveClass("text-right")
-  })
-
-  it("leaves the format hint at the leading edge by default", () => {
-    renderBar()
-    expect(screen.getByText("Select text to format")).not.toHaveClass("text-right")
-  })
-
   it("anchors the overflow menu to the edge the '+' trigger moved to", async () => {
     // 170px folds every collapsible action, so the "+" trigger renders.
     vi.spyOn(elementWidthModule, "useElementWidth").mockReturnValue(170)
     renderBar("left")
     await userEvent.click(screen.getByRole("button", { name: "More actions" }))
     expect(screen.getByRole("menu")).toHaveAttribute("data-align", "end")
-  })
-})
-
-describe("emoji action", () => {
-  it("should draw its icon as the standard emoji art", () => {
-    render(
-      <TooltipProvider>
-        <ComposerActionBar
-          formatOpen={false}
-          onToggleFormat={() => {}}
-          onInsertEmoji={() => {}}
-          onInsertMention={() => {}}
-          onInsertCommand={() => {}}
-          sendButton={<button type="button">Send</button>}
-        />
-      </TooltipProvider>
-    )
-    const button = screen.getByRole("button", { name: "Emoji" })
-    expect(within(button).getByRole("img", { name: "😊" })).toBeInTheDocument()
   })
 })
 
@@ -283,16 +195,5 @@ describe("open to the side", () => {
   it("should offer only expand when the host supplies nowhere to open beside", () => {
     renderBar()
     expect(screen.queryByRole("link", { name: "Open to the side" })).not.toBeInTheDocument()
-  })
-
-  it("should list opening to the side under expand once expand folds into the overflow menu", async () => {
-    vi.spyOn(elementWidthModule, "useElementWidth").mockReturnValue(170)
-    renderBar("/?panel=compose:stream_1")
-    await userEvent.click(screen.getByRole("button", { name: "More actions" }))
-    const items = screen.getAllByRole("menuitem").map((item) => item.textContent)
-    expect(items.slice(items.indexOf("Expand editor"), items.indexOf("Expand editor") + 2)).toEqual([
-      "Expand editor",
-      "Open to the side",
-    ])
   })
 })

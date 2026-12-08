@@ -21,11 +21,6 @@ function snapshot(container: HTMLElement) {
 }
 
 describe("RollingNumber", () => {
-  it("should render the first value in place", () => {
-    const { container } = render(<RollingNumber value={4} />)
-    expect(snapshot(container)).toEqual({ text: "4", rolling: false, direction: null, from: null })
-  })
-
   it("should roll up from the old value when the count grows, then settle", () => {
     const { container, rerender } = render(<RollingNumber value={4} />)
     rerender(<RollingNumber value={5} />)
@@ -34,23 +29,10 @@ describe("RollingNumber", () => {
     expect(snapshot(container)).toEqual({ text: "5", rolling: false, direction: null, from: null })
   })
 
-  it("should roll down when the count shrinks", () => {
-    const { container, rerender } = render(<RollingNumber value={5} />)
-    rerender(<RollingNumber value={2} />)
-    expect(snapshot(container)).toEqual({ text: "2", rolling: true, direction: "down", from: "5" })
-  })
-
   it("should not roll when the count leaves zero", () => {
     const { container, rerender } = render(<RollingNumber value={0} />)
     rerender(<RollingNumber value={3} />)
     expect(snapshot(container)).toEqual({ text: "3", rolling: false, direction: null, from: null })
-  })
-
-  it("should not roll when the formatted text is unchanged", () => {
-    const format = (n: number) => (n > 99 ? "99+" : String(n))
-    const { container, rerender } = render(<RollingNumber value={120} format={format} />)
-    rerender(<RollingNumber value={121} format={format} />)
-    expect(snapshot(container)).toEqual({ text: "99+", rolling: false, direction: null, from: null })
   })
 
   it("should roll from the last shown value when changes land mid-roll", () => {

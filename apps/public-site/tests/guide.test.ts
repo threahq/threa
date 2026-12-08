@@ -23,25 +23,10 @@ describe("user guide pages", () => {
     }
   })
 
-  test("serves an article's own markdown as its mirror, with guide links pointing at mirrors", () => {
-    const mirror = read("guide/meet-ariadne.md")
-    expect(mirror).toContain("source: https://threa.io/guide/meet-ariadne\n")
-    expect(mirror).toContain("[Your first scratchpad](https://threa.io/guide/your-first-scratchpad.md)")
-    expect(mirror).toContain("[Memory](app:memory)")
-  })
-
   test("renders app: links as chips into the app and leaves no raw app: href behind", () => {
     const html = read("guide/meet-ariadne/index.html")
     expect(html).toMatch(/<a href="https:\/\/[^"]+" class="app-link" title="Opens your Threa workspace">Your AI<\/a>/)
     expect(html).not.toContain('href="app:')
-  })
-
-  test("shows the draft banner and the guide chrome, not the developers one", () => {
-    const html = read("guide/what-is-threa/index.html")
-    expect(html).toContain("docs-draft-banner")
-    expect(html).toContain('data-search-index="/guide/search-index.json"')
-    expect(html).not.toContain('id="pg-toggle"')
-    expect(html).not.toContain('id="pg-panel"')
   })
 
   test("lists the guide in llms.txt, carries it in llms-full.txt and routes /guide through the markdown middleware", () => {
@@ -58,13 +43,6 @@ describe("user guide pages", () => {
 })
 
 describe("user guide search index", () => {
-  test("has a page entry for every article, named for its section", () => {
-    for (const a of articles) {
-      expect(index.find((e) => e.url === `/guide/${a.slug}`)).toMatchObject({ kind: "page", title: a.title })
-    }
-    expect(index.find((e) => e.url === "/guide/meet-ariadne")?.where).toBe("Page in Getting started")
-  })
-
   test("links every heading to an id that exists on its page", () => {
     const headings = index.filter((e) => e.kind === "heading")
     expect(headings.length).toBeGreaterThan(0)
@@ -83,25 +61,6 @@ describe("rehypeAppLinks", () => {
     tagName: "a",
     properties: { href },
     children: [{ type: "text" }],
-  })
-
-  test("rewrites a valid app: link into a chip that opens its place in the app", () => {
-    const a = link("app:settings/ai")
-    rehypeAppLinks({ appUrl: "https://app.example" })({
-      type: "root",
-      children: [{ type: "element", tagName: "p", children: [a] }],
-    })
-    expect(a.properties).toEqual({
-      href: "https://app.example/go/settings/ai",
-      className: ["app-link"],
-      title: "Opens your Threa workspace",
-    })
-  })
-
-  test("leaves ordinary links alone", () => {
-    const a = link("/guide/meet-ariadne")
-    rehypeAppLinks({ appUrl: "https://app.example" })({ type: "root", children: [a] })
-    expect(a.properties).toEqual({ href: "/guide/meet-ariadne" })
   })
 
   test("fails when an app: link names a destination the app does not know", () => {

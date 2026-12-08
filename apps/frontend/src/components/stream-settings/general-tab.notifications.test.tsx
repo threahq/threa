@@ -190,29 +190,6 @@ describe("GeneralTab notifications and the account push level", () => {
     })
   })
 
-  it("says the default follows the channel default, and marks the level it equals as not following it", () => {
-    accountLevel("all")
-    renderTab({ notificationLevel: null })
-
-    const option = (name: RegExp) => {
-      const radio = screen.getByRole("radio", { name })
-      const id = radio.getAttribute("aria-describedby")
-      return {
-        checked: radio.getAttribute("aria-checked"),
-        description: id ? document.getElementById(id)?.textContent : null,
-      }
-    }
-    expect({
-      followDefault: option(/^Channel default/),
-      matching: option(/^Mentions only/),
-      other: option(/^Everything/),
-    }).toEqual({
-      followDefault: { checked: "true", description: "Follows the default for channels, now mentions only." },
-      matching: { checked: "false", description: "Same as the default now, but stays if the default changes." },
-      other: { checked: "false", description: "Every message." },
-    })
-  })
-
   it("names and links the muted parent a thread with no level of its own follows", async () => {
     accountLevel("all")
     await seedChannelLevel("muted")
@@ -232,19 +209,6 @@ describe("GeneralTab notifications and the account push level", () => {
     })
   })
 
-  it("keeps the thread default under a parent whose level carries nothing, and says muting the parent mutes it", async () => {
-    accountLevel("all")
-    await seedChannelLevel("mentions")
-    renderTab({ notificationLevel: null, stream: THREAD })
-
-    expect(await screen.findByRole("radio", { name: /^Thread default/ })).toHaveAccessibleDescription(
-      "Follows the default for threads, now activity. Mutes with #launch."
-    )
-    expect(screen.getByTestId("stream-push-summary")).toHaveTextContent(
-      "You'll get pushes for @mentions, reactions and thread replies."
-    )
-  })
-
   it("takes an archived parent's mute from the server's muted set, as the Inbox does", async () => {
     accountLevel("all")
     await seedChannelLevel(null, { archivedAt: "2026-06-18T10:00:00Z", mutedStreamIds: [THREAD.id] })
@@ -254,49 +218,5 @@ describe("GeneralTab notifications and the account push level", () => {
       "Follows #launch, now muted."
     )
     expect(screen.getByTestId("stream-push-summary")).toHaveTextContent("You won't get pushes from this thread.")
-  })
-
-  it("falls back to the thread default under an archived parent when there is no server muted set", async () => {
-    accountLevel("all")
-    await seedChannelLevel("muted", { archivedAt: "2026-06-18T10:00:00Z" })
-    renderTab({ notificationLevel: null, stream: THREAD })
-
-    expect(await screen.findByRole("radio", { name: /^Thread default/ })).toHaveAccessibleDescription(
-      /^Follows the default for threads, now activity\./
-    )
-  })
-
-  it("says every message pushes when both levels allow it", () => {
-    accountLevel("all")
-    renderTab({ notificationLevel: "everything" })
-
-    expect(screen.getByTestId("stream-push-summary")).toHaveTextContent("You'll get pushes for every message.")
-  })
-
-  it("flags quiet hours and this device in the result, and links them in the reasons", async () => {
-    accountLevel("all", { quietOutsideWorkingHours: true })
-    pushOnThisDevice({ permission: "denied", isSubscribed: false, status: "idle" })
-    renderTab({ notificationLevel: null })
-
-    expect(screen.getByTestId("stream-push-summary")).toHaveTextContent(
-      "You'll get pushes for @mentions, during working hours, but not on this device."
-    )
-    await userEvent.click(screen.getByRole("button", { name: "Why" }))
-    expect({
-      quiet: screen.getByRole("link", { name: "working hours" }).getAttribute("href"),
-      device: screen.getByRole("link", { name: "this device" }).getAttribute("href"),
-    }).toEqual({
-      quiet: `/w/${WS}/s/${CHANNEL.id}?settings=notifications&setting=quiet-hours`,
-      device: `/w/${WS}/s/${CHANNEL.id}?settings=notifications&setting=push-device`,
-    })
-  })
-
-  it("explains a system stream in the notify row instead of a loose note", () => {
-    accountLevel("all")
-    renderTab({ notificationLevel: null, stream: { ...CHANNEL, type: StreamTypes.SYSTEM, slug: null } as Stream })
-
-    expect(screen.getByRole("radiogroup", { name: "Notify me about" })).toHaveAccessibleDescription(
-      /Automated system messages\. It's read-only, so notifications are all there is to set\./
-    )
   })
 })

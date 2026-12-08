@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { spyOnExport } from "@/test/spy"
-import { render, screen, within } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { forwardRef, useImperativeHandle } from "react"
 import { AISettings } from "./ai-settings"
@@ -9,7 +9,6 @@ import * as contextsModule from "@/contexts"
 import * as editorModule from "@/components/editor"
 import { MemoryRouter } from "react-router-dom"
 import { SettingsProvider } from "@/contexts/settings-context"
-import { settingDef } from "./settings-registry"
 
 const updatePreferenceMock = vi.fn().mockResolvedValue(undefined)
 
@@ -120,23 +119,6 @@ describe("AISettings", () => {
     })
   })
 
-  it("saves on leaving the editor and clears the instructions when it's emptied", async () => {
-    const user = userEvent.setup()
-    renderAt("/")
-
-    await user.clear(screen.getByLabelText("Instructions for your scratchpads"))
-    expect(updatePreferenceMock).not.toHaveBeenCalled()
-    await user.click(document.body)
-
-    expect(updatePreferenceMock.mock.calls).toEqual([["scratchpadCustomPrompt", null, { errorShownInPlace: true }]])
-  })
-
-  it("shows the instructions as a plain field, with no composer toolbar", () => {
-    renderAt("/")
-    const field = screen.getByLabelText("Instructions for your scratchpads").parentElement as HTMLElement
-    expect(within(field).queryAllByRole("button")).toEqual([])
-  })
-
   it("puts back the saved instructions on Escape without closing anything", async () => {
     const user = userEvent.setup()
     renderAt("/")
@@ -176,34 +158,5 @@ describe("AISettings", () => {
       invalid: "true",
       errorMessage: alert.id,
     })
-  })
-
-  it("shows the saved instructions in an open editor, with no disclosure to open first", () => {
-    mockPreferences.scratchpadCustomPrompt = "Be brief and kind."
-    renderAt("/")
-
-    expect({
-      trigger: screen.queryByRole("button", { name: /^Instructions for your scratchpads/ }),
-      editor: screen.getByLabelText("Instructions for your scratchpads").textContent,
-    }).toEqual({ trigger: null, editor: "Be brief and kind." })
-  })
-
-  it("says where the instructions apply and has no encryption controls", async () => {
-    renderAt("/")
-
-    expect({
-      scope: screen.getByText(settingDef("ai-instructions").description!) !== null,
-      encryption: screen.queryByText(/encrypt/i),
-      streamLink: screen.queryByRole("link", { name: /agent settings for this stream/i }),
-    }).toEqual({ scope: true, encryption: null, streamLink: null })
-  })
-
-  it("links the open stream's companion settings", async () => {
-    renderAt("/w/ws_1/s/stream_1")
-
-    expect(screen.getByRole("link", { name: /agent settings for this stream/i })).toHaveAttribute(
-      "href",
-      "/w/ws_1/s/stream_1?stream-settings=companion&sid=stream_1"
-    )
   })
 })

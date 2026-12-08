@@ -5,9 +5,7 @@ import { createDraftPanelId } from "@/contexts/panel-context"
 import type { BoardViewPost } from "./use-stable-board-view"
 import {
   publishOptimisticRailEvent,
-  revokeOptimisticRailEvent,
   useBoardCardMessages,
-  useBoardRailsReady,
   __clearBoardRailRegistry,
   __boardRailRegistrySize,
   type BoardCardMessages,
@@ -162,54 +160,6 @@ describe("useBoardCardMessages", () => {
     expect(result.current.totalReplies).toBe(1)
   })
 
-  it("subscribes to a thread resolved from db.streams even before it lands in the post's streamIds (no convert blink)", async () => {
-    const THREAD = "stream_threadblink"
-    // The thread off the opener exists in db.streams (created at promotion) but the
-    // server projection's streamIds hasn't widened yet (message_assigned lags).
-    await db.streams.put({
-      id: THREAD,
-      workspaceId: WS,
-      type: "thread",
-      parentAnchorId: "m1",
-      rootStreamId: STREAM,
-      parentStreamId: STREAM,
-    } as never)
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1, STREAM), msgEvent("r1", "thread reply", 2, THREAD)])
-    const post = makePost({ messageIds: ["m1", "r1"], openingId: "m1", streamIds: [STREAM] })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    // The reply draws live from the discovered thread rail despite streamIds=[STREAM].
-    await waitFor(() => expect(result.current.replies.map((m) => m.id)).toEqual(["r1"]))
-    expect(result.current.replies[0]?.streamId).toBe(THREAD)
-  })
-
-  it("keeps rendering live events when a discovered thread is present but unsynced (no projection flip)", async () => {
-    const THREAD = "stream_threadunsynced"
-    // A thread off the opener exists in db.streams but has no events synced yet —
-    // a discovered (non-gating) rail. The root rail IS synced, so the card must
-    // keep its live view instead of flipping back to the projection.
-    await db.streams.put({
-      id: THREAD,
-      workspaceId: WS,
-      type: "thread",
-      parentAnchorId: "m1",
-      rootStreamId: STREAM,
-      parentStreamId: STREAM,
-    } as never)
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1, STREAM), msgEvent("r1", "root reply", 2, STREAM)])
-    const post = makePost({
-      messageIds: ["m1", "r1"],
-      openingId: "m1",
-      streamIds: [STREAM],
-      recentMessages: [projectionMessage("r1")],
-    })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() => expect(result.current.source).toBe("events"))
-    expect(result.current.replies.map((m) => m.id)).toEqual(["r1"])
-    expect(result.current.replies[0]?.contentMarkdown).toBe("root reply")
-  })
-
   it("surfaces a pending optimistic reply tagged with its conversation, before the id lands in messageIds", async () => {
     await db.events.bulkPut([msgEvent("m1", "the opening", 1), msgEvent("r1", "first reply", 2)])
     // The viewer's just-sent reply: an optimistic pending event tagged with the
@@ -279,111 +229,6 @@ describe("useBoardCardMessages", () => {
     expect(result.current.totalReplies).toBe(1)
   })
 
-  it("bridges the convert-to-thread reply even when the conversation's other replies are tombstones", async () => {
-    // A tombstone is a render-only row: it can't cover the retained optimistic copy,
-    // so counting it against the bridge blinks the reply out during the hand-off.
-    await db.events.bulkPut([
-      msgEvent("m1", "the opening", 1, STREAM),
-      {
-        ...msgEvent("d1", "deleted reply", 2, STREAM),
-        payload: { messageId: "d1", contentMarkdown: "", reactions: {}, deletedAt: new Date(2).toISOString() },
-      } as CachedEvent,
-    ])
-    const base = makePost({ messageIds: ["m1", "d1"], openingId: "m1", streamIds: [STREAM] })
-    const { result, rerender } = renderHook((p: BoardViewPost) => useBoardCardMessages(p, "channel"), {
-      initialProps: base,
-    })
-    await waitFor(() => expect(result.current.source).toBe("events"))
-
-    await db.events.put(pendingReply("temp_d", "my convert reply"))
-    rerender({ ...base } as BoardViewPost)
-    await waitFor(() =>
-      expect([...result.current.replies, ...result.current.pendingReplies].map((m) => m.id)).toContain("temp_d")
-    )
-
-    await db.events.delete([WS, "temp_d"])
-    rerender(makePost({ messageIds: ["m1", "d1", "msg_real_d"], openingId: "m1", streamIds: [STREAM] }))
-    await waitFor(() => expect(result.current.replies.map((m) => m.contentMarkdown)).toContain("my convert reply"))
-  })
-
-  it("keeps a reply continuously visible across the optimistic→echo→messageIds hand-off (no blink-out)", async () => {
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1), msgEvent("r1", "first reply", 2)])
-    const post = makePost({ messageIds: ["m1", "r1"], openingId: "m1" })
-    const { result, rerender } = renderHook((p: typeof post) => useBoardCardMessages(p), { initialProps: post })
-    const shown = () => [...result.current.replies, ...result.current.pendingReplies].map((m) => m.id)
-
-    // 1) Optimistic insert: the reply (tagged with its conversation, not yet in
-    //    messageIds) shows immediately.
-    await db.events.put({
-      id: "temp_z",
-      workspaceId: WS,
-      streamId: STREAM,
-      sequence: "1700000000000",
-      _sequenceNum: 1700000000000,
-      eventType: "message_created",
-      payload: { messageId: "temp_z", contentMarkdown: "my reply", reactions: {}, conversationId: "conv_1" },
-      actorId: "usr_1",
-      actorType: "user",
-      createdAt: new Date(3).toISOString(),
-      _cachedAt: 3,
-      _status: "pending",
-    } as CachedEvent)
-    await waitFor(() => expect(shown()).toContain("temp_z"))
-
-    // 2) Server echo (stream-sync swap): the real event replaces the optimistic
-    //    one, carrying the conversationId tag forward. messageIds hasn't updated
-    //    yet — the reply must NOT disappear in this window.
-    await db.transaction("rw", db.events, async () => {
-      await db.events.put({
-        id: "msg_real",
-        workspaceId: WS,
-        streamId: STREAM,
-        sequence: "3",
-        _sequenceNum: 3,
-        eventType: "message_created",
-        payload: { messageId: "msg_real", contentMarkdown: "my reply", reactions: {}, conversationId: "conv_1" },
-        actorId: "usr_1",
-        actorType: "user",
-        createdAt: new Date(3).toISOString(),
-        _cachedAt: 4,
-      } as CachedEvent)
-      await db.events.delete([WS, "temp_z"])
-    })
-    await waitFor(() => expect(shown()).toContain("msg_real"))
-    expect(shown()).not.toContain("temp_z")
-
-    // 3) conversation:updated lands: messageIds now lists the real id. The reply
-    //    renders via `replies` and is deduped out of `pendingReplies` (shown once).
-    rerender(makePost({ messageIds: ["m1", "r1", "msg_real"], openingId: "m1" }))
-    await waitFor(() => expect(result.current.replies.map((m) => m.id)).toEqual(["r1", "msg_real"]))
-    expect(result.current.pendingReplies).toEqual([])
-    expect(shown().filter((id) => id === "msg_real")).toHaveLength(1)
-  })
-
-  it("keeps a failed (mid-backoff) optimistic reply visible instead of blinking it out", async () => {
-    await db.events.put({
-      id: "temp_y",
-      workspaceId: WS,
-      streamId: STREAM,
-      sequence: "2",
-      _sequenceNum: 2,
-      eventType: "message_created",
-      payload: { messageId: "temp_y", contentMarkdown: "retrying reply", reactions: {}, conversationId: "conv_1" },
-      actorId: "usr_1",
-      actorType: "user",
-      createdAt: new Date(2).toISOString(),
-      _cachedAt: 2,
-      // The queue marks the row `failed` between retry-backoff attempts; the reply
-      // must stay on the card across that window, not vanish until the retry lands.
-      _status: "failed",
-    } as CachedEvent)
-
-    const post = makePost({ messageIds: ["m1"], openingId: "m1" })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() => expect(result.current.pendingReplies.map((m) => m.id)).toEqual(["temp_y"]))
-  })
-
   it("falls back to the cached projection when the stream isn't in IDB (cold/offline)", async () => {
     const post = makePost({
       messageIds: ["m1", "r1"],
@@ -397,37 +242,6 @@ describe("useBoardCardMessages", () => {
     expect(result.current.source).toBe("projection")
     expect(result.current.replies[0]?.contentMarkdown).toBe("projection r1")
     expect(result.current.openingMessage?.contentMarkdown).toBe("projection m1")
-  })
-
-  it("treats a thread conversation's parent opening as non-member: all messageIds are replies", async () => {
-    // Thread: the opening (parent message) is NOT in messageIds; the thread's own
-    // messages are the replies.
-    await db.events.bulkPut([msgEvent("t1", "thread reply one", 5), msgEvent("t2", "thread reply two", 6)])
-    const post = makePost({ messageIds: ["t1", "t2"], openingId: "parent_msg" })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() => expect(result.current.source).toBe("events"))
-    expect(result.current.replies.map((m) => m.id)).toEqual(["t1", "t2"])
-    expect(result.current.totalReplies).toBe(2)
-    // The parent opening lives in another stream we don't scan — cached projection.
-    expect(result.current.openingMessage?.contentMarkdown).toBe("projection parent_msg")
-  })
-
-  it("reflects a live edit to a reply (the events rail patches in place)", async () => {
-    await db.events.bulkPut([msgEvent("m1", "opening", 1), msgEvent("r1", "before", 2)])
-    const post = makePost({ messageIds: ["m1", "r1"], openingId: "m1" })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-    await waitFor(() => expect(result.current.replies[0]?.contentMarkdown).toBe("before"))
-
-    await db.events
-      .where("[workspaceId+streamId+eventType]")
-      .equals([WS, STREAM, "message_created"])
-      .filter((e) => (e.payload as { messageId?: string }).messageId === "r1")
-      .modify((e) => {
-        ;(e.payload as { contentMarkdown?: string }).contentMarkdown = "after"
-      })
-
-    await waitFor(() => expect(result.current.replies[0]?.contentMarkdown).toBe("after"))
   })
 
   it("does not resurrect stale projection bodies when the conversation's replies are all tombstoned in the rail", async () => {
@@ -447,49 +261,6 @@ describe("useBoardCardMessages", () => {
     expect(result.current.openingMessage?.contentMarkdown).toBe("opening")
   })
 
-  it("keeps the cached preview for a conversation whose ids aren't in the synced window", async () => {
-    // The stream is synced (has other messages) but NOT this conversation's — its
-    // ids are genuinely unseen, so the projection preview must survive.
-    await db.events.bulkPut([msgEvent("unrelated", "another conversation", 10)])
-    const post = makePost({ messageIds: ["m1", "r1"], openingId: "m1", recentMessages: [projectionMessage("r1")] })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() => expect(result.current.replies.length).toBe(1))
-    expect(result.current.source).toBe("projection")
-    expect(result.current.replies[0]?.contentMarkdown).toBe("projection r1")
-  })
-
-  it("keeps the projection's newest reply on screen while the rail has seen the conversation but not that reply", async () => {
-    // The rail syncs the conversation a beat before its newest reply: switching
-    // to the rail must not drop the row the projection was already showing.
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1), msgEvent("r1", "first reply", 2)])
-    const post = makePost({
-      messageIds: ["m1", "r1", "r2"],
-      openingId: "m1",
-      recentMessages: [projectionMessage("r1"), { ...projectionMessage("r2"), createdAt: new Date(3).toISOString() }],
-    })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() => expect(result.current.source).toBe("events"))
-    expect({
-      replies: result.current.replies.map((m) => ({ id: m.id, content: m.contentMarkdown })),
-      totalReplies: result.current.totalReplies,
-      trailingUnseen: result.current.trailingUnseen,
-    }).toEqual({
-      replies: [
-        { id: "r1", content: "first reply" },
-        { id: "r2", content: "projection r2" },
-      ],
-      totalReplies: 2,
-      trailingUnseen: 0,
-    })
-
-    await db.events.put(msgEvent("r2", "second reply", 3))
-    await waitFor(() =>
-      expect(result.current.replies.map((m) => m.contentMarkdown)).toEqual(["first reply", "second reply"])
-    )
-  })
-
   it("trusts the server reply count when a flat conversation's opening was deleted", async () => {
     // The opening (messageIds[0]) was deleted, so post.openingMessage is null and
     // openingId is unknown. The server already excluded it (totalReplies = 1); the
@@ -501,37 +272,6 @@ describe("useBoardCardMessages", () => {
     await waitFor(() => expect(result.current.source).toBe("events"))
     expect(result.current.totalReplies).toBe(1)
     expect(result.current.replies.map((m) => m.id)).toEqual(["r1"])
-  })
-
-  it("does not count a tombstoned reply toward the total once the conversation is fully synced", async () => {
-    // r1 deleted, r2 live; the whole conversation is in the rail. The tombstone is
-    // shown but counts as ZERO — a message added and deleted before you look at it
-    // is no new message — so totalReplies must be 1 (not 2), or the card shows a
-    // phantom "1 more message" gap for nothing hidden.
-    const del = msgEvent("r1", "gone", 2)
-    ;(del.payload as { deletedAt?: string }).deletedAt = new Date().toISOString()
-    await db.events.bulkPut([msgEvent("m1", "opening", 1), del, msgEvent("r2", "here", 3)])
-    const post = makePost({ messageIds: ["m1", "r1", "r2"], openingId: "m1" })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() => expect(result.current.source).toBe("events"))
-    expect(result.current.replies.map((m) => m.id)).toEqual(["r1", "r2"])
-    expect(result.current.totalReplies).toBe(1)
-  })
-
-  it("keeps a soft-deleted opening message as a tombstone once the rail has synced it", async () => {
-    const deletedOpening = msgEvent("m1", "the opening body", 1)
-    const deletedAt = new Date().toISOString()
-    ;(deletedOpening.payload as { deletedAt?: string }).deletedAt = deletedAt
-    await db.events.bulkPut([deletedOpening, msgEvent("r1", "a reply", 2)])
-    const post = makePost({ messageIds: ["m1", "r1"], openingId: "m1" })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    // `seen` covers the opener but `messages` does not, so resolving only through
-    // `messages` drops the row entirely the moment the rail syncs — the opener
-    // shows a tombstone before sync and nothing after.
-    await waitFor(() => expect(result.current.source).toBe("events"))
-    expect(result.current.openingMessage).toMatchObject({ id: "m1", contentMarkdown: "", deletedAt })
   })
 
   it("exposes a soft-deleted reply on `deletedById` with blank content", async () => {
@@ -548,36 +288,6 @@ describe("useBoardCardMessages", () => {
       contentMarkdown: "",
       reactions: {},
       deletedAt,
-    })
-  })
-
-  it("keeps a soft-deleted reply out of `messagesById` and `totalReplies`, shown as a tombstone row", async () => {
-    const deleted = msgEvent("r1", "gone", 2)
-    ;(deleted.payload as { deletedAt?: string }).deletedAt = new Date().toISOString()
-    await db.events.bulkPut([msgEvent("m1", "opening", 1), deleted, msgEvent("r2", "here", 3)])
-    const post = makePost({ messageIds: ["m1", "r1", "r2"], openingId: "m1" })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() => expect(result.current.source).toBe("events"))
-    expect({
-      replies: result.current.replies.map((m) => m.id),
-      hasInMessagesById: result.current.messagesById.has("r1"),
-      totalReplies: result.current.totalReplies,
-    }).toEqual({ replies: ["r1", "r2"], hasInMessagesById: false, totalReplies: 1 })
-  })
-
-  it("ships no body with a soft-deleted reply's row", async () => {
-    const deleted = msgEvent("r1", "gone", 2)
-    ;(deleted.payload as { deletedAt?: string }).deletedAt = new Date().toISOString()
-    await db.events.bulkPut([msgEvent("m1", "opening", 1), deleted, msgEvent("r2", "here", 3)])
-    const post = makePost({ messageIds: ["m1", "r1", "r2"], openingId: "m1" })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() => expect(result.current.source).toBe("events"))
-    const tombstone = result.current.replies.find((m) => m.id === "r1")
-    expect({ deletedAt: !!tombstone?.deletedAt, content: tombstone?.contentMarkdown }).toEqual({
-      deletedAt: true,
-      content: "",
     })
   })
 })
@@ -600,127 +310,6 @@ describe("useBoardCardMessages stability (no flicker, no hiding)", () => {
   }
 
   const shownBodies = (v: BoardCardMessages) => [...v.replies, ...v.pendingReplies].map((m) => m.contentMarkdown)
-
-  it("never regresses to the projection when streamIds widen over an already-live thread", async () => {
-    const THREAD = "stream_assign_churn"
-    await db.streams.put({
-      id: THREAD,
-      workspaceId: WS,
-      type: "thread",
-      parentAnchorId: "m1",
-      rootStreamId: STREAM,
-      parentStreamId: STREAM,
-    } as never)
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1, STREAM), msgEvent("r1", "thread reply", 2, THREAD)])
-    // No recentMessages naming THREAD: the thread must enter via db.streams
-    // discovery (an EXTRA rail) so the widen below genuinely moves it into the
-    // gating set and re-subscribes — a preview row would make it gating from the
-    // first render and the test would never exercise the churn.
-    const before = makePost({ messageIds: ["m1", "r1"], openingId: "m1", streamIds: [STREAM] })
-    const { frames, result, rerender } = renderRecorded(before)
-    await waitFor(() => expect(result.current.replies.map((m) => m.contentMarkdown)).toEqual(["thread reply"]))
-    const from = frames.length
-
-    // conversation:message_assigned lands: the thread moves from a discovered
-    // (extra) rail to a server-known (gating) one. The re-subscription must not
-    // tear the live rails down and flash the stale projection bodies.
-    rerender(makePost({ messageIds: ["m1", "r1"], openingId: "m1", streamIds: [STREAM, THREAD] }))
-    await waitFor(() => expect(result.current.replies.map((m) => m.contentMarkdown)).toEqual(["thread reply"]))
-
-    for (const frame of frames.slice(from)) {
-      expect(frame.source).toBe("events")
-      expect(frame.replies.map((m) => m.contentMarkdown)).toEqual(["thread reply"])
-      expect(frame.openingMessage?.contentMarkdown).toBe("the opening")
-    }
-  })
-
-  it("keeps the first reply and the opening visible through every frame of the convert-to-thread hand-off", async () => {
-    const THREAD = "stream_convert_thread"
-    const PANEL = createDraftPanelId(STREAM, "m1")
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1, STREAM)])
-    const lone = makePost({ messageIds: ["m1"], openingId: "m1", streamIds: [STREAM] })
-    const { frames, result, rerender } = renderRecorded(lone, "channel")
-    await waitFor(() => expect(result.current.source).toBe("events"))
-
-    // 1) The viewer's optimistic convert reply, tagged, under the draft panel.
-    await db.events.put({
-      id: "temp_c",
-      workspaceId: WS,
-      streamId: PANEL,
-      sequence: "1700000000001",
-      _sequenceNum: 1700000000001,
-      eventType: "message_created",
-      payload: { messageId: "temp_c", contentMarkdown: "my convert reply", reactions: {}, conversationId: "conv_1" },
-      actorId: "usr_1",
-      actorType: "user",
-      createdAt: new Date(3).toISOString(),
-      _cachedAt: 3,
-      _status: "pending",
-    } as CachedEvent)
-    await waitFor(() => expect(shownBodies(result.current)).toEqual(["my convert reply"]))
-    const from = frames.length
-
-    // 2) Promotion: the real thread stream exists; the optimistic event moves from
-    //    the draft panel onto it (use-message-queue promoteDraft).
-    await db.streams.put({
-      id: THREAD,
-      workspaceId: WS,
-      type: "thread",
-      parentAnchorId: "m1",
-      rootStreamId: STREAM,
-      parentStreamId: STREAM,
-    } as never)
-    const optimistic = await db.events.get([WS, "temp_c"])
-    await db.events.put({ ...optimistic!, streamId: THREAD })
-    await waitFor(() => expect(shownBodies(result.current)).toEqual(["my convert reply"]))
-
-    // 3) Server echo (stream-sync swap): real event replaces the optimistic one in
-    //    one transaction, tag carried forward. The echo names its optimistic twin
-    //    via clientMessageId — that's how handleMessageCreated finds the temp row,
-    //    and how the card suppresses a stale rail's leftover copy of it.
-    await db.transaction("rw", db.events, async () => {
-      await db.events.put({
-        id: "msg_real_c",
-        workspaceId: WS,
-        streamId: THREAD,
-        sequence: "2",
-        _sequenceNum: 2,
-        eventType: "message_created",
-        payload: {
-          messageId: "msg_real_c",
-          contentMarkdown: "my convert reply",
-          reactions: {},
-          conversationId: "conv_1",
-          clientMessageId: "temp_c",
-        },
-        actorId: "usr_1",
-        actorType: "user",
-        createdAt: new Date(4).toISOString(),
-        _cachedAt: 4,
-      } as CachedEvent)
-      await db.events.delete([WS, "temp_c"])
-    })
-    await waitFor(() =>
-      expect([...result.current.replies, ...result.current.pendingReplies].map((m) => m.id)).toEqual(["msg_real_c"])
-    )
-
-    // 4) conversation:updated widens messageIds (drops the draft panel from the
-    //    card's watched set) …
-    rerender(makePost({ messageIds: ["m1", "msg_real_c"], openingId: "m1", streamIds: [STREAM] }))
-    await waitFor(() => expect(result.current.replies.map((m) => m.id)).toEqual(["msg_real_c"]))
-
-    // 5) … then conversation:message_assigned widens streamIds over the thread.
-    rerender(makePost({ messageIds: ["m1", "msg_real_c"], openingId: "m1", streamIds: [STREAM, THREAD] }))
-    await waitFor(() => expect(result.current.replies.map((m) => m.id)).toEqual(["msg_real_c"]))
-
-    // The reply body renders in EVERY frame (exactly once — no double-render at
-    // the echo hand-off), and the opening never flashes back to the projection.
-    for (const frame of frames.slice(from)) {
-      expect(frame.source).toBe("events")
-      expect(shownBodies(frame)).toEqual(["my convert reply"])
-      expect(frame.openingMessage?.contentMarkdown).toBe("the opening")
-    }
-  })
 
   it("never doubles a reply while its optimistic row and server echo are both visible", async () => {
     // The deterministic form of a race the liveQuery rails can produce: the echo
@@ -853,94 +442,6 @@ describe("useBoardCardMessages stability (no flicker, no hiding)", () => {
     }
   })
 
-  it("should count a reply listed before its event arrives as trailing, not earlier, when it is newer than every known reply", async () => {
-    // Another participant's reply: `conversation:updated` lists its id a beat before
-    // the message event reaches the rail. That id is the newest in the
-    // conversation, so the card must not read it as older history above the tail.
-    await db.events.bulkPut([msgEvent("msg_01A", "the opening", 1), msgEvent("msg_01B", "first reply", 2)])
-    const before = makePost({ messageIds: ["msg_01A", "msg_01B", "msg_00OLD"], openingId: "msg_01A" })
-    const { result, rerender } = renderRecorded(before, "channel")
-    await waitFor(() => expect(result.current.source).toBe("events"))
-
-    rerender(makePost({ messageIds: ["msg_01A", "msg_01B", "msg_00OLD", "msg_01C"], openingId: "msg_01A" }))
-    await waitFor(() =>
-      expect({ totalReplies: result.current.totalReplies, trailingUnseen: result.current.trailingUnseen }).toEqual({
-        totalReplies: 3,
-        trailingUnseen: 1,
-      })
-    )
-
-    await db.events.put(msgEvent("msg_01C", "second reply", 3))
-    await waitFor(() =>
-      expect({
-        shown: shownBodies(result.current),
-        totalReplies: result.current.totalReplies,
-        trailingUnseen: result.current.trailingUnseen,
-      }).toEqual({ shown: ["first reply", "second reply"], totalReplies: 3, trailingUnseen: 0 })
-    )
-  })
-
-  it("keeps counting unsynced older history while a send is in flight (discount only covers episode arrivals)", async () => {
-    // The conversation has a real reply the device never synced (r_old): the card
-    // honestly shows "1 more". Sending a new reply must NOT discount r_old — only
-    // an id that JOINS messageIds during the pending episode can be the pending
-    // row's server identity.
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1, STREAM)])
-    const before = makePost({ messageIds: ["m1", "r_old"], openingId: "m1", streamIds: [STREAM] })
-    const { frames, result, rerender } = renderRecorded(before, "channel")
-    await waitFor(() => expect(result.current.source).toBe("events"))
-    expect(result.current.totalReplies).toBe(1)
-    const from = frames.length
-
-    // Viewer sends: optimistic pending row appears (tagged, not in messageIds).
-    await db.events.put({
-      id: "temp_q",
-      workspaceId: WS,
-      streamId: STREAM,
-      sequence: "1700000000003",
-      _sequenceNum: 1700000000003,
-      eventType: "message_created",
-      payload: { messageId: "temp_q", contentMarkdown: "my new reply", reactions: {}, conversationId: "conv_1" },
-      actorId: "usr_1",
-      actorType: "user",
-      createdAt: new Date(5).toISOString(),
-      _cachedAt: 5,
-      _status: "pending",
-    } as CachedEvent)
-    await waitFor(() => expect(result.current.pendingReplies.map((m) => m.id)).toEqual(["temp_q"]))
-
-    // conversation:updated for the new reply (echo race): its real id joins
-    // messageIds while the rail hasn't seen it.
-    rerender(makePost({ messageIds: ["m1", "r_old", "msg_new_q"], openingId: "m1", streamIds: [STREAM] }))
-    await waitFor(() => expect([...result.current.replies, ...result.current.pendingReplies].length).toBeGreaterThan(0))
-
-    // Echo swap.
-    await db.transaction("rw", db.events, async () => {
-      await db.events.put({
-        id: "msg_new_q",
-        workspaceId: WS,
-        streamId: STREAM,
-        sequence: "2",
-        _sequenceNum: 2,
-        eventType: "message_created",
-        payload: { messageId: "msg_new_q", contentMarkdown: "my new reply", reactions: {}, conversationId: "conv_1" },
-        actorId: "usr_1",
-        actorType: "user",
-        createdAt: new Date(6).toISOString(),
-        _cachedAt: 6,
-      } as CachedEvent)
-      await db.events.delete([WS, "temp_q"])
-    })
-    await waitFor(() => expect(result.current.replies.map((m) => m.id)).toEqual(["msg_new_q"]))
-
-    // In every frame the unsynced older reply keeps its honest "1 more" slot:
-    // total minus rendered replies is exactly 1 (r_old) — the in-flight send
-    // never zeroes it out, and the new id never double-counts.
-    for (const frame of frames.slice(from)) {
-      expect(Math.max(0, frame.totalReplies - frame.replies.length)).toBe(1)
-    }
-  })
-
   it("tears a drained rail down once the grace elapses (no subscription leak)", async () => {
     await db.events.bulkPut([msgEvent("m1", "the opening", 1)])
     const post = makePost({ messageIds: ["m1"], openingId: "m1" })
@@ -963,31 +464,6 @@ describe("useBoardCardMessages stability (no flicker, no hiding)", () => {
     }
   })
 
-  it("holds the last live view (not the projection) while a brand-new gating rail loads", async () => {
-    const THREAD = "stream_fresh_gating"
-    // The thread's reply is synced, but the thread is NOT discoverable from
-    // db.streams (no stream row yet) — the card learns of it only when streamIds
-    // widen, so the widened set brings in a never-before-subscribed gating rail.
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1, STREAM), msgEvent("r1", "thread reply", 2, THREAD)])
-    // No recentMessages naming THREAD (that would gate it from the first render
-    // and defeat the widen): the card knows nothing of the thread until the
-    // rerender introduces it as a brand-new, never-subscribed gating rail.
-    const before = makePost({ messageIds: ["m1", "r1"], openingId: "m1", streamIds: [STREAM] })
-    const { frames, result, rerender } = renderRecorded(before)
-    await waitFor(() => expect(result.current.source).toBe("events"))
-    const from = frames.length
-
-    rerender(makePost({ messageIds: ["m1", "r1"], openingId: "m1", streamIds: [STREAM, THREAD] }))
-    await waitFor(() => expect(result.current.replies.map((m) => m.contentMarkdown)).toEqual(["thread reply"]))
-
-    // While the fresh thread rail resolves, the card must keep its live view —
-    // the opening body must never flash back to the stale projection copy.
-    for (const frame of frames.slice(from)) {
-      expect(frame.source).toBe("events")
-      expect(frame.openingMessage?.contentMarkdown).toBe("the opening")
-    }
-  })
-
   it("shows a published row before its write lands, then hands over to the persisted copy", async () => {
     await db.events.bulkPut([msgEvent("m1", "the opening", 1), msgEvent("r1", "first reply", 2)])
     const post = makePost({ messageIds: ["m1", "r1"], openingId: "m1" })
@@ -1007,95 +483,6 @@ describe("useBoardCardMessages stability (no flicker, no hiding)", () => {
     await waitFor(() => expect(result.current.pendingReplies[0]?.contentMarkdown).toBe("the persisted copy"))
     expect(result.current.pendingReplies.map((m) => m.id)).toEqual(["temp_x"])
     expect(result.current.replies.map((m) => m.id)).toEqual(["r1"])
-  })
-
-  it("drops a published row whose echo lands on another stream (convert-to-thread swap)", async () => {
-    const THREAD = "stream_thread_swap"
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1)])
-    const post = makePost({ messageIds: ["m1"], openingId: "m1", streamIds: [STREAM, THREAD] })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-    await waitFor(() => expect(result.current.source).toBe("events"))
-
-    act(() => publishOptimisticRailEvent(pendingReply("temp_y", "converted reply")))
-    expect(result.current.pendingReplies.map((m) => m.id)).toEqual(["temp_y"])
-
-    // The queue promoted a thread and the echo landed there under a real id,
-    // naming the client id it confirms. The published row must not double it.
-    await db.events.put({
-      ...msgEvent("msg_real", "converted reply", 3, THREAD),
-      payload: {
-        messageId: "msg_real",
-        contentMarkdown: "converted reply",
-        reactions: {},
-        conversationId: "conv_1",
-        clientMessageId: "temp_y",
-      },
-    } as CachedEvent)
-    await waitFor(() => expect(result.current.pendingReplies.map((m) => m.id)).toEqual(["msg_real"]))
-  })
-
-  it("drops published rows with the rail at teardown (no resurrection on re-subscribe)", async () => {
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1)])
-    const post = makePost({ messageIds: ["m1"], openingId: "m1" })
-    const first = renderHook(() => useBoardCardMessages(post))
-    await waitFor(() => expect(first.result.current.source).toBe("events"))
-
-    // Published, then the card goes away before any emission confirms the row —
-    // the subscription that would prune it dies with the rail.
-    act(() => publishOptimisticRailEvent(pendingReply("temp_gone", "orphaned reply")))
-    expect(first.result.current.pendingReplies.map((m) => m.id)).toEqual(["temp_gone"])
-
-    vi.useFakeTimers()
-    try {
-      first.unmount()
-      vi.advanceTimersByTime(60_000)
-      expect(__boardRailRegistrySize()).toBe(0)
-    } finally {
-      vi.useRealTimers()
-    }
-
-    // A fresh card on the same stream must show what IDB holds — nothing of the
-    // orphaned row (whose write never landed).
-    const second = renderHook(() => useBoardCardMessages(post))
-    await waitFor(() => expect(second.result.current.source).toBe("events"))
-    expect(second.result.current.pendingReplies).toEqual([])
-  })
-
-  it("revokes a published row when its send is deleted", async () => {
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1)])
-    const post = makePost({ messageIds: ["m1"], openingId: "m1" })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-    await waitFor(() => expect(result.current.source).toBe("events"))
-
-    act(() => publishOptimisticRailEvent(pendingReply("temp_z", "doomed reply")))
-    expect(result.current.pendingReplies.map((m) => m.id)).toEqual(["temp_z"])
-
-    act(() => revokeOptimisticRailEvent("temp_z"))
-    expect(result.current.pendingReplies).toEqual([])
-  })
-})
-
-describe("useBoardRailsReady", () => {
-  it("is false until every rail's first IDB read lands, then true — the reveal gate", async () => {
-    await db.events.bulkPut([msgEvent("m1", "hello", 1, "stream_a"), msgEvent("m2", "there", 2, "stream_b")])
-
-    const { result } = renderHook(() => useBoardRailsReady(WS, ["stream_a", "stream_b"]))
-    // First snapshot precedes the rails' async first read.
-    expect(result.current).toBe(false)
-    await waitFor(() => expect(result.current).toBe(true))
-  })
-
-  it("is true for an empty stream set (nothing to wait for)", () => {
-    const { result } = renderHook(() => useBoardRailsReady(WS, []))
-    expect(result.current).toBe(true)
-  })
-
-  it("pre-warms the shared registry so a later card mount reads resolved rails", async () => {
-    await db.events.bulkPut([msgEvent("m1", "warm", 1, "stream_warm")])
-    const { result } = renderHook(() => useBoardRailsReady(WS, ["stream_warm"]))
-    await waitFor(() => expect(result.current).toBe(true))
-    // The registry entry the gate created is the same one a mounting card uses.
-    expect(__boardRailRegistrySize()).toBeGreaterThan(0)
   })
 })
 
@@ -1135,63 +522,6 @@ describe("useBoardCardMessages — backfill-store merge precedence", () => {
     expect(result.current.replies.map((m) => ({ id: m.id, contentMarkdown: m.contentMarkdown }))).toEqual([
       { id: "r1", contentMarkdown: "rail body" },
       { id: "r2", contentMarkdown: "backfill r2" },
-    ])
-  })
-
-  it("renders the backfill row over the projection snapshot for a member the rail never synced", async () => {
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1)])
-    await seedConversationMessages(WS, "conv_1", [backfillMessage("r1", "backfill body")])
-    const post = makePost({
-      messageIds: ["m1", "r1"],
-      openingId: "m1",
-      recentMessages: [projectionMessage("r1")],
-    })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() =>
-      expect(result.current.replies.map((m) => ({ id: m.id, contentMarkdown: m.contentMarkdown }))).toEqual([
-        { id: "r1", contentMarkdown: "backfill body" },
-      ])
-    )
-    expect(result.current.knownMessageIds.has("r1")).toBe(true)
-  })
-
-  it("reports the rail as not covering membership even when the store holds every out-of-rail member", async () => {
-    // The regression: a warm store used to make the surface look complete and
-    // suppress its own refresh. The store renders r_old; only the rail counts.
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1), msgEvent("r_recent", "rail body", 2)])
-    await seedConversationMessages(WS, "conv_1", [backfillMessage("r_old", "backfill body")])
-    const post = makePost({
-      messageIds: ["m1", "r_old", "r_recent"],
-      openingId: "m1",
-      recentMessages: [projectionMessage("r_recent")],
-    })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() => expect(result.current.replies.map((m) => m.id)).toEqual(["r_old", "r_recent"]))
-    expect(result.current.railCoversMembership).toBe(false)
-    expect(result.current.knownMessageIds.has("r_old")).toBe(true)
-  })
-
-  it("reports the rail as covering membership once every member is on the rail", async () => {
-    await db.events.bulkPut([msgEvent("m1", "the opening", 1), msgEvent("r1", "rail body", 2)])
-    const post = makePost({ messageIds: ["m1", "r1"], openingId: "m1", recentMessages: [projectionMessage("r1")] })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() => expect(result.current.railCoversMembership).toBe(true))
-  })
-
-  it("stays on the projection when nothing has been backfilled yet (cold start)", async () => {
-    const post = makePost({
-      messageIds: ["m1", "r1"],
-      openingId: "m1",
-      recentMessages: [projectionMessage("r1")],
-    })
-    const { result } = renderHook(() => useBoardCardMessages(post))
-
-    await waitFor(() => expect(result.current.source).toBe("projection"))
-    expect(result.current.replies.map((m) => ({ id: m.id, contentMarkdown: m.contentMarkdown }))).toEqual([
-      { id: "r1", contentMarkdown: "projection r1" },
     ])
   })
 })

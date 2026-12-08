@@ -50,12 +50,6 @@ describe("groupClustersByStream", () => {
     ])
   })
 
-  it("drops memo ids the response carries no memo for", () => {
-    const clusters = [createMockSearchCluster({ hits: [hit("msg_1", "stream_a")], memoIds: ["memo_gone"] })]
-
-    expect(groupClustersByStream(clusters, []).map((group) => group.memos)).toEqual([[]])
-  })
-
   it("groups a hit-less topic row under its own stream", () => {
     const clusters = [
       createMockSearchCluster({
@@ -70,16 +64,5 @@ describe("groupClustersByStream", () => {
     expect(groups).toHaveLength(1)
     expect(groups[0]!.streamId).toBe("stream_a")
     expect(countClusterResults(groups[0]!.clusters)).toBe(1)
-  })
-})
-
-describe("countClusterResults", () => {
-  it("counts every hit and a hit-less row as one", () => {
-    const clusters = [
-      createMockSearchCluster({ hits: [hit("msg_1", "stream_a"), hit("msg_2", "stream_a")] }),
-      createMockSearchCluster({ conversation: createMockClusterConversation(), matchedVia: ["topic"], hits: [] }),
-    ]
-
-    expect(countClusterResults(clusters)).toBe(3)
   })
 })

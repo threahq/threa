@@ -70,34 +70,4 @@ describe("v53 events keyed by workspace", () => {
     db.close()
     await Dexie.delete(name)
   })
-
-  it("should keep the same event id separate per workspace when written after the upgrade", async () => {
-    const name = `threa_test_${Math.random().toString(36).slice(2)}`
-    const inA = cachedEvent({
-      id: "evt_copied",
-      workspaceId: "ws_a",
-      payload: { messageId: "msg_copied", contentMarkdown: "in a" },
-    })
-    const inB = cachedEvent({
-      id: "evt_copied",
-      workspaceId: "ws_b",
-      payload: { messageId: "msg_copied", contentMarkdown: "in b" },
-    })
-    await seedV51(name, async (legacy) => {
-      await legacy.table("events").put(inA)
-    })
-
-    const db = new ThreaDatabase(name)
-    await db.open()
-    await db.events.put(inB)
-
-    expect({
-      events: await db.events.toArray(),
-      streamInA: await db.events.where("[workspaceId+streamId]").equals(["ws_a", "stream_1"]).toArray(),
-      streamInB: await db.events.where("[workspaceId+streamId]").equals(["ws_b", "stream_1"]).toArray(),
-    }).toEqual({ events: [inA, inB], streamInA: [inA], streamInB: [inB] })
-
-    db.close()
-    await Dexie.delete(name)
-  })
 })

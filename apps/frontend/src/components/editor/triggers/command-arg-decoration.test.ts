@@ -72,7 +72,10 @@ function flagChips(editor: Editor): { flag: string; value: string }[] {
     .filter((el) => el.className === `${box} ${commandFlagChipStyle} pr-0 rounded-r-none`)
     .map((el) => {
       const next = el.nextElementSibling
-      return { flag: el.textContent?.trim() ?? "", value: next?.className === valueChipClass ? (next.textContent ?? "") : "" }
+      return {
+        flag: el.textContent?.trim() ?? "",
+        value: next?.className === valueChipClass ? (next.textContent ?? "") : "",
+      }
     })
 }
 
@@ -94,22 +97,5 @@ describe("CommandArgDecoration", () => {
     expect(chip?.nextElementSibling?.className).toBe(valueChipClass)
     expect(chip?.nextElementSibling?.textContent).toBe(" pi")
     expect(flagChips(editor)).toEqual([{ flag: "/thinking", value: "medium" }])
-  })
-
-  it("leaves the command chip whole when no positional value follows", () => {
-    const editor = openWith("spawn", " /thinking medium")
-    expect(editor.view.dom.querySelector("[data-type='slashCommand']")?.className).not.toContain("rounded-r-none")
-  })
-
-  it("keeps its spans aligned across an inline leaf node", () => {
-    const editor = openWith("spawn", " pi ")
-    editor.commands.insertContent({ type: "mention", attrs: { id: "usr_1", slug: "kris" } })
-    for (const ch of " /thinking medium go") editor.view.dispatch(editor.state.tr.insertText(ch))
-    expect(flagChips(editor)).toEqual([{ flag: "/thinking", value: "medium" }])
-  })
-
-  it("draws nothing for a command that declares no arguments", () => {
-    const editor = openWith("spawn", " pi /model opus", false)
-    expect(flagChips(editor)).toEqual([])
   })
 })

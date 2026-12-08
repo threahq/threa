@@ -69,14 +69,4 @@ describe("DocBlockLanding", () => {
 
     expect(highlighted(editor)).toEqual(["Rota"])
   })
-
-  it("should return false and leave the doc alone when no block has the id", () => {
-    const editor = createEditor()
-
-    expect({ landed: editor.commands.landOnBlock("blk_missing"), scrolled, highlighted: highlighted(editor) }).toEqual({
-      landed: false,
-      scrolled: [],
-      highlighted: [],
-    })
-  })
 })

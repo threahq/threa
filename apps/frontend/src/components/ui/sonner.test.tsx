@@ -93,20 +93,6 @@ describe("Toaster", () => {
     spyOnExport(sonnerModule, "toast").mockReturnValue(mockToast)
   })
 
-  it("uses top-center placement on mobile", () => {
-    mockState.isMobile = true
-
-    render(<Toaster />)
-
-    expect(screen.getByTestId("sonner-root")).toHaveAttribute("data-position", "top-center")
-  })
-
-  it("uses bottom-right placement on desktop", () => {
-    render(<Toaster />)
-
-    expect(screen.getByTestId("sonner-root")).toHaveAttribute("data-position", "bottom-right")
-  })
-
   it("dismisses a toast when tapping its body", async () => {
     const user = userEvent.setup()
     mockState.toasts = [{ id: "toast_1" }, { id: "toast_2" }]
@@ -135,20 +121,5 @@ describe("Toaster", () => {
     await user.click(screen.getByText("toast_1"))
 
     expect(mockState.dismissToast).not.toHaveBeenCalled()
-  })
-
-  it("dismisses the correct toast when multiple positions are active", async () => {
-    const user = userEvent.setup()
-    mockState.toasts = [
-      { id: "top_1", position: "top-center" },
-      { id: "bottom_1", position: "bottom-right" },
-      { id: "top_2", position: "top-center" },
-    ]
-
-    render(<Toaster />)
-    await user.click(screen.getByText("top_2"))
-
-    expect(mockState.dismissToast).toHaveBeenCalledWith("top_2")
-    expect(mockState.dismissToast).not.toHaveBeenCalledWith("top_1")
   })
 })

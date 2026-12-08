@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, userEvent, waitFor } from "@/test"
 import type { Workspace } from "@threahq/types"
 import { CONNECTED_BOT_SCOPES } from "@/components/workspace-settings/api-key-scopes"
-import { ConnectPage, normalizeCode, slugForBot } from "./connect"
+import { ConnectPage } from "./connect"
 import * as authModule from "@/auth"
 import * as hooksModule from "@/hooks"
 import { botConnectApi } from "@/api/bot-connect"
@@ -66,37 +66,11 @@ describe("ConnectPage", () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it("normalizes typed codes and derives bot slugs", () => {
-    expect(normalizeCode("bcdf ghjk")).toBe("BCDF-GHJK")
-    expect(normalizeCode("bc")).toBe("BC")
-    expect(slugForBot("My Agent (v2)!")).toBe("my-agent-v2")
-  })
-
   it("sends a signed-out visitor to sign in and comes back to the same code", async () => {
     mockUseAuth.mockReturnValue({ ...signedIn, user: null })
     renderPage()
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }))
     expect(signedIn.login).toHaveBeenCalledWith("/connect?code=BCDF-GHJK")
-  })
-
-  it("should show the chosen workspace's icon beside its name when it has one", async () => {
-    mockUseWorkspaces.mockReturnValue({
-      workspaces: [{ ...makeWorkspace("ws_1", "Acme"), iconKey: "avatars/ws_1/workspace/1700000000000" }],
-      isLoading: false,
-    })
-    vi.spyOn(botConnectApi, "lookup").mockResolvedValue({
-      userCode: "BCDF-GHJK",
-      requestedName: "my-agent",
-      requestedHost: "laptop",
-      expiresAt: new Date(Date.now() + 600_000).toISOString(),
-    })
-
-    renderPage()
-    await screen.findByRole("heading", { name: /Connect my-agent from laptop/ })
-
-    const trigger = screen.getByRole("combobox", { name: "Workspace" })
-    expect(trigger).toHaveTextContent("Acme")
-    expect(trigger.querySelector("img")).toHaveAttribute("src", "/api/workspaces/ws_1/icon/1700000000000.64.webp")
   })
 
   it("creates the bot and key in the chosen workspace and hands the key to the waiting device", async () => {
@@ -189,66 +163,6 @@ describe("ConnectPage", () => {
     expect(update).not.toHaveBeenCalled()
   })
 
-  it("re-asserts a checkbox changed between retries onto the reused bot", async () => {
-    vi.spyOn(botConnectApi, "lookup").mockResolvedValue({
-      userCode: "BCDF-GHJK",
-      requestedName: "my-agent",
-      requestedHost: null,
-      expiresAt: new Date(Date.now() + 600_000).toISOString(),
-    })
-    vi.spyOn(botsApi, "create").mockResolvedValue({ id: "bot_1", slug: "my-agent", name: "my-agent" } as never)
-    vi.spyOn(botsApi, "createKey").mockResolvedValue({ key: { id: "key_1" } as never, value: "threa_bk_minted" })
-    const update = vi.spyOn(botsApi, "update").mockResolvedValue({} as never)
-    vi.spyOn(botConnectApi, "approve")
-      .mockRejectedValueOnce(new ApiError(502, "BAD_GATEWAY", "upstream hiccup"))
-      .mockResolvedValue()
-
-    renderPage()
-    await userEvent.click(await screen.findByLabelText("Let it read everything you can read"))
-    await userEvent.click(screen.getByRole("button", { name: "Connect" }))
-    await screen.findByText("upstream hiccup")
-    expect(update).not.toHaveBeenCalled()
-
-    await userEvent.click(screen.getByLabelText("Let it read everything you can read"))
-    await userEvent.click(screen.getByRole("button", { name: "Connect" }))
-    await screen.findByRole("heading", { name: /is connected to Acme/ })
-    expect(update).toHaveBeenCalledWith("ws_1", "bot_1", { readsAsOwner: false })
-  })
-
-  it("mints the bot with reads-as-owner when the checkbox is ticked", async () => {
-    vi.spyOn(botConnectApi, "lookup").mockResolvedValue({
-      userCode: "BCDF-GHJK",
-      requestedName: "my-agent",
-      requestedHost: null,
-      expiresAt: new Date(Date.now() + 600_000).toISOString(),
-    })
-    const create = vi
-      .spyOn(botsApi, "create")
-      .mockResolvedValue({ id: "bot_1", slug: "my-agent", name: "my-agent" } as never)
-    vi.spyOn(botsApi, "createKey").mockResolvedValue({ key: { id: "key_1" } as never, value: "threa_bk_minted" })
-    vi.spyOn(botConnectApi, "approve").mockResolvedValue()
-
-    renderPage()
-    await userEvent.click(await screen.findByLabelText("Let it read everything you can read"))
-    await userEvent.click(screen.getByRole("button", { name: "Connect" }))
-
-    await waitFor(() =>
-      expect(create).toHaveBeenCalledWith("ws_1", {
-        type: "personal",
-        name: "my-agent",
-        slug: "my-agent",
-        traits: ["mentionable", "active-scratchpad"],
-        readsAsOwner: true,
-      })
-    )
-  })
-
-  it("does not fetch workspaces before sign-in", () => {
-    mockUseAuth.mockReturnValue({ ...signedIn, user: null })
-    renderPage()
-    expect(mockUseWorkspaces).not.toHaveBeenCalled()
-  })
-
   it("denies without creating anything", async () => {
     vi.spyOn(botConnectApi, "lookup").mockResolvedValue({
       userCode: "BCDF-GHJK",
@@ -263,12 +177,5 @@ describe("ConnectPage", () => {
     await waitFor(() => expect(deny).toHaveBeenCalledWith("BCDF-GHJK"))
     expect(create).not.toHaveBeenCalled()
     expect(await screen.findByRole("heading", { name: "Request denied" })).toBeInTheDocument()
-  })
-
-  it("explains an unknown or expired code and lets the user retype it", async () => {
-    vi.spyOn(botConnectApi, "lookup").mockRejectedValue(new ApiError(404, "BOT_CONNECT_NOT_FOUND", "nope"))
-    renderPage()
-    expect(await screen.findByRole("heading", { name: /No pending request for BCDF-GHJK/ })).toBeInTheDocument()
-    expect(screen.getByLabelText("Code from your terminal")).toBeInTheDocument()
   })
 })

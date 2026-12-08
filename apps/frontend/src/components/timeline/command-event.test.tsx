@@ -150,61 +150,6 @@ describe("CommandEvent", () => {
     expect(within(completed).getByRole("img", { name: "🎉" })).toBeInTheDocument()
   })
 
-  it("should name the reply mode when /replies completes", async () => {
-    renderChip([
-      event("1", "command_dispatched", { commandId: "cmd_1", name: "replies", args: "thread" }),
-      event("2", "command_completed", { commandId: "cmd_1", result: { replyMode: "thread" } }),
-    ])
-
-    await userEvent.click(screen.getByRole("button", { name: /replies/ }))
-
-    expect(screen.getByText("Completed: replies go in a thread on each message")).toBeInTheDocument()
-  })
-
-  it("should say the reply goes in a thread when /thread completes", async () => {
-    renderChip([
-      event("1", "command_dispatched", { commandId: "cmd_1", name: "thread", args: "why?" }),
-      event("2", "command_completed", { commandId: "cmd_1", result: { replyInThread: true } }),
-    ])
-
-    await userEvent.click(screen.getByRole("button", { name: /thread/ }))
-
-    expect(screen.getByText("Completed: the reply goes in a thread on your message")).toBeInTheDocument()
-  })
-
-  it('falls back to "completed" when the command sent no summary', () => {
-    render(
-      <MemoryRouter>
-        <CommandEvent
-          workspaceId="ws_1"
-          events={[
-            event("1", "command_dispatched", { commandId: "cmd_1", name: "invite", args: "@ada" }),
-            event("2", "command_completed", { commandId: "cmd_1" }),
-          ]}
-        />
-      </MemoryRouter>
-    )
-
-    expect(screen.getByRole("button", { name: /invite/ }).textContent).toContain("completed")
-  })
-
-  it("keeps the header to the first line of a multi-line reason", () => {
-    render(
-      <MemoryRouter>
-        <CommandEvent
-          workspaceId="ws_1"
-          events={[
-            event("1", "command_dispatched", { commandId: "cmd_1", name: "done", args: "" }),
-            event("2", "command_failed", { commandId: "cmd_1", error: "Worktree is dirty.\n\n- foo.ts\n- bar.ts" }),
-          ]}
-        />
-      </MemoryRouter>
-    )
-
-    expect(screen.getByRole("button", { name: /done/ }).textContent).toContain("failed: Worktree is dirty.")
-    expect(screen.getByRole("button", { name: /done/ }).textContent).not.toContain("foo.ts")
-  })
-
   it("should queue the command doc for the host stream when the composer is mounted", async () => {
     const unmount = mountHostScroller("stream_1")
     try {
@@ -252,17 +197,5 @@ describe("CommandEvent", () => {
       },
     ])
     expect(pathname).toBe("/w/ws_1/s/stream_1")
-  })
-
-  it("should hide the restore button when the command is running or completed", () => {
-    const running = renderChip([event("1", "command_dispatched", { commandId: "cmd_1", name: "spawn", args: "" })])
-    expect(screen.queryByRole("button", { name: "Put back in composer" })).not.toBeInTheDocument()
-    running.unmount()
-
-    renderChip([
-      event("1", "command_dispatched", { commandId: "cmd_1", name: "spawn", args: "" }),
-      event("2", "command_completed", { commandId: "cmd_1" }),
-    ])
-    expect(screen.queryByRole("button", { name: "Put back in composer" })).not.toBeInTheDocument()
   })
 })

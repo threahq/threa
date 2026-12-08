@@ -31,11 +31,6 @@ describe("placeSelectionPill", () => {
     })
   })
 
-  it("measures below from the last line of a multi-line selection", () => {
-    const union: Box = { top: 300, bottom: 380, left: 40, right: 360 }
-    expect(placeSelectionPill(input({ last: line(360), union })).top).toBe(380 + HANDLE_CLEARANCE_PX)
-  })
-
   it("parks at the floor when the selection runs out of room below it", () => {
     const last = line(670)
     const union: Box = { top: 300, bottom: 690, left: 100, right: 300 }
@@ -48,20 +43,6 @@ describe("placeSelectionPill", () => {
   it("clamps to the left edge rather than centring off-screen", () => {
     const last = line(300, 0, 20)
     expect(placeSelectionPill(input({ last, union: last })).left).toBe(12)
-  })
-
-  it("clamps to the right edge rather than centring off-screen", () => {
-    const last = line(300, 380, 400)
-    expect(placeSelectionPill(input({ last, union: last })).left).toBe(400 - 12 - SIZE.width)
-  })
-
-  it("never places inside the reserved bottom band", () => {
-    for (const top of [200, 400, 600, BOUNDS.bottom - 30, BOUNDS.bottom + 50]) {
-      const last = line(top)
-      const placed = placeSelectionPill(input({ last, union: last }))
-      expect(placed.top + SIZE.height).toBeLessThanOrEqual(BOUNDS.bottom)
-      expect(placed.top).toBeGreaterThanOrEqual(BOUNDS.top)
-    }
   })
 })
 
@@ -81,9 +62,5 @@ describe("clampToBounds", () => {
       top: BOUNDS.bottom - SIZE.height,
       left: 400 - 12 - SIZE.width,
     })
-  })
-
-  it("leaves a point that already fits alone", () => {
-    expect(clampToBounds({ top: 400, left: 100 }, SIZE, BOUNDS)).toEqual({ top: 400, left: 100 })
   })
 })

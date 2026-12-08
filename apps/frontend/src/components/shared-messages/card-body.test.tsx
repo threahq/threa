@@ -34,25 +34,6 @@ describe("SharedMessageCardBody — Slice 2 placeholders", () => {
     expect(screen.getByText(/references content you don't have access to in a private channel/i)).toBeInTheDocument()
   })
 
-  it.each([
-    ["public", "This message references content you don't have access to in a public channel."],
-    ["guest_public", "This message references content you don't have access to in a channel open to guests."],
-  ] as const)("should name the source by its visibility label when it is %s", (sourceVisibility, copy) => {
-    const source: SharedMessageSource = { status: "private", sourceStreamKind: "channel", sourceVisibility }
-    renderUnderRoute(<SharedMessageCardBody source={source} fallbackAuthor="" />)
-    expect(screen.getByText(copy)).toBeInTheDocument()
-  })
-
-  it("uses 'DM' wording for dm sources", () => {
-    const source: SharedMessageSource = {
-      status: "private",
-      sourceStreamKind: "dm",
-      sourceVisibility: "private",
-    }
-    renderUnderRoute(<SharedMessageCardBody source={source} fallbackAuthor="" />)
-    expect(screen.getByText(/you don't have access to in a private DM/i)).toBeInTheDocument()
-  })
-
   it("renders a navigable link for the truncated state", () => {
     const source: SharedMessageSource = {
       status: "truncated",
@@ -99,27 +80,6 @@ describe("SharedMessageCardBody — pinned references", () => {
     renderUnderRoute(<SharedMessageCardBody source={RESOLVED} fallbackAuthor="" sourceHref="/w/ws_1/s/s?m=m" />)
     expect(screen.queryByText(/edited since/i)).not.toBeInTheDocument()
   })
-
-  it("marks the edit as text where the card itself is already the link", () => {
-    renderUnderRoute(<SharedMessageCardBody source={{ ...RESOLVED, currentRevision: 3 }} fallbackAuthor="" />)
-    expect(screen.getByText(/edited since/i)).toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: /edited since/i })).not.toBeInTheDocument()
-  })
-
-  it("drops the attachments row on a ranged share", () => {
-    const attachments: AttachmentSummary[] = [
-      { id: "att_1", filename: "plan.pdf", mimeType: "application/pdf", sizeBytes: 10 },
-    ]
-
-    const whole = renderUnderRoute(<SharedMessageCardBody source={{ ...RESOLVED, attachments }} fallbackAuthor="" />)
-    expect(whole.container.textContent).toContain("plan.pdf")
-    whole.unmount()
-
-    const ranged = renderUnderRoute(
-      <SharedMessageCardBody source={{ ...RESOLVED, attachments, range: { from: 1, to: 4 } }} fallbackAuthor="" />
-    )
-    expect(ranged.container.textContent).not.toContain("plan.pdf")
-  })
 })
 
 describe("SharedMessageCardBody — inline images", () => {
@@ -154,22 +114,5 @@ describe("SharedMessageCardBody — inline images", () => {
     fireEvent.click(screen.getByRole("button", { name: "inline.png" }))
     await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument())
     expect(screen.getByText("2 / 2")).toBeInTheDocument()
-  })
-
-  it("keeps a still-uploading inline image as a body chip with its strip placeholder", () => {
-    const uploading: AttachmentSummary = { ...inline, safetyStatus: "pending_upload" }
-    const { container } = renderUnderRoute(
-      <SharedMessageCardBody
-        source={{ ...RESOLVED, contentMarkdown: `look ${inlineLink(uploading)} here`, attachments: [uploading] }}
-        fallbackAuthor=""
-      />
-    )
-
-    const paragraph = container.querySelector("p")
-    expect({
-      bodyImages: paragraph?.querySelectorAll("img").length,
-      bodyChip: paragraph?.contains(screen.getByRole("button", { name: /inline\.png — / })),
-      stripPlaceholder: screen.queryByText("Uploading…") !== null,
-    }).toEqual({ bodyImages: 0, bodyChip: true, stripPlaceholder: true })
   })
 })

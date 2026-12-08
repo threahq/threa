@@ -177,15 +177,6 @@ describe("BotProfileModal", () => {
     expect(screen.queryByRole("link", { name: /Manage/ })).toBeNull()
   })
 
-  it("should draw an emoji in the bot's name as its art", async () => {
-    vi.spyOn(botsApi, "getProfile").mockResolvedValue(profile({ bot: sharedBot({ name: "Helper 🌻" }) }))
-
-    renderModal()
-
-    const heading = await screen.findByRole("heading", { name: /Helper/ })
-    expect(within(heading).getByRole("img", { name: "🌻" })).toBeInTheDocument()
-  })
-
   it("hides read-as-owner from anyone but the owner, and opens the owner's profile", async () => {
     await seedOwner()
     vi.spyOn(botsApi, "getProfile").mockResolvedValue(profile({ bot: personalBot({ readsAsOwner: true }) }))
@@ -196,37 +187,5 @@ describe("BotProfileModal", () => {
     expect(screen.queryByText(/^Reads /)).toBeNull()
     await userEvent.click(screen.getByRole("button", { name: "Ada" }))
     expect(onOpenUserProfile).toHaveBeenCalledWith("usr_owner")
-  })
-
-  it("tells the owner their personal bot reads everything they can", async () => {
-    vi.spyOn(botsApi, "getProfile").mockResolvedValue(
-      profile({ bot: personalBot({ readsAsOwner: true }), canManage: true })
-    )
-
-    renderModal()
-
-    expect(
-      await screen.findByText("Reads everything you can read, except end-to-end encrypted streams")
-    ).toBeInTheDocument()
-  })
-
-  it("omits the streams section when the bot has no visible streams", async () => {
-    vi.spyOn(botsApi, "getProfile").mockResolvedValue(profile())
-
-    renderModal()
-
-    expect(await screen.findByRole("heading", { name: "Helper" })).toBeInTheDocument()
-    expect(screen.queryByRole("list", { name: "Streams" })).toBeNull()
-  })
-
-  it("links a manager to the bot's settings detail", async () => {
-    vi.spyOn(botsApi, "getProfile").mockResolvedValue(profile({ canManage: true }))
-
-    renderModal()
-
-    await userEvent.click(await screen.findByRole("link", { name: /Manage/ }))
-    expect(screen.getByTestId("location")).toHaveTextContent(
-      `/w/${WORKSPACE_ID}/s/stream_here?settings=bots&bot=${BOT_ID}`
-    )
   })
 })

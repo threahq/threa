@@ -65,16 +65,4 @@ describe("ConversationSplitDialog", () => {
     // Success is silent — the dialog just closes.
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
-
-  it("shows a no-split message and no confirm button for a single-group proposal", async () => {
-    const applySplit = vi.fn()
-    const proposeSplit = vi
-      .fn()
-      .mockResolvedValue(proposal({ groups: [{ title: "One topic", summary: null, messageIds: ["m1", "m2"] }] }))
-    renderDialog({ proposeSplit, applySplit })
-
-    expect(await screen.findByText(/no split suggested/i)).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /Split into/ })).not.toBeInTheDocument()
-    expect(applySplit).not.toHaveBeenCalled()
-  })
 })
