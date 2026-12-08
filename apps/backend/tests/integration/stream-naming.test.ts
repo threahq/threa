@@ -276,6 +276,52 @@ describe("Dynamic plaintext stream naming", () => {
     })
   })
 
+  test("should not show another member's aside titles to the namer when naming an aside", async () => {
+    const { ownerId, wsId } = await createScratchpad(0)
+    const otherId = userId()
+    const target = streamId()
+    await withTransaction(pool, async (client) => {
+      const other = (await addTestMember(client, wsId, otherId)).id
+      for (const [id, createdBy, displayName] of [
+        [target, ownerId, undefined],
+        [streamId(), ownerId, "My own aside"],
+        [streamId(), other, "Their private aside"],
+      ] as const) {
+        await StreamRepository.insert(client, {
+          id,
+          workspaceId: wsId,
+          type: "aside",
+          visibility: "private",
+          companionMode: "off",
+          createdBy,
+          ...(displayName ? { displayName, displayNameSource: "generated" as const } : {}),
+        })
+      }
+      await StreamMemberRepository.insert(client, wsId, target, ownerId)
+      await MessageRepository.insert(client, {
+        workspaceId: wsId,
+        id: messageId(),
+        streamId: target,
+        sequence: 1n,
+        authorId: ownerId,
+        authorType: "user",
+        ...testMessageContent("Aside about lunar gardening"),
+      })
+    })
+    let existingTitles: string[] | null = null
+    const service = buildService(async (input) => {
+      existingTitles = input.existingTitles
+      return { action: "rename", title: "Lunar gardening" }
+    })
+
+    await service.evaluate(
+      { workspaceId: wsId, targetKind: "stream", targetId: target, initiatingUserId: ownerId },
+      "job_aside"
+    )
+
+    expect(existingTitles).toEqual(["My own aside"])
+  })
+
   test("a manual rename during evaluation invalidates the generated result", async () => {
     const { ownerId, wsId, stream } = await createScratchpad()
     const service = buildService(async () => {
