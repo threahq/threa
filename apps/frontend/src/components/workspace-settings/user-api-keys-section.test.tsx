@@ -46,6 +46,7 @@ beforeEach(() => {
     formatDate: (date: Date) => date.toISOString().slice(0, 10),
     formatTime: (date: Date) => date.toISOString(),
     formatRelative: (date: Date) => date.toISOString(),
+    formatDue: (date: Date) => date.toISOString(),
     formatFull: (date: Date) => date.toISOString(),
   })
 })

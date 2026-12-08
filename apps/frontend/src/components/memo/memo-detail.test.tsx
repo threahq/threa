@@ -300,7 +300,12 @@ describe("MemoDetailContent action item owner and due date", () => {
     expect({
       owner: screen.getByText("Synthetic Ada").textContent,
       due: screen.getByText(/^Due\b/).textContent,
-    }).toEqual({ owner: "Synthetic Ada", due: "Due March 13 23:59" })
+    }).toEqual({ owner: "Synthetic Ada", due: "Due Fri 23:59" })
+  })
+
+  it("marks a past due date overdue with its date, never a bare weekday", () => {
+    renderMemo({ knowledgeType: "action_item", dueAt: new Date(2026, 2, 9, 17, 0).toISOString() })
+    expect(screen.getByText(/^Overdue\b/).textContent).toBe("Overdue since Mar 9 17:00")
   })
 
   it("shows nothing extra for an action item with neither, or for another type that carries them", () => {

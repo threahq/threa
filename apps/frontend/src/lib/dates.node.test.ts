@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { afterEach, beforeEach, describe, it, expect } from "vitest"
 import {
   formatClock,
   formatISODate,
@@ -8,6 +8,7 @@ import {
   formatRelativeTime,
   formatFullDateTime,
   formatFutureTime,
+  formatDueDate,
   formatDayDivider,
   getPastDatePresets,
   getFutureDatePresets,
@@ -265,6 +266,63 @@ describe("dates", () => {
         timezone: "America/Los_Angeles",
       })
       expect(label).toBe("11:30")
+    })
+  })
+
+  describe.each(["UTC", "Europe/Stockholm"])("formatDueDate in %s", (timezone) => {
+    const originalTz = process.env.TZ
+    beforeEach(() => {
+      process.env.TZ = timezone
+    })
+    afterEach(() => {
+      if (originalTz === undefined) delete process.env.TZ
+      else process.env.TZ = originalTz
+    })
+
+    // Local constructors run after the zone is set, so each case is that zone's wall-clock time.
+    const at = (...parts: [number, number, number, number, number?]) => new Date(...parts)
+
+    it("labels a due date by how far ahead it is, and a past one as overdue with its date", () => {
+      const now = at(2026, 11, 8, 12, 0)
+      expect({
+        earlierToday: formatDueDate(at(2026, 11, 8, 9, 0), now),
+        yesterday: formatDueDate(at(2026, 11, 7, 17, 0), now),
+        lastWeek: formatDueDate(at(2026, 10, 30, 17, 0), now),
+        lastYear: formatDueDate(at(2025, 2, 13, 23, 59), now),
+        laterToday: formatDueDate(at(2026, 11, 8, 17, 0), now),
+        tomorrow: formatDueDate(at(2026, 11, 9, 17, 0), now),
+        sixDaysOut: formatDueDate(at(2026, 11, 14, 17, 0), now),
+        nextWeek: formatDueDate(at(2026, 11, 15, 17, 0), now),
+        nextYear: formatDueDate(at(2027, 0, 4, 17, 0), now),
+      }).toEqual({
+        earlierToday: "Overdue since 09:00",
+        yesterday: "Overdue since Dec 7 17:00",
+        lastWeek: "Overdue since Nov 30 17:00",
+        lastYear: "Overdue since Mar 13, 2025 23:59",
+        laterToday: "Due 17:00",
+        tomorrow: "Due tomorrow 17:00",
+        sixDaysOut: "Due Mon 17:00",
+        nextWeek: "Due Dec 15 17:00",
+        nextYear: "Due Jan 4, 2027 17:00",
+      })
+    })
+
+    it("counts calendar days across a daylight-saving change", () => {
+      expect({
+        springForward: formatDueDate(at(2026, 2, 29, 23, 0), at(2026, 2, 28, 23, 30)),
+        fallBack: formatDueDate(at(2026, 9, 25, 23, 30), at(2026, 9, 24, 23, 30)),
+        overdueAcrossFallBack: formatDueDate(at(2026, 9, 25, 23, 30), at(2026, 9, 26, 0, 30)),
+      }).toEqual({
+        springForward: "Due tomorrow 23:00",
+        fallBack: "Due tomorrow 23:30",
+        overdueAcrossFallBack: "Overdue since Oct 25 23:30",
+      })
+    })
+
+    it("uses the 12-hour clock when preferred", () => {
+      expect(formatDueDate(at(2026, 11, 9, 17, 0), at(2026, 11, 8, 12, 0), { timeFormat: "12h" })).toBe(
+        "Due tomorrow 5:00 PM"
+      )
     })
   })
 

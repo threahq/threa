@@ -124,6 +124,7 @@ beforeEach(() => {
     formatDate: () => "date",
     formatTime: () => "time",
     formatRelative: () => "5 minutes ago",
+    formatDue: () => "Due tomorrow 17:00",
     formatFull: () => "full",
   })
 })

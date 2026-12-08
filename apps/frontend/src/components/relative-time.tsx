@@ -12,11 +12,13 @@ interface RelativeTimeProps {
    * Preferred for compact surfaces like thread cards and activity feeds.
    */
   terse?: boolean
+  /** Format as a due date ("Due tomorrow 17:00", "Overdue since Dec 7 17:00") instead. */
+  due?: boolean
 }
 
-export const RelativeTime = memo(function RelativeTime({ date, className, terse }: RelativeTimeProps) {
+export const RelativeTime = memo(function RelativeTime({ date, className, terse, due }: RelativeTimeProps) {
   const [, setTick] = useState(0)
-  const { formatRelative } = useFormattedDate()
+  const { formatRelative, formatDue } = useFormattedDate()
 
   // Update every minute to keep relative times fresh
   useEffect(() => {
@@ -35,7 +37,7 @@ export const RelativeTime = memo(function RelativeTime({ date, className, terse 
     return <span className={className}>--</span>
   }
 
-  const relative = formatRelative(dateObj, undefined, terse ? { terse: true } : undefined)
+  const relative = due ? formatDue(dateObj) : formatRelative(dateObj, undefined, terse ? { terse: true } : undefined)
 
   return (
     <LazyTooltip delayDuration={300} trigger={<span className={className}>{relative}</span>}>

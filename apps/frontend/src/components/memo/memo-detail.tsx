@@ -148,7 +148,7 @@ function OwnerAndDueDate({ memo, size }: { memo: Memo; size: "sm" | "xs" }) {
       {memo.dueAt && (
         <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
           <CalendarDays className={iconClass} aria-hidden="true" />
-          Due <RelativeTime date={memo.dueAt} />
+          <RelativeTime date={memo.dueAt} due />
         </span>
       )}
     </span>

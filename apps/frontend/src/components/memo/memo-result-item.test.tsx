@@ -58,7 +58,7 @@ describe("MemoResultItem action item owner and due date", () => {
     expect({
       owner: screen.getByText("Synthetic Ada").textContent,
       due: screen.getByText(/^Due\b/).textContent,
-    }).toEqual({ owner: "Synthetic Ada", due: "Due March 13 23:59" })
+    }).toEqual({ owner: "Synthetic Ada", due: "Due Fri 23:59" })
   })
 
   it("shows nothing extra for an action item with neither, or for another type that carries them", () => {
