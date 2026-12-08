@@ -52,11 +52,9 @@ export function latestAgentsByIdentity(
     // is the opposite of what un-collapsing set out to do.
     const identity = resolve(agent)
     const worktree = agent.worktree ? canonicalOrRaw(agent.worktree) : undefined
-    const key = identity
-      ? `identity:${identity}${worktree ? `@${worktree}` : ""}`
-      : worktree
-        ? `worktree:${worktree}`
-        : `name:${agent.name}`
+    let key = `name:${agent.name}`
+    if (identity) key = `identity:${identity}${worktree ? `@${worktree}` : ""}`
+    else if (worktree) key = `worktree:${worktree}`
     const existing = byIdentity.get(key)
     if (!existing || agent.updatedAt > existing.updatedAt) byIdentity.set(key, agent)
   }

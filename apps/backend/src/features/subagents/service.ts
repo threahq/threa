@@ -6,7 +6,6 @@ import { logger } from "../../lib/logger"
 import { JobQueues, enqueueThreaJob, type PersonaAgentJobData } from "../../lib/queue"
 import {
   AuthorTypes,
-  SubagentStatuses,
   type AuthorType,
   type SubagentCreatedEventPayload,
   type SubagentFailureReason,

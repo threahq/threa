@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test"
-import sharp from "sharp"
 import { OutboxRepository } from "../../lib/outbox"
 import { LinkFaviconService } from "./favicon-service"
 import { LinkFaviconRepository, type LinkFavicon } from "./favicon-repository"

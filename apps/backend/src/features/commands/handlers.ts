@@ -12,7 +12,7 @@ import {
   ENQUEUE_COMMAND,
 } from "@threahq/types"
 import type { BotRuntimeKind, CommandDispatchedPayload } from "@threahq/types"
-import { withClient, withTransaction, type Querier } from "../../db"
+import { withTransaction, type Querier } from "../../db"
 import { commandId as generateCommandId, eventId as generateEventId } from "../../lib/id"
 import { HttpError } from "../../lib/errors"
 import { parseCommand } from "./registry"

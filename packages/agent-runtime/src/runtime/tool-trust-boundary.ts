@@ -64,7 +64,8 @@ export function screenWebToolOutput(tools: AgentTool[], screen: ToolOutputScreen
           const result = await execute(input, opts)
           if (!result.output.trim()) return result
           const suspect = await screen(result.output, opts.signal)
-          const injectionScreen: InjectionScreenVerdict = suspect === null ? "unjudged" : suspect ? "suspect" : "clean"
+          let injectionScreen: InjectionScreenVerdict = "unjudged"
+          if (suspect !== null) injectionScreen = suspect ? "suspect" : "clean"
           return { ...result, injectionScreen }
         },
       },

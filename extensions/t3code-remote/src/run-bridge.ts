@@ -1082,6 +1082,9 @@ export class T3TurnRunner {
     const mark = this.state.delivered?.[threadId]
     const settling = [...this.settling].filter((open) => open.threadId === threadId)
     const mode: RunTraceMode = turn.sealed && this.options.sealedFullTrace ? "full" : this.options.traceMode
+    let resumed: { cursor?: ActivityCursor } = {}
+    if (takenOver) resumed = { cursor: takenOver.read.cursor }
+    else if (this.cursors.has(started.threadId)) resumed = { cursor: this.cursors.get(started.threadId)! }
     const run: OpenRun = {
       ...started,
       streamId: turn.streamId,
@@ -1097,11 +1100,7 @@ export class T3TurnRunner {
         ...settling.flatMap((open) => [...open.trace.runIds]),
       ]),
       aheadRelay,
-      ...(takenOver
-        ? { cursor: takenOver.read.cursor }
-        : this.cursors.has(started.threadId)
-          ? { cursor: this.cursors.get(started.threadId)! }
-          : {}),
+      ...resumed,
     }
     this.runs.set(turn.invocationId, run)
     void this.follow(turn.invocationId, run).catch((error) => {

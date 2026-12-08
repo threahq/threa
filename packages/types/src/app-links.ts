@@ -76,7 +76,9 @@ export function parseAppLinkHref(href: string): AppLinkDestination | null {
   if (rest.length > 0) return null
   if ((head === "settings" || head === "workspace-settings") && tab !== undefined) {
     const legacy: Record<string, SettingsTab> = LEGACY_SETTINGS_TABS[head]
-    const resolved = Object.hasOwn(legacy, tab) ? legacy[tab] : head === "settings" ? tab : undefined
+    let resolved: string | undefined
+    if (Object.hasOwn(legacy, tab)) resolved = legacy[tab]
+    else if (head === "settings") resolved = tab
     return isOneOf(APP_LINK_SETTINGS_TABS, resolved) ? { kind: "settings", tab: resolved } : null
   }
   return tab === undefined && isOneOf(APP_LINK_PAGES, head) ? { kind: "page", page: head } : null

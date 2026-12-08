@@ -14,18 +14,12 @@ import {
   loginAs,
   createWorkspace,
   createScratchpad,
-  createChannel,
   sendMessage,
   sendMessageWithAttachments,
   uploadAttachment,
   listEvents,
-  joinWorkspace,
-  joinStream,
-  getWorkspaceBootstrap,
   type Workspace,
   type Stream,
-  type User,
-  type StreamEvent,
 } from "../client"
 
 const testRunId = Math.random().toString(36).substring(7)
@@ -72,11 +66,10 @@ describe("Message Content Regression", () => {
   let client: TestClient
   let workspace: Workspace
   let stream: Stream
-  let user: User
 
   beforeAll(async () => {
     client = new TestClient()
-    user = await loginAs(client, testEmail("regression"), "Regression Test")
+    await loginAs(client, testEmail("regression"), "Regression Test")
     workspace = await createWorkspace(client, `Regression WS ${testRunId}`)
     stream = await createScratchpad(client, workspace.id, "off") // Companion off to avoid noise
   })
@@ -127,11 +120,10 @@ describe("Message Content with Attachments", () => {
   let client: TestClient
   let workspace: Workspace
   let stream: Stream
-  let user: User
 
   beforeAll(async () => {
     client = new TestClient()
-    user = await loginAs(client, testEmail("attach-regression"), "Attach Regression Test")
+    await loginAs(client, testEmail("attach-regression"), "Attach Regression Test")
     workspace = await createWorkspace(client, `Attach Regression WS ${testRunId}`)
     stream = await createScratchpad(client, workspace.id, "off")
   })

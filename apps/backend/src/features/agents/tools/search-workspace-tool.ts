@@ -144,7 +144,7 @@ You have a \`search_messages\` tool. It rewrites a plain-language query into alt
 - For broad recall ("what did we decide about…", "have I talked about…") prefer \`workspace_research\`, which searches messages, memos and attachments together and follows up on its own.`
 
 export function createSearchMessagesTool(deps: WorkspaceToolDeps) {
-  const { db, workspaceId, accessibleStreamIds, invokingUserId, searchService } = deps
+  const { db, workspaceId, accessibleStreamIds, searchService } = deps
 
   return defineAgentTool({
     name: "search_messages",

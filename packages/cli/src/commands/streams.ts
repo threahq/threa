@@ -1,7 +1,6 @@
 import { listStreams, readStream, setStreamArchived } from "../ops"
 import {
   boolFlag,
-  cursorFooter,
   enumArrayFlag,
   intFlag,
   renderList,

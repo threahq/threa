@@ -36,7 +36,7 @@ import {
 import type { UsageAccumulator } from "./types"
 import { createWorkspaceFixture, loadWorkspaceFixture, type WorkspaceFixture } from "../fixtures/workspace"
 import { loadConfigFile } from "./config-loader"
-import type { ComponentOverrides, EvalConfigFile, SuiteRunConfig } from "./config-types"
+import type { ComponentOverrides } from "./config-types"
 import { createStaticConfigResolver } from "../../src/lib/ai/static-config-resolver"
 import { createEvalConfigResolverFromYaml } from "./eval-config-resolver"
 
@@ -202,8 +202,7 @@ export function createUsageTrackingAI(
 async function runCase<TInput, TOutput, TExpected>(
   suite: EvalSuite<TInput, TOutput, TExpected>,
   caseItem: (typeof suite.cases)[number],
-  ctx: EvalContext,
-  options: RunnerOptions
+  ctx: EvalContext
 ): Promise<CaseResult<TOutput, TExpected>> {
   const startTime = Date.now()
 
@@ -395,16 +394,14 @@ async function runPermutation<TInput, TOutput, TExpected>(
       // Always show progress
       process.stdout.write(`  ${colors.dim}[${caseNum}/${totalCases}]${colors.reset} ${caseItem.name}... `)
 
-      const result = await runCase(suite, caseItem, ctx, options)
+      const result = await runCase(suite, caseItem, ctx)
       cases.push(result)
 
       // Show result status
       const passed = !result.error && result.evaluations.every((e) => e.passed)
-      const status = result.error
-        ? `${colors.red}ERROR${colors.reset}`
-        : passed
-          ? `${colors.green}PASS${colors.reset}`
-          : `${colors.red}FAIL${colors.reset}`
+      let status = `${colors.red}FAIL${colors.reset}`
+      if (result.error) status = `${colors.red}ERROR${colors.reset}`
+      else if (passed) status = `${colors.green}PASS${colors.reset}`
       console.log(`${status} ${colors.dim}(${formatDuration(result.durationMs)})${colors.reset}`)
 
       // Show inline details for failures
@@ -544,7 +541,9 @@ function printComparisonTable<TOutput, TExpected>(results: PermutationResult<TOu
     const model = permResult.permutation.model.split("/").pop() || permResult.permutation.model
     const cost = permResult.usage?.totalCost ?? 0
 
-    const rateColor = passed === permResult.cases.length ? colors.green : passed > failed ? colors.yellow : colors.red
+    let rateColor = colors.red
+    if (passed === permResult.cases.length) rateColor = colors.green
+    else if (passed > failed) rateColor = colors.yellow
 
     console.log(
       `${model.padEnd(35)} ${String(passed).padStart(6)} ${String(failed).padStart(6)} ${rateColor}${rate.padStart(8)}${colors.reset} ${formatDuration(permResult.totalDurationMs).padStart(10)} ${formatCost(cost).padStart(12)}`
@@ -606,12 +605,9 @@ export function printSummary<TOutput, TExpected>(result: SuiteResult<TOutput, TE
       }
       for (const [caseId, agg] of byCase) {
         const rate = agg.passes / agg.total
-        const mark =
-          rate === 1
-            ? `${colors.green}✓${colors.reset}`
-            : rate === 0
-              ? `${colors.red}✗${colors.reset}`
-              : `${colors.yellow}~${colors.reset}`
+        let mark = `${colors.yellow}~${colors.reset}`
+        if (rate === 1) mark = `${colors.green}✓${colors.reset}`
+        else if (rate === 0) mark = `${colors.red}✗${colors.reset}`
         console.log(`    ${mark} ${agg.passes}/${agg.total} ${agg.name} ${colors.dim}(${caseId})${colors.reset}`)
       }
       if (permResult.runEvaluations.length > 0) {

@@ -79,7 +79,7 @@ async function withRenewalSerializationRetry<T>(pool: Pool, operation: (db: Pool
  * `bot-runtimes/runtime-write-ops.ts` for the error/ack semantics.
  */
 export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRuntimeWriteOps {
-  const { pool, io, botRuntimeService, botChannelService } = deps
+  const { pool, io, botRuntimeService } = deps
 
   /**
    * Fan a presence update out to every stream the bot is a member of. Frontend

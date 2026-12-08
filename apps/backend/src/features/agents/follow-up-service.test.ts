@@ -6,7 +6,6 @@ import { AgentFollowUpRepository, type AgentFollowUp } from "./follow-up-reposit
 import { QueueRepository } from "@threahq/backend-common"
 import { JobQueues } from "../../lib/queue"
 import { OutboxRepository } from "../../lib/outbox"
-import { logger } from "../../lib/logger"
 import { StreamEventRepository, StreamRepository } from "../streams"
 import * as streamsModule from "../streams"
 import { MessageRepository } from "../messaging"

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { readHarnessLinks, type HarnessLink } from "@threahq/harness-client"
 import { existsSync, statSync } from "node:fs"
 import { hostname } from "node:os"
-import { basename, join } from "node:path"
+import { basename } from "node:path"
 import { acceptClaudeBootPrompts, warnIfBlocked } from "./claude-boot"
 import {
   defaultClaudeDiskDeps,
@@ -21,7 +21,7 @@ import {
   type LocalTmuxPane,
 } from "./discovery"
 import { identityRecordsFor, readMintedIdentities, type MintedIdentity } from "./identity-store"
-import { inventoryPath, readInventoryReadonly, upsertAgent } from "./inventory"
+import { readInventoryReadonly, upsertAgent } from "./inventory"
 import { acquireProcessLock, resumeActiveLockPath } from "./lock"
 import {
   fetchScratchpadStatus,

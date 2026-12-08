@@ -169,7 +169,6 @@ function makeSession(
 
 /** Seed an in-flight turn through the production registration path. */
 function seedInflight(session: RemoteSession, invocation: ClaimedInvocation, sentCount = 0): void {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const route = (session as any).registerTurn(invocation)
   route.sentCount = sentCount
 }
@@ -2069,7 +2068,6 @@ describe("RemoteSession decisions", () => {
       runtime: RUNTIME,
       transport,
     })
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const internals = session as any
     const push = (payload: Record<string, unknown>) => internals.handleDecisionPush(payload)
     const poll = (): Promise<void> => internals.pollPendingDecisions()
@@ -2380,9 +2378,7 @@ describe("RemoteSession sealed keyring", () => {
     })
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (session as any).keyGrantedStreams(["stream_a", "stream_b"])
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (session as any).keyRevokedStream("stream_a")
 
       // Presence is where the server learns which keys are live, and an

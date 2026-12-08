@@ -18,7 +18,6 @@ import * as dbModule from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { CALL_PRODUCT_CAP } from "./config"
 import { CallTransportPolicyRepository } from "./policy-repository"
-import { logger } from "../../lib/logger"
 
 const NOW = new Date("2026-07-19T12:00:00.000Z")
 

@@ -1,4 +1,4 @@
-import type { Stream, StreamType } from "./repository"
+import type { Stream } from "./repository"
 
 export type DisplayNameSource = "slug" | "generated" | "explicit" | "legacy" | "participants" | "placeholder"
 

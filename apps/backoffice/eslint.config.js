@@ -6,8 +6,7 @@ import threaPlugin, { dotenvRestrictedImportPattern } from "../../eslint/threa-p
  *
  * Mirrors the main frontend's rules minus the persistence invariants: the
  * backoffice has no IndexedDB/Dexie layer, so the `@/db` restriction is
- * unnecessary. The shared no-nested-component-definitions and
- * no-nested-ternary rules stay.
+ * unnecessary. The shared no-nested-component-definitions rule stays.
  */
 export default [
   {
@@ -23,7 +22,6 @@ export default [
       threa: threaPlugin,
     },
     rules: {
-      "no-nested-ternary": "error",
       "no-restricted-imports": [
         "error",
         {

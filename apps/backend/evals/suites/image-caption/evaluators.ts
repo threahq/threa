@@ -85,6 +85,11 @@ export const summaryDetailEvaluator: Evaluator<ImageCaptionOutput, ImageCaptionE
   },
 }
 
+const STRUCTURED_DATA_FAILURE: Record<ImageCaptionExpected["structuredData"], string> = {
+  required: "structuredData is null",
+  absent: "structuredData set on a non-data image",
+}
+
 export const structuredDataEvaluator: Evaluator<ImageCaptionOutput, ImageCaptionExpected> = {
   name: "structured-data",
   evaluate: (output, expected) => {
@@ -97,7 +102,7 @@ export const structuredDataEvaluator: Evaluator<ImageCaptionOutput, ImageCaption
       name: "structured-data",
       score: passed ? 1 : 0,
       passed,
-      details: passed ? undefined : wanted ? "structuredData is null" : "structuredData set on a non-data image",
+      details: passed ? undefined : STRUCTURED_DATA_FAILURE[expected.structuredData],
     }
   },
 }

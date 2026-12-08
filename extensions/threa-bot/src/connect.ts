@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { writeFileAtomic } from "@threahq/remote-session"
 import { homedir, hostname } from "node:os"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 
 export const DEFAULT_BASE_URL = "https://app.threa.io"
 

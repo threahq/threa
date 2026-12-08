@@ -132,13 +132,11 @@ function replaceLinks(markdown: string, links: LocalFileLink[], replace: (link: 
  * images in code, HTML blocks and footnotes are hidden too; over-redacting a trace costs nothing.
  */
 export function redactLocalFileLinks(markdown: string): string {
-  return markdown.replace(LINK_RE, (link, _alt, target: string) =>
-    localFilePath(target, link.startsWith("!"))
-      ? link.startsWith("!")
-        ? "[image: local path omitted]"
-        : "[file: local path omitted]"
-      : link
-  )
+  return markdown.replace(LINK_RE, (link, _alt, target: string) => {
+    const isImage = link.startsWith("!")
+    if (!localFilePath(target, isImage)) return link
+    return isImage ? "[image: local path omitted]" : "[file: local path omitted]"
+  })
 }
 
 /** Upload each path in turn; a failure becomes `path: reason` and the rest still upload. */

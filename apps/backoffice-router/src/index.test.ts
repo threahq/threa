@@ -23,7 +23,6 @@ function makeRequest(path: string, init: RequestInit = {}) {
 
 function mockFetchFn(response: Response = new Response("ok")) {
   const fn = mock(() => Promise.resolve(response))
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   globalThis.fetch = fn as any
   return fn
 }
@@ -39,7 +38,6 @@ function getProxiedInit(fn: ReturnType<typeof mock>): RequestInit {
 describe("backoffice-router", () => {
   beforeEach(() => {
     // Reset fetch between tests so a leaked mock from one case can't leak into another.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     globalThis.fetch = (() => Promise.resolve(new Response("default"))) as any
   })
 
@@ -112,7 +110,6 @@ describe("backoffice-router", () => {
     })
 
     test("control-plane failure returns 502", async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       globalThis.fetch = mock(() => Promise.reject(new Error("boom"))) as any
       const res = await worker.fetch(makeRequest("/api/backoffice/me"), makeEnv())
       expect(res.status).toBe(502)

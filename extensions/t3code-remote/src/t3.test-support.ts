@@ -116,6 +116,11 @@ export function fakeT3() {
     if (waiting.has(runId)) return "waiting"
     return activeRun(threadId) === runId ? "running" : "queued"
   }
+  const threadStatus = (threadId: string): "running" | "waiting" | "idle" => {
+    if (activeRun(threadId)) return "running"
+    if (threadRuns.get(threadId)?.some((runId) => !ended.has(runId) && waiting.has(runId))) return "waiting"
+    return "idle"
+  }
   // Like T3, only a running run takes a steer; with none, the send is refused.
   const steerRun = (threadId: string) => {
     if (steerDelivery !== "steered") return startRun(threadId)
@@ -194,11 +199,7 @@ export function fakeT3() {
       const thread = {
         threadId: args.threadId,
         title: "Fake thread",
-        status: activeRun(args.threadId)
-          ? ("running" as const)
-          : threadRuns.get(args.threadId)?.some((runId) => !ended.has(runId) && waiting.has(runId))
-            ? ("waiting" as const)
-            : ("idle" as const),
+        status: threadStatus(args.threadId),
         latestRunId: latestRuns.get(args.threadId) ?? null,
         activeRunId: activeRun(args.threadId) ?? null,
         providerInstanceId: models.get(args.threadId)?.instanceId ?? "codex",

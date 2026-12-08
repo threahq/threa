@@ -940,12 +940,9 @@ async function readRequestBody<T>(response: Response): Promise<T> {
           const err = parsed as Record<string, unknown>
           const nestedError =
             err.error && typeof err.error === "object" ? (err.error as Record<string, unknown>) : undefined
-          errorCode =
-            typeof err.code === "string"
-              ? err.code
-              : typeof nestedError?.code === "string"
-                ? nestedError.code
-                : undefined
+          errorCode = undefined
+          if (typeof err.code === "string") errorCode = err.code
+          else if (typeof nestedError?.code === "string") errorCode = nestedError.code
           const parts = [
             typeof err.error === "string" ? err.error : "",
             errorCode ? `[${errorCode}]` : "",
@@ -1426,7 +1423,9 @@ function safeToolArgumentSummary(event: ToolCallEvent): string {
   const toolName = safeToolName(event.toolName)
   if (event.toolName === "bash") return "Shell command omitted for safety."
   if ((event.toolName === "read" || event.toolName === "write" || event.toolName === "edit") && isObject(input)) {
-    const action = event.toolName === "read" ? "Read" : event.toolName === "write" ? "Write" : "Edit"
+    let action = "Edit"
+    if (event.toolName === "read") action = "Read"
+    else if (event.toolName === "write") action = "Write"
     return `${action} target: ${"path" in input ? safeFileSummary(input.path) : "file"}. File contents and patches omitted for safety.`
   }
   if (event.toolName === "grep" || event.toolName === "find") return "Search arguments omitted for safety."
@@ -1522,12 +1521,10 @@ function traceModeForInvocation(invocation: ClaimedInvocation | undefined): Tool
 }
 
 function formatToolCallTrace(event: ToolCallEvent, mode: ToolTraceMode = "headline"): string {
-  const detail =
-    mode === "full"
-      ? { label: PI_TOOL_TRACE_SECTION_LABELS.ARGUMENTS, ...fullToolArgumentSummary(event) }
-      : mode === "commands"
-        ? commandToolArgumentSummary(event)
-        : { label: PI_TOOL_TRACE_SECTION_LABELS.DETAILS, body: safeToolArgumentSummary(event), lang: null }
+  let detail: { label: PiToolTraceSectionLabel; body: string; lang: string | null }
+  if (mode === "full") detail = { label: PI_TOOL_TRACE_SECTION_LABELS.ARGUMENTS, ...fullToolArgumentSummary(event) }
+  else if (mode === "commands") detail = commandToolArgumentSummary(event)
+  else detail = { label: PI_TOOL_TRACE_SECTION_LABELS.DETAILS, body: safeToolArgumentSummary(event), lang: null }
   return formatStructuredToolTrace({
     headline: toolTraceHeadline(event, mode),
     sections: [detail],
@@ -3723,8 +3720,7 @@ async function runThinkingCommand(
   pi: ExtensionAPI,
   invocation: ClaimedInvocation,
   args: string,
-  ctx: ExtensionContext,
-  isCurrent: InvocationGuard = () => true
+  ctx: ExtensionContext
 ): Promise<void> {
   const level = normalizeThinkingLevel(args)
   if (!level) {
@@ -3737,12 +3733,7 @@ async function runThinkingCommand(
   await completeInvocationWithSummary(invocation, `Thinking level changed: \`${before}\` → \`${after}\``, ctx)
 }
 
-async function runReloadCommand(
-  pi: ExtensionAPI,
-  invocation: ClaimedInvocation,
-  ctx: ExtensionContext,
-  isCurrent: InvocationGuard = () => true
-): Promise<void> {
+async function runReloadCommand(pi: ExtensionAPI, invocation: ClaimedInvocation, ctx: ExtensionContext): Promise<void> {
   reloadPending = true
   try {
     const completed = await completeInvocationWithSummary(
@@ -3923,11 +3914,7 @@ async function runShellCommand(
   await completeInvocationWithMarkdown(invocation, formatShellResult(command, result), ctx)
 }
 
-async function runKickCommand(
-  invocation: ClaimedInvocation,
-  ctx: ExtensionContext,
-  isCurrent: InvocationGuard = () => true
-): Promise<void> {
+async function runKickCommand(invocation: ClaimedInvocation, ctx: ExtensionContext): Promise<void> {
   const result = runHarnessKick(getRuntimeSessionId(ctx))
   if (!result.ok) throw new Error(result.error ?? "Harness daemon kick failed.")
   await completeInvocationWithSummary(invocation, "Kicked the linked Pi session.", ctx)
@@ -3941,8 +3928,7 @@ async function runKeyCommand(
     send: typeof sendAllowedTmuxKey
     complete: typeof completeInvocationWithSummary
     fail: typeof failInvocation
-  } = { send: sendAllowedTmuxKey, complete: completeInvocationWithSummary, fail: failInvocation },
-  isCurrent: InvocationGuard = () => true
+  } = { send: sendAllowedTmuxKey, complete: completeInvocationWithSummary, fail: failInvocation }
 ): Promise<void> {
   const key = parseAllowedTmuxKey(args)
   if (!key) {
@@ -4008,14 +3994,21 @@ interface HarnessHandoffDeps {
  */
 export const HARNESS_HANDOFF_FALLBACK_MS = 30_000
 
+function restoredPresence(ctx: ExtensionContext): "available" | "busy" | "offline" {
+  if (!isEnabled(ctx)) return "offline"
+  return ctx.isIdle() && !pending ? "available" : "busy"
+}
+
+function transportDiagnostic(): string {
+  if (!transport) return "<off>"
+  return transport.socketConnected ? "connected" : "disconnected"
+}
+
 function armHandoffFallback(lifecycleGeneration: number, ctx: ExtensionContext, sendHeartbeat: typeof heartbeat): void {
   const timer = setTimeout(() => {
     if (!reconnectPending || sessionTearingDown || sessionLifecycleGeneration !== lifecycleGeneration) return
     reconnectPending = false
-    const enabled = isEnabled(ctx)
-    void sendHeartbeat(enabled ? (ctx.isIdle() && !pending ? "available" : "busy") : "offline", undefined, ctx).catch(
-      () => undefined
-    )
+    void sendHeartbeat(restoredPresence(ctx), undefined, ctx).catch(() => undefined)
   }, HARNESS_HANDOFF_FALLBACK_MS)
   timer.unref?.()
 }
@@ -4085,10 +4078,7 @@ async function runHarnessHandoffCommand(
   await sendHeartbeat("busy", spec.heartbeatText, ctx).catch(() => undefined)
   const restoreHeartbeat = async () => {
     reconnectPending = false
-    const enabled = isEnabled(ctx)
-    await sendHeartbeat(enabled ? (ctx.isIdle() && !pending ? "available" : "busy") : "offline", undefined, ctx).catch(
-      () => undefined
-    )
+    await sendHeartbeat(restoredPresence(ctx), undefined, ctx).catch(() => undefined)
   }
   if (!isCurrent()) {
     discardCommandClaim(claimFile)
@@ -4394,7 +4384,7 @@ async function handleSessionControlInvocation(
         await runModelCommand(pi, invocation, command.args, ctx, isCurrent)
         return
       case "thinking":
-        await runThinkingCommand(pi, invocation, command.args, ctx, isCurrent)
+        await runThinkingCommand(pi, invocation, command.args, ctx)
         return
       case "skill":
         // /skill starts a fresh pending turn (beginPendingInvocation) — during
@@ -4409,7 +4399,7 @@ async function handleSessionControlInvocation(
         await runSkillCommand(pi, invocation, command.args, ctx, isCurrent)
         return
       case "reload":
-        await runReloadCommand(pi, invocation, ctx, isCurrent)
+        await runReloadCommand(pi, invocation, ctx)
         return
       case "shell":
         await runShellCommand(invocation, command.args, ctx, isCurrent)
@@ -4418,7 +4408,7 @@ async function handleSessionControlInvocation(
         await runStopCommand(invocation, ctx, isCurrent)
         return
       case "kick":
-        await runKickCommand(invocation, ctx, isCurrent)
+        await runKickCommand(invocation, ctx)
         return
       case "reconnect":
         await runReconnectCommand(invocation, command.args, ctx, undefined, isCurrent)
@@ -4433,7 +4423,7 @@ async function handleSessionControlInvocation(
         await runDoneCommand(invocation, command.args, ctx, undefined, isCurrent)
         return
       case "key":
-        await runKeyCommand(invocation, command.args, ctx, undefined, isCurrent)
+        await runKeyCommand(invocation, command.args, ctx)
         return
       default:
         await failInvocation(invocation, `Unsupported session-control command: ${command.name}`)
@@ -5655,7 +5645,7 @@ export default function (pi: ExtensionAPI): void {
                 `steered=${steeredInvocations.length}`,
                 `lastPoll=${lastPollDebugSummary ?? "<none>"}`,
                 `lastFailure=${lastPollFailureSummary ?? "<none>"}`,
-                `ws=${transport?.socketConnected ? "connected" : transport ? "disconnected" : "<off>"}`,
+                `ws=${transportDiagnostic()}`,
                 `wsCursor=${link?.wsCursor ?? "<none>"}`,
               ].join("\n")
             : ""

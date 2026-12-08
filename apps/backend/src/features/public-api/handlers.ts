@@ -4,7 +4,7 @@ import type { Pool, PoolClient } from "pg"
 import type { Server } from "socket.io"
 import { setAuditSubjects } from "../access-log"
 import { resolveUserAccessibleStreamIds, SearchRepository } from "../search"
-import { BotChannelAccessRepository, type BotChannelService } from "../api-keys"
+import { type BotChannelService } from "../api-keys"
 import { MessageRepository, type CreateMessageParams, type EventService, type Message } from "../messaging"
 import {
   resolveDeliveryVerdict,
@@ -75,7 +75,6 @@ import {
   type Label,
   type LabelActor,
   type LabelAssignment,
-  BotInvocationCapabilities,
   BotInvocationTriggers,
   MemoryModes,
   StreamTypes,
@@ -90,7 +89,6 @@ import {
 } from "@threahq/types"
 import {
   BotRuntimeService,
-  BotRuntimeInstanceRepository,
   RuntimeE2eKeysRepository,
   assertManifestAllows,
   type BotInvocation,
@@ -118,7 +116,7 @@ import {
 } from "../emoji"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
 import { randomUUID } from "crypto"
-import { attachmentId as generateAttachmentId, botId, eventId } from "../../lib/id"
+import { attachmentId as generateAttachmentId, eventId } from "../../lib/id"
 import { withTransaction } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
@@ -126,7 +124,6 @@ import { setUntrustedContentHeaders } from "../../lib/untrusted-content"
 import {
   AgentSessionRepository,
   hashCallbackToken,
-  assertSessionRunning,
   assertSessionRunningOrCompleted,
   assertSessionRunningOrFailed,
   verifyCallbackToken,
@@ -155,7 +152,6 @@ import type {
   WireUser,
   WireEmoji,
   WireMember,
-  WirePrincipal,
   WireAttachmentSearchResult,
   WireAttachmentDetails,
   WireAttachmentUrl,

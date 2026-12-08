@@ -189,7 +189,6 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
   const { db, userPreferencesService, conversationSummaryService, preparedRecall } = deps
   const {
     workspaceId,
-    streamId,
     stream,
     messageId,
     persona,

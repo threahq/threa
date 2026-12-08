@@ -7,7 +7,7 @@ import {
   type HarnessLink,
 } from "@threahq/harness-client"
 import { existsSync } from "node:fs"
-import { basename, join } from "node:path"
+import { basename } from "node:path"
 import { backfillIdentities, defaultBackfillDeps, summarizeBackfill, type BackfillOutcome } from "./backfill"
 import { installBootResume } from "./boot"
 import { acceptClaudeBootPrompts, blockedPromptSummary, classifyClaudePane } from "./claude-boot"

@@ -39,7 +39,7 @@ describe("File Attachments E2E", () => {
       const client = new TestClient()
       await loginAs(client, testEmail("upload-text"), "Upload Text Test")
       const workspace = await createWorkspace(client, `Upload WS ${testRunId}`)
-      const stream = await createScratchpad(client, workspace.id)
+      await createScratchpad(client, workspace.id)
 
       const attachment = await uploadAttachment(client, workspace.id, {
         content: "Hello, world! This is a test file.",
@@ -64,7 +64,7 @@ describe("File Attachments E2E", () => {
       const client = new TestClient()
       await loginAs(client, testEmail("upload-image"), "Upload Image Test")
       const workspace = await createWorkspace(client, `Upload Img WS ${testRunId}`)
-      const stream = await createScratchpad(client, workspace.id)
+      await createScratchpad(client, workspace.id)
 
       // Create a minimal PNG (1x1 transparent pixel)
       const pngData = Buffer.from([
@@ -114,7 +114,7 @@ describe("File Attachments E2E", () => {
       const client = new TestClient()
       await loginAs(client, testEmail("download-url"), "Download URL Test")
       const workspace = await createWorkspace(client, `Download WS ${testRunId}`)
-      const stream = await createScratchpad(client, workspace.id)
+      await createScratchpad(client, workspace.id)
 
       const attachment = await uploadAttachment(client, workspace.id, {
         content: "Content to download",
@@ -134,7 +134,7 @@ describe("File Attachments E2E", () => {
       const client = new TestClient()
       await loginAs(client, testEmail("download-real"), "Download Real Test")
       const workspace = await createWorkspace(client, `Download Real WS ${testRunId}`)
-      const stream = await createScratchpad(client, workspace.id)
+      await createScratchpad(client, workspace.id)
 
       const content = `Test content ${testRunId}`
       const attachment = await uploadAttachment(client, workspace.id, {
@@ -264,7 +264,7 @@ describe("File Attachments E2E", () => {
       const client = new TestClient()
       await loginAs(client, testEmail("delete-unattached"), "Delete Unattached Test")
       const workspace = await createWorkspace(client, `Delete WS ${testRunId}`)
-      const stream = await createScratchpad(client, workspace.id)
+      await createScratchpad(client, workspace.id)
 
       const attachment = await uploadAttachment(client, workspace.id, {
         content: "To be deleted",

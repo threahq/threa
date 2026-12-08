@@ -150,7 +150,9 @@ export async function takeSnapshot(deps: Deps, opts: SnapshotOptions): Promise<S
   const backendDeployedAt =
     revision?.backendDeployedAt ?? summarizeRailway(deployments ?? []).get("backend")?.serving?.createdAt ?? null
   const sinceIso = opts.since ?? backendDeployedAt ?? new Date(now.getTime() - THRESHOLDS.minWindowMs).toISOString()
-  const label = opts.since ? "since --since" : backendDeployedAt ? "since backend deploy" : "last 30m (no deploy time)"
+  let label = "last 30m (no deploy time)"
+  if (opts.since) label = "since --since"
+  else if (backendDeployedAt) label = "since backend deploy"
   const window = makeWindow(new Date(sinceIso), now, THRESHOLDS.minWindowMs, label)
 
   const guard = async <T>(section: Section, run: () => Promise<T>): Promise<T | null> => {

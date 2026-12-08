@@ -38,13 +38,7 @@ import {
   callTransportPreparationDuration,
 } from "../../lib/observability"
 import { callId, callInvitationId, callParticipantId, callEndpointId, eventId } from "../../lib/id"
-import {
-  assertStreamWritable,
-  checkStreamAccess,
-  StreamMemberRepository,
-  StreamRepository,
-  StreamEventRepository,
-} from "../streams"
+import { assertStreamWritable, StreamMemberRepository, StreamRepository, StreamEventRepository } from "../streams"
 import type { Stream } from "../streams"
 import { UserRepository } from "../workspaces"
 import type { FeatureFlagService } from "../feature-flags"
@@ -78,7 +72,6 @@ import {
   INVITATION_TTL_MS,
   CALL_PRODUCT_CAP,
   CALL_P2P_THRESHOLD,
-  CALL_TRANSPORT_DOWNSHIFT_MS,
   CALL_ADMISSION_RETRY_AFTER_MS,
   CALL_POLICY_SWEEP_BATCH_SIZE,
   CALL_TRANSFER_RECOVERY_TIMEOUT_MS,

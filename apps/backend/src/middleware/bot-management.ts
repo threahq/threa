@@ -1,7 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express"
 import type { Pool } from "pg"
 import { BotRepository, type Bot } from "../features/public-api/bot-repository"
-import { BotTypes, permissionsForRole, WORKSPACE_PERMISSION_SCOPES, type WorkspacePermissionSlug } from "@threahq/types"
+import { BotTypes, permissionsForRole, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { HttpError } from "@threahq/backend-common"
 
 const unauthenticated = () => new HttpError("Not authenticated", { status: 401, code: "UNAUTHENTICATED" })

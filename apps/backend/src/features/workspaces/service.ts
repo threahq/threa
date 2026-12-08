@@ -17,7 +17,6 @@ import {
   type OrgWorkspaceEnsureRequest,
   type WorkspaceSettings,
   type WorkspaceRoleSlug,
-  type WorkspaceTier,
 } from "@threahq/types"
 import { WorkspaceSettingsRepository } from "../workspace-settings"
 import { HttpError, isUniqueViolation } from "../../lib/errors"

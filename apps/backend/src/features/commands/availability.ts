@@ -1,7 +1,6 @@
 import type { Pool } from "pg"
 import {
   BotInvocationCapabilities,
-  BotRuntimeKinds,
   BotRuntimeStatuses,
   BotTypes,
   ASIDE_COMMAND,

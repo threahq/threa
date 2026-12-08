@@ -4,7 +4,6 @@ import threaPlugin, {
   dotenvRestrictedImportPattern,
   providerSdkRestrictedImportPattern,
   sqlTextAssertionExemptions,
-  testRestrictedProperties,
   unscopedSqlExemptions,
 } from "../../eslint/threa-plugin.js"
 
@@ -14,10 +13,8 @@ import threaPlugin, {
  * Enforces AGENTS.md invariants with clean syntactic signals:
  * - Runtime: do not import dotenv (Bun loads .env automatically)
  * - INV-28: raw provider SDK imports stay inside the AI wrapper
- * - INV-47: no nested ternaries
  * - INV-51: lib/ is infrastructure — must not import from features/
  * - INV-52: Features import other features only through barrels (index.ts)
- * - INV-26 / INV-48: no skipped/todo tests and no mock.module()
  */
 export default [
   {
@@ -34,7 +31,6 @@ export default [
       threa: threaPlugin,
     },
     rules: {
-      "no-nested-ternary": "error",
       "no-restricted-imports": [
         "error",
         {
@@ -134,20 +130,13 @@ export default [
     },
   },
 
-  {
-    files: ["**/*.{test,spec}.ts", "tests/**/*.ts"],
-    rules: {
-      "no-restricted-properties": ["error", ...testRestrictedProperties],
-    },
-  },
-
   // INV-68: SQL correctness is verified against a real schema, never by
   // asserting on the query text a repository emits. The files below predate the
   // rule; their counts are frozen in `sqlTextAssertionAllowlist` and enforced by
   // eslint/ratchets/no-sql-text-assertion.test.ts, which is what stops them
   // growing (ESLint can only see a violation, not that one was removed).
   {
-    files: ["**/*.{test,spec}.ts"],
+    files: ["src/**/*.{test,spec}.ts"],
     ignores: sqlTextAssertionExemptions("apps/backend"),
     rules: {
       "threa/no-sql-text-assertion": "error",

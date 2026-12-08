@@ -379,14 +379,10 @@ describe("EventService.editMessage version capture", () => {
     authorType: "user",
     revision: 2,
   }
-  let findByIdForUpdateSpy: ReturnType<typeof spyOn>
-  let isMemberSpy: ReturnType<typeof spyOn>
-  let hasParticipatedSpy: ReturnType<typeof spyOn>
-
   beforeEach(() => {
     spyOn(db, "withTransaction").mockImplementation(((_db: unknown, callback: (client: any) => Promise<unknown>) =>
       callback({})) as any)
-    findByIdForUpdateSpy = spyOn(MessageRepository, "findByIdForUpdate").mockResolvedValue(existingMessage as any)
+    spyOn(MessageRepository, "findByIdForUpdate").mockResolvedValue(existingMessage as any)
     spyOn(MessageRepository, "findById").mockResolvedValue(existingMessage as any)
     // editMessageInternal refuses edits in E2E streams at the sink (INV-E1); default to
     // non-E2E so the plaintext edit path runs.
@@ -401,8 +397,8 @@ describe("EventService.editMessage version capture", () => {
       parentStreamId: null,
       parentMessageId: null,
     } as any)
-    isMemberSpy = spyOn(StreamMemberRepository, "isMember").mockResolvedValue(true)
-    hasParticipatedSpy = spyOn(StreamPersonaParticipantRepository, "hasParticipated").mockResolvedValue(false)
+    spyOn(StreamMemberRepository, "isMember").mockResolvedValue(true)
+    spyOn(StreamPersonaParticipantRepository, "hasParticipated").mockResolvedValue(false)
     spyOn(MessageVersionRepository, "insert").mockResolvedValue({
       id: "msgv_1",
       messageId: "msg_1",

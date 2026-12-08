@@ -292,7 +292,9 @@ async function main() {
     for (const m of window) {
       const inThis = c.message_ids.includes(m.id)
       const owner = msgIdToConv.get(m.id)
-      const author = m.author_id === userA ? "A" : m.author_id === userB ? "B" : m.author_id.slice(0, 8)
+      let author = m.author_id.slice(0, 8)
+      if (m.author_id === userA) author = "A"
+      else if (m.author_id === userB) author = "B"
       const marker = inThis ? ">>>" : "   "
       const otherConv = !inThis && owner ? ` [${owner.id.slice(-6)}: ${(owner.topic_summary ?? "").slice(0, 60)}]` : ""
       const preview = (m.content_markdown ?? "").replace(/\n/g, " ").slice(0, 120)

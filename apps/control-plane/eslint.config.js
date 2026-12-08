@@ -1,15 +1,13 @@
 import tsParser from "@typescript-eslint/parser"
-import { dotenvRestrictedImportPattern, testRestrictedProperties } from "../../eslint/threa-plugin.js"
+import { dotenvRestrictedImportPattern } from "../../eslint/threa-plugin.js"
 
 /**
  * ESLint configuration for the control plane.
  *
  * Enforces AGENTS.md invariants with clean syntactic signals:
  * - Runtime: do not import dotenv (Bun loads .env automatically)
- * - INV-47: no nested ternaries
  * - INV-51: lib/ is infrastructure — must not import from features/
  * - INV-52: Features import other features only through barrels (index.ts)
- * - INV-26 / INV-48: no skipped/todo tests and no mock.module()
  */
 export default [
   {
@@ -22,7 +20,6 @@ export default [
       },
     },
     rules: {
-      "no-nested-ternary": "error",
       "no-restricted-imports": [
         "error",
         {
@@ -66,13 +63,6 @@ export default [
           ],
         },
       ],
-    },
-  },
-
-  {
-    files: ["**/*.{test,spec}.ts", "tests/**/*.ts"],
-    rules: {
-      "no-restricted-properties": ["error", ...testRestrictedProperties],
     },
   },
 ]

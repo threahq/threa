@@ -37,7 +37,6 @@ import {
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
   ENCRYPTED_MESSAGE_PREVIEW_LABEL,
   stripMarkdownToInline,
-  type PrefNotificationLevel,
   type StreamType,
 } from "@threahq/types"
 import { toEmoji } from "../emoji"

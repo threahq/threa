@@ -117,6 +117,18 @@ export function walk(node, visit) {
   }
 }
 
+export function staticPropertyName(member) {
+  const key = member.property
+  if (!member.computed) return key.type === "Identifier" ? key.name : null
+  if (key.type === "Literal" && typeof key.value === "string") return key.value
+  if (key.type === "TemplateLiteral" && key.expressions.length === 0) return key.quasis[0].value.cooked
+  return null
+}
+
+export function importedName(specifier) {
+  return specifier.imported.type === "Identifier" ? specifier.imported.name : specifier.imported.value
+}
+
 export function unwrapTsExpression(node) {
   let current = node
   while (["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression"].includes(current?.type)) {

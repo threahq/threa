@@ -820,7 +820,8 @@ export class RemoteSession {
   }
 
   get statusSnapshot(): RemoteSessionStatusSnapshot {
-    const linkState = this.archive.detached ? "detached" : this.link ? "linked" : "unlinked"
+    let linkState: RemoteSessionStatusSnapshot["linkState"] = this.link ? "linked" : "unlinked"
+    if (this.archive.detached) linkState = "detached"
     return {
       stopped: this.stopped,
       linkGeneration: this.linkGeneration,

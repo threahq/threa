@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { hostname } from "node:os"
 import { readConfigFile, wireLifecycle } from "@threahq/remote-session"
 import { T3Auth } from "./auth"
-import { loadT3Config, loadT3Settings, t3Install, type T3RawConfig, type T3RemoteConfig } from "./config"
+import { loadT3Config, loadT3Settings, t3Install, type T3RawConfig } from "./config"
 import { createT3Connector } from "./connector"
 import { createWakeService } from "./waker"
 

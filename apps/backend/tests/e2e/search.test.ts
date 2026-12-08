@@ -48,7 +48,7 @@ describe("Search E2E Tests", () => {
     test("should only return messages from accessible streams", async () => {
       // User A creates workspace and channel
       const clientA = new TestClient()
-      const userA = await loginAs(clientA, testEmail("userA"), "User A")
+      await loginAs(clientA, testEmail("userA"), "User A")
       const workspace = await createWorkspace(clientA, `Perm WS ${testRunId}`)
       const privateChannel = await createChannel(clientA, workspace.id, `private-${testRunId}`, "private")
 

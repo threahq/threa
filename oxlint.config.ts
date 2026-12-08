@@ -43,6 +43,23 @@ export default {
   options: { reportUnusedDisableDirectives: "warn" },
   jsPlugins: OXLINT_JS_PLUGINS,
   overrides: [
+    {
+      files: ["**/*.{ts,tsx,mts,cts,astro}"],
+      rules: { "eslint-compat/no-nested-ternary": "error" },
+    },
+    {
+      files: ["**/*.{ts,tsx,mts,cts}"],
+      rules: {
+        "no-unused-vars": [
+          "error",
+          { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none", ignoreRestSiblings: true },
+        ],
+      },
+    },
+    {
+      files: ["**/*.{test,spec}.{ts,tsx}", "**/tests/**/*.{ts,tsx}", "**/src/test/**/*.{ts,tsx}"],
+      rules: { "threa/no-disabled-tests": "error", "threa/no-module-mock": "error" },
+    },
     ...apps.flatMap(([app, config]) => appOverrides(app, config)),
     {
       files: ["apps/memory/src/**"],

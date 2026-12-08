@@ -227,8 +227,10 @@ export function resolveIdentity(ref?: string): void {
   // the usage string advertises a runtime session id, and `resolve` is how you
   // find a cold-takeover candidate in the first place.
   const managed = ref ? findAgentOrUndefined(ref, inventory) : undefined
+  let agents = inventory
+  if (ref) agents = managed ? [managed] : []
   const rows = buildIdentityRows({
-    agents: ref ? (managed ? [managed] : []) : inventory,
+    agents,
     panes: listLocalTmuxPanes(),
     links: readHarnessLinks(),
     config: readThreaChannelConfig(),

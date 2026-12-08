@@ -1,7 +1,7 @@
 import { startServer } from "./server"
 import { logger } from "@threahq/backend-common"
 
-const { server, stop, fastShutdown, analyticsReporter } = await startServer()
+const { stop, fastShutdown, analyticsReporter } = await startServer()
 
 if (fastShutdown) {
   logger.info("Fast shutdown enabled - graceful shutdown disabled")

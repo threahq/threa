@@ -14,7 +14,6 @@ import {
 } from "@threahq/types"
 import type { UpdateLinkPreviewParams } from "./repository"
 import { parseLinearUrl, type LinearUrlMatch } from "./url-utils"
-import type { WorkspaceIntegrationService } from "../workspace-integrations"
 import type { LinearClient } from "../workspace-integrations"
 
 const log = logger.child({ module: "linear-link-preview" })

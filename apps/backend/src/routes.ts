@@ -1,4 +1,3 @@
-import { z } from "zod"
 import express, { type Express, type RequestHandler } from "express"
 import type { Server } from "socket.io"
 import { createAuthMiddleware } from "@threahq/backend-common"
@@ -21,7 +20,6 @@ import {
   createOrgWorkspaceHandlers,
   createWorkspaceHandlers,
   createWorkspaceTierSyncHandlers,
-  WorkspaceRepository,
 } from "./features/workspaces"
 import { createWorkspaceMemberManagementHandlers } from "./features/workspace-members"
 import type { ControlPlaneClient } from "./lib/control-plane-client"
@@ -335,7 +333,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     internalApiKey,
     enclaveInternalApiKey,
     bridgeApiKey,
-    apiKeyService,
     botChannelService,
     linkPreviewService,
     linkFaviconService,

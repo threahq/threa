@@ -1650,11 +1650,12 @@ describe("archived-scratchpad wind-down", () => {
     let archived = true
     const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input)
-      const body = url.endsWith("/streams/stream_root")
-        ? { data: { archivedAt: archived ? "2026-07-20T10:00:00.000Z" : null } }
-        : url.endsWith("/bot-runtime/sessions")
-          ? { data: { rootStreamId: "stream_root", runtimeSessionId: "runtime" } }
-          : { data: {} }
+      let body: { data: Record<string, unknown> } = { data: {} }
+      if (url.endsWith("/streams/stream_root")) {
+        body = { data: { archivedAt: archived ? "2026-07-20T10:00:00.000Z" : null } }
+      } else if (url.endsWith("/bot-runtime/sessions")) {
+        body = { data: { rootStreamId: "stream_root", runtimeSessionId: "runtime" } }
+      }
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
     })
     try {

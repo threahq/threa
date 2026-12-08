@@ -213,7 +213,7 @@ describe("attachment handlers safety gating", () => {
     const streamService = {
       tryAccess: mock(() => Promise.resolve(null)),
     } as any
-    const grantSpy = spyOn(SharedMessageRepository, "listSourcesGrantedToViewer").mockResolvedValue(new Set())
+    spyOn(SharedMessageRepository, "listSourcesGrantedToViewer").mockResolvedValue(new Set())
     const refSpy = spyOn(AttachmentReferenceRepository, "hasViewerAccessByReference").mockResolvedValue(true)
 
     const handlers = createAttachmentHandlers({

@@ -123,7 +123,8 @@ page.evaluate(() => {
     .filter((animation) => animation.id === "pane-glide")
     .map((animation) => {
       const target = (animation.effect as KeyframeEffect).target
-      return target === host ? "host" : host.contains(target) ? "child" : "elsewhere"
+      if (target === host) return "host"
+      return host.contains(target) ? "child" : "elsewhere"
     })
 })
 

@@ -244,7 +244,6 @@ async function ownerBuildsSealedClaim(
   overrides: Partial<ClaimedInvocation> = {},
   promptExtras?: SealedPayloadExtras
 ) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [bik] = await (session as any).bik.ensure()
   if (!bik) throw new Error("no key")
   const ssk = new Uint8Array(32)
@@ -309,7 +308,6 @@ async function ownerBuildsSealedClaim(
   return { invocation, openSealed, openSealedPayload }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const drain = (session: RemoteSession) => (session as any).claimDrain() as Promise<void>
 
 async function startSealedTurn(delegate: Partial<RemoteSessionDelegate> = {}, promptExtras?: SealedPayloadExtras) {
@@ -778,7 +776,6 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
     const owner = await ownerKeyPair()
     const { session, calls } = makeE2eCreateSession({ e2eEnabledOnCreate: true })
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await (session as any).ensureLink()
 
     expect(calls.createBodies[0]?.e2e).toEqual({ ownerKeyId: "uik_owner" })
@@ -806,7 +803,6 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
     await ownerKeyPair()
     const { session, calls } = makeE2eCreateSession({ e2eEnabledOnCreate: true, provisionFailures: 2 })
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await (session as any).ensureLink()
 
     expect(calls.provisioned).toHaveLength(1)

@@ -81,7 +81,7 @@ export async function failSessionWithLifecycle(
   error: string,
   onFailed?: (tx: Querier) => Promise<void>
 ): Promise<boolean> {
-  const { id: sessionId, workspaceId, streamId, personaId } = session
+  const { id: sessionId, workspaceId, streamId } = session
   const stream = await StreamRepository.findById(pool, workspaceId, streamId)
 
   // Mark FAILED + write the lifecycle event in one transaction (INV-7), and only

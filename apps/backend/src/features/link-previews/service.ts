@@ -238,7 +238,6 @@ export class LinkPreviewService {
   ): Promise<void> {
     await withTransaction(this.deps.pool, async (client) => {
       const completedPreviews: LinkPreviewSummary[] = []
-      let hasNewWrites = false
 
       for (const { id, metadata, skipped, overwrite } of fetchResults) {
         if (skipped) {
@@ -254,7 +253,6 @@ export class LinkPreviewService {
           ? await LinkPreviewRepository.overwriteMetadata(client, workspaceId, id, metadata)
           : await LinkPreviewRepository.updateMetadata(client, workspaceId, id, metadata)
         if (updated && updated.status === "completed") {
-          hasNewWrites = true
           completedPreviews.push(toLinkPreviewSummary(updated, completedPreviews.length))
         } else if (!updated) {
           // Row already completed by a concurrent worker (WHERE status='pending' didn't match)

@@ -56,7 +56,7 @@ describe("Stream Bootstrap E2E", () => {
     const ownerClient = new TestClient()
     const memberClient = new TestClient()
 
-    const owner = await loginAs(ownerClient, testEmail("owner-append"), "Owner Append")
+    await loginAs(ownerClient, testEmail("owner-append"), "Owner Append")
     const workspace = await createWorkspace(ownerClient, `Stream Bootstrap Append ${testRunId}`)
 
     const member = await loginAs(memberClient, testEmail("member-append"), "Member Append")

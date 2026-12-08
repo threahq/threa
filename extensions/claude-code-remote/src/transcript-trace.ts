@@ -206,7 +206,9 @@ function safeToolArgumentSummary(name: string, input: unknown): string {
   const lower = name.toLowerCase()
   if (lower === "bash") return "Shell command omitted for safety."
   if (lower === "read" || lower === "write" || lower === "edit" || lower === "notebookedit") {
-    const action = lower === "read" ? "Read" : lower === "write" ? "Write" : "Edit"
+    let action = "Edit"
+    if (lower === "read") action = "Read"
+    else if (lower === "write") action = "Write"
     return `${action} target: ${safeFileSummary(toolInputPath(input))}. File contents and patches omitted for safety.`
   }
   if (lower === "grep" || lower === "glob") return "Search arguments omitted for safety."

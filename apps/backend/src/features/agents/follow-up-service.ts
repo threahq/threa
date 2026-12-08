@@ -7,7 +7,6 @@ import { OutboxRepository } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import {
   AuthorTypes,
-  FollowUpStatuses,
   type AuthorType,
   type AgentFollowUpScheduledEventPayload,
   type AgentFollowUpCancelledEventPayload,

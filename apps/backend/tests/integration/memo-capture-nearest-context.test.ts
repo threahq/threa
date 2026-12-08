@@ -43,7 +43,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
   let pool: Pool
   let nextSequence = 1n
   let nextAxis = 100
-  let contextEmbeddings = 0
 
   async function seedChannel(): Promise<Channel> {
     const ws = workspaceId()
@@ -173,7 +172,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
         embedBatch: async (texts: string[], opts: { functionId: string }) => {
           if (texts.some((text) => !text.trim())) throw new Error("embedding input is empty")
           if (opts.functionId === "memo-context-embedding") {
-            contextEmbeddings++
             if (contextEmbedError) throw contextEmbedError
           }
           return texts.map(() => (opts.functionId === "memo-context-embedding" ? axis(TOPIC_AXIS) : axis(nextAxis++)))

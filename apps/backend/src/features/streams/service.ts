@@ -1,14 +1,7 @@
 import { z } from "zod"
 import { Pool } from "pg"
 import { withClient, withTransaction, type Querier } from "../../db"
-import {
-  StreamRepository,
-  Stream,
-  StreamWithPreview,
-  LastMessagePreview,
-  type DmPeer,
-  type UpdateStreamParams,
-} from "./repository"
+import { StreamRepository, Stream, StreamWithPreview, type DmPeer, type UpdateStreamParams } from "./repository"
 import { StreamMemberRepository, StreamMember } from "./member-repository"
 import { StreamDirectoryStatsRepository } from "./directory-stats-repository"
 import { ReadStateRepository, type StreamReadState } from "./read-state-repository"
@@ -100,13 +93,12 @@ import {
   STREAM_DISPLAY_NAME_MAX_LENGTH,
   NotificationLevels,
 } from "@threahq/types"
-import { ContextBagRepository, PersonaRepository, assertAssignablePersona } from "../agents"
+import { ContextBagRepository, assertAssignablePersona } from "../agents"
 import { draftStreamUniquenessKey } from "../drafts"
 import { DocRepository } from "../docs"
 import { E2eStreamsRepository, E2eStreamActorsRepository, StreamE2eKeyWrapsRepository } from "../e2e-streams"
 import { DynamicNamingStateRepository } from "../dynamic-naming/state-repository"
 import type { E2eStream, StreamE2eKeyWrap } from "../e2e-streams"
-import { UserE2eKeysRepository } from "../user-e2e-keys"
 import { EnclaveRuntimesRepository, ENCLAVE_RUNTIME_STALENESS_MS } from "../enclave-runtimes"
 // Deep imports (not the barrel): the bot-runtimes/public-api barrels pull their
 // services, which risk a cycle back into streams. These repository modules are

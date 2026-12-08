@@ -3,7 +3,7 @@ import { logger } from "./lib/logger"
 import { classifyGlobalCrash, serializeCrashReason } from "./lib/crash-policy"
 import { runWithShutdownWatchdog } from "@threahq/backend-common"
 
-const { server, stop, fastShutdown, analyticsReporter } = await startServer()
+const { stop, fastShutdown, analyticsReporter } = await startServer()
 
 // Hard ceiling on graceful shutdown. `stop()` drains the pools, and `pool.end()`
 // blocks on an unreachable Postgres — that wedged the process half-dead for ~24

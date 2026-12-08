@@ -117,11 +117,9 @@ const queryString = requiredQuery.length
 // copyable curl matches what Run sends (and is valid). Otherwise derive it from
 // the schema, with editable placeholders for path ids the reader must supply.
 const exampleUrl = run ? run.path : `{{baseUrl}}${tokenizePath(path)}${queryString}`
-const exampleBodyStr = run?.body
-  ? JSON.stringify(JSON.parse(run.body), null, 2)
-  : bodySchema
-    ? JSON.stringify(exampleBody(bodySchema), null, 2)
-    : null
+let exampleBodyStr: string | null = null
+if (run?.body) exampleBodyStr = JSON.stringify(JSON.parse(run.body), null, 2)
+else if (bodySchema) exampleBodyStr = JSON.stringify(exampleBody(bodySchema), null, 2)
 
 let curl: string
 if (method === "get") {

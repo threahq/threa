@@ -236,7 +236,10 @@ export class BotRuntimeTransport {
           if (socket !== this.socket) return
           this.helloInFlight = false
           if (error || !isObject(ack) || ack.ok !== true) {
-            this.logFn(`bot:hello rejected: ${error ? summarize(error) : isObject(ack) ? String(ack.error) : "no ack"}`)
+            let reason = "no ack"
+            if (error) reason = summarize(error)
+            else if (isObject(ack)) reason = String(ack.error)
+            this.logFn(`bot:hello rejected: ${reason}`)
             this.teardownSocket()
             this.scheduleRedial()
             return

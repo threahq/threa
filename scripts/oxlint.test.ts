@@ -10,7 +10,7 @@ const FIXTURE_DIR = path.join(REPO_ROOT, "scripts/oxlint-fixtures")
 
 const EXEMPTED: Record<string, OxlintFixtureCase> = {
   "apps/frontend/src/components/Exempted.tsx": {
-    source: "function View() { return <button onClick={() => navigate('/x')}>go</button> }",
+    source: "export function View() { return <button onClick={() => navigate('/x')}>go</button> }",
   },
 }
 const exemptionOverrides = appOverrides("frontend", [

@@ -115,7 +115,6 @@ export function createWorkspaceHandlers({
   labelService,
   labelAssignmentService,
   onboardingService,
-  workosOrgService,
   callService,
   pool,
   analytics,

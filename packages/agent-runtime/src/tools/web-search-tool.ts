@@ -139,7 +139,9 @@ ${recencyGroundingBullet}
       const pages = openPage
         ? await openPages(openPage, kept, stale, signal)
         : kept.map((page, index) => ({ ...page, contradicted: stale[index] === true }))
-      const note = verdict?.offTopic ? OFF_TOPIC_NOTE : verdict?.ambiguous ? AMBIGUOUS_NOTE : undefined
+      let note: string | undefined
+      if (verdict?.offTopic) note = OFF_TOPIC_NOTE
+      else if (verdict?.ambiguous) note = AMBIGUOUS_NOTE
 
       const result: WebSearchResult = {
         query: sanitizedQuery,

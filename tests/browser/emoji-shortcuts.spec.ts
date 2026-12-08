@@ -45,7 +45,7 @@ test.describe("Emoji Shortcuts", () => {
   }
 
   test("should show emoji picker when typing colon", async ({ page }) => {
-    const editor = await setupComposerEditor(page)
+    await setupComposerEditor(page)
 
     // Type ":" to trigger emoji picker
     await page.keyboard.type(":")
@@ -107,7 +107,7 @@ test.describe("Emoji Shortcuts", () => {
   })
 
   test("should send a message ending in an emoticon as its emoji (e.g. :) smiley)", async ({ page }) => {
-    const editor = await setupWorkspaceWithEditor(page)
+    await setupWorkspaceWithEditor(page)
 
     // The colon triggers the emoji picker, but ")" has no matches
     await page.keyboard.type("hello :)")
@@ -123,7 +123,7 @@ test.describe("Emoji Shortcuts", () => {
   })
 
   test("should send message with Enter after dismissing emoji picker with Escape", async ({ page }) => {
-    const editor = await setupWorkspaceWithEditor(page)
+    await setupWorkspaceWithEditor(page)
 
     // Type ":" to trigger picker
     await page.keyboard.type("hello :")

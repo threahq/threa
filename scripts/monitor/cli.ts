@@ -52,13 +52,14 @@ THREA_PROD_DEFAULT_WORKSPACE from env, else ~/.threa.env.agents. Missing ones sk
 
 type Flags = Record<string, string | boolean | undefined>
 
+const DURATION_UNIT_MS: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 }
+
 export function parseDuration(value: string | undefined, fallbackMs: number): number {
   if (!value) return fallbackMs
   const match = /^(\d+)(ms|s|m|h)$/.exec(value.trim())
   if (!match) throw new Error(`bad duration: ${value} (use 30s, 5m, 2h)`)
   const amount = Number(match[1])
-  const unit = match[2]
-  return unit === "ms" ? amount : unit === "s" ? amount * 1000 : unit === "m" ? amount * 60_000 : amount * 3_600_000
+  return amount * DURATION_UNIT_MS[match[2]]
 }
 
 export function parseSince(value: string | undefined, now: Date): string | undefined {

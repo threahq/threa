@@ -85,7 +85,7 @@ async function createBotKey(
 
 async function setupTestWorkspace(): Promise<TestContext> {
   const client = new TestClient()
-  const user = await loginAs(client, testEmail("setup"), `CrudUser ${testRunId}`)
+  await loginAs(client, testEmail("setup"), `CrudUser ${testRunId}`)
   const workspace = await createWorkspace(client, `CRUD WS ${testRunId}`)
 
   const slug = `pub-crud-${testRunId}`

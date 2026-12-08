@@ -11,7 +11,6 @@
  */
 
 import { createDatabasePool, withClient } from "../src/db"
-import { logger } from "../src/lib/logger"
 
 const DATABASE_URL = process.env.DATABASE_URL!
 

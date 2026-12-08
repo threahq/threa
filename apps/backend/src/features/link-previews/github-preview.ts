@@ -1,6 +1,6 @@
 import { createHash } from "crypto"
 import { logger } from "../../lib/logger"
-import type { GitHubPreview, GitHubPreviewRepository, GitHubPreviewType } from "@threahq/types"
+import type { GitHubPreview, GitHubPreviewRepository } from "@threahq/types"
 import { GitHubPreviewTypes } from "@threahq/types"
 import type { UpdateLinkPreviewParams } from "./repository"
 import { parseGitHubUrl, type GitHubUrlMatch } from "./url-utils"
@@ -386,7 +386,7 @@ async function fetchFilePreview(
   const resolved = await resolveFileTarget(client, repository, parsed)
   if (!resolved) return null
 
-  const { ref, path, contentResponse } = resolved
+  const { contentResponse } = resolved
 
   if (
     !contentResponse ||

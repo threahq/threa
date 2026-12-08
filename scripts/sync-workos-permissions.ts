@@ -269,35 +269,6 @@ function isRoleDriftClean(drift: RoleDrift): boolean {
   )
 }
 
-function printDrift(drift: DriftReport): boolean {
-  const hasDrift = drift.missing.length > 0 || drift.stale.length > 0 || drift.orphans.length > 0
-
-  if (!hasDrift) {
-    console.log("No drift detected. WorkOS permissions match code definitions.")
-    return false
-  }
-
-  if (drift.missing.length > 0) {
-    console.log(`Missing in WorkOS (${drift.missing.length}):`)
-    for (const p of drift.missing) console.log(`  - ${p.slug} ("${p.name}")`)
-    console.log()
-  }
-
-  if (drift.stale.length > 0) {
-    console.log(`Out of date in WorkOS (${drift.stale.length}):`)
-    for (const p of drift.stale) console.log(`  - ${p.slug} (${p.fields.join(", ")} differ)`)
-    console.log()
-  }
-
-  if (drift.orphans.length > 0) {
-    console.log(`Orphans in WorkOS not in code (${drift.orphans.length}):`)
-    for (const p of drift.orphans) console.log(`  - ${p.slug} ("${p.name}") — delete via dashboard`)
-    console.log()
-  }
-
-  return true
-}
-
 async function check() {
   const apiKey = loadApiKey()
   const remote = await listPermissions(apiKey)
@@ -487,7 +458,9 @@ async function sync(dryRun: boolean) {
   }
 }
 
-const mode = process.argv.includes("--check") ? "check" : process.argv.includes("--dry-run") ? "dry-run" : "sync"
+let mode = "sync"
+if (process.argv.includes("--check")) mode = "check"
+else if (process.argv.includes("--dry-run")) mode = "dry-run"
 
 const run = mode === "check" ? check() : sync(mode === "dry-run")
 

@@ -3,7 +3,6 @@ import type { JSONContent } from "@threahq/types"
 import { normalizeContentJson } from "@threahq/prosemirror/schema"
 import { HttpError } from "../../lib/errors"
 import { validateRequest } from "../../lib/validation"
-import { deriveContentMarkdown } from "./content"
 import { createMessageSchema, normalizeContent, updateMessageSchema } from "./handlers"
 import { doc, paragraph, text } from "./content-json-fixtures"
 

@@ -38,7 +38,6 @@ import {
 } from "./evaluators"
 import {
   ARIADNE_AGENT_ID,
-  COMPANION_MODEL_ID,
   COMPANION_TEMPERATURE,
   COMPANION_SUMMARY_MODEL_ID,
   COMPANION_SUMMARY_TEMPERATURE,
@@ -75,7 +74,7 @@ import {
   AttachmentService,
   createMalwareScanner,
 } from "../../../src/features/attachments"
-import { createModelRegistry, DecisionsAvailability, type ModelRegistry } from "@threahq/agent-runtime"
+import { createModelRegistry, DecisionsAvailability } from "@threahq/agent-runtime"
 import { WorkspaceAIResidencyPolicy } from "../../../src/features/ai-usage"
 import type { StorageProvider } from "../../../src/lib/storage/s3-client"
 import type { Server } from "socket.io"

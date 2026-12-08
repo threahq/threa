@@ -44,7 +44,8 @@ function isExportedApi(node: ts.Node): boolean {
 
 function tsComments(path: string, src: string, publishedApi: boolean): CommentSpan[] {
   const javascript = /\.[cm]?jsx?$/.test(path)
-  const kind = path.endsWith(".tsx") ? ts.ScriptKind.TSX : javascript ? ts.ScriptKind.JSX : ts.ScriptKind.TS
+  let kind = javascript ? ts.ScriptKind.JSX : ts.ScriptKind.TS
+  if (path.endsWith(".tsx")) kind = ts.ScriptKind.TSX
   const sf = ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true, kind)
   const ranges = new Map<number, ts.CommentRange>()
   const keepTsdoc = new Set<number>()

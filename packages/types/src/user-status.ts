@@ -132,11 +132,7 @@ export function resolveNotificationPause(
   const manualActive =
     fields.notificationsPausedIndefinitely ||
     (fields.notificationsPausedUntil !== null && new Date(fields.notificationsPausedUntil).getTime() > now.getTime())
-  const manualUntil = fields.notificationsPausedIndefinitely
-    ? null
-    : manualActive
-      ? fields.notificationsPausedUntil
-      : null
+  const manualUntil = !fields.notificationsPausedIndefinitely && manualActive ? fields.notificationsPausedUntil : null
 
   if (!statusPauses && !manualActive) return null
   if (statusPauses && manualActive) {

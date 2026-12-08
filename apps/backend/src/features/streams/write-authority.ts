@@ -3,7 +3,6 @@ import {
   STREAM_TYPE_CAPABILITIES,
   StreamErrorCodes,
   StreamReadOnlyReasons,
-  StreamTypes,
   isChannelLike,
   isOpenVisibility,
   type StreamReadOnlyReason,

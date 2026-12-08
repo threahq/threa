@@ -28,7 +28,6 @@ import { MessageConversationStateRepository } from "./settling-repository"
 import { SETTLING_CONFIDENCE_THRESHOLD } from "./boundary-extraction/config"
 import { cutText, SAME_MOMENT_MS } from "./boundary-extraction/shared"
 import { resolveConversationDelivery } from "./conversation-delivery"
-import { emitAssignmentEvents } from "./assignment-events"
 import { resolveEventAnchoredParentConversationId } from "./parent-conversation"
 import { viewConversationsAsPartner } from "./partner-view"
 import {

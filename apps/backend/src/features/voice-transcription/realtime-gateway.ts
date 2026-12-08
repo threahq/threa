@@ -19,12 +19,7 @@ import { AISpendDeniedError } from "@threahq/agent-runtime"
 import { createSocketAuthMiddleware } from "../../lib/socket-auth"
 import { logger } from "../../lib/logger"
 import { HttpError } from "../../lib/errors"
-import {
-  voiceConfig,
-  resolveSteeringTerms,
-  VOICE_REPLACEMENT_ACK_TIMEOUT_MS,
-  VOICE_REPLACEMENT_SETTLE_MARGIN_MS,
-} from "./config"
+import { resolveSteeringTerms, VOICE_REPLACEMENT_ACK_TIMEOUT_MS, VOICE_REPLACEMENT_SETTLE_MARGIN_MS } from "./config"
 import type { VoiceTranscriptionService } from "./service"
 import type { Transcription, TranscriptionSession } from "./transcription/strategy"
 import type { PolishOutcome, PolishTranscript } from "./polish"

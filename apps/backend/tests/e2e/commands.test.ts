@@ -34,7 +34,7 @@ describe("Command Visibility E2E", () => {
     const clientB = new TestClient()
 
     const userA = await loginAs(clientA, testEmail("cmd-vis-a"), "User A")
-    const userB = await loginAs(clientB, testEmail("cmd-vis-b"), "User B")
+    await loginAs(clientB, testEmail("cmd-vis-b"), "User B")
 
     // User A creates workspace and channel
     const workspace = await createWorkspace(clientA, `Cmd Vis WS ${testRunId}`)

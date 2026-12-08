@@ -12,7 +12,7 @@ import type { CommandAvailabilityService } from "../commands"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
 import type { StreamConnectionService } from "../stream-connections"
 import { setAuditSubjects, type AuditSubjectRef } from "../access-log"
-import { EVENTS_DEFAULT_LIMIT, type StreamEvent } from "./event-repository"
+import { EVENTS_DEFAULT_LIMIT } from "./event-repository"
 import type { EventType, StreamType, E2eKeyWrapsResponse, ToolPrivacyPolicy, ToolPrivacyCategory } from "@threahq/types"
 import {
   ARIADNE_PERSONA_SLUG,

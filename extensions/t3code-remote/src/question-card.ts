@@ -42,11 +42,9 @@ export function questionCard(question: PendingQuestion, { skippable }: { skippab
   const listed = question.options.map((option) =>
     option.description ? `- **${option.label}**: ${option.description}` : `- **${option.label}**`
   )
-  const hint = question.multiSelect
-    ? "Pick one, or choose Other and list several in the note."
-    : other
-      ? "For Other, write your answer in the note."
-      : undefined
+  let hint: string | undefined
+  if (question.multiSelect) hint = "Pick one, or choose Other and list several in the note."
+  else if (other) hint = "For Other, write your answer in the note."
   // The list carries the options past the buttons, so a long question gives way before it does, down to half the body.
   const tail = [clip(listed.join("\n"), MAX_BODY_CHARS / 2), hint].filter(Boolean).join("\n\n")
   const asked = clip(question.question, MAX_BODY_CHARS - tail.length - 2)

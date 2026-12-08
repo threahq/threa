@@ -84,12 +84,9 @@ async function errorFrom(response: Response): Promise<LargeUploadError> {
       ? (body.details as Record<string, unknown>)
       : undefined
   const maxSizeBytes = details?.maxSizeBytes
-  const message =
-    typeof maxSizeBytes === "number"
-      ? `Over the ${formatSizeLimit(maxSizeBytes)} limit`
-      : typeof body.error === "string"
-        ? body.error
-        : `Threa API ${response.status} ${response.statusText}`
+  let message = `Threa API ${response.status} ${response.statusText}`
+  if (typeof maxSizeBytes === "number") message = `Over the ${formatSizeLimit(maxSizeBytes)} limit`
+  else if (typeof body.error === "string") message = body.error
   return new LargeUploadError({
     status: response.status,
     code: typeof body.code === "string" ? body.code : undefined,

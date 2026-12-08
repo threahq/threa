@@ -1,7 +1,6 @@
 import { createServer, Server } from "http"
 import { Server as SocketIOServer } from "socket.io"
 import { createAdapter } from "@socket.io/postgres-adapter"
-import { Pool } from "pg"
 import { createApp } from "./app"
 import { DelegationService, createDelegationExpirySweep, validateDelegationContextRefs } from "./features/delegations"
 import { DecisionService, createDecisionExpirySweep } from "./features/decisions"

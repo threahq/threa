@@ -115,11 +115,8 @@ const { title = areaConfig.title, description = areaConfig.description } = Astro
 // scripts/build-llms.ts after the build), advertised via <link rel="alternate">
 // and a footer link so agents and agent-driven readers can fetch plain markdown.
 const currentHref = nav.flatMap((g) => g.items).find((it) => it.slug === current)?.href
-const markdownHref = currentHref
-  ? currentHref === areaConfig.home
-    ? `${areaConfig.home}/index.md`
-    : `${currentHref}.md`
-  : null
+let markdownHref: string | null = null
+if (currentHref) markdownHref = currentHref === areaConfig.home ? `${areaConfig.home}/index.md` : `${currentHref}.md`
 
 // When a page's sections carry group labels (the API reference groups by tag),
 // render them as collapsible groups so a long list doesn't bury the rest of the

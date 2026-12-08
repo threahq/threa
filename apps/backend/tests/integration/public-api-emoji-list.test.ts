@@ -64,7 +64,6 @@ async function createUserKey(client: TestClient, workspaceId: string, scopes: st
 describe("public API emoji listing", () => {
   let pool: Pool
   let alpha: SeededWorkspace
-  let beta: SeededWorkspace
   let alphaUserKey: string
   let alphaBotKey: string
 
@@ -100,7 +99,7 @@ describe("public API emoji listing", () => {
   beforeAll(async () => {
     pool = createTestServerPool()
     alpha = await seedWorkspace("alpha", [`alpha_one_${runId}`, `alpha_two_${runId}`])
-    beta = await seedWorkspace("beta", [`beta_one_${runId}`])
+    await seedWorkspace("beta", [`beta_one_${runId}`])
 
     alphaUserKey = await createUserKey(alpha.client, alpha.workspaceId, ["messages:read"])
     const bot = await createBot(alpha.client, alpha.workspaceId, {

@@ -48,7 +48,6 @@ function makeRequest(path: string, method = "GET") {
 
 function mockFetchFn(response = new Response("ok")) {
   const fn = mock(() => Promise.resolve(response))
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   globalThis.fetch = fn as any
   return fn
 }
@@ -131,7 +130,6 @@ describe("workspace-router", () => {
     test("answers 502 when the region's backend cannot be reached", async () => {
       const originalFetch = globalThis.fetch
       const error = spyOn(console, "error").mockImplementation(() => {})
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       globalThis.fetch = mock(() => Promise.reject(new TypeError("Network connection lost."))) as any
       try {
         const res = await worker.fetch(makeRequest("/api/workspaces/ws_123/messages", "POST"), makeEnvWithKv())
@@ -163,16 +161,15 @@ describe("workspace-router", () => {
   describe("in-isolate region caching", () => {
     test("caches a control-plane resolution and a miss", async () => {
       const originalFetch = globalThis.fetch
-      const fn = mock((url: string) =>
-        Promise.resolve(
-          String(url).includes("/internal/workspaces/ws_known/region")
-            ? new Response(JSON.stringify({ region: "eu-north-1" }), { status: 200 })
-            : String(url).includes("/internal/workspaces/")
-              ? new Response("not found", { status: 404 })
-              : new Response('{"ok":true}', { status: 200 })
-        )
-      )
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const fn = mock((url: string) => {
+        if (String(url).includes("/internal/workspaces/ws_known/region")) {
+          return Promise.resolve(new Response(JSON.stringify({ region: "eu-north-1" }), { status: 200 }))
+        }
+        if (String(url).includes("/internal/workspaces/")) {
+          return Promise.resolve(new Response("not found", { status: 404 }))
+        }
+        return Promise.resolve(new Response('{"ok":true}', { status: 200 }))
+      })
       globalThis.fetch = fn as any
       try {
         const env = makeEnv({ CONTROL_PLANE_URL: "http://cp", INTERNAL_API_KEY: "k" })

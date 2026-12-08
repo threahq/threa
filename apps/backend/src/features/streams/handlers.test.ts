@@ -323,13 +323,6 @@ describe("createStreamHandlers.create — allowedToolCategories", () => {
   })
 
   describe("binds the context bag to the aside", () => {
-    const viewport = (streamId: string) => ({
-      kind: "viewport",
-      streamId,
-      visibleMessageIds: ["msg_1"],
-      capturedAt: "2026-08-21T10:00:00.000Z",
-    })
-
     it("rejects an aside whose bag carries a non-aside intent and never creates", async () => {
       const create = mock(async () => ({ id: "stream_aside" }))
       const handlers = makeHandlers({ create: create as unknown as StreamService["create"] })

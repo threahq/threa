@@ -1,22 +1,15 @@
 import { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 import { unscopedSqlAllowlist } from "./allowlists/workspace-scoped-sql.js"
-import {
-  dotenvRestrictedImportPattern,
-  providerSdkRestrictedImportPattern,
-  testRestrictedProperties,
-} from "./patterns.js"
+import { dotenvRestrictedImportPattern, providerSdkRestrictedImportPattern } from "./patterns.js"
 import noButtonNavigation from "./rules/no-button-navigation.js"
+import noDisabledTests from "./rules/no-disabled-tests.js"
+import noModuleMock from "./rules/no-module-mock.js"
 import noNestedComponentDefinitions from "./rules/no-nested-component-definitions.js"
 import noQueryClientGetQueryDataInRender from "./rules/no-queryclient-getquerydata-in-render.js"
 import noSqlTextAssertion from "./rules/no-sql-text-assertion.js"
 import workspaceScopedSql from "./rules/workspace-scoped-sql.js"
 
-export {
-  dotenvRestrictedImportPattern,
-  providerSdkRestrictedImportPattern,
-  testRestrictedProperties,
-  viMockRestrictedSyntax,
-} from "./patterns.js"
+export { dotenvRestrictedImportPattern, providerSdkRestrictedImportPattern } from "./patterns.js"
 export { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 export { unscopedSqlAllowlist, workspaceIdExemptTables } from "./allowlists/workspace-scoped-sql.js"
 
@@ -25,6 +18,8 @@ const threaPlugin = {
     "no-nested-component-definitions": noNestedComponentDefinitions,
     "no-queryclient-getquerydata-in-render": noQueryClientGetQueryDataInRender,
     "no-button-navigation": noButtonNavigation,
+    "no-disabled-tests": noDisabledTests,
+    "no-module-mock": noModuleMock,
     "no-sql-text-assertion": noSqlTextAssertion,
     "workspace-scoped-sql": workspaceScopedSql,
   },
@@ -61,16 +56,11 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
       languageOptions: { parser, parserOptions: { ecmaVersion: "latest", sourceType: "module" } },
       plugins: { "@typescript-eslint": tsPlugin, threa: threaPlugin },
       rules: {
-        "no-nested-ternary": "error",
         "no-restricted-imports": [
           "error",
           { patterns: [dotenvRestrictedImportPattern, providerSdkRestrictedImportPattern] },
         ],
       },
-    },
-    {
-      files: ["src/**/*.test.ts"],
-      rules: { "no-restricted-properties": ["error", ...testRestrictedProperties] },
     },
     {
       files: ["src/**/*.test.ts"],

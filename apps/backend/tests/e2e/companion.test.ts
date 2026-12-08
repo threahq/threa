@@ -8,7 +8,7 @@
  * 4. Real-time events are broadcast for companion responses
  */
 
-import { describe, test, expect, beforeAll, afterAll, beforeEach, afterEach, setDefaultTimeout } from "bun:test"
+import { describe, test, expect, beforeAll, beforeEach, afterEach, setDefaultTimeout } from "bun:test"
 
 // Companion jobs are queued; full e2e runs many files and can delay persona.agent.
 // Must exceed waitForCompanionResponse (60s) plus setup or Bun kills the test first.
@@ -62,23 +62,6 @@ async function connectSocket(socket: Socket, timeoutMs: number = 5000): Promise<
     })
 
     socket.connect()
-  })
-}
-
-function waitForEvent<T = unknown>(socket: Socket, eventName: string, timeoutMs: number = 10000): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      socket.off(eventName, handler)
-      reject(new Error(`Timeout waiting for event: ${eventName}`))
-    }, timeoutMs)
-
-    const handler = (data: T) => {
-      clearTimeout(timeout)
-      socket.off(eventName, handler)
-      resolve(data)
-    }
-
-    socket.on(eventName, handler)
   })
 }
 
