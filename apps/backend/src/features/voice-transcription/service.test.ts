@@ -179,6 +179,15 @@ describe("VoiceTranscriptionService finalize paths", () => {
     const service = makeService()
     await expect(service.finishSession(params)).resolves.toBeUndefined()
   })
+
+  test("should not record cost when finalize returns already_final", async () => {
+    spyOn(VoiceSessionRepository, "finalizeOwned").mockResolvedValue("already_final")
+    spyOn(VoiceSessionRepository, "findOwned").mockResolvedValue(makeRow({ status: "finished" }))
+    const recordUsageInTransaction = mock(async () => {})
+    const service = makeService({ costService: { recordUsageInTransaction } })
+    await service.finishSession(params)
+    expect(recordUsageInTransaction).not.toHaveBeenCalled()
+  })
 })
 
 describe("VoiceTranscriptionService.expireStaleSessions", () => {

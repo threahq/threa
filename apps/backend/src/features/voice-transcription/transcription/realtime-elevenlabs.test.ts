@@ -76,6 +76,11 @@ describe("RealtimeElevenLabsStrategy connect", () => {
     expect(socket.options).toMatchObject({ headers: { "xi-api-key": "secret-key" } })
   })
 
+  test("should connect with commit_strategy=vad", async () => {
+    const { socket } = await openSession()
+    expect(new URLSearchParams(socket.url.split("?")[1]).get("commit_strategy")).toBe("vad")
+  })
+
   test("drops keyterms over the 20-char realtime limit instead of truncating them", async () => {
     const strategy = new RealtimeElevenLabsStrategy({ apiKey: "k" })
     const tooLong = "x".repeat(21)

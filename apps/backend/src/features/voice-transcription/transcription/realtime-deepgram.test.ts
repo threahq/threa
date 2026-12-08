@@ -78,6 +78,15 @@ describe("RealtimeDeepgramStrategy connect", () => {
     expect(socket.options).toMatchObject({ headers: { Authorization: "Token secret-key" } })
   })
 
+  test("should connect with language=multi and endpointing when no language is given", async () => {
+    const { socket } = await openSession()
+    const params = new URLSearchParams(socket.url.split("?")[1])
+    expect({ language: params.get("language"), endpointing: params.get("endpointing") }).toEqual({
+      language: "multi",
+      endpointing: "300",
+    })
+  })
+
   test("appends a keyterm param per steering word (Nova-3 keyterm prompting)", async () => {
     const strategy = new RealtimeDeepgramStrategy({ apiKey: "k" })
     const p = strategy.open({ model: "deepgram:nova-3", vocabulary: ["Threa", "Ariadne", "  ", "Langfuse"] })
