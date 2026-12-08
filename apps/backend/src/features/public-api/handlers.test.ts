@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { PI_TOOL_TRACE_FORMAT, PiToolTraceSectionLabels } from "@threahq/types"
 import { sanitizeInvocationStepContent } from "./sanitize"
+import { plaintextMessageBody } from "./handlers"
 
 function parse(content: string) {
   return JSON.parse(content) as Record<string, unknown>
@@ -80,5 +81,11 @@ describe("sanitizeInvocationStepContent", () => {
     const result = sanitizeInvocationStepContent("token=AKIAABCDEFGHIJKLMNOP")
     expect(result).not.toContain("AKIA")
     expect(result).toContain("[REDACTED]")
+  })
+})
+
+describe("plaintextMessageBody", () => {
+  test("should list inline attachment references for the access gate when a markdown send cites them", () => {
+    expect(plaintextMessageBody("see [plan.png](attachment:attach_inline)").attachmentIds).toEqual(["attach_inline"])
   })
 })

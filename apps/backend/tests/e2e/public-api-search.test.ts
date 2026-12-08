@@ -166,5 +166,15 @@ describe("Public API v1 — Message Search", () => {
       const filterData = (await filterRes.json()) as { data: Array<{ streamId: string }> }
       expect(filterData.data.map((r) => r.streamId).sort()).toEqual([privateChannel.id, thread.id].sort())
     })
+
+    test("should return no results when the streams filter resolves to no stream", async () => {
+      const res = await publicApiRequest(
+        ctx.workspaceId,
+        { query: ctx.keyword, streams: ["stream_00000000000000000000000000"] },
+        ctx.botApiKey
+      )
+
+      expect({ status: res.status, body: await res.json() }).toEqual({ status: 200, body: { data: [], slots: {} } })
+    })
   })
 })
