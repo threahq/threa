@@ -307,7 +307,7 @@ Check, in order:
    - `placement_changed`: an upsert names a different container or thread parent than the stored one, for a message already stored or for a reply whose thread already hangs under another container. Messages and threads do not move.
    - `container_off`: memory is off for the message's container, or the container is hidden. See [Channels and the memory switch](#channels-and-the-memory-switch) and [Hiding and deleting a container](#hiding-and-deleting-a-container).
 
-   A body that fails validation is a 400 `VALIDATION_ERROR` and applies nothing; `details` names each failing op by index and field.
+   A body that fails validation is a 400 `VALIDATION_ERROR` and applies nothing; `details` names each failing op by index and field. A body that is not JSON is a 400 `INVALID_PAYLOAD`, and a batch over 5 MB is a 413 `PAYLOAD_TOO_LARGE`; neither applies anything.
 
    A message with so many unclosed `[` that parsing it would stall the service is stored as plain text: its formatting is dropped and its mentions stay unresolved. The service logs a warning with the message's external id when it does this.
 

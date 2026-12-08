@@ -36,6 +36,30 @@ const req = { path: "/x", method: "GET" } as unknown as Request
 const next = (() => {}) as unknown as NextFunction
 
 describe("errorHandler", () => {
+  test("answers a body-parser failure with its 4xx status and a stable code, never reporting it", () => {
+    const reporter = makeRecordingReporter()
+    const errorHandler = createErrorHandler({ analyticsReporter: reporter })
+    const bodyParserError = (type: string, status: number) =>
+      Object.assign(new Error("Unexpected token n in JSON at position 1: {not json"), { type, status })
+    const answer = (err: Error) => {
+      const res = makeRes()
+      errorHandler(err, req, res, next)
+      return { status: res.statusCode, body: res.body }
+    }
+
+    expect({
+      malformed: answer(bodyParserError("entity.parse.failed", 400)),
+      oversized: answer(bodyParserError("entity.too.large", 413)),
+      charset: answer(bodyParserError("charset.unsupported", 415)),
+      reported: reporter.calls,
+    }).toEqual({
+      malformed: { status: 400, body: { error: "Request body is not valid JSON", code: "INVALID_PAYLOAD" } },
+      oversized: { status: 413, body: { error: "Request body is too large", code: "PAYLOAD_TOO_LARGE" } },
+      charset: { status: 415, body: { error: "Request body could not be read", code: "INVALID_PAYLOAD" } },
+      reported: [],
+    })
+  })
+
   test("formats an HttpError with status, message, code, and details", () => {
     const res = makeRes()
     const errorHandler = createErrorHandler({ analyticsReporter: makeRecordingReporter() })

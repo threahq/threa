@@ -21,6 +21,21 @@ export function sanitizeRoutePath(path: string): string {
 }
 
 /**
+ * A body-parser failure: every one carries a string `type` and a 4xx `status`. Its message can quote the raw body, so
+ * the answer is fixed text and the failure is the client's, never reported.
+ */
+function bodyParserFailure(err: Error): HttpError | null {
+  const { type, status } = err as { type?: unknown; status?: unknown }
+  if (typeof type !== "string" || typeof status !== "number" || status < 400 || status >= 500) return null
+  if (type === "entity.too.large")
+    return new HttpError("Request body is too large", { status, code: "PAYLOAD_TOO_LARGE" })
+  if (type === "entity.parse.failed") {
+    return new HttpError("Request body is not valid JSON", { status, code: "INVALID_PAYLOAD" })
+  }
+  return new HttpError("Request body could not be read", { status, code: "INVALID_PAYLOAD" })
+}
+
+/**
  * Shared error middleware. Always returns JSON so API clients never have to
  * fall back to parsing Express' HTML error pages for unexpected failures.
  * Known `HttpError`s carry their own status/code; everything else is logged,
@@ -34,7 +49,8 @@ export function createErrorHandler(deps: {
   analyticsReporter: AnalyticsReporter
   isAnonymous?: (req: Request) => boolean
 }) {
-  return function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
+  return function errorHandler(thrown: Error, req: Request, res: Response, _next: NextFunction): void {
+    const err = bodyParserFailure(thrown) ?? thrown
     if (err instanceof HttpError) {
       res.status(err.status).json({
         error: err.message,

@@ -738,4 +738,29 @@ describe("ingest API", () => {
     })
     expect(await messageEvents(ws.workspaceId)).toEqual([])
   })
+
+  test("a body that is not JSON is 400 INVALID_PAYLOAD and one over the limit is 413 PAYLOAD_TOO_LARGE", async () => {
+    const ws = await setUpWorkspace()
+    const personalKey = await app.personalKeyFor(ws.workspaceId, ws.users.ada)
+    const post = async (path: string, key: string, body: string) => {
+      const response = await fetch(`${app.baseUrl}${path}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body,
+      })
+      return { status: response.status, body: await response.json() }
+    }
+
+    expect({
+      malformed: await post("/api/ingest/v1/batch", ws.integrationKey, "{not json"),
+      oversized: await post(
+        `/api/v1/workspaces/${ws.workspaceId}/memos/recall`,
+        personalKey,
+        JSON.stringify({ query: "x".repeat(200_000) })
+      ),
+    }).toEqual({
+      malformed: { status: 400, body: { error: "Request body is not valid JSON", code: "INVALID_PAYLOAD" } },
+      oversized: { status: 413, body: { error: "Request body is too large", code: "PAYLOAD_TOO_LARGE" } },
+    })
+  })
 })
