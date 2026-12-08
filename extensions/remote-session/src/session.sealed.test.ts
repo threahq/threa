@@ -355,6 +355,27 @@ describe("sealed claim hydration + delivery", () => {
     expect(calls.complete).toHaveLength(0)
   })
 
+  test("should open a sealed claim against the root's key when the turn answers in a thread", async () => {
+    const delivered: string[] = []
+    const made = makeSealedSession({
+      deliverTurn: async (turn) => {
+        delivered.push(turn.content)
+      },
+    })
+    const { invocation } = await ownerBuildsSealedClaim(made.session, {
+      activeStreamId: "stream_thread",
+      responseStreamId: "stream_thread",
+    })
+    made.queue.push(invocation)
+
+    await drain(made.session)
+
+    expect({
+      opened: delivered.map((content) => content.includes("Please refactor the auth module")),
+      failed: made.calls.fail,
+    }).toEqual({ opened: [true], failed: [] })
+  })
+
   test("inbound refs on the trigger download, decrypt, and land in the turn manifest", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "sealed-inbound-"))
     tempDirs.push(cwd)
@@ -718,6 +739,7 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
       provisioned: [] as Array<{ streamId: string; body: { keyGeneration: number; wraps: unknown[] } }>,
       ownerKeyFetches: 0,
       presence: [] as Array<Record<string, unknown>>,
+      timeline: [] as Array<{ advertised: string[] } | { provisioned: string[] }>,
     }
     let remainingFailures = opts.provisionFailures ?? 0
     const client = {
@@ -742,6 +764,9 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
           throw new Error("transient")
         }
         calls.provisioned.push({ streamId, body })
+        calls.timeline.push({
+          provisioned: (body.wraps as Array<{ recipientKeyId: string }>).map((wrap) => wrap.recipientKeyId),
+        })
       },
       claim: async () => null,
     }
@@ -751,6 +776,9 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
       socketConnected: false,
       updatePresence: async (body: Record<string, unknown>) => {
         calls.presence.push(body)
+        calls.timeline.push({
+          advertised: ((body.e2eKeys ?? []) as Array<{ keyId: string }>).map((key) => key.keyId),
+        })
       },
       recordSteps: async () => true,
       recordSealedSteps: async () => true,
@@ -806,5 +834,22 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
     await (session as any).ensureLink()
 
     expect(calls.provisioned).toHaveLength(1)
+  })
+
+  test("should advertise the stream's bot key before provisioning the wraps addressed to it", async () => {
+    await ownerKeyPair()
+    const { session, calls } = makeE2eCreateSession({ e2eEnabledOnCreate: true, keyScope: "stream" })
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (session as any).ensureLink()
+
+    const provisionAt = calls.timeline.findIndex((entry) => "provisioned" in entry)
+    const botKeyId = (
+      calls.provisioned[0]!.body.wraps as Array<{ recipientKind: string; recipientKeyId: string }>
+    ).find((wrap) => wrap.recipientKind === "bot")!.recipientKeyId
+    const advertisedFirst = calls.timeline
+      .slice(0, provisionAt)
+      .flatMap((entry) => ("advertised" in entry ? entry.advertised : []))
+    expect(advertisedFirst).toContain(botKeyId)
   })
 })

@@ -310,6 +310,31 @@ describe("RemoteSession.sendInterim", () => {
     ;(session as unknown as { clearInflight: (id: string) => void }).clearInflight("binv_send")
   })
 
+  test("should keep the turn open past the idle timeout when it keeps sending progress", async () => {
+    jest.useFakeTimers()
+    const { client } = makeFakeClient()
+    const { transport } = makeFakeTransport()
+    const session = new RemoteSession({
+      config: makeConfig({ idleTimeoutMs: 1000 }),
+      client,
+      delegate: { deliverTurn: async () => {} },
+      runtime: RUNTIME,
+      transport,
+    })
+    try {
+      seedInflight(session, makeInvocation({ id: "binv_chatty" }))
+      jest.advanceTimersByTime(700)
+      await session.sendInterim("binv_chatty", "still going")
+      jest.advanceTimersByTime(700)
+      await flush()
+
+      expect(session.isInflight("binv_chatty")).toBe(true)
+    } finally {
+      await session.shutdown()
+      jest.useRealTimers()
+    }
+  })
+
   // The idle timeout is queued like any other post: it cannot cut in front of a
   // send already on the wire, and a send behind it lands as a follow-up.
   test("a send queued behind the idle timeout's completion posts as a follow-up", async () => {
@@ -950,6 +975,73 @@ describe("RemoteSession session-archived handling (grace window)", () => {
       ...overrides,
     }) as unknown as ThreaClient
 
+  test("should drop a link when the archive lands while session-create is in flight", async () => {
+    const created = gate()
+    const client = linkingClient({
+      createSession: async () => {
+        await created.promise
+        return {
+          linkId: "brsl_1",
+          rootStreamId: "stream_root",
+          activeStreamId: "stream_root",
+          runtimeSessionId: "rts-test",
+          streamUrlPath: "/w/ws_1/s/stream_root",
+        }
+      },
+    })
+    const linked: unknown[] = []
+    const { transport } = makeFakeTransport()
+    const session = new RemoteSession({
+      config: makeConfig(),
+      client,
+      delegate: { deliverTurn: async () => {}, onLinked: (link) => void linked.push(link) },
+      runtime: RUNTIME,
+      transport,
+      archiveGraceMs: 60_000,
+    })
+
+    const linking = withLink(session)
+    await asInternal(session).handleSessionArchived({ runtimeSessionId: "rts-test", rootStreamId: "stream_root" })
+    created.open()
+    await linking
+
+    expect({ link: asInternal(session).link, linked }).toEqual({ link: undefined, linked: [] })
+    await session.shutdown()
+  })
+
+  test("should drop a link when the archive lands while onLinked is running", async () => {
+    const callback = gate()
+    const { transport } = makeFakeTransport()
+    const session = new RemoteSession({
+      config: makeConfig(),
+      client: linkingClient({}),
+      delegate: { deliverTurn: async () => {}, onLinked: () => callback.promise },
+      runtime: RUNTIME,
+      transport,
+      archiveGraceMs: 60_000,
+    })
+
+    const linking = withLink(session)
+    await flush()
+    await asInternal(session).handleSessionArchived({ runtimeSessionId: "rts-test", rootStreamId: "stream_root" })
+    callback.open()
+    await linking
+
+    expect(asInternal(session).link).toBeUndefined()
+    await session.shutdown()
+  })
+
+  test("should stay attached when an archive push names a retired root", async () => {
+    const { transport } = makeFakeTransport()
+    const session = makeGraceSession({ client: linkingClient({}), transport, archiveGraceMs: 60_000 })
+    await withLink(session)
+
+    await asInternal(session).handleSessionArchived({ runtimeSessionId: "rts-test", rootStreamId: "stream_retired" })
+
+    expect(asInternal(session).archive.detached).toBe(false)
+    await session.shutdown()
+  })
+
   test("an archive with no push is caught by the backstop probe and winds down through the same grace window", async () => {
     let links = 0
     const client = linkingClient({
@@ -1099,6 +1191,22 @@ describe("RemoteSession.shutdown", () => {
       errorMessage: "Test runtime shut down",
     })
     expect((session as unknown as { inflight: Map<string, unknown> }).inflight.size).toBe(0)
+  })
+
+  test("should leave in-flight claims to lapse when the host is gone", async () => {
+    const failed: string[] = []
+    const client = {
+      fail: async (id: string) => {
+        failed.push(id)
+      },
+    } as unknown as ThreaClient
+    const { transport } = makeFakeTransport()
+    const session = makeSession(client, transport)
+    seedInflight(session, makeInvocation({ id: "binv_a" }))
+
+    await session.shutdown({ hostGone: true })
+
+    expect(failed).toEqual([])
   })
 })
 
@@ -1853,6 +1961,50 @@ describe("folding queued messages into one turn", () => {
     expect(completed.map((item) => item.id).sort()).toEqual(["binv_1", "binv_2", "binv_stop"])
     await session.shutdown()
   })
+
+  test("should leave another stream's message out of the fold when it is queued behind the primary", async () => {
+    const queue = [
+      makeInvocation({ id: "binv_1", promptMarkdown: "first" }),
+      makeInvocation({ id: "binv_other", promptMarkdown: "elsewhere", responseStreamId: "stream_other" }),
+    ]
+    const { session, delivered } = makeFoldSession(queue)
+
+    await asInternal(session).claimDrain()
+
+    expect({
+      turns: delivered.map((turn) => turn.invocationId),
+      folded: delivered[0]?.content.includes("elsewhere"),
+      stillQueued: queue.map((item) => item.id),
+    }).toEqual({ turns: ["binv_1"], folded: false, stillQueued: ["binv_other"] })
+    await session.shutdown()
+  })
+
+  test("should fail the folded messages and still run a swept /stop when delivery throws", async () => {
+    const stop = makeInvocation({
+      id: "binv_stop",
+      promptMarkdown: "/stop",
+      trigger: "session-control",
+      requiredCapability: "session-control",
+      metadata: { command: { executionKind: "bot-runtime", id: "cmd_1", name: "stop", args: "" } },
+    })
+    const { session, failed, completed } = makeFoldSession(
+      [makeInvocation({ id: "binv_1", promptMarkdown: "first" }), makeInvocation({ id: "binv_2" }), stop],
+      {
+        deliverTurn: async () => {
+          throw new Error("runtime unavailable")
+        },
+      }
+    )
+
+    await asInternal(session).claimDrain()
+
+    expect({
+      failed: failed.map((item) => item.id).sort(),
+      busy: session.isInflight("binv_1"),
+      completed: completed.map((item) => item.id),
+    }).toEqual({ failed: ["binv_1", "binv_2"], busy: false, completed: ["binv_stop"] })
+    await session.shutdown()
+  })
 })
 
 function plaintextUpdate(overrides: Partial<InvocationInputUpdate> = {}): InvocationInputUpdate {
@@ -2186,6 +2338,26 @@ describe("RemoteSession decisions", () => {
     await session.shutdown()
   })
 
+  test("should keep a turn blocked on an open card alive past the idle timeout when the socket is up", async () => {
+    jest.useFakeTimers()
+    const { session } = decisionSession({ socketConnected: true, config: { idleTimeoutMs: 1000 } })
+    try {
+      seedInflight(session, makeInvocation({ id: "binv_blocked", responseStreamId: "stream_root" }))
+      const pending = session.requestDecision(input).catch(() => undefined)
+      await flush()
+      jest.advanceTimersByTime(700)
+      await flush()
+      jest.advanceTimersByTime(700)
+      await flush()
+
+      expect(session.isInflight("binv_blocked")).toBe(true)
+      await session.shutdown()
+      await pending
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   test("posts the card with the session's runtime session id and resolves from the socket push", async () => {
     const { session, calls, push, pendingCount } = decisionSession()
     const pending = session.requestDecision(input)
@@ -2348,6 +2520,38 @@ describe("parallel turns across streams", () => {
     })
   })
 
+  test("should stop a mention-started channel turn when /stop is typed at the scratchpad root", async () => {
+    const h = makeParallelSession([
+      makeInvocation({
+        id: "binv_mention",
+        rootStreamId: "stream_channel",
+        activeStreamId: "stream_channel",
+        responseStreamId: "stream_channel",
+        trigger: "mention",
+      }),
+    ])
+    Object.assign(h.client as unknown as Record<string, unknown>, {
+      createSession: async () => ({
+        linkId: "brsl_1",
+        rootStreamId: "stream_root",
+        activeStreamId: "stream_root",
+        runtimeSessionId: "rts-test",
+        streamUrlPath: "/w/ws_1/s/stream_root",
+      }),
+    })
+    await (h.session as unknown as { ensureLink: () => Promise<void> }).ensureLink()
+    await claimDrain(h.session)
+    h.queue.push(controlCommand("binv_stop", "stream_root", "stop"))
+
+    await claimDrain(h.session)
+
+    expect({ interrupts: h.interrupts, completed: h.calls.complete.map((call) => call.id) }).toEqual({
+      interrupts: ["stream_channel"],
+      completed: ["binv_mention", "binv_stop"],
+    })
+    await h.session.shutdown()
+  })
+
   test("at capacity claims only session control and goes busy; one settle restores full caps", async () => {
     const h = makeParallelSession([plainMessage("binv_a", "stream_a"), plainMessage("binv_b", "stream_b")])
     await claimDrain(h.session)
@@ -2389,6 +2593,59 @@ describe("RemoteSession sealed keyring", () => {
       )
       expect(advertised).toEqual([["stream_a", "stream_b"], ["stream_b"]])
     } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("should carry the keyring on the first presence and on every hello when the session starts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "start-keyring-"))
+    const presences: Array<Record<string, unknown>> = []
+    const hellos: Array<Record<string, unknown>> = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      if (String(input).endsWith("/bot-runtime/presence")) presences.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify({ data: {} }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as unknown as typeof fetch)
+    const client = {
+      ...makeFakeClient().client,
+      getMe: async () => ({ kind: "bot" }),
+      createSession: async () => ({
+        linkId: "brsl_1",
+        rootStreamId: "stream_root",
+        activeStreamId: "stream_root",
+        runtimeSessionId: "rts-test",
+        streamUrlPath: "/w/ws_1/s/stream_root",
+      }),
+    } as unknown as ThreaClient
+    const session = new RemoteSession({
+      config: makeConfig({ keyStore: "file", keyDir: dir }),
+      client,
+      delegate: { deliverTurn: async () => {} },
+      runtime: RUNTIME,
+    })
+    try {
+      await session.start()
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const transport = (session as any).transport
+      transport.socket = {
+        timeout: () => ({ emit: (_event: string, payload: Record<string, unknown>) => void hellos.push(payload) }),
+        emit: () => {},
+        on: () => {},
+        removeAllListeners: () => {},
+        disconnect: () => {},
+      }
+      transport.sendHello()
+
+      const keys = [{ keyId: expect.stringMatching(/^bik_/), publicKey: expect.any(String) }]
+      expect({ presence: presences[0]?.e2eKeys, hello: hellos[0]?.e2eKeys }).toEqual({ presence: keys, hello: keys })
+    } finally {
+      await session.shutdown()
+      fetchSpy.mockRestore()
       rmSync(dir, { recursive: true, force: true })
     }
   })

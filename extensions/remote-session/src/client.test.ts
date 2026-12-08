@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fetchAttachmentBytes } from "./attachments"
 import { ThreaApiError, ThreaClient } from "./client"
+import { DelegationClient } from "./delegation-client"
 
 const fetchSpy = spyOn(globalThis, "fetch")
 
@@ -37,7 +39,33 @@ describe("stalled response bodies reject at the fetch timeout", () => {
     })
     await expect(client.getMe()).rejects.toThrow()
   })
+
+  it("should reject a delegation request when its body stalls past the fetch timeout", async () => {
+    fetchSpy.mockImplementation(stalledFetch)
+    const client = new DelegationClient({
+      baseUrl: "https://example.test",
+      workspaceId: "ws_1",
+      apiKey: "key",
+      fetchTimeoutMs: 25,
+    })
+    expect(await settleWithin(client.get("dlg_1"))).toBe("rejected")
+  })
+
+  it("should reject an attachment download when its body stalls past the timeout", async () => {
+    fetchSpy.mockImplementation(stalledFetch)
+    expect(await settleWithin(fetchAttachmentBytes("https://storage.test/x", 25))).toBe("rejected")
+  })
 })
+
+function settleWithin(promise: Promise<unknown>): Promise<string> {
+  return Promise.race([
+    promise.then(
+      () => "resolved",
+      () => "rejected"
+    ),
+    Bun.sleep(1_000).then(() => "still stalled"),
+  ])
+}
 
 function jsonFetch(body: unknown): typeof fetch {
   return (async () =>
