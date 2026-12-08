@@ -49,16 +49,14 @@ export async function suggestCapturedActionItems(
       const replaced = captured.get(id)
       return replaced ? [id, ...replacedChain(replaced)] : [id]
     })
-  const owners = params.memos.flatMap((memo) =>
-    memo.knowledgeType === KnowledgeTypes.ACTION_ITEM && memo.ownerUserId ? [memo.ownerUserId] : []
+  const ownedActionItems = params.memos.filter(
+    (memo): memo is CapturedMemo & { ownerUserId: string } =>
+      memo.knowledgeType === KnowledgeTypes.ACTION_ITEM && !!memo.ownerUserId
   )
-  const readers = await listUsersWithStreamAccess(tx, workspaceId, streamId, [...new Set(owners)])
-  const suggestions: MemoSuggestionParams[] = params.memos.flatMap((memo) =>
-    memo.knowledgeType === KnowledgeTypes.ACTION_ITEM &&
-    memo.ownerUserId &&
-    readers.has(memo.ownerUserId) &&
-    memo.conversationId &&
-    !replacedInBatch.has(memo.memoId)
+  const owners = new Set(ownedActionItems.map((memo) => memo.ownerUserId))
+  const readers = await listUsersWithStreamAccess(tx, workspaceId, streamId, [...owners])
+  const suggestions: MemoSuggestionParams[] = ownedActionItems.flatMap((memo) =>
+    readers.has(memo.ownerUserId) && memo.conversationId && !replacedInBatch.has(memo.memoId)
       ? [
           {
             userId: memo.ownerUserId,
