@@ -283,6 +283,13 @@ describe("runClaudeCommand validation (paths that never touch tmux)", () => {
     })
   })
 
+  it("should refuse /spawn when the invocation comes from a thread session", async () => {
+    await expect(runSpawn("pi sidebar fix\nCollapse the sidebar.", "thread")).rejects.toThrow(
+      "Spawn is only available at the scratchpad itself, not inside a thread session."
+    )
+    expect(spawnEffects).toEqual({ specs: [], started: 0 })
+  })
+
   it("removes the brief and the claim when the harnessd launch fails", async () => {
     let briefFile: string | undefined
     let claimFile: string | undefined

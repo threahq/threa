@@ -123,6 +123,15 @@ describe("mapTranscriptLine redaction (headline mode)", () => {
   })
 })
 
+describe("mapTranscriptLine narration", () => {
+  test("should ship assistant narration in full when the mode is headline", () => {
+    const narration = "Fixed the race in auth.ts; the session token now refreshes before expiry."
+    expect(mapTranscriptLine(assistantLine([{ type: "text", text: narration }]), ctx("headline"))).toEqual([
+      { stepType: "thinking", content: narration, statusText: "Composing response…" },
+    ])
+  })
+})
+
 describe("mapTranscriptLine (commands mode)", () => {
   test("shows only Bash's command field", () => {
     const steps = mapTranscriptLine(
@@ -428,5 +437,51 @@ describe("TranscriptTracer", () => {
       ["c2", "started"],
       ["c2", undefined],
     ])
+  }, 10_000)
+
+  test("should call onApiError when an API-error line lands after the frame cap is spent", async () => {
+    const root = mkdtempSync(join(tmpdir(), "trace-projects-"))
+    const cwd = "/tmp/fake-worktree-cap-error"
+    const projectDir = join(root, encodeProjectDir(cwd))
+    mkdirSync(projectDir, { recursive: true })
+    const file = join(projectDir, "cap-error.jsonl")
+    writeFileSync(file, "")
+
+    const apiErrors: Array<{ invocationId: string; text: string }> = []
+    let batches = 0
+    const tracer = new TranscriptTracer({
+      projectsRoot: root,
+      cwd,
+      pollMs: 20,
+      maxFramesPerTurn: 1,
+      emit: async () => {
+        batches += 1
+        return true
+      },
+      onApiError: (invocationId, text) => void apiErrors.push({ invocationId, text }),
+    })
+    tracer.beginTurn("binv_cap_error")
+    appendFileSync(
+      file,
+      ["echo binv_cap_error", assistantLine([{ type: "text", text: "spends the only frame" }]), ""].join("\n")
+    )
+    const deadline = Date.now() + 3_000
+    while (batches === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    appendFileSync(
+      file,
+      `${JSON.stringify({
+        type: "assistant",
+        isApiErrorMessage: true,
+        message: { role: "assistant", content: [{ type: "text", text: "Claude usage limit reached" }] },
+      })}\n`
+    )
+    while (apiErrors.length === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    tracer.stop()
+
+    expect(apiErrors).toEqual([{ invocationId: "binv_cap_error", text: "Claude usage limit reached" }])
   }, 10_000)
 })

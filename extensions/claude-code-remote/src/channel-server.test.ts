@@ -305,6 +305,29 @@ const PERMISSION = {
   input_preview: '{"command":"bun run test","description":"Run the unit tests"}',
 }
 
+describe("ChannelServer turn delivery", () => {
+  test("should begin the transcript window before pushing the turn content when a turn is delivered", async () => {
+    const { internals } = stubbedTurnServer(makeConfig())
+    const order: string[] = []
+    const tracer = internals.tracer as unknown as { beginTurn: (invocationId: string) => void }
+    spyOn(tracer, "beginTurn").mockImplementation((invocationId: string) => void order.push(`begin:${invocationId}`))
+    spyOn(internals.mcp, "notification").mockImplementation(async (msg) => void order.push(`notify:${msg.method}`))
+
+    await internals.deliverToClaude({
+      invocationId: "binv_order",
+      streamId: "stream_turn",
+      rootStreamId: "stream_root",
+      sourceMessageId: "msg_binv_order",
+      content: "Do the thing",
+      messageText: "Do the thing",
+      attachments: [],
+      sealed: false,
+    })
+
+    expect(order).toEqual(["begin:binv_order", "notify:notifications/claude/channel"])
+  })
+})
+
 describe("ChannelServer permission decisions", () => {
   test("opens a decision card for the delivered turn and answers Claude Code with the verdict", async () => {
     const { server, internals, notifications, decisionRequests, deliver } = permissionServer()
