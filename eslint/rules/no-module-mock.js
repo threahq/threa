@@ -1,12 +1,11 @@
 import { importedName, staticPropertyName } from "../lib/ast.js"
 
+const VI_MODULE_MOCKS = new Set(["mock", "doMock", "unmock", "doUnmock"])
+const JEST_MODULE_MOCKS = new Set(["mock", "doMock", "unmock", "doUnmock", "setMock"])
+const GLOBAL_MOCKERS = { vi: VI_MODULE_MOCKS, jest: JEST_MODULE_MOCKS }
 const MODULE_MOCKERS = {
-  "bun:test": { mock: new Set(["module"]) },
-  vitest: { vi: new Set(["mock", "doMock", "unmock", "doUnmock"]) },
-}
-const GLOBAL_MOCKERS = {
-  vi: MODULE_MOCKERS.vitest.vi,
-  jest: new Set(["mock", "doMock", "unmock", "doUnmock", "setMock"]),
+  "bun:test": { mock: new Set(["module"]), ...GLOBAL_MOCKERS },
+  vitest: { vi: VI_MODULE_MOCKS },
 }
 
 export default {

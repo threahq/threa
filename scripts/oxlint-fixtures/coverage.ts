@@ -23,6 +23,10 @@ export default {
     source: "import { mock } from 'bun:test'\nmock.module('pg', () => ({}))",
     rule: "threa/no-module-mock",
   },
+  "extensions/bot-runtime-client/src/transport-test-helpers.ts": {
+    source: "import { mock } from 'bun:test'\nmock.module('socket.io-client', () => ({}))",
+    rule: "threa/no-module-mock",
+  },
   "apps/frontend/src/test/render-helpers.tsx": {
     source: "import { mock } from 'bun:test'\nmock.module('@/db', () => ({}))",
     rule: "threa/no-module-mock",

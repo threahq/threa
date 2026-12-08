@@ -10,6 +10,12 @@ const CASES: LintCase[] = [
     why: "a namespace import",
   },
   { code: "import { mock } from 'bun:test'\nmock['module']('x', () => ({}))", flagged: true, why: "a computed member" },
+  { code: "import { vi as v } from 'bun:test'\nv.mock('x')", flagged: true, why: "an alias of bun's vi" },
+  {
+    code: "import * as bun from 'bun:test'\nbun.jest.mock('x')",
+    flagged: true,
+    why: "bun's jest through a namespace import",
+  },
   { code: "vi.mock('x')", flagged: true, why: "global vi.mock" },
   { code: "import { vi as v } from 'vitest'\nv.doMock('x')", flagged: true, why: "an alias of vi" },
   { code: "vi.unmock('x')", flagged: true, why: "vi.unmock" },

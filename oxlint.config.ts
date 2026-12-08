@@ -54,11 +54,12 @@ export default {
           "error",
           { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none", ignoreRestSiblings: true },
         ],
+        "threa/no-module-mock": "error",
       },
     },
     {
       files: ["**/*.{test,spec}.{ts,tsx}", "**/tests/**/*.{ts,tsx}", "**/src/test/**/*.{ts,tsx}"],
-      rules: { "threa/no-disabled-tests": "error", "threa/no-module-mock": "error" },
+      rules: { "threa/no-disabled-tests": "error" },
     },
     ...apps.flatMap(([app, config]) => appOverrides(app, config)),
     {
