@@ -17,6 +17,9 @@ import * as syncEngineModule from "@/sync/sync-engine"
 import * as userProfileModule from "@/components/user-profile"
 import * as contextsModule from "@/contexts"
 import * as queueDraftModule from "@/hooks/use-queue-draft-message"
+import * as boardViewsModule from "@/hooks/use-board-views"
+import * as boardExclusionsStoreModule from "@/stores/board-exclusions-store"
+import { notifyComposePosted } from "@/stores/compose-overlay-store"
 // eslint-disable-next-line no-restricted-imports -- test seeds IDB directly to drive the real rail read path
 import { db } from "@/db"
 import { __resetConversationMessageSnapshots, seedConversationMessages } from "@/stores/conversation-messages-store"
@@ -359,6 +362,73 @@ describe("BoardPage", () => {
     expect(screen.queryByText(/update available/)).toBeNull()
     expect(screen.getByText("First card body.")).toBeTruthy()
     expect(screen.getByText("Second card body.")).toBeTruthy()
+  })
+})
+
+describe("BoardPage view rules", () => {
+  it("should land bare /board on the home lens when the saved-view list fails to load", async () => {
+    vi.mocked(contextsModule.usePreferencesOptional).mockReturnValue({
+      preferences: { boardDefaultLens: "mine", boardDefaultViewId: "boardview_1" },
+    } as unknown as ReturnType<typeof contextsModule.usePreferencesOptional>)
+    vi.spyOn(boardViewsModule, "useBoardViews").mockReturnValue({
+      data: undefined,
+      isError: true,
+    } as unknown as ReturnType<typeof boardViewsModule.useBoardViews>)
+    mountBoard([])
+
+    const probe = await screen.findByTestId("location")
+    await vi.waitFor(() => expect(probe.textContent).toBe(`/w/${WORKSPACE_ID}/board?lens=mine`))
+  })
+
+  it("should drop a card when its root is archived in the local index even though the cached post says rootArchived false", async () => {
+    vi.mocked(workspaceStoreModule.useWorkspaceStreams).mockReturnValue([
+      {
+        id: "stream_1",
+        workspaceId: WORKSPACE_ID,
+        type: "channel",
+        slug: "general",
+        archivedAt: "2026-06-22T13:00:00.000Z",
+      },
+    ] as never)
+    const archived = {
+      ...makePost({ id: "conv_archived" }, { contentMarkdown: "Archived root topic." }),
+      rootArchived: false,
+    }
+    const live = makePost({ id: "conv_live", streamId: "stream_2" }, { contentMarkdown: "Live root topic." })
+    mountBoard([archived, live], { entry: `/w/${WORKSPACE_ID}/board?lens=all` })
+
+    expect(await screen.findByText("Live root topic.")).toBeTruthy()
+    expect(screen.queryByText("Archived root topic.")).toBeNull()
+  })
+
+  it("should show a muted stream's cards when the view is scoped to it with ?in=", async () => {
+    vi.spyOn(boardExclusionsStoreModule, "useBoardMutedStreamIds").mockReturnValue(new Set(["stream_1"]))
+    mountBoard([makePost({}, { contentMarkdown: "Muted stream topic." })], {
+      entry: `/w/${WORKSPACE_ID}/board?lens=all&in=stream_1`,
+    })
+
+    expect(await screen.findByText("Muted stream topic.")).toBeTruthy()
+  })
+
+  it("should navigate to ?lens=all when the viewer posts from a filtered view", async () => {
+    mountBoard([makePost({}, { contentMarkdown: "Scoped topic." })], {
+      entry: `/w/${WORKSPACE_ID}/board?lens=mine&in=stream_1`,
+    })
+    const probe = await screen.findByTestId("location")
+
+    act(() => notifyComposePosted("conv_new"))
+
+    await vi.waitFor(() => expect(probe.textContent).toBe(`/w/${WORKSPACE_ID}/board?lens=all`))
+  })
+
+  it("should keep showing cached cards when the board refetch fails", async () => {
+    mountBoard([makePost({}, { contentMarkdown: "Cached topic." })], {
+      fail: true,
+      entry: `/w/${WORKSPACE_ID}/board?lens=all`,
+    })
+
+    expect(await screen.findByText("Cached topic.")).toBeTruthy()
+    expect(screen.queryByText("Couldn't load the board")).toBeNull()
   })
 })
 
