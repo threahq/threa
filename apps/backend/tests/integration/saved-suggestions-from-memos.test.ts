@@ -2,7 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import type { CapturedMemo } from "@threahq/memory"
 import { SavedMessagesService } from "../../src/features/saved-messages"
-import { SavedSuggestionsService, suggestCapturedActionItems } from "../../src/features/saved-suggestions"
+import {
+  SavedSuggestionsService,
+  suggestCapturedActionItems,
+  syncEditedSuggestions,
+} from "../../src/features/saved-suggestions"
 import { conversationId, memoId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { setupTestDatabase, withTransaction } from "./setup"
 
@@ -181,5 +185,33 @@ describe("suggestions written from captured action items", () => {
     }
 
     expect((await rows(ws)).map((row) => row.title)).toEqual(["Ship the beta"])
+  })
+
+  test("should keep a pending row's title, take the new abstract and commit when an edited memo's title collides with another of the owner's rows", async () => {
+    const ws = workspaceId()
+    const stream = streamId()
+    const conversation = conversationId()
+    const owner = userId()
+    const kept = actionItem({ owner, title: "Ship the beta", conversation })
+    const edited = actionItem({ owner, title: "Ship the beta build", conversation })
+    await record(ws, stream, [kept, edited])
+    await pool.query(
+      `INSERT INTO memos (id, workspace_id, memo_type, source_message_id, title, abstract, source_message_ids, participant_ids, knowledge_type)
+       VALUES ($1, $2, 'message', $3, 'Ship the beta', 'Ship it Monday.', '{}', '{}', 'action_item')`,
+      [edited.memoId, ws, messageId()]
+    )
+
+    await withTransaction(pool, (client) =>
+      syncEditedSuggestions(client, { workspaceId: ws, memoIds: [edited.memoId] })
+    )
+
+    const { rows: synced } = await pool.query<{ memo_id: string; title: string; context: string }>(
+      "SELECT memo_id, title, context FROM saved_suggestions WHERE workspace_id = $1 ORDER BY title",
+      [ws]
+    )
+    expect(synced).toEqual([
+      { memo_id: kept.memoId, title: "Ship the beta", context: "Ship the beta." },
+      { memo_id: edited.memoId, title: "Ship the beta build", context: "Ship it Monday." },
+    ])
   })
 })
