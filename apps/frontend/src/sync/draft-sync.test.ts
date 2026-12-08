@@ -276,6 +276,20 @@ describe("enqueueDraftUpsert / enqueueDraftDelete", () => {
     expect(third?.payload.priorWriteIds).toEqual([second?.payload.writeId, first?.payload.writeId])
   })
 
+  it("should enqueue a fresh op carrying lineage when forceNewOp is set over a never-attempted dupe", async () => {
+    await enqueueDraftUpsert(workspaceId, "draft_x")
+    const first = await upsertOp("draft_x")
+
+    await enqueueDraftUpsert(workspaceId, "draft_x", { forceNewOp: true })
+    const ops = await db.pendingOperations.where("type").equals("upsert_draft").toArray()
+
+    expect({
+      count: ops.length,
+      replaced: ops[0]?.id !== first?.id,
+      priorWriteIds: ops[0]?.payload.priorWriteIds,
+    }).toEqual({ count: 1, replaced: true, priorWriteIds: [first?.payload.writeId] })
+  })
+
   it("enqueueDraftDelete drops a queued push and adds a delete", async () => {
     await enqueueDraftUpsert(workspaceId, "draft_x")
     await enqueueDraftDelete(workspaceId, "draft_x")
@@ -366,6 +380,22 @@ describe("executeDraftUpsert", () => {
     const migrated = await db.drafts.get("draft_new")
     expect(migrated).toMatchObject({ contentJson: makeDoc("mine"), baseVersion: 1 })
     expect((await db.composerLoaded.get([workspaceId, scope]))?.draftId).toBe("draft_new")
+  })
+
+  it("should keep keystrokes saved during the split round-trip when migrating the draft id", async () => {
+    await db.drafts.put(localDraft({ id: "draft_x", baseVersion: 1, contentJson: makeDoc("before push") }))
+    const readBeforeRoundTrip = await db.drafts.get("draft_x")
+    await db.drafts.put(localDraft({ id: "draft_x", baseVersion: 1, contentJson: makeDoc("typed during push") }))
+
+    await migrateLocalDraftId(workspaceId, "draft_x", { ...readBeforeRoundTrip!, id: "draft_new", baseVersion: 3 })
+
+    expect({
+      old: await db.drafts.get("draft_x"),
+      migrated: await db.drafts.get("draft_new"),
+    }).toEqual({
+      old: undefined,
+      migrated: localDraft({ id: "draft_new", baseVersion: 3, contentJson: makeDoc("typed during push") }),
+    })
   })
 
   it("seeds the server-kept row (the other copy) as a stash entry on a split", async () => {

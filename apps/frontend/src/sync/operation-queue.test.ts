@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import * as Y from "yjs"
-import { bytesToBase64 } from "@threahq/crypto"
+import { base64ToBytes, bytesToBase64 } from "@threahq/crypto"
 import { db, getActiveDb, ThreaDatabase, accountDbName, type CachedScheduledMessage } from "@/db"
 import { setActiveDb } from "@/db/database"
 import * as apiModule from "@/api"
@@ -138,6 +138,41 @@ describe("doc_update operations", () => {
       ops: [],
     })
     postUpdate.mockRestore()
+  })
+
+  it("should post bytes merged into a doc row after the drain first read it", async () => {
+    const laterEdit = (() => {
+      const doc = new Y.Doc()
+      doc.getText("t").insert(0, "later")
+      return bytesToBase64(Y.encodeStateAsUpdate(doc))
+    })()
+    const postUpdate = vi
+      .spyOn(docsApiModule.docsApi, "postUpdate")
+      .mockResolvedValue({ seq: 1, applied: true, touchedBlockIds: [] })
+    await enqueueDocUpdate(workspaceId, "stream_doc", typedEdit)
+    const table = getActiveDb().pendingOperations
+    const update = table.update.bind(table)
+    let merged = false
+    vi.spyOn(table, "update").mockImplementation(async (...args: Parameters<typeof table.update>) => {
+      if (!merged) {
+        merged = true
+        await enqueueDocUpdate(workspaceId, "stream_doc", laterEdit)
+      }
+      return update(...args)
+    })
+
+    await process(scheduledServiceRejectingWith(new Error("unused")))
+
+    expect({ calls: postUpdate.mock.calls, ops: await db.pendingOperations.toArray() }).toEqual({
+      calls: [
+        [
+          workspaceId,
+          "stream_doc",
+          bytesToBase64(Y.mergeUpdates([base64ToBytes(typedEdit), base64ToBytes(laterEdit)])),
+        ],
+      ],
+      ops: [],
+    })
   })
 
   it("should remove the doc's local copy when the server refuses a queued update", async () => {

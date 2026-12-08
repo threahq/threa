@@ -13,6 +13,7 @@ import type { Socket } from "socket.io-client"
 import Dexie from "dexie"
 import { db } from "@/db"
 import { bumpAccountGeneration } from "@/db/event-writes"
+import { armPerfCapture, NO_CAPTURE, PerfCapture } from "@/lib/perf/capture"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { CatchUpBatch, LiveCommitBatch } from "./catch-up-batch"
 import { registerWorkspaceSocketHandlers } from "./workspace-sync"
@@ -361,6 +362,35 @@ describe("LiveCommitBatch", () => {
 
     expect(onFlushFailed).toHaveBeenCalledTimes(1)
     batch.destroy()
+  })
+
+  it("should commit a later fold when an earlier flush rejected", async () => {
+    const queryClient = new QueryClient()
+    await seedFixture(queryClient, ["stream_1"])
+    const harness = await register(queryClient, true)
+    const capture = new PerfCapture()
+    const time = capture.time.bind(capture)
+    let rejected = false
+    vi.spyOn(capture, "time").mockImplementation((name) => {
+      if (name !== "stream.liveCommitFold" || rejected) return time(name)
+      rejected = true
+      throw new Error("fold rejected")
+    })
+    armPerfCapture(capture)
+    vi.spyOn(console, "error").mockImplementation(() => {})
+
+    harness.emit("stream:activity", activity("stream_1", 6))
+    await settle()
+    harness.emit("stream:activity", activity("stream_1", 7))
+    await settle()
+
+    expect({
+      ordinal: (await db.unreadState.get(WORKSPACE_ID))?.latestOrdinals?.stream_1,
+      cachePreview: bootstrapOf(queryClient)?.streams.find((s) => s.id === "stream_1")?.lastMessagePreview?.content,
+    }).toEqual({ ordinal: 7, cachePreview: "message 7" })
+
+    armPerfCapture(NO_CAPTURE)
+    harness.cleanup()
   })
 
   it("a read_all delivered after a held activity in the same drain does not leave the activity behind", async () => {

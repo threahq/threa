@@ -135,6 +135,33 @@ describe("SocketEventGate", () => {
     expect(seen).toEqual(["11", "12", "13"])
   })
 
+  it("should stay paused and keep the rest buffered when a new pause lands mid-splice", async () => {
+    const socket = new FakeSocket()
+    const gate = new SocketEventGate(WS)
+    gate.attach(asSocket(socket))
+    const seen: string[] = []
+    gate.on("message:created", (payload: unknown) => {
+      const { syncId } = payload as { syncId: string }
+      seen.push(syncId)
+      if (syncId === "1") gate.pause()
+    })
+
+    gate.pause()
+    socket.trigger("message:created", { workspaceId: WS, syncId: "1" })
+    socket.trigger("message:created", { workspaceId: WS, syncId: "2" })
+    socket.trigger("message:created", { workspaceId: WS, syncId: "3" })
+    await gate.resume(() => true)
+    socket.trigger("message:created", { workspaceId: WS, syncId: "4" })
+    const afterInterruptedSplice = { seen: [...seen], paused: gate.isPaused(), buffered: gate.hasBuffered() }
+    await gate.resume(() => true)
+
+    expect({ afterInterruptedSplice, seen, paused: gate.isPaused() }).toEqual({
+      afterInterruptedSplice: { seen: ["1"], paused: true, buffered: true },
+      seen: ["1", "2", "3", "4"],
+      paused: false,
+    })
+  })
+
   it("a live handler failure is logged and does not stall delivery", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     try {
