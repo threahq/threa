@@ -351,6 +351,32 @@ describe("incoming ring ↔ floating call square", () => {
     expect(fullyOnScreen()).toBe(true)
   })
 
+  it("should settle on a whole-pixel offset when the measured ring rect is subpixel", () => {
+    const layout = vi.mocked(HTMLElement.prototype.getBoundingClientRect)
+    const laidOut = layout.getMockImplementation()!
+    layout.mockImplementation(function (this: HTMLElement) {
+      const box = laidOut.call(this)
+      if (this.dataset.testid !== "incoming-call-overlay") return box
+      const applied = appliedTranslate(this)
+      return domRect(
+        box.left - applied.x + Math.round(applied.x) + 0.4,
+        box.top - applied.y + Math.round(applied.y) + 0.4,
+        box.width,
+        box.height
+      )
+    })
+    renderBothSurfaces()
+    enterConnected()
+    act(() => addIncomingCall(makeRing()))
+
+    const applied = appliedTranslate(screen.getByTestId("incoming-call-overlay"))
+    expect({ overlaps: overlapsSquare(), x: Number.isInteger(applied.x), y: Number.isInteger(applied.y) }).toEqual({
+      overlaps: false,
+      x: true,
+      y: true,
+    })
+  })
+
   it("yields stacking to the floating surface when no placement can clear its controls", () => {
     // 400x400 with the expanded square in its clamped home and four stacked ring
     // cards: every on-screen placement lies across the header's drag surface, so

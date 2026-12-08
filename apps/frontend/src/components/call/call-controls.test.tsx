@@ -14,6 +14,7 @@ import {
   setCallSession,
   setCallPhase,
   setCallDevices,
+  setCallSurfaceMode,
   type CallDeviceState,
 } from "@/stores/call-store"
 import type { CallController } from "@/calls/call-manager"
@@ -172,6 +173,26 @@ describe("CallControls — call chat", () => {
     const href = screen.getByRole("link", { name: "Open call chat" }).getAttribute("href") ?? ""
     expect(href).toContain("panel=stream_chat_thread")
     expect(href).not.toContain("draft")
+  })
+
+  it("should drop a mobile fullscreen call to standard when Chat opens", () => {
+    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)
+    act(() => {
+      setCallSession({
+        callId: "call_1",
+        workspaceId: "ws_1",
+        streamId: "stream_1",
+        mode: "video",
+        chatAnchorId: "event_chat_1",
+      })
+      setCallPhase("connected")
+      setCallSurfaceMode("full")
+    })
+    renderRouted(makeManager())
+
+    fireEvent.click(screen.getByRole("link", { name: "Open call chat" }))
+
+    expect(getCallState().surfaceMode).toBe("standard")
   })
 
   it.each([

@@ -98,6 +98,28 @@ describe("IncomingCallOverlay", () => {
     expect(getIncomingCalls()).toEqual([])
   })
 
+  it("should leave focus and keys with the user's input when a ring arrives", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue({} as never)
+    render(
+      <MemoryRouter>
+        <input aria-label="Draft" />
+        <IncomingCallOverlay workspaceId="ws_1" />
+      </MemoryRouter>
+    )
+    const draft = screen.getByLabelText("Draft")
+    draft.focus()
+
+    act(() => addIncomingCall(makeCall()))
+    await userEvent.keyboard("{Enter}{Escape}")
+
+    expect({
+      focused: document.activeElement === draft,
+      launched: launch.mock.calls,
+      declined: post.mock.calls,
+      ringing: getIncomingCalls().map((call) => call.attemptId),
+    }).toEqual({ focused: true, launched: [], declined: [], ringing: ["callinv_1"] })
+  })
+
   it("clears when the ring settles from another device", () => {
     act(() => addIncomingCall(makeCall()))
     renderOverlay()

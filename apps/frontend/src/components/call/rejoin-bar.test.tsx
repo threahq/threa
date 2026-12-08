@@ -94,6 +94,12 @@ describe("RejoinBar", () => {
     expect(screen.queryByText(/still in this call/i)).toBeNull()
   })
 
+  it("should stay hidden when the bootstrap says live but the store no longer tracks the call", () => {
+    stubBootstrap(LIVE)
+    renderBar()
+    expect(screen.queryByText(/still in this call/i)).toBeNull()
+  })
+
   it("still shows when the local call is active on a DIFFERENT stream (zombie lease here)", () => {
     stubBootstrap(LIVE)
     seedStoreLive()

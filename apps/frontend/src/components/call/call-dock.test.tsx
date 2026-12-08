@@ -296,6 +296,54 @@ describe("CallDock — pre-join permission taxonomy", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
   })
 
+  it("should call startCall inside the click when a launch runs, before any await", async () => {
+    const startCall = vi.fn(async () => {})
+    const callsDuringClick: number[] = []
+    function SyncProbe() {
+      const { launch } = useCallLaunch()
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            launch({ workspaceId: WORKSPACE_ID, streamId: "stream_1", mode: "video" })
+            callsDuringClick.push(startCall.mock.calls.length)
+          }}
+        >
+          probe
+        </button>
+      )
+    }
+    render(
+      <CallManagerProvider manager={makeManager({ startCall })}>
+        <CallLaunchProvider>
+          <SyncProbe />
+        </CallLaunchProvider>
+      </CallManagerProvider>
+    )
+
+    await userEvent.click(screen.getByText("probe"))
+
+    expect(callsDuringClick).toEqual([1])
+  })
+
+  it("should say the call ended and offer no retry when the start 409s CALL_ENDED", async () => {
+    const { toast } = await import("sonner")
+    const info = vi.spyOn(toast, "info").mockReturnValue("t" as never)
+    const error = vi.spyOn(toast, "error").mockReturnValue("t" as never)
+    const startCall = vi.fn(async () => {
+      throw new ApiError(409, "CALL_ENDED", "Call ended")
+    })
+    renderDock(makeManager({ startCall }))
+
+    await userEvent.click(screen.getByText("launch"))
+
+    expect({
+      info: info.mock.calls,
+      error: error.mock.calls,
+      retry: screen.queryByRole("button", { name: "Try again" }),
+    }).toEqual({ info: [["This call has ended"]], error: [], retry: null })
+  })
+
   it("never takes over on a first attempt", async () => {
     const manager = makeManager()
     renderDock(manager)
