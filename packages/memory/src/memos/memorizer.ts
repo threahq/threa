@@ -17,16 +17,17 @@ import {
   MEMO_TITLE_MAX_CHARS,
 } from "./config"
 
-type ShownMemo = Pick<Memo, "id" | "title" | "abstract" | "keyPoints" | "knowledgeType">
+type ShownMemo = Pick<Memo, "id" | "title" | "abstract" | "keyPoints" | "knowledgeType" | "ownerUserId">
 
 // Ids are rendered so a reversal can name the memo it retires (supersedesMemoIds), types so a
-// finished action item can be named in retiresMemoIds, and key points so the memo replacing
-// one can restate every claim the conversation left standing.
+// finished action item can be named in retiresMemoIds, owners so a hand-on can keep an owner who
+// is not in this conversation, and key points so the memo replacing one can restate every claim
+// the conversation left standing.
 function formatMemoList(memos: ShownMemo[]): string {
   return memos
     .map((m, i) =>
       [
-        `${i + 1}. [${m.id}] (${m.knowledgeType}) ${m.title}`,
+        `${i + 1}. [${m.id}] (${m.knowledgeType}${m.ownerUserId ? `, owner: ${m.ownerUserId}` : ""}) ${m.title}`,
         `   ${m.abstract}`,
         ...m.keyPoints.map((point) => `   - ${point}`),
       ].join("\n")
@@ -91,7 +92,10 @@ export interface MemoContent {
    * so the model names the retired memo directly.
    */
   supersedesMemoIds: string[]
-  /** A participant the model named as owing this action item; null on every other type. */
+  /**
+   * Who the model named as owing this action item: a participant, or the owner of an action item this memo
+   * supersedes. Null on every other type.
+   */
   ownerUserId: string | null
   /** When this action item is due, as the model resolved it; null when unstated, unparseable, or another type. */
   dueAt: Date | null
@@ -138,7 +142,7 @@ export interface MemorizerContext {
    * omitted, memos follow the conversation's language.
    */
   memoLanguage?: string | null
-  /** The conversation's human participants: the only people an action item may name as its owner. */
+  /** The conversation's human participants: who an action item may name as its owner, besides the owner it takes over. */
   participants?: MemoParticipant[]
   now: Date
 }
@@ -203,7 +207,9 @@ export class Memorizer {
     const messageCount = formattedMessages.split("<message").length - 1
     const shown = [...context.memoryContext, ...(context.existingMemos ?? [])]
     const validSupersedeIds = new Set(shown.map((m) => m.id))
-    const retirableIds = new Set(shown.filter((m) => m.knowledgeType === KnowledgeTypes.ACTION_ITEM).map((m) => m.id))
+    const actionItemOwners = new Map(
+      shown.filter((m) => m.knowledgeType === KnowledgeTypes.ACTION_ITEM).map((m) => [m.id, m.ownerUserId])
+    )
     const participantIds = new Set((context.participants ?? []).map((p) => p.id))
 
     const { value } = await this.ai.generateObject({
@@ -226,6 +232,11 @@ export class Memorizer {
 
     const memos = clampMemoCount(value.memos).map((memo): MemoContent => {
       const isActionItem = memo.knowledgeType === KnowledgeTypes.ACTION_ITEM
+      const supersedesMemoIds = (memo.supersedesMemoIds ?? []).filter((id) => validSupersedeIds.has(id))
+      const eligibleOwners = new Set([
+        ...participantIds,
+        ...supersedesMemoIds.flatMap((id) => actionItemOwners.get(id) ?? []),
+      ])
       return {
         title: memo.title.slice(0, MEMO_TITLE_MAX_CHARS),
         abstract: memo.abstract,
@@ -233,8 +244,8 @@ export class Memorizer {
         keyPoints: memo.keyPoints.slice(0, MEMO_GENERATED_KEY_POINTS_MAX),
         tags: memo.tags.slice(0, MEMO_GENERATED_TAGS_MAX),
         sourceMessageIds: resolveSourceMessageIds(memo.sourceMessageIds, messages),
-        supersedesMemoIds: (memo.supersedesMemoIds ?? []).filter((id) => validSupersedeIds.has(id)),
-        ownerUserId: isActionItem && memo.ownerUserId && participantIds.has(memo.ownerUserId) ? memo.ownerUserId : null,
+        supersedesMemoIds,
+        ownerUserId: isActionItem && memo.ownerUserId && eligibleOwners.has(memo.ownerUserId) ? memo.ownerUserId : null,
         dueAt: isActionItem ? parseDueAt(memo.dueAt) : null,
       }
     })
@@ -242,7 +253,7 @@ export class Memorizer {
     // even when the memo cap dropped the successor.
     const handedOn = new Set(value.memos.flatMap((memo) => memo.supersedesMemoIds ?? []))
     const retiresMemoIds = [...new Set(value.retiresMemoIds ?? [])].filter(
-      (id) => retirableIds.has(id) && !handedOn.has(id)
+      (id) => actionItemOwners.has(id) && !handedOn.has(id)
     )
     return { memos, retiresMemoIds }
   }

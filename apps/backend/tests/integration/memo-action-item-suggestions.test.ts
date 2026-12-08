@@ -57,6 +57,7 @@ describe("suggestions from captured action items", () => {
   let channel: string
   let ada: { id: string; name: string }
   let bea: { id: string; name: string }
+  let cleo: { id: string; name: string }
   let nextSequence = 1n
 
   beforeAll(async () => {
@@ -81,6 +82,7 @@ describe("suggestions from captured action items", () => {
       })
       ada = await addTestMember(client, ws, workosUserId)
       bea = await addTestMember(client, ws, userId())
+      cleo = await addTestMember(client, ws, userId())
       await StreamRepository.insert(client, {
         id: channel,
         workspaceId: ws,
@@ -105,22 +107,23 @@ describe("suggestions from captured action items", () => {
     return id
   }
 
-  /** One conversation between Ada and Bea, memorized in its own batch into the memos `answer` lists. */
+  /** One conversation between two people (Ada and Bea unless named), memorized in its own batch into the memos `answer` lists. */
   async function capture(
     answer: MemoAnswer[],
     retiresMemoIds: string[] | null = null,
-    classifier: ConversationClassifier = { classifyConversation: async () => worthy }
+    classifier: ConversationClassifier = { classifyConversation: async () => worthy },
+    authors: [string, string] = [ada.id, bea.id]
   ): Promise<string[]> {
     const conversation = conversationId()
-    const messages = [await seedMessage(ada.id), await seedMessage(bea.id)]
+    const messages = [await seedMessage(authors[0]), await seedMessage(authors[1])]
     await withTransaction(pool, async (client) => {
       await ConversationRepository.insert(client, {
         id: conversation,
         streamId: channel,
         workspaceId: ws,
       })
-      await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[0]!, ada.id)
-      await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[1]!, bea.id)
+      await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[0]!, authors[0])
+      await ConversationRepository.addPrimaryMessage(client, ws, conversation, messages[1]!, authors[1])
       await PendingItemRepository.queue(client, [
         { id: pendingItemId(), workspaceId: ws, streamId: channel, itemType: "conversation", itemId: conversation },
       ])
@@ -301,6 +304,31 @@ describe("suggestions from captured action items", () => {
       ada: [],
       bea: [handedOver],
     })
+  })
+
+  test("an item restated in a conversation its owner is not in keeps that owner and their suggestion", async () => {
+    await seedWorkspace()
+    const [owed] = await capture(
+      [{ title: "Cleo sends the DPA", knowledgeType: "action_item", ownerUserId: cleo.id }],
+      null,
+      undefined,
+      [cleo.id, ada.id]
+    )
+
+    const [restated] = await capture([
+      {
+        title: "Cleo sends the DPA by Monday",
+        knowledgeType: "action_item",
+        ownerUserId: cleo.id,
+        dueAt: "2026-03-16T23:59:59+01:00",
+        supersedesMemoIds: [owed!],
+      },
+    ])
+
+    expect({
+      owner: (await MemoRepository.findById(pool, ws, restated!))?.ownerUserId,
+      cleo: (await listed(cleo.id)).map((row) => ({ title: row.title, memoId: row.memoId })),
+    }).toEqual({ owner: cleo.id, cleo: [{ title: "Cleo sends the DPA by Monday", memoId: restated }] })
   })
 
   test("an action item shown done hides its pending suggestion, and accepting that suggestion still works", async () => {
