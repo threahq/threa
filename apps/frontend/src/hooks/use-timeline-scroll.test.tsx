@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
 import { StrictMode, type ReactNode } from "react"
 import type { VirtualizerHandle } from "virtua"
 import { act, render } from "@testing-library/react"
-import { USER_SCROLL_GRACE_MS, useTimelineScroll } from "./use-timeline-scroll"
+import { STREAM_COMPOSER_HEIGHT_VAR, USER_SCROLL_GRACE_MS, useTimelineScroll } from "./use-timeline-scroll"
 
 type Options = Parameters<typeof useTimelineScroll>[0]
 type HookApi = ReturnType<typeof useTimelineScroll>
@@ -55,6 +55,7 @@ function makeScrollerDiv(metrics: { scrollHeight: number; clientHeight: number; 
 
 const opts = (overrides: Partial<Options> & Pick<Options, "rowKeys">): Options => ({
   resetKey: "stream_1",
+  composerHeightVar: STREAM_COMPOSER_HEIGHT_VAR,
   ...overrides,
 })
 

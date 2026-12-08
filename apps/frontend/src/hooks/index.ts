@@ -113,7 +113,7 @@ export {
 
 export { useScrollBehavior } from "./use-scroll-behavior"
 
-export { useTimelineScroll } from "./use-timeline-scroll"
+export { STREAM_COMPOSER_HEIGHT_VAR, useTimelineScroll } from "./use-timeline-scroll"
 
 export { useStreamSearch } from "./use-stream-search"
 export {

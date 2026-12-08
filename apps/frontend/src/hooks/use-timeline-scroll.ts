@@ -33,7 +33,7 @@ export const TOUCH_DIRECTION_HYSTERESIS_PX = 8
  * composer publishes under another name (the conversation panel's floating pill,
  * `--floating-composer-height`) passes `composerHeightVar`.
  */
-const DEFAULT_COMPOSER_HEIGHT_VAR = "--composer-height"
+export const STREAM_COMPOSER_HEIGHT_VAR = "--composer-height"
 
 /**
  * Height (px) of the floating composer, reserved at the bottom of the scroller
@@ -119,14 +119,14 @@ interface UseTimelineScrollOptions {
   onDetachedResizeRef?: React.RefObject<(() => void) | null>
   /**
    * CSS variable the scroller's reserved composer height is published under.
-   * Defaults to {@link DEFAULT_COMPOSER_HEIGHT_VAR}, which
+   * The stream timeline passes {@link STREAM_COMPOSER_HEIGHT_VAR}, which
    * `applyPersistedComposerHeight` sets on `:root` at boot — so it resolves on
    * every element, and a surface that reserves its own space elsewhere (the
    * conversation panel's floating pill, under `--floating-composer-height`) and
    * forgets to say so lands the tail off by the STREAM composer's height
    * (144px on desktop), silently and everywhere.
    */
-  composerHeightVar?: string
+  composerHeightVar: string
 }
 
 interface UseTimelineScrollReturn {
@@ -224,7 +224,7 @@ export function useTimelineScroll({
   landingTargetMissingRef,
   programmaticScrollAtRef,
   onDetachedResizeRef,
-  composerHeightVar = DEFAULT_COMPOSER_HEIGHT_VAR,
+  composerHeightVar,
 }: UseTimelineScrollOptions): UseTimelineScrollReturn {
   const listRef = useRef<VirtualizerHandle>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)

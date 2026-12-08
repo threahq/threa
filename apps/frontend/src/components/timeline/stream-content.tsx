@@ -16,6 +16,7 @@ import {
   useThreadAnchorEvent,
   useStreamSocket,
   useTimelineScroll,
+  STREAM_COMPOSER_HEIGHT_VAR,
   useScrollBehavior,
   useStreamBootstrap,
   useWorkspaceUserId,
@@ -1701,6 +1702,7 @@ export function StreamContent({
     landingPendingRef,
     programmaticScrollAtRef,
     onDetachedResizeRef: detachedResizeRef,
+    composerHeightVar: STREAM_COMPOSER_HEIGHT_VAR,
   })
 
   // Scroll container element, owned by useTimelineScroll. Attached to the
