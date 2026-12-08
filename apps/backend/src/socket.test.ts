@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test"
+import { deriveDeviceKey } from "./socket"
 
 // Re-implement for testing since it's not exported
 function normalizeRoomPattern(room: string): string {
@@ -17,5 +18,11 @@ describe("normalizeRoomPattern", () => {
 
   test("should not modify unrecognized patterns", () => {
     expect(normalizeRoomPattern("unknown:foo")).toBe("unknown:foo")
+  })
+})
+
+describe("deriveDeviceKey", () => {
+  test("should derive the same key as the frontend's getDeviceKey when given the shared test vector", () => {
+    expect(deriveDeviceKey("Mozilla/5.0 (device-key test vector)")).toBe("bce14e5cab2a4adb")
   })
 })

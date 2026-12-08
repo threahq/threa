@@ -43,4 +43,16 @@ describe("useNotificationPauseAutoExpiry", () => {
     vi.advanceTimersByTime(10 * 60_000)
     expect(mutate).not.toHaveBeenCalled()
   })
+
+  it("should not resume when the pause ends beyond the setTimeout ceiling", () => {
+    const until = new Date(Date.now() + 30 * 24 * 60 * 60_000).toISOString()
+    renderHook(() =>
+      useNotificationPauseAutoExpiry("ws_1", {
+        notificationsPausedUntil: until,
+        notificationsPausedIndefinitely: false,
+      })
+    )
+    vi.advanceTimersByTime(60_000)
+    expect(mutate).not.toHaveBeenCalled()
+  })
 })
