@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest"
 import { toast } from "sonner"
-import { droppedFilesWithHandles, fileHandleFor, pickFilesWithHandles } from "./file-handles"
+import { droppedFilesWithHandles, fileHandleFor, openFilesFor, pickFilesWithHandles } from "./file-handles"
 
 function handleFor(file: File): FileSystemFileHandle {
   return { kind: "file", name: file.name, getFile: async () => file } as unknown as FileSystemFileHandle
@@ -110,5 +110,28 @@ describe("droppedFilesWithHandles", () => {
     } as unknown as DataTransfer
     const dropped = droppedFilesWithHandles(dataTransfer)
     expect({ dropped, handle: await fileHandleFor(file) }).toEqual({ dropped: [file], handle: fileHandle })
+  })
+})
+
+describe("openFilesFor", () => {
+  afterEach(() => {
+    delete (window as { showOpenFilePicker?: unknown }).showOpenFilePicker
+    vi.restoreAllMocks()
+  })
+
+  function opened(preferInput: boolean) {
+    const picker = stubPicker(async () => [])
+    const input = document.createElement("input")
+    input.type = "file"
+    const click = vi.spyOn(input, "click").mockImplementation(() => {})
+    openFilesFor(input, { onChange: () => {}, preferInput })
+    return { input: click.mock.calls.length > 0, picker: picker.mock.calls.length > 0 }
+  }
+
+  it("should open the input instead of the picker when a touch device prefers it", () => {
+    expect({ touch: opened(true), desktop: opened(false) }).toEqual({
+      touch: { input: true, picker: false },
+      desktop: { input: false, picker: true },
+    })
   })
 })
