@@ -17,7 +17,7 @@ Filters sit under the search box:
 
 - A stream picker, labelled **All streams** until you choose one.
 - The memo type, shown as **All types** until you choose Message or Conversation.
-- The knowledge type, shown as **All knowledge** until you choose Decision, Learning, Procedure, Context or Reference. See [How Threa remembers](/guide/how-memory-works) for what each means.
+- The knowledge type, shown as **All knowledge** until you choose Decision, Learning, Procedure, Context, Reference or Action item. See [How Threa remembers](/guide/how-memory-works) for what each means.
 - Status: **Active** (the default), **Archived** or **Superseded**.
 - A scope filter, **All memory** by default. Choose **About you** to list only your private memos.
 

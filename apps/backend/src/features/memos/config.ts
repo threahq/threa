@@ -77,7 +77,8 @@ export const MEMO_CONVERSATION_WINDOW_CHARS = 40_000
  * Upper bound on memos extracted from a single conversation. A conversation can
  * settle several unrelated things, but a runaway count usually means the model is
  * transcribing turns instead of extracting durable knowledge — the cap keeps the
- * memorizer honest. Most conversations yield one or two.
+ * memorizer honest. Most conversations yield one or two. Asked for and clamped
+ * like the per-memo list sizes below.
  */
 export const MEMO_MAX_PER_CONVERSATION = 5
 
@@ -99,26 +100,27 @@ export const MEMO_GENERATED_TAGS_MAX = 5
 export const MEMO_REFLECTIVE_MAX_MEMOS = 2
 
 /**
- * Knowledge types a reflective session capture may mint (roadmap 6.6). An agent
- * distilling its own research must not author `decision` memos — a decision is
- * organizational authority the team commits to (and the highest-boosted type in
+ * The type a reflective session capture stores for each type the memorizer
+ * picked (roadmap 6.6); null drops the memo. An agent distilling its own
+ * research must not author `decision` memos — a decision is organizational
+ * authority the team commits to (and the highest-boosted type in
  * {@link MEMO_KNOWLEDGE_TYPE_BOOST}), so agent-minted ones would let a persona's
  * own conclusions masquerade as team rulings and compound through retrieval.
- * A disallowed type is coerced to `learning` (the honest label for a research
- * conclusion) rather than dropped, so the finding itself survives. Real
- * decisions stated in conversation are captured by the passive pipeline — and
- * `save_memo` is deliberately NOT gated by this list, since it acts on explicit
- * in-conversation direction, not the agent's own reflection.
+ * It is relabelled `learning` (the honest label for a research conclusion), so
+ * the finding itself survives. An `action_item` is dropped: who owes what is
+ * for people to take on in conversation, and no other label states it
+ * honestly. Both are captured by the passive pipeline when said in
+ * conversation — and `save_memo` is deliberately NOT gated by this map, since
+ * it acts on explicit in-conversation direction, not the agent's own reflection.
  */
-export const MEMO_REFLECTIVE_KNOWLEDGE_TYPES: readonly KnowledgeType[] = [
-  "learning",
-  "procedure",
-  "reference",
-  "context",
-]
-
-/** Coercion target for a reflective memo whose type is outside the allowlist. */
-export const MEMO_REFLECTIVE_FALLBACK_KNOWLEDGE_TYPE: KnowledgeType = "learning"
+export const MEMO_REFLECTIVE_KNOWLEDGE_TYPE: Record<KnowledgeType, KnowledgeType | null> = {
+  decision: "learning",
+  procedure: "procedure",
+  learning: "learning",
+  reference: "reference",
+  action_item: null,
+  context: "context",
+}
 
 /**
  * Cross-conversation dedup threshold (pgvector cosine distance, 0 = identical).
@@ -155,13 +157,16 @@ export const MEMO_SUPERSEDE_DISTANCE = 0.25
  * boost so recency still surfaces recent chatter (B4 escape hatch).
  *
  * Decisions/procedures are durable knowledge and rank above incidental
- * context; system streams are de-emphasised vs. human channels.
+ * context; system streams are de-emphasised vs. human channels. An action item
+ * carries no done flag, so one that was finished outside the conversation
+ * stays active: it ranks with learnings, never above durable knowledge.
  */
 export const MEMO_KNOWLEDGE_TYPE_BOOST: Record<KnowledgeType, number> = {
   decision: 1.3,
   procedure: 1.2,
   reference: 1.1,
   learning: 1.05,
+  action_item: 1.05,
   context: 1.0,
 }
 
@@ -265,6 +270,14 @@ export function resolveMemoSearchMode(mode: MemoSearchMode = DEFAULT_MEMO_SEARCH
   return MEMO_SEARCH_MODES[mode]
 }
 
+/** Shared by the legacy and decision-model paths so the to-do flag means one thing on both. */
+const ACTION_ITEMS_JUDGED_ALONE =
+  "Judge this on its own, whatever the answer on knowledge-worthiness: a to-do counts even when it is short-lived personal logistics not worth remembering, and a recorded decision can carry no open task at all."
+
+/** What makes a to-do an `action_item` memo, shared by both classifier paths and the memorizer. */
+const OWED_WORK =
+  "Owed work is a hand-off between people: someone asked for a specific piece of work and the owner took it on or did not decline, or the owner promised a result to others who are now waiting on it. None of these is owed work: a participant remarking they will look at something themselves later, unasked and with nobody waiting on the result; a question asking for information; short-lived personal logistics, such as who books or brings what for an evening or weekend; a hand-off that is over within the day."
+
 export const conversationClassificationSchema = z.object({
   isKnowledgeWorthy: z.boolean().describe("Whether this conversation contains knowledge worth preserving"),
   shouldReviseExisting: z
@@ -280,7 +293,7 @@ export const conversationClassificationSchema = z.object({
     .boolean()
     .nullable()
     .describe(
-      "Whether anyone in the conversation committed to do something or was directly asked to (a to-do, task, or follow-up). Independent of knowledge-worthiness — a 'send me the deck by Friday' chat has action items but no durable knowledge."
+      `Whether anyone in the conversation committed to do something or was directly asked to (a to-do, task, or follow-up). ${ACTION_ITEMS_JUDGED_ALONE}`
     ),
 })
 
@@ -325,8 +338,15 @@ export type MemoItemOutput = z.infer<typeof memoItemSchema>
 export const memoSetSchema = z.object({
   memos: z
     .array(memoItemSchema)
-    .max(MEMO_MAX_PER_CONVERSATION)
-    .describe("One memo per distinct topic worth remembering. Most conversations yield one or two."),
+    .describe(
+      `One memo per distinct topic worth remembering. Most conversations yield one or two; at most ${MEMO_MAX_PER_CONVERSATION}.`
+    ),
+  retiresMemoIds: z
+    .array(z.string())
+    .nullable()
+    .describe(
+      "Ids of action_item memos (from the Memory Context or Existing Memos list) whose work these messages show done or dropped, with nothing replacing them — they leave active memory. Work handed to a new owner is a new action_item memo that lists the old id in supersedesMemoIds instead. Null when nothing is retired this way"
+    ),
 })
 
 export type MemoSetOutput = z.infer<typeof memoSetSchema>
@@ -334,7 +354,7 @@ export type MemoSetOutput = z.infer<typeof memoSetSchema>
 export const CLASSIFIER_CONVERSATION_SYSTEM_PROMPT = `You are a knowledge classifier for a team chat application. You identify conversations that contain valuable knowledge worth preserving in organizational memory.
 
 Two tests decide it. Both turn on what the participants PRODUCED, never on the subject — any topic can pass or fail:
-- DURABILITY: would the core still be true and useful in six months? A decision, a worked-out procedure, a validated finding lasts. A passing state ("X is broken right now", "the deploy is green") is true for an hour and worthless after — not durable.
+- DURABILITY: would the core still be true and useful in six months? A decision, a worked-out procedure, a validated finding lasts. A passing state ("X is broken right now", "the deploy is green") is true for an hour and worthless after — not durable. Owed work (defined below) is the one exception to the six-month horizon: it holds until it is done, dropped, or handed on, and that is enough.
 - AGENCY: did the participants produce this themselves — decide it, work it out, validate it through their own experience — or just voice a reaction to something outside their control that set no direction? Producing knowledge passes; reacting does not.
 
 Knowledge-worthy conversations:
@@ -344,6 +364,7 @@ Knowledge-worthy conversations:
 - Establish durable context about WHY things are the way they are
 - Contain reference information that will be useful later
 - Record a lasting fact about a participant or someone they look after (an allergy, a leave period and who covers it, a standing day off), or a deal or negotiation they are themselves party to
+- Record owed work — who owes what, and by when if a date was set — or show that the work of an existing action_item memo is now done, dropped, or handed to someone else
 
 NOT knowledge-worthy:
 - Pure social chat or banter
@@ -353,11 +374,13 @@ NOT knowledge-worthy:
 - Conversations where important information is in external links only
 - Incomplete discussions that trail off without resolution
 
-A conversation is not knowledge-worthy just because it is long or touches technical subjects. Judge what would actually be recalled in six months: if the durable core is "they chatted about X", there is no memo. Message tags carry a relative \`age\` (e.g. \`age="3 days ago"\`) — use it to gauge durability: a passing state described days ago has almost certainly gone stale, while a decision or validated learning stays durable regardless of age.
+${OWED_WORK} Most to-dos are not owed work, and a to-do that is not owed work adds nothing to the case for capturing a conversation.
 
-Separately, flag containsActionItems true when someone committed to do something or was directly asked to (a task, to-do, or follow-up). This is independent of knowledge-worthiness: "send me the deck by Friday" has an action item but no durable knowledge, while a recorded decision may have knowledge but no open task.
+A conversation is not knowledge-worthy just because it is long or touches technical subjects. Judge what would actually be recalled in six months: if the durable core is "they chatted about X", there is no memo. Message tags carry a relative \`age\` (e.g. \`age="3 days ago"\`) — use it to gauge durability: a passing state described days ago has almost certainly gone stale, while a decision, a validated learning, or work someone still owes stays worth capturing regardless of age.
 
-When comparing to existing memos, recommend revision ONLY when the messages contain substantive new durable knowledge on their own — a changed conclusion or decision, or a genuinely new topic worth its own memo. More chat around an already-captured topic, restatements, agreement, or elaboration that leaves the captured conclusion intact is NOT a revision; when in doubt, do not revise.
+Separately, flag containsActionItems true when someone committed to do something or was directly asked to (a task, to-do, or follow-up). ${ACTION_ITEMS_JUDGED_ALONE}
+
+When comparing to existing memos, recommend revision ONLY when the messages contain substantive new knowledge on their own — a changed conclusion or decision, an action_item memo whose work is now done, dropped, or handed on, or a genuinely new topic worth its own memo. More chat around an already-captured topic, restatements, agreement, or elaboration that leaves the captured conclusion intact is NOT a revision; when in doubt, do not revise.
 
 Output ONLY valid JSON matching the schema. Keep reasoning to ONE brief sentence.`
 
@@ -376,7 +399,7 @@ Message count: {{MESSAGE_COUNT}}
 export const CLASSIFIER_EXISTING_MEMO_TEMPLATE = `## Existing Memos for this conversation
 {{MEMOS}}
 
-Set shouldReviseExisting true ONLY if the conversation now contains substantive knowledge these memos do not capture — a changed conclusion, or a distinctly new topic worth its own memo. Continued chat about what the memos already say, rewordings, and reactions are NOT grounds for revision.`
+Set shouldReviseExisting true ONLY if the conversation now contains substantive knowledge these memos do not capture — a changed conclusion, an action_item memo whose work is now done, dropped, or handed on, or a distinctly new topic worth its own memo. Continued chat about what the memos already say, rewordings, and reactions are NOT grounds for revision.`
 
 // --- Decision-model path (unpinned workspaces) ---
 
@@ -412,8 +435,9 @@ const WORTHY_CRITERIA: Record<KnowledgeType, string> = {
     "The participants discovered or validated something themselves, through debugging, an incident, an experiment, or watching a tool they build with behave a certain way.",
   reference:
     "A stable look-it-up fact the participants established or pinned down: an id, a value, a name, a location, a durable constraint — including a lasting fact about a participant or someone they look after, such as an allergy, a leave period and who covers it, or a standing day off.",
+  action_item: `Owed work: who owes what, and by when if a date was set. ${OWED_WORK} It holds until it is done, dropped, or handed on, so it needs no six-month horizon. Also this when the work of an existing action_item memo is now shown done, dropped, or handed to someone else.`,
   context:
-    "Durable background on WHY something is the way it is, or where it now lives — the state of their own setup and what moved it there, or where a deal or negotiation they are party to stands. Reach for this LAST, after the four above: a passing status or a reaction that fits none of them is not context, it is not worth capturing.",
+    "Durable background on WHY something is the way it is, or where it now lives — the state of their own setup and what moved it there, or where a deal or negotiation they are party to stands. Reach for this LAST, after the five above: a passing status or a reaction that fits none of them is not context, it is not worth capturing.",
 }
 
 const UNWORTHY_CRITERIA = {
@@ -422,7 +446,7 @@ const UNWORTHY_CRITERIA = {
   reaction_or_relay:
     "The participants passed along or reacted to something they are not party to: news, a release, an announcement, a rumor, a third-party event. The underlying fact may be perfectly durable and it still belongs here, because they did not produce it. Recasting the reaction as a fact about them does not move it. An offer made to them, a negotiation they are in, or their own test result is theirs, never this.",
   social:
-    "Banter, small talk, moods, and short-lived personal logistics: where someone is today, plans for this evening or weekend, booked or not, however long ago they were made. Nothing was produced and nothing lasts. A personal fact that stays true for months is a reference, not this.",
+    "Banter, small talk, moods, and short-lived personal logistics: where someone is today, plans for this evening or weekend, booked or not, however long ago they were made, and whoever offered to book or look up the place. Nothing was produced and nothing lasts. A personal fact that stays true for months is a reference, not this.",
   unresolved:
     "A discussion that trails off without landing, or whose substance lives only behind an external link. Something was being worked on; nothing was reached.",
 }
@@ -435,23 +459,25 @@ export const WORTHY_CHOICES: readonly string[] = KNOWLEDGE_TYPES
 export const WORTHINESS_INSTRUCTIONS = `What durable knowledge did the participants PRODUCE in this conversation? Judge the product, never the subject — any topic can land in any option here.
 
 Two tests decide it, and an option on the worthy side has to pass BOTH:
-- DURABILITY: would the core still be true and useful in six months?
+- DURABILITY: would the core still be true and useful in six months? Owed work is the one exception: an action item holds until it is done, dropped, or handed on, and that is enough.
 - AGENCY: did the participants decide it, work it out, or validate it themselves, rather than voice a reaction to something outside their control? A first-hand fact about their own lives, or a deal they are party to, is theirs.
 
-A conversation is not worth capturing just because it is long or technical. If the durable core is "they chatted about X", pick the option on the unworthy side that names why. Message tags carry a relative \`age\` — a passing state described days ago has gone stale, while a decision, a validated learning, or where their own deal or a commitment they plan around stands stays durable regardless of age.`
+A conversation is not worth capturing just because it is long or technical. If the durable core is "they chatted about X", pick the option on the unworthy side that names why. Message tags carry a relative \`age\` — a passing state described days ago has gone stale, while a decision, a validated learning, work someone still owes, or where their own deal or a commitment they plan around stands stays durable regardless of age.`
 
 export const ACTION_ITEMS_INSTRUCTIONS = `Did someone commit to doing something, or get directly asked to? A task, a to-do, a follow-up with an owner.
 
-This is independent of whether the conversation is worth remembering: "send me the deck by Friday" is a to-do with no durable knowledge, and a recorded decision can carry no open task at all.`
+${ACTION_ITEMS_JUDGED_ALONE}`
 
-export const REVISE_INSTRUCTIONS = `The memos listed in the state already cover this conversation. Do these messages now contain substantive durable knowledge those memos do not capture — a conclusion that changed, a decision reversed, a setup replaced, a fact corrected, or a genuinely new topic that deserves its own memo?
+export const REVISE_INSTRUCTIONS = `The memos listed in the state already cover this conversation. Do these messages now contain substantive knowledge those memos do not capture — a conclusion that changed, a decision reversed, a setup replaced, a fact corrected, an action_item memo whose work is now done, dropped, or handed to someone else, or a genuinely new topic that deserves its own memo?
+
+An action_item memo states that work is still owed. Messages showing that work done, dropped, or handed to someone else make the memo untrue, so they are always a revision.
 
 More chat around a topic a memo already states is NOT a revision: restatements, agreement, rewordings, and elaboration that leaves the captured conclusion intact are all covered already. When in doubt, it is not a revision.`
 
 const MEMORIZER_SYSTEM_PROMPT_TEMPLATE = `You are a knowledge curator for a team chat application. From a conversation, you pull out only the things genuinely worth remembering later and write each as its own short, self-contained memo.
 
 Before writing anything, gate every candidate through two topic-neutral tests — a candidate that fails EITHER is not a memo. Apply them to what was actually produced, never blanket-ban the subject. A whole conversation can pass zero candidates; returning no memos is correct and common when nothing here lasts or nothing here was produced by the participants:
-- DURABLE? Would the core still be true and useful in six months? A worked-out procedure, a committed decision, a validated finding lasts. A passing state — "it's broken / it works / it's slow right now" — is stale within the hour and yields nothing; the CAUSE or FIX behind it is what's durable, so capture what was produced, not the passing state. A commitment the team plans around for a date ahead — a booked offsite, an agreed deadline — is not a passing state: it holds until it happens or they change it. Tonight's dinner or this weekend's plans are short-lived logistics, booked or not.
+- DURABLE? Would the core still be true and useful in six months? A worked-out procedure, a committed decision, a validated finding lasts. A passing state — "it's broken / it works / it's slow right now" — is stale within the hour and yields nothing; the CAUSE or FIX behind it is what's durable, so capture what was produced, not the passing state. A commitment the team plans around for a date ahead — a booked offsite, an agreed deadline — is not a passing state: it holds until it happens or they change it. Owed work, as rule 12 defines it, is the same: it holds until it is done, dropped, or handed on, so it passes without a six-month horizon. Tonight's dinner or this weekend's plans are short-lived logistics, booked or not, and so is whoever offered to book them.
 - PRODUCED BY THEM? Did the participants decide it, work it out, or validate it themselves — or are they relaying or reacting to something outside their control (news, a release, a third-party event, a rumor)? Relay and reaction fail this gate EVEN WHEN the underlying fact is perfectly durable: "Company X shut down its product" or "they don't want to work there because of the CEO" is still true next year, but the participants only passed it along — it is not knowledge they produced, so it is not a memo. Recasting a reaction as a fact about them ("they dislike X", "they found Y impressive") does not rescue it. A first-hand, lasting fact about their own lives (an allergy, a leave period and who covers it, a standing day off) or a deal they are party to (an offer made to them) is theirs and passes. The moment they turn that same subject into something they produced — a decision to adopt or drop it, or a learning they validated about a tool they build with — it passes.
 
 How to write the memos that clear both gates:
@@ -466,12 +492,15 @@ How to write the memos that clear both gates:
 9. ANCHOR DATES when possible - Convert relative dates ("yesterday", "next week") to actual dates using today's date, given under "Today" at the end of these instructions. Message tags also carry a relative \`age\` (e.g. \`age="3 days ago"\`) — use it to anchor dates and to judge durability: a passing state from days ago has gone stale, while a decision or validated learning stays durable regardless of age. If ambiguous, leave as-is.
 10. CAPTURE THE LANDING, NOT THE JOURNEY. When a conversation weighs options or swings back and forth, the memo records where it LANDED — the final position with the winning rationale. A stance the conversation itself later abandoned or reversed is the journey, not the knowledge; never emit a memo for it, and never present an intermediate lean as the decision.
 11. NEVER INVERT A CONCLUSION. State a decision only in the direction the messages actually commit to. Before writing a decision memo, locate the message where the choice is committed ("let's do X", "ok, we'll go with X", agreement right after X was proposed) and make the memo's headline match THAT side — a memo whose supporting rationale argues for X must not conclude Y. If you cannot tell which side was chosen, it is not a decision memo; capture nothing rather than guessing.
+12. ONE ACTION ITEM PER MEMO. ${OWED_WORK} Each piece of owed work is its own action_item memo — never folded into a decision memo, never merged with another person's item. State who owes it, what is owed and to whom, and the due date when one was stated, anchored per rule 9. A decision with two follow-ups owed by others is three memos. A participant volunteering the immediate next step of carrying out what was just decided, unasked or for the same day, owes no separate item: that step belongs to the decision memo, if anywhere. A to-do that is not owed work is not a memo of any type.
+13. ONLY WHAT IS STILL OWED. Work these messages show done or dropped is no longer owed: write no action item for it. When an action_item memo among the memos you are shown (each is listed with its type) covers that work, list its id in retiresMemoIds and write nothing for it — the work being finished is not itself a memo. Work handed to someone else is still owed: write it as a new action item under its new owner and list the old memo's id in supersedesMemoIds.
 
 CHOOSING knowledgeType — pick the tightest fit; if nothing fits, the memo probably should not exist:
 - decision: a choice the participants committed to, with its rationale.
 - procedure: a sequence they worked out that reliably achieves something.
 - learning: something they discovered or validated themselves.
 - reference: a stable, look-it-up fact worth pinning (an id, a value, a name, a lasting personal fact).
+- action_item: owed work (rule 12) a named person still owes — who, what, to whom, and by when if a date was stated.
 - context: durable "why it is this way" background that outlives the moment. Reach for it LAST, not as a catch-all — a transient status, a passing reaction, or an event that fits none of the other types is not context, it is not a memo.
 
 Output ONLY valid JSON matching the schema.
@@ -522,7 +551,7 @@ Return one memo per distinct topic worth remembering, each terse and self-contai
 
 export const MEMORIZER_REVISION_PROMPT = `This conversation already has memos. Capture only what is NEW or has CHANGED since them. Do NOT re-create memos for topics the existing memos already cover unchanged.
 
-Treat the existing memos as authoritative coverage: a topic that is restated, rephrased, elaborated with opinions, or met with agreement in the new messages is COVERED — emit nothing for it. Only a changed conclusion (a decision reversed, a setup replaced, a fact corrected) or a genuinely new topic earns a memo. Returning an empty set is the expected common case when a conversation is re-processed after a few new messages.
+Treat the existing memos as authoritative coverage: a topic that is restated, rephrased, elaborated with opinions, or met with agreement in the new messages is COVERED — emit nothing for it. Only a changed conclusion (a decision reversed, a setup replaced, a fact corrected, an action item handed on) or a genuinely new topic earns a memo. An action item now done or dropped earns no memo: list its id in retiresMemoIds. Returning an empty set is the expected common case when a conversation is re-processed after a few new messages.
 
 When the conversation has REVERSED or replaced a conclusion an existing memo or a memory-context memo states, emit the corrected memo and list the replaced memo's id(s) in supersedesMemoIds — the retired memo is removed from active memory instead of standing next to its own contradiction. Retiring a memo removes every claim it holds from active memory. When the conversation reverses only part of a memo, the corrected memo restates each of that memo's claims the conversation left standing, so nothing still true is lost. A conversation that only adds detail, a condition, a next step, or a neighbouring decision retires nothing, even when it is on the same topic. A memo on a new topic leaves it null.
 

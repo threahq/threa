@@ -664,11 +664,8 @@ describe("VERSION_CHANGES: the 2026-10-29 top-level doc change", () => {
   const topLevelDocChange = VERSION_CHANGES.find((c) => c.version === "2026-10-29")!
   const doc = (id: string, hostStreamId: string | null) => ({ id, hostStreamId, title: null, seq: 0 })
 
-  test("should be the current version and scope the doc operations", () => {
-    expect({ current: CURRENT_API_VERSION, operations: [...topLevelDocChange.operations] }).toEqual({
-      current: "2026-10-29",
-      operations: ["listDocs", "getDoc", "createDoc", "moveDoc"],
-    })
+  test("should scope the doc operations", () => {
+    expect([...topLevelDocChange.operations]).toEqual(["listDocs", "getDoc", "createDoc", "moveDoc"])
   })
 
   test("should drop top-level docs from a listDocs page and keep the page metadata", () => {
@@ -705,6 +702,98 @@ describe("VERSION_CHANGES: the 2026-10-29 top-level doc change", () => {
 
     expect(topLevelDocChange.downgradeSpec!(spec)).toEqual({
       paths: { "/docs": { get: { operationId: "listDocs", responses: { "200": docItem({ type: "string" }) } } } },
+    })
+  })
+})
+
+describe("VERSION_CHANGES: the 2026-12-06 action item change", () => {
+  const actionItemChange = VERSION_CHANGES.find((c) => c.version === "2026-12-06")!
+  const memo = (id: string, knowledgeType: string) => ({ id, title: "T", knowledgeType })
+
+  test("should be the current version and scope the memo operations", () => {
+    expect({ current: CURRENT_API_VERSION, operations: [...actionItemChange.operations] }).toEqual({
+      current: "2026-12-06",
+      operations: ["searchMemos", "recallMemos", "getMemo"],
+    })
+  })
+
+  test("should report an action item as context in search, recall and get, and leave other memos alone", () => {
+    const searchPage = {
+      data: [
+        { memo: memo("memo_a", "action_item"), distance: 0.1 },
+        { memo: memo("memo_d", "decision"), distance: 0.2 },
+      ],
+    }
+    const recall = { data: [memo("memo_a", "action_item"), memo("memo_l", "learning")], outcome: "relevant" }
+    const detail = { data: { memo: memo("memo_a", "action_item"), distance: 0, sourceMessages: [] } }
+
+    expect({
+      search: actionItemChange.downgradeResponse!(searchPage, { operationId: "searchMemos" }),
+      recall: actionItemChange.downgradeResponse!(recall, { operationId: "recallMemos" }),
+      detail: actionItemChange.downgradeResponse!(detail, { operationId: "getMemo" }),
+    }).toEqual({
+      search: {
+        data: [
+          { memo: memo("memo_a", "context"), distance: 0.1 },
+          { memo: memo("memo_d", "decision"), distance: 0.2 },
+        ],
+      },
+      recall: { data: [memo("memo_a", "context"), memo("memo_l", "learning")], outcome: "relevant" },
+      detail: { data: { memo: memo("memo_a", "context"), distance: 0, sourceMessages: [] } },
+    })
+  })
+
+  test("should leave other operations alone", () => {
+    const payload = { data: [{ id: "msg_1", knowledgeType: "action_item" }] }
+    expect(actionItemChange.downgradeResponse!(payload, { operationId: "searchMessages" })).toBe(payload)
+  })
+
+  test("should widen an older pin's context filter to the action items it sees as context", () => {
+    expect({
+      context: actionItemChange.upgradeRequest!(
+        { query: "q", knowledgeType: ["decision", "context"] },
+        { operationId: "searchMemos" }
+      ),
+      noContext: actionItemChange.upgradeRequest!(
+        { query: "q", knowledgeType: ["decision"] },
+        { operationId: "searchMemos" }
+      ),
+      unfiltered: actionItemChange.upgradeRequest!({ query: "q" }, { operationId: "searchMemos" }),
+    }).toEqual({
+      context: { query: "q", knowledgeType: ["decision", "context", "action_item"] },
+      noContext: { query: "q", knowledgeType: ["decision"] },
+      unfiltered: { query: "q" },
+    })
+  })
+
+  test("should drop action_item from the memo operations' enums and nowhere else", () => {
+    const types = ["decision", "learning", "procedure", "context", "reference", "action_item"]
+    const knowledgeTypeSchema = (values: string[]) => ({ type: "string", enum: values })
+    const spec = {
+      paths: {
+        "/memos/search": {
+          post: {
+            operationId: "searchMemos",
+            requestBody: { type: "array", items: knowledgeTypeSchema(types) },
+            responses: { "200": { properties: { knowledgeType: knowledgeTypeSchema(types) } } },
+          },
+        },
+        "/other": { get: { operationId: "other", responses: knowledgeTypeSchema(types) } },
+      },
+    }
+    const older = types.filter((type) => type !== "action_item")
+
+    expect(actionItemChange.downgradeSpec!(spec)).toEqual({
+      paths: {
+        "/memos/search": {
+          post: {
+            operationId: "searchMemos",
+            requestBody: { type: "array", items: knowledgeTypeSchema(older) },
+            responses: { "200": { properties: { knowledgeType: knowledgeTypeSchema(older) } } },
+          },
+        },
+        "/other": { get: { operationId: "other", responses: knowledgeTypeSchema(types) } },
+      },
     })
   })
 })

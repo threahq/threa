@@ -59,7 +59,7 @@ When you write or react on behalf of the key's owner, `threa emoji list --most-u
 
 ## Search memory before asking a human
 
-`threa search "<idea>" --what memos` (tool `search` with `what: "memos"`) searches GAM, the knowledge Threa extracts from this workspace's conversations: decisions, learnings, procedures, context, references. When the question is "what did we decide", "how do we do X", or "why is it this way", the answer usually already lives there. Search it before you ask a person or guess.
+`threa search "<idea>" --what memos` (tool `search` with `what: "memos"`) searches GAM, the knowledge Threa extracts from this workspace's conversations: decisions, learnings, procedures, context, references, action items. When the question is "what did we decide", "how do we do X", "why is it this way", or "who owes what", the answer usually already lives there. Search it before you ask a person or guess.
 
 - The query is semantic by default and optional. Pass the idea you are after even if you do not know the exact wording; leave it empty (`--what memos` with no query) to browse the most recent memos.
 - Pass `--exact` to match a literal phrase.

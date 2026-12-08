@@ -119,7 +119,12 @@ const classification: ConversationClassification = {
   containsActionItems: false,
 }
 
-function setupService(options: { memoContents: MemoContent[]; pendingItem?: Partial<PendingMemoItem>; now?: Date }) {
+function setupService(options: {
+  memoContents: MemoContent[]
+  retiresMemoIds?: string[]
+  pendingItem?: Partial<PendingMemoItem>
+  now?: Date
+}) {
   const clientQuery = mock(async () => ({ rows: [] }))
   const fakeClient = { query: clientQuery } as unknown as PoolClient
   spyOn(dbModule, "withClient").mockImplementation((async (_pool: unknown, fn: (c: PoolClient) => unknown) =>
@@ -172,7 +177,9 @@ function setupService(options: { memoContents: MemoContent[]; pendingItem?: Part
   const classifyConversation = mock(async () => classification)
   const captureEvent = mock((_event: AnalyticsEvent) => {})
 
-  const memorizeConversation = mock(async (_text: string, _context: { now: Date }) => options.memoContents)
+  const memoSet = { memos: options.memoContents, retiresMemoIds: options.retiresMemoIds ?? [] }
+  const memorizeConversation = mock(async (_text: string, _context: { now: Date }) => memoSet)
+  const reviseMemo = mock(async () => memoSet)
   const formatMessages = mock(
     async (..._args: [unknown, unknown, unknown, { relativeTo?: Date }]) => "formatted conversation"
   )
@@ -181,10 +188,7 @@ function setupService(options: { memoContents: MemoContent[]; pendingItem?: Part
     analyticsReporter: Object.assign(new DisabledAnalyticsReporter(), { captureEvent }),
     pool: {} as never,
     classifier: { classifyConversation } as never,
-    memorizer: {
-      memorizeConversation,
-      reviseMemo: async () => [],
-    } as never,
+    memorizer: { memorizeConversation, reviseMemo } as never,
     embeddingService: {
       embedBatch: async (texts: string[]) => texts.map(() => [0.1, 0.2]),
     } as never,
@@ -205,6 +209,7 @@ function setupService(options: { memoContents: MemoContent[]; pendingItem?: Part
     recordReads,
     captureEvent,
     memorizeConversation,
+    reviseMemo,
     formatMessages,
     markProcessed,
     findByStream,
@@ -397,7 +402,13 @@ describe("MemoService.processBatch — capture outcome counter", () => {
         {
           distinctId: `workspace:${WORKSPACE_ID}`,
           event: MEMO_CAPTURE_OUTCOME_EVENT,
-          properties: { outcome: "memorized", isRevision: false, memoCount: 1, $process_person_profile: false },
+          properties: {
+            outcome: "memorized",
+            isRevision: false,
+            memoCount: 1,
+            retiredCount: 0,
+            $process_person_profile: false,
+          },
           groups: { workspace: WORKSPACE_ID },
         },
       ],
@@ -771,6 +782,65 @@ describe("MemoService.processBatch — explicit supersession (reversed conclusio
         payload: { workspaceId: WORKSPACE_ID, streamId: "stream_shared", memoId: "memo_wrong" },
       },
     ])
+  })
+
+  it("should retire a finished action item with no successor when the revision writes no memo", async () => {
+    const todo = fakeMemoRow("memo_todo", { knowledgeType: "action_item", sourceConversationId: CONVERSATION_ID })
+    const { service, classifyConversation, outboxInsertMany } = setupService({
+      memoContents: [],
+      retiresMemoIds: ["memo_todo"],
+    })
+    classifyConversation.mockImplementation(async () => ({ ...classification, shouldReviseExisting: true }))
+    spyOn(MemoRepository, "findActiveBySourceConversation").mockResolvedValue([todo])
+    spyOn(MemoRepository, "lockCardVersions").mockResolvedValue(new Map([["memo_todo", todo.cardVersion]]))
+    spyOn(MemoRepository, "findByIdsInWorkspace").mockResolvedValue(
+      new Map([["memo_todo", { ...todo, status: "superseded", sharedRootStreamId: "stream_shared" }]])
+    )
+    const filterSupersedable = spyOn(MemoRepository, "filterSupersedable").mockImplementation(
+      async (_db, _workspaceId, ids) => ids
+    )
+    const markSuperseded = spyOn(MemoRepository, "markSuperseded").mockImplementation(
+      async (_db, _workspaceId, ids) => ids
+    )
+    const insert = spyOn(MemoRepository, "insert").mockResolvedValue(undefined as never)
+
+    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
+
+    expect(result).toEqual({ processed: 1, memosCreated: 0 })
+    expect(insert).not.toHaveBeenCalled()
+    expect(filterSupersedable).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, ["memo_todo"], {
+      conversationId: CONVERSATION_ID,
+      sourceMessageIds: ["msg_1", "msg_2"],
+    })
+    expect(markSuperseded).toHaveBeenCalledWith(
+      expect.anything(),
+      WORKSPACE_ID,
+      ["memo_todo"],
+      expect.stringContaining("Action item done or dropped"),
+      null
+    )
+    expect(outboxInsertMany).toHaveBeenCalledWith(expect.anything(), [
+      {
+        eventType: "memo:shared_changed",
+        payload: { workspaceId: WORKSPACE_ID, streamId: "stream_shared", memoId: "memo_todo" },
+      },
+    ])
+  })
+
+  it("should keep a finished action item that was edited while the model ran", async () => {
+    const todo = fakeMemoRow("memo_todo", { knowledgeType: "action_item", sourceConversationId: CONVERSATION_ID })
+    const { service, classifyConversation } = setupService({ memoContents: [], retiresMemoIds: ["memo_todo"] })
+    classifyConversation.mockImplementation(async () => ({ ...classification, shouldReviseExisting: true }))
+    spyOn(MemoRepository, "findActiveBySourceConversation").mockResolvedValue([todo])
+    spyOn(MemoRepository, "lockCardVersions").mockResolvedValue(new Map([["memo_todo", todo.cardVersion + 1]]))
+    const markSuperseded = spyOn(MemoRepository, "markSuperseded").mockImplementation(
+      async (_db, _workspaceId, ids) => ids
+    )
+
+    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
+
+    expect(result).toEqual({ processed: 0, memosCreated: 0 })
+    expect(markSuperseded).not.toHaveBeenCalled()
   })
 
   it("keeps the explicit parent when the embedding fallback also finds near memos", async () => {
@@ -1171,13 +1241,13 @@ function setupReflection(opts: { classification?: Partial<ConversationClassifica
     containsActionItems: false,
     ...opts.classification,
   }))
-  const memorizeConversation = mock(async () => opts.memoContents ?? [memoContent])
+  const memorizeConversation = mock(async () => ({ memos: opts.memoContents ?? [memoContent], retiresMemoIds: [] }))
 
   const service = new MemoService({
     analyticsReporter: new DisabledAnalyticsReporter(),
     pool: {} as never,
     classifier: { classifyConversation } as never,
-    memorizer: { memorizeConversation, reviseMemo: async () => [] } as never,
+    memorizer: { memorizeConversation } as never,
     embeddingService: { embedBatch: async (texts: string[]) => texts.map(() => [0.3, 0.6]) } as never,
     messageFormatter: {} as never,
   })
@@ -1317,6 +1387,29 @@ describe("MemoService.captureSessionReflection — reflective capture (roadmap 6
       expect.anything(),
       expect.objectContaining({ title: "Genuine finding", knowledgeType: "procedure" })
     )
+  })
+
+  it("should drop an action item an agent's reflection assigns, without it taking a finding's slot", async () => {
+    const { service, insert } = setupReflection({
+      memoContents: [
+        { ...memoContent, title: "Agent-assigned follow-up", knowledgeType: "action_item" },
+        { ...memoContent, title: "First finding", abstract: "First finding.", knowledgeType: "learning" },
+        { ...memoContent, title: "Second finding", abstract: "Second finding.", knowledgeType: "reference" },
+      ],
+    })
+
+    const result = await service.captureSessionReflection(reflectionInput)
+
+    expect({
+      result,
+      inserted: insert.mock.calls.map(([, memo]) => [memo.title, memo.knowledgeType]),
+    }).toEqual({
+      result: { classified: true, captured: 2, deduped: 0 },
+      inserted: [
+        ["First finding", "learning"],
+        ["Second finding", "reference"],
+      ],
+    })
   })
 
   it("dedups a reflective memo whose knowledge already exists in the stream", async () => {

@@ -1,5 +1,5 @@
 import { HttpError } from "@threahq/backend-common"
-import { Visibilities } from "@threahq/types"
+import { KnowledgeTypes, Visibilities } from "@threahq/types"
 import type { OperationId } from "../routes"
 import { API_VERSIONS, CURRENT_API_VERSION, type ApiVersion, type OpenApiSpec, type VersionChange } from "./types"
 
@@ -24,11 +24,11 @@ function downgradeStreamAnchor(stream: Record<string, unknown>): Record<string, 
   return rest
 }
 
-function lowerStreams(payload: unknown, lower: (stream: Record<string, unknown>) => Record<string, unknown>): unknown {
+function lowerData(payload: unknown, lower: (item: Record<string, unknown>) => Record<string, unknown>): unknown {
   if (payload === null || typeof payload !== "object") return payload
   const envelope = payload as Record<string, unknown>
   const { data } = envelope
-  if (Array.isArray(data)) return { ...envelope, data: data.map((stream) => lower(stream as Record<string, unknown>)) }
+  if (Array.isArray(data)) return { ...envelope, data: data.map((item) => lower(item as Record<string, unknown>)) }
   if (data && typeof data === "object") return { ...envelope, data: lower(data as Record<string, unknown>) }
   return payload
 }
@@ -270,6 +270,45 @@ function requireDocHostInSpec(node: unknown): unknown {
   return node
 }
 
+/** Operations returning memos, each carrying a `knowledgeType`. */
+const MEMO_OPERATIONS = new Set<OperationId>(["searchMemos", "recallMemos", "getMemo"])
+
+/** Pins before 2026-12-06 know five knowledge types; an action item reads as the `context` catch-all. */
+function downgradeKnowledgeType(memo: Record<string, unknown>): Record<string, unknown> {
+  return memo.knowledgeType === KnowledgeTypes.ACTION_ITEM ? { ...memo, knowledgeType: KnowledgeTypes.CONTEXT } : memo
+}
+
+/** Search and get results wrap the memo under `memo`; recall returns the memo itself. */
+function downgradeMemoResult(result: Record<string, unknown>): Record<string, unknown> {
+  if (result.memo && typeof result.memo === "object") {
+    return { ...result, memo: downgradeKnowledgeType(result.memo as Record<string, unknown>) }
+  }
+  return downgradeKnowledgeType(result)
+}
+
+function dropActionItemFromEnums(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(dropActionItemFromEnums)
+  if (node && typeof node === "object") {
+    const out = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, dropActionItemFromEnums(value)]))
+    if (Array.isArray(out.enum)) out.enum = out.enum.filter((value) => value !== KnowledgeTypes.ACTION_ITEM)
+    return out
+  }
+  return node
+}
+
+/** Drop `action_item` from the knowledge-type enums of exactly the memo operations, request filter included. */
+function dropActionItemFromSpec(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(dropActionItemFromSpec)
+  if (node && typeof node === "object") {
+    const obj = node as Record<string, unknown>
+    if (typeof obj.operationId === "string" && MEMO_OPERATIONS.has(obj.operationId as OperationId)) {
+      return dropActionItemFromEnums(obj)
+    }
+    return Object.fromEntries(Object.entries(obj).map(([key, value]) => [key, dropActionItemFromSpec(value)]))
+  }
+  return node
+}
+
 export const VERSION_CHANGES: VersionChange[] = [
   {
     version: "2026-07-22",
@@ -280,7 +319,7 @@ export const VERSION_CHANGES: VersionChange[] = [
       // Completion side effects branch on req.apiVersion before this response
       // transform; resultThreadId is additive and safe for pinned clients.
       if (context.operationId === "completeDelegation") return payload
-      return lowerStreams(payload, downgradeStreamAnchor)
+      return lowerData(payload, downgradeStreamAnchor)
     },
     downgradeSpec: (spec) => restoreParentMessageIdInSpec(spec) as OpenApiSpec,
   },
@@ -336,7 +375,7 @@ export const VERSION_CHANGES: VersionChange[] = [
       "Streams gain the `guest_public` visibility: readable by guests, who cannot browse `public` channels. A stream's `visibility`, and a `private` shared-message slot's `sourceVisibility`, can now be `guest_public`. Pins before this version see `public` there instead.",
     operations: new Set<OperationId>([...SLOT_MAP_OPERATIONS, ...STREAM_OBJECT_OPERATIONS]),
     downgradeResponse: (payload, context) => {
-      if (STREAM_OBJECT_OPERATIONS.has(context.operationId)) return lowerStreams(payload, downgradeStreamVisibility)
+      if (STREAM_OBJECT_OPERATIONS.has(context.operationId)) return lowerData(payload, downgradeStreamVisibility)
       if (!SLOT_MAP_OPERATIONS.has(context.operationId)) return payload
       if (payload === null || typeof payload !== "object") return payload
       const envelope = payload as Record<string, unknown>
@@ -367,6 +406,24 @@ export const VERSION_CHANGES: VersionChange[] = [
       }
     },
     downgradeSpec: (spec) => requireDocHostInSpec(spec) as OpenApiSpec,
+  },
+  {
+    version: "2026-12-06",
+    description:
+      "Memos gain the `action_item` knowledge type: work a named person still owes, with the due date when one was set. A memo's `knowledgeType` can now be `action_item`, and `searchMemos` accepts it as a `knowledgeType` filter. Pins before this version see `context` instead.",
+    operations: MEMO_OPERATIONS,
+    upgradeRequest: (body, context) => {
+      // An older pin's `context` filter has to find the action items it is shown as `context`.
+      if (context.operationId !== "searchMemos" || body === null || typeof body !== "object") return body
+      const { knowledgeType } = body as Record<string, unknown>
+      if (!Array.isArray(knowledgeType) || !knowledgeType.includes(KnowledgeTypes.CONTEXT)) return body
+      return { ...body, knowledgeType: [...knowledgeType, KnowledgeTypes.ACTION_ITEM] }
+    },
+    downgradeResponse: (payload, context) => {
+      if (!MEMO_OPERATIONS.has(context.operationId)) return payload
+      return lowerData(payload, downgradeMemoResult)
+    },
+    downgradeSpec: (spec) => dropActionItemFromSpec(spec) as OpenApiSpec,
   },
 ]
 

@@ -24,6 +24,7 @@ import { classifyDraftLink } from "@/lib/in-app-links"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { useConversationTitle } from "@/hooks/use-conversation-title"
 import { DELEGATION_STATUS_LABEL, delegationStatusPillClass } from "@/lib/delegation-display"
+import { getKnowledgeConfig } from "@/lib/memo-display"
 import { AccentGlow, PREVIEW_CARD_WIDTH } from "./link-preview-primitives"
 import { linkPreviewsApi } from "@/api"
 import type {
@@ -406,7 +407,7 @@ function MemoLinkCard({
             <h4 className="truncate text-sm font-semibold leading-snug text-foreground">
               <EmojiText>{data.title ?? "Memory"}</EmojiText>
             </h4>
-            {data.knowledgeType && <MetaBadge>{formatKnowledgeType(data.knowledgeType)}</MetaBadge>}
+            {data.knowledgeType && <MetaBadge>{getKnowledgeConfig(data.knowledgeType).label}</MetaBadge>}
           </div>
           {data.abstract && (
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground line-clamp-2">
@@ -663,14 +664,6 @@ function MetaBadge({ icon, children }: { icon?: ReactNode; children: ReactNode }
       {children}
     </span>
   )
-}
-
-function formatKnowledgeType(knowledgeType: string): string {
-  return knowledgeType
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ")
 }
 
 function CardHeader({ label, onDismiss }: { label: string; onDismiss?: () => void }) {

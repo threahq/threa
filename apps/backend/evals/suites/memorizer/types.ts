@@ -2,6 +2,7 @@
  * Memorizer Evaluation Types
  */
 
+import type { KnowledgeType } from "@threahq/types"
 import type { EvalClassifierMessage, EvalExistingMemo } from "../memo-classifier/types"
 
 export interface MemorizerInput {
@@ -26,6 +27,8 @@ export interface MemorizerOutputMemo {
 export interface MemorizerOutput {
   input: MemorizerInput
   memos: MemorizerOutputMemo[]
+  /** Titles of the shown action item memos the set retires with no successor (retiresMemoIds). */
+  retiresTitles: string[]
   error?: string
 }
 
@@ -51,6 +54,12 @@ export interface MemorizerExpected {
   conclusionMustNotState?: string
   /** A title: memos must retire exactly that shown memo via supersedesMemoIds. null: none may retire anything. */
   expectSupersedes?: string | null
+  /** A title: the set must retire exactly that shown action item via retiresMemoIds. null: it may retire nothing that way. */
+  expectRetires?: string | null
   /** A shown memo and a claim of it the conversation left standing: retiring that memo requires some memo to restate the claim. */
   survives?: { title: string; claim: string }
+  /** Multiset: the memos' knowledge types must include each entry, as many times as it is listed. */
+  expectKnowledgeTypes?: KnowledgeType[]
+  /** No memo may carry any of these knowledge types. */
+  forbidKnowledgeTypes?: KnowledgeType[]
 }

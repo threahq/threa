@@ -1,5 +1,6 @@
 import { describe, test, expect, mock } from "bun:test"
 import type { AI, DecisionQuestion, GenerateDecisionsOptions } from "@threahq/agent-runtime"
+import { KNOWLEDGE_TYPES } from "@threahq/types"
 import { DecisionsMemoClassifier } from "./decisions-classifier"
 import { MEMO_DECISIONS_MODEL_ID } from "./config"
 import type { ClassifiableConversation } from "./classifier"
@@ -38,6 +39,7 @@ function memo(): Memo {
     id: "memo_existing",
     title: "Rollback decision",
     abstract: "The team rolled the migration back.",
+    knowledgeType: "decision",
     latestSourceAt: new Date("2026-09-10T08:00:00Z"),
   } as Memo
 }
@@ -86,7 +88,7 @@ describe("DecisionsMemoClassifier", () => {
     }
   )
 
-  test.each([["decision"], ["procedure"], ["learning"], ["reference"]])("%s is knowledge-worthy", async (choice) => {
+  test.each(KNOWLEDGE_TYPES.map((type) => [type]))("%s is knowledge-worthy", async (choice) => {
     const { ai } = createAI({ worth: choice })
     const result = await classify(ai)
     expect(result.isKnowledgeWorthy).toBe(true)
@@ -135,6 +137,7 @@ describe("DecisionsMemoClassifier", () => {
       messages: MESSAGES,
       existingMemos: [
         {
+          knowledgeType: "decision",
           title: "Rollback decision",
           abstract: "The team rolled the migration back.",
           asOf: "2026-09-10",

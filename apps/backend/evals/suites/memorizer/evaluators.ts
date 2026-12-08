@@ -185,6 +185,32 @@ export const supersessionEvaluator: Evaluator<MemorizerOutput, MemorizerExpected
   },
 }
 
+/** Finished work must retire exactly its action item memo via retiresMemoIds; anything else retires nothing that way. */
+export const retirementEvaluator: Evaluator<MemorizerOutput, MemorizerExpected> = {
+  name: "retirement",
+  evaluate: (output, expected): EvaluatorResult => {
+    if (expected.expectRetires === undefined) {
+      return { name: "retirement", score: 1, passed: true, details: "No retirement requirements" }
+    }
+    if (output.error) {
+      return { name: "retirement", score: 0, passed: false, details: `Error: ${output.error}` }
+    }
+    const retired = output.retiresTitles
+    const want = expected.expectRetires
+    const passed = want === null ? retired.length === 0 : retired.length === 1 && retired[0] === want
+    if (passed) return { name: "retirement", score: 1, passed: true }
+    return {
+      name: "retirement",
+      score: 0,
+      passed: false,
+      details:
+        retired.length === 0
+          ? `Nothing retired "${want}" (the finished item stays active)`
+          : `Retired ${retired.map((t) => `"${t}"`).join(", ")}; expected ${want === null ? "nothing" : `only "${want}"`}`,
+    }
+  },
+}
+
 /** Retiring a memo drops every claim it holds, so a claim the conversation left standing must reappear in a memo. */
 export const survivingClaimEvaluator: Evaluator<MemorizerOutput, MemorizerExpected> = {
   name: "surviving-claim",
@@ -195,6 +221,38 @@ export const survivingClaimEvaluator: Evaluator<MemorizerOutput, MemorizerExpect
     }
     const result = await conclusionEvaluator.evaluate(output, { conclusionMustState: survives.claim }, ctx)
     return { ...result, name: "surviving-claim" }
+  },
+}
+
+export const knowledgeTypeEvaluator: Evaluator<MemorizerOutput, MemorizerExpected> = {
+  name: "knowledge-type",
+  evaluate: (output, expected): EvaluatorResult => {
+    if (!expected.expectKnowledgeTypes?.length && !expected.forbidKnowledgeTypes?.length) {
+      return { name: "knowledge-type", score: 1, passed: true, details: "No knowledge-type requirements" }
+    }
+    if (output.error) {
+      return { name: "knowledge-type", score: 0, passed: false, details: `Error: ${output.error}` }
+    }
+    const remaining = output.memos.map((m) => m.knowledgeType)
+    const missing: string[] = []
+    for (const type of expected.expectKnowledgeTypes ?? []) {
+      const at = remaining.indexOf(type)
+      if (at === -1) missing.push(type)
+      else remaining.splice(at, 1)
+    }
+    const forbidden = output.memos.filter((m) =>
+      (expected.forbidKnowledgeTypes ?? []).some((type) => type === m.knowledgeType)
+    )
+    const passed = missing.length === 0 && forbidden.length === 0
+    const got = output.memos.map((m) => `"${m.title}" (${m.knowledgeType})`).join(" | ")
+    return {
+      name: "knowledge-type",
+      score: passed ? 1 : 0,
+      passed,
+      details: passed
+        ? undefined
+        : `${missing.length ? `missing ${missing.join(", ")}` : ""}${missing.length && forbidden.length ? "; " : ""}${forbidden.length ? "forbidden type emitted" : ""} — got ${got || "no memos"}`,
+    }
   },
 }
 

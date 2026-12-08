@@ -69,7 +69,7 @@ export class MemoClassifier {
             existingMemos
               .map((m, i) => {
                 const asOf = m.latestSourceAt ? ` (as of ${formatDate(m.latestSourceAt, tz, "YYYY-MM-DD")})` : ""
-                return `${i + 1}. ${m.title}${asOf}\n   ${m.abstract}`
+                return `${i + 1}. (${m.knowledgeType}) ${m.title}${asOf}\n   ${m.abstract}`
               })
               .join("\n")
           )

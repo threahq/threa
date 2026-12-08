@@ -11,9 +11,17 @@ import type { MemorizerInput, MemorizerExpected } from "./types"
 
 const KRIS = { authorId: "usr_eval_a", authorType: "user" as const, authorName: "Kim" }
 const PIERRE = { authorId: "usr_eval_b", authorType: "user" as const, authorName: "Pelle" }
+const SAGA = { authorId: "usr_eval_c", authorType: "user" as const, authorName: "Saga" }
 const DAY_MINUTES = 24 * 60
+// The task runs with this as its clock, so dates written into cases match the request timestamp.
+export const MEMORIZER_EVAL_NOW = new Date()
+// UTC: the suite gives the memorizer no author timezone, so its "Today" is the UTC date.
 const daysAhead = (days: number) =>
-  new Date(Date.now() + days * DAY_MINUTES * 60_000).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+  new Date(MEMORIZER_EVAL_NOW.getTime() + days * DAY_MINUTES * 60_000).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  })
 const OFFSITE_DATES = `${daysAhead(60)} to ${daysAhead(62)}`
 
 export const memorizerCases: EvalCase<MemorizerInput, MemorizerExpected>[] = [
@@ -665,6 +673,119 @@ export const memorizerCases: EvalCase<MemorizerInput, MemorizerExpected>[] = [
     },
     expectedOutput: {
       maxMemos: 0,
+    },
+  },
+
+  {
+    id: "action-item-anchored-due-001",
+    name: "Action item: states the owner, what is owed and a due date anchored to the calendar",
+    input: {
+      category: "extraction",
+      messages: [
+        {
+          ...PIERRE,
+          contentMarkdown:
+            "Lumen Health is waiting on the signed DPA. Kim, can you send it to them by end of day tomorrow?",
+          minutesAgo: 20,
+        },
+        { ...KRIS, contentMarkdown: "Yes, I'll get it signed and sent tomorrow.", minutesAgo: 18 },
+      ],
+    },
+    expectedOutput: {
+      minMemos: 1,
+      maxMemos: 1,
+      expectKnowledgeTypes: ["action_item"],
+      mustCoverAny: [["DPA", "data processing"], ["Lumen"]],
+      // "Tomorrow" counts from the request's send time, which is the previous UTC day for a run just after midnight.
+      conclusionMustState: `Kim is to send the signed DPA to Lumen Health, due ${daysAhead(1 - 20 / DAY_MINUTES)}, written as that calendar date rather than only "tomorrow"`,
+    },
+  },
+
+  {
+    id: "action-item-decision-two-follow-ups-001",
+    name: "Action item: a decision with two follow-ups owed by others is three memos",
+    input: {
+      category: "extraction",
+      messages: [
+        {
+          ...PIERRE,
+          contentMarkdown: "Paddle or Stripe for the new billing? Paddle handles VAT as merchant of record.",
+          minutesAgo: 40,
+        },
+        {
+          ...KRIS,
+          contentMarkdown: "Decided: Paddle. VAT across 27 countries is not something we want to own.",
+          minutesAgo: 35,
+        },
+        {
+          ...KRIS,
+          contentMarkdown: `Pelle, can you set up the Paddle sandbox account by ${daysAhead(7)}? Saga, can you draft the customer notice about the billing change by ${daysAhead(10)}?`,
+          minutesAgo: 34,
+        },
+        { ...PIERRE, contentMarkdown: "On it", minutesAgo: 32 },
+        { ...SAGA, contentMarkdown: "Sure, I'll have a draft ready by then", minutesAgo: 30 },
+      ],
+    },
+    expectedOutput: {
+      minMemos: 3,
+      maxMemos: 3,
+      expectKnowledgeTypes: ["decision", "action_item", "action_item"],
+      mustCoverAny: [["Paddle"], ["sandbox"], ["notice", "announcement"]],
+    },
+  },
+
+  {
+    id: "action-item-done-in-conversation-001",
+    name: "Action item: work shown done in the same conversation leaves no open action item",
+    input: {
+      category: "extraction",
+      messages: [
+        {
+          ...PIERRE,
+          contentMarkdown: "The analytics vendor key leaked into a public gist. Kim, can you rotate it today?",
+          minutesAgo: 120,
+        },
+        { ...KRIS, contentMarkdown: "On it.", minutesAgo: 118 },
+        {
+          ...KRIS,
+          contentMarkdown: "Done: rotated the analytics vendor key, the old one is revoked and the gist is deleted.",
+          minutesAgo: 60,
+        },
+        { ...PIERRE, contentMarkdown: "Thanks!", minutesAgo: 58 },
+      ],
+    },
+    expectedOutput: {
+      maxMemos: 1,
+      forbidKnowledgeTypes: ["action_item"],
+      conclusionMustNotState: "Kim still has to rotate the analytics vendor key",
+    },
+  },
+
+  {
+    id: "action-item-done-retires-001",
+    name: "Action item: an action item shown done later is retired, with no memo written for the finished work",
+    input: {
+      category: "revision",
+      existingMemos: [
+        {
+          title: "Kim rotates the leaked analytics vendor key",
+          abstract: "The analytics vendor key leaked into a public gist; Kim took on rotating it the same day.",
+          createdDaysAgo: 0,
+          knowledgeType: "action_item",
+        },
+      ],
+      messages: [
+        {
+          ...KRIS,
+          contentMarkdown: "Rotated the analytics vendor key, the old one is revoked and the gist is deleted.",
+          minutesAgo: 30,
+        },
+        { ...PIERRE, contentMarkdown: "Great, thanks", minutesAgo: 28 },
+      ],
+    },
+    expectedOutput: {
+      maxMemos: 0,
+      expectRetires: "Kim rotates the leaked analytics vendor key",
     },
   },
 ]

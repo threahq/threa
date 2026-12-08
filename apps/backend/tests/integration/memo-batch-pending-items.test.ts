@@ -47,16 +47,19 @@ describe("memo batch: pending items", () => {
   }): MemoService {
     const memorize = async (_formatted: string, context: { content: { id: string }[] }) => {
       overrides.memorized?.push(context.content.map((m) => m.id))
-      return [
-        {
-          title: "Start with auth",
-          abstract: "The migration starts with the auth service.",
-          keyPoints: [],
-          sourceMessageIds: context.content.map((m) => m.id),
-          knowledgeType: "decision",
-          tags: [],
-        },
-      ]
+      return {
+        memos: [
+          {
+            title: "Start with auth",
+            abstract: "The migration starts with the auth service.",
+            keyPoints: [],
+            sourceMessageIds: context.content.map((m) => m.id),
+            knowledgeType: "decision",
+            tags: [],
+          },
+        ],
+        retiresMemoIds: [],
+      }
     }
     return new MemoService({
       analyticsReporter: new DisabledAnalyticsReporter(),
