@@ -8,7 +8,7 @@ allowed-tools: Bash(gh api:*), Bash(gh issue view:*), Bash(gh issue list:*), Bas
 
 Runtime-aware multi-perspective review with inline self-scoring (threshold ≥80/100) and bounded fan-out. Claude may use up to four Sonnet lenses; Pi/OpenAI uses one combined Sol/high reviewer for most diffs and never more than two. The report is ALWAYS printed to chat; PR mode also posts it as a PR comment. One invocation is one review pass—reviewers never delegate, and fixes do not trigger an automatic clean-room rerun.
 
-> **Remote / web sessions:** `gh` is not installed and the GitHub MCP server cannot reliably update existing issue comments (the supersede step in Step 6 silently no-ops). If `gh` fails with "command not found", use the **`github-api-web` skill** for every GitHub interaction in this skill — list/read/post/**PATCH** comments via `curl $GH_TOKEN`. Do NOT fall back to `mcp__github__*` for the supersede flow; it cannot edit prior comment bodies.
+> **Remote / web sessions:** the GitHub MCP server cannot reliably update existing issue comments (the supersede step in Step 6 silently no-ops). If `gh` fails with "command not found", use the **`github-api-web` skill** for every GitHub interaction in this skill — list/read/post/**PATCH** comments via `curl $GH_TOKEN`. Do NOT fall back to `mcp__github__*` for the supersede flow; it cannot edit prior comment bodies.
 
 ## Step 0: Resolve Target & Mode
 
@@ -20,7 +20,7 @@ This skill runs in one of two modes. The default is to review (and post to) the 
     ```bash
     # gh (local sessions):
     gh pr view --json number,state,isDraft,url -q '"\(.number)|\(.state)|\(.isDraft)|\(.url)"' 2>/dev/null
-    # web/remote sessions (no gh): use the github-api-web skill or GitHub MCP —
+    # without gh: use the github-api-web skill or GitHub MCP —
     #   GET /repos/OWNER/REPO/pulls?head=OWNER:<branch>&state=open  → take the first open PR
     ```
     If that resolves to an OPEN, non-draft PR, target it and state which PR you picked.
@@ -76,7 +76,7 @@ Note ALL active IDs — new review supersedes each one.
 1. `gh pr view N --json number,title,url,headRefOid,body` — store PR metadata + HEAD SHA
 2. `gh repo view --json owner,name` — store OWNER/REPO
 3. `gh pr diff N > <review-dir>/review.diff` — the reviewers read this invocation-private file.
-4. Plan: extract the `<details>` block under `<summary>📋 Full implementation plan</summary>` from the PR body. Store it or "No plan found".
+4. Plan: the PR body's intent plus any plan it links (Seer). Store it or "No plan found".
 5. Historical context (single Bash call):
    ```bash
    {
@@ -257,7 +257,7 @@ In local mode, drop the `<!-- unified-review -->` / reaction-footer lines from t
 
 **Supersede old comments** (PR mode, for each active ID from Step 1): Fetch old body, replace `<!-- unified-review -->` with `<!-- unified-review:old -->`, update with `<!-- unified-review:superseded -->`, link to new comment, preserve full old content in `<details>`.
 
-Use `gh api -X PATCH repos/OWNER/REPO/issues/comments/ID -f body=...` locally, or `curl -X PATCH` per the **`github-api-web`** skill in remote/web sessions. **Do not attempt this via `mcp__github__*`** — the MCP server does not expose a working issue-comment edit, and skipping supersede leaves stale reviews stacked on the PR (this is the most common remote-session failure mode for this skill).
+Use `gh api -X PATCH repos/OWNER/REPO/issues/comments/ID -f body=...`, or `curl -X PATCH` per the **`github-api-web`** skill when `gh` is missing. **Do not attempt this via `mcp__github__*`** — the MCP server does not expose a working issue-comment edit, and skipping supersede leaves stale reviews stacked on the PR (this is the most common remote-session failure mode for this skill).
 
 After all reviewers have finished and the report/comment is complete, remove only the exact invocation directory returned by `mktemp`: `rm -rf -- <review-dir>`.
 
