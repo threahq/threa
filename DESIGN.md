@@ -6,9 +6,7 @@ file that owns it. If a section drifts from the code, the code wins — fix this
 doc and the offending consumer.
 
 This document walks the **real** feature tree: provider stack → shell →
-sidebar → timeline → composer → trace → cross-cutting systems. It is _not_ a
-clone of `docs/design-system.md`; that doc captures intent and aspirations,
-this one captures the system as built.
+sidebar → timeline → composer → trace → cross-cutting systems.
 
 ---
 
@@ -766,5 +764,4 @@ Cross-reference; full text in `docs/invariants.md`.
 ## 17. Maintenance
 
 - **Source of truth is the code.** When adding a new step type, sidebar urgency level, actor type, badge variant, etc., update the config file in code first (`step-config.ts`, `sidebar/config.ts`, `ACTOR_ROW_THEME`, etc.). Then update this doc to match.
-- **`docs/design-system.md` describes intent.** Some of its claims drift from the code. Use it for vocabulary and motivation, not for implementation details.
 - **An HTML companion (`docs/DESIGN.html`) is intentionally absent.** A future companion should be _generated_ from the real config (`URGENCY_COLORS`, `STEP_DISPLAY_CONFIG`, `ACTOR_ROW_THEME`, `BADGE_CONFIG`, `SMART_SECTIONS`) rather than hand-authored, so it can't drift.

@@ -1,6 +1,6 @@
 # Performance reproduction matrix
 
-Thirteen scenarios, each with the exact `perf-seed` invocation that builds its
+Fifteen scenarios, each with the exact `perf-seed` invocation that builds its
 fixture and the capture marks that prove it ran. Operator-run: nothing here is
 asserted in CI, because every threshold worth measuring is device-dependent.
 
@@ -97,14 +97,13 @@ there is no gap to catch up on.
 Both marks aggregate across every mounted `useStreamEvents` instance — five on a
 stream page, twenty-four or more on the board — so a sample cannot be attributed
 to one timeline. Disambiguating would mean a per-caller mark name and the
-registry is closed on purpose (D15), so read them as a page total.
+mark registry (`packages/types/src/performance-capture.ts`) is closed on
+purpose, so read them as a page total.
 
 They also cover only part of a floored read: the window is split into an
 immutable tail and a widening prefix, and only the prefix emits
 `liveQuery.rerun`/`liveQuery.load`. `timeline.tailLoad` is the tail read's own
-mark — its duration is the cost of the read a live arrival triggers. Any
-comparison against a capture taken before the split (pre-#1745) is prefix-only
-after against whole-read before, not the same population.
+mark — its duration is the cost of the read a live arrival triggers.
 
 ### Reading `stream.idbTransaction` / `stream.activityApply` (scenarios 4, 15)
 
@@ -126,11 +125,6 @@ are separate populations on purpose: mixed under one name, N near-zero handler
 samples plus one awaited fold sample makes the path look faster or slower
 depending on which statistic the reader takes.
 
-Caveat for scenario 15: one binding per (event source, stream) means the cheap
-duplicate apply is gone, so the mean of `stream.eventApply` reads **higher** than
-a pre-#1764 capture even though the total work halved. Compare sample counts ×
-mean, not means.
-
 ### Scenario 13 — reading the unchanged warm refresh
 
 `workspace-wide` is the only profile that crosses Dexie's 50-row threshold in
@@ -144,8 +138,7 @@ open 'http://localhost:4004/w/<workspaceId>?perfCapture=1'
 #    devtools console, on the third load: copy(JSON.stringify(__threaPerfCapture.export()))
 ```
 
-A before/after against the pre-diff behaviour needs a build swap (the flag that
-used to provide it was deleted once the rollout finished).
+A before/after against the pre-diff behaviour needs a build swap.
 
 What to read — the _third_ load's samples. Load 2 still writes: the first load's
 read watermark and `counterTouchedAt` settle against the previous fetch window,
@@ -164,7 +157,7 @@ so its rows differ for a real reason; load 3 is the honest unchanged arm.
 Three caveats, all load-bearing:
 
 - **Read the third load, not the second.** Reading load 2 reports settling as a
-  regression and hides the steady state the flag is supposed to reach.
+  regression and hides the steady state.
 
 - **`preRead + tx` is the comparable number.** With the diff on, every table's
   read moves inside the `rw` transaction so read → compare → write is atomic, so
