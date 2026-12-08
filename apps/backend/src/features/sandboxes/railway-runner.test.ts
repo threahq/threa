@@ -59,7 +59,7 @@ describe("RailwaySandboxRunner", () => {
   test("should create an isolated box whose setup drops only the sandbox user's egress when internet is off", async () => {
     await runner.create({ internet: false, workspaceId: "ws_1", streamId: "stream_1" })
 
-    const options = create.mock.calls[0]![1] as { networkIsolation?: string }
+    const options = (create.mock.calls[0] as unknown[])[1] as { networkIsolation?: string }
     expect({
       networkIsolation: options.networkIsolation,
       egressRules: fake.execs[0]!.script.split("\n").filter((line) => line.startsWith("nft add rule")),
