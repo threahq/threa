@@ -1524,7 +1524,7 @@ export async function startServer(): Promise<ServerInstance> {
     { tier: QueueTiers.LIGHT, fairness: QueueFairness.NONE }
   )
 
-  const embeddingWorker = createMessageEmbeddingWorker({ pool, embeddingService })
+  const embeddingWorker = createMessageEmbeddingWorker({ pool, embeddingService, streams: memoryHost.streams })
   jobQueue.registerHandler(JobQueues.MESSAGE_EMBEDDING_GENERATE, embeddingWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,

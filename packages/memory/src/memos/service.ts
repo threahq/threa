@@ -430,8 +430,11 @@ export class MemoService implements MemoServiceLike {
         return null
       }
 
-      // Queued before memory was switched off: dropped, not captured.
-      if (!isMemoryAutomationOn(await findMemoryModeStream(client, workspaceId, streamId))) {
+      // Queued before memory was switched off or the stream sealed: dropped, not captured.
+      if (
+        !isMemoryAutomationOn(await findMemoryModeStream(client, workspaceId, streamId)) ||
+        (await this.host.streams.isSealed(client, workspaceId, streamId))
+      ) {
         await PendingItemRepository.markProcessed(client, workspaceId, pending)
         return null
       }
@@ -920,11 +923,13 @@ export class MemoService implements MemoServiceLike {
     const saveBatch = async (client: PoolClient): Promise<boolean> => {
       memosDeduped = 0
       const retiredIds: string[] = []
-      // Switched off while the model calls ran: save nothing. Share-locked so
+      // Switched off or sealed while the model calls ran: save nothing. Share-locked so
       // the switch can't commit between this read and the memo writes (INV-20).
       // The stream row is locked before the save lock below, the order
       // save_memo takes them in, so the two can't deadlock.
-      const memoryOn = isMemoryAutomationOn(await StreamRepository.findByIdForShare(client, workspaceId, streamId))
+      const memoryOn =
+        isMemoryAutomationOn(await StreamRepository.findByIdForShare(client, workspaceId, streamId)) &&
+        !(await this.host.streams.isSealed(client, workspaceId, streamId))
 
       // Serialize batches for this stream so a concurrent batch can't read the
       // dedup gate and insert the same memo in the window before this one

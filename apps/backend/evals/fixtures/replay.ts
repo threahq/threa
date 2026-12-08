@@ -174,7 +174,7 @@ export async function startReplayPipeline(deps: {
   )
   jobQueue.registerHandler(
     JobQueues.MESSAGE_EMBEDDING_GENERATE,
-    createMessageEmbeddingWorker({ pool, embeddingService }),
+    createMessageEmbeddingWorker({ pool, embeddingService, streams: memoryHost.streams }),
     light
   )
   jobQueue.registerHandler(

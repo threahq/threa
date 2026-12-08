@@ -154,7 +154,7 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
   )
   jobQueue.registerHandler(
     MemoryJobQueues.MESSAGE_EMBEDDING_GENERATE,
-    createMessageEmbeddingWorker({ pool, embeddingService: ai.embeddingService }),
+    createMessageEmbeddingWorker({ pool, embeddingService: ai.embeddingService, streams: host.streams }),
     light
   )
   jobQueue.registerHandler(MemoryJobQueues.MEMO_BATCH_CHECK, memoBatchCheck, light)

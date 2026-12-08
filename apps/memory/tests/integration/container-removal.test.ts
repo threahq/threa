@@ -1,13 +1,21 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { messageId, sql, streamId } from "@threahq/backend-common"
 import {
+  createMessageEmbeddingWorker,
+  MemoService,
   StubBoundaryExtractor,
+  StubEmbeddingService,
+  StubMemoClassifier,
+  StubMemorizer,
   type BoundaryExtractor,
+  type ConversationMemorizer,
   type ExtractionContext,
+  type MemorizerContext,
   type SplitContext,
   type WireMemoSearchResult,
 } from "@threahq/memory"
 import type { IngestOp, IngestOpResult } from "@threahq/types"
+import { memoryServiceHost } from "../../src/host"
 import { IngestRepository } from "../../src/ingest/repository"
 import { createStubAIParts } from "../../src/main-deps"
 import { startMemoryTestApp, until, type MemoryTestApp } from "../app"
@@ -114,6 +122,86 @@ describe("a purge during an extraction", () => {
       deadJobs: [],
       deadEvents: [],
     })
+  })
+})
+
+/** Holds every memorize call until `open`, so a hide can land while the model runs. */
+class GatedMemorizer implements ConversationMemorizer {
+  started = 0
+  private readonly stub = new StubMemorizer()
+  private release: () => void = () => {}
+  private readonly gate = new Promise<void>((resolve) => {
+    this.release = resolve
+  })
+
+  async memorizeConversation(formattedMessages: string, context: MemorizerContext) {
+    this.started++
+    await this.gate
+    return this.stub.memorizeConversation(formattedMessages, context)
+  }
+
+  reviseMemo() {
+    return this.stub.reviseMemo()
+  }
+
+  open() {
+    this.release()
+  }
+}
+
+describe("hiding a container while its work is queued", () => {
+  let app: MemoryTestApp
+  const memorizer = new GatedMemorizer()
+
+  beforeAll(async () => {
+    app = await startMemoryTestApp("container_hidden_inflight", {
+      ai: createStubAIParts({
+        createMemoService: (base) => new MemoService({ ...base, classifier: new StubMemoClassifier(), memorizer }),
+      }),
+    })
+  })
+
+  afterAll(async () => {
+    await app?.stop()
+  })
+
+  test("a memo batch whose model call was running when the container was hidden saves nothing", async () => {
+    const { workspaceId, integrationKey } = await app.createWorkspace()
+    await app.ingest(integrationKey, [author(ADA, "Synthetic Ada"), container(GONE, "public"), goneParent])
+    const drained = app.memory.drain()
+    await until(() => (memorizer.started > 0 ? true : null))
+
+    await app.ingest(integrationKey, [hide(true, 100)])
+    memorizer.open()
+    await drained
+
+    const { rows } = await app.db.pool.query(sql`SELECT id FROM memos WHERE workspace_id = ${workspaceId}`)
+    expect(rows).toEqual([])
+  })
+
+  test("an embedding job for a message in a hidden container embeds and writes nothing", async () => {
+    const { workspaceId, integrationKey } = await app.createWorkspace()
+    const { body } = await app.ingest(integrationKey, [
+      author(ADA, "Synthetic Ada"),
+      container(GONE, "public"),
+      goneParent,
+    ])
+    await app.ingest(integrationKey, [hide(true, 100)])
+    const embedded: string[] = []
+    const embeddingService = new StubEmbeddingService()
+    const embed = embeddingService.embed.bind(embeddingService)
+    embeddingService.embed = async (text, options) => {
+      embedded.push(text)
+      return embed(text, options)
+    }
+    const messageId = recordIdOf(body.results[2])!
+
+    await createMessageEmbeddingWorker({ pool: app.db.pool, embeddingService, streams: memoryServiceHost.streams })({
+      id: "job_synthetic",
+      data: { messageId, workspaceId },
+    } as never)
+
+    expect(embedded).toEqual([])
   })
 })
 

@@ -2,6 +2,7 @@ import type { Pool } from "pg"
 import { AuthorTypes } from "@threahq/types"
 import { logger, type JobHandler } from "@threahq/backend-common"
 import { RecordMessageRepository } from "@threahq/record"
+import type { StreamGate } from "../host"
 import type { MessageEmbeddingJobData } from "../jobs"
 import type { EmbeddingServiceLike } from "../memos/embedding-service"
 import { embedMessageWithContext } from "./embedding-text"
@@ -10,6 +11,7 @@ import { MessageIndexRepository } from "./repository"
 export interface MessageEmbeddingWorkerDeps {
   pool: Pool
   embeddingService: EmbeddingServiceLike
+  streams: StreamGate
 }
 
 /**
@@ -17,7 +19,7 @@ export interface MessageEmbeddingWorkerDeps {
  * AI call, which can take 200-500ms (INV-41).
  */
 export function createMessageEmbeddingWorker(deps: MessageEmbeddingWorkerDeps): JobHandler<MessageEmbeddingJobData> {
-  const { pool, embeddingService } = deps
+  const { pool, embeddingService, streams } = deps
 
   return async (job) => {
     const { messageId, workspaceId } = job.data
@@ -30,6 +32,9 @@ export function createMessageEmbeddingWorker(deps: MessageEmbeddingWorkerDeps): 
       logger.warn({ messageId }, "Message not found for embedding generation")
       return
     }
+
+    // Queued before the stream was sealed.
+    if (await streams.isSealed(pool, workspaceId, message.streamId)) return
 
     if (message.deletedAt) {
       logger.debug({ messageId }, "Skipping embedding for deleted message")
