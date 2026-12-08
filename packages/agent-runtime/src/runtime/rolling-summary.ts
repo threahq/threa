@@ -53,7 +53,7 @@ export interface FoldRollingSummaryParams {
   newMessages: RollingSummaryMessage[]
   /** Sampling temperature; defaults to `ROLLING_SUMMARY_TEMPERATURE` so both hosts fold identically. */
   temperature?: number
-  telemetry?: { functionId: string; metadata?: Record<string, string | number | boolean> }
+  telemetry: { functionId: string; metadata?: Record<string, string | number | boolean> }
   /** Cost attribution for the backend's AI wrapper; the enclave ignores it (usage accumulates in its transport). */
   context: CostContext
 }

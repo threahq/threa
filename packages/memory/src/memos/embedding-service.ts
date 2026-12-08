@@ -10,7 +10,7 @@ export interface EmbeddingContext {
   workspaceId: string
   userId?: string
   /** Custom function ID for telemetry (e.g., "search-query", "message-embedding") */
-  functionId?: string
+  functionId: string
 }
 
 export interface EmbeddingServiceLike {
@@ -31,7 +31,7 @@ export class EmbeddingService implements EmbeddingServiceLike {
     const { value } = await this.ai.embed({
       model: this.modelId,
       value: text,
-      telemetry: { functionId: context.functionId ?? "embedding-single" },
+      telemetry: { functionId: context.functionId },
       context: { workspaceId: context.workspaceId, userId: context.userId, origin: "system" },
     })
     return value
@@ -45,7 +45,7 @@ export class EmbeddingService implements EmbeddingServiceLike {
     const { value } = await this.ai.embedMany({
       model: this.modelId,
       values: texts,
-      telemetry: { functionId: context.functionId ?? "embedding-batch", metadata: { count: texts.length } },
+      telemetry: { functionId: context.functionId, metadata: { count: texts.length } },
       context: { workspaceId: context.workspaceId, userId: context.userId, origin: "system" },
     })
     return value

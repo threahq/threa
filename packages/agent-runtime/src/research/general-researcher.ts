@@ -58,7 +58,7 @@ export interface RunGeneralResearchDeps {
   /** Canonical model string (e.g. `openrouter:anthropic/...`) the loop forwards as `modelString`. */
   modelString: string
   /** Telemetry metadata for the inner loop's AI calls (INV-19). Optional: the enclave omits it. */
-  telemetry?: { functionId: string; metadata?: Record<string, string | number | boolean> }
+  telemetry: { functionId: string; metadata?: Record<string, string | number | boolean> }
   /** Sampling temperature; falls back to the shared default. */
   temperature?: number
   /** Max agent-loop iterations; falls back to the shared default. */

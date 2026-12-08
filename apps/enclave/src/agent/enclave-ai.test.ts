@@ -30,6 +30,7 @@ describe("createEnclaveAI", () => {
     const ai = createEnclaveAI(chat.fn, usage)
 
     const result = await ai.generateTextWithTools({
+      telemetry: { functionId: "test" },
       model: MODEL,
       context: CONTEXT,
       modelString: "m",
@@ -53,6 +54,7 @@ describe("createEnclaveAI", () => {
     const controller = new AbortController()
 
     await ai.generateTextWithTools({
+      telemetry: { functionId: "test" },
       model: MODEL,
       context: CONTEXT,
       modelString: "m",
@@ -76,6 +78,7 @@ describe("createEnclaveAI", () => {
       context: CONTEXT,
       modelString: "m",
       messages: [{ role: "user" as const, content: "hi" }],
+      telemetry: { functionId: "test" },
     }
     await ai.generateTextWithTools(opts)
     await ai.generateTextWithTools(opts)

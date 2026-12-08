@@ -38,6 +38,7 @@ describe("AgentRuntime message counting", () => {
     })
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -76,6 +77,7 @@ describe("AgentRuntime message counting", () => {
     }))
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -130,6 +132,7 @@ describe("AgentRuntime message counting", () => {
     const sendMessage = mock(async () => ({ messageId: "msg_final", operation: "created" as const }))
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -182,6 +185,7 @@ describe("AgentRuntime message counting", () => {
     }))
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -244,6 +248,7 @@ describe("AgentRuntime final iteration", () => {
     const commits: string[] = []
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -309,6 +314,7 @@ describe("AgentRuntime source commitment", () => {
     }
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -388,6 +394,7 @@ describe("AgentRuntime reasoning replay", () => {
     }
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -455,6 +462,7 @@ describe("AgentRuntime tool progress + signal plumbing", () => {
     }
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -509,6 +517,7 @@ describe("AgentRuntime runAbortSignal (graceful session Stop)", () => {
     const sendMessage = mock(async () => ({ messageId: "msg_1", operation: "created" as const }))
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -535,6 +544,7 @@ describe("AgentRuntime runAbortSignal (graceful session Stop)", () => {
     })
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -606,6 +616,7 @@ describe("AgentRuntime mid-turn reconsideration", () => {
     const sendMessage = mock(async () => ({ messageId: "msg_reply", operation: "created" as const }))
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -664,6 +675,7 @@ describe("AgentRuntime prompt-cache wiring", () => {
     })
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       ai: { generateTextWithTools } as any,
       model: {} as any,
@@ -715,6 +727,7 @@ describe("AgentRuntime untrusted tool output", () => {
     }
 
     await new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -767,6 +780,7 @@ describe("AgentRuntime spend denial", () => {
     }
 
     const run = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -806,6 +820,7 @@ describe("AgentRuntime opening calls", () => {
     const commits: Array<{ content: string; sources: SourceItem[] }> = []
 
     await new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -869,6 +884,7 @@ describe("AgentRuntime tool concurrency", () => {
     }
 
     await new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -928,6 +944,7 @@ describe("AgentRuntime tool concurrency", () => {
     }))
 
     const run = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: {

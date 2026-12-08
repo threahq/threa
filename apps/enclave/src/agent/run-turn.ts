@@ -384,6 +384,7 @@ export async function runEnclaveTurn(
     tools: turnTools,
     maxTokens: request.maxTokens,
     temperature: request.temperature,
+    telemetry: { functionId: "enclave-turn" },
     // Lead the trace with the CONTEXT step ("Triggered by: …"): the runtime
     // emits it as a `context:received` event at run start and the observer
     // seals it like any other step. The body is the decrypted prompt;
@@ -478,6 +479,7 @@ export async function runEnclaveTurn(
         context: costContext,
         records: digestCollector.records,
         replyText: lastReplyText ?? undefined,
+        telemetry: { functionId: "enclave-turn-digest" },
       })
       if (digest) {
         await traceObserver.emitTurnDigest(JSON.stringify(digest))
@@ -608,6 +610,7 @@ export async function runEnclaveTurn(
           context: costContext,
           existingSummary: summary,
           newMessages: batch.map(toRollingSummaryMessage),
+          telemetry: { functionId: "enclave-rolling-summary" },
         })
         foldedThrough = batch[batch.length - 1].sequence
         batches++

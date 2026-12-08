@@ -89,7 +89,12 @@ export function buildEnclaveTools(deps: EnclaveToolDeps): AgentTool[] {
     scope: "web-only",
     runGeneralResearch: (query, { signal, onSubstep, deadlineAt }) =>
       runGeneralResearch(
-        { ai: deps.ai, model: deps.model, modelString: deps.modelString },
+        {
+          ai: deps.ai,
+          model: deps.model,
+          modelString: deps.modelString,
+          telemetry: { functionId: "enclave-general-research" },
+        },
         { query, tools: webTools(), costContext: deps.costContext, signal, deadlineAt, onSubstep }
       ),
   })

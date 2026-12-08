@@ -19,6 +19,7 @@ function plaintextRequest(overrides?: Partial<TurnRequest>): TurnRequest {
     tools: [],
     costContext: { workspaceId: "ws_test" },
     modelString: "openrouter:test/model",
+    telemetry: { functionId: "test" },
     ...overrides,
   }
 }

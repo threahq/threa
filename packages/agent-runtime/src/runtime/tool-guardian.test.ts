@@ -59,6 +59,7 @@ function runtimeWith(params: {
   input?: unknown
 }) {
   return new AgentRuntime({
+    telemetry: { functionId: "test" },
     costContext: TEST_COST_CONTEXT,
     modelString: TEST_MODEL_STRING,
     ai: { generateTextWithTools: aiCalling(params.toolName, params.input ?? { title: "Ship it" }) } as any,
@@ -77,6 +78,7 @@ describe("guardian gating", () => {
     expect(
       () =>
         new AgentRuntime({
+          telemetry: { functionId: "test" },
           costContext: TEST_COST_CONTEXT,
           modelString: TEST_MODEL_STRING,
           ai: { generateTextWithTools: async () => ({ text: "", toolCalls: [], response: { messages: [] } }) } as any,

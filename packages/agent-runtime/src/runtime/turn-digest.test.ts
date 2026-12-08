@@ -152,6 +152,7 @@ describe("generateTurnDigest", () => {
   it("assembles deterministic fields from records and the model's findings prose", async () => {
     const { ai, seen } = stubAI("The tides are caused by the moon's gravity.")
     const digest = await generateTurnDigest({
+      telemetry: { functionId: "test" },
       context: TEST_COST_CONTEXT,
       ai,
       model: MODEL,
@@ -198,6 +199,7 @@ describe("generateTurnDigest", () => {
   it("returns null with no records and never calls the model", async () => {
     const { ai, seen } = stubAI("unused")
     const digest = await generateTurnDigest({
+      telemetry: { functionId: "test" },
       context: TEST_COST_CONTEXT,
       ai,
       model: MODEL,

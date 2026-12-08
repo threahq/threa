@@ -125,6 +125,7 @@ describe("spend admission", () => {
         spendGate: { admit: async () => ({ allowed: true }) },
       })
       const result = await ai.generateText({
+        telemetry: { functionId: "test" },
         model: "openrouter:openai/gpt-5.6-luna",
         messages: [{ role: "user", content: "test" }],
         context: { workspaceId: "ws_123" },
@@ -161,6 +162,7 @@ describe("generation reasoning and usage", () => {
     try {
       const ai = createAI({ openrouter: { apiKey: "test-key" }, costRecorder: { recordUsage } })
       const result = await ai.generateText({
+        telemetry: { functionId: "test" },
         model: "openrouter:openai/gpt-5.6-luna",
         messages: [{ role: "user", content: "test" }],
         context: { workspaceId: "ws_1" },
@@ -254,11 +256,13 @@ describe("GPT-6 Luna Responses", () => {
         },
       })
       const result = await ai.generateText({
+        telemetry: { functionId: "test" },
         model: modelString,
         messages: [{ role: "user", content: "hi" }],
         context: { workspaceId: "ws_1" },
       })
       await ai.generateText({
+        telemetry: { functionId: "test" },
         context: TEST_COST_CONTEXT,
         model: "openrouter:openai/gpt-5-mini",
         messages: [{ role: "user", content: "hi" }],
@@ -297,6 +301,7 @@ describe("GPT-6 Luna Responses", () => {
     try {
       const ai = createAI({ openrouter: { apiKey: "test-key" }, costRecorder: { recordUsage } })
       const result = await ai.generateObject({
+        telemetry: { functionId: "test" },
         model: modelString,
         messages: [{ role: "user", content: "answer" }],
         schema: z.object({ answer: z.string() }),
@@ -336,6 +341,7 @@ describe("GPT-6 Luna Responses", () => {
       const model = ai.getLanguageModel(modelString)
       await expect(
         ai.generateTextWithTools({
+          telemetry: { functionId: "test" },
           context: TEST_COST_CONTEXT,
           model,
           modelString: "openrouter:openai/gpt-5.6-luna",
@@ -344,6 +350,7 @@ describe("GPT-6 Luna Responses", () => {
       ).rejects.toThrow("require the matching modelString")
       const tools = { lookup: tool({ inputSchema: z.object({ query: z.string() }), execute: async () => "result x" }) }
       const first = await ai.generateTextWithTools({
+        telemetry: { functionId: "test" },
         context: TEST_COST_CONTEXT,
         model,
         modelString,
@@ -351,6 +358,7 @@ describe("GPT-6 Luna Responses", () => {
         tools,
       })
       const second = await ai.generateTextWithTools({
+        telemetry: { functionId: "test" },
         context: TEST_COST_CONTEXT,
         model,
         modelString,
@@ -403,6 +411,7 @@ describe("GPT-6 Luna Responses", () => {
       const ai = createAI({ openrouter: { apiKey: "test-key" }, costRecorder: { recordUsage } })
       await expect(
         ai.generateTextWithTools({
+          telemetry: { functionId: "test" },
           model: ai.getLanguageModel(modelString),
           modelString,
           messages: [{ role: "user", content: "hi" }],
@@ -449,6 +458,7 @@ describe("direct Anthropic provider", () => {
     const ai = createAI({ anthropic: { apiKey: "test-key" } })
     await expect(
       ai.generateText({
+        telemetry: { functionId: "test" },
         model: HAIKU,
         messages: [{ role: "user", content: "hi" }],
         context: TEST_COST_CONTEXT,
@@ -470,6 +480,7 @@ describe("direct Anthropic provider", () => {
     try {
       const ai = createAI({ anthropic: { apiKey: "test-key" }, costRecorder: { recordUsage } })
       const result = await ai.generateText({
+        telemetry: { functionId: "test" },
         model: HAIKU,
         messages: [{ role: "user", content: "hi" }],
         context: TEST_COST_CONTEXT,
@@ -510,6 +521,7 @@ describe("direct Anthropic provider", () => {
     try {
       const ai = createAI({ anthropic: { apiKey: "test-key" } })
       await ai.generateTextWithTools({
+        telemetry: { functionId: "test" },
         model: ai.getLanguageModel(HAIKU),
         modelString: HAIKU,
         system: "You are Ariadne.",
@@ -562,6 +574,7 @@ describe("SubQ provider", () => {
     try {
       const ai = createAI({ subq: { apiKey: "test-key" } })
       const result = await ai.generateText({
+        telemetry: { functionId: "test" },
         model: SAVANT,
         messages: [{ role: "user", content: "hi" }],
         context: TEST_COST_CONTEXT,
@@ -608,8 +621,13 @@ describe("direct OpenAI embeddings", () => {
     const fetchSpy = stubEmbeddings(urls)
     try {
       const ai = createAI({ openai: { apiKey: "test-key" }, costRecorder: { recordUsage } })
-      await ai.embed({ model: SMALL, value: "one", context: TEST_COST_CONTEXT })
-      await ai.embedMany({ model: SMALL, values: ["one", "two"], context: TEST_COST_CONTEXT })
+      await ai.embed({ telemetry: { functionId: "test" }, model: SMALL, value: "one", context: TEST_COST_CONTEXT })
+      await ai.embedMany({
+        telemetry: { functionId: "test" },
+        model: SMALL,
+        values: ["one", "two"],
+        context: TEST_COST_CONTEXT,
+      })
 
       // 25,000 tokens × $0.02 per 1M
       expect({
@@ -667,6 +685,7 @@ describe("direct OpenAI language models", () => {
     try {
       const ai = createAI({ openai: { apiKey: "test-key" }, costRecorder: { recordUsage } })
       const result = await ai.generateObject({
+        telemetry: { functionId: "test" },
         model: LUNA_DIRECT,
         schema: z.object({ answer: z.string() }),
         messages: [{ role: "user", content: "answer" }],

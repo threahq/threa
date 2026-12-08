@@ -122,7 +122,7 @@ export interface TurnRequest {
   temperature?: number | null
   maxIterations?: number
   initialContext?: AgentRuntimeConfig["initialContext"]
-  telemetry?: AgentRuntimeConfig["telemetry"]
+  telemetry: AgentRuntimeConfig["telemetry"]
   costContext: CostContext
   allowNoMessageOutput?: boolean
   validateFinalResponse?: AgentRuntimeConfig["validateFinalResponse"]

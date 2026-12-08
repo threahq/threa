@@ -22,6 +22,7 @@ describe("foldRollingSummary", () => {
   it("folds the dropped segment into the prior summary and returns the trimmed text", async () => {
     const { ai, generateTextWithTools } = stubAI("  Merged running memory.  ")
     const result = await foldRollingSummary({
+      telemetry: { functionId: "test" },
       context: TEST_COST_CONTEXT,
       ai,
       model: MODEL,
@@ -43,6 +44,7 @@ describe("foldRollingSummary", () => {
   it("clamps an over-long fold result to the shared bound", async () => {
     const { ai } = stubAI("x".repeat(ROLLING_SUMMARY_MAX_CHARS + 500))
     const result = await foldRollingSummary({
+      telemetry: { functionId: "test" },
       context: TEST_COST_CONTEXT,
       ai,
       model: MODEL,

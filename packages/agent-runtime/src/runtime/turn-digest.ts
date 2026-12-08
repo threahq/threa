@@ -96,7 +96,7 @@ export interface GenerateTurnDigestParams {
   records: ToolWorkRecord[]
   /** The turn's final reply text, for grounding which findings mattered. */
   replyText?: string
-  telemetry?: { functionId: string; metadata?: Record<string, TelemetryMetadataValue> }
+  telemetry: { functionId: string; metadata?: Record<string, TelemetryMetadataValue> }
   /** Cost attribution for the backend's AI wrapper; the enclave ignores it (usage accumulates in its transport). */
   context: CostContext
 }

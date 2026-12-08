@@ -67,6 +67,7 @@ describe("access-log disclose sink", () => {
     try {
       await expect(
         ai.embed({
+          telemetry: { functionId: "test" },
           model: "openrouter:openai/text-embedding-3-small",
           value: "hello",
           context: { workspaceId: "ws_1" },

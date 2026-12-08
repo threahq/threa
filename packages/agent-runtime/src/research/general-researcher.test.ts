@@ -17,6 +17,7 @@ function buildDeps(respond: () => unknown): RunGeneralResearchDeps {
     modelString: "openrouter:anthropic/claude-sonnet-4.6",
     temperature: 0.3,
     maxIterations: 3,
+    telemetry: { functionId: "test" },
   }
 }
 

@@ -84,7 +84,7 @@ export interface AgentRuntimeConfig {
   temperature?: number | null
   maxIterations?: number
   observers?: AgentObserver[]
-  telemetry?: { functionId: string; metadata?: Record<string, TelemetryMetadataValue> }
+  telemetry: { functionId: string; metadata?: Record<string, TelemetryMetadataValue> }
   /** Cost context forwarded to every AI call the runtime makes. */
   costContext: CostContext
 

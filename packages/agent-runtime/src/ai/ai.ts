@@ -196,7 +196,7 @@ export interface GenerateTextOptions {
   maxTokens?: number
   temperature?: number
   reasoningEffort?: ReasoningEffort
-  telemetry?: TelemetryConfig
+  telemetry: TelemetryConfig
   /** Charged to this workspace: the spend gate admits the call and usage is recorded against it */
   context: CostContext
   /** Abort signal for graceful cancellation / per-call timeouts */
@@ -226,7 +226,7 @@ export interface GenerateTextWithToolsOptions {
   tools?: Record<string, Tool<any, any>>
   maxTokens?: number
   temperature?: number
-  telemetry?: TelemetryConfig
+  telemetry: TelemetryConfig
   /** Charged to this workspace: the spend gate admits the call and usage is recorded against it */
   context: CostContext
   /** Abort signal for graceful cancellation / per-call timeouts */
@@ -275,7 +275,7 @@ export interface GenerateObjectOptions<T extends z.ZodType> {
   reasoningEffort?: ReasoningEffort
   /** Set to false to disable repair, or provide custom repair function */
   repair?: RepairFunction | false
-  telemetry?: TelemetryConfig
+  telemetry: TelemetryConfig
   /** Charged to this workspace: the spend gate admits the call and usage is recorded against it */
   context: CostContext
   /** Abort signal for graceful cancellation / per-call timeouts */
@@ -291,7 +291,7 @@ export interface GenerateDecisionsOptions {
    */
   state: unknown
   questions: Record<string, DecisionQuestion>
-  telemetry?: TelemetryConfig
+  telemetry: TelemetryConfig
   /** Charged to this workspace: the spend gate admits the call and usage is recorded against it */
   context: CostContext
   /** Abort signal for graceful cancellation / per-call timeouts */
@@ -301,7 +301,7 @@ export interface GenerateDecisionsOptions {
 export interface EmbedOptions {
   model: string
   value: string
-  telemetry?: TelemetryConfig
+  telemetry: TelemetryConfig
   /** Charged to this workspace: the spend gate admits the call and usage is recorded against it */
   context: CostContext
   /** Abort signal for graceful cancellation / per-call timeouts */
@@ -311,7 +311,7 @@ export interface EmbedOptions {
 export interface EmbedManyOptions {
   model: string
   values: string[]
-  telemetry?: TelemetryConfig
+  telemetry: TelemetryConfig
   /** Charged to this workspace: the spend gate admits the call and usage is recorded against it */
   context: CostContext
   /** Abort signal for graceful cancellation / per-call timeouts */
@@ -928,9 +928,7 @@ export function createAI(config: AIConfig): AI {
   // ai@7 removed built-in OpenTelemetry: TelemetryOptions carries no metadata.
   // Our own TelemetryConfig.metadata still flows to the access-log disclose sink
   // and the cost recorder; only the SDK channel is gone.
-  function buildTelemetry(telemetry?: TelemetryConfig) {
-    if (!telemetry) return undefined
-
+  function buildTelemetry(telemetry: TelemetryConfig) {
     return {
       isEnabled: true,
       functionId: telemetry.functionId,
@@ -1022,7 +1020,7 @@ export function createAI(config: AIConfig): AI {
     canRunModel: (modelString) => providerKeys.get(parseModelId(modelString).provider) !== undefined,
 
     async generateText(options) {
-      await admit(options.context, options.telemetry?.functionId ?? "generateText")
+      await admit(options.context, options.telemetry.functionId)
       // Tool-free calls use Chat Completions, preserving configured temperature
       // and reasoning effort; Luna's tool calls use Responses below.
       const resolvedModel = getLanguageModel(options.model)
@@ -1032,9 +1030,9 @@ export function createAI(config: AIConfig): AI {
           : resolvedModel
       maybeDisclose({
         context: options.context,
-        functionId: options.telemetry?.functionId ?? "generateText",
+        functionId: options.telemetry.functionId,
         modelString: options.model,
-        metadata: options.telemetry?.metadata as Record<string, unknown> | undefined,
+        metadata: options.telemetry.metadata as Record<string, unknown> | undefined,
       })
       const startedAt = Date.now()
       const response = await aiGenerateText({
@@ -1059,11 +1057,11 @@ export function createAI(config: AIConfig): AI {
 
       await maybeRecordUsage({
         context: options.context,
-        functionId: options.telemetry?.functionId ?? "generateText",
+        functionId: options.telemetry.functionId,
         modelString: options.model,
         usage,
         latencyMs: Date.now() - startedAt,
-        metadata: options.telemetry?.metadata as Record<string, unknown> | undefined,
+        metadata: options.telemetry.metadata as Record<string, unknown> | undefined,
       })
 
       return {
@@ -1082,12 +1080,12 @@ export function createAI(config: AIConfig): AI {
       ) {
         throw new Error("GPT-6 Luna tool calls require the matching modelString for stateless Responses and exact cost")
       }
-      await admit(options.context, options.telemetry?.functionId ?? "generateTextWithTools")
+      await admit(options.context, options.telemetry.functionId)
       maybeDisclose({
         context: options.context,
-        functionId: options.telemetry?.functionId ?? "generateTextWithTools",
+        functionId: options.telemetry.functionId,
         modelString: options.modelString,
-        metadata: options.telemetry?.metadata as Record<string, unknown> | undefined,
+        metadata: options.telemetry.metadata as Record<string, unknown> | undefined,
       })
       const { system, messages } = options.cachePrefix
         ? applyCacheBreakpoints({
@@ -1121,17 +1119,17 @@ export function createAI(config: AIConfig): AI {
 
       const usage = options.modelString === LUNA ? lunaUsage(response) : usageFor(options.modelString, response)
       logger.debug(
-        { usage, model: options.modelString, functionId: options.telemetry?.functionId },
+        { usage, model: options.modelString, functionId: options.telemetry.functionId },
         "AI generateTextWithTools completed with usage"
       )
 
       await maybeRecordUsage({
         context: options.context,
-        functionId: options.telemetry?.functionId ?? "generateTextWithTools",
+        functionId: options.telemetry.functionId,
         modelString: options.modelString,
         usage,
         latencyMs: Date.now() - startedAt,
-        metadata: options.telemetry?.metadata as Record<string, unknown> | undefined,
+        metadata: options.telemetry.metadata as Record<string, unknown> | undefined,
       })
 
       return {
@@ -1147,7 +1145,7 @@ export function createAI(config: AIConfig): AI {
     },
 
     async generateObject<T extends z.ZodType>(options: GenerateObjectOptions<T>): Promise<ObjectResult<z.infer<T>>> {
-      await admit(options.context, options.telemetry?.functionId ?? "generateObject")
+      await admit(options.context, options.telemetry.functionId)
       const lunaChat = options.model === LUNA && options.reasoningEffort !== undefined
       const model = lunaChat
         ? providers.openrouter!.chat("openai/gpt-6-luna", { usage: { include: true } })
@@ -1156,9 +1154,9 @@ export function createAI(config: AIConfig): AI {
 
       maybeDisclose({
         context: options.context,
-        functionId: options.telemetry?.functionId ?? "generateObject",
+        functionId: options.telemetry.functionId,
         modelString: options.model,
-        metadata: options.telemetry?.metadata as Record<string, unknown> | undefined,
+        metadata: options.telemetry.metadata as Record<string, unknown> | undefined,
       })
       const startedAt = Date.now()
       // @ts-expect-error AI SDK generateObject has complex generics; we validate schema type at our interface level
@@ -1182,11 +1180,11 @@ export function createAI(config: AIConfig): AI {
 
       await maybeRecordUsage({
         context: options.context,
-        functionId: options.telemetry?.functionId ?? "generateObject",
+        functionId: options.telemetry.functionId,
         modelString: options.model,
         usage,
         latencyMs: Date.now() - startedAt,
-        metadata: options.telemetry?.metadata as Record<string, unknown> | undefined,
+        metadata: options.telemetry.metadata as Record<string, unknown> | undefined,
       })
 
       return {
@@ -1199,7 +1197,7 @@ export function createAI(config: AIConfig): AI {
     },
 
     async generateDecisions(options: GenerateDecisionsOptions): Promise<DecisionsResult> {
-      const functionId = options.telemetry?.functionId ?? "generateDecisions"
+      const functionId = options.telemetry.functionId
       await admit(options.context, functionId)
 
       const { provider, modelId } = parseModelId(options.model)
@@ -1229,7 +1227,7 @@ export function createAI(config: AIConfig): AI {
         context: options.context,
         functionId,
         modelString: options.model,
-        metadata: options.telemetry?.metadata as Record<string, unknown> | undefined,
+        metadata: options.telemetry.metadata as Record<string, unknown> | undefined,
       })
       const startedAt = Date.now()
       const result = await requestDecisions({
@@ -1254,20 +1252,20 @@ export function createAI(config: AIConfig): AI {
         modelString: options.model,
         usage,
         latencyMs: Date.now() - startedAt,
-        metadata: options.telemetry?.metadata as Record<string, unknown> | undefined,
+        metadata: options.telemetry.metadata as Record<string, unknown> | undefined,
       })
 
       return { answers: result.answers, usage }
     },
 
     async embed(options) {
-      await admit(options.context, options.telemetry?.functionId ?? "embed")
+      await admit(options.context, options.telemetry.functionId)
       const model = getEmbeddingModel(options.model)
       maybeDisclose({
         context: options.context,
-        functionId: options.telemetry?.functionId ?? "embed",
+        functionId: options.telemetry.functionId,
         modelString: options.model,
-        metadata: options.telemetry?.metadata as Record<string, unknown> | undefined,
+        metadata: options.telemetry.metadata as Record<string, unknown> | undefined,
       })
       const startedAt = Date.now()
       const response = await aiEmbed({
@@ -1282,11 +1280,11 @@ export function createAI(config: AIConfig): AI {
 
       await maybeRecordUsage({
         context: options.context,
-        functionId: options.telemetry?.functionId ?? "embed",
+        functionId: options.telemetry.functionId,
         modelString: options.model,
         usage,
         latencyMs: Date.now() - startedAt,
-        metadata: options.telemetry?.metadata as Record<string, unknown> | undefined,
+        metadata: options.telemetry.metadata as Record<string, unknown> | undefined,
       })
 
       return {
@@ -1297,15 +1295,15 @@ export function createAI(config: AIConfig): AI {
     },
 
     async embedMany(options) {
-      await admit(options.context, options.telemetry?.functionId ?? "embedMany")
+      await admit(options.context, options.telemetry.functionId)
       const model = getEmbeddingModel(options.model)
-      const embedManyMetadata = { ...options.telemetry?.metadata, count: options.values.length } as Record<
+      const embedManyMetadata = { ...options.telemetry.metadata, count: options.values.length } as Record<
         string,
         unknown
       >
       maybeDisclose({
         context: options.context,
-        functionId: options.telemetry?.functionId ?? "embedMany",
+        functionId: options.telemetry.functionId,
         modelString: options.model,
         metadata: embedManyMetadata,
       })
@@ -1322,7 +1320,7 @@ export function createAI(config: AIConfig): AI {
 
       await maybeRecordUsage({
         context: options.context,
-        functionId: options.telemetry?.functionId ?? "embedMany",
+        functionId: options.telemetry.functionId,
         modelString: options.model,
         usage,
         latencyMs: Date.now() - startedAt,
