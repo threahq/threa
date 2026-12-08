@@ -11,6 +11,14 @@ describe("safeAttachmentFilename", () => {
     expect(name.endsWith(".png")).toBe(true)
     expect(new TextEncoder().encode(name).length).toBe(180)
   })
+
+  test("should truncate a multi-byte (CJK) name to at most 180 bytes keeping its extension when it is over-long", () => {
+    const name = safeAttachmentFilename(`${"日".repeat(400)}.png`)
+    expect({ extension: name.slice(-4), bytes: new TextEncoder().encode(name).length }).toEqual({
+      extension: ".png",
+      bytes: 178,
+    })
+  })
 })
 
 describe("attachmentLocalPath", () => {
