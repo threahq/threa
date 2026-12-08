@@ -15,15 +15,19 @@ import { SavedMessagesService } from "../../src/features/saved-messages"
 import {
   ConversationRepository,
   MessageConversationStateRepository,
-  ConversationService,
   BoundaryExtractionService,
   createStalenessSweepWorker,
   SETTLING_CONFIDENCE_THRESHOLD,
   SETTLING_MAX_AGE_SECONDS,
-} from "../../src/features/conversations"
+  type BoundaryExtractor,
+  type ExtractionContext,
+  type ExtractionResult,
+  unpinnedResidency,
+} from "@threahq/memory"
+import { ConversationService } from "../../src/features/conversations"
+import { createThreaMemoryHost } from "../../src/features/memos"
 import { sql } from "../../src/db"
 import { userId, workspaceId, streamId, messageId, conversationId } from "../../src/lib/id"
-import type { BoundaryExtractor, ExtractionContext, ExtractionResult } from "../../src/features/conversations"
 
 class StubExtractor implements BoundaryExtractor {
   next: ExtractionResult = {
@@ -104,7 +108,7 @@ describe("conversation settling", () => {
     })
 
     extractor = new StubExtractor()
-    service = new BoundaryExtractionService(pool, extractor)
+    service = new BoundaryExtractionService(pool, extractor, createThreaMemoryHost({ residency: unpinnedResidency }))
     conversationService = new ConversationService(pool)
     eventService = new EventService(pool)
     savedMessagesService = new SavedMessagesService({ pool })

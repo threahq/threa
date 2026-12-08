@@ -1,7 +1,7 @@
 import type { Pool } from "pg"
 import type { JobHandler } from "@threahq/backend-common"
 import type { AttachmentEmbeddingJobData } from "../../lib/queue"
-import type { EmbeddingServiceLike } from "../memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { logger } from "../../lib/logger"
 import { AttachmentExtractionRepository } from "./extraction-repository"
 import { isContentTypeEmbeddable, MIN_SUMMARY_LENGTH } from "./embedding-config"

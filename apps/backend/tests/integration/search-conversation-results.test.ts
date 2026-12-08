@@ -10,17 +10,15 @@ import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageC
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
-import { ConversationRepository } from "../../src/features/conversations"
+import { ConversationRepository, type EmbeddingServiceLike, StubRelevanceScorer } from "@threahq/memory"
 import {
   SearchService,
   resolveUserAccessibleStreamIds,
   serializeConversationForMessage,
   type SearchPermissions,
 } from "../../src/features/search"
-import type { EmbeddingServiceLike } from "../../src/features/memos"
 import { conversationId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { TitleSources } from "@threahq/types"
-import { StubRelevanceScorer } from "../../src/features/memos"
 
 const EMBEDDING_DIMS = 1536
 

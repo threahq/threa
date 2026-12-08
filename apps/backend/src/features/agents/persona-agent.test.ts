@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
-import * as memosModule from "../memos"
+import * as memosModule from "@threahq/memory"
 import { AgentToolNames, AuthorTypes, StreamTypes } from "@threahq/types"
 import * as dbModule from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
@@ -787,7 +787,7 @@ describe("PersonaAgent memo browse flag", () => {
 
       expect({
         digestContents,
-        measured: audienceBrowsesSpy.mock.calls.map(([, workspaceId, audience]) => ({ workspaceId, audience })),
+        measured: audienceBrowsesSpy.mock.calls.map(([, , workspaceId, audience]) => ({ workspaceId, audience })),
       }).toEqual({
         digestContents: [
           {

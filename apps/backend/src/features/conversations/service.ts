@@ -1,8 +1,20 @@
 import { Pool } from "pg"
 import { withClient, withTransaction, type Querier } from "../../db"
-import { ConversationRepository, distinctAuthors, type Conversation } from "./repository"
+import {
+  ConversationRepository,
+  distinctAuthors,
+  type Conversation,
+  MessageConversationStateRepository,
+  emitSettledConversationUpdates,
+  effectiveRootId,
+  resolveEventAnchoredParentConversationId,
+  resolveConversationDelivery,
+  addStalenessFields,
+  type ConversationWithStaleness,
+  MemoRepository,
+} from "@threahq/memory"
 import { ConversationFeedbackRepository } from "./feedback-repository"
-import { MessageConversationStateRepository } from "./settling-repository"
+import { ConversationBoardRepository } from "./board-repository"
 import { MessageRepository, type Message } from "../messaging"
 import {
   assertStreamWritable,
@@ -15,13 +27,8 @@ import {
 import { ActivityRepository } from "../activity"
 import { AttachmentRepository, hydrateAttachmentSummaries } from "../attachments"
 import { LinkPreviewRepository, toLinkPreviewSummary } from "../link-previews"
-import { MemoRepository, resolveMemoEmbedSummariesForMessages } from "../memos"
+import { resolveMemoEmbedSummariesForMessages, threaContextEnrichment } from "../memos"
 import { OutboxRepository } from "../../lib/outbox"
-import { addStalenessFields, type ConversationWithStaleness } from "./staleness"
-import { resolveConversationDelivery } from "./conversation-delivery"
-import { emitSettledConversationUpdates } from "./settling-service"
-import { effectiveRootId } from "./conversation-assigner"
-import { resolveEventAnchoredParentConversationId } from "./parent-conversation"
 import { conversationFeedbackId, conversationId as generateConversationId } from "../../lib/id"
 import { HttpError } from "../../lib/errors"
 import { logger } from "../../lib/logger"
@@ -39,8 +46,6 @@ import {
   type MemoEmbedSummary,
   TitleSources,
 } from "@threahq/types"
-
-export { ConversationWithStaleness }
 
 export interface ListConversationsOptions {
   status?: ConversationStatus
@@ -280,7 +285,7 @@ export class ConversationService {
     options?: ListWorkspaceConversationsOptions
   ): Promise<{ posts: BoardPost[]; nextCursor: string | null }> {
     const limit = options?.limit ?? 50
-    const rows = await ConversationRepository.findByWorkspaceForViewer(this.pool, workspaceId, userId, {
+    const rows = await ConversationBoardRepository.findByWorkspaceForViewer(this.pool, workspaceId, userId, {
       ...options,
       limit,
     })
@@ -1059,7 +1064,11 @@ export class ConversationService {
         workspaceId,
         confidence: 1,
         status: ConversationStatuses.ACTIVE,
-        parentConversationId: await resolveEventAnchoredParentConversationId(client, threadStream),
+        parentConversationId: await resolveEventAnchoredParentConversationId(
+          client,
+          threaContextEnrichment,
+          threadStream
+        ),
       })
 
       await ConversationRepository.removePrimaryMessages(client, workspaceId, source.id, moveIds, remainingAuthors)
@@ -1286,6 +1295,7 @@ export class ConversationService {
           status: ConversationStatuses.ACTIVE,
           parentConversationId: await resolveEventAnchoredParentConversationId(
             client,
+            threaContextEnrichment,
             await StreamRepository.findById(client, workspaceId, streamId)
           ),
         })
@@ -1588,7 +1598,11 @@ export class ConversationService {
       // for the feedback rows.
       const movedTo = new Map<string, string>()
       const mintedIds: string[] = []
-      const mintedParentConversationId = await resolveEventAnchoredParentConversationId(client, ownerStream)
+      const mintedParentConversationId = await resolveEventAnchoredParentConversationId(
+        client,
+        threaContextEnrichment,
+        ownerStream
+      )
       for (const g of moveGroups) {
         const minted = await ConversationRepository.insert(client, {
           id: generateConversationId(),

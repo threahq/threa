@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 import type { Pool } from "pg"
+import { THREA_MIGRATION_DIRS } from "../../src/db/migrations"
 import { setupIsolatedTestDatabase } from "./setup"
 
 /** Keys re-keyed to lead with workspace_id under their original names, each pinned to its final definition. */
@@ -214,7 +215,7 @@ const EXEMPT_KEYS: Record<string, string> = {
     "code-defined queue name plus workspace_id (NULL when system-wide); no copied id in the key",
 }
 
-const MIGRATIONS_DIR = path.resolve(import.meta.dir, "../../src/db/migrations")
+const MIGRATION_FILES = THREA_MIGRATION_DIRS.flatMap((dir) => readdirSync(dir).map((file) => path.join(dir, file)))
 const STREAM_MEMBERS_MIGRATION_SUFFIX = "_workspace_leading_keys_contract_stream_members.sql"
 const LOCK_TIMEOUT_LINE = "SET LOCAL lock_timeout = '5s';"
 
@@ -304,18 +305,18 @@ describe("workspace-leading keys", () => {
 
   test("should open every key and bridge migration with SET LOCAL lock_timeout when it takes a table lock", () => {
     const openingLines = Object.fromEntries(
-      readdirSync(MIGRATIONS_DIR)
-        .filter((file) => file.includes("_workspace_leading_keys_") || file.includes("_workspace_id_bridge_drop_"))
-        .map((file) => [file, readFileSync(path.join(MIGRATIONS_DIR, file), "utf8").split("\n")[0]])
+      MIGRATION_FILES.filter(
+        (file) => file.includes("_workspace_leading_keys_") || file.includes("_workspace_id_bridge_drop_")
+      ).map((file) => [path.basename(file), readFileSync(file, "utf8").split("\n")[0]])
     )
 
     expect(openingLines).toEqual(Object.fromEntries(Object.keys(openingLines).map((file) => [file, LOCK_TIMEOUT_LINE])))
   })
 
   test("should abort the migration with a lock timeout when the table is locked and leave the session setting untouched", async () => {
-    const migrationFile = readdirSync(MIGRATIONS_DIR).find((file) => file.endsWith(STREAM_MEMBERS_MIGRATION_SUFFIX))
+    const migrationFile = MIGRATION_FILES.find((file) => file.endsWith(STREAM_MEMBERS_MIGRATION_SUFFIX))
     expect(migrationFile).toBeDefined()
-    const migrationSql = readFileSync(path.join(MIGRATIONS_DIR, migrationFile!), "utf8")
+    const migrationSql = readFileSync(migrationFile!, "utf8")
     // The 5s value is pinned by the test above; waiting it out here only proves Postgres keeps time.
     const shortTimeoutSql = migrationSql.replace(LOCK_TIMEOUT_LINE, "SET LOCAL lock_timeout = '200ms';")
     await pool.query(`

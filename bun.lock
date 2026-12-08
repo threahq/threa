@@ -41,6 +41,7 @@
         "@socket.io/postgres-adapter": "^0.4",
         "@threahq/agent-runtime": "workspace:*",
         "@threahq/backend-common": "workspace:*",
+        "@threahq/memory": "workspace:*",
         "@threahq/prosemirror": "workspace:*",
         "@threahq/record": "workspace:*",
         "@threahq/types": "workspace:*",
@@ -428,7 +429,10 @@
         "@types/cookie-parser": "^1",
         "@types/express": "^5",
         "@types/pg": "^8",
+        "@typescript-eslint/eslint-plugin": "^8.54.0",
+        "@typescript-eslint/parser": "^8.54.0",
         "bun-types": "latest",
+        "eslint": "^10.0.0",
         "typescript": "^5",
       },
     },
@@ -461,6 +465,29 @@
         "bun-types": "latest",
         "typescript": "^5",
         "vitest": "^4.0.16",
+      },
+    },
+    "packages/memory": {
+      "name": "@threahq/memory",
+      "version": "0.1.0",
+      "dependencies": {
+        "@threahq/agent-runtime": "workspace:*",
+        "@threahq/backend-common": "workspace:*",
+        "@threahq/prosemirror": "workspace:*",
+        "@threahq/record": "workspace:*",
+        "@threahq/types": "workspace:*",
+        "ai": "^7",
+        "pg": "^8",
+        "ulid": "^2",
+        "zod": "^4.2.0",
+      },
+      "devDependencies": {
+        "@types/pg": "^8",
+        "@typescript-eslint/eslint-plugin": "^8.54.0",
+        "@typescript-eslint/parser": "^8.54.0",
+        "bun-types": "latest",
+        "eslint": "^10.0.0",
+        "typescript": "^5",
       },
     },
     "packages/prosemirror": {
@@ -509,7 +536,10 @@
       },
       "devDependencies": {
         "@types/pg": "^8",
+        "@typescript-eslint/eslint-plugin": "^8.54.0",
+        "@typescript-eslint/parser": "^8.54.0",
         "bun-types": "latest",
+        "eslint": "^10.0.0",
         "typescript": "^5",
       },
     },
@@ -1703,6 +1733,8 @@
     "@threahq/enclave": ["@threahq/enclave@workspace:apps/enclave"],
 
     "@threahq/frontend": ["@threahq/frontend@workspace:apps/frontend"],
+
+    "@threahq/memory": ["@threahq/memory@workspace:packages/memory"],
 
     "@threahq/prosemirror": ["@threahq/prosemirror@workspace:packages/prosemirror"],
 

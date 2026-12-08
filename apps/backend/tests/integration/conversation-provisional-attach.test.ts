@@ -14,15 +14,19 @@ import { EventService } from "../../src/features/messaging"
 import {
   ConversationRepository,
   MessageConversationStateRepository,
-  ConversationService,
   BoundaryExtractionService,
-  conversationAssigner,
   PROVISIONAL_ATTACH_WINDOW_MINUTES,
-} from "../../src/features/conversations"
+  createConversationAssigner,
+  type BoundaryExtractor,
+  type ExtractionContext,
+  type ExtractionResult,
+  unpinnedResidency,
+} from "@threahq/memory"
+import { ConversationService } from "../../src/features/conversations"
+import { createThreaMemoryHost } from "../../src/features/memos"
 import { sql } from "../../src/db"
 import { userId, workspaceId, streamId, conversationId } from "../../src/lib/id"
 import { ConversationIntents } from "@threahq/types"
-import type { BoundaryExtractor, ExtractionContext, ExtractionResult } from "../../src/features/conversations"
 
 class StubExtractor implements BoundaryExtractor {
   next: ExtractionResult = {
@@ -36,6 +40,8 @@ class StubExtractor implements BoundaryExtractor {
 }
 
 describe("provisional conversation attach", () => {
+  const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
+  const conversationAssigner = createConversationAssigner(memoryHost)
   let pool: Pool
   let cleanupDatabase: () => Promise<void>
   let eventService: EventService
@@ -153,7 +159,7 @@ describe("provisional conversation attach", () => {
 
     eventService = new EventService(pool, conversationAssigner)
     extractor = new StubExtractor()
-    extraction = new BoundaryExtractionService(pool, extractor)
+    extraction = new BoundaryExtractionService(pool, extractor, memoryHost)
     conversationService = new ConversationService(pool)
   }, 120_000)
 

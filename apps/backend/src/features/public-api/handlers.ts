@@ -26,7 +26,17 @@ import {
   type StreamService,
 } from "../streams"
 import { PeoplePurposes, UserRepository } from "../workspaces"
-import { ConversationRepository, ConversationService, type Conversation } from "../conversations"
+import {
+  ConversationRepository,
+  type Conversation,
+  type Memo,
+  type MemoAudience,
+  type MemoExplorerService,
+  type MemoExplorerDetail,
+  type MemoExplorerResult,
+  type PreparedRecall,
+} from "@threahq/memory"
+import { ConversationBoardRepository, ConversationService } from "../conversations"
 import {
   E2eStreamActorsRepository,
   E2eStreamsRepository,
@@ -35,14 +45,7 @@ import {
 } from "../e2e-streams"
 import { UserE2eKeysRepository } from "../user-e2e-keys"
 import { isSandboxStreamReadable, recordSandboxReads, sandboxReadableStreamIds } from "../sandboxes"
-import { failSessionWithLifecycleInTransaction, PersonaRepository, type PreparedRecall } from "../agents"
-import {
-  type Memo,
-  type MemoAudience,
-  type MemoExplorerService,
-  type MemoExplorerDetail,
-  type MemoExplorerResult,
-} from "../memos"
+import { failSessionWithLifecycleInTransaction, PersonaRepository } from "../agents"
 import {
   AttachmentExtractionRepository,
   AttachmentRepository,
@@ -3675,7 +3678,7 @@ export function createPublicApiHandlers({
 
       let rows: Conversation[]
       if (req.userApiKey) {
-        rows = await ConversationRepository.findByWorkspaceForViewer(pool, workspaceId, req.user!.id, {
+        rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, workspaceId, req.user!.id, {
           status,
           scopeStreamIds: scopeRootIds,
           limit: limit + 1,
@@ -3685,7 +3688,7 @@ export function createPublicApiHandlers({
       } else if (req.botApiKey) {
         const rootIds =
           scopeRootIds ?? (await botChannelService.getAccessibleStreamIdsForBot(workspaceId, req.botApiKey.botId))
-        rows = await ConversationRepository.findByWorkspaceForRoots(pool, workspaceId, rootIds, {
+        rows = await ConversationBoardRepository.findByWorkspaceForRoots(pool, workspaceId, rootIds, {
           status,
           limit: limit + 1,
           cursor,

@@ -37,8 +37,8 @@ import {
   accuracyEvaluator,
   overCaptureRateEvaluator,
 } from "./evaluators"
-import { Memorizer, MEMO_MEMORIZER_MODEL_ID, MEMO_TEMPERATURES } from "../../../src/features/memos"
-import { MessageFormatter } from "../../../src/lib/ai/message-formatter"
+import { threaActorDirectory } from "../../../src/features/memos"
+import { MessageFormatter, Memorizer, MEMO_MEMORIZER_MODEL_ID, MEMO_TEMPERATURES } from "@threahq/memory"
 import { formatEvalMessages, toMemo } from "../../fixtures/memo"
 import type { Message } from "../../../src/features/messaging"
 
@@ -78,7 +78,7 @@ function toMessages(input: MemorizerInput, now: Date): { messages: Message[]; fo
 }
 
 async function runMemorizerTask(input: MemorizerInput, ctx: EvalContext): Promise<MemorizerOutput> {
-  const memorizer = new Memorizer(ctx.ai, ctx.configResolver, new MessageFormatter())
+  const memorizer = new Memorizer(ctx.ai, ctx.configResolver, new MessageFormatter(threaActorDirectory))
   const now = MEMORIZER_EVAL_NOW
   const { messages, formatted } = toMessages(input, now)
   const conversationId = `conv_${ulid()}`

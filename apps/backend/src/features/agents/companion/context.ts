@@ -1,3 +1,11 @@
+import {
+  audienceBrowses,
+  formatRecalledMemosBlock,
+  type MemoAudience,
+  type PreparedRecall,
+  type RecalledMemo,
+} from "@threahq/memory"
+import { threaMemoryQueries } from "../../memos"
 import type { Pool } from "pg"
 import type { ModelMessage } from "ai"
 import type { AgentTool } from "@threahq/agent-runtime"
@@ -7,7 +15,6 @@ import type { UserPreferencesService } from "../../user-preferences"
 import { UserDeviceContextRepository } from "../../device-context"
 import { MessageRepository, SharedMessageRepository, collectSharedMessageIds, type Message } from "../../messaging"
 import { UserRepository, type PeopleViewer, type User } from "../../workspaces"
-import { audienceBrowses, type MemoAudience } from "../../memos"
 import type { Persona } from "../persona-repository"
 import { PersonaAttachmentRepository, type PersonaAttachmentContentItem } from "../persona-attachment-repository"
 import { resolveActorNames } from "../actor-names"
@@ -32,7 +39,6 @@ import { resolvePersonaStyleSlots } from "./config"
 import { loadTurnDigestPromptBlock } from "./turn-digests"
 import { loadEpisodeSummaryPromptBlock } from "./episode-summaries"
 import { loadConversationHighlight } from "./conversation-highlight"
-import { formatRecalledMemosBlock, type PreparedRecall, type RecalledMemo } from "./prepared-recall"
 import { loadCrossSurfaceStitch, formatSpawnedFromContext, type CrossSurfaceStitch } from "./cross-surface-stitch"
 import { formatMessagesWithTemporal } from "./prompt/message-format"
 import { resolveQuoteReplies, renderMessageWithQuoteContext, DEFAULT_MAX_QUOTE_DEPTH } from "../quote-resolver"
@@ -265,7 +271,7 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
     kind: "room",
     roomStreamId: stream.rootStreamId ?? stream.id,
   }
-  const memoAudienceBrowses = await audienceBrowses(db, workspaceId, memoBrowseAudience)
+  const memoAudienceBrowses = await audienceBrowses(db, threaMemoryQueries, workspaceId, memoBrowseAudience)
   const memoryModeStream = stream.rootStreamId ? await findMemoryModeStream(db, workspaceId, stream.id) : stream
   const selfKnowledge: SelfKnowledge =
     stream.e2eEnabled === true

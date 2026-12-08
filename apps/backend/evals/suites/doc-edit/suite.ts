@@ -48,14 +48,20 @@ import {
   TraceEmitter,
   SessionAbortRegistry,
   ConversationSummaryService,
-  PreparedRecall,
-  PREPARED_RECALL_QUESTION,
   buildAgentMessageContent,
 } from "../../../src/features/agents"
 import { AttachmentService, createMalwareScanner } from "../../../src/features/attachments"
 import { SearchService, SearchQueryExpander, SearchRefiner } from "../../../src/features/search"
 import { UserPreferencesService } from "../../../src/features/user-preferences"
-import { DecisionsRelevanceScorer, EmbeddingService, MemoExplorerService, Reranker } from "../../../src/features/memos"
+import { createThreaMemoryHost } from "../../../src/features/memos"
+import {
+  EmbeddingService,
+  DecisionsRelevanceScorer,
+  MemoExplorerService,
+  PreparedRecall,
+  PREPARED_RECALL_QUESTION,
+  Reranker,
+} from "@threahq/memory"
 import {
   StreamRepository,
   StreamEventRepository,
@@ -293,6 +299,7 @@ async function runDocEditTask(input: DocEditInput, ctx: EvalContext): Promise<Do
     const generalResearcher = new GeneralResearcher({ ai: ctx.ai, configResolver: ctx.configResolver })
     const memoExplorerService = new MemoExplorerService({
       pool: ctx.pool,
+      host: createThreaMemoryHost({ residency: new WorkspaceAIResidencyPolicy({ pool: ctx.pool }) }),
       embeddingService,
       reranker: new Reranker({ ai: ctx.ai, subject: "knowledge memos", functionId: "memo-rerank" }),
     })

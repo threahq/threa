@@ -53,7 +53,7 @@ import {
   DecisionsBoundaryExtractor,
   LLMBoundaryExtractor,
   type ExtractionContext,
-} from "../../../src/features/conversations"
+} from "@threahq/memory"
 import type { AnyComponentConfig } from "../../../src/lib/ai/config-resolver"
 import type { Message } from "../../../src/features/messaging"
 import { ulid } from "ulid"

@@ -40,12 +40,12 @@ import {
 import { OutboxRepository } from "../../lib/outbox"
 import { truncateCodePoints } from "../../lib/truncate"
 import { AgentSessionRepository, StreamPersonaParticipantRepository } from "../agents"
-import { settleMessagesOnEngagement } from "../conversations"
+import { settleMessagesOnEngagement, MemoRepository } from "@threahq/memory"
 import { DraftsRepository, toDraftView } from "../drafts"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamConnectionRepository } from "../stream-connections"
 import { StreamContextRepository, contextRowsForMessage, contextSnippet } from "../stream-context"
-import { MemoRepository, resolveMemoEmbedSummaries, resolveMemoSummariesByStream } from "../memos"
+import { resolveMemoEmbedSummaries, resolveMemoSummariesByStream, threaMemoryQueries } from "../memos"
 import {
   attachmentReferenceId,
   blockId,
@@ -2203,6 +2203,7 @@ export class EventService {
       if (movedMemoIds.length > 0) {
         const movedSummaries = await MemoRepository.findEmbedSummaries(
           client,
+          threaMemoryQueries,
           params.workspaceId,
           movedMemoIds,
           destinationThread.rootStreamId ?? destinationThread.id

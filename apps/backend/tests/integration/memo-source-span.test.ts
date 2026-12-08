@@ -1,13 +1,18 @@
+import {
+  MemoRepository,
+  type MemoCopy,
+  planMemoSourceSpanBackfill as plan,
+  processMemoSourceSpanChunk as processChunk,
+} from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { StreamTypes, Visibilities } from "@threahq/types"
-import { MemoRepository, type MemoCopy } from "../../src/features/memos"
-import { plan, processChunk } from "../../src/features/memos/source-span-backfill"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { conversationId, memoId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { threaMemoryQueries } from "../../src/features/memos"
 
 function axis(index: number): number[] {
   const vector = new Array(1536).fill(0)
@@ -112,7 +117,7 @@ describe("memo source span", () => {
   })
 
   const browse = async (filters: { before?: Date; after?: Date } = {}) => {
-    const rows = await MemoRepository.fullTextSearch(pool, {
+    const rows = await MemoRepository.fullTextSearch(pool, threaMemoryQueries, {
       workspaceId: testWorkspaceId,
       query: "",
       filters: { streamIds: [channelId], ...filters },
@@ -156,9 +161,13 @@ describe("memo source span", () => {
     const window = async (span: { before?: Date; after?: Date }) => {
       const params = { workspaceId: testWorkspaceId, query: "memo", filters: filters(span) }
       const [fullText, exact, hybrid] = await Promise.all([
-        MemoRepository.fullTextSearch(pool, params),
-        MemoRepository.exactSearch(pool, params),
-        MemoRepository.hybridSearch(pool, { ...params, embedding: axis(0), semanticDistanceThreshold: null }),
+        MemoRepository.fullTextSearch(pool, threaMemoryQueries, params),
+        MemoRepository.exactSearch(pool, threaMemoryQueries, params),
+        MemoRepository.hybridSearch(pool, threaMemoryQueries, {
+          ...params,
+          embedding: axis(0),
+          semanticDistanceThreshold: null,
+        }),
       ])
       return { fullText: titles(fullText), exact: titles(exact), hybrid: titles(hybrid) }
     }
@@ -225,8 +234,11 @@ describe("memo source span", () => {
     }
 
     const [byStream, byConversation] = await Promise.all([
-      MemoRepository.findByStream(pool, testWorkspaceId, room, { scopeUserId: null, audiences: [] }),
-      MemoRepository.findActiveBySourceConversation(pool, testWorkspaceId, conversation, []),
+      MemoRepository.findByStream(pool, threaMemoryQueries, testWorkspaceId, room, {
+        scopeUserId: null,
+        audiences: [],
+      }),
+      MemoRepository.findActiveBySourceConversation(pool, threaMemoryQueries, testWorkspaceId, conversation, []),
     ])
 
     expect({

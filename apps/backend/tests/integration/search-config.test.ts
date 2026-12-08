@@ -5,6 +5,7 @@
  * EventService and SearchService because the generated column, the IMMUTABLE
  * config function and the OR-ed tsquery only exist in Postgres (INV-68).
  */
+import { StubRelevanceScorer } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
@@ -13,10 +14,9 @@ import { StreamRepository, StreamMemberRepository } from "../../src/features/str
 import { EventService } from "../../src/features/messaging"
 import { plan, processChunk } from "../../src/features/messaging/search-config-backfill"
 import { SearchService, resolveUserAccessibleStreamIds, type SearchPermissions } from "../../src/features/search"
-import type { EmbeddingServiceLike } from "../../src/features/memos"
+import type { EmbeddingServiceLike } from "@threahq/memory"
 import { DEFAULT_SEARCH_CONFIG, SEARCH_TEXT_CONFIGS } from "@threahq/backend-common/text-search-config"
 import { userId, workspaceId, streamId } from "../../src/lib/id"
-import { StubRelevanceScorer } from "../../src/features/memos"
 
 // No query embedding keeps search keyword-only: the test server's embedding
 // worker embeds these messages at its own pace, and any embedded message is a

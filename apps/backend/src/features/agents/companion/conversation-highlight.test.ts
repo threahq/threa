@@ -1,6 +1,6 @@
 import { describe, test, expect, spyOn, afterEach, mock } from "bun:test"
 import { ConversationStatuses } from "@threahq/types"
-import { ConversationRepository, type Conversation } from "../../conversations"
+import { ConversationRepository, type Conversation } from "@threahq/memory"
 import { resolveEligibleConversation, loadConversationHighlight } from "./conversation-highlight"
 
 // The resolver only threads `db` into the (spied) repository, so a dummy stands

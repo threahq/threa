@@ -70,12 +70,23 @@ export async function setupTestDatabase(): Promise<Pool> {
 }
 
 export async function setupIsolatedTestDatabase(label: string): Promise<{ pool: Pool; cleanup: () => Promise<void> }> {
+  return createTrackedTestDatabase(label, await getIsolatedTestTemplate())
+}
+
+/** Like `setupIsolatedTestDatabase`, but on a database with no migrations run, for tests that build a schema themselves. */
+export async function setupEmptyTestDatabase(label: string): Promise<{ pool: Pool; cleanup: () => Promise<void> }> {
+  return createTrackedTestDatabase(label, null)
+}
+
+async function createTrackedTestDatabase(
+  label: string,
+  template: string | null
+): Promise<{ pool: Pool; cleanup: () => Promise<void> }> {
   const safeLabel = label
     .toLowerCase()
     .replaceAll(/[^a-z0-9]/g, "_")
     .slice(0, 24)
   const databaseName = `threa_test_${safeLabel}_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`
-  const template = await getIsolatedTestTemplate()
   const target = getTestDatabaseTarget()
   const adminPool = new Pool({ connectionString: target.adminUrl })
   const databaseIdentifier = quoteDatabaseIdentifier(databaseName)
@@ -83,7 +94,11 @@ export async function setupIsolatedTestDatabase(label: string): Promise<{ pool: 
   let databaseCreated = false
 
   try {
-    await adminPool.query(`CREATE DATABASE ${databaseIdentifier} TEMPLATE ${quoteDatabaseIdentifier(template)}`)
+    await adminPool.query(
+      template
+        ? `CREATE DATABASE ${databaseIdentifier} TEMPLATE ${quoteDatabaseIdentifier(template)}`
+        : `CREATE DATABASE ${databaseIdentifier}`
+    )
     databaseCreated = true
 
     pool = createDatabasePool(testDatabaseUrl(databaseName))

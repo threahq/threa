@@ -11,12 +11,8 @@ import { withTransaction, addTestMember, setupTestDatabase, testMessageContent }
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository, StreamService } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
-import {
-  ConversationRepository,
-  ConversationService,
-  MessageConversationStateRepository,
-  createConversationHandlers,
-} from "../../src/features/conversations"
+import { ConversationRepository, MessageConversationStateRepository } from "@threahq/memory"
+import { ConversationService, createConversationHandlers } from "../../src/features/conversations"
 import { sql } from "../../src/db"
 import { userId, workspaceId, streamId, messageId, conversationId } from "../../src/lib/id"
 

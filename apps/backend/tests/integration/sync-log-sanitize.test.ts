@@ -7,6 +7,7 @@
  * receives content every live path now withholds.
  */
 
+import { MemoRepository } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { StreamTypes, Visibilities, sharedMessageSlotKey } from "@threahq/types"
@@ -14,7 +15,6 @@ import { setupTestDatabase, withTransaction, addTestMember, testMessageContent }
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository, MessageVersionRepository } from "../../src/features/messaging"
-import { MemoRepository } from "../../src/features/memos"
 import { sanitizeSyncEntries, type SyncLogEntry } from "../../src/features/sync"
 import { userId, workspaceId, streamId, messageId, memoId, messageVersionId } from "../../src/lib/id"
 

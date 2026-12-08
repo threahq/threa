@@ -9,12 +9,17 @@ import { DecisionsAvailability } from "@threahq/agent-runtime"
 import { parseMarkdown } from "@threahq/prosemirror"
 import { AuthorTypes, ConversationStatuses } from "@threahq/types"
 import type { EvalContext } from "../framework/types"
-import { EmbeddingService, createMemoService, type MemoService } from "../../src/features/memos"
-import { queueMemoConversations } from "../../src/features/memos/accumulator-outbox-handler"
-import { ConversationRepository } from "../../src/features/conversations"
+import { createThreaMemoryHost } from "../../src/features/memos"
+import {
+  ConversationRepository,
+  EmbeddingService,
+  MessageFormatter,
+  createMemoService,
+  queueMemoConversations,
+  type MemoService,
+} from "@threahq/memory"
 import { EventService } from "../../src/features/messaging"
 import { WorkspaceAIResidencyPolicy } from "../../src/features/ai-usage"
-import { MessageFormatter } from "../../src/lib/ai/message-formatter"
 import { conversationId as generateConversationId } from "../../src/lib/id"
 import { withTransaction } from "../../src/db"
 
@@ -25,12 +30,13 @@ export interface SeedMessage {
 }
 
 export function createCaptureMemoService(ctx: EvalContext): MemoService {
+  const host = createThreaMemoryHost({ residency: new WorkspaceAIResidencyPolicy({ pool: ctx.pool }) })
   return createMemoService({
     pool: ctx.pool,
     ai: ctx.ai,
     configResolver: ctx.configResolver,
-    messageFormatter: new MessageFormatter(),
-    aiResidency: new WorkspaceAIResidencyPolicy({ pool: ctx.pool }),
+    messageFormatter: new MessageFormatter(host.actors),
+    host,
     decisionsAvailability: new DecisionsAvailability(),
     embeddingService: new EmbeddingService({ ai: ctx.ai }),
     analyticsReporter: new DisabledAnalyticsReporter(),

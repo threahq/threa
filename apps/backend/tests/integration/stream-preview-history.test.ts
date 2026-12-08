@@ -1,3 +1,4 @@
+import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test, spyOn } from "bun:test"
 import type { Pool } from "pg"
 import {
@@ -24,7 +25,7 @@ import { StreamPreviewHistoryService, previewHistorySchema } from "../../src/fea
 import { EventService, MessageRepository } from "../../src/features/messaging"
 import { LinkPreviewService, LinkPreviewRepository } from "../../src/features/link-previews"
 import { AttachmentRepository } from "../../src/features/attachments"
-import { MemoRepository } from "../../src/features/memos"
+import { threaMemoryQueries } from "../../src/features/memos"
 
 describe("batched preview history", () => {
   let pool: Pool
@@ -399,6 +400,7 @@ describe("batched preview history", () => {
       expect(batchSpy).toHaveBeenCalledTimes(1)
       expect(batchSpy.mock.calls[0]).toEqual([
         pool,
+        threaMemoryQueries,
         workspace,
         expect.arrayContaining([
           { memoId: memo, citingRootStreamId: memberRoot },

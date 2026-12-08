@@ -12,12 +12,15 @@ import { Pool } from "pg"
 import { withTransaction, addTestMember } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
-import { ConversationRepository } from "../../src/features/conversations"
-import { PendingItemRepository } from "../../src/features/memos"
-import { StreamStateRepository } from "../../src/features/streams"
-import { MemoRepository } from "../../src/features/memos"
+import {
+  ConversationRepository,
+  PendingItemRepository,
+  MemoRepository,
+  MemoStreamStateRepository as StreamStateRepository,
+} from "@threahq/memory"
 import { setupTestDatabase } from "./setup"
 import { userId, workspaceId, streamId, memoId, pendingItemId, conversationId } from "../../src/lib/id"
+import { threaMemoryQueries } from "../../src/features/memos"
 
 describe("Memo Repositories", () => {
   let pool: Pool
@@ -686,7 +689,7 @@ describe("Memo Repositories", () => {
         })
 
         const found = await withTransaction(pool, async (client) => {
-          return MemoRepository.findActiveBySourceConversation(client, testWorkspaceId, convId, [])
+          return MemoRepository.findActiveBySourceConversation(client, threaMemoryQueries, testWorkspaceId, convId, [])
         })
 
         expect(found.map((m) => m.id).sort()).toEqual([firstId, secondId].sort())
@@ -720,7 +723,7 @@ describe("Memo Repositories", () => {
         })
 
         const found = await withTransaction(pool, async (client) => {
-          return MemoRepository.findActiveBySourceConversation(client, testWorkspaceId, convId, [])
+          return MemoRepository.findActiveBySourceConversation(client, threaMemoryQueries, testWorkspaceId, convId, [])
         })
 
         expect(found).toEqual([])
@@ -789,7 +792,10 @@ describe("Memo Repositories", () => {
         })
 
         const tags = await withTransaction(pool, async (client) => {
-          return MemoRepository.getAllTags(client, localWorkspaceId, { scopeUserId: null, rootStreamId: localStreamId })
+          return MemoRepository.getAllTags(client, threaMemoryQueries, localWorkspaceId, {
+            scopeUserId: null,
+            rootStreamId: localStreamId,
+          })
         })
 
         expect(tags).toContain("architecture")
@@ -866,7 +872,7 @@ describe("Memo Repositories", () => {
         })
 
         const memos = await withTransaction(pool, async (client) => {
-          return MemoRepository.findByStream(client, testWorkspaceId, localStreamId, {
+          return MemoRepository.findByStream(client, threaMemoryQueries, testWorkspaceId, localStreamId, {
             scopeUserId: null,
             status: "active",
             audiences: [],
@@ -919,7 +925,7 @@ describe("Memo Repositories", () => {
         })
 
         const memos = await withTransaction(pool, async (client) => {
-          return MemoRepository.findByStream(client, testWorkspaceId, localStreamId, {
+          return MemoRepository.findByStream(client, threaMemoryQueries, testWorkspaceId, localStreamId, {
             scopeUserId: null,
             limit: 3,
             audiences: [],

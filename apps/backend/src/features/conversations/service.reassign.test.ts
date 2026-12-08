@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, spyOn, mock, test } from "bun:test"
 import type { PoolClient } from "pg"
 import { ConversationService } from "./service"
-import { ConversationRepository, type Conversation } from "./repository"
+import { ConversationRepository, type Conversation } from "@threahq/memory"
 import { ConversationFeedbackRepository } from "./feedback-repository"
-import * as delivery from "./conversation-delivery"
+import * as memory from "@threahq/memory"
+import { RecordStreamRepository } from "@threahq/record"
 import { StreamRepository } from "../streams"
 import * as streamsModule from "../streams"
 import { MessageRepository, type Message } from "../messaging"
@@ -70,6 +71,9 @@ function setup(options: {
   spyOn(StreamRepository, "findById").mockImplementation(
     async (_c: unknown, _workspaceId: string, id: string) => (STREAMS[id] ?? null) as never
   )
+  spyOn(RecordStreamRepository, "findById").mockImplementation(
+    async (_c: unknown, _workspaceId: string, id: string) => (STREAMS[id] ?? null) as never
+  )
   spyOn(streamsModule, "assertStreamsWritable").mockImplementation(async (_c, params) => {
     const denied = params.streamIds
       .map((id) => STREAMS[id])
@@ -100,7 +104,7 @@ function setup(options: {
 
   // Real thread→root delivery shape without hitting the DB: the thread resolves
   // to its parent channel, a root stream to itself.
-  spyOn(delivery, "resolveConversationDelivery").mockImplementation(async (_c, stream) => {
+  spyOn(memory, "resolveConversationDelivery").mockImplementation(async (_c, stream) => {
     const s = stream as { id?: string } | null
     if (s?.id === "thread_1") return { parentStreamId: "chan_1", streamVisibility: "public" as const }
     return { parentStreamId: undefined, streamVisibility: "public" as const }

@@ -30,9 +30,16 @@ import { withClient, type Querier } from "../../db"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import { PersonaRepository } from "../agents"
 import { AttachmentRepository, AttachmentUploadRepository, type Attachment } from "../attachments"
-import { ConversationRepository, readableByPartner, type SharedConversation } from "../conversations"
+import {
+  ConversationRepository,
+  readableByPartner,
+  type PartnerViewableMessage,
+  type SharedConversation,
+  type SharedTree,
+  MemoRepository,
+  type Memo,
+} from "@threahq/memory"
 import type { FeatureFlagService } from "../feature-flags"
-import { MemoRepository, type Memo } from "../memos"
 import { MessageRepository, deriveContentMarkdown, type Message } from "../messaging"
 import { BotRepository } from "../public-api"
 import { StreamEventRepository, StreamRepository, normalizeStreamDescription, type Stream } from "../streams"
@@ -443,12 +450,6 @@ async function listTree(db: Querier, workspaceId: string, root: Stream): Promise
   return tree
 }
 
-/** The streams of a channel this workspace shares as host, while it is shared. */
-export interface SharedTree {
-  rootStreamId: string
-  streamIds: ReadonlySet<string>
-}
-
 /** The shared tree holding this stream, or null when no active share serves it. */
 export async function findSharedTree(db: Querier, workspaceId: string, streamId: string): Promise<SharedTree | null> {
   const [hosted] = await StreamConnectionRepository.listActiveHostConnectionsForStreams(db, [{ workspaceId, streamId }])
@@ -465,12 +466,12 @@ export async function findSharedTree(db: Querier, workspaceId: string, streamId:
  * the tree drop, and the rest lose what points outside it, the same cut the
  * bridge serves. Without a tree (nothing shared) they come back as they are.
  */
-export async function viewAsPartner(
+export async function viewAsPartner<M extends PartnerViewableMessage>(
   db: Querier,
   workspaceId: string,
   tree: SharedTree | null,
-  messages: Message[]
-): Promise<Message[]> {
+  messages: M[]
+): Promise<M[]> {
   if (!tree) return messages
   const inTree = messages.filter(
     (message) => tree.streamIds.has(message.streamId) && isShared(message, message.streamId)
@@ -575,7 +576,7 @@ async function loadNamedActors(
  * times stay with the host. One moved away before the share is removed here and
  * arrives with the destination's own page.
  */
-function isShared(message: Message, streamId: string): boolean {
+function isShared(message: Pick<Message, "streamId" | "deletedAt">, streamId: string): boolean {
   return message.streamId === streamId && message.deletedAt === null
 }
 

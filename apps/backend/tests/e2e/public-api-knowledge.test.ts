@@ -4,6 +4,7 @@
  * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-knowledge.test.ts
  */
 
+import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import {
@@ -14,7 +15,6 @@ import {
   MemoTypes,
 } from "@threahq/types"
 import { AttachmentExtractionRepository, AttachmentRepository } from "../../src/features/attachments"
-import { MemoRepository } from "../../src/features/memos"
 import { attachmentId, extractionId, memoId } from "../../src/lib/id"
 import { TestClient, createChannel, createWorkspace, loginAs, sendMessage } from "../client"
 import { createTestServerPool } from "../integration/setup"

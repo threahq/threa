@@ -1,15 +1,24 @@
+import {
+  MemoExplorerService,
+  MemoRepository,
+  StubEmbeddingService,
+  StubReranker,
+  unpinnedResidency,
+} from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { AuthoredByKinds, MemoScopes, StreamTypes, Visibilities } from "@threahq/types"
 import { computeAgentAccessSpec, memoAudienceForSpec, resolveMemoViewer } from "../../src/features/agents/researcher"
 import { createDescribeMemoTool, type WorkspaceToolDeps } from "../../src/features/agents/tools"
-import { MemoExplorerService, MemoRepository, StubEmbeddingService, StubReranker } from "../../src/features/memos"
 import { MessageRepository } from "../../src/features/messaging"
 import { SearchRepository } from "../../src/features/search"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { memoId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { createThreaMemoryHost } from "../../src/features/memos"
+
+const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 describe("describe_memo viewer", () => {
   let pool: Pool
@@ -67,6 +76,7 @@ describe("describe_memo viewer", () => {
   beforeAll(async () => {
     pool = await setupTestDatabase()
     explorer = new MemoExplorerService({
+      host: memoryHost,
       pool,
       embeddingService: new StubEmbeddingService(),
       reranker: new StubReranker(),

@@ -4,11 +4,11 @@ import type { AnalyticsReporter } from "@threahq/backend-common"
 import { ANALYTICS_CONSENT_GRANTED, ANALYTICS_CONSENT_KEY, AuthorTypes } from "@threahq/types"
 import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import { parseMessagePayload } from "@threahq/record"
-import {
-  type OutboxEvent,
-  type ReactionOutboxPayload,
-  type StreamCreatedOutboxPayload,
-  type StreamMemberJoinedOutboxPayload,
+import type {
+  OutboxEvent,
+  ReactionOutboxPayload,
+  StreamCreatedOutboxPayload,
+  StreamMemberJoinedOutboxPayload,
 } from "../../lib/outbox"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"

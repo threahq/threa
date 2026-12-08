@@ -12,6 +12,7 @@ const allPackages = [
   "packages/backend-common",
   "packages/record",
   "packages/agent-runtime",
+  "packages/memory",
   "packages/cli",
   "apps/backend",
   "apps/control-plane",

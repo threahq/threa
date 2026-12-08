@@ -1,12 +1,10 @@
 import type { Pool } from "pg"
 import type { StreamType } from "@threahq/types"
 import { AuthorTypes, StreamTypes } from "@threahq/types"
-import { ConversationRepository } from "../conversations"
+import { ConversationRepository, type EmbeddingServiceLike, writeEmbeddingWithSourceHashGuard } from "@threahq/memory"
 import { MessageRepository, type Message } from "../messaging"
 import { StreamRepository } from "../streams"
 import { logger } from "../../lib/logger"
-import type { EmbeddingServiceLike } from "./embedding-service"
-import { writeEmbeddingWithSourceHashGuard } from "./embedding-write-guard"
 
 export const ANCHOR_MAX_CHARS = 300
 export const PRECEDING_MAX_CHARS = 200

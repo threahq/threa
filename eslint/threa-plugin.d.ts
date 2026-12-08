@@ -1,4 +1,4 @@
-import type { ESLint } from "eslint"
+import type { ESLint, Linter } from "eslint"
 
 declare const threaPlugin: ESLint.Plugin
 export default threaPlugin
@@ -19,3 +19,10 @@ export declare const workspaceIdExemptTables: Record<string, string>
 export declare const unscopedSqlAllowlist: Record<string, number>
 /** The allowlist's paths, rebased onto a package that lints from its own root. */
 export declare function unscopedSqlExemptions(packageDir: string): string[]
+
+/** Flat config for a backend package linting from its own root. */
+export declare function backendPackageLintConfig(opts: {
+  packageDir: string
+  parser: unknown
+  tsPlugin: unknown
+}): Linter.Config[]

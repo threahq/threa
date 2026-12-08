@@ -14,14 +14,13 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamService } from "../../src/features/streams"
 import { EventService, MessageRepository } from "../../src/features/messaging"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
-import { ConversationRepository } from "../../src/features/conversations"
+import { ConversationRepository, type EmbeddingServiceLike, type EmbeddingContext } from "@threahq/memory"
 import {
   plan,
   processChunk,
   type MessageEmbeddingBackfillContext,
 } from "../../src/features/memos/message-embedding-backfill"
 import { buildMessageEmbeddingText } from "../../src/features/memos/message-embedding-text"
-import type { EmbeddingServiceLike, EmbeddingContext } from "../../src/features/memos"
 import { conversationId, userEncryptionKeyId, workspaceId } from "../../src/lib/id"
 import { AuthorTypes, StreamTypes, TitleSources, Visibilities } from "@threahq/types"
 

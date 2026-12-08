@@ -25,10 +25,12 @@ import {
   ConversationRepository,
   addStalenessFields,
   resolveConversationDelivery,
+  type CapturedMemo,
   type Conversation,
-} from "../conversations"
+  MemoRepository,
+} from "@threahq/memory"
 import type { FeatureFlagService } from "../feature-flags"
-import { MemoRepository, publishMemoCardUpdates, recordConversationCaptures } from "../memos"
+import { publishMemoCardUpdates, threaCaptureTimeline } from "../memos"
 import { MessageRepository, applyCopyChanges } from "../messaging"
 import { BotRepository } from "../public-api"
 import { StreamContextRepository, contextSnippet } from "../stream-context"
@@ -588,15 +590,22 @@ async function applyMemos(client: PoolClient, connection: ActivePartnerConnectio
   if (inserted.length === 0) return
 
   const insertedIds = new Set(inserted)
-  const captures = new Map<string, Map<string, BridgeMemo[]>>()
+  const captures = new Map<string, CapturedMemo[]>()
   for (const memo of placed) {
     if (!insertedIds.has(memo.id)) continue
-    const byConversation = captures.get(memo.streamId) ?? new Map<string, BridgeMemo[]>()
-    byConversation.set(memo.conversationId, [...(byConversation.get(memo.conversationId) ?? []), memo])
-    captures.set(memo.streamId, byConversation)
+    captures.set(memo.streamId, [
+      ...(captures.get(memo.streamId) ?? []),
+      {
+        memoId: memo.id,
+        title: memo.title,
+        knowledgeType: memo.knowledgeType,
+        sourceMessageIds: memo.sourceMessageIds,
+        conversationId: memo.conversationId,
+      },
+    ])
   }
-  for (const [streamId, byConversation] of captures) {
-    await recordConversationCaptures(client, workspaceId, streamId, byConversation)
+  for (const [streamId, memos] of captures) {
+    await threaCaptureTimeline.recordCaptured(client, { workspaceId, streamId, memos })
   }
   await OutboxRepository.insertMany(
     client,

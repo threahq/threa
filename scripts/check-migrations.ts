@@ -175,6 +175,69 @@ function checkUniqueBasenames(migrations: string[]): string[] {
     .map(([filename, paths]) => `  ❌ ${filename} — basename appears in more than one source: ${paths.join(", ")}.`)
 }
 
+/** SQL with comments and single-quoted literals removed. Dollar-quoted bodies are code and stay. */
+function stripSqlCommentsAndStrings(sql: string): string {
+  return sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g, " ")
+}
+
+function capturedNames(code: string, patterns: RegExp[]): string[] {
+  return [
+    ...new Set(patterns.flatMap((pattern) => [...code.matchAll(pattern)].map((match) => match[1]!.toLowerCase()))),
+  ]
+}
+
+/** Every table, index and constraint memory's migrations create, and separately their functions. */
+function memoryObjectNames(memorySql: string): { relations: string[]; functions: string[] } {
+  const code = stripSqlCommentsAndStrings(memorySql)
+  return {
+    relations: capturedNames(code, [
+      /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?(\w+)/gi,
+      /\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)/gi,
+      /\bCONSTRAINT\s+(\w+)/gi,
+    ]),
+    functions: capturedNames(code, [/\bCREATE\s+FUNCTION\s+(?:public\.)?(\w+)/gi]),
+  }
+}
+
+/**
+ * Memory owns the tables, indexes and functions its migrations create, and Threa runs memory's set too, so a Threa
+ * migration added in this change that names one would fork the two schemas. That DDL goes in
+ * `packages/memory/migrations`. Files already on the base branch predate memory's ownership. A function counts only
+ * where it is defined, altered or dropped: Threa's own indexes call `text_search_config`.
+ */
+async function checkMemoryOwnership(migrations: string[], added: ReadonlySet<string>): Promise<string[]> {
+  const memoryMigrations = migrations.filter((path) => path.startsWith("packages/memory/migrations/"))
+  if (memoryMigrations.length === 0) return ["  ❌ packages/memory/migrations — no memory migrations found."]
+  const memorySql = await Promise.all(memoryMigrations.map((path) => readFile(resolve(REPO_ROOT, path), "utf-8")))
+  const { relations, functions } = memoryObjectNames(memorySql.join("\n"))
+  const pattern = new RegExp(
+    `(?<![\\w$])(${relations.join("|")})(?![\\w$])` +
+      `|\\bFUNCTION\\s+(?:IF\\s+EXISTS\\s+)?(?:public\\.)?(${functions.join("|")})(?![\\w$])`,
+    "i"
+  )
+  const violations: string[] = []
+  for (const path of migrations) {
+    if (!path.startsWith("apps/backend/src/db/migrations/") || !added.has(path)) continue
+    const match = stripSqlCommentsAndStrings(await readFile(resolve(REPO_ROOT, path), "utf-8")).match(pattern)
+    if (match) {
+      violations.push(
+        `  ❌ ${path} — names memory object "${match[1] ?? match[2]}"; memory-owned DDL belongs in packages/memory/migrations.`
+      )
+    }
+  }
+  return violations
+}
+
+/** Migration files added since `mergeBase`, committed or not. */
+async function addedMigrations(mergeBase: string): Promise<Set<string> | null> {
+  const [diff, untracked] = await Promise.all([
+    git(["diff", "--name-only", "--no-renames", "--diff-filter=A", mergeBase, "--", ...MIGRATION_GLOBS]),
+    git(["ls-files", "--others", "--exclude-standard", "--", ...MIGRATION_GLOBS]),
+  ])
+  if (diff === null || untracked === null) return null
+  return new Set([...diff.split("\n"), ...untracked.split("\n")].filter(Boolean))
+}
+
 /**
  * INV-17 exemptions, keyed by repository-relative path, with the reason each
  * one is safe.
@@ -207,13 +270,9 @@ const INV17_EXEMPT = new Map<string, string>([
  * clone with no base ref, not a worktree), skip with a notice rather than
  * failing, since the content checks above are the always-on core.
  */
-async function checkAppendOnly(): Promise<{ violations: string[]; exempted: string[]; skipped: string | null }> {
-  const base = process.env.BASE_REF ?? "origin/main"
-  const mergeBase = await git(["merge-base", base, "HEAD"])
-  if (mergeBase === null) {
-    return { violations: [], exempted: [], skipped: `no merge-base with ${base}` }
-  }
-
+async function checkAppendOnly(
+  mergeBase: string
+): Promise<{ violations: string[]; exempted: string[]; skipped: string | null }> {
   const diff = await git(["diff", "--name-status", `${mergeBase}`, "HEAD", "--", ...MIGRATION_GLOBS])
   if (diff === null) {
     return { violations: [], exempted: [], skipped: "git diff unavailable" }
@@ -261,8 +320,22 @@ async function main(): Promise<void> {
   }
 
   const contentViolations = await checkContent(migrations)
-  const { violations: appendOnlyViolations, exempted, skipped } = await checkAppendOnly()
-  const violations = [...contentViolations, ...checkUniqueBasenames(migrations), ...appendOnlyViolations]
+  const base = process.env.BASE_REF ?? "origin/main"
+  const mergeBase = await git(["merge-base", base, "HEAD"])
+  const {
+    violations: appendOnlyViolations,
+    exempted,
+    skipped,
+  } = mergeBase
+    ? await checkAppendOnly(mergeBase)
+    : { violations: [], exempted: [], skipped: `no merge-base with ${base}` }
+  const added = mergeBase ? await addedMigrations(mergeBase) : null
+  const violations = [
+    ...contentViolations,
+    ...checkUniqueBasenames(migrations),
+    ...(added ? await checkMemoryOwnership(migrations, added) : []),
+    ...appendOnlyViolations,
+  ]
 
   for (const exemptionNotice of exempted) console.log(exemptionNotice)
 
@@ -278,6 +351,7 @@ async function main(): Promise<void> {
 
   console.log(`✓ ${migrations.length} migrations clean (INV-1, INV-3, INV-17)`)
   if (skipped) console.log(`  (append-only check skipped: ${skipped})`)
+  if (!added) console.log("  (memory-ownership check skipped: no git base to tell added migrations apart)")
 }
 
 main().catch((err) => {

@@ -177,7 +177,8 @@ export {
 } from "./ai/ai"
 export { DecisionsAvailability } from "./ai/decisions-availability"
 export type { AIResidencyPolicy } from "./ai/residency-policy"
-export type { ComponentConfig, ConfigResolver } from "./ai/component-config"
+export { createStaticConfigResolver } from "./ai/component-config"
+export type { ComponentConfig, ConfigResolver, StaticConfigResolverOptions } from "./ai/component-config"
 export {
   choiceAnswer,
   DecisionsRequestError,

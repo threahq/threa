@@ -1,7 +1,6 @@
 import type { Pool, PoolClient } from "pg"
 import { StreamTypes, TitleSources } from "@threahq/types"
 import { withClient } from "../../db"
-import { MessageFormatter } from "../../lib/ai/message-formatter"
 import { OutboxRepository } from "../../lib/outbox"
 import { AttachmentRepository, awaitAttachmentProcessing, type AttachmentWithExtraction } from "../attachments"
 import {
@@ -11,7 +10,8 @@ import {
   resolveConversationDelivery,
   viewConversationsAsPartner,
   type Conversation,
-} from "../conversations"
+  MessageFormatter,
+} from "@threahq/memory"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { awaitLinkPreviewProcessing, enrichMessagesWithLinkPreviewMap } from "../link-previews"
 import { MessageRepository, type Message } from "../messaging"

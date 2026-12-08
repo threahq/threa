@@ -1,18 +1,16 @@
 import { AgentTriggers, type AgentSessionRerunContext, type JSONContent } from "@threahq/types"
 import type { BackfillChunkJobData, BackfillPlanJobData } from "@threahq/backend-common"
 import { z } from "zod"
+import { MemoryJobQueues, type MemoryJobDataMap } from "@threahq/memory"
 import type { DynamicNamingEvaluateJobData } from "./dynamic-naming-contract"
 export type { DynamicNamingEvaluateJobData } from "./dynamic-naming-contract"
 
 export const JobQueues = {
+  ...MemoryJobQueues,
   PERSONA_AGENT: "persona.agent",
   DYNAMIC_NAMING_EVALUATE: "dynamic-naming.evaluate",
   EMBEDDING_GENERATE: "embedding.generate",
-  BOUNDARY_EXTRACT: "boundary.extract",
-  CONVERSATION_STALENESS_SWEEP: "conversation.staleness-sweep",
   ATTACHMENT_UPLOAD_SWEEP: "attachment.upload-sweep",
-  MEMO_BATCH_CHECK: "memo.batch-check",
-  MEMO_BATCH_PROCESS: "memo.batch-process",
   COMMAND_EXECUTE: "command.execute",
   IMAGE_CAPTION: "image.caption",
   IMAGE_THUMBNAIL: "image.thumbnail",
@@ -23,7 +21,6 @@ export const JobQueues = {
   WORD_PROCESS: "word.process",
   EXCEL_PROCESS: "excel.process",
   ATTACHMENT_EMBED: "attachment.embed",
-  CONVERSATION_EMBEDDING_GENERATE: "conversation-embedding.generate",
   AVATAR_PROCESS: "avatar.process",
   EMOJI_IMPORT_READ: "emoji.import-read",
   EMOJI_IMPORT_STAGE: "emoji.import-stage",
@@ -135,16 +132,6 @@ export interface EmbeddingJobData {
   workspaceId: string
 }
 
-export interface BoundaryExtractionJobData {
-  messageId: string
-  streamId: string
-  workspaceId: string
-}
-
-export interface ConversationStalenessSweepJobData {
-  workspaceId: string // Use "system" for system-wide cron job
-}
-
 export interface AttachmentUploadSweepJobData {
   workspaceId: string // Use "system" for system-wide cron job
 }
@@ -170,15 +157,6 @@ export interface StreamConnectionCopyAttachmentJobData {
   workspaceId: string
   connectionId: string
   attachmentId: string
-}
-
-export interface MemoBatchCheckJobData {
-  workspaceId: string // Use "system" for system-wide cron job
-}
-
-export interface MemoBatchProcessJobData {
-  workspaceId: string
-  streamId: string
 }
 
 export interface CommandExecuteJobData {
@@ -266,16 +244,6 @@ export interface ExcelProcessJobData {
  */
 export interface AttachmentEmbeddingJobData {
   attachmentId: string
-  workspaceId: string
-}
-
-/**
- * Embed a conversation's topic summary, summary and opening message so it can
- * be found as a search unit of its own. Idempotent: the worker skips when the
- * embedded text's hash is unchanged.
- */
-export interface ConversationEmbeddingJobData {
-  conversationId: string
   workspaceId: string
 }
 
@@ -504,15 +472,11 @@ export const DocMentionSettleJobSchema = z.object({
 })
 export type DocMentionSettleJobData = z.infer<typeof DocMentionSettleJobSchema>
 
-export interface JobDataMap {
+export interface JobDataMap extends MemoryJobDataMap {
   [JobQueues.PERSONA_AGENT]: PersonaAgentJobData
   [JobQueues.DYNAMIC_NAMING_EVALUATE]: DynamicNamingEvaluateJobData
   [JobQueues.EMBEDDING_GENERATE]: EmbeddingJobData
-  [JobQueues.BOUNDARY_EXTRACT]: BoundaryExtractionJobData
-  [JobQueues.CONVERSATION_STALENESS_SWEEP]: ConversationStalenessSweepJobData
   [JobQueues.ATTACHMENT_UPLOAD_SWEEP]: AttachmentUploadSweepJobData
-  [JobQueues.MEMO_BATCH_CHECK]: MemoBatchCheckJobData
-  [JobQueues.MEMO_BATCH_PROCESS]: MemoBatchProcessJobData
   [JobQueues.COMMAND_EXECUTE]: CommandExecuteJobData
   [JobQueues.IMAGE_CAPTION]: ImageCaptionJobData
   [JobQueues.IMAGE_THUMBNAIL]: ImageThumbnailJobData
@@ -523,7 +487,6 @@ export interface JobDataMap {
   [JobQueues.WORD_PROCESS]: WordProcessJobData
   [JobQueues.EXCEL_PROCESS]: ExcelProcessJobData
   [JobQueues.ATTACHMENT_EMBED]: AttachmentEmbeddingJobData
-  [JobQueues.CONVERSATION_EMBEDDING_GENERATE]: ConversationEmbeddingJobData
   [JobQueues.AVATAR_PROCESS]: AvatarProcessJobData
   [JobQueues.EMOJI_IMPORT_READ]: EmojiImportReadJobData
   [JobQueues.EMOJI_IMPORT_STAGE]: EmojiImportStageJobData

@@ -5,10 +5,9 @@
  */
 
 import { ulid } from "ulid"
-import type { Memo } from "../../src/features/memos"
-import type { Conversation } from "../../src/features/conversations"
+import type { Conversation } from "@threahq/memory"
 import { MemoStatuses, MemoTypes, ConversationStatuses } from "@threahq/types"
-import { renderMessagesXml } from "../../src/lib/ai/message-formatter"
+import { renderMessagesXml, type Memo } from "@threahq/memory"
 import type { EvalClassifierMessage, EvalExistingMemo } from "../suites/memo-classifier/types"
 
 /**
