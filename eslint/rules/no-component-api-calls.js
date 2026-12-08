@@ -1,5 +1,6 @@
 const API_MODULE = /^(@\/|(\.\.\/)+)api(\/|$)/
-const SERVER_CALL = /^(api|(post|request|send|search|record)[A-Z]\w*|(get|update|archive|unarchive|delete)Memo)$|Api$/
+const SERVER_CALL =
+  /^(api|(fetch|post|request|send|search|record)[A-Z]\w*|(get|update|archive|unarchive|delete)Memo)$|Api$/
 
 function specifierName(specifier) {
   if (specifier.type === "ImportDefaultSpecifier") return "default"

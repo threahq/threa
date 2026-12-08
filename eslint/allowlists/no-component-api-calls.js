@@ -11,6 +11,7 @@ export const componentApiCallAllowlist = {
   "apps/frontend/src/components/editor/giphy-picker-dialog.tsx": 2,
   "apps/frontend/src/components/editor/triggers/use-memo-suggestion.tsx": 1,
   "apps/frontend/src/components/encryption/stream-encryption-affordance.tsx": 2,
+  "apps/frontend/src/components/image-gallery.tsx": 1,
   "apps/frontend/src/components/layout/sidebar/stream-hover-card.tsx": 1,
   "apps/frontend/src/components/settings/diagnostics-settings.tsx": 1,
   "apps/frontend/src/components/stream-context/stream-context-index-panel.tsx": 1,

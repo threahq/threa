@@ -84,6 +84,10 @@ export default {
     source: "import { ResponsiveTabs } from '../components/ui/responsive-tabs'\nexport const T = ResponsiveTabs",
     rule: "no-restricted-imports",
   },
+  "apps/frontend/src/components/view-tabs.tsx": {
+    source: "import { Tabs } from './ui/tabs'\nexport const T = Tabs",
+    rule: "no-restricted-imports",
+  },
   "apps/frontend/src/components/layout/page-header-tabs.tsx": {
     source: "import { Tabs } from '@/components/ui/tabs'\nexport const T = Tabs",
   },

@@ -18,6 +18,11 @@ const CASES: LintCase[] = [
     why: "a post* upload helper",
   },
   {
+    code: "import { fetchAttachmentText } from '@/api/attachment-text'\nexport const copy = (url: string) => fetchAttachmentText(url)",
+    flagged: true,
+    why: "a fetch* reader",
+  },
+  {
     code: "import { searchMemos, getMemo } from '@/api'\nexport const find = () => [searchMemos({}), getMemo('m')]",
     flagged: true,
     why: "memo and search functions exported bare",

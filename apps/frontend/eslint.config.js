@@ -13,7 +13,7 @@ const dbRestrictedImportPattern = {
 }
 
 const tabsRestrictedImportPattern = {
-  regex: "^(@/components/|(\\.\\./)+(components/)?)ui/(responsive-)?tabs$",
+  regex: "^(@/components/|\\./|(\\.\\./)+(components/)?)ui/(responsive-)?tabs$",
   message: "INV-59: a page's views switch through PageHeaderTabs, whose tabs are links, so the URL holds the view.",
 }
 
