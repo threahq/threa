@@ -110,6 +110,19 @@ describe("BoardOverlayComposer", () => {
     expect(readDraftTarget("workspace_1")).toBe("")
   })
 
+  it("should scope the palette to no stream instead of the route's when a target is picked", () => {
+    const composerProps = vi.fn(EditorStub)
+    spyOnExport(composerModule, "MessageComposer").mockReturnValue(composerProps as never)
+
+    render(<BoardOverlayComposer workspaceId="workspace_1" open onOpenChange={vi.fn()} defaultTarget={channel.id} />)
+
+    const props = composerProps.mock.calls.at(-1)![0] as MessageComposerProps
+    expect({ commandStreamId: props.commandStreamId, streamId: props.streamId }).toEqual({
+      commandStreamId: null,
+      streamId: channel.id,
+    })
+  })
+
   it("seeds from a persisted in-progress draft target, so a restored draft keeps its target", () => {
     localStorage.setItem(accountStorageKey("board:new-post:target:workspace_1")!, channel.id)
     render(<BoardOverlayComposer workspaceId="workspace_1" open onOpenChange={vi.fn()} />)

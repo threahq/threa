@@ -237,6 +237,38 @@ describe("useInlineBranchComposer pending→real hand-off", () => {
     }) as ReactElement<Record<string, unknown>>
     expect(tail.props).toHaveProperty("onSubmit")
   })
+
+  it("should keep a pending branch's tail draft under the sub-topic scope when the branch is promoted", async () => {
+    const draftPanelId = createDraftPanelId("stream_9", "msg_new")
+    const { result } = renderHook(
+      () =>
+        useInlineBranchComposer({
+          workspaceId,
+          conversationId: PARENT_ID,
+          memberMessageIds: ["msg_new"],
+          index: emptyIndex,
+          graph: emptyGraph,
+        }),
+      { wrapper: wrapperWithStash("draft_none") }
+    )
+    act(() => result.current.openNewSubtopic("stream_9", "msg_new"))
+    const form = result.current.renderAfterMessage("msg_new") as ReactElement<{
+      onSubmit: (input: unknown) => Promise<void>
+    }>
+    await act(() => form.props.onSubmit({ contentJson: { type: "doc", content: [] } }))
+    const optimistic = { id: "m_opt", streamId: draftPanelId, createdAt: "2026-07-28T10:00:00.000Z" }
+    const pendingBranch = result.current.derivePendingBranches(
+      new Map([["m_opt", optimistic as never]])
+    )[0] as BranchConversationView
+
+    act(() => result.current.openBranchReply(pendingBranch))
+    const tail = result.current.renderBranchTail(pendingBranch) as ReactElement<{ draftKey: string }>
+
+    expect({ pending: pendingBranch.pending, draftKey: tail.props.draftKey }).toEqual({
+      pending: true,
+      draftKey: "board:subtopic:stream_9:msg_new",
+    })
+  })
 })
 
 describe("useInlineBranchComposer panel arming (onArmBranchReply)", () => {

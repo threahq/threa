@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { BoardReplyComposer } from "./board-reply-composer"
 import { PanelProvider } from "@/contexts"
+import { QuoteReplyProvider, useQuoteReply } from "@/components/timeline/quote-reply-context"
 import { spyOnExport } from "@/test"
 import * as inlineComposerModule from "@/components/board/board-inline-composer"
 import * as useMobileModule from "@/hooks/use-mobile"
@@ -121,5 +122,41 @@ describe("BoardReplyComposer archived (read-only conversation)", () => {
       screen.getByText("This conversation has been archived. It can be read but not extended.")
     ).toBeInTheDocument()
     expect(screen.queryByTestId("form-stub")).toBeNull()
+  })
+})
+
+describe("BoardReplyComposer quote reply", () => {
+  it("should open the form with the quote when a quote reply arrives while collapsed", () => {
+    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
+    const quote = {
+      messageId: "msg_1",
+      streamId: "stream_1",
+      authorName: "Ada",
+      authorId: "usr_ada",
+      actorType: "user",
+      snippet: "quoted words",
+      version: null,
+      range: null,
+    }
+    let trigger: ((data: typeof quote) => void) | undefined
+    function QuoteTrigger() {
+      trigger = useQuoteReply()?.triggerQuoteReply
+      return null
+    }
+    render(
+      <MemoryRouter>
+        <PanelProvider>
+          <QuoteReplyProvider>
+            <QuoteTrigger />
+            <BoardReplyComposer workspaceId="ws_1" post={post} hostStreamType="channel" lastActiveStreamId={null} />
+          </QuoteReplyProvider>
+        </PanelProvider>
+      </MemoryRouter>
+    )
+    expect(screen.queryByTestId("form-stub")).toBeNull()
+
+    act(() => trigger?.(quote))
+
+    expect((formSpy.mock.calls.at(-1)![0] as InlineComposerFormProps).pendingQuote).toEqual(quote)
   })
 })
