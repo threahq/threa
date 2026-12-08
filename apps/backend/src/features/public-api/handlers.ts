@@ -28,12 +28,15 @@ import {
 import { PeoplePurposes, UserRepository } from "../workspaces"
 import {
   ConversationRepository,
+  normalizeMemoSearchMode,
+  recallMemosSchema,
+  searchMemosSchema,
+  serializeMemoDetail,
+  serializeMemoRecall,
+  serializeMemoSearchResult,
   type Conversation,
-  type Memo,
   type MemoAudience,
   type MemoExplorerService,
-  type MemoExplorerDetail,
-  type MemoExplorerResult,
   type PreparedRecall,
 } from "@threahq/memory"
 import { ConversationBoardRepository, ConversationService } from "../conversations"
@@ -154,9 +157,6 @@ import type {
   WireEmoji,
   WireMember,
   WirePrincipal,
-  WireMemoSearchResult,
-  WireMemoRecall,
-  WireMemoDetail,
   WireAttachmentSearchResult,
   WireAttachmentDetails,
   WireAttachmentUrl,
@@ -182,8 +182,6 @@ import {
   listUsersSchema,
   listEmojisSchema,
   listMyMostUsedEmojisSchema,
-  searchMemosSchema,
-  recallMemosSchema,
   searchAttachmentsSchema,
   findMessagesByMetadataSchema,
   upsertPresenceSchema,
@@ -580,61 +578,6 @@ function serializeUser(user: {
     ...(user.email != null && { email: user.email }),
     ...(user.avatarUrl != null && { avatarUrl: user.avatarUrl }),
     role: user.role,
-  }
-}
-
-function normalizeMemoSearchMode(query: string, exact?: boolean): { query: string; exact: boolean } {
-  const trimmed = query.trim()
-
-  const isQuoted = trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')
-  const unquoted = isQuoted ? trimmed.slice(1, -1).trim() : trimmed
-
-  if (exact) {
-    return { query: unquoted, exact: unquoted.length > 0 }
-  }
-
-  if (!isQuoted) {
-    return { query: trimmed, exact: false }
-  }
-
-  return { query: unquoted, exact: unquoted.length > 0 }
-}
-
-function serializeMemo({
-  cardVersion: _cardVersion,
-  sourceStreamIds: _sourceStreamIds,
-  requiresBrowse: _requiresBrowse,
-  sharedRootStreamId: _sharedRootStreamId,
-  ...memo
-}: Memo) {
-  return {
-    ...memo,
-    createdAt: memo.createdAt.toISOString(),
-    updatedAt: memo.updatedAt.toISOString(),
-    archivedAt: memo.archivedAt?.toISOString() ?? null,
-    earliestSourceAt: memo.earliestSourceAt?.toISOString() ?? null,
-    latestSourceAt: memo.latestSourceAt?.toISOString() ?? null,
-  }
-}
-
-function serializeMemoSearchResult(result: MemoExplorerResult): WireMemoSearchResult {
-  return {
-    memo: serializeMemo(result.memo),
-    distance: result.distance,
-    sourceStream: result.sourceStream,
-    rootStream: result.rootStream,
-  }
-}
-
-function serializeMemoDetail(detail: MemoExplorerDetail): WireMemoDetail {
-  return {
-    ...serializeMemoSearchResult(detail),
-    successorMemoId: detail.successorMemoId,
-    capturedByPersonaName: detail.capturedByPersonaName,
-    sourceMessages: detail.sourceMessages.map((message) => ({
-      ...message,
-      createdAt: message.createdAt.toISOString(),
-    })),
   }
 }
 
@@ -3291,7 +3234,7 @@ export function createPublicApiHandlers({
       // memos stay invisible to it.
       const userId = req.userApiKey ? req.user!.id : undefined
 
-      const { outcome, memos } = await preparedRecall.recall({
+      const recalled = await preparedRecall.recall({
         workspaceId,
         invokingUserId: userId,
         surface: "public_api",
@@ -3304,18 +3247,9 @@ export function createPublicApiHandlers({
 
       setAuditSubjects(
         res,
-        memos.map((memo) => ({ type: "memo", id: memo.id }))
+        recalled.memos.map((memo) => ({ type: "memo", id: memo.id }))
       )
-      const payload: WireMemoRecall = {
-        data: memos.map((memo) => ({
-          ...memo,
-          createdAt: memo.createdAt.toISOString(),
-          earliestSourceAt: memo.earliestSourceAt?.toISOString() ?? null,
-          latestSourceAt: memo.latestSourceAt?.toISOString() ?? null,
-        })),
-        outcome,
-      }
-      res.json(payload)
+      res.json(serializeMemoRecall(recalled))
     },
 
     async getMemo(req: Request, res: Response) {

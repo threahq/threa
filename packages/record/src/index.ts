@@ -7,13 +7,14 @@ export type { RecordUser } from "./users"
 export type { RecordStreamMember } from "./members"
 export { createStreamAccess } from "./access"
 export type { AccessResolvable, EffectiveAccessStreamFact, StreamAccess, StreamAccessPolicy } from "./access"
-export { parseMessagePayload } from "./message-events"
+export { parseMessagePayload, RecordOutboxRepository } from "./message-events"
 export type {
   NormalizedMessagePayload,
   RecordMessageCreatedPayload,
   RecordMessageDeletedPayload,
   RecordMessageEditedPayload,
   RecordMessageEventBody,
+  RecordOutboxEntry,
   RecordOutboxPayloadMap,
 } from "./message-events"
 export { RECORD_MIGRATIONS_DIR } from "./migrations"

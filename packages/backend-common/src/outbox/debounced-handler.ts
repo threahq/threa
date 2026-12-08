@@ -74,6 +74,8 @@ export abstract class DebouncedOutboxHandler<E extends { id: bigint } = OutboxEv
   protected readonly batchSize: number
   private readonly cursorLock: CursorLock
   private readonly debouncer: DebounceWithMaxWait
+  private stopped = false
+  private running: Promise<void> | null = null
 
   constructor(db: Pool, opts: { listenerId: string } & DebouncedOutboxHandlerConfig) {
     this.db = db
@@ -91,7 +93,13 @@ export abstract class DebouncedOutboxHandler<E extends { id: bigint } = OutboxEv
     })
 
     this.debouncer = new DebounceWithMaxWait(
-      () => this.processEvents(),
+      () => {
+        const run = this.processEvents()
+        this.running = run
+        return run.finally(() => {
+          this.running = null
+        })
+      },
       opts.debounceMs ?? DEFAULT_CONFIG.debounceMs,
       opts.maxWaitMs ?? DEFAULT_CONFIG.maxWaitMs,
       (err) => logger.error({ err, listenerId: this.listenerId }, "DebouncedOutboxHandler debouncer error")
@@ -103,7 +111,16 @@ export abstract class DebouncedOutboxHandler<E extends { id: bigint } = OutboxEv
   }
 
   handle(): void {
+    if (this.stopped) return
     this.debouncer.trigger()
+  }
+
+  /** Drops a pending batch and waits out a running one, so nothing queries the pool once the host closes it. */
+  async stop(): Promise<void> {
+    this.stopped = true
+    this.debouncer.cancel()
+    // The debouncer logs a failed run; stopping only waits for it to end.
+    await this.running?.catch(() => {})
   }
 
   protected async processEvents(): Promise<void> {

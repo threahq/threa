@@ -29,9 +29,6 @@ import {
   CONVERSATION_STATUSES,
   STREAM_TYPES,
   MEMORY_MODES,
-  MEMO_TYPES,
-  MEMO_SCOPES,
-  KNOWLEDGE_TYPES,
   EXTRACTION_CONTENT_TYPES,
   AGENT_STEP_TYPES,
   SOURCE_TYPES,
@@ -49,7 +46,6 @@ import {
 
 const PUBLIC_SEARCH_MAX_LIMIT = 50
 const PUBLIC_ATTACHMENT_SEARCH_MAX_LIMIT = 50
-const PUBLIC_MEMO_SEARCH_MAX_LIMIT = 100
 
 export const publicSearchSchema = z.object({
   query: z.string().min(1, "query is required"),
@@ -67,23 +63,6 @@ export const startAttachmentUploadSchema = z.object({
   filename: z.string().min(1).max(255),
   mimeType: z.string().min(1).max(255).default("application/octet-stream"),
   sizeBytes: z.number().int().positive(),
-})
-
-export const searchMemosSchema = z.object({
-  query: z.string().optional().default(""),
-  exact: z.boolean().optional(),
-  streams: z.array(z.string()).optional(),
-  memoType: z.array(z.enum(MEMO_TYPES)).optional(),
-  knowledgeType: z.array(z.enum(KNOWLEDGE_TYPES)).optional(),
-  tags: z.array(z.string()).optional(),
-  scope: z.enum(MEMO_SCOPES).optional(),
-  before: z.string().datetime().optional(),
-  after: z.string().datetime().optional(),
-  limit: z.coerce.number().int().min(1).max(PUBLIC_MEMO_SEARCH_MAX_LIMIT).optional().default(20),
-})
-
-export const recallMemosSchema = z.object({
-  query: z.string().trim().min(1),
 })
 
 export const searchAttachmentsSchema = z.object({

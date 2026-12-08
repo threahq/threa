@@ -35,6 +35,8 @@ const SCANNED_GLOBS = [
   "packages/backend-common/src/**/*.test.ts",
   "packages/record/src/**/*.test.ts",
   "packages/memory/src/**/*.test.ts",
+  "apps/memory/src/**/*.test.ts",
+  "apps/memory/tests/**/*.test.ts",
 ]
 const RULE = "threa/no-sql-text-assertion"
 

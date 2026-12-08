@@ -221,6 +221,29 @@ WebSocket connections bypass the router entirely. The frontend fetches `/api/wor
 
 ---
 
+## Memory Service
+
+**What:** The GAM engine (`packages/memory`) run on its own, outside Threa. A source such as a chat bridge pushes authors, containers, members and messages into it; people query the memos it extracts. It has no browser surface and no users of its own beyond what the source ingests.
+
+**Deployed on:** Railway. Docker image from `Dockerfile.memory`, service config `apps/memory/railway.toml`, health check `/readyz`.
+
+**Deploy trigger:** Automatic on merge to `main` once the Railway service exists.
+
+**Key infrastructure dependencies:**
+
+- PostgreSQL 17 + pgvector (its own database, not Threa's) — record tables, memory tables, job queue, outbox, keys and ingest bookkeeping; migrations from `packages/backend-common`, `packages/record`, `packages/memory` and `apps/memory` run on boot
+- OpenRouter — AI model gateway, with an optional per-workspace daily spend cap
+
+**Endpoints:**
+
+- `POST /api/ingest/v1/batch` — apply ingest ops (integration key, one per workspace and source)
+- `GET /api/v1/workspaces/:workspaceId/me` — key identity (personal key)
+- `POST /api/v1/workspaces/:workspaceId/memos/search`, `POST …/memos/recall`, `GET …/memos/:memoId` — memo queries in Threa's public API shape (personal key), limited to containers the user can read
+
+Keys are minted with scripts, not over HTTP. Setup, environment and failure modes: `docs/memory/runbook.md`.
+
+---
+
 ## Backend
 
 **What:** Regional application server running core domain logic — messaging, streams, AI agents, search, memos, file processing, and real-time event delivery.
@@ -294,6 +317,7 @@ Browser -> Backend (WebSocket):      Cookie (`wos_session`)
 | PostgreSQL 17 + pgvector | Backend (`railway` db), Control Plane (`control_plane` db) | All persistent state                                                                                                              |
 | AWS S3                   | Backend                                                    | File storage (per-region buckets)                                                                                                 |
 | OpenRouter               | Backend                                                    | AI model gateway                                                                                                                  |
+| Memory Service           | Sources pushing ingest, memo API callers                   | Standalone GAM engine on Railway with its own PostgreSQL 17 + pgvector database                                                   |
 | WorkOS                   | Control Plane, Backend                                     | Authentication (OAuth/SSO) — backoffice uses the same client via `WORKOS_DEDICATED_REDIRECT_HOSTS` per-host redirect URI override |
 
 ---

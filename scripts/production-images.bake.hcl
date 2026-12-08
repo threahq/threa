@@ -1,7 +1,7 @@
 target "images" {
   name = service
   matrix = {
-    service = ["backend", "control-plane", "db-read-proxy", "enclave"]
+    service = ["backend", "control-plane", "db-read-proxy", "enclave", "memory"]
   }
   context = "."
   dockerfile = "Dockerfile.${service}"
