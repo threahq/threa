@@ -338,6 +338,24 @@ describe("T3TurnRunner", () => {
     })
   })
 
+  test("should launch a fresh thread instead of forking when a mention arrives outside the scratchpad", async () => {
+    const { t3, session, saved, runner } = setup({ state: { threads: { stream_root: "thread_root" }, model: MODEL } })
+    t3.script("run_1", [{ status: "completed", items: [item(1, "assistant_message", { text: "On it" })] }])
+
+    await runner.deliverTurn(turn({ streamId: "stream_channel", rootStreamId: "stream_channel" }))
+    await session.settled()
+
+    expect({
+      forks: t3.callsOf("t3_thread_transfer"),
+      launches: t3.callsOf("t3_thread_launch").length,
+      threads: saved.at(-1)?.threads,
+    }).toEqual({
+      forks: [],
+      launches: 1,
+      threads: { stream_root: "thread_root", stream_channel: "thread_1" },
+    })
+  })
+
   test("a spawned thread launches a fresh T3 thread on the spawn's model instead of forking", async () => {
     const opus = { instanceId: "claudeAgent", model: "claude-opus-5-5" }
     const { t3, session, saved, runner } = setup({
@@ -425,6 +443,46 @@ describe("T3TurnRunner", () => {
       fails: [],
       interrupts: [],
       keptAlive: ["stream_root", "stream_root"],
+    })
+  })
+
+  test("should leave reasoning, subagent titles and question text out of the trace when traceMode is headline", async () => {
+    const { t3, session, runner } = setup({ traceMode: "headline" })
+    const approval = item(3, "approval_request", { status: "pending", text: "cat ~/.ssh/id_ed25519" })
+    t3.script("run_1", [
+      {
+        status: "waiting",
+        items: [
+          item(1, "reasoning", { text: "The .env I read holds SECRET=hunter2" }),
+          item(2, "subagent", { title: "Summarise the private roadmap", text: "Summarise the private roadmap" }),
+          approval,
+        ],
+      },
+      { status: "waiting", items: [approval] },
+    ])
+    const delivered = runner.deliverTurn(turn())
+    await until(() => session.keptAlive.length === 2)
+
+    t3.script("run_1", [
+      {
+        status: "completed",
+        items: [{ ...approval, status: "completed" }, item(4, "assistant_message", { text: "Done." })],
+      },
+    ])
+    await delivered
+    await session.settled()
+
+    expect({
+      steps: session.steps.flatMap(({ frames }) => frames.map(({ stepType, content }) => ({ stepType, content }))),
+      interims: session.interims.map(({ text }) => text),
+    }).toEqual({
+      steps: [
+        { stepType: "thinking", content: "Waiting for input in T3 Code…" },
+        { stepType: "tool_call", content: '{"format":"pi_tool_trace","headline":"Subagent","sections":[]}' },
+      ],
+      interims: [
+        "T3 Code is waiting for an approval. Threa can't approve T3 Code requests, so approve or decline it in T3 Code and this turn carries on.",
+      ],
     })
   })
 
