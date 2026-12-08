@@ -168,7 +168,7 @@ Each conversation's progress is in `slack_conversation_cursors`; `history_ts` is
 
 Once every 24 hours per conversation (`deep_walked_at`), a walk reads back the whole 30 days instead of 24 hours. A message memory already has and that was not edited is not sent again. An edited one is, and every thread whose parent names a newer reply than the one memory acknowledged is read again from that reply. So a reply or an edit whose event was lost reaches memory within a day, as long as its top-level message or thread parent is from the last 30 days.
 
-A conversation that fails during reconcile ends alone with its cursor where it was; the pass goes on and finishes with one `Reconcile pass finished` log line whose `failed` field counts them. The next pass, 10 minutes later, retries them. Each failure is logged at error level with its `channelId`.
+A conversation that fails during reconcile ends alone with its cursor where it was; the pass goes on and finishes with one warning, `Reconcile pass finished with failed conversations`, whose `failed` field counts them. A pass with no failure logs `Reconcile pass finished` at info level instead. The next pass, 10 minutes later, retries them. Each failure is logged at error level with its `channelId`.
 
 When a channel is made private or public, the next reconcile pass sees the new visibility in `users.conversations`, sends memory the container again (with its members when it became private) and only then reads its history, so memory follows within one reconcile interval. When Slack delivers the `channel_convert_to_private` or `channel_convert_to_public` message, the event sends the same within seconds.
 
@@ -180,7 +180,7 @@ The bridge keeps no copy of the switch. Each reconcile pass sends the containers
 
 A conversation switched on again is read from its cursor, 24 hours before the last message memory acknowledged, so every top-level message posted while it was off is read on the next pass, along with the threads under them. A conversation never read gets the normal 30-day backfill.
 
-If memory cannot answer which conversations are off, the pass reads no history for any conversation and counts every conversation as failed in its `Reconcile pass finished` line; the next pass asks again. A backfill job in that state fails and is retried by the queue.
+If memory cannot answer which conversations are off, the pass reads no history for any conversation and counts every conversation as failed in its closing warning; the next pass asks again. A backfill job in that state fails and is retried by the queue.
 
 ### Limit the bridge to listed channels
 

@@ -107,10 +107,9 @@ export class Reconciler {
       const conversations = await this.discover(session, await session.userIds())
       await this.flushRevocations(session)
       const failed = await this.syncConversations(conversations)
-      logger.info(
-        { conversations: conversations.size, failed },
-        "Reconcile pass finished; the next pass retries failures"
-      )
+      const summary = { conversations: conversations.size, failed }
+      if (failed === 0) logger.info(summary, "Reconcile pass finished")
+      else logger.warn(summary, "Reconcile pass finished with failed conversations; the next pass retries them")
     } finally {
       this.reconciling = false
     }
