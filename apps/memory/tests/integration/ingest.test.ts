@@ -329,6 +329,63 @@ describe("ingest API", () => {
     expect(eventsAfterFirst.map(({ type }) => type)).toEqual(["message:created", "message:created", "message:created"])
   })
 
+  test("should leave no text in the created event when one batch creates and deletes the same message", async () => {
+    const ws = await setUpWorkspace()
+    const fleeting = message(PUBLIC, 10, ADA, "gone in one breath")
+
+    const results = await ingest(ws, [fleeting, remove(fleeting.externalId, 20)])
+
+    expect({
+      results: statuses(results),
+      copies: await placesHolding(ws.workspaceId, "gone in one breath"),
+      events: (await messageEvents(ws.workspaceId)).map(({ type }) => type),
+    }).toEqual({
+      results: ["applied", "applied"],
+      copies: [],
+      events: ["message:created", "message:deleted"],
+    })
+  })
+
+  test("should grant no membership or authorship when an external user id is linked in two teams", async () => {
+    const ws = await setUpWorkspace()
+    await ingest(ws, [author(CY, "Synthetic Cy elsewhere", { externalTeamId: "T0SYNTHOTHER" })])
+
+    const results = await ingest(ws, [
+      members(PRIVATE, [ADA, BEA, CY], at(5)),
+      message(PRIVATE, 10, CY, "whose words are these"),
+    ])
+
+    expect({
+      results,
+      members: await memberIds(ws.workspaceId, ws.streams.private),
+      copies: await placesHolding(ws.workspaceId, "whose words are these"),
+    }).toEqual({
+      results: [
+        { index: 0, status: "rejected", code: "unknown_member" },
+        { index: 1, status: "rejected", code: "unknown_author" },
+      ],
+      members: [ws.users.ada, ws.users.bea].sort(),
+      copies: [],
+    })
+  })
+
+  test("should reject a new message whose orderKey is already held in its stream, in the db or earlier in the batch", async () => {
+    const ws = await setUpWorkspace()
+    await ingest(ws, [message(PUBLIC, 10, ADA, "first in place")])
+
+    const results = await ingest(ws, [
+      message(PUBLIC, 10, BEA, "same place as the stored one", { externalId: `${PUBLIC}:dup-a` }),
+      message(PUBLIC, 20, BEA, "takes a new place", { externalId: `${PUBLIC}:dup-b` }),
+      message(PUBLIC, 20, CY, "same place as the one before", { externalId: `${PUBLIC}:dup-c` }),
+    ])
+
+    expect(results).toEqual([
+      { index: 0, status: "rejected", code: "order_key_conflict" },
+      { index: 1, status: "applied", recordId: expect.any(String) },
+      { index: 2, status: "rejected", code: "order_key_conflict" },
+    ])
+  })
+
   test("7. two concurrent batches for one key: one applies, the other is stale", async () => {
     const { workspaceId, integrationKey } = await app.createWorkspace()
     const batch = [author(ADA, "Synthetic Ada"), container(PUBLIC, "public"), message(PUBLIC, 10, ADA, "at once")]

@@ -349,6 +349,22 @@ describe("memory connect device grant", () => {
     })
   }
 
+  test("should keep one rate-limit bucket when a client varies the X-Forwarded-For prefix", async () => {
+    const statuses: number[] = []
+    for (let attempt = 0; attempt < 21; attempt++) {
+      const response = await fetch(`${unconfigured.baseUrl}/connect`, {
+        headers: { "x-forwarded-for": `198.51.100.${attempt}, 192.0.2.77` },
+      })
+      await response.arrayBuffer()
+      statuses.push(response.status)
+    }
+
+    expect({ limitedEarly: statuses.slice(0, 20).includes(429), last: statuses[20] }).toEqual({
+      limitedEarly: false,
+      last: 429,
+    })
+  })
+
   test("stolen device code: a guessed code and a code under another client id are invalid_grant", async () => {
     const { grant } = await approveGrant(http)
     advance(POLL_STEP_MS)
