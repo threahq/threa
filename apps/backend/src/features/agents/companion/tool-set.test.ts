@@ -81,3 +81,16 @@ describe("threa_guide availability", () => {
     }).toEqual({ provided: true, withoutArticles: false, disabled: false })
   })
 })
+
+describe("report_back availability", () => {
+  const reportBack = { reportBack: async () => ({ status: "ok" }) as never }
+
+  test("should build report_back when the persona's enabledTools omits it", () => {
+    expect({
+      restricted: toolNames({ reportBack, enabledTools: [AgentToolNames.WEB_SEARCH] }).includes(
+        AgentToolNames.REPORT_BACK
+      ),
+      withoutDeps: toolNames({ enabledTools: [AgentToolNames.WEB_SEARCH] }).includes(AgentToolNames.REPORT_BACK),
+    }).toEqual({ restricted: true, withoutDeps: false })
+  })
+})
