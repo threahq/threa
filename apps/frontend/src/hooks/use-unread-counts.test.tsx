@@ -183,8 +183,9 @@ function makeBootstrap(): WorkspaceBootstrap {
   }
 }
 
-async function seedEvent(id: string, streamId: string, sequence: string) {
+async function seedEvent(id: string, streamId: string, sequence: string, status?: "pending" | "failed") {
   await db.events.put({
+    ...(status ? { _status: status } : {}),
     id,
     workspaceId: "ws_1",
     streamId,
@@ -233,6 +234,7 @@ describe("useUnreadCounts", () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     if (originalServiceWorker) {
       Object.defineProperty(navigator, "serviceWorker", originalServiceWorker)
     } else {
@@ -392,10 +394,12 @@ describe("useUnreadCounts", () => {
     })
 
     const { result } = renderHook(() => useUnreadCounts("ws_1"), { wrapper: createWrapper(queryClient) })
+    let outcome!: Promise<{ applied: boolean }>
     act(() => {
-      result.current.markAsRead("stream_1", "event_new")
+      outcome = result.current.markAsRead("stream_1", "event_new")
     })
 
+    await expect(outcome).resolves.toEqual({ applied: false })
     await waitForReadHandlerToSettle(queryClient)
     expect(await db.streamReadState.get("ws_1:stream_1")).toBeUndefined()
     expect(await db.unreadState.get("ws_1")).toMatchObject({ unreadCounts: { stream_1: 2 } })
@@ -403,6 +407,48 @@ describe("useUnreadCounts", () => {
     expect(bootstrap?.unreadCounts.stream_1).toBe(2)
     expect(bootstrap?.streamReadState?.stream_1).toBeUndefined()
   })
+
+  it("should advance the frontier without writing a membership row when markAsRead returns null membership", async () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap())
+    mockMarkAsRead.mockResolvedValue({
+      membership: null,
+      readState: { lastReadEventId: "event_new", lastReadSequence: "77", lastReadAt: null },
+    })
+
+    const { result } = renderHook(() => useUnreadCounts("ws_1"), { wrapper: createWrapper(queryClient) })
+    act(() => {
+      result.current.markAsRead("stream_thread", "event_new")
+    })
+
+    await waitForReadHandlerToSettle(queryClient)
+    expect({
+      membership: await db.streamMemberships.get("ws_1:stream_thread"),
+      frontier: (await db.streamReadState.get("ws_1:stream_thread"))?.lastReadEventId,
+    }).toEqual({ membership: undefined, frontier: "event_new" })
+  })
+
+  it.each(["pending", "failed"] as const)(
+    "should not advance the frontier when the read pointer is the viewer's own %s row",
+    async (status) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {})
+      const queryClient = new QueryClient()
+      queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap())
+      await seedEvent("msg_own", "stream_1", String(Date.now()), status)
+      mockMarkAsRead.mockResolvedValue(legacyReadResponse())
+
+      const { result } = renderHook(() => useUnreadCounts("ws_1"), { wrapper: createWrapper(queryClient) })
+      act(() => {
+        result.current.markAsRead("stream_1", "msg_own")
+      })
+
+      await waitForReadHandlerToSettle(queryClient)
+      expect({
+        idb: await db.streamReadState.get("ws_1:stream_1"),
+        cache: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.streamReadState,
+      }).toEqual({ idb: undefined, cache: undefined })
+    }
+  )
 
   it("skips an optimistic temp_ read pointer but still sends a confirmed event id", async () => {
     const queryClient = new QueryClient()
@@ -783,6 +829,46 @@ describe("useUnreadCounts", () => {
     expect(state?.unreadActivities?.map((a) => a.id)).toEqual(["act_1", "act_2"])
     putSpy.mockRestore()
   })
+
+  it.each([
+    {
+      action: "mark-all-read",
+      run: (actions: ReturnType<typeof useUnreadCounts>) => actions.markAllAsRead(),
+      remaining: [],
+    },
+    {
+      action: "clearInbox",
+      run: (actions: ReturnType<typeof useUnreadCounts>) => actions.clearInbox(["stream_1"]),
+      remaining: ["act_2"],
+    },
+  ])(
+    "should drop every activity on mark-all-read but only the cleared streams' activities on clearInbox: $action",
+    async ({ run, remaining }) => {
+      const queryClient = await seedMarkAllState()
+      const frontier = {
+        streamId: "stream_1",
+        lastReadEventId: "event_latest",
+        lastReadSequence: "30",
+        lastReadOrdinal: 2,
+        lastReadAt: "2024-01-01T00:00:00.000Z",
+      }
+      mockMarkAllAsRead.mockResolvedValue({ updatedStreamIds: ["stream_1"], frontiers: [frontier] })
+      mockClearInbox.mockResolvedValue({ clearedStreamIds: ["stream_1"], frontiers: [frontier] })
+
+      const { result } = renderHook(() => useUnreadCounts("ws_1"), { wrapper: createWrapper(queryClient) })
+      act(() => {
+        run(result.current)
+      })
+
+      await waitForReadHandlerToSettle(queryClient)
+      expect({
+        idb: (await db.unreadState.get("ws_1"))?.unreadActivities?.map((a) => a.id),
+        cache: queryClient
+          .getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
+          ?.unreadActivities?.map((a) => a.id),
+      }).toEqual({ idb: remaining, cache: remaining })
+    }
+  )
 
   describe("Inbox (held streams)", () => {
     async function seedUnreadState(overrides: Partial<Parameters<typeof db.unreadState.put>[0]> = {}) {
