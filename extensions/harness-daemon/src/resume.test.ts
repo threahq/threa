@@ -460,3 +460,72 @@ test("a revival derives identity from the worktree, never from the caller's envi
     }
   }
 })
+
+const CLEAR_OWED_AT = "2026-08-10T12:00:00.000Z"
+
+function launched(managed: ManagedAgent) {
+  return {
+    worktree: managed.worktree!,
+    branch: managed.branch ?? managed.name,
+    tmuxSession: "threa-agents",
+    tmuxWindow: "repair",
+    tmuxWindowId: "@7",
+    tmuxPaneId: "%8",
+    scratchpadUrl: managed.scratchpadUrl,
+    instanceId: managed.instanceId,
+    runtimeSessionId: managed.runtimeSessionId,
+    output: "ok",
+  }
+}
+
+test("should revive fresh when the row still owes a clear", async () => {
+  const launches: Array<boolean | undefined> = []
+  const persisted: ManagedAgent[] = []
+  const deps = reviveDeps({
+    resumeRuntime: async (managed, options) => {
+      launches.push(options.fresh)
+      return launched(managed)
+    },
+    persist: (managed) => void persisted.push(managed),
+  })
+
+  const outcome = await runRevive(linkedAgent({ clearPendingAt: CLEAR_OWED_AT }), {}, deps)
+
+  expect({ outcome, launches, owed: persisted.map((managed) => managed.clearPendingAt) }).toEqual({
+    outcome: { status: "started", detail: "bypass enabled" },
+    launches: [true],
+    owed: [undefined],
+  })
+})
+
+test("should keep the owed clear on the row when the fresh relaunch fails", async () => {
+  const persisted: ManagedAgent[] = []
+  const deps = reviveDeps({
+    resumeRuntime: async () => {
+      throw new Error("tmux gone")
+    },
+    persist: (managed) => void persisted.push(managed),
+  })
+
+  await runRevive(linkedAgent({ clearPendingAt: CLEAR_OWED_AT }), {}, deps)
+
+  expect(persisted.map(({ status, clearPendingAt }) => ({ status, clearPendingAt }))).toEqual([
+    { status: "error", clearPendingAt: CLEAR_OWED_AT },
+  ])
+})
+
+test("should skip a suspended row when its pane holds the placeholder", async () => {
+  const probes: string[] = []
+  const deps = reviveDeps({
+    paneStatus: () => "missing",
+    scratchpadStatus: async () => {
+      probes.push("status")
+      return "active"
+    },
+  })
+
+  expect({ outcome: await runRevive(linkedAgent({ status: "suspended" }), {}, deps), probes }).toEqual({
+    outcome: { status: "skipped suspended" },
+    probes: [],
+  })
+})

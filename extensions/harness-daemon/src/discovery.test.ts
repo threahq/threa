@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import type { HarnessLink } from "@threahq/harness-client"
 import { deriveClaudeRuntimeIdentity } from "./spawners"
+import type { ManagedAgent } from "./types"
 import {
+  defaultAgentIdentityResolver,
   findLocalClaudeChannelPane,
   parseClaudeChannelLaunch,
   parseTmuxPanes,
@@ -205,5 +207,40 @@ describe("findLocalClaudeChannelPane ledger attestation", () => {
     expect(findLocalClaudeChannelPane("ccs-real", [candidate], {}, "host-a", links)).toBeUndefined()
     expect(findLocalClaudeChannelPane("ccs-rival", [candidate], {}, "host-a", links)).toBeUndefined()
     expect(findLocalClaudeChannelPane("ccs-4dca54f22ee90414", [candidate], {}, "host-a", links)).toEqual(candidate)
+  })
+})
+
+describe("defaultAgentIdentityResolver", () => {
+  test("should keep a Pi row's recorded id when a Claude identity is minted for the same worktree", () => {
+    const worktree = "/Users/me/dev/threa.shared"
+    const resolve = defaultAgentIdentityResolver(
+      [
+        {
+          runtimeSessionId: "ccs-minted",
+          instanceId: "cc-minted",
+          worktree,
+          runtimeKind: "claude-code-channel",
+          mintedAt: "2026-07-28T00:00:00.000Z",
+          source: "mint",
+        },
+      ],
+      []
+    )
+    const row = (runtime: ManagedAgent["runtime"], runtimeSessionId: string): ManagedAgent => ({
+      id: `${runtime}-1`,
+      name: "shared",
+      runtime,
+      status: "online",
+      command: ["threa-harnessd", "spawn", runtime],
+      createdAt: "2026-07-01T00:00:00.000Z",
+      updatedAt: "2026-07-01T00:00:00.000Z",
+      worktree,
+      runtimeSessionId,
+    })
+
+    expect({ pi: resolve(row("pi", "pi-session-1")), claude: resolve(row("claude", "ccs-recorded")) }).toEqual({
+      pi: "pi-session-1",
+      claude: "ccs-minted",
+    })
   })
 })

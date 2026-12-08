@@ -154,6 +154,20 @@ describe("doneAgent", () => {
     expect(recorded.persisted).toEqual([{ ...AGENT, status: "stopped", updatedAt: recorded.persisted[0]?.updatedAt }])
   })
 
+  test("should persist the row stopped when endSession throws", async () => {
+    const { deps, recorded } = makeDoneDeps({ endSessionError: new Error("unexpected 500") })
+
+    await expect(doneAgent(DONE_REQUEST, deps)).rejects.toThrow("unexpected 500")
+
+    expect({
+      tail: recorded.calls.slice(recorded.calls.indexOf("endSession:except=binv_done")),
+      persisted: recorded.persisted.map((agent) => agent.status),
+    }).toEqual({
+      tail: ["endSession:except=binv_done", "persist:stopped", "release", "fail:unexpected 500", "stop"],
+      persisted: ["stopped"],
+    })
+  })
+
   test("no live pane skips the kill but still winds down and ends the link", async () => {
     const { deps, recorded } = makeDoneDeps({ panes: [] })
 

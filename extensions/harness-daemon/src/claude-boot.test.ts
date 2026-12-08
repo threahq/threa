@@ -33,6 +33,16 @@ describe("classifyClaudePane", () => {
     expect(classifyClaudePane("some output\n❯ \n")).toBe("idle")
     expect(classifyClaudePane("✻ Brewing…\n❯ queued message\nesc to interrupt")).toBe("working")
   })
+
+  test("should classify as working, not a dialog, when transcript prose quotes Enter to confirm or Switch model?", () => {
+    const prose = [
+      "⏺ The trust prompt ends with Press Enter to confirm, and Enter to continue on update notices.",
+      '⏺ The fixture quotes "Switch model?" with "❯ 1. Yes, switch to Opus 5" and "❯ 1. Resume from summary".',
+      "✻ Brewing…",
+      "esc to interrupt",
+    ].join("\n")
+    expect(classifyClaudePane(prose)).toBe("working")
+  })
 })
 
 describe("acceptClaudeBootPrompts", () => {
