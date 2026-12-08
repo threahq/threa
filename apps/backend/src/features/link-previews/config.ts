@@ -41,5 +41,8 @@ export const FAVICON_RETRY_TTL_MS = 24 * 60 * 60 * 1000
 
 export const MAX_FAVICON_BYTES = 256 * 1024
 
+/** Pixels on the longer side of a drawn SVG icon: a 1em link icon at 3x device pixel ratio, with headroom. */
+export const SVG_FAVICON_SIZE = 64
+
 /** One deadline for every candidate of a host: the favicon fetch runs before the preview is published, so a slow icon host delays the card. */
 export const FAVICON_FETCH_TIMEOUT_MS = 5_000

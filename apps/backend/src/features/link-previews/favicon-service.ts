@@ -1,10 +1,17 @@
 import type { Pool } from "pg"
+import sharp from "sharp"
 import { logger } from "@threahq/backend-common"
 import { linkFaviconHost, resolveFetchUserAgent } from "@threahq/types"
 import { OutboxRepository } from "../../lib/outbox"
 import { LinkFaviconRepository } from "./favicon-repository"
 import { isBlockedUrl } from "./url-utils"
-import { FAVICON_FETCH_TIMEOUT_MS, FAVICON_RETRY_TTL_MS, FAVICON_TTL_MS, MAX_FAVICON_BYTES } from "./config"
+import {
+  FAVICON_FETCH_TIMEOUT_MS,
+  FAVICON_RETRY_TTL_MS,
+  FAVICON_TTL_MS,
+  MAX_FAVICON_BYTES,
+  SVG_FAVICON_SIZE,
+} from "./config"
 
 const log = logger.child({ module: "link-favicon-service" })
 
@@ -28,6 +35,33 @@ export function sniffFaviconType(bytes: Uint8Array): string | null {
   if (startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8)) return "image/webp"
   if (startsWith(bytes, [0x00, 0x00, 0x01, 0x00])) return "image/x-icon"
   return null
+}
+
+/**
+ * An SVG icon is drawn to PNG: an SVG served from the app origin is a document that can carry script, so it is never
+ * stored as SVG. Anything sharp reads that is not SVG stays unsupported.
+ */
+async function rasterizeSvgIcon(bytes: Uint8Array): Promise<Uint8Array | null> {
+  try {
+    // Header only: the pixel limit would refuse a large viewBox that renders small once scaled.
+    const { format, width, height } = await sharp(bytes, { limitInputPixels: false }).metadata()
+    if (format !== "svg" || !width || !height) return null
+    // Scales librsvg's 72 dpi size so the longer side renders at SVG_FAVICON_SIZE; sharp refuses a density below 1.
+    const density = Math.max(1, (72 * SVG_FAVICON_SIZE) / Math.max(width, height))
+    return await sharp(bytes, { density })
+      .resize(SVG_FAVICON_SIZE, SVG_FAVICON_SIZE, { fit: "inside" })
+      .png()
+      .toBuffer()
+  } catch {
+    return null
+  }
+}
+
+async function toStoredIcon(bytes: Uint8Array): Promise<LinkFaviconIcon | null> {
+  const contentType = sniffFaviconType(bytes)
+  if (contentType) return { contentType, bytes }
+  const png = await rasterizeSvgIcon(bytes)
+  return png && { contentType: "image/png", bytes: png }
 }
 
 async function readCapped(response: Response): Promise<Uint8Array | null> {
@@ -71,12 +105,11 @@ async function fetchIcon(url: string, signal: AbortSignal): Promise<LinkFaviconI
       return null
     }
     const bytes = await readCapped(response)
-    const contentType = bytes && sniffFaviconType(bytes)
-    if (!bytes || !contentType) {
+    const icon = bytes && (await toStoredIcon(bytes))
+    if (!icon) {
       log.debug({ url, oversize: !bytes }, "Favicon candidate is not a supported image within the size cap")
-      return null
     }
-    return { contentType, bytes }
+    return icon
   } catch (err) {
     log.debug({ err, url }, "Favicon candidate fetch failed")
     return null
@@ -93,16 +126,24 @@ export class LinkFaviconService {
 
   /**
    * Resolves whether the host has an icon. Concurrent calls for one host share a single refresh: links in a message
-   * hydrate in parallel.
+   * hydrate in parallel. `retryMiss` refetches a host whose remembered miss has not expired yet, so it never joins a
+   * refresh that would answer from that miss.
    */
-  async ensureForPage(workspaceId: string, pageUrl: string, declaredIconUrl: string | null): Promise<boolean> {
+  async ensureForPage(
+    workspaceId: string,
+    pageUrl: string,
+    declaredIconUrl: string | null,
+    { retryMiss = false }: { retryMiss?: boolean } = {}
+  ): Promise<boolean> {
     const host = linkFaviconHost(pageUrl)
     if (!host) return false
 
-    const key = `${workspaceId} ${host}`
+    const key = `${workspaceId} ${host} ${retryMiss}`
     let refresh = this.refreshes.get(key)
     if (!refresh) {
-      refresh = this.refresh(workspaceId, host, pageUrl, declaredIconUrl).finally(() => this.refreshes.delete(key))
+      refresh = this.refresh(workspaceId, host, pageUrl, declaredIconUrl, retryMiss).finally(() =>
+        this.refreshes.delete(key)
+      )
       this.refreshes.set(key, refresh)
     }
     return refresh
@@ -124,10 +165,13 @@ export class LinkFaviconService {
     workspaceId: string,
     host: string,
     pageUrl: string,
-    declaredIconUrl: string | null
+    declaredIconUrl: string | null,
+    retryMiss: boolean
   ): Promise<boolean> {
     const existing = await LinkFaviconRepository.find(this.pool, workspaceId, host)
-    if (existing && existing.expiresAt.getTime() > Date.now()) return existing.bytes !== null
+    const fresh = existing && existing.expiresAt.getTime() > Date.now()
+    const retrying = retryMiss && existing?.bytes === null
+    if (fresh && !retrying) return existing.bytes !== null
 
     const signal = AbortSignal.timeout(FAVICON_FETCH_TIMEOUT_MS)
     // The host's own icon first: a redirecting host (a link shortener) hands us its destination's

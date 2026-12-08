@@ -42,6 +42,7 @@ describe("link-favicons backfill against the real schema", () => {
   const wsB = workspaceId()
   let docsLatest: string
   let portPage: string
+  let missPage: string
 
   beforeAll(async () => {
     ;({ pool, cleanup } = await setupIsolatedTestDatabase("link_favicon_backfill"))
@@ -61,6 +62,15 @@ describe("link-favicons backfill against the real schema", () => {
     await seedPreview(pool, wsA, "https://noicon.example.com/page", { faviconUrl: null })
     await seedPreview(pool, wsB, "https://other.example.com/page", { faviconUrl: "https://other.example.com/i.png" })
 
+    missPage = await seedPreview(pool, wsA, "https://merch.example.com/", {
+      faviconUrl: "https://merch.example.com/feet.svg",
+    })
+    await LinkFaviconRepository.recordMiss(pool, {
+      workspaceId: wsA,
+      host: "merch.example.com",
+      expiresAt: new Date(Date.now() + 60_000),
+    })
+
     await LinkFaviconRepository.storeIcon(pool, {
       workspaceId: wsA,
       host: "cached.example.com",
@@ -78,12 +88,13 @@ describe("link-favicons backfill against the real schema", () => {
     await cleanup()
   })
 
-  test("should return one workspace-scoped item per uncached host, newest preview first, when planning", async () => {
+  test("should return one workspace-scoped item per host without an icon, newest preview first, when planning", async () => {
     const chunks = await plan({ pool }, wsA)
 
     expect(chunks).toEqual([
       {
         items: [
+          { pageUrl: missPage, faviconUrl: "https://merch.example.com/feet.svg" },
           { pageUrl: portPage, faviconUrl: "https://shop.example.com:8443/icon.png" },
           { pageUrl: docsLatest, faviconUrl: "https://docs.example.com/new.png" },
         ],
@@ -91,7 +102,7 @@ describe("link-favicons backfill against the real schema", () => {
     ])
   })
 
-  test("should store icons under the hosts linkFaviconHost derives when processing a chunk", async () => {
+  test("should store icons under the hosts linkFaviconHost derives, retrying remembered misses, when processing a chunk", async () => {
     const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
       (async () => new Response(PNG, { status: 200 })) as unknown as typeof fetch
     )
@@ -99,19 +110,30 @@ describe("link-favicons backfill against the real schema", () => {
 
     const result = await processChunk({ pool, linkFaviconService: new LinkFaviconService({ pool }) }, wsA, chunk!)
 
-    expect(result).toEqual({ processed: 2 })
-    expect(fetchSpy.mock.calls.map((call) => String(call[0]))).toEqual([
-      "https://shop.example.com:8443/favicon.ico",
-      "https://docs.example.com/favicon.ico",
-    ])
     const stored = await Promise.all(
-      ["docs.example.com", "shop.example.com:8443"].map((host) => LinkFaviconRepository.find(pool, wsA, host))
+      ["docs.example.com", "merch.example.com", "shop.example.com:8443"].map((host) =>
+        LinkFaviconRepository.find(pool, wsA, host)
+      )
     )
-    expect(stored.map((row) => ({ host: row?.host, contentType: row?.contentType }))).toEqual([
-      { host: "docs.example.com", contentType: "image/png" },
-      { host: "shop.example.com:8443", contentType: "image/png" },
-    ])
-    expect(await plan({ pool }, wsA)).toEqual([])
+    expect({
+      result,
+      fetched: fetchSpy.mock.calls.map((call) => String(call[0])),
+      stored: stored.map((row) => ({ host: row?.host, contentType: row?.contentType })),
+      replan: await plan({ pool }, wsA),
+    }).toEqual({
+      result: { processed: 3 },
+      fetched: [
+        "https://merch.example.com/favicon.ico",
+        "https://shop.example.com:8443/favicon.ico",
+        "https://docs.example.com/favicon.ico",
+      ],
+      stored: [
+        { host: "docs.example.com", contentType: "image/png" },
+        { host: "merch.example.com", contentType: "image/png" },
+        { host: "shop.example.com:8443", contentType: "image/png" },
+      ],
+      replan: [],
+    })
   })
 
   test("should plan only its own workspace's hosts when another workspace has previews", async () => {
