@@ -301,7 +301,7 @@ describe("BoardCard mass badge", () => {
 describe("BoardCard deleted unread reply", () => {
   it("should not show the unread dot when the only unread reply is deleted", async () => {
     const deleted = messageEvent("r5", 14, "Reply 5.")
-    deleted.payload = { ...deleted.payload, deletedAt: at(20) } as CachedEvent["payload"]
+    deleted.payload = { ...(deleted.payload as object), deletedAt: at(20) } as CachedEvent["payload"]
     await db.events.bulkPut([
       messageEvent("m_open", 0, "Opening the index migration."),
       ...REPLY_IDS.slice(0, 4).map((id, i) => messageEvent(id, 10 + i, replyBody(i))),
