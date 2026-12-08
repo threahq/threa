@@ -57,6 +57,23 @@ describe("audit() denied-row forensics", () => {
   })
 })
 
+describe("audit() inbound-webhook denial", () => {
+  it("should not record the secret route param when an inbound webhook request is denied", async () => {
+    const { service, rows } = recordingService()
+    const audit = createAuditMiddleware(service)
+    const app = express()
+    app.post(
+      "/api/v1/workspaces/:workspaceId/hooks/:hookId/:secret",
+      audit("webhooks.receive", "write"),
+      (_req, res) => void res.status(401).json({ error: "bad secret" })
+    )
+
+    await requestAndAwaitRow(app, "/api/v1/workspaces/ws_1/hooks/hook_1/Zm9vYmFyLXNlY3JldA", rows)
+
+    expect(rows[0]).toMatchObject({ outcome: "denied", subjects: [{ type: "param", id: "hook_1" }] })
+  })
+})
+
 describe("audit() per-result denials inside a 2xx batch", () => {
   it("keeps the success row to delivered subjects and records one denied row per refused status", async () => {
     const { service, rows } = recordingService()
