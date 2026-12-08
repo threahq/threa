@@ -1,7 +1,7 @@
 import { readCommandClaim, readHarnessLinks, type SpawnRuntimeOption } from "@threahq/harness-client"
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
-import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import threaRemote, { __testing } from "./threa-remote"
 import { invocation, type TestInvocation } from "./threa-remote.test-helpers"
@@ -199,6 +199,17 @@ describe("Pi remote trace safety", () => {
     ]
     expect(__testing.resolveFinalText({ messages }, { assistantTexts: [], otherTexts: [] })).toBe(
       "⚠️ Model call failed (opencode-go/deepseek-v4-flash): 502 status code (no body). Try /model to switch models."
+    )
+  })
+
+  test("should post the final text, not the error, when an errored assistant message is followed by a successful one", () => {
+    const messages = [
+      { role: "user", content: "Hi" },
+      { role: "assistant", content: [], stopReason: "error", errorMessage: "502 status code (no body)" },
+      { role: "assistant", content: [{ type: "text", text: "Recovered answer." }], stopReason: "stop" },
+    ]
+    expect(__testing.resolveFinalText({ messages }, { assistantTexts: ["Recovered answer."], otherTexts: [] })).toBe(
+      "Recovered answer."
     )
   })
 
@@ -1644,6 +1655,26 @@ describe("archived-scratchpad wind-down", () => {
     }
   })
 
+  test("should ignore an archive push for a retired root when a different root is linked", async () => {
+    linkConfig()
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ data: {} }), { status: 200, headers: { "content-type": "application/json" } })
+    )
+    try {
+      __testing.handleArchivePush(ctx, { runtimeSessionId: "runtime", rootStreamId: "stream_retired" })
+      const afterRetired = __testing.archivePendingRootStreamId()
+      __testing.handleArchivePush(ctx, { runtimeSessionId: "runtime", rootStreamId: "stream_root" })
+
+      expect({ afterRetired, afterLinked: __testing.archivePendingRootStreamId() }).toEqual({
+        afterRetired: undefined,
+        afterLinked: "stream_root",
+      })
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
   test("an unarchive inside the grace window reattaches instead of winding down", async () => {
     linkConfig()
     let archived = true
@@ -2093,6 +2124,297 @@ describe("Pi threa_react tool", () => {
       ])
     } finally {
       spy.mockRestore()
+    }
+  })
+})
+
+describe("E2E key location", () => {
+  test("should keep keys in the host-wide ~/.threa/e2e-keys when running outside the test runner", () => {
+    expect(__testing.e2eKeyDirFor("/usr/local/bin/pi")).toBe(join(homedir(), ".threa", "e2e-keys"))
+  })
+})
+
+describe("buildPersistedConfig linked sessions", () => {
+  test("should keep another instance's linkedSessions entry when disk and memory both carry links", () => {
+    const link = (rootStreamId: string) => ({ enabled: true, instanceId: `pi-${rootStreamId}`, rootStreamId })
+    const result = __testing.buildPersistedConfig(
+      {
+        baseUrl: "https://example.test",
+        workspaceId: "ws_123",
+        apiKey: "threa_bk_test",
+        linkedSessions: { mine: link("stream_mine") },
+      } as never,
+      { linkedSessions: { theirs: link("stream_theirs") } } as never
+    )
+    expect(result.linkedSessions).toEqual({ theirs: link("stream_theirs"), mine: link("stream_mine") })
+  })
+})
+
+describe("request timeout", () => {
+  test("should reject request() when the body stalls past the fetch timeout", async () => {
+    __testing.setConfigForTesting({ baseUrl: "https://example.test", workspaceId: "ws_123", apiKey: "threa_bk_test" })
+    __testing.setRequestTimeoutMsForTesting(25)
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      _input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      const signal = init?.signal as AbortSignal | undefined
+      const stalled = new ReadableStream({
+        start(controller) {
+          signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")))
+        },
+      })
+      return new Response(stalled, { status: 200, headers: { "content-type": "application/json" } })
+    }) as typeof fetch)
+    try {
+      const outcome = await Promise.race([
+        __testing.request("/api/v1/stalled").then(
+          () => "resolved",
+          () => "rejected"
+        ),
+        Bun.sleep(1_000).then(() => "still stalled"),
+      ])
+      expect(outcome).toBe("rejected")
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+})
+
+describe("presence carries the E2E keyring", () => {
+  test("should include e2eKeys in the first presence heartbeat when the keyring was never ensured", async () => {
+    const handlers = new Map<string, (event: unknown, ctx: any) => Promise<void>>()
+    threaRemote({
+      registerTool: () => {},
+      registerCommand: () => {},
+      on: (event: string, handler: (event: unknown, ctx: any) => Promise<void>) => handlers.set(event, handler),
+      sendUserMessage: () => {},
+    } as never)
+    const runtimeSessionId = "runtime_first_presence"
+    __testing.setConfigForTesting({
+      baseUrl: "https://example.test",
+      workspaceId: "ws_123",
+      apiKey: "threa_bk_test",
+      linkedSessions: {
+        [runtimeSessionId]: {
+          enabled: true,
+          instanceId: "pi-first-presence",
+          runtimeSessionId,
+          rootStreamId: "stream_1",
+        },
+      },
+    })
+    const presences: Array<Record<string, unknown>> = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      const url = String(input)
+      if (url.endsWith("/bot-runtime/presence")) presences.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify(url.includes("/api/workspaces/") ? {} : { data: null }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch)
+    try {
+      await handlers.get("session_start")!(
+        { reason: "startup" },
+        {
+          sessionManager: { getSessionId: () => runtimeSessionId, getBranch: () => [] },
+          isIdle: () => true,
+          cwd: "/tmp",
+          modelRegistry: { getAvailable: () => [] },
+          ui: { setStatus: () => {}, notify: () => {}, theme: { fg: (_tone: string, text: string) => text } },
+        }
+      )
+      expect(presences[0]?.e2eKeys).toEqual([{ keyId: expect.any(String), publicKey: expect.any(String) }])
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+})
+
+describe("a stalled socket dial never blocks the poll loop", () => {
+  const runtimeSessionId = "runtime_stalled_dial"
+  const linkedConfig = {
+    baseUrl: "https://example.test",
+    workspaceId: "ws_123",
+    apiKey: "threa_bk_test",
+    pollMs: 10,
+    linkedSessions: {
+      [runtimeSessionId]: {
+        enabled: true,
+        instanceId: "pi-stalled-dial",
+        runtimeSessionId,
+        rootStreamId: "stream_1",
+        activeStreamId: "stream_1",
+        streamUrlPath: "/s/stream_1",
+      },
+    },
+  }
+
+  function register() {
+    const handlers = new Map<string, (event: unknown, ctx: any) => Promise<void>>()
+    const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>()
+    threaRemote({
+      registerTool: () => {},
+      registerCommand: (name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) =>
+        commands.set(name, options),
+      on: (event: string, handler: (event: unknown, ctx: any) => Promise<void>) => handlers.set(event, handler),
+      sendUserMessage: () => {},
+    } as never)
+    return { handlers, commands }
+  }
+
+  const ctx = {
+    sessionManager: { getSessionId: () => runtimeSessionId, getBranch: () => [] },
+    isIdle: () => true,
+    cwd: "/tmp",
+    modelRegistry: { getAvailable: () => [] },
+    ui: { setStatus: () => {}, notify: () => {}, theme: { fg: (_tone: string, text: string) => text } },
+  }
+
+  function stallTheDial() {
+    const claims: string[] = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      const url = String(input)
+      if (url.endsWith(`/api/workspaces/${linkedConfig.workspaceId}/config`)) {
+        return new Promise<Response>((_resolve, reject) =>
+          (init?.signal as AbortSignal | undefined)?.addEventListener("abort", () => reject(new Error("aborted")))
+        )
+      }
+      if (url.endsWith("/bot-invocations/claim")) claims.push(url)
+      return new Response(JSON.stringify({ data: url.endsWith("/bot-invocations/claim") ? null : {} }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch)
+    return { claims, fetchSpy }
+  }
+
+  async function waitForClaim(claims: string[]) {
+    for (let attempt = 0; attempt < 100 && claims.length === 0; attempt++) await Bun.sleep(5)
+    return claims.length > 0
+  }
+
+  test("should claim when transport connect() never resolves on session_start", async () => {
+    const { handlers } = register()
+    __testing.setConfigForTesting(structuredClone(linkedConfig))
+    const { claims, fetchSpy } = stallTheDial()
+    try {
+      void handlers.get("session_start")!({ reason: "startup" }, ctx)
+      expect(await waitForClaim(claims)).toBe(true)
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  test("should claim when transport connect() never resolves on /remote-control on", async () => {
+    const { commands } = register()
+    writeFileSync(__testing.storagePaths().configPath, JSON.stringify(linkedConfig))
+    const { claims, fetchSpy } = stallTheDial()
+    try {
+      void commands.get("remote-control")!.handler("on", ctx)
+      expect(await waitForClaim(claims)).toBe(true)
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+})
+
+describe("bare /remote-control on a linked session", () => {
+  test("should report status and not POST /sessions when bare /remote-control runs on a linked session", async () => {
+    const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>()
+    threaRemote({
+      registerTool: () => {},
+      registerCommand: (name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) =>
+        commands.set(name, options),
+      on: () => {},
+      sendUserMessage: () => {},
+    } as never)
+    const runtimeSessionId = "runtime_bare_linked"
+    writeFileSync(
+      __testing.storagePaths().configPath,
+      JSON.stringify({
+        baseUrl: "https://example.test",
+        workspaceId: "ws_123",
+        apiKey: "threa_bk_test",
+        linkedSessions: {
+          [runtimeSessionId]: {
+            enabled: true,
+            instanceId: "pi-bare-linked",
+            runtimeSessionId,
+            rootStreamId: "stream_1",
+            activeStreamId: "stream_1",
+            streamUrlPath: "/s/stream_1",
+          },
+        },
+      })
+    )
+    const requests: string[] = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request) => {
+      requests.push(String(input))
+      return new Response(JSON.stringify({ data: {} }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch)
+    const notices: Array<{ text: string; tone: string }> = []
+    try {
+      await commands.get("remote-control")!.handler("", {
+        sessionManager: { getSessionId: () => runtimeSessionId },
+        isIdle: () => true,
+        cwd: "/tmp",
+        ui: { setStatus: () => {}, notify: (text: string, tone: string) => void notices.push({ text, tone }) },
+      })
+      expect({
+        sessionCreates: requests.filter((url) => url.endsWith("/bot-runtime/sessions")),
+        tone: notices.at(-1)?.tone,
+        alreadyLinked: notices.at(-1)?.text.startsWith("Threa remote already linked"),
+      }).toEqual({ sessionCreates: [], tone: "info", alreadyLinked: true })
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+})
+
+describe("session-control settle heartbeat", () => {
+  test("should heartbeat available when a no-turn control command fails without throwing", async () => {
+    __testing.setConfigForTesting({ baseUrl: "https://example.test", workspaceId: "ws_123", apiKey: "threa_bk_test" })
+    const presences: Array<Record<string, unknown>> = []
+    __testing.setTransportForTesting({
+      observeClaim: () => ({ sync: async () => {}, unregister: () => {} }),
+      recordSteps: async () => {},
+      updatePresence: async (body: Record<string, unknown>) => void presences.push(body),
+      disconnect: () => {},
+    })
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+      (async () =>
+        new Response(JSON.stringify({ data: {} }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })) as typeof fetch
+    )
+    const ctx = {
+      sessionManager: { getSessionId: () => "runtime_settle" },
+      isIdle: () => true,
+      cwd: "/tmp",
+      modelRegistry: { getAvailable: () => [] },
+      ui: { setStatus: () => {}, notify: () => {} },
+    } as never
+    const control = invocation("binv_key", 1, "/key", { requiredCapability: "session-control" })
+    try {
+      expect(await __testing.observeInvocation({} as never, ctx, control as never, "running")).toBe(true)
+      await __testing.handleSessionControlInvocation({} as never, ctx, control as never)
+      expect(presences.map((body) => ({ status: body.status, accepting: body.acceptingInvocations }))).toEqual([
+        { status: "busy", accepting: false },
+        { status: "available", accepting: true },
+      ])
+    } finally {
+      fetchSpy.mockRestore()
     }
   })
 })

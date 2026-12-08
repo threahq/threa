@@ -115,9 +115,12 @@ let BIK_PATH = join(DEFAULT_STORAGE_DIRECTORY, "threa-remote-bik.json")
 // default scope is one key per host, so every Threa runtime on the box has to
 // look in the same place to find it. Tests keep theirs in the per-run storage
 // directory and never reach for the operator's real keychain.
-let E2E_KEY_DIR = isTestEntrypoint()
-  ? join(DEFAULT_STORAGE_DIRECTORY, "e2e-keys")
-  : join(homedir(), ".threa", "e2e-keys")
+function e2eKeyDirFor(entrypoint?: string): string {
+  return isTestEntrypoint(entrypoint)
+    ? join(DEFAULT_STORAGE_DIRECTORY, "e2e-keys")
+    : join(homedir(), ".threa", "e2e-keys")
+}
+let E2E_KEY_DIR = e2eKeyDirFor()
 const E2E_KEY_STORE_DEFAULT: E2eKeyStoreKind | undefined = isTestEntrypoint() ? "file" : undefined
 // Per-session sidecar (`threa-remote-pending-<runtimeSessionId>.json`) carrying
 // the in-flight claim across `/reload`: Pi clears the extension module cache on
@@ -126,6 +129,7 @@ const E2E_KEY_STORE_DEFAULT: E2eKeyStoreKind | undefined = isTestEntrypoint() ? 
 let PENDING_SNAPSHOT_DIRECTORY = DEFAULT_STORAGE_DIRECTORY
 const STATUS_KEY = "threa-remote"
 const FETCH_TIMEOUT_MS = 30_000
+let requestTimeoutMs = FETCH_TIMEOUT_MS
 const ATTACHMENT_DOWNLOAD_TIMEOUT_MS = 60_000
 const MAX_FAILURE_POLL_MS = 60_000
 const BUSY_HEARTBEAT_MS = 15_000
@@ -899,7 +903,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const abortFromCaller = () => controller.abort(callerSignal?.reason)
   if (callerSignal?.aborted) abortFromCaller()
   else callerSignal?.addEventListener("abort", abortFromCaller, { once: true })
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+  const timeout = setTimeout(() => controller.abort(), requestTimeoutMs)
   try {
     const response = await fetch(`${config.baseUrl.replace(/\/$/, "")}${path}`, {
       ...init,
@@ -5334,6 +5338,7 @@ async function resetRuntimeForTesting(): Promise<void> {
   lastPollDebugSummary = undefined
   fallbackRuntimeSessionId = undefined
   supervisedRevivalBlocked = false
+  requestTimeoutMs = FETCH_TIMEOUT_MS
   sessionTearingDown = false
 }
 
@@ -5356,6 +5361,13 @@ export const __testing = {
   setReloadWatchdogMsForTesting: (value: number) => {
     reloadWatchdogMs = value
   },
+  setRequestTimeoutMsForTesting: (value: number) => {
+    requestTimeoutMs = value
+  },
+  request,
+  e2eKeyDirFor,
+  recordInvocationTraceStep,
+  failInvocation,
   setSupervisedRevivalBlockedForTesting: (value: boolean) => {
     supervisedRevivalBlocked = value
   },
