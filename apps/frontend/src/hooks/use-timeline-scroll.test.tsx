@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
-import type { ReactNode } from "react"
+import { StrictMode, type ReactNode } from "react"
 import type { VirtualizerHandle } from "virtua"
 import { act, render } from "@testing-library/react"
-import { useTimelineScroll } from "./use-timeline-scroll"
+import { USER_SCROLL_GRACE_MS, useTimelineScroll } from "./use-timeline-scroll"
 
 type Options = Parameters<typeof useTimelineScroll>[0]
 type HookApi = ReturnType<typeof useTimelineScroll>
@@ -433,5 +433,222 @@ describe("useTimelineScroll — cold-load settle mask", () => {
     } finally {
       raf.mockRestore()
     }
+  })
+})
+
+function dispatchTouch(el: HTMLElement, type: "touchstart" | "touchmove", clientY: number) {
+  const event = new Event(type)
+  Object.defineProperty(event, "touches", { value: [{ clientY }] })
+  el.dispatchEvent(event)
+}
+
+describe("useTimelineScroll — gesture direction on touch", () => {
+  function mountFollowing(scrollTop: number) {
+    const userInteractedAtRef = { current: 0 }
+    const harness = renderScrollHook(opts({ rowKeys: [], userInteractedAtRef }))
+    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop })
+    act(() => harness.current.registerScroller(el))
+    act(() => harness.current.handleScroll())
+    return { harness, el }
+  }
+
+  it("should keep follow armed when a downward touch drag reverses 2-3px at lift-off", () => {
+    const { harness, el } = mountFollowing(4190)
+
+    dispatchTouch(el, "touchstart", 500)
+    dispatchTouch(el, "touchmove", 400)
+    dispatchTouch(el, "touchmove", 403)
+    act(() => harness.current.handleScroll())
+
+    expect(harness.current.isFollowingTailRef.current).toBe(true)
+  })
+
+  it("should disarm follow when an upward touch drag lands while the content height changes", () => {
+    const { harness, el } = mountFollowing(4190)
+
+    dispatchTouch(el, "touchstart", 400)
+    dispatchTouch(el, "touchmove", 500)
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 5040 })
+    el.scrollTop = 4210
+    act(() => harness.current.handleScroll())
+
+    expect(harness.current.isFollowingTailRef.current).toBe(false)
+  })
+})
+
+describe("useTimelineScroll — shift guards", () => {
+  it("should not shift when a row keeps its index while the first row and the count change", () => {
+    const harness = renderScrollHook(opts({ rowKeys: [] }))
+    harness.rerender(opts({ rowKeys: ["a", "b", "c", "d"] }))
+    act(() => harness.current.disableAutoScroll())
+
+    harness.rerender(opts({ rowKeys: ["z", "b", "c", "d", "e"] }))
+
+    expect(harness.current.shift).toBe(false)
+  })
+
+  it("should not shift while following when the window's first and last rows both move", () => {
+    const harness = renderScrollHook(opts({ rowKeys: [] }))
+    harness.rerender(opts({ rowKeys: rows(50, "e10", "e59") }))
+
+    harness.rerender(opts({ rowKeys: rows(52, "e0", "e61") }))
+
+    expect(harness.current.shift).toBe(false)
+  })
+
+  it("should shift on an older-page prepend when rendered under StrictMode", () => {
+    const harness = renderScrollHookWith(opts({ rowKeys: [] }), (node) => <StrictMode>{node}</StrictMode>)
+    harness.rerender(opts({ rowKeys: rows(50, "e10") }))
+    act(() => harness.current.disableAutoScroll())
+
+    harness.rerender(opts({ rowKeys: rows(60, "e0") }))
+
+    expect(harness.current.shift).toBe(true)
+  })
+})
+
+describe("useTimelineScroll — jump mode", () => {
+  it("should not re-arm follow when reaching the tail in jump mode", () => {
+    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), isJumpMode: true, skipInitialScroll: true }))
+    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 4200 })
+    harness.current.scrollerRef.current = el
+
+    act(() => harness.current.handleScroll())
+
+    expect(harness.current.isFollowingTailRef.current).toBe(false)
+  })
+})
+
+describe("useTimelineScroll — mid-window backfill while following", () => {
+  it("should request the last index when rows land mid-window with first and last keys unchanged while following", () => {
+    const scrollToIndex = vi.fn()
+    const harness = renderScrollHook(opts({ rowKeys: [] }))
+    harness.current.scrollerRef.current = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800 })
+    harness.current.listRef.current = { scrollToIndex } as unknown as VirtualizerHandle
+    harness.rerender(opts({ rowKeys: ["opening", "recent_1", "recent_2"] }))
+    scrollToIndex.mockClear()
+
+    harness.rerender(opts({ rowKeys: ["opening", "mid_1", "mid_2", "recent_1", "recent_2"] }))
+
+    expect(scrollToIndex).toHaveBeenCalledWith(4, expect.objectContaining({ align: "end" }))
+  })
+})
+
+describe("useTimelineScroll — unobserved pin retry", () => {
+  function makeClampedScroller(scrollHeight: number, clientHeight: number) {
+    const el = makeScrollerDiv({ scrollHeight, clientHeight, scrollTop: 0 })
+    let top = 0
+    Object.defineProperty(el, "scrollTop", {
+      configurable: true,
+      get: () => top,
+      set: (v: number) => {
+        top = Math.max(0, Math.min(v, scrollHeight - clientHeight))
+      },
+    })
+    return el
+  }
+
+  it("should re-pin once when a gesture-less drop follows an unobserved pin, then disarm on the next drop", () => {
+    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), skipInitialScroll: true }))
+    const el = makeClampedScroller(5000, 800)
+    harness.current.scrollerRef.current = el
+    act(() => harness.current.scrollToBottom({ force: true }))
+
+    el.scrollTop = 3800
+    act(() => harness.current.handleScroll())
+    const afterCompensation = { following: harness.current.isFollowingTailRef.current, scrollTop: el.scrollTop }
+
+    el.scrollTop = 3800
+    act(() => harness.current.handleScroll())
+
+    expect({ afterCompensation, followingAfterDrag: harness.current.isFollowingTailRef.current }).toEqual({
+      afterCompensation: { following: true, scrollTop: 4200 },
+      followingAfterDrag: false,
+    })
+  })
+})
+
+describe("useTimelineScroll — settle superseded by a stream switch", () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it("should keep the mask up when a stream switch supersedes an in-flight settle", () => {
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1)
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {})
+    const harness = renderScrollHook(opts({ rowKeys: [], resetKey: "stream_a" }))
+    harness.current.contentRef.current = document.createElement("div")
+    act(() => harness.current.registerScroller(makeScrollerDiv({ scrollHeight: 1000, clientHeight: 800 })))
+    harness.rerender(opts({ rowKeys: rows(10, "a1"), resetKey: "stream_a" }))
+
+    harness.rerender(opts({ rowKeys: rows(12, "b1"), resetKey: "stream_b" }))
+
+    expect(harness.current.isInitialSettling).toBe(true)
+  })
+})
+
+describe("useTimelineScroll — observer and viewport pins", () => {
+  const observers: { cb: ResizeObserverCallback }[] = []
+  class MockResizeObserver {
+    constructor(public cb: ResizeObserverCallback) {
+      observers.push(this)
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+
+  beforeEach(() => {
+    observers.length = 0
+    vi.stubGlobal("ResizeObserver", MockResizeObserver)
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1)
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  function mountFollowingWithObserver(userInteractedAtRef?: { current: number }) {
+    const harness = renderScrollHook(opts({ rowKeys: rows(50, "e10"), userInteractedAtRef }))
+    const content = document.createElement("div")
+    harness.current.contentRef.current = content
+    const el = makeScrollerDiv({ scrollHeight: 5000, clientHeight: 800, scrollTop: 0 })
+    act(() => harness.current.registerScroller(el))
+    return { el, content }
+  }
+
+  it("should hold a content-resize pin during the gesture grace window and pin once it elapses while still following", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const userInteractedAtRef = { current: 0 }
+    const { el, content } = mountFollowingWithObserver(userInteractedAtRef)
+    el.scrollTop = 3000
+
+    userInteractedAtRef.current = performance.now()
+    act(() => observers[0].cb([{ target: content } as unknown as ResizeObserverEntry], {} as ResizeObserver))
+    const duringGrace = el.scrollTop
+    act(() => vi.advanceTimersByTime(USER_SCROLL_GRACE_MS))
+
+    expect({ duringGrace, afterGrace: el.scrollTop }).toEqual({ duringGrace: 3000, afterGrace: 5000 })
+  })
+
+  it("should pin synchronously on a visualViewport resize while following", () => {
+    const visualViewport = new EventTarget()
+    vi.stubGlobal("visualViewport", visualViewport)
+    const { el } = mountFollowingWithObserver()
+    el.scrollTop = 3000
+
+    visualViewport.dispatchEvent(new Event("resize"))
+
+    expect(el.scrollTop).toBe(5000)
+  })
+
+  it("should stamp userInteractedAtRef on wheel when the scroller registers after first commit", () => {
+    const userInteractedAtRef = { current: 0 }
+    const { el } = mountFollowingWithObserver(userInteractedAtRef)
+
+    el.dispatchEvent(new Event("wheel"))
+
+    expect(userInteractedAtRef.current).toBeGreaterThan(0)
   })
 })
