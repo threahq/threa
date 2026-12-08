@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
 import * as memosModule from "@threahq/memory"
-import { AgentToolNames, AuthorTypes, StreamTypes } from "@threahq/types"
+import {
+  AgentToolNames,
+  AuthorTypes,
+  StreamTypes,
+  SubagentFailureReasons,
+  type ToolPrivacyPolicy,
+} from "@threahq/types"
 import * as dbModule from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { HttpError } from "../../lib/errors"
@@ -16,6 +22,7 @@ import { SessionAbortRegistry } from "./session-abort-registry"
 import { TraceEmitter } from "./trace-emitter"
 import { ONBOARDING_GREETING_OPENER } from "./companion/prompt/turn-purpose-prompt"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
+import { SearchRepository } from "../search"
 
 const SONNET = "openrouter:anthropic/claude-sonnet-4.6"
 const OPUS = "openrouter:anthropic/claude-opus-4.8"
@@ -181,6 +188,9 @@ async function runSupersedeRerun(params: {
   triggerAuthorUserId?: string
   /** Tool calls the stubbed model issues on its first turn; the second turn answers in text. */
   firstTurnToolCalls?: Array<{ toolCallId: string; toolName: string; input: unknown }>
+  /** Tool calls per model turn; the first turn without an entry answers in text. Overrides `firstTurnToolCalls`. */
+  toolCallsByTurn?: Array<Array<{ toolCallId: string; toolName: string; input: unknown }>>
+  toolPolicy?: ToolPrivacyPolicy
   subagentRun?: SubagentRun
   finalText?: string
   extraDeps?: Partial<PersonaAgentDeps>
@@ -212,7 +222,7 @@ async function runSupersedeRerun(params: {
   spyOn(StreamRepository, "findById").mockImplementation(async (_db, _workspaceId: string, id: string) =>
     id === PARENT_STREAM_ID ? { ...stream, id: PARENT_STREAM_ID } : { ...stream, ...params.streamOverride }
   )
-  spyOn(StreamPoliciesRepository, "getToolPolicy").mockResolvedValue(null)
+  spyOn(StreamPoliciesRepository, "getToolPolicy").mockResolvedValue(params.toolPolicy ?? null)
   const getCurrentRevision = spyOn(MessageVersionRepository, "getCurrentRevision").mockResolvedValue(1)
   spyOn(StreamEventRepository, "insert").mockImplementation(
     async (_db, input: any) =>
@@ -283,8 +293,9 @@ async function runSupersedeRerun(params: {
       capturedVolatilePrompts.push(opts.volatileSystem ?? "")
       capturedStablePrompts.push(opts.system ?? "")
       capturedMessages.push(opts.messages ?? [])
-      if (turn === 0 && params.firstTurnToolCalls) {
-        return { text: "", toolCalls: params.firstTurnToolCalls, response: { messages: [] } }
+      const toolCalls = params.toolCallsByTurn ? params.toolCallsByTurn[turn] : turn === 0 && params.firstTurnToolCalls
+      if (toolCalls) {
+        return { text: "", toolCalls, response: { messages: [] } }
       }
       const text = params.finalText ?? "Revised final answer."
       return {
@@ -659,5 +670,202 @@ describe("PersonaAgent integration tools", () => {
         enabledTools: [AgentToolNames.GENERAL_RESEARCH, AgentToolNames.GITHUB_REPOS, AgentToolNames.LINEAR_GET_ISSUE],
       })
     ).toEqual({ main: [], researcher: [], depsWarnings: [] })
+  })
+})
+
+function makeSubagentRun(overrides?: Partial<SubagentRun>): SubagentRun {
+  return {
+    id: "subagent_run_1",
+    workspaceId: WORKSPACE_ID,
+    parentStreamId: PARENT_STREAM_ID,
+    scopeStreamId: PARENT_STREAM_ID,
+    parentSessionId: null,
+    triggerMessageId: null,
+    cardEventId: "event_card_1",
+    threadStreamId: STREAM_ID,
+    personaId: PERSONA_ID,
+    model: OPUS,
+    createdBy: "usr_1",
+    title: "Plan the identification search",
+    brief: "Find the TV host who alighted at Nacka strand this morning.",
+    status: "active",
+    statusNote: null,
+    resultMessageId: null,
+    createdAt: new Date("2026-09-01T00:00:00Z"),
+    updatedAt: new Date("2026-09-01T00:00:00Z"),
+    statusChangedAt: new Date("2026-09-01T00:00:00Z"),
+    ...overrides,
+  }
+}
+
+const subagentThread = { type: StreamTypes.THREAD, rootStreamId: PARENT_STREAM_ID, parentStreamId: PARENT_STREAM_ID }
+
+describe("PersonaAgent subagent run binding", () => {
+  afterEach(() => {
+    mock.restore()
+  })
+
+  it("should fail the subagent run when a kickoff is skipped at precheck or the turn fails terminally", async () => {
+    const run = makeSubagentRun()
+    const failReasons = async (params: Parameters<typeof runSupersedeRerun>[0]) => {
+      const failSubagentForThread = mock(async (_params: { reason: string }) => undefined)
+      await runSupersedeRerun({
+        ...params,
+        supersededFailedValidation: false,
+        subagentRun: run,
+        streamOverride: subagentThread,
+        purpose: { kind: "subagent_kickoff", subagentRunId: run.id },
+        extraDeps: { failSubagentForThread },
+      })
+      return failSubagentForThread.mock.calls.map(([call]) => call.reason)
+    }
+
+    expect({
+      precheckSkip: await failReasons({ supersededFailedValidation: false, personaOverride: { status: "archived" } }),
+      terminalFailure: await failReasons({
+        supersededFailedValidation: false,
+        authorityError: new HttpError("read only", { status: 403, code: "STREAM_READ_ONLY" }),
+      }),
+    }).toEqual({
+      precheckSkip: [SubagentFailureReasons.KICKOFF_FAILED],
+      terminalFailure: [SubagentFailureReasons.TURN_FAILED],
+    })
+  })
+
+  it("should run its own model and get no report_back when a different persona answers in a subagent thread", async () => {
+    const answer = async (runPersonaId: string) => {
+      const { capturedModelStrings, capturedToolNames } = await runSupersedeRerun({
+        supersededFailedValidation: false,
+        subagentRun: makeSubagentRun({ personaId: runPersonaId }),
+        streamOverride: subagentThread,
+        extraDeps: { reportSubagentBack: async () => ({ ok: true }) as never },
+      })
+      return {
+        model: capturedModelStrings[0],
+        reportBack: capturedToolNames[0]?.includes(AgentToolNames.REPORT_BACK),
+      }
+    }
+
+    expect({ runPersona: await answer(PERSONA_ID), otherPersona: await answer("persona_other") }).toEqual({
+      runPersona: { model: OPUS, reportBack: true },
+      otherPersona: { model: SONNET, reportBack: false },
+    })
+  })
+})
+
+describe("PersonaAgent delegate_task binding", () => {
+  afterEach(() => {
+    mock.restore()
+  })
+
+  it("should withhold delegate_task when the stream is sealed or no human triggered", async () => {
+    const offered = async (params: { e2eEnabled: boolean; humanTrigger: boolean }) => {
+      const { capturedToolNames } = await runSupersedeRerun({
+        supersededFailedValidation: false,
+        personaOverride: { enabledTools: [AgentToolNames.DELEGATE_TASK] },
+        streamOverride: { e2eEnabled: params.e2eEnabled },
+        triggerAuthorUserId: params.humanTrigger ? "usr_1" : undefined,
+        extraDeps: { delegateTask: async () => ({ ok: true, delegationId: "dlg_1", droppedRefs: [] }) },
+      })
+      return capturedToolNames[0]?.includes(AgentToolNames.DELEGATE_TASK)
+    }
+
+    const noHuman = await offered({ e2eEnabled: false, humanTrigger: false })
+    expect({
+      noHuman,
+      plaintextHuman: await offered({ e2eEnabled: false, humanTrigger: true }),
+      sealed: await offered({ e2eEnabled: true, humanTrigger: true }),
+    }).toEqual({ noHuman: false, plaintextHuman: true, sealed: false })
+  })
+})
+
+describe("PersonaAgent save_memo binding", () => {
+  afterEach(() => {
+    mock.restore()
+  })
+
+  it("should bind save_memo to the stream family and read provenance at call time when save_memo runs after another tool", async () => {
+    spyOn(SearchRepository, "getAccessibleStreamsForAgent").mockResolvedValue([STREAM_ID, "stream_wide"])
+    const saveMemo = mock(async (_params: { sourceStreamIds: string[]; provenanceStreamIds: string[] }) => ({
+      ok: true as const,
+      memoId: "memo_1",
+      title: "Deploys on Fridays",
+      deduped: false,
+      scope: "stream" as const,
+    }))
+    const searchService = {
+      search: async () => ({
+        results: [],
+        conversations: [
+          {
+            id: "conv_far",
+            streamId: "stream_far",
+            topicSummary: "Deploy cadence",
+            summary: null,
+            messageCount: 2,
+            firstMessageId: "msg_far",
+            firstMessageAt: null,
+            lastMessageAt: null,
+          },
+        ],
+      }),
+    }
+
+    await runSupersedeRerun({
+      supersededFailedValidation: false,
+      personaOverride: { enabledTools: [AgentToolNames.SEARCH_MESSAGES, AgentToolNames.SAVE_MEMO] },
+      triggerAuthorUserId: "usr_1",
+      toolCallsByTurn: [
+        [{ toolCallId: "call_search", toolName: AgentToolNames.SEARCH_MESSAGES, input: { query: "deploys" } }],
+        [
+          {
+            toolCallId: "call_memo",
+            toolName: AgentToolNames.SAVE_MEMO,
+            input: {
+              title: "Deploys on Fridays",
+              abstract: "The team deploys on Fridays.",
+              knowledgeType: "decision",
+              keyPoints: [],
+              tags: [],
+              sourceMessageIds: [TRIGGER_MESSAGE_ID],
+            },
+          },
+        ],
+      ],
+      extraDeps: { saveMemo: saveMemo as never, searchService: searchService as never },
+    })
+
+    expect(
+      saveMemo.mock.calls.map(([call]) => ({
+        sourceStreamIds: call.sourceStreamIds,
+        readFar: call.provenanceStreamIds.includes("stream_far"),
+      }))
+    ).toEqual([{ sourceStreamIds: [STREAM_ID], readFar: true }])
+  })
+})
+
+describe("PersonaAgent general_research tool policy", () => {
+  afterEach(() => {
+    mock.restore()
+  })
+
+  it("should withhold stream-restricted tools from general_research when the stream policy denies them", async () => {
+    const researcherTools = async (toolPolicy: ToolPrivacyPolicy) => {
+      const { researchInputs } = await runSupersedeRerun({
+        supersededFailedValidation: false,
+        personaOverride: { enabledTools: [AgentToolNames.GENERAL_RESEARCH] },
+        triggerAuthorUserId: "usr_1",
+        toolPolicy,
+        firstTurnToolCalls: [
+          { toolCallId: "call_1", toolName: AgentToolNames.GENERAL_RESEARCH, input: { query: "Open incidents?" } },
+        ],
+      })
+      return researchInputs[0]?.tools?.some((tool) => tool.name === AgentToolNames.SEARCH_MESSAGES)
+    }
+
+    expect({ unrestricted: await researcherTools(null), webOnly: await researcherTools(["web"]) }).toEqual({
+      unrestricted: true,
+      webOnly: false,
+    })
   })
 })
