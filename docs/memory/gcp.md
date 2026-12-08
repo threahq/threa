@@ -8,9 +8,9 @@ What it creates:
 - One Cloud SQL for PostgreSQL 17 instance with two databases, `memory` and `bridge`.
 - Secrets in Secret Manager and two images in Artifact Registry.
 
-Slack messages from the listed channels are stored in Cloud SQL. Their text is sent to Anthropic (placing messages into conversations, memos, search rewrites) and OpenAI (relevance scoring and embeddings), and nowhere else.
+Slack messages from the listed channels are stored in Cloud SQL. Their text is sent to Anthropic (placing messages into conversations, memos, search rewrites) and OpenAI (relevance scoring and embeddings), and nowhere else. Deleting a message in Slack wipes its text and embedding in memory; memos already written from it stay.
 
-The commands follow Google's documentation. The setup has not yet been run end to end on Google Cloud; the services themselves run in production on another host.
+The commands follow Google's documentation. The setup has not yet been run end to end on Google Cloud. The same images have run on a laptop against a real Slack workspace over Socket Mode (bridge runbook, Run locally).
 
 ## Before you start
 
@@ -21,9 +21,9 @@ You need:
 - API keys for Anthropic and OpenAI.
 - Permission to create an app in the Slack workspace, and the ids of the channels to read. A channel's id is at the bottom of its details in Slack, opened by clicking the channel name.
 
-Both services must be reachable from the internet without Google sign-in: Slack posts events to the bridge, and people's `memory` CLI calls memory. Every route is protected by a Slack signature or a memory key. If your organization's policy forbids `allUsers` on Cloud Run, sort that out first.
+Both services must be reachable from the internet without Google sign-in: people's browsers open the bridge's sign-in routes, and their `memory` CLI calls memory. Every memory route needs a memory key or belongs to the sign-in flow, and the bridge's sign-in routes finish only through Slack's OAuth. If your organization's policy forbids `allUsers` on Cloud Run, sort that out first.
 
-Socket Mode removes the bridge's public events endpoint: with `SLACK_APP_TOKEN` set, the bridge opens a connection to Slack and receives events over it (bridge runbook, Run locally). The cost is one bridge instance that is always on with CPU always allocated (`--min-instances=1 --no-cpu-throttling`), which this setup already runs for the bridge's job queue. The OAuth install routes stay public unless every installer pastes their token into `install:token` instead.
+The bridge receives Slack events over Socket Mode: with `SLACK_APP_TOKEN` set, it opens a connection to Slack and events arrive over it, so Slack never calls the bridge and there is no events endpoint or signing secret. That needs one bridge instance that is always on with CPU always allocated (`--min-instances=1 --no-cpu-throttling`), which this setup already runs for the bridge's job queue. The bridge stays public for its sign-in routes (`/slack/install`, `/slack/connect` and the OAuth callback). To receive events over HTTP instead, see [Events over HTTP](#events-over-http).
 
 Set these in the shell you will use for every step:
 
@@ -163,17 +163,29 @@ Run `setup:workspace` once. Each run creates another workspace.
 
 ## 7. Create the Slack app
 
-1. Copy `apps/bridge/slack-app-manifest.yaml` and replace `bridge.example.com` in its two URLs with the host of `$BRIDGE_URL`.
-2. At https://api.slack.com/apps choose **Create New App**, then **From a manifest**, pick the workspace, and paste the manifest. The manifest asks for user scopes on public and private channels only. It has no bot user and cannot post.
-3. From **Basic Information**, **App Credentials**, store the client secret and the signing secret, and keep the client id for the next step:
+1. Copy `apps/bridge/slack-app-manifest.socket-mode.yaml` and add the OAuth callback under `oauth_config`, with the host of `$BRIDGE_URL`:
+
+   ```yaml
+   oauth_config:
+     redirect_urls:
+       - https://bridge-000000000000.europe-north1.run.app/slack/oauth/callback
+     scopes: ...
+   ```
+
+   Without it, `/slack/install` and `memory connect` sign-in cannot finish. An app already made from the Socket Mode manifest needs only the URL, added under **OAuth & Permissions**, **Redirect URLs**.
+
+2. At https://api.slack.com/apps choose **Create New App**, then **From a manifest**, pick the workspace, and paste the manifest. It asks for user scopes on public and private channels only. It has no bot user and cannot post.
+3. On **Basic Information**, under **App-Level Tokens**, generate a token with the `connections:write` scope. Store it, the client secret from **App Credentials** on the same page, and a new token-encryption secret, and keep the client id for the next step:
 
 ```sh
+put_secret slack-app-token
 put_secret slack-client-secret
-put_secret slack-signing-secret
 openssl rand -base64 48 | tr -d '\n' | gcloud secrets create slack-token-secret --data-file=-
 ```
 
 `slack-token-secret` encrypts the stored Slack tokens. Changing it later makes every stored token unreadable, and everyone has to install again.
+
+To check the channel list before anything is stored, install the app to yourself from **OAuth & Permissions**, then paste the `xoxp-…` user token Slack shows into `bun run --cwd apps/bridge preview` with `SLACK_CHANNEL_ALLOWLIST` exported (bridge runbook, Run locally, step 6). It lists the allowlisted channels by name, with their message counts over the last 30 days, and reads Slack only.
 
 ## 8. Deploy the bridge
 
@@ -195,23 +207,31 @@ gcloud run deploy bridge --image="$IMAGES/bridge:$TAG" --region="$REGION" \
   --service-account="$RUN_SA" --add-cloudsql-instances="$INSTANCE" \
   --min-instances=1 --max-instances=1 --no-cpu-throttling --cpu=1 --memory=1Gi \
   --allow-unauthenticated --env-vars-file=bridge.env.yaml \
-  --set-secrets=DATABASE_URL=bridge-database-url:latest,SLACK_CLIENT_SECRET=slack-client-secret:latest,SLACK_SIGNING_SECRET=slack-signing-secret:latest,SLACK_TOKEN_SECRET=slack-token-secret:latest,MEMORY_INTEGRATION_KEY=memory-integration-key:latest
+  --set-secrets=DATABASE_URL=bridge-database-url:latest,SLACK_APP_TOKEN=slack-app-token:latest,SLACK_CLIENT_SECRET=slack-client-secret:latest,SLACK_TOKEN_SECRET=slack-token-secret:latest,MEMORY_INTEGRATION_KEY=memory-integration-key:latest
 
 curl "$BRIDGE_URL/health"
 ```
 
 The bridge must stay at one instance. It paces its Slack calls in process, and a second instance would double them.
 
-Then, in the Slack app's settings, open **App Manifest** and verify the events request URL. Slack calls `/slack/events`, which the bridge can now answer.
+The bridge's log shows `Connected to Slack Socket Mode` once events can arrive:
+
+```sh
+gcloud run services logs read bridge --region="$REGION" --limit=50
+```
 
 ## 9. Install and use
 
 1. Open `$BRIDGE_URL/slack/install` in a browser and approve. The bridge stores your Slack token and backfills the last 30 days of the listed channels you can read. A public channel needs one installer in total; a private channel needs one of its own members.
 2. Get a personal key on your machine: `npx -y -p @threahq/cli memory connect --url "$MEMORY_URL"`. It signs you in through the same Slack install.
 3. A channel shared with another organization (Slack Connect) starts switched off in memory even when it is on the allowlist. List the channels with `npx -y -p @threahq/cli memory channels` and switch one on with `memory channels on <ref>`.
-4. Query with `memory search`, `memory recall` and `memory messages`, or give an agent the same queries with `memory mcp serve` (`packages/cli/README.md`).
+4. Query with `memory search`, `memory recall` and `memory messages`, or give an agent the same queries with `memory mcp serve` (`packages/cli/README.md`). `memory skill install` installs an agent skill that explains the commands.
 
 Memos are not immediate: a channel's conversations are judged once it has been quiet for 30 seconds. `gcloud run services logs read bridge --region="$REGION"` shows each backfill and reconcile pass.
+
+## Events over HTTP
+
+To have Slack post events to the bridge instead of holding a Socket Mode connection, use `apps/bridge/slack-app-manifest.yaml` in step 7, replacing `bridge.example.com` in its two URLs with the host of `$BRIDGE_URL`, and skip the app-level token. Store the signing secret from **App Credentials** with `put_secret slack-signing-secret`, and in step 8 pass `SLACK_SIGNING_SECRET=slack-signing-secret:latest` in place of `SLACK_APP_TOKEN`. Once the bridge is up, open **App Manifest** in the Slack app's settings and verify the events request URL; Slack calls `/slack/events`, which the bridge then answers.
 
 ## Update
 
