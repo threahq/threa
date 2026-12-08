@@ -923,10 +923,13 @@ export class MemoService implements MemoServiceLike {
     const saveBatch = async (client: PoolClient): Promise<boolean> => {
       memosDeduped = 0
       const retiredIds: string[] = []
-      // Switched off or sealed while the model calls ran: save nothing. Share-locked so
-      // the switch can't commit between this read and the memo writes (INV-20).
-      // The stream row is locked before the save lock below, the order
-      // save_memo takes them in, so the two can't deadlock.
+      // Switched off or sealed while the model calls ran: save nothing. The stream row is
+      // share-locked so a memory-mode switch can't commit between this read and the memo
+      // writes (INV-20). The sealed check holds no lock: a seal or hide written elsewhere
+      // (the memory service's hide sets `ingest_refs.hidden_at`) can commit after it, and the
+      // memos still land; reads withhold a hidden stream's memos and a purge removes them.
+      // The stream row is locked before the save lock below, the order save_memo takes them
+      // in, so the two can't deadlock.
       const memoryOn =
         isMemoryAutomationOn(await StreamRepository.findByIdForShare(client, workspaceId, streamId)) &&
         !(await this.host.streams.isSealed(client, workspaceId, streamId))
