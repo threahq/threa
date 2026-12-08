@@ -363,7 +363,10 @@ export class Reconciler {
     }
   }
 
-  /** A thread's replies after its cursor less the overlap, page by page; false when memory refused a page. */
+  /**
+   * A thread's replies after its cursor less the overlap, page by page; false when memory refused a page. A thread Slack
+   * no longer knows (its parent and every reply deleted) loses its cursor, so no later walk asks for it again.
+   */
   private async syncThread(
     session: SlackTokenSession,
     channelId: string,
@@ -374,9 +377,16 @@ export class Reconciler {
     let latestReplyTs = storedTs
     let cursor: string | null = null
     do {
-      const page = await session.withToken(({ token }) =>
-        this.deps.slack.conversationsReplies(token, { channel: channelId, ts: threadTs, oldest, cursor })
-      )
+      let page
+      try {
+        page = await session.withToken(({ token }) =>
+          this.deps.slack.conversationsReplies(token, { channel: channelId, ts: threadTs, oldest, cursor })
+        )
+      } catch (error) {
+        if (!(error instanceof SlackApiError && error.code === "thread_not_found")) throw error
+        await ThreadCursorRepository.remove(this.deps.pool, this.deps.tenantId, channelId, threadTs)
+        return true
+      }
       if (!page) return false
       const replies = page.items.filter((message) => message.ts !== threadTs)
       const kept = replies.filter((message) => isNewOrEdited(message, storedTs))

@@ -103,6 +103,13 @@ export const ThreadCursorRepository = {
     return new Map(result.rows.map((row) => [row.thread_ts, row.latest_reply_ts]))
   },
 
+  async remove(db: Querier, tenantId: string, channelId: string, threadTs: string): Promise<void> {
+    await db.query(sql`
+      DELETE FROM slack_thread_cursors
+      WHERE tenant_id = ${tenantId} AND channel_id = ${channelId} AND thread_ts = ${threadTs}
+    `)
+  },
+
   async advance(
     db: Querier,
     params: { tenantId: string; channelId: string; threadTs: string; latestReplyTs: string }

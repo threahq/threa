@@ -537,6 +537,39 @@ describe("Slack reconciler", () => {
     ])
   })
 
+  test("12a. a thread deleted with all its replies is forgotten, and the threads after it still heal", async () => {
+    const laterTs = tsAgo(2 * DAY, 350)
+    const q1 = syntheticMessage(tsAgo(3 * HOUR, 351), "U0SYNTHA2", "A reply to a later thread", { thread_ts: laterTs })
+    const later = syntheticMessage(laterTs, "U0SYNTHA1", "A later thread parent", {
+      thread_ts: laterTs,
+      reply_count: 1,
+      latest_reply: q1.ts,
+    })
+    workspace.history.set(GENERAL, [m1, m2, m3, later, m4, m5])
+    workspace.replies.set(`${GENERAL}:${laterTs}`, [q1])
+    await reconciler.backfill("U0SYNTHA1")
+
+    workspace.history.set(GENERAL, [m1, m2, later, m4, m5])
+    workspace.replies.delete(`${GENERAL}:${m3.ts}`)
+    const q2 = syntheticMessage(tsAgo(60, 352), "U0SYNTHA1", "A late reply", { thread_ts: laterTs })
+    workspace.replies.get(`${GENERAL}:${laterTs}`)!.push(q2)
+    later.reply_count = 2
+    later.latest_reply = q2.ts
+    fakeIngest.reset()
+
+    const outcome = await reconciler.backfill("U0SYNTHA1").then(
+      () => "finished",
+      (error: Error) => error.message
+    )
+
+    expect({
+      outcome,
+      messages: sentMessageIds(),
+      deadThread: await threadCursor(m3.ts),
+      laterThread: await threadCursor(laterTs),
+    }).toEqual({ outcome: "finished", messages: [id(q2)], deadThread: undefined, laterThread: q2.ts })
+  })
+
   describe("a conversation memory has switched off", () => {
     let healthy: SyntheticMessage
 
