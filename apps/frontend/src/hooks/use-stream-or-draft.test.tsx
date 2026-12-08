@@ -98,7 +98,12 @@ describe("useStreamOrDraft real stream send", () => {
 
   /** Seed the workspace cache + bootstrap for a plain channel and mount the hook on it. */
   async function mountRealStreamSend(
-    streamOverrides: { e2eEnabled?: boolean } = {},
+    streamOverrides: {
+      e2eEnabled?: boolean
+      type?: "channel" | "thread"
+      parentStreamId?: string | null
+      rootStreamId?: string | null
+    } = {},
     idbRowOverrides?: { originWorkspaceId?: string }
   ) {
     const createdAt = "2026-03-31T10:00:00Z"
@@ -311,6 +316,24 @@ describe("useStreamOrDraft real stream send", () => {
     })
 
     expect(result.current.published).toMatchObject([{ payload: { attachmentRefs } }])
+  })
+
+  it("should seal a thread send against its root scratchpad's key when the thread is encrypted", async () => {
+    const seal = vi
+      .spyOn(sealSendModule, "sealOutgoingMessage")
+      .mockResolvedValue({ e2eFields: {} } as unknown as sealSendModule.SealOutgoingMessageResult)
+    const { result } = await mountRealStreamSend({
+      e2eEnabled: true,
+      type: "thread",
+      parentStreamId: "stream_root_pad",
+      rootStreamId: "stream_root_pad",
+    })
+
+    await act(async () => {
+      await result.current.sendMessage({ contentJson: { type: "doc", content: [{ type: "paragraph" }] } })
+    })
+
+    expect(seal.mock.calls.map(([input]) => input.streamId)).toEqual(["stream_root_pad"])
   })
 
   it("takes an encrypted send back when sealing fails", async () => {
