@@ -417,6 +417,71 @@ describe("provisional conversation attach", () => {
     })
   })
 
+  test("a send-time attach and a worker placement racing on an empty thread's first replies mint one conversation", async () => {
+    const anchor = await send("Anchor message")
+    const threadId = streamId()
+    await withTransaction(pool, async (client) => {
+      await StreamRepository.insert(client, {
+        id: threadId,
+        workspaceId: testWorkspaceId,
+        type: "thread",
+        visibility: "private",
+        companionMode: "off",
+        createdBy: testUserId,
+        parentStreamId: testStreamId,
+        parentAnchorId: anchor.message.id,
+        rootStreamId: testStreamId,
+      })
+    })
+    const unplaced = await new EventService(pool).createMessageReturningConversationInternal({
+      workspaceId: testWorkspaceId,
+      streamId: threadId,
+      authorId: testUserId,
+      authorType: "user",
+      ...testMessageContent("First reply, placed by the worker"),
+    })
+
+    const lockWaiters = async (count: number) => {
+      const deadline = Date.now() + 5_000
+      while (Date.now() < deadline) {
+        const { rows } = await pool.query<{ waiting: number }>(`
+          SELECT count(*)::int AS waiting FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'
+        `)
+        if (rows[0]!.waiting >= count) return
+        await Bun.sleep(10)
+      }
+      throw new Error(`Timed out waiting for ${count} placements to block`)
+    }
+
+    // Holding a SHARE lock on the table lets both placements read but blocks their inserts, so without the
+    // thread-placement lock each reads an empty thread before the other's conversation lands.
+    const blocker = await pool.connect()
+    let placed: Awaited<ReturnType<typeof extraction.processMessage>>
+    let sent: Awaited<ReturnType<typeof send>>
+    try {
+      await blocker.query("BEGIN")
+      await blocker.query("LOCK TABLE conversations IN SHARE MODE")
+      const placing = extraction.processMessage(unplaced.message.id, threadId, testWorkspaceId)
+      await lockWaiters(1)
+      const sending = send("Second reply, attached at send time", { streamId: threadId })
+      await lockWaiters(2)
+      await blocker.query("COMMIT")
+      ;[placed, sent] = await Promise.all([placing, sending])
+    } finally {
+      blocker.release()
+    }
+
+    const conversations = await ConversationRepository.findByStream(pool, testWorkspaceId, threadId)
+    expect({
+      sentConversationId: sent.conversationId,
+      conversations: conversations.map((c) => ({ id: c.id, memberIds: c.messageIds })),
+    }).toEqual({
+      sentConversationId: placed!.id,
+      conversations: [{ id: placed!.id, memberIds: [unplaced.message.id, sent.message.id] }],
+    })
+  })
+
   test("the extractor overturns a provisional attach — membership, participants, the settling row and the events all move", async () => {
     const opener = await send("Opener", { authorId: otherUserId })
     const guessedConvId = await seedConversation({ messageIds: [opener.message.id], authorId: otherUserId })
