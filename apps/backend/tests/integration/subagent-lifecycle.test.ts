@@ -258,7 +258,7 @@ describe("failure, expiry and requeue", () => {
   test("requeue reactivates a failed run, re-enqueues the kickoff, and loses the slot race", async () => {
     const channel = await ctx.createChannel({ slug: "requeue" })
     const { run, threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
-    await claimKickoffJobs(threadStreamId)
+    const [firstKickoff] = await claimKickoffJobs(threadStreamId)
     await failRun(threadStreamId, SubagentFailureReasons.TURN_FAILED)
 
     const reactivated = await subagentService.requeue({
@@ -272,6 +272,9 @@ describe("failure, expiry and requeue", () => {
     const requeuedJobs = await claimKickoffJobs(threadStreamId)
     expect(requeuedJobs).toHaveLength(1)
     expect(requeuedJobs[0].payload).toMatchObject({ subagentRunId: run.id, streamId: threadStreamId })
+    expect((requeuedJobs[0].payload as { messageId: string }).messageId).not.toBe(
+      (firstKickoff.payload as { messageId: string }).messageId
+    )
     expect(await statusEvents(channel.id)).toHaveLength(2)
 
     // Requeue of an already-active run matches no row: `active` is not requeueable.
