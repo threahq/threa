@@ -696,6 +696,10 @@ const LOCAL_PRICES: ReadonlyArray<{ provider: string; kind: ModelKind; models: R
   { provider: "typesafe", kind: "decisions", models: TYPESAFE_PRICES },
 ]
 
+export function directModelIds(): string[] {
+  return LOCAL_PRICES.flatMap(({ provider, models }) => Object.keys(models).map((modelId) => `${provider}:${modelId}`))
+}
+
 /** Providers whose responses carry token counts and no dollar amount. */
 const isLocallyPriced = (provider: string) => LOCAL_PRICES.some((table) => table.provider === provider)
 

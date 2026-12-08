@@ -38,6 +38,7 @@ import {
 } from "./evaluators"
 import {
   ARIADNE_AGENT_ID,
+  COMPANION_MODEL_ID,
   COMPANION_TEMPERATURE,
   COMPANION_SUMMARY_MODEL_ID,
   COMPANION_SUMMARY_TEMPERATURE,
@@ -87,9 +88,6 @@ import {
   extractionId as generateExtractionId,
 } from "../../../src/lib/id"
 import { insertEvalPersona } from "../../framework/eval-persona"
-
-/** Default vision model for eval (must support image input) */
-const VISION_MODEL_ID = "openrouter:anthropic/claude-sonnet-4.5"
 
 /**
  * Get model configuration from context.
@@ -541,7 +539,7 @@ export const multimodalVisionSuite: EvalSuite<MultimodalVisionInput, MultimodalV
 
     defaultPermutations: [
       {
-        model: VISION_MODEL_ID,
+        model: COMPANION_MODEL_ID,
         temperature: COMPANION_TEMPERATURE,
       },
     ],
