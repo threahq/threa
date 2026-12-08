@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { Pool } from "pg"
 import { CursorLock } from "@threahq/backend-common"
-import * as outbox from "../../../lib/outbox"
+import * as record from "@threahq/record"
 import { OutboxRepository } from "../../../lib/outbox"
 import { E2eStreamActorsRepository, E2eStreamsRepository } from "../../e2e-streams"
 import { StreamRepository } from "../../streams"
@@ -22,7 +22,7 @@ function arrange(streamById: Record<string, unknown>) {
     return true
   }) as never)
   spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([EVENT] as never)
-  spyOn(outbox, "parseMessagePayload").mockReturnValue({
+  spyOn(record, "parseMessagePayload").mockReturnValue({
     streamId: "stream_target",
     workspaceId: "ws_1",
     event: { actorType: "user", actorId: "usr_1", payload: { messageId: "msg_1" } },

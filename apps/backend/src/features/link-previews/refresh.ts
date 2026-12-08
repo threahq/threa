@@ -1,6 +1,6 @@
 import type { Pool } from "pg"
 import { logger } from "@threahq/backend-common"
-import { escapeLikePattern } from "../../lib/sql-filters"
+import { escapeLikePattern } from "@threahq/record"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
 import { LinkPreviewRepository, type LinkPreview } from "./repository"
 import type { LinkPreviewService } from "./service"

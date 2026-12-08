@@ -1,7 +1,7 @@
 import type { StreamType } from "@threahq/types"
 import { StreamTypes } from "@threahq/types"
 import type { Querier } from "../../db"
-import type { ArchiveStatus } from "../../lib/sql-filters"
+import type { ArchiveStatus } from "@threahq/record"
 import { UserRepository, type User } from "../workspaces"
 import { StreamRepository } from "./repository"
 

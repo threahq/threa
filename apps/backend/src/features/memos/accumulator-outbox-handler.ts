@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg"
-import { StreamRepository, StreamStateRepository, findMemoryModeStream, isMemoryAutomationOn } from "../streams"
+import { StreamRepository, StreamStateRepository } from "../streams"
+import { findMemoryModeStream, isMemoryAutomationOn } from "@threahq/record"
 import { ConversationRepository } from "../conversations"
 import { PendingItemRepository } from "./pending-item-repository"
 import { MemoRepository } from "./repository"

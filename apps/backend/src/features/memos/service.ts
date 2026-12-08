@@ -5,14 +5,13 @@ import type { AnalyticsReporter } from "@threahq/backend-common"
 import { withTransaction, withClient, type Querier } from "../../db"
 import {
   assertStreamWritable,
-  findMemoryModeStream,
-  isMemoryAutomationOn,
   StreamStateRepository,
   StreamEventRepository,
   StreamRepository,
   type Stream,
   type StreamWritePrincipal,
 } from "../streams"
+import { findMemoryModeStream, isMemoryAutomationOn } from "@threahq/record"
 import { ConversationRepository } from "../conversations"
 import { findSharedTree, viewAsPartner } from "../stream-connections"
 import { MessageRepository, type Message } from "../messaging"

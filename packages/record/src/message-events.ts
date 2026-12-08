@@ -24,6 +24,49 @@ export interface NormalizedMessagePayload {
   }
 }
 
+export interface RecordMessageEventBody {
+  messageId: string
+  contentMarkdown: string
+  contentJson: JSONContent | null
+  metadata?: Record<string, string>
+}
+
+/**
+ * A bigint `sequence` is written as its decimal string: `OutboxRepository.insert` serializes with `bigIntReplacer`.
+ * The payloads are type aliases, not interfaces, so they pass as that method's `Record<string, unknown>`.
+ */
+export type RecordMessageCreatedPayload = {
+  workspaceId: string
+  streamId: string
+  event: {
+    id: string
+    sequence: bigint | string
+    actorType: AuthorType | null
+    actorId: string | null
+    payload: RecordMessageEventBody
+  }
+}
+
+export type RecordMessageEditedPayload = {
+  workspaceId: string
+  streamId: string
+  event: { payload: { messageId: string } }
+}
+
+export type RecordMessageDeletedPayload = {
+  workspaceId: string
+  streamId: string
+  messageId: string
+  deletedAt: string
+}
+
+/** The message events memory reads from the outbox, in the shape any host writes them. */
+export type RecordOutboxPayloadMap = {
+  "message:created": RecordMessageCreatedPayload
+  "message:edited": RecordMessageEditedPayload
+  "message:deleted": RecordMessageDeletedPayload
+}
+
 /** Returns null if minimum required fields cannot be extracted. */
 export function parseMessagePayload(payload: unknown): NormalizedMessagePayload | null {
   if (!payload || typeof payload !== "object") {

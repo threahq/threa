@@ -16,12 +16,11 @@ import {
   StreamRepository,
   StreamBriefRepository,
   resolveBriefStreamId,
-  findMemoryModeStream,
-  isMemoryAutomationOn,
   isRoomShared,
   type Stream,
   type StreamBrief,
 } from "../../streams"
+import { findMemoryModeStream, isMemoryAutomationOn } from "@threahq/record"
 import { awaitAttachmentProcessing } from "../../attachments"
 import { awaitLinkPreviewProcessing } from "../../link-previews"
 import { buildStreamContext, type BuildStreamContextOptions, type StreamContext } from "../context-builder"

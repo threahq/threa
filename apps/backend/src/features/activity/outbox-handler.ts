@@ -5,7 +5,7 @@ import {
   type SavedReminderFiredOutboxPayload,
   type StreamMemberAddedOutboxPayload,
 } from "../../lib/outbox"
-import { parseMessagePayload } from "../../lib/outbox"
+import { parseMessagePayload } from "@threahq/record"
 import { AuthorTypes } from "@threahq/types"
 import { logger } from "../../lib/logger"
 import { CursorLock, ensureListenerFromLatest, DebounceWithMaxWait, type ProcessResult } from "@threahq/backend-common"

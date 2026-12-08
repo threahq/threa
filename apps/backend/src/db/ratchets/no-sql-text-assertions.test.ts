@@ -33,6 +33,7 @@ const SCANNED_GLOBS = [
   "apps/backend/src/**/*.test.ts",
   "apps/control-plane/src/**/*.test.ts",
   "packages/backend-common/src/**/*.test.ts",
+  "packages/record/src/**/*.test.ts",
 ]
 const RULE = "threa/no-sql-text-assertion"
 
@@ -40,7 +41,7 @@ function resolveRepoRoot(): string {
   return new URL("../../../../..", import.meta.url).pathname.replace(/\/$/, "")
 }
 
-/** The rule alone, ignoring every project config, so all three trees are held to one standard. */
+/** The rule alone, ignoring every project config, so every scanned tree is held to one standard. */
 function lintConfig(): Linter.Config {
   return {
     files: ["**/*.test.ts"],
