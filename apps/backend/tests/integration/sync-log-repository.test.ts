@@ -103,6 +103,49 @@ describe("SyncLogRepository", () => {
     expect(await fetchLog(workspaceId)).toHaveLength(2)
   })
 
+  test("should return head and retainedFrom 0 when a workspace was never pruned", async () => {
+    const emptyWorkspaceId = uniqueWorkspaceId()
+    const loggedWorkspaceId = uniqueWorkspaceId()
+    await SyncLogRepository.appendForWorkspace(
+      pool,
+      loggedWorkspaceId,
+      (await reserveOutboxIds(2)).map((id) => makeEntry(id))
+    )
+
+    expect({
+      empty: await SyncLogRepository.getHeadAndRetainedFrom(pool, emptyWorkspaceId),
+      logged: await SyncLogRepository.getHeadAndRetainedFrom(pool, loggedWorkspaceId),
+    }).toEqual({
+      empty: { head: 0n, retainedFrom: 0n },
+      logged: { head: 2n, retainedFrom: 0n },
+    })
+  })
+
+  test("should keep minKeep newest entries and advance retained_from when pruning", async () => {
+    const workspaceId = uniqueWorkspaceId()
+    await SyncLogRepository.appendForWorkspace(
+      pool,
+      workspaceId,
+      (await reserveOutboxIds(5)).map((id) => makeEntry(id))
+    )
+
+    const pruned = await SyncLogRepository.pruneExpiredEntries(pool, {
+      cutoff: new Date(Date.now() + 60_000),
+      minKeep: 2,
+      limit: 100_000,
+    })
+
+    expect({
+      prunedThrough: pruned.prunedThrough.get(workspaceId),
+      remaining: (await fetchLog(workspaceId)).map((row) => row.sync_id),
+      floor: await SyncLogRepository.getHeadAndRetainedFrom(pool, workspaceId),
+    }).toEqual({
+      prunedThrough: 3n,
+      remaining: ["4", "5"],
+      floor: { head: 5n, retainedFrom: 3n },
+    })
+  })
+
   test("concurrent appends to one workspace stay dense and gapless", async () => {
     const workspaceId = uniqueWorkspaceId()
     const batches = 8

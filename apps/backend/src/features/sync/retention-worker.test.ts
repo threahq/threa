@@ -31,6 +31,26 @@ describe("SyncLogRetentionWorker.pruneOnce", () => {
     expect(prune.mock.calls[0][1].cutoff).toBeInstanceOf(Date)
   })
 
+  it("should keep defaults when constructed with undefined overrides", async () => {
+    const prune = spyOn(SyncLogRepository, "pruneExpiredEntries").mockResolvedValue({
+      prunedThrough: new Map(),
+      deletedCount: 0,
+    })
+
+    const before = Date.now()
+    const worker = new SyncLogRetentionWorker(
+      { pool },
+      { intervalMs: undefined, retentionMs: undefined, minKeep: undefined, batchSize: undefined }
+    )
+    await worker.pruneOnce()
+
+    const { cutoff, ...bounds } = prune.mock.calls[0][1]
+    expect({ bounds, cutoffAgeIsThirtyDays: before - cutoff.getTime() >= 2_592_000_000 }).toEqual({
+      bounds: { minKeep: 2_000, limit: 5_000 },
+      cutoffAgeIsThirtyDays: true,
+    })
+  })
+
   it("survives a failing prune query without throwing", async () => {
     spyOn(SyncLogRepository, "pruneExpiredEntries").mockRejectedValue(new Error("db down"))
 
