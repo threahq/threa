@@ -10,7 +10,8 @@ import * as workspaceStore from "@/stores/workspace-store"
 import { resetActivitySectionLatch } from "@/hooks/use-activity-sections"
 import { SidebarProvider, PreferencesProvider, PanelProvider } from "@/contexts"
 import { ActivityPage } from "./activity"
-import type { Activity } from "@threahq/types"
+import { workspaceKeys } from "@/hooks/use-workspaces"
+import type { Activity, WorkspaceBootstrap } from "@threahq/types"
 
 const WS = "ws_1"
 
@@ -42,12 +43,12 @@ function mockFeed(activities: Activity[]) {
   } as unknown as ReturnType<typeof hooksModule.useActivityFeed>)
 }
 
-function page(client: QueryClient): ReactElement {
+function page(client: QueryClient, path = `/w/${WS}/activity`): ReactElement {
   return (
     <QueryClientProvider client={client}>
       <PreferencesProvider workspaceId={WS}>
         <SidebarProvider>
-          <MemoryRouter initialEntries={[`/w/${WS}/activity`]}>
+          <MemoryRouter initialEntries={[path]}>
             <PanelProvider>
               <Routes>
                 <Route path="/w/:workspaceId/activity/:filter?" element={<ActivityPage />} />
@@ -119,5 +120,33 @@ describe("ActivityPage sections", () => {
     expect(rows[0]).toContain("preview a")
     expect(screen.queryByRole("region", { name: "Earlier" })).not.toBeInTheDocument()
     expect(within(screen.getByRole("region", { name: "Unread" })).getByText("1")).toBeInTheDocument()
+  })
+
+  it("should not clamp the held unread count when the unread page is full", () => {
+    const client = new QueryClient()
+    const held = Array.from({ length: 80 }, (_, i) => activity(`held${i}`))
+    client.setQueryData<Partial<WorkspaceBootstrap>>(workspaceKeys.bootstrap(WS), {
+      unreadCounts: {},
+      unreadActivities: held,
+    })
+    mockFeed(held.slice(0, 50))
+    render(page(client, `/w/${WS}/activity/unread`))
+
+    expect(client.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(WS))?.unreadActivities).toEqual(held)
+  })
+
+  it("should reconcile the held unread set to the feed when the unread page is complete", () => {
+    const client = new QueryClient()
+    const held = Array.from({ length: 5 }, (_, i) => activity(`held${i}`))
+    client.setQueryData<Partial<WorkspaceBootstrap>>(workspaceKeys.bootstrap(WS), {
+      unreadCounts: {},
+      unreadActivities: held,
+    })
+    mockFeed(held.slice(0, 3))
+    render(page(client, `/w/${WS}/activity/unread`))
+
+    expect(client.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(WS))?.unreadActivities).toEqual(
+      held.slice(0, 3)
+    )
   })
 })
