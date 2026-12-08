@@ -265,6 +265,8 @@ export type { OperationLease } from "./operation-leases/index"
 export {
   registerBackfill,
   getBackfill,
+  listBackfillNames,
+  enqueuedBackfillNames,
   BackfillQueues,
   chunkIds,
   DEFAULT_BACKFILL_CHUNK_SIZE,

@@ -30,3 +30,7 @@ export function registerBackfill<Chunk>(def: BackfillDefinition<Chunk>): void {
 export function getBackfill(name: string): BackfillDefinition | undefined {
   return registry.get(name)
 }
+
+export function listBackfillNames(): string[] {
+  return [...registry.keys()]
+}

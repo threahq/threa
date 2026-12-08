@@ -15,7 +15,7 @@ export const PLATFORM_MIGRATIONS_DIR = path.join(import.meta.dirname, "../../mig
  * migration by basename alone, so a basename in two directories would run once and silently skip
  * the other: that throws instead.
  */
-function collectMigrationFiles(migrationDirs: readonly string[]): { name: string; filepath: string }[] {
+export function collectMigrationFiles(migrationDirs: readonly string[]): { name: string; filepath: string }[] {
   const byName = new Map<string, string>()
   for (const dir of migrationDirs) {
     for (const name of readdirSync(dir).filter((entry) => entry.endsWith(".sql"))) {
