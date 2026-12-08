@@ -19,7 +19,7 @@
  */
 
 import type { EvalSuite, EvalContext, CaseResult, SuiteResult, PermutationResult } from "./types"
-import type { AI } from "@threahq/agent-runtime"
+import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { createSpendGuard, createUsageAccumulator, type SpendGuard } from "./types"
 import { createEvalAI, createUsageTrackingAI, printSummary } from "./runner"
 import type { Pool } from "pg"
@@ -100,6 +100,9 @@ export async function rescoreReport(
       // invalid scores.
       const credit = { rejections: 0 }
       const trackedAi = createUsageTrackingAI(ai, usage, credit, spend)
+      const storedModelResolver: ConfigResolver = {
+        resolve: async () => ({ modelId: storedPerm.model }) as never,
+      }
       const ctx: EvalContext = {
         pool: forbiddenPool(),
         ai: trackedAi,
@@ -110,7 +113,8 @@ export async function rescoreReport(
         signal: spend.signal,
         credentials: { webSearchEngines: [] },
         judgeModel: options.judgeModel,
-        configResolver: { resolve: async () => ({ modelId: storedPerm.model }) as never },
+        configResolver: storedModelResolver,
+        baseConfigResolver: storedModelResolver,
       }
 
       const cases: CaseResult<unknown, unknown>[] = []

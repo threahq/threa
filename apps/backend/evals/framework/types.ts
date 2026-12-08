@@ -142,6 +142,7 @@ export interface EvalContext {
    * Already has eval overrides applied from componentOverrides or permutation.
    */
   configResolver: ConfigResolver
+  baseConfigResolver: ConfigResolver
 }
 
 // -----------------------------------------------------------------------------

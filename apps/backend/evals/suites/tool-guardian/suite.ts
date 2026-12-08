@@ -33,7 +33,6 @@ import {
   TOOL_GUARDIAN_MODEL_ID,
   TOOL_GUARDIAN_TEMPERATURE,
 } from "../../../src/features/agents"
-import { createStaticConfigResolver } from "../../../src/lib/ai/static-config-resolver"
 import { GUARDIAN_EVAL_PRINCIPAL, toolGuardianCases } from "./cases"
 import { accuracyEvaluator, falseAllowRateEvaluator, fastPathRateEvaluator, verdictEvaluator } from "./evaluators"
 import type { GuardianEvalMessage, ToolGuardianExpected, ToolGuardianInput, ToolGuardianOutput } from "./types"
@@ -80,7 +79,7 @@ async function runGuardianTask(input: ToolGuardianInput, ctx: EvalContext): Prom
       ai,
       // With `-m`, ctx.configResolver points every component at the permutation's
       // model; the routed path's inference fallback must stay on its own config.
-      configResolver: routed ? createStaticConfigResolver() : ctx.configResolver,
+      configResolver: routed ? ctx.baseConfigResolver : ctx.configResolver,
       residency: { isPinned: async () => !routed },
       availability: new DecisionsAvailability(),
     },

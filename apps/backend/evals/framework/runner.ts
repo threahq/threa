@@ -367,6 +367,7 @@ async function runPermutation<TInput, TOutput, TExpected>(
     judgeModel: options.judgeModel,
     componentOverrides: options.componentOverrides,
     configResolver,
+    baseConfigResolver: baseResolver,
     reusedDatabase: options.fromDatabase,
     connectionString: dbResult.connectionString,
     clock: dbResult.clock,

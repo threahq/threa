@@ -41,6 +41,32 @@ export default [
     },
   },
 
+  {
+    files: ["evals/**/*.ts"],
+    ignores: [
+      "evals/framework/runner.ts",
+      "evals/framework/eval-config-resolver.ts",
+      "evals/framework/eval-config-resolver.test.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            dotenvRestrictedImportPattern,
+            ...aiProviderImportRestriction.patterns,
+            {
+              group: ["**/lib/ai/static-config-resolver"],
+              message:
+                "Take the run's ctx.configResolver (or ctx.baseConfigResolver): a self-built resolver drops -m and YAML overrides (INV-45).",
+            },
+          ],
+          paths: aiProviderImportRestriction.paths,
+        },
+      ],
+    },
+  },
+
   // INV-51: lib/ cannot import from features/ (infrastructure must not depend on domain logic)
   // Exceptions:
   //   static-config-resolver.ts — aggregates AI configs from all features
