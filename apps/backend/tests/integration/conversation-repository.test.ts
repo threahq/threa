@@ -339,6 +339,60 @@ describe("ConversationRepository", () => {
     })
   })
 
+  describe("findByWorkspaceForViewer — keyset paging", () => {
+    test("should return every conversation across pages when two share a millisecond of last_activity_at", async () => {
+      const pageStreamId = streamId()
+      const convIds = [conversationId(), conversationId()]
+      await withTransaction(pool, async (client) => {
+        await StreamRepository.insert(client, {
+          id: pageStreamId,
+          workspaceId: testWorkspaceId,
+          type: "channel",
+          visibility: "public",
+          companionMode: "off",
+          createdBy: testUserId,
+        })
+        for (const [index, convId] of convIds.entries()) {
+          const msgId = messageId()
+          await MessageRepository.insert(client, {
+            workspaceId: testWorkspaceId,
+            id: msgId,
+            streamId: pageStreamId,
+            sequence: BigInt(index + 1),
+            authorId: testUserId,
+            authorType: "user",
+            ...testMessageContent("Paged message"),
+          })
+          await ConversationRepository.insert(client, {
+            id: convId,
+            streamId: pageStreamId,
+            workspaceId: testWorkspaceId,
+            status: ConversationStatuses.ACTIVE,
+          })
+          await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, convId, msgId, testUserId)
+        }
+      })
+      await pool.query(
+        `UPDATE conversations
+         SET last_activity_at = date_trunc('milliseconds', NOW())
+           + CASE WHEN id = $1 THEN INTERVAL '400 microseconds' ELSE INTERVAL '700 microseconds' END
+         WHERE id = ANY($2)`,
+        [convIds[0], convIds]
+      )
+      const page = (cursor?: { lastActivityAt: string; id: string }) =>
+        ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
+          scopeStreamIds: [pageStreamId],
+          limit: 1,
+          cursor,
+        })
+
+      const first = await page()
+      const second = await page({ lastActivityAt: first[0].lastActivityAt.toISOString(), id: first[0].id })
+
+      expect([...first, ...second].map((row) => row.id).sort()).toEqual([...convIds].sort())
+    })
+  })
+
   describe("update", () => {
     test("expected revision, source, and workspace mismatches leave the topic unchanged", async () => {
       const convId = conversationId()
