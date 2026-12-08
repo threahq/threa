@@ -1206,6 +1206,7 @@ export class MemoService implements MemoServiceLike {
                 embedding: memoData.embedding,
                 maxDistance: MEMO_SUPERSEDE_DISTANCE,
                 excludeIds: [...createdMemos.map((m) => m.id), ...explicitSupersedeIds],
+                ownerUserId: memoData.ownerUserId,
               })
             ).filter((s) => currentVersions.has(s.memo.id))
           : []

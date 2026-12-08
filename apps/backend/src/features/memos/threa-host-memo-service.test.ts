@@ -372,6 +372,7 @@ describe("MemoService.processBatch — memos:captured timeline event (INV-69)", 
       embedding: expect.any(Array),
       maxDistance: expect.any(Number),
       excludeIds: [],
+      ownerUserId: null,
     })
     expect(markSuperseded).toHaveBeenCalledWith(
       expect.anything(),

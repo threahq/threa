@@ -3,9 +3,6 @@ import { sql, type Querier } from "@threahq/backend-common"
 export interface ConversationCursor {
   channelId: string
   historyTs: string | null
-  walkFloorTs: string | null
-  walkLatestTs: string | null
-  walkTopTs: string | null
   backfillDoneAt: Date | null
   version: number
 }
@@ -13,9 +10,6 @@ export interface ConversationCursor {
 interface ConversationCursorRow {
   channel_id: string
   history_ts: string | null
-  walk_floor_ts: string | null
-  walk_latest_ts: string | null
-  walk_top_ts: string | null
   backfill_done_at: Date | null
   version: number
 }
@@ -24,9 +18,6 @@ function mapRow(row: ConversationCursorRow): ConversationCursor {
   return {
     channelId: row.channel_id,
     historyTs: row.history_ts,
-    walkFloorTs: row.walk_floor_ts,
-    walkLatestTs: row.walk_latest_ts,
-    walkTopTs: row.walk_top_ts,
     backfillDoneAt: row.backfill_done_at,
     version: row.version,
   }
@@ -43,54 +34,36 @@ export const ConversationCursorRepository = {
       ON CONFLICT (tenant_id, channel_id) DO NOTHING
     `)
     const result = await db.query<ConversationCursorRow>(sql`
-      SELECT channel_id, history_ts, walk_floor_ts, walk_latest_ts, walk_top_ts, backfill_done_at, version
+      SELECT channel_id, history_ts, backfill_done_at, version
       FROM slack_conversation_cursors
       WHERE tenant_id = ${tenantId} AND channel_id = ${channelId}
     `)
     return mapRow(result.rows[0]!)
   },
 
-  /** Records an acknowledged page of the walk in progress; null when another writer moved the cursor first. */
-  async advanceWalk(
+  /**
+   * Records an acknowledged page: `historyTs` becomes the high-water mark, and a walk's last page also ends the
+   * backfill. Null when another writer moved the cursor first.
+   */
+  async advance(
     db: Querier,
     params: {
       tenantId: string
       channelId: string
       expectedVersion: number
-      walkFloorTs: string
-      walkLatestTs: string
-      walkTopTs: string
+      historyTs: string | null
+      walkFinished: boolean
     }
   ): Promise<ConversationCursor | null> {
     const result = await db.query<ConversationCursorRow>(sql`
       UPDATE slack_conversation_cursors SET
-        walk_floor_ts = ${params.walkFloorTs},
-        walk_latest_ts = ${params.walkLatestTs},
-        walk_top_ts = ${params.walkTopTs},
-        version = version + 1,
-        updated_at = NOW()
-      WHERE tenant_id = ${params.tenantId} AND channel_id = ${params.channelId} AND version = ${params.expectedVersion}
-      RETURNING channel_id, history_ts, walk_floor_ts, walk_latest_ts, walk_top_ts, backfill_done_at, version
-    `)
-    return result.rows[0] ? mapRow(result.rows[0]) : null
-  },
-
-  /** Ends the walk: `historyTs` becomes the high-water mark; the first finished walk also ends the backfill. */
-  async finishWalk(
-    db: Querier,
-    params: { tenantId: string; channelId: string; expectedVersion: number; historyTs: string | null }
-  ): Promise<ConversationCursor | null> {
-    const result = await db.query<ConversationCursorRow>(sql`
-      UPDATE slack_conversation_cursors SET
         history_ts = ${params.historyTs},
-        walk_floor_ts = NULL,
-        walk_latest_ts = NULL,
-        walk_top_ts = NULL,
-        backfill_done_at = COALESCE(backfill_done_at, NOW()),
+        backfill_done_at = CASE WHEN ${params.walkFinished}::boolean THEN COALESCE(backfill_done_at, NOW())
+                                ELSE backfill_done_at END,
         version = version + 1,
         updated_at = NOW()
       WHERE tenant_id = ${params.tenantId} AND channel_id = ${params.channelId} AND version = ${params.expectedVersion}
-      RETURNING channel_id, history_ts, walk_floor_ts, walk_latest_ts, walk_top_ts, backfill_done_at, version
+      RETURNING channel_id, history_ts, backfill_done_at, version
     `)
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },

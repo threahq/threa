@@ -26,6 +26,18 @@ export const SETTLING_CONFIDENCE_THRESHOLD = 0.7
 export const SETTLING_MAX_AGE_SECONDS = 30 * 60
 
 /**
+ * A waiting message sleeps this long per message ahead of it. A line's pace is the placement time rounded up to a
+ * multiple of this, so it sits below the seconds a model placement takes; shorter only adds wake-ups.
+ */
+export const PLACEMENT_WAIT_STEP_MS = 1_000
+
+/**
+ * A message sleeps at most this long after the line ahead clears, such as when a head deferred to the next day by
+ * the spend cap finally runs; 500 messages waiting behind a stall wake about eight times a second at this cap.
+ */
+export const PLACEMENT_WAIT_CAP_MS = 60_000
+
+/**
  * Per-attachment character budget when rendering extracted text in the prompt.
  * The new message's attachments get a bigger window because they are the
  * payload most likely to change the classification decision; context messages

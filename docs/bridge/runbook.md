@@ -125,7 +125,7 @@ The script signs each envelope with the given secret, prints the status of each 
 | `slack.backfill`         | OAuth callback                     | The installer's profile, then their conversations, from the cursor or 30 days back                                    |
 | `slack.member-snapshots` | A reactivated user's `user_change` | Fresh member lists of the non-public conversations they are in                                                        |
 
-Each conversation's progress is in `slack_conversation_cursors`; `history_ts` is the newest message memory has acknowledged in a finished walk, and the `walk_*` columns are a walk in progress. Reconcile reads back 24 hours past `history_ts` and sends what is new or edited. Thread progress is in `slack_thread_cursors`.
+Each conversation's progress is in `slack_conversation_cursors`; `history_ts` is the newest message memory has acknowledged, and every top-level message at or before it is in memory. A walk reads every page from 24 hours before `history_ts` (30 days back for a conversation never read) up to now, then sends what is new or edited oldest page first, moving `history_ts` after each page memory acknowledges, so a walk cut short starts the next one from the last acknowledged page. A walk holds its whole window in the bridge's memory while it sends. Thread progress is in `slack_thread_cursors`.
 
 A conversation that fails during reconcile ends alone with its cursor where it was; the pass goes on and finishes with one `Reconcile pass finished` log line whose `failed` field counts them. The next pass, 10 minutes later, retries them. Each failure is logged at error level with its `channelId`.
 

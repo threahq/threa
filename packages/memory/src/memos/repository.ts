@@ -28,6 +28,11 @@ function capturedWhileSharedSql(sharedRootStreamId: string | undefined, alias: s
     : rawSql("")
 }
 
+/** Keeps memos `m` with no owner or this owner; without an owner, filters nothing. */
+function ownerEligibleSql(ownerUserId: string | null | undefined): QueryConfig {
+  return ownerUserId ? composeSql`AND (m.owner_user_id IS NULL OR m.owner_user_id = ${ownerUserId})` : rawSql("")
+}
+
 /**
  * FROM/WHERE of the memos a host's partner reads from its shared channel:
  * captured while shared, active, workspace-wide, from a conversation in
@@ -854,9 +859,7 @@ export const MemoRepository = {
     const embeddingLiteral = `[${embedding.join(",")}]`
     const audienceVisible = memoAudienceVisibleSql(host, workspaceId, audiences, "m")
     const sharedOnly = capturedWhileSharedSql(params.sharedRootStreamId, "m")
-    const ownerEligible = params.ownerUserId
-      ? composeSql`AND (m.owner_user_id IS NULL OR m.owner_user_id = ${params.ownerUserId})`
-      : rawSql("")
+    const ownerEligible = ownerEligibleSql(params.ownerUserId)
     const withinDistance = composeSql`(${maxDistance === undefined} OR m.embedding <=> ${embeddingLiteral}::vector < ${maxDistance ?? 0})`
 
     const result = await db.query<MemoRow & { distance: number }>(composeSql`
@@ -914,16 +917,19 @@ export const MemoRepository = {
       embedding: number[]
       maxDistance: number
       excludeIds?: string[]
+      /** Only memos with no owner or this owner are returned, so one person's action item never retires another's. */
+      ownerUserId?: string | null
     }
   ): Promise<{ memo: Memo; distance: number }[]> {
     const embeddingLiteral = `[${params.embedding.join(",")}]`
-    const result = await db.query<MemoRow & { distance: number }>(sql`
-      SELECT ${sql.raw(SELECT_FIELDS_PREFIXED)},
+    const result = await db.query<MemoRow & { distance: number }>(composeSql`
+      SELECT ${SELECT_FIELDS_PREFIXED_SQL},
              m.embedding <=> ${embeddingLiteral}::vector AS distance
       FROM memos m
       WHERE m.workspace_id = ${params.workspaceId}
         AND m.source_conversation_id = ${params.conversationId}
         AND m.status = 'active'
+        ${ownerEligibleSql(params.ownerUserId)}
         AND m.embedding IS NOT NULL
         AND m.embedding <=> ${embeddingLiteral}::vector < ${params.maxDistance}
         AND m.id <> ALL(${params.excludeIds ?? []}::text[])

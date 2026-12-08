@@ -28,6 +28,7 @@ import {
   createConversationEmbeddingWorker,
   createConversationAssigner,
   createStalenessSweepWorker,
+  deferWaitingPlacement,
   EmbeddingService,
   MessageFormatter,
   MemoAccumulatorHandler,
@@ -156,7 +157,7 @@ export async function startReplayPipeline(deps: {
     pool,
     queueRepository: QueueRepository,
     tokenPoolRepository: TokenPoolRepository,
-    deferFor: deferSpendDeniedJob,
+    deferFor: (error) => deferWaitingPlacement(error) ?? deferSpendDeniedJob(error),
     pollIntervalMs: 500,
     refillDebounceMs: 100,
     processingConcurrency: 3,
@@ -177,7 +178,7 @@ export async function startReplayPipeline(deps: {
   )
   jobQueue.registerHandler(
     JobQueues.BOUNDARY_EXTRACT,
-    createBoundaryExtractionWorker({ service: boundaryExtractionService }),
+    createBoundaryExtractionWorker({ pool, service: boundaryExtractionService }),
     light
   )
   jobQueue.registerHandler(

@@ -8,6 +8,7 @@ import {
   type JobHandler,
   type OnDLQHook,
   type QueueMessageMeta,
+  withTransaction,
 } from "@threahq/backend-common"
 import { setupTestDatabase } from "./setup"
 import { deferSpendDeniedJob, type JobDataMap, type JobQueueName } from "../../src/lib/queue"
@@ -51,6 +52,50 @@ describe("QueueManager", () => {
   beforeEach(async () => {
     await pool.query("DELETE FROM queue_messages WHERE workspace_id LIKE 'ws_test%'")
     await pool.query("DELETE FROM queue_tokens WHERE workspace_id LIKE 'ws_test%'")
+  })
+
+  describe("send inside a caller's transaction", () => {
+    function createManager() {
+      return new QueueManager<JobDataMap>({
+        pool,
+        queueRepository: QueueRepository,
+        tokenPoolRepository: TokenPoolRepository,
+      })
+    }
+
+    test("should leave no job when the caller's transaction rolls back", async () => {
+      const manager = createManager()
+      const messageId = `queue_test_rollback_${Date.now()}`
+
+      await withTransaction(pool, async (client) => {
+        await manager.send(TEST_QUEUE, { workspaceId: "ws_test_tx", testValue: "rolled-back" } as never, {
+          messageId,
+          querier: client,
+        })
+        throw new Error("abort")
+      }).catch(() => {})
+
+      expect(await QueueRepository.getById(pool, messageId)).toBeNull()
+    })
+
+    test("should commit the job with the caller's transaction", async () => {
+      const manager = createManager()
+      const messageId = `queue_test_commit_${Date.now()}`
+
+      await withTransaction(pool, async (client) => {
+        await manager.send(TEST_QUEUE, { workspaceId: "ws_test_tx", testValue: "committed" } as never, {
+          messageId,
+          querier: client,
+        })
+        expect(await QueueRepository.getById(pool, messageId)).toBeNull()
+      })
+
+      const message = await QueueRepository.getById(pool, messageId)
+      expect({ id: message?.id, payload: message?.payload }).toEqual({
+        id: messageId,
+        payload: { workspaceId: "ws_test_tx", testValue: "committed" },
+      })
+    })
   })
 
   describe("onDLQ hook", () => {

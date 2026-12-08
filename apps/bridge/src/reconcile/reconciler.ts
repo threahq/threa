@@ -15,7 +15,7 @@ import { ConversationCursorRepository, ThreadCursorRepository, type Conversation
 
 /** How far behind the high-water mark each walk starts again: edits whose events Slack lost heal within a day. */
 const OVERLAP_MICROS = 24 * 60 * 60 * 1_000_000
-/** How far back a conversation with no finished walk is read: the install backfill. */
+/** How far back a conversation with no acknowledged page is read: the install backfill. */
 const BACKFILL_MICROS = 30 * 24 * 60 * 60 * 1_000_000
 const USERS_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000
 
@@ -40,8 +40,9 @@ interface ListedConversation {
 const tsMicros = (ts: string) => slackTsToMicros(ts)
 
 /**
- * A message the previous finished walk did not see, or one changed since: anything older and unchanged is in memory.
- * A tombstone keeps no `edited`, so it is always sent again: it heals a delete whose event was lost.
+ * A message newer than the high-water mark the walk started from, or one changed since: anything at or below it and
+ * unchanged is in memory. A tombstone keeps no `edited`, so it is always sent again: it heals a delete whose event was
+ * lost.
  */
 function isNewOrEdited(message: SlackMessage, highWaterTs: string | null): boolean {
   return (
@@ -67,10 +68,12 @@ function isSlackFailure(error: unknown): error is SlackApiError | SlackHttpError
  * page. Never infers a delete from a message missing in history (a delete is terminal and only Slack says so: an event,
  * or a tombstone standing in a deleted thread parent's place).
  *
- * A conversation's history is walked newest page first, between the walk's floor (the high-water mark less a day,
- * or 30 days back for a conversation never finished) and now. Each acknowledged page is recorded, so a walk cut short
- * by a crash, a redeploy or memory being down resumes at the page it stopped on. Threads are walked oldest reply first
- * and keep their own cursor.
+ * A walk reads a conversation's history between its floor (the high-water mark less a day, or 30 days back for a
+ * conversation without one) and now, holding every page and delivering nothing, then delivers it oldest page first,
+ * because memory places each message after the ones older than it. Each page goes out with the threads of its parents,
+ * and once memory acknowledged both the high-water mark moves to the page's newest message: everything at or below it
+ * is in memory, so a walk cut short by a crash, a redeploy or memory being down leaves the next walk to start from it.
+ * Threads are walked oldest reply first and keep their own cursor.
  */
 export class Reconciler {
   private reconciling = false
@@ -101,7 +104,7 @@ export class Reconciler {
 
   /**
    * `slack.backfill`: the installer's author first, so memory knows them before any message names them, then every
-   * conversation they are in. Re-entrant: finished conversations cost one page, unfinished ones resume.
+   * conversation they are in. Re-entrant: each conversation is read again from its high-water mark less a day.
    */
   async backfill(slackUserId: string): Promise<void> {
     if (!(await this.deliverInstaller(slackUserId))) return
@@ -253,28 +256,19 @@ export class Reconciler {
   private async syncHistory(session: SlackTokenSession, channelId: string): Promise<void> {
     const { pool, tenantId } = this.deps
     let cursor: ConversationCursor = await ConversationCursorRepository.ensure(pool, tenantId, channelId)
-    const floorTs =
-      cursor.walkFloorTs ??
-      microsToSlackTs(
-        cursor.historyTs === null ? Date.now() * 1000 - BACKFILL_MICROS : tsMicros(cursor.historyTs) - OVERLAP_MICROS
-      )
+    const startedAtTs = cursor.historyTs
+    const floorTs = microsToSlackTs(
+      startedAtTs === null ? Date.now() * 1000 - BACKFILL_MICROS : tsMicros(startedAtTs) - OVERLAP_MICROS
+    )
+    const pages = await this.readHistory(session, channelId, floorTs)
+    if (!pages) {
+      logger.info({ channelId }, "No installed user can read this conversation any more; its cursor stays")
+      return
+    }
     const threadsChecked = new Set<string>()
 
-    for (;;) {
-      const page = await session.withToken(({ token }) =>
-        this.deps.slack.conversationsHistory(token, {
-          channel: channelId,
-          oldest: floorTs,
-          latest: cursor.walkLatestTs ?? undefined,
-          cursor: null,
-        })
-      )
-      if (!page) {
-        logger.info({ channelId }, "No installed user can read this conversation any more; its cursor stays")
-        return
-      }
-      const ascending = [...page.items].reverse()
-      const kept = ascending.filter((message) => isNewOrEdited(message, cursor.historyTs))
+    for (const [index, ascending] of pages.entries()) {
+      const kept = ascending.filter((message) => isNewOrEdited(message, startedAtTs))
       if (!(await this.deliverPage(session, channelId, kept, { channelId, what: "history" }))) return
 
       const parents = ascending.filter(isThreadParent)
@@ -293,30 +287,18 @@ export class Reconciler {
         if (!(await this.syncThread(session, channelId, parent.ts, stored))) return
       }
 
-      const oldest = ascending[0]
-      const newest = ascending.at(-1)
-      const finished = page.nextCursor === null || !oldest || !newest
-      const moved = finished
-        ? await ConversationCursorRepository.finishWalk(pool, {
-            tenantId,
-            channelId,
-            expectedVersion: cursor.version,
-            historyTs: this.highWater([cursor.historyTs, cursor.walkTopTs, newest?.ts ?? null]),
-          })
-        : await ConversationCursorRepository.advanceWalk(pool, {
-            tenantId,
-            channelId,
-            expectedVersion: cursor.version,
-            walkFloorTs: floorTs,
-            walkLatestTs: oldest.ts,
-            walkTopTs: cursor.walkTopTs ?? newest.ts,
-          })
+      const moved = await ConversationCursorRepository.advance(pool, {
+        tenantId,
+        channelId,
+        expectedVersion: cursor.version,
+        historyTs: this.highWater([cursor.historyTs, ascending.at(-1)?.ts ?? null]),
+        walkFinished: index === pages.length - 1,
+      })
       if (!moved) {
         logger.info({ channelId }, "Another walk moved this conversation's cursor first; leaving it to that walk")
         return
       }
       cursor = moved
-      if (finished) break
     }
 
     // A reply to a thread whose parent is older than the floor never surfaces in history; threads that had a reply
@@ -325,6 +307,31 @@ export class Reconciler {
     for (const [threadTs, stored] of active) {
       if (threadsChecked.has(threadTs)) continue
       if (!(await this.syncThread(session, channelId, threadTs, stored))) return
+    }
+  }
+
+  /**
+   * Every page of history after `floorTs`, read newest first as Slack serves them and returned oldest page first, each
+   * page ascending. Always at least one page, so a walk over an empty window still ends. Null when no installed user
+   * can read the conversation.
+   */
+  private async readHistory(
+    session: SlackTokenSession,
+    channelId: string,
+    floorTs: string
+  ): Promise<SlackMessage[][] | null> {
+    const pages: SlackMessage[][] = []
+    let latest: string | undefined
+    for (;;) {
+      const page = await session.withToken(({ token }) =>
+        this.deps.slack.conversationsHistory(token, { channel: channelId, oldest: floorTs, latest, cursor: null })
+      )
+      if (!page) return null
+      const ascending = [...page.items].reverse()
+      pages.unshift(ascending)
+      const oldest = ascending[0]
+      if (page.nextCursor === null || !oldest) return pages
+      latest = oldest.ts
     }
   }
 

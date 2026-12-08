@@ -79,6 +79,7 @@ export const OutboxRepository = {
     return mapRowToOutbox(result.rows[0]) as OutboxEvent<T>
   },
 
+  /** Ids follow `entries` order, which listeners read as the order the events happened. */
   async insertMany<T extends string>(
     client: Querier,
     entries: Array<{ eventType: T; payload: Record<string, unknown> }>
@@ -90,7 +91,9 @@ export const OutboxRepository = {
 
     const result = await client.query<OutboxRow>(
       `INSERT INTO outbox (event_type, payload)
-       SELECT * FROM unnest($1::text[], $2::jsonb[])
+       SELECT entry.event_type, entry.payload
+       FROM unnest($1::text[], $2::jsonb[]) WITH ORDINALITY AS entry(event_type, payload, ordinal)
+       ORDER BY entry.ordinal
        RETURNING id, event_type, payload, created_at`,
       [eventTypes, payloads]
     )

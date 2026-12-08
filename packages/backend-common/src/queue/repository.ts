@@ -137,6 +137,14 @@ function mapRowToMessage(row: QueueMessageRow): QueueMessage {
 }
 
 /**
+ * The queue message aliased `alias` has not finished: it is not completed, cancelled or dead-lettered. The same three
+ * columns are the partial predicate of `idx_queue_messages_available`.
+ */
+export function unfinishedQueueMessageSql(alias = "queue_messages") {
+  return sql.raw(`${alias}.completed_at IS NULL AND ${alias}.cancelled_at IS NULL AND ${alias}.dlq_at IS NULL`)
+}
+
+/**
  * Claimable right now — the batchClaimMessages predicate without its workspace
  * filter or terminal-state guards, which the depth query applies as a WHERE so
  * the partial index can serve it.
@@ -218,9 +226,7 @@ export const QueueRepository = {
             AND workspace_id = ${params.workspaceId}
             AND process_after <= ${params.now}
             AND (claimed_until IS NULL OR claimed_until < ${params.now})
-            AND completed_at IS NULL
-            AND cancelled_at IS NULL
-            AND dlq_at IS NULL
+            AND ${unfinishedQueueMessageSql()}
           ORDER BY process_after ASC
           LIMIT ${params.limit}
           FOR UPDATE SKIP LOCKED
@@ -277,9 +283,7 @@ export const QueueRepository = {
         SET claimed_until = GREATEST(claimed_until, ${params.claimedUntil})
         WHERE id = ANY(${params.messageIds})
           AND claimed_by = ${params.claimedBy}
-          AND completed_at IS NULL
-          AND cancelled_at IS NULL
-          AND dlq_at IS NULL
+          AND ${unfinishedQueueMessageSql()}
       `
     )
 
@@ -321,9 +325,7 @@ export const QueueRepository = {
         WHERE id = ${claim.messageId}
           AND claimed_by = ${claim.claimedBy}
           AND claimed_count = ${claim.claimedCount}
-          AND completed_at IS NULL
-          AND cancelled_at IS NULL
-          AND dlq_at IS NULL
+          AND ${unfinishedQueueMessageSql()}
         FOR UPDATE
       `
     )
@@ -503,9 +505,7 @@ export const QueueRepository = {
           COUNT(*) FILTER (WHERE ${CLAIMABLE_NOW_PREDICATE}) AS pending,
           MIN(process_after) FILTER (WHERE ${CLAIMABLE_NOW_PREDICATE}) AS oldest_pending_at
         FROM queue_messages
-        WHERE completed_at IS NULL
-          AND cancelled_at IS NULL
-          AND dlq_at IS NULL
+        WHERE ${unfinishedQueueMessageSql()}
         GROUP BY queue_name
       `
     )

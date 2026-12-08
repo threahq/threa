@@ -4,6 +4,7 @@ import {
   MemoryModes,
   type IngestOp,
   type JSONContent,
+  type MemoryMode,
   type StreamType,
   type Visibility,
 } from "@threahq/types"
@@ -119,6 +120,20 @@ export const IngestRepository = {
       membersVersion: Number(row.members_version),
       external: row.external,
     }))
+  },
+
+  /**
+   * Each stream's memory mode, its row held against a switch until the transaction ends: a switch to off returns only
+   * once every batch that read the stream as on has committed.
+   */
+  async lockMemoryModes(db: Querier, workspaceId: string, streamIds: string[]): Promise<Map<string, MemoryMode>> {
+    if (streamIds.length === 0) return new Map()
+    const result = await db.query<{ id: string; memory_mode: MemoryMode }>(sql`
+      SELECT id, memory_mode FROM streams
+      WHERE workspace_id = ${workspaceId} AND id = ANY(${streamIds})
+      FOR SHARE
+    `)
+    return new Map(result.rows.map((row) => [row.id, row.memory_mode]))
   },
 
   /** The source's containers whose memory is switched off. */

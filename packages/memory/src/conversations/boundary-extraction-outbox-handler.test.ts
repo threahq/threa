@@ -3,6 +3,7 @@ import type { OutboxEvent } from "@threahq/backend-common"
 import { MemoryJobQueues as JobQueues } from "../jobs"
 import { openStreamGate } from "../open-host"
 import { BoundaryExtractionHandler } from "./boundary-extraction-outbox-handler"
+import { PendingPlacementRepository } from "./pending-placement-repository"
 
 class TestableBoundaryExtractionHandler extends BoundaryExtractionHandler {
   run(event: OutboxEvent): Promise<void> {
@@ -10,11 +11,14 @@ class TestableBoundaryExtractionHandler extends BoundaryExtractionHandler {
   }
 }
 
-function createHandler(isSharedCopy: boolean) {
+function createHandler(isSharedCopy: boolean, joinsLine = true) {
   spyOn(openStreamGate, "isMirror").mockResolvedValue(isSharedCopy)
-  const send = mock(async () => "job_1")
-  const handler = new TestableBoundaryExtractionHandler({} as any, { send } as any, openStreamGate)
-  return { handler, send }
+  const enqueue = spyOn(PendingPlacementRepository, "enqueue").mockResolvedValue(joinsLine)
+  const send = mock(async (..._args: unknown[]) => "job_1")
+  const client = { query: mock(async () => ({ rows: [], rowCount: 0 })), release: () => {} }
+  const pool = { connect: async () => client }
+  const handler = new TestableBoundaryExtractionHandler(pool as any, { send } as any, openStreamGate)
+  return { handler, send, client, enqueue }
 }
 
 const messageCreated = {
@@ -45,15 +49,30 @@ describe("BoundaryExtractionHandler — shared copies", () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it("should queue boundary extraction when the message is in a local stream", async () => {
-    const { handler, send } = createHandler(false)
+  it("should queue boundary extraction with its line row's job id, in the same transaction, for a local stream", async () => {
+    const { handler, send, client, enqueue } = createHandler(false)
 
     await handler.run(messageCreated)
 
-    expect(send).toHaveBeenCalledWith(JobQueues.BOUNDARY_EXTRACT, {
-      messageId: "msg_test",
-      streamId: "stream_test",
-      workspaceId: "ws_test",
+    const [[enqueueDb, row]] = enqueue.mock.calls
+    expect({ enqueueDb, isQueueId: row.queueMessageId.startsWith("queue_"), sends: send.mock.calls }).toEqual({
+      enqueueDb: client as never,
+      isQueueId: true,
+      sends: [
+        [
+          JobQueues.BOUNDARY_EXTRACT,
+          { messageId: "msg_test", streamId: "stream_test", workspaceId: "ws_test" },
+          { messageId: row.queueMessageId, querier: client },
+        ],
+      ],
     })
+  })
+
+  it("should queue nothing when the message already holds a line row", async () => {
+    const { handler, send } = createHandler(false, false)
+
+    await handler.run(messageCreated)
+
+    expect(send).not.toHaveBeenCalled()
   })
 })

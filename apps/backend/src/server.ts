@@ -129,6 +129,7 @@ import {
   BoundaryExtractionService,
   BoundaryExtractionHandler,
   createBoundaryExtractionWorker,
+  deferWaitingPlacement,
   createStalenessSweepWorker,
   createBoundaryExtractor,
   StubBoundaryExtractor,
@@ -507,7 +508,7 @@ export async function startServer(): Promise<ServerInstance> {
     queueRepository: QueueRepository,
     tokenPoolRepository: TokenPoolRepository,
     metrics: queueMetrics,
-    deferFor: deferSpendDeniedJob,
+    deferFor: (error) => deferWaitingPlacement(error) ?? deferSpendDeniedJob(error),
     pollIntervalMs: Number(process.env.QUEUE_POLL_INTERVAL_MS) || 500,
     refillDebounceMs: 100,
     processingConcurrency: 3,
@@ -1546,7 +1547,7 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  const boundaryExtractionWorker = createBoundaryExtractionWorker({ service: boundaryExtractionService })
+  const boundaryExtractionWorker = createBoundaryExtractionWorker({ pool, service: boundaryExtractionService })
   jobQueue.registerHandler(JobQueues.BOUNDARY_EXTRACT, boundaryExtractionWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
