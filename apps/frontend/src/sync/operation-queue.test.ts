@@ -153,13 +153,13 @@ describe("doc_update operations", () => {
     const table = getActiveDb().pendingOperations
     const update = table.update.bind(table)
     let merged = false
-    vi.spyOn(table, "update").mockImplementation(async (...args: Parameters<typeof table.update>) => {
+    vi.spyOn(table, "update").mockImplementation((async (...args: Parameters<typeof table.update>) => {
       if (!merged) {
         merged = true
         await enqueueDocUpdate(workspaceId, "stream_doc", laterEdit)
       }
       return update(...args)
-    })
+    }) as typeof table.update)
 
     await process(scheduledServiceRejectingWith(new Error("unused")))
 

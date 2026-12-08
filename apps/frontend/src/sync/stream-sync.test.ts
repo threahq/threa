@@ -3608,7 +3608,7 @@ describe("registerStreamSocketHandlers — guarded live patches", () => {
     cleanup()
   })
 
-  function appendPayload(eventType: string) {
+  function appendPayload(eventType: StreamEvent["eventType"]) {
     return {
       workspaceId: "ws_1",
       streamId: STREAM_ID,
@@ -3683,12 +3683,12 @@ describe("registerStreamSocketHandlers — guarded live patches", () => {
     },
     {
       event: "stream:agent_follow_up_scheduled",
-      payload: appendPayload("agent_follow_up:scheduled"),
+      payload: appendPayload("agent:follow_up_scheduled"),
       queryKey: agentOutcomeKeys.all,
     },
     {
       event: "stream:agent_follow_up_cancelled",
-      payload: appendPayload("agent_follow_up:cancelled"),
+      payload: appendPayload("agent:follow_up_cancelled"),
       queryKey: agentOutcomeKeys.all,
     },
   ])("should invalidate $queryKey when $event lands", async ({ event, payload, queryKey }) => {
