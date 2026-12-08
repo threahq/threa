@@ -1,4 +1,5 @@
 import { logger } from "../../../lib/logger"
+import { VOICE_PROVIDER_FLUSH_WAIT_MS } from "@threahq/types"
 import { voiceConfig } from "../config"
 import type {
   TranscriptionStrategy,
@@ -26,7 +27,7 @@ const MAX_KEYTERMS = 50
 const MAX_KEYTERM_LENGTH = 20
 /** PCM16 mono: 2 bytes/sample, so ms = bytes / (2 * 16000 / 1000) = bytes / 32. */
 const BYTES_PER_MS = (SAMPLE_RATE_HZ * 2) / 1000
-const FLUSH_FINAL_WAIT_MS = 1500
+const FLUSH_FINAL_WAIT_MS = VOICE_PROVIDER_FLUSH_WAIT_MS
 const FLUSH_FINAL_QUIET_MS = 100
 
 /**

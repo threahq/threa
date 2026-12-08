@@ -4,7 +4,7 @@
  */
 
 import { parseModelId, type ReasoningEffort } from "@threahq/agent-runtime"
-import { VOICE_STEERING_BASE_TERMS, VOICE_STEERING_WORDS_MAX } from "@threahq/types"
+import { VOICE_POLISH_FINAL_DEADLINE_MS, VOICE_STEERING_BASE_TERMS, VOICE_STEERING_WORDS_MAX } from "@threahq/types"
 
 export const VOICE_DEFAULT_MODEL = "elevenlabs:scribe-v2-realtime"
 
@@ -96,7 +96,7 @@ export interface VoicePolishConfig {
 export const voicePolishConfig: VoicePolishConfig = {
   model: "openrouter:openai/gpt-6-luna",
   liveTimeoutMs: 6500,
-  finalTimeoutMs: 8000,
+  finalTimeoutMs: VOICE_POLISH_FINAL_DEADLINE_MS,
   maxTokens: 2048,
   temperature: 0.2,
   reasoningEffort: "medium",

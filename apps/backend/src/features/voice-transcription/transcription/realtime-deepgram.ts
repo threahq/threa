@@ -1,4 +1,5 @@
 import { logger } from "../../../lib/logger"
+import { VOICE_PROVIDER_FLUSH_WAIT_MS } from "@threahq/types"
 import { voiceConfig } from "../config"
 import type {
   TranscriptionStrategy,
@@ -58,7 +59,7 @@ export class RealtimeDeepgramStrategy implements TranscriptionStrategy {
  * sub-second; the cap is just a safety net so the gateway doesn't hang on a
  * dead upstream.
  */
-const FLUSH_FINAL_WAIT_MS = 1500
+const FLUSH_FINAL_WAIT_MS = VOICE_PROVIDER_FLUSH_WAIT_MS
 
 class DeepgramSession implements TranscriptionSession {
   private readonly deltaCallbacks: Array<(delta: TranscriptionDelta) => void> = []
