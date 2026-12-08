@@ -19,6 +19,11 @@ import { ConversationCursorRepository, ThreadCursorRepository, type Conversation
 const OVERLAP_MICROS = 24 * 60 * 60 * 1_000_000
 /** How far back a conversation with no acknowledged page is read: the install backfill. */
 export const BACKFILL_MICROS = 30 * 24 * 60 * 60 * 1_000_000
+/**
+ * How often a walk reads the whole backfill window again: a reply to a thread quiet for over a day, or an edit to an
+ * older message, whose event Slack lost, heals within this.
+ */
+const DEEP_WALK_INTERVAL_MS = 24 * 60 * 60 * 1000
 const USERS_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000
 
 interface ReconcilerDeps {
@@ -72,8 +77,9 @@ function isSlackFailure(error: unknown): error is SlackApiError | SlackHttpError
  * page, a message it refused for good dropped from it. Never infers a delete from a message missing in history (a delete is terminal and only Slack says so: an event,
  * or a tombstone standing in a deleted thread parent's place).
  *
- * A walk reads a conversation's history between its floor (the high-water mark less a day, or 30 days back for a
- * conversation without one) and now, holding every page and delivering nothing, then delivers it oldest page first,
+ * A walk reads a conversation's history between its floor (the high-water mark less a day; 30 days back for a
+ * conversation without one, and once a day for every other) and now, holding every page and delivering nothing, then
+ * sends what is new or edited since the high-water mark oldest page first,
  * because memory places each message after the ones older than it. Each page goes out with the threads of its parents,
  * and once memory acknowledged both the high-water mark moves to the page's newest message: everything at or below it
  * is in memory, so a walk cut short by a crash, a redeploy or memory being down leaves the next walk to start from it.
@@ -269,9 +275,16 @@ export class Reconciler {
     const { pool, tenantId } = this.deps
     let cursor: ConversationCursor = await ConversationCursorRepository.ensure(pool, tenantId, channelId)
     const startedAtTs = cursor.historyTs
-    const floorTs = microsToSlackTs(
-      startedAtTs === null ? Date.now() * 1000 - BACKFILL_MICROS : tsMicros(startedAtTs) - OVERLAP_MICROS
-    )
+    const backfillFloorMicros = Date.now() * 1000 - BACKFILL_MICROS
+    const overlapFloorMicros = startedAtTs === null ? backfillFloorMicros : tsMicros(startedAtTs) - OVERLAP_MICROS
+    const deep =
+      startedAtTs === null ||
+      cursor.deepWalkedAt === null ||
+      Date.now() - cursor.deepWalkedAt.getTime() >= DEEP_WALK_INTERVAL_MS
+    const floorTs = microsToSlackTs(deep ? Math.min(backfillFloorMicros, overlapFloorMicros) : overlapFloorMicros)
+    // Threads are read again when a parent says they have a reply memory lacks, or when their latest reply is within
+    // the overlap, which heals recent edits.
+    const threadFloorTs = microsToSlackTs(overlapFloorMicros)
     const pages = await this.readHistory(session, channelId, floorTs)
     if (!pages) {
       logger.info({ channelId }, "No installed user can read this conversation any more; its cursor stays")
@@ -294,7 +307,9 @@ export class Reconciler {
         threadsChecked.add(parent.ts)
         const stored = threadCursors.get(parent.ts) ?? null
         const quiet =
-          stored !== null && tsMicros(parent.latest_reply) <= tsMicros(stored) && tsMicros(stored) <= tsMicros(floorTs)
+          stored !== null &&
+          tsMicros(parent.latest_reply) <= tsMicros(stored) &&
+          tsMicros(stored) <= tsMicros(threadFloorTs)
         if (quiet) continue
         if (!(await this.syncThread(session, channelId, parent.ts, stored))) return
       }
@@ -305,6 +320,7 @@ export class Reconciler {
         expectedVersion: cursor.version,
         historyTs: this.highWater([cursor.historyTs, ascending.at(-1)?.ts ?? null]),
         walkFinished: index === pages.length - 1,
+        deep,
       })
       if (!moved) {
         logger.info({ channelId }, "Another walk moved this conversation's cursor first; leaving it to that walk")
@@ -315,7 +331,7 @@ export class Reconciler {
 
     // A reply to a thread whose parent is older than the floor never surfaces in history; threads that had a reply
     // inside the overlap are read again, which also heals their recent edits.
-    const active = await ThreadCursorRepository.listRepliedSince(pool, tenantId, channelId, floorTs)
+    const active = await ThreadCursorRepository.listRepliedSince(pool, tenantId, channelId, threadFloorTs)
     for (const [threadTs, stored] of active) {
       if (threadsChecked.has(threadTs)) continue
       if (!(await this.syncThread(session, channelId, threadTs, stored))) return

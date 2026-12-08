@@ -241,6 +241,45 @@ describe("Slack reconciler", () => {
     })
   })
 
+  test("3a. a lost reply to a thread quiet for over a day, and a lost edit older than a day, heal on the daily walk back over 30 days", async () => {
+    workspace.replies.set(`${GENERAL}:${m3.ts}`, [r1])
+    m3.reply_count = 1
+    m3.latest_reply = r1.ts
+    await reconciler.backfill("U0SYNTHA1")
+    const r3 = syntheticMessage(tsAgo(60, 330), "U0SYNTHA2", "A late reply", { thread_ts: m3.ts })
+    workspace.replies.get(`${GENERAL}:${m3.ts}`)!.push(r3)
+    m3.reply_count = 2
+    m3.latest_reply = r3.ts
+    m2.edited = { user: "U0SYNTHA2", ts: tsAgo(90) }
+    m2.text = "Five days back, edited"
+    fakeIngest.reset()
+    await reconciler.reconcile()
+    const withinTheDay = sentMessageIds()
+
+    await db.pool.query(sql`
+      UPDATE slack_conversation_cursors SET deep_walked_at = NOW() - INTERVAL '25 hours'
+      WHERE tenant_id = ${SYNTHETIC_TENANT_ID} AND channel_id = ${GENERAL}
+    `)
+    fakeIngest.reset()
+    await reconciler.reconcile()
+    const aDayLater = sentMessageIds()
+    fakeIngest.reset()
+    await reconciler.reconcile()
+
+    expect({
+      withinTheDay,
+      aDayLater,
+      nextPass: sentMessageIds(),
+      thread: await threadCursor(m3.ts),
+    }).toEqual({
+      withinTheDay: [],
+      aDayLater: [id(m2), id(r3)],
+      // The edited m2 is not sent again: the walk a day later recorded itself, so this pass reads back 24 hours only.
+      nextPass: [],
+      thread: r3.ts,
+    })
+  })
+
   describe("a message memory refuses for good", () => {
     async function walkTwice(): Promise<unknown> {
       const outcome = await reconciler.backfill("U0SYNTHA1").then(
@@ -312,13 +351,13 @@ describe("Slack reconciler", () => {
     fakeIngest.reset()
     await reconciler.backfill("U0SYNTHA1")
 
-    // The next walk reads from a day before m3, so m3 is read again and dropped as unchanged.
+    // No walk over the 30 days has finished yet, so the next one reads them all again and drops m2 and m3 as unchanged.
     expect({ crashed, interrupted, firstRun, resumed: sentMessageIds(), final: await cursor() }).toEqual({
       crashed: "Backfill of U0SYNTHA1 failed in 1 of 1 conversations",
       interrupted: { history_ts: m3.ts, backfill_done: false, version: 2 },
       firstRun: [id(m2), id(m3)],
       resumed: [id(m4), id(m5)],
-      final: { history_ts: m5.ts, backfill_done: true, version: 5 },
+      final: { history_ts: m5.ts, backfill_done: true, version: 6 },
     })
   })
 
