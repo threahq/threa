@@ -123,6 +123,85 @@ export const FAKE_RECALL = {
   outcome: "recalled",
 }
 
+const GENERAL = { id: "stream_1", type: "channel", name: "general" }
+
+const FAKE_CHANNEL_HIT = {
+  id: "msg_1",
+  streamId: GENERAL.id,
+  sequence: "1",
+  content: "Synthetic launch moves to the second week of March",
+  authorId: "usr_ada",
+  authorType: "user",
+  replyCount: 1,
+  metadata: {},
+  createdAt: "2026-03-02T09:00:00.000Z",
+  rank: 0.032,
+  permalink: FAKE_PERMALINK as string | null,
+  authorName: "Synthetic Ada" as string | null,
+  stream: GENERAL,
+  rootStream: null as typeof GENERAL | null,
+}
+
+/** A thread reply: the thread has no name, the channel it hangs under does; the source gave it no link. */
+const FAKE_THREAD_HIT = {
+  ...FAKE_CHANNEL_HIT,
+  id: "msg_3",
+  streamId: "stream_thread",
+  replyCount: 0,
+  content: "Partners hear about the move first",
+  authorId: "usr_bea",
+  createdAt: "2026-03-02T09:05:00.000Z",
+  rank: 0.016,
+  permalink: null,
+  authorName: "Synthetic Bea",
+  stream: { id: "stream_thread", type: "thread", name: null },
+  rootStream: GENERAL,
+}
+
+/** The service's `POST /search` answer: two ranked hits, the channel one inside a conversation, and one memo. */
+export const FAKE_MESSAGE_SEARCH = {
+  results: [FAKE_CHANNEL_HIT, FAKE_THREAD_HIT],
+  clusters: [
+    {
+      conversation: {
+        id: "conv_1",
+        streamId: GENERAL.id,
+        topicSummary: "Launch date",
+        summary: "The team moves the synthetic launch to March.",
+        status: "active",
+        messageCount: 2,
+        participantIds: ["usr_ada", "usr_bea"],
+        firstMessageId: "msg_1",
+        firstMessageAt: "2026-03-02T09:00:00.000Z",
+        lastMessageAt: "2026-03-02T09:01:00.000Z",
+      },
+      streamId: GENERAL.id,
+      matchedVia: ["message", "memory"],
+      hits: [FAKE_CHANNEL_HIT],
+      memoIds: [FAKE_SEARCH_RESULT.memo.id],
+      score: 0.048,
+    },
+    {
+      conversation: null,
+      streamId: "stream_thread",
+      matchedVia: ["message"],
+      hits: [FAKE_THREAD_HIT],
+      memoIds: [],
+      score: 0.016,
+    },
+  ],
+  memos: [FAKE_SEARCH_RESULT],
+  refine: null as { applied: boolean; note: string | null } | null,
+  semantic: "applied",
+}
+
+/** The answer when the budget ran out before the query was embedded and the refine call failed; asked for with query "spent". */
+export const FAKE_KEYWORD_ONLY_SEARCH = {
+  ...FAKE_MESSAGE_SEARCH,
+  refine: { applied: false, note: null },
+  semantic: "ai_budget_spent",
+}
+
 export const FAKE_USER_CODE = "BCDF-GHJK"
 
 const fakeChannel = (id: string, name: string | null, fields: Record<string, unknown> = {}) => ({
@@ -217,6 +296,10 @@ export function startFakeMemoryService(): FakeMemoryService {
         return json(200, { data: [owned ? FAKE_OWED_RESULT : FAKE_SEARCH_RESULT] })
       }
       if (route === "POST /memos/recall") return json(200, FAKE_RECALL)
+      if (route === "POST /search") {
+        const spent = (body as { query?: string }).query === "spent"
+        return json(200, spent ? FAKE_KEYWORD_ONLY_SEARCH : FAKE_MESSAGE_SEARCH)
+      }
       if (route === "GET /memos/memo_1") return json(200, { data: FAKE_DETAIL })
       if (route === "GET /memos/memo_owed") return json(200, { data: FAKE_OWED_DETAIL })
       if (route === "GET /memos/memo_0") return json(200, { data: FAKE_SUPERSEDED_DETAIL })

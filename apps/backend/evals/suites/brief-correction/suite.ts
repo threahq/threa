@@ -51,9 +51,8 @@ import {
   buildAgentMessageContent,
 } from "../../../src/features/agents"
 import { AttachmentService, createMalwareScanner } from "../../../src/features/attachments"
-import { SearchService, SearchQueryExpander, SearchRefiner } from "../../../src/features/search"
 import { UserPreferencesService } from "../../../src/features/user-preferences"
-import { createThreaMemoryHost } from "../../../src/features/memos"
+import { createThreaMemoryHost, threaStreamGate } from "../../../src/features/memos"
 import {
   EmbeddingService,
   DecisionsRelevanceScorer,
@@ -61,6 +60,9 @@ import {
   PreparedRecall,
   PREPARED_RECALL_QUESTION,
   Reranker,
+  SearchService,
+  SearchQueryExpander,
+  SearchRefiner,
 } from "@threahq/memory"
 import {
   StreamRepository,
@@ -216,6 +218,7 @@ async function runBriefCorrectionTask(input: BriefCorrectionInput, ctx: EvalCont
       }),
       memoSearch: memoExplorerService,
       refiner: new SearchRefiner({ ai: ctx.ai }),
+      streams: threaStreamGate,
     })
     const conversationSummaryService = new ConversationSummaryService({
       ai: ctx.ai,

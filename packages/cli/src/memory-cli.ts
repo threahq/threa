@@ -19,7 +19,7 @@ const REGISTRY = new Map(MEMORY_COMMANDS.map((c) => [c.name, c]))
 function topHelp(): string {
   const width = Math.max(...MEMORY_COMMANDS.map((c) => c.name.length))
   return [
-    "memory: search and recall the memos captured from a team's conversations.",
+    "memory: search and recall the memos captured from a team's conversations, and search the messages themselves.",
     "",
     "Usage: memory <command> [args] [flags]",
     "",

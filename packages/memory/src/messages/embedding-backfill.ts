@@ -1,11 +1,11 @@
 import { AuthorTypes } from "@threahq/types"
-import { composeSql, sql } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
-import { logger } from "../../lib/logger"
-import { MessageRepository, type Message } from "../messaging"
-import type { EmbeddingServiceLike } from "@threahq/memory"
-import { hashEmbeddingText } from "@threahq/memory"
-import { loadMessageEmbeddingText } from "./message-embedding-text"
+import { chunkIds, composeSql, logger, registerBackfill, type BackfillContext } from "@threahq/backend-common"
+import { RecordMessageRepository, type RecordMessage } from "@threahq/record"
+import type { StreamGate } from "../host"
+import type { EmbeddingServiceLike } from "../memos/embedding-service"
+import { hashEmbeddingText } from "../memos/embedding-write-guard"
+import { loadMessageEmbeddingText } from "./embedding-text"
+import { MessageIndexRepository } from "./repository"
 
 /** The embeddings API caps tokens per request, and a chunk can hold up to 500 messages of up to 8k chars each. */
 const EMBED_SUB_BATCH_SIZE = 100
@@ -13,24 +13,29 @@ const EMBED_SUB_BATCH_SIZE = 100
 export type MessageEmbeddingChunk = { ids: string[] }
 
 /**
- * Same eligibility the live path applies (`EmbeddingHandler` + `createEmbeddingWorker`):
+ * Same eligibility the live path applies (`MessageEmbeddingHandler` + `createMessageEmbeddingWorker`):
  * non-system, non-deleted, non-sealed, at least 10 chars of content. Shared via
  * `composeSql` fragment nesting between `plan` and `processChunk`'s process-time
  * recheck (INV-20) so the two can't drift.
  */
-const ELIGIBLE_PREDICATE = sql`
-  NOT EXISTS (SELECT 1 FROM e2e_streams e WHERE e.stream_id = m.stream_id AND e.workspace_id = m.workspace_id)
+function eligiblePredicate(streams: StreamGate, workspaceId: string) {
+  return composeSql`
+  NOT ${streams.sealedStreamSql(workspaceId, "m.stream_id")}
   AND m.deleted_at IS NULL
   AND m.author_type <> ${AuthorTypes.SYSTEM}
   AND length(btrim(m.content_markdown)) >= 10
 `
+}
 
-export async function plan(ctx: BackfillContext, workspaceId: string): Promise<MessageEmbeddingChunk[]> {
+export async function plan(
+  ctx: BackfillContext & { streams: StreamGate },
+  workspaceId: string
+): Promise<MessageEmbeddingChunk[]> {
   const result = await ctx.pool.query<{ id: string }>(composeSql`
     SELECT m.id
     FROM messages m
     WHERE m.workspace_id = ${workspaceId}
-      AND ${ELIGIBLE_PREDICATE}
+      AND ${eligiblePredicate(ctx.streams, workspaceId)}
     ORDER BY m.id
   `)
   return chunkIds(result.rows.map((row) => row.id)).map((ids) => ({ ids }))
@@ -38,6 +43,7 @@ export async function plan(ctx: BackfillContext, workspaceId: string): Promise<M
 
 export interface MessageEmbeddingBackfillContext extends BackfillContext {
   embeddingService: EmbeddingServiceLike
+  streams: StreamGate
 }
 
 export async function processChunk(
@@ -47,9 +53,9 @@ export async function processChunk(
 ): Promise<{ processed: number }> {
   if (chunk.ids.length === 0) return { processed: 0 }
 
-  const byId = await MessageRepository.findByIds(ctx.pool, workspaceId, chunk.ids)
+  const byId = await RecordMessageRepository.findByIds(ctx.pool, workspaceId, chunk.ids)
 
-  // Recheck ELIGIBLE_PREDICATE at process time, workspace-scoped (INV-8): a
+  // Recheck the eligibility predicate at process time, workspace-scoped (INV-8): a
   // message that lost eligibility since `plan` (deleted, its stream sealed)
   // is dropped instead of being embedded on a stale assumption.
   const eligible = await ctx.pool.query<{ id: string }>(composeSql`
@@ -57,15 +63,20 @@ export async function processChunk(
     FROM messages m
     WHERE m.workspace_id = ${workspaceId}
       AND m.id = ANY(${chunk.ids}::text[])
-      AND ${ELIGIBLE_PREDICATE}
+      AND ${eligiblePredicate(ctx.streams, workspaceId)}
   `)
   const eligibleIds = new Set(eligible.rows.map((row) => row.id))
   const messages = chunk.ids
     .map((id) => byId.get(id))
-    .filter((message): message is Message => message !== undefined && eligibleIds.has(message.id))
+    .filter((message): message is RecordMessage => message !== undefined && eligibleIds.has(message.id))
 
-  const storedHashes = await MessageRepository.findEmbeddingSourceHashes(ctx.pool, workspaceId, chunk.ids)
-  const withText: Array<{ message: Message; text: string; sourceHash: string; expectedSourceHash: string | null }> = []
+  const storedHashes = await MessageIndexRepository.findEmbeddingSourceHashes(ctx.pool, workspaceId, chunk.ids)
+  const withText: Array<{
+    message: RecordMessage
+    text: string
+    sourceHash: string
+    expectedSourceHash: string | null
+  }> = []
   for (const message of messages) {
     const text = await loadMessageEmbeddingText(ctx.pool, workspaceId, message)
     if (text === null) {
@@ -88,7 +99,7 @@ export async function processChunk(
       sub.map((entry) => entry.text),
       { workspaceId, functionId: "message-embedding-backfill" }
     )
-    processed += await MessageRepository.updateEmbeddings(
+    processed += await MessageIndexRepository.updateEmbeddings(
       ctx.pool,
       workspaceId,
       sub.map((entry, index) => ({
@@ -96,6 +107,7 @@ export async function processChunk(
         embedding: embeddings[index]!,
         sourceHash: entry.sourceHash,
         expectedSourceHash: entry.expectedSourceHash,
+        observedContent: entry.message.contentMarkdown,
       }))
     )
   }
@@ -103,11 +115,14 @@ export async function processChunk(
   return { processed }
 }
 
-export function registerMessageEmbeddingBackfill(deps: { embeddingService: EmbeddingServiceLike }): void {
+export function registerMessageEmbeddingBackfill(deps: {
+  embeddingService: EmbeddingServiceLike
+  streams: StreamGate
+}): void {
   registerBackfill<MessageEmbeddingChunk>({
     name: "message-embeddings-context",
-    plan,
+    plan: (ctx, workspaceId) => plan({ ...ctx, streams: deps.streams }, workspaceId),
     processChunk: (ctx, workspaceId, chunk) =>
-      processChunk({ ...ctx, embeddingService: deps.embeddingService }, workspaceId, chunk),
+      processChunk({ ...ctx, embeddingService: deps.embeddingService, streams: deps.streams }, workspaceId, chunk),
   })
 }

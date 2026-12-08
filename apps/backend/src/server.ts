@@ -116,15 +116,8 @@ import {
   createDocMentionWorker,
 } from "./features/docs"
 import { AttachmentService, createAttachmentUploadSweepWorker } from "./features/attachments"
-import {
-  SearchService,
-  SearchQueryLogService,
-  SearchQueryExpander,
-  StubQueryExpander,
-  SearchRefiner,
-  StubSearchRefiner,
-} from "./features/search"
-import { EmbeddingHandler, createEmbeddingWorker, createThreaMemoryHost } from "./features/memos"
+import { SearchQueryLogService } from "./features/search"
+import { createThreaMemoryHost } from "./features/memos"
 import {
   BoundaryExtractionService,
   BoundaryExtractionHandler,
@@ -135,6 +128,8 @@ import {
   StubBoundaryExtractor,
   ConversationEmbeddingHandler,
   createConversationEmbeddingWorker,
+  MessageEmbeddingHandler,
+  createMessageEmbeddingWorker,
   EmbeddingService,
   MessageFormatter,
   createConversationAssigner,
@@ -153,6 +148,11 @@ import {
   PreparedRecall,
   PREPARED_RECALL_QUESTION,
   memoryCronSchedules,
+  SearchService,
+  SearchQueryExpander,
+  StubQueryExpander,
+  SearchRefiner,
+  StubSearchRefiner,
 } from "@threahq/memory"
 import { ConversationService } from "./features/conversations"
 import { UserPreferencesService } from "./features/user-preferences"
@@ -493,6 +493,7 @@ export async function startServer(): Promise<ServerInstance> {
     relevanceScorer: messageRelevanceScorer,
     memoSearch: memoExplorerService,
     refiner: searchRefiner,
+    streams: memoryHost.streams,
   })
   const searchQueryLogService = new SearchQueryLogService(pool)
 
@@ -1523,8 +1524,8 @@ export async function startServer(): Promise<ServerInstance> {
     { tier: QueueTiers.LIGHT, fairness: QueueFairness.NONE }
   )
 
-  const embeddingWorker = createEmbeddingWorker({ pool, embeddingService })
-  jobQueue.registerHandler(JobQueues.EMBEDDING_GENERATE, embeddingWorker, {
+  const embeddingWorker = createMessageEmbeddingWorker({ pool, embeddingService })
+  jobQueue.registerHandler(JobQueues.MESSAGE_EMBEDDING_GENERATE, embeddingWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
   })
@@ -1967,7 +1968,7 @@ export async function startServer(): Promise<ServerInstance> {
   const docMentionHandler = new DocMentionOutboxHandler(pool, jobQueue)
   const emojiUsageHandler = new EmojiUsageHandler(pool)
   const analyticsOutboxHandler = config.posthog ? new AnalyticsOutboxHandler(pool, analyticsReporter) : null
-  const embeddingHandler = new EmbeddingHandler(pool, jobQueue)
+  const embeddingHandler = new MessageEmbeddingHandler(pool, jobQueue, memoryHost.streams)
   const boundaryExtractionHandler = new BoundaryExtractionHandler(pool, jobQueue, memoryHost.streams)
   const memoAccumulatorHandler = new MemoAccumulatorHandler(pool, memoryHost.streams)
   const commandHandler = new CommandHandler(pool, jobQueue)

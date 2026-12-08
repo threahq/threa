@@ -6,7 +6,7 @@ import {
   SUMMARY_MAX_CHARS,
   TOPIC_MAX_CHARS,
   buildMessageEmbeddingText,
-} from "./message-embedding-text"
+} from "./embedding-text"
 
 describe("buildMessageEmbeddingText", () => {
   it("should render a header with the stream name when the stream is named", () => {

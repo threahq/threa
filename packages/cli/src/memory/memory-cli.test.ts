@@ -8,6 +8,7 @@ import { ISO_INSTANT_FORMAT } from "../ops"
 import {
   FAKE_CHANNELS,
   FAKE_DETAIL,
+  FAKE_MESSAGE_SEARCH,
   FAKE_PERMALINK,
   FAKE_RECALL,
   FAKE_SEARCH_RESULT,
@@ -41,6 +42,7 @@ test("every verb answers --json with the service's response unchanged, exit 0", 
     list: await memory(["list", "--json"]),
     get: await memory(["get", "memo_1", "--json"]),
     recall: await memory(["recall", "when", "is", "the", "launch?", "--json"]),
+    messages: await memory(["messages", "launch", "--json"]),
   }
 
   expect(
@@ -61,6 +63,85 @@ test("every verb answers --json with the service's response unchanged, exit 0", 
     list: { exitCode: 0, payload: { data: [FAKE_SEARCH_RESULT] } },
     get: { exitCode: 0, payload: { data: FAKE_DETAIL } },
     recall: { exitCode: 0, payload: FAKE_RECALL },
+    messages: { exitCode: 0, payload: FAKE_MESSAGE_SEARCH },
+  })
+})
+
+test("messages sends the query and every flag to /search, dates as UTC instants", async () => {
+  const result = await memory([
+    "messages",
+    "launch",
+    "date",
+    "--phrase",
+    "second week",
+    "--from",
+    "usr_ada",
+    "--type",
+    "channel",
+    "--type",
+    "thread",
+    "--after",
+    "2026-03-01",
+    "--before",
+    "2026-04-01T00:00:00+01:00",
+    "--exact",
+    "--deep",
+    "--refine",
+    "only the final decision",
+    "--refine",
+    "drop the partners",
+    "--limit",
+    "5",
+  ])
+
+  expect({ exitCode: result.exitCode, requests: fake.requests }).toEqual({
+    exitCode: 0,
+    requests: [
+      {
+        method: "POST",
+        path: "/api/v1/workspaces/ws_mem/search",
+        body: {
+          query: "launch date",
+          phrases: ["second week"],
+          from: "usr_ada",
+          type: ["channel", "thread"],
+          before: "2026-03-31T23:00:00.000Z",
+          after: "2026-03-01T00:00:00.000Z",
+          exact: true,
+          limit: 5,
+          deep: true,
+          refine: ["only the final decision", "drop the partners"],
+        },
+      },
+    ],
+  })
+})
+
+test("messages renders each hit once with its author, channel, topic and permalink, then the memos", async () => {
+  const lines = async (argv: string[]) =>
+    (await memory(argv)).stdout
+      .trimEnd()
+      .split("\n")
+      .map((line) => line.replaceAll(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/g, "T"))
+  const hits = [
+    "msg_1  T  general  Synthetic Ada",
+    "  Synthetic launch moves to the second week of March",
+    "  topic: Launch date",
+    `  ${FAKE_PERMALINK}`,
+    "msg_3  T  general › thread  Synthetic Bea",
+    "  Partners hear about the move first",
+    "memos:",
+    "memo_1  decision  T  general",
+    "  Launch moves to March — The synthetic launch moves to the second week of March.",
+  ]
+
+  expect({ applied: await lines(["messages", "launch"]), spent: await lines(["messages", "spent"]) }).toEqual({
+    applied: hits,
+    spent: [
+      "keyword only: the AI budget for today is spent, so nothing was matched by meaning",
+      "refine not applied, the list is unrefined",
+      ...hits,
+    ],
   })
 })
 
@@ -324,22 +405,30 @@ test("missing config is exit 2 naming each missing setting, before any request",
   }
 })
 
-test("usage errors are exit 2: search without a query, list with one, an unknown verb, a bad knowledge type", async () => {
+test("usage errors are exit 2: search or messages without a query, list with one, an unknown verb, a bad type", async () => {
   const exits = await Promise.all(
-    [["search"], ["list", "launch"], ["messages", "list"], ["search", "x", "--knowledge-type", "rumour"], ["get"]].map(
-      async (argv) => {
-        const result = await memory(argv)
-        return { argv, exitCode: result.exitCode, code: (JSON.parse(result.stderr) as { code: string }).code }
-      }
-    )
+    [
+      ["search"],
+      ["messages"],
+      ["list", "launch"],
+      ["streams", "list"],
+      ["search", "x", "--knowledge-type", "rumour"],
+      ["messages", "x", "--type", "room"],
+      ["get"],
+    ].map(async (argv) => {
+      const result = await memory(argv)
+      return { argv, exitCode: result.exitCode, code: (JSON.parse(result.stderr) as { code: string }).code }
+    })
   )
 
   expect({ exits, requests: fake.requests }).toEqual({
     exits: [
       { argv: ["search"], exitCode: 2, code: "USAGE" },
+      { argv: ["messages"], exitCode: 2, code: "USAGE" },
       { argv: ["list", "launch"], exitCode: 2, code: "USAGE" },
-      { argv: ["messages", "list"], exitCode: 2, code: "UNKNOWN_COMMAND" },
+      { argv: ["streams", "list"], exitCode: 2, code: "UNKNOWN_COMMAND" },
       { argv: ["search", "x", "--knowledge-type", "rumour"], exitCode: 2, code: "USAGE" },
+      { argv: ["messages", "x", "--type", "room"], exitCode: 2, code: "USAGE" },
       { argv: ["get"], exitCode: 2, code: "USAGE" },
     ],
     requests: [],
@@ -475,7 +564,7 @@ test("a channel name matching two channels is exit 2 listing both ids; no match 
   })
 })
 
-test("mcp serve signals serve mode without a request; --help lists exactly the eight commands", async () => {
+test("mcp serve signals serve mode without a request; --help lists exactly the nine commands", async () => {
   const serve = await memory(["mcp", "serve"])
   const help = await memory(["--help"])
 
@@ -487,6 +576,6 @@ test("mcp serve signals serve mode without a request; --help lists exactly the e
   expect({ serve: serve.serve, requests: fake.requests, commands }).toEqual({
     serve: true,
     requests: [],
-    commands: ["search", "list", "get", "recall", "whoami", "channels", "mcp", "connect"],
+    commands: ["search", "list", "get", "recall", "messages", "whoami", "channels", "mcp", "connect"],
   })
 })

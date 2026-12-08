@@ -184,11 +184,11 @@ The MCP tools mirror the commands: `whoami`, `list_streams`, `read_stream`, `lis
 
 ## The memory command
 
-`memory` reads a team's memory and nothing else. A memo is a decision, learning, procedure, action item or other piece of knowledge captured from the team's conversations, and it cites the source messages it came from. `memory` searches, lists and recalls memos and shows those sources. On the memory service it also lists the channels memory can read and switches memory on or off for one. It has no streams, messages, sending, delegations or attachments.
+`memory` reads a team's memory and nothing else. A memo is a decision, learning, procedure, action item or other piece of knowledge captured from the team's conversations, and it cites the source messages it came from. `memory` searches, lists and recalls memos and shows those sources. On the memory service it also searches the messages themselves, lists the channels memory can read, and switches memory on or off for one. It has no streams, sending, delegations or attachments.
 
 It works against two services that serve the same paths and response shapes: the standalone memory service (`apps/memory` in this repository) with a `mem_pk_` personal key, and Threa itself with a `threa_uk_` key that has `memos:read`. On the memory service, each source message carries a `permalink` back to the original message (null when the source gave none).
 
-`memory` ships from `@threahq/cli` 0.4.0; until that version is on npm, run it from a checkout with `bun packages/cli/src/memory-cli.ts <command>`.
+`memory` ships from `@threahq/cli` 0.4.0, and `memory messages` from 0.4.1. To run a newer version than npm has, use a checkout: `bun packages/cli/src/memory-cli.ts <command>`.
 
 ### Configuration
 
@@ -230,6 +230,8 @@ memory list --knowledge-type decision --after 2026-03-01T00:00:00Z   # recent me
 memory list --mine                                     # action items you owe
 memory get memo_123                                    # one memo with its source messages and links
 memory recall "what is the offsite budget?"            # the few memos that help answer a question
+memory messages "offsite budget"                       # the messages themselves, with links to open them
+memory messages "forty units" --exact --type channel   # a literal substring, in channels only
 memory channels                                        # channels and DMs you can access, with memory on or off
 memory channels off "#partners"                        # stop memory reading a channel
 memory channels on stream_123                          # let memory read it again
@@ -241,11 +243,17 @@ memory connect --url https://memory.example.com        # sign in and save a key 
 
 An action item memo carries `ownerUserId`, the participant who owes the work, and `dueAt`, an ISO-8601 due date. Each is set only when the conversation made it clear, and is null otherwise and on every other kind of memo. `--mine` keeps only the action items owed by the key's user, looked up through `whoami`, in channels you can read. Text output adds `owner:` and `due:` to an action item's line, with the owner's name: `memory` takes it from the `owner` the service returns, `threa` from the workspace's users. The `threa` equivalents are `threa memos list --mine` and `threa search --what memos --mine`, and the MCP tools take `mine: true`. A bot key has no user, so `--mine` with one exits 1 with `INVALID_ARGUMENT`.
 
+`memory messages <query>` searches the messages in every channel, DM and thread you can read, by their words and by meaning. Memos are what memory captured from those messages; use `memory messages` to find what was actually said. Text output shows each hit once, ranked: its id, when it was posted, the channel (for a thread reply, the channel and `thread`), the author, the text, the conversation's topic when the hit belongs to one, and on its own line the permalink that opens the message in its source, when the source gave one. Memos related to the query follow under `memos:`.
+
+`memory messages` flags: `--exact` matches the query as a literal substring; `--phrase` (repeatable) is a literal phrase every hit must contain; `--from` takes an author's user id; `--type` (repeatable) is a stream type such as `channel`, `dm` or `thread`; `--before` and `--after` take ISO-8601 dates; `--limit` is up to 100, default 20. `--deep` also searches rewordings of the query, and `--refine` (repeatable) narrows the answer with an instruction such as "only the final decision"; both call a model.
+
+When the service could not search by meaning, because the AI budget for the day is spent or the query could not be embedded, the first line says the answer is keyword only and why. A refine that failed says so on the next line. `--json` prints the service's answer unchanged: `{ results, clusters, memos, refine, semantic }`, where each hit carries `authorName`, `stream`, `rootStream` and `permalink`. This command needs the memory service; against Threa, use `threa search --what messages`.
+
 `memory channels` lists every channel, DM and group DM you have access to: its id, memory state (`on` or `off`), kind, name (the other members for a DM), and `external` for one shared with another organization. `--off` and `--on` filter the list. `memory channels on <ref>` and `memory channels off <ref>` switch one for the whole workspace. `<ref>` is a channel id or its exact name, with or without a leading `#`; an id is matched before names. A name two channels share exits 2 and lists both with their ids; a ref matching nothing exits 1. A channel that is off is not read and nothing new from it is captured; what memory already captured stays. These commands need the memory service: Threa has its own memory setting on each stream.
 
 ### MCP
 
-`memory mcp serve` exposes four tools: `search_memos`, `get_memo`, `recall_memos` and `whoami`. To give an agent memory without installing anything globally:
+`memory mcp serve` exposes five tools: `search_memos`, `search_messages`, `get_memo`, `recall_memos` and `whoami`. `search_messages` takes the same inputs as `memory messages` and returns the same answer as its `--json`. To give an agent memory without installing anything globally:
 
 ```json
 {

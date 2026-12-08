@@ -1,4 +1,5 @@
 import { sql, type Querier } from "@threahq/backend-common"
+import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
 import {
   AuthorTypes,
   MemoryModes,
@@ -360,10 +361,10 @@ export const IngestRepository = {
     await db.query(sql`
       INSERT INTO messages (
         id, workspace_id, stream_id, sequence, author_id, author_type, content_json, content_markdown,
-        edited_at, created_at
+        search_config, edited_at, created_at
       )
       SELECT m.id, ${workspaceId}, m.stream_id, m.sequence, m.author_id, ${AuthorTypes.USER}, m.content_json,
-             m.content_markdown, m.edited_at, m.created_at
+             m.content_markdown, m.search_config, m.edited_at, m.created_at
       FROM unnest(
         ${messages.map((message) => message.id)}::text[],
         ${messages.map((message) => message.streamId)}::text[],
@@ -371,9 +372,10 @@ export const IngestRepository = {
         ${messages.map((message) => message.authorId)}::text[],
         ${messages.map((message) => JSON.stringify(message.contentJson))}::jsonb[],
         ${messages.map((message) => message.contentMarkdown)}::text[],
+        ${messages.map((message) => detectSearchConfig(message.contentMarkdown))}::text[],
         ${messages.map((message) => message.editedAt)}::timestamptz[],
         ${messages.map((message) => message.createdAt)}::timestamptz[]
-      ) AS m(id, stream_id, sequence, author_id, content_json, content_markdown, edited_at, created_at)
+      ) AS m(id, stream_id, sequence, author_id, content_json, content_markdown, search_config, edited_at, created_at)
     `)
   },
 
@@ -381,7 +383,8 @@ export const IngestRepository = {
     if (messages.length === 0) return
     await db.query(sql`
       UPDATE messages m
-      SET content_json = u.content_json, content_markdown = u.content_markdown, edited_at = u.edited_at,
+      SET content_json = u.content_json, content_markdown = u.content_markdown, search_config = u.search_config,
+          edited_at = u.edited_at,
           revision = m.revision + CASE
             WHEN m.content_json IS DISTINCT FROM u.content_json OR m.content_markdown IS DISTINCT FROM u.content_markdown
             THEN 1 ELSE 0
@@ -390,8 +393,9 @@ export const IngestRepository = {
         ${messages.map((message) => message.id)}::text[],
         ${messages.map((message) => JSON.stringify(message.contentJson))}::jsonb[],
         ${messages.map((message) => message.contentMarkdown)}::text[],
+        ${messages.map((message) => detectSearchConfig(message.contentMarkdown))}::text[],
         ${messages.map((message) => message.editedAt)}::timestamptz[]
-      ) AS u(id, content_json, content_markdown, edited_at)
+      ) AS u(id, content_json, content_markdown, search_config, edited_at)
       WHERE m.workspace_id = ${workspaceId} AND m.id = u.id
     `)
   },

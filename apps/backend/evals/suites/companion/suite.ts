@@ -66,9 +66,8 @@ import {
   buildAgentMessageContent,
 } from "../../../src/features/agents"
 import { AttachmentService, createMalwareScanner } from "../../../src/features/attachments"
-import { SearchService, SearchQueryExpander, SearchRefiner } from "../../../src/features/search"
 import { UserPreferencesService } from "../../../src/features/user-preferences"
-import { createThreaMemoryHost } from "../../../src/features/memos"
+import { createThreaMemoryHost, threaStreamGate } from "../../../src/features/memos"
 import {
   EmbeddingService,
   DecisionsRelevanceScorer,
@@ -77,6 +76,9 @@ import {
   PREPARED_RECALL_QUESTION,
   MemoRepository,
   Reranker,
+  SearchService,
+  SearchQueryExpander,
+  SearchRefiner,
 } from "@threahq/memory"
 import { StreamRepository, StreamMemberRepository } from "../../../src/features/streams"
 import { UserRepository } from "../../../src/features/workspaces"
@@ -439,6 +441,7 @@ export async function runCompanionTask(
       }),
       memoSearch: memoExplorerService,
       refiner: new SearchRefiner({ ai: ctx.ai }),
+      streams: threaStreamGate,
     })
 
     // Stub Socket.io server for tracing - evals don't need real-time updates

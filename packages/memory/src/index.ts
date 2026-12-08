@@ -53,6 +53,7 @@ export type {
   BoundaryExtractionJobData,
   ConversationStalenessSweepJobData,
   ConversationEmbeddingJobData,
+  MessageEmbeddingJobData,
   MemoryJobDataMap,
   MemoryJobSender,
 } from "./jobs"
@@ -148,6 +149,20 @@ export {
   processChunk as processConversationEmbeddingChunk,
 } from "./conversations/embedding-backfill"
 export type { ConversationEmbeddingBackfillContext } from "./conversations/embedding-backfill"
+
+export { MessageIndexRepository } from "./messages/repository"
+export { MessageEmbeddingHandler } from "./messages/embedding-outbox-handler"
+export { createMessageEmbeddingWorker } from "./messages/embedding-worker"
+export { buildMessageEmbeddingText, loadMessageEmbeddingText, embedMessageWithContext } from "./messages/embedding-text"
+export {
+  plan as planMessageEmbeddingBackfill,
+  processChunk as processMessageEmbeddingChunk,
+} from "./messages/embedding-backfill"
+export type { MessageEmbeddingBackfillContext } from "./messages/embedding-backfill"
+export {
+  plan as planMessageSearchConfigBackfill,
+  processChunk as processMessageSearchConfigChunk,
+} from "./messages/search-config-backfill"
 
 export { MemoRepository } from "./memos/repository"
 export type {
@@ -263,6 +278,25 @@ export type { RecalledMemo, RecallSurface, PreparedRecallParams, RecallResult } 
 export { PREPARED_RECALL_QUESTION } from "./recall/config"
 export type { RecallAsker } from "./recall/config"
 
+export { MessageSearchRepository } from "./search/repository"
+export type { SearchResult, ResolvedFilters, MessageHybridSearchParams } from "./search/repository"
+export { SearchService } from "./search/service"
+export type {
+  SemanticOutcome,
+  SearchFilters,
+  SearchParams,
+  SearchPermissions,
+  SearchServiceDependencies,
+  SearchClustersResponse,
+} from "./search/service"
+export { hybridWeightsForQuery, SEARCH_HYBRID_LEG_LIMIT, SEARCH_RRF_K } from "./search/config"
+export { SearchQueryExpander } from "./search/query-expansion"
+export type { QueryExpanderLike } from "./search/query-expansion"
+export { StubQueryExpander } from "./search/query-expansion.stub"
+export { SearchRefiner } from "./search/refine"
+export type { SearchRefinerLike } from "./search/refine"
+export { StubSearchRefiner } from "./search/refine.stub"
+
 export {
   searchMemosSchema,
   recallMemosSchema,
@@ -273,5 +307,9 @@ export {
   serializeMemoSearchResult,
   serializeMemoDetail,
   serializeMemoRecall,
+  searchQuerySchema,
+  serializeSearchResult,
+  serializeConversationForMessage,
+  serializeSearchCluster,
 } from "./wire"
 export type { WireMemoSearchResult, WireMemoRecall, WireMemoDetail, WireMemoSourceMessage } from "./wire"

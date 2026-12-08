@@ -9,10 +9,14 @@ import { Pool } from "pg"
 import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamService } from "../../src/features/streams"
-import { EventService, MessageRepository, type Message } from "../../src/features/messaging"
-import { embedMessageWithContext, loadMessageEmbeddingText } from "../../src/features/memos/message-embedding-text"
-import { hashEmbeddingText } from "@threahq/memory"
-import type { EmbeddingServiceLike } from "@threahq/memory"
+import { EventService, type Message } from "../../src/features/messaging"
+import {
+  MessageIndexRepository,
+  embedMessageWithContext,
+  hashEmbeddingText,
+  loadMessageEmbeddingText,
+  type EmbeddingServiceLike,
+} from "@threahq/memory"
 import { workspaceId } from "../../src/lib/id"
 import { AuthorTypes, StreamTypes, Visibilities } from "@threahq/types"
 
@@ -97,7 +101,7 @@ describe("embedMessageWithContext hash guard", () => {
     const embeddingService: EmbeddingServiceLike = {
       async embed(text) {
         calls.push(text)
-        await MessageRepository.updateEmbeddings(pool, wsId, [
+        await MessageIndexRepository.updateEmbeddings(pool, wsId, [
           { id: message.id, embedding: unitVector(1), sourceHash: "newer-text", expectedSourceHash: null },
         ])
         return unitVector(2)
@@ -114,6 +118,31 @@ describe("embedMessageWithContext hash guard", () => {
     expect({ calls, row: await readRow() }).toEqual({
       calls: [text],
       row: { embedding: `[${unitVector(2).join(",")}]`, embedding_source_hash: hashEmbeddingText(text!) },
+    })
+  })
+
+  test("should not write the embedding of text the message was edited away from while the model call was in flight", async () => {
+    const shortened = "Moved"
+    const embeddingService: EmbeddingServiceLike = {
+      async embed() {
+        await pool.query("UPDATE messages SET content_markdown = $1 WHERE id = $2", [shortened, message.id])
+        await MessageIndexRepository.clearEmbedding(pool, wsId, message.id, shortened)
+        return unitVector(3)
+      },
+      async embedBatch(texts) {
+        return texts.map(() => unitVector(3))
+      },
+    }
+    await pool.query("UPDATE messages SET embedding_source_hash = 'older-text' WHERE id = $1", [message.id])
+
+    const outcome = await embedMessageWithContext({ pool, embeddingService }, wsId, message).then(
+      () => "written",
+      () => "handed back to the queue"
+    )
+
+    expect({ outcome, row: await readRow() }).toEqual({
+      outcome: "handed back to the queue",
+      row: { embedding: null, embedding_source_hash: null },
     })
   })
 })

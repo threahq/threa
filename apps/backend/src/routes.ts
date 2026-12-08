@@ -41,7 +41,12 @@ import {
   CustomEmojiService,
   type EmojiImportService,
 } from "./features/emoji"
-import { BoundaryExtractionService, type MemoExplorerService, type PreparedRecall } from "@threahq/memory"
+import {
+  BoundaryExtractionService,
+  type MemoExplorerService,
+  type PreparedRecall,
+  type SearchService,
+} from "@threahq/memory"
 import { createConversationHandlers, BoardExclusionService } from "./features/conversations"
 import { CommandAvailabilityService, createCommandHandlers } from "./features/commands"
 import { createUserPreferencesHandlers } from "./features/user-preferences"
@@ -129,7 +134,7 @@ import type { StreamService } from "./features/streams"
 import { createDocHandlers, type DocAgentService, type DocService } from "./features/docs"
 import type { EventService } from "./features/messaging"
 import type { AttachmentService, VideoStoryboardService } from "./features/attachments"
-import type { SearchService, SearchQueryLogService } from "./features/search"
+import type { SearchQueryLogService } from "./features/search"
 import type { ConversationService } from "./features/conversations"
 import type { InvitationService } from "./features/invitations"
 import type { ActivityService } from "./features/activity"

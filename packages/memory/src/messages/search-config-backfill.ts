@@ -1,9 +1,8 @@
-import { composeSql } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
+import { chunkIds, composeSql, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
-import { MessageRepository } from "./repository"
+import { MessageIndexRepository } from "./repository"
 
-export const MESSAGE_SEARCH_CONFIG_BACKFILL_NAME = "message-search-config"
+const MESSAGE_SEARCH_CONFIG_BACKFILL_NAME = "message-search-config"
 
 export type MessageSearchConfigChunk = { ids: string[] }
 
@@ -29,7 +28,7 @@ export async function processChunk(
     FROM messages
     WHERE workspace_id = ${workspaceId} AND id = ANY(${chunk.ids}::text[]) AND search_config IS NULL
   `)
-  const processed = await MessageRepository.fillMissingSearchConfigs(
+  const processed = await MessageIndexRepository.fillMissingSearchConfigs(
     ctx.pool,
     workspaceId,
     result.rows.map((row) => ({ id: row.id, searchConfig: detectSearchConfig(row.content_markdown) }))

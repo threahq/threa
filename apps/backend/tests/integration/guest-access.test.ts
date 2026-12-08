@@ -35,6 +35,7 @@ import { ActivityService } from "../../src/features/activity"
 import { BotChannelService } from "../../src/features/api-keys"
 import { SavedMessagesRepository, SavedMessagesService, resolveSavedView } from "../../src/features/saved-messages"
 import { SearchRepository, resolveUserAccessibleStreamIds } from "../../src/features/search"
+import { MessageSearchRepository } from "@threahq/memory"
 import { SyncLogRepository, type SyncLogEntryInput } from "../../src/features/sync"
 import { StreamNotFoundError } from "../../src/lib/errors"
 import { botId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
@@ -1024,7 +1025,7 @@ describe("stream access without membership", () => {
       const accessible = await resolveUserAccessibleStreamIds(pool, wsA, viewer, {
         archiveStatus: ["active", "archived"],
       })
-      const found = await SearchRepository.fullTextSearch(pool, {
+      const found = await MessageSearchRepository.fullTextSearch(pool, {
         workspaceId: wsA,
         query: searchToken,
         streamIds: accessible,

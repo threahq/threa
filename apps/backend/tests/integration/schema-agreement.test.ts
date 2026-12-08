@@ -68,8 +68,14 @@ const CONTRACT_COLUMNS: Record<string, string[]> = {
     "edited_at",
     "deleted_at",
     "created_at",
+    "search_config",
+    "search_vector",
+    "embedding",
+    "embedding_source_hash",
   ],
 }
+
+const CONTRACT_INDEXES = ["messages.idx_messages_search"]
 
 const WHOLE_TABLES = [
   "user_external_identities",
@@ -91,6 +97,8 @@ interface ColumnShape {
   type: string
   is_nullable: string
   column_default: string | null
+  is_generated: string
+  generation_expression: string | null
 }
 
 const COLUMN_TYPE_JOIN = `JOIN pg_attribute a
@@ -99,16 +107,18 @@ const COLUMN_TYPE_JOIN = `JOIN pg_attribute a
 async function columnsOf(pool: Pool): Promise<Map<string, ColumnShape>> {
   const result = await pool.query<ColumnShape & { table_name: string; column_name: string }>(
     `SELECT col.table_name, col.column_name, format_type(a.atttypid, a.atttypmod) AS type, col.is_nullable,
-            col.column_default
+            col.column_default, col.is_generated, col.generation_expression
      FROM information_schema.columns col ${COLUMN_TYPE_JOIN}
      WHERE col.table_schema = 'public' AND col.table_name = ANY($1)`,
     [TABLES]
   )
   return new Map(
-    result.rows.map(({ table_name, column_name, type, is_nullable, column_default }) => [
-      `${table_name}.${column_name}`,
-      { type, is_nullable, column_default },
-    ])
+    result.rows.map(
+      ({ table_name, column_name, type, is_nullable, column_default, is_generated, generation_expression }) => [
+        `${table_name}.${column_name}`,
+        { type, is_nullable, column_default, is_generated, generation_expression },
+      ]
+    )
   )
 }
 
@@ -221,6 +231,7 @@ describe("slim migration sets agree with Threa's schema", () => {
     })
 
     const comparedIndexes = new Set([
+      ...CONTRACT_INDEXES,
       ...slimIndexes.keys(),
       ...[...threaIndexes.keys()].filter((key) => WHOLE_TABLES.includes(tableOf(key))),
     ])
@@ -335,9 +346,19 @@ describe("slim migration sets agree with Threa's schema", () => {
       VALUES ('memo_legacy', 'ws_memory_backfill', 'message', 'msg_legacy', 'Legacy', 'Written before search config and spans.', '{msg_legacy}', '{}', 'context');
       INSERT INTO conversations (id, stream_id, workspace_id, message_ids, topic_summary)
       VALUES ('conv_legacy', 'stream_legacy', 'ws_memory_backfill', '{msg_legacy}', 'Legacy topic');
+      INSERT INTO streams (id, workspace_id, type, created_by, reply_count)
+      VALUES ('stream_legacy', 'ws_memory_backfill', 'channel', 'usr_legacy', 0);
+      INSERT INTO messages (id, workspace_id, stream_id, sequence, author_id, author_type, content_json, content_markdown)
+      VALUES ('msg_legacy', 'ws_memory_backfill', 'stream_legacy', 1, 'usr_legacy', 'user', '{"type":"doc"}', 'written before search config and embeddings');
     `)
     registerMemoryBackfills({ embeddingService: new StubEmbeddingService(), streams: openStreamGate })
-    const names = ["memo-search-config", "memo-source-span", "conversation-embeddings"]
+    const names = [
+      "memo-search-config",
+      "memo-source-span",
+      "conversation-embeddings",
+      "message-search-config",
+      "message-embeddings-context",
+    ]
     const plans: Record<string, unknown> = {}
     for (const name of names) {
       const backfill = getBackfill(name)
@@ -348,6 +369,8 @@ describe("slim migration sets agree with Threa's schema", () => {
       "memo-search-config": [{ ids: ["memo_legacy"] }],
       "memo-source-span": [{ ids: ["memo_legacy"] }],
       "conversation-embeddings": [{ ids: ["conv_legacy"] }],
+      "message-search-config": [{ ids: ["msg_legacy"] }],
+      "message-embeddings-context": [{ ids: ["msg_legacy"] }],
     })
   })
 

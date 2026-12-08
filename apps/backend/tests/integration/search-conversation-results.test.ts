@@ -10,13 +10,16 @@ import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageC
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
-import { ConversationRepository, type EmbeddingServiceLike, StubRelevanceScorer } from "@threahq/memory"
 import {
+  ConversationRepository,
   SearchService,
-  resolveUserAccessibleStreamIds,
   serializeConversationForMessage,
+  type EmbeddingServiceLike,
   type SearchPermissions,
-} from "../../src/features/search"
+  StubRelevanceScorer,
+} from "@threahq/memory"
+import { resolveUserAccessibleStreamIds } from "../../src/features/search"
+import { threaStreamGate } from "../../src/features/memos"
 import { conversationId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { TitleSources } from "@threahq/types"
 
@@ -43,6 +46,7 @@ function makeService(pool: Pool, vector: number[] = unit(0)) {
     memoSearch: { search: async () => [] },
     refiner: { refine: async () => null },
     relevanceScorer: new StubRelevanceScorer(),
+    streams: threaStreamGate,
   })
 }
 

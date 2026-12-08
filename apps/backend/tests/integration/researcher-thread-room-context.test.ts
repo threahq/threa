@@ -9,7 +9,7 @@ import type { Pool } from "pg"
 import { StreamTypes, Visibilities } from "@threahq/types"
 import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { StubPeopleResolver, WorkspaceAgent } from "../../src/features/agents/researcher"
-import type { EmbeddingServiceLike } from "@threahq/memory"
+import { MessageIndexRepository, type EmbeddingServiceLike } from "@threahq/memory"
 import { MessageRepository, type Message } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
@@ -154,7 +154,7 @@ describe("WorkspaceAgent thread and room context", () => {
     for (let i = 0; i < 3; i++) earlier.push(await post(stream.room, `Earlier room message ${i}`))
     msg.question = await post(stream.room, "What about that budget?")
     roomHistory = [...earlier, msg.question]
-    await MessageRepository.updateEmbeddings(pool, ws, [
+    await MessageIndexRepository.updateEmbeddings(pool, ws, [
       ...[...busy, msg.reply, ...earlier, leftNote].map((m) => ({
         id: m.id,
         embedding: axis(0),

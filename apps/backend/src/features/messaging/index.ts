@@ -26,7 +26,7 @@ export { e2eEnvelopeV2Schema, sealedBodySchema, MAX_E2E_CIPHERTEXT_BASE64_BYTES 
 export { deriveContentMarkdown } from "./content"
 export { contentJsonSchema } from "./content-json-schema"
 
-export { MessageRepository, REPLY_COUNT_SUBQUERY } from "./repository"
+export { MessageRepository } from "./repository"
 export type { Message, InsertMessageParams, InvocationSourceState } from "./repository"
 
 export { MessageVersionRepository, messageVersionKey } from "./version-repository"
@@ -35,7 +35,6 @@ export type { MessageVersion, MessageVersionKey } from "./version-repository"
 export { resolveMessageReferences, sliceReferenceContent, locateSnippetRange } from "./references"
 export { registerMessageReferencePinsBackfill, MESSAGE_REFERENCE_PINS_BACKFILL_NAME } from "./references"
 export type { ResolveMessageReferencesResult, ReferenceContent } from "./references"
-export { registerMessageSearchConfigBackfill, MESSAGE_SEARCH_CONFIG_BACKFILL_NAME } from "./search-config-backfill"
 
 export { EventService } from "./event-service"
 export type { ConversationAssigner } from "./event-service"

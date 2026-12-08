@@ -11,14 +11,18 @@ import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageC
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
-import { ConversationRepository, type Memo, type MemoExplorerResult, StubRelevanceScorer } from "@threahq/memory"
 import {
-  SearchRepository,
+  ConversationRepository,
+  MessageSearchRepository,
   SearchService,
   SEARCH_RRF_K,
-  resolveUserAccessibleStreamIds,
+  type Memo,
+  type MemoExplorerResult,
   type SearchPermissions,
-} from "../../src/features/search"
+  StubRelevanceScorer,
+} from "@threahq/memory"
+import { resolveUserAccessibleStreamIds } from "../../src/features/search"
+import { threaStreamGate } from "../../src/features/memos"
 import { conversationId, memoId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { TitleSources } from "@threahq/types"
 
@@ -182,6 +186,7 @@ describe("Search result clusters", () => {
       relevanceScorer: new StubRelevanceScorer(),
       memoSearch: { search: async () => memos },
       refiner: { refine: async () => null },
+      streams: threaStreamGate,
     })
   }
 
@@ -190,7 +195,7 @@ describe("Search result clusters", () => {
   }
 
   test("conversationsForMessages should map each hit to its conversation with the non-deleted span, and skip unmatched ids", async () => {
-    const byMessage = await SearchRepository.conversationsForMessages(pool, {
+    const byMessage = await MessageSearchRepository.conversationsForMessages(pool, {
       workspaceId: wsId,
       messageIds: [failedId, postmortemId, strayId, hiddenId],
       streamIds: [padId, privatePadId],
@@ -212,12 +217,12 @@ describe("Search result clusters", () => {
   })
 
   test("conversationsForMessages should return nothing for another workspace or outside the given streams", async () => {
-    const otherWorkspace = await SearchRepository.conversationsForMessages(pool, {
+    const otherWorkspace = await MessageSearchRepository.conversationsForMessages(pool, {
       workspaceId: workspaceId(),
       messageIds: [failedId],
       streamIds: [padId],
     })
-    const otherStreams = await SearchRepository.conversationsForMessages(pool, {
+    const otherStreams = await MessageSearchRepository.conversationsForMessages(pool, {
       workspaceId: wsId,
       messageIds: [failedId],
       streamIds: [privatePadId],
@@ -227,7 +232,7 @@ describe("Search result clusters", () => {
   })
 
   test("messagesByIds should return only readable, non-deleted messages in posting order with rank 0", async () => {
-    const messages = await SearchRepository.messagesByIds(pool, {
+    const messages = await MessageSearchRepository.messagesByIds(pool, {
       workspaceId: wsId,
       ids: [hiddenId, postmortemId, deletedId, rollbackId],
       streamIds: [padId],

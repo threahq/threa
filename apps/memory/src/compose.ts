@@ -28,16 +28,19 @@ import {
   createConversationEmbeddingWorker,
   createMemoBatchCheckWorker,
   createMemoBatchProcessWorker,
+  createMessageEmbeddingWorker,
   createStalenessSweepWorker,
   deferWaitingPlacement,
   MemoAccumulatorHandler,
   MemoExplorerService,
   memoryCronSchedules,
   MemoryJobQueues,
+  MessageEmbeddingHandler,
   MessageFormatter,
   openMemoryHost,
   PreparedRecall,
   registerMemoryBackfills,
+  SearchService,
   type MemoryJobDataMap,
 } from "@threahq/memory"
 import { deferSpendDeniedToNextUtcDay } from "./ai-spend"
@@ -60,6 +63,7 @@ export type MemoryServiceJobDataMap = MemoryJobDataMap & {
 const PIPELINE_QUEUES = [
   MemoryJobQueues.BOUNDARY_EXTRACT,
   MemoryJobQueues.CONVERSATION_EMBEDDING_GENERATE,
+  MemoryJobQueues.MESSAGE_EMBEDDING_GENERATE,
   MemoryJobQueues.MEMO_BATCH_PROCESS,
   BackfillQueues.PLAN,
   BackfillQueues.CHUNK,
@@ -103,7 +107,16 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
     host,
   })
   const preparedRecall = new PreparedRecall({ memoExplorerService, scorer: ai.recallScorer, analyticsReporter })
-  const memoQueryService = new MemoQueryService({ pool, host, memoExplorerService, preparedRecall })
+  const searchService = new SearchService({
+    pool,
+    embeddingService: ai.embeddingService,
+    queryExpander: ai.queryExpander,
+    relevanceScorer: ai.messageScorer,
+    memoSearch: memoExplorerService,
+    refiner: ai.searchRefiner,
+    streams: host.streams,
+  })
+  const memoQueryService = new MemoQueryService({ pool, host, memoExplorerService, preparedRecall, searchService })
   const connectService = deps.connect
     ? new ConnectService({ pool, keys, config: deps.connect, now: deps.now ?? (() => new Date()) })
     : null
@@ -139,6 +152,11 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
     createConversationEmbeddingWorker({ pool, embeddingService: ai.embeddingService, streams: host.streams }),
     light
   )
+  jobQueue.registerHandler(
+    MemoryJobQueues.MESSAGE_EMBEDDING_GENERATE,
+    createMessageEmbeddingWorker({ pool, embeddingService: ai.embeddingService }),
+    light
+  )
   jobQueue.registerHandler(MemoryJobQueues.MEMO_BATCH_CHECK, memoBatchCheck, light)
   jobQueue.registerHandler(
     MemoryJobQueues.MEMO_BATCH_PROCESS,
@@ -156,6 +174,7 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
     new BoundaryExtractionHandler(pool, jobQueue, host.streams),
     new MemoAccumulatorHandler(pool, host.streams),
     new ConversationEmbeddingHandler(pool, jobQueue, host.streams),
+    new MessageEmbeddingHandler(pool, jobQueue, host.streams),
   ]
   const listenerIds = outboxHandlers.map((handler) => handler.listenerId)
   const outboxDispatcher = new OutboxDispatcher({ listenPool, fallbackPollMs: 2000 })

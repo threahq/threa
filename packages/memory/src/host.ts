@@ -25,6 +25,8 @@ export interface StreamGate {
   isMirror(db: Querier, workspaceId: string, streamId: string): Promise<boolean>
   /** TRUE when the stream at `streamIdColumn` (a trusted column ref) is sealed. Rechecks `workspace_id` against `workspaceId`. */
   sealedStreamSql(workspaceId: string, streamIdColumn: string): QueryConfig
+  /** The sealed streams among `streamIds`: search cannot read their content and reports how many it skipped. */
+  filterSealed(db: Querier, workspaceId: string, streamIds: string[]): Promise<string[]>
 }
 
 /** The streams of a channel this workspace shares as host, while it is shared. */

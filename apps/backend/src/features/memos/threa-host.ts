@@ -52,6 +52,7 @@ export const threaStreamGate: StreamGate = {
   isMirror: (db, workspaceId, streamId) => StreamRepository.isSharedCopy(db, workspaceId, streamId),
   sealedStreamSql: (workspaceId, streamIdColumn) =>
     sql`EXISTS (SELECT 1 FROM e2e_streams e WHERE e.stream_id = ${sql.raw(streamIdColumn)} AND e.workspace_id = ${workspaceId})`,
+  filterSealed: (db, workspaceId, streamIds) => E2eStreamsRepository.filterE2eStreamIds(db, workspaceId, streamIds),
 }
 
 const threaPartnerView: PartnerView = { findSharedTree, viewMessages: viewAsPartner }

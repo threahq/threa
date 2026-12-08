@@ -11,7 +11,7 @@ import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageC
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
-import { SearchRepository, SEARCH_HYBRID_LEG_LIMIT } from "../../src/features/search"
+import { MessageSearchRepository, SEARCH_HYBRID_LEG_LIMIT } from "@threahq/memory"
 import { streamId, userId, workspaceId } from "../../src/lib/id"
 
 /** One more than the old hardcoded 50, so the test fails on a regression to it. */
@@ -66,7 +66,7 @@ describe("Hybrid search leg limit", () => {
   test("the keyword leg reaches past the old 50-row cap", async () => {
     expect(SEARCH_HYBRID_LEG_LIMIT).toBeGreaterThanOrEqual(MATCHING_MESSAGES)
 
-    const results = await SearchRepository.hybridSearch(pool, {
+    const results = await MessageSearchRepository.hybridSearch(pool, {
       workspaceId: wsId,
       query: "rollbackmarker",
       embedding: new Array(1536).fill(0),
@@ -81,7 +81,7 @@ describe("Hybrid search leg limit", () => {
   })
 
   test("a caller asking for more rows than the leg limit still gets legs that deep", async () => {
-    const results = await SearchRepository.hybridSearch(pool, {
+    const results = await MessageSearchRepository.hybridSearch(pool, {
       workspaceId: wsId,
       query: "rollbackmarker",
       embedding: new Array(1536).fill(0),

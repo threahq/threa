@@ -1,6 +1,6 @@
 export { RecordStreamRepository, findMemoryModeStream, isMemoryAutomationOn } from "./streams"
 export type { RecordStream } from "./streams"
-export { RecordMessageRepository } from "./messages"
+export { RecordMessageRepository, REPLY_COUNT_SUBQUERY } from "./messages"
 export type { RecordMessage, RecordThreadTreeMessage } from "./messages"
 export { RecordUserRepository } from "./users"
 export type { RecordUser } from "./users"

@@ -68,7 +68,6 @@ const COPY_TREATMENT: Record<string, { treatment: Treatment; why: string }> = {
   },
   "features/invitations/shadow-sync-outbox-handler.ts": { treatment: "inert", why: "workspace invitations only" },
   "features/link-previews/outbox-handler.ts": { treatment: "skips", why: "no fetching on behalf of host content" },
-  "features/memos/embedding-outbox-handler.ts": { treatment: "skips", why: "no memory over host content" },
   "features/push/call-ring-outbox-handler.ts": {
     treatment: "inert",
     why: "a call cannot start on a copy; its write authority refuses",
@@ -100,6 +99,10 @@ const COPY_TREATMENT: Record<string, { treatment: Treatment; why: string }> = {
     why: "conversations come from boundary extraction, which skips copies",
   },
   "packages/memory/src/memos/accumulator-outbox-handler.ts": { treatment: "skips", why: "no memory over host content" },
+  "packages/memory/src/messages/embedding-outbox-handler.ts": {
+    treatment: "skips",
+    why: "no memory over host content",
+  },
 }
 
 async function outboxHandlerFiles(): Promise<Map<string, string>> {

@@ -13,6 +13,7 @@
 | `GET /api/v1/workspaces/:workspaceId/me`             | personal    | Who the key belongs to                                      |
 | `GET /api/v1/workspaces/:workspaceId/channels`       | personal    | Containers the user can access, with their memory state     |
 | `PATCH /api/v1/workspaces/:workspaceId/channels/:id` | personal    | Switch memory on or off for one container                   |
+| `POST /api/v1/workspaces/:workspaceId/search`        | personal    | Search messages, each hit with its source and permalink     |
 | `POST /api/v1/workspaces/:workspaceId/memos/search`  | personal    | Search memos (same body and response as Threa's public API) |
 | `POST /api/v1/workspaces/:workspaceId/memos/recall`  | personal    | Recall memos relevant to a question                         |
 | `GET /api/v1/workspaces/:workspaceId/memos/:memoId`  | personal    | One memo with its source messages and their permalinks      |
@@ -67,7 +68,7 @@ Component paths: `boundary-extraction`, `memo:classifier`, `memo:memorizer`, `em
 MEMORY_MODEL_OVERRIDES='{"memo:memorizer":{"modelId":"openrouter:openai/gpt-6-luna","temperature":0.2}}'
 ```
 
-An unknown path or field, bad JSON, a model id outside the model registry (`packages/agent-runtime/src/ai/models.yaml`), a chat model on `embedding` or an embedding model on any other path, or a model whose provider has no key all stop boot. Pick model ids from `docs/model-reference.md`; the service does not read that file. The defaults are the package defaults in `packages/memory`: `openrouter:openai/gpt-6-luna` for boundary extraction, classification, memorizing and reranking, `openrouter:openai/text-embedding-3-small` for embeddings, and `openrouter:typesafe/jev-1.13` for recall scoring.
+An unknown path or field, bad JSON, a model id outside the model registry (`packages/agent-runtime/src/ai/models.yaml`), a chat model on `embedding` or an embedding model on any other path, or a model whose provider has no key all stop boot. Pick model ids from `docs/model-reference.md`; the service does not read that file. The defaults are the package defaults in `packages/memory`: `openrouter:openai/gpt-6-luna` for boundary extraction, classification, memorizing and reranking, `openrouter:openai/text-embedding-3-small` for embeddings, and `openrouter:typesafe/jev-1.13` for recall scoring. Message search's models have no override path: `openrouter:typesafe/jev-1.13` scores its candidates and `openrouter:openai/gpt-6-luna` rewrites (`deep`) and refines. Its query embedding uses the `embedding` model.
 
 ### Spend cap
 
@@ -98,7 +99,7 @@ A personal key can only be minted for a user the source has already ingested, an
 
 With `MEMORY_PUBLIC_URL` and `SIGN_IN_URL` both set, people get their own personal key without an operator running `setup:personal-key`. With neither set, every sign-in route answers 404 `CONNECT_NOT_CONFIGURED`. Both must be https; plain http is allowed only for `localhost` and `127.0.0.1`.
 
-`memory` ships from `@threahq/cli` 0.4.0; until that version is on npm, run it from a checkout with `bun packages/cli/src/memory-cli.ts <command>`.
+`memory` ships from `@threahq/cli` 0.4.0, and `memory messages` from 0.4.1. To run a newer version than npm has, use a checkout: `bun packages/cli/src/memory-cli.ts <command>`.
 
 ```sh
 npx -y -p @threahq/cli memory connect --url https://memory.example.com
@@ -151,6 +152,36 @@ curl -X POST "$MEMORY_BASE_URL/api/v1/workspaces/$MEMORY_WORKSPACE_ID/memos/sear
   -d '{"query":"offsite budget"}'
 ```
 
+## Search messages
+
+`POST /search` searches the messages themselves, in every container and thread the user can read. It runs the same search as Threa's search page, from the same code in `packages/memory`: keyword and semantic search fused, relevance scoring of the candidates, whole conversations whose topic matches, memos near the query, and the hits grouped into conversations. `memory messages <query>` and the MCP tool `search_messages` are its clients.
+
+```sh
+curl -X POST "$MEMORY_BASE_URL/api/v1/workspaces/$MEMORY_WORKSPACE_ID/search" \
+  -H "Authorization: Bearer $MEMORY_API_KEY" -H "Content-Type: application/json" \
+  -d '{"query":"offsite budget","limit":10}'
+```
+
+The body takes `query`, `phrases` (literal phrases every hit must contain), `from` (an author's user id), `type` (stream types), `before` and `after` (ISO-8601), `exact` (a literal substring match instead of keyword and semantic search), `limit` (up to 100, default 20), `deep` and `refine`. `deep: true` rewrites the query into up to 3 alternative phrasings and searches each. `refine` is a list of plain-language refinements, oldest first, applied by one model call over the grouped results. `with`, `in` and `status` are a 400 `UNSUPPORTED_FILTER`.
+
+The response is `{ results, clusters, memos, refine, semantic }`:
+
+- `results` is the ranked list of message hits. Each carries `id`, `streamId`, `content`, `authorId`, `authorType`, `createdAt`, `rank` and the rest of Threa's search hit, plus `authorName`, `stream` (`{ id, type, name }`), `rootStream` (the channel a thread hangs under, null when the hit is not in a thread; a thread's own `name` is null) and `permalink`, the link to the message in its source (null when the source gave none).
+- `clusters` holds the same hits grouped by conversation, each with its `conversation` (topic, summary, message count) or null for a hit outside one, and the ids of the memos that landed on it.
+- `memos` are memos near the query, in the same shape as `POST /memos/search`.
+- `refine` is null when no refinement was asked for. `applied: false` means the refinement call failed and the lists are unrefined; `note` is the model's one-line account of the refinement, when it gave one.
+- `semantic` says whether the search matched by meaning. `applied`: it did. `not_requested`: there was nothing to match by meaning (`exact`, no query text, or no container the user can read). `ai_budget_spent`: the spend cap refused the query embedding, so the answer is keyword only. `embedding_failed`: the embedding call failed for another reason, and the answer is keyword only.
+
+A budget that runs out between the query embedding and the relevance scoring answers 429 `AI_BUDGET_SPENT`. A refused query rewrite under `deep` falls back to the original query and is only logged.
+
+No search stage is behind a feature flag. Every query with text that is not `exact` runs hybrid search and relevance scoring; the conversation leg, the memo leg and the grouping always run; `deep` and `refine` run when the request asks for them. Threa's one search flag, `searchQueryLog`, gates its query log, which the memory service does not have.
+
+Messages are indexed as they arrive: an embedding when a message is created and again when it is placed in a conversation (queue `embedding.generate`), and a `search_config` (the text search language) on insert and edit. Editing a message does not re-embed it, the same as Threa.
+
+The first deploy of this search changes `messages` in one migration: it adds the generated `search_vector` column and its GIN index, which rewrites the table under an exclusive lock, so ingest writes wait until it finishes. Check the table first, read-only: `SELECT count(*), pg_size_pretty(pg_total_relation_size('messages')) FROM messages`. Above about 5 million rows, plan for the lock. A second migration enqueues two backfills per workspace with messages, `message-search-config` and `message-embeddings-context`, which start 15 minutes after the deploy and fill in the language and the embedding of every message stored before it.
+
+Not included: the `in:`, `with:` and `status:` filters, attachment search, and a query log.
+
 ## Channels and the memory switch
 
 Every container has a memory state, `auto` or `off`. A person lists the containers they can access with `GET /channels` and switches one with `PATCH /channels/:id` and the body `{ "memoryMode": "off" }` or `{ "memoryMode": "auto" }`; `memory channels`, `memory channels off <ref>` and `memory channels on <ref>` do the same from the CLI. Each row has `id`, `kind` (`channel`, `dm` or `group_dm`), `name`, `visibility`, `external`, `memoryMode`, and `memberNames`, the other members' names (up to 8) for a DM or group DM. A container the person cannot access is a 404 `NOT_FOUND`, the same as one that does not exist. Anyone with access to a container may switch it for the whole workspace.
@@ -199,7 +230,7 @@ Check, in order:
    A message with so many unclosed `[` that parsing it would stall the service is stored as plain text: its formatting is dropped and its mentions stay unresolved. The service logs a warning with the message's external id when it does this.
 
 2. **Who wrote it.** Only top-level messages from user authors start boundary extraction. Thread replies and bot authors join a conversation but make no extraction call of their own.
-3. **The queue.** Look in `queue_messages` for the workspace: jobs on `boundary.extract`, `memo.batch-process` or `conversation-embedding.generate` with `dlq_at` set have failed for good, and their `last_error` says why. A job with `process_after` at the next UTC midnight was deferred by the spend cap.
+3. **The queue.** Look in `queue_messages` for the workspace: jobs on `boundary.extract`, `memo.batch-process`, `conversation-embedding.generate` or `embedding.generate` (message embeddings, for message search) with `dlq_at` set have failed for good, and their `last_error` says why. A job with `process_after` at the next UTC midnight was deferred by the spend cap.
 4. **The pending items.** `memo_pending_items` rows without `processed_at` are conversations waiting for their stream's next batch, at most 5 minutes away.
 5. **Access.** Search, recall and get only return memos whose every source container the user can read. A user who is not a member of a private container does not see its memos, and gets 404 on them.
 
@@ -210,7 +241,18 @@ The cost comes from four kinds of model call:
 - One boundary-extraction call per top-level user message. A 30-day backfill of a busy workspace is thousands of calls.
 - One classification per batch for each conversation whose content changed since it was last asked, and memorizing for those judged worth keeping.
 - One embedding per memo and per conversation.
-- Per query: an embedding of the search text, a reranking call in the search modes that rerank, and a scoring call per recall.
+- Two embeddings per message, for message search: one when it is created and one when it is placed in a conversation.
+- Per memo query: an embedding of the search text, a reranking call in the search modes that rerank, and a scoring call per recall.
+- Per message search: an embedding of the query, and a relevance-scoring call over up to 60 candidates. `deep` adds a rewrite call, and scoring still covers up to 60 candidates; `refine` adds one call over the grouped results.
+
+Message search, at the default models (`text-embedding-3-small` at $0.02 per million tokens, `typesafe/jev-1.13` for scoring, `gpt-6-luna` for the rewrite and refine):
+
+- Ingest: about $0.01 per 1,000 typical messages (two embeddings of about 250 tokens each), at most about $0.10 per 1,000 when every message hits the embedding text's length caps.
+- The one-off backfill of messages stored before search: about $0.005 per 1,000 messages.
+- A plain query: about $0.0004, almost all of it the scoring call over about 10,000 tokens.
+- `deep`: about $0.00006 more (the rewrite).
+- `refine`: about $0.0007 more.
+- Worst case: about $0.0012 per query, and a personal key makes at most 30 queries a minute.
 
 All defaults are low-cost models; `docs/model-reference.md` lists their prices. `ai_daily_spend` holds the recorded spend per workspace per UTC day. Set `MEMORY_AI_DAILY_BUDGET_USD` before a large backfill.
 

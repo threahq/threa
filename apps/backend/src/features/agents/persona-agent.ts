@@ -1,4 +1,10 @@
-import { audienceBrowses, type MemoAudience, type MemoExplorerService, type PreparedRecall } from "@threahq/memory"
+import {
+  audienceBrowses,
+  type MemoAudience,
+  type MemoExplorerService,
+  type PreparedRecall,
+  type SearchService,
+} from "@threahq/memory"
 import { threaMemoryQueries } from "../memos"
 import type { Pool } from "pg"
 import { z } from "zod"
@@ -48,7 +54,6 @@ import type {
   AIResidencyPolicy,
   ConfigResolver,
 } from "@threahq/agent-runtime"
-import type { SearchService } from "../search"
 import { docHostFor, type DocAgentService } from "../docs"
 import type { ConversationSummaryService } from "./conversation-summary-service"
 import type { AttachmentService } from "../attachments"

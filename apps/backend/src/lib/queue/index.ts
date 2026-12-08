@@ -9,7 +9,6 @@ export {
   type JobDataMap,
   type PersonaAgentJobData,
   type DynamicNamingEvaluateJobData,
-  type EmbeddingJobData,
   type AttachmentUploadSweepJobData,
   type CommandExecuteJobData,
   type ImageCaptionJobData,

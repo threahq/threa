@@ -1,7 +1,7 @@
 import { describe, expect, it, mock, spyOn } from "bun:test"
 import { SearchRefiner, renderRefinePrompt, type SearchRefineInput } from "./refine"
 import { StubSearchRefiner } from "./refine.stub"
-import { logger } from "../../lib/logger"
+import { logger } from "@threahq/backend-common"
 import type { SearchCluster } from "./clusters"
 
 function cluster(overrides: Partial<SearchCluster> = {}): SearchCluster {

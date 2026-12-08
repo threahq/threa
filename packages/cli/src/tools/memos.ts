@@ -85,7 +85,7 @@ export function registerSearchMemosTool(server: McpServer, client: ThreaApiClien
   )
 }
 
-function instantArg(name: string, value: string | undefined): string | undefined {
+export function instantArg(name: string, value: string | undefined): string | undefined {
   if (value === undefined) return undefined
   const instant = toIsoInstant(value)
   if (instant === undefined) {

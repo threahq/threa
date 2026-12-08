@@ -1,13 +1,13 @@
 import type { Pool } from "pg"
 import { AuthorTypes } from "@threahq/types"
-import type { JobHandler } from "@threahq/backend-common"
-import type { EmbeddingJobData } from "../../lib/queue"
-import { MessageRepository } from "../messaging"
-import type { EmbeddingServiceLike } from "@threahq/memory"
-import { embedMessageWithContext } from "./message-embedding-text"
-import { logger } from "../../lib/logger"
+import { logger, type JobHandler } from "@threahq/backend-common"
+import { RecordMessageRepository } from "@threahq/record"
+import type { MessageEmbeddingJobData } from "../jobs"
+import type { EmbeddingServiceLike } from "../memos/embedding-service"
+import { embedMessageWithContext } from "./embedding-text"
+import { MessageIndexRepository } from "./repository"
 
-export interface EmbeddingWorkerDeps {
+export interface MessageEmbeddingWorkerDeps {
   pool: Pool
   embeddingService: EmbeddingServiceLike
 }
@@ -16,7 +16,7 @@ export interface EmbeddingWorkerDeps {
  * Three-phase fetch / embed / save so no DB connection is held during the
  * AI call, which can take 200-500ms (INV-41).
  */
-export function createEmbeddingWorker(deps: EmbeddingWorkerDeps): JobHandler<EmbeddingJobData> {
+export function createMessageEmbeddingWorker(deps: MessageEmbeddingWorkerDeps): JobHandler<MessageEmbeddingJobData> {
   const { pool, embeddingService } = deps
 
   return async (job) => {
@@ -24,7 +24,7 @@ export function createEmbeddingWorker(deps: EmbeddingWorkerDeps): JobHandler<Emb
 
     logger.info({ jobId: job.id, messageId, workspaceId }, "Processing embedding job")
 
-    const message = await MessageRepository.findById(pool, workspaceId, messageId)
+    const message = await RecordMessageRepository.findById(pool, workspaceId, messageId)
 
     if (!message) {
       logger.warn({ messageId }, "Message not found for embedding generation")
@@ -38,6 +38,7 @@ export function createEmbeddingWorker(deps: EmbeddingWorkerDeps): JobHandler<Emb
 
     if (message.contentMarkdown.trim().length < 10) {
       logger.debug({ messageId }, "Skipping embedding for very short message")
+      await MessageIndexRepository.clearEmbedding(pool, workspaceId, messageId, message.contentMarkdown)
       return
     }
 

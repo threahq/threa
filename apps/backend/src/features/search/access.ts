@@ -1,7 +1,7 @@
 import type { Querier } from "../../db"
 import { StreamRepository } from "../streams"
 import { SearchRepository } from "./repository"
-import type { SearchFilters } from "./service"
+import type { SearchFilters } from "@threahq/memory"
 
 /**
  * Resolve accessible stream IDs for a user session.
