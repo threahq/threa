@@ -4,6 +4,7 @@ import {
   decodeHtmlBytes,
   detectCharset,
   extractOEmbedDescription,
+  fetchGenericMetadata,
   parseHtmlMeta,
 } from "./worker"
 import { GitHubPreviewTypes } from "@threahq/types"
@@ -165,6 +166,25 @@ function pendingServiceMock(id: string, url: string, completePreviewsAndPublish:
     publishEmptyPreviews: mock(async () => {}),
   } as any
 }
+
+describe("fetchGenericMetadata", () => {
+  afterEach(() => mock.restore())
+
+  test("should fail without using the body when a redirect lands on a blocked internal URL", async () => {
+    spyOn(globalThis, "fetch").mockImplementation((async () => {
+      const response = new Response(`<html><head><title>instance credentials</title></head></html>`, {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })
+      Object.defineProperty(response, "url", { value: "http://169.254.169.254/latest/meta-data/" })
+      return response
+    }) as unknown as typeof fetch)
+
+    const result = await fetchGenericMetadata("https://redirector.example.com/go")
+
+    expect({ status: result.status, title: result.title }).toEqual({ status: "failed", title: undefined })
+  })
+})
 
 describe("createLinkPreviewWorker", () => {
   const originalFetch = globalThis.fetch
