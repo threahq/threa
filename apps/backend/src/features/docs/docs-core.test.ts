@@ -6,6 +6,7 @@ import {
   DocUpdateNotApplicableError,
   applyClientUpdate,
   applyClientWrite,
+  applyServerContent,
   contentJsonToYDoc,
   encodeFullState,
   loadDocState,
@@ -115,6 +116,32 @@ describe("doc Yjs state", () => {
     expect({ server: ydocToContentJson(server), client: ydocToContentJson(client) }).toEqual({
       server: ydocToContentJson(contentJsonToYDoc(expected)),
       client: ydocToContentJson(contentJsonToYDoc(expected)),
+    })
+  })
+
+  test("should keep a concurrent client edit on its own block when a server write reorders blocks", () => {
+    const original: JSONContent = {
+      type: "doc",
+      content: [paragraph("First", 1), paragraph("Second", 2), paragraph("Third", 3)],
+    }
+    const server = contentJsonToYDoc(original)
+    const client = loadDocState({ snapshot: encodeFullState(server), updates: [] })
+    const reordered: JSONContent = {
+      type: "doc",
+      content: [paragraph("Third", 3), paragraph("First", 1), paragraph("Second", 2)],
+    }
+
+    const clientUpdate = writeContentJson(client, editText(ydocToContentJson(client), 0, "First, edited by client"))
+    const { update: serverUpdate } = applyServerContent(server, reordered, {
+      staging: { ...reordered, content: reordered.content?.filter((node) => node.attrs?.blockId !== id(3)) },
+    })
+    applyClientUpdate(server, clientUpdate)
+    Y.applyUpdate(client, serverUpdate!)
+
+    const expected = ydocToContentJson(contentJsonToYDoc(editText(reordered, 1, "First, edited by client")))
+    expect({ server: ydocToContentJson(server), client: ydocToContentJson(client) }).toEqual({
+      server: expected,
+      client: expected,
     })
   })
 
