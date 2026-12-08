@@ -48,11 +48,13 @@ export interface BridgeTestApp {
   stop: () => Promise<void>
 }
 
-/** An empty database of its own, migrated with the bridge's schema. */
-export async function createBridgeTestDatabase(label: string): Promise<TestDatabase> {
+export async function createBridgeTestDatabase(
+  label: string,
+  migrationDirs: readonly string[] = BRIDGE_MIGRATION_DIRS
+): Promise<TestDatabase> {
   const db = await createTestDatabase({ baseUrl: process.env.TEST_DATABASE_URL ?? DEFAULT_TEST_DATABASE_URL, label })
   try {
-    await runMigrations(db.pool, BRIDGE_MIGRATION_DIRS)
+    await runMigrations(db.pool, migrationDirs)
   } catch (error) {
     await db.cleanup()
     throw error

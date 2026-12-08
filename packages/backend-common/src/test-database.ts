@@ -50,3 +50,63 @@ export async function createTestDatabase(params: { baseUrl: string; label: strin
     },
   }
 }
+
+export interface TableTenancy {
+  table: string
+  hasColumn: boolean
+  notNull: boolean
+}
+
+export interface TenancyViolation {
+  table: string
+  problem: string
+}
+
+export async function tablesWithTenancyColumn(pool: Pool, column: string): Promise<TableTenancy[]> {
+  const result = await pool.query<{ table_name: string; has_column: boolean; not_null: boolean | null }>(
+    `
+      SELECT c.relname AS table_name,
+             a.attnum IS NOT NULL AS has_column,
+             a.attnotnull AS not_null
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      LEFT JOIN pg_attribute a
+        ON a.attrelid = c.oid AND a.attname = $1 AND NOT a.attisdropped
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+      ORDER BY c.relname
+    `,
+    [column]
+  )
+  return result.rows.map((row) => ({
+    table: row.table_name,
+    hasColumn: row.has_column,
+    notNull: row.not_null === true,
+  }))
+}
+
+export function tenancyViolations(
+  rows: readonly TableTenancy[],
+  params: { column: string; exempt: Record<string, string>; nullable: Record<string, string> }
+): TenancyViolation[] {
+  const { column, exempt, nullable } = params
+  const problemWith = (row: TableTenancy): string | null => {
+    if (Object.hasOwn(exempt, row.table)) {
+      return row.hasColumn ? `exempt table carries ${column}; remove it from the exempt list` : null
+    }
+    if (!row.hasColumn) return `missing ${column}`
+    if (Object.hasOwn(nullable, row.table)) {
+      return row.notNull ? `${column} is NOT NULL; remove it from the nullable list` : null
+    }
+    return row.notNull ? null : `${column} is nullable`
+  }
+  const existing = new Set(rows.map((row) => row.table))
+  return [
+    ...rows.flatMap((row) => {
+      const problem = problemWith(row)
+      return problem ? [{ table: row.table, problem }] : []
+    }),
+    ...Object.keys(nullable)
+      .filter((table) => !existing.has(table))
+      .map((table) => ({ table, problem: "table on the nullable list does not exist" })),
+  ]
+}

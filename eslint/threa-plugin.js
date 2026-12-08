@@ -13,7 +13,11 @@ import workspaceScopedSql from "./rules/workspace-scoped-sql.js"
 
 export { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
 export { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
-export { unscopedSqlAllowlist, workspaceIdExemptTables } from "./allowlists/workspace-scoped-sql.js"
+export {
+  unscopedSqlAllowlist,
+  workspaceIdExemptTables,
+  workspaceIdNullableTables,
+} from "./allowlists/workspace-scoped-sql.js"
 
 const threaPlugin = {
   rules: {
