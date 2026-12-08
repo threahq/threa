@@ -4,6 +4,7 @@ import { spyOnExport } from "@/test/spy"
 import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { forwardRef, useEffect, useImperativeHandle, useState, type ForwardedRef } from "react"
+import { createPortal } from "react-dom"
 import { MessageComposer } from "./message-composer"
 import type { CachedDraft } from "@/hooks"
 import type { PendingAttachment } from "@/hooks/use-attachments"
@@ -31,6 +32,7 @@ const mockInsertDictationChunk = vi.fn()
 const mockCancelPendingInlineUpload = vi.fn()
 // A real TipTap editor for tests that need the document itself to change.
 let realEditor: Editor | null = null
+let capturedEditorSendMode: string | undefined
 
 type MockEditorInstance = {
   id: string
@@ -65,12 +67,25 @@ const MockRichEditor = forwardRef<
     ariaDescribedBy?: string
     onRequestFileUpload?: () => void
     onFocus?: () => void
+    messageSendMode?: string
   }
 >(function MockRichEditor(
-  { value, onChange, onSubmit, placeholder, disabled, ariaLabel, ariaDescribedBy, onRequestFileUpload, onFocus },
+  {
+    value,
+    onChange,
+    onSubmit,
+    placeholder,
+    disabled,
+    ariaLabel,
+    ariaDescribedBy,
+    onRequestFileUpload,
+    onFocus,
+    messageSendMode,
+  },
   ref
 ) {
   capturedRequestFileUpload = onRequestFileUpload
+  capturedEditorSendMode = messageSendMode
   const valueRef = { current: value }
   valueRef.current = value
   const [editorInstance, setEditorInstance] = useState<MockEditorInstance | null>(null)
@@ -306,6 +321,95 @@ describe("MessageComposer", () => {
     rerender(<MessageComposer {...defaultProps} workspaceId="ws_1" content={EMPTY_DOC} />)
 
     await waitFor(() => expect(abort).toHaveBeenCalledOnce())
+  })
+
+  it("should send the in-flight dictation tail when Send is pressed mid-take", async () => {
+    realEditor = new Editor({
+      element: document.createElement("div"),
+      extensions: createEditorExtensions({ placeholder: "" }),
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "typed" }] }] },
+    })
+    const MockMicButton = forwardRef(function MockMicButton(
+      _props: unknown,
+      ref: ForwardedRef<{ abort: () => void; prepareSendAsIs: () => void }>
+    ) {
+      useImperativeHandle(ref, () => ({
+        abort: vi.fn(),
+        prepareSendAsIs: () => {
+          if (realEditor && !realEditor.isDestroyed) {
+            realEditor.commands.insertContentAt(realEditor.state.doc.content.size - 1, " spoken")
+          }
+        },
+      }))
+      return null
+    })
+    spyOnExport(micButtonModule, "MicButton").mockReturnValue(
+      MockMicButton as unknown as typeof micButtonModule.MicButton
+    )
+    const onSubmit = vi.fn()
+    render(<MessageComposer {...defaultProps} workspaceId="ws_1" onSubmit={onSubmit} canSubmit={true} />)
+
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+
+    expect(onSubmit.mock.calls[0]?.[0]).toEqual({
+      type: "doc",
+      content: [{ type: "paragraph", attrs: expect.anything(), content: [{ type: "text", text: "typed spoken" }] }],
+    })
+  })
+
+  it("should keep the mobile mic mounted across a tap-outside blur while a dictation take is active", async () => {
+    isMobileMockValue = true
+    const take = { start: () => {}, mounts: 0, unmounts: 0 }
+    const MockMicButton = forwardRef(function MockMicButton(
+      props: { onActiveChange: (active: boolean) => void },
+      ref: ForwardedRef<{ abort: () => void; prepareSendAsIs: () => void }>
+    ) {
+      useImperativeHandle(ref, () => ({ abort: vi.fn(), prepareSendAsIs: vi.fn() }))
+      take.start = () => props.onActiveChange(true)
+      useEffect(() => {
+        take.mounts++
+        return () => {
+          take.unmounts++
+        }
+      }, [])
+      return <div data-testid="mic" />
+    })
+    spyOnExport(micButtonModule, "MicButton").mockReturnValue(
+      MockMicButton as unknown as typeof micButtonModule.MicButton
+    )
+    const onMobileChromeOpenChange = vi.fn()
+    render(<MessageComposer {...defaultProps} workspaceId="ws_1" onMobileChromeOpenChange={onMobileChromeOpenChange} />)
+    const editor = screen.getByTestId("rich-editor")
+    fireEvent.focus(editor)
+    await screen.findByTestId("mic")
+    const mountsBeforeTake = { mounts: take.mounts, unmounts: take.unmounts }
+    act(() => take.start())
+
+    fireEvent.blur(editor, { relatedTarget: null })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+    expect({
+      chromeOpen: onMobileChromeOpenChange.mock.lastCall?.[0],
+      mic: { mounts: take.mounts - mountsBeforeTake.mounts, unmounts: take.unmounts - mountsBeforeTake.unmounts },
+    }).toEqual({ chromeOpen: true, mic: { mounts: 0, unmounts: 0 } })
+  })
+
+  it("should keep Enter as a newline on mobile when the send preference is Enter", () => {
+    isMobileMockValue = true
+    render(<MessageComposer {...defaultProps} messageSendMode="enter" />)
+
+    expect(capturedEditorSendMode).toBe("cmdEnter")
+  })
+
+  it("should let an input in a portaled picker take focus on mousedown, while action bar buttons keep the editor's", () => {
+    isMobileMockValue = true
+    const PortaledPicker = () => createPortal(<input aria-label="Schedule time" />, document.body)
+    render(<MessageComposer {...defaultProps} initialMobileChromeOpen scheduledMessagesTrigger={<PortaledPicker />} />)
+
+    expect({
+      portaledInputKeepsDefault: fireEvent.mouseDown(screen.getByLabelText("Schedule time")),
+      actionBarButtonKeepsDefault: fireEvent.mouseDown(screen.getByRole("button", { name: "Formatting" })),
+    }).toEqual({ portaledInputKeepsDefault: true, actionBarButtonKeepsDefault: false })
   })
 
   describe("rendering", () => {
