@@ -1,6 +1,6 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { afterEach, expect, spyOn, test } from "bun:test"
-import { connectClient, jsonResponse, requestBody, requestInit, textPayload } from "../test-support"
+import { connectClient, fetchByPath, jsonResponse, requestBody, requestInit, textPayload } from "../test-support"
 
 const fetchSpy = spyOn(globalThis, "fetch")
 
@@ -73,6 +73,50 @@ test("search what=memos posts to /memos/search, maps filter names, and allows an
     limit: 5,
   })
   expect(textPayload(result)).toEqual({ data: [{ memo: { id: "memo_1" } }] })
+})
+
+test("search what=memos with mine filters on the key's user and names each owner", async () => {
+  const owed = { memo: { id: "memo_owed", ownerUserId: "usr_ada", dueAt: "2026-03-13T22:59:59.000Z" } }
+  fetchSpy.mockImplementation(
+    fetchByPath((path) => {
+      if (path.endsWith("/me")) return jsonResponse(200, { data: { kind: "user", userId: "usr_ada" } })
+      if (path.endsWith("/users")) {
+        return jsonResponse(200, { data: [{ id: "usr_ada", name: "Synthetic Ada", slug: "ada" }] })
+      }
+      return jsonResponse(200, { data: [owed, { memo: { id: "memo_1", ownerUserId: null, dueAt: null } }] })
+    })
+  )
+  const client = await connectClient()
+
+  const result = (await client.callTool({ name: "search", arguments: { what: "memos", mine: true } })) as CallToolResult
+
+  expect({
+    body: requestBody(fetchSpy, 1),
+    version: (requestInit(fetchSpy, 1).headers as Record<string, string>)["Threa-Version"],
+    payload: textPayload(result),
+  }).toEqual({
+    body: { ownerUserId: "usr_ada" },
+    version: "2026-12-06",
+    payload: {
+      data: [
+        { ...owed, owner: { id: "usr_ada", name: "Synthetic Ada", slug: "ada" } },
+        { memo: { id: "memo_1", ownerUserId: null, dueAt: null } },
+      ],
+    },
+  })
+})
+
+test("search what=memos with mine on a bot key is an isError result before any search", async () => {
+  fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(200, { data: { kind: "bot", botId: "bot_1" } })))
+  const client = await connectClient()
+
+  const result = (await client.callTool({ name: "search", arguments: { what: "memos", mine: true } })) as CallToolResult
+
+  expect({ isError: result.isError, payload: textPayload(result), paths: fetchSpy.mock.calls.length }).toEqual({
+    isError: true,
+    payload: { code: "INVALID_ARGUMENT", message: "mine needs a personal key; this key belongs to a bot" },
+    paths: 1,
+  })
 })
 
 test("search what=attachments posts to /attachments/search and maps content_types to `contentTypes`", async () => {

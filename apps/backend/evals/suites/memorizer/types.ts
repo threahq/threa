@@ -12,6 +12,8 @@ export interface MemorizerInput {
   /** Existing memos for this conversation — presence selects the revision path. */
   existingMemos?: EvalExistingMemo[]
   category?: "extraction" | "revision" | "selectivity" | "transient"
+  /** IANA timezone the memorizer anchors dates in, as production takes it from the first author; UTC when absent. */
+  timezone?: string
 }
 
 export interface MemorizerOutputMemo {
@@ -22,6 +24,9 @@ export interface MemorizerOutputMemo {
   tags: string[]
   /** Titles of the shown memos this memo explicitly retires (reversed/replaced conclusion). */
   supersedesTitles: string[]
+  ownerUserId: string | null
+  /** ISO 8601 instant, as normalized. */
+  dueAt: string | null
 }
 
 export interface MemorizerOutput {
@@ -62,4 +67,8 @@ export interface MemorizerExpected {
   expectKnowledgeTypes?: KnowledgeType[]
   /** No memo may carry any of these knowledge types. */
   forbidKnowledgeTypes?: KnowledgeType[]
+  /** A participant id: some action item must name that owner. null: no action item may name one. */
+  expectOwner?: string | null
+  /** YYYY-MM-DD in the input's timezone: some action item must be due that day. null: no action item may carry a due date. */
+  expectDueDate?: string | null
 }

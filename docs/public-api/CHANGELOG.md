@@ -4,7 +4,7 @@ Generated from the version-change modules. Do not edit by hand.
 
 ## 2026-12-06
 
-Memos gain the `action_item` knowledge type: work a named person still owes, with the due date when one was set. A memo's `knowledgeType` can now be `action_item`, and `searchMemos` accepts it as a `knowledgeType` filter. Pins before this version see `context` instead.
+Memos gain the `action_item` knowledge type: work a named person still owes. A memo's `knowledgeType` can now be `action_item`, and memos carry `ownerUserId`, the user who owes the work, and `dueAt`, both null unless an action item names them. `searchMemos` accepts `action_item` as a `knowledgeType` filter and an `ownerUserId` filter. Pins before this version see `context` instead of `action_item`, get neither field, and have an `ownerUserId` filter ignored like any field the request does not know.
 
 Affected operations: getMemo, recallMemos, searchMemos
 

@@ -12,10 +12,30 @@ export const FAKE_SEARCH_RESULT = {
     status: "active",
     sourceMessageIds: ["msg_1"],
     latestSourceAt: "2026-03-02T09:00:00.000Z",
+    ownerUserId: null as string | null,
+    dueAt: null as string | null,
   },
   distance: 0.1,
   sourceStream: { id: "stream_1", type: "channel", name: "general" },
   rootStream: { id: "stream_1", type: "channel", name: "general" },
+  owner: null as { id: string; name: string } | null,
+}
+
+const ADA_OWNER = { id: "usr_ada", name: "Synthetic Ada" }
+
+/** An action item owed by `usr_ada`, the fake's key holder; search answers with it when asked for her items. */
+export const FAKE_OWED_RESULT = {
+  ...FAKE_SEARCH_RESULT,
+  memo: {
+    ...FAKE_SEARCH_RESULT.memo,
+    id: "memo_owed",
+    title: "Ada sends the launch brief",
+    abstract: "Synthetic Ada sends the launch brief to the partners.",
+    knowledgeType: "action_item",
+    ownerUserId: "usr_ada",
+    dueAt: "2026-03-13T22:59:59.000Z",
+  },
+  owner: ADA_OWNER,
 }
 
 export const FAKE_PERMALINK = "https://synthetic-team.slack.com/archives/C0SYNTH01/p1765000010000000"
@@ -50,6 +70,12 @@ export const FAKE_DETAIL = {
   capturedByPersonaName: null,
 }
 
+export const FAKE_OWED_DETAIL = {
+  ...FAKE_DETAIL,
+  ...FAKE_OWED_RESULT,
+  sourceMessages: FAKE_DETAIL.sourceMessages.filter((message) => message.authorId !== ADA_OWNER.id),
+}
+
 export const FAKE_SUPERSEDED_DETAIL = {
   ...FAKE_DETAIL,
   memo: { ...FAKE_SEARCH_RESULT.memo, id: "memo_0", title: "Launch in February", status: "superseded" },
@@ -71,10 +97,27 @@ export const FAKE_RECALL = {
       abstract: FAKE_SEARCH_RESULT.memo.abstract,
       knowledgeType: "decision",
       sourceMessageIds: ["msg_1"],
+      ownerUserId: null,
+      dueAt: null,
+      owner: null,
       createdAt: "2026-03-02T10:00:00.000Z",
       earliestSourceAt: "2026-03-02T09:00:00.000Z",
       latestSourceAt: "2026-03-02T09:00:00.000Z",
       score: 0.9,
+    },
+    {
+      id: FAKE_OWED_RESULT.memo.id,
+      title: FAKE_OWED_RESULT.memo.title,
+      abstract: FAKE_OWED_RESULT.memo.abstract,
+      knowledgeType: "action_item",
+      sourceMessageIds: ["msg_1"],
+      ownerUserId: FAKE_OWED_RESULT.memo.ownerUserId,
+      dueAt: FAKE_OWED_RESULT.memo.dueAt,
+      owner: ADA_OWNER,
+      createdAt: "2026-03-02T10:00:00.000Z",
+      earliestSourceAt: "2026-03-02T09:00:00.000Z",
+      latestSourceAt: "2026-03-02T09:00:00.000Z",
+      score: 0.8,
     },
   ],
   outcome: "recalled",
@@ -169,9 +212,13 @@ export function startFakeMemoryService(): FakeMemoryService {
       const route = `${req.method} ${path.slice(prefix.length)}`
       if (route === "GET /me")
         return json(200, { data: { kind: "user", workspaceId: WORKSPACE_ID, userId: "usr_ada" } })
-      if (route === "POST /memos/search") return json(200, { data: [FAKE_SEARCH_RESULT] })
+      if (route === "POST /memos/search") {
+        const owned = (body as { ownerUserId?: string }).ownerUserId === "usr_ada"
+        return json(200, { data: [owned ? FAKE_OWED_RESULT : FAKE_SEARCH_RESULT] })
+      }
       if (route === "POST /memos/recall") return json(200, FAKE_RECALL)
       if (route === "GET /memos/memo_1") return json(200, { data: FAKE_DETAIL })
+      if (route === "GET /memos/memo_owed") return json(200, { data: FAKE_OWED_DETAIL })
       if (route === "GET /memos/memo_0") return json(200, { data: FAKE_SUPERSEDED_DETAIL })
       if (route === "GET /memos/memo_large") return json(200, { data: FAKE_LARGE_DETAIL })
       if (route === "GET /memos/memo_unavailable") return new Response("upstream down", { status: 502 })

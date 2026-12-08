@@ -1,3 +1,4 @@
+import { z } from "zod"
 import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { KnowledgeTypes, type KnowledgeType } from "@threahq/types"
 import type { RecordMessage as Message } from "@threahq/record"
@@ -31,6 +32,24 @@ function formatMemoList(memos: ShownMemo[]): string {
       ].join("\n")
     )
     .join("\n")
+}
+
+function formatParticipants(participants: MemoParticipant[] | undefined): string {
+  return participants?.length ? participants.map((p) => `- ${p.name} (id: ${p.id})`).join("\n") : "None listed."
+}
+
+/** One pass with a function replacer: a value is never read for `$` patterns or scanned for a later placeholder. */
+function fillPrompt(template: string, values: Record<string, string>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (placeholder, key: string) => values[key] ?? placeholder)
+}
+
+const dueAtSchema = z.iso.datetime({ offset: true })
+
+/** The model resolves the date; code only checks it names a real instant, and drops anything else rather than guess. */
+function parseDueAt(value: string | null | undefined): Date | null {
+  if (!value || !dueAtSchema.safeParse(value).success) return null
+  const instant = new Date(value)
+  return Number.isNaN(instant.getTime()) ? null : instant
 }
 
 /** Over the cap, durable knowledge keeps its place before action items. */
@@ -72,6 +91,15 @@ export interface MemoContent {
    * so the model names the retired memo directly.
    */
   supersedesMemoIds: string[]
+  /** A participant the model named as owing this action item; null on every other type. */
+  ownerUserId: string | null
+  /** When this action item is due, as the model resolved it; null when unstated, unparseable, or another type. */
+  dueAt: Date | null
+}
+
+export interface MemoParticipant {
+  id: string
+  name: string
 }
 
 export interface MemoSet {
@@ -110,6 +138,8 @@ export interface MemorizerContext {
    * omitted, memos follow the conversation's language.
    */
   memoLanguage?: string | null
+  /** The conversation's human participants: the only people an action item may name as its owner. */
+  participants?: MemoParticipant[]
   now: Date
 }
 
@@ -128,9 +158,12 @@ export class Memorizer {
    * Returns one memo per distinct topic; an empty array means nothing was worth keeping.
    */
   async memorizeConversation(formattedMessages: string, context: MemorizerContext): Promise<MemoSet> {
-    const prompt = MEMORIZER_CONVERSATION_PROMPT.replace("{{MEMORY_CONTEXT}}", this.formatMemoryContext(context))
-      .replace("{{MESSAGES}}", formattedMessages)
-      .replace("{{EXISTING_TAGS_SECTION}}", this.formatExistingTags(context))
+    const prompt = fillPrompt(MEMORIZER_CONVERSATION_PROMPT, {
+      MEMORY_CONTEXT: this.formatMemoryContext(context),
+      PARTICIPANTS: formatParticipants(context.participants),
+      MESSAGES: formattedMessages,
+      EXISTING_TAGS_SECTION: this.formatExistingTags(context),
+    })
 
     return this.generateMemoSet(prompt, context, formattedMessages, {
       functionId: "memorize-conversation",
@@ -145,10 +178,13 @@ export class Memorizer {
   async reviseMemo(formattedMessages: string, context: MemorizerContext): Promise<MemoSet> {
     const existingMemos = context.existingMemos ?? []
 
-    const prompt = MEMORIZER_REVISION_PROMPT.replace("{{MEMORY_CONTEXT}}", this.formatMemoryContext(context))
-      .replace("{{EXISTING_MEMOS}}", this.formatExistingMemos(existingMemos))
-      .replace("{{MESSAGES}}", formattedMessages)
-      .replace("{{EXISTING_TAGS_SECTION}}", this.formatExistingTags(context))
+    const prompt = fillPrompt(MEMORIZER_REVISION_PROMPT, {
+      MEMORY_CONTEXT: this.formatMemoryContext(context),
+      EXISTING_MEMOS: this.formatExistingMemos(existingMemos),
+      PARTICIPANTS: formatParticipants(context.participants),
+      MESSAGES: formattedMessages,
+      EXISTING_TAGS_SECTION: this.formatExistingTags(context),
+    })
 
     return this.generateMemoSet(prompt, context, formattedMessages, {
       functionId: "revise-memo",
@@ -168,6 +204,7 @@ export class Memorizer {
     const shown = [...context.memoryContext, ...(context.existingMemos ?? [])]
     const validSupersedeIds = new Set(shown.map((m) => m.id))
     const retirableIds = new Set(shown.filter((m) => m.knowledgeType === KnowledgeTypes.ACTION_ITEM).map((m) => m.id))
+    const participantIds = new Set((context.participants ?? []).map((p) => p.id))
 
     const { value } = await this.ai.generateObject({
       model: config.modelId,
@@ -187,15 +224,20 @@ export class Memorizer {
       context: { workspaceId: context.workspaceId, origin: "system" },
     })
 
-    const memos = clampMemoCount(value.memos).map((memo) => ({
-      title: memo.title.slice(0, MEMO_TITLE_MAX_CHARS),
-      abstract: memo.abstract,
-      knowledgeType: memo.knowledgeType,
-      keyPoints: memo.keyPoints.slice(0, MEMO_GENERATED_KEY_POINTS_MAX),
-      tags: memo.tags.slice(0, MEMO_GENERATED_TAGS_MAX),
-      sourceMessageIds: resolveSourceMessageIds(memo.sourceMessageIds, messages),
-      supersedesMemoIds: (memo.supersedesMemoIds ?? []).filter((id) => validSupersedeIds.has(id)),
-    }))
+    const memos = clampMemoCount(value.memos).map((memo): MemoContent => {
+      const isActionItem = memo.knowledgeType === KnowledgeTypes.ACTION_ITEM
+      return {
+        title: memo.title.slice(0, MEMO_TITLE_MAX_CHARS),
+        abstract: memo.abstract,
+        knowledgeType: memo.knowledgeType,
+        keyPoints: memo.keyPoints.slice(0, MEMO_GENERATED_KEY_POINTS_MAX),
+        tags: memo.tags.slice(0, MEMO_GENERATED_TAGS_MAX),
+        sourceMessageIds: resolveSourceMessageIds(memo.sourceMessageIds, messages),
+        supersedesMemoIds: (memo.supersedesMemoIds ?? []).filter((id) => validSupersedeIds.has(id)),
+        ownerUserId: isActionItem && memo.ownerUserId && participantIds.has(memo.ownerUserId) ? memo.ownerUserId : null,
+        dueAt: isActionItem ? parseDueAt(memo.dueAt) : null,
+      }
+    })
     // A memo that supersedes an action item hands it on; that successor link wins over a bare retirement,
     // even when the memo cap dropped the successor.
     const handedOn = new Set(value.memos.flatMap((memo) => memo.supersedesMemoIds ?? []))
@@ -230,7 +272,7 @@ export class Memorizer {
 
   private formatExistingTags(context: MemorizerContext): string {
     return context.existingTags?.length
-      ? MEMORIZER_EXISTING_TAGS_TEMPLATE.replace("{{TAGS}}", context.existingTags.join(", "))
+      ? fillPrompt(MEMORIZER_EXISTING_TAGS_TEMPLATE, { TAGS: context.existingTags.join(", ") })
       : ""
   }
 }

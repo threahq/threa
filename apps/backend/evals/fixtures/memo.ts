@@ -78,6 +78,8 @@ export function toMemo(m: EvalExistingMemo, conversationId: string): Memo {
     scopeUserId: null,
     originWorkspaceId: null,
     sharedRootStreamId: null,
+    ownerUserId: null,
+    dueAt: null,
     createdAt,
     updatedAt: createdAt,
     sourceStreamIds: null,

@@ -9,14 +9,16 @@ import {
   serializeMemoRecall,
   serializeMemoSearchResult,
   type WireMemoDetail,
+  type WireMemoRecall,
+  type WireMemoSearchResult,
   type WireMemoSourceMessage,
 } from "@threahq/memory"
 import { principalOf } from "../auth/middleware"
 import { parseRequest } from "../validation"
-import type { MemoQueryService } from "./service"
+import type { MemoQueryService, Owned } from "./service"
 
 /** Threa's memo detail, each source message carrying the link back to it in its source (null when the source gave none). */
-interface StandaloneMemoDetail extends Omit<WireMemoDetail, "sourceMessages"> {
+interface StandaloneMemoDetail extends Owned<Omit<WireMemoDetail, "sourceMessages">> {
   sourceMessages: Array<WireMemoSourceMessage & { permalink: string | null }>
 }
 
@@ -26,11 +28,8 @@ export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }
   const { memoQueryService } = deps
   return {
     async searchMemos(req: Request, res: Response) {
-      const { query, exact, streams, memoType, knowledgeType, tags, scope, before, after, limit } = parseRequest(
-        searchMemosSchema,
-        req.body,
-        "body"
-      )
+      const { query, exact, streams, memoType, knowledgeType, tags, scope, before, after, ownerUserId, limit } =
+        parseRequest(searchMemosSchema, req.body, "body")
       if (streams !== undefined) {
         throw new HttpError("The streams filter is not supported by the memory service", {
           status: 400,
@@ -46,15 +45,26 @@ export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }
           scope,
           before: before ? new Date(before) : undefined,
           after: after ? new Date(after) : undefined,
+          ownerUserId,
         },
         limit,
       })
-      res.json({ data: results.map(serializeMemoSearchResult) })
+      const data: Owned<WireMemoSearchResult>[] = results.map((result) => ({
+        ...serializeMemoSearchResult(result),
+        owner: result.owner,
+      }))
+      res.json({ data })
     },
 
     async recallMemos(req: Request, res: Response) {
       const { query } = parseRequest(recallMemosSchema, req.body, "body")
-      res.json(serializeMemoRecall(await memoQueryService.recall(principalOf(req, "user"), query)))
+      const result = await memoQueryService.recall(principalOf(req, "user"), query)
+      const { data, outcome } = serializeMemoRecall(result)
+      const owned: Owned<WireMemoRecall["data"][number]>[] = data.map((memo, index) => ({
+        ...memo,
+        owner: result.memos[index]!.owner,
+      }))
+      res.json({ data: owned, outcome })
     },
 
     async getMemo(req: Request, res: Response) {
@@ -64,6 +74,7 @@ export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }
       const detail = serializeMemoDetail(found.detail)
       const data: StandaloneMemoDetail = {
         ...detail,
+        owner: found.detail.owner,
         sourceMessages: detail.sourceMessages.map((message) => ({
           ...message,
           permalink: found.permalinks.get(message.id) ?? null,

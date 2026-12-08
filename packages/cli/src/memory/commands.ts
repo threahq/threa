@@ -35,10 +35,12 @@ const FILTER_OPTIONS: ParseOptions = {
   after: { type: "string" },
   limit: { type: "string" },
   exact: { type: "boolean" },
+  mine: { type: "boolean" },
 }
 
 const FILTER_HELP =
   `  --knowledge-type t  ${KNOWLEDGE_TYPES.join("|")}; repeatable\n` +
+  "  --mine              only action items you owe\n" +
   `  --memo-type t       ${MEMO_TYPES.join("|")} (the memo's source); repeatable\n` +
   "  --tag t             only memos carrying this tag; repeatable\n" +
   "  --before iso        only memos whose source messages were posted before this ISO-8601 datetime\n" +
@@ -57,6 +59,7 @@ function memoFilters(values: Record<string, unknown>): MemoSearchArgs {
     after: instantFlag(values, "after"),
     limit: intFlag(values, "limit", MEMO_LIMIT_MAX),
     exact: values.exact === true ? true : undefined,
+    mine: boolFlag(values, "mine") || undefined,
   }
 }
 

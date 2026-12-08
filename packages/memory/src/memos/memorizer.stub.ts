@@ -24,6 +24,8 @@ export class StubMemorizer implements ConversationMemorizer {
           tags: [],
           sourceMessageIds: messages.map((message) => message.id),
           supersedesMemoIds: [],
+          ownerUserId: null,
+          dueAt: null,
         },
       ],
       retiresMemoIds: [],

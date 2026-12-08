@@ -1121,6 +1121,10 @@ export interface Memo {
   scopeUserId: string | null
   /** Set on a read-only copy of a memo another workspace captured in a channel it shares. */
   originWorkspaceId: string | null
+  /** The participant who owes an action item, when its conversation made that clear; a suggestion. Null on every other type. */
+  ownerUserId: string | null
+  /** When an action item is due, when a date was stated. Null on every other type. */
+  dueAt: string | null
   createdAt: string
   updatedAt: string
   archivedAt: string | null

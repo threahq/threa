@@ -8,8 +8,10 @@ import type {
   MemoExplorerService,
   MemoryHost,
   PreparedRecall,
+  RecalledMemo,
   RecallResult,
 } from "@threahq/memory"
+import { AuthorTypes } from "@threahq/types"
 import type { UserPrincipal } from "../auth/key-service"
 import { IngestRepository } from "../ingest/repository"
 import { QueryRepository } from "./repository"
@@ -21,8 +23,11 @@ export interface MemoSearchQuery {
   limit: number
 }
 
+/** The person an action item names as its owner, with their name; null when it names nobody or nobody the host can name. */
+export type Owned<T> = T & { owner: { id: string; name: string } | null }
+
 export interface MemoWithPermalinks {
-  detail: MemoExplorerDetail
+  detail: Owned<MemoExplorerDetail>
   /** The source's link per source message id; a message ingested without one is absent. */
   permalinks: Map<string, string>
 }
@@ -46,15 +51,23 @@ export class MemoQueryService {
     this.preparedRecall = deps.preparedRecall
   }
 
-  async search(principal: UserPrincipal, search: MemoSearchQuery): Promise<MemoExplorerResult[]> {
+  async search(principal: UserPrincipal, search: MemoSearchQuery): Promise<Owned<MemoExplorerResult>[]> {
     const { permissions } = await this.permissionsFor(principal)
     if (permissions.accessibleStreamIds.length === 0) return []
-    return this.memoExplorerService.search({ workspaceId: principal.workspaceId, permissions, ...search })
+    const results = await this.memoExplorerService.search({
+      workspaceId: principal.workspaceId,
+      permissions,
+      ...search,
+    })
+    return this.withOwners(principal.workspaceId, results, (result) => result.memo.ownerUserId)
   }
 
-  async recall(principal: UserPrincipal, query: string): Promise<RecallResult> {
+  async recall(
+    principal: UserPrincipal,
+    query: string
+  ): Promise<Omit<RecallResult, "memos"> & { memos: Owned<RecalledMemo>[] }> {
     const { permissions, audience } = await this.permissionsFor(principal)
-    return this.preparedRecall.recall({
+    const result = await this.preparedRecall.recall({
       workspaceId: principal.workspaceId,
       invokingUserId: principal.userId,
       surface: "public_api",
@@ -64,18 +77,42 @@ export class MemoQueryService {
       memoAudience: audience,
       asker: undefined,
     })
+    return { ...result, memos: await this.withOwners(principal.workspaceId, result.memos, (memo) => memo.ownerUserId) }
   }
 
   async get(principal: UserPrincipal, memoId: string): Promise<MemoWithPermalinks | null> {
     const { permissions } = await this.permissionsFor(principal)
-    const detail = await this.memoExplorerService.getById(principal.workspaceId, memoId, permissions)
-    if (!detail) return null
+    const found = await this.memoExplorerService.getById(principal.workspaceId, memoId, permissions)
+    if (!found) return null
+    const [detail] = await this.withOwners(principal.workspaceId, [found], (result) => result.memo.ownerUserId)
     const permalinks = await IngestRepository.findMessagePermalinks(
       this.pool,
       principal.workspaceId,
-      detail.sourceMessages.map((message) => message.id)
+      found.sourceMessages.map((message) => message.id)
     )
-    return { detail, permalinks }
+    return { detail: detail!, permalinks }
+  }
+
+  /** Names every owner in one lookup through the host's actor directory; an owner it cannot name keeps only the id on the memo. */
+  private async withOwners<T>(
+    workspaceId: string,
+    items: T[],
+    ownerOf: (item: T) => string | null
+  ): Promise<Owned<T>[]> {
+    const ids = [...new Set(items.map(ownerOf).filter((id): id is string => id !== null))]
+    const names =
+      ids.length > 0
+        ? await this.host.actors.displayNames(
+            this.pool,
+            workspaceId,
+            ids.map((id) => ({ kind: AuthorTypes.USER, id }))
+          )
+        : new Map<string, string>()
+    return items.map((item) => {
+      const id = ownerOf(item)
+      const name = id === null ? undefined : names.get(id)
+      return { ...item, owner: name === undefined ? null : { id: id!, name } }
+    })
   }
 
   private async permissionsFor(

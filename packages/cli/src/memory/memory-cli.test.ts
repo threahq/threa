@@ -105,6 +105,63 @@ test("search and list send the filters and never the streams filter; list sends 
   ])
 })
 
+test("--mine asks /me for the caller and filters on that owner, from both bins", async () => {
+  const threaConfig = { ...fake.config, output: "text" as const }
+  const exits = [
+    (await memory(["list", "--mine"])).exitCode,
+    (await memory(["search", "launch", "--mine"])).exitCode,
+    (await runThrea(["memos", "list", "--mine"], { config: threaConfig })).exitCode,
+    (await runThrea(["search", "--what", "memos", "--mine"], { config: threaConfig })).exitCode,
+  ]
+
+  const searches = fake.requests.filter((request) => request.path.endsWith("/memos/search"))
+  expect({
+    exits,
+    meCalls: fake.requests.filter((request) => request.path.endsWith("/me")).length,
+    bodies: searches.map((request) => request.body),
+  }).toEqual({
+    exits: [0, 0, 0, 0],
+    meCalls: 4,
+    bodies: [
+      { ownerUserId: "usr_ada" },
+      { query: "launch", ownerUserId: "usr_ada" },
+      { ownerUserId: "usr_ada" },
+      { ownerUserId: "usr_ada" },
+    ],
+  })
+})
+
+test("an action item shows its owner and due date as text, and their id and ISO date in --json", async () => {
+  const threaConfig = { ...fake.config, output: "text" as const }
+  const masked = (result: { stdout: string }) =>
+    result.stdout
+      .trimEnd()
+      .split("\n")
+      .map((line) => line.replaceAll(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/g, "T"))
+  const owed = "  Ada sends the launch brief — Synthetic Ada sends the launch brief to the partners."
+
+  const results = {
+    memoryList: masked(await memory(["list", "--mine"])),
+    threaList: masked(await runThrea(["memos", "list", "--mine"], { config: threaConfig })),
+    memoryGet: masked(await memory(["get", "memo_owed"])).slice(0, 2),
+    memoryRecall: masked(await memory(["recall", "launch"])).slice(2),
+    json: (jsonOut(await memory(["list", "--mine", "--json"])) as { data: Array<{ memo: unknown }> }).data[0],
+    decision: masked(await memory(["list"]))[0],
+  }
+
+  expect(results).toEqual({
+    memoryList: ["memo_owed  action_item  T  general  owner: Synthetic Ada  due: T", owed],
+    threaList: ["memo_owed  action_item  T  general  owner: Synthetic Ada  due: T", owed],
+    memoryGet: ["memo_owed  action_item  T  general  owner: Synthetic Ada  due: T", owed],
+    memoryRecall: ["memo_owed  action_item  T  owner: Synthetic Ada  due: T", owed],
+    json: expect.objectContaining({
+      memo: expect.objectContaining({ ownerUserId: "usr_ada", dueAt: "2026-03-13T22:59:59.000Z" }),
+      owner: { id: "usr_ada", name: "Synthetic Ada" },
+    }),
+    decision: "memo_1  decision  T  general",
+  })
+})
+
 test("date-only and offset dates go out as UTC instants from both bins", async () => {
   const threaConfig = { ...fake.config, output: "text" as const }
   const dates = ["--after", "2026-03-01", "--before", "2026-04-01T00:00:00+01:00"]

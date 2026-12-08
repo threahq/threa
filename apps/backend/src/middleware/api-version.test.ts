@@ -136,6 +136,32 @@ describe("createApiVersionGate — transform pipeline", () => {
     expect(jsonCalls[0]).toEqual({ steps: ["handler", "down-newer", "down-older"] })
   })
 
+  test("should keep a memo's owner and due date from a pin before 2026-12-06 and give both to the current version", () => {
+    const memo = {
+      id: "memo_a",
+      knowledgeType: "action_item",
+      ownerUserId: "usr_ada",
+      dueAt: "2026-03-13T22:59:59.000Z",
+    }
+    const run = (version: string) => {
+      const { req, res, jsonCalls } = makeReqRes({ header: version, body: { query: "q", ownerUserId: "usr_ada" } })
+      createApiVersionGate("searchMemos")(req, res, (() => {}) as NextFunction)
+      res.json({ data: [{ memo, distance: 0.1 }] })
+      return { body: req.body, response: jsonCalls[0] }
+    }
+
+    expect({ older: run("2026-10-29"), current: run(CURRENT_API_VERSION) }).toEqual({
+      older: {
+        body: { query: "q" },
+        response: { data: [{ memo: { id: "memo_a", knowledgeType: "context" }, distance: 0.1 }] },
+      },
+      current: {
+        body: { query: "q", ownerUserId: "usr_ada" },
+        response: { data: [{ memo, distance: 0.1 }] },
+      },
+    })
+  })
+
   test("does not wrap res.json when no change targets the operation", () => {
     const foreign: VersionChange = {
       version: "2026-11-01" as VersionChange["version"],

@@ -1,5 +1,16 @@
+import { enrichMemoOwners } from "../enrich"
 import { getMemo, MEMO_LIMIT_MAX, recallMemos, search } from "../ops"
-import { arrayFlag, fmtTimestamp, intFlag, snippet, UsageError, type NounSpec, type VerbSpec } from "../output"
+import {
+  arrayFlag,
+  boolFlag,
+  fmtTimestamp,
+  intFlag,
+  snippet,
+  UsageError,
+  type NounSpec,
+  type VerbSpec,
+} from "../output"
+import type { Envelope } from "../tools/result"
 import { joinFields, renderMemoResult } from "./search"
 
 export function renderMemoResults(payload: unknown, empty = "(no memos)"): string {
@@ -10,7 +21,7 @@ export function renderMemoResults(payload: unknown, empty = "(no memos)"): strin
 /** `searchCommand` names the command to fall back to when recall could not judge. */
 export function renderMemoRecall(payload: unknown, searchCommand: string): string {
   const { data = [], outcome } = payload as { data?: Array<Record<string, unknown>>; outcome?: string }
-  if (data.length > 0) return data.map((memo) => renderMemoResult({ memo })).join("\n")
+  if (data.length > 0) return data.map((memo) => renderMemoResult({ memo, owner: memo.owner })).join("\n")
   if (outcome === "nothing_relevant" || outcome === "no_candidates") return "(nothing relevant)"
   return `(recall ${outcome ?? "failed"}; try \`${searchCommand}\`)`
 }
@@ -38,24 +49,27 @@ export function renderMemoDetail(payload: unknown): string {
 const listVerb: VerbSpec = {
   name: "list",
   summary: "List the most recent memos, optionally scoped to streams",
-  usage: "threa memos list [--stream ref]... [--limit n]",
+  usage: "threa memos list [--stream ref]... [--mine] [--limit n]",
   help:
     "threa memos list [flags]\n\n" +
     "Browse preserved workspace memos, newest first (a query-less memo search). Filter further with " +
     "`threa search --what memos`.\n\n" +
     "Flags:\n" +
     "  --stream ref   limit to a source stream (stream_ id or #slug); repeatable\n" +
+    "  --mine         only action items you owe (needs a personal key)\n" +
     "  --limit n      max results, <= 100 (default 20)\n" +
     "  --json         force JSON output\n" +
     "  --help         show this help",
   options: {
     stream: { type: "string", multiple: true },
+    mine: { type: "boolean" },
     limit: { type: "string" },
   },
   run: (ctx, _positionals, values) =>
     search(ctx.client, ctx.resolver, {
       what: "memos",
       stream_ids: arrayFlag(values, "stream"),
+      mine: boolFlag(values, "mine") || undefined,
       limit: intFlag(values, "limit", MEMO_LIMIT_MAX),
     }),
   render: (payload) => renderMemoResults(payload),
@@ -73,10 +87,12 @@ const getVerb: VerbSpec = {
     "  --json    force JSON output\n" +
     "  --help    show this help",
   options: {},
-  run: (ctx, positionals) => {
+  run: async (ctx, positionals) => {
     const id = positionals[0]
     if (!id) throw new UsageError("memos get requires a <id> (a memo_ id)")
-    return getMemo(ctx.client, id)
+    const response = (await getMemo(ctx.client, id)) as Envelope<unknown>
+    const [data] = (await enrichMemoOwners([response.data], ctx.resolver)) as unknown[]
+    return { ...response, data }
   },
   render: renderMemoDetail,
 }
@@ -94,10 +110,11 @@ const recallVerb: VerbSpec = {
     "  --json    force JSON output\n" +
     "  --help    show this help",
   options: {},
-  run: (ctx, positionals) => {
+  run: async (ctx, positionals) => {
     const message = positionals.join(" ").trim()
     if (!message) throw new UsageError("memos recall requires a <message>")
-    return recallMemos(ctx.client, message)
+    const response = (await recallMemos(ctx.client, message)) as Envelope<unknown[]>
+    return { ...response, data: await enrichMemoOwners(response.data, ctx.resolver) }
   },
   render: (payload) => renderMemoRecall(payload, "threa search --what memos"),
 }

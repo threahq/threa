@@ -18,6 +18,7 @@
  * - exclusion: banter/hot-take words never appear in memos
  * - retirement: finished action items are retired with no successor memo
  * - knowledge-type: expected types are emitted, forbidden ones never are
+ * - owner / due-date: an action item names the expected participant and calendar day, or none
  * - over-capture-rate (run-level): memos emitted where none were warranted
  */
 
@@ -34,6 +35,8 @@ import {
   retirementEvaluator,
   survivingClaimEvaluator,
   knowledgeTypeEvaluator,
+  ownerEvaluator,
+  dueDateEvaluator,
   accuracyEvaluator,
   overCaptureRateEvaluator,
 } from "./evaluators"
@@ -86,12 +89,21 @@ async function runMemorizerTask(input: MemorizerInput, ctx: EvalContext): Promis
 
   const memoryContext = (input.memoryContext ?? []).map((m) => toMemo(m, `conv_${ulid()}`))
   const titles = new Map([...memoryContext, ...existingMemos].map((m) => [m.id, m.title]))
+  const participants = [
+    ...new Map(
+      input.messages
+        .filter((m) => m.authorType === "user")
+        .map((m) => [m.authorId, { id: m.authorId, name: m.authorName }])
+    ).values(),
+  ]
   const context = {
     memoryContext,
     content: messages,
     existingMemos,
     workspaceId: ctx.workspaceId,
     now,
+    participants,
+    authorTimezone: input.timezone,
   }
 
   try {
@@ -109,6 +121,8 @@ async function runMemorizerTask(input: MemorizerInput, ctx: EvalContext): Promis
         keyPoints: m.keyPoints,
         tags: m.tags,
         supersedesTitles: m.supersedesMemoIds.map((id) => titles.get(id) ?? id),
+        ownerUserId: m.ownerUserId,
+        dueAt: m.dueAt?.toISOString() ?? null,
       })),
       retiresTitles: retiresMemoIds.map((id) => titles.get(id) ?? id),
     }
@@ -134,6 +148,8 @@ export const memorizerSuite: EvalSuite<MemorizerInput, MemorizerOutput, Memorize
     retirementEvaluator,
     survivingClaimEvaluator,
     knowledgeTypeEvaluator,
+    ownerEvaluator,
+    dueDateEvaluator,
   ],
 
   runEvaluators: [accuracyEvaluator, overCaptureRateEvaluator],
