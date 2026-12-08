@@ -750,6 +750,16 @@ ruleTester.run("workspace-scoped-sql cross-workspace markers", rule, {
       errors: [markerUnknown("x")],
     },
     {
+      name: "a marker naming the table behind an alias instead of the alias",
+      code: crossWorkspace("queue_messages -- claims", "SELECT q.id FROM queue_messages q"),
+      errors: [markerUnknown("queue_messages"), unscoped("queue_messages q", "q.workspace_id")],
+    },
+    {
+      name: "a token repeated on a marker",
+      code: crossWorkspace("q, q -- claims", "SELECT q.id FROM queue_messages q"),
+      errors: [markerUnused("q")],
+    },
+    {
       name: "a marker naming an alias that is already pinned",
       code: crossWorkspace("s -- not needed", "SELECT s.id FROM streams s WHERE s.workspace_id = $1"),
       errors: [markerUnused("s")],

@@ -25,7 +25,6 @@ describe("every SQL statement constrains workspace_id on the workspace-scoped ta
       rule: RULE,
       ignores: IGNORES,
       allowInlineConfig: false,
-      allowInlineConfig: false,
       globs: ["apps/bridge/src/**/*.ts"],
       ruleOptions: [{ column: "tenant_id" }],
     })

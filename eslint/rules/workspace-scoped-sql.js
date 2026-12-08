@@ -254,24 +254,31 @@ function withoutToken(marker, token) {
 
 function markerProblems(statement, column, marker) {
   if (!statement) return marker.tokens.map((token) => ({ token, messageId: "markerUnknown" }))
-  const named = new Set(
-    statement.references.flatMap((item) => (item.table ? [item.table.toLowerCase(), nameOf(item)] : []))
-  )
+  const tableRefs = statement.references.filter((item) => item.table)
+  const aliases = new Set(tableRefs.map(nameOf))
+  const tableNames = new Set(tableRefs.map((item) => item.table.toLowerCase()))
+  const seen = new Set()
   const problems = []
   let kept = marker
   for (const token of marker.tokens) {
+    if (seen.has(token)) {
+      problems.push({ token, messageId: "markerUnused" })
+      continue
+    }
+    seen.add(token)
     if (token === "hidden") {
       if (!statement.references.some((item) => item.hidden)) problems.push({ token, messageId: "markerUnused" })
       continue
     }
-    const name = token.replace(/^cte:/, "")
-    if (!named.has(name)) {
+    const isCte = token.startsWith("cte:")
+    const name = isCte ? token.slice(4) : token
+    if (!(isCte ? tableNames : aliases).has(name)) {
       problems.push({ token, messageId: "markerUnknown" })
       continue
     }
     const without = withoutToken(kept, token)
     const stillFlagged = unscopedReferences(statement, column, without).some(
-      (item) => item.table && (nameOf(item) === name || item.table.toLowerCase() === name)
+      (item) => item.table && (isCte ? item.table.toLowerCase() : nameOf(item)) === name
     )
     if (stillFlagged) continue
     problems.push({ token, messageId: "markerUnused" })
