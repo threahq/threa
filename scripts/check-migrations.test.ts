@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { checkAppendOnly } from "./check-migrations"
+import { checkAppendOnly, memoryObjectNames } from "./check-migrations"
 
 const repo = mkdtempSync(join(tmpdir(), "check-migrations-"))
 const dir = "apps/backend/src/db/migrations"
@@ -69,5 +69,12 @@ describe("checkAppendOnly", () => {
       exempted: [],
       skipped: null,
     })
+  })
+})
+
+describe("memoryObjectNames", () => {
+  test("should name the index a concurrent CREATE INDEX builds, not the CONCURRENTLY keyword", () => {
+    const sql = "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_memos_owner ON memos (owner_id);\n"
+    expect(memoryObjectNames(sql)).toEqual({ relations: ["idx_memos_owner"], functions: [] })
   })
 })

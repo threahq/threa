@@ -177,12 +177,12 @@ function capturedNames(code: string, patterns: RegExp[]): string[] {
 }
 
 /** Every table, index and constraint memory's migrations create, and separately their functions. */
-function memoryObjectNames(memorySql: string): { relations: string[]; functions: string[] } {
+export function memoryObjectNames(memorySql: string): { relations: string[]; functions: string[] } {
   const code = stripSqlCommentsAndStrings(memorySql)
   return {
     relations: capturedNames(code, [
       /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?(\w+)/gi,
-      /\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)/gi,
+      /\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(\w+)/gi,
       /\bCONSTRAINT\s+(\w+)/gi,
     ]),
     functions: capturedNames(code, [/\bCREATE\s+FUNCTION\s+(?:public\.)?(\w+)/gi]),
