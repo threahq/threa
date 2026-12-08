@@ -1,0 +1,91 @@
+# Invariants
+
+The rules Threa code holds to. Lint messages, CodeRabbit and reviews cite them by id (`INV-n`). Most are enforced by a lint rule, a type or a test; this file is the registry those checks point back to, not guidance loaded into every agent session.
+
+## Data & Persistence
+
+- No foreign keys (INV-1). No DB enums — `TEXT` + code validation (INV-3). Prefixed ULIDs like `stream_xxx` (INV-2). Migrations append-only — never edit an existing file (INV-17).
+- Workspace is the ownership/sharding boundary (INV-8): every domain table carries `workspace_id`, every query/mutation filters on it. Exempt only global infra/auth tables (auth sessions, queue internals, outbox listeners, migration metadata).
+- `UserId` for workspace-scoped identity; `MemberId` only for stream-membership surfaces (`stream_members`, stream member APIs/events) (INV-50).
+- Stream access is inherited, never direct (INV-62): threads carry no access of their own — resolve through `root_stream_id` to the nearest non-thread ancestor; public roots grant read without a `stream_members` row. Any access-gated query (search, feeds, sync catch-up, attachments, notifications) reuses `checkStreamAccess`/`listAccessibleStreamIds` (`apps/backend/src/features/streams/access.ts`) or replicates the thread→root rule, plus a test for the non-member-thread-inside-a-member-channel case. Filtering on raw `stream_members` is the recurring footgun — it silently drops thread content (membership ≠ access). Membership ≠ access ≠ read state: the per-user read watermark lives solely in `stream_read_state` (keyed by stream+user), never on `stream_members` — `stream_members` is participation only. Upserting read state is always safe once access is validated (it can't manufacture a member, so access-without-membership viewers get a real frontier); upserting membership on a read is forbidden.
+
+Race-safe writes:
+
+- No select-then-update without locking (INV-20); prefer upsert:
+
+  ```sql
+  INSERT INTO users (id, workspace_id, workos_user_id, email, role, slug, name)
+  VALUES ($1, $2, $3, $4, $5, $6, $7)
+  ON CONFLICT (workspace_id, workos_user_id)
+  DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name;
+  ```
+
+- A check-then-act guard pins the identity/generation observed at read (row id, version, external key) — never just a status flag; status-only guards let stale work clobber a replaced row (INV-20).
+- Set-based/batch ops over per-row loops (INV-56). Single query → pass `pool`, not `withClient` (INV-30). Never hold a DB connection across slow AI/network work (INV-41). Transient workflow state in tracking tables, not domain entities (INV-57).
+- Optimistic concurrency = integer version columns, never timestamp equality (INV-66). PG stores µs, JS `Date` round-trips ms — `WHERE fetched_at = $expected` is false on virtually every write once it crosses the driver, so the path "works never" while looking tested. CAS on an `INTEGER` version incremented every write (`scheduled_messages.version`, `link_previews.refresh_version` are the references). Tests of any timestamp/version-gated predicate must produce the value through the repo's own `NOW()` path and read it back through the repo — hand-crafted `.000Z` fixtures mask exactly this bug.
+- Backfills activate via migration, deploy-safely (INV-67). A registered backfill definition is inert until enqueued — new-code tests all pass while old rows never flow through. Each backfill ships an enqueue migration (precedent: `20260621120000_backfill_mention_actor_refs.sql`) with `process_after = NOW() + ≥10 min`, so old-code replicas cut over before jobs run (`check:migrations` enforces the delay; premature claims throw `Unknown backfill` into the DLQ).
+
+## Architecture & Dependencies
+
+- Real-time delivery via the outbox pattern, never ad hoc publishes (INV-4). Outbox events written in the same transaction as domain writes; dispatcher publishes async. Event-source updates and read projections commit together (INV-7).
+- Services own transactions (INV-6). Handlers/workers thin, infrastructure-only (INV-34). Data access through repositories (INV-5); composable generic repo methods over one-off sprawl (INV-27).
+- No hidden singletons (exceptions: logger, web-push bootstrap) (INV-9). Dependency names describe what they are (INV-10). Fail loudly, no silent fallbacks (INV-11). Pass constructed dependencies, not raw config (INV-12); construct long-lived collaborators once (INV-13) — `new ConversationService({ pool, outboxPublisher })` then call with params, never per-call assembly from connection strings. Reuse existing helpers over parallel implementations (INV-35, INV-37).
+
+## API Contracts & Types
+
+- Validate `body`/`query`/`params` with Zod, not manual `typeof` (INV-55). Errors via `HttpError` classes (`status`, `code`), formatted by middleware (INV-32). Derive types from schemas/constants (INV-31). Centralize constants at the source of truth (INV-33). No hardcoded display text in backend responses — structured data, frontend formats (INV-46).
+- `contentJson` (ProseMirror JSONContent) is the canonical internal representation; markdown is a wire format for external callers only. Internal code passes/stores `contentJson`; serialize at the API boundary (INV-58).
+- Mentions/channel links resolve to ids at ingestion (INV-64). `attrs.id` is authoritative in stored `contentJson` (`usr_`/`persona_`/`bot_` actors, `stream_` channels, `broadcast:here`/`broadcast:channel` sentinels); `slug` is display-only; backend resolves by id, never slug. Markdown wire format carries the id as a pointer link — `[@slug](user:usr_x)`, `[@slug](persona:persona_x)`, `[@slug](bot:bot_x)`, `[@here](broadcast:here)`, `[#slug](channel:stream_x)` — parsed/serialized in `packages/prosemirror/src/markdown.ts` (same scheme-routing as `attachment:`/`memo:`). Bare `@slug`/`#slug` = lenient input (agent/API authored) and the fallback for unresolved ids; `EventService` runs `resolveMentionContent` on every create/edit (rewrites bare-slug ids, re-derives `content_markdown`) before projections, mention extraction, or the outbox — idempotent, no-op when already resolved. Ambiguous-slug precedence: user › persona › bot.
+
+## AI & Language Behavior
+
+- Only current-gen models from `docs/model-reference.md` (INV-16). All AI calls through `createAI`, never raw SDK (INV-28), always with telemetry metadata (INV-19).
+- AI component config lives beside the component in `config.ts`, shared by prod and evals (INV-44); evals call production entry points (INV-45).
+- No language-specific heuristics or English-only literals/regexes for semantic decisions — model-based decisions for language-dependent behavior (INV-54).
+- Companion sessions are minutes-bounded (INV-65). No long-horizon in-session agent work — anything longer becomes a scheduled follow-up (`agent_follow_ups`, `schedule_follow_up` tool) or a delegation to the user's local agent (`delegated_tasks`, `delegate_task` tool, `features/delegations/`): Threa compiles the hand-off brief, the local agent executes with the user's credentials, completion posts back and GAM memorizes it. No tools/prompts that encourage hours-long in-session work.
+- Memory capture is visible in situ (INV-69). The transaction inserting GAM memo rows also appends a `memos:captured` broadcast timeline event to the source stream with per-memo provenance (`memoId`, `title`, `knowledgeType`, `sourceMessageIds`), rendering and deep-linking to the memory explorer (`?memo=`) without extra fetches. Never silent. Extraction is debounced per stream — the payload's source ids, not event position, are the authoritative link. Event type is in `TIMELINE_BROADCAST_EVENT_TYPES`, so it takes a dense broadcast slot and contiguity (INV-61) covers it.
+
+## Frontend & UX
+
+- Shadcn primitives from `apps/frontend/src/components/ui/` (INV-14). Components UI-focused — no business logic or persistence (INV-15). No component definitions inside components (INV-18). Hints/tooltips/popovers never cause layout shift (INV-21).
+- Navigation = `<Link>`, actions = `<button onClick>` — never `onClick={() => navigate(...)}` (INV-40).
+- Socket subscriptions always pair with bootstrap fetches; invalidate bootstrap on reconnect/resubscribe to close event gaps (INV-53).
+- Dates render in device-local time via `apps/frontend/src/lib/dates.ts` (`formatDate`, `formatTime`, `formatRelative`, `formatFull`) (INV-42). Their `prefs?: TimePrefs` arg is for non-UI contexts only (background jobs, prompt rendering, scheduled notifications) — never force `prefs.timezone` into UI. Exception: agent temporal grounding prefers device timezone (`users.timezone`, socket-heartbeat-fresh) over `preferences.timezone` — `deviceTimezone` option on `buildStreamContext` (`apps/backend/src/features/agents/context-builder.ts`).
+- Multi-view pages derive the active view from the URL, not `useState` — refresh/back/shared link lands on the same view (INV-59). Small fixed view sets get route segments (`/saved`, `/saved/done`, `/saved/archived`), tab onChange `navigate(...)`, hook reads `useParams()` with a default.
+- Preview surfaces strip markdown before rendering (INV-60): any user-content preview (thread cards, sidebar previews, activity snippets, notification text, quoted snippets, search results) routes `contentMarkdown` through `stripMarkdownToInline()` (`apps/frontend/src/lib/markdown/strip.ts`) or `truncateContent()` (`apps/frontend/src/components/layout/sidebar/utils.ts`) — never raw markdown into a `<span>`. Backend sends raw markdown; frontend strips at render. Reference surfaces: `StreamItemPreview`, `ActivityPreview`.
+- Timeline window is verifiably contiguous (INV-61). `TIMELINE_BROADCAST_EVENT_TYPES` (`packages/types`) events consume a dense per-stream `broadcastSequence` allocated by `StreamEventRepository` alongside the global `sequence`; author-scoped command events and patch rows (edits, reactions, deletes) don't — so a missing broadcast number is ALWAYS a real gap, never another user's invisible event. Message-move (the one slot-vacating op) declares `vacatedBroadcastSequences` on its source tombstone. `computeTimelineHoles` (`apps/frontend/src/sync/contiguity.ts`) is the single read-side authority: holes render as in-place loading placeholders (never silent gaps) and trigger scoped backfill. Catch-up cursor has one owner — `SyncEngine.joinStreamForCatchUp` reads it BEFORE joining the room; never re-derive at call sites.
+- Timeline landing is atomic (INV-70). A stream open's initial viewport position is decided exactly once, by `resolveStreamLanding` (`apps/frontend/src/components/timeline/stream-content.tsx`) — priority deep-link › user-gesture › anchor restore › unread marker › tail — and executed by the single landing effect: positional landings take the cold-load settle over (hold the mask, position behind it, reveal once the target holds), so the first painted frame is at the landing, never a tail flash followed by a jump. Never add a second on-open scroll effect — stacked landers fighting each other is the recurring regression this exists to prevent. A new landing behavior adds a `StreamLanding` variant + resolver branch, a decision-table case, and a browser spec proving first-paint-at-landing (`timeline-anchor-restore`, `unread-marker-open`, `stream-switch-stability` are the references). Anything else that adjusts position on open (composer initial correction) must yield to an active `scrollToMessage` refine loop or a landed detached position.
+- Success is silent; toasts are for what needs attention (INV-63). No `toast.success` when the UI already shows the result. Toasts: failures (`toast.error`), warnings needing action (`toast.warning`), deferred/offline state (`toast.info`). Actions with no other on-screen signal (clipboard copy, download) confirm in place — swap the trigger's icon to a checkmark, same footprint (INV-21); references: image-gallery toolbar, mobile attachment drawer. Only anchor-less surfaces (closing dropdown, keyboard shortcut) keep `toast.success`, each with an `INV-63-allow:` comment. Guard test: `apps/frontend/src/lib/no-happy-path-success-toast.test.ts`.
+- An action shows its result from its own answer (INV-71). When the person who acted can see the result, the endpoint returns what their screen needs and the mutation's `onSuccess` writes it into the cache; the socket event carries it to other sessions and lands as a no-op for the actor. A view fed only by the event can deny the action after it completed — an emoji list reading "No custom emoji yet" after adding twenty. References: `useCreateStream` (`apps/frontend/src/hooks/use-streams.ts`), `useCreateCustomEmoji` and `useConfirmEmojiImport` (`apps/frontend/src/hooks/use-custom-emoji.ts`). Its test withholds the event and asserts the result is on screen (`emoji-tab.test.tsx`, "should hold the added emoji when the review closes, before any event from the server").
+- Every bootstrap field works offline and stays live (INV-72). Each `WorkspaceBootstrap` and `StreamBootstrap` field is stored in IndexedDB and kept current by socket events that write IDB, or it is memory-only, with the reason in its `memoryOnly` string. Surfaces read stored fields through IDB store hooks (`useWorkspaceMetadata`, `useStreamFromStore`), never the bootstrap query cache, which is not persisted and is empty on an offline cold start. The contract tables in `apps/frontend/src/sync/bootstrap-contract.test.ts` classify every field, so a new field fails typecheck until it is declared. The tests prove that stored fields round-trip through both the cold and the reconnect apply paths, that every declared event is registered, and that one event per live field writes IDB once the bootstrap is applied. `knownGap` records debt that predates the rule; its field list is frozen in the type, so a new field can't take it.
+
+## Testing
+
+- Fix failing tests; never dismiss as pre-existing (INV-22). No `.skip()`/`.todo()` (INV-26).
+- Assert presence/content of specific events, not counts (INV-23). One object comparison over chains of narrow assertions (INV-24).
+- No `mock.module()`/`vi.mock()` on shared modules — scoped `spyOn` against namespace imports (INV-48). Frontend integration tests mount real components and exercise observable behavior (INV-39).
+- SQL correctness is verified against a real schema (INV-68). Asserting on a repository's emitted query TEXT (`expect(captured.text).toContain("INSERT INTO …")`) proves the string was built, never that it runs — not that the columns exist, not that an `ON CONFLICT` clause matches a real index, not that a join finds rows. Two prod incidents came from that gap: `SELECT th.name` against a column renamed in 2025 (every feed read would have thrown), and `WHERE workspace_id = $1` on `messages`, which has no such column (every backfill plan dead-lettered for a month, silently). Both passed unit tests, typecheck and CI. Statements are verified under `apps/backend/tests/integration/` — seed rows, run the statement, assert on what comes back. A shape claim with no runtime equivalent is deleted, not ported; if it survives, its test name says it checks shape so nobody reads it as coverage. Detection is the `threa/no-sql-text-assertion` ESLint rule (`eslint/threa-plugin.js`), so a violation is red in the editor and fails `bun run lint`. ESLint can only see the violations that remain, never that one was removed, so `apps/backend/src/db/ratchets/no-sql-text-assertions.test.ts` runs the same rule across all scanned trees and holds each file to its recorded count — per-file counts may only go down, a new file is rejected. Both read one list, `sqlTextAssertionAllowlist` (INV-33). A fake `Querier` that ROUTES on query text to pick canned rows is fine — the ban is on assertions, and a bare `.text` is prompt/trace/digest text in this repo, so only a value that names a statement counts.
+
+## Hygiene & Scope
+
+- No speculative features, config, or comments (INV-36). Delete dead code immediately (INV-38); no deprecated aliases after renames (INV-49).
+- No prose comments (INV-25): `bun run check:comments` allows only tool directives, license headers and TSDoc on published exports; a decision lives in a test, type or lint rule that fails when it is undone. No nested ternaries (INV-47). Colocate variant config; shared behavior on one path (INV-29, INV-43).
+
+## Frontend E2EE
+
+- A stream's display label has one owner, `apps/frontend/src/lib/streams.ts` (`useStreamName`, `resolveStreamName`, `streamLabel`). DM names are viewer-specific and never persisted, so every hand-rolled lookup drifts.
+- Sealed (E2E) stream names reach every surface through the `useWorkspaceStreams` overlay; their loading state has one owner, `useSealedNamePendingResolver`. A sealed rename goes through `sealStreamRename` and never falls back to plaintext.
+- A new client-side encrypted field reuses `createDecryptedCache`, `resolveDecryptContext` and a per-domain hook with primitive deps. Plaintext is memory-only and cleared on lock (E2EE-4).
+- Accepted residuals: server-side name search can't see E2E stream names, and streams renamed before sealed renames shipped keep plaintext in `display_name` until the owner renames them again while unlocked.
+
+## Quick Lookup
+
+- **Persistence:** INV-1, 2, 3, 8, 17, 20, 30, 41, 50, 56, 57, 62, 66, 67
+- **Architecture:** INV-4, 5, 6, 7, 9, 10, 11, 12, 13, 27, 34, 35, 37, 51, 52
+- **API contracts:** INV-31, 32, 33, 46, 55, 58, 64
+- **AI/evals:** INV-16, 19, 28, 44, 45, 54, 65
+- **Frontend/UX:** INV-14, 15, 18, 21, 40, 42, 53, 59, 60, 61, 63, 69, 70, 71, 72
+- **Testing:** INV-22, 23, 24, 26, 39, 48, 68
+- **Hygiene:** INV-25, 29, 36, 38, 43, 47, 49
+
+New invariant: add it here with the next id, and land the lint, type or test that enforces it in the same change.

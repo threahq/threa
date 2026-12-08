@@ -72,6 +72,7 @@ Note ALL active IDs — new review supersedes each one.
 ## Step 2: Gather Context
 
 **PR mode:**
+
 1. `gh pr view N --json number,title,url,headRefOid,body` — store PR metadata + HEAD SHA
 2. `gh repo view --json owner,name` — store OWNER/REPO
 3. `gh pr diff N > <review-dir>/review.diff` — the reviewers read this invocation-private file.
@@ -88,6 +89,7 @@ Note ALL active IDs — new review supersedes each one.
    ```
 
 **Local mode:**
+
 1. Diff is already at `<review-dir>/review.diff` (Step 0). OWNER/REPO from `gh repo view` or `git remote get-url origin` (best-effort, for links only).
 2. Plan: the user's chat is the spec. Distill their intent, constraints, and preferences for the reviewer owning Spec/Design and, for frontend work, the reviewer owning UX. If a PR exists, also pull its body's plan block.
 3. Historical context from git (no `gh pr list`):
@@ -101,7 +103,7 @@ Note ALL active IDs — new review supersedes each one.
    } > <review-dir>/history.txt
    ```
 
-In both modes: read agent-instruction files (root AGENTS.md + AGENTS.md/CLAUDE.md in directories touched by the diff). The reviewer owning Spec/Design reads `<review-dir>/history.txt` instead of receiving a pasted wall.
+In both modes: read `AGENTS.md` and `docs/invariants.md`. The reviewer owning Spec/Design reads `<review-dir>/history.txt` instead of receiving a pasted wall.
 
 ## Step 3: Triage Scope, Select Runtime Profile, Then Spawn
 
@@ -134,15 +136,15 @@ Record the active profile, reviewer count, and lens allocation.
 
 Each reviewer gets the distilled intent/plan, the absolute `<review-dir>/review.diff` and `<review-dir>/history.txt` paths, and the PR number in PR mode. Pass paths, not pasted diffs.
 
-**AGENTS.md handling:** Do not paste full AGENTS.md into every reviewer. The reviewer owning Spec/Design receives root plus touched-directory instructions. Other reviewers receive only Quick Lookup and: *"Read root AGENTS.md only to confirm a specific invariant before flagging it."*
+**Invariants handling:** Do not paste `docs/invariants.md` into every reviewer. The reviewer owning Spec/Design receives it in full. Other reviewers receive only its Quick Lookup and: _"Read `docs/invariants.md` only to confirm a specific invariant before flagging it."_
 
 **Shared instructions** (include in every reviewer prompt):
 
-Do NOT build/typecheck or rerun broad green gates. Read the invocation-private `review.diff` path supplied in the prompt; read source only to push a specific candidate over the ≥80 threshold. Do not browse the tree. Pi/Sol reviewers follow the root `AGENTS.md` read-efficiency rules.
+Do NOT build/typecheck or rerun broad green gates. Read the invocation-private `review.diff` path supplied in the prompt; read source only to push a specific candidate over the ≥80 threshold. Do not browse the tree.
 
 Self-score each issue 0-100 before including it. **Only output issues scoring ≥80.**
 
-Rubric: 0=false positive, 25=maybe/stylistic, 50=real but nitpick, 75=likely real+important, 100=definite+high-impact. AGENTS.md issues: verify cited instruction actually exists and says what you claim (≤25 if misquoted).
+Rubric: 0=false positive, 25=maybe/stylistic, 50=real but nitpick, 75=likely real+important, 100=definite+high-impact. Invariant issues: verify cited instruction actually exists and says what you claim (≤25 if misquoted).
 
 ```
 ISSUES:
@@ -151,40 +153,44 @@ ISSUES:
 
 Categories: `claude-md`, `bug`, `plan`, `missing-change`, `abstraction`, `security`, `performance`, `reactivity`, `historical`, `data-flow`, `round-trip`, `state-lifecycle`, `ux-consistency`, `ux-discoverability`, `ux-affordance`, `ux-feedback`, `accessibility`, `mobile-layout`, `mobile-touch`, `mobile-responsive`, `mobile-regression`. No issues → `ISSUES: none`
 
-Do NOT flag: pre-existing issues — UNLESS the diff converts a latent one into a user-visible or data-integrity bug (an issue the change *amplifies* is in scope); unchanged lines (except missing corresponding changes), CI-catchable (types/lint/build), general quality without an AGENTS.md/plan mandate, silenced issues, intentional changes matching PR/chat purpose, theoretical risks — BUT for sync / optimistic-concurrency / event-echo code, an "our own emitted event is delivered back before our ack/commit lands" interleaving is NOT theoretical; if you dismiss a race as rare you must state the timing budget that makes it rare; pedantic nitpicks. Quality over quantity — returning few or no issues is correct when the change is sound.
+Do NOT flag: pre-existing issues — UNLESS the diff converts a latent one into a user-visible or data-integrity bug (an issue the change _amplifies_ is in scope); unchanged lines (except missing corresponding changes), CI-catchable (types/lint/build), general quality without an invariant or plan mandate, silenced issues, intentional changes matching PR/chat purpose, theoretical risks — BUT for sync / optimistic-concurrency / event-echo code, an "our own emitted event is delivered back before our ack/commit lands" interleaving is NOT theoretical; if you dismiss a race as rare you must state the timing budget that makes it rare; pedantic nitpicks. Quality over quantity — returning few or no issues is correct when the change is sound.
 
 ---
 
-**Agent 1: Spec & Design** (gets full AGENTS.md) — four jobs:
-1. **AGENTS.md audit:** Check each change for violations of instructions/invariants. Cite the specific INV-ID, quote the exact rule text, and include the relevant Invariants section title. Only CLEAR violations introduced by this change. Skip: pre-existing, linter-catchable, stylistic.
+**Agent 1: Spec & Design** (gets full `docs/invariants.md`) — four jobs:
+
+1. **Invariant audit:** Check each change for violations of instructions/invariants. Cite the specific INV-ID, quote the exact rule text, and include its section title. Only CLEAR violations introduced by this change. Skip: pre-existing, linter-catchable, stylistic.
 2. **Plan/intent adherence:** Compare the diff against the plan / the user's stated intent. Missing corresponding changes? (API→frontend, type→usages, schema→migration, backend pref key→frontend wiring). Skip: supporting infrastructure, implementation choices.
 3. **Design quality:** Leaky abstractions, config sprawl, partial abstractions, parallel implementations, N+1/unbounded queries, missing memoization / re-render storms, outbox/transaction/reactivity issues. Concrete issues with a named consequence only.
 4. **Historical context:** Read the invocation-private `history.txt` path supplied in the prompt (recent commits/PRs per touched file). Only flag changes that clearly violate patterns visible from the history. Do NOT make additional history calls — all of it is pre-provided.
 
 **Agent 2: Correctness & Data Flow** (invariant digest only) — three jobs:
+
 1. **Bug scan:** Logic errors, unhandled edges, off-by-one, null hazards, race conditions, stale-closure/ref bugs, listener leaks, state machines that can wedge. Changes only, significant bugs only. For the riskiest change, mentally execute the primary user sequence step by step rather than reading lines in isolation.
 2. **Security:** HIGH-CONFIDENCE vulnerabilities only (>80% exploitable). Trace data flow from user inputs. Categories: injection (SQL/cmd/XXE/template/path traversal), auth bypass, hardcoded secrets, deserialization RCE, XSS, data exposure. **Hard exclusions:** DoS, rate limiting, disk secrets, theoretical races, outdated deps, memory safety, test-only, log spoofing, path-only SSRF, AI prompt content, regex, docs/markdown, missing audit logs, missing hardening without concrete vuln. **Calibration:** React safe unless dangerouslySetInnerHTML. UUIDs unguessable. Env vars trusted.
-3. **Data-flow lifecycle** — follow each piece of state through its WHOLE lifecycle, not line-by-line. This is the lens for bugs invisible in a single hunk because the defect is a field dropped, reset, or raced *across* functions and time:
+3. **Data-flow lifecycle** — follow each piece of state through its WHOLE lifecycle, not line-by-line. This is the lens for bugs invisible in a single hunk because the defect is a field dropped, reset, or raced _across_ functions and time:
    - **Field round-trip / preservation:** for every persisted or synced entity the diff touches, list each write path (create, update, optimistic confirm, server reconcile, id-migrate, delete). Flag any path that rebuilds a row and silently drops a field another path sets — version / optimistic-lock / sync-status / id / foreign keys / timestamps. The canonical miss: an edit handler constructs a fresh row literal and omits the `version`/`baseVersion` the confirm path wrote, so the next write looks unsynced and collides/duplicates.
-   - **Execution simulation:** pick the 2–3 highest-risk end-to-end sequences a user actually drives (e.g. *create → push → server-confirm → edit → push again*, or *reconnect → bootstrap → live event*) and step through them against the code, writing down the entity's fields at each step. A divergence — a field that should be N reading 0/undefined on step 4 — is the finding; cite the concrete sequence.
+   - **Execution simulation:** pick the 2–3 highest-risk end-to-end sequences a user actually drives (e.g. _create → push → server-confirm → edit → push again_, or _reconnect → bootstrap → live event_) and step through them against the code, writing down the entity's fields at each step. A divergence — a field that should be N reading 0/undefined on step 4 — is the finding; cite the concrete sequence.
    - **Invariants first:** before scanning, write down the invariants the entity must hold (e.g. "exactly one row per scope", "loaded XOR stashed", "version monotonic", "field F round-trips every write") and check each sequence against them.
    - **Echo / self-event interleavings:** when the code emits an event delivered back to the same client (outbox → own room, optimistic echo), treat "the echo arrives before the originating call's ack/commit lands" as a DEFAULT ordering and trace what the handler does in it — this is where self-duplication and self-split bugs live.
-   Use `data-flow` / `round-trip` / `state-lifecycle` categories for these. Favor concrete sequences ("on the 2nd push expectedVersion is 0 because the edit handler dropped baseVersion") over vague "could race".
+     Use `data-flow` / `round-trip` / `state-lifecycle` categories for these. Favor concrete sequences ("on the 2nd push expectedVersion is 0 because the edit handler dropped baseVersion") over vague "could race".
 
 **Agent 3: UX / Interaction Design** (frontend diffs only) — user-perceivable behavior, NOT a generic bug hunt:
+
 - **Consistency:** does an interaction behave identically across every surface it appears on (e.g. a gesture wired per-surface that drifts)? Does a documented preference/toggle fully and consistently change behavior everywhere?
 - **Discoverability & affordances:** can a user tell what state they're in (focus, mode, selection) and what an action will do before doing it? Is a new capability reachable without already knowing it exists?
 - **Affordance gaps & traps:** actions that are hard to reverse, destructive, or land focus/navigation somewhere surprising; empty/loading/error states; flashes, jumps, or content reshape on transition (INV-21 layout shift).
 - **Keyboard & a11y-as-UX:** are new shortcuts discoverable and consistent with existing conventions; conflicts; focus management on open/close; can the feature be operated by keyboard alone; are controls labeled.
 - **State persistence:** does refresh / back-forward / deep link preserve what the user expects (and is anything silently lost)?
-Use the user's voiced preferences (from the plan/chat intent) as ground truth for what "good" feels like here. UX rubric: 0=not a real problem, 25=subjective taste, 50=minor friction, 75=clear friction/inconsistency a real user hits, 100=broken/confusing core interaction or a consistency violation the user explicitly cares about. Favor issues grounded in the actual diff; do not flag pure visual taste or out-of-scope backend work.
+  Use the user's voiced preferences (from the plan/chat intent) as ground truth for what "good" feels like here. UX rubric: 0=not a real problem, 25=subjective taste, 50=minor friction, 75=clear friction/inconsistency a real user hits, 100=broken/confusing core interaction or a consistency violation the user explicitly cares about. Favor issues grounded in the actual diff; do not flag pure visual taste or out-of-scope backend work.
 
 **Agent 4: Mobile / Responsive** (frontend diffs only) — user-perceivable on phones/touch/narrow viewports:
+
 - **Correctness of mobile branches:** do `isMobile`/breakpoint paths actually render the intended mobile layout; do viewport-width and container-width thresholds agree (a mismatch where one says "mobile" and another computes a desktop value is a real bug); can the user always get back/out.
 - **Touch interactions:** pointer/drag/long-press handlers that interfere with scrolling or tapping; gestures that should be mouse-only but aren't guarded (`pointerType`); controls that are invisible or unusable on touch (hover-only, tiny targets, divider/resize affordances).
 - **Layout/viewport:** `vh`/`vw`/`100vh` and fixed widths that break with the mobile keyboard or browser chrome; min-width floors causing horizontal overflow; safe-area handling; regressions to existing mobile keyboard/scroll choreography.
 - **Menus/sheets:** do popovers/sheets fit and position correctly on a phone; are desktop-only items correctly hidden on mobile (and vice versa).
-Mobile rubric: 0=not real, 25=minor/subjective, 50=minor friction, 75=clear breakage/friction a real phone user hits, 100=core mobile interaction broken. Do not flag desktop-only concerns, theoretical device issues, or things correctly gated behind `isMobile`.
+  Mobile rubric: 0=not real, 25=minor/subjective, 50=minor friction, 75=clear breakage/friction a real phone user hits, 100=core mobile interaction broken. Do not flag desktop-only concerns, theoretical device issues, or things correctly gated behind `isMobile`.
 
 ---
 
@@ -216,14 +222,14 @@ Report body (identical for the chat printout and the PR comment; the PR comment 
 
 Found N issues:
 
-1. `file.ts:10-20` — Description (AGENTS.md [INV-XX, <section>]: "<quoted>" | bug: <reason> | ux-consistency: <reason> | mobile-touch: <reason> | etc.)
+1. `file.ts:10-20` — Description (invariants [INV-XX, <section>]: "<quoted>" | bug: <reason> | ux-consistency: <reason> | mobile-touch: <reason> | etc.)
    https://github.com/OWNER/REPO/blob/SHA/path/file.ts#L9-L21
 
 ---
 <details><summary>📐 Plan Adherence [CLEAN | N issues]</summary>[details]</details>
 <details><summary>🔍 Bugs [CLEAN | N issues]</summary>[details]</details>
 <details><summary>🔁 Data Flow [CLEAN | N issues]</summary>[details]</details>
-<details><summary>📋 AGENTS.md Compliance [CLEAN | N violations]</summary>[details]</details>
+<details><summary>📋 Invariant Compliance [CLEAN | N violations]</summary>[details]</details>
 <details><summary>🏗️ Design [CLEAN | N concerns]</summary>[details]</details>
 <details><summary>🔒 Security [CLEAN | N issues]</summary>[details]</details>
 <details><summary>🎛️ UX [CLEAN | N issues]</summary>[details]</details>
@@ -241,7 +247,7 @@ Found N issues:
 **Confidence: 7/7** — Excellent
 **Review models:** Orchestrator: <runtime model> | Reviewers: <model/effort> x<N> (<lenses that ran>)
 
-No issues found. Checked for <the lenses that actually ran — e.g. bugs, data-flow lifecycle, AGENTS.md compliance, plan adherence, design quality, and security on a backend diff; add UX and mobile when those agents ran>.
+No issues found. Checked for <the lenses that actually ran — e.g. bugs, data-flow lifecycle, invariant compliance, plan adherence, design quality, and security on a backend diff; add UX and mobile when those agents ran>.
 
 🤖 Generated with unified-review automation
 <sub>If this review was useful, react with 👍. Otherwise, react with 👎.</sub>
@@ -265,7 +271,7 @@ Summary:
 - 📐 Plan: <status>
 - 🔍 Bugs: <status>
 - 🔁 Data flow: <status>
-- 📋 AGENTS.md: <status>
+- 📋 Invariants: <status>
 - 🏗️ Design: <status>
 - 🔒 Security: <status>
 - 🎛️ UX: <status>

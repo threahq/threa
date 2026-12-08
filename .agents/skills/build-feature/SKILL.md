@@ -30,7 +30,7 @@ Put StructuredOutput schemas on verifiers and fixers only — implementers repor
 
 ### Pi / OpenAI profile
 
-Only when the harness is Pi, not Claude. Planner and verifier: GPT-5.6 Sol `high`. Implementer: Sol `low` (request `low` explicitly — Pi maps Sol `minimal` to provider `low`). Whole-stack: Sol `high`, or one `xhigh` pass when the stack crosses security, authorization, migration, concurrency, or data-integrity boundaries. Two children concurrent at most, and reviewers do not fan out — Pi runs are quota-bound. No external second-model pass — Sol already implemented and reviewed. Follow root `AGENTS.md` read-efficiency rules. Everything else on this page applies unchanged.
+Only when the harness is Pi, not Claude. Planner and verifier: GPT-5.6 Sol `high`. Implementer: Sol `low` (request `low` explicitly — Pi maps Sol `minimal` to provider `low`). Whole-stack: Sol `high`, or one `xhigh` pass when the stack crosses security, authorization, migration, concurrency, or data-integrity boundaries. Two children concurrent at most, and reviewers do not fan out — Pi runs are quota-bound. No external second-model pass — Sol already implemented and reviewed. Everything else on this page applies unchanged.
 
 ## Plan first
 

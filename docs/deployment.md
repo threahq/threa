@@ -258,8 +258,6 @@ Broad backend, frontend, control-plane, package, extension, public-site, app-upd
 
 Fires on `workflow_run` after CI completes successfully on `main`. It deploys only the current main revision.
 
-See `AGENTS.md` for agent guidance on required and advisory verification.
-
 ## Environment Variables
 
 See `.env.example` at the repo root for the full list with descriptions. The critical production-only variables are:

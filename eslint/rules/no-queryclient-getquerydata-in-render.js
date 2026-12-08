@@ -35,7 +35,7 @@ export default {
     schema: [],
     messages: {
       renderRead:
-        "Do not call queryClient.getQueryData() directly in render for reactive reads. Use a cache-only useQuery observer instead.",
+        "Do not call queryClient.getQueryData() directly in render for reactive reads. Observe the cache instead: useQuery({ queryKey, queryFn: () => queryClient.getQueryData(queryKey) ?? null, enabled: false, staleTime: Infinity }). enabled: false alone does not re-render on cache writes.",
     },
   },
   create(context) {
