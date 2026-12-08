@@ -616,4 +616,143 @@ describe("useLastSeenEvent re-scan triggers", () => {
 
     expect(result.current.lastSeenEventId).toBeUndefined()
   })
+
+  describe("sweep-linking and pointer moves", () => {
+    const ids = ["e0", "e1", "e2", "e3", "e4", "e5", "e6", "e7"]
+    function mountScrolledTo(visible: [string, string]) {
+      const positions: Record<string, { top: number; bottom: number }> = {}
+      const place = (pair: [string, string]) => {
+        const start = ids.indexOf(pair[0])
+        for (let i = 0; i < ids.length; i++) {
+          const top = (i - start) * 50
+          positions[ids[i]] = { top, bottom: top + 50 }
+        }
+      }
+      place(visible)
+      const container = mountWindow(positions)
+      const scrollTo = (pair: [string, string]) => {
+        place(pair)
+        act(() => {
+          container.dispatchEvent(new Event("scroll"))
+        })
+      }
+      return { container, scrollTo }
+    }
+
+    it("should advance through a fling when two scans within SWEEP_LINK_MS jump past a viewport, but not across a programmatic scroll or from a landing origin", () => {
+      const fling = mountScrolledTo(["e1", "e2"])
+      const flung = renderHook(() =>
+        useLastSeenEvent({
+          scrollContainerRef: { current: fling.container },
+          events: seqEvents([0, 1, 2, 3, 4, 5, 6, 7]),
+          streamId: "stream_1",
+          lastReadEventId: "e0",
+          enabled: true,
+          programmaticScrollAtRef: { current: 0 },
+        })
+      )
+      fling.scrollTo(["e5", "e6"])
+
+      const jump = mountScrolledTo(["e1", "e2"])
+      const programmaticScrollAtRef = { current: 0 }
+      const jumped = renderHook(() =>
+        useLastSeenEvent({
+          scrollContainerRef: { current: jump.container },
+          events: seqEvents([0, 1, 2, 3, 4, 5, 6, 7]),
+          streamId: "stream_1",
+          lastReadEventId: "e0",
+          enabled: true,
+          programmaticScrollAtRef,
+        })
+      )
+      programmaticScrollAtRef.current = performance.now()
+      jump.scrollTo(["e5", "e6"])
+
+      const landing = mountScrolledTo(["e5", "e6"])
+      const landed = renderHook(() =>
+        useLastSeenEvent({
+          scrollContainerRef: { current: landing.container },
+          events: seqEvents([0, 1, 2, 3, 4, 5, 6, 7]),
+          streamId: "stream_1",
+          lastReadEventId: "e0",
+          enabled: true,
+          sweepOriginRef: { current: "e1" },
+        })
+      )
+
+      const rearm = mountScrolledTo(["e1", "e2"])
+      const rearmed = renderHook(
+        ({ enabled }) =>
+          useLastSeenEvent({
+            scrollContainerRef: { current: rearm.container },
+            events: seqEvents([0, 1, 2, 3, 4, 5, 6, 7]),
+            streamId: "stream_1",
+            lastReadEventId: "e0",
+            enabled,
+          }),
+        { initialProps: { enabled: true } }
+      )
+      act(() => rearmed.rerender({ enabled: false }))
+      rearm.scrollTo(["e5", "e6"])
+      act(() => rearmed.rerender({ enabled: true }))
+
+      expect({
+        fling: flung.result.current.lastSeenEventId,
+        programmaticJump: jumped.result.current.lastSeenEventId,
+        landingOrigin: landed.result.current.lastSeenEventId,
+        acrossDisabledWindow: rearmed.result.current.lastSeenEventId,
+      }).toEqual({ fling: "e6", programmaticJump: "e2", landingOrigin: "e6", acrossDisabledWindow: "e2" })
+    })
+
+    it("should keep advancing when the pointer catches up forward below the frontier, and lift the pin when a retreat is followed by a forward move", () => {
+      const catchUp = mountScrolledTo(["e0", "e1"])
+      const caught = renderHook(
+        ({ lastReadEventId }) =>
+          useLastSeenEvent({
+            scrollContainerRef: { current: catchUp.container },
+            events: seqEvents([0, 1, 2]),
+            streamId: "stream_1",
+            lastReadEventId,
+            enabled: true,
+          }),
+        { initialProps: { lastReadEventId: null as string | null } }
+      )
+      catchUp.scrollTo(["e1", "e2"])
+      const frontierBeforeCatchUp = caught.result.current.lastSeenEventId
+      act(() => caught.rerender({ lastReadEventId: "e1" }))
+
+      const flap = mountWindow({
+        e0: { top: 5, bottom: 30 },
+        e1: { top: 30, bottom: 55 },
+        e2: { top: 55, bottom: 80 },
+        e3: { top: 80, bottom: 98 },
+      })
+      const flapped = renderHook(
+        ({ lastReadEventId }) =>
+          useLastSeenEvent({
+            scrollContainerRef: { current: flap },
+            events: seqEvents([0, 1, 2, 3]),
+            streamId: "stream_1",
+            lastReadEventId,
+            enabled: true,
+          }),
+        { initialProps: { lastReadEventId: "e3" as string | null } }
+      )
+      act(() => flapped.rerender({ lastReadEventId: "e1" }))
+      const whilePinned = flapped.result.current.lastSeenEventId
+      act(() => flapped.rerender({ lastReadEventId: "e2" }))
+
+      expect({
+        frontierBeforeCatchUp,
+        afterForwardCatchUp: caught.result.current.lastSeenEventId,
+        whilePinned,
+        afterFlapForward: flapped.result.current.lastSeenEventId,
+      }).toEqual({
+        frontierBeforeCatchUp: "e2",
+        afterForwardCatchUp: "e2",
+        whilePinned: undefined,
+        afterFlapForward: "e3",
+      })
+    })
+  })
 })
