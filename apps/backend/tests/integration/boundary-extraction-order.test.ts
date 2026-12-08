@@ -121,13 +121,19 @@ describe("boundary extraction order", () => {
     return sent.message.id
   }
 
-  const startQueue = (options: { maxRetries?: number } = {}) => {
+  /**
+   * A waiting message sleeps the production ten minutes unless `waitFallbackMs` shortens it, so a line that moves
+   * within a test's timeout moved because each message woke the next.
+   */
+  const startQueue = (options: { maxRetries?: number; waitFallbackMs?: number } = {}) => {
     jobQueue = new QueueManager<JobDataMap>({
       pool,
       queueRepository: QueueRepository,
       tokenPoolRepository: TokenPoolRepository,
-      // The production delay grows by seconds per message ahead; the test only needs the deferral itself.
-      deferFor: (error) => (deferWaitingPlacement(error) === null ? null : 20),
+      deferFor: (error) => {
+        const wait = deferWaitingPlacement(error)
+        return wait === null ? null : (options.waitFallbackMs ?? wait)
+      },
       pollIntervalMs: 25,
       refillDebounceMs: 10,
       baseBackoffMs: 10,
@@ -281,7 +287,7 @@ describe("boundary extraction order", () => {
     }).toEqual({
       whileHeld: {
         started: [`start ${a1}`, `start ${b1}`, `start ${b2}`].sort(),
-        a2Waiting: [`Placement waits: 1 ahead in root stream ${channelA}`],
+        a2Waiting: [`Placement waits its turn in root stream ${channelA}`],
       },
       channelA: placementLog([a1, a2]),
       channelB: placementLog([b1, b2]),
@@ -330,7 +336,7 @@ describe("boundary extraction order", () => {
         { messageId: anchor, rootStreamId: channelA },
         { messageId: reply, rootStreamId: channelA },
       ],
-      replyWhileHeld: [{ lastError: `Placement waits: 1 ahead in root stream ${channelA}`, completed: false }],
+      replyWhileHeld: [{ lastError: `Placement waits its turn in root stream ${channelA}`, completed: false }],
       replyPlaced: true,
       lineAfter: [],
     })
@@ -343,7 +349,8 @@ describe("boundary extraction order", () => {
     const releaseNext = extractor.hold(next)
     await enqueueWritten()
 
-    startQueue({ maxRetries: 2 })
+    // A dead head wakes nobody: the next message finds the line clear when its own sleep ends.
+    startQueue({ maxRetries: 2, waitFallbackMs: 20 })
     await until(() => extractor.log.includes(`start ${next}`), "the next message to start once the head is dead")
     const lineWhilePlacingNext = await line()
     releaseNext()
@@ -405,6 +412,94 @@ describe("boundary extraction order", () => {
       ],
       placements: placementLog([next]),
       lineAfter: [],
+    })
+  }, 60_000)
+
+  test("a message that checks its turn while the head's departure is uncommitted is placed, not sent back to sleep", async () => {
+    const head = await send(channelA, "Head, leaving the line")
+    const next = await send(channelA, "Checks its turn while the head leaves")
+    await enqueueWritten()
+    const nextJob = await pool.query<{ id: string }>(sql`
+      SELECT queue_message_id AS id FROM boundary_pending_messages
+      WHERE workspace_id = ${testWorkspaceId} AND message_id = ${next}
+    `)
+    const worker = createBoundaryExtractionWorker({
+      pool,
+      service: new BoundaryExtractionService(pool, extractor, memoryHost),
+    })
+    const leaving = await pool.connect()
+    await leaving.query("BEGIN")
+    await leaving.query(sql`
+      DELETE FROM boundary_pending_messages WHERE workspace_id = ${testWorkspaceId} AND message_id = ${head}
+    `)
+
+    const outcome = worker({
+      id: nextJob.rows[0]!.id,
+      name: JobQueues.BOUNDARY_EXTRACT,
+      data: { messageId: next, streamId: channelA, workspaceId: testWorkspaceId },
+    }).then(
+      () => "placed",
+      (error: Error) => error.name
+    )
+    await leaving.query("SELECT pg_sleep(0.3)")
+    await leaving.query("COMMIT")
+    leaving.release()
+
+    expect({ outcome: await outcome, placements: extractor.log, line: await line() }).toEqual({
+      outcome: "placed",
+      placements: placementLog([next]),
+      line: [],
+    })
+  }, 60_000)
+
+  test("a message that joins the line while the head's departure waits behind a turn check is woken", async () => {
+    const head = await send(channelA, "Head, about to leave the line")
+    await enqueueWritten()
+    const headRow = await pool.query<{ position: string }>(sql`
+      SELECT position FROM boundary_pending_messages
+      WHERE workspace_id = ${testWorkspaceId} AND message_id = ${head}
+    `)
+    const service = new BoundaryExtractionService(pool, extractor, memoryHost)
+    // Holds the head's row the way a turn check does.
+    const checking = await pool.connect()
+    await checking.query("BEGIN")
+    await checking.query(sql`
+      SELECT 1 FROM boundary_pending_messages
+      WHERE workspace_id = ${testWorkspaceId} AND message_id = ${head}
+      FOR SHARE
+    `)
+
+    const left = service.leaveLine(testWorkspaceId, {
+      rootStreamId: channelA,
+      position: headRow.rows[0]!.position,
+      waits: false,
+    })
+    await until(async () => {
+      const waiting = await pool.query(sql`
+        SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND pid <> pg_backend_pid()
+          AND wait_event_type = 'Lock' AND query LIKE '%boundary_pending_messages%'
+      `)
+      return (waiting.rowCount ?? 0) > 0
+    }, "the departure to wait on the head's row")
+    const joined = await send(channelA, "Joins while the head is leaving")
+    await enqueueWritten()
+    // As its own turn check leaves it: asleep for the fallback.
+    await pool.query(sql`
+      UPDATE queue_messages SET process_after = NOW() + INTERVAL '10 minutes'
+      WHERE workspace_id = ${testWorkspaceId} AND payload->>'messageId' = ${joined}
+    `)
+    await checking.query("COMMIT")
+    checking.release()
+    await left
+
+    const joinedJob = await pool.query<{ due: boolean }>(sql`
+      SELECT process_after <= NOW() AS due FROM queue_messages
+      WHERE workspace_id = ${testWorkspaceId} AND payload->>'messageId' = ${joined}
+    `)
+    expect({ joinedIsDue: joinedJob.rows[0]!.due, line: await line() }).toEqual({
+      joinedIsDue: true,
+      line: [{ messageId: joined, rootStreamId: channelA }],
     })
   }, 60_000)
 

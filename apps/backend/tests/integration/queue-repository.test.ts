@@ -568,6 +568,89 @@ describe("QueueRepository", () => {
     })
   })
 
+  describe("wake", () => {
+    const later = () => new Date(Date.now() + 10 * 60_000)
+
+    const insert = (id: string, processAfter: Date) =>
+      QueueRepository.insert(pool, {
+        id,
+        queueName: "test.wake",
+        workspaceId: "ws_test_wake",
+        payload: {},
+        processAfter,
+        insertedAt: new Date(),
+      })
+
+    // A wake is stamped by the database clock to the microsecond and a claim
+    // reads this process's clock to the millisecond, so a claim in the wake's
+    // own millisecond would find it in the future. Each claim reads a clock a
+    // second further on.
+    let claims = 0
+    const claim = async (claimedBy: string, leaseMs = 10_000, now = new Date(Date.now() + ++claims * 1_000)) => {
+      const claimed = await QueueRepository.batchClaimMessages(pool, {
+        queueName: "test.wake",
+        workspaceId: "ws_test_wake",
+        claimedBy,
+        claimedAt: now,
+        claimedUntil: new Date(now.getTime() + leaseMs),
+        now,
+        limit: 10,
+      })
+      return claimed.map((message) => message.id)
+    }
+
+    const defer = (messageId: string, claimedBy: string) =>
+      QueueRepository.defer(pool, { messageId, claimedBy, reason: "not yet", processAfter: later() })
+
+    test("should make a deferred message claimable, and leave a message that was not woken deferred", async () => {
+      await insert("queue_test_woken", later())
+      await insert("queue_test_asleep", later())
+
+      await QueueRepository.wake(pool, "queue_test_woken")
+
+      expect(await claim("worker_a")).toEqual(["queue_test_woken"])
+    })
+
+    test("should run a message again at once when the wake lands between its claim and its deferral", async () => {
+      await insert("queue_test_woken", new Date())
+      await insert("queue_test_asleep", new Date())
+      const firstClaim = await claim("worker_a")
+
+      await QueueRepository.wake(pool, "queue_test_woken")
+      await defer("queue_test_woken", "worker_a")
+      await defer("queue_test_asleep", "worker_a")
+      const secondClaim = await claim("worker_b")
+
+      await defer("queue_test_woken", "worker_b")
+
+      expect({ firstClaim: firstClaim.sort(), secondClaim, thirdClaim: await claim("worker_c") }).toEqual({
+        firstClaim: ["queue_test_asleep", "queue_test_woken"],
+        secondClaim: ["queue_test_woken"],
+        thirdClaim: [],
+      })
+    })
+
+    test("should not sleep through a wake that lands after the worker's lease ran out", async () => {
+      const aMinuteAgo = new Date(Date.now() - 60_000)
+      await insert("queue_test_woken", aMinuteAgo)
+      await claim("worker_a", 0, aMinuteAgo)
+
+      await QueueRepository.wake(pool, "queue_test_woken")
+      await defer("queue_test_woken", "worker_a")
+
+      expect(await claim("worker_b")).toEqual(["queue_test_woken"])
+    })
+
+    test("should leave a message that is already due where it stands in the claim order", async () => {
+      const due = new Date(Date.now() - 60_000)
+      await insert("queue_test_due", due)
+
+      await QueueRepository.wake(pool, "queue_test_due")
+
+      expect((await QueueRepository.getById(pool, "queue_test_due"))!.processAfter).toEqual(due)
+    })
+  })
+
   describe("fail", () => {
     test("should record failure and set retry backoff", async () => {
       await withTestTransaction(pool, async (client) => {
