@@ -297,3 +297,20 @@ describe("BoardCard mass badge", () => {
     expect(badgeText()).toBeNull()
   })
 })
+
+describe("BoardCard deleted unread reply", () => {
+  it("should not show the unread dot when the only unread reply is deleted", async () => {
+    const deleted = messageEvent("r5", 14, "Reply 5.")
+    deleted.payload = { ...deleted.payload, deletedAt: at(20) } as CachedEvent["payload"]
+    await db.events.bulkPut([
+      messageEvent("m_open", 0, "Opening the index migration."),
+      ...REPLY_IDS.slice(0, 4).map((id, i) => messageEvent(id, 10 + i, replyBody(i))),
+      deleted,
+    ])
+    unreadIds = new Set(["r5"])
+    mount()
+    await screen.findByText("This message was deleted")
+
+    expect({ dot: screen.queryByLabelText("Unread"), badge: badgeText() }).toEqual({ dot: null, badge: null })
+  })
+})
