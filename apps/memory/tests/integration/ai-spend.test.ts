@@ -121,9 +121,9 @@ describe("AI daily spend cap", () => {
       VALUES (${workspaceId}, (NOW() AT TIME ZONE 'UTC')::date, 1)
     `)
 
-    await expect(parts.embeddingService.embed("Synthetic text", { workspaceId })).rejects.toBeInstanceOf(
-      AISpendDeniedError
-    )
+    await expect(
+      parts.embeddingService.embed("Synthetic text", { workspaceId, functionId: "search-query" })
+    ).rejects.toBeInstanceOf(AISpendDeniedError)
   })
 
   test("calls on direct providers charge the workspace's day at their locally computed price", async () => {
@@ -185,7 +185,7 @@ describe("AI daily spend cap", () => {
       })
     }) as unknown as typeof globalThis.fetch)
     try {
-      await parts.embeddingService.embed("Synthetic text", { workspaceId })
+      await parts.embeddingService.embed("Synthetic text", { workspaceId, functionId: "search-query" })
       await parts.messageScorer.score("Synthetic query", [{ abstract: "Synthetic candidate" }], { workspaceId })
     } finally {
       fetchSpy.mockRestore()
