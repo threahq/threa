@@ -175,6 +175,16 @@ export const CATCHUP_COLLAPSE_THRESHOLD = 200
  */
 const HEARTBEAT_GRACE_MS = 2_000
 
+export function replayHealedQueryKeys(workspaceId: string): QueryKey[] {
+  return [
+    savedKeys.all,
+    scheduledKeys.all,
+    unsharedReferenceKeys.list(workspaceId),
+    activityKeys.all,
+    conversationKeys.workspaceLists(workspaceId),
+  ]
+}
+
 /**
  * Owns the full sync lifecycle for a workspace:
  * - Workspace bootstrap (subscribe-then-fetch, INV-53)
@@ -2109,13 +2119,7 @@ export class SyncEngine {
    */
   private async refetchReplayHealedQueries(): Promise<void> {
     const { queryClient } = this.deps
-    const keys: QueryKey[] = [
-      savedKeys.all,
-      scheduledKeys.all,
-      unsharedReferenceKeys.list(this.workspaceId),
-      activityKeys.all,
-      conversationKeys.workspaceLists(this.workspaceId),
-    ]
+    const keys = replayHealedQueryKeys(this.workspaceId)
     await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey, refetchType: "none" })))
 
     const activeQueries = () =>

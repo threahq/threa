@@ -1,6 +1,6 @@
 // INV-72: the tables below classify every bootstrap field; the tests prove each declaration.
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { QueryClient } from "@tanstack/react-query"
+import { QueryClient, type QueryKey } from "@tanstack/react-query"
 import type { Table } from "dexie"
 import {
   ALL_SIDEBAR_CONFIG,
@@ -32,6 +32,9 @@ import {
 import { db, type ThreaDatabase } from "@/db"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { streamKeys } from "@/hooks/use-streams"
+import { savedKeys } from "@/hooks/use-saved"
+import { scheduledKeys } from "@/hooks/use-scheduled"
+import { conversationKeys } from "@/hooks/use-conversations"
 import { resetWorkspaceStoreCache } from "@/stores/workspace-store"
 import { resetRowConfirmations } from "./bootstrap-diff"
 import {
@@ -41,6 +44,7 @@ import {
 } from "./workspace-sync"
 import { applyStreamBootstrap, registerStreamSocketHandlers, type ThreadUpdatedPayload } from "./stream-sync"
 import type { SyncEventSource } from "./socket-event-gate"
+import { replayHealedQueryKeys } from "./sync-engine"
 
 type LiveEvents = readonly [string, ...string[]]
 type TableName = { [K in keyof ThreaDatabase]: ThreaDatabase[K] extends Table ? K : never }[keyof ThreaDatabase] &
@@ -197,6 +201,10 @@ const STREAM_BOOTSTRAP_CONTRACT = {
       "reaction:added",
       "reaction:removed",
       "link_preview:ready",
+      "attachment:transcoded",
+      "attachment:thumbnailed",
+      "attachment:upload_status_changed",
+      "attachment:audio_processed",
       "stream:created",
       "stream:member_joined",
       "stream:member_added",
@@ -271,11 +279,39 @@ type LiveEvent<T> = T extends { live: infer L extends LiveEvents } ? L[number] :
 type LiveCases<C> = { [K in LiveField<C>]: { event: LiveEvent<C[K]>; payload: unknown; expected: unknown } }
 type Reader = (db: ThreaDatabase) => Promise<{ stored: unknown; expected: unknown }>
 
+type NonLiveField =
+  | Exclude<keyof typeof WORKSPACE_BOOTSTRAP_CONTRACT, LiveField<typeof WORKSPACE_BOOTSTRAP_CONTRACT>>
+  | Exclude<keyof typeof STREAM_BOOTSTRAP_CONTRACT, LiveField<typeof STREAM_BOOTSTRAP_CONTRACT>>
+type HealingOnly<T> = T & {
+  [V in Exclude<"bootstrapField" | "collapseRefetch" | "reconnectRead" | "transient" | "knownGap", keyof T>]?: never
+}
+type BoundEventKnownGap =
+  | "invitation:sent"
+  | "invitation:accepted"
+  | "invitation:revoked"
+  | "invitation:link-created"
+  | "invitation:link-claimed"
+  | "memo:created"
+  | "saved_suggestion:upserted"
+  | "board:conversation_hide_changed"
+  | "board:stream_mute_changed"
+type BoundEventHealing<E> =
+  | HealingOnly<{ bootstrapField: NonLiveField }>
+  | HealingOnly<{ collapseRefetch: QueryKey }>
+  | HealingOnly<{ reconnectRead: string }>
+  | HealingOnly<{ transient: string }>
+  | (E extends BoundEventKnownGap ? HealingOnly<{ knownGap: string }> : never)
+
+function classifyBoundEvents<T extends { [E in keyof T]: BoundEventHealing<E> }>(table: T): T {
+  return table
+}
+
 // A gap that gets fixed must leave its KnownGap union, so a fixed field can't slide back.
 type GapField<C> = { [K in keyof C]: C[K] extends { knownGap: string } ? K : never }[keyof C]
 type FixedGap =
   | Exclude<WorkspaceKnownGap, GapField<typeof WORKSPACE_BOOTSTRAP_CONTRACT>>
   | Exclude<StreamKnownGap, GapField<typeof STREAM_BOOTSTRAP_CONTRACT>>
+  | Exclude<BoundEventKnownGap, GapField<typeof BOUND_EVENT_HEALING>>
 const _gapListsCurrent: [FixedGap] extends [never] ? true : FixedGap = true
 void _gapListsCurrent
 
@@ -286,6 +322,39 @@ const ME_WORKOS = "workos_ada"
 const PEER = "usr_grace"
 const T0 = "2026-11-02T09:00:00.000Z"
 const T1 = "2026-11-03T14:30:00.000Z"
+
+const BOUND_EVENT_HEALING = classifyBoundEvents({
+  "workspace_settings:updated": { bootstrapField: "workspaceSettings" },
+  "stream_connection:updated": { bootstrapField: "connectedWorkspaces" },
+  "bot_runtime:presence": { bootstrapField: "botRuntimePresence" },
+  "call:participants_changed": { bootstrapField: "activeCall" },
+  "agent_session:progress": { bootstrapField: "activeAgentSessions" },
+  "agent_session:activity_started": { bootstrapField: "activeAgentSessions" },
+  "agent_session:substep": { bootstrapField: "activeAgentSessions" },
+  "agent_session:activity_ended": { bootstrapField: "activeAgentSessions" },
+  "saved:upserted": { collapseRefetch: savedKeys.all },
+  "saved:deleted": { collapseRefetch: savedKeys.all },
+  "saved_reminder:fired": { collapseRefetch: savedKeys.all },
+  "scheduled_message:upserted": { collapseRefetch: scheduledKeys.all },
+  "scheduled_message:sent": { collapseRefetch: scheduledKeys.all },
+  "scheduled_message:cancelled": { collapseRefetch: scheduledKeys.all },
+  "conversation:created": { collapseRefetch: conversationKeys.workspaceLists(WS) },
+  "conversation:updated": { collapseRefetch: conversationKeys.workspaceLists(WS) },
+  "conversation:message_assigned": { collapseRefetch: conversationKeys.workspaceLists(WS) },
+  "draft:upserted": { reconnectRead: "The sync engine re-pulls the author's drafts on every connect." },
+  "draft:deleted": { reconnectRead: "The sync engine re-pulls the author's drafts on every connect." },
+  "call:invitation_created": { transient: "A ring expires within seconds; a missed one is already over." },
+  "call:invitation_settled": { transient: "A ring expires within seconds; a missed one is already over." },
+  "invitation:sent": { knownGap: "A collapsed catch-up doesn't refetch the invitation list." },
+  "invitation:accepted": { knownGap: "A collapsed catch-up doesn't refetch the invitation list." },
+  "invitation:revoked": { knownGap: "A collapsed catch-up doesn't refetch the invitation list." },
+  "invitation:link-created": { knownGap: "A collapsed catch-up doesn't refetch the invitation list." },
+  "invitation:link-claimed": { knownGap: "A collapsed catch-up doesn't refetch the invitation list." },
+  "memo:created": { knownGap: "A collapsed catch-up doesn't refetch memo searches." },
+  "saved_suggestion:upserted": { knownGap: "A collapsed catch-up doesn't refetch saved suggestions." },
+  "board:conversation_hide_changed": { knownGap: "A collapsed catch-up doesn't refetch board exclusions." },
+  "board:stream_mute_changed": { knownGap: "A collapsed catch-up doesn't refetch board exclusions." },
+})
 
 function makeUser(id: string, name: string, overrides: Partial<User> = {}): User {
   return {
@@ -1337,6 +1406,28 @@ describe("bootstrap field contract", () => {
         ...liveEventsOf(STREAM_BOOTSTRAP_CONTRACT),
       ])
       expect([...declared].filter((event) => !bound.has(event))).toEqual([])
+    })
+
+    it("should classify how every event the handlers bind heals after a reconnect", () => {
+      const { source, registered } = createEventSource()
+      const release = bindHandlers(source, queryClient)
+      const bound = registered()
+      release()
+
+      const live = new Set([...liveEventsOf(WORKSPACE_BOOTSTRAP_CONTRACT), ...liveEventsOf(STREAM_BOOTSTRAP_CONTRACT)])
+      const classified = Object.keys(BOUND_EVENT_HEALING)
+      expect({
+        unclassified: [...bound].filter((event) => !live.has(event) && !classified.includes(event)),
+        unbound: classified.filter((event) => !bound.has(event)),
+        alsoLive: classified.filter((event) => live.has(event)),
+      }).toEqual({ unclassified: [], unbound: [], alsoLive: [] })
+    })
+
+    it("should refetch every query a collapsed catch-up is declared to heal", () => {
+      const declared = Object.values(BOUND_EVENT_HEALING).flatMap((healing) =>
+        "collapseRefetch" in healing ? [healing.collapseRefetch] : []
+      )
+      expect(replayHealedQueryKeys(WS)).toEqual(expect.arrayContaining(declared))
     })
 
     describe.each(SURFACES)("%s bootstrap", (_surface, { live }) => {
