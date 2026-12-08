@@ -229,6 +229,54 @@ describe("BoundaryExtractionService", () => {
       expect(result?.messageIds).toContain(msg2Id)
     })
 
+    test("should keep a conversation active when a message lands in a resolved conversation and the extractor echoes resolved", async () => {
+      const resolvedConvId = conversationId()
+      const earlierId = messageId()
+      const resumingId = messageId()
+
+      await withTransaction(pool, async (client) => {
+        await MessageRepository.insert(client, {
+          workspaceId: testWorkspaceId,
+          id: earlierId,
+          streamId: testStreamId,
+          sequence: BigInt(20),
+          authorId: testUserId,
+          authorType: "user",
+          ...testMessageContent("We settled on Sunday for the upgrade"),
+        })
+        await ConversationRepository.insert(client, {
+          id: resolvedConvId,
+          streamId: testStreamId,
+          workspaceId: testWorkspaceId,
+          topicSummary: "Upgrade window",
+          status: ConversationStatuses.RESOLVED,
+        })
+        await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, resolvedConvId, earlierId, testUserId)
+        await MessageRepository.insert(client, {
+          workspaceId: testWorkspaceId,
+          id: resumingId,
+          streamId: testStreamId,
+          sequence: BigInt(21),
+          authorId: testUserId,
+          authorType: "user",
+          ...testMessageContent("Actually, Sunday clashes with the release"),
+        })
+      })
+
+      stubExtractor.setNextResult({
+        assignments: [{ conversationId: resolvedConvId, isPrimary: true }],
+        completenessUpdates: [{ conversationId: resolvedConvId, score: 5, status: ConversationStatuses.RESOLVED }],
+        confidence: 0.9,
+      })
+      await service.processMessage(resumingId, testStreamId, testWorkspaceId)
+
+      const conversation = await ConversationRepository.findById(pool, testWorkspaceId, resolvedConvId)
+      expect({ status: conversation?.status, completenessScore: conversation?.completenessScore }).toEqual({
+        status: ConversationStatuses.ACTIVE,
+        completenessScore: 5,
+      })
+    })
+
     test("emits conversation:created outbox event for new conversation", async () => {
       const msgId = messageId()
       const localStreamId = streamId()
@@ -858,6 +906,79 @@ describe("BoundaryExtractionService", () => {
         messageId: msg1Id,
         fromConversationId: convAId,
         toConversationId: convBId,
+      })
+    })
+
+    test("should keep a message with a declared conversation in place when the extractor proposes another", async () => {
+      const convAId = conversationId()
+      const convBId = conversationId()
+      const openerId = messageId()
+      const declaredId = messageId()
+      const triggerId = messageId()
+
+      await withTransaction(pool, async (client) => {
+        await MessageRepository.insert(client, {
+          workspaceId: testWorkspaceId,
+          id: openerId,
+          streamId: testStreamId,
+          sequence: BigInt(599),
+          authorId: testUserId,
+          authorType: "user",
+          ...testMessageContent("Topic B opener"),
+        })
+        await MessageRepository.insert(client, {
+          workspaceId: testWorkspaceId,
+          id: declaredId,
+          streamId: testStreamId,
+          sequence: BigInt(600),
+          authorId: testUserId,
+          authorType: "user",
+          conversationIntent: "existing",
+          ...testMessageContent("Filed into A by its author"),
+        })
+        await ConversationRepository.insert(client, {
+          id: convAId,
+          streamId: testStreamId,
+          workspaceId: testWorkspaceId,
+        })
+        await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, convAId, declaredId, testUserId)
+        await ConversationRepository.insert(client, {
+          id: convBId,
+          streamId: testStreamId,
+          workspaceId: testWorkspaceId,
+        })
+        await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, convBId, openerId, testUserId)
+        await MessageRepository.insert(client, {
+          workspaceId: testWorkspaceId,
+          id: triggerId,
+          streamId: testStreamId,
+          sequence: BigInt(601),
+          authorId: testUserId,
+          authorType: "user",
+          ...testMessageContent("Topic B again, and the filed one looks like B too"),
+        })
+      })
+
+      stubExtractor.setNextResult({ assignments: [{ conversationId: convBId, isPrimary: true }], confidence: 0.9 })
+      const declaredResult = await service.processMessage(declaredId, testStreamId, testWorkspaceId)
+      const afterTrigger = (
+        await ConversationRepository.findPrimariesByMessageIds(pool, testWorkspaceId, [declaredId])
+      ).get(declaredId)?.id
+
+      stubExtractor.setNextResult({
+        assignments: [{ conversationId: convBId, isPrimary: true }],
+        confidence: 0.9,
+        reassignments: [{ messageId: declaredId, toConversationId: convBId, reason: "Looks like topic B" }],
+      })
+      await service.processMessage(triggerId, testStreamId, testWorkspaceId)
+      const afterReassignment = (
+        await ConversationRepository.findPrimariesByMessageIds(pool, testWorkspaceId, [declaredId])
+      ).get(declaredId)?.id
+
+      expect({ declaredResult: declaredResult?.id, afterTrigger, afterReassignment }).toEqual({
+        declaredResult: convAId,
+        afterTrigger: convAId,
+        afterReassignment: convAId,
       })
     })
   })

@@ -626,5 +626,59 @@ describe("ConversationRepository", () => {
       )
       expect(untouched?.status).toBe(ConversationStatuses.ACTIVE)
     })
+
+    test("should leave an idle conversation alone when it was written within the stalled window", async () => {
+      const placedByBackfill = await insertIdleConversation(ConversationStatuses.ACTIVE, 8 * 24, 1)
+      const idleAndUnwritten = await insertIdleConversation(ConversationStatuses.ACTIVE, 8 * 24)
+
+      const swept = new Map((await sweep()).map((c) => [c.id, c.status]))
+
+      expect({ placedByBackfill: swept.get(placedByBackfill), idleAndUnwritten: swept.get(idleAndUnwritten) }).toEqual({
+        placedByBackfill: undefined,
+        idleAndUnwritten: ConversationStatuses.RESOLVED,
+      })
+    })
+  })
+
+  describe("reactivateIfInactive", () => {
+    test("should not reopen a user-resolved conversation when reactivateIfInactive runs", async () => {
+      const userResolved = conversationId()
+      const sweptResolved = conversationId()
+      await withTransaction(pool, async (client) => {
+        for (const id of [userResolved, sweptResolved]) {
+          await ConversationRepository.insert(client, {
+            id,
+            streamId: testStreamId,
+            workspaceId: testWorkspaceId,
+            status: ConversationStatuses.RESOLVED,
+          })
+        }
+        await ConversationRepository.update(client, testWorkspaceId, userResolved, {
+          status: ConversationStatuses.RESOLVED,
+          statusLockedByUser: true,
+        })
+      })
+
+      const reopened = {
+        userResolved: await ConversationRepository.reactivateIfInactive(pool, testWorkspaceId, userResolved),
+        sweptResolved: await ConversationRepository.reactivateIfInactive(pool, testWorkspaceId, sweptResolved),
+      }
+      const statuses = new Map(
+        (await ConversationRepository.findByIds(pool, testWorkspaceId, [userResolved, sweptResolved])).map((c) => [
+          c.id,
+          c.status,
+        ])
+      )
+
+      expect({
+        reopened,
+        userResolved: statuses.get(userResolved),
+        sweptResolved: statuses.get(sweptResolved),
+      }).toEqual({
+        reopened: { userResolved: false, sweptResolved: true },
+        userResolved: ConversationStatuses.RESOLVED,
+        sweptResolved: ConversationStatuses.ACTIVE,
+      })
+    })
   })
 })

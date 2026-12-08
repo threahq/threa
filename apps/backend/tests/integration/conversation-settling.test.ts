@@ -156,6 +156,22 @@ describe("conversation settling", () => {
     })
   })
 
+  test("should keep a user-settled row settled when a re-delivered pass records the message as settling", async () => {
+    const msgId = await insertMessage("Low confidence message, then filed by hand")
+    extractor.next = {
+      assignments: [{ conversationId: null, isPrimary: true }],
+      newConversationTopic: "Uncertain",
+      confidence: SETTLING_CONFIDENCE_THRESHOLD - 0.1,
+    }
+    await service.processMessage(msgId, testStreamId, testWorkspaceId)
+    await MessageConversationStateRepository.settle(pool, testWorkspaceId, [msgId], "user")
+
+    await service.processMessage(msgId, testStreamId, testWorkspaceId)
+
+    const row = await settlingRow(msgId)
+    expect({ state: row?.state, settledBy: row?.settled_by }).toEqual({ state: "settled", settledBy: "user" })
+  })
+
   test("a later pass settles out-of-window rows and leaves in-window ones settling", async () => {
     const oldMsgId = await insertMessage("Old uncertain message")
     extractor.next = {
