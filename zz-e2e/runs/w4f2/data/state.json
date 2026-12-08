@@ -1,0 +1,38 @@
+{
+  "alphaId": "ws_01M40HR7QYQV7D00M12W8F269A",
+  "alphaChannelUrl": "http://localhost:20450/w/ws_01M40HR7QYQV7D00M12W8F269A/s/stream_01M40HRE52B3S64J4Q5H7GAERH",
+  "alphaMessages": ["alpha message one", "alpha message two", "alpha message three"],
+  "alphaThreadReply": "alpha thread reply",
+  "alphaScratchUrl": "http://localhost:20450/w/ws_01M40HR7QYQV7D00M12W8F269A/s/draft_mus72en08m6pwdne",
+  "bobAdded": true,
+  "betaId": "ws_01M40HSDAFD9J70TEWJBCNY5ZX",
+  "betaChannelUrl": "http://localhost:20450/w/ws_01M40HSDAFD9J70TEWJBCNY5ZX/s/stream_01M40HSJGTGY0N639GDAM39Y3R",
+  "betaMessages": ["beta message one", "beta message two"],
+  "alphaLinksUrl": "http://localhost:20450/w/ws_01M40HR7QYQV7D00M12W8F269A/s/stream_01M40HSVFX3969RT5CX8K9BKMV",
+  "crossLinkTarget": "http://localhost:20450/w/ws_01M40HSDAFD9J70TEWJBCNY5ZX/drafts",
+  "sidebarBeta": [
+    "Beta",
+    "Board",
+    "Drafts (1)",
+    "Saved",
+    "Streams",
+    "Files",
+    "Scheduled",
+    "Agent agenda",
+    "Memory",
+    "Labels",
+    "Activity",
+    "#beta-general",
+    "Threa"
+  ],
+  "mentions": {
+    "alpha": [
+      "AL Alice (me) User @alice",
+      "BO Bob User @bob",
+      "Ariadne AI @ariadne",
+      "📢 Channel Notify @channel",
+      "👋 Here Notify @here"
+    ],
+    "beta": ["AL Alice (me) User @alice", "Ariadne AI @ariadne", "📢 Channel Notify @channel", "👋 Here Notify @here"]
+  }
+}

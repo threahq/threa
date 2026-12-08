@@ -1,0 +1,58 @@
+[
+  {
+    "id": "F0",
+    "name": "Fresh profile: /workspaces lists Alpha and Beta",
+    "pass": true,
+    "observed": {
+      "links": ["Beta", "Alpha"]
+    }
+  },
+  {
+    "id": "F-alpha",
+    "name": "Fresh profile: alpha bootstraps and renders alpha-general with its messages",
+    "pass": true,
+    "observed": {
+      "sidebar": [
+        "Alpha",
+        "Board",
+        "Drafts (1)",
+        "Saved",
+        "Streams",
+        "Files",
+        "Scheduled",
+        "Agent agenda",
+        "Memory",
+        "Labels",
+        "Activity",
+        "#alpha-general",
+        "#alpha-links",
+        "Threa",
+        "Bob"
+      ],
+      "composerOnFreshProfile": ""
+    }
+  },
+  {
+    "id": "F-beta",
+    "name": "Fresh profile: beta bootstraps and renders beta-general with its messages",
+    "pass": true,
+    "observed": {
+      "sidebar": [
+        "Beta",
+        "Board",
+        "Drafts (1)",
+        "Saved",
+        "Streams",
+        "Files",
+        "Scheduled",
+        "Agent agenda",
+        "Memory",
+        "Labels",
+        "Activity",
+        "#beta-general",
+        "Threa"
+      ],
+      "composerOnFreshProfile": ""
+    }
+  }
+]

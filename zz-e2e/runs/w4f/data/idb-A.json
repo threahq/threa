@@ -1,0 +1,576 @@
+{
+  "threa": {
+    "version": 490,
+    "stores": {
+      "boardHiddenConversations": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+hiddenAt]", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "boardMutedStreams": {
+        "keyPath": "id",
+        "indexes": ["workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "bots": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "cacheOwnership": {
+        "keyPath": "id",
+        "indexes": [],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "composerLoaded": {
+        "keyPath": "scope",
+        "indexes": ["workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "composerTarget": {
+        "keyPath": "host",
+        "indexes": ["workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "conversationMessages": {
+        "keyPath": "messageId",
+        "indexes": ["conversationId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "conversations": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+_lastActivityMs]", "_cachedAt", "conversation.messageIds", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "dmPeers": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "streamId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "draftScratchpads": {
+        "keyPath": "id",
+        "indexes": ["createdAt", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "drafts": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+scope]", "clientUpdatedAt", "scope", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "e2eDeviceKeys": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+userId]", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "e2eKeys": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+userId]", "_cachedAt", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "events": {
+        "keyPath": "id",
+        "indexes": [
+          "[streamId+_sequenceNum]",
+          "[streamId+eventType]",
+          "[streamId+sequence]",
+          "_cachedAt",
+          "_clientId",
+          "_status",
+          "eventType",
+          "payload.messageId",
+          "sequence",
+          "streamId",
+          "workspaceId"
+        ],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "labelAssignments": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "labelId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "labels": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "creatorUserId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "linkPreviewCollapse": {
+        "keyPath": "id",
+        "indexes": ["messageId", "updatedAt"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "markdownBlockCollapse": {
+        "keyPath": "id",
+        "indexes": ["kind", "messageId", "updatedAt"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "pendingMessages": {
+        "keyPath": "clientId",
+        "indexes": ["createdAt", "streamId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "pendingOperations": {
+        "keyPath": "id",
+        "indexes": ["createdAt", "type", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "personas": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "slug", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "savedMessages": {
+        "keyPath": "id",
+        "indexes": [
+          "[workspaceId+status+_reminderFiredAtMs]",
+          "[workspaceId+status+_savedAtMs]",
+          "[workspaceId+status+_statusChangedAtMs]",
+          "_cachedAt",
+          "messageId",
+          "status",
+          "workspaceId"
+        ],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "scheduledMessages": {
+        "keyPath": "id",
+        "indexes": [
+          "[workspaceId+status+_scheduledForMs]",
+          "[workspaceId+status+_statusChangedAtMs]",
+          "[workspaceId+streamId+status+_scheduledForMs]",
+          "_cachedAt",
+          "status",
+          "streamId",
+          "workspaceId"
+        ],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "sidebarConfigs": {
+        "keyPath": "id",
+        "indexes": ["workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "slots": {
+        "keyPath": ["streamId", "slotKey"],
+        "indexes": ["_cachedAt", "streamId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "streamContextItems": {
+        "keyPath": "key",
+        "indexes": [
+          "[groupRef+occurredAt]",
+          "[rootStreamId+occurredAt]",
+          "[streamId+occurredAt]",
+          "[workspaceId+sourceMessageId]",
+          "rootStreamId",
+          "streamId",
+          "workspaceId"
+        ],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "streamMemberships": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "streamId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "streamReadState": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "streamId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "streams": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+type]", "_cachedAt", "type", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "syncCursors": {
+        "keyPath": "key",
+        "indexes": ["updatedAt"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "unreadState": {
+        "keyPath": "id",
+        "indexes": ["workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "uploadJobs": {
+        "keyPath": "attachmentId",
+        "indexes": ["workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "userPreferences": {
+        "keyPath": "id",
+        "indexes": ["workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "workspaceMetadata": {
+        "keyPath": "id",
+        "indexes": ["workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "workspaceUsers": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "email", "slug", "workosUserId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "workspaces": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "slug"],
+        "total": 0,
+        "byWorkspace": {}
+      }
+    }
+  },
+  "threa-connectivity-diagnostics": {
+    "version": 10,
+    "stores": {
+      "consent": {
+        "keyPath": "scope",
+        "indexes": [],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "events": {
+        "keyPath": "id",
+        "indexes": ["createdAt", "scope"],
+        "total": 0,
+        "byWorkspace": {}
+      }
+    }
+  },
+  "threa_v2_workos_test_YWxpY2VAZXhhbXBsZS5jb20": {
+    "version": 490,
+    "stores": {
+      "boardHiddenConversations": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+hiddenAt]", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "boardMutedStreams": {
+        "keyPath": "id",
+        "indexes": ["workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "bots": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "cacheOwnership": {
+        "keyPath": "id",
+        "indexes": [],
+        "total": 1,
+        "byWorkspace": {
+          "(missing)": 1
+        }
+      },
+      "composerLoaded": {
+        "keyPath": "scope",
+        "indexes": ["workspaceId"],
+        "total": 3,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 2,
+          "ws_01M40GVM9W4V79FWHG787SF50B": 1
+        }
+      },
+      "composerTarget": {
+        "keyPath": "host",
+        "indexes": ["workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "conversationMessages": {
+        "keyPath": "messageId",
+        "indexes": ["conversationId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "conversations": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+_lastActivityMs]", "_cachedAt", "conversation.messageIds", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "dmPeers": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "streamId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "draftScratchpads": {
+        "keyPath": "id",
+        "indexes": ["createdAt", "workspaceId"],
+        "total": 1,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 1
+        }
+      },
+      "drafts": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+scope]", "clientUpdatedAt", "scope", "workspaceId"],
+        "total": 3,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 2,
+          "ws_01M40GVM9W4V79FWHG787SF50B": 1
+        }
+      },
+      "e2eDeviceKeys": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+userId]", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "e2eKeys": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+userId]", "_cachedAt", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "events": {
+        "keyPath": "id",
+        "indexes": [
+          "[streamId+_sequenceNum]",
+          "[streamId+eventType]",
+          "[streamId+sequence]",
+          "_cachedAt",
+          "_clientId",
+          "_status",
+          "eventType",
+          "payload.messageId",
+          "sequence",
+          "streamId",
+          "workspaceId"
+        ],
+        "total": 8,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 6,
+          "ws_01M40GVM9W4V79FWHG787SF50B": 2
+        }
+      },
+      "labelAssignments": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "labelId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "labels": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "creatorUserId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "linkPreviewCollapse": {
+        "keyPath": "id",
+        "indexes": ["messageId", "updatedAt"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "markdownBlockCollapse": {
+        "keyPath": "id",
+        "indexes": ["kind", "messageId", "updatedAt"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "pendingMessages": {
+        "keyPath": "clientId",
+        "indexes": ["createdAt", "streamId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "pendingOperations": {
+        "keyPath": "id",
+        "indexes": ["createdAt", "type", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "personas": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "slug", "workspaceId"],
+        "total": 1,
+        "byWorkspace": {
+          "ws_01M40GVM9W4V79FWHG787SF50B": 1
+        }
+      },
+      "savedMessages": {
+        "keyPath": "id",
+        "indexes": [
+          "[workspaceId+status+_reminderFiredAtMs]",
+          "[workspaceId+status+_savedAtMs]",
+          "[workspaceId+status+_statusChangedAtMs]",
+          "_cachedAt",
+          "messageId",
+          "status",
+          "workspaceId"
+        ],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "scheduledMessages": {
+        "keyPath": "id",
+        "indexes": [
+          "[workspaceId+status+_scheduledForMs]",
+          "[workspaceId+status+_statusChangedAtMs]",
+          "[workspaceId+streamId+status+_scheduledForMs]",
+          "_cachedAt",
+          "status",
+          "streamId",
+          "workspaceId"
+        ],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "sidebarConfigs": {
+        "keyPath": "id",
+        "indexes": ["workspaceId"],
+        "total": 2,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 1,
+          "ws_01M40GVM9W4V79FWHG787SF50B": 1
+        }
+      },
+      "slots": {
+        "keyPath": ["streamId", "slotKey"],
+        "indexes": ["_cachedAt", "streamId", "workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "streamContextItems": {
+        "keyPath": "key",
+        "indexes": [
+          "[groupRef+occurredAt]",
+          "[rootStreamId+occurredAt]",
+          "[streamId+occurredAt]",
+          "[workspaceId+sourceMessageId]",
+          "rootStreamId",
+          "streamId",
+          "workspaceId"
+        ],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "streamMemberships": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "streamId", "workspaceId"],
+        "total": 6,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 4,
+          "ws_01M40GVM9W4V79FWHG787SF50B": 2
+        }
+      },
+      "streamReadState": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "streamId", "workspaceId"],
+        "total": 6,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 4,
+          "ws_01M40GVM9W4V79FWHG787SF50B": 2
+        }
+      },
+      "streams": {
+        "keyPath": "id",
+        "indexes": ["[workspaceId+type]", "_cachedAt", "type", "workspaceId"],
+        "total": 6,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 4,
+          "ws_01M40GVM9W4V79FWHG787SF50B": 2
+        }
+      },
+      "syncCursors": {
+        "keyPath": "key",
+        "indexes": ["updatedAt"],
+        "total": 2,
+        "byWorkspace": {
+          "(missing)": 2
+        }
+      },
+      "unreadState": {
+        "keyPath": "id",
+        "indexes": ["workspaceId"],
+        "total": 2,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 1,
+          "ws_01M40GVM9W4V79FWHG787SF50B": 1
+        }
+      },
+      "uploadJobs": {
+        "keyPath": "attachmentId",
+        "indexes": ["workspaceId"],
+        "total": 0,
+        "byWorkspace": {}
+      },
+      "userPreferences": {
+        "keyPath": "id",
+        "indexes": ["workspaceId"],
+        "total": 2,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 1,
+          "ws_01M40GVM9W4V79FWHG787SF50B": 1
+        }
+      },
+      "workspaceMetadata": {
+        "keyPath": "id",
+        "indexes": ["workspaceId"],
+        "total": 2,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 1,
+          "ws_01M40GVM9W4V79FWHG787SF50B": 1
+        }
+      },
+      "workspaceUsers": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "email", "slug", "workosUserId", "workspaceId"],
+        "total": 3,
+        "byWorkspace": {
+          "ws_01M40GT2AGB40XRSAF9RY10EYW": 2,
+          "ws_01M40GVM9W4V79FWHG787SF50B": 1
+        }
+      },
+      "workspaces": {
+        "keyPath": "id",
+        "indexes": ["_cachedAt", "slug"],
+        "total": 2,
+        "byWorkspace": {
+          "(missing)": 2
+        }
+      }
+    }
+  }
+}

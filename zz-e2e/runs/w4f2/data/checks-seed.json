@@ -1,0 +1,23 @@
+[
+  {
+    "id": "C-remount",
+    "name": "Control on BASE: cross-workspace link navigation (BASE keeps the Alpha sidebar node mounted)",
+    "pass": true,
+    "observed": {
+      "url": "/w/ws_01M40HSDAFD9J70TEWJBCNY5ZX/drafts",
+      "sameDocument": true,
+      "alphaNavConnected": true
+    }
+  },
+  {
+    "id": "A",
+    "name": "BASE seed complete",
+    "pass": true,
+    "observed": {
+      "alphaId": "ws_01M40HR7QYQV7D00M12W8F269A",
+      "betaId": "ws_01M40HSDAFD9J70TEWJBCNY5ZX",
+      "bobAdded": true,
+      "idbVersion": 490
+    }
+  }
+]

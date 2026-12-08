@@ -1,0 +1,13 @@
+[
+  {
+    "id": "A",
+    "name": "BASE seed complete",
+    "pass": true,
+    "observed": {
+      "alphaId": "ws_01M40C3DJ2WQVC5S09MGYEDGV1",
+      "betaId": "ws_01M40C64CKMPDDYHK03YYBHH20",
+      "bobAdded": true,
+      "idbVersion": 490
+    }
+  }
+]

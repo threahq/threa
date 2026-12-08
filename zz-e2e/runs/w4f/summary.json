@@ -1,0 +1,11 @@
+{
+  "pass": 18,
+  "fail": 1,
+  "newConsoleOnHead": [
+    "error: Failed to load resource: net::ERR_FAILED",
+    "error: Workspace bootstrap failed {workspaceId: ws_X, isReconnect: false, forceFull: false, error: TypeError: Failed to fetch\n    at apiFetch (http://localhost:PORT/src/api/client.ts:114:22)\n    at…}",
+    "error: Sync catch-up failed {workspaceId: ws_X, trigger: connect, error: ApiError: Failed to parse server response\n    at apiFetch (http://localhost:PORT/src/api/client.ts…}"
+  ],
+  "migrationsMain": 19,
+  "migrationsCp": 0
+}

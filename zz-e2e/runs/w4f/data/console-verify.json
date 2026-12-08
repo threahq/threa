@@ -1,0 +1,767 @@
+{
+  "console": [
+    {
+      "step": "upgrade-only",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "upgrade-only",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "upgrade-only",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "upgrade-only",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "upgrade-only",
+      "type": "error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/bootstrap?fresh=1&account=workos_test_YWxpY2VAZXhhbXBsZS5jb20",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "upgrade-only",
+      "type": "error",
+      "text": "Workspace bootstrap failed {workspaceId: ws_01M40GT2AGB40XRSAF9RY10EYW, isReconnect: false, forceFull: false, error: TypeError: Failed to fetch\n    at apiFetch (http://localhost:20450/src/api/client.ts:114:22)\n    at…}",
+      "source": "http://localhost:20450/src/sync/sync-engine.ts",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "upgrade-only",
+      "type": "error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/bootstrap?fresh=1&account=workos_test_YWxpY2VAZXhhbXBsZS5jb20",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "first load",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "first load",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "first load",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "first load",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 1b",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/drafts"
+    },
+    {
+      "step": "check 1b",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/drafts"
+    },
+    {
+      "step": "check 1b",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/drafts"
+    },
+    {
+      "step": "check 1b",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/drafts"
+    },
+    {
+      "step": "check 2",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "check 2",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "check 2",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "check 2",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "check 2",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B"
+    },
+    {
+      "step": "check 2",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B"
+    },
+    {
+      "step": "check 3-beta",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 3-beta",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 3-beta",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 3-beta",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 4",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B"
+    },
+    {
+      "step": "check 4",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B"
+    },
+    {
+      "step": "check 4",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW"
+    },
+    {
+      "step": "check 4",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 4",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B"
+    },
+    {
+      "step": "check 4",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "Sync catch-up failed {workspaceId: ws_01M40GVM9W4V79FWHG787SF50B, trigger: connect, error: ApiError: Failed to parse server response\n    at apiFetch (http://localhost:20450/src/api/client.ts…}",
+      "source": "http://localhost:20450/src/sync/sync-engine.ts",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW?ws-settings=users"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW?ws-settings=users"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW?ws-settings=users"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW?ws-settings=users"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B?ws-settings=users"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B?ws-settings=users"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B?ws-settings=users"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B?ws-settings=users"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GTAHYC5RV88ZSNXNMJRZZ"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/s/stream_01M40GVVBAGGS2WRTHS5C458WM"
+    },
+    {
+      "step": "check 7",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GW648B7NQP26424MA7GVM"
+    },
+    {
+      "step": "check 7",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GW648B7NQP26424MA7GVM"
+    },
+    {
+      "step": "check 7",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GW648B7NQP26424MA7GVM"
+    },
+    {
+      "step": "check 7",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GT2AGB40XRSAF9RY10EYW/s/stream_01M40GW648B7NQP26424MA7GVM"
+    },
+    {
+      "step": "check 7",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/drafts"
+    },
+    {
+      "step": "check 7",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40GVM9W4V79FWHG787SF50B/drafts"
+    }
+  ],
+  "pageerrors": [],
+  "http": [
+    {
+      "step": "upgrade-only",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "first load",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "check 1b",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "check 2",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "check 2",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key"
+    },
+    {
+      "step": "check 3-beta",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key"
+    },
+    {
+      "step": "check 3-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "check 3-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "check 4",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key"
+    },
+    {
+      "step": "check 4",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "check 4",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key"
+    },
+    {
+      "step": "check 5-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "check 5-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "check 5-beta",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key"
+    },
+    {
+      "step": "check 5-beta",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key"
+    },
+    {
+      "step": "check 6-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "check 6-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "check 6-beta",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key"
+    },
+    {
+      "step": "check 6-beta",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key"
+    },
+    {
+      "step": "check 7",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/users/me/e2e-key"
+    },
+    {
+      "step": "check 7",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/users/me/e2e-key"
+    }
+  ],
+  "requestFailed": [
+    {
+      "step": "upgrade-only",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/bootstrap?fresh=1&account=workos_test_YWxpY2VAZXhhbXBsZS5jb20",
+      "error": "net::ERR_FAILED"
+    },
+    {
+      "step": "upgrade-only",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/bootstrap?fresh=1&account=workos_test_YWxpY2VAZXhhbXBsZS5jb20",
+      "error": "net::ERR_FAILED"
+    },
+    {
+      "step": "upgrade-only",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 2",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 3-beta",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 3-alpha",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 3-alpha",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 4",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 5-alpha",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/streams/stream_01M40GVMC9WQDY1A65BRG7HA87/bootstrap",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 5-alpha",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/sync?after=37&limit=500",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 5-alpha",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 5-beta",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 5-beta",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/drafts/draft_mus6i5iyr91bgiqg",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-alpha",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-alpha",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-beta",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/streams/stream_01M40GTAHYC5RV88ZSNXNMJRZZ/bootstrap",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-beta",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-beta",
+      "url": "/api/workspaces/ws_01M40GVM9W4V79FWHG787SF50B/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 7",
+      "url": "/api/workspaces/ws_01M40GT2AGB40XRSAF9RY10EYW/giphy/config",
+      "error": "net::ERR_ABORTED"
+    }
+  ]
+}

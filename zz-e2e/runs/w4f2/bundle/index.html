@@ -1,0 +1,1421 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Workspace Foundation E2E</title>
+    <style>
+      :root {
+        --bg: #fbfaf7;
+        --fg: #1e1c18;
+        --mut: #6d6860;
+        --line: #ddd8cf;
+        --ok: #1f7a3d;
+        --bad: #b3261e;
+        --card: #fff;
+        --code: #f1eee7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #171613;
+          --fg: #ece8df;
+          --mut: #9b958a;
+          --line: #37342e;
+          --ok: #5cc47e;
+          --bad: #ff8a80;
+          --card: #201f1b;
+          --code: #2a2823;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          14px/1.45 system-ui,
+          sans-serif;
+        padding: 16px;
+        max-width: 1200px;
+        margin-inline: auto;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 4px;
+      }
+      h2 {
+        font-size: 16px;
+        margin: 28px 0 8px;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 4px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        background: var(--card);
+        font-size: 13px;
+      }
+      th,
+      td {
+        border: 1px solid var(--line);
+        padding: 5px 8px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--code);
+      }
+      code,
+      pre {
+        background: var(--code);
+        border-radius: 4px;
+        font:
+          12px ui-monospace,
+          monospace;
+      }
+      code {
+        padding: 1px 4px;
+        word-break: break-all;
+      }
+      pre {
+        padding: 6px;
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 240px;
+        overflow: auto;
+      }
+      .pass {
+        color: var(--ok);
+        font-weight: 600;
+      }
+      .fail {
+        color: var(--bad);
+        font-weight: 600;
+      }
+      .gone {
+        color: var(--mut);
+      }
+      small {
+        color: var(--mut);
+      }
+      .wrap {
+        overflow-x: auto;
+      }
+      .gal {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 10px;
+      }
+      .gal figure {
+        margin: 0;
+      }
+      .gal img {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      .gal figcaption {
+        font-size: 12px;
+        color: var(--mut);
+        word-break: break-all;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Workspace Foundation E2E upgrade check</h1>
+    <p>
+      <small
+        >TAG <code>w4f2</code> · BASE <code>2afc80731</code> → HEAD <code>1467e1add</code> · ports 20450 20451 20452
+        20476 20460 · 2026-10-03T11:36:02+02:00</small
+      >
+    </p>
+    <p><span class="pass">19 passed, 0 failed</span></p>
+
+    <h2>Checks</h2>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>id</th>
+            <th>check</th>
+            <th>result</th>
+            <th>observed</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>C-remount<br /><small>seed</small></td>
+            <td>Control on BASE: cross-workspace link navigation (BASE keeps the Alpha sidebar node mounted)</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;url&quot;: &quot;/w/ws_01M40HSDAFD9J70TEWJBCNY5ZX/drafts&quot;,
+ &quot;sameDocument&quot;: true,
+ &quot;alphaNavConnected&quot;: true
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>A<br /><small>seed</small></td>
+            <td>BASE seed complete</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;alphaId&quot;: &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;,
+ &quot;betaId&quot;: &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;,
+ &quot;bobAdded&quot;: true,
+ &quot;idbVersion&quot;: 490
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>idb-1<br /><small>verify</small></td>
+            <td>
+              Dexie upgrade only (bootstrap blocked): v54, *ByWorkspace stores, no legacy stores, every row carries a
+              workspace
+            </td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;db&quot;: &quot;threa_v2_workos_test_YWxpY2VAZXhhbXBsZS5jb20&quot;,
+ &quot;version&quot;: 540,
+ &quot;present&quot;: [
+  &quot;streamsByWorkspace&quot;,
+  &quot;slotsByWorkspace&quot;,
+  &quot;boardMutedStreamsByWorkspace&quot;,
+  &quot;eventsByWorkspace&quot;,
+  &quot;conversationsByWorkspace&quot;,
+  &quot;conversationMessagesByWorkspace&quot;,
+  &quot;boardHiddenConversationsByWorkspace&quot;,
+  &quot;streamContextItemsByWorkspace&quot;,
+  &quot;workspaceUsersByWorkspace&quot;,
+  &quot;personasByWorkspace&quot;,
+  &quot;composerLoadedByWorkspace&quot;,
+  &quot;composerTargetByWorkspace&quot;
+ ],
+ &quot;missing&quot;: [],
+ &quot;legacyStillThere&quot;: [],
+ &quot;badWorkspaceRows&quot;: {},
+ &quot;rows&quot;: {
+  &quot;streamsByWorkspace&quot;: {
+   &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 4,
+   &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 2
+  },
+  &quot;slotsByWorkspace&quot;: {},
+  &quot;boardMutedStreamsByWorkspace&quot;: {},
+  &quot;eventsByWorkspace&quot;: {
+   &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 6,
+   &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 2
+  },
+  &quot;conversationsByWorkspace&quot;: {},
+  &quot;conversationMessagesByWorkspace&quot;: {},
+  &quot;boardHidden…</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>idb-2<br /><small>verify</small></td>
+            <td>After first load: bootstrap re-filled users, personas and streams for the open workspace</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;streamsByWorkspace&quot;: {
+  &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 4,
+  &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 2
+ },
+ &quot;slotsByWorkspace&quot;: {},
+ &quot;boardMutedStreamsByWorkspace&quot;: {},
+ &quot;eventsByWorkspace&quot;: {
+  &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 6,
+  &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 2
+ },
+ &quot;conversationsByWorkspace&quot;: {},
+ &quot;conversationMessagesByWorkspace&quot;: {},
+ &quot;boardHiddenConversationsByWorkspace&quot;: {},
+ &quot;streamContextItemsByWorkspace&quot;: {},
+ &quot;workspaceUsersByWorkspace&quot;: {
+  &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 2,
+  &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 1
+ },
+ &quot;personasByWorkspace&quot;: {
+  &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 1,
+  &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 1
+ },
+ &quot;composerLoadedByWorkspace&quot;: {
+  &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 2,
+  &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 1
+ },
+ &quot;composerTargetByWorkspace&quot;: {}
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>1<br /><small>verify</small></td>
+            <td>Alpha: sidebar lists alpha-general, 3 messages, thread reply, composer holds draft-alpha</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;sidebar&quot;: [
+  &quot;Alpha&quot;,
+  &quot;Board&quot;,
+  &quot;Drafts (2)&quot;,
+  &quot;Saved&quot;,
+  &quot;Streams&quot;,
+  &quot;Files&quot;,
+  &quot;Scheduled&quot;,
+  &quot;Agent agenda&quot;,
+  &quot;Memory&quot;,
+  &quot;Labels&quot;,
+  &quot;Activity&quot;,
+  &quot;#alpha-general&quot;,
+  &quot;#alpha-links&quot;,
+  &quot;Threa&quot;,
+  &quot;Bob&quot;
+ ],
+ &quot;firstMessage&quot;: &quot;A Alice 11:33 alpha message one A 1 reply · 1m ago Alice: alpha thread reply&quot;,
+ &quot;panel&quot;: &quot;#alpha-general Thread Close A Alice 11:33 alpha message one 1 reply A Alice 11:33 alpha thread reply Press Enter to send and Shift+Enter for a new line. Tab and Shift+Tab indent content. Press Escape to leave the editor. Select text to format Aa 😊 Enter to send · Shift+Enter for new line&quot;,
+ &quot;composer&quot;: &quot;draft-alpha&quot;
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>1b<br /><small>verify</small></td>
+            <td>Alpha: drafts page lists draft-alpha and the scratchpad draft</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;hasChannelDraft&quot;: true,
+ &quot;hasScratchDraft&quot;: true,
+ &quot;excerpt&quot;: &quot;Alpha Board QUICK LINKS Drafts (2) Saved Streams Files Scheduled Agent agenda Memory Labels Activity SCRATCHPADS CHANNELS #alpha-general #alpha-links DIRECT MESSAGES Threa Bob Getting started · 2/4 Turn on notifications Blocked by the browser — allow notifications for this site first Add a profile photo Write your first note Invite your team A Alice Drafts Select #alpha-general #alpha-general draf&quot;
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>2<br /><small>verify</small></td>
+            <td>
+              Beta (same tab): sidebar lists beta-general not alpha-general, 2 messages, composer holds draft-beta
+            </td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;sidebar&quot;: [
+  &quot;Beta&quot;,
+  &quot;Board&quot;,
+  &quot;Drafts (1)&quot;,
+  &quot;Saved&quot;,
+  &quot;Streams&quot;,
+  &quot;Files&quot;,
+  &quot;Scheduled&quot;,
+  &quot;Agent agenda&quot;,
+  &quot;Memory&quot;,
+  &quot;Labels&quot;,
+  &quot;Activity&quot;,
+  &quot;#beta-general&quot;,
+  &quot;Threa&quot;
+ ],
+ &quot;composer&quot;: &quot;draft-beta&quot;
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>3-beta<br /><small>verify</small></td>
+            <td>Beta: new message appears and survives a reload</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;sent&quot;: &quot;beta message after upgrade&quot;,
+ &quot;visibleAfterReload&quot;: true,
+ &quot;draftRestoredForCheck4&quot;: &quot;draft-beta&quot;
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>3-alpha<br /><small>verify</small></td>
+            <td>Alpha: new message appears and survives a reload</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;sent&quot;: &quot;alpha message after upgrade&quot;,
+ &quot;visibleAfterReload&quot;: true,
+ &quot;draftRestoredForCheck4&quot;: &quot;draft-alpha&quot;
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>4<br /><small>verify</small></td>
+            <td>
+              Drafts do not leak across a workspace switch (Beta draft-beta-2, Alpha keeps draft-alpha, back to Beta
+              draft-beta-2)
+            </td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;alphaComposer&quot;: &quot;draft-alpha&quot;,
+ &quot;betaComposer&quot;: &quot;draft-beta-2&quot;
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>5-alpha<br /><small>verify</small></td>
+            <td>Alpha: mention picker lists alice and Ariadne; members page lists the workspace's members</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;mentionOptions&quot;: [
+  &quot;AL Alice (me) User @alice&quot;,
+  &quot;BO Bob User @bob&quot;,
+  &quot;Ariadne AI @ariadne&quot;,
+  &quot;📢 Channel Notify @channel&quot;,
+  &quot;👋 Here Notify @here&quot;
+ ],
+ &quot;members&quot;: &quot;Workspace Settings Manage workspace details, members, bots, and API keys. General Workspace identity and region Working hours Default working week and shifts Statuses Default status presets for members Dictation Shared voice steering words Users Members and pending invites AI Agents AI companions and assistant behavior Integrations Shared third-party connections Bots Workspace automation accounts API Keys Create and revoke access keys Members (2) Invite A Alice @alice Owner B Bob @bob Member&quot;,
+ &quot;bobInMentions&quot;: true,
+ &quot;bobInMembers&quot;: true
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>5-beta<br /><small>verify</small></td>
+            <td>Beta: mention picker lists alice and Ariadne; members page lists the workspace's members</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;mentionOptions&quot;: [
+  &quot;AL Alice (me) User @alice&quot;,
+  &quot;Ariadne AI @ariadne&quot;,
+  &quot;📢 Channel Notify @channel&quot;,
+  &quot;👋 Here Notify @here&quot;
+ ],
+ &quot;members&quot;: &quot;Workspace Settings Manage workspace details, members, bots, and API keys. General Workspace identity and region Working hours Default working week and shifts Statuses Default status presets for members Dictation Shared voice steering words Users Members and pending invites AI Agents AI companions and assistant behavior Integrations Shared third-party connections Bots Workspace automation accounts API Keys Create and revoke access keys Members (1) Invite A Alice @alice Owner&quot;,
+ &quot;bobInMentions&quot;: false,
+ &quot;bobInMembers&quot;: false
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>6-alpha<br /><small>verify</small></td>
+            <td>alpha: reload renders channel and messages</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;url&quot;: &quot;http://localhost:20450/w/ws_01M40HR7QYQV7D00M12W8F269A/s/stream_01M40HRE52B3S64J4Q5H7GAERH&quot;
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>6-beta<br /><small>verify</small></td>
+            <td>beta: reload renders channel and messages</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;url&quot;: &quot;http://localhost:20450/w/ws_01M40HSDAFD9J70TEWJBCNY5ZX/s/stream_01M40HSJGTGY0N639GDAM39Y3R&quot;
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>7<br /><small>verify</small></td>
+            <td>Cross-workspace in-app link (Alpha message → Beta drafts, no reload) remounts the workspace layout</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;url&quot;: &quot;/w/ws_01M40HSDAFD9J70TEWJBCNY5ZX/drafts&quot;,
+ &quot;sameDocument&quot;: true,
+ &quot;alphaNavConnected&quot;: false
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>idb-3<br /><small>verify</small></td>
+            <td>
+              After visiting both workspaces: users, personas, streams and events exist for each, no row without a
+              workspace
+            </td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;streamsByWorkspace&quot;: {
+  &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 4,
+  &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 2
+ },
+ &quot;slotsByWorkspace&quot;: {},
+ &quot;boardMutedStreamsByWorkspace&quot;: {},
+ &quot;eventsByWorkspace&quot;: {
+  &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 7,
+  &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 3
+ },
+ &quot;conversationsByWorkspace&quot;: {},
+ &quot;conversationMessagesByWorkspace&quot;: {},
+ &quot;boardHiddenConversationsByWorkspace&quot;: {},
+ &quot;streamContextItemsByWorkspace&quot;: {},
+ &quot;workspaceUsersByWorkspace&quot;: {
+  &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 2,
+  &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 1
+ },
+ &quot;personasByWorkspace&quot;: {
+  &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 1,
+  &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 1
+ },
+ &quot;composerLoadedByWorkspace&quot;: {
+  &quot;ws_01M40HR7QYQV7D00M12W8F269A&quot;: 2,
+  &quot;ws_01M40HSDAFD9J70TEWJBCNY5ZX&quot;: 1
+ },
+ &quot;composerTargetByWorkspace&quot;: {}
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>F0<br /><small>fresh</small></td>
+            <td>Fresh profile: /workspaces lists Alpha and Beta</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;links&quot;: [
+  &quot;Beta&quot;,
+  &quot;Alpha&quot;
+ ]
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>F-alpha<br /><small>fresh</small></td>
+            <td>Fresh profile: alpha bootstraps and renders alpha-general with its messages</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;sidebar&quot;: [
+  &quot;Alpha&quot;,
+  &quot;Board&quot;,
+  &quot;Drafts (1)&quot;,
+  &quot;Saved&quot;,
+  &quot;Streams&quot;,
+  &quot;Files&quot;,
+  &quot;Scheduled&quot;,
+  &quot;Agent agenda&quot;,
+  &quot;Memory&quot;,
+  &quot;Labels&quot;,
+  &quot;Activity&quot;,
+  &quot;#alpha-general&quot;,
+  &quot;#alpha-links&quot;,
+  &quot;Threa&quot;,
+  &quot;Bob&quot;
+ ],
+ &quot;composerOnFreshProfile&quot;: &quot;&quot;
+}</pre
+              >
+            </td>
+          </tr>
+          <tr>
+            <td>F-beta<br /><small>fresh</small></td>
+            <td>Fresh profile: beta bootstraps and renders beta-general with its messages</td>
+            <td class="pass">PASS</td>
+            <td>
+              <pre>
+{
+ &quot;sidebar&quot;: [
+  &quot;Beta&quot;,
+  &quot;Board&quot;,
+  &quot;Drafts (1)&quot;,
+  &quot;Saved&quot;,
+  &quot;Streams&quot;,
+  &quot;Files&quot;,
+  &quot;Scheduled&quot;,
+  &quot;Agent agenda&quot;,
+  &quot;Memory&quot;,
+  &quot;Labels&quot;,
+  &quot;Activity&quot;,
+  &quot;#beta-general&quot;,
+  &quot;Threa&quot;
+ ],
+ &quot;composerOnFreshProfile&quot;: &quot;&quot;
+}</pre
+              >
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>IndexedDB before / after</h2>
+    <p>
+      <small
+        >Rows per store, split by <code>workspaceId</code>. BASE is the id-keyed v49 schema, HEAD is the re-keyed v53
+        schema.</small
+      >
+    </p>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>store</th>
+            <th>BASE seeded<br /><small>IDB v490</small></th>
+            <th>HEAD upgrade only (bootstrap blocked)<br /><small>IDB v540</small></th>
+            <th>HEAD after first load<br /><small>IDB v540</small></th>
+            <th>HEAD final<br /><small>IDB v540</small></th>
+            <th>HEAD fresh profile<br /><small>IDB v540</small></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>boardHiddenConversations</code></td>
+            <td>0</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>boardHiddenConversationsByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>boardMutedStreams</code></td>
+            <td>0</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>boardMutedStreamsByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>bots</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>cacheOwnership</code></td>
+            <td>1<small> (missing) 1</small></td>
+            <td>1<small> (missing) 1</small></td>
+            <td>1<small> (missing) 1</small></td>
+            <td>1<small> (missing) 1</small></td>
+            <td>1<small> (missing) 1</small></td>
+          </tr>
+          <tr>
+            <td><code>composerLoaded</code></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>composerLoadedByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>composerTarget</code></td>
+            <td>0</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>composerTargetByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>conversationMessages</code></td>
+            <td>0</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>conversationMessagesByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>conversations</code></td>
+            <td>0</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>conversationsByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>dmPeers</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>draftScratchpads</code></td>
+            <td>1<small> Alpha 1</small></td>
+            <td>1<small> Alpha 1</small></td>
+            <td>1<small> Alpha 1</small></td>
+            <td>1<small> Alpha 1</small></td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>drafts</code></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+          </tr>
+          <tr>
+            <td><code>e2eDeviceKeys</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>e2eKeys</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>events</code></td>
+            <td>8<small> Alpha 6, Beta 2</small></td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>eventsByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>8<small> Alpha 6, Beta 2</small></td>
+            <td>8<small> Alpha 6, Beta 2</small></td>
+            <td>10<small> Alpha 7, Beta 3</small></td>
+            <td>9<small> Alpha 6, Beta 3</small></td>
+          </tr>
+          <tr>
+            <td><code>labelAssignments</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>labels</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>linkPreviewCollapse</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>markdownBlockCollapse</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>pendingMessages</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>pendingOperations</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>personas</code></td>
+            <td>1<small> Beta 1</small></td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>personasByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>1<small> Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+          </tr>
+          <tr>
+            <td><code>savedMessages</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>scheduledMessages</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>sidebarConfigs</code></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+          </tr>
+          <tr>
+            <td><code>slots</code></td>
+            <td>0</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>slotsByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>streamContextItems</code></td>
+            <td>0</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>streamContextItemsByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>streamMemberships</code></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+          </tr>
+          <tr>
+            <td><code>streamReadState</code></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+          </tr>
+          <tr>
+            <td><code>streams</code></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>streamsByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+            <td>6<small> Alpha 4, Beta 2</small></td>
+          </tr>
+          <tr>
+            <td><code>syncCursors</code></td>
+            <td>2<small> (missing) 2</small></td>
+            <td>2<small> (missing) 2</small></td>
+            <td>2<small> (missing) 2</small></td>
+            <td>2<small> (missing) 2</small></td>
+            <td>2<small> (missing) 2</small></td>
+          </tr>
+          <tr>
+            <td><code>unreadState</code></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+          </tr>
+          <tr>
+            <td><code>uploadJobs</code></td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>userPreferences</code></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+          </tr>
+          <tr>
+            <td><code>workspaceMetadata</code></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+            <td>2<small> Alpha 1, Beta 1</small></td>
+          </tr>
+          <tr>
+            <td><code>workspaceUsers</code></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+            <td class="gone">absent</td>
+          </tr>
+          <tr>
+            <td><code>workspaceUsersByWorkspace</code></td>
+            <td class="gone">absent</td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+            <td>3<small> Alpha 2, Beta 1</small></td>
+          </tr>
+          <tr>
+            <td><code>workspaces</code></td>
+            <td>2<small> (missing) 2</small></td>
+            <td>2<small> (missing) 2</small></td>
+            <td>2<small> (missing) 2</small></td>
+            <td>2<small> (missing) 2</small></td>
+            <td>2<small> (missing) 2</small></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Console errors and warnings, page errors, HTTP 4xx/5xx</h2>
+    <p>
+      <small
+        >Normalized (ids, ports, versions masked) and deduplicated. HEAD entries with “also on BASE: no” are new:
+        <b>0</b>.</small
+      >
+    </p>
+    <h3>HEAD (verify + fresh)</h3>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>kind</th>
+            <th>text</th>
+            <th>where</th>
+            <th>also on BASE</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>22</td>
+            <td>error</td>
+            <td><code>Failed to load resource: the server responded with a status of 404 (Not Found)</code></td>
+            <td><small>verify/first load, verify/check 1b, verify/check 2, verify/check 3-beta</small></td>
+            <td>yes</td>
+          </tr>
+          <tr>
+            <td>22</td>
+            <td>http</td>
+            <td><code>404 GET /api/workspaces/ws_X/users/me/e2e-key</code></td>
+            <td><small>verify/first load, verify/check 1b, verify/check 2, verify/check 3-beta</small></td>
+            <td>yes</td>
+          </tr>
+          <tr>
+            <td>20</td>
+            <td>warning</td>
+            <td>
+              <code
+                >WebSocket connection to 'ws://localhost:PORT/socket.io/?EIO=4&amp;transport=websocket' failed:
+                WebSocket is closed before the connection is established.</code
+              >
+            </td>
+            <td><small>verify/first load, verify/check 1b, verify/check 2, verify/check 3-beta</small></td>
+            <td>yes</td>
+          </tr>
+          <tr>
+            <td>18</td>
+            <td>error</td>
+            <td><code>The script has an unsupported MIME type ('text/html').</code></td>
+            <td><small>verify/upgrade-only, verify/first load, verify/check 1b, verify/check 2</small></td>
+            <td>yes</td>
+          </tr>
+          <tr>
+            <td>18</td>
+            <td>error</td>
+            <td>
+              <code
+                >[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a
+                ServiceWorker for scope ('http://localhost:PORT/') with script ('http://localhost:PORT/sw.js'): The
+                script has an unsupported MIME type ('text/html').</code
+              >
+            </td>
+            <td><small>verify/upgrade-only, verify/first load, verify/check 1b, verify/check 2</small></td>
+            <td>yes</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>BASE (seed)</h3>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>kind</th>
+            <th>text</th>
+            <th>where</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>10</td>
+            <td>error</td>
+            <td><code>Failed to load resource: the server responded with a status of 404 (Not Found)</code></td>
+            <td><small>seed/alpha create, seed/alpha scratchpad, seed/alpha channel draft, seed/beta create</small></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td>9</td>
+            <td>http</td>
+            <td><code>404 GET /api/workspaces/ws_X/users/me/e2e-key</code></td>
+            <td><small>seed/alpha create, seed/alpha scratchpad, seed/alpha channel draft, seed/beta create</small></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td>8</td>
+            <td>error</td>
+            <td><code>The script has an unsupported MIME type ('text/html').</code></td>
+            <td><small>seed/alpha create, seed/alpha scratchpad, seed/alpha channel draft, seed/beta create</small></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td>8</td>
+            <td>error</td>
+            <td>
+              <code
+                >[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a
+                ServiceWorker for scope ('http://localhost:PORT/') with script ('http://localhost:PORT/sw.js'): The
+                script has an unsupported MIME type ('text/html').</code
+              >
+            </td>
+            <td><small>seed/alpha create, seed/alpha scratchpad, seed/alpha channel draft, seed/beta create</small></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td>6</td>
+            <td>warning</td>
+            <td>
+              <code
+                >WebSocket connection to 'ws://localhost:PORT/socket.io/?EIO=4&amp;transport=websocket' failed:
+                WebSocket is closed before the connection is established.</code
+              >
+            </td>
+            <td><small>seed/alpha scratchpad, seed/alpha channel draft, seed/alpha-links, seed/screenshots</small></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td>1</td>
+            <td>error</td>
+            <td><code>[Socket] Error: Not authorized to join this stream</code></td>
+            <td><small>seed/alpha scratchpad</small></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td>1</td>
+            <td>error</td>
+            <td>
+              <code
+                >[StreamBootstrap] Failed to receive join ack for ws:ws_X:stream:draft_X; continuing with bootstrap
+                fetch Error: Not authorized to join this stream</code
+              >
+            </td>
+            <td><small>seed/alpha scratchpad</small></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td>1</td>
+            <td>http</td>
+            <td><code>404 GET /api/workspaces/ws_X/streams/draft_X/bootstrap</code></td>
+            <td><small>seed/alpha scratchpad</small></td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Migrations applied at HEAD boot</h2>
+    <p>Main DB: <b>19</b> new. Control-plane DB: <b>0</b> new.</p>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>DB</th>
+            <th>name</th>
+            <th>executed_at</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>main</td>
+            <td><code>20261001220000_users_unclaimed_identity.sql</code></td>
+            <td>2026-10-03 09:34:21.226296+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230000_workspace_id_bridge_functions.sql</code></td>
+            <td>2026-10-03 09:34:21.24127+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230001_workspace_id_messages_column.sql</code></td>
+            <td>2026-10-03 09:34:21.245231+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230002_workspace_id_messages_backfill.sql</code></td>
+            <td>2026-10-03 09:34:21.262978+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230003_workspace_id_messages_not_null.sql</code></td>
+            <td>2026-10-03 09:34:21.267139+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230004_workspace_id_stream_events_column.sql</code></td>
+            <td>2026-10-03 09:34:21.275665+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230005_workspace_id_stream_events_backfill.sql</code></td>
+            <td>2026-10-03 09:34:21.279402+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230006_workspace_id_stream_events_not_null.sql</code></td>
+            <td>2026-10-03 09:34:21.288501+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230007_workspace_id_stream_members.sql</code></td>
+            <td>2026-10-03 09:34:21.29296+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230008_workspace_id_stream_persona_participants.sql</code></td>
+            <td>2026-10-03 09:34:21.296573+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230009_workspace_id_stream_persona_roster.sql</code></td>
+            <td>2026-10-03 09:34:21.302428+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230010_workspace_id_stream_sequences.sql</code></td>
+            <td>2026-10-03 09:34:21.30902+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230011_workspace_id_agent_sessions.sql</code></td>
+            <td>2026-10-03 09:34:21.317947+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230012_workspace_id_message_versions.sql</code></td>
+            <td>2026-10-03 09:34:21.322335+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230013_workspace_id_reactions.sql</code></td>
+            <td>2026-10-03 09:34:21.326912+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230014_workspace_id_agent_session_steps_column.sql</code></td>
+            <td>2026-10-03 09:34:21.330467+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230015_workspace_id_agent_session_steps_backfill.sql</code></td>
+            <td>2026-10-03 09:34:21.334969+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230016_workspace_id_agent_session_steps_not_null.sql</code></td>
+            <td>2026-10-03 09:34:21.340407+00</td>
+          </tr>
+          <tr>
+            <td>main</td>
+            <td><code>20261001230017_workspace_id_user_preference_overrides.sql</code></td>
+            <td>2026-10-03 09:34:21.345506+00</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Migration / ERROR lines in the HEAD stack log</h3>
+    <p>none</p>
+    <h3>ERROR lines in the HEAD stack log while the browser ran</h3>
+    <p>none</p>
+
+    <h2>NULL <code>workspace_id</code> rows</h2>
+    <h3>Right after HEAD boot (before any browser use)</h3>
+    <p>122 tables carry <code>workspace_id</code>; 2 have NULL rows.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>table</th>
+          <th>NULL</th>
+          <th>total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>cron_schedules</code></td>
+          <td>1</td>
+          <td>1</td>
+        </tr>
+        <tr>
+          <td><code>personas</code></td>
+          <td>1</td>
+          <td>1</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>Backfill queue after boot</h3>
+    <p>no <code>backfill%</code> queue rows.</p>
+    <h3>After the verification run</h3>
+    <p>122 tables carry <code>workspace_id</code>; 2 have NULL rows.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>table</th>
+          <th>NULL</th>
+          <th>total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>cron_schedules</code></td>
+          <td>1</td>
+          <td>1</td>
+        </tr>
+        <tr>
+          <td><code>personas</code></td>
+          <td>1</td>
+          <td>1</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>Control-plane DB after boot</h3>
+    <p>5 tables carry <code>workspace_id</code>; 0 have NULL rows.</p>
+
+    <h2>Screenshots</h2>
+    <div class="gal">
+      <figure>
+        <a href="shots/fresh-F-alpha.png"
+          ><img loading="lazy" src="shots/fresh-F-alpha.png" alt="fresh-F-alpha.png"
+        /></a>
+        <figcaption>fresh-F-alpha.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/fresh-F-beta.png"><img loading="lazy" src="shots/fresh-F-beta.png" alt="fresh-F-beta.png" /></a>
+        <figcaption>fresh-F-beta.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/fresh-F0-workspaces.png"
+          ><img loading="lazy" src="shots/fresh-F0-workspaces.png" alt="fresh-F0-workspaces.png"
+        /></a>
+        <figcaption>fresh-F0-workspaces.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/seed-alpha-channel.png"
+          ><img loading="lazy" src="shots/seed-alpha-channel.png" alt="seed-alpha-channel.png"
+        /></a>
+        <figcaption>seed-alpha-channel.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/seed-beta-channel.png"
+          ><img loading="lazy" src="shots/seed-beta-channel.png" alt="seed-beta-channel.png"
+        /></a>
+        <figcaption>seed-beta-channel.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-1-alpha.png"
+          ><img loading="lazy" src="shots/verify-1-alpha.png" alt="verify-1-alpha.png"
+        /></a>
+        <figcaption>verify-1-alpha.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-1b-alpha-drafts.png"
+          ><img loading="lazy" src="shots/verify-1b-alpha-drafts.png" alt="verify-1b-alpha-drafts.png"
+        /></a>
+        <figcaption>verify-1b-alpha-drafts.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-2-beta.png"
+          ><img loading="lazy" src="shots/verify-2-beta.png" alt="verify-2-beta.png"
+        /></a>
+        <figcaption>verify-2-beta.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-3-alpha-after-reload.png"
+          ><img loading="lazy" src="shots/verify-3-alpha-after-reload.png" alt="verify-3-alpha-after-reload.png"
+        /></a>
+        <figcaption>verify-3-alpha-after-reload.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-3-beta-after-reload.png"
+          ><img loading="lazy" src="shots/verify-3-beta-after-reload.png" alt="verify-3-beta-after-reload.png"
+        /></a>
+        <figcaption>verify-3-beta-after-reload.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-4-alpha-composer.png"
+          ><img loading="lazy" src="shots/verify-4-alpha-composer.png" alt="verify-4-alpha-composer.png"
+        /></a>
+        <figcaption>verify-4-alpha-composer.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-4-beta-composer.png"
+          ><img loading="lazy" src="shots/verify-4-beta-composer.png" alt="verify-4-beta-composer.png"
+        /></a>
+        <figcaption>verify-4-beta-composer.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-5-alpha-members.png"
+          ><img loading="lazy" src="shots/verify-5-alpha-members.png" alt="verify-5-alpha-members.png"
+        /></a>
+        <figcaption>verify-5-alpha-members.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-5-beta-members.png"
+          ><img loading="lazy" src="shots/verify-5-beta-members.png" alt="verify-5-beta-members.png"
+        /></a>
+        <figcaption>verify-5-beta-members.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-6-alpha-reload.png"
+          ><img loading="lazy" src="shots/verify-6-alpha-reload.png" alt="verify-6-alpha-reload.png"
+        /></a>
+        <figcaption>verify-6-alpha-reload.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-6-beta-reload.png"
+          ><img loading="lazy" src="shots/verify-6-beta-reload.png" alt="verify-6-beta-reload.png"
+        /></a>
+        <figcaption>verify-6-beta-reload.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-7-beta-after-link.png"
+          ><img loading="lazy" src="shots/verify-7-beta-after-link.png" alt="verify-7-beta-after-link.png"
+        /></a>
+        <figcaption>verify-7-beta-after-link.png</figcaption>
+      </figure>
+      <figure>
+        <a href="shots/verify-upgrade-only-bootstrap-blocked.png"
+          ><img
+            loading="lazy"
+            src="shots/verify-upgrade-only-bootstrap-blocked.png"
+            alt="verify-upgrade-only-bootstrap-blocked.png"
+        /></a>
+        <figcaption>verify-upgrade-only-bootstrap-blocked.png</figcaption>
+      </figure>
+    </div>
+  </body>
+</html>

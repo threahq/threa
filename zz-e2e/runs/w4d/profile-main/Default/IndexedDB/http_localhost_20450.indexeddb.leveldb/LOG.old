@@ -1,0 +1,3 @@
+2026/10/03-09:58:36.121 397093 Reusing MANIFEST /home/kristofferremback/dev/threa.wsf-e2e/zz-e2e/runs/w4d/profile-main/Default/IndexedDB/http_localhost_20450.indexeddb.leveldb/MANIFEST-000001
+2026/10/03-09:58:36.121 397093 Recovering log #3
+2026/10/03-09:58:36.227 397093 Reusing old log /home/kristofferremback/dev/threa.wsf-e2e/zz-e2e/runs/w4d/profile-main/Default/IndexedDB/http_localhost_20450.indexeddb.leveldb/000003.log 

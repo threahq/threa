@@ -1,0 +1,87 @@
+{
+  "console": [
+    {
+      "step": "check F0",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/workspaces"
+    },
+    {
+      "step": "check F0",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/workspaces"
+    },
+    {
+      "step": "check F-alpha",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "check F-alpha",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "check F-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "check F-beta",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20"
+    },
+    {
+      "step": "check F-beta",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20"
+    },
+    {
+      "step": "check F-beta",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20"
+    }
+  ],
+  "pageerrors": [],
+  "http": [
+    {
+      "step": "check F-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key"
+    },
+    {
+      "step": "check F-beta",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key"
+    }
+  ],
+  "requestFailed": [
+    {
+      "step": "check F-alpha",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check F-beta",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/giphy/config",
+      "error": "net::ERR_ABORTED"
+    }
+  ]
+}

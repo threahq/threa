@@ -1,0 +1,268 @@
+[
+  {
+    "id": "idb-1",
+    "name": "Dexie upgrade only (bootstrap blocked): v53, *ByWorkspace stores, no legacy stores, every row carries a workspace",
+    "pass": true,
+    "observed": {
+      "db": "threa_v2_workos_test_YWxpY2VAZXhhbXBsZS5jb20",
+      "version": 530,
+      "present": [
+        "streamsByWorkspace",
+        "slotsByWorkspace",
+        "boardMutedStreamsByWorkspace",
+        "eventsByWorkspace",
+        "conversationsByWorkspace",
+        "conversationMessagesByWorkspace",
+        "boardHiddenConversationsByWorkspace",
+        "streamContextItemsByWorkspace",
+        "workspaceUsersByWorkspace",
+        "personasByWorkspace"
+      ],
+      "missing": [],
+      "legacyStillThere": [],
+      "badWorkspaceRows": {},
+      "rows": {
+        "streamsByWorkspace": {
+          "ws_01M40C3DJ2WQVC5S09MGYEDGV1": 3,
+          "ws_01M40C64CKMPDDYHK03YYBHH20": 2
+        },
+        "slotsByWorkspace": {},
+        "boardMutedStreamsByWorkspace": {},
+        "eventsByWorkspace": {
+          "ws_01M40C3DJ2WQVC5S09MGYEDGV1": 5,
+          "ws_01M40C64CKMPDDYHK03YYBHH20": 2
+        },
+        "conversationsByWorkspace": {},
+        "conversationMessagesByWorkspace": {},
+        "boardHiddenConversationsByWorkspace": {},
+        "streamContextItemsByWorkspace": {},
+        "workspaceUsersByWorkspace": {
+          "ws_01M40C3DJ2WQVC5S09MGYEDGV1": 2,
+          "ws_01M40C64CKMPDDYHK03YYBHH20": 1
+        },
+        "personasByWorkspace": {
+          "ws_01M40C64CKMPDDYHK03YYBHH20": 1
+        }
+      },
+      "baseTotals": {
+        "streams": 5,
+        "slots": 0,
+        "boardMutedStreams": 0,
+        "events": 7,
+        "conversations": 0,
+        "conversationMessages": 0,
+        "boardHiddenConversations": 0,
+        "streamContextItems": 0,
+        "workspaceUsers": 3,
+        "personas": 1
+      },
+      "headTotalsAfterUpgrade": {
+        "streams": 5,
+        "slots": 0,
+        "boardMutedStreams": 0,
+        "events": 7,
+        "conversations": 0,
+        "conversationMessages": 0,
+        "boardHiddenConversations": 0,
+        "streamContextItems": 0,
+        "workspaceUsers": 3,
+        "personas": 1
+      }
+    }
+  },
+  {
+    "id": "idb-2",
+    "name": "After first load: bootstrap re-filled users, personas and streams for the open workspace",
+    "pass": true,
+    "observed": {
+      "streamsByWorkspace": {
+        "ws_01M40C3DJ2WQVC5S09MGYEDGV1": 3,
+        "ws_01M40C64CKMPDDYHK03YYBHH20": 2
+      },
+      "slotsByWorkspace": {},
+      "boardMutedStreamsByWorkspace": {},
+      "eventsByWorkspace": {
+        "ws_01M40C3DJ2WQVC5S09MGYEDGV1": 5,
+        "ws_01M40C64CKMPDDYHK03YYBHH20": 2
+      },
+      "conversationsByWorkspace": {},
+      "conversationMessagesByWorkspace": {},
+      "boardHiddenConversationsByWorkspace": {},
+      "streamContextItemsByWorkspace": {},
+      "workspaceUsersByWorkspace": {
+        "ws_01M40C3DJ2WQVC5S09MGYEDGV1": 2,
+        "ws_01M40C64CKMPDDYHK03YYBHH20": 1
+      },
+      "personasByWorkspace": {
+        "ws_01M40C3DJ2WQVC5S09MGYEDGV1": 1,
+        "ws_01M40C64CKMPDDYHK03YYBHH20": 1
+      }
+    }
+  },
+  {
+    "id": "1",
+    "name": "Alpha: sidebar lists alpha-general, 3 messages, thread reply, composer holds draft-alpha",
+    "pass": true,
+    "observed": {
+      "sidebar": [
+        "Alpha",
+        "Board",
+        "Drafts (2)",
+        "Saved",
+        "Streams",
+        "Files",
+        "Scheduled",
+        "Agent agenda",
+        "Memory",
+        "Labels",
+        "Activity",
+        "#alpha-general",
+        "Threa",
+        "Bob"
+      ],
+      "firstMessage": "A Alice 09:54 alpha message one A 1 reply · 1m ago Alice: alpha thread reply",
+      "panel": "#alpha-general Thread Close A Alice 09:54 alpha message one 1 reply A Alice 09:55 alpha thread reply Press Enter to send and Shift+Enter for a new line. Tab and Shift+Tab indent content. Press Escape to leave the editor. Select text to format Aa 😊 Enter to send · Shift+Enter for new line",
+      "composer": "draft-alpha"
+    }
+  },
+  {
+    "id": "1b",
+    "name": "Alpha: drafts page lists draft-alpha and the scratchpad draft",
+    "pass": true,
+    "observed": {
+      "hasChannelDraft": true,
+      "hasScratchDraft": true,
+      "excerpt": "Alpha Board QUICK LINKS Drafts (2) Saved Streams Files Scheduled Agent agenda Memory Labels Activity SCRATCHPADS CHANNELS #alpha-general DIRECT MESSAGES Threa Bob Getting started · 2/4 Turn on notifications Blocked by the browser — allow notifications for this site first Add a profile photo Write your first note Invite your team A Alice Drafts Select #alpha-general #alpha-general draft-alpha New s"
+    }
+  },
+  {
+    "id": "2",
+    "name": "Beta (same tab): sidebar lists beta-general not alpha-general, 2 messages, composer holds draft-beta",
+    "pass": true,
+    "observed": {
+      "sidebar": [
+        "Beta",
+        "Board",
+        "Drafts (1)",
+        "Saved",
+        "Streams",
+        "Files",
+        "Scheduled",
+        "Agent agenda",
+        "Memory",
+        "Labels",
+        "Activity",
+        "#beta-general",
+        "Threa"
+      ],
+      "composer": "draft-beta"
+    }
+  },
+  {
+    "id": "3-beta",
+    "name": "Beta: new message appears and survives a reload",
+    "pass": true,
+    "observed": {
+      "sent": "beta message after upgrade",
+      "visibleAfterReload": true,
+      "draftRestoredForCheck4": "draft-beta"
+    }
+  },
+  {
+    "id": "3-alpha",
+    "name": "Alpha: new message appears and survives a reload",
+    "pass": true,
+    "observed": {
+      "sent": "alpha message after upgrade",
+      "visibleAfterReload": true,
+      "draftRestoredForCheck4": "draft-alpha"
+    }
+  },
+  {
+    "id": "4",
+    "name": "Drafts do not leak across a workspace switch (Beta draft-beta-2, Alpha keeps draft-alpha, back to Beta draft-beta-2)",
+    "pass": true,
+    "observed": {
+      "alphaComposer": "draft-alpha",
+      "betaComposer": "draft-beta-2"
+    }
+  },
+  {
+    "id": "5-alpha",
+    "name": "Alpha: mention picker lists alice and Ariadne; members page lists the workspace's members",
+    "pass": true,
+    "observed": {
+      "mentionOptions": [
+        "AL Alice (me) User @alice",
+        "BO Bob User @bob",
+        "Ariadne AI @ariadne",
+        "📢 Channel Notify @channel",
+        "👋 Here Notify @here"
+      ],
+      "members": "Workspace Settings Manage workspace details, members, bots, and API keys. General Workspace identity and region Working hours Default working week and shifts Statuses Default status presets for members Dictation Shared voice steering words Users Members and pending invites Integrations Shared third-party connections Bots Workspace automation accounts API Keys Create and revoke access keys Members (2) Invite A Alice @alice Owner B Bob @bob Member",
+      "bobInMentions": true,
+      "bobInMembers": true
+    }
+  },
+  {
+    "id": "5-beta",
+    "name": "Beta: mention picker lists alice and Ariadne; members page lists the workspace's members",
+    "pass": true,
+    "observed": {
+      "mentionOptions": [
+        "AL Alice (me) User @alice",
+        "Ariadne AI @ariadne",
+        "📢 Channel Notify @channel",
+        "👋 Here Notify @here"
+      ],
+      "members": "Workspace Settings Manage workspace details, members, bots, and API keys. General Workspace identity and region Working hours Default working week and shifts Statuses Default status presets for members Dictation Shared voice steering words Users Members and pending invites AI Agents AI companions and assistant behavior Integrations Shared third-party connections Bots Workspace automation accounts API Keys Create and revoke access keys Members (1) Invite A Alice @alice Owner",
+      "bobInMentions": false,
+      "bobInMembers": false
+    }
+  },
+  {
+    "id": "6-alpha",
+    "name": "alpha: reload renders channel and messages",
+    "pass": true,
+    "observed": {
+      "url": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    }
+  },
+  {
+    "id": "6-beta",
+    "name": "beta: reload renders channel and messages",
+    "pass": true,
+    "observed": {
+      "url": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    }
+  },
+  {
+    "id": "idb-3",
+    "name": "After visiting both workspaces: users, personas, streams and events exist for each, no row without a workspace",
+    "pass": true,
+    "observed": {
+      "streamsByWorkspace": {
+        "ws_01M40C3DJ2WQVC5S09MGYEDGV1": 3,
+        "ws_01M40C64CKMPDDYHK03YYBHH20": 2
+      },
+      "slotsByWorkspace": {},
+      "boardMutedStreamsByWorkspace": {},
+      "eventsByWorkspace": {
+        "ws_01M40C3DJ2WQVC5S09MGYEDGV1": 6,
+        "ws_01M40C64CKMPDDYHK03YYBHH20": 3
+      },
+      "conversationsByWorkspace": {},
+      "conversationMessagesByWorkspace": {},
+      "boardHiddenConversationsByWorkspace": {},
+      "streamContextItemsByWorkspace": {},
+      "workspaceUsersByWorkspace": {
+        "ws_01M40C3DJ2WQVC5S09MGYEDGV1": 2,
+        "ws_01M40C64CKMPDDYHK03YYBHH20": 1
+      },
+      "personasByWorkspace": {
+        "ws_01M40C3DJ2WQVC5S09MGYEDGV1": 1,
+        "ws_01M40C64CKMPDDYHK03YYBHH20": 1
+      }
+    }
+  }
+]

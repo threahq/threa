@@ -1,0 +1,10 @@
+{
+  "pass": 17,
+  "fail": 0,
+  "newConsoleOnHead": [
+    "error: Workspace bootstrap failed {workspaceId: ws_X, isReconnect: false, forceFull: false, error: ApiError: Failed to parse server response\n    at apiFetch (http://localhost:PORT/src/api/client.ts…}",
+    "error: Sync catch-up failed {workspaceId: ws_X, trigger: connect, error: TypeError: Failed to fetch\n    at apiFetch (http://localhost:PORT/src/api/client.ts:114:22)\n    at…}"
+  ],
+  "migrationsMain": 19,
+  "migrationsCp": 0
+}

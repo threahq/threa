@@ -1,0 +1,1264 @@
+{
+  "console": [
+    {
+      "step": "upgrade-only",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "upgrade-only",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "first load",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "first load",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "first load",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "first load",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "check 1b",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/drafts"
+    },
+    {
+      "step": "check 1b",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/drafts"
+    },
+    {
+      "step": "check 1b",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/drafts"
+    },
+    {
+      "step": "check 1b",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/drafts"
+    },
+    {
+      "step": "check 2",
+      "type": "error",
+      "text": "Workspace bootstrap failed {workspaceId: ws_01M40C3DJ2WQVC5S09MGYEDGV1, isReconnect: false, forceFull: false, error: ApiError: Failed to parse server response\n    at apiFetch (http://localhost:20450/src/api/client.ts…}",
+      "source": "http://localhost:20450/src/sync/sync-engine.ts",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/drafts"
+    },
+    {
+      "step": "check 2",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "check 2",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "check 2",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "check 2",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "check 2",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20"
+    },
+    {
+      "step": "check 2",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20"
+    },
+    {
+      "step": "check 3-beta",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 3-beta",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 3-beta",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 3-beta",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 3-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 4",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20"
+    },
+    {
+      "step": "check 4",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20"
+    },
+    {
+      "step": "check 4",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "check 4",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1"
+    },
+    {
+      "step": "check 4",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20"
+    },
+    {
+      "step": "check 4",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1?ws-settings=users"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1?ws-settings=users"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1?ws-settings=users"
+    },
+    {
+      "step": "check 5-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1?ws-settings=users"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20?ws-settings=users"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20?ws-settings=users"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20?ws-settings=users"
+    },
+    {
+      "step": "check 5-beta",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20?ws-settings=users"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 6-alpha",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "Sync catch-up failed {workspaceId: ws_01M40C3DJ2WQVC5S09MGYEDGV1, trigger: connect, error: TypeError: Failed to fetch\n    at apiFetch (http://localhost:20450/src/api/client.ts:114:22)\n    at…}",
+      "source": "http://localhost:20450/src/sync/sync-engine.ts",
+      "page": "http://localhost:20450/w/ws_01M40C3DJ2WQVC5S09MGYEDGV1/s/stream_01M40C3SJFV27AT5G30R7DK5JA"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "The script has an unsupported MIME type ('text/html').",
+      "source": "",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "[SW] Registration failed — push and offline updates will not work: SecurityError: Failed to register a ServiceWorker for scope ('http://localhost:20450/') with script ('http://localhost:20450/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "source": "http://localhost:20450/src/main.tsx",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "warning",
+      "text": "WebSocket connection to 'ws://localhost:20452/socket.io/?EIO=4&transport=websocket' failed: WebSocket is closed before the connection is established.",
+      "source": "http://localhost:20450/node_modules/.vite/deps/socket__io-client.js?v=5ba24e99",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    },
+    {
+      "step": "check 6-beta",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "source": "http://localhost:20450/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key",
+      "page": "http://localhost:20450/w/ws_01M40C64CKMPDDYHK03YYBHH20/s/stream_01M40C6GA5873A7D7XG2E4YVP7"
+    }
+  ],
+  "pageerrors": [],
+  "http": [
+    {
+      "step": "first load",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key"
+    },
+    {
+      "step": "check 1b",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key"
+    },
+    {
+      "step": "check 2",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key"
+    },
+    {
+      "step": "check 2",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key"
+    },
+    {
+      "step": "check 3-beta",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key"
+    },
+    {
+      "step": "check 3-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key"
+    },
+    {
+      "step": "check 3-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key"
+    },
+    {
+      "step": "check 4",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key"
+    },
+    {
+      "step": "check 4",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key"
+    },
+    {
+      "step": "check 4",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key"
+    },
+    {
+      "step": "check 5-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key"
+    },
+    {
+      "step": "check 5-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key"
+    },
+    {
+      "step": "check 5-beta",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key"
+    },
+    {
+      "step": "check 5-beta",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key"
+    },
+    {
+      "step": "check 6-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key"
+    },
+    {
+      "step": "check 6-alpha",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/users/me/e2e-key"
+    },
+    {
+      "step": "check 6-beta",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key"
+    },
+    {
+      "step": "check 6-beta",
+      "status": 404,
+      "method": "GET",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/users/me/e2e-key"
+    }
+  ],
+  "requestFailed": [
+    {
+      "step": "first load",
+      "url": "/src/hooks/use-giphy-enabled.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/mention-extension.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/composer/composer-link-previews.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-NKZELNCP.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/command-list.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/@tiptap_pm_gapcursor.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/command-arg-picker.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/@floating-ui_react.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/use-memo-suggestion.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-T4SRPG47.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/filter-type-list.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-7PGZ23WF.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-RCF72K4C.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/react-day-picker.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/composer/stashed-drafts-open-context.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/lib/labels.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/emoji-extension.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/lib/webhook-url.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/use-emoji-suggestion.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-HLJFPTGX.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/dictation-markdown.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-RKJBQHH3.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/ui/input-otp.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/suggestion-list.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/snippet-paste.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/scheduled/scheduled-actions.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-TQLO7ZKI.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/composer-pill-dnd.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/scheduled/scheduled-action-drawer.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/link-editor.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/stream-directory/directory.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/mobile-inline-attachment-picker.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/paste-link-over-selection.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/scheduled/scheduled-edit-dialog.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/multiline-blocks.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/memo-search-extension.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/emoji-grid.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-T4VOOXTE.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/composer/collapsed-composer-bar.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/attachment-reference-counts.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/use-channel-suggestion.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/dictation-chunk-extension.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/giphy-picker-dialog.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/ui/hover-card.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/status-filter-list.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/mention-list.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-47J5VWUV.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/lib/memo-url.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-5IKONBT4.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/channel-list.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/trigger-toggle.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/layout/sidebar/section-view-options.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/search/use-cluster-expansion.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/actions/action-model.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-CMF2G5HG.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-Q3CYL4DG.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/timeline/pending-attachments.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/use-attachment-picker.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/hooks/use-stream-context-bag.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-LPLNPMHV.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-UJFWKJRF.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/composer-pill-copy-button.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/search/use-search-stream-labels.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/attachment-picker.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/editor-extensions.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/composer/composer-action-bar.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/ui/progressive-image.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/lib/board/stream-type-labels.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-4OQI5MAE.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-BUVC5FTO.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/hooks/use-stream-picker-groups.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-5PSNRWFB.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/use-mention-suggestion.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/hooks/use-command-failure-restore.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-OGAZ7HJX.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/editor-behaviors.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/apply-external-content.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/date-filter-list.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/@tiptap_core.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-7SAHX336.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-47LSIAK3.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/clipboard-copy.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-AZVUM34H.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-6ICV2IT3.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/markdown-guards.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/memo/memo-preview-dialog.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-4QUXUZBS.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/math-extension.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/channel-extension.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/plain-text-paste.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-W3VH73N2.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/use-suggestion.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-JOABXU2R.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/ui/context-menu.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/search/cluster-row.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/use-command-arg-picker.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/composer/mic-button.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/memo-suggestion-list.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-I7PODYWA.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/types.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/suggestion-plugin.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/cmdk.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/hooks/use-cached-stream-context-bag.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/lib/keep-editor-focus.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-JUIZ523V.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-GCV4DFM3.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/layout/sidebar/stream-item.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/command-extension.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/hooks/use-command-dispatch-queue.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-MPXER44V.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/attachment-picker-options.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/drafts/delete-draft-confirm-dialog.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-SBPXVVKB.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/triggers/use-command-suggestion.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/composer/use-composer-anchor.ts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/chunk-QFYSJOKP.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/node_modules/.vite/deps/@tiptap_suggestion.js?v=5ba24e99",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/src/components/editor/snippet-editor-dialog.tsx",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "first load",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 2",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/bootstrap?fresh=1&account=workos_test_YWxpY2VAZXhhbXBsZS5jb20",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 2",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 3-beta",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 3-alpha",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 3-alpha",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 4",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 5-alpha",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 5-beta",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-alpha",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-alpha",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-beta",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/sync?after=72&limit=500",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-beta",
+      "url": "/api/workspaces/ws_01M40C3DJ2WQVC5S09MGYEDGV1/drafts",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-beta",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-beta",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/streams/stream_01M40C6GA5873A7D7XG2E4YVP7/commands",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-beta",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/streams/stream_01M40C6GA5873A7D7XG2E4YVP7/conversations",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-beta",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/giphy/config",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-beta",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/scheduled?status=pending&streamId=stream_01M40C6GA5873A7D7XG2E4YVP7&limit=50",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "step": "check 6-beta",
+      "url": "/api/workspaces/ws_01M40C64CKMPDDYHK03YYBHH20/giphy/config",
+      "error": "net::ERR_ABORTED"
+    }
+  ]
+}
