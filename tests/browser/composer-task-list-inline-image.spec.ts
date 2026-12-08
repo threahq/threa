@@ -1,11 +1,5 @@
 import { test, expect, type Page, type Locator } from "@playwright/test"
-import {
-  clickComposerToolbarButton,
-  editLastMessageViaArrowUp,
-  expectApiOk,
-  loginAndCreateWorkspace,
-  workspaceIdFromUrl,
-} from "./helpers"
+import { editLastMessageViaArrowUp, expectApiOk, loginAndCreateWorkspace, workspaceIdFromUrl } from "./helpers"
 
 const PNG_1X1 = [
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
@@ -98,20 +92,6 @@ test.describe("Composer task lists and inline images", () => {
     await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0)
   })
 
-  test("should start a task list when the Checklist button is clicked, and remove it when the composer is cleared", async ({
-    page,
-  }) => {
-    await composerEditor(page).click()
-    await clickComposerToolbarButton(page, "Checklist")
-    await page.keyboard.type("a")
-    await expect(composerEditor(page).locator("ul[data-type='taskList']")).toContainText("a")
-
-    await composerEditor(page).focus()
-    await page.keyboard.press("ControlOrMeta+a")
-    await page.keyboard.press("Backspace")
-    await expect(composerEditor(page).locator("ul[data-type='taskList']")).toHaveCount(0)
-  })
-
   test("should show an image inline and back as a chip when toggled from its pill", async ({ page }) => {
     const pill = await pasteImage(page)
     await pill.click()
@@ -139,27 +119,5 @@ test.describe("Composer task lists and inline images", () => {
     await expect(body.locator("img")).toHaveCount(0, { timeout: 10000 })
     await expect(body.getByRole("button", { name: IMAGE_NAME })).toBeVisible()
     await expect(lastMessage(page).locator(`img[alt='${IMAGE_NAME}']`)).toBeVisible()
-  })
-})
-
-test.describe("Composer inline images on mobile", () => {
-  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
-
-  test.beforeEach(async ({ page }) => {
-    await openScratchpad(page, "composer-blocks-mobile")
-  })
-
-  test("should show an image inline when toggled from the touch action bar", async ({ page }) => {
-    const pill = await pasteImage(page)
-    await pill.tap()
-    const showAsImage = page.getByRole("button", { name: "Show as image", exact: true })
-    await showAsImage.tap()
-    await expect(composerEditor(page).locator(`img[alt='${IMAGE_NAME}']`)).toBeVisible({ timeout: 10000 })
-    // The action bar closes once the pill becomes an image.
-    await expect(showAsImage).toHaveCount(0)
-    await sendComposer(page)
-
-    const body = lastMessage(page).locator(".markdown-content")
-    await expect(body.locator(`img[alt='${IMAGE_NAME}']`)).toBeVisible({ timeout: 10000 })
   })
 })

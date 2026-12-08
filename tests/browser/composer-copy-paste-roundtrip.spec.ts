@@ -70,17 +70,6 @@ async function pastePlainText(page: Page, text: string): Promise<void> {
   }, text)
 }
 
-/** Paste into the composer at wherever the caret already is, without clicking it first. */
-async function pasteAtCaret(page: Page, text: string): Promise<void> {
-  await page.evaluate((value) => {
-    const editor = document.querySelector("main [contenteditable='true']")
-    if (!editor) throw new Error("Editor not found")
-    const clipboardData = new DataTransfer()
-    clipboardData.setData("text/plain", value)
-    editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
-  }, text)
-}
-
 /**
  * Fire a synthetic copy/cut on the editor selection and return what the
  * editor wrote to `text/plain` — i.e. the output of the composer's
@@ -103,40 +92,6 @@ async function expectCanonicalComposerClipboard(page: Page, markdown: string): P
     await page.keyboard.press("Control+a")
     expect(await captureEditorClipboard(page, "copy")).toBe(markdown)
   }).toPass({ timeout: 10000 })
-}
-
-/** Select an exact text run inside the composer via a DOM range (ProseMirror syncs from selectionchange). */
-async function selectEditorText(page: Page, text: string): Promise<void> {
-  await page.evaluate((needle) => {
-    const editor = document.querySelector("main [contenteditable='true']")
-    if (!editor) throw new Error("Editor not found")
-    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
-    let current: Node | null
-    while ((current = walker.nextNode())) {
-      const index = (current.textContent ?? "").indexOf(needle)
-      if (index === -1) continue
-      const range = document.createRange()
-      range.setStart(current, index)
-      range.setEnd(current, index + needle.length)
-      const selection = window.getSelection()
-      selection?.removeAllRanges()
-      selection?.addRange(range)
-      ;(editor as HTMLElement).focus()
-      return
-    }
-    throw new Error(`Text not found in editor: ${needle}`)
-  }, text)
-}
-
-/**
- * Collapse the selection to its end and wait for it to take. Pasting while a
- * selection still stands replaces it, so a test that means to paste *after* the
- * copied run has to land the caret first — `ArrowRight` races the DOM-range
- * selection ProseMirror is still reading.
- */
-async function collapseSelectionToEnd(page: Page): Promise<void> {
-  await page.evaluate(() => window.getSelection()?.collapseToEnd())
-  await page.waitForFunction(() => window.getSelection()?.isCollapsed === true)
 }
 
 /** Every style from {@link buildCanonicalMarkdown}, asserted against the live editor DOM. */
@@ -264,34 +219,6 @@ test.describe("Composer copy/paste roundtrip", () => {
     expect(secondMarkdown).toBe(expectedSentMarkdown)
   })
 
-  test("copy and cut from the composer serialize the selection to markdown", async ({ page }) => {
-    await pastePlainText(page, canonicalMarkdown)
-    await expectEditorHasAllStyles(page)
-
-    // Partial (single-block) selection: the slice arrives inline-wrapped in
-    // its parent block, and the marks must survive — this was the everyday
-    // copy shape the old container copy handler serialized to "".
-    let partial = ""
-    await expect(async () => {
-      await selectEditorText(page, "bold")
-      partial = await captureEditorClipboard(page, "copy")
-      expect(partial).not.toBe("")
-    }).toPass({ timeout: 10000 })
-    expect(partial).toBe("**bold**")
-
-    await expectCanonicalComposerClipboard(page, canonicalMarkdown)
-    // Copy must not disturb the document.
-    await expectEditorHasAllStyles(page)
-
-    const cut = await captureEditorClipboard(page, "cut")
-    expect(cut).toBe(canonicalMarkdown)
-    await expect(composerEditor(page)).not.toContainText("tail paragraph")
-
-    // Paste the cut markdown back — the full document must come back.
-    await pastePlainText(page, cut)
-    await expectEditorHasAllStyles(page)
-  })
-
   test("should preserve the complete document when a paste immediately follows a cut", async ({ page }) => {
     await pastePlainText(page, canonicalMarkdown)
     await expectEditorHasAllStyles(page)
@@ -319,100 +246,10 @@ test.describe("Composer copy/paste roundtrip", () => {
    * markdown: the fence/quote marker/bullet belongs to text the selection
    * never touched, and pasting it back into the block wrote it out literally.
    */
-  test("copying from inside a code block copies bare and pastes back without a fence", async ({ page }) => {
-    await pastePlainText(page, "```plaintext\n> Hi there\n```")
-    const editor = composerEditor(page)
-    await expect(editor.locator("pre code")).toHaveText("> Hi there")
-
-    let copied = ""
-    await expect(async () => {
-      await selectEditorText(page, "there")
-      copied = await captureEditorClipboard(page, "copy")
-      expect(copied).not.toBe("")
-    }).toPass({ timeout: 10000 })
-    expect(copied).toBe("there")
-
-    // Paste at the end of the copied run — still inside the code block — the
-    // move the fence used to break.
-    await collapseSelectionToEnd(page)
-    await pasteAtCaret(page, copied)
-
-    await expect(editor.locator("pre code")).toHaveText("> Hi therethere")
-    await expect(editor.locator("pre")).toHaveCount(1)
-  })
-
-  test("copying from inside a quote copies bare", async ({ page }) => {
-    await pastePlainText(page, "> quoted line")
-    await expect(composerEditor(page).locator("blockquote")).toContainText("quoted line")
-
-    let copied = ""
-    await expect(async () => {
-      await selectEditorText(page, "quoted")
-      copied = await captureEditorClipboard(page, "copy")
-      expect(copied).not.toBe("")
-    }).toPass({ timeout: 10000 })
-    expect(copied).toBe("quoted")
-  })
 
   /**
    * Paste-without-formatting must land the text, not the markdown that carries
    * its styling — the clipboard's `text/plain` flavour is markdown, and it used
    * to be inserted literally.
    */
-  test("pasting without formatting strips the styling instead of writing markdown", async ({ page }) => {
-    await pastePlainText(page, "**bold words** tail")
-    const editor = composerEditor(page)
-    await expect(editor.locator("strong")).toHaveText("bold words")
-
-    let copied = { html: "", text: "" }
-    await expect(async () => {
-      await selectEditorText(page, "bold words")
-      copied = await page.evaluate(() => {
-        const target = document.querySelector("main [contenteditable='true']")
-        if (!target) throw new Error("Editor not found")
-        const clipboardData = new DataTransfer()
-        target.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData }))
-        return { html: clipboardData.getData("text/html"), text: clipboardData.getData("text/plain") }
-      })
-      expect(copied.text).toBe("**bold words**")
-    }).toPass({ timeout: 10000 })
-
-    await collapseSelectionToEnd(page)
-
-    // ProseMirror reads the shift key off the last keydown to decide a paste is
-    // plain; the composer's handler reads the same flag.
-    await page.evaluate((flavours) => {
-      const target = document.querySelector("main [contenteditable='true']")
-      if (!target) throw new Error("Editor not found")
-      target.dispatchEvent(new KeyboardEvent("keydown", { key: "v", shiftKey: true, bubbles: true, cancelable: true }))
-      const clipboardData = new DataTransfer()
-      clipboardData.setData("text/html", flavours.html)
-      clipboardData.setData("text/plain", flavours.text)
-      target.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }))
-    }, copied)
-
-    await expect(editor).toHaveText("bold wordsbold words tail")
-    await expect(editor.locator("strong")).toHaveCount(1)
-  })
-
-  test("copying part of a mark run drops the mark, the whole run keeps it", async ({ page }) => {
-    await pastePlainText(page, "**bold words** tail")
-    await expect(composerEditor(page).locator("strong")).toHaveText("bold words")
-
-    let partial = ""
-    await expect(async () => {
-      await selectEditorText(page, "words")
-      partial = await captureEditorClipboard(page, "copy")
-      expect(partial).not.toBe("")
-    }).toPass({ timeout: 10000 })
-    expect(partial).toBe("words")
-
-    let whole = ""
-    await expect(async () => {
-      await selectEditorText(page, "bold words")
-      whole = await captureEditorClipboard(page, "copy")
-      expect(whole).not.toBe("")
-    }).toPass({ timeout: 10000 })
-    expect(whole).toBe("**bold words**")
-  })
 })

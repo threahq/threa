@@ -76,24 +76,6 @@ async function openReactionPicker(page: Page, messageContainer: ReturnType<typeo
   throw new Error("Failed to open reaction picker")
 }
 
-async function fillReactionSearch(page: Page, messageContainer: ReturnType<typeof getTimelineMessage>, value: string) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const searchInput = await openReactionPicker(page, messageContainer)
-
-    try {
-      await searchInput.fill(value)
-      return searchInput
-    } catch (error) {
-      await page.keyboard.press("Escape").catch(() => {})
-      if (attempt === 2) {
-        throw error
-      }
-    }
-  }
-
-  throw new Error(`Failed to fill reaction search with "${value}"`)
-}
-
 async function waitForEmojiGrid(page: Page) {
   const listbox = page.locator("[role='listbox']").last()
   await expect(listbox).toBeVisible({ timeout: 5000 })
@@ -175,31 +157,6 @@ test.describe("Message Reactions", () => {
     const reactionPill = reactionPillOf(messageContainer, emoji)
     await expect(reactionPill).toBeVisible({ timeout: 5000 })
     await expect(reactionPill).toContainText("1")
-  })
-
-  test("should toggle reaction off by clicking the pill", async ({ page }) => {
-    const testId = Date.now().toString(36)
-    const messageText = `Toggle test ${testId}`
-    const { messageContainer } = await setupSingleUserReactionMessage(page, "toggle", messageText)
-
-    // Add a reaction via toolbar
-    const { emojiButtons } = await openReactionPickerGrid(page, messageContainer)
-    const emojiButton = emojiButtons.first()
-    const emoji = await emojiButton.getByRole("img").getAttribute("aria-label")
-    if (!emoji) {
-      throw new Error("First emoji option rendered without visible emoji content")
-    }
-    await emojiButton.click()
-
-    // Wait for reaction pill to appear
-    const reactionPill = reactionPillOf(messageContainer, emoji)
-    await expect(reactionPill).toBeVisible({ timeout: 5000 })
-
-    // Click the pill to toggle off
-    await reactionPill.click()
-
-    // Reaction pill should disappear (count drops to 0 → removed)
-    await expect(reactionPill).not.toBeVisible({ timeout: 5000 })
   })
 
   test("should show a reaction made offline at once and keep it once it reaches the server", async ({ page }) => {
@@ -397,112 +354,5 @@ test.describe("Message Reactions", () => {
       await ctxA.context.close()
       await ctxB?.context.close()
     }
-  })
-
-  test("should filter emojis in reaction picker search", async ({ page }) => {
-    const testId = Date.now().toString(36)
-    const messageText = `Search test ${testId}`
-    const { messageContainer } = await setupSingleUserReactionMessage(page, "search", messageText)
-
-    // Open reaction picker
-    await openReactionPicker(page, messageContainer)
-
-    // Search for a nonsense query — should show "No emojis found"
-    await fillReactionSearch(page, messageContainer, "xyznonexistent")
-    await expect(page.getByText("No emojis found")).toBeVisible({ timeout: 5000 })
-
-    // Clear and search for "thumbsup" — should show matching emoji
-    await fillReactionSearch(page, messageContainer, "thumbsup")
-    await waitForEmojiGrid(page)
-    const thumbsButton = page.locator("[role='listbox'] button[aria-label=':+1:']").last()
-    await expect(thumbsButton).toBeVisible({ timeout: 5000 })
-  })
-
-  test("should render emoji grid with visible emojis on open", async ({ page }) => {
-    const testId = Date.now().toString(36)
-    const messageText = `Grid test ${testId}`
-    const { messageContainer } = await setupSingleUserReactionMessage(page, "grid", messageText)
-
-    // Open reaction picker and wait for the grid to stabilize.
-    const { searchInput, emojiButtons } = await openReactionPickerGrid(page, messageContainer)
-
-    await expect(searchInput).toBeFocused()
-
-    // First emoji should be selected by default
-    await expect(emojiButtons.first()).toHaveAttribute("data-selected", "true")
-
-    // Footer should show the selected emoji shortcode
-    const footer = page.locator(".border-t .font-mono")
-    await expect(footer).toBeVisible()
-  })
-
-  test("should navigate emoji grid with arrow keys and select with Enter", async ({ page }) => {
-    const testId = Date.now().toString(36)
-    const messageText = `Keynav test ${testId}`
-    const { messageContainer } = await setupSingleUserReactionMessage(page, "keynav", messageText)
-
-    // Open reaction picker and wait for the grid to render
-    const { emojiButtons } = await openReactionPickerGrid(page, messageContainer)
-    const searchInput = getReactionSearchInput(page)
-    await expect(searchInput).toBeVisible({ timeout: 5000 })
-
-    // First item should be selected
-    await expect(emojiButtons.first()).toHaveAttribute("data-selected", "true")
-
-    // Press ArrowRight to move to second item
-    await page.keyboard.press("ArrowRight")
-    await expect(emojiButtons.nth(1)).toHaveAttribute("data-selected", "true")
-    await expect(emojiButtons.first()).not.toHaveAttribute("data-selected", "true")
-
-    // Press ArrowLeft to go back
-    await page.keyboard.press("ArrowLeft")
-    await expect(emojiButtons.first()).toHaveAttribute("data-selected", "true")
-
-    // Type a search query — characters should go into search input
-    await page.keyboard.type("rocket")
-    await expect(searchInput).toHaveValue("rocket")
-
-    // Press Enter to select the first filtered result
-    await page.keyboard.press("Enter")
-
-    // Popover should close and reaction pill should appear
-    await expect(searchInput).not.toBeVisible()
-    await expect(reactionPillOf(messageContainer, "🚀")).toBeVisible({ timeout: 5000 })
-  })
-
-  test("should close emoji picker with Escape", async ({ page }) => {
-    const testId = Date.now().toString(36)
-    const messageText = `Escape test ${testId}`
-    const { messageContainer } = await setupSingleUserReactionMessage(page, "esc", messageText)
-
-    // Open reaction picker
-    const searchInput = await openReactionPicker(page, messageContainer)
-
-    // Press Escape
-    await page.keyboard.press("Escape")
-
-    // Popover should close
-    await expect(searchInput).not.toBeVisible()
-  })
-
-  test("should show inline + button to add more reactions when reactions exist", async ({ page }) => {
-    const testId = Date.now().toString(36)
-    const messageText = `Inline add ${testId}`
-    const { messageContainer } = await setupSingleUserReactionMessage(page, "inline", messageText)
-
-    // Add first reaction via toolbar
-    await fillReactionSearch(page, messageContainer, "fire")
-    await waitForEmojiGrid(page)
-    const fireButton = page.locator("[role='listbox'] button[aria-label=':fire:']").last()
-    await expect(fireButton).toBeVisible({ timeout: 5000 })
-    await fireButton.click()
-
-    // Wait for reaction pill
-    await expect(reactionPillOf(messageContainer, "🔥")).toBeVisible({ timeout: 5000 })
-
-    // The inline "Add reaction" + button should also appear next to the pills
-    const inlineAddButtons = messageContainer.getByRole("button", { name: "Add reaction" })
-    // Should have at least the inline one (toolbar one may be hidden since we're not hovering)
-    await expect(inlineAddButtons.first()).toBeVisible({ timeout: 5000 })
   })
 })

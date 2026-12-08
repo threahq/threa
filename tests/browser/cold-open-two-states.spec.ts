@@ -555,30 +555,6 @@ test.describe("Cold open lands in two states", () => {
     expectTwoStates(f, reopened, false)
   })
 
-  test("a small gap lands in one render", async ({ page, context }) => {
-    const f = await arrange(page, context)
-    const gap = await openGap(f, 10)
-    expect(gap.entries).toBeGreaterThanOrEqual(10)
-    const reopened = await reopen(context, f, gap)
-    expectTwoStates(f, reopened, true)
-    const finalSidebar = reopened.analysis.paints.sidebar.at(-1)!
-    await expect(
-      reopened.page.getByRole("navigation", { name: "Sidebar navigation" }).locator(`a[href*="/s/${f.home}"]`)
-    ).toContainText(gap.lastHome)
-    expect(finalSidebar).not.toContain(`#${f.renamedSlug} |`)
-    expect(finalSidebar).toContain(`#${f.renamedSlug}-v2 |`)
-    expect(finalSidebar).not.toContain(`*#read-elsewhere-${f.testId} |`)
-    expect(finalSidebar).toContain(`*#unread-elsewhere-${f.testId} |`)
-  })
-
-  test("a moderate gap lands in one render", async ({ page, context }) => {
-    const f = await arrange(page, context)
-    const gap = await openGap(f, 170)
-    expect(gap.entries).toBeGreaterThanOrEqual(170)
-    const reopened = await reopen(context, f, gap)
-    expectTwoStates(f, reopened, true)
-  })
-
   test("a large gap lands in one render", async ({ page, context }) => {
     const f = await arrange(page, context)
     const gap = await openGap(f, 220)

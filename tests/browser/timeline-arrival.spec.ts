@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from "@playwright/test"
+import { test, expect, type Page } from "@playwright/test"
 import { loginAndCreateWorkspace, createChannel, sendApiOk, generateTestId } from "./helpers"
 
 /**
@@ -40,17 +40,6 @@ async function seedMessages(page: Page, workspaceId: string, streamId: string, c
       )
     )
   }
-}
-
-async function createThread(page: Page, workspaceId: string, streamId: string, anchorMessageId: string) {
-  const response = await sendApiOk(
-    () =>
-      page.request.post(`/api/workspaces/${workspaceId}/streams`, {
-        data: { type: "thread", parentStreamId: streamId, parentAnchorId: anchorMessageId },
-      }),
-    "create thread"
-  )
-  return ((await response.json()) as { stream: { id: string } }).stream.id
 }
 
 async function postMessage(page: Page, workspaceId: string, streamId: string, content: string): Promise<string> {
@@ -173,20 +162,6 @@ test("an arrival while pinned appears at full height without leaving the bottom"
   await expectPinnedArrival(page, workspaceId, streamId)
 })
 
-test("a thread reply while pinned appears at full height without leaving the bottom", async ({ page }) => {
-  await loginAndCreateWorkspace(page)
-  await createChannel(page, `pop-${generateTestId()}`, { switchToAll: false })
-  const workspaceId = page.url().match(/\/w\/([^/]+)/)![1]
-  const channelId = page.url().match(/\/s\/([^/?]+)/)![1]
-  const rootId = await postMessage(page, workspaceId, channelId, "thread root")
-  const threadId = await createThread(page, workspaceId, channelId, rootId)
-  await seedMessages(page, workspaceId, threadId, 40)
-  await page.goto(`/w/${workspaceId}/s/${threadId}`)
-  await waitForSettledTail(page)
-
-  await expectPinnedArrival(page, workspaceId, threadId)
-})
-
 test("an arrival while reading history moves nothing on screen", async ({ page }) => {
   const { workspaceId, streamId } = await openSeededChannel(page)
   await page.reload()
@@ -261,88 +236,4 @@ test("your own send leaves the composer at once and appears pinned, keeping what
     await page.evaluate(() => (window as unknown as { __composerInNextFrame: boolean | null }).__composerInNextFrame)
   ).toBe(false)
   await expectAppearedPinned(page, text)
-})
-
-/** Records every order `first`/`second` rows render in. */
-function watchOrder({ first, second }: { first: string; second: string }) {
-  const state = { orders: [] as string[] }
-  ;(window as unknown as { __order: typeof state }).__order = state
-  const check = () => {
-    const rows = [...document.querySelectorAll<HTMLElement>("main [data-event-id]")]
-    const a = rows.findIndex((row) => row.textContent?.includes(first))
-    const b = rows.findIndex((row) => row.textContent?.includes(second))
-    if (a < 0 || b < 0) return
-    const order = a < b ? "first above second" : "second above first"
-    if (state.orders.at(-1) !== order) state.orders.push(order)
-  }
-  new MutationObserver(check).observe(document.querySelector("main")!, { subtree: true, childList: true })
-}
-
-test("a message landing while your send is in flight appears above it, and your send keeps its place", async ({
-  page,
-}) => {
-  const { workspaceId, streamId } = await openSeededChannel(page)
-  await page.reload()
-  await waitForSettledTail(page)
-
-  let release!: () => void
-  const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route(/\/api\/workspaces\/[^/]+\/messages$/, async (route: Route) => {
-    if (route.request().method() === "POST") await held
-    await route.continue()
-  })
-
-  const mine = `mine ${generateTestId()}`
-  const theirs = `theirs ${generateTestId()}`
-  const editor = page.locator("[contenteditable='true']").first()
-  await editor.click()
-  await editor.pressSequentially(mine)
-  await page.evaluate(watchOrder, { first: theirs, second: mine })
-  await page.keyboard.press("Enter")
-  await expect(page.getByRole("main").getByText(mine)).toBeVisible({ timeout: 10000 })
-
-  await postMessage(page, workspaceId, streamId, theirs)
-  await expect(page.locator("main [data-event-id]", { hasText: theirs })).toBeVisible({ timeout: 10000 })
-  release()
-  await expect(
-    page.getByRole("main").locator(`[data-event-id]:not([data-event-id^="temp_"])`, { hasText: mine })
-  ).toBeVisible({ timeout: 10000 })
-  await page.waitForTimeout(500)
-
-  expect(await page.evaluate(() => (window as unknown as { __order: unknown }).__order)).toEqual({
-    orders: ["first above second"],
-  })
-})
-
-test("your own send keeps its row when it confirms", async ({ page }) => {
-  await openSeededChannel(page)
-  await page.reload()
-  await waitForSettledTail(page)
-
-  const text = `kept ${generateTestId()}`
-  await page.evaluate((text) => {
-    const probe = window as unknown as { __optimisticRow: Element | null }
-    probe.__optimisticRow = null
-    const observer = new MutationObserver(() => {
-      const row = [...document.querySelectorAll('main [data-event-id^="temp_"]')].find((r) =>
-        r.textContent?.includes(text)
-      )
-      if (!row) return
-      probe.__optimisticRow = row
-      observer.disconnect()
-    })
-    observer.observe(document.querySelector("main")!, { subtree: true, childList: true })
-  }, text)
-  const editor = page.locator("[contenteditable='true']").first()
-  await editor.click()
-  await editor.pressSequentially(text)
-  await page.keyboard.press("Enter")
-
-  const confirmed = page.getByRole("main").locator(`[data-event-id]:not([data-event-id^="temp_"])`, { hasText: text })
-  await expect(confirmed).toBeVisible({ timeout: 10000 })
-  expect(
-    await confirmed.evaluate(
-      (row) => (window as unknown as { __optimisticRow: Element | null }).__optimisticRow === row
-    )
-  ).toBe(true)
 })

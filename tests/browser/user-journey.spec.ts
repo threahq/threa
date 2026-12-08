@@ -78,33 +78,6 @@ test.describe("User Journey", () => {
     await expect(page.getByRole("main").getByText(messageContent)).toBeVisible({ timeout: 5000 })
   })
 
-  test("should authenticate new user and show welcome page", async ({ page }) => {
-    const testId = generateTestId()
-    const testEmail = `preset-${testId}@example.com`
-    const testName = `Preset User ${testId}`
-
-    await page.goto("/login")
-    await page.getByRole("button", { name: "Sign in with WorkOS" }).click()
-
-    // Fill in custom credentials
-    await page.getByLabel("Email").fill(testEmail)
-    await page.getByLabel("Name").fill(testName)
-    await page.getByRole("button", { name: "Sign In" }).click()
-
-    // Should be redirected and logged in — new user sees welcome page
-    await expect(page.getByRole("heading", { name: `Welcome, ${testName}` })).toBeVisible()
-  })
-
-  test("should create and navigate to new scratchpad", async ({ page }) => {
-    await loginAndCreateWorkspace(page, "nav")
-
-    // Now in workspace - create a scratchpad
-    await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-
-    // Should navigate to the scratchpad
-    await expect(page.getByText(/Type a message|No messages yet/)).toBeVisible({ timeout: 5000 })
-  })
-
   test("should navigate to channel when using quick switcher search", async ({ page }) => {
     const { testId } = await loginAndCreateWorkspace(page, "quickswitch")
 

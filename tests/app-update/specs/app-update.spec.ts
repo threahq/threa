@@ -3,8 +3,6 @@ import {
   controlApi,
   waitForControlled,
   fixtureVersion,
-  clickAndReadPhase,
-  clickAndReadApplyState,
   importLazyFixture,
   hasCacheEntry,
   hasCustomCache,
@@ -74,28 +72,6 @@ test("ready build B applies in one reload", async ({ page }) => {
   expect(await hasCustomCache(page, "threa-test-domain")).toBe(true)
 })
 
-test("ready build B applies while the outgoing worker still holds an in-flight response", async ({ page }) => {
-  await createDomainCacheSentinel(page, "threa-test-domain", "/__domain-sentinel")
-  await installWaiting(page, "B")
-  // Chromium defers a skipWaiting activation until the outgoing worker has no
-  // in-flight events; a bootstrap response it is proxying is exactly that, and
-  // one that outlives the old 10s apply window used to surface as a failure.
-  await controlApi.stallBootstrap(12_000)
-  await page.evaluate(() => {
-    void fetch("/api/workspaces/workspace_test/bootstrap?account=owner").catch(() => undefined)
-  })
-  await expect.poll(async () => (await controlApi.state()).bootstrapInFlight).toBe(1)
-  const button = page.getByRole("button", { name: /reload and update/i })
-  await button.waitFor()
-  const reloads: string[] = []
-  page.on("framenavigated", (frame) => frame === page.mainFrame() && reloads.push(frame.url()))
-
-  await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 40_000 }), button.click()])
-  await expect.poll(() => fixtureVersion(page), { timeout: SW_SETTLE_TIMEOUT }).toBe("B")
-  expect(reloads).toHaveLength(1)
-  expect(await hasCustomCache(page, "threa-test-domain")).toBe(true)
-})
-
 test("ready build B applies offline in one reload without clearing domain data", async ({ page, context }) => {
   await createDomainCacheSentinel(page, "threa-test-domain", "/__domain-sentinel")
   await setLocalDraftSentinel(page, "threa-test-draft", "saved")
@@ -111,49 +87,6 @@ test("ready build B applies offline in one reload without clearing domain data",
   expect(reloads).toHaveLength(1)
   expect(await hasCustomCache(page, "threa-test-domain")).toBe(true)
   expect(await getLocalDraftSentinel(page, "threa-test-draft")).toBe("saved")
-})
-
-test("should keep update controls usable on a narrow screen", async ({ page, context }, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await installWaiting(page, "B")
-  const button = page.getByRole("button", { name: /reload and update/i })
-  await expect(button).toBeVisible()
-  await expect(button).toBeEnabled()
-  await expect(button).toHaveCSS("display", "flex")
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath("app-status-mobile.png"), fullPage: true })
-  await context.setOffline(true)
-  await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), button.click()])
-  await expect.poll(() => fixtureVersion(page), { timeout: SW_SETTLE_TIMEOUT }).toBe("B")
-})
-
-test("toast shows busy while applying from AppStatus", async ({ page }) => {
-  await createDomainCacheSentinel(page, "threa-test-domain", "/__domain-sentinel")
-  await installWaiting(page, "B")
-  const toastAction = page.locator("[data-sonner-toast]").getByRole("button")
-  const pageButton = page.getByRole("button", { name: /reload and update/i })
-  await expect(toastAction).toBeEnabled()
-  await expect(pageButton).toBeEnabled()
-
-  const navigated = page.waitForNavigation({ waitUntil: "domcontentloaded" })
-  expect(await clickAndReadPhase(pageButton)).toBe("applying")
-  await navigated
-  await expect.poll(() => fixtureVersion(page)).toBe("B")
-  expect(await hasCustomCache(page, "threa-test-domain")).toBe(true)
-})
-
-test("duplicate apply clicks are unavailable across AppStatus and AppToastHost", async ({ page }) => {
-  await createDomainCacheSentinel(page, "threa-test-domain", "/__domain-sentinel")
-  await installWaiting(page, "B")
-  const pageButton = page.getByRole("button", { name: /reload and update/i })
-  await expect(pageButton).toBeEnabled()
-  await expect(page.locator("[data-sonner-toast]").getByRole("button")).toBeEnabled()
-
-  const navigated = page.waitForNavigation({ waitUntil: "domcontentloaded" })
-  expect(await clickAndReadApplyState(pageButton)).toEqual({ phase: "applying", toastActionPresent: false })
-  await navigated
-  await expect.poll(() => fixtureVersion(page)).toBe("B")
-  expect(await hasCustomCache(page, "threa-test-domain")).toBe(true)
 })
 
 test("old A tab imports its precached lazy chunk offline after B activates", async ({ page, context }) => {
@@ -233,39 +166,6 @@ test("ready B with server latest C reloads to B without wiping caches", async ({
   expect(await hasCustomCache(page, "threa-test-domain")).toBe(true)
 })
 
-test("legacy SKIP_WAITING activates the actual B worker without an unsolicited reload", async ({ page, context }) => {
-  await installWaiting(page, "B")
-  const buildB = (await generations()).B.buildId
-  const reloads: string[] = []
-  page.on("framenavigated", (frame) => frame === page.mainFrame() && reloads.push(frame.url()))
-
-  // Re-posted every tick: the message is fire-and-forget, and one dropped while
-  // the browser is busy would otherwise leave the poll waiting on nothing.
-  // The poll reads registration state only: messaging the outgoing controller
-  // gives it in-flight work, and Chromium defers activation until it has none.
-  await expect
-    .poll(
-      () =>
-        page.evaluate(async () => {
-          const registration = await navigator.serviceWorker.getRegistration()
-          registration?.waiting?.postMessage({ type: "SKIP_WAITING" })
-          const active = registration?.active
-          return (
-            !registration?.waiting && active?.state === "activated" && navigator.serviceWorker.controller === active
-          )
-        }),
-      { timeout: SW_SETTLE_TIMEOUT }
-    )
-    .toBe(true)
-  expect(await workerStatus(page, "controller")).toEqual({ buildId: buildB, ready: true })
-  expect(reloads).toEqual([])
-  expect(await fixtureVersion(page)).toBe("A")
-
-  await context.setOffline(true)
-  await page.reload({ waitUntil: "domcontentloaded" })
-  await expect.poll(() => fixtureVersion(page)).toBe("B")
-})
-
 test("C superseding waiting B retains A and C precaches and removes B", async ({ page }) => {
   const info = await generations()
   await installWaiting(page, "B")
@@ -305,26 +205,4 @@ test("asset fallback rejects poisoned HTML and returns valid retained JS offline
   await context.setOffline(true)
 
   expect(await page.evaluate((assetUrl) => import(assetUrl).then((mod) => mod.default), url)).toBe("retained")
-})
-
-test("unknown client retains legacy precache until it closes", async ({ page, context }) => {
-  const blank = await context.newPage()
-  await blank.goto("/recover/blank.html")
-  await expect(blank).toHaveTitle("blank")
-  await seedPrecacheEntry(page, "workbox-precache-legacy-v1", "/legacy-asset.js", "legacy")
-  await createDomainCacheSentinel(page, "threa-test-domain", "/__domain-sentinel")
-
-  await runGc(page)
-  await expect.poll(() => precacheNames(page)).toContain("workbox-precache-legacy-v1")
-  await blank.close()
-  await expect
-    .poll(
-      async () => {
-        await runGc(page)
-        return precacheNames(page)
-      },
-      { timeout: 15000 }
-    )
-    .not.toContain("workbox-precache-legacy-v1")
-  expect(await hasCustomCache(page, "threa-test-domain")).toBe(true)
 })

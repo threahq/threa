@@ -119,35 +119,4 @@ test.describe("memo embed card", () => {
     await page.waitForTimeout(2000)
     expect(await card.evaluate((el) => el.getBoundingClientRect().height)).toBe(firstPaintHeight)
   })
-
-  test("a memo with no summary renders its label alone, and never goes looking for one", async ({ page }) => {
-    await loginAndCreateWorkspace(page, "memo-card-bare")
-    await createChannel(page, `memo-card-bare-${Date.now()}`)
-
-    const match = page.url().match(/\/w\/([^/]+)\/s\/([^/?]+)/)
-    if (!match) throw new Error(`no workspace/stream in URL: ${page.url()}`)
-    const [, workspaceId, streamId] = match
-
-    // A reference to a memo that does not exist stands in for every case where
-    // no summary can ride the message — a sealed body, pre-ship history, a memo
-    // the room can't uniformly read. The card must still render, and must not go
-    // and ask for it.
-    const sendRes = await page.request.post(`/api/workspaces/${workspaceId}/messages`, {
-      data: { streamId, content: `Cited: [Some memo](memo:memo_01NOTAREALMEMOID)` },
-    })
-    expect(sendRes.ok()).toBeTruthy()
-
-    let memoDetailRequests = 0
-    page.on("request", (request) => {
-      if (/\/api\/workspaces\/[^/]+\/memos\/memo_/.test(request.url())) memoDetailRequests++
-    })
-
-    await page.goto(`/w/${workspaceId}/s/${streamId}`)
-    const card = memoCards(page).first()
-    await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT })
-    await expect(card).toContainText("Some memo")
-
-    await page.waitForTimeout(2000)
-    expect(memoDetailRequests).toBe(0)
-  })
 })

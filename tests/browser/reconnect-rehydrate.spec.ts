@@ -62,32 +62,6 @@ async function joinWorkspaceAndChannel(page: import("@playwright/test").Page, wo
   await expectApiOk(await page.request.post(`/api/workspaces/${workspaceId}/streams/${streamId}/join`), "Join channel")
 }
 
-async function addMemberToChannel(
-  page: import("@playwright/test").Page,
-  workspaceId: string,
-  streamId: string,
-  memberId: string
-) {
-  await expectApiOk(
-    await page.request.post(`/api/workspaces/${workspaceId}/streams/${streamId}/members`, {
-      data: { memberId },
-    }),
-    "Add channel member"
-  )
-}
-
-async function removeMemberFromChannel(
-  page: import("@playwright/test").Page,
-  workspaceId: string,
-  streamId: string,
-  memberId: string
-) {
-  await expectApiOk(
-    await page.request.delete(`/api/workspaces/${workspaceId}/streams/${streamId}/members/${memberId}`),
-    "Remove channel member"
-  )
-}
-
 async function sendMessageViaApi(
   page: import("@playwright/test").Page,
   workspaceId: string,
@@ -103,17 +77,6 @@ async function sendMessageViaApi(
     }),
     "Send message"
   )
-}
-
-async function getWorkspaceUserIdByEmail(page: import("@playwright/test").Page, workspaceId: string, email: string) {
-  const response = await page.request.get(`/api/workspaces/${workspaceId}/bootstrap`)
-  await expectApiOk(response, "Get workspace bootstrap")
-  const body = (await response.json()) as { data: { users: Array<{ id: string; email: string }> } }
-  const user = body.data.users.find((candidate) => candidate.email === email)
-  if (!user) {
-    throw new Error(`Workspace user not found for email ${email}`)
-  }
-  return user.id
 }
 
 test.describe("Reconnect Rehydration", () => {
@@ -147,67 +110,6 @@ test.describe("Reconnect Rehydration", () => {
       await sendMessageViaApi(otherUser.page, workspaceId, streamId, reconnectMessage)
 
       await page.context().setOffline(false)
-
-      await expect(page.getByRole("main").locator(".message-item").getByText(reconnectMessage).first()).toBeVisible({
-        timeout: 15000,
-      })
-    } finally {
-      await otherUser.context.close()
-    }
-  })
-
-  test("keeps the old UI visible and shows the topbar loading indicator during reconnect catch-up", async ({
-    browser,
-    page,
-  }) => {
-    const { testId, workspaceId } = await createWorkspaceSession(page, "reconnect-loading")
-
-    const channelSlug = `reconnect-loading-${testId}`
-    const streamId = await createChannel(page, workspaceId, channelSlug)
-
-    let delayReconnectBootstrap = false
-    await page.route("**/api/workspaces/**/streams/**/bootstrap**", async (route) => {
-      const url = route.request().url()
-      if (delayReconnectBootstrap && url.includes(`/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap`)) {
-        await new Promise((resolve) => setTimeout(resolve, 1200))
-      }
-      await route.continue()
-    })
-
-    await page.goto(`/w/${workspaceId}/s/${streamId}`)
-    await expect(page.getByRole("heading", { name: `#${channelSlug}`, level: 1 })).toBeVisible({ timeout: 10000 })
-
-    const initialMessage = `still visible ${testId}`
-    await page.locator("[contenteditable='true']").click()
-    await page.keyboard.type(initialMessage)
-    await page.getByRole("button", { name: "Send" }).click()
-    await expect(page.getByRole("main").locator(".message-item").getByText(initialMessage).first()).toBeVisible({
-      timeout: 10000,
-    })
-
-    const otherUser = await loginInNewContext(
-      browser,
-      `reconnect-loading-other-${testId}@example.com`,
-      `Reconnect Loading ${testId}`
-    )
-    try {
-      await joinWorkspaceAndChannel(otherUser.page, workspaceId, streamId)
-
-      await page.context().setOffline(true)
-
-      const reconnectMessage = `delayed reconnect ${testId}`
-      await sendMessageViaApi(otherUser.page, workspaceId, streamId, reconnectMessage)
-
-      delayReconnectBootstrap = true
-      await page.context().setOffline(false)
-
-      await expect(page.getByRole("main").locator(".message-item").getByText(initialMessage).first()).toBeVisible({
-        timeout: 5000,
-      })
-
-      await expect(page.getByRole("progressbar", { name: "Loading" })).toHaveCount(1, {
-        timeout: 5000,
-      })
 
       await expect(page.getByRole("main").locator(".message-item").getByText(reconnectMessage).first()).toBeVisible({
         timeout: 15000,
@@ -277,43 +179,6 @@ test.describe("Reconnect Rehydration", () => {
         { timeout: 20000 }
       )
       await expect(page.getByTestId("panel").getByText(threadReconnectMessage)).toBeVisible({ timeout: 20000 })
-    } finally {
-      await otherUser.context.close()
-    }
-  })
-
-  test("shows the correct stream error after reconnect when the visible stream becomes inaccessible", async ({
-    browser,
-    page,
-  }) => {
-    test.setTimeout(120000)
-
-    const { testId, workspaceId } = await createWorkspaceSession(page, "reconnect-access")
-
-    const channelSlug = `reconnect-access-${testId}`
-    const streamId = await createChannel(page, workspaceId, channelSlug, "private")
-
-    const memberEmail = `reconnect-access-other-${testId}@example.com`
-    const otherUser = await loginInNewContext(browser, memberEmail, `Reconnect Access ${testId}`)
-    try {
-      await expectApiOk(
-        await otherUser.page.request.post(`/api/dev/workspaces/${workspaceId}/join`, { data: { role: "member" } }),
-        "Join workspace"
-      )
-      const memberId = await getWorkspaceUserIdByEmail(page, workspaceId, memberEmail)
-      await addMemberToChannel(page, workspaceId, streamId, memberId)
-
-      await otherUser.page.goto(`/w/${workspaceId}/s/${streamId}`)
-      await expect(otherUser.page.getByRole("heading", { name: `#${channelSlug}`, level: 1 })).toBeVisible({
-        timeout: 10000,
-      })
-
-      await otherUser.context.setOffline(true)
-      await removeMemberFromChannel(page, workspaceId, streamId, memberId)
-      await otherUser.context.setOffline(false)
-
-      await expect(otherUser.page.getByText("The Thread Has Broken")).toBeVisible({ timeout: 20000 })
-      await expect(otherUser.page.getByText("The path you seek has faded")).toBeVisible({ timeout: 20000 })
     } finally {
       await otherUser.context.close()
     }

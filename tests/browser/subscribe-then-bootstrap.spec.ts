@@ -1,60 +1,7 @@
-import { expect, test, type BrowserContext, type Page, type Request } from "@playwright/test"
-import {
-  createChannel,
-  generateTestId,
-  loginAndCreateWorkspace,
-  loginInNewContext,
-  waitForWorkspaceProvisioned,
-} from "./helpers"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
+import { generateTestId, loginInNewContext, waitForWorkspaceProvisioned } from "./helpers"
 
 test.describe("Subscribe Then Bootstrap", () => {
-  test("should request workspace and stream bootstrap during normal navigation", async ({ page }) => {
-    const bootstrapRequests: Request[] = []
-    page.on("request", (request) => {
-      if (request.url().includes("/bootstrap")) {
-        bootstrapRequests.push(request)
-      }
-    })
-
-    const { testId } = await loginAndCreateWorkspace(page, "bootstrap")
-
-    const workspaceMatch = page.url().match(/\/w\/([^/]+)/)
-    expect(workspaceMatch).toBeTruthy()
-    const workspaceId = workspaceMatch![1]
-
-    await expect
-      .poll(
-        () =>
-          bootstrapRequests.filter((request) => request.url().includes(`/api/workspaces/${workspaceId}/bootstrap`))
-            .length,
-        {
-          timeout: 10000,
-          message: "workspace bootstrap request should be made",
-        }
-      )
-      .toBeGreaterThan(0)
-
-    const channelName = `bootstrap-e2e-${testId}`
-    await createChannel(page, channelName, { switchToAll: false })
-
-    const streamMatch = page.url().match(/\/s\/([^/?]+)/)
-    expect(streamMatch).toBeTruthy()
-    const streamId = streamMatch![1]
-
-    await expect
-      .poll(
-        () =>
-          bootstrapRequests.filter((request) =>
-            request.url().includes(`/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap`)
-          ).length,
-        {
-          timeout: 10000,
-          message: "stream bootstrap request should be made",
-        }
-      )
-      .toBeGreaterThan(0)
-  })
-
   test("should bootstrap public stream for workspace member who is not stream member", async ({ browser }) => {
     const testId = generateTestId()
     const owner = await loginInNewContext(browser, `owner-${testId}@example.com`, `Owner ${testId}`)

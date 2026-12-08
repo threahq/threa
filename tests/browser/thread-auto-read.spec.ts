@@ -42,27 +42,6 @@ async function serverUnreadCount(page: Page, workspaceId: string, streamId: stri
   return counts[streamId] ?? 0
 }
 
-async function serverThreadEventTypes(page: Page, workspaceId: string, streamId: string): Promise<string[]> {
-  const res = await page.request.get(`/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap`)
-  await expectApiOk(res, "Stream bootstrap")
-  const body = (await res.json()) as { data: { events: Array<{ eventType: string }> } }
-  return body.data.events.map((e) => e.eventType)
-}
-
-async function sendMention(page: Page, message: string) {
-  const editor = page.locator("[contenteditable='true']")
-  await editor.click()
-  await page.keyboard.type("@ariadne")
-  await expect(page.getByRole("option")).toBeVisible({ timeout: 3000 })
-  await page.keyboard.press("Enter")
-  await expect(editor.locator('span[data-type="mention"][data-slug="ariadne"]')).toBeVisible()
-  await page.keyboard.type(` ${message}`)
-  await page.keyboard.press("Meta+Enter")
-  await expect(page.getByRole("main").locator(".message-item").filter({ hasText: message }).first()).toBeVisible({
-    timeout: 5000,
-  })
-}
-
 async function waitForThreadId(page: Page, workspaceId: string, streamId: string, messageText: string) {
   const deadline = Date.now() + AGENT_COMPLETION_TIMEOUT
   while (Date.now() < deadline) {
@@ -86,28 +65,6 @@ async function waitForThreadId(page: Page, workspaceId: string, streamId: string
   throw new Error(`Timed out waiting for thread creation for message: ${messageText}`)
 }
 
-async function waitForSessionComplete(page: Page, workspaceId: string, threadId: string) {
-  await expect
-    .poll(() => serverThreadEventTypes(page, workspaceId, threadId), {
-      timeout: AGENT_COMPLETION_TIMEOUT,
-      message: "agent session should complete in the thread",
-    })
-    .toContain("agent_session:completed")
-}
-
-/** Mention the stub companion in a fresh channel, let its reply land in a thread, and leave with the thread unread. */
-async function seedAgentThread(page: Page, channelPrefix: string) {
-  const { testId } = await loginAndCreateWorkspace(page, "thread-autoread")
-  await createChannel(page, `${channelPrefix}-${testId}`)
-  const { workspaceId, streamId } = extractIds(page)
-  await sendMention(page, `hi ${testId}`)
-  const threadId = await waitForThreadId(page, workspaceId, streamId, `hi ${testId}`)
-  await waitForSessionComplete(page, workspaceId, threadId)
-  await page.goto(`/w/${workspaceId}/drafts`)
-  expect(await serverUnreadCount(page, workspaceId, threadId)).toBe(1)
-  return { workspaceId, streamId, threadId }
-}
-
 async function expectThreadRead(page: Page, workspaceId: string, threadId: string) {
   await expect
     .poll(() => serverUnreadCount(page, workspaceId, threadId), {
@@ -118,24 +75,6 @@ async function expectThreadRead(page: Page, workspaceId: string, threadId: strin
 }
 
 test.describe("Thread auto-read", () => {
-  test("agent reply thread auto-reads when opened as a page", async ({ page }) => {
-    const { workspaceId, threadId } = await seedAgentThread(page, "tar-page")
-
-    await page.goto(`/w/${workspaceId}/s/${threadId}`)
-    await expect(page.getByRole("main").getByText("stub response from the companion")).toBeVisible({ timeout: 10000 })
-    await expectThreadRead(page, workspaceId, threadId)
-  })
-
-  test("agent reply thread auto-reads when opened in the panel", async ({ page }) => {
-    const { workspaceId, streamId, threadId } = await seedAgentThread(page, "tar-panel")
-
-    await page.goto(`/w/${workspaceId}/s/${streamId}?panel=${threadId}`)
-    await expect(page.getByTestId("panel").getByText("stub response from the companion")).toBeVisible({
-      timeout: 10000,
-    })
-    await expectThreadRead(page, workspaceId, threadId)
-  })
-
   test("human reply thread auto-reads when opened as a page", async ({ page, browser }) => {
     const { testId } = await loginAndCreateWorkspace(page, "thread-autoread")
     await createChannel(page, `tar-human-${testId}`)

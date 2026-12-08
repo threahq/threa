@@ -81,20 +81,6 @@ const bigImages = BIG_NAMES.map((name, index) => ({
   content: makePng(COLOURS[index % COLOURS.length], COLOURS[(index + 5) % COLOURS.length]),
 }))
 
-export const FAKE_GITHUB_BIG_PACK = {
-  url: `https://github.com/${OWNER}/${BIG_REPO}/tree/${BRANCH}/${FOLDER}`,
-  repository: `${OWNER}/${BIG_REPO}`,
-  names: BIG_NAMES,
-  picked: BIG_PICKED,
-}
-
-/** A link to the one image of the first pack's first file. */
-export const FAKE_GITHUB_IMAGE = {
-  url: `https://github.com/${OWNER}/${REPO}/blob/${BRANCH}/${images[0].path}`,
-  name: images[0].name,
-  path: images[0].path,
-}
-
 function filesOf(repo: string): typeof images | null {
   if (repo === REPO) return images
   if (repo === BIG_REPO) return bigImages

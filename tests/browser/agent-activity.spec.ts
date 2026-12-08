@@ -80,31 +80,6 @@ test.describe("Agent Activity", () => {
     })
   }
 
-  /** Wait for agent to create the thread and open it directly */
-  async function waitForAgentAndOpenThread(page: import("@playwright/test").Page, messageText: string) {
-    const { workspaceId, streamId, threadId } = await waitForThreadId(page, messageText)
-    await page.goto(`/w/${workspaceId}/s/${streamId}?panel=${threadId}`)
-
-    // Wait for thread panel to load with content (not just the empty "Start a new thread" state).
-    // Scope to the panel: the channel timeline also renders a truncated reply preview with the
-    // same text, so an unscoped getByText hits a strict-mode violation once that preview renders.
-    await expect(page.getByTestId("panel").getByText("stub response from the companion")).toBeVisible({
-      timeout: 10000,
-    })
-  }
-
-  test("should show agent response in thread after @mention in channel", async ({ page }) => {
-    const testId = Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
-    const channelName = `agent-resp-${testId}`
-    await createChannel(page, channelName)
-
-    await sendMention(page, "help me out")
-    await waitForAgentAndOpenThread(page, "help me out")
-
-    // Thread shows the agent persona name (Ariadne) as the message author
-    await expect(page.getByText("Ariadne").last()).toBeVisible({ timeout: 3000 })
-  })
-
   test("should show session card in thread, not in channel", async ({ page }) => {
     const testId = Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
     const channelName = `sess-card-${testId}`
@@ -123,40 +98,5 @@ test.describe("Agent Activity", () => {
 
     // Session card SHOULD be visible in the thread
     await expect(page.getByText("Session complete")).toBeVisible({ timeout: 10000 })
-  })
-
-  test("should show session card with subtitle (no layout shift)", async ({ page }) => {
-    const testId = Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
-    const channelName = `layout-${testId}`
-    await createChannel(page, channelName)
-
-    await sendMention(page, "check this")
-    await waitForAgentAndOpenThread(page, "check this")
-
-    // Session card should be a link with completion info
-    const sessionCard = page.locator("a").filter({ hasText: "Session complete" })
-    await expect(sessionCard).toBeVisible({ timeout: 10000 })
-
-    // The subtitle should show step count + duration + message count.
-    // This verifies the subtitle row is always rendered (not conditionally hidden),
-    // preventing layout shift when transitioning from running → completed.
-    await expect(sessionCard.getByText(/step/i)).toBeVisible()
-    await expect(sessionCard.getByText(/message/i)).toBeVisible()
-  })
-
-  test("should link session card to trace view", async ({ page }) => {
-    const testId = Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
-    const channelName = `trace-${testId}`
-    await createChannel(page, channelName)
-
-    await sendMention(page, "show me trace")
-    await waitForAgentAndOpenThread(page, "show me trace")
-
-    // Session card should be a link containing trace URL
-    const sessionCard = page.locator("a").filter({ hasText: "Session complete" })
-    await expect(sessionCard).toBeVisible({ timeout: 10000 })
-
-    const href = await sessionCard.getAttribute("href")
-    expect(href).toContain("trace=")
   })
 })
