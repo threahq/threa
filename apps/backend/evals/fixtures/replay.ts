@@ -18,7 +18,7 @@ import {
 import { parseMarkdown } from "@threahq/prosemirror"
 import { AuthorTypes, StreamTypes } from "@threahq/types"
 import { createDatabasePool } from "../../src/db"
-import { WorkspaceAIResidencyPolicy } from "../../src/features/ai-usage"
+import { WorkspaceAIResidencyPolicy, deferSpendDeniedJob } from "../../src/features/ai-usage"
 import {
   BoundaryExtractionHandler,
   BoundaryExtractionService,
@@ -52,7 +52,7 @@ import { EventService } from "../../src/features/messaging"
 import { StreamService } from "../../src/features/streams"
 import { WorkspaceIntegrationService } from "../../src/features/workspace-integrations"
 import { OutboxDispatcher } from "../../src/lib/outbox"
-import { JobQueues, deferSpendDeniedJob, type JobDataMap } from "../../src/lib/queue"
+import { JobQueues, type JobDataMap } from "../../src/lib/queue"
 import { SIM_CLOCK_POOL_CONFIG, type SimClock } from "../framework/sim-clock"
 
 /** The memo batch-check and staleness-sweep cron cadences in server.ts. */

@@ -1,5 +1,4 @@
 import type { PoolClient } from "pg"
-import { AISpendDeniedError } from "@threahq/agent-runtime"
 import { enqueueQueuedJob, type EnqueueQueuedJobParams, type QueueManager } from "@threahq/backend-common"
 import type { JobDataMap, JobQueueName } from "./job-queue"
 
@@ -55,10 +54,3 @@ export const enqueueThreaJob: <Q extends JobQueueName>(
   client: PoolClient,
   params: EnqueueQueuedJobParams<JobDataMap, Q>
 ) => Promise<string> = enqueueQueuedJob
-
-/** How long a job blocked by an AI spend limit waits before it asks again. */
-const SPEND_DENIAL_DEFER_MS = 30 * 60 * 1000
-
-export function deferSpendDeniedJob(error: Error): number | null {
-  return error instanceof AISpendDeniedError ? SPEND_DENIAL_DEFER_MS : null
-}
