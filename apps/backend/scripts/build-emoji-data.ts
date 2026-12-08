@@ -356,6 +356,22 @@ async function main() {
     )
   }
 
+  const byEmoji = new Map(entries.map((entry) => [normalizeEmoji(entry.emoji), entry]))
+  const movedPrimaries = existing.emojis.filter(
+    (entry) => byEmoji.get(normalizeEmoji(entry.emoji))?.shortcodes[0] !== entry.shortcodes[0]
+  )
+  if (movedPrimaries.length > 0) {
+    throw new Error(
+      `${movedPrimaries.length} emoji would change their persisted primary shortcode: ` +
+        movedPrimaries
+          .map(
+            (entry) =>
+              `${entry.emoji} :${entry.shortcodes[0]}: -> ${byEmoji.get(normalizeEmoji(entry.emoji))?.shortcodes[0]}`
+          )
+          .join(", ")
+    )
+  }
+
   // Format through prettier, not bare JSON.stringify: lint-staged reformats the
   // file on commit, so unformatted output makes every regeneration a 14k-line
   // whitespace diff instead of the handful of lines that actually changed.

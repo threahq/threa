@@ -67,6 +67,14 @@ describe("Emoji Library", () => {
       expect(invalid).toEqual([])
     })
 
+    test("should list no ordinary-text emoticon when reading the dataset", () => {
+      const ordinaryText = new Set(["8)", "D:", "xp", "XD", "(:"])
+      const listed = emojiData.emojis.flatMap(({ emoji, emoticons }) =>
+        (emoticons ?? []).filter((emoticon) => ordinaryText.has(emoticon)).map((emoticon) => `${emoji} ${emoticon}`)
+      )
+      expect(listed).toEqual([])
+    })
+
     test("primary shortcode is canonical for toShortcode()", () => {
       // shortcodes[0] is the wire-format primary that toShortcode() returns
       // and is what gets persisted, displayed in tooltips, and rendered into
