@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 
+import { logger } from "../logger"
 import { PostHogLogShipper, type PostHogLogShipperParams } from "./otlp-logs"
 
 interface RecordedCall {
@@ -118,5 +119,37 @@ describe("PostHogLogShipper", () => {
     expect(shipper.stats()).toEqual({ queued: 0, droppedForOverflow: 0, droppedForParse: 0, droppedBatches: 1 })
 
     await shipper.shutdown()
+  })
+
+  test("should not call the pino logger when a batch post fails or a line is dropped", async () => {
+    const levels = ["trace", "debug", "info", "warn", "error", "fatal"] as const
+    const spies = levels.map((level) => spyOn(logger, level))
+    const stderr = spyOn(process.stderr, "write").mockImplementation(() => true)
+    try {
+      const { shipper } = createShipper({
+        maxQueue: 1,
+        fetchImpl: (async () => {
+          throw new Error("network down")
+        }) as unknown as typeof fetch,
+      })
+      shipper.write("not json")
+      shipper.write("42")
+      shipper.write(JSON.stringify({ level: 50, time: 1, msg: "first" }))
+      shipper.write(JSON.stringify({ level: 50, time: 2, msg: "second" }))
+      await shipper.flush()
+      await shipper.shutdown()
+
+      expect(Object.fromEntries(levels.map((level, i) => [level, spies[i]!.mock.calls.length]))).toEqual({
+        trace: 0,
+        debug: 0,
+        info: 0,
+        warn: 0,
+        error: 0,
+        fatal: 0,
+      })
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+      stderr.mockRestore()
+    }
   })
 })
