@@ -486,6 +486,14 @@ describe("suggestions from captured action items", () => {
     expect(await page(ada.id, 2)).toEqual({ titles: ["Ada publishes the release notes"], nextCursor: null })
   })
 
+  test("an open item behind more hidden ones than a list request ever read is on the first page", async () => {
+    await seedWorkspace()
+    await capture([{ title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id }])
+    await recordHidden(ada.id, 260)
+
+    expect(await page(ada.id, 50)).toEqual({ titles: ["Ada publishes the release notes"], nextCursor: null })
+  })
+
   test("a pending list of only hidden items comes back empty with no cursor once read to the end", async () => {
     await seedWorkspace()
     await recordHidden(ada.id, 3)

@@ -2,10 +2,9 @@ import type { Pool, PoolClient } from "pg"
 import { withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { OutboxRepository } from "../../lib/outbox"
-import { MemoRepository, type CapturedMemo } from "@threahq/memory"
+import type { CapturedMemo } from "@threahq/memory"
 import {
   KnowledgeTypes,
-  MemoStatuses,
   SavedSuggestionStatuses,
   type SavedSuggestionView,
   type SavedMessageView,
@@ -23,14 +22,6 @@ export interface SavedItemCreator {
     remindAt: Date | null
   }): Promise<SavedMessageView>
 }
-
-/**
- * Pages one list request reads while hidden pending rows (their action item
- * retired) leave it short. Bounded so a user with a long run of retired items
- * can't turn one request into an unbounded scan; past it the response comes
- * back short and its cursor resumes where the reading stopped.
- */
-const LIST_MAX_PAGES = 5
 
 export interface SavedSuggestionsServiceConfig {
   pool: Pool
@@ -102,37 +93,16 @@ export class SavedSuggestionsService {
     cursor?: string
   }): Promise<{ suggestions: SavedSuggestionView[]; nextCursor: string | null }> {
     const limit = params.limit ?? 50
-    const shown: SavedSuggestion[] = []
-    let cursor = params.cursor
-    for (let pages = 0; pages < LIST_MAX_PAGES; pages++) {
-      const rows = await SavedSuggestionsRepository.listByUser(this.pool, params.workspaceId, params.userId, {
-        status: params.status,
-        limit: limit + 1,
-        cursor,
-      })
-      const page = rows.slice(0, limit)
-      const visible =
-        params.status === SavedSuggestionStatuses.SUGGESTED ? await this.withOpenMemos(params.workspaceId, page) : page
-      const visibleIds = new Set(visible.map((row) => row.id))
-      for (const [index, row] of page.entries()) {
-        if (visibleIds.has(row.id)) shown.push(row)
-        if (shown.length === limit) {
-          const more = index < page.length - 1 || rows.length > limit
-          return { suggestions: shown.map(toSuggestionView), nextCursor: more ? row.id : null }
-        }
-      }
-      if (rows.length <= limit) return { suggestions: shown.map(toSuggestionView), nextCursor: null }
-      cursor = page[page.length - 1]!.id
+    const rows = await SavedSuggestionsRepository.listByUser(this.pool, params.workspaceId, params.userId, {
+      status: params.status,
+      limit: limit + 1,
+      cursor: params.cursor,
+    })
+    const page = rows.slice(0, limit)
+    return {
+      suggestions: page.map(toSuggestionView),
+      nextCursor: rows.length > limit ? page[page.length - 1]!.id : null,
     }
-    return { suggestions: shown.map(toSuggestionView), nextCursor: cursor ?? null }
-  }
-
-  /** Drops pending rows whose action item is no longer open. */
-  private async withOpenMemos(workspaceId: string, rows: SavedSuggestion[]): Promise<SavedSuggestion[]> {
-    const memoIds = rows.flatMap((row) => (row.memoId ? [row.memoId] : []))
-    if (memoIds.length === 0) return rows
-    const memos = await MemoRepository.findByIdsInWorkspace(this.pool, workspaceId, memoIds)
-    return rows.filter((row) => !row.memoId || memos.get(row.memoId)?.status === MemoStatuses.ACTIVE)
   }
 
   /**

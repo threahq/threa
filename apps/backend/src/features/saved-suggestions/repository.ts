@@ -1,7 +1,7 @@
 import type { Querier } from "../../db"
 import { sql } from "../../db"
 import { savedSuggestionId } from "../../lib/id"
-import { SavedSuggestionStatuses, type SavedSuggestionStatus } from "@threahq/types"
+import { MemoStatuses, SavedSuggestionStatuses, type SavedSuggestionStatus } from "@threahq/types"
 
 interface SavedSuggestionRow {
   id: string
@@ -233,17 +233,21 @@ export const SavedSuggestionsRepository = {
     const limit = opts.limit ?? 50
     const hasCursor = opts.cursor !== undefined
     const cursor = opts.cursor ?? ""
+    // A pending row whose action item is no longer open is hidden, so a long run
+    // of retired items can never push an open one off the page.
     const result = await db.query<SavedSuggestionRow>(sql`
-      SELECT ${sql.raw(COLUMNS)}
-      FROM saved_suggestions
-      WHERE workspace_id = ${workspaceId}
-        AND user_id = ${userId}
-        AND status = ${opts.status}
-        AND (${!hasCursor} OR (created_at, id) < (
+      SELECT ${sql.raw(PREFIXED_COLUMNS)}
+      FROM saved_suggestions s
+      LEFT JOIN memos m ON m.workspace_id = s.workspace_id AND m.id = s.memo_id
+      WHERE s.workspace_id = ${workspaceId}
+        AND s.user_id = ${userId}
+        AND s.status = ${opts.status}
+        AND (s.status <> ${SavedSuggestionStatuses.SUGGESTED} OR s.memo_id IS NULL OR m.status = ${MemoStatuses.ACTIVE})
+        AND (${!hasCursor} OR (s.created_at, s.id) < (
           SELECT created_at, id FROM saved_suggestions
           WHERE id = ${cursor} AND workspace_id = ${workspaceId} AND user_id = ${userId}
         ))
-      ORDER BY created_at DESC, id DESC
+      ORDER BY s.created_at DESC, s.id DESC
       LIMIT ${limit}
     `)
     return result.rows.map(mapRow)
