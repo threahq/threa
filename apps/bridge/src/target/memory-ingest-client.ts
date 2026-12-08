@@ -9,9 +9,12 @@ import { IngestRefusedError, type IngestTarget, type VouchOutcome, type VouchReq
 
 const REQUEST_TIMEOUT_MS = 30_000
 
-/** Statuses a later attempt of the same request can pass; every other 4xx is final. */
+/**
+ * Statuses a later attempt of the same request can pass; every other 4xx is final. A refused key (401, 403) is fixed by
+ * rotating it, so events wait in the queue for that instead of dying on their first attempt.
+ */
 function isTransientStatus(status: number): boolean {
-  return status >= 500 || status === 408 || status === 429
+  return status >= 500 || status === 401 || status === 403 || status === 408 || status === 429
 }
 
 async function errorCode(response: Response): Promise<{ code: string; details: unknown }> {

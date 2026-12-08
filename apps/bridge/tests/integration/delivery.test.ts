@@ -207,6 +207,23 @@ describe("slack.event delivery", () => {
     })
   })
 
+  test("3b. memory refusing the integration key is retried by the queue, so a key fixed in time loses nothing", async () => {
+    fakeIngest.answerNext(401, { error: "Invalid key", code: "INVALID_API_KEY" })
+    fakeIngest.answerNext(403, { error: "Forbidden", code: "FORBIDDEN" })
+    const eventId = await post("message")
+    await retryNow(eventId, 1)
+    await retryNow(eventId, 2)
+    const state = await settled(eventId)
+    expect({ status: state?.status, batches: sent() }).toEqual({
+      status: "delivered",
+      batches: [
+        [ADA, GENERAL, HELLO],
+        [ADA, GENERAL, HELLO],
+        [ADA, GENERAL, HELLO],
+      ],
+    })
+  })
+
   test("4. placement_changed is final: the event is dead at once with the refusal, never retried", async () => {
     fakeIngest.reject((op) => op.op === "message.upsert", "placement_changed")
     const eventId = await post("message")

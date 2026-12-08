@@ -235,7 +235,7 @@ LIMIT 50;
 - `received`: queued, not yet handled.
 - `delivered`: memory acknowledged every op.
 - `skipped`: nothing to deliver; `last_error` holds the reason.
-- `dead`: memory refused the ops for good (`last_error` starts with memory's rejection code, see the memory runbook), or the event still failed after 12 retries (`retries_exhausted: …`).
+- `dead`: memory refused the ops for good (`last_error` starts with memory's rejection code, see the memory runbook), or the event still failed after 12 retries, about 35 minutes (`retries_exhausted: …`). Memory being down and memory refusing `MEMORY_INTEGRATION_KEY` (401 or 403, a wrong or rotated key) are both retried, so a key fixed within those minutes loses no event; after that, requeue the dead rows (see [Requeue an event](#requeue-an-event)).
 
 A row holds the Slack payload, message text included, only while it is `received` or `dead`. Settling it `delivered` or `skipped` empties the payload, so the bridge keeps no text of a conversation memory is off for, and no second copy of what memory already has. To see why an event was skipped, read `last_error` and the `Skipped a Slack event` log line.
 
