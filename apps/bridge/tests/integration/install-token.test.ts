@@ -22,10 +22,12 @@ describe("install:token", () => {
   beforeAll(async () => {
     db = await createBridgeTestDatabase("install_token")
     fakeSlack = startFakeSlack()
+    const slack = new SlackClient({ baseUrl: fakeSlack.baseUrl, limiter: new MethodLimiter() })
     const deps = {
-      slack: new SlackClient({ baseUrl: fakeSlack.baseUrl, limiter: new MethodLimiter() }),
+      slack,
       installer: new SlackTokenInstaller({
         pool: db.pool,
+        slack,
         tenantId: SYNTHETIC_TENANT_ID,
         tokenSecret: SYNTHETIC_SLACK.tokenSecret,
       }),
@@ -98,6 +100,19 @@ describe("install:token", () => {
     const refused = await install(syntheticToken("U0SYNTHX1")).catch((error: { code?: string }) => error.code)
 
     expect({ refused, ...(await stored()) }).toEqual({ refused: "WRONG_TENANT", ...nothingStored })
+  })
+
+  test("2b. refuses a guest's token and stores nothing", async () => {
+    fakeSlack.replyOnce("auth.test", {
+      ok: true,
+      url: SYNTHETIC_TEAM_URL,
+      team_id: SYNTHETIC_TENANT_ID,
+      user_id: "U0SYNTHA3",
+    })
+
+    const refused = await install(syntheticToken("U0SYNTHA3")).catch((error: { code?: string }) => error.code)
+
+    expect({ refused, ...(await stored()) }).toEqual({ refused: "INSTALLER_NOT_ELIGIBLE", ...nothingStored })
   })
 
   test("3. refuses a token missing a scope the install needs, naming it", async () => {

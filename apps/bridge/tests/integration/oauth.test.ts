@@ -14,7 +14,7 @@ import { startFakeSlack, type FakeSlack } from "../support/fake-slack"
 import { routeSyntheticWorkspace, syntheticToken, SYNTHETIC_TEAM_URL } from "../support/synthetic-workspace"
 
 const COOKIE = "bridge_oauth_state"
-const INSTALLER = "U0SYNTHA3"
+const INSTALLER = "U0SYNTHA2"
 
 describe("Slack OAuth install", () => {
   let app: BridgeTestApp
@@ -202,6 +202,27 @@ describe("Slack OAuth install", () => {
 
     expect({ refused, tokens: tokens.rows, jobs: jobs.rows }).toEqual({
       refused: { status: 403, code: "WRONG_TENANT" },
+      tokens: [],
+      jobs: [],
+    })
+  })
+
+  test("6b. an install from a guest is refused and stores nothing", async () => {
+    fakeSlack.replyOnce("oauth.v2.access", {
+      ok: true,
+      authed_user: { id: "U0SYNTHA3", scope: SLACK_USER_SCOPES.join(","), access_token: syntheticToken("U0SYNTHA3") },
+      team: { id: SYNTHETIC_TENANT_ID },
+      enterprise: null,
+    })
+    const { state } = await install()
+    const refused = await errorCode(await callback({ code: "synthetic-code", state }, state))
+    const tokens = await app.db.pool.query(sql`
+      SELECT slack_user_id FROM slack_user_tokens WHERE tenant_id = ${SYNTHETIC_TENANT_ID}
+    `)
+    const jobs = await app.db.pool.query(sql`SELECT id FROM queue_messages WHERE workspace_id = ${SYNTHETIC_TENANT_ID}`)
+
+    expect({ refused, tokens: tokens.rows, jobs: jobs.rows }).toEqual({
+      refused: { status: 403, code: "INSTALLER_NOT_ELIGIBLE" },
       tokens: [],
       jobs: [],
     })

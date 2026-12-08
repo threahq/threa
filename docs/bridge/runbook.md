@@ -1,6 +1,6 @@
 # Slack bridge runbook
 
-`apps/bridge` copies one Slack workspace into the memory service (`docs/memory/runbook.md`). It holds a user token for each person who installed it, receives their Events API deliveries, and turns messages, channels, members and people into memory ingest ops. Every 10 minutes it also reconciles: it reads recent history and the user directory, and sends memory whatever an event missed. When someone installs, it backfills the last 30 days of every channel they can read.
+`apps/bridge` copies one Slack workspace into the memory service (`docs/memory/runbook.md`). It holds a user token for each person who installed it, receives their events over Socket Mode or the Events API, and turns messages, channels, members and people into memory ingest ops. Every 10 minutes it also reconciles: it reads recent history and the user directory, and sends memory whatever an event missed. When someone installs, it backfills the last 30 days of every channel they can read.
 
 The bridge reads public and private channels, Slack Connect channels included. It never reads DMs or group DMs: the Slack app asks for no DM scope, and a message event from a DM or group DM is skipped with `not_a_channel` before any Slack call. A bridge installed when it still read DMs keeps their rows in `slack_channels` but never reads them again. Memory keeps what it already received from them, and their member lists are no longer refreshed. Deactivation does not remove anyone from a member list, so someone deactivated and reactivated in Slack keeps their old DMs in memory. A token issued then keeps its DM scopes until it is revoked in Slack: revoke it and install again to drop them.
 
@@ -74,6 +74,8 @@ The manifest asks for five user scopes, `channels:history`, `groups:history`, `c
 ## Install
 
 Each person who wants their Slack channels in memory opens `https://<bridge host>/slack/install` and approves. The callback stores their token, encrypted with `SLACK_TOKEN_SECRET`, and queues a `slack.backfill` job. Installing again replaces the token and queues another backfill, which sends only what memory does not have yet.
+
+An install from someone memory would give no key (a guest, someone from another organization, or a deactivated account, read from `users.info` with their new token) is refused with 403 `INSTALLER_NOT_ELIGIBLE`, and nothing is stored. A `memory connect` started by such a person keeps polling until its link expires.
 
 Public channels need one installer in total. A private channel needs one of its own members to install.
 
