@@ -205,6 +205,12 @@ describe("agent outcomes read path", () => {
     expect(response.items.map((i) => i.id)).toContain(threadFollowUpId)
   })
 
+  test("should list a running delegation before future follow-ups on page 1 when state is outstanding", async () => {
+    const response = await service().list({ workspaceId: wsId, userId: memberId, state: "outstanding", limit: 50 })
+
+    expect(response.items.map((i) => i.id)).toEqual([channelDelegationId, expiredDelegationId, threadFollowUpId])
+  })
+
   test("omits a delegation in a private stream the viewer cannot read", async () => {
     const response = await service().list({ workspaceId: wsId, userId: memberId, state: "all", limit: 50 })
 
