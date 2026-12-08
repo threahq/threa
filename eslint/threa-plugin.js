@@ -1,5 +1,6 @@
 import { componentApiCallAllowlist } from "./allowlists/no-component-api-calls.js"
 import { errorStatusResponseAllowlist } from "./allowlists/no-error-status-response.js"
+import { scrollPositioningEffectAllowlist } from "./allowlists/no-scroll-positioning-effect.js"
 import { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 import { unscopedSqlAllowlist } from "./allowlists/workspace-scoped-sql.js"
 import { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
@@ -14,6 +15,7 @@ import noModuleMock from "./rules/no-module-mock.js"
 import noNaturalLanguageRegex from "./rules/no-natural-language-regex.js"
 import noNestedComponentDefinitions from "./rules/no-nested-component-definitions.js"
 import noQueryClientGetQueryDataInRender from "./rules/no-queryclient-getquerydata-in-render.js"
+import noScrollPositioningEffect from "./rules/no-scroll-positioning-effect.js"
 import noSqlTextAssertion from "./rules/no-sql-text-assertion.js"
 import requestInputThroughSchema from "./rules/request-input-through-schema.js"
 import preferOneObjectAssertion from "./rules/prefer-one-object-assertion.js"
@@ -27,6 +29,7 @@ export {
 } from "./patterns.js"
 export { componentApiCallAllowlist } from "./allowlists/no-component-api-calls.js"
 export { errorStatusResponseAllowlist } from "./allowlists/no-error-status-response.js"
+export { scrollPositioningEffectAllowlist } from "./allowlists/no-scroll-positioning-effect.js"
 export { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 export { componentStubAllowlist } from "./allowlists/no-component-stub.js"
 export {
@@ -52,6 +55,7 @@ const threaPlugin = {
     "prefer-one-object-assertion": preferOneObjectAssertion,
     "no-component-stub": noComponentStub,
     "no-broadcast-sequence-arithmetic": noBroadcastSequenceArithmetic,
+    "no-scroll-positioning-effect": noScrollPositioningEffect,
   },
 }
 
@@ -78,6 +82,10 @@ export const HTTP_HANDLER_FILES = ["src/**/*handlers.ts", "src/**/routes.ts", "s
 
 export function componentApiCallExemptions(packageDir) {
   return pathsUnderPackage(componentApiCallAllowlist, packageDir)
+}
+
+export function scrollPositioningEffectExemptions(packageDir) {
+  return pathsUnderPackage(scrollPositioningEffectAllowlist, packageDir)
 }
 
 export function exemptionBlock(paths, ruleNames) {

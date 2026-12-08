@@ -5,6 +5,7 @@ import threaPlugin, {
   exemptionBlock,
   floatingUiRestrictedImportPattern,
   primitiveRestrictedImportPattern,
+  scrollPositioningEffectExemptions,
 } from "../../eslint/threa-plugin.js"
 
 const dbRestrictedImportPattern = {
@@ -115,4 +116,12 @@ export default [
     rules: { "threa/no-broadcast-sequence-arithmetic": "error" },
   },
   exemptionBlock(["src/sync/contiguity.ts"], ["threa/no-broadcast-sequence-arithmetic"]),
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: { "threa/no-scroll-positioning-effect": "error" },
+  },
+  exemptionBlock(
+    ["src/**/*.test.{ts,tsx}", ...scrollPositioningEffectExemptions("apps/frontend")],
+    ["threa/no-scroll-positioning-effect"]
+  ),
 ]

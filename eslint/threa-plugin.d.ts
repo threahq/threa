@@ -35,6 +35,8 @@ export declare function unscopedSqlExemptions(packageDir: string): string[]
 export declare const errorStatusResponseAllowlist: Record<string, number>
 export declare function errorStatusResponseExemptions(packageDir: string): string[]
 export declare const HTTP_HANDLER_FILES: string[]
+export declare const scrollPositioningEffectAllowlist: Record<string, number>
+export declare function scrollPositioningEffectExemptions(packageDir: string): string[]
 
 export declare function exemptionBlock(
   paths: string[],
