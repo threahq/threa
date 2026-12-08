@@ -201,7 +201,7 @@ class MemoryLocalCopies implements DocLocalCopies {
 
 let localCopies: MemoryLocalCopies
 
-function connect(server: FakeDocServer) {
+function connect(server: FakeDocServer, options: { tabScope?: string } = {}) {
   const ydoc = new Y.Doc()
   const rejections: string[] = []
   const lost: unknown[] = []
@@ -215,6 +215,7 @@ function connect(server: FakeDocServer) {
     onRejected: (refusal) => rejections.push(refusal.code),
     onLost: (error) => lost.push(error),
     kickOperationQueue: () => kicks.push(`after ${enqueued.length}`),
+    tabScope: options.tabScope,
   })
   server.clients.add(sync)
   return { ydoc, sync, rejections, lost, enqueued, kicks, text: () => ydoc.getText("t").toString() }
@@ -719,6 +720,49 @@ describe("DocSync", () => {
       })
     })
 
+    it("should keep unsent edits and report no refusal when a post fails with 401", async () => {
+      await closeAfterTyping("saved ", { online: true })
+      const client = connect(server)
+      await client.sync.start()
+      server.failNextPost(401, "UNAUTHORIZED")
+
+      type(client.ydoc, "unsent ")
+      await vi.advanceTimersByTimeAsync(LOCAL_COPY_SAVE_MS)
+      client.sync.stop()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect({
+        rejections: client.rejections,
+        text: client.text(),
+        copy: localCopies.text,
+      }).toEqual({ rejections: [], text: "saved unsent ", copy: "saved unsent " })
+    })
+
+    it("should not duplicate a delivered edit when its block moved after the local copy was saved", async () => {
+      server.writeContent(doc(alpha, beta, gamma))
+      const first = connect(server)
+      await first.sync.start()
+      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
+      writeDoc(first.ydoc, doc(alpha, block(blockIds.b, "beta mine"), gamma))
+      await vi.advanceTimersByTimeAsync(FLUSH_CAP_MS)
+      first.sync.stop()
+      await vi.advanceTimersByTimeAsync(0)
+      online.mockRestore()
+      server.clients.delete(first.sync)
+      await server.api.postUpdate(WORKSPACE_ID, DOC_ID, bytesToBase64(Y.mergeUpdates(localCopies.copy!.unsent)))
+      server.writeContent(doc(block(blockIds.b, "beta mine theirs"), alpha, gamma), doc(alpha, gamma))
+
+      const client = connect(server)
+      await client.sync.start()
+      await client.sync.flush()
+
+      const expected = ["paragraph: beta mine theirs", "paragraph: alpha", "paragraph: gamma"]
+      expect({ client: blocksOf(client.ydoc), server: blocksOf(server.doc) }).toEqual({
+        client: expected,
+        server: expected,
+      })
+    })
+
     it("should restore queued edits saved after the copy and send them with what is typed next", async () => {
       await closeAfterTyping("copied ", { online: true })
       const queuedDoc = new Y.Doc()
@@ -791,6 +835,20 @@ describe("DocSync", () => {
         follower: expect.stringMatching(/^(?=.*from the follower )(?=.*from the leader )/),
         posts: [],
       })
+    })
+
+    it("should not relay edits between tabs when they are signed in to different accounts", async () => {
+      const accountA = connect(server, { tabScope: "threa-account-a" })
+      await accountA.sync.start()
+      const accountB = connect(server, { tabScope: "threa-account-b" })
+      await accountB.sync.start()
+      await settle()
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
+
+      type(accountB.ydoc, "typed as b ")
+      await settle()
+
+      expect({ a: accountA.text(), b: accountB.text() }).toEqual({ a: "", b: "typed as b " })
     })
 
     it("should send a following tab's edit from the leading tab", async () => {

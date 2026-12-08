@@ -118,6 +118,35 @@ describe("deliverQueuedDocUpdate", () => {
     })
   })
 
+  it("should not add the edit twice when a post response is lost and the row retries", async () => {
+    const server = new FakeServer()
+    server.write((ydoc) => writeDoc(ydoc, alpha, beta, gamma))
+    const { copy, update } = deviceWithOfflineEdit(server)
+    server.write((ydoc) => {
+      writeDoc(ydoc, alpha, gamma)
+      writeDoc(ydoc, beta, alpha, gamma)
+    })
+    const { copies } = localCopies(copy)
+    const post = server.api.postUpdate.getMockImplementation()!
+    server.api.postUpdate.mockImplementationOnce(async (ws, doc, body) => {
+      await post(ws, doc, body)
+      throw new Error("response lost")
+    })
+    const deliver = () =>
+      deliverQueuedDocUpdate({
+        workspaceId: WORKSPACE_ID,
+        docId: DOC_ID,
+        update,
+        api: server.api as unknown as DocsApi,
+        localCopies: copies,
+      })
+
+    await expect(deliver()).rejects.toThrow("response lost")
+    await deliver()
+
+    expect(blocksOf(server.doc)).toEqual(["beta mine", "alpha", "gamma"])
+  })
+
   it("should leave the edit to the tab that holds the doc open", async () => {
     vi.stubGlobal("navigator", {
       ...navigator,
