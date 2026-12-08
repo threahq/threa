@@ -241,6 +241,47 @@ describe("Slack reconciler", () => {
     })
   })
 
+  describe("a message memory refuses for good", () => {
+    async function walkTwice(): Promise<unknown> {
+      const outcome = await reconciler.backfill("U0SYNTHA1").then(
+        () => "finished",
+        (error: Error) => error.message
+      )
+      const firstWalk = sentMessageIds()
+      fakeIngest.reset()
+      beforeBatch = null
+      await reconciler.reconcile()
+      return { outcome, firstWalk, nextPass: sentMessageIds(), cursor: await cursor() }
+    }
+
+    test("3b. refused op by op, it is dropped and the rest of its page, its thread and the walk go on", async () => {
+      fakeIngest.reject((op) => op.op === "message.upsert" && op.externalId === id(m3), "placement_changed")
+
+      expect(await walkTwice()).toEqual({
+        outcome: "finished",
+        // The refused page goes out again one message at a time, which finds the refused one.
+        firstWalk: [id(m2), id(m3), id(m2), id(m3), id(r1), id(r2), id(m4), id(m5)],
+        nextPass: [],
+        cursor: { history_ts: m5.ts, backfill_done: true, version: 3 },
+      })
+    })
+
+    test("3c. refused as a whole batch, it is dropped the same way", async () => {
+      beforeBatch = async (ops) => {
+        if (ops.some((op) => op.op === "message.upsert" && op.externalId === id(m3))) {
+          fakeIngest.answerNext(400, { error: "Validation failed", code: "VALIDATION_ERROR" })
+        }
+      }
+
+      expect(await walkTwice()).toEqual({
+        outcome: "finished",
+        firstWalk: [id(m2), id(m3), id(m2), id(m3), id(r1), id(r2), id(m4), id(m5)],
+        nextPass: [],
+        cursor: { history_ts: m5.ts, backfill_done: true, version: 3 },
+      })
+    })
+  })
+
   test("4. a 429 from Slack pauses the walk and it carries on", async () => {
     fakeSlack.rateLimitNext("conversations.history", 0)
 

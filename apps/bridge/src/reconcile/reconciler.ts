@@ -69,7 +69,7 @@ function isSlackFailure(error: unknown): error is SlackApiError | SlackHttpError
 /**
  * Heals what the Events API lost, and backfills an install, by reading history the way the event worker reads one
  * message: each page goes through the planner and the delivery, and a cursor moves only once memory acknowledged the
- * page. Never infers a delete from a message missing in history (a delete is terminal and only Slack says so: an event,
+ * page, a message it refused for good dropped from it. Never infers a delete from a message missing in history (a delete is terminal and only Slack says so: an event,
  * or a tombstone standing in a deleted thread parent's place).
  *
  * A walk reads a conversation's history between its floor (the high-water mark less a day, or 30 days back for a
@@ -414,9 +414,11 @@ export class Reconciler {
   }
 
   /**
-   * A page of history or replies through the planner and the delivery. False when the caller's cursor must stay before
-   * it: memory refused it, or switched the conversation off mid-walk, and a later walk reads the page again once it is
-   * on. Its deletes and revocations go out either way.
+   * A page of history or replies through the planner and the delivery. A message memory refuses for good is logged and
+   * dropped, so one bad message cannot hold a conversation back: a refused page goes out again one message at a time,
+   * which finds it and delivers the rest. False when the caller's cursor must stay before the page: memory switched the
+   * conversation off mid-walk, and a later walk reads the page again once it is on. Its deletes and revocations go out
+   * either way. Memory being down or unreachable throws, and the next pass sends the page again.
    */
   private async deliverPage(
     session: SlackTokenSession,
@@ -426,7 +428,24 @@ export class Reconciler {
   ): Promise<boolean> {
     if (messages.length === 0) return true
     const { plan } = await this.deps.planner.planMessages(session, channelId, messages)
-    return plan === null || (await this.delivered(session, plan, context))
+    if (plan === null) return true
+    const outcome = await this.deps.delivery.deliver(session, plan)
+    if (outcome.kind === "delivered") return true
+    if (outcome.kind === "off") {
+      logger.info(context, "Memory has switched this conversation off; its cursor stays")
+      return false
+    }
+    if (messages.length > 1) {
+      for (const message of messages) {
+        if (!(await this.deliverPage(session, channelId, [message], context))) return false
+      }
+      return true
+    }
+    logger.error(
+      { ...context, ts: messages[0]!.ts, code: outcome.code, details: outcome.details },
+      "Memory refused a reconciled message for good; it is dropped and the walk goes on"
+    )
+    return true
   }
 
   /** Delivers; a refusal is logged and leaves the caller's cursor where it is, so the next pass sends it again. */
