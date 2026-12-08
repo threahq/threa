@@ -51,12 +51,29 @@ describe("errorHandler", () => {
       malformed: answer(bodyParserError("entity.parse.failed", 400)),
       oversized: answer(bodyParserError("entity.too.large", 413)),
       charset: answer(bodyParserError("charset.unsupported", 415)),
+      aborted: answer(bodyParserError("request.aborted", 400)),
       reported: reporter.calls,
     }).toEqual({
       malformed: { status: 400, body: { error: "Request body is not valid JSON", code: "INVALID_PAYLOAD" } },
       oversized: { status: 413, body: { error: "Request body is too large", code: "PAYLOAD_TOO_LARGE" } },
       charset: { status: 415, body: { error: "Request body could not be read", code: "INVALID_PAYLOAD" } },
+      aborted: { status: 400, body: { error: "Request body could not be read", code: "INVALID_PAYLOAD" } },
       reported: [],
+    })
+  })
+
+  test("leaves an error that only looks like a body-parser failure alone", () => {
+    const reporter = makeRecordingReporter()
+    const errorHandler = createErrorHandler({ analyticsReporter: reporter })
+    const res = makeRes()
+    const err = Object.assign(new Error("upstream said no"), { type: "upstream.rejected", status: 409 })
+
+    errorHandler(err, req, res, next)
+
+    expect({ status: res.statusCode, body: res.body, reported: reporter.calls.map((call) => call.error) }).toEqual({
+      status: 500,
+      body: { error: "Internal server error", code: "INTERNAL_ERROR" },
+      reported: [err],
     })
   })
 

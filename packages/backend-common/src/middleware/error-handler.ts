@@ -20,13 +20,27 @@ export function sanitizeRoutePath(path: string): string {
     .join("/")
 }
 
+/** The `type`s body-parser 2 and its raw-body reader put on the 4xx errors they throw. */
+const BODY_PARSER_CLIENT_ERROR_TYPES: ReadonlySet<string> = new Set([
+  "charset.unsupported",
+  "encoding.unsupported",
+  "entity.parse.failed",
+  "entity.too.large",
+  "entity.verify.failed",
+  "parameters.too.many",
+  "querystring.parse.rangeError",
+  "request.aborted",
+  "request.size.invalid",
+])
+
 /**
- * A body-parser failure: every one carries a string `type` and a 4xx `status`. Its message can quote the raw body, so
- * the answer is fixed text and the failure is the client's, never reported.
+ * A body-parser failure: one of its known `type`s with a 4xx `status`. Its message can quote the raw body, so the
+ * answer is fixed text and the failure is the client's, never reported.
  */
 function bodyParserFailure(err: Error): HttpError | null {
   const { type, status } = err as { type?: unknown; status?: unknown }
-  if (typeof type !== "string" || typeof status !== "number" || status < 400 || status >= 500) return null
+  if (typeof type !== "string" || !BODY_PARSER_CLIENT_ERROR_TYPES.has(type)) return null
+  if (typeof status !== "number" || status < 400 || status >= 500) return null
   if (type === "entity.too.large")
     return new HttpError("Request body is too large", { status, code: "PAYLOAD_TOO_LARGE" })
   if (type === "entity.parse.failed") {
