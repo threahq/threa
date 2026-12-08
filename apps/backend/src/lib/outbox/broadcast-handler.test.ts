@@ -396,6 +396,29 @@ describe("BroadcastHandler", () => {
     ])
   })
 
+  it("should route bot:session_restored to the session, instance and supervisor rooms when a session is restored", async () => {
+    const event = makeEvent(9n, "bot:session_restored", {
+      workspaceId: "ws_1",
+      botId: "bot_alice",
+      instanceId: "inst_42",
+      runtimeSessionId: "sess_99",
+      rootStreamId: "stream_root",
+    })
+    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event])
+
+    const { handler, completed, emitChains } = createHandler()
+    handler.handle()
+    await completed
+
+    expect(emitChains.filter((entry) => entry.eventType === "bot:session_restored").map((entry) => entry.room)).toEqual(
+      [
+        "bot:ws_1:bot:bot_alice:session:sess_99",
+        "bot:ws_1:bot:bot_alice:instance:inst_42",
+        "bot:ws_1:bot:bot_alice:supervisor",
+      ]
+    )
+  })
+
   it("narrows bot:resync routing by the most-specific target", async () => {
     const events = [
       makeEvent(5n, "bot:resync", {

@@ -6,6 +6,7 @@ import {
   BotRuntimeService,
   RuntimeE2eKeysRepository,
   BOT_RUNTIME_BIK_STALENESS_MS,
+  SUPERVISOR_HELD_CAPABILITY,
 } from "../../src/features/bot-runtimes"
 import { E2eStreamActorsRepository } from "../../src/features/e2e-streams"
 import { streamId, workspaceId, userId, messageId } from "../../src/lib/id"
@@ -241,6 +242,36 @@ describe("runtime E2E key registry", () => {
       claimedElsewhere: null,
       eligibleHere: ["rek_scoped"],
       recipientsHere: [{ keyId: "rek_scoped", publicKey: b64("scoped"), streamId: sealedStream }],
+    })
+  })
+
+  test("should unregister every key when a heartbeat sends an empty keyring", async () => {
+    const heartbeat = (e2eKeys: { keyId: string; publicKey: string }[]) =>
+      service.upsertPresenceFromBotKey({
+        workspaceId: ws,
+        botId: botA,
+        runtimeKind: "claude-code-channel",
+        instanceId: "inst_supervised",
+        status: "available",
+        acceptingInvocations: true,
+        capabilities: { [SUPERVISOR_HELD_CAPABILITY]: true },
+        e2eKeys,
+      })
+    const liveKeys = () =>
+      RuntimeE2eKeysRepository.listLiveForBot(pool, {
+        workspaceId: ws,
+        botId: botA,
+        streamId: sealedStream,
+        stalenessMs: BOT_RUNTIME_BIK_STALENESS_MS,
+      })
+
+    await heartbeat([{ keyId: "rek_dropped", publicKey: b64("dropped") }])
+    const registered = await liveKeys()
+    await heartbeat([])
+
+    expect({ registered, afterEmpty: await liveKeys() }).toEqual({
+      registered: [{ keyId: "rek_dropped", publicKey: b64("dropped"), streamId: null }],
+      afterEmpty: [],
     })
   })
 

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "bun:test"
-import { setStatusSchema, statusPresetSchema, statusDurationSchema } from "./schemas"
+import { z } from "zod"
+import { botE2eKeyringFields, setStatusSchema, statusPresetSchema, statusDurationSchema } from "./schemas"
 
 describe("setStatusSchema", () => {
   it("rejects an empty status (no emoji, blank text)", () => {
@@ -24,5 +25,15 @@ describe("statusPresetSchema", () => {
   it("rejects a preset with neither emoji nor text", () => {
     const result = statusPresetSchema.safeParse({ id: "x", emoji: null, text: null, defaultDuration: null })
     expect(result.success).toBe(false)
+  })
+})
+
+describe("botE2eKeyringFields", () => {
+  it("should keep an empty keyring when a heartbeat unregisters every key", () => {
+    const schema = z.object(botE2eKeyringFields)
+    expect({ empty: schema.parse({ e2eKeys: [] }), absent: schema.parse({}) }).toEqual({
+      empty: { e2eKeys: [] },
+      absent: {},
+    })
   })
 })

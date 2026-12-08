@@ -343,7 +343,7 @@ describe("socket room eviction on lost access", () => {
       await ownerSends(ownerSocket, otherSocket, appendParagraph, "doc:updated")
       expect(before).toEqual(["doc:updated"])
 
-      return { ...context, hostId: host.id, shareMessageId: shared.data.message.id, appendParagraph }
+      return { ...context, hostId: host.id, docId, shareMessageId: shared.data.message.id, appendParagraph }
     }
 
     test("should stop delivering the doc once the share message drops its chip", async () => {
@@ -354,6 +354,31 @@ describe("socket room eviction on lost access", () => {
         await ownerSends(ownerSocket, otherSocket, appendParagraph, "doc:updated")
 
         expect(seen).toEqual([])
+      } finally {
+        ownerSocket.disconnect()
+        otherSocket.disconnect()
+      }
+    })
+
+    test("should keep delivering the doc but not the host's threads when a member with a share grant is removed from the host", async () => {
+      const { owner, otherUser, workspaceId, ownerSocket, otherSocket, hostId, docId, appendParagraph } =
+        await sharedDoc("host-member", { hostMember: true })
+      try {
+        expect((await removeStreamMember(owner, workspaceId, hostId, otherUser.id)).status).toBe(204)
+        const seen = record(otherSocket, ["doc:updated", "stream:created"])
+        await ownerSends(ownerSocket, otherSocket, appendParagraph, "doc:updated")
+        const loaded = await owner.get<{ state: string }>(`/api/workspaces/${workspaceId}/docs/${docId}`)
+        const ydoc = new Y.Doc()
+        Y.applyUpdate(ydoc, decodeUpdateBase64(loaded.data.state))
+        const sectionBlockId = ydocToContentJson(ydoc).content?.at(-1)?.attrs?.blockId as string
+        await ownerSends(
+          ownerSocket,
+          otherSocket,
+          () => createThread(owner, workspaceId, docId, sectionBlockId),
+          "stream:created"
+        )
+
+        expect(seen).toEqual(["doc:updated"])
       } finally {
         ownerSocket.disconnect()
         otherSocket.disconnect()

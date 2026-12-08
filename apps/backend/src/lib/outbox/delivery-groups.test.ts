@@ -436,3 +436,11 @@ describe("resolveDeliveryGroups — memo:created", () => {
     expect(groups).toEqual([userGroup("usr_owner")])
   })
 })
+
+describe("resolveDeliveryGroups — fallthrough", () => {
+  it("should route to browsers only when an event type has no explicit branch", () => {
+    expect(resolveDeliveryGroups(event("unrouted:test" as OutboxEventType, { workspaceId: "ws_1" }))).toEqual([
+      BROWSE_GROUP,
+    ])
+  })
+})
