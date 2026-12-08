@@ -272,7 +272,7 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
     roomStreamId: stream.rootStreamId ?? stream.id,
   }
   const memoAudienceBrowses = await audienceBrowses(db, threaMemoryQueries, workspaceId, memoBrowseAudience)
-  const memoryModeStream = stream.rootStreamId ? await findMemoryModeStream(db, workspaceId, stream.id) : stream
+  const memoryModeStream = await findMemoryModeStream(db, workspaceId, stream.id)
   const selfKnowledge: SelfKnowledge =
     stream.e2eEnabled === true
       ? { sealed: true }

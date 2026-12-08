@@ -129,7 +129,7 @@ export async function findMemoryModeStream(
  * reflective session capture all ask, so `off` means the same on each. The
  * explicit `save_memo` tool is deliberately not gated here.
  */
-export function isMemoryAutomationOn<S extends { memoryMode?: MemoryMode }>(
+export function isMemoryAutomationOn<S extends { memoryMode: MemoryMode }>(
   memoryModeStream: S | null
 ): memoryModeStream is S {
   return memoryModeStream !== null && memoryModeStream.memoryMode !== MemoryModes.OFF
