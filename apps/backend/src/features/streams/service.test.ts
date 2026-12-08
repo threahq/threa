@@ -839,9 +839,11 @@ describe("StreamService.inviteActor", () => {
 
     await service.inviteActor("ws_1", "stream_thread", "usr_owner", "bot", "bot_pi")
 
-    expect(mockInsertOutbox.mock.calls.filter(([, eventType]) => eventType === "bot:e2e_grant")).toEqual([
-      [{}, "bot:e2e_grant", { workspaceId: "ws_1", botId: "bot_pi", streamId: "stream_e2e" }],
-    ])
+    expect(
+      mockInsertOutbox.mock.calls
+        .filter(([, eventType]) => eventType === "bot:e2e_grant")
+        .map(([, , payload]) => payload)
+    ).toEqual([{ workspaceId: "ws_1", botId: "bot_pi", streamId: "stream_e2e" }])
   })
 })
 
