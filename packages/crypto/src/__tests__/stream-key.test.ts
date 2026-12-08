@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { ATTACHMENT_AAD } from "../attachment"
 import { bytesToBase64, utf8Decode } from "../encoding"
 import { buildMessageAad } from "../envelope"
 import { exportPublicKey, generateKeyPair } from "../hpke"
@@ -299,5 +300,31 @@ describe("buildWrapAad", () => {
     expect(() => buildWrapAad({ streamId: "s1", keyGeneration: 1, recipientKeyId: "uik|1" })).toThrow(
       /must not contain/
     )
+  })
+})
+
+describe("persisted AAD layouts", () => {
+  it("should build every AAD as its pinned byte layout when given fixed slot inputs", () => {
+    expect({
+      message: utf8Decode(buildMessageAad({ streamId: "stream_1", messageId: "msg_1", senderId: "usr_1" })),
+      wrap: utf8Decode(buildWrapAad({ streamId: "stream_1", keyGeneration: 2, recipientKeyId: "uik_1" })),
+      name: utf8Decode(buildNameAad({ streamId: "stream_1", keyGeneration: 2 })),
+      summary: utf8Decode(buildSummaryAad({ streamId: "stream_1", keyGeneration: 2 })),
+      decision: utf8Decode(
+        buildDecisionAad({ streamId: "stream_1", decisionId: "decision_1", requesterBotId: "bot_1" })
+      ),
+      decisionNote: utf8Decode(
+        buildDecisionNoteAad({ streamId: "stream_1", decisionId: "decision_1", decidedBy: "usr_1" })
+      ),
+      attachment: utf8Decode(ATTACHMENT_AAD),
+    }).toEqual({
+      message: "stream_1|msg_1|usr_1",
+      wrap: "stream_1|2|uik_1",
+      name: "stream_1|name|2",
+      summary: "stream_1|summary|2",
+      decision: "stream_1|decision|decision_1|bot_1",
+      decisionNote: "stream_1|decision-note|decision_1|usr_1",
+      attachment: "threa-attachment-v1",
+    })
   })
 })
