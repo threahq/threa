@@ -159,7 +159,7 @@ describe("registerCallGateway call:join", () => {
       mock(() => {})
     )
 
-    expect(emit.mock.calls.map(([event]) => event).filter((event) => event === "call:endpoint:closed")).toEqual([])
+    expect(emit).not.toHaveBeenCalledWith("call:endpoint:closed", expect.anything())
   })
 
   it("rejects a removed participant with the service's HttpError code", async () => {

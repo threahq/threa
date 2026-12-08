@@ -308,9 +308,9 @@ describe("Dynamic plaintext stream naming", () => {
         ...testMessageContent("Aside about lunar gardening"),
       })
     })
-    let existingTitles: string[] | null = null
+    const seen: { existingTitles: string[] | null } = { existingTitles: null }
     const service = buildService(async (input) => {
-      existingTitles = input.existingTitles
+      seen.existingTitles = input.existingTitles
       return { action: "rename", title: "Lunar gardening" }
     })
 
@@ -319,7 +319,7 @@ describe("Dynamic plaintext stream naming", () => {
       "job_aside"
     )
 
-    expect(existingTitles).toEqual(["My own aside"])
+    expect(seen.existingTitles).toEqual(["My own aside"])
   })
 
   test("a manual rename during evaluation invalidates the generated result", async () => {
