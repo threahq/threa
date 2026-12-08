@@ -30,11 +30,9 @@ export const INSTALLED_PAGE = page(
   "Slack connected",
   "Your Slack history is being copied into memory. You can close this page."
 )
-export const NOT_ELIGIBLE_PAGE = page(
-  403,
-  "No memory key for this account",
-  "Slack is connected, but this Slack account cannot get a memory key: guests, people from other organizations and deactivated accounts cannot sign in to memory."
-)
+export const NOT_ELIGIBLE_TEXT =
+  "Guests, people from other organizations and deactivated accounts cannot get a memory key."
+export const NOT_ELIGIBLE_PAGE = page(403, "No memory key for this account", NOT_ELIGIBLE_TEXT)
 export const LINK_NOT_FOUND_PAGE = page(
   404,
   "This sign-in expired",

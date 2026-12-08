@@ -207,6 +207,28 @@ describe("Slack sign-in for memory connect", () => {
     })
   })
 
+  test("5b. a guest's sign-in ends on the no-key page, storing no token and asking memory nothing", async () => {
+    fakeSlack.replyOnce("oauth.v2.access", {
+      ok: true,
+      authed_user: { id: "U0SYNTHA3", scope: SLACK_USER_SCOPES.join(","), access_token: syntheticToken("U0SYNTHA3") },
+      team: { id: SYNTHETIC_TENANT_ID },
+      enterprise: null,
+    })
+    const { state } = await connect()
+
+    expect({
+      page: await page(await callback(state)),
+      tokens: await storedTokenUsers(),
+      batches: fakeIngest.batches.length,
+      vouches: fakeIngest.vouches.length,
+    }).toEqual({
+      page: { status: 403, location: null, ...pageHeaders, title: "No memory key for this account" },
+      tokens: [],
+      batches: 0,
+      vouches: 0,
+    })
+  })
+
   test("6. a callback without the cookie is 400, does not vouch, and leaves the state unused", async () => {
     const { state } = await connect()
     const response = await callback(state, null)

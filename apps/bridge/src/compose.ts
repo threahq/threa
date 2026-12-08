@@ -148,7 +148,7 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
         pool,
         slack: slackClient,
         config: slack,
-        installer: new SlackTokenInstaller({ pool, tenantId, tokenSecret: slack.tokenSecret }),
+        installer: new SlackTokenInstaller({ pool, slack: slackClient, tenantId, tokenSecret: slack.tokenSecret }),
         publicUrl: deps.publicUrl,
         target,
         reconciler,

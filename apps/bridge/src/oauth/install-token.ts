@@ -1,5 +1,6 @@
 import type { SlackClient } from "../slack/client"
 import type { SlackTokenInstaller } from "./installer"
+import { NOT_ELIGIBLE_TEXT } from "./pages"
 import { SLACK_USER_SCOPES } from "./service"
 
 /**
@@ -21,12 +22,13 @@ export async function installPastedToken(
   const missing = SLACK_USER_SCOPES.filter((scope) => !granted.has(scope))
   if (missing.length > 0) throw new Error(`The token lacks the scopes ${missing.join(", ")}; check the app's manifest`)
 
-  await deps.installer.install({
+  const installed = await deps.installer.install({
     slackUserId: identity.user_id,
     token,
     scopes,
     teamId: identity.team_id,
     teamUrl: identity.url,
   })
+  if (installed === "not_eligible") throw new Error(NOT_ELIGIBLE_TEXT)
   return { slackUserId: identity.user_id, teamUrl: identity.url }
 }

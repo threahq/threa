@@ -36,9 +36,10 @@ const invalidState = () =>
 
 /**
  * `installed`: a plain install. `signed_in`: a `memory connect` sign-in memory accepted; send the browser to
- * `finishUrl`. The rest end a sign-in whose install succeeded: `not_eligible` (memory gives this user no key),
- * `link_not_found` (memory's link is unknown, used or expired) and `failed` (memory unreachable, refused the author or
- * named a finish page off its own origin).
+ * `finishUrl`. `not_eligible`: memory gives this user no key, so the bridge stored nothing, or memory refused the
+ * sign-in of an install that stands. The rest end a sign-in whose install succeeded: `link_not_found` (memory's link
+ * is unknown, used or expired) and `failed` (memory unreachable, refused the author or named a finish page off its own
+ * origin).
  */
 export type InstallOutcome =
   | { kind: "installed" }
@@ -121,13 +122,14 @@ export class SlackOAuthService {
 
     const { authed_user: user } = access
     const identity = await slack.authTest(user.access_token)
-    await installer.install({
+    const installed = await installer.install({
       slackUserId: user.id,
       token: user.access_token,
       scopes: user.scope,
       teamId: access.team?.id ?? identity.team_id,
       teamUrl: identity.url,
     })
+    if (installed === "not_eligible") return { kind: "not_eligible" }
     if (consumed.linkToken === null) return { kind: "installed" }
     return this.signIn(user.id, consumed.linkToken)
   }

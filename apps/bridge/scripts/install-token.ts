@@ -21,10 +21,11 @@ const pool = createDatabasePool(config.databaseUrl)
 let exitCode = 0
 try {
   await runMigrations(pool, BRIDGE_MIGRATION_DIRS)
+  const slack = new SlackClient({ limiter: new MethodLimiter() })
   const installed = await installPastedToken(
     {
-      slack: new SlackClient({ limiter: new MethodLimiter() }),
-      installer: new SlackTokenInstaller({ pool, tenantId: config.tenantId, tokenSecret: config.tokenSecret }),
+      slack,
+      installer: new SlackTokenInstaller({ pool, slack, tenantId: config.tenantId, tokenSecret: config.tokenSecret }),
     },
     token
   )

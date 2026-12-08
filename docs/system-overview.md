@@ -225,14 +225,14 @@ WebSocket connections bypass the router entirely. The frontend fetches `/api/wor
 
 **What:** The GAM engine (`packages/memory`) run on its own, outside Threa. A source such as a chat bridge pushes authors, containers, members and messages into it; people query the memos it extracts. It has no browser surface and no users of its own beyond what the source ingests.
 
-**Deployed on:** Railway. Docker image from `Dockerfile.memory`, service config `apps/memory/railway.toml`, health check `/readyz`.
+**Deployed on:** wherever its operator runs it; Threa runs no instance. Docker image from `Dockerfile.memory`. On Railway, service config `apps/memory/railway.toml` and health check `/readyz`; on Google Cloud Run, `docs/memory/gcp.md`; locally, `docker-compose.memory.yml`.
 
-**Deploy trigger:** Automatic on merge to `main` once the Railway service exists.
+**Deploy trigger:** On Railway, automatic on merge to `main` once the service exists; elsewhere, by its operator.
 
 **Key infrastructure dependencies:**
 
 - PostgreSQL 17 + pgvector (its own database, not Threa's) — record tables, memory tables, job queue, outbox, keys and ingest bookkeeping; migrations from `packages/backend-common`, `packages/record`, `packages/memory` and `apps/memory` run on boot
-- OpenRouter — AI model gateway, with an optional per-workspace daily spend cap
+- AI providers: OpenRouter by default, or Anthropic, OpenAI and others directly through `MEMORY_MODEL_OVERRIDES`, with an optional daily spend cap
 
 **Endpoints:**
 
@@ -251,21 +251,21 @@ Integration keys are minted with scripts; personal keys with a script or by `mem
 
 ## Slack Bridge
 
-**What:** `apps/bridge` copies one Slack workspace into the memory service (untested on Enterprise Grid, see `docs/bridge/runbook.md`). People install the Slack app with their own user token; the bridge receives their Events API events, reads history with their tokens, and sends authors, channels, members, messages, edits and deletes to memory's ingest API. Read-only on Slack.
+**What:** `apps/bridge` copies one Slack workspace into the memory service (untested on Enterprise Grid, see `docs/bridge/runbook.md`). Full members install the Slack app with their own user token; an install from a guest, external or deactivated account is refused. The bridge receives Slack events over Socket Mode or the Events API, reads history with the installers' tokens, and sends authors, channels, members, messages, edits and deletes to memory's ingest API. `SLACK_CHANNEL_ALLOWLIST` limits it to listed channels. Read-only on Slack, and never reads DMs.
 
-**Deployed on:** Railway, one replica (Slack rate limits are paced in process). Docker image from `Dockerfile.bridge`, service config `apps/bridge/railway.toml`, health check `/health`.
+**Deployed on:** wherever its operator runs it, always one replica (Slack rate limits are paced in process); Threa runs no instance. Docker image from `Dockerfile.bridge`, health check `/health`. On Railway, service config `apps/bridge/railway.toml`; on Google Cloud Run, `docs/memory/gcp.md`; locally, `docker-compose.memory.yml --profile bridge`.
 
-**Deploy trigger:** Automatic on merge to `main` once the Railway service exists.
+**Deploy trigger:** On Railway, automatic on merge to `main` once the service exists; elsewhere, by its operator.
 
 **Key infrastructure dependencies:**
 
 - PostgreSQL 17 (its own database) — sealed user tokens, the Slack mirror, received events, history cursors, OAuth states, job queue; migrations from `packages/backend-common` and `apps/bridge` run on boot
-- Slack Web API and Events API
+- Slack Web API, and Socket Mode (`SLACK_APP_TOKEN`) or the Events API (`SLACK_SIGNING_SECRET`) for events
 - Memory service — ingest API, with an integration key
 
 **Endpoints:**
 
-- `POST /slack/events` — Slack Events API (signed with the app's signing secret)
+- `POST /slack/events` — Slack Events API (signed with the app's signing secret), when events arrive over HTTP rather than Socket Mode
 - `GET /slack/install`, `GET /slack/oauth/callback` — a person installs their user token
 - `GET /slack/connect` — a `memory connect` sign-in: installs the person's token, then vouches for them to memory
 

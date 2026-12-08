@@ -480,7 +480,7 @@
     },
     "packages/cli": {
       "name": "@threahq/cli",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "bin": {
         "cli": "./src/cli.ts",
         "memory": "./src/memory-cli.ts",
