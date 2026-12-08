@@ -227,7 +227,7 @@ describe("workspace bootstrap handler", () => {
 
   it("should read the sync head before any snapshot query when bootstrapping", async () => {
     let snapshotReads = 0
-    let snapshotReadsWhenHeadResolved: number | null = null
+    let snapshotReadsWhenHeadResolved = -1
     spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockImplementation(async () => {
       await Promise.resolve()
       snapshotReadsWhenHeadResolved = snapshotReads
