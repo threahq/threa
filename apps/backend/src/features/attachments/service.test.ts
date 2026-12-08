@@ -10,6 +10,7 @@ import { VideoStoryboardRepository } from "./storyboard"
 import {
   AttachmentService,
   buildUploadParams,
+  e2eUploadFlagSchema,
   E2E_PLACEHOLDER_FILENAME,
   E2E_PLACEHOLDER_MIME_TYPE,
   type UploadedFileFacts,
@@ -437,6 +438,36 @@ describe("buildUploadParams", () => {
     expect(params.mimeType).not.toBe(file.mimeType)
     // Ciphertext size is the one fact that can't be hidden — it's the S3 object.
     expect(params.sizeBytes).toBe(2048)
+  })
+})
+
+describe("e2eUploadFlagSchema", () => {
+  it("reads only the form string 'true' or a JSON true as an E2E upload, and never rejects the body", () => {
+    const flag = (body: unknown) => e2eUploadFlagSchema.parse(body)
+
+    expect({
+      absentBody: flag(undefined),
+      nullBody: flag(null),
+      arrayBody: flag(["true"]),
+      noField: flag({}),
+      formTrue: flag({ e2e: "true" }),
+      jsonTrue: flag({ e2e: true }),
+      formFalse: flag({ e2e: "false" }),
+      jsonFalse: flag({ e2e: false }),
+      upperCase: flag({ e2e: "TRUE" }),
+      repeated: flag({ e2e: ["true", "true"] }),
+    }).toEqual({
+      absentBody: false,
+      nullBody: false,
+      arrayBody: false,
+      noField: false,
+      formTrue: true,
+      jsonTrue: true,
+      formFalse: false,
+      jsonFalse: false,
+      upperCase: false,
+      repeated: false,
+    })
   })
 })
 
