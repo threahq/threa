@@ -539,7 +539,7 @@ describe("Slack reconciler", () => {
   test("12a. a thread deleted with all its replies is forgotten, and the threads after it still heal", async () => {
     const laterTs = tsAgo(2 * DAY, 350)
     const q1 = syntheticMessage(tsAgo(3 * HOUR, 351), "U0SYNTHA2", "A reply to a later thread", { thread_ts: laterTs })
-    const later = syntheticMessage(laterTs, "U0SYNTHA1", "A later thread parent", {
+    const later: SyntheticMessage = syntheticMessage(laterTs, "U0SYNTHA1", "A later thread parent", {
       thread_ts: laterTs,
       reply_count: 1,
       latest_reply: q1.ts,
