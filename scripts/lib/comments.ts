@@ -1,8 +1,8 @@
 import ts from "typescript"
 
-
 const TOOL_DIRECTIVE =
   /^(?:\/\/\/?|\/\*+|#)\s*(?:eslint|oxlint|@ts-|prettier-ignore|biome-ignore|istanbul |c8 |v8 |global |@jsx|@vite-ignore|webpack|[#@]__PURE__|[#@] sourceMappingURL|@vitest-environment|@jest-environment|@refresh |INV-\d+-allow:|<reference |<amd|shellcheck |syntax=|escape=|yaml-language-server:|stylelint-|tailwind)/
+const EMBEDDED_LANGUAGE_TAG = /^\/\*\s*(?:GraphQL|graphql|gql|sql|SQL|html|css)\s*\*\/$/
 const JS_TYPE_ANNOTATION = /^\/\*\*\s*@(?:type|typedef|satisfies|param\s*\{|returns?\s*\{|template|import)\b/
 const LICENSE = /\b(?:copyright|spdx-license-identifier)\b|^\/\*!/i
 
@@ -26,7 +26,7 @@ export function languageOf(path: string): Language | null {
 
 export function isKeptComment(text: string, opts: { line: number; javascript: boolean }): boolean {
   if (opts.line === 1 && text.startsWith("#!")) return true
-  if (TOOL_DIRECTIVE.test(text.trimStart())) return true
+  if (TOOL_DIRECTIVE.test(text.trimStart()) || EMBEDDED_LANGUAGE_TAG.test(text.trim())) return true
   if (LICENSE.test(text)) return true
   if (opts.javascript && JS_TYPE_ANNOTATION.test(text)) return true
   return false
@@ -67,7 +67,10 @@ function tsComments(path: string, src: string, publishedApi: boolean): CommentSp
   return spans
 }
 
-export function scanComments(src: string, syntax: { line?: string[]; block?: [string, string][]; quotes: string[]; dollar?: boolean }): CommentSpan[] {
+export function scanComments(
+  src: string,
+  syntax: { line?: string[]; block?: [string, string][]; quotes: string[]; dollar?: boolean }
+): CommentSpan[] {
   const spans: CommentSpan[] = []
   let i = 0
   while (i < src.length) {
@@ -119,7 +122,8 @@ function hashComments(src: string): CommentSpan[] {
       spans.push({ start: offset + indent, end: offset + line.length, text: trimmed })
     } else if (inBlockScalar < 0) {
       const match = /\s#\s.*$/.exec(stripQuoted(line))
-      if (match) spans.push({ start: offset + match.index + 1, end: offset + line.length, text: line.slice(match.index + 1) })
+      if (match)
+        spans.push({ start: offset + match.index + 1, end: offset + line.length, text: line.slice(match.index + 1) })
       if (/:\s*[|>][-+]?\s*$/.test(line)) inBlockScalar = indent
     }
     offset += line.length + 1
@@ -142,7 +146,13 @@ function astroComments(path: string, src: string): CommentSpan[] {
     }
     templateStart = fence[0].length
   }
-  for (const span of scanComments(src.slice(templateStart), { block: [["<!--", "-->"], ["{/*", "*/}"]], quotes: [] })) {
+  for (const span of scanComments(src.slice(templateStart), {
+    block: [
+      ["<!--", "-->"],
+      ["{/*", "*/}"],
+    ],
+    quotes: [],
+  })) {
     spans.push({ start: span.start + templateStart, end: span.end + templateStart, text: span.text })
   }
   return spans
@@ -158,7 +168,9 @@ export function findComments(path: string, src: string, publishedApi: boolean): 
     case "ts":
       return tsComments(path, src, publishedApi)
     case "sql":
-      return scanComments(src, { line: ["--"], block: [["/*", "*/"]], quotes: ["'", '"'], dollar: true }).filter(keepLine)
+      return scanComments(src, { line: ["--"], block: [["/*", "*/"]], quotes: ["'", '"'], dollar: true }).filter(
+        keepLine
+      )
     case "css":
       return scanComments(src, { block: [["/*", "*/"]], quotes: ["'", '"'] }).filter(keepLine)
     case "html":

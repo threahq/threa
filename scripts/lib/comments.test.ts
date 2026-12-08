@@ -11,8 +11,9 @@ describe("findComments", () => {
       "// Copyright 2026 Example",
       "// eslint-disable-next-line no-console -- debugging aid",
       "// @ts-expect-error untyped",
-      "/// <reference types=\"vitest\" />",
+      '/// <reference types="vitest" />',
       "// INV-63-allow: closing menu",
+      "const q = /* GraphQL */ `query { a }`",
       "// explains the loop",
       "const a = /* inline */ 1",
     ].join("\n")
@@ -20,7 +21,8 @@ describe("findComments", () => {
   })
 
   test("should keep TSDoc only on the exported API of a published package", () => {
-    const src = "/** Public. */\nexport function a() {}\n/** Internal. */\nfunction b() {}\nexport interface C {\n  /** Field. */\n  d: string\n}\n"
+    const src =
+      "/** Public. */\nexport function a() {}\n/** Internal. */\nfunction b() {}\nexport interface C {\n  /** Field. */\n  d: string\n}\n"
     expect({
       published: findComments("x.ts", src, true).map((span) => span.text),
       internal: findComments("x.ts", src, false).map((span) => span.text),
@@ -35,7 +37,8 @@ describe("findComments", () => {
   })
 
   test("should not treat markers inside SQL strings or dollar-quoted bodies as comments", () => {
-    const sql = "SELECT '--not' AS a; -- real\nCREATE FUNCTION f() RETURNS int AS $$ SELECT 1 -- body $$ LANGUAGE sql;\n"
+    const sql =
+      "SELECT '--not' AS a; -- real\nCREATE FUNCTION f() RETURNS int AS $$ SELECT 1 -- body $$ LANGUAGE sql;\n"
     expect(findComments("x.sql", sql, false).map((span) => span.text)).toEqual(["-- real"])
   })
 
