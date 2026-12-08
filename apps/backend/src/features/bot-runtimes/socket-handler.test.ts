@@ -236,6 +236,61 @@ describe("attachBotNamespace bot:hello", () => {
     expect(ack.mock.calls[0]?.[0]).toMatchObject({ ok: true })
   })
 
+  it("should omit claimToken and claimedByInstanceId from bootstrap invocations when hello returns owned claims", async () => {
+    const now = new Date("2026-05-26T12:00:00Z")
+    const claimed = {
+      id: "binv_claimed",
+      workspaceId: "ws_1",
+      rootStreamId: "stream_root",
+      activeStreamId: "stream_root",
+      sourceMessageId: "msg_src",
+      responseStreamId: "stream_root",
+      actorType: "bot",
+      actorId: "bot_alice",
+      trigger: "active-scratchpad",
+      requiredCapability: "active-scratchpad",
+      promptMarkdown: "do a thing",
+      sourceMessageRevision: 1,
+      claimedSourceMessageRevision: 1,
+      claimedInputUpdateMode: null,
+      cancellationReason: null,
+      authorUserId: "usr_owner",
+      mentionedActorSlugs: [],
+      targetInstanceId: null,
+      targetRuntimeSessionId: null,
+      metadata: {},
+      status: "claimed",
+      claimedByInstanceId: "inst_sibling",
+      claimedRuntimeSessionId: null,
+      claimedRuntimeSessionClaimToken: null,
+      claimToken: "tok_sibling_secret",
+      claimExpiresAt: now,
+      attempts: 1,
+      errorMessage: null,
+      createdAt: now,
+      updatedAt: now,
+      completedAt: null,
+    } as BotInvocation
+    const { socket } = setup({
+      getBootstrapForRuntime: async () => makeBootstrap({ available: [claimed], ownedClaims: [claimed] }),
+    })
+    const ack = mock((_r: BotHelloResponse) => {})
+
+    await socket.trigger("bot:hello", VALID_HELLO, ack)
+
+    const response = ack.mock.calls[0]?.[0]
+    const serialized = response?.ok ? [...response.availableInvocations, ...response.ownedClaims] : []
+    expect(
+      serialized.map((invocation) => ({
+        id: invocation.id,
+        leaked: Object.keys(invocation).filter((key) => key === "claimToken" || key === "claimedByInstanceId"),
+      }))
+    ).toEqual([
+      { id: "binv_claimed", leaked: [] },
+      { id: "binv_claimed", leaked: [] },
+    ])
+  })
+
   it("rejects a second bot:hello on the same connection", async () => {
     const { socket } = setup()
     const ack1 = mock((_r: BotHelloResponse) => {})

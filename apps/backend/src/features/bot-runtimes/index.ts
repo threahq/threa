@@ -4,7 +4,7 @@ export {
   BotRuntimeInstanceRepository,
   BOT_RUNTIME_BIK_STALENESS_MS,
   BotRuntimeSessionLinkRepository,
-  StreamActiveActorRepository,
+  StreamActiveActorReadRepository as StreamActiveActorRepository,
   type BotInvocation,
   type BotRuntimeInstance,
   type BotRuntimeSessionLink,

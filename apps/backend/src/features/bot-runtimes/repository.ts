@@ -518,6 +518,9 @@ export const StreamActiveActorRepository = {
   },
 }
 
+export const StreamActiveActorReadRepository: Omit<typeof StreamActiveActorRepository, "upsert"> =
+  StreamActiveActorRepository
+
 export const BotRuntimeInstanceRepository = {
   async findLatestForBot(db: Querier, workspaceId: string, botId: string): Promise<BotRuntimeInstance | null> {
     const result = await db.query<BotRuntimeInstanceRow>(
