@@ -1,7 +1,8 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
+import type { Server } from "socket.io"
 import { withClient } from "./setup"
-import { AgentSessionRepository, SessionStatuses } from "../../src/features/agents"
+import { AgentSessionRepository, SessionStatuses, TraceEmitter } from "../../src/features/agents"
 import { streamId, workspaceId, sessionId, personaId, messageId, stepId } from "../../src/lib/id"
 import { AgentStepTypes } from "@threahq/types"
 import { setupTestDatabase } from "./setup"
@@ -394,6 +395,54 @@ describe("Agent Session - Concurrency", () => {
         companion: personaSessionId,
         companionAgain: null,
       })
+    })
+  })
+})
+
+describe("Agent Session - substep snapshots", () => {
+  const testWorkspaceId = workspaceId()
+  let pool: Pool
+
+  beforeAll(async () => {
+    pool = await setupTestDatabase()
+  })
+
+  afterAll(async () => {
+    await pool.end()
+  })
+
+  test("should store a substep snapshot as a JSON string and leave a finalized step unchanged when the snapshot lands after completion", async () => {
+    const testSessionId = sessionId()
+    await AgentSessionRepository.insert(pool, {
+      workspaceId: testWorkspaceId,
+      id: testSessionId,
+      streamId: streamId(),
+      personaId: personaId(),
+      triggerMessageId: messageId(),
+      status: SessionStatuses.RUNNING,
+      serverId: "test-server",
+    })
+    const io = { to: () => io, emit: () => true } as unknown as Server
+    const trace = new TraceEmitter({ io, pool }).forSession({
+      sessionId: testSessionId,
+      workspaceId: testWorkspaceId,
+      streamId: "stream_1",
+      triggerMessageId: "msg_1",
+      personaName: "Ariadne",
+    })
+    const readContent = async () =>
+      (await AgentSessionRepository.findStepsBySession(pool, testWorkspaceId, testSessionId))[0]?.content
+    const running = [{ text: "searching", at: "2026-01-01T00:00:00.000Z" }]
+
+    const step = await trace.startStep({ stepType: AgentStepTypes.TOOL_CALL })
+    await step.updateSubsteps(running)
+    const midRun = await readContent()
+    await step.complete({ content: "final result" })
+    await step.updateSubsteps([...running, { text: "late", at: "2026-01-01T00:00:01.000Z" }])
+
+    expect({ midRun, finalized: await readContent() }).toEqual({
+      midRun: JSON.stringify({ substeps: running }),
+      finalized: "final result",
     })
   })
 })
