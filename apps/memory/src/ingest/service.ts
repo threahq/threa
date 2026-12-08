@@ -649,12 +649,13 @@ class IngestBatch {
     return threadId
   }
 
+  /** A delete is terminal: it applies whatever its version, once; a message already deleted answers stale. */
   private async applyDeletes(entries: Indexed<OpOf<"message.delete">>[]): Promise<void> {
     const deletions: Array<{ id: string; deletedAt: string }> = []
     const refWrites: IngestRefWrite[] = []
     for (const { index, op } of this.latest(entries, (op) => op.externalId)) {
       const ref = this.refs.get(refKey("message", op.externalId))
-      if (ref && ref.externalVersion >= op.version) {
+      if (ref?.state === "deleted") {
         this.stale(index)
         continue
       }
@@ -679,7 +680,7 @@ class IngestBatch {
         externalId: op.externalId,
         recordId,
         state: "deleted",
-        version: op.version,
+        version: Math.max(op.version, ref?.externalVersion ?? 0),
         permalink: null,
       }
       refWrites.push(write)

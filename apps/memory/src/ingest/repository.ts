@@ -325,6 +325,7 @@ export const IngestRepository = {
             permalink = COALESCE(EXCLUDED.permalink, ingest_refs.permalink),
             container_kind = EXCLUDED.container_kind, external = EXCLUDED.external, updated_at = NOW()
         WHERE ingest_refs.external_version < EXCLUDED.external_version
+           OR (EXCLUDED.state = 'deleted' AND ingest_refs.state <> 'deleted')
     `)
   },
 

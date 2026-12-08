@@ -200,6 +200,34 @@ describe("ingest API", () => {
     expect(eventsAfterDelete.map(({ type }) => type)).toEqual(["message:created", "message:deleted"])
   })
 
+  test("a delete that arrives after a newer edit still applies, and a re-sent edit is then stale", async () => {
+    const ws = await setUpWorkspace()
+    const original = message(PUBLIC, 10, ADA, "said once")
+
+    const [created] = await ingest(ws, [original])
+    await ingest(ws, [edit(original, 30, "said twice")])
+    const [deleted] = await ingest(ws, [remove(original.externalId, 20)])
+    const [resent] = await ingest(ws, [edit(original, 30, "said twice")])
+    const [again] = await ingest(ws, [remove(original.externalId, 40)])
+    const messageId = recordIdOf(created)!
+
+    expect({
+      deleted,
+      resent,
+      again,
+      row: await messageRow(ws.workspaceId, messageId),
+      ref: await refOf(ws.workspaceId, "message", original.externalId),
+      events: (await messageEvents(ws.workspaceId)).map(({ type }) => type),
+    }).toEqual({
+      deleted: { index: 0, status: "applied", recordId: messageId },
+      resent: { index: 0, status: "stale" },
+      again: { index: 0, status: "stale" },
+      row: expect.objectContaining({ content_markdown: "said twice", deleted_at: new Date(isoAt(20)) }),
+      ref: { record_id: messageId, state: "deleted", external_version: String(at(30)) },
+      events: ["message:created", "message:edited", "message:deleted"],
+    })
+  })
+
   test("an edit that changes the content and a delete each add one to the message's revision; a re-send of the same content adds none", async () => {
     const ws = await setUpWorkspace()
     const original = message(PUBLIC, 10, ADA, "first draft")
