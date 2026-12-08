@@ -12,15 +12,22 @@ export function cutText(text: string, max: number): string {
 }
 
 /**
+ * Two messages sent within this of each other were sent at the same moment.
+ * Placement shows context up to this long after the new message, and the
+ * prompt renders anything that close as "just now".
+ */
+export const SAME_MOMENT_MS = 60_000
+
+/**
  * Age of `date` relative to `reference` (the new message), rendered for the
- * prompt: "just now", "5m ago", "3h ago", "2d ago". Ages at or after the
- * reference clamp to "just now" — `recentMessages` includes a couple of
- * messages sent AFTER the new message (MESSAGES_AFTER), and their sub-minute
- * skew carries no boundary signal.
+ * prompt: "just now", "5m ago", "3h ago", "2d ago". Ages under
+ * {@link SAME_MOMENT_MS}, including context sent just after the new message,
+ * read "just now": that skew carries no boundary signal.
  */
 export function formatRelativeAge(date: Date, reference: Date): string {
-  const minutes = Math.floor((reference.getTime() - date.getTime()) / 60_000)
-  if (minutes < 1) return "just now"
+  const ageMs = reference.getTime() - date.getTime()
+  if (ageMs < SAME_MOMENT_MS) return "just now"
+  const minutes = Math.floor(ageMs / 60_000)
   if (minutes < 60) return `${minutes}m ago`
   const hours = Math.round(minutes / 60)
   // Hours up to two days: "26h ago" carries the overnight-vs-full-day nuance

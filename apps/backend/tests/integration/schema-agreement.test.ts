@@ -411,6 +411,7 @@ describe("slim migration sets agree with Threa's schema", () => {
             minReplies: 1,
             maxReplies: 5,
             maxChars: 1000,
+            sentBy: new Date(),
           })
         ).entries(),
       ].map(([anchor, messages]) => [anchor, ids(messages)]),

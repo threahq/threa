@@ -239,6 +239,7 @@ describe("record contract reads", () => {
       minReplies: 1,
       maxReplies: 10,
       maxChars: 10_000,
+      sentBy: new Date(),
     })
 
     expect([...byAnchor].map(([anchor, messages]) => [anchor, messages.map((m) => m.id)])).toEqual([

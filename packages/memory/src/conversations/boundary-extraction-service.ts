@@ -26,7 +26,7 @@ import { collectQuoteReplyMessageIds } from "@threahq/prosemirror"
 import { addStalenessFields } from "./staleness"
 import { MessageConversationStateRepository } from "./settling-repository"
 import { SETTLING_CONFIDENCE_THRESHOLD } from "./boundary-extraction/config"
-import { cutText } from "./boundary-extraction/shared"
+import { cutText, SAME_MOMENT_MS } from "./boundary-extraction/shared"
 import { resolveConversationDelivery } from "./conversation-delivery"
 import { emitAssignmentEvents } from "./assignment-events"
 import { resolveEventAnchoredParentConversationId } from "./parent-conversation"
@@ -260,12 +260,13 @@ export class BoundaryExtractionService {
         candidateAnchorIds
       )
       const threadRootIds = candidateAnchorIds.filter((id) => anchorsWithReplies.has(id))
-      const threadMessagesByParent = await MessageRepository.findThreadMessages(
-        client,
-        workspaceId,
-        threadRootIds,
-        THREAD_CONTEXT_WINDOW
-      )
+      // The model reads the stream as it stood when the message was sent: in a
+      // backfill everything after it is already stored.
+      const sentBy = new Date(message.createdAt.getTime() + SAME_MOMENT_MS)
+      const threadMessagesByParent = await MessageRepository.findThreadMessages(client, workspaceId, threadRootIds, {
+        ...THREAD_CONTEXT_WINDOW,
+        sentBy,
+      })
       const allThreadMessages = Array.from(threadMessagesByParent.values()).flat()
       // Read as context, never moved on their own: they follow their anchor.
       const structurallyPlacedIds = new Set(
@@ -274,17 +275,18 @@ export class BoundaryExtractionService {
           .flatMap(([, replies]) => replies.map((m) => m.id))
       )
 
-      const allContextMessages = await this.host.partner.viewMessages(client, workspaceId, sharedTree, [
+      const windowMessages = await this.host.partner.viewMessages(client, workspaceId, sharedTree, [
         ...surroundingMessages,
         ...allThreadMessages,
       ])
-      const allContextMessageIds = allContextMessages.map((m) => m.id)
+      const shownMessages = windowMessages.filter((m) => m.createdAt <= sentBy)
+      const shownMessageIds = shownMessages.map((m) => m.id)
 
       const relevantConversations = await viewConversationsAsPartner(
         client,
         workspaceId,
         sharedTree,
-        await ConversationRepository.findByMessageIds(client, workspaceId, allContextMessageIds)
+        await ConversationRepository.findByMessageIds(client, workspaceId, shownMessageIds)
       )
 
       // Resolve explicit quote-replies to a strong continuity signal (INV-54:
@@ -305,8 +307,8 @@ export class BoundaryExtractionService {
 
       const activeConversations = this.buildConversationSummaries(
         candidateConversations,
-        allContextMessages,
-        new Set(allContextMessageIds)
+        shownMessages,
+        new Set(shownMessageIds)
       )
 
       // Await only new-message attachments: they're the payload most likely to
@@ -316,7 +318,7 @@ export class BoundaryExtractionService {
 
       const extractionContextBase: Omit<ExtractionContext, "attachmentsByMessageId"> = {
         newMessage,
-        recentMessages: allContextMessages,
+        recentMessages: shownMessages,
         activeConversations,
         streamType: stream.type,
         replyTargets: replyTargets.length > 0 ? replyTargets : undefined,
@@ -330,9 +332,9 @@ export class BoundaryExtractionService {
         stream,
         extractionContextBase,
         newMessageAttachmentIds,
-        attachmentTargetIds: [message.id, ...allContextMessageIds],
+        attachmentTargetIds: [message.id, ...shownMessageIds],
         validUpdateTargets,
-        validReassignmentMessageIds: new Set(allContextMessageIds.filter((id) => !structurallyPlacedIds.has(id))),
+        validReassignmentMessageIds: new Set(shownMessageIds.filter((id) => !structurallyPlacedIds.has(id))),
         sharedRootStreamId: sharedTree?.rootStreamId ?? null,
       }
     })
@@ -489,6 +491,7 @@ export class BoundaryExtractionService {
               sharedRootStreamId,
               confidence: decision.confidence,
               status: ConversationStatuses.ACTIVE,
+              lastActivityAt: message.createdAt,
             })
             decision.validUpdateTargets.add(newConversation.id)
           }
@@ -749,9 +752,7 @@ export class BoundaryExtractionService {
         "llm-window",
         passStartedAt
       )
-      // Kept OUT of touchedConversationIds: these conversations saw no activity,
-      // only a settle, so bumping last_activity_at would falsely revive them.
-      const windowSettledConversationIds = new Set(windowSettled.map((row) => row.conversationId))
+      for (const row of windowSettled) touchedConversationIds.add(row.conversationId)
 
       if (decision.completenessUpdates) {
         for (const update of decision.completenessUpdates) {
@@ -786,10 +787,13 @@ export class BoundaryExtractionService {
         }
       }
 
-      // Bump last_activity_at on every touched conversation so sort position and
-      // staleness reflect the activity; assignments/reassignments don't bump it.
-      const touchedIds = Array.from(touchedConversationIds)
-      await ConversationRepository.bumpActivityForIds(client, workspaceId, touchedIds)
+      // Activity is the time of a conversation's newest placed message, so only
+      // conversations that gained one advance. A completeness update, or a
+      // message leaving, is not activity: sort position and staleness stay put.
+      await ConversationRepository.advanceActivityToPlacedMessages(client, workspaceId, [
+        ...resolvedAssignments.map((a) => ({ conversationId: a.conversationId, messageId })),
+        ...reassignmentEvents.map((ev) => ({ conversationId: ev.toConversationId, messageId: ev.messageId })),
+      ])
 
       // Parent channel (thread discoverability) + access-root visibility (INV-62)
       // for the new message's stream — used by its per-message events below.
@@ -813,8 +817,7 @@ export class BoundaryExtractionService {
         return resolved
       }
 
-      const settledOnlyIds = [...windowSettledConversationIds].filter((id) => !touchedConversationIds.has(id))
-      const eventConversationIds = [...touchedIds, ...settledOnlyIds]
+      const eventConversationIds = Array.from(touchedConversationIds)
       const eventConversations = await ConversationRepository.findByIds(client, workspaceId, eventConversationIds)
       const settlingByConversation = await MessageConversationStateRepository.listSettlingByConversationIds(
         client,
