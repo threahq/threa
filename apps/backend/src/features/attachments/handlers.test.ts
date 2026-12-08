@@ -563,6 +563,33 @@ describe("attachment content handler", () => {
     expect(storage.getObjectContent).not.toHaveBeenCalled()
   })
 
+  it("should destroy the response when the object stream errors after headers are sent", async () => {
+    let reads = 0
+    const failingStream = new Readable({
+      read() {
+        reads += 1
+        if (reads === 1) this.push(Buffer.from("image"))
+        else this.destroy(new Error("storage connection reset"))
+      },
+    })
+    const storage = {
+      getObjectContent: mock(async () => ({ stream: failingStream, contentLength: 11, contentRange: undefined })),
+    } as any
+    const { handlers } = makeHandlers({ storage })
+    const res = createStreamingResponse()
+    res.on("error", () => {})
+    const closed = new Promise((resolve) => res.on("close", resolve))
+
+    await handlers.getContent(contentRequest(), res)
+    await closed
+
+    expect({
+      sent: res.sentBytes().toString(),
+      statusCode: res.statusCode,
+      erroredWith: res.errored?.message,
+    }).toEqual({ sent: "image", statusCode: 200, erroredWith: "storage connection reset" })
+  })
+
   it("serves E2E ciphertext with its placeholder mime type", async () => {
     const attachment = {
       ...buildAttachment(AttachmentSafetyStatuses.E2E_UNSCANNED),

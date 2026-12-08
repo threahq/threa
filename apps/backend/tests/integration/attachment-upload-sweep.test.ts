@@ -151,6 +151,57 @@ describe("Attachment upload sweep", () => {
     expect(deletedPaths).toEqual([`${testWorkspaceId}/${unboundId}/stale.bin`])
   })
 
+  async function enterScanWindow(id: string, ageMs: number) {
+    await AttachmentUploadRepository.markUploaded(pool, testWorkspaceId, id)
+    await pool.query(sql`
+      UPDATE attachments
+      SET safety_status = ${AttachmentSafetyStatuses.PENDING_SCAN},
+          created_at = NOW() - make_interval(secs => ${ageMs / 1000})
+      WHERE id = ${id}
+    `)
+    await ageUploadRow(id, ageMs)
+  }
+
+  async function scanState(id: string) {
+    const attachment = await AttachmentRepository.findById(pool, testWorkspaceId, id)
+    const upload = await AttachmentUploadRepository.findByAttachmentId(pool, testWorkspaceId, id)
+    return {
+      safetyStatus: attachment?.safetyStatus,
+      processingStatus: attachment?.processingStatus,
+      uploadStatus: upload?.status ?? null,
+    }
+  }
+
+  test("should not quarantine a reserved upload whose reservation predates the scan window", async () => {
+    const { service } = createService()
+    const id = await reserveVia(service)
+    await enterScanWindow(id, 30 * 60 * 1000)
+
+    const quarantined = await AttachmentRepository.quarantineStalePendingScans(pool, {
+      olderThan: new Date(Date.now() - 10 * 60 * 1000),
+      limit: 100,
+    })
+
+    expect({ quarantined: quarantined.includes(id), state: await scanState(id) }).toEqual({
+      quarantined: false,
+      state: { safetyStatus: "pending_scan", processingStatus: "pending", uploadStatus: "uploaded" },
+    })
+  })
+
+  test("should quarantine a pending_scan attachment when its uploaded tracking row outlives failAfter", async () => {
+    const { service } = createService()
+    const id = await reserveVia(service)
+    await enterScanWindow(id, 5 * HOUR_MS)
+
+    await service.sweepStaleUploads()
+
+    expect(await scanState(id)).toEqual({
+      safetyStatus: "quarantined",
+      processingStatus: "skipped",
+      uploadStatus: null,
+    })
+  })
+
   describe("multipart uploads against real storage", () => {
     const MIB = 1024 * 1024
     const SIZE_BYTES = 33 * MIB

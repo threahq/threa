@@ -216,4 +216,45 @@ describe("AttachmentRepository", () => {
       expect(result).toEqual({ held: null, free: `/test/${free}`, heldRow: testStreamId, freeRow: null })
     })
   })
+
+  describe("attachToStream", () => {
+    test("should leave another user's unbound upload unclaimed when attachToStream names it", async () => {
+      const own = attachmentId()
+      const foreign = attachmentId()
+      const otherUserId = userId()
+
+      const result = await withTestTransaction(pool, async (client) => {
+        await addTestMember(client, testWorkspaceId, otherUserId)
+        for (const [id, uploadedBy] of [
+          [own, testUserId],
+          [foreign, otherUserId],
+        ]) {
+          await AttachmentRepository.insert(client, {
+            id,
+            workspaceId: testWorkspaceId,
+            uploadedBy,
+            filename: "diagram.png",
+            mimeType: "image/png",
+            sizeBytes: 512,
+            storagePath: `/test/${id}`,
+            safetyStatus: "clean",
+          })
+        }
+        const claimed = await AttachmentRepository.attachToStream(
+          client,
+          testWorkspaceId,
+          [own, foreign],
+          testStreamId,
+          testUserId
+        )
+        return {
+          claimed,
+          own: (await AttachmentRepository.findById(client, testWorkspaceId, own))?.streamId,
+          foreign: (await AttachmentRepository.findById(client, testWorkspaceId, foreign))?.streamId,
+        }
+      })
+
+      expect(result).toEqual({ claimed: 1, own: testStreamId, foreign: null })
+    })
+  })
 })

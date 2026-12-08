@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test"
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
 import { PdfJobStatuses, PdfPageClassifications, ProcessingStatuses } from "@threahq/types"
 import { setupTestDatabase } from "./setup"
@@ -31,6 +31,7 @@ import {
 import { processAttachment } from "../../src/features/attachments/process-attachment"
 import type { JobHandler, OnDLQHook } from "@threahq/backend-common"
 import { JobQueues, type PdfAssembleJobData, type ThreaQueueManager } from "../../src/lib/queue"
+import { OutboxRepository } from "../../src/lib/outbox"
 import type { StorageProvider } from "../../src/lib/storage/s3-client"
 import { attachmentId, pdfJobId, pdfPageId, userId, videoTranscodeJobId, workspaceId } from "../../src/lib/id"
 
@@ -278,6 +279,35 @@ describe("Attachment processing workers, services and DLQ hooks stay inside the 
       expect({ observed: await observe(id), callbackCalls: callback.mock.calls.length }).toEqual({
         observed: UNTOUCHED,
         callbackCalls: 0,
+      })
+    })
+
+    test("should emit attachment:extraction_completed when processAttachment saves an extraction", async () => {
+      const id = await seedAttachment(wsA, "doc.txt", "text/plain")
+
+      await processAttachment(pool, wsA, id, async () => extraction)
+
+      expect(await observe(id)).toEqual({
+        ...UNTOUCHED,
+        processingStatus: "completed",
+        extractions: [{ workspace_id: wsA, source_type: "text" }],
+        events: [{ type: "attachment:extraction_completed", workspaceId: wsA }],
+      })
+    })
+
+    test("should keep the extraction unsaved when its extraction_completed event fails to write", async () => {
+      const id = await seedAttachment(wsA, "doc.txt", "text/plain")
+      const outboxInsert = spyOn(OutboxRepository, "insert").mockRejectedValue(new Error("outbox down"))
+
+      const outcome = await processAttachment(pool, wsA, id, async () => extraction).then(
+        () => "resolved",
+        (error: Error) => error.message
+      )
+      outboxInsert.mockRestore()
+
+      expect({ outcome, observed: await observe(id) }).toEqual({
+        outcome: "outbox down",
+        observed: { ...UNTOUCHED, processingStatus: "processing" },
       })
     })
   })
