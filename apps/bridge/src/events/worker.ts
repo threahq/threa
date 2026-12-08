@@ -44,6 +44,16 @@ export function createSlackEventWorker(deps: WorkerDeps): {
     }
 
     const outcome = await deps.delivery.deliver(session, result.plan)
+    if (outcome.kind === "off") {
+      logger.info({ slackEventId, eventType: row.eventType }, "Memory has switched this conversation off")
+      await SlackEventRepository.settle(pool, {
+        tenantId,
+        id: slackEventId,
+        status: "skipped",
+        detail: "conversation_off",
+      })
+      return
+    }
     if (outcome.kind === "dead") {
       logger.error(
         { slackEventId, eventType: row.eventType, code: outcome.code },

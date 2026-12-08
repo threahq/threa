@@ -46,6 +46,7 @@ const GENERAL = {
   kind: "channel",
   visibility: "public",
   name: "general",
+  external: false,
   version: READ_VERSION,
 } satisfies IngestOp
 const HELLO = {
@@ -231,6 +232,7 @@ describe("Slack event normalizer", () => {
         kind: "dm",
         visibility: "private",
         name: null,
+        external: false,
         version: READ_VERSION,
       },
       {
@@ -254,7 +256,7 @@ describe("Slack event normalizer", () => {
     expect(fakeSlack.callsOf("conversations.members")).toEqual([])
   })
 
-  test("8. a Slack Connect channel is ingested and its other-team author is external", async () => {
+  test("8. a Slack Connect channel goes to memory as external, and its other-team author is external", async () => {
     expect(opsOf(await planEvent(await fixture("message_ext_shared")))).toEqual([
       {
         ...ADA,
@@ -265,7 +267,7 @@ describe("Slack event normalizer", () => {
         external: true,
         version: 1764000004,
       },
-      { ...GENERAL, externalId: "C0SYNTH04", name: "partners" },
+      { ...GENERAL, externalId: "C0SYNTH04", name: "partners", external: true },
       {
         ...HELLO,
         externalId: "C0SYNTH04:1765000900.001000",
@@ -291,6 +293,7 @@ describe("Slack event normalizer", () => {
         kind: "channel",
         visibility: "private",
         name: "secret-plans",
+        external: false,
         version: READ_VERSION,
       },
       { op: "container.members.set", externalId: "C0SYNTH03", memberExternalIds: ["U0SYNTHA1"], version: READ_VERSION },

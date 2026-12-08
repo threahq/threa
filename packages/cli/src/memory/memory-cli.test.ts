@@ -5,7 +5,14 @@ import { join } from "node:path"
 import { run as runThrea } from "../cli"
 import { run } from "../memory-cli"
 import { ISO_INSTANT_FORMAT } from "../ops"
-import { FAKE_DETAIL, FAKE_PERMALINK, FAKE_RECALL, FAKE_SEARCH_RESULT, startFakeMemoryService } from "./fake-service"
+import {
+  FAKE_CHANNELS,
+  FAKE_DETAIL,
+  FAKE_PERMALINK,
+  FAKE_RECALL,
+  FAKE_SEARCH_RESULT,
+  startFakeMemoryService,
+} from "./fake-service"
 
 let fake: ReturnType<typeof startFakeMemoryService>
 
@@ -320,7 +327,98 @@ test("both bins write a get --json larger than a pipe buffer to a pipe in full",
   }
 })
 
-test("mcp serve signals serve mode without a request; --help lists exactly the seven commands", async () => {
+test("channels lists state, kind, name or members and the external marker; --off and --on filter, as text and --json", async () => {
+  const lines = async (argv: string[]) => (await memory(argv)).stdout.trimEnd().split("\n")
+
+  expect({
+    all: await lines(["channels"]),
+    off: await lines(["channels", "--off"]),
+    onJson: jsonOut(await memory(["channels", "--on", "--json"])),
+    allJson: jsonOut(await memory(["channels", "--json"])),
+  }).toEqual({
+    all: [
+      "stream_general  on  channel  #general",
+      "stream_partners  off  channel  #partners  external",
+      "stream_launch_a  on  channel  #launch",
+      "stream_launch_b  off  channel  #launch",
+      "stream_dm  on  dm  Synthetic Bea",
+      "stream_lookalike  on  channel  #stream_general",
+    ],
+    off: ["stream_partners  off  channel  #partners  external", "stream_launch_b  off  channel  #launch"],
+    onJson: { data: [FAKE_CHANNELS[0], FAKE_CHANNELS[2], FAKE_CHANNELS[4], FAKE_CHANNELS[5]] },
+    allJson: { data: FAKE_CHANNELS },
+  })
+})
+
+test("channels on and off switch one channel found by id, by name, or by #name", async () => {
+  const results = [
+    await memory(["channels", "on", "stream_partners"]),
+    await memory(["channels", "off", "general"]),
+    await memory(["channels", "off", "#general", "--json"]),
+  ]
+
+  expect({
+    results: results.map((result) => ({ exitCode: result.exitCode, stdout: result.stdout.trimEnd() })),
+    patches: fake.requests.filter((request) => request.method === "PATCH"),
+  }).toEqual({
+    results: [
+      { exitCode: 0, stdout: "stream_partners  on  channel  #partners  external" },
+      { exitCode: 0, stdout: "stream_general  off  channel  #general" },
+      {
+        exitCode: 0,
+        stdout: JSON.stringify({ data: { ...FAKE_CHANNELS[0], memoryMode: "off" } }, null, 2),
+      },
+    ],
+    patches: [
+      { method: "PATCH", path: "/api/v1/workspaces/ws_mem/channels/stream_partners", body: { memoryMode: "auto" } },
+      { method: "PATCH", path: "/api/v1/workspaces/ws_mem/channels/stream_general", body: { memoryMode: "off" } },
+      { method: "PATCH", path: "/api/v1/workspaces/ws_mem/channels/stream_general", body: { memoryMode: "off" } },
+    ],
+  })
+})
+
+test("an id names its own channel even when another channel carries that id as its name", async () => {
+  const byId = await memory(["channels", "off", "stream_general"])
+  const byName = await memory(["channels", "off", "#stream_general"])
+
+  expect({
+    exitCodes: [byId.exitCode, byName.exitCode],
+    patched: fake.requests.filter((request) => request.method === "PATCH").map((request) => request.path),
+  }).toEqual({
+    exitCodes: [0, 0],
+    patched: [
+      "/api/v1/workspaces/ws_mem/channels/stream_general",
+      "/api/v1/workspaces/ws_mem/channels/stream_lookalike",
+    ],
+  })
+})
+
+test("a channel name matching two channels is exit 2 listing both ids; no match is exit 1; neither switches", async () => {
+  const ambiguous = await memory(["channels", "off", "#launch"])
+  const unknown = await memory(["channels", "on", "#nowhere"])
+
+  expect({
+    ambiguous: { exitCode: ambiguous.exitCode, stderr: JSON.parse(ambiguous.stderr) as unknown },
+    unknown: { exitCode: unknown.exitCode, stderr: JSON.parse(unknown.stderr) as unknown },
+    patches: fake.requests.filter((request) => request.method === "PATCH"),
+  }).toEqual({
+    ambiguous: {
+      exitCode: 2,
+      stderr: {
+        code: "USAGE",
+        message: '"#launch" names 2 channels; pass one of their ids',
+        hint: "stream_launch_a  on  channel  #launch\nstream_launch_b  off  channel  #launch",
+      },
+    },
+    unknown: {
+      exitCode: 1,
+      stderr: { code: "UNRESOLVED_REF", message: 'no channel you can see is named or has the id "#nowhere"' },
+    },
+    patches: [],
+  })
+})
+
+test("mcp serve signals serve mode without a request; --help lists exactly the eight commands", async () => {
   const serve = await memory(["mcp", "serve"])
   const help = await memory(["--help"])
 
@@ -332,6 +430,6 @@ test("mcp serve signals serve mode without a request; --help lists exactly the s
   expect({ serve: serve.serve, requests: fake.requests, commands }).toEqual({
     serve: true,
     requests: [],
-    commands: ["search", "list", "get", "recall", "whoami", "mcp", "connect"],
+    commands: ["search", "list", "get", "recall", "whoami", "channels", "mcp", "connect"],
   })
 })

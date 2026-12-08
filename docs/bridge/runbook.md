@@ -118,18 +118,28 @@ The script signs each envelope with the given secret, prints the status of each 
 
 ## Jobs
 
-| Queue                    | Started by                         | Does                                                                                                    |
-| ------------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `slack.event`            | `POST /slack/events`               | Turns one stored event into ops and delivers them                                                       |
-| `slack.reconcile`        | Cron, every 10 minutes             | User directory (every 6 hours), conversation discovery, private membership, history and thread catch-up |
-| `slack.backfill`         | OAuth callback                     | The installer's profile, then their conversations, from the cursor or 30 days back                      |
-| `slack.member-snapshots` | A reactivated user's `user_change` | Fresh member lists of the non-public conversations they are in                                          |
+| Queue                    | Started by                         | Does                                                                                                                  |
+| ------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `slack.event`            | `POST /slack/events`               | Turns one stored event into ops and delivers them                                                                     |
+| `slack.reconcile`        | Cron, every 10 minutes             | User directory (every 6 hours), conversation discovery, private membership, the off list, history and thread catch-up |
+| `slack.backfill`         | OAuth callback                     | The installer's profile, then their conversations, from the cursor or 30 days back                                    |
+| `slack.member-snapshots` | A reactivated user's `user_change` | Fresh member lists of the non-public conversations they are in                                                        |
 
 Each conversation's progress is in `slack_conversation_cursors`; `history_ts` is the newest message memory has acknowledged in a finished walk, and the `walk_*` columns are a walk in progress. Reconcile reads back 24 hours past `history_ts` and sends what is new or edited. Thread progress is in `slack_thread_cursors`.
 
 A conversation that fails during reconcile ends alone with its cursor where it was; the pass goes on and finishes with one `Reconcile pass finished` log line whose `failed` field counts them. The next pass, 10 minutes later, retries them. Each failure is logged at error level with its `channelId`.
 
 When a channel is made private or public, the next reconcile pass sees the new visibility in `users.conversations`, sends memory the container again (with its members when it became private) and only then reads its history, so memory follows within one reconcile interval. When Slack delivers the `channel_convert_to_private` or `channel_convert_to_public` message, the event sends the same within seconds.
+
+### Channels memory is off for
+
+People switch memory off for a channel, DM or group DM in memory (`memory channels off <ref>`), and Slack Connect conversations start off. The bridge still sends every conversation's container and members, so each can be listed and switched, but it reads no history or replies from one that is off and sends none of its messages. A channel shared with another organization after the bridge first saw it is reported on the next reconcile pass, and memory switches it off then; messages posted in the up to 10 minutes before that pass are still ingested.
+
+Each reconcile pass sends the containers first, then asks memory which conversations are off (`GET /api/ingest/v1/containers/off`), stores the answer in `slack_channels.memory_off`, and reads history only for the rest. A change made in memory therefore reaches the bridge within one reconcile interval (10 minutes). Until then, events in a conversation just switched on are skipped `conversation_off`; the next pass reads them from history. When memory refuses a message with `container_off`, the bridge marks the conversation off at once and does not retry the message.
+
+A conversation switched on again is read from its cursor, 24 hours before the last message memory acknowledged, so every top-level message posted while it was off is read on the next pass, along with the threads under them. A conversation never read gets the normal 30-day backfill.
+
+If memory cannot answer which conversations are off, the pass reads no history for any conversation and counts every conversation as failed in its `Reconcile pass finished` line; the next pass asks again. A backfill job in that state fails and is retried by the queue.
 
 ## Events that did not arrive in memory
 
@@ -148,13 +158,15 @@ LIMIT 50;
 - `skipped`: nothing to deliver; `last_error` holds the reason.
 - `dead`: memory refused the ops for good (`last_error` starts with memory's rejection code, see the memory runbook), or the event still failed after 12 retries (`retries_exhausted: …`).
 
+A row holds the Slack payload, message text included, only while it is `received` or `dead`. Settling it `delivered` or `skipped` empties the payload, so the bridge keeps no text of a conversation memory is off for, and no second copy of what memory already has. To see why an event was skipped, read `last_error` and the `Skipped a Slack event` log line.
+
 The skip reasons:
 
 - `bot_message`, `bot_user`: bot posts and bot profiles are not ingested.
 - `subtype:<subtype>`: a system message such as a join or a topic change. Only plain messages, `thread_broadcast`, `me_message` and the text of `file_share` are ingested.
 - `no_author`, `no_text`, `author_unavailable`: the message has no user, no text, or its author could not be read with any installer's token.
 - `conversation_not_visible`: no installer can read the conversation.
-- `conversation_not_ingested`: a Slack Connect conversation while `INGEST_EXT_SHARED_CONVERSATIONS` in `apps/bridge/src/normalize/ops.ts` is `false`. It is `true`, so this does not happen today.
+- `conversation_off`: memory is off for the conversation, see [Channels memory is off for](#channels-memory-is-off-for). Delete events in it are still delivered.
 - `public_conversation`: a member event for a public channel. Memory needs no member list for public channels.
 - `channel_id_changed`: Slack moved a channel to a new id. Not handled, see below.
 - `unhandled:<type>`, `app_home`: an event type the bridge does not use.
@@ -189,9 +201,10 @@ Failed `slack.reconcile`, `slack.backfill` and `slack.member-snapshots` jobs are
 - **Private membership goes stale without an installed member.** A private channel's member list is read with an installer's token. Once no installed user remains in it, the bridge cannot read it any more, and memory keeps the last member list it was sent.
 - **A channel made private that no installer is in is never read again.** Reconcile finds visibility changes in the installers' own conversation lists. A channel made private that no installed user belongs to is in none of them, so memory keeps what it had, still `public`, until someone removes it by hand.
 - **Replies under a parent older than 30 days are not backfilled.** Threads are found from parents in the backfill window; a recent reply under an older parent reaches memory only through its event.
+- **Replies posted while a conversation was off can be missed.** This includes the minutes after it is switched on, before the next pass learns it. When it is switched on again, a reply posted while it was off is read only if its parent, or a reply memory already has, is within 24 hours of the last message memory acknowledged before the switch, or later.
 - **`channel_id_changed` is skipped.** A channel Slack moves to a new id (for example when a workspace joins a Grid org) appears in memory as a new conversation from the next reconcile, and the old one keeps its messages.
 - **Bots and files are skipped.** Bot messages and bot users are never ingested. A file share keeps only its text; the file is not read.
 - **A reply to a quiet thread, whose event was lost.** Reconcile checks threads whose parent it reads in the 24-hour overlap, or whose stored latest reply is in that window. A reply to a thread quiet for more than a day is found only if its event arrives.
 - **An edit to a message older than a day, whose event was lost.** Reconcile reads back 24 hours, so an edit to an older message heals only if its `message_changed` event arrives.
 - **A conversation memory refuses stays put.** When memory refuses a page for good, the cursor stays before it and every reconcile pass reads it again and logs `Memory refused reconciled work`, until the cause is fixed.
-- **`slack_events` is never pruned.** Rows stay after they settle.
+- **`slack_events` is never pruned.** Rows stay after they settle, without their payload unless `dead`.
