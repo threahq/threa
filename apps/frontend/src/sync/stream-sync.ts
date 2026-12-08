@@ -25,6 +25,7 @@ import { patchConversationMessage } from "@/stores/conversation-messages-store"
 import { seedDecryption } from "@/lib/crypto/decrypt-cache"
 import type { AttachmentRef } from "@/lib/crypto/attachment-crypto"
 import type { SyncEventSource } from "./socket-event-gate"
+import { detectSequenceGap, type PersistedTail } from "./contiguity"
 import { commandsApi } from "@/api"
 import type { ReactionAnswer } from "@/api/messages"
 import { workspaceKeys } from "@/hooks/use-workspaces"
@@ -219,17 +220,6 @@ export async function getLatestPersistedSequence(
     .first()
 
   return latestEvent?.sequence ?? null
-}
-
-export interface PersistedTail {
-  /** Global sequence of the newest persisted row — the `bootstrap?after=` catch-up cursor. */
-  latestSequence: string | null
-  /**
-   * Highest `broadcastSequence` among recent persisted rows (broadcast order
-   * matches global order, so the first stamped row scanning downward holds
-   * the max). `null` when the cache predates the broadcast counter.
-   */
-  latestBroadcastSequence: string | null
 }
 
 /**
@@ -1593,27 +1583,6 @@ export interface StreamSocketHandlerOptions {
    * → every write runs in its own transaction.
    */
   liveWrites?: LiveCommitBatch
-}
-
-/**
- * Pre-write tail-gap check: returns the catch-up cursor (latest persisted
- * global sequence) when the incoming event skips past the persisted tail,
- * null when contiguous, older-than-tail, or there is nothing to gap against.
- *
- * The comparison runs on the dense broadcast chain when both sides are
- * stamped — exact, no false positives from other viewers' command events.
- * Unstamped events (own command echoes, pre-INV-61 caches) fall back to the
- * conservative global-sequence heuristic.
- */
-export function detectSequenceGap(
-  tail: PersistedTail,
-  incoming: Pick<StreamEvent, "sequence" | "broadcastSequence">
-): string | null {
-  if (tail.latestSequence === null) return null
-  if (incoming.broadcastSequence != null && tail.latestBroadcastSequence != null) {
-    return Number(incoming.broadcastSequence) > Number(tail.latestBroadcastSequence) + 1 ? tail.latestSequence : null
-  }
-  return sequenceToNum(incoming.sequence) > sequenceToNum(tail.latestSequence) + 1 ? tail.latestSequence : null
 }
 
 type SequenceGapListener = NonNullable<StreamSocketHandlerOptions["onSequenceGap"]>

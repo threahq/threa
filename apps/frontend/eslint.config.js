@@ -110,4 +110,9 @@ export default [
     },
   },
   exemptionBlock(componentApiCallExemptions("apps/frontend"), ["threa/no-component-api-calls"]),
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: { "threa/no-broadcast-sequence-arithmetic": "error" },
+  },
+  exemptionBlock(["src/sync/contiguity.ts"], ["threa/no-broadcast-sequence-arithmetic"]),
 ]

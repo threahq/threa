@@ -4,6 +4,7 @@ import { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js
 import { unscopedSqlAllowlist } from "./allowlists/workspace-scoped-sql.js"
 import { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
 import featureBoundaries from "./rules/feature-boundaries.js"
+import noBroadcastSequenceArithmetic from "./rules/no-broadcast-sequence-arithmetic.js"
 import noButtonNavigation from "./rules/no-button-navigation.js"
 import noComponentApiCalls from "./rules/no-component-api-calls.js"
 import noComponentStub from "./rules/no-component-stub.js"
@@ -50,6 +51,7 @@ const threaPlugin = {
     "no-error-status-response": noErrorStatusResponse,
     "prefer-one-object-assertion": preferOneObjectAssertion,
     "no-component-stub": noComponentStub,
+    "no-broadcast-sequence-arithmetic": noBroadcastSequenceArithmetic,
   },
 }
 

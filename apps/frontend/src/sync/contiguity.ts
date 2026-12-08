@@ -32,6 +32,17 @@ export interface ContiguityCheckEvent {
   _status?: string | null
 }
 
+export interface PersistedTail {
+  /** Global sequence of the newest persisted row — the `bootstrap?after=` catch-up cursor. */
+  latestSequence: string | null
+  /**
+   * Highest `broadcastSequence` among recent persisted rows (broadcast order
+   * matches global order, so the first stamped row scanning downward holds
+   * the max). `null` when the cache predates the broadcast counter.
+   */
+  latestBroadcastSequence: string | null
+}
+
 export interface TimelineHole {
   /** Event id of the row immediately below the hole — the placeholder renders right after it. */
   afterEventId: string
@@ -107,4 +118,25 @@ export function computeTimelineHoles(events: ContiguityCheckEvent[]): TimelineHo
  */
 export function holesSignature(holes: TimelineHole[]): string {
   return holes.map((hole) => `${hole.afterEventId}:${hole.missingCount}`).join("|")
+}
+
+/**
+ * Pre-write tail-gap check: returns the catch-up cursor (latest persisted
+ * global sequence) when the incoming event skips past the persisted tail,
+ * null when contiguous, older-than-tail, or there is nothing to gap against.
+ *
+ * The comparison runs on the dense broadcast chain when both sides are
+ * stamped — exact, no false positives from other viewers' command events.
+ * Unstamped events (own command echoes, pre-INV-61 caches) fall back to the
+ * conservative global-sequence heuristic.
+ */
+export function detectSequenceGap(
+  tail: PersistedTail,
+  incoming: Pick<ContiguityCheckEvent, "sequence" | "broadcastSequence">
+): string | null {
+  if (tail.latestSequence === null) return null
+  if (incoming.broadcastSequence != null && tail.latestBroadcastSequence != null) {
+    return Number(incoming.broadcastSequence) > Number(tail.latestBroadcastSequence) + 1 ? tail.latestSequence : null
+  }
+  return Number(incoming.sequence) > Number(tail.latestSequence) + 1 ? tail.latestSequence : null
 }
